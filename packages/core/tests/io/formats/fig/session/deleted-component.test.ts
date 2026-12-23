@@ -7,6 +7,7 @@ import {
 } from '#core-tests/helpers/flatten'
 
 import { createEditor } from '@open-pencil/core'
+import { FigmaAPI, type FigmaInstanceNode } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { svgToVectorPaths } from '@open-pencil/core/vector'
 import { parseFigBuffer } from '@open-pencil/fig'
@@ -94,6 +95,54 @@ test('a used main component vectorized into a frame still saves and reopens', as
   const internal = records.find((record) => record.internalOnly)
   expect(symbol?.parentIndex?.guid).toEqual(internal?.guid)
   expect(reopen(await exportFigFile(graph)).labels).toEqual(['Go'])
+})
+
+test('a used variant removed from an opened document saves with its set’s properties', async () => {
+  await initCodec()
+  const source = new SceneGraph()
+  const set = source.createNode('COMPONENT_SET', source.getPages()[0].id, {
+    name: 'Latch',
+    componentPropertyDefinitions: [
+      { id: 'latch:dot', name: 'Show dot', type: 'BOOLEAN', defaultValue: 'true' },
+      { id: 'latch:state', name: 'State', type: 'VARIANT', defaultValue: 'Open' }
+    ]
+  })
+  for (const State of ['Open', 'Shut']) {
+    const variant = source.createNode('COMPONENT', set.id, {
+      name: `State=${State}`,
+      componentPropertyValues: { State }
+    })
+    source.createNode('RECTANGLE', variant.id, {
+      name: 'Dot',
+      componentPropertyReferences: [{ propertyId: 'latch:dot', field: 'VISIBLE' }]
+    })
+  }
+  const screens = source.addPage('Screens').id
+  const placed = source.createInstance(set.childIds[1], screens, { name: 'Use' })
+  if (!placed) throw new Error('Missing instance')
+  const asInstance = (graph: SceneGraph, id: string) =>
+    new FigmaAPI(graph).wrapNode(id) as FigmaInstanceNode
+  asInstance(source, placed.id).setProperties({ 'Show dot#latch:dot': false })
+
+  const open = async (graph: SceneGraph) => {
+    const bytes = await exportFigFile(graph)
+    const { session, graph: read } = openReaderSession(bytes.slice().buffer as ArrayBuffer, 'all')
+    for (const page of session.pages) session.loadPage(page.id)
+    return read
+  }
+  const named = (graph: SceneGraph, name: string) => {
+    const node = [...graph.getAllNodes()].find((each) => each.name === name)
+    if (!node) throw new Error(`Missing ${name}`)
+    return node
+  }
+  const edited = await open(source)
+  deleteWithEditor(edited, [named(edited, 'State=Shut').id])
+  const reopened = await open(edited)
+  const use = named(reopened, 'Use')
+  expect(Object.values(asInstance(reopened, use.id).componentProperties)).toEqual([
+    expect.objectContaining({ type: 'BOOLEAN', value: false })
+  ])
+  expect(reopened.getChildren(use.id).map((node) => node.visible)).toEqual([false])
 })
 
 test('a save leaves out a deleted main component no instance uses any more', async () => {

@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { createEditorWithRenderer, disposeFlattenEditors } from '#core-tests/helpers/flatten'
 
 import { createEditor } from '@open-pencil/core'
-import { FigmaAPI } from '@open-pencil/core/figma-api'
+import { FigmaAPI, type FigmaInstanceNode } from '@open-pencil/core/figma-api'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { boundEndpoint } from '@open-pencil/scene-graph/connectors'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
@@ -294,4 +294,75 @@ test('outlining deletes a component when another outlined boolean holds its only
   editor.outlineStrokeSelected()
   expect(booleans.map((id) => graph.getNode(id))).toEqual([undefined, undefined])
   expect(graph.getNode(main.id)).toBeUndefined()
+})
+
+test.each<{ name: string; remove: (scene: FlattenScene) => unknown }>([
+  { name: 'Remove variant', remove: ({ editor, ids }) => editor.removeVariant(ids.shut) },
+  {
+    name: 'Delete',
+    remove: ({ editor, ids }) => {
+      editor.select([ids.shut])
+      editor.deleteSelected()
+    }
+  },
+  {
+    name: 'the plugin API',
+    remove: ({ graph, ids }) => new FigmaAPI(graph).getNodeById(ids.shut)?.remove()
+  }
+])('a variant removed by $name keeps the properties its set defined', async ({ remove }) => {
+  const scene = await componentsToFlatten()
+  const { graph, ids, uses } = scene
+  graph.updateNode(ids.latch, {
+    componentPropertyDefinitions: [
+      { id: 'latch:dot', name: 'Show dot', type: 'BOOLEAN', defaultValue: 'true' },
+      { id: 'latch:state', name: 'State', type: 'VARIANT', defaultValue: 'Open' }
+    ]
+  })
+  const dot = graph.getChildren(ids.shut)[0]
+  graph.updateNode(dot.id, {
+    componentPropertyReferences: [{ propertyId: 'latch:dot', field: 'VISIBLE' }]
+  })
+  const use = new FigmaAPI(graph).wrapNode(uses.shut[0]) as FigmaInstanceNode
+  const dotVisible = () => graph.getChildren(use.id)[0].visible
+  use.setProperties({ 'Show dot#latch:dot': false })
+  remove(scene)
+  expect(use.componentProperties).toEqual({
+    'Show dot#latch:dot': expect.objectContaining({ type: 'BOOLEAN', value: false })
+  })
+  expect(dotVisible()).toBe(false)
+  use.setProperties({ 'Show dot#latch:dot': true })
+  expect(dotVisible()).toBe(true)
+})
+
+test('undo gives the properties a removed variant took back to its set alone', async () => {
+  const { editor, graph, ids } = await componentsToFlatten()
+  const shared = {
+    id: 'latch:dot',
+    name: 'Show dot',
+    type: 'BOOLEAN',
+    defaultValue: 'true'
+  } as const
+  graph.updateNode(ids.latch, { componentPropertyDefinitions: [shared] })
+  const definitions = (id: string) => getNodeOrThrow(graph, id).componentPropertyDefinitions
+  editor.removeVariant(ids.shut)
+  editor.undo.undo()
+  expect(definitions(ids.shut)).toEqual([])
+  editor.undo.redo()
+  expect(definitions(ids.shut)).toEqual([shared])
+  expect(definitions(ids.latch)).toEqual([shared])
+})
+
+test('a removed variant keeps the property it defines itself beside those of its set', async () => {
+  const { editor, graph, ids } = await componentsToFlatten()
+  const ofSet = {
+    id: 'latch:dot',
+    name: 'Show dot',
+    type: 'BOOLEAN',
+    defaultValue: 'true'
+  } as const
+  const ofVariant = { id: 'shut:label', name: 'Label', type: 'TEXT', defaultValue: 'Shut' } as const
+  graph.updateNode(ids.latch, { componentPropertyDefinitions: [ofSet] })
+  graph.updateNode(ids.shut, { componentPropertyDefinitions: [ofVariant] })
+  editor.removeVariant(ids.shut)
+  expect(getNodeOrThrow(graph, ids.shut).componentPropertyDefinitions).toEqual([ofSet, ofVariant])
 })

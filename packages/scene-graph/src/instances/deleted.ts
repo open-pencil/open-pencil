@@ -1,3 +1,4 @@
+import { leavingSetChanges } from '../components/owner'
 import type { SceneGraph } from '../graph'
 import { internalCanvas } from '../shared-styles'
 import type { SceneNode } from '../types'
@@ -93,8 +94,9 @@ export function keepUsedMainComponents(
   const internal = internalCanvas(graph)
   for (const node of kept) {
     const deletedFrom = node.deletedFrom.length > 0 ? node.deletedFrom : ancestorIds(graph, node)
+    const propertyChanges = leavingSetChanges(graph, node)
     graph.reparentNode(node.id, internal.id)
-    graph.updateNode(node.id, { deletedFrom })
+    graph.updateNode(node.id, { deletedFrom, ...propertyChanges })
   }
   return new Set(kept.flatMap((node) => subtreeIds(graph, node.id)))
 }
