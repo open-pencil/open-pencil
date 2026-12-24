@@ -192,6 +192,8 @@ test('a connector inside a pasted instance keeps the ends of its component', asy
       end: boundEndpoint(target.id)
     })
     const instance = expectDefined(graph.createInstance(component.id, page, { y: 300 }))
+    // A sync still waiting from these edits would put the component's ends back after the paste.
+    await settle()
     const snapshot = captureClipboardSnapshot(graph, [instance, target])
 
     await editor.pasteSnapshot(snapshot)
