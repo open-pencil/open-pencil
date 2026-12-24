@@ -1,7 +1,8 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
   cardEditor,
+  disposeCardEditors,
   fillMainSlot,
   firstPage,
   labelItem,
@@ -16,6 +17,8 @@ import {
 import { FigmaAPI, type FigmaComponentNode, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+
+afterEach(disposeCardEditors)
 
 // Figma's documentation of appendChild lists the refusal of a new parent inside an instance, and
 // that of createComponentFromNode says the node cannot be inside one.

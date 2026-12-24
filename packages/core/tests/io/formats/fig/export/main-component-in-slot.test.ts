@@ -1,9 +1,10 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
   addComponentSet,
   CARD_DOCUMENTS,
   cardEditor,
+  disposeCardEditors,
   fillMainSlot,
   firstPage,
   layerNamed,
@@ -19,6 +20,8 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { claimSlotContent, slotPropertyId, slotScope } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
+
+afterEach(disposeCardEditors)
 
 const slotOfUse = (graph: SceneGraph) => expectDefined(slotPropertyId(slotOf(graph)), 'property')
 

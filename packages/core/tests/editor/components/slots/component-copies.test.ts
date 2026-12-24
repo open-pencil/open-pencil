@@ -1,8 +1,9 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
   CARD_DOCUMENTS,
   cardEditor,
+  disposeCardEditors,
   expectOneStep,
   fillMainSlot,
   firstPage,
@@ -22,6 +23,8 @@ import type { Editor } from '@open-pencil/core'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { slotScope } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
+
+afterEach(disposeCardEditors)
 
 /** The bindings of the layer of that name in `Use` or `Host use`. */
 const bindings = (graph: SceneGraph, name: string, root: string) =>

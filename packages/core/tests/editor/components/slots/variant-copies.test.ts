@@ -1,9 +1,10 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
   addComponentSet,
   CARD_DOCUMENTS,
   cardEditor,
+  disposeCardEditors,
   expectOneStep,
   fillMainSlot,
   layerNamed,
@@ -15,6 +16,8 @@ import {
 
 import type { Editor } from '@open-pencil/core'
 import { emptyBehaviour } from '@open-pencil/scene-graph/behaviours'
+
+afterEach(disposeCardEditors)
 
 type AddsVariant = (editor: Editor, ids: { set: string; variant: string }) => unknown
 

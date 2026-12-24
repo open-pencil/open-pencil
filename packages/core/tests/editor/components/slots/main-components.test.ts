@@ -1,9 +1,10 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
   addComponentSet,
   CARD_DOCUMENTS,
   cardEditor,
+  disposeCardEditors,
   copied,
   expectOneStep,
   fillMainSlot,
@@ -23,6 +24,8 @@ import type { Editor } from '@open-pencil/core'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import { expectDefined } from '@open-pencil/test-support/assert'
+
+afterEach(disposeCardEditors)
 
 describe.each(CARD_DOCUMENTS)(
   'moving a main component into the slot of an instance, %s document',

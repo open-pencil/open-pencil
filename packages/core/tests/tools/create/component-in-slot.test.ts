@@ -1,7 +1,8 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import {
   cardEditor,
+  disposeCardEditors,
   firstPage,
   layerNamed,
   layersIn,
@@ -11,6 +12,8 @@ import {
 import { getTool } from '#core-tests/helpers/tools'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
+
+afterEach(disposeCardEditors)
 
 const COMPONENT = '<Component name="Made" w={20} h={20} />'
 

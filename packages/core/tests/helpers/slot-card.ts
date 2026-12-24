@@ -36,12 +36,27 @@ export async function reopen(graph: SceneGraph): Promise<SceneGraph> {
   return parseFigFile(bytes.slice().buffer)
 }
 
+const openEditors: Editor[] = []
+
+function openEditor(graph?: SceneGraph): Editor {
+  const editor = createEditor({ graph })
+  openEditors.push(editor)
+  return editor
+}
+
+/** Closes the editors `cardEditor` opened, for a suite's `afterEach`. */
+export function disposeCardEditors(): void {
+  for (const editor of openEditors.splice(0)) {
+    editor.dispose()
+  }
+}
+
 /**
  * A `Card` component whose slot holds `Default`, an instance `Use` of it, inside `depth` more
  * components, and a free component `Item`.
  */
 export async function cardEditor(document: CardDocument = 'new', depth = 0): Promise<Editor> {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = firstPage(graph)
   const card = graph.createNode('COMPONENT', page, {
@@ -70,7 +85,7 @@ export async function cardEditor(document: CardDocument = 'new', depth = 0): Pro
   }
   graph.createInstance(shown.id, page, { name: 'Use', x: 300 })
   graph.createNode('COMPONENT', page, { name: 'Item', x: 600, width: 20, height: 20 })
-  return document === 'new' ? editor : createEditor({ graph: await reopen(graph) })
+  return document === 'new' ? editor : openEditor(await reopen(graph))
 }
 
 /** Puts `Item` in a frame `Wrap` on the page. */
