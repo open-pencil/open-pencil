@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
+import { layerNamed } from '#core-tests/helpers/fig/patch'
+
 import { createEditor, type Editor } from '@open-pencil/core'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -10,6 +12,7 @@ import {
 } from '@open-pencil/scene-graph/connectors'
 import { createSticky, stickySublayers } from '@open-pencil/scene-graph/generated'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { childNamed } from '@open-pencil/test-support/fig/traversal'
 import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
 
 const editors: Editor[] = []
@@ -26,23 +29,9 @@ function openEditor(): Editor {
   return editor
 }
 
-const layersNamed = (graph: SceneGraph, name: string): SceneNode[] =>
-  graph
-    .getPages(true)
-    .flatMap((page) => graph.flattenTree(page.id))
-    .map(({ node }) => node)
-    .filter((node) => node.name === name)
+const childOf = (graph: SceneGraph, parent: SceneNode, name: string) =>
+  expectDefined(childNamed(graph, parent, name), name)
 
-const layerNamed = (graph: SceneGraph, name: string) =>
-  expectDefined(layersNamed(graph, name).at(0), name)
-
-const childNamed = (graph: SceneGraph, parentId: string, name: string) =>
-  expectDefined(
-    graph.getChildren(parentId).find((node) => node.name === name),
-    name
-  )
-
-/** `Panel` holds the component `Badge`, whose connector `Link` joins its `Note` and `Plate`. */
 async function badgeInPanel(): Promise<Editor> {
   const editor = openEditor()
   const { graph } = editor
@@ -73,10 +62,10 @@ async function copyNamed(editor: Editor, names: readonly string[]) {
   return expectDefined((await editor.prepareCopy()).snapshot, 'clipboard snapshot')
 }
 
-function expectJoinedInside(graph: SceneGraph, holderId: string) {
-  const link = childNamed(graph, holderId, 'Link')
-  const note = childNamed(graph, holderId, 'Note')
-  expect(connectorEndIds(graph, link)).toEqual([note.id, childNamed(graph, holderId, 'Plate').id])
+function expectJoinedInside(graph: SceneGraph, holder: SceneNode) {
+  const link = childOf(graph, holder, 'Link')
+  const note = childOf(graph, holder, 'Note')
+  expect(connectorEndIds(graph, link)).toEqual([note.id, childOf(graph, holder, 'Plate').id])
   expect(stickySublayers(graph, note)?.body.text).toBe('Hello')
 }
 
@@ -94,17 +83,19 @@ test.each([
     await target.pasteSnapshot(snapshot)
 
     const expectJoined = (graph: SceneGraph) => {
-      const components = layersNamed(graph, 'Badge').filter(({ type }) => type === 'COMPONENT')
+      const components = [...graph.getAllNodes()].filter(
+        (node) => node.name === 'Badge' && node.type === 'COMPONENT'
+      )
       const mains = components.filter(({ id }) => !id.startsWith('I'))
       expect(mains).toHaveLength(badges)
       const use = layerNamed(graph, 'Badge use')
       for (const holder of [...mains, use]) {
-        expectJoinedInside(graph, holder.id)
+        expectJoinedInside(graph, holder)
       }
       const main = expectDefined(graph.getNode(use.componentId ?? ''), 'component of Badge use')
-      const definition = childNamed(graph, main.id, 'Link')
-      expect(childNamed(graph, use.id, 'Link').connectorStart).toEqual(definition.connectorStart)
-      expect(childNamed(graph, use.id, 'Link').connectorEnd).toEqual(definition.connectorEnd)
+      const definition = childOf(graph, main, 'Link')
+      expect(childOf(graph, use, 'Link').connectorStart).toEqual(definition.connectorStart)
+      expect(childOf(graph, use, 'Link').connectorEnd).toEqual(definition.connectorEnd)
     }
     expectJoined(target.graph)
     await Promise.resolve()
@@ -116,7 +107,7 @@ test.each([
 test('an instance pasted beside its live component keeps the ends of that component', async () => {
   const editor = await badgeInPanel()
   const { graph } = editor
-  const definition = childNamed(graph, layerNamed(graph, 'Badge').id, 'Link')
+  const definition = childOf(graph, layerNamed(graph, 'Badge'), 'Link')
   await editor.pasteSnapshot(await copyNamed(editor, ['Panel', 'Badge use']))
   const pastedUse = expectDefined(
     [...editor.state.selectedIds]
@@ -124,10 +115,10 @@ test('an instance pasted beside its live component keeps the ends of that compon
       .find((node) => node?.name === 'Badge use'),
     'pasted Badge use'
   )
-  const link = childNamed(graph, pastedUse.id, 'Link')
+  const link = childOf(graph, pastedUse, 'Link')
   expect(link.connectorStart).toEqual(definition.connectorStart)
   expect(link.connectorEnd).toEqual(definition.connectorEnd)
-  expectJoinedInside(graph, pastedUse.id)
+  expectJoinedInside(graph, pastedUse)
 })
 
 test.each([
@@ -156,8 +147,59 @@ test.each([
     )
     expect(badge.type).toBe('COMPONENT')
     expect(connectorEndIds(target.graph, layerNamed(target.graph, 'Outside'))).toEqual([
-      childNamed(target.graph, badge.id, 'Plate').id,
+      childOf(target.graph, badge, 'Plate').id,
       layerNamed(target.graph, 'Dot').id
     ])
   }
 )
+
+test('a component restored by a paste joins a layer that has since left it in its own copy', async () => {
+  const editor = await badgeInPanel()
+  const { graph } = editor
+  const panel = layerNamed(graph, 'Panel')
+  const snapshot = await copyNamed(editor, ['Panel', 'Badge use'])
+  graph.reparentNode(layerNamed(graph, 'Plate').id, panel.id)
+  editor.select([layerNamed(graph, 'Badge use').id, childOf(graph, panel, 'Badge').id])
+  editor.deleteSelected()
+  await Promise.resolve()
+
+  await editor.pasteSnapshot(snapshot)
+
+  const restored = expectDefined(
+    graph
+      .getChildren(editor.state.currentPageId)
+      .find((node) => node.name === 'Badge' && node.type === 'COMPONENT'),
+    'restored Badge'
+  )
+  expectJoinedInside(graph, restored)
+})
+
+test('an instance pasted beside its live component keeps the end it has outside it', async () => {
+  const editor = openEditor()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const badge = graph.createNode('COMPONENT', page, { name: 'Badge', width: 300, height: 200 })
+  const plate = graph.createNode('RECTANGLE', badge.id, { name: 'Plate' })
+  const dot = graph.createNode('RECTANGLE', page, { name: 'Dot', x: 900 })
+  const link = createConnector(graph, badge.id, {
+    start: boundEndpoint(plate.id),
+    end: boundEndpoint(dot.id)
+  })
+  graph.updateNode(link.id, { name: 'Link' })
+  graph.createInstance(badge.id, page, { name: 'Badge use', y: 500 })
+  await Promise.resolve()
+
+  await editor.pasteSnapshot(await copyNamed(editor, ['Badge', 'Badge use', 'Dot']))
+  await Promise.resolve()
+
+  const pastedUse = expectDefined(
+    [...editor.state.selectedIds]
+      .map((id) => graph.getNode(id))
+      .find((node) => node?.name === 'Badge use'),
+    'pasted Badge use'
+  )
+  expect(connectorEndIds(graph, childOf(graph, pastedUse, 'Link'))).toEqual([
+    childOf(graph, pastedUse, 'Plate').id,
+    dot.id
+  ])
+})
