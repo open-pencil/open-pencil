@@ -81,8 +81,9 @@ export function layerSafeParent(
 }
 
 /**
- * The outermost main components and sets inside instances, which no `.fig` can say: a room shared
- * with an older build, or two people's edits at once, can leave one there.
+ * The main components and sets inside instances, innermost first, which no `.fig` can say: a room
+ * shared with an older build, or two people's edits at once, can leave one there. One that another
+ * of them holds with no instance between goes along with that one, as a variant does with its set.
  */
 export function mainComponentsInInstances(graph: SceneGraph): SceneNode[] {
   const held = new Set(
@@ -93,7 +94,11 @@ export function mainComponentsInInstances(graph: SceneGraph): SceneNode[] {
         !isShownCopy(graph, node)
     )
   )
-  return [...held].filter(
-    ({ parentId }) => !parentId || !graph.closest(parentId, (ancestor) => held.has(ancestor))
-  )
+  return [...held]
+    .filter(({ parentId }) => {
+      const holder =
+        parentId && graph.closest(parentId, (node) => node.type === 'INSTANCE' || held.has(node))
+      return !!holder && holder.type === 'INSTANCE'
+    })
+    .toSorted((a, b) => graph.depthOf(b.id) - graph.depthOf(a.id))
 }

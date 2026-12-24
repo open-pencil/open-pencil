@@ -7,9 +7,11 @@ import {
   disposeCardEditors,
   fillMainSlot,
   firstPage,
+  labelItem,
   layerNamed,
   layersIn,
   pageLayers,
+  putPanelInItem,
   reopen,
   slotOf,
   wrapItem
@@ -146,6 +148,84 @@ describe.each(CARD_DOCUMENTS)('saving a main component inside an instance, %s do
     const shown = ['RECTANGLE Default', 'INSTANCE Item']
     expect(layersIn(opened, slotOf(opened).id)).toEqual(shown)
     expect(layerNamed(opened, 'Default', slotOf(opened).id).opacity).toBe(0.5)
+  })
+
+  test('keeps two in one slot the instance does not own yet', async () => {
+    const editor = await cardEditor(kind)
+    labelItem(editor)
+    const { graph } = editor
+    const other = graph.createNode('COMPONENT', firstPage(graph), {
+      name: 'Other',
+      componentPropertyDefinitions: [
+        { id: 'other:on', name: 'On', type: 'BOOLEAN', defaultValue: 'true' }
+      ]
+    })
+    graph.createNode('RECTANGLE', other.id, {
+      name: 'Dot',
+      componentPropertyReferences: [{ propertyId: 'other:on', field: 'VISIBLE' }]
+    })
+    const items = [layerNamed(graph, 'Item'), other]
+    for (const item of items) {
+      graph.createInstance(item.id, firstPage(graph), { name: `${item.name} use`, y: 900 })
+    }
+    for (const item of items) {
+      graph.reparentNode(item.id, slotOf(graph).id)
+    }
+
+    const opened = await saveAndOpen(graph)
+    expect(layersIn(opened, slotOf(opened).id)).toEqual([
+      'RECTANGLE Default',
+      'INSTANCE Item',
+      'TEXT Label',
+      'INSTANCE Other',
+      'RECTANGLE Dot'
+    ])
+    for (const [name, property] of [
+      ['Item', 'Label'],
+      ['Other', 'On']
+    ]) {
+      const main = expectDefined(shownBy(opened, `${name} use`), name)
+      expect([main.type, main.parentId]).toEqual(['COMPONENT', firstPage(opened)])
+      expect(main.componentPropertyDefinitions.map((definition) => definition.name)).toEqual([
+        property
+      ])
+      expect(shownBy(opened, name, slotOf(opened).id)?.id).toBe(main.id)
+    }
+  })
+
+  test('takes one out of an instance inside another one', async () => {
+    const editor = await cardEditor(kind)
+    putPanelInItem(editor)
+    const { graph } = editor
+    const item = layerNamed(graph, 'Item')
+    const page = firstPage(graph)
+    const panelSlot = slotOf(graph, 'Panel use')
+    const deep = graph.createNode('COMPONENT', page, { name: 'Deep', width: 5, height: 5 })
+    graph.createInstance(deep.id, page, { name: 'Deep use', y: 900 })
+    graph.createInstance(item.id, page, { name: 'Item use', y: 1000 })
+    graph.reparentNode(deep.id, panelSlot.id)
+    graph.reparentNode(item.id, slotOf(graph).id)
+    editor.flushComponentSync()
+
+    const opened = await reopen(await saveAndOpen(graph))
+    const mains = pageLayers(opened).filter((name) => name.startsWith('COMPONENT'))
+    expect(mains.toSorted()).toEqual([
+      'COMPONENT Card',
+      'COMPONENT Deep',
+      'COMPONENT Item',
+      'COMPONENT Panel'
+    ])
+    const shown = ['INSTANCE Panel use', 'FRAME Panel slot', 'RECTANGLE Base', 'INSTANCE Deep']
+    expect(layersIn(opened, layerNamed(opened, 'Item').id)).toEqual(shown)
+    expect(layersIn(opened, slotOf(opened).id)).toEqual([
+      'RECTANGLE Default',
+      'INSTANCE Item',
+      ...shown
+    ])
+    expect(layersIn(opened, layerNamed(opened, 'Item use').id)).toEqual(shown)
+    const main = expectDefined(shownBy(opened, 'Deep use'), 'main')
+    expect([main.type, main.parentId]).toEqual(['COMPONENT', firstPage(opened)])
+    expect(shownBy(opened, 'Deep', slotOf(opened).id)?.id).toBe(main.id)
   })
 
   test('keeps one an instance on a page not loaded yet uses', async () => {

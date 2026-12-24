@@ -151,6 +151,27 @@ export function labelItem({ graph }: Editor): void {
   })
 }
 
+/** Adds `Panel`, whose slot holds `Base`, and an instance `Panel use` of it to `Item`. */
+export function putPanelInItem({ graph }: Editor): void {
+  const panel = graph.createNode('COMPONENT', firstPage(graph), {
+    name: 'Panel',
+    y: 1200,
+    width: 60,
+    height: 60,
+    componentPropertyDefinitions: [
+      { id: 'panel:slot', name: 'Slot', type: 'SLOT', defaultValue: '' }
+    ]
+  })
+  const slot = graph.createNode('FRAME', panel.id, {
+    name: 'Panel slot',
+    width: 40,
+    height: 40,
+    componentPropertyReferences: [{ propertyId: 'panel:slot', field: 'SLOT_CONTENT' }]
+  })
+  graph.createNode('RECTANGLE', slot.id, { name: 'Base', width: 10, height: 10 })
+  graph.createInstance(panel.id, layerNamed(graph, 'Item').id, { name: 'Panel use' })
+}
+
 /** Moves `Use` into the slot of `Host use`, an instance of another component `Host`. */
 export function putUseInHost(editor: Editor): void {
   const { graph } = editor

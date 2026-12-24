@@ -443,6 +443,17 @@ export class SceneGraph {
     return undefined
   }
 
+  /** How many ancestors a node has. */
+  depthOf(id: string): number {
+    // `closest` visits the node itself first and stops on a parent cycle in bad data.
+    let count = -1
+    this.closest(id, () => {
+      count++
+      return false
+    })
+    return count
+  }
+
   /**
    * The page a node is on: the node itself for a page, its nearest page ancestor otherwise, and
    * null for the document root or a node on no page.
@@ -1006,17 +1017,8 @@ export class SceneGraph {
       for (const child of this.getChildren(node.id))
         if (!renamedNodes.has(child)) movedChildren.push(child)
     }
-    const depth = (node: SceneNode) => {
-      // `closest` visits the node itself first and stops on a parent cycle in bad data.
-      let count = -1
-      this.closest(node.id, () => {
-        count++
-        return false
-      })
-      return count
-    }
     const byDepth = renamed
-      .map((entry) => ({ ...entry, depth: depth(entry.node) }))
+      .map((entry) => ({ ...entry, depth: this.depthOf(entry.node.id) }))
       .toSorted((left, right) => left.depth - right.depth)
     return {
       byDepth,

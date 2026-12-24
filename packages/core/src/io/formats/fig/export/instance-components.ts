@@ -5,7 +5,7 @@ import {
   turnComponentsIntoFrames
 } from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
-import { claimSlotContent, ownsSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
+import { claimSlotContent, slotScope, type SlotScope } from '@open-pencil/scene-graph/slots'
 
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
 
@@ -74,6 +74,7 @@ export function withoutComponentsInInstances(graph: SceneGraph): SceneGraph {
     return graph
   }
   const copy = editableCopy(graph)
+  const edited = new Map<string, Extract<SlotScope, { kind: 'slot' }>>()
   for (const main of mainComponentsInInstances(copy)) {
     const parent = main.parentId ? copy.getNode(main.parentId) : undefined
     if (!parent) {
@@ -85,9 +86,12 @@ export function withoutComponentsInInstances(graph: SceneGraph): SceneGraph {
       copy.insertChildAt(standIn.id, parent.id, parent.childIds.indexOf(main.id))
     }
     moveToPage(copy, main)
-    if (scope.kind === 'slot' && !ownsSlotContent(copy, scope.frame, scope.propertyId)) {
-      claimSlotContent(copy, scope)
+    if (scope.kind === 'slot') {
+      edited.set(scope.frame.id, scope)
     }
+  }
+  for (const scope of edited.values()) {
+    claimSlotContent(copy, scope)
   }
   return copy
 }
