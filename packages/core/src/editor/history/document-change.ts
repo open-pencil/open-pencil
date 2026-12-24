@@ -12,7 +12,6 @@ import type {
 } from '@open-pencil/scene-graph'
 import type { TouchedCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
-import { renameKeptOverrides, renameRemovedCopies } from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import {
   createSceneMutationImpact,
@@ -30,6 +29,7 @@ import {
   type RecordCopies,
   type Side
 } from './records'
+import type { RenameBatch } from './renames'
 
 /**
  * The fields an edit changed on a layer that exists on both sides. Source metadata is compared
@@ -112,24 +112,6 @@ export interface DocumentChange {
    * Undo and redo move what is kept for them along (`followRenames`).
    */
   renames: RenameBatch[]
-}
-
-/** One `SceneGraph.renameNodes` call: each renamed layer's old and new id. */
-export type RenameBatch = Array<[from: string, to: string]>
-
-/** Moves what switches kept for renamed layers, and the copies removed in them, to `side`'s ids. */
-export function followRenames(
-  graph: SceneGraph,
-  renames: readonly RenameBatch[],
-  side: Side
-): void {
-  const batches = side === 'after' ? renames : renames.toReversed()
-  for (const batch of batches) {
-    const pairs = side === 'after' ? batch : batch.map(([from, to]) => [to, from] as const)
-    const renamed = new Map(pairs)
-    renameKeptOverrides(graph, renamed)
-    renameRemovedCopies(graph, renamed)
-  }
 }
 
 function documentSettings(graph: SceneGraph): DocumentSettings {

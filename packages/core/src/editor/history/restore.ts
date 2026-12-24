@@ -15,7 +15,6 @@ import { reconcileVariableLayouts } from '#core/layout/variables'
 
 import type { FieldChanges } from './diff'
 import {
-  followRenames,
   markedLike,
   type ChildList,
   type DocumentChange,
@@ -25,6 +24,7 @@ import {
   type StoredLayer
 } from './document-change'
 import { writeRecord, type RecordChange, type Side } from './records'
+import { followRenames, idsOnSide } from './renames'
 
 /** Keys of an object or a map, with its entries, so both merge the same way. */
 function entriesOf(value: unknown): Map<unknown, unknown> | null {
@@ -405,11 +405,15 @@ function restoreRecordChanges<T extends object>(
 
 function selectedAfterReplay(
   ctx: EditorContext,
+  { renames }: DocumentChange,
   selection: SelectionChange,
   side: Side
 ): Iterable<string> {
   if (selection === 'clear') return []
-  if (selection === 'keep') return ctx.state.selectedIds
+  if (selection === 'keep') {
+    const ids = idsOnSide(renames, side)
+    return [...ctx.state.selectedIds].map((id) => ids.get(id) ?? id)
+  }
   return selection[side]
 }
 
@@ -445,7 +449,7 @@ export function restoreDocumentChange(
   const subtrees = rebound(change)
   if (subtrees.length > 0) reconcileVariableLayouts(ctx.graph, { subtrees })
   if (pageIds.has(ctx.state.currentPageId)) {
-    const selected = selectedAfterReplay(ctx, selection, side)
+    const selected = selectedAfterReplay(ctx, change, selection, side)
     ctx.setSelectedIds(new Set([...selected].filter((id) => ctx.graph.getNode(id))))
     ctx.state.hoveredNodeId = null
   }
