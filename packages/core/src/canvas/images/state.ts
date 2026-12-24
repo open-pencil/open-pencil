@@ -63,9 +63,20 @@ export interface RendererImages {
   previewsDrawn: boolean
   /** Nodes whose image fills drew each image while previews were on, for redrawing them sharper. */
   readonly fillUsers: Map<string, Set<string>>
-  /** Images whose sharper preview has decoded since the last frame. */
+  /** Encoded previews waiting for bounded CanvasKit materialization. */
+  readonly encodedPreviewHashes: Set<string>
+  readonly encodedPreviewKeys: Set<string>
+  /** Images whose sharper preview became drawable since the last frame. */
   readonly decodedPreviewHashes: Set<string>
   readonly decodedPreviewKeys: Set<string>
+  /** Camera/content/DPR snapshot whose image demands the last frame scheduled. */
+  previewDemandSignature: string | number | null
+  /** When a stable view first became small enough to prefer a lower preview level. */
+  readonly previewDowngradeSince: Map<string, number>
+  /** Preview levels selected by the frame while pressure is evaluated. */
+  readonly usedPreviewKeys: Set<string>
+  /** Levels CanvasKit refused because they exceeded its budget, retried only after a document reset. */
+  readonly rejectedPreviewKeys: Set<string>
   supersampledOutput: SupersampledOutput | null
   /**
    * Where the layer whose own content is drawing lands on the page while a presentation or a
@@ -85,15 +96,21 @@ export function createRendererImages(): RendererImages {
     memoryPage: null,
     onPreviewReady: null,
     previews: new ImagePreviewCache((hash, key) => {
-      images.decodedPreviewHashes.add(hash)
-      images.decodedPreviewKeys.add(key)
+      images.encodedPreviewHashes.add(hash)
+      images.encodedPreviewKeys.add(key)
       images.onPreviewReady?.(hash)
     }),
     detailScale: 1,
     previewsDrawn: false,
     fillUsers: new Map(),
+    encodedPreviewHashes: new Set(),
+    encodedPreviewKeys: new Set(),
     decodedPreviewHashes: new Set(),
     decodedPreviewKeys: new Set(),
+    previewDemandSignature: null,
+    previewDowngradeSince: new Map(),
+    usedPreviewKeys: new Set(),
+    rejectedPreviewKeys: new Set(),
     supersampledOutput: null,
     drawnLayer: null,
     exporting: null,
@@ -101,4 +118,16 @@ export function createRendererImages(): RendererImages {
     samplingDetail: EVERY_DETAIL
   }
   return images
+}
+
+/** Forgets preview completions and demands when a canvas starts another document or preview mode. */
+export function clearPreviewMemory(images: RendererImages): void {
+  images.encodedPreviewHashes.clear()
+  images.encodedPreviewKeys.clear()
+  images.decodedPreviewHashes.clear()
+  images.decodedPreviewKeys.clear()
+  images.rejectedPreviewKeys.clear()
+  images.previewDemandSignature = null
+  images.previewDowngradeSince.clear()
+  images.usedPreviewKeys.clear()
 }

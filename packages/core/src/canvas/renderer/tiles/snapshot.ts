@@ -28,8 +28,8 @@ export interface CachedPage {
 }
 
 function imagePreviewsUnsettled(renderer: SkiaRenderer): boolean {
-  const { previews, decodedPreviewHashes } = renderer.images
-  return !previews.idle || decodedPreviewHashes.size > 0
+  const { previews, encodedPreviewKeys, decodedPreviewHashes } = renderer.images
+  return !previews.idle || encodedPreviewKeys.size > 0 || decodedPreviewHashes.size > 0
 }
 
 function fontsUnsettled(renderer: SkiaRenderer, graph: SceneGraph): boolean {
