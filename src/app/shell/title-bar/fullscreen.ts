@@ -12,6 +12,14 @@ let browserFullscreen: ReturnType<typeof useFullscreen> | undefined
 
 function toggleBrowserFullscreen(): void {
   browserFullscreen ??= useFullscreen(document.documentElement)
+  // A presentation holds fullscreen on its own element; toggling ours would move fullscreen to
+  // the document and end the presentation while the window stays full screen. Exit whatever
+  // element holds it instead, which also ends the presentation as its own exit does.
+  const active = document.fullscreenElement
+  if (active && active !== document.documentElement) {
+    void document.exitFullscreen().catch(noop)
+    return
+  }
   void browserFullscreen.toggle().catch(noop)
 }
 

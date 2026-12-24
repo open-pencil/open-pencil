@@ -111,6 +111,12 @@ fn native_accelerator(entry: &MenuEntry) -> Option<&str> {
     } else {
         entry.accelerator.as_deref()?
     };
+    // The full screen key belongs to the frontend listener, which honors the Settings switch
+    // for it; a native accelerator would toggle full screen on macOS whatever the switch says.
+    // The menu item itself stays clickable on every platform.
+    if cfg!(target_os = "macos") && entry.id.as_deref() == Some("toggle-fullscreen") {
+        return None;
+    }
     if cfg!(target_os = "linux") {
         let clipboard = matches!(entry.id.as_deref(), Some("copy" | "cut" | "paste"));
         if clipboard || !has_command_modifier(accelerator) {
@@ -776,6 +782,12 @@ mod tests {
             "Alt+Shift+V"
         };
         assert_eq!(native_accelerator(&distribute), Some(expected));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn leaves_the_full_screen_key_to_the_frontend_on_macos() {
+        assert_eq!(native_accelerator(&entry("toggle-fullscreen", "F11")), None);
     }
 
     #[cfg(not(target_os = "linux"))]

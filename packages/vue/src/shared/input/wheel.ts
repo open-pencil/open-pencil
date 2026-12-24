@@ -146,6 +146,25 @@ function zoomStep(delta: number, perDelta: number): WheelStep {
 }
 
 /**
+ * Whole mouse wheel notches alone, for the wheel-zoom swap: a fractional tick count (a merged
+ * pinch, a high-resolution wheel's part turn) is not a whole notch, and on macOS and other
+ * platforms a whole-pixel delta with no legacy tick fields is not one either — a mouse wheel
+ * notch reports its ticks, and a line-mode delta counts its lines.
+ */
+function wholeWheelNotches(platform: WheelPlatform, event: WheelInput): WheelPanDelta | null {
+  let notches: WheelPanDelta | null
+  if (platform === 'windows') notches = windowsNotches(event)
+  else if (platform === 'webkitgtk') notches = webkitGtkNotches(event)
+  else {
+    const lines = event.deltaMode === WHEEL_DELTA_LINE || event.deltaMode === WHEEL_DELTA_PAGE
+    if (!lines && event.wheelDeltaX === undefined && event.wheelDeltaY === undefined) return null
+    notches = ctrlWheelNotches(event)
+  }
+  if (!notches || !Number.isInteger(notches.dx) || !Number.isInteger(notches.dy)) return null
+  return notches
+}
+
+/**
  * Turns wheel events into pan and zoom steps. It keeps the last mouse wheel notch so a fast spin
  * accelerates, so each canvas uses its own. `zoomSpeed` multiplies how far each event zooms.
  * `wheelZoom` swaps zoom and pan for a mouse wheel notch, so the wheel zooms and the held
@@ -179,24 +198,22 @@ export function createWheelSteps(
 
   return function wheelStep(event: WheelInput): WheelStep {
     const modifierZoom = isWheelZoom(event)
-    const swappedByWheel = wheelZoom()
     let notches: WheelPanDelta | null = null
     if (platform === 'windows') notches = windowsNotches(event)
-    else if (platform === 'webkitgtk' && (modifierZoom || swappedByWheel))
-      notches = webkitGtkNotches(event)
-    else if (platform === 'other' && (event.ctrlKey || swappedByWheel))
-      notches = ctrlWheelNotches(event)
-    else if (platform === 'mac' && swappedByWheel) notches = ctrlWheelNotches(event)
-    // The swap reads a vertical mouse notch only: a tilt-wheel turn or a Shift gesture keeps
-    // panning sideways, and a fractional touchpad delta was never a notch to begin with.
+    else if (platform === 'webkitgtk' && modifierZoom) notches = webkitGtkNotches(event)
+    else if (platform === 'other' && event.ctrlKey) notches = ctrlWheelNotches(event)
+    // The swap reads a vertical whole mouse notch only: a tilt-wheel turn or a Shift gesture
+    // keeps panning sideways on the delta path it had before, and a fractional touchpad delta
+    // was never a whole notch to begin with.
+    const swapNotches = wheelZoom() ? wholeWheelNotches(platform, event) : null
     const swapped =
-      swappedByWheel &&
-      notches !== null &&
+      swapNotches !== null &&
       !event.shiftKey &&
-      notches.dy !== 0 &&
-      Math.abs(notches.dy) >= Math.abs(notches.dx)
+      swapNotches.dy !== 0 &&
+      Math.abs(swapNotches.dy) >= Math.abs(swapNotches.dx)
     const zoom = swapped ? !modifierZoom : modifierZoom
-    const delta = notches ? notchStep(event, notches, zoom) : normalizedWheelDelta(event)
+    const deltaNotches = swapped ? swapNotches : notches
+    const delta = deltaNotches ? notchStep(event, deltaNotches, zoom) : normalizedWheelDelta(event)
 
     if (zoom) {
       const perDelta = event.ctrlKey && !notches ? PINCH_ZOOM_PER_DELTA : WHEEL_ZOOM_PER_DELTA

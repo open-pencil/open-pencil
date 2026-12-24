@@ -235,6 +235,40 @@ describe('wheel steps', () => {
     ).toBeCloseTo(Math.exp(-0.04))
   })
 
+  test('does not swap fractional ticks or tick-free whole pixels when wheel zoom is on', () => {
+    // A macOS touchpad delta with no legacy tick fields is not a whole mouse notch.
+    expect(
+      panY(
+        createWheelSteps(
+          'mac',
+          () => 1,
+          () => true
+        )(event(4))
+      )
+    ).toBe(8)
+    // A fractional WebKitGTK tick keeps the modifier zoom it had with wheel zoom off.
+    const tick = event(72.0999984741211, { ctrlKey: true, wheelDeltaY: -84 })
+    expect(
+      zoomScale(
+        createWheelSteps(
+          'webkitgtk',
+          () => 1,
+          () => true
+        )(tick)
+      )
+    ).toBeCloseTo(0.9724, 4)
+  })
+
+  test('keeps the original delta path for Shift gestures when wheel zoom is on', () => {
+    // WebKitGTK pans a Shift turn by its pixel delta, not by notch steps.
+    const step = createWheelSteps(
+      'webkitgtk',
+      () => 1,
+      () => true
+    )(event(40, { wheelDeltaY: -120, shiftKey: true }))
+    expect(step).toEqual({ kind: 'pan', dx: 80, dy: 0 })
+  })
+
   test('keeps horizontal and Shift wheel gestures panning when wheel zoom is on', () => {
     const step = createWheelSteps(
       'windows',

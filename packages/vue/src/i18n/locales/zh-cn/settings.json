@@ -44,7 +44,7 @@
   "zoomSpeed": "缩放速度",
   "zoomSpeedDescription": "鼠标滚轮每滚动一格或触控板每次捏合时画布的缩放幅度。",
   "wheelZoom": "用鼠标滚轮缩放",
-  "wheelZoomDescription": "转动鼠标滚轮缩放画布，按住修饰键转动则改为平移。触控板滚动和捏合保持不变。",
+  "wheelZoomDescription": "转动鼠标滚轮缩放画布，按住 Control 键转动则改为平移。触控板滚动和捏合保持不变。",
   "usage": "使用情况",
   "privacy": "隐私",
   "diagnostics": "诊断",
