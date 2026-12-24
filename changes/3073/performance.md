@@ -1,1 +1,0 @@
-- Zooming and panning no longer freeze while the graphics card prepares new effects; the canvas keeps showing what it had until the sharper version is ready.

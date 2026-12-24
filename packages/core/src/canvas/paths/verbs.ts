@@ -39,6 +39,25 @@ export function appendVerb(
   else if (verb === ck.CLOSE_VERB) builder.close()
 }
 
+/** A contour of a path as a path of its own, and whether it closes. */
+export interface PathContour {
+  path: Path
+  closed: boolean
+}
+
+/** Each contour of `path` as a path of its own; the caller deletes them. */
+export function pathContours(ck: CanvasKit, path: Path): PathContour[] {
+  const contours: Array<{ builder: PathBuilder; closed: boolean }> = []
+  forEachVerb(ck, path, (verb, args) => {
+    if (verb === ck.MOVE_VERB) contours.push({ builder: new ck.PathBuilder(), closed: false })
+    const contour = contours.at(-1)
+    if (!contour) return
+    if (verb === ck.CLOSE_VERB) contour.closed = true
+    appendVerb(ck, contour.builder, verb, args)
+  })
+  return contours.map(({ builder, closed }) => ({ path: builder.detachAndDelete(), closed }))
+}
+
 /**
  * Replays `path` into `sink`, which takes only cubics: a quad as the cubic it is, and a conic of
  * weight w as the cubic whose handles run 4w / 3(1 + w) of the way to its control point, which is

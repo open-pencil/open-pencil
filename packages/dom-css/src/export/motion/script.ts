@@ -115,7 +115,10 @@ export function layerMotion(options: {
           value.times.push(round(next.time / duration - wait, 6))
         } else value.ease.push(easeOf(stop, next, easingOf))
       }
-      values[property.includes('-') ? camelCase(property) : property] = value
+      // Motion takes CSS properties camel-cased, and custom properties by their own names.
+      values[
+        property.includes('-') && !property.startsWith('--') ? camelCase(property) : property
+      ] = value
     }
   }
   return {
