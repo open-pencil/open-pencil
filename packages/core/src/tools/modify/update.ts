@@ -88,12 +88,12 @@ export const updateNode = defineTool({
   execute: (figma, args) => {
     const node = figma.getNodeById(args.id)
     if (!node) return nodeNotFound(args.id)
-    assertNodeEditable(graphOf(figma), args.id)
+    assertNodeEditable(graphOf(figma), node.id)
     // Written to the layer directly, since the plugin setters need a loaded font; an edit to a
     // text style's field leaves the style, as the editor's updates do.
     const editTypography = (changes: Partial<SceneNode>) => {
-      const scene = graphOf(figma).getNode(args.id)
-      if (scene) graphOf(figma).updateNode(args.id, styleDetachmentChanges(scene, changes))
+      const scene = graphOf(figma).getNode(node.id)
+      if (scene) graphOf(figma).updateNode(node.id, styleDetachmentChanges(scene, changes))
     }
     const updated: string[] = []
     if (args.x !== undefined) {
@@ -112,11 +112,11 @@ export const updateNode = defineTool({
     }
     if (args.skew !== undefined) {
       const graph = graphOf(figma)
-      const scene = graph.getNode(args.id)
+      const scene = graph.getNode(node.id)
       // The skew a layer has already claims no slot content, as nothing changes.
       if (scene && scene.skew !== args.skew) {
         prepareFollowedFieldEdit(graph, scene, null, 'relative-transform')
-        applyLayerChanges(graph, args.id, { skew: args.skew }, figma.groupFitOptions)
+        applyLayerChanges(graph, node.id, { skew: args.skew }, figma.groupFitOptions)
       }
       updated.push('skew')
     }

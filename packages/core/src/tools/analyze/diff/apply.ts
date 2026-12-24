@@ -265,11 +265,13 @@ async function renderAdditions(figma: FigmaAPI, plans: Placed[]): Promise<boolea
  * Moves and additions under one parent, as jsondiffpatch patches arrays: take the placed
  * children out, then insert each at its final index, in index order.
  */
-function commitPlacements(graph: SceneGraph, parentId: string, plans: Placed[]): void {
-  const placed = new Set(plans.flatMap((plan) => plan.place.ids ?? []))
+function commitPlacements(figma: FigmaAPI, parentId: string, plans: Placed[]): void {
+  const graph = graphOf(figma)
+  const idsOf = ({ place }: Placed) => (place.ids ?? []).map((id) => currentIdOf(figma, id))
+  const placed = new Set(plans.flatMap(idsOf))
   const order = (graph.getNode(parentId)?.childIds ?? []).filter((id) => !placed.has(id))
   for (const plan of plans.toSorted((a, b) => a.place.index - b.place.index)) {
-    insertAll(order, plan.place.index, plan.place.ids ?? [])
+    insertAll(order, plan.place.index, idsOf(plan))
   }
   for (const [index, id] of order.entries()) {
     if (graph.getNode(parentId)?.childIds[index] !== id) graph.insertChildAt(id, parentId, index)
@@ -288,7 +290,8 @@ export async function applyOperations(
   options: ApplyOptions
 ): Promise<ApplyResult[]> {
   const plans = planOperations(graphOf(figma), operations, options.force)
-  const results = () => plans.map((plan) => plan.result)
+  const results = () =>
+    plans.map(({ result }) => ({ ...result, id: result.id && currentIdOf(figma, result.id) }))
   if (options.dryRun || plans.some((plan) => plan.result.status === 'failed')) return results()
   const placed = plans.filter((plan): plan is Placed => !!plan.place)
   if (!(await renderAdditions(figma, placed))) return results()
@@ -313,7 +316,7 @@ export async function applyOperations(
     }
   }
   for (const [parentId, group] of Object.entries(groupBy(placed, (plan) => plan.place.parentId))) {
-    commitPlacements(graphOf(figma), parentId, group)
+    commitPlacements(figma, currentIdOf(figma, parentId), group)
   }
   return results()
 }

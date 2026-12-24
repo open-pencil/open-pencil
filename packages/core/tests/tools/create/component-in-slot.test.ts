@@ -14,6 +14,9 @@ import {
 import { getTool } from '#core-tests/helpers/tools'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
+import type { SceneNode } from '@open-pencil/scene-graph'
+
+import { applyOperations } from '#core/tools/analyze/diff/apply'
 
 afterEach(disposeCardEditors)
 
@@ -91,4 +94,74 @@ test('an instance renders into a slot', async () => {
     jsx: '<Instance of="Item" name="Item use" />'
   })
   expect(layersIn(graph, slotOf(graph).id)).toEqual(['RECTANGLE Default', 'INSTANCE Item use'])
+})
+
+/** A slot whose shown component holds an instance with a slot of its own, holding `Base` and `Second`. */
+async function nestedSlotCard() {
+  const editor = await cardEditor()
+  putPanelInItem(editor)
+  const { graph } = editor
+  graph.createNode('TEXT', slotOf(graph, 'Panel').id, { name: 'Second', text: 'Hi' })
+  graph.syncInstances(layerNamed(graph, 'Panel').id)
+  fillMainSlot(editor)
+  const idOf = (name: string) => layerNamed(graph, name, layerNamed(graph, 'Use').id).id
+  return { graph, figma: new FigmaAPI(graph), idOf }
+}
+
+test('a patch reorders layers whose ids an update in it changed', async () => {
+  const { graph, figma, idOf } = await nestedSlotCard()
+  const heldId = idOf('Base')
+  const results = await applyOperations(
+    figma,
+    [
+      { kind: 'update', path: '/Default', id: idOf('Default'), removed: [], added: ['x={5}'] },
+      { kind: 'move', path: '/Base', id: heldId, index: 1 }
+    ],
+    { dryRun: false, force: true }
+  )
+  expect(idOf('Base')).not.toBe(heldId)
+  expect(graph.getChildren(idOf('Panel slot')).map(({ name }) => name)).toEqual(['Second', 'Base'])
+  expect(results).toMatchObject([
+    { id: idOf('Default'), status: 'applied' },
+    { id: idOf('Base'), status: 'moved' }
+  ])
+})
+
+test('a patch updates a layer whose id an earlier update in it changed', async () => {
+  const { graph, figma, idOf } = await nestedSlotCard()
+  const heldId = idOf('Base')
+  await applyOperations(
+    figma,
+    [
+      { kind: 'update', path: '/Default', id: idOf('Default'), removed: [], added: ['x={5}'] },
+      { kind: 'update', path: '/Base', id: heldId, removed: [], added: ['x={7}'] }
+    ],
+    { dryRun: false, force: true }
+  )
+  expect(idOf('Base')).not.toBe(heldId)
+  graph.syncInstances(layerNamed(graph, 'Panel').id)
+  expect(graph.getNode(idOf('Base'))?.x).toBe(7)
+})
+
+test.each<[string, string, object, Partial<SceneNode>]>([
+  [
+    'update_node',
+    'Second',
+    { skew: 10, font_size: 30, font_weight: 700 },
+    { skew: 10, fontSize: 30, fontWeight: 700 }
+  ],
+  [
+    'set_layout',
+    'Panel slot',
+    { direction: 'HORIZONTAL' },
+    { layoutMode: 'HORIZONTAL', primaryAxisSizing: 'HUG' }
+  ]
+])('%s writes to a layer named by the id it had before a slot edit', async (...call) => {
+  const [tool, name, args, fields] = call
+  const { graph, figma, idOf } = await nestedSlotCard()
+  const id = idOf(name)
+  figma.getNodeById(idOf('Default'))?.remove()
+  expect(idOf(name)).not.toBe(id)
+  await getTool(tool).execute(figma, { id, ...args })
+  expect(graph.getNode(idOf(name))).toMatchObject(fields)
 })
