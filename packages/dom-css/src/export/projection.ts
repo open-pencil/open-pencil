@@ -3,6 +3,7 @@ import { isEqual } from 'es-toolkit/predicate'
 import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import { trimsPath } from '@open-pencil/scene-graph/motion'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { DesignTokens, type CSSModes } from '../tokens/references'
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
@@ -30,7 +31,10 @@ import {
   animatableDrawing,
   animateElement,
   BUILD_SCRIPT,
+  DRAWING_PAINT_RULES,
+  drawingPaints,
   motionProjection,
+  type DrawingPaintValues,
   type MotionProjection
 } from './motion'
 import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
@@ -60,8 +64,14 @@ import {
 /**
  * Draws a vector-shaped layer as an inline `<svg>` element sized to the layer, from the
  * engine's own SVG export. dom-css cannot depend on that engine, so it comes in as an option.
+ * Given `paints`, it writes them wherever it draws the layer's solid fill or stroke and their
+ * opacity, so the drawing's paint can animate; a renderer that leaves them out draws still paint.
  */
-export type VectorElementRenderer = (graph: SceneGraph, node: SceneNode) => DesignElement | null
+export type VectorElementRenderer = (
+  graph: SceneGraph,
+  node: SceneNode,
+  paints?: DrawingPaintValues
+) => DesignElement | null
 
 export interface SceneGraphToDesignOptions {
   rootId?: string
@@ -220,7 +230,7 @@ function vectorDesignNode(
   attrs: Record<string, string>,
   style: DesignStyleDeclaration
 ): DesignElement | null {
-  const drawn = context.vectorElement?.(context.graph, node)
+  const drawn = context.vectorElement?.(context.graph, node, drawingPaints(node))
   if (!drawn) return null
   return {
     ...drawn,
@@ -229,6 +239,12 @@ function vectorDesignNode(
     sourceSceneNodeId: node.id,
     sourceSceneNode: node
   }
+}
+
+/** Registers the drawing paint properties with the document, once, when a drawing animates them. */
+function registerDrawingPaint(motion: MotionProjection) {
+  if (!motion.keyframes.includes(DRAWING_PAINT_RULES[0]))
+    appendAll(motion.keyframes, DRAWING_PAINT_RULES)
 }
 
 function sceneNodeToDesignNode(
@@ -332,6 +348,7 @@ function layerDesignNode(
         (layer) => boxPlacement(layerStyle(layer, literalFieldCSS)),
         profile
       )
+      if (ready.shows.paints) registerDrawingPaint(context.motion)
       return animateElement(context.motion, node, ready.drawing, ready.styleOf, ready.shows)
     }
   }

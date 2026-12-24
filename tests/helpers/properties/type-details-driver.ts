@@ -66,6 +66,7 @@ export function typeDetailsDriver(page: Page) {
           textDecoration: node.textDecoration,
           textDecorationStyle: node.textDecorationStyle,
           textDecorationThickness: node.textDecorationThickness,
+          textUnderlineOffset: node.textUnderlineOffset,
           textDecorationFills: node.textDecorationFills,
           leadingTrim: node.leadingTrim,
           fontFeatures: node.fontFeatures,

@@ -12,7 +12,7 @@ import {
 import { headlessHTMLReader } from '@open-pencil/core/io/formats/html/import'
 import { measureDocumentText, measureTextHeadlessly } from '@open-pencil/core/io/formats/raster'
 import { computeAllLayouts, sizeAutoResizingText } from '@open-pencil/core/layout'
-import { writeFileAtomic } from '@open-pencil/core/node/fs'
+import { resolveFileTarget, writeFileAtomic } from '@open-pencil/core/node/fs'
 import { prepareGraphFonts } from '@open-pencil/core/text'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { collectSceneMutation } from '@open-pencil/scene-graph/mutation-impact'
@@ -20,6 +20,7 @@ import { collectSceneMutation } from '@open-pencil/scene-graph/mutation-impact'
 import type { RequestedPage } from '#cli/app/target'
 import { installSystemFonts } from '#cli/fonts/system'
 import { printError } from '#cli/format'
+import { withFileTurn } from '#cli/headless/turns'
 
 /** The document formats the CLI reads and writes, with HTML read by the HTML engine. */
 export const CLI_IO_FORMATS = [...BUILTIN_IO_FORMATS, headlessHTMLReader]
@@ -90,13 +91,55 @@ export const documentWriteOptions = {
   output: { type: 'string', alias: 'o', description: 'Write to a different file', required: false }
 } as const
 
-/** Save a headless document as `.fig`, with the thumbnail `export --format fig` renders. */
-export async function writeFigDocument(graph: SceneGraph, filePath: string): Promise<void> {
+/**
+ * Save a headless document as `.fig`, with the thumbnail `export --format fig` renders. A command
+ * that can save over the file it loaded saves through `editDocumentFile` instead.
+ */
+export async function writeFigDocument(
+  graph: SceneGraph,
+  filePath: string,
+  beforeReplace?: () => Promise<void>
+): Promise<void> {
   // The thumbnail draws the Cover page, which a script run on one page may not have loaded.
   const cover = figThumbnailPageId(graph.getPages())
   if (cover) await loadDocumentPage(graph, cover)
   const result = await io.writeDocument('fig', graph, { renderThumbnail: true })
-  await writeFileAtomic(filePath, result.data, { symlink: 'follow' })
+  await writeFileAtomic(filePath, result.data, { symlink: 'follow', beforeReplace })
+}
+
+/**
+ * Runs `edit`, which loads `input` and may save it to `output`, once, with the function it is
+ * given. When both are one file, commands editing it take turns from load to save, so none writes
+ * over what another saved. The save fails when it finds the file changed by a program that takes
+ * no turns, or a link at `input` leading elsewhere by then; it looks just before it replaces the
+ * file, which leaves a moment for a change it cannot see.
+ */
+export async function editDocumentFile<T>(
+  input: string | undefined,
+  output: string | undefined,
+  edit: (save: (graph: SceneGraph) => Promise<void>) => Promise<T>
+): Promise<T> {
+  if (!input || !output) {
+    return edit(async (graph) => {
+      if (!output) throw new Error('There is no file to save to')
+      await writeFigDocument(graph, output)
+    })
+  }
+  const target = () => resolveFileTarget(resolve(input))
+  const file = await target()
+  if (file !== (await resolveFileTarget(resolve(output)))) {
+    return edit((graph) => writeFigDocument(graph, output))
+  }
+  return withFileTurn(file, (requireUnchanged) =>
+    edit((graph) =>
+      writeFigDocument(graph, file, async () => {
+        if ((await target()) !== file) {
+          throw new Error(`${input} leads to another file by now; nothing was saved`)
+        }
+        await requireUnchanged()
+      })
+    )
+  )
 }
 
 /** Loads a page not loaded yet with the fonts its text uses, as the editor prepares a page. */

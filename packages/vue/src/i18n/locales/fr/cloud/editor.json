@@ -205,6 +205,7 @@
   "settingsShowOnHome": "Afficher sur l’accueil",
   "settingsDisconnectServer": "Déconnecter le serveur",
   "settingsSignOutFailed": "Impossible de se déconnecter. Vérifiez votre connexion et réessayez.",
+  "settingsDisconnectSessionLeft": "Serveur déconnecté, mais la fermeture de session a échoué. Votre session sur le serveur est peut-être encore active.",
   "settingsDisconnectHeading": "Déconnecter {host} ?",
   "settingsDisconnectDescription": "Vous êtes déconnecté et ses espaces de travail quittent l’accueil sur cet appareil. Vos documents restent sur le serveur, et vous pouvez vous reconnecter à tout moment.",
   "settingsDisconnectUnsavedDescription": {

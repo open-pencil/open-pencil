@@ -4,9 +4,8 @@
 use open_pencil_fig::model::{self, NodeChange, Number, NumberUnits};
 
 use super::fields::{EffectProperty, Field, Target};
-use super::locked_ratio::UNSIZED_LAYER_SIDE;
 use super::passes::BoundValue;
-use crate::records::is_modeled_effect;
+use crate::records::{UNSIZED_LAYER_SIDE, is_modeled_effect};
 use crate::variables::Color;
 
 fn kiwi_color(color: Color) -> model::Color {

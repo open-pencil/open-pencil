@@ -1,1 +1,0 @@
-- The desktop app no longer cuts off a model that takes longer than 30 seconds to start or continue its reply, as local and reasoning models do with a large prompt.

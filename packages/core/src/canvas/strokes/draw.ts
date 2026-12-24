@@ -64,18 +64,28 @@ export function getStrokeJoinEntity(r: SkiaRenderer, join: string | undefined): 
 }
 
 /**
- * A stroke's dashes as CanvasKit takes them, or none for a solid line. Lengths that are all zero,
- * negative, or not finite make no dash: Skia refuses them, and the line is drawn solid. Skia reads
- * lengths as 32-bit floats, in which a tiny one is zero and a huge sum is infinite.
+ * A stroke's dash pattern as Figma reads it: lengths of zero dropped, so `[0, 10]` dashes as
+ * `[10]`, and none when the rest are all zero, negative, or not finite, for a solid line. Skia reads
+ * lengths as 32-bit floats, in which a tiny one is zero and a huge sum is infinite. An odd number
+ * of lengths alternates dash and gap through two rounds of the cycle.
  */
-export function normalizeDashPattern(dash: readonly number[] | undefined): number[] {
-  if (!dash || dash.length === 0) return []
-  // Figma permits odd-length alternating patterns; CanvasKit requires the
-  // on/off interval list to contain a pair for every cycle.
-  const pattern = dash.length % 2 === 0 ? [...dash] : [...dash, ...dash]
+export function dashCycle(dash: readonly number[] | undefined): number[] {
+  if (!dash) return []
+  const cycle = dash.filter((length) => length !== 0)
+  const pattern = paired(cycle)
   const period = pattern.reduce((sum, length) => Math.fround(sum + Math.fround(length)), 0)
-  if (!Number.isFinite(period) || period <= 0 || pattern.some((length) => length < 0)) return []
-  return pattern
+  if (!Number.isFinite(period) || period <= 0 || cycle.some((length) => length < 0)) return []
+  return cycle
+}
+
+/** `cycle` with a gap for every dash, an odd one run twice. */
+function paired(cycle: number[]): number[] {
+  return cycle.length % 2 === 0 ? cycle : [...cycle, ...cycle]
+}
+
+/** A stroke's dashes as CanvasKit takes them, a pair for every dash, or none for a solid line. */
+export function normalizeDashPattern(dash: readonly number[] | undefined): number[] {
+  return paired(dashCycle(dash))
 }
 
 /**

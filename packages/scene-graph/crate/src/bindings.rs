@@ -15,3 +15,6 @@ pub use apply::apply;
 pub use fields::{EffectProperty, Field, PaintList, Target};
 pub use passes::{BoundValue, LayerValues, bound_values};
 pub use read::{Binding, bindings};
+pub(crate) use read::{
+    claimed_targets, consumption_entries, is_unit, named_variable, names_variable,
+};

@@ -1,4 +1,4 @@
-import type { CachedTile, TileImageCache } from './cache'
+import { tileInView, type CachedTile, type TileImageCache, type TileView } from './cache'
 import {
   MIN_TILE_LEVEL,
   TILE_DEVICE_SIZE,
@@ -142,20 +142,24 @@ function planPyramid(
  * Whether another cached level stands in for a visible tile. Idle frames always make progress, so
  * the controller lets every hole wait; moving frames skip a tile dearer than their budget, so it
  * asks per tile, and one with no stand-in is mandatory rather than blank until the view stops.
+ * The `unedited` view asks for one that misses no edit, though an image in it may still get sharper.
  */
 export function standInLookup(
   cache: TileImageCache,
   pageId: string,
   level: number,
-  content: TileWorldBounds | null
+  content: TileWorldBounds | null,
+  view: TileView = 'latest'
 ): (key: TileKey) => boolean {
   let levels: number[] | undefined
   return (key) => {
+    const own = cache.getIfPresent(key)
+    if (own && tileInView(own, view)) return true
     levels ??= cache.fallbackLevels(pageId, level)
     // A picture from before a change stands in too: every image that decodes changes the page, and
     // drawing each tile under one at once would stop the view again and again. One that covers
     // the tile only in part does not, or the rest of it would show as a hole.
-    return cache.fallbackCoverage(key, levels, content)?.complete === true
+    return cache.fallbackCoverage(key, levels, content, view)?.complete === true
   }
 }
 

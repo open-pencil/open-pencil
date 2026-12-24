@@ -13,10 +13,12 @@ import type {
 import type { ConnectorEndpoint, SceneGraph, SceneNode, StrokeCap } from '@open-pencil/scene-graph'
 import { colorToHex } from '@open-pencil/scene-graph/color'
 import {
+  connectorEndIds,
   connectorRoute,
   connectorRouteEnds,
   connectorSublayers,
-  curveMidpoint
+  curveMidpoint,
+  resolvedEnd
 } from '@open-pencil/scene-graph/connectors'
 import { getParentWorldMatrix, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import {
@@ -435,9 +437,11 @@ class PageWriter {
   }
 
   private end(
-    endpoint: ConnectorEndpoint | null,
+    connector: SceneNode,
+    connected: ConnectorEndpoint | null,
     prefix: 'exit' | 'entry'
   ): Record<string, string> {
+    const endpoint = resolvedEnd(this.graph, connector, connected)
     const node = endpoint?.nodeId ? this.graph.getNode(endpoint.nodeId) : undefined
     if (!endpoint || !node) return {}
     const side = SIDE_POINTS[endpoint.magnet]
@@ -484,8 +488,7 @@ class PageWriter {
     // A connector without its line and label is not one draw.io could draw.
     const parts = connectorSublayers(this.graph, node)
     if (!parts) return
-    const startId = node.connectorStart?.nodeId
-    const endId = node.connectorEnd?.nodeId
+    const [startId, endId] = connectorEndIds(this.graph, node)
     const lineType = node.connectorLineType
     this.push(node, parent, {
       kind: 'edge',
@@ -498,8 +501,8 @@ class PageWriter {
         startArrow: ARROWS[node.connectorStartCap],
         endArrow: ARROWS[node.connectorEndCap],
         ...lineValues(parts.line),
-        ...this.end(node.connectorStart, 'exit'),
-        ...this.end(node.connectorEnd, 'entry'),
+        ...this.end(node, node.connectorStart, 'exit'),
+        ...this.end(node, node.connectorEnd, 'entry'),
         ...fontValues(parts.label)
       }),
       geometry: this.edgeGeometry(node, parent),

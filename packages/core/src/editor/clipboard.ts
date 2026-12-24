@@ -1,4 +1,4 @@
-import { isEqual, uniq } from 'es-toolkit'
+import { isEmptyObject, isEqual, omitBy, uniq } from 'es-toolkit'
 
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
 import { CommittedGraphEventError, type SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -283,7 +283,8 @@ export function createClipboardActions(ctx: EditorContext) {
       .map((node) => treeKeepingIds(node, (id) => ctx.graph.nodes.has(id)))
     const selectedTrees = createdTrees.map(pastedTree)
     const dependencyTrees = separateDependencies(dependencies, createdTrees).map(pastedTree)
-    const { pastedCopyPath, pastedReferences } = createPastedReferences(
+    const { pastedCopyPath, pastedReferences, recordPastedInstance } = createPastedReferences(
+      ctx.graph,
       [...liveTrees, ...selectedTrees, ...dependencyTrees],
       swapProperty
     )
@@ -331,9 +332,11 @@ export function createClipboardActions(ctx: EditorContext) {
       for (const node of nodes) {
         const tree = selectedTreeByRoot.get(node)
         // Figma shows the component as it is now, not as it was copied.
-        const pastedId = tree
-          ? createNodeTree(node, pasteTarget, tree)
-          : ctx.graph.createInstance(node.id, pasteTarget)?.id
+        const instance = tree ? null : ctx.graph.createInstance(node.id, pasteTarget)
+        if (instance) {
+          recordPastedInstance(node, instance)
+        }
+        const pastedId = tree ? createNodeTree(node, pasteTarget, tree) : instance?.id
         if (pastedId) {
           created.push(pastedId)
         }
@@ -343,12 +346,8 @@ export function createClipboardActions(ctx: EditorContext) {
       for (const [source, id, tree, scope] of pastedLayers) {
         const node = ctx.graph.getNode(id)
         const resolved = pastedReferences(source, tree, scope)
-        if (
-          node &&
-          (node.componentId !== resolved.componentId ||
-            !isEqual(node.instanceOverrides, resolved.instanceOverrides))
-        )
-          ctx.graph.updateNode(id, resolved)
+        const changed = node && omitBy(resolved, (value, key) => isEqual(node[key], value))
+        if (changed && !isEmptyObject(changed)) ctx.graph.updateNode(id, changed)
       }
       for (const { pastedIds } of [...dependencyTrees, ...selectedTrees]) {
         keepPastedBoundPaints(ctx.graph, pastedIds, applied)

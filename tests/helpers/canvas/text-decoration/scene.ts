@@ -1,4 +1,5 @@
 import type { SceneGraph, TextDecoration } from '@open-pencil/scene-graph'
+import { percentLength } from '@open-pencil/scene-graph/text'
 
 import { solid } from '../paints'
 
@@ -59,4 +60,24 @@ export function createDecorationColourScene(graph: SceneGraph, pageId: string): 
         }))
       }).id
   )
+}
+
+/** One text in two sizes under an underline whose lengths are a percent of each; returns its ID. */
+export function createPercentUnderlineScene(graph: SceneGraph, pageId: string): string[] {
+  const text = graph.createNode('TEXT', pageId, {
+    name: 'Percent underline',
+    x: 40,
+    y: 40,
+    width: 320,
+    height: 100,
+    text: 'Hxxn Hxxn',
+    fontSize: 32,
+    textAutoResize: 'HEIGHT',
+    textDecoration: 'UNDERLINE',
+    textDecorationThickness: percentLength(6.25),
+    textUnderlineOffset: percentLength(25),
+    fills: [solid(0.08, 0.1, 0.18)],
+    styleRuns: [{ start: 5, length: 4, style: { fontSize: 64 } }]
+  })
+  return [text.id]
 }

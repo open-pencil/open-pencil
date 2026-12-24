@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
+import { FigBlobTable, nodeChangeToProps, sceneNodeToKiwi } from '#fig/node-change/index'
 import { importStyleRuns } from '#fig/node-change/style/runs'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph, type StyleRun } from '@open-pencil/scene-graph'
+import { percentLength, pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 // Field names and shapes from the Kiwi schema (`packages/kiwi/src/fig/schema/fig.kiwi`): a style
@@ -185,8 +186,8 @@ describe('character ranges in .fig style overrides', () => {
     const node = graph.createNode('TEXT', graph.getPages()[0].id, {
       text: 'Hello world',
       textDecoration: 'UNDERLINE',
-      textDecorationThickness: 3,
-      textUnderlineOffset: 2,
+      textDecorationThickness: pixelLength(3),
+      textUnderlineOffset: pixelLength(2),
       styleRuns: runs
     })
     const [change] = sceneNodeToKiwi(
@@ -199,6 +200,39 @@ describe('character ranges in .fig style overrides', () => {
     )
     const [override] = change.textData?.styleOverrideTable ?? []
     expect(override).toMatchObject({ textDecorationThickness: auto, textUnderlineOffset: auto })
+  })
+
+  test('keep underline lengths in percent of the font size, on the layer and on a range', () => {
+    const thickness = { value: 6.25, units: 'PERCENT' }
+    const offset = { value: 25, units: 'PERCENT' }
+    const lengths = { textDecorationThickness: thickness, textUnderlineOffset: offset }
+    const kept = {
+      textDecorationThickness: percentLength(6.25),
+      textUnderlineOffset: percentLength(25)
+    }
+    const props = nodeChangeToProps(
+      textChange([{ styleID: 1, ...lengths }], [0, 0, 1, 1], {
+        textDecoration: 'UNDERLINE',
+        ...lengths
+      }),
+      []
+    )
+    expect(props).toMatchObject(kept)
+    expect(props.styleRuns?.[0]?.style).toEqual(kept)
+
+    const graph = new SceneGraph()
+    const { nodeType: _type, ...text } = props
+    const node = graph.createNode('TEXT', graph.getPages()[0].id, text)
+    const [change] = sceneNodeToKiwi(
+      node,
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
+    expect(change).toMatchObject(lengths)
+    expect(change.textData?.styleOverrideTable?.[0]).toMatchObject(lengths)
   })
 
   test("read and write the colour variable a range's own fill is bound to", () => {

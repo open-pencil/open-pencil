@@ -52,6 +52,142 @@ describe('vector layers in HTML export', () => {
     expect(svg.match(/ d="([^"]*)"/)?.[1].match(/M/g)).toHaveLength(2)
   })
 
+  test('animate the fill of a dashed path, drawn apart from its dashes', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 120, height: 80 })
+    const blue: Fill = { ...gradient, type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 } }
+    graph.createNode('VECTOR', frame.id, {
+      width: 80,
+      height: 40,
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 80, y: 0 },
+          { x: 80, y: 40 }
+        ],
+        segments: [
+          { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
+          { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+        ],
+        regions: []
+      },
+      fills: [blue],
+      strokes: [{ ...blue, weight: 2, align: 'CENTER', dashPattern: [8, 4] }],
+      keyframeTracks: {
+        'fills/0/opacity': {
+          operation: 'SET',
+          keyframes: [0, 1].map((time) => ({
+            time,
+            value: { type: 'FLOAT' as const, value: 1 - time },
+            easing: easingPreset('LINEAR')
+          }))
+        }
+      }
+    })
+
+    const { html } = await renderNodesToHTML(graph, [frame.id])
+    const svg = expectDefined(/<svg[\s\S]*<\/svg>/.exec(html))[0]
+    // The whole path filled and its fitted dashes stroked, the paint on the drawing for both.
+    expect(svg.match(/<path /g)).toHaveLength(2)
+    expect(svg).not.toMatch(/<path [^>]*fill="#/i)
+    expect(html).toMatch(/@keyframes[^}]*--op-paint-fill-opacity:/)
+  })
+
+  test('animate the first of several fills, which keeps the others still', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 120, height: 80 })
+    const solid = (r: number, b: number): Fill => ({
+      ...gradient,
+      type: 'SOLID',
+      color: { r, g: 0, b, a: 1 },
+      opacity: 0.5
+    })
+    graph.createNode('VECTOR', frame.id, {
+      width: 80,
+      height: 40,
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 80, y: 0 },
+          { x: 80, y: 40 }
+        ],
+        segments: [
+          { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
+          { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
+          { start: 2, end: 0, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+        ],
+        regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2]] }]
+      },
+      fills: [solid(0, 1), solid(1, 0)],
+      strokes: [],
+      keyframeTracks: {
+        'fills/0/opacity': {
+          operation: 'SET',
+          keyframes: [0, 1].map((time) => ({
+            time,
+            value: { type: 'FLOAT' as const, value: 1 - time },
+            easing: easingPreset('LINEAR')
+          }))
+        }
+      }
+    })
+
+    const { html } = await renderNodesToHTML(graph, [frame.id])
+    const svg = expectDefined(/<svg[\s\S]*<\/svg>/.exec(html))[0]
+    // The blue fill below takes the drawing's paint; the red one above keeps its own.
+    expect(svg.match(/<path /g)).toHaveLength(2)
+    expect(svg.match(/var\(--op-paint-fill\)/g)).toHaveLength(1)
+    expect(svg).toMatch(/<path [^>]*fill="#FF0000"/i)
+    expect(html).toMatch(/@keyframes[^}]*--op-paint-fill-opacity:/)
+  })
+
+  test('animate the stroke of a translucent path with heads, which keep its colour', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 120, height: 80 })
+    graph.createNode('VECTOR', frame.id, {
+      width: 80,
+      height: 0,
+      fills: [],
+      strokeCap: 'TRIANGLE_FILLED',
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 80, y: 0 }
+        ],
+        segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+        regions: []
+      },
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 1, g: 0, b: 0, a: 1 },
+          opacity: 0.5,
+          visible: true,
+          weight: 4,
+          align: 'CENTER'
+        }
+      ],
+      keyframeTracks: {
+        'strokes/0/opacity': {
+          operation: 'SET',
+          keyframes: [0, 1].map((time) => ({
+            time,
+            value: { type: 'FLOAT' as const, value: 1 - time },
+            easing: easingPreset('LINEAR')
+          }))
+        }
+      }
+    })
+
+    const { html } = await renderNodesToHTML(graph, [frame.id])
+    const svg = expectDefined(/<svg[\s\S]*<\/svg>/.exec(html))[0]
+    // The line and its heads opaque in one group, which takes the stroke's opacity once.
+    expect(svg.match(/style="opacity: var\(--op-paint-stroke-opacity\)"/g)).toHaveLength(1)
+    expect(svg.match(/style="fill: var\(--op-paint-stroke\)"/g)).toHaveLength(2)
+    expect(svg).not.toContain('stroke-opacity=')
+    expect(html).toMatch(/@keyframes[^}]*--op-paint-stroke-opacity: 1/)
+  })
+
   test('draw their paths as inline SVG with def ids of their own', async () => {
     const graph = new SceneGraph()
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
@@ -240,6 +376,50 @@ describe('a layer its timeline trims, as the HTML vector renderer draws it', () 
     })
     expect(shapes.some(isOutline)).toBe(false)
     expect(shapes.some((shape) => (shape.attrs.stroke ?? 'none') !== 'none')).toBe(true)
+  })
+
+  test('a trimmed dashed path keeps one line with its dashes, for the trim to run along', () => {
+    const black = { r: 0, g: 0, b: 0, a: 1 }
+    const shapes = drawnShapes('VECTOR', {
+      vectorNetwork: network,
+      keyframeTracks: trimmed,
+      strokes: [
+        {
+          type: 'SOLID',
+          color: black,
+          opacity: 1,
+          visible: true,
+          weight: 3,
+          align: 'CENTER',
+          dashPattern: [8, 4]
+        }
+      ]
+    })
+    const stroked = shapes.filter((shape) => (shape.attrs.stroke ?? 'none') !== 'none')
+    expect(stroked.map((shape) => [shape.attrs.d, shape.attrs['stroke-dasharray']])).toEqual([
+      ['M0 0L80 40', '8 4']
+    ])
+  })
+
+  test('a trimmed dashed path pulled back under its head keeps its dashes', () => {
+    const shapes = drawnShapes('VECTOR', {
+      vectorNetwork: network,
+      keyframeTracks: trimmed,
+      strokeCap: 'TRIANGLE_FILLED',
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          visible: true,
+          weight: 3,
+          align: 'CENTER',
+          dashPattern: [8, 4]
+        }
+      ]
+    })
+    const stroked = shapes.filter((shape) => (shape.attrs.stroke ?? 'none') !== 'none')
+    expect(stroked.map((shape) => shape.attrs['stroke-dasharray'])).toEqual(['8 4'])
   })
 
   test('a trimmed line is stroked along its whole length', () => {

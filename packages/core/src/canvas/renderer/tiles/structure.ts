@@ -10,7 +10,8 @@ import {
   type RenderChunkPictureCache
 } from '#core/canvas/renderer/chunks'
 
-import type { TileImageCache } from './cache'
+import type { AwaitingTiles } from './awaiting'
+import type { InvalidationReason, TileImageCache } from './cache'
 import type { TileWorldBounds } from './geometry'
 
 /** Structural changes a frame applies one subtree at a time; more rebuild the whole page. */
@@ -25,6 +26,7 @@ export interface PendingInvalidation {
   nodeId: string
   previousBounds: TileWorldBounds[]
   layerOnly: boolean
+  reason: InvalidationReason
 }
 
 /** A layer added, removed, or moved, with the parent that reported it. */
@@ -33,12 +35,13 @@ export interface PendingStructureChange {
   parentId: string | null
 }
 
-/** What a page's changes are applied to: its chunk index and the caches built from it. */
+/** What a page's changes are applied to: its chunk index and what was drawn from it. */
 export interface PageTiles {
   index: RenderChunkIndex
   pageId: string
   pictureCache: RenderChunkPictureCache
   tileCache: TileImageCache
+  awaiting: AwaitingTiles
 }
 
 type ChunkChange = { removed: RenderChunk[]; added: RenderChunk[]; reordered?: boolean }
@@ -47,10 +50,15 @@ type ChunkChange = { removed: RenderChunk[]; added: RenderChunk[]; reordered?: b
  * Marks the tiles under `bounds` for rendering again, and the tiles under every glass or
  * background blur that reads the canvas there, since they drew what lay under it.
  */
-function invalidateTiles(page: PageTiles, bounds: TileWorldBounds, contentGeneration: number) {
-  page.tileCache.invalidateBounds(page.pageId, bounds, contentGeneration)
-  for (const chunk of page.index.backdropsReaching(bounds)) {
-    page.tileCache.invalidateBounds(page.pageId, chunk, contentGeneration)
+function invalidateTiles(
+  page: PageTiles,
+  bounds: TileWorldBounds,
+  contentGeneration: number,
+  reason: InvalidationReason = 'change'
+) {
+  for (const area of [bounds, ...page.index.backdropsReaching(bounds)]) {
+    page.tileCache.invalidateBounds(page.pageId, area, contentGeneration, reason)
+    page.awaiting.invalidateBounds(area)
   }
 }
 
@@ -65,8 +73,9 @@ export function applyInvalidations(
   invalidations: readonly PendingInvalidation[],
   contentGeneration: number
 ): void {
-  const { index, pictureCache, tileCache } = page
+  const { index, pictureCache, tileCache, awaiting } = page
   tileCache.advanceGeneration(contentGeneration)
+  awaiting.advanceGeneration(contentGeneration)
   for (const invalidation of invalidations) {
     const before = invalidation.previousBounds
     const chunks = index.getChunksDependingOnNode(invalidation.nodeId)
@@ -75,7 +84,9 @@ export function applyInvalidations(
     const after = invalidation.layerOnly
       ? compact([subtreeBounds(graph, invalidation.nodeId)])
       : index.getChunksDependingOnNode(invalidation.nodeId)
-    for (const bounds of [...before, ...after]) invalidateTiles(page, bounds, contentGeneration)
+    for (const bounds of [...before, ...after]) {
+      invalidateTiles(page, bounds, contentGeneration, invalidation.reason)
+    }
   }
 }
 
@@ -92,11 +103,12 @@ export function applyStructureChanges(
   changes: readonly PendingStructureChange[],
   contentGeneration: number
 ): boolean {
-  const { index, pageId, pictureCache, tileCache } = page
+  const { index, pageId, pictureCache, tileCache, awaiting } = page
   if (!graph.getNode(pageId)) return false
   changes = withoutCoveredLayers(graph, index, changes)
   if (changes.length > MAX_INCREMENTAL_STRUCTURE_CHANGES) return false
   tileCache.advanceGeneration(contentGeneration)
+  awaiting.advanceGeneration(contentGeneration)
   let reordered = false
   const rebuiltIds = new Set<string>()
   for (const { nodeId, parentId } of changes) {

@@ -11,7 +11,7 @@ import {
 
 import { pageOptions } from '#cli/app/target'
 import { bold, dim, entity, fmtList, kv, printError, warn } from '#cli/format'
-import { documentWriteOptions, writeFigDocument } from '#cli/headless'
+import { documentWriteOptions, editDocumentFile } from '#cli/headless'
 import { readTextSource } from '#cli/input'
 import { runToolData } from '#cli/tool-data'
 
@@ -147,18 +147,21 @@ const call = defineCommand({
       }
       const def = findTool(args.name)
       const toolArgs = await readToolArgs(args)
-      const { result, graph } = await runToolData(args.file, def.name, toolArgs, args)
-      if (args.json) console.log(JSON.stringify(result, null, 2))
-      else printResult(result)
-
       const outPath = args.output || (args.write ? args.file : undefined)
-      if (!graph || !toolChangesDocument(def)) return
-      if (outPath) {
-        await writeFigDocument(graph, outPath)
-        if (!args.json) console.error(dim(`Written to ${outPath}`))
-      } else if (!args.json) {
-        console.error(warn('Changes were not saved; pass --write or --output'))
-      }
+      const savedPath = toolChangesDocument(def) ? outPath : undefined
+      await editDocumentFile(args.file, savedPath, async (save) => {
+        const { result, graph } = await runToolData(args.file, def.name, toolArgs, args)
+        if (args.json) console.log(JSON.stringify(result, null, 2))
+        else printResult(result)
+
+        if (!graph || !toolChangesDocument(def)) return
+        if (outPath) {
+          await save(graph)
+          if (!args.json) console.error(dim(`Written to ${outPath}`))
+        } else if (!args.json) {
+          console.error(warn('Changes were not saved; pass --write or --output'))
+        }
+      })
     } catch (error) {
       printError(error)
       process.exit(1)
