@@ -161,3 +161,47 @@ test('a layer moved to another variant and back keeps the default in instances',
   graph.syncInstances(fancy.main.id)
   expect(look(graph, instance)).toEqual(['Plain', false])
 })
+
+const BOUND_CONTENT = [
+  { field: 'text', type: 'STRING', main: 'Fancy', own: 'Bound', at: 0 },
+  { field: 'visible', type: 'BOOLEAN', main: true, own: true, at: 1 }
+] as const
+
+function contentVariable(graph: SceneGraph, type: 'STRING' | 'BOOLEAN', value: string | boolean) {
+  const collection = graph.createCollection('Content')
+  return graph.createVariable('Shown', type, collection.id, value).id
+}
+
+test.each(BOUND_CONTENT)(
+  'instances show the variable a main’s $field is bound to, and the default once it is unbound',
+  ({ field, type, main, at }) => {
+    const { graph, fancy, use } = openedSet()
+    const layer = graph.getChildren(fancy.main.id)[at]
+    const instance = use(fancy.main)
+    graph.bindVariable(layer.id, field, contentVariable(graph, type, main))
+    graph.syncInstances(fancy.main.id)
+    const shown = [instance, use(fancy.main)].map((holder) => look(graph, holder)[at])
+    expect(shown).toEqual([main, main])
+    graph.unbindVariable(layer.id, field)
+    graph.syncInstances(fancy.main.id)
+    expect(look(graph, instance)).toEqual(['Plain', false])
+  }
+)
+
+test.each(BOUND_CONTENT)(
+  'an instance shows the variable its own $field is bound to over the default',
+  ({ field, type, own, at }) => {
+    const { graph, fancy, use } = openedSet()
+    const instance = use(fancy.main)
+    const copy = graph.getChildren(instance.id)[at]
+    graph.bindVariable(copy.id, field, contentVariable(graph, type, own))
+    graph.updateNode(copy.id, { [field]: own })
+    graph.updateNode(graph.getChildren(fancy.main.id)[at].id, { opacity: 0.5 })
+    graph.syncInstances(fancy.main.id)
+    const synced = look(graph, instance)[at]
+    graph.deleteNode(copy.id)
+    graph.syncInstances(fancy.main.id)
+    const made = look(graph, instance)[at]
+    expect([synced, made]).toEqual([own, own])
+  }
+)

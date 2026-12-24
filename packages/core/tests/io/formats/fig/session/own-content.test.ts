@@ -209,3 +209,43 @@ test('an instance of a duplicated variant shows the defaults, also once reopened
   expect(shown(graph)).toEqual(expected)
   expect(shown(await reopen(graph))).toEqual(expected)
 })
+
+test.each(['Kind=Fancy', 'Default use'])(
+  'variables bound in %s show over the defaults through an edit, undo, and redo',
+  async (holder) => {
+    const { graph, editor } = await openBadges()
+    const collection = graph.createCollection('Content')
+    const text = graph.createVariable('Text', 'STRING', collection.id, 'Fancy')
+    const shown = graph.createVariable('Shown', 'BOOLEAN', collection.id, true)
+    const look = () => {
+      editor.flushComponentSync()
+      return badgeLook(graph, 'Default use')
+    }
+    editor.bindVariable(layerOf(graph, holder, 0).id, 'text', text.id)
+    editor.bindVariable(layerOf(graph, holder, 1).id, 'visible', shown.id)
+    for (const at of [0, 1]) {
+      editor.updateNodeWithUndo(layerOf(graph, 'Kind=Fancy', at).id, { opacity: 0.9 })
+    }
+    expect(look()).toEqual(MAIN_LOOK)
+    for (let step = 0; step < 4; step++) {
+      editor.undoAction()
+    }
+    expect(look()).toEqual(DEFAULT_LOOK)
+    for (let step = 0; step < 4; step++) {
+      editor.redoAction()
+    }
+    expect(look()).toEqual(MAIN_LOOK)
+  }
+)
+
+test('an instance’s own variables show over the defaults once reopened and edited', async () => {
+  const { graph, editor } = await openBadges()
+  const collection = graph.createCollection('Content')
+  const text = graph.createVariable('Text', 'STRING', collection.id, 'Bound')
+  editor.bindVariable(layerOf(graph, 'Default use', 0).id, 'text', text.id)
+  const saved = await reopen(graph)
+  const main = named(saved, 'Kind=Fancy')
+  saved.updateNode(saved.getChildren(main.id)[0].id, { opacity: 0.9 })
+  saved.syncInstances(main.id)
+  expect(badgeLook(saved, 'Default use')).toEqual({ ...DEFAULT_LOOK, label: 'Bound' })
+})

@@ -7,7 +7,8 @@ import type {
 } from '../types'
 import { hasLayerOverride, overrideTarget } from './addressing'
 import { instanceMainComponent } from './main-component'
-import { assignmentOverrideField, hasInstanceOverride } from './overrides'
+import { assignmentOverrideField, hasInstanceOverride, instanceOverridesAt } from './overrides'
+import { recordedBindingChanges } from './overrides/values'
 import { defaultOverOwnContent } from './own-content'
 
 /** SLOT_CONTENT is absent because it drives children, which `ownsSlotContent` keeps instead. */
@@ -75,6 +76,23 @@ function enclosingAssignment(
   return findEnclosingAssignment(graph, node, propertyId)?.value
 }
 
+function followsVariable(
+  graph: SceneGraph,
+  copy: SceneNode,
+  layer: SceneNode,
+  field: string
+): boolean {
+  const target = overrideTarget(graph, copy)
+  const recorded =
+    target &&
+    recordedBindingChanges(
+      instanceOverridesAt(target.owner.instanceOverrides, target.path),
+      layer,
+      copy.componentScale
+    )
+  return Object.hasOwn((recorded ?? layer).boundVariables, field)
+}
+
 function shownDefault(
   graph: SceneGraph,
   copy: SceneNode,
@@ -83,7 +101,12 @@ function shownDefault(
 ): string | undefined {
   const field = PROPERTY_REFERENCE_FIELDS[reference.field]
   const value = defaultOverOwnContent(graph, layer, reference)
-  if (!field || value === undefined || hasLayerOverride(graph, copy, field)) {
+  if (
+    !field ||
+    value === undefined ||
+    hasLayerOverride(graph, copy, field) ||
+    followsVariable(graph, copy, layer, field)
+  ) {
     return undefined
   }
   return value
