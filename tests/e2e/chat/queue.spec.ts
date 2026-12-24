@@ -109,14 +109,8 @@ test('a message waiting in the floating chat goes once the side panels are back'
   configuredChat: chat
 }) => {
   const { page } = chat
-  const showPanels = (show: boolean) =>
-    page.evaluate((showUI) => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('OpenPencil store not initialized')
-      store.state.showUI = showUI
-    }, show)
   await chat.designTab.click()
-  await showPanels(false)
+  await page.keyboard.press('ControlOrMeta+Backslash')
   await expect(chat.designTab).toHaveCount(0)
   await page.keyboard.press('ControlOrMeta+j')
   await chat.submit('paused short stream')
@@ -130,7 +124,7 @@ test('a message waiting in the floating chat goes once the side panels are back'
   await page.keyboard.press('Alt+Enter')
   await expect(page.getByTestId('chat-queued-message')).toHaveCount(1)
 
-  await showPanels(true)
+  await page.getByTestId('editor-show-ui').click()
   await expect(chat.designTab).toHaveAttribute('data-state', 'active')
   await expect(page.getByTestId('chat-panel')).toBeAttached()
   await finishPausedReply(page)

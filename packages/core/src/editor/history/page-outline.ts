@@ -14,6 +14,8 @@ export interface OutlineStates {
   other: PageOutline
   /** The items the edit moved, which their order alone cannot always tell. */
   moved?: readonly string[]
+  /** Pages the edit added that stay on both sides, where they are now. */
+  staying?: ReadonlySet<string>
 }
 
 const moveListeners = new WeakMap<SceneGraph, Set<(id: string) => void>>()
@@ -159,8 +161,9 @@ export function restoredPageOutline(states: OutlineStates): PageOutline {
   }
 
   const placed = placedItems(recorded, other, new Set(states.moved))
-  for (const item of recorded.values()) if (placed.has(item.id)) place(item)
-  for (const id of other.keys()) if (!recorded.has(id)) remove(id)
+  for (const item of recorded.values())
+    if (placed.has(item.id) && !states.staying?.has(item.id)) place(item)
+  for (const id of other.keys()) if (!recorded.has(id) && !states.staying?.has(id)) remove(id)
   for (const { id, name } of recorded.values()) {
     const item = items.get(id)
     const was = other.get(id)

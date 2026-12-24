@@ -244,7 +244,12 @@ function restoredPluginData(states: FieldStates, side: Side): unknown {
  * Merges the page outline item by item once the canvases are back, so undoing one person's folder
  * edit keeps the folders and placements others changed since, and puts the canvases in its order.
  */
-function restorePageOutline(graph: SceneGraph, change: DocumentChange, side: Side): void {
+function restorePageOutline(
+  graph: SceneGraph,
+  change: DocumentChange,
+  side: Side,
+  staying: ReadonlySet<string>
+): void {
   const field = OPEN_PENCIL_PLUGIN_DATA.pageFolders
   const root = graph.getNode(graph.rootId)
   if (!root) return
@@ -276,7 +281,8 @@ function restorePageOutline(graph: SceneGraph, change: DocumentChange, side: Sid
     live: [...live, ...flatOutline(livePages.filter((id) => !listed.has(id)))],
     recorded: outlineOf(side, opposite),
     other: outlineOf(opposite, side),
-    moved: change.movedPageItems
+    moved: change.movedPageItems,
+    staying
   })
   const folders = outline.some((item) => item.name !== undefined) ? outline : undefined
   const pluginData = withPluginData(root.pluginData, field, folders)
@@ -365,51 +371,63 @@ function pagesInUse(graph: SceneGraph, created: readonly StoredLayer[]): Set<str
 }
 
 /**
- * Deletes what the edit had not recorded on the pages it deletes again, as deleting the page does,
- * and returns it so undo brings it back; undefined when there is nothing.
+ * Deletes the pages a step deletes as they are now, as deleting them by hand does: with layers
+ * loaded, drawn, or moved there since, and keeping main components used elsewhere. Returns the
+ * recorded layers left to delete, those that were on no deleted page.
  */
-function deleteUnrecorded(
-  graph: SceneGraph,
-  change: DocumentChange,
-  deleted: readonly StoredLayer[]
-): DocumentChange | undefined {
-  const pages = new Set(deleted.flatMap((node) => (node.type === 'CANVAS' ? [node.id] : [])))
-  if (pages.size === 0) return undefined
-  const ids = unrecordedChildren(graph, deleted).filter((id) => pages.has(graph.pageOf(id) ?? ''))
-  if (ids.length === 0) return undefined
-  const finish = captureDocumentChange(graph, change.pageId)
-  const kept = keepUsedMainComponents(graph, ids)
-  for (const id of ids) if (!kept.has(id)) graph.deleteNode(id)
-  return finish()
+function deletePagesAgain(graph: SceneGraph, deleted: readonly StoredLayer[]): StoredLayer[] {
+  const pageIds = deleted.flatMap((node) => (node.type === 'CANVAS' ? [node.id] : []))
+  if (pageIds.length === 0) return [...deleted]
+  const inPages = new Set(pageIds)
+  // Parents come first, so a layer's page is known before the layer.
+  const elsewhere = deleted.filter(({ id, parentId }) => {
+    if (parentId && inPages.has(parentId)) inPages.add(id)
+    return !inPages.has(id)
+  })
+  keepUsedMainComponents(graph, pageIds)
+  for (const id of pageIds) graph.deleteNode(id)
+  return elsewhere
 }
 
-/** Replays a recorded step, which keeps what its redo removed beyond the record for its undo. */
+/**
+ * Replays a recorded step. Redoing a page's deletion records the step again from what it deleted
+ * this time, so its undo brings back the page as it was then rather than when first deleted.
+ */
 export function replayDocumentChange(graph: SceneGraph, change: DocumentChange, side: Side): void {
-  const carried = applyDocumentChange(graph, change, side)
-  if (carried) change.carried = carried
-  else delete change.carried
+  const deletesPages =
+    side === 'after' &&
+    change.deleted.some((node) => node.type === 'CANVAS' && graph.getNode(node.id))
+  if (!deletesPages) {
+    applyDocumentChange(graph, change, side)
+    return
+  }
+  const finish = captureDocumentChange(graph, change.pageId)
+  try {
+    applyDocumentChange(graph, change, side)
+  } catch (error) {
+    // The step stays as it was recorded; only the recording ends.
+    finish()
+    throw error
+  }
+  const { renames: _renames, ...replayed } = finish()
+  Object.assign(change, replayed)
 }
 
 /**
  * Puts what an edit touched back as it was on one side of it. The graph must be as the other
  * side left it; what the edit did not touch is left alone, and so are comments. A graph that
  * holds only part of the document, such as one page, gets the part of the change it has room
- * for. Returns what it removed beyond the record (`DocumentChange.carried`).
+ * for.
  */
-export function applyDocumentChange(
-  graph: SceneGraph,
-  change: DocumentChange,
-  side: Side
-): DocumentChange | undefined {
+export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, side: Side): void {
   // A page that stayed when its creation was undone, as others had drawn on it, is there already.
+  const present = change.created.filter((node) => graph.getNode(node.id)?.type === 'CANVAS')
+  const staying = new Set(side === 'after' ? present.map((node) => node.id) : [])
   const restored =
-    side === 'before'
-      ? change.deleted
-      : change.created.filter((node) => graph.getNode(node.id)?.type !== 'CANVAS')
-  const carried = side === 'before' ? change.carried : undefined
+    side === 'before' ? change.deleted : change.created.filter((node) => !staying.has(node.id))
   // A layer the step brings back whose id another layer took meanwhile cannot come back without
   // replacing that one, so nothing changes.
-  for (const { id } of [...restored, ...(carried?.deleted ?? [])]) {
+  for (const { id } of restored) {
     if (graph.getNode(id)) throw new Error(`Layer id collision ${id}: the step cannot be replayed`)
   }
   if (change.settings) restoreSettings(graph, change.settings, side)
@@ -424,7 +442,6 @@ export function applyDocumentChange(
       graph.willChangeCollection(id)
     )
   }
-  let unrecorded: DocumentChange | undefined
   graph.preserveSourceMetadataDuring(() => {
     for (const node of restored) {
       const { parentId, childIds: _childIds, ...fields } = structuredClone(node)
@@ -434,10 +451,11 @@ export function applyDocumentChange(
     // Parents come first, so a layer never moves under one of its own descendants.
     const broughtBack = new Set(restored.map(({ id }) => id))
     for (const list of change.children[side]) restoreChildList(graph, list, broughtBack)
-    const staying = side === 'before' ? pagesInUse(graph, change.created) : new Set<string>()
+    if (side === 'before') for (const id of pagesInUse(graph, change.created)) staying.add(id)
     const removed =
-      side === 'before' ? change.created.filter((node) => !staying.has(node.id)) : change.deleted
-    if (side === 'after') unrecorded = deleteUnrecorded(graph, change, removed)
+      side === 'before'
+        ? change.created.filter((node) => !staying.has(node.id))
+        : deletePagesAgain(graph, change.deleted)
     // Layers that survive have moved out of the removed ones by now, except ones the edit never
     // touched, such as a collaborator's put into an agent's frame: those move out here.
     keepOthersLayers(graph, removed)
@@ -451,14 +469,12 @@ export function applyDocumentChange(
       const node = sized ? graph.getNode(update.id) : undefined
       if (node) restoredHuggedSize(node)
     }
-    restorePageOutline(graph, change, side)
-    if (carried) applyDocumentChange(graph, carried, 'before')
+    restorePageOutline(graph, change, side, staying)
   })
   // What variant switches kept for layers the edit renamed, and the copies removed inside them,
   // follow them to this side's ids.
   followRenames(graph, change.renames, side)
   graph.clearAbsPosCache()
-  return unrecorded
 }
 
 /**

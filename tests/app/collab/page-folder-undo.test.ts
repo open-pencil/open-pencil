@@ -213,3 +213,77 @@ test('undoing a new page keeps it once someone else drew on it', async () => {
     }
   })
 })
+
+test("redoing a page deletion keeps someone else's regrouping of its layers for undo", async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const page = host.graph.addPage('Draft').id
+    const wrapped = host.graph.createNode('RECTANGLE', page, { name: 'Wrapped' }).id
+    const moved = host.graph.createNode('RECTANGLE', page, { name: 'Moved' }).id
+    await settle()
+    host.deletePage(page)
+    host.undo.undo()
+    await settle()
+    const first = guest.graph.getPages()[0].id
+    const frame = guest.graph.createNode('FRAME', page, { name: 'Theirs' }).id
+    guest.graph.reparentNode(wrapped, frame)
+    guest.graph.reparentNode(moved, first)
+    await settle()
+
+    for (let round = 0; round < 2; round++) {
+      host.undo.redo()
+      await settle()
+      for (const peer of [host, guest]) {
+        expect(peer.graph.getNode(page)).toBeUndefined()
+        expect(peer.graph.getNode(wrapped)).toBeUndefined()
+        expect(peer.graph.getNode(moved)?.parentId).toBe(first)
+      }
+      host.undo.undo()
+      await settle()
+      for (const peer of [host, guest]) {
+        expect(peer.graph.getNode(frame)?.parentId).toBe(page)
+        expect(peer.graph.getNode(wrapped)?.parentId).toBe(frame)
+        expect(peer.graph.getNode(moved)?.parentId).toBe(first)
+      }
+    }
+  })
+})
+
+test('redoing a page deletion keeps a main component someone else has used since', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const page = host.graph.addPage('Draft').id
+    const main = host.graph.createNode('COMPONENT', page, { name: 'Button' }).id
+    await settle()
+    host.deletePage(page)
+    host.undo.undo()
+    await settle()
+    guest.graph.createInstance(main, guest.graph.getPages()[0].id)
+    await settle()
+
+    host.undo.redo()
+    await settle()
+    for (const peer of [host, guest]) expect(peer.graph.getNode(main)?.deletedFrom).toEqual([page])
+    host.undo.undo()
+    await settle()
+    for (const peer of [host, guest])
+      expect(peer.graph.getNode(main)).toMatchObject({ parentId: page, deletedFrom: [] })
+  })
+})
+
+test('undoing a new page others drew on leaves it where they moved it', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const folder = host.createPageFolder('Work', null, 0)
+    host.graph.addPage('Second')
+    await settle()
+    const page = host.addPage('Shared')
+    await settle()
+    guest.movePageItem(page, folder)
+    guest.graph.createNode('RECTANGLE', page, { name: 'Theirs' })
+    await settle()
+
+    for (const replay of [() => host.undo.undo(), () => host.undo.redo()]) {
+      replay()
+      await settle()
+      expectRows([host, guest], ['Work', 'Work/Shared', 'Page 1', 'Second'])
+    }
+  })
+})
