@@ -1,9 +1,11 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
+import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { fontManager } from '@open-pencil/core/text'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import {
   DOCUMENT_REPLACED,
@@ -97,4 +99,52 @@ test('an agent edit fails and is rolled back when the document is replaced while
   await expect(edit).rejects.toThrow(DOCUMENT_REPLACED)
   expect(graph.getChildren(pageId)).toEqual([])
   expect(store.undo.canUndo).toBe(false)
+})
+
+/**
+ * An instance whose slot holds `Plain` and shows a component that holds an instance of another,
+ * whose own slot holds `Deep`.
+ */
+function nestedSlots() {
+  const { graph } = store
+  const page = store.state.currentPageId
+  const withSlot = (id: string) => {
+    const component = graph.createNode('COMPONENT', page, {
+      name: id,
+      componentPropertyDefinitions: [{ id, name: 'Slot', type: 'SLOT', defaultValue: '' }]
+    })
+    const slot = graph.createNode('FRAME', component.id, {
+      componentPropertyReferences: [{ propertyId: id, field: 'SLOT_CONTENT' }]
+    })
+    return { component, slot }
+  }
+  const inner = withSlot('inner')
+  graph.createNode('RECTANGLE', inner.slot.id, { name: 'Deep' })
+  const outer = withSlot('outer')
+  graph.createNode('RECTANGLE', outer.slot.id, { name: 'Plain' })
+  const shown = graph.createNode('COMPONENT', outer.slot.id, { name: 'Shown' })
+  graph.createInstance(inner.component.id, shown.id)
+  const use = expectDefined(graph.createInstance(outer.component.id, page), 'instance')
+  return (name: string) =>
+    expectDefined(graph.flattenTree(use.id).find(({ node }) => node.name === name)?.node, name).id
+}
+
+test('the selection follows the new ids a script gives layers', async () => {
+  const idOf = nestedSlots()
+  const before = idOf('Deep')
+  store.select([before])
+  const goneSelected = () => [...store.state.selectedIds].filter((id) => !store.graph.getNode(id))
+
+  await executeWithDocumentUndo(store, store.state.currentPageId, 'Agent: eval', async () => {
+    expectDefined(new FigmaAPI(store.graph).getNodeById(idOf('Plain')), 'Plain').x = 5
+  })
+
+  expect(idOf('Deep')).not.toBe(before)
+  expect([...store.state.selectedIds]).toEqual([idOf('Deep')])
+  store.undoAction()
+  expect(idOf('Deep')).toBe(before)
+  expect(goneSelected()).toEqual([])
+  store.select([before])
+  store.redoAction()
+  expect(goneSelected()).toEqual([])
 })
