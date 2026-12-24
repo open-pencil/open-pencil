@@ -361,3 +361,43 @@ test('a page deleted before it loaded still loads its layers once undo brings it
   expect(reopened.getChildren(saved.id).map((node) => node.name)).toEqual(['Kept'])
   editor.dispose()
 })
+
+test('layers loaded after a deletion was undone survive redoing and undoing it', async () => {
+  await initCodec()
+  const source = new SceneGraph()
+  const second = source.addPage('Second')
+  const frame = source.createNode('FRAME', second.id, { name: 'Frame' })
+  source.createNode('RECTANGLE', frame.id, { name: 'Inside' })
+  const main = source.createNode('COMPONENT', second.id, { name: 'Button' })
+  const bytes = await exportFigFile(source)
+  const graph = await parseFigFile(new Uint8Array(bytes).buffer, { populate: 'first-page' })
+  const editor = createEditor({ graph, skipInitialGraphSetup: true })
+  const [first, page] = graph.getPages().map((each) => each.id)
+  const names = () => graph.getChildren(page).map((node) => node.name)
+
+  editor.deletePage(page)
+  editor.undo.undo()
+  await editor.switchPage(page)
+  expect(names()).toEqual(['Frame', 'Button'])
+  expectDefined(graph.createInstance(main.id, first), 'instance')
+  await editor.switchPage(first)
+  for (let round = 0; round < 2; round++) {
+    editor.undo.redo()
+    expect(graph.getNode(page)).toBeUndefined()
+    expect(
+      graph.getNode(graph.rootId)?.childIds.map((id) => graph.getNode(id)?.type)
+    ).not.toContain('FRAME')
+    // A main component used elsewhere is kept, as when the page is deleted by hand.
+    expect(graph.getNode(main.id)?.deletedFrom).toEqual([page])
+    editor.undo.undo()
+    expect(names()).toEqual(['Frame', 'Button'])
+    expect(graph.getChildren(graph.getChildren(page)[0].id).map((node) => node.name)).toEqual([
+      'Inside'
+    ])
+    expect(graph.getNode(main.id)?.deletedFrom).toEqual([])
+  }
+  const reopened = await parseFigFile(new Uint8Array(await exportFigFile(graph)).buffer)
+  const saved = expectDefined(reopened.getPages()[1], 'saved page')
+  expect(reopened.getChildren(saved.id).map((node) => node.name)).toEqual(['Frame', 'Button'])
+  editor.dispose()
+})

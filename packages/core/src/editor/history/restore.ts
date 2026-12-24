@@ -7,6 +7,7 @@ import type {
   SceneNode
 } from '@open-pencil/scene-graph'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
+import { keepUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import {
   OPEN_PENCIL_PLUGIN_DATA,
   readPluginData,
@@ -22,6 +23,7 @@ import { reconcileVariableLayouts } from '#core/layout/variables'
 
 import type { FieldChanges } from './diff'
 import {
+  captureDocumentChange,
   followRenames,
   markedLike,
   type ChildList,
@@ -346,18 +348,68 @@ function keepOthersLayers(graph: SceneGraph, removed: readonly StoredLayer[]): v
   }
 }
 
+/** Layers under `removed` ones that are not removed with them, outermost first. */
+function unrecordedChildren(graph: SceneGraph, removed: readonly StoredLayer[]): string[] {
+  const removedIds = new Set(removed.map((node) => node.id))
+  return removed.flatMap(({ id }) =>
+    (graph.getNode(id)?.childIds ?? []).filter((childId) => !removedIds.has(childId))
+  )
+}
+
+/** The pages among `created` that hold layers someone else put there since, which stay. */
+function pagesInUse(graph: SceneGraph, created: readonly StoredLayer[]): Set<string> {
+  const pages = new Set(created.flatMap((node) => (node.type === 'CANVAS' ? [node.id] : [])))
+  if (pages.size === 0) return pages
+  const used = new Set(unrecordedChildren(graph, created).map((id) => graph.pageOf(id)))
+  return new Set([...pages].filter((id) => used.has(id)))
+}
+
+/**
+ * Deletes what the edit had not recorded on the pages it deletes again, as deleting the page does,
+ * and returns it so undo brings it back; undefined when there is nothing.
+ */
+function deleteUnrecorded(
+  graph: SceneGraph,
+  change: DocumentChange,
+  deleted: readonly StoredLayer[]
+): DocumentChange | undefined {
+  const pages = new Set(deleted.flatMap((node) => (node.type === 'CANVAS' ? [node.id] : [])))
+  if (pages.size === 0) return undefined
+  const ids = unrecordedChildren(graph, deleted).filter((id) => pages.has(graph.pageOf(id) ?? ''))
+  if (ids.length === 0) return undefined
+  const finish = captureDocumentChange(graph, change.pageId)
+  const kept = keepUsedMainComponents(graph, ids)
+  for (const id of ids) if (!kept.has(id)) graph.deleteNode(id)
+  return finish()
+}
+
+/** Replays a recorded step, which keeps what its redo removed beyond the record for its undo. */
+export function replayDocumentChange(graph: SceneGraph, change: DocumentChange, side: Side): void {
+  const carried = applyDocumentChange(graph, change, side)
+  if (carried) change.carried = carried
+  else delete change.carried
+}
+
 /**
  * Puts what an edit touched back as it was on one side of it. The graph must be as the other
  * side left it; what the edit did not touch is left alone, and so are comments. A graph that
  * holds only part of the document, such as one page, gets the part of the change it has room
- * for.
+ * for. Returns what it removed beyond the record (`DocumentChange.carried`).
  */
-export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, side: Side): void {
-  const restored = side === 'before' ? change.deleted : change.created
-  const removed = side === 'before' ? change.created : change.deleted
+export function applyDocumentChange(
+  graph: SceneGraph,
+  change: DocumentChange,
+  side: Side
+): DocumentChange | undefined {
+  // A page that stayed when its creation was undone, as others had drawn on it, is there already.
+  const restored =
+    side === 'before'
+      ? change.deleted
+      : change.created.filter((node) => graph.getNode(node.id)?.type !== 'CANVAS')
+  const carried = side === 'before' ? change.carried : undefined
   // A layer the step brings back whose id another layer took meanwhile cannot come back without
   // replacing that one, so nothing changes.
-  for (const { id } of restored) {
+  for (const { id } of [...restored, ...(carried?.deleted ?? [])]) {
     if (graph.getNode(id)) throw new Error(`Layer id collision ${id}: the step cannot be replayed`)
   }
   if (change.settings) restoreSettings(graph, change.settings, side)
@@ -372,6 +424,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
       graph.willChangeCollection(id)
     )
   }
+  let unrecorded: DocumentChange | undefined
   graph.preserveSourceMetadataDuring(() => {
     for (const node of restored) {
       const { parentId, childIds: _childIds, ...fields } = structuredClone(node)
@@ -381,6 +434,10 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
     // Parents come first, so a layer never moves under one of its own descendants.
     const broughtBack = new Set(restored.map(({ id }) => id))
     for (const list of change.children[side]) restoreChildList(graph, list, broughtBack)
+    const staying = side === 'before' ? pagesInUse(graph, change.created) : new Set<string>()
+    const removed =
+      side === 'before' ? change.created.filter((node) => !staying.has(node.id)) : change.deleted
+    if (side === 'after') unrecorded = deleteUnrecorded(graph, change, removed)
     // Layers that survive have moved out of the removed ones by now, except ones the edit never
     // touched, such as a collaborator's put into an agent's frame: those move out here.
     keepOthersLayers(graph, removed)
@@ -395,11 +452,13 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
       if (node) restoredHuggedSize(node)
     }
     restorePageOutline(graph, change, side)
+    if (carried) applyDocumentChange(graph, carried, 'before')
   })
   // What variant switches kept for layers the edit renamed, and the copies removed inside them,
   // follow them to this side's ids.
   followRenames(graph, change.renames, side)
   graph.clearAbsPosCache()
+  return unrecorded
 }
 
 /**
@@ -486,7 +545,7 @@ export function restoreDocumentChange(
   selection: SelectionChange = 'clear'
 ): void {
   const colorSpace = ctx.graph.documentColorSpace
-  applyDocumentChange(ctx.graph, change, side)
+  replayDocumentChange(ctx.graph, change, side)
   // Someone else may have deleted the other pages since: a document always has one to show.
   if (ctx.graph.getPages().length === 0) {
     setDefaultPageBackground(ctx.graph, ctx.graph.addPage('Page 1'), ctx.state.theme)

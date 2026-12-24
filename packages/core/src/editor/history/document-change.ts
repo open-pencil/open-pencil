@@ -112,6 +112,11 @@ export interface DocumentChange {
   /** Pages and folders the edit moved in the page outline, when it moved any. */
   movedPageItems?: string[]
   /**
+   * What the last redo of a page's deletion removed beyond what the edit had recorded, such as
+   * layers the file loaded or someone else drew since; undo brings it back with the page.
+   */
+  carried?: DocumentChange
+  /**
    * Layers the edit gave new ids, one list of old and new ids per `renameNodes` call, in order.
    * Undo and redo move what is kept for them along (`followRenames`).
    */

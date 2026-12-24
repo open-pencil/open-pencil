@@ -178,3 +178,38 @@ test('undoing a page move made before the first folder keeps canvases in the pan
     expectRows([host, guest], ['Second', 'Theirs', 'Theirs/Page 1'])
   })
 })
+
+test("redoing and undoing a page deletion brings back someone else's layers with the page", async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const page = host.graph.addPage('Draft').id
+    await settle()
+    host.deletePage(page)
+    host.undo.undo()
+    await settle()
+    const layer = guest.graph.createNode('RECTANGLE', page, { name: 'Theirs' }).id
+    await settle()
+
+    host.undo.redo()
+    await settle()
+    for (const peer of [host, guest]) expect(peer.graph.getNode(layer)).toBeUndefined()
+    host.undo.undo()
+    await settle()
+    for (const peer of [host, guest]) expect(peer.graph.getNode(layer)?.parentId).toBe(page)
+  })
+})
+
+test('undoing a new page keeps it once someone else drew on it', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const page = host.addPage('Shared')
+    await settle()
+    const layer = guest.graph.createNode('RECTANGLE', page, { name: 'Theirs' }).id
+    await settle()
+
+    for (const replay of [() => host.undo.undo(), () => host.undo.redo()]) {
+      replay()
+      await settle()
+      expectRows([host, guest], ['Page 1', 'Shared'])
+      for (const peer of [host, guest]) expect(peer.graph.getNode(layer)?.parentId).toBe(page)
+    }
+  })
+})
