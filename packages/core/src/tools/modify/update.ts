@@ -115,7 +115,7 @@ export const updateNode = defineTool({
       const scene = graph.getNode(args.id)
       // The skew a layer has already claims no slot content, as nothing changes.
       if (scene && scene.skew !== args.skew) {
-        prepareFollowedFieldEdit(figma, scene, null, 'relative-transform')
+        prepareFollowedFieldEdit(graph, scene, null, 'relative-transform')
         applyLayerChanges(graph, args.id, { skew: args.skew }, figma.groupFitOptions)
       }
       updated.push('skew')

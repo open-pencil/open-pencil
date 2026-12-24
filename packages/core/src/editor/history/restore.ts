@@ -24,7 +24,7 @@ import {
   type StoredLayer
 } from './document-change'
 import { writeRecord, type RecordChange, type Side } from './records'
-import { followRenames, idsOnSide } from './renames'
+import { followRenames, idsOnSide, renamesTowards } from './renames'
 
 /** Keys of an object or a map, with its entries, so both merge the same way. */
 function entriesOf(value: unknown): Map<unknown, unknown> | null {
@@ -337,6 +337,9 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
   // What variant switches kept for layers the edit renamed, and the copies removed inside them,
   // follow them to this side's ids.
   followRenames(graph, change.renames, side)
+  for (const claimed of renamesTowards(change.slotClaims, side)) {
+    graph.reportSlotClaim(claimed)
+  }
   graph.clearAbsPosCache()
 }
 

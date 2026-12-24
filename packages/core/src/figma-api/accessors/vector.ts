@@ -166,7 +166,7 @@ function prepareVectorDataEdit(
   internals: NodeProxyInternals,
   setter: string | null
 ): void {
-  prepareFollowedFieldEdit(target, raw(target, internals), setter, 'vector-data')
+  prepareFollowedFieldEdit(graphOf(target), raw(target, internals), setter, 'vector-data')
 }
 
 /** Checks the network before readying the edit, so a rejected one leaves a slot unclaimed. */
@@ -303,7 +303,7 @@ export function installVectorNodeProxyAccessors(
           throw new TypeError(`Invalid handleMirroring: ${String(value)}`)
         }
         const node = raw(this, internals)
-        prepareFollowedFieldEdit(this, node, 'handleMirroring', 'handle-mirroring')
+        prepareFollowedFieldEdit(graphOf(this), node, 'handleMirroring', 'handle-mirroring')
         updateNode(this, internals, {
           handleMirroring: value,
           vectorNetwork: node.vectorNetwork

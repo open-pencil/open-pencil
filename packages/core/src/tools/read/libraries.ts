@@ -36,7 +36,8 @@ export const insertLibraryComponent = defineTool({
     )
   }),
   execute: async (figma, args) => {
-    if (args.parent_id) prepareSlotInsertion(figma, args.parent_id, 'insert_library_component')
+    if (args.parent_id)
+      prepareSlotInsertion(graphOf(figma), args.parent_id, 'insert_library_component')
     const catalog = getComponentCatalog(graphOf(figma))
     if (!catalog) throw new Error('No component library catalog is configured')
     let variantValues: Record<string, string> | undefined

@@ -22,7 +22,7 @@ export const nodeReplaceWith = defineTool({
     // render that fails leaves it where it was.
     const placement = resolveRenderPlacement(graph, { replace_id: args.id }, figma.currentPageId)
     // As render does: a slot's content becomes the instance's own, so a sync keeps the replacement.
-    prepareSlotInsertion(figma, placement.parentId, 'replace_node')
+    prepareSlotInsertion(graph, placement.parentId, 'replace_node')
     const { renderJSX } = designJSXRenderer(figma.icons)
     const results = await renderJSX(graph, args.jsx, placement)
     finishRenderPlacement(graph, results, placement)

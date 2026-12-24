@@ -141,7 +141,7 @@ export function installLayoutNodeProxyAccessors(
           'counterAxisAlignContent'
         )
         prepareFollowedFieldEdit(
-          this,
+          graphOf(this),
           raw(this, internals),
           'counterAxisAlignContent',
           'stack-counter-align-content'
@@ -176,7 +176,12 @@ export function installLayoutNodeProxyAccessors(
       },
       set(this: ProxyThis, value: unknown) {
         const constraints = parseFigma(constraintsSchema, value, 'set_constraints', 'constraints')
-        prepareFollowedFieldEdit(this, raw(this, internals), 'constraints', 'vertical-constraint')
+        prepareFollowedFieldEdit(
+          graphOf(this),
+          raw(this, internals),
+          'constraints',
+          'vertical-constraint'
+        )
         updateNode(this, internals, {
           horizontalConstraint: constraints.horizontal,
           verticalConstraint: constraints.vertical

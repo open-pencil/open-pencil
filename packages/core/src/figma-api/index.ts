@@ -21,12 +21,12 @@ import { defaultIcons, type IconProvider } from '#core/icons'
 import type { RasterCodec } from '#core/io/formats/raster'
 import { fontManager } from '#core/text/font/manager'
 
-import { currentIdOf, followClaims } from './claims'
 import { listFigmaFonts } from './fonts/list'
 import { loadFigmaFont } from './fonts/load'
 import type { FigmaFontNameInput } from './fonts/names'
 import { variationAxisTags } from './fonts/variations'
 import { bindGraph } from './graph'
+import { currentIdOf, followIdsOf } from './held-ids'
 import * as images from './images'
 import { figmaMotion } from './motion/styles'
 import { startPendingLayout } from './pending-layout'
@@ -140,8 +140,7 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
   /** Counts page switches, so a switch whose page loads after a later one does not undo it. */
   #pageSwitch = 0
   #selection: FigmaNodeProxy[] = []
-  #nodeCache = new Map<string, FigmaNodeProxy>()
-  #nodeTypes = new Map<string, string | undefined>()
+  readonly #nodeProxies = new WeakMap<CoreSceneNode, { proxy: FigmaNodeProxy; type: string }>()
   #pageProxies = new WeakSet<FigmaNodeProxy>()
   #renderer: () => SkiaRenderer | null = () => null
   #unbindRendererEvents: (() => void) | null = null
@@ -170,7 +169,7 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
       (node) => this.wrapNode(nodeIdOf(node)).absoluteBoundingBox
     )
     bindGraph(this, graph)
-    followClaims(this, (renames) => this.#rename(renames))
+    followIdsOf(this, graph)
     this.#fetch = options.fetch ?? ((input, init) => fetch(input, init))
     if (options.signal) cancelScriptWaits(this, options.signal)
     this.#prepareFontList = options.prepareFontList
@@ -233,31 +232,14 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
   }
 
   wrapNode(id: string): FigmaNodeProxy {
-    const type = this.#graph.getNode(id)?.type
-    let proxy = this.#nodeCache.get(id)
-    // A node that changed type, such as a detached instance, gets the members of its new type.
-    if (!proxy || this.#nodeTypes.get(id) !== type) {
-      proxy = new FigmaNodeProxy(id, this.#graph, this)
-      this.#nodeCache.set(id, proxy)
-      this.#nodeTypes.set(id, type)
-    }
+    const node = this.#graph.getNode(id)
+    const wrapped = node && this.#nodeProxies.get(node)
+    // A node that changed type, such as a detached instance, gets the members of its new type, and
+    // one a variant switch renamed a proxy of its own, as the one held before the switch is removed.
+    if (wrapped?.type === node?.type && wrapped?.proxy[INTERNAL_ID] === id) return wrapped.proxy
+    const proxy = new FigmaNodeProxy(id, this.#graph, this)
+    if (node) this.#nodeProxies.set(node, { proxy, type: node.type })
     return proxy
-  }
-
-  /** Has the nodes a script holds name their layers by the ids an edit gave those. */
-  #rename(renames: ReadonlyMap<string, string>): void {
-    const renamed = [...renames].map(([from, to]) => {
-      const held = { to, proxy: this.#nodeCache.get(from), type: this.#nodeTypes.get(from) }
-      this.#nodeCache.delete(from)
-      this.#nodeTypes.delete(from)
-      return held
-    })
-    for (const { to, proxy, type } of renamed) {
-      if (!proxy) continue
-      proxy[INTERNAL_ID] = to
-      this.#nodeCache.set(to, proxy)
-      this.#nodeTypes.set(to, type)
-    }
   }
 
   #ensurePageProxy(proxy: FigmaNodeProxy): FigmaPageProxy {

@@ -262,6 +262,11 @@ export class SceneGraph {
     for (const observer of this.changeObservers) observer.beforeRecord?.('collection', id)
   }
 
+  /** Tells `observeNodeChanges` observers which ids a slot's claim, or its undo or redo, changed. */
+  reportSlotClaim(renames: ReadonlyMap<string, string>): void {
+    for (const observer of this.changeObservers) observer.slotClaimed?.(renames)
+  }
+
   countDescendants(nodeId: string): number {
     const node = this.nodes.get(nodeId)
     if (!node) return 0

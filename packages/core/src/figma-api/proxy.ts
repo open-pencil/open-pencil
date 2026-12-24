@@ -29,7 +29,6 @@ import { prepareFollowedFieldEdit, fitGroupsAround } from './accessors/utils'
 import { installVariableModeNodeProxyAccessors } from './accessors/variables'
 import { installVectorNodeProxyAccessors } from './accessors/vector'
 import { installVisualNodeProxyAccessors } from './accessors/visual'
-import { followClaimsOf } from './claims'
 import { installComponentPropertyAccessors } from './components'
 import { installCSSAccessors } from './css'
 import { installDevStatusAccessors } from './dev-status'
@@ -37,6 +36,7 @@ import { installExportAccessors } from './export/accessors'
 import type { ExportHost } from './export/render'
 import { installGeometryAccessors } from './geometry/accessors'
 import { bindGraph } from './graph'
+import { holdId, type HeldId } from './held-ids'
 import { FigmaNodeMembers } from './members'
 import { installMotionStyleProxyAccessors } from './motion/styles'
 import { installMotionNodeProxyAccessors } from './motion/tracks'
@@ -114,17 +114,16 @@ function assertNoComponentCycle(
 
 export class FigmaNodeProxy extends FigmaNodeMembers {
   /** Installed by `installGeometryAccessors` on the layers Figma gives it. */
-  declare outlineStroke: () => FigmaNodeProxy | null;
-  [INTERNAL_ID]: string
+  declare outlineStroke: () => FigmaNodeProxy | null
+  readonly #id: HeldId
   readonly #graph: SceneGraph;
   [INTERNAL_API]: NodeProxyHost
 
   constructor(id: string, graph: SceneGraph, api: NodeProxyHost) {
     super()
-    this[INTERNAL_ID] = id
+    this.#id = holdId(graph, id)
     this.#graph = graph
     bindGraph(this, graph)
-    followClaimsOf(this, api)
     this[INTERNAL_API] = api
     const type = graph.getNode(id)?.type
     const internals = { id: INTERNAL_ID, api: INTERNAL_API }
@@ -150,6 +149,10 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
       Object.defineProperty(this, 'documentColorProfile', {
         get: () => (graph.documentColorSpace === 'display-p3' ? 'DISPLAY_P3' : 'SRGB')
       })
+  }
+
+  get [INTERNAL_ID](): string {
+    return this.#id.current
   }
 
   #update(changes: Partial<SceneNode>): void {
@@ -184,7 +187,7 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
   }
 
   set isMask(v: boolean) {
-    prepareFollowedFieldEdit(this, this.#raw(), 'isMask', 'is-mask')
+    prepareFollowedFieldEdit(this.#graph, this.#raw(), 'isMask', 'is-mask')
     this.#update({ isMask: v })
     // A mask limits what its group spans.
     fitGroupsAround(this.#graph, this.#raw().parentId, this[INTERNAL_API].groupFitOptions)
@@ -195,7 +198,7 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
   }
 
   set maskType(v: string) {
-    prepareFollowedFieldEdit(this, this.#raw(), 'maskType', 'mask-type')
+    prepareFollowedFieldEdit(this.#graph, this.#raw(), 'maskType', 'mask-type')
     this.#update({ maskType: v as SceneNode['maskType'] })
   }
 
@@ -285,19 +288,11 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     )
   }
 
-  #prepareMove(child: FigmaNodeProxy, method: 'appendChild' | 'insertChild'): void {
+  appendChild(child: FigmaNodeProxy): void {
     assertNodeEditable(this.#graph, this[INTERNAL_ID])
     assertNodeEditable(this.#graph, child[INTERNAL_ID])
-    assertNoComponentCycle(this.#graph, this[INTERNAL_ID], child[INTERNAL_ID], method)
-    const parent = this.#graph.getNode(this[INTERNAL_ID])
-    const movedLayer = this.#graph.getNode(child[INTERNAL_ID])
-    prepareSlotMove(this, this[INTERNAL_ID], child[INTERNAL_ID], method)
-    if (parent) this[INTERNAL_ID] = parent.id
-    if (movedLayer) child[INTERNAL_ID] = movedLayer.id
-  }
-
-  appendChild(child: FigmaNodeProxy): void {
-    this.#prepareMove(child, 'appendChild')
+    assertNoComponentCycle(this.#graph, this[INTERNAL_ID], child[INTERNAL_ID], 'appendChild')
+    prepareSlotMove(this.#graph, this[INTERNAL_ID], child[INTERNAL_ID], 'appendChild')
     this.#reparentAndFit(child[INTERNAL_ID])
     // A child already here moves to the end, as Figma does; reparenting leaves it in place.
     const last = this.#raw().childIds.length - 1
@@ -335,7 +330,10 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
   }
 
   insertChild(index: number, child: FigmaNodeProxy): void {
-    this.#prepareMove(child, 'insertChild')
+    assertNodeEditable(this.#graph, this[INTERNAL_ID])
+    assertNodeEditable(this.#graph, child[INTERNAL_ID])
+    assertNoComponentCycle(this.#graph, this[INTERNAL_ID], child[INTERNAL_ID], 'insertChild')
+    prepareSlotMove(this.#graph, this[INTERNAL_ID], child[INTERNAL_ID], 'insertChild')
     this.#reparentAndFit(child[INTERNAL_ID])
     this.#graph.insertChildAt(child[INTERNAL_ID], this[INTERNAL_ID], index)
   }
@@ -344,8 +342,7 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     assertNodeEditable(this.#graph, this[INTERNAL_ID])
     const n = this.#raw()
     const parentId = n.parentId ?? this[INTERNAL_API].currentPageId
-    const cloned = cloneBeside(this, n, parentId)
-    this[INTERNAL_ID] = n.id
+    const cloned = cloneBeside(this.#graph, n, parentId)
     if (!cloned) throw new Error(`Failed to clone node ${this[INTERNAL_ID]}`)
     // A slot's copy is a plain frame: the slot binding belongs to the original alone.
     if (slotPropertyId(cloned))
@@ -359,7 +356,7 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
 
   remove(): void {
     assertNodeEditable(this.#graph, this[INTERNAL_ID])
-    prepareSlotRemoval(this, this[INTERNAL_ID])
+    prepareSlotRemoval(this.#graph, this[INTERNAL_ID])
     const parentId = this.#raw().parentId
     // As in Figma, a main component that instances elsewhere still use moves to the internal
     // page, and connectors go with a layer they attach to unless it is kept.

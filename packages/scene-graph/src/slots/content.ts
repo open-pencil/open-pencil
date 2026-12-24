@@ -24,6 +24,7 @@ import {
 } from '../instances/layer-ids'
 import { isShownCopy } from '../instances/main-placement'
 import { assignmentOverrideField } from '../instances/overrides'
+import { trackRenames } from '../instances/renames'
 import { syncCopyFromSource } from '../instances/sync'
 import type { SceneNode } from '../types'
 import { assignOwnSlotContent, ownsSlotContent, slotPropertyId } from './frames'
@@ -101,8 +102,17 @@ export function claimSlotContent(
   graph: SceneGraph,
   scope: Extract<SlotScope, { kind: 'slot' }>
 ): void {
-  const { frame, instance, propertyId } = scope
-  if (ownsSlotContent(graph, frame, propertyId)) return
+  if (ownsSlotContent(graph, scope.frame, scope.propertyId)) return
+  const { renames } = trackRenames(graph, () => takeOverSlotContent(graph, scope))
+  if (renames.size > 0) {
+    graph.reportSlotClaim(renames)
+  }
+}
+
+function takeOverSlotContent(
+  graph: SceneGraph,
+  { frame, instance, propertyId }: Extract<SlotScope, { kind: 'slot' }>
+): void {
   const following = new Set(turnCopiesIntoInstances(graph, graph.getChildren(frame.id)))
   const content: string[] = []
   const visit = (node: SceneNode): void => {

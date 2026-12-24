@@ -80,31 +80,28 @@ export function assertSlotSettings(
  * of an instance refuses it, and a slot on either side becomes the instance's own content.
  */
 export function prepareSlotMove(
-  owner: object,
+  g: SceneGraph,
   parentId: string,
   childId: string,
   method: 'appendChild' | 'insertChild'
 ): void {
-  const g = graphOf(owner)
   const sourceParentId = g.getNode(childId)?.parentId
   const source = sourceParentId ? slotScope(g, sourceParentId) : undefined
   assertMainsStayOutOfInstances(g, parentId, [{ id: childId }], method)
-  prepareSlotInsertion(owner, parentId, method)
-  if (source?.kind === 'slot') claimSlot(owner, source)
+  prepareSlotInsertion(g, parentId, method)
+  if (source?.kind === 'slot') claimSlot(g, source)
 }
 
 /**
  * Ready adding new layers under `parentId`, as a tool that builds layers in place does, by the
  * rule appendChild follows: the locked part of an instance refuses them, since its layers come
- * from the component, and a slot's content becomes the instance's own first. `owner` is the API,
- * or a node of it, that the edit goes through.
+ * from the component, and a slot's content becomes the instance's own first.
  */
-export function prepareSlotInsertion(owner: object, parentId: string, method: string): void {
-  const g = graphOf(owner)
+export function prepareSlotInsertion(g: SceneGraph, parentId: string, method: string): void {
   const refusal = slotInsertionRefusal(g, parentId, method)
   if (refusal) throw new Error(refusal)
   const target = slotScope(g, parentId)
-  if (target.kind === 'slot') claimSlot(owner, target)
+  if (target.kind === 'slot') claimSlot(g, target)
 }
 
 /**
@@ -141,11 +138,10 @@ export function assertMainsStayOutOfInstances(
  * there lands. In a slot the clone is the instance's own content, so a main component in it
  * becomes a frame.
  */
-export function cloneBeside(owner: object, node: SceneNode, parentId: string): SceneNode | null {
-  const g = graphOf(owner)
+export function cloneBeside(g: SceneGraph, node: SceneNode, parentId: string): SceneNode | null {
   const targetId = acceptingParent({ graph: g }, parentId)
   const scope = slotScope(g, targetId)
-  if (scope.kind === 'slot') claimSlot(owner, scope)
+  if (scope.kind === 'slot') claimSlot(g, scope)
   const clone = g.cloneTree(node.id, node.parentId ?? parentId)
   if (!clone) {
     return null
@@ -163,13 +159,12 @@ export function cloneBeside(owner: object, node: SceneNode, parentId: string): S
  * Ready removing a layer the way Figma's remove() does: the locked part of an instance,
  * slot frames included, refuses it, and slot content becomes the instance's own first.
  */
-export function prepareSlotRemoval(owner: object, nodeId: string): void {
-  const g = graphOf(owner)
+export function prepareSlotRemoval(g: SceneGraph, nodeId: string): void {
   const parentId = g.getNode(nodeId)?.parentId
   if (!parentId) return
   const scope = slotScope(g, parentId)
   if (scope.kind === 'locked') throw new Error('in remove: Removing this node is not allowed')
-  if (scope.kind === 'slot') claimSlot(owner, scope)
+  if (scope.kind === 'slot') claimSlot(g, scope)
 }
 
 function host(target: ProxyThis, internals: NodeProxyInternals): NodeProxyHost {

@@ -4,6 +4,7 @@ import { DEFAULT_FONT_FAMILY } from '@open-pencil/scene-graph/constants'
 import { faceLoadKey } from '@open-pencil/scene-graph/font-style'
 
 import type { FigmaNodeProxy } from '#core/figma-api'
+import { graphOf } from '#core/figma-api/graph'
 import { prepareSlotInsertion } from '#core/figma-api/slots'
 import { layoutLength, positionInputs, defineTool, nodeSummary } from '#core/tools/schema'
 
@@ -62,7 +63,7 @@ export const createShape = defineTool({
     const parentId = args.parent_id
     const parent = parentId ? figma.getNodeById(parentId) : null
     // Refuse before creating, so a refused parent leaves no layer behind on the page.
-    if (parent) prepareSlotInsertion(figma, parent.id, 'create_shape')
+    if (parent) prepareSlotInsertion(graphOf(figma), parent.id, 'create_shape')
     const createMap: Record<string, () => FigmaNodeProxy> = {
       FRAME: () => figma.createFrame(),
       RECTANGLE: () => figma.createRectangle(),
@@ -112,7 +113,7 @@ export const createSlice = defineTool({
   }),
   execute: (figma, args) => {
     const parent = args.parent_id ? figma.getNodeById(args.parent_id) : null
-    if (parent) prepareSlotInsertion(figma, parent.id, 'create_slice')
+    if (parent) prepareSlotInsertion(graphOf(figma), parent.id, 'create_slice')
     const node = figma.createFrame()
     node.x = args.x
     node.y = args.y

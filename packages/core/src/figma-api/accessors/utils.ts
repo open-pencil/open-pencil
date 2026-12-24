@@ -56,7 +56,7 @@ export function strokeOwner(target: ProxyThis, internals: NodeProxyInternals): P
   const line = connectorSublayers(scene, node)?.line
   if (!line) return target
   const owner: ProxyThis = Object.create(target)
-  owner[internals.id] = line.id
+  Object.defineProperty(owner, internals.id, { value: line.id })
   bindGraph(owner, scene)
   return owner
 }
@@ -71,11 +71,10 @@ export function assertProxyEditable(target: ProxyThis, internals: NodeProxyInter
  * 126); an async method's rejection names no setter, so it passes none. Slot content is the
  * instance's own and keeps the edit: a slot still showing the component's default content is
  * claimed first, as Figma does on the first edit, so a later sync leaves it alone. A layer of a
- * read-only library definition is refused before anything is claimed. `owner` is the API or the
- * node the edit goes through.
+ * read-only library definition is refused before anything is claimed.
  */
 export function prepareFollowedFieldEdit(
-  owner: object,
+  scene: SceneGraph,
   node: SceneNode,
   setter: string | null,
   property:
@@ -91,7 +90,6 @@ export function prepareFollowedFieldEdit(
     | 'animation-style'
     | 'timeline'
 ): void {
-  const scene = graphOf(owner)
   assertNodeEditable(scene, node.id)
   if (!node.parentId) return
   const scope = slotScope(scene, node.parentId)
@@ -99,7 +97,7 @@ export function prepareFollowedFieldEdit(
     const message = `This property cannot be overridden in an instance: ${property}`
     throw new Error(setter ? `in set_${setter}: ${message}` : message)
   }
-  if (scope.kind === 'slot') claimSlot(owner, scope)
+  if (scope.kind === 'slot') claimSlot(scene, scope)
 }
 
 /** Fields whose change can move a node's bounds or drop it from its group's, so groups refit. */

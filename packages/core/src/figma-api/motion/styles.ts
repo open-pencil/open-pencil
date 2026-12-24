@@ -26,6 +26,7 @@ import {
   type NodeProxyInternals,
   type ProxyThis
 } from '#core/figma-api/accessors/utils'
+import { graphOf } from '#core/figma-api/graph'
 import { invalid, parseFigma } from '#core/figma-api/validation'
 import { figmaEasing, storedEasing } from '#core/figma-api/variables/easing'
 
@@ -152,7 +153,7 @@ export function installMotionStyleProxyAccessors(
           offset: parsed.timelineOffset ?? (typeof delay === 'number' ? delay : 0)
         }
         const node = raw(this, internals)
-        prepareFollowedFieldEdit(this, node, null, 'animation-style')
+        prepareFollowedFieldEdit(graphOf(this), node, null, 'animation-style')
         updateNode(this, internals, { motionPresets: [...node.motionPresets, preset] })
         return id
       }
@@ -164,7 +165,7 @@ export function installMotionStyleProxyAccessors(
           (preset, at) => (preset.id ?? `${node.id}:${at}`) === id
         )
         if (index === -1) return
-        prepareFollowedFieldEdit(this, node, null, 'animation-style')
+        prepareFollowedFieldEdit(graphOf(this), node, null, 'animation-style')
         updateNode(this, internals, { motionPresets: node.motionPresets.toSpliced(index, 1) })
       }
     }

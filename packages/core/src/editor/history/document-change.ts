@@ -112,6 +112,8 @@ export interface DocumentChange {
    * Undo and redo move what is kept for them along (`followRenames`).
    */
   renames: RenameBatch[]
+  /** Those of `renames` that first edits of slots made, which the ids scripts hold follow. */
+  slotClaims: RenameBatch[]
 }
 
 function documentSettings(graph: SceneGraph): DocumentSettings {
@@ -283,6 +285,7 @@ export function captureDocumentChange(
   const variablesAtPause: RecordCopies<Variable> = new Map()
   const collectionsAtPause: RecordCopies<VariableCollection> = new Map()
   const renames: RenameBatch[] = []
+  const slotClaims: RenameBatch[] = []
   const unbindEvents = recordSceneMutations(graph, impact, () => !elsewhere)
   // Document settings and collection order before the edit, rebased like layers and records
   // when someone else changes them while the edit waits outside itself.
@@ -334,6 +337,9 @@ export function captureDocumentChange(
       if (!elsewhere) renames.push([...renamed])
       // Someone else's rename of layers the edit never named leaves its ids where they were.
       else if (followsRename(renamed)) lostTrack?.()
+    },
+    slotClaimed: (renamed) => {
+      if (!elsewhere) slotClaims.push([...renamed])
     },
     beforeRecord: (kind, id) => {
       if (kind === 'variable') {
@@ -410,6 +416,7 @@ export function captureDocumentChange(
       change.collectionOrder = { before: collectionsBefore, after: collectionsAfter }
     }
     change.renames = renames
+    change.slotClaims = slotClaims
     return change
   }
 }
@@ -468,7 +475,8 @@ export function emptyDocumentChange(pageId: string): DocumentChange {
     collections: [],
     settings: null,
     collectionOrder: null,
-    renames: []
+    renames: [],
+    slotClaims: []
   }
 }
 

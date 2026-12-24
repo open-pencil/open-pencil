@@ -17,7 +17,12 @@ import {
 } from '#core-tests/helpers/slot-card'
 
 import type { Editor } from '@open-pencil/core'
-import { FigmaAPI, type FigmaComponentNode, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
+import {
+  FigmaAPI,
+  type FigmaComponentNode,
+  type FigmaInstanceNode,
+  type FigmaNodeProxy
+} from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -277,7 +282,7 @@ describe('cloning and detaching inside an instance', () => {
   })
 
   test('a layer an undo puts back is found under its id again', async () => {
-    const { editor, figma, node } = await nestedSlots()
+    const { editor, figma, node, idOf } = await nestedSlots()
     const base = node('Base')
     const heldId = base.id
     editor.recordEdit({ label: 'Script' }, () => base.clone())
@@ -287,6 +292,85 @@ describe('cloning and detaching inside an instance', () => {
     editor.undoAction()
     const found = expectDefined(figma.getNodeById(heldId), 'found')
     expect([found.id, found.name]).toEqual([heldId, 'Base'])
+    expect([base.id, base.name]).toEqual([heldId, 'Base'])
+    editor.redoAction()
+    expect([base.id, base.name]).toEqual([idOf('Base'), 'Base'])
+  })
+
+  test.each<[string, (nested: Awaited<ReturnType<typeof nestedSlots>>) => void]>([
+    [
+      'another API of the document',
+      ({ graph, idOf }) => new FigmaAPI(graph).getNodeById(idOf('Default'))?.remove()
+    ],
+    [
+      'the editor',
+      ({ editor, idOf }) => {
+        editor.select([idOf('Default')])
+        editor.deleteSelected()
+      }
+    ]
+  ])('a script keeps the nodes and ids it holds after a slot edit of %s', async (_, edit) => {
+    const nested = await nestedSlots()
+    const { figma, node, idOf } = nested
+    const base = node('Base')
+    const heldId = base.id
+    edit(nested)
+    expect(idOf('Base')).not.toBe(heldId)
+    expect([base.removed, base.id, base.name]).toEqual([false, idOf('Base'), 'Base'])
+    expect(figma.getNodeById(heldId)).toBe(base)
+  })
+
+  test.each<[string, (use: FigmaInstanceNode, other: FigmaComponentNode) => void]>([
+    ['a variant switch', (use) => use.setProperties({ State: 'B' })],
+    ['a swap', (use, other) => use.swapComponent(other)]
+  ])('%s removes a child read before it, and its undo one read after it', async (_, change) => {
+    const { editor, graph } = await shownItem()
+    const figma = new FigmaAPI(graph)
+    const variant = (state: string) => {
+      const component = figma.createComponent()
+      component.name = `State=${state}`
+      const label = figma.createRectangle()
+      label.name = 'Label'
+      component.appendChild(label)
+      return component
+    }
+    const [first, other] = [variant('A'), variant('B')]
+    figma.combineAsVariants([first, other], figma.currentPage)
+    const use = first.createInstance()
+    const label = () => expectDefined(use.children.at(0), 'label')
+    const before = label()
+    const beforeId = before.id
+    editor.recordEdit({ label: 'Script' }, () => change(use, other))
+    const after = label()
+    const afterId = after.id
+    expect([before.removed, figma.getNodeById(beforeId)]).toEqual([true, null])
+    expect([after.removed, after.name]).toEqual([false, 'Label'])
+    editor.undoAction()
+    expect([before.removed, after.removed, figma.getNodeById(afterId)]).toEqual([false, true, null])
+    editor.redoAction()
+    expect([before.removed, after.removed]).toEqual([true, false])
+  })
+
+  test('a node held since before its layer changed type follows the next slot edit', async () => {
+    const { figma, node, idOf } = await nestedSlots(putSubInPanel)
+    const held = node('Sub')
+    node('Panel slot').appendChild(figma.createRectangle())
+    const typed = node('Sub')
+    expect([held.type, typed === held]).toEqual(['INSTANCE', false])
+    node('Body').appendChild(figma.createRectangle())
+    expect([held.id, held.name]).toEqual([idOf('Sub'), 'Sub'])
+    expect(node('Sub')).toBe(typed)
+  })
+
+  test('a layer removed after a slot edit gave it another id stays removed', async () => {
+    const { figma, node } = await nestedSlots()
+    const base = node('Base')
+    const heldId = base.id
+    node('Default').remove()
+    const laterId = base.id
+    base.remove()
+    expect(base.removed).toBe(true)
+    expect([heldId, laterId].map((id) => figma.getNodeById(id))).toEqual([null, null])
   })
 
   test('detachInstance leaves no component in the instance around it', async () => {

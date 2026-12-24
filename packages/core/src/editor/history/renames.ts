@@ -11,7 +11,7 @@ import type { Side } from './records'
 export type RenameBatch = Array<[from: string, to: string]>
 
 /** What each batch renames on the way to `side`, in the order to apply them. */
-function renamesTowards(renames: readonly RenameBatch[], side: Side): Map<string, string>[] {
+export function renamesTowards(renames: readonly RenameBatch[], side: Side): Map<string, string>[] {
   if (side === 'after') {
     return renames.map((batch) => new Map(batch))
   }

@@ -21,8 +21,8 @@ import { errorMessage } from '@open-pencil/std/errors'
 import { assertNodeEditable } from '#core/editor/capabilities'
 import type { FigmaAPI } from '#core/figma-api'
 import { prepareFollowedFieldEdit } from '#core/figma-api/accessors/utils'
-import { currentIdOf } from '#core/figma-api/claims'
 import { graphOf } from '#core/figma-api/graph'
+import { currentIdOf } from '#core/figma-api/held-ids'
 
 import type { DiffOperation } from './operations'
 
@@ -221,7 +221,7 @@ function movesLayer(update: NodeUpdate): boolean {
 function commitUpdate(figma: FigmaAPI, update: NodeUpdate): void {
   const graph = graphOf(figma)
   const node = graph.getNode(currentIdOf(figma, update.id))
-  if (node && movesLayer(update)) prepareFollowedFieldEdit(figma, node, null, 'relative-transform')
+  if (node && movesLayer(update)) prepareFollowedFieldEdit(graph, node, null, 'relative-transform')
   const id = currentIdOf(figma, update.id)
   graph.updateNode(id, update.fields)
   recordInstanceOverride(graph, id, Object.keys(update.fields))

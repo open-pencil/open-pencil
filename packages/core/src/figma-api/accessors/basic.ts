@@ -151,7 +151,7 @@ export function installBasicNodeProxyAccessors(
       },
       set(this: ProxyThis, value: unknown) {
         const x = finiteNumber(value, 'x')
-        prepareFollowedFieldEdit(this, raw(this, internals), 'x', 'relative-transform')
+        prepareFollowedFieldEdit(graphOf(this), raw(this, internals), 'x', 'relative-transform')
         setTransform(this, internals, (matrix) => withOrigin(matrix, x, matrix[5]))
       }
     },
@@ -162,7 +162,7 @@ export function installBasicNodeProxyAccessors(
       },
       set(this: ProxyThis, value: unknown) {
         const y = finiteNumber(value, 'y')
-        prepareFollowedFieldEdit(this, raw(this, internals), 'y', 'relative-transform')
+        prepareFollowedFieldEdit(graphOf(this), raw(this, internals), 'y', 'relative-transform')
         setTransform(this, internals, (matrix) => withOrigin(matrix, matrix[2], y))
       }
     },
@@ -190,7 +190,12 @@ export function installBasicNodeProxyAccessors(
       // Figma turns a node counterclockwise about its top-left corner.
       set(this: ProxyThis, value: unknown) {
         const rotation = finiteNumber(value, 'rotation')
-        prepareFollowedFieldEdit(this, raw(this, internals), 'rotation', 'relative-transform')
+        prepareFollowedFieldEdit(
+          graphOf(this),
+          raw(this, internals),
+          'rotation',
+          'relative-transform'
+        )
         setTransform(this, internals, (matrix) => withFigmaRotation(matrix, rotation))
       }
     },
@@ -223,7 +228,7 @@ export function installBasicNodeProxyAccessors(
           'relativeTransform'
         )
         prepareFollowedFieldEdit(
-          this,
+          graphOf(this),
           raw(this, internals),
           'relativeTransform',
           'relative-transform'
