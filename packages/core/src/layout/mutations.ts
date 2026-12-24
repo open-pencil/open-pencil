@@ -1,7 +1,11 @@
 import { uniq } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { connectorsAffectedBy, layoutConnector } from '@open-pencil/scene-graph/connectors'
+import {
+  connectorEndIds,
+  connectorsAffectedBy,
+  layoutConnector
+} from '@open-pencil/scene-graph/connectors'
 import {
   collectSceneMutation,
   mutationLayoutScopeIds,
@@ -89,9 +93,7 @@ export function createLayoutRunner(getGraph: () => SceneGraph) {
     const graph = getGraph()
     const created = impact.createdNodeIds
     const joinsExisting = (connector: SceneNode) =>
-      [connector.connectorStart?.nodeId, connector.connectorEnd?.nodeId].some(
-        (id) => id && !created.has(id) && graph.getNode(id)
-      )
+      connectorEndIds(graph, connector).some((id) => id && !created.has(id) && graph.getNode(id))
     const connectors = [
       ...connectorsAffectedBy(graph, impact.layoutNodeIds),
       ...[...created].flatMap((id) => {

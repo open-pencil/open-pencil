@@ -68,4 +68,35 @@ describe('moving connectors', () => {
     })
     expect(freeEnd(connector.id)).toEqual({ x: 480, y: 360 })
   })
+
+  test("dropped in a frame, its free ends take the frame's axes, and undo and redo follow", async () => {
+    const { connector } = await setup()
+    const frame = h.node('FRAME', h.page, { x: 1000, y: 100, width: 600, height: 600 })
+    h.editor.updateNode(connector.id, { connectorStart: freeEndpoint(200, 300) })
+    await settle()
+    const ends = () => {
+      const node = h.editor.graph.getNode(connector.id)
+      return [node?.connectorStart?.position, node?.connectorEnd?.position]
+    }
+    const before = [
+      { x: 200, y: 300 },
+      { x: 400, y: 300 }
+    ]
+    const after = [
+      { x: 200, y: 200 },
+      { x: 400, y: 200 }
+    ]
+    h.drag([connector.id], [300, 300], [1300, 300])
+    await settle()
+    expect(h.parentOf(connector.id)).toBe(frame.id)
+    expect(ends()).toEqual(after)
+    h.editor.undoAction()
+    await settle()
+    expect(h.parentOf(connector.id)).toBe(h.page)
+    expect(ends()).toEqual(before)
+    h.editor.redoAction()
+    await settle()
+    expect(h.parentOf(connector.id)).toBe(frame.id)
+    expect(ends()).toEqual(after)
+  })
 })
