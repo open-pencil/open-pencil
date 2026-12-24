@@ -1,3 +1,4 @@
+import { uniq } from 'es-toolkit'
 import * as v from 'valibot'
 
 import { canHoldMainComponents } from '@open-pencil/scene-graph/instances'
@@ -92,7 +93,7 @@ export const nodeToComponent = defineTool({
   }),
   execute: (figma, { ids }) => {
     const graph = graphOf(figma)
-    const nodes = ids.flatMap((id) => figma.getNodeById(id) ?? [])
+    const nodes = uniq(ids).flatMap((id) => figma.getNodeById(id) ?? [])
     const inInstance = nodes.filter(
       ({ parent }) => parent && !canHoldMainComponents(graph, parent.id)
     )

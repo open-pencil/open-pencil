@@ -59,6 +59,17 @@ test('convert_to_components converts nothing when one layer is inside an instanc
   expect(layersIn(graph, page)).toEqual(before)
 })
 
+test('convert_to_components converts a layer named twice once', async () => {
+  const { graph } = await cardEditor()
+  const page = firstPage(graph)
+  const free = graph.createNode('FRAME', page, { name: 'Free' })
+  const result = await getTool('convert_to_components').execute(new FigmaAPI(graph), {
+    ids: [free.id, free.id]
+  })
+  expect(result).toMatchObject({ converted: [{ name: 'Free', originalId: free.id }] })
+  expect(layersIn(graph, page)).toContain('COMPONENT Free')
+})
+
 test('an instance renders into a slot', async () => {
   const { graph } = await cardEditor()
   await getTool('render').execute(new FigmaAPI(graph), {
