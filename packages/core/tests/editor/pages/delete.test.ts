@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import { createEditor, type Editor, ReadOnlyDocumentError } from '@open-pencil/core'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -34,6 +34,19 @@ function threePages() {
   graph.addPage('Third')
   const editor = openEditor({ graph, skipInitialGraphSetup: true })
   return { editor, graph, first, second, frame }
+}
+
+/** The same pages opened from a file, which has not loaded the layers of the second one yet. */
+async function openedThreePages() {
+  const bytes = await exportFigFile(threePages().graph)
+  const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
+  const editor = openEditor({ graph, skipInitialGraphSetup: true })
+  const second = expectDefined(
+    graph.getPages().find((page) => page.name === 'Second'),
+    'second page'
+  )
+  expect(editor.isPagePending(second.id)).toBe(true)
+  return { editor, graph, second }
 }
 
 describe('deleting a page', () => {
@@ -95,17 +108,45 @@ describe('deleting a page', () => {
     expect(editor.undo.canUndo).toBe(false)
   })
 
-  test('a page of an opened file never shown keeps its layers after undo', async () => {
-    const { graph: source } = threePages()
-    const bytes = await exportFigFile(source)
-    const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
-    const editor = openEditor({ graph, skipInitialGraphSetup: true })
-    const second = expectDefined(
-      graph.getPages().find((page) => page.name === 'Second'),
-      'second page'
-    )
-    expect(editor.isPagePending(second.id)).toBe(true)
+  test('a page still loading stays when the document becomes read-only', async () => {
+    const { editor, second } = await openedThreePages()
+    const deletion = editor.deletePage(second.id)
+    editor.setReadOnly(true)
+    expect(deletion).rejects.toBeInstanceOf(ReadOnlyDocumentError)
+    await deletion.catch(() => undefined)
+    expect(pageNames(editor)).toEqual(['First', 'Second', 'Third'])
+  })
 
+  test('a page still loading is deleted in a step apart from an edit open by then', async () => {
+    const { editor, graph, second } = await openedThreePages()
+    const shape = graph.createNode('RECTANGLE', editor.state.currentPageId, { name: 'Shape' })
+    const deletion = editor.deletePage(second.id)
+    editor.undo.beginBatch('Move')
+    editor.updateNodeWithUndo(shape.id, { x: 40 }, 'Move')
+    await deletion
+    editor.undo.commitBatch()
+    expect(pageNames(editor)).toEqual(['First', 'Third'])
+
+    editor.undo.undo()
+    expect(getNodeOrThrow(graph, shape.id).x).toBe(0)
+    expect(pageNames(editor)).toEqual(['First', 'Third'])
+    editor.undo.undo()
+    expect(pageNames(editor)).toEqual(['First', 'Second', 'Third'])
+  })
+
+  test('a page brought back stays when a second delete was waiting for it to load', async () => {
+    const { editor, second } = await openedThreePages()
+    const stop = editor.onEditorEvent('history:changed', (change) => {
+      if (change !== 'record') return
+      stop()
+      editor.undo.undo()
+    })
+    await Promise.all([editor.deletePage(second.id), editor.deletePage(second.id)])
+    expect(pageNames(editor)).toEqual(['First', 'Second', 'Third'])
+  })
+
+  test('a page of an opened file never shown keeps its layers after undo', async () => {
+    const { editor, graph, second } = await openedThreePages()
     await editor.deletePage(second.id)
     expect(pageNames(editor)).toEqual(['First', 'Third'])
     editor.undo.undo()

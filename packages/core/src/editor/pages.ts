@@ -87,7 +87,12 @@ export function componentSetsUsed(graph: SceneGraph, pageId: string): string[] {
   return [...sets]
 }
 
-export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
+/** `deleteRefusal` is why `deletePage` would be refused now, checked again after its page loads. */
+export function createPageActions(
+  ctx: EditorContext,
+  drawing: PageDrawing,
+  deleteRefusal: () => Error | null
+) {
   const pageViewportStore = createPageViewportStore(ctx)
   const pageLayouts = createPageLayouts(ctx)
   function syncPageColor() {
@@ -236,7 +241,7 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     throwIfAborted(options.signal)
     if (generation !== pageSwitchGeneration) return null
     // Frames are drawn at the size layout gives each layer.
-    await drawing?.drawPageShaderFrames(pageId, options)
+    await drawing.drawPageShaderFrames(pageId, options)
     throwIfAborted(options.signal)
     return generation === pageSwitchGeneration ? { pageId, generation } : null
   }
@@ -363,12 +368,20 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
   /** Waits only for a page whose layers its file has not loaded yet: the undo step holds them. */
   async function deletePage(pageId: string): Promise<void> {
     const graph = ctx.graph
-    if (isReaderPagePending(graph, pageId)) await loadPageNodes(pageId)
+    const page = graph.getNode(pageId)
+    const pending = isReaderPagePending(graph, pageId)
+    if (pending) {
+      await loadPageNodes(pageId)
+      // While it loads the document can be replaced, or the page deleted and even brought back.
+      if (graph !== ctx.graph || graph.getNode(pageId) !== page) return
+      // The editor's guard only checked the call as it started.
+      const refused = deleteRefusal()
+      if (refused) throw refused
+    }
     const pages = graph.getPages()
     const idx = pages.findIndex((p) => p.id === pageId)
-    // The document can be replaced, or the page deleted, while it loads.
-    if (graph !== ctx.graph || idx === -1 || pages.length <= 1) return
-    recordEdit(ctx, { label: 'Delete page', selection: 'keep' }, () => {
+    if (idx === -1 || pages.length <= 1) return
+    recordEdit(ctx, { label: 'Delete page', selection: 'keep', ownStep: pending }, () => {
       // A main component that instances on other pages use moves to the internal page.
       keepUsedMainComponents(ctx.graph, [pageId])
       ctx.graph.deleteNode(pageId)
