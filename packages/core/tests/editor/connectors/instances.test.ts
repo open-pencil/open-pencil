@@ -154,3 +154,64 @@ test('a connector copied with a main component joins the instance pasted for it'
     editor.dispose()
   }
 })
+
+test('a connector copied with a main component joins the layer inside the instance pasted for it', async () => {
+  const editor = createEditor()
+  try {
+    const { graph } = editor
+    const page = editor.state.currentPageId
+    const component = graph.createNode('COMPONENT', page, { width: 100, height: 100 })
+    const inner = graph.createNode('RECTANGLE', component.id, { width: 50, height: 50 })
+    const box = graph.createNode('RECTANGLE', page, { x: 400, width: 100, height: 100 })
+    const connector = createConnector(graph, page, {
+      start: boundEndpoint(inner.id),
+      end: boundEndpoint(box.id)
+    })
+    await editor.pasteSnapshot(captureClipboardSnapshot(graph, [component, box, connector]))
+    const [instance, , pasted] = [...editor.state.selectedIds].map((id) =>
+      expectDefined(graph.getNode(id))
+    )
+    expect(instance.type).toBe('INSTANCE')
+    expect(pasted.connectorStart?.nodeId).toBe(instance.childIds[0])
+  } finally {
+    editor.dispose()
+  }
+})
+
+test('a connector inside a pasted instance keeps the ends of its component', async () => {
+  const editor = createEditor()
+  const other = createEditor()
+  try {
+    const { graph } = editor
+    const page = editor.state.currentPageId
+    const target = graph.createNode('COMPONENT', page, { x: 400, width: 100, height: 100 })
+    const component = graph.createNode('COMPONENT', page, { width: 300, height: 100 })
+    const from = graph.createNode('RECTANGLE', component.id, { width: 100, height: 100 })
+    const connector = createConnector(graph, component.id, {
+      start: boundEndpoint(from.id),
+      end: boundEndpoint(target.id)
+    })
+    const instance = expectDefined(graph.createInstance(component.id, page, { y: 300 }))
+    const snapshot = captureClipboardSnapshot(graph, [instance, target])
+
+    await editor.pasteSnapshot(snapshot)
+    const [pastedId] = editor.state.selectedIds
+    const [, copy] = graph.getChildren(pastedId)
+    expect(copy.connectorStart).toEqual(connector.connectorStart)
+    expect(copy.connectorEnd).toEqual(connector.connectorEnd)
+
+    // Another document gets the component along with the instance, and new ids for both.
+    await other.pasteSnapshot(snapshot)
+    const [foreignId] = other.state.selectedIds
+    const foreign = expectDefined(other.graph.getNode(foreignId))
+    const definition = other.graph.getChildren(expectDefined(foreign.componentId))[1]
+    const [, foreignCopy] = other.graph.getChildren(foreignId)
+    expect(definition.type).toBe('CONNECTOR')
+    expect(foreignCopy.connectorStart).toEqual(definition.connectorStart)
+    expect(foreignCopy.connectorEnd).toEqual(definition.connectorEnd)
+    expect(other.graph.getNode(definition.connectorStart?.nodeId ?? '')).toBeDefined()
+  } finally {
+    editor.dispose()
+    other.dispose()
+  }
+})
