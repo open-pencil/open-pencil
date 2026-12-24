@@ -7,8 +7,6 @@ import { layoutSizing } from '../layout/sizing'
 import type { Rect } from '../primitives'
 import type { SceneNode } from '../types'
 
-const METRIC_FIELDS: ReadonlySet<string> = new Set(TEXT_METRIC_FIELDS)
-
 /**
  * The axes along which a copy sizes itself to its own content rather than to its component,
  * judged by the state the copy is about to have.
@@ -80,5 +78,8 @@ export function keepOwnContentSize(
  */
 export function remeasureChangedText(updates: Partial<SceneNode>, copy: SceneNode): void {
   if (copy.type !== 'TEXT' || !copy.derivedLayout) return
-  if (Object.keys(updates).some((key) => METRIC_FIELDS.has(key))) updates.derivedLayout = null
+  const remeasured = TEXT_METRIC_FIELDS.some(
+    (field) => field in updates && !isEqual(updates[field], copy[field])
+  )
+  if (remeasured) updates.derivedLayout = null
 }

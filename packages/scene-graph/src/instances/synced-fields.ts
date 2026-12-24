@@ -26,7 +26,7 @@ import {
   effectiveBoundVariables,
   type TextStyleLookup
 } from '../variables/style-bindings'
-import { remeasureChangedText, type SyncedPlacement } from './content-size'
+import type { SyncedPlacement } from './content-size'
 import { INSTANCE_SYNC_FIELDS, instanceFieldOwner } from './fields'
 import { followPathLettering } from './path-lettering'
 import { PLACEMENT_FIELDS, placedByConstraints } from './placement'
@@ -126,7 +126,6 @@ export function copySyncedFields(
   }
   // New paints bring their style link, unless the copy keeps a style of its own.
   if (updates.fills) updates.fillStyleId = followedStyle(recorded, skip, copy, source)
-  remeasureChangedText(updates, copy)
   return { placed, x: !placedByLayout && !skip('x'), y: !placedByLayout && !skip('y') }
 }
 
@@ -141,19 +140,32 @@ function followedStyle(
   return skip('fillStyleId') ? copy.fillStyleId : source.fillStyleId
 }
 
-export function updateSyncedProps(
+export interface ResolvedProps {
+  readonly resolved: Partial<SceneNode>
+}
+
+export function resolveSyncedBindings(
   graph: SceneGraph,
   target: SceneNode,
   updates: Partial<SceneNode>,
+  kept: (field: string) => boolean
+): ResolvedProps {
+  // Read before either resolver, which gives the copy its new modes to resolve in.
+  const remoded = changesModes(target, updates)
+  resolveBoundNumbersInPlace(graph, target, updates, kept, remoded)
+  resolveBoundValuesInPlace(graph, target, updates, kept, remoded)
+  return { resolved: updates }
+}
+
+export function updateSyncedProps(
+  graph: SceneGraph,
+  target: SceneNode,
+  { resolved: updates }: ResolvedProps,
   /** A field the copy keeps as its own, which the sync leaves as it is. */
   kept: (field: string) => boolean = () => false,
   /** The component's layer, whose letters a text on a path takes while it looks the same. */
   source?: SceneNode
 ): void {
-  // Read before either resolver, which gives the copy its new modes to resolve in.
-  const remoded = changesModes(target, updates)
-  resolveBoundNumbersInPlace(graph, target, updates, kept, remoded)
-  resolveBoundValuesInPlace(graph, target, updates, kept, remoded)
   if (updates.fills || updates.strokes || updates.boundVariables) {
     applySyncedModes(graph, target, updates)
     keepCopyBoundPaints(graph, target, updates)

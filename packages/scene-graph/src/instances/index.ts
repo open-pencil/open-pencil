@@ -45,6 +45,7 @@ import { syncCopyFromSource, syncInstanceChildren } from './sync'
 import {
   applySyncedStrokeLines,
   copyProp,
+  resolveSyncedBindings,
   updateSyncedProps,
   withSyncedStyleBindings
 } from './synced-fields'
@@ -392,7 +393,7 @@ function syncFromComponent(
   const { updates, kept } = ownSyncedProps(graph, instance, source)
   // An instance that hugs its layers sizes to what it shows, not to the component.
   keepOwnContentSize(graph, updates, instance, source)
-  updateSyncedProps(graph, instance, updates, kept)
+  updateSyncedProps(graph, instance, resolveSyncedBindings(graph, instance, updates, kept), kept)
   const scope = copyScopeOf(graph, instance)
   if (scope) syncInstanceChildren(graph, scope, component, instance, removals)
 }

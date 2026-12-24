@@ -27,7 +27,7 @@ import {
   type CopyScope
 } from './build'
 import { syncedContentMarks } from './content-marks'
-import { keepOwnContentSize } from './content-size'
+import { keepOwnContentSize, remeasureChangedText } from './content-size'
 import { sourceInTargetCoordinates } from './coordinates'
 import {
   createInstanceSyncContext,
@@ -48,7 +48,7 @@ import {
   NOTHING_PROTECTED,
   syncBindingFields
 } from './protection'
-import { copySyncedFields, updateSyncedProps } from './synced-fields'
+import { copySyncedFields, resolveSyncedBindings, updateSyncedProps } from './synced-fields'
 import { followVectorGeometry } from './vector-geometry'
 
 export interface MatchedCopy {
@@ -184,10 +184,13 @@ export function syncCopy(
   })
   if (pluginData) updates.pluginData = pluginData
   Object.assign(updates, assignedFieldValues(graph, instChild, compChild))
+  const resolve = () => resolveSyncedBindings(graph, instChild, updates, kept)
+  const resolvedText = instChild.type === 'TEXT' ? resolve() : undefined
+  remeasureChangedText(updates, instChild)
   keepOwnContentSize(graph, updates, instChild, source, placement)
   // The path is drawn at the size the copy ends up with, which content sizing can keep as its own.
   followVectorGeometry(updates, instChild, source)
-  updateSyncedProps(graph, instChild, updates, kept, source)
+  updateSyncedProps(graph, instChild, resolvedText ?? resolve(), kept, source)
   return placement.placed !== source
 }
 
