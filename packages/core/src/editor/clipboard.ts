@@ -25,7 +25,6 @@ import {
   type InstanceOverrideState
 } from '@open-pencil/scene-graph/instances/overrides'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
-import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 import { keepPastedBoundPaints, type AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
 
 import { prepareClipboardImport } from '#core/clipboard/fig-import'
@@ -38,6 +37,7 @@ import type { ClipboardSnapshot } from './clipboard/copy'
 import { importClipboardDependenciesWithUndo } from './clipboard/dependencies'
 import { createClipboardExportActions } from './clipboard/export'
 import { createClipboardFontActions } from './clipboard/fonts'
+import { createClipboardImageActions } from './clipboard/images'
 import { createPastedConnectorEnds } from './clipboard/paste/connectors'
 import { replaceTargetsWithCreated, selectedReplacementTargets } from './clipboard/paste/replace'
 import {
@@ -267,7 +267,7 @@ export function createClipboardActions(ctx: EditorContext) {
 
       if (deliveryError) throw deliveryError
       await Promise.all([
-        hydrateFigmaClipboardImages(figma.meta.fileKey, created),
+        imageActions.hydrateFigmaClipboardImages(figma.meta.fileKey, created),
         fontActions.loadFontsForNodes(created)
       ])
       ctx.requestRender()
@@ -456,49 +456,6 @@ export function createClipboardActions(ctx: EditorContext) {
     })
   }
 
-  function missingImageHashes(nodeIds: string[]) {
-    const hashes = new Set<string>()
-    for (const node of collectSubtrees(ctx.graph, nodeIds)) {
-      for (const imageHash of layerImageHashes(node)) {
-        if (!ctx.graph.images.has(imageHash)) {
-          hashes.add(imageHash)
-        }
-      }
-    }
-    return [...hashes]
-  }
-
-  async function hydrateFigmaClipboardImages(fileKey: string, nodeIds: string[]) {
-    const hashes = missingImageHashes(nodeIds)
-    if (hashes.length === 0) return
-
-    const resolver = ctx.resolveFigmaClipboardImages
-    if (resolver) {
-      try {
-        const images = await resolver(fileKey, hashes)
-        for (const hash of hashes) {
-          const bytes = images.get(hash)
-          if (bytes) ctx.graph.images.set(hash, bytes)
-        }
-      } catch (error) {
-        console.warn('Failed to fetch Figma clipboard images', error)
-      }
-    }
-
-    const missing = missingImageHashes(nodeIds).length
-    if (missing > 0) {
-      ctx.emitEditorEvent('clipboard:images-missing', {
-        total: hashes.length,
-        missing,
-        fetchAttempted: Boolean(resolver)
-      })
-    }
-  }
-
-  function warnMissingImages(nodeIds: string[]) {
-    return missingImageHashes(nodeIds).length > 0
-  }
-
   /**
    * Deletes layers with their children as one undo step, skipping locked ones and, as in Figma,
    * layers of an instance outside its slots. Deleted layers leave the selection, and undo
@@ -568,6 +525,7 @@ export function createClipboardActions(ctx: EditorContext) {
   const copyActions = createClipboardCopyActions(ctx)
   const exportActions = createClipboardExportActions(ctx)
   const fontActions = createClipboardFontActions(ctx)
+  const imageActions = createClipboardImageActions(ctx)
   const assetActions = createClipboardAssetActions(ctx, pushCreatedNodesUndo)
   const placementActions = createClipboardPlacementActions(ctx)
   const webActions = createClipboardWebActions(ctx, {
@@ -585,7 +543,7 @@ export function createClipboardActions(ctx: EditorContext) {
     ...copyActions,
     pasteSnapshot,
     pasteFromHTML,
-    warnMissingImages,
+    warnMissingImages: imageActions.warnMissingImages,
     deleteNodes,
     deleteSelected,
     ...assetActions,
