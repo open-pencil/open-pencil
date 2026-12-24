@@ -21,6 +21,12 @@ import {
   initCodec,
   type NodeChange
 } from '@open-pencil/kiwi/fig/codec'
+import {
+  ByteBuffer,
+  compileSchema,
+  type RuntimeMessage,
+  type Schema
+} from '@open-pencil/kiwi/schema-runtime'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 const record = (localID: number, parent: number | null, extra: Partial<NodeChange> = {}) =>
@@ -348,6 +354,46 @@ describe('text an older OpenPencil bound to a property', () => {
     expect(bytes).toEqual(
       encoded([...page, text(2, [propertyText('TEXT_DATA')], { name: 'Renamed' })])
     )
+  })
+
+  const withMapField = (name: string): Schema => {
+    const schema = structuredClone(figmaSchema)
+    schema.definitions
+      .find((definition) => definition.name === 'VariableDataMap')
+      ?.fields.push({
+        name,
+        type: 'uint',
+        isArray: false,
+        isDeprecated: false,
+        value: 2,
+        line: 0,
+        column: 0
+      })
+    return schema
+  }
+
+  test('keeps what else the archive schema holds in the map', () => {
+    const schema = withMapField('revision')
+    const codec = compileSchema(schema).schema
+    const message = codec.definition('Message')
+    const old = text(2, [propertyText('STRING')])
+    const map = { ...old.parameterConsumptionMap, revision: 7 }
+    const bb = new ByteBuffer()
+    codec.encode(
+      message,
+      {
+        type: 'NODE_CHANGES',
+        nodeChanges: [...page, { ...old, parameterConsumptionMap: map }]
+      } as object as RuntimeMessage,
+      bb
+    )
+    const patch = { records: [], blobs: [], removed: [], replaceVariables: false }
+    const patched = patchFigMessage(schema, bb.toUint8Array(), patch)
+    const written = codec.decode(message, new ByteBuffer(patched)) as { nodeChanges: NodeChange[] }
+    expect<object | undefined>(written.nodeChanges[2].parameterConsumptionMap).toEqual({
+      entries: text(2, [propertyText('TEXT_DATA')]).parameterConsumptionMap?.entries,
+      revision: 7
+    })
   })
 
   test('leaves the bindings Figma saves as they are', () => {

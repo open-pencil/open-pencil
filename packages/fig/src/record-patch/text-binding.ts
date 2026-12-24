@@ -27,5 +27,5 @@ export function withFigmaTextBinding(record: NodeChange): NodeChange {
       ? { ...entry, variableData: { ...entry.variableData, resolvedDataType: 'TEXT_DATA' } }
       : entry
   )
-  return { ...record, parameterConsumptionMap: { entries } }
+  return { ...record, parameterConsumptionMap: { ...record.parameterConsumptionMap, entries } }
 }
