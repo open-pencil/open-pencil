@@ -37,10 +37,10 @@ export function connectorEndId(
 export function endOnCopy<End extends ConnectorEndpoint>(
   graph: SceneGraph,
   endpoint: End,
-  nodeId: string
+  nodeId: string,
+  copiedScale = (endpoint.nodeId && graph.getNode(endpoint.nodeId)?.componentScale) || 1
 ): End {
-  const copied = (endpoint.nodeId && graph.getNode(endpoint.nodeId)?.componentScale) || 1
-  const scale = (graph.getNode(nodeId)?.componentScale ?? 1) / copied
+  const scale = (graph.getNode(nodeId)?.componentScale ?? 1) / copiedScale
   return { ...endpoint, nodeId, position: scaledPoint(endpoint.position, scale) }
 }
 

@@ -23,6 +23,7 @@ import {
   createConnector
 } from '@open-pencil/scene-graph/connectors'
 import { createSticky, stickySublayers } from '@open-pencil/scene-graph/generated'
+import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 
 afterEach(disposeCardEditors)
 
@@ -107,6 +108,26 @@ describe.each(CARD_DOCUMENTS)('a connector to a layer of a component, %s documen
     await editor.pasteSnapshot(snapshot ?? expect.unreachable())
     const [pastedId] = editor.state.selectedIds
     expectJoined(graph, pastedId)
+  })
+
+  test('copied from the slot of a scaled instance keeps the point it is pinned to', async () => {
+    const { editor, graph } = await shownInSlot()
+    const start = {
+      nodeId: layerNamed(graph, 'Note').id,
+      magnet: 'NONE',
+      position: { x: 8, y: 6 }
+    } as const
+    graph.updateNode(layerNamed(graph, 'Link').id, { connectorStart: start })
+    graph.syncInstances(layerNamed(graph, 'Card').id)
+    rescaleNodeTree(graph, layerNamed(graph, 'Use').id, 2)
+    editor.select([layerNamed(graph, 'Wrap', slotOf(graph).id).id])
+    const { snapshot } = await editor.prepareCopy()
+    selectSlot(editor)
+    await editor.pasteSnapshot(snapshot ?? expect.unreachable())
+    const [pastedId] = editor.state.selectedIds
+    expect(layerNamed(graph, 'Note', pastedId).componentScale).toBe(2)
+    const link = layerNamed(graph, 'Link', pastedId)
+    expect(link.connectorStart?.position).toEqual({ x: 16, y: 12 })
   })
 
   test('stays joined in a slot once an edit makes the copy an instance', async () => {

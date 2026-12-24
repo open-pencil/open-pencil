@@ -38,14 +38,14 @@ function pastedInstanceLayerId(
 /** Joins pasted connectors to the layers pasted with them. */
 export function createPastedConnectorEnds(graph: SceneGraph, { issued, remap }: PastedIds) {
   /** What instances pasted for main components show, by the component layer each stands for. */
-  const shownLayers = new Map<string, string>()
+  const shownLayers = new Map<string, { id: string; copiedScale: number }>()
 
   function recordPastedInstance(source: ClipboardNodeTree, instance: SceneNode): void {
-    shownLayers.set(source.id, instance.id)
+    shownLayers.set(source.id, { id: instance.id, copiedScale: source.componentScale })
     for (const layer of (source.children ?? []).flatMap(clipboardLayers)) {
-      const shown = pastedInstanceLayerId(graph, instance, source, layer)
-      if (graph.getNode(shown)) {
-        shownLayers.set(layer.id, shown)
+      const id = pastedInstanceLayerId(graph, instance, source, layer)
+      if (graph.getNode(id)) {
+        shownLayers.set(layer.id, { id, copiedScale: layer.componentScale })
       }
     }
   }
@@ -61,7 +61,9 @@ export function createPastedConnectorEnds(graph: SceneGraph, { issued, remap }: 
       return end
     }
     const shown = shownLayers.get(end.nodeId)
-    return shown ? endOnCopy(graph, end, shown) : { ...end, nodeId: remap(end.nodeId) }
+    return shown
+      ? endOnCopy(graph, end, shown.id, shown.copiedScale)
+      : { ...end, nodeId: remap(end.nodeId) }
   }
 
   function pastedEnds(
