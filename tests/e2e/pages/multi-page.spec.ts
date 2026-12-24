@@ -1,29 +1,19 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { currentPageId, listPages, replaceDocument } from '#tests/helpers/pages'
+import { getPageChildren } from '#tests/helpers/store'
 
 const editor = useEditorSetup()
 
 function getPages() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getPages().map((p) => ({ id: p.id, name: p.name }))
-  })
+  return listPages(editor.page)
 }
 
 function getCurrentPageId() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.currentPageId
-  })
+  return currentPageId(editor.page)
 }
 
-function getPageChildCount() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).length
-  })
+async function getPageChildCount() {
+  return (await getPageChildren(editor.page)).length
 }
 
 function pagesPanel() {
@@ -139,11 +129,7 @@ test('a document replaced while the dialog is open closes it', async () => {
   await deleteFromMenu(1)
   await expect(dialog).toBeVisible()
 
-  await editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    store.replaceGraph(store.graph)
-  })
+  await replaceDocument(editor.page)
   await expect(dialog).toBeHidden()
   expect(await getPages()).toEqual(pages)
 })
@@ -298,7 +284,7 @@ test('page context menu deletes a page', async () => {
 })
 
 test('dragging a page row reorders pages', async () => {
-  const currentPageId = await editor.page.evaluate(() => {
+  const shownPageId = await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     while (store.graph.getPages().length < 3) store.addPage()
@@ -321,14 +307,9 @@ test('dragging a page row reorders pages', async () => {
 
   const pages = await getPages()
   const names = pages.map((page) => page.name)
-  const currentAfterReorder = await editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.currentPageId
-  })
 
   expect(names).toEqual(['Order 2', 'Order 3', 'Order 1'])
-  expect(currentAfterReorder).toBe(currentPageId)
+  expect(await getCurrentPageId()).toBe(shownPageId)
 
   editor.canvas.assertNoErrors()
 })
