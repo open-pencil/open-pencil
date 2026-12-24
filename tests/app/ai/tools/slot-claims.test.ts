@@ -121,6 +121,7 @@ function withLayerNames(value: unknown): unknown {
 
 /** All a reply's call leaves behind, on a document whose slot shows a component or a frame. */
 async function callInSlot(shown: Shown, tool: string, layer: string, args: object) {
+  store.dispose()
   store = createEditorStore(new SceneGraph())
   const viewed = store.state.currentPageId
   const { named } = unclaimedSlot(shown, store.graph.addPage('Other').id)
@@ -160,7 +161,6 @@ test.each(cases)(
   '%s %s on %s leaves what it leaves in a slot without a component',
   async (tool, _, layer, args) => {
     const inComponentSlot = await callInSlot('COMPONENT', tool, layer, args)
-    store.dispose()
     const inFrameSlot = await callInSlot('FRAME', tool, layer, args)
     expect(inFrameSlot.atomic).toBe(true)
     expect(inFrameSlot.highlighted).toEqual(new Set(['Use', layer]))
