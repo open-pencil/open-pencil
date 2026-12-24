@@ -416,12 +416,10 @@ export function createClipboardActions(ctx: EditorContext) {
         dependencyRootIds.push(createNodeTree(dependency, ctx.state.currentPageId))
       for (const node of nodes) {
         const componentId = asInstances.get(node.id)
-        // Figma shows the component as it is now, not as it was copied. The copy of one an
-        // instance shows keeps what is overridden on it, which `createNodeTree` gives it.
+        const keepsOverrides = ownShownCopies?.has(node.id)
+        // Figma shows the component as it is now, not as it was copied.
         const instance =
-          componentId && !ownShownCopies?.has(node.id)
-            ? ctx.graph.createInstance(componentId, pasteTarget)
-            : null
+          componentId && !keepsOverrides ? ctx.graph.createInstance(componentId, pasteTarget) : null
         if (instance) {
           recordPastedInstance(node, instance)
         }
