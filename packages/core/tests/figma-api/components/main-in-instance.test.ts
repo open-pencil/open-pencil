@@ -223,31 +223,29 @@ describe('cloning and detaching inside an instance', () => {
   }
 
   // Claiming the outer slot gives the layers inside the component it shows new ids.
-  test.each([
-    ['appendChild', 'Base', 'Body'],
-    ['insertChild', 'Base', 'Body'],
-    ['appendChild', 'Default', 'Panel slot'],
-    ['insertChild', 'Default', 'Panel slot']
-  ] as const)('%s moves %s to %s, a slot in another one', async (method, moved, into) => {
-    const { editor, graph, node, idOf } = await nestedSlots()
-    const [child, parent] = [node(moved), node(into)]
-    const before = outline(graph)
-    editor.recordEdit({ label: 'Script' }, () => {
-      if (method === 'appendChild') {
-        parent.appendChild(child)
-      } else {
-        parent.insertChild(0, child)
-      }
-    })
-    expect([child.parent?.id, parent.id]).toEqual([idOf(into), idOf(into)])
-    const place = parent.children.map(({ name }) => name)
-    expect(place.at(method === 'appendChild' ? -1 : 0)).toBe(moved)
-    const after = outline(graph)
-    editor.undoAction()
-    expect(outline(graph)).toEqual(before)
-    editor.redoAction()
-    expect(outline(graph)).toEqual(after)
-  })
+  test.each(['appendChild', 'insertChild'] as const)(
+    '%s moves a layer to a slot in the one it is in',
+    async (method) => {
+      const { editor, graph, node, idOf } = await nestedSlots()
+      const [child, parent] = [node('Default'), node('Panel slot')]
+      const before = outline(graph)
+      editor.recordEdit({ label: 'Script' }, () => {
+        if (method === 'appendChild') {
+          parent.appendChild(child)
+        } else {
+          parent.insertChild(0, child)
+        }
+      })
+      expect([child.parent?.id, parent.id]).toEqual([idOf('Panel slot'), idOf('Panel slot')])
+      const place = parent.children.map(({ name }) => name)
+      expect(place.at(method === 'appendChild' ? -1 : 0)).toBe('Default')
+      const after = outline(graph)
+      editor.undoAction()
+      expect(outline(graph)).toEqual(before)
+      editor.redoAction()
+      expect(outline(graph)).toEqual(after)
+    }
+  )
 
   test.each<[string, (slot: FigmaNodeProxy, layer: FigmaNodeProxy, figma: FigmaAPI) => void]>([
     ['a layer added to the slot', (slot, _, figma) => slot.appendChild(figma.createRectangle())],

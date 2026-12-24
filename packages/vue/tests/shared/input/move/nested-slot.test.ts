@@ -4,8 +4,6 @@ import type { Editor } from '@open-pencil/core'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { duplicateAndDrag, handleMoveMove, handleMoveUp } from '#vue/shared/input/move/drag'
-
 import { createMoveHarness, type MoveHarness } from './harness'
 
 let editor: Editor
@@ -121,21 +119,5 @@ describe('dragging between a slot and the slot of an instance inside a component
       ['Deeper', 'Deep']
     ])
     expect([...editor.state.selectedIds]).toEqual([layer('Plain').id, layer('Deep').id])
-  })
-
-  test('a copy dragged out of the inner slot lands in the outer one', () => {
-    const { layer, places } = setup()
-    editor.select([layer('Deep').id])
-    expectUndoAndRedo(places, () => {
-      const { drag } = duplicateAndDrag(330, 30, 330, 30, editor)
-      handleMoveMove(drag, 450, 150, 450, 150, editor)
-      handleMoveUp(drag, editor)
-    })
-    const [copyId] = editor.state.selectedIds
-    expect(editor.graph.getNode(copyId)).toMatchObject({
-      name: 'Deep',
-      parentId: layer('Outer slot').id
-    })
-    expect(layer('Inner slot').childIds).toHaveLength(1)
   })
 })

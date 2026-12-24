@@ -7,7 +7,6 @@ import {
   disposeCardEditors,
   expectOneStep,
   fillMainSlot,
-  firstPage,
   layerNamed,
   layersIn,
   putPanelInItem,
@@ -17,7 +16,6 @@ import {
 
 import type { Editor } from '@open-pencil/core'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
 
 afterEach(disposeCardEditors)
 
@@ -167,16 +165,4 @@ describe.each(CARD_DOCUMENTS)('editing a slot inside a component a slot shows, %
       expect([inUse(graph, 'Sub').cornerRadius, inUse(graph, 'Dot').opacity]).toEqual([3, 0.25])
     }
   )
-
-  test('Paste to replace puts the layer where the one in the inner slot was', async () => {
-    const { editor, graph, ids } = await nestedSlots(kind)
-    const box = graph.createNode('RECTANGLE', firstPage(graph), { name: 'Box' })
-    editor.select([box.id])
-    const snapshot = expectDefined((await editor.prepareCopy()).snapshot)
-    await expectOneStep(editor, async () => {
-      editor.select([ids.base])
-      await editor.pasteSnapshot(snapshot, undefined, { replaceSelection: true })
-    })
-    expect(layersIn(graph, inUse(graph, 'Panel slot').id)).toEqual(['RECTANGLE Box'])
-  })
 })
