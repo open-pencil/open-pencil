@@ -70,6 +70,7 @@ export {
 } from './main-placement'
 export {
   createInstanceLike,
+  shownCopyOverrides,
   shownMainComponent,
   turnComponentsIntoFrames,
   turnCopiesIntoInstances

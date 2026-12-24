@@ -20,7 +20,7 @@ import {
 } from '#core-tests/helpers/slot-card'
 
 import type { Editor } from '@open-pencil/core'
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { slotScope } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -64,6 +64,80 @@ describe.each(CARD_DOCUMENTS)(
       expect(pageLayers(graph)).toEqual(['COMPONENT Card', 'INSTANCE Use'])
       const opened = await reopen(graph)
       expect(layersIn(opened, slotOf(opened).id)).toEqual(shown)
+    })
+
+    async function overriddenCopy() {
+      const editor = await cardEditor(kind)
+      labelItem(editor)
+      fillMainSlot(editor)
+      const { graph } = editor
+      const inUse = (name: string) => layerNamed(graph, name, layerNamed(graph, 'Use').id)
+      editor.updateNodeWithUndo(inUse('Label').id, { text: 'Own' })
+      editor.updateNodeWithUndo(inUse('Item').id, { opacity: 0.25 })
+      editor.flushComponentSync()
+      const main = layerNamed(graph, 'Item', slotOf(graph, 'Card').id)
+      return { editor, graph, inUse, main }
+    }
+
+    const look = (graph: SceneGraph, node: SceneNode | undefined) =>
+      node && [node.type, node.opacity, graph.getChildren(node.id).map((child) => child.text)]
+
+    /** What each `Item` in the slot of `Use` looks like, in order. */
+    const looks = (graph: SceneGraph) =>
+      graph
+        .flattenTree(slotOf(graph).id)
+        .filter(({ node }) => node.name === 'Item')
+        .map(({ node }) => look(graph, node))
+
+    const OWN: ReturnType<typeof look> = ['INSTANCE', 0.25, ['Own']]
+
+    test.each(['Item', 'Wrap'])(
+      'copied as %s it keeps what the instance changed in it',
+      async (name) => {
+        const { editor, graph, inUse, main } = await overriddenCopy()
+        const slotId = slotOf(graph).id
+        editor.select([inUse(name).id])
+        const snapshot = expectDefined((await editor.prepareCopy()).snapshot, 'snapshot')
+        await expectOneStep(editor, async () => {
+          selectSlot(editor)
+          await editor.pasteSnapshot(snapshot)
+        })
+        expect(looks(graph)).toEqual([OWN, OWN])
+
+        graph.updateNode(main.id, { cornerRadius: 3 })
+        graph.syncInstances(main.id)
+        expect(looks(graph)).toEqual([OWN, OWN])
+        expect(graph.getChildren(slotId).at(-1)).not.toHaveProperty('children')
+        const opened = await reopen(graph)
+        expect(looks(opened)).toEqual([OWN, OWN])
+      }
+    )
+
+    test('cut and pasted on the page it keeps it too', async () => {
+      const { editor, graph, inUse, main } = await overriddenCopy()
+      editor.select([inUse('Item').id])
+      const snapshot = expectDefined((await editor.prepareCopy()).snapshot, 'snapshot')
+      editor.deleteSelected()
+      editor.clearSelection()
+      await editor.pasteSnapshot(snapshot, { x: 900, y: 900 })
+      const [pastedId] = editor.state.selectedIds
+      expect(graph.getNode(pastedId)?.componentId).toBe(main.id)
+      expect(look(graph, graph.getNode(pastedId))).toEqual(OWN)
+      const opened = await reopen(graph)
+      expect(look(opened, opened.getChildren(firstPage(opened)).at(-1))).toEqual(OWN)
+    })
+
+    test('duplicated for a drag it is an instance of the main component', async () => {
+      const { editor, graph, inUse, main } = await overriddenCopy()
+      const copy = inUse('Item')
+      const clone = expectDefined(
+        editor.duplicateNode(copy, firstPage(graph), { x: 900, y: 0 }),
+        'clone'
+      )
+      expect([clone.componentId, clone.x]).toEqual([main.id, 900])
+      expect(look(graph, clone)).toEqual(OWN)
+      const opened = await reopen(graph)
+      expect(look(opened, opened.getChildren(firstPage(opened)).at(-1))).toEqual(OWN)
     })
 
     test('pasted on the page it keeps its component in the file', async () => {
@@ -225,6 +299,25 @@ describe.each(CARD_DOCUMENTS)('a shown copy of a component an edit claims, %s do
     const opened = await reopen(graph)
     expect(layerNamed(opened, 'Item', slotOf(opened).id).opacity).toBe(0.25)
     expect([label(opened).text, label(opened).opacity]).toEqual(['Own', 0.5])
+  })
+
+  test('keeps what a component around the instance changed in it', async () => {
+    const editor = await cardEditor(kind, 1)
+    labelItem(editor)
+    fillMainSlot(editor)
+    const { graph } = editor
+    const inOuter = (name: string) => layerNamed(graph, name, layerNamed(graph, 'Outer 1').id)
+    editor.updateNodeWithUndo(inOuter('Label').id, { text: 'Outer' })
+    editor.updateNodeWithUndo(inOuter('Item').id, { opacity: 0.25 })
+    editor.flushComponentSync()
+    await expectOneStep(editor, () => {
+      editor.undo.runBatch('Draw', () => {
+        editor.createShape('RECTANGLE', 0, 0, 10, 10, slotOf(graph).id, 'Drawn')
+      })
+    })
+    graph.syncInstances(layerNamed(graph, 'Item').id)
+    expect(label(graph).text).toBe('Outer')
+    expect(layerNamed(graph, 'Item', slotOf(graph).id).opacity).toBe(0.25)
   })
 
   test('becomes a frame without its bindings when the component is gone', async () => {

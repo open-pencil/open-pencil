@@ -1,4 +1,4 @@
-import { isEqual, uniq } from 'es-toolkit'
+import { isEqual, omit, uniq } from 'es-toolkit'
 
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
 import { CommittedGraphEventError, type SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -15,11 +15,14 @@ import {
   mainSafeParent,
   outermostMainComponents,
   parseInstanceLayerId,
+  shownCopyOverrides,
+  shownMainComponent,
   usedMainComponents
 } from '@open-pencil/scene-graph/instances'
 import {
   instanceSwapLookup,
-  remapInstanceOverrideState
+  remapInstanceOverrideState,
+  type InstanceOverrideState
 } from '@open-pencil/scene-graph/instances/overrides'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
@@ -82,7 +85,8 @@ function clipboardLayers(tree: ClipboardNodeTree): ClipboardNodeTree[] {
 
 /**
  * A copy of the layer under the same parent, keeping its name as Figma does. A main component
- * outside a component set duplicates as an instance of itself.
+ * outside a component set duplicates as an instance of itself, and the copy of one an instance
+ * shows as an instance of the main component with what is overridden on it.
  */
 export function duplicateNode(
   ctx: Pick<EditorContext, 'graph'>,
@@ -90,6 +94,11 @@ export function duplicateNode(
   parentId: string,
   position: Vector
 ): SceneNode | null {
+  const main = shownMainComponent(ctx.graph, node)
+  if (main) {
+    const overrides = shownCopyOverrides(ctx.graph, node, main)
+    return createInstanceLike(ctx.graph, main.id, parentId, { ...node, ...position }, overrides)
+  }
   if (copiesAsInstance(ctx.graph, node.id, parentId)) {
     return ctx.graph.createInstance(node.id, parentId, { name: node.name, ...position })
   }
@@ -180,7 +189,7 @@ export function createClipboardActions(ctx: EditorContext) {
         dependencies.componentDependencies,
         cursorPos,
         options,
-        sameDocument
+        sameDocument ? snapshot.shownCopies : null
       )
     })
     await fontActions.loadFontsForNodes(created)
@@ -272,7 +281,7 @@ export function createClipboardActions(ctx: EditorContext) {
     dependencies: Array<ClipboardNodeTree> = [],
     cursorPos?: Vector,
     options: PasteOptions = {},
-    sameDocument = false
+    ownShownCopies: ClipboardSnapshot['shownCopies'] | null = null
   ) {
     const replacementTargets = options.replaceSelection ? selectedReplacementTargets(ctx) : []
     for (const [hash, bytes] of images) ctx.graph.images.set(hash, bytes)
@@ -296,14 +305,30 @@ export function createClipboardActions(ctx: EditorContext) {
       ...[...dependencies, ...nodes].flatMap(clipboardLayers),
       ...ctx.graph.getAllNodes()
     ])
-    const references = (source: ClipboardNodeTree) => ({
-      componentId: source.componentId && remap(source.componentId),
-      instanceOverrides: remapInstanceOverrideState(source.instanceOverrides, {
+    const remapOverrides = (overrides: InstanceOverrideState) =>
+      remapInstanceOverrideState(overrides, {
         node: remap,
         swapProperty,
         variable: (variableId) => variableId
       })
+    const references = (source: ClipboardNodeTree) => ({
+      componentId: source.componentId && remap(source.componentId),
+      instanceOverrides: remapOverrides(source.instanceOverrides)
     })
+    const createLiveInstance = (
+      componentId: string,
+      source: ClipboardNodeTree,
+      parentId: string
+    ) => {
+      const shown = ownShownCopies?.get(source.id)
+      return createInstanceLike(
+        ctx.graph,
+        componentId,
+        parentId,
+        omit(source, ['children']),
+        shown && remapOverrides(shown)
+      )
+    }
     const pastedLayers: Array<[ClipboardNodeTree, string]> = []
     const createNodeTree = (
       source: ClipboardNodeTree,
@@ -311,7 +336,7 @@ export function createClipboardActions(ctx: EditorContext) {
       scope: PasteScope | null = null
     ) => {
       const componentId = asInstances.get(source.id)
-      const instance = componentId && createInstanceLike(ctx.graph, componentId, parentId, source)
+      const instance = componentId && createLiveInstance(componentId, source, parentId)
       if (instance) {
         return instance.id
       }
@@ -345,7 +370,7 @@ export function createClipboardActions(ctx: EditorContext) {
     )
     // A main component of this document pastes as an instance of it, as it duplicates, so it
     // counts as a reference when the target is checked for cycles.
-    const liveComponents: LiveComponents = sameDocument
+    const liveComponents: LiveComponents = ownShownCopies
       ? livePastedComponents(ctx.graph, nodes, requestedTarget)
       : new Map()
     const mainSafeTarget = mainSafePasteTarget(ctx.graph, requestedTarget, nodes, liveComponents)
@@ -374,8 +399,12 @@ export function createClipboardActions(ctx: EditorContext) {
         dependencyRootIds.push(createNodeTree(dependency, ctx.state.currentPageId))
       for (const node of nodes) {
         const componentId = asInstances.get(node.id)
-        // Figma shows the component as it is now, not as it was copied.
-        const instance = componentId ? ctx.graph.createInstance(componentId, pasteTarget) : null
+        // Figma shows the component as it is now, not as it was copied. The copy of one an
+        // instance shows keeps what is overridden on it, which `createNodeTree` gives it.
+        const instance =
+          componentId && !ownShownCopies?.has(node.id)
+            ? ctx.graph.createInstance(componentId, pasteTarget)
+            : null
         created.push(instance ? instance.id : createNodeTree(node, pasteTarget))
       }
       // A copy's id is known once its instance is pasted, so a layer pasted before it that names
