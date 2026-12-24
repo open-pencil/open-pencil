@@ -1,0 +1,1 @@
+- `openpencil` commands start faster: each loads only its own code, and the HTML engine only when a file needs it.
