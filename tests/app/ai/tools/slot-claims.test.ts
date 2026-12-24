@@ -8,6 +8,7 @@ import { ALL_TOOLS, type ToolDef } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { captureGraphCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { HEAVY_TEST_TIMEOUT_MS } from '@open-pencil/test-support/heavy'
 
 import { startRun, type Run } from '@/app/ai/reply/run'
 import { DEFAULT_AGENT_STEPS } from '@/app/ai/reply/step-limit'
@@ -38,9 +39,9 @@ const layersOf = (graph: SceneGraph, rootId: string) =>
 /**
  * An instance `Use` whose slot, which nobody edited, holds `Plain` and `Shown`. `Shown` holds an
  * instance of `Panel`, whose own slot holds `Deep`: a layer that takes a new id once `Shown`, as a
- * component, becomes an instance.
+ * component, becomes an instance. There are `deepLayers` of those.
  */
-function unclaimedSlot(shown: Shown, pageId = store.state.currentPageId) {
+function unclaimedSlot(shown: Shown, pageId = store.state.currentPageId, deepLayers = 1) {
   const { graph } = store
   const withSlot = (name: string) => {
     const component = graph.createNode('COMPONENT', pageId, {
@@ -58,7 +59,9 @@ function unclaimedSlot(shown: Shown, pageId = store.state.currentPageId) {
     return { component, slot }
   }
   const panel = withSlot('Panel')
-  graph.createNode('RECTANGLE', panel.slot.id, { name: 'Deep', width: 10, height: 10 })
+  for (let index = 0; index < deepLayers; index++) {
+    graph.createNode('RECTANGLE', panel.slot.id, { name: 'Deep', width: 10, height: 10 })
+  }
   const card = withSlot('Card')
   graph.createNode('RECTANGLE', card.slot.id, { name: 'Plain', width: 20, height: 20 })
   const held = graph.createNode(shown, card.slot.id, { name: 'Shown', width: 60, height: 60 })
@@ -242,6 +245,29 @@ test('a call that fails after it claimed the slot leaves the document as it was'
   await Promise.resolve()
   expect(store.hasUnsavedChanges()).toBe(false)
 })
+
+test.each([
+  ['takes', 9_990],
+  ['refuses', 10_001]
+])(
+  'the first edit of a slot %s %i layers with new ids',
+  async (outcome, count) => {
+    const { graph } = store
+    const { named } = unclaimedSlot('COMPONENT', store.state.currentPageId, count)
+    const before = captureGraphCheckpoint(graph).nodes
+    const undoStep = store.undo.peekUndo()
+    const edit = call(toolNamed('update_node'), { id: named('Plain').id, x: 5 })
+    if (outcome === 'takes') {
+      await edit
+      expect(named('Plain').x).toBe(5)
+      return
+    }
+    await expect(edit).rejects.toThrow('one atomic agent edit may change at most 10000')
+    expect(captureGraphCheckpoint(graph).nodes).toEqual(before)
+    expect(store.undo.peekUndo()).toBe(undoStep)
+  },
+  HEAVY_TEST_TIMEOUT_MS
+)
 
 test('only the first edit of a slot that shows a component leaves the atomic path', async () => {
   const recordEditAsync = spyOn(store, 'recordEditAsync')

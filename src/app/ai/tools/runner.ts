@@ -1,5 +1,6 @@
 import {
   executeAtomicTool,
+  executeSlotClaimingTool,
   isEmptyDocumentChange,
   type AtomicToolOptions,
   type DocumentChange
@@ -197,7 +198,9 @@ async function editAndRecord(
         store,
         isAtomicTool(def) ? { ...options, selection: 'keep' } : options,
         async () => {
-          const result = await def.execute(figma, args)
+          const result = isAtomicTool(def)
+            ? executeSlotClaimingTool(figma, def, args)
+            : await def.execute(figma, args)
           if (!isToolError(result)) return result
           failure.result = result
           throw new ToolAnsweredError()
