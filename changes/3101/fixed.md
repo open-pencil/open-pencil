@@ -1,0 +1,1 @@
+- An account with a passkey and no authenticator app no longer shows the app as on, so it can be set up.
