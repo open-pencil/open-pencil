@@ -40,6 +40,7 @@ import { copyLayerId, instanceScope, parseInstanceLayerId } from './layer-ids'
 import { ownsFillField } from './main-component'
 import { bindingOverrideField, instanceOverridesAt } from './overrides'
 import { overrideValueChanges, recordedBindingChanges } from './overrides/values'
+import { referencesWithoutOwnContent } from './own-content'
 import { fitCopiedGroup } from './placement'
 import {
   copyProtection,
@@ -126,8 +127,9 @@ export function syncCopy(
   if (instChild.componentScale !== componentScale) {
     updates.componentScale = componentScale
   }
-  if (!isEqual(instChild.componentPropertyReferences, compChild.componentPropertyReferences)) {
-    updates.componentPropertyReferences = structuredClone(compChild.componentPropertyReferences)
+  const references = referencesWithoutOwnContent(compChild)
+  if (!isEqual(instChild.componentPropertyReferences, references)) {
+    updates.componentPropertyReferences = structuredClone(references)
   }
   if (instChild.type === 'INSTANCE' && compChild.type !== 'INSTANCE') {
     // The layer was detached inside the component, so its copy is a frame too, whose layers

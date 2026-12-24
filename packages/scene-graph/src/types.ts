@@ -1182,9 +1182,19 @@ export type ComponentPropertyType = 'VARIANT' | 'TEXT' | 'BOOLEAN' | 'INSTANCE_S
 /** `SLOT_CONTENT` marks a frame whose children are the slot's content. */
 export type ComponentPropertyReferenceField = 'VISIBLE' | 'TEXT' | 'INSTANCE_SWAP' | 'SLOT_CONTENT'
 
+export interface OwnContent {
+  componentId: string
+  value: string
+}
+
 export interface ComponentPropertyReference {
   propertyId: string
   field: ComponentPropertyReferenceField
+  /**
+   * What the layer showed in this component when its `.fig` was opened, where that is not the
+   * default. While it still does, instances without a value show the default, as in Figma.
+   */
+  ownContent?: OwnContent
 }
 
 /** Guidance for a slot property; Figma reports a breach but still accepts the content. */

@@ -1,0 +1,128 @@
+import type { SceneGraph } from '../graph'
+import type { ComponentPropertyReference, OwnContent, SceneNode } from '../types'
+import { isInstanceLayerId } from './layer-ids'
+
+const CONTENT_FIELDS = { TEXT: 'text', VISIBLE: 'visible' } as const
+
+function contentOf(layer: SceneNode, reference: ComponentPropertyReference): string | undefined {
+  if (reference.field === 'TEXT') {
+    return layer.type === 'TEXT' ? layer.text : undefined
+  }
+  return reference.field === 'VISIBLE' ? String(layer.visible) : undefined
+}
+
+function componentAround(graph: SceneGraph, layer: SceneNode): SceneNode | undefined {
+  if (!layer.parentId) {
+    return undefined
+  }
+  const holder = graph.closest(
+    layer.parentId,
+    ({ type }) => type === 'COMPONENT' || type === 'INSTANCE'
+  )
+  return holder?.type === 'COMPONENT' ? holder : undefined
+}
+
+function defaultOf(
+  graph: SceneGraph,
+  component: SceneNode,
+  propertyId: string
+): string | undefined {
+  const parent = component.parentId ? graph.getNode(component.parentId) : undefined
+  const set = parent?.type === 'COMPONENT_SET' ? parent : undefined
+  return [set, component]
+    .flatMap((owner) => owner?.componentPropertyDefinitions ?? [])
+    .find((definition) => definition.id === propertyId)?.defaultValue
+}
+
+function ownContentOf(
+  graph: SceneGraph,
+  layer: SceneNode,
+  reference: ComponentPropertyReference
+): OwnContent | undefined {
+  if (reference.field !== 'TEXT' && reference.field !== 'VISIBLE') {
+    return undefined
+  }
+  if (Object.hasOwn(layer.boundVariables, CONTENT_FIELDS[reference.field])) {
+    return undefined
+  }
+  const component = componentAround(graph, layer)
+  const value = contentOf(layer, reference)
+  if (!component || value === undefined) {
+    return undefined
+  }
+  const shown = defaultOf(graph, component, reference.propertyId)
+  if (shown === undefined || shown === value) {
+    return undefined
+  }
+  return { componentId: component.id, value }
+}
+
+export function recordOwnContent(graph: SceneGraph, layers: readonly SceneNode[]): void {
+  for (const layer of layers) {
+    if (isInstanceLayerId(layer.id)) {
+      continue
+    }
+    const references = layer.componentPropertyReferences.map((reference) => {
+      const ownContent = ownContentOf(graph, layer, reference)
+      return ownContent ? { ...reference, ownContent } : reference
+    })
+    if (references.some(({ ownContent }) => ownContent)) {
+      layer.componentPropertyReferences = references
+    }
+  }
+}
+
+export function defaultOverOwnContent(
+  graph: SceneGraph,
+  layer: SceneNode,
+  reference: ComponentPropertyReference
+): string | undefined {
+  if (reference.ownContent === undefined) {
+    return undefined
+  }
+  if (contentOf(layer, reference) !== reference.ownContent.value) {
+    return undefined
+  }
+  const component = componentAround(graph, layer)
+  if (component?.id !== reference.ownContent.componentId) {
+    return undefined
+  }
+  return defaultOf(graph, component, reference.propertyId)
+}
+
+export function hasOwnContent(layer: SceneNode): boolean {
+  return layer.componentPropertyReferences.some(({ ownContent }) => ownContent !== undefined)
+}
+
+/** The layer's references without what they remember of it, for a copy or a reader outside. */
+export function referencesWithoutOwnContent(layer: SceneNode): ComponentPropertyReference[] {
+  return hasOwnContent(layer)
+    ? layer.componentPropertyReferences.map(({ propertyId, field }) => ({ propertyId, field }))
+    : layer.componentPropertyReferences
+}
+
+/** The references of a layer copied along with its component, whose copy `copyOf` names. */
+export function copiedReferences(
+  references: ComponentPropertyReference[],
+  copyOf: (componentId: string) => string
+): ComponentPropertyReference[] {
+  return references.map(({ ownContent, ...reference }) =>
+    ownContent
+      ? { ...reference, ownContent: { ...ownContent, componentId: copyOf(ownContent.componentId) } }
+      : reference
+  )
+}
+
+/** The reference as a copy of the layer in another document or place names it. */
+export function transferredReference(
+  { field, ownContent }: ComponentPropertyReference,
+  propertyId: string,
+  copiedNodes: ReadonlyMap<string, string>
+): ComponentPropertyReference {
+  const componentId = ownContent && copiedNodes.get(ownContent.componentId)
+  return {
+    propertyId,
+    field,
+    ...(componentId && { ownContent: { ...ownContent, componentId } })
+  }
+}

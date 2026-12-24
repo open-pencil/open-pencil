@@ -57,11 +57,21 @@ pub struct PropertyDefinition {
     pub slot_settings: Option<SlotSettings>,
 }
 
+#[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PropertyReference {
     pub property_id: Id,
     pub field: PropertyField,
+    pub own_content: Option<OwnContent>,
+}
+
+/// What a variant's own layer shows where that is not its set's default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnContent {
+    pub component_id: Id,
+    pub value: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -224,6 +234,7 @@ fn references(record: &NodeChange) -> Vec<PropertyReference> {
             Some(PropertyReference {
                 property_id: id_of(reference.def_id.as_ref()?),
                 field,
+                own_content: None,
             })
         })
         .collect()

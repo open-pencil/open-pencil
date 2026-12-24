@@ -13,7 +13,9 @@
 
 use typed_index_collections::TiVec;
 
-use crate::index::{GuidMap, GuidSet, Index, NO_GUID, NONE, RecordFlags, RecordId, Run, Value};
+use crate::index::{
+    Definition, GuidMap, GuidSet, Index, NO_GUID, NONE, RecordFlags, RecordId, Run, Value,
+};
 use crate::kiwi::Span;
 
 /// An occurrence's position in its expansion's occurrences.
@@ -215,6 +217,23 @@ struct Binding {
     rank: u32,
     /// The record whose assignment set it; `RecordId::NONE` for a default.
     owner: RecordId,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    Main,
+    Instance,
+}
+
+impl Reading {
+    /// Figma keeps a component's layers at the defaults of its own properties. A variant's layers
+    /// can differ from the set's, whose text and visibility only its instances then show; an
+    /// instance keeps its variant's swapped icon with the overrides in it (desktop 126).
+    fn takes_default(self, definition: &Definition, value: Value) -> bool {
+        definition.parent == NO_GUID
+            || value.slot != NO_GUID
+            || (self == Self::Instance && value.component == NO_GUID)
+    }
 }
 
 /// A component an expansion entered, and the record whose layer or default chose it.
@@ -645,13 +664,19 @@ impl<'a> Expansion<'a> {
             }
         } else if r.ty == ids.symbol {
             // A component definition starts a binding scope: its defaults, then assignments.
+            let reading = if chosen_at.is_some() {
+                Reading::Instance
+            } else {
+                Reading::Main
+            };
             let mut scope: Vec<Binding> = index.definitions[r.definitions.range()]
                 .iter()
                 .filter(|definition| definition.id != NO_GUID)
                 .filter_map(|definition| {
-                    Some(Binding {
+                    let value = definition.initial?;
+                    reading.takes_default(definition, value).then_some(Binding {
                         definition: definition.id,
-                        value: definition.initial?,
+                        value,
                         rank: NONE,
                         owner: RecordId::NONE,
                     })

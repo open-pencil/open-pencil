@@ -3,6 +3,7 @@ import { mapTransitionVariables, transitionVariableIds } from '../behaviours/tra
 import { cloneNodeProps } from '../copy'
 import { parseOverridePathKey } from '../instances/layer-ids'
 import { overriddenBindingField, remapInstanceOverrideState } from '../instances/overrides'
+import { transferredReference } from '../instances/own-content'
 import { keyframeVariableIds, mapKeyframeVariables } from '../motion/variables'
 import { referencedStyleIds } from '../shared-styles'
 import { mapSlideVariables, slideVariableIds } from '../slides/motion'
@@ -122,7 +123,7 @@ export function prepareNodeTransfer(
   // A reference to a property that neither the transfer nor its destination defines names nothing.
   result.componentPropertyReferences = source.componentPropertyReferences.flatMap((reference) => {
     const propertyId = refs.properties.get(reference.propertyId)
-    return propertyId ? [{ ...reference, propertyId }] : []
+    return propertyId ? [transferredReference(reference, propertyId, refs.nodes)] : []
   })
   result.componentPropertyAssignments = values(source.componentPropertyAssignments)
   // A behaviour's bindings follow the properties the copy brings, as references do, and its

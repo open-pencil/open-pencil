@@ -80,7 +80,7 @@ fn decided_by_paints(record: &NodeChange, key: &str) -> bool {
 }
 
 impl BoundFields {
-    pub(super) fn of(record: &NodeChange) -> Self {
+    pub(crate) fn of(record: &NodeChange) -> Self {
         let text_style = record.style_type() == Some(&StyleType::Text);
         let mut bound: Entries = plugin_data::json(record, "boundVariables")
             .and_then(plugin_data::texts)

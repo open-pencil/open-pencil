@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { combinedSet, componentWithOwnDefaults } from '#fig-tests/helpers/combined-set'
 import {
   expectSameTrees,
   instanceOf,
@@ -50,6 +51,34 @@ test('a component defined inside another is a copy in an instance of the outer o
     record(8, 'INSTANCE', instanceOf(3))
   ])
   expect(ids).toEqual(expect.arrayContaining(['1:4', 'I1:8;1:4', 'I1:8;1:5', 'I1:8;1:5;1:7']))
+})
+
+test('a variant’s layers note where they differ from the set’s defaults, and their copies do not', async () => {
+  const layers = await layersOf(combinedSet())
+  const references = (id: string) => layers.find((layer) => layer.id === id)
+  expect(['1:42', '1:52', '1:53', 'I1:70;1:52'].map(references)).toMatchObject([
+    { componentPropertyReferences: [{ propertyId: '1:60', field: 'TEXT' }] },
+    {
+      componentPropertyReferences: [
+        { propertyId: '1:60', field: 'TEXT', ownContent: { componentId: '1:51', value: 'Fancy' } }
+      ]
+    },
+    {
+      componentPropertyReferences: [
+        { propertyId: '1:61', field: 'VISIBLE', ownContent: { componentId: '1:51', value: 'true' } }
+      ]
+    },
+    { componentPropertyReferences: [{ propertyId: '1:60', field: 'TEXT' }] }
+  ])
+  expect(references('I1:70;1:52')?.componentPropertyReferences).toEqual([
+    { propertyId: '1:60', field: 'TEXT' }
+  ])
+})
+
+test('a component outside a set shows the icon its own property defaults to', async () => {
+  expect(await idsOf(componentWithOwnDefaults())).toEqual(
+    expect.arrayContaining(['I1:9;1:8', 'I1:5;1:9;1:8'])
+  )
 })
 
 test('slot content two instances share keeps its GUID in the first and takes a counter id in the second', async () => {

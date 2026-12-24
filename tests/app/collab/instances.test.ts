@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { recordOwnContent } from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import {
@@ -93,6 +94,39 @@ describe('collab component instances', () => {
         const [host, peer] = instanceChildren(stores, instanceId)
         expect(host).toHaveLength(1)
         expect(peer).toEqual(host)
+      },
+      { bindGraphEvents: true }
+    )
+  })
+
+  test('a peer’s edit of a main leaves its instances at the default an opened file gave them', async () => {
+    await withSyncedStores(
+      async (stores) => {
+        const { graph } = stores.hostStore
+        const pageId = expectDefined(graph.getPages()[0], 'first page').id
+        const set = graph.createNode('COMPONENT_SET', pageId, {
+          componentPropertyDefinitions: [
+            { id: 'label', name: 'Label', type: 'TEXT', defaultValue: 'Default' }
+          ]
+        })
+        const main = graph.createNode('COMPONENT', set.id)
+        const label = graph.createNode('TEXT', main.id, {
+          text: 'Own',
+          componentPropertyReferences: [{ propertyId: 'label', field: 'TEXT' }]
+        })
+        recordOwnContent(graph, [label])
+        const instance = expectDefined(graph.createInstance(main.id, pageId), 'instance')
+        stores.hostSync.syncAllNodesToYjs()
+        await settleAll()
+
+        stores.peerStore.graph.updateNode(label.id, { opacity: 0.5 })
+        await settleAll()
+
+        for (const shown of [graph, stores.peerStore.graph]) {
+          const copy = expectDefined(shown.getChildren(instance.id)[0], 'copy')
+          expect([copy.text, copy.opacity]).toEqual(['Default', 0.5])
+          expect(getNodeOrThrow(shown, label.id).text).toBe('Own')
+        }
       },
       { bindGraphEvents: true }
     )
