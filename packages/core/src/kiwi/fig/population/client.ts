@@ -130,6 +130,15 @@ export function stopFigReaderWorker(graph: SceneGraph): void {
   populationWorkers.delete(graph)
 }
 
+/**
+ * Gives up loading `pageId`, if the worker is, before the page is deleted: the layers that came so
+ * far are taken back and the page counts as not loaded, so it loads again, on this thread, once
+ * undo brings it back.
+ */
+export function abandonFigPageLoad(graph: SceneGraph, pageId: string): void {
+  populationWorkers.get(graph)?.abandon(pageId)
+}
+
 export function releaseFigPopulationWorker(graph: SceneGraph): void {
   releaseReaderRecovery(graph)
   populationWorkers.get(graph)?.terminate()
@@ -150,6 +159,8 @@ export interface FigPopulationWorker {
    * worker: false when one needs a layer the user deleted, null when the worker cannot.
    */
   loadComponents: (componentIds: readonly string[], signal?: AbortSignal) => Promise<boolean | null>
+  /** Give up loading a page, and loading through the worker with it, if it is loading. */
+  abandon: (pageId: string) => void
   /**
    * Stop loading pages through the worker. The worker itself keeps serving the document's
    * archive until the document closes, which releases it with the archive.
@@ -182,6 +193,7 @@ function createRetiredWorker(
       return Promise.resolve(null)
     },
     loadComponents: () => Promise.resolve(null),
+    abandon: () => undefined,
     // A worker that also serves the archive stops through the archive, which carries on without it.
     stop: () => (stopWorker ? stopWorker() : terminate()),
     terminate
@@ -213,6 +225,8 @@ export function createPopulationWorkerClient(
       /** Runs once the load's layers are all applied or taken back. */
       end: () => void
       abort?: () => void
+      /** The page being loaded; none for components. */
+      pageId?: string
       revision: number
       startedAt: number
       timeout: ReturnType<typeof setTimeout>
@@ -302,6 +316,9 @@ export function createPopulationWorkerClient(
       request.end()
       return request.resolve(null)
     }
+    // Its layers have nowhere to go, as when a collaborator deleted the page meanwhile. The worker
+    // counts it loaded, so loads go on here, from where the reader stood before.
+    if (request.pageId !== undefined && !graph.getNode(request.pageId)) return fail(true, false)
     const applyStartedAt = performance.now()
     let rebase: FigPopulationRebase
     try {
@@ -351,7 +368,8 @@ export function createPopulationWorkerClient(
   function load(
     request: (requestId: string, baseRevision: number) => FigSessionLoadRequest,
     signal?: AbortSignal,
-    end: () => void = () => undefined
+    end: () => void = () => undefined,
+    pageId?: string
   ): Promise<boolean | null> {
     if (signal?.aborted || stale) end()
     signal?.throwIfAborted()
@@ -373,6 +391,7 @@ export function createPopulationWorkerClient(
         resolve,
         end,
         abort: () => signal?.removeEventListener('abort', abort),
+        pageId,
         revision: baseRevision,
         startedAt: performance.now(),
         timeout: watchForStall(),
@@ -386,7 +405,8 @@ export function createPopulationWorkerClient(
       load(
         (requestId, baseRevision) => ({ type: 'populate', requestId, baseRevision, pageId }),
         signal,
-        onEnd
+        onEnd,
+        pageId
       ),
     loadComponents: (componentIds, signal) =>
       load(
@@ -398,6 +418,9 @@ export function createPopulationWorkerClient(
         }),
         signal
       ),
+    abandon(pageId) {
+      if ([...pending.values()].some((request) => request.pageId === pageId)) fail(true, false)
+    },
     stop() {
       if (disposed) return
       disposed = true

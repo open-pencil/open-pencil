@@ -17,6 +17,7 @@ import {
 import { orderCanvases } from '#core/editor/pages/folders'
 import type { EditorContext } from '#core/editor/types'
 import { setDefaultPageBackground } from '#core/figma-api/page-backgrounds'
+import { abandonFigPageLoad } from '#core/kiwi/fig/population/client'
 import { computeAllLayouts } from '#core/layout'
 import { restoredHuggedSize } from '#core/layout/apply'
 import { reconcileVariableLayouts } from '#core/layout/variables'
@@ -391,16 +392,16 @@ function deletePagesAgain(graph: SceneGraph, deleted: readonly StoredLayer[]): S
 
 /**
  * Replays a recorded step. Redoing a page's deletion records the step again from what it deleted
- * this time, so its undo brings back the page as it was then rather than when first deleted.
+ * this time, so its undo brings back the page as it was then rather than when first deleted, and
+ * nothing when someone else had deleted the page: bringing it back is up to their undo.
  */
 export function replayDocumentChange(graph: SceneGraph, change: DocumentChange, side: Side): void {
-  const deletesPages =
-    side === 'after' &&
-    change.deleted.some((node) => node.type === 'CANVAS' && graph.getNode(node.id))
-  if (!deletesPages) {
+  const pages = side === 'after' ? change.deleted.filter((node) => node.type === 'CANVAS') : []
+  if (pages.length === 0) {
     applyDocumentChange(graph, change, side)
     return
   }
+  for (const page of pages) abandonFigPageLoad(graph, page.id)
   const finish = captureDocumentChange(graph, change.pageId)
   try {
     applyDocumentChange(graph, change, side)
@@ -450,7 +451,10 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
     }
     // Parents come first, so a layer never moves under one of its own descendants.
     const broughtBack = new Set(restored.map(({ id }) => id))
-    for (const list of change.children[side]) restoreChildList(graph, list, broughtBack)
+    for (const list of change.children[side]) {
+      const placed = list.placed?.filter((id) => !staying.has(id))
+      restoreChildList(graph, placed ? { ...list, placed } : list, broughtBack)
+    }
     if (side === 'before') for (const id of pagesInUse(graph, change.created)) staying.add(id)
     const removed =
       side === 'before'

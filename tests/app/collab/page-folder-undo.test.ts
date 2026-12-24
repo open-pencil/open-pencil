@@ -287,3 +287,42 @@ test('undoing a new page others drew on leaves it where they moved it', async ()
     }
   })
 })
+
+test('redoing a deletion someone else made since leaves the page for their undo', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    const page = host.graph.addPage('Draft').id
+    await settle()
+    host.deletePage(page)
+    host.undo.undo()
+    await settle()
+    const layer = guest.graph.createNode('RECTANGLE', page, { name: 'Theirs' }).id
+    guest.deletePage(page)
+    await settle()
+
+    host.undo.redo()
+    host.undo.undo()
+    await settle()
+    for (const peer of [host, guest]) expect(peer.graph.getNode(page)).toBeUndefined()
+    guest.undo.undo()
+    await settle()
+    for (const peer of [host, guest]) expect(peer.graph.getNode(layer)?.parentId).toBe(page)
+  })
+})
+
+test('redoing a new page others drew on keeps the order they gave it without folders', async () => {
+  await withRoom(async ({ host, guest, settle }) => {
+    host.graph.addPage('Second')
+    await settle()
+    const page = host.addPage('Shared')
+    await settle()
+    guest.movePage(page, 0)
+    guest.graph.createNode('RECTANGLE', page, { name: 'Theirs' })
+    await settle()
+
+    for (const replay of [() => host.undo.undo(), () => host.undo.redo()]) {
+      replay()
+      await settle()
+      expectRows([host, guest], ['Shared', 'Page 1', 'Second'])
+    }
+  })
+})

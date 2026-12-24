@@ -12,6 +12,7 @@ import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import type { SkiaRenderer } from '#core/canvas'
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { forgetDeletedPages } from '#core/editor/pages/folders'
+import { abandonFigPageLoad } from '#core/kiwi/fig/population/client'
 
 import { installBasicNodeProxyAccessors } from './accessors/basic'
 import { installComponentNodeAccessors } from './accessors/component'
@@ -348,8 +349,9 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
       [this[INTERNAL_ID]],
       new Set(used.map((node) => node.id))
     )
-    const kept = keepUsedMainComponents(this.#graph, [this[INTERNAL_ID]])
     const isPage = this.#raw().type === 'CANVAS'
+    if (isPage) abandonFigPageLoad(this.#graph, this[INTERNAL_ID])
+    const kept = keepUsedMainComponents(this.#graph, [this[INTERNAL_ID]])
     if (!kept.has(this[INTERNAL_ID])) this.#graph.deleteNode(this[INTERNAL_ID])
     if (isPage) forgetDeletedPages(this.#graph)
     for (const connector of attached) this.#graph.deleteNode(connector.id)

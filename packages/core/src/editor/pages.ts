@@ -8,6 +8,7 @@ import {
   setPageBackgrounds
 } from '#core/figma-api/page-backgrounds'
 import {
+  abandonFigPageLoad,
   canUseFigPopulationWorker,
   createFigPopulationWorker
 } from '#core/kiwi/fig/population/client'
@@ -178,6 +179,8 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
       worker?.terminate()
       populationWorkerInstance = undefined
     }
+    // Deleted while it loaded: it stays unread, so it loads again if undo brings it back.
+    if (!ctx.graph.getNode(pageId)) return null
     return (
       workerResult ??
       (isReaderPagePending(ctx.graph, pageId) && recoverReaderPage(ctx.graph, pageId))
@@ -373,6 +376,7 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     const pages = ctx.graph.getPages()
     if (pages.length <= 1) return
     const idx = pages.findIndex((p) => p.id === pageId)
+    abandonFigPageLoad(ctx.graph, pageId)
     editPages('Delete page', () => {
       // A main component that instances on other pages use moves to the internal page.
       keepUsedMainComponents(ctx.graph, [pageId])
