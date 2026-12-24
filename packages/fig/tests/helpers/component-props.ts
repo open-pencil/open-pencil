@@ -21,7 +21,7 @@ export function componentPropRefsOf(record: NodeChange): ComponentPropRef[] | un
 
 const BOUND_FIELD_TYPES = {
   VISIBLE: 'BOOLEAN',
-  TEXT_DATA: 'STRING',
+  TEXT_DATA: 'TEXT_DATA',
   OVERRIDDEN_SYMBOL_ID: 'SYMBOL_ID',
   SLOT_CONTENT_ID: 'SLOT_CONTENT_ID'
 } as const
