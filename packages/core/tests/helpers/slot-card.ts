@@ -1,6 +1,7 @@
 import { expect } from 'bun:test'
 
 import { createEditor, type Editor } from '@open-pencil/core'
+import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
@@ -134,6 +135,18 @@ export function putSetInMainSlot(editor: Editor): void {
   const { graph } = editor
   editor.reparentNodes([addComponentSet(editor).id], slotOf(graph, 'Card').id)
   editor.flushComponentSync()
+}
+
+/** A slot whose shown component holds an instance with a slot of its own, holding `Base` and `Second`. */
+export async function nestedSlotCard() {
+  const editor = await cardEditor()
+  putPanelInItem(editor)
+  const { graph } = editor
+  graph.createNode('TEXT', slotOf(graph, 'Panel').id, { name: 'Second', text: 'Hi' })
+  graph.syncInstances(layerNamed(graph, 'Panel').id)
+  fillMainSlot(editor)
+  const idOf = (name: string) => layerNamed(graph, name, layerNamed(graph, 'Use').id).id
+  return { graph, figma: new FigmaAPI(graph), idOf }
 }
 
 /** Binds the text of a `Label` in `Item` to a property of `Item`. */

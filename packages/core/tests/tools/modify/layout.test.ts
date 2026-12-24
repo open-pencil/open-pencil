@@ -1,11 +1,15 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
+
+import { disposeCardEditors, nestedSlotCard } from '#core-tests/helpers/slot-card'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { hasInstanceOverride, syncInstances } from '@open-pencil/scene-graph/instances'
 
 import { FigmaAPI } from '#core/figma-api'
 import { computeAllLayouts } from '#core/layout'
-import { setLayoutChild } from '#core/tools/modify/layout'
+import { setLayout, setLayoutChild } from '#core/tools/modify/layout'
+
+afterEach(disposeCardEditors)
 
 function row() {
   const graph = new SceneGraph()
@@ -109,5 +113,17 @@ describe('set_layout_child relative sizes', () => {
     graph.bindVariable(component.id, 'opacity', faded.id)
     syncInstances(graph, component.id)
     expect(graph.getNode(instance.id)?.boundVariables).toEqual({ opacity: faded.id })
+  })
+})
+
+test('set_layout writes to a frame named by the id it had before a slot edit', async () => {
+  const { graph, figma, idOf } = await nestedSlotCard()
+  const id = idOf('Panel slot')
+  figma.getNodeById(idOf('Default'))?.remove()
+  expect(idOf('Panel slot')).not.toBe(id)
+  await setLayout.execute(figma, { id, direction: 'HORIZONTAL' })
+  expect(graph.getNode(idOf('Panel slot'))).toMatchObject({
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'HUG'
   })
 })
