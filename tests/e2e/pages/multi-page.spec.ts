@@ -133,6 +133,21 @@ test('deleting a page with layers asks first and can be undone', async () => {
   expect(await getPages()).toEqual(pages)
 })
 
+test('a document replaced while the dialog is open closes it', async () => {
+  const pages = await getPages()
+  const dialog = editor.page.getByRole('alertdialog')
+  await deleteFromMenu(1)
+  await expect(dialog).toBeVisible()
+
+  await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    store.replaceGraph(store.graph)
+  })
+  await expect(dialog).toBeHidden()
+  expect(await getPages()).toEqual(pages)
+})
+
 test('deleting an empty page does not ask', async () => {
   const pages = await getPages()
   await deleteFromMenu(2)

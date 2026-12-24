@@ -4,6 +4,7 @@ import { tv } from 'tailwind-variants'
 import { computed, ref, type ComponentPublicInstance } from 'vue'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { useEditorEvent } from '@open-pencil/vue/editor/events'
 import { useInlineRename } from '@open-pencil/vue/editor/inline-rename'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { PageListRoot } from '@open-pencil/vue/primitives/PageList'
@@ -75,6 +76,10 @@ function startRename(pg: PageItem, renamePage: (pageId: string, name: string) =>
 /** The page whose deletion waits for an answer. */
 const deleting = ref<PageItem | null>(null)
 const deletingShown = useHeldContent(deleting)
+// A file reloaded meanwhile can hold the same page with other layers: the answer is not for it.
+useEditorEvent('graph:replaced', () => {
+  deleting.value = null
+})
 
 /** Asks first when the page holds layers, including ones its file has not loaded yet. */
 function requestDelete(pg: PageItem, deletePage: PageActions['delete']) {
