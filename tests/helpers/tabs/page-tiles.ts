@@ -28,12 +28,17 @@ export function pageRenderer(
   return renderer
 }
 
+export function drawTileFrame(renderer: SkiaRenderer, graph: SceneGraph) {
+  const canvas = renderer.surface.getCanvas()
+  const result = renderer.tiledScene.renderFrame(renderer, canvas, graph, 1, 0)
+  renderer.tiledSceneCovered = result.covered
+  return result
+}
+
 /** Draws frames until the renderer's tiles hold the page. */
 export function drawTiles(renderer: SkiaRenderer, graph: SceneGraph): void {
   for (let frame = 0; frame < MAX_FRAMES; frame++) {
-    const canvas = renderer.surface.getCanvas()
-    const result = renderer.tiledScene.renderFrame(renderer, canvas, graph, 1, 0)
-    renderer.tiledSceneCovered = result.covered
+    const result = drawTileFrame(renderer, graph)
     if (result.covered && !result.pending) {
       break
     }

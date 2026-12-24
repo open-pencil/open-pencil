@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { resolvedEnds } from '@open-pencil/scene-graph/connectors'
 import { copyImages } from '@open-pencil/scene-graph/images'
 import {
   adoptedMissingComponent,
@@ -18,6 +19,11 @@ import { clipboardPlacement, type ClipboardPlacement } from './placement'
 import { captureClipboardVariables, type ClipboardVariables } from './variables'
 
 export type ClipboardNodeTree = SceneNode & { children?: ClipboardNodeTree[] }
+
+/** A clipboard tree's layers, the root first. */
+export function clipboardLayers(tree: ClipboardNodeTree): ClipboardNodeTree[] {
+  return [tree, ...(tree.children ?? []).flatMap(clipboardLayers)]
+}
 
 export interface ClipboardSnapshot {
   sourceRootId: string
@@ -67,6 +73,9 @@ export function captureClipboardSnapshot(
       ...structuredClone(node),
       children: graph.getChildren(node.id).map((child) => capture(child, inside))
     }
+    // A connector taken without its instance follows the layers it followed there.
+    if (node.type === 'CONNECTOR' && address && !owners.has(address.owner))
+      Object.assign(tree, structuredClone(resolvedEnds(graph, node)))
     if (owner && address) {
       tree.source = structuredClone(adoptedMissingComponent(graph, node)) ?? tree.source
       tree.instanceOverrides = ownOverrides(

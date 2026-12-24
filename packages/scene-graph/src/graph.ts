@@ -1,9 +1,10 @@
 /* eslint-disable max-lines -- SceneGraph is the facade over the domain modules */
 import { omit, omitBy, pick } from 'es-toolkit/object'
-import { isEmptyObject, isUndefined } from 'es-toolkit/predicate'
+import { isEmptyObject, isEqual, isUndefined } from 'es-toolkit/predicate'
 
 import { removeStaleBindings } from './bindings'
 import { BufferedSceneEmitter } from './buffered-events'
+import { CONNECTOR_END_FIELDS, reparentedEnds, resolvedEnd } from './connectors/ends'
 import {
   getAbsolutePosition,
   getNodeLocalMatrix,
@@ -18,6 +19,7 @@ import { isGeneratedFrame, withGeneratedFrameSize } from './generated'
 import * as HitTest from './hit-test'
 import { generateId } from './ids'
 import * as Instances from './instances'
+import { isInstanceLayerId } from './instances/layer-ids'
 import { layoutVersionChanges } from './layout/version'
 import { LayoutWrites } from './layout/writes'
 import Matrix from './matrix'
@@ -895,6 +897,12 @@ export class SceneGraph {
         resized = omit(changes, TRANSFORM_FIELDS)
       }
     }
+    if (node.type === 'CONNECTOR') {
+      const ends = reparentedEnds(this, node, oldParent, newParent)
+      const moved = CONNECTOR_END_FIELDS.filter((field) => !isEqual(node[field], ends[field]))
+      Object.assign(node, pick(ends, moved))
+      this.markEdited(node, moved)
+    }
     // The node keeps its place on the canvas by new coordinates, which a save must write.
     this.markEdited(
       node,
@@ -1036,10 +1044,13 @@ export class SceneGraph {
       const connector = this.nodes.get(id)
       if (!connector) return []
       const changes: Partial<SceneNode> = {}
-      for (const field of ['connectorStart', 'connectorEnd'] as const) {
+      // An end inside an instance names its component's layer until the instance is detached.
+      const staysCopy = isInstanceLayerId(sources.get(id) ?? id)
+      for (const field of CONNECTOR_END_FIELDS) {
         const end = connector[field]
-        const to = end?.nodeId ? sources.get(end.nodeId) : undefined
-        if (end && to) changes[field] = { ...end, nodeId: to }
+        const followed = staysCopy ? end : resolvedEnd(this, connector, end)
+        const to = followed?.nodeId ? sources.get(followed.nodeId) : undefined
+        if (followed && to) changes[field] = { ...followed, nodeId: to }
       }
       return isEmptyObject(changes) ? [] : [{ node: connector, changes }]
     })

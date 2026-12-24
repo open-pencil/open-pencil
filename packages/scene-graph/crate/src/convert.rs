@@ -34,6 +34,7 @@ pub use component::{
 pub use effect::{Effect, Glass, Noise, Progressive, Texture};
 pub use export::{ExportColorProfile, ExportFormat, ExportSetting, ExportSide, ExportSize};
 pub use guides::{Guide, GuideAxis};
+pub(crate) use kind::is_component_set;
 pub use kind::{BooleanKind, Kind};
 pub use layout::{
     AlignContent, AlignSelf, AxisSizing, CounterAlign, DerivedLayout, Layout, LayoutMode,

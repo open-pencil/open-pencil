@@ -1,6 +1,6 @@
 //! What the scene graph reads the same way from the fig crate's Kiwi records wherever it reads
-//! them: ids, finite numbers, styles by id, a variable value's data type, the effects the scene graph models, and the modes a
-//! record sets.
+//! them: ids, finite numbers, styles by id, a variable value's data type, the effects the scene
+//! graph models, and the modes a record sets.
 
 use std::collections::HashMap;
 

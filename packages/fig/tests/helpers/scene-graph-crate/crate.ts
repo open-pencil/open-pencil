@@ -9,6 +9,7 @@ interface SceneGraphCrateExports {
   read_variables(pointer: number, length: number): number
   read_bindings(pointer: number, length: number): number
   read_layers(pointer: number, length: number): number
+  read_trees(pointer: number, length: number): number
   result(): number
   result_length(): number
 }
@@ -23,7 +24,7 @@ function module(): Promise<WebAssembly.Module> {
   return compiled
 }
 
-type Reader = 'read_variables' | 'read_bindings' | 'read_layers'
+type Reader = 'read_variables' | 'read_bindings' | 'read_layers' | 'read_trees'
 
 /** Whether an instance exports the crate's memory and the reader asked for, which an older build lacks. */
 function isExports(

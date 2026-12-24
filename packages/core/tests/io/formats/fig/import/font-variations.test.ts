@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { nodeChangeToProps, importStyleRuns } from '@open-pencil/fig/node-change'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { pixelLength } from '@open-pencil/scene-graph/text'
 
 describe('Figma font variation import', () => {
   test('imports base text variable font axes', () => {
@@ -106,7 +107,7 @@ describe('Figma font variation import', () => {
     expect(props).toMatchObject({
       textDecoration: 'UNDERLINE',
       textDecorationStyle: 'WAVY',
-      textDecorationThickness: 1.5,
+      textDecorationThickness: pixelLength(1.5),
       textDecorationFills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 0.75 }]
     })
   })
@@ -144,7 +145,7 @@ describe('Figma font variation import', () => {
           ],
           textDecoration: 'UNDERLINE',
           textDecorationStyle: 'DOTTED',
-          textDecorationThickness: 2
+          textDecorationThickness: pixelLength(2)
         }
       }
     ])

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { designJSXElement, sceneNodeToJSX } from '#design-jsx/index'
+import { applyTextDetailOverrides, textLengthJSX, textLengthProp } from '#design-jsx/overrides/text'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
@@ -107,7 +108,7 @@ describe('rich text export', () => {
       textDecoration: 'UNDERLINE',
       textDecorationStyle: 'DOTTED',
       textDecorationFills: [colorToFill('#EE2222')],
-      textDecorationThickness: 2,
+      textDecorationThickness: pixelLength(2),
       textDecorationSkipInk: false,
       styleRuns: [
         {
@@ -117,14 +118,14 @@ describe('rich text export', () => {
             textDecorationStyle: 'WAVY',
             textDecorationFills: [],
             textDecorationThickness: null,
-            textUnderlineOffset: 3,
+            textUnderlineOffset: percentLength(25),
             textDecorationSkipInk: true
           }
         }
       ]
     })
     expect(code).toBe(
-      '<Text name="Note" color="#000000" textDecoration="underline" textDecorationStyle="dotted" textDecorationColor="#EE2222" textDecorationThickness={2} textDecorationSkipInk={false}>a<Span textDecorationStyle="wavy" textDecorationColor="currentColor" textDecorationThickness="auto" textUnderlineOffset={3} textDecorationSkipInk>b</Span></Text>'
+      '<Text name="Note" color="#000000" textDecoration="underline" textDecorationStyle="dotted" textDecorationColor="#EE2222" textDecorationThickness={2} textDecorationSkipInk={false}>a<Span textDecorationStyle="wavy" textDecorationColor="currentColor" textDecorationThickness="auto" textUnderlineOffset="25%" textDecorationSkipInk>b</Span></Text>'
     )
   })
 
@@ -171,6 +172,21 @@ describe('rich text export', () => {
     })
     expect(code).toBe(
       '<Text name="Note" color="#000000" lineHeight="150%" letterSpacing="5%">a<Span letterSpacing="-2%">b</Span></Text>'
+    )
+  })
+
+  test('writes a tiny percent so that it reads back', () => {
+    const length = percentLength(1e-7)
+    const overrides: Partial<SceneNode> = {}
+    applyTextDetailOverrides({ textUnderlineOffset: textLengthJSX(length) }, overrides, 'srgb')
+    expect(overrides.textUnderlineOffset).toEqual(length)
+    expect(textLengthProp(textLengthJSX(length))).toEqual(length)
+  })
+
+  test('rejects a percent too large for a number', () => {
+    expect(textLengthProp('1e309%')).toBeUndefined()
+    expect(() => applyTextDetailOverrides({ textUnderlineOffset: '1e309%' }, {}, 'srgb')).toThrow(
+      'Invalid <Text> props'
     )
   })
 

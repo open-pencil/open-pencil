@@ -33,7 +33,7 @@ import {
 import { layoutVersionOf } from './layout-version'
 import { fillToKiwiPaint, safeColor } from './paint'
 import { exportTextData, fontVariationToKiwi } from './text/data-export'
-import { figmaLetterSpacing, figmaLineHeight } from './text/values'
+import { figmaDecorationLength, figmaLetterSpacing, figmaLineHeight } from './text/values'
 import {
   exportedVariableConsumptionEntries,
   mergeVariableConsumptionMaps
@@ -128,10 +128,10 @@ function serializeTextProps(
   }
   if (node.textDecorationStyle !== 'SOLID') nc.textDecorationStyle = node.textDecorationStyle
   if (node.textDecorationThickness != null) {
-    nc.textDecorationThickness = { value: node.textDecorationThickness, units: 'PIXELS' }
+    nc.textDecorationThickness = figmaDecorationLength(node.textDecorationThickness)
   }
   if (node.textUnderlineOffset != null) {
-    nc.textUnderlineOffset = { value: node.textUnderlineOffset, units: 'PIXELS' }
+    nc.textUnderlineOffset = figmaDecorationLength(node.textUnderlineOffset)
   }
   if (node.textDecorationFills.length > 0) {
     nc.textDecorationFillPaints = node.textDecorationFills.map(fillToKiwiPaint)

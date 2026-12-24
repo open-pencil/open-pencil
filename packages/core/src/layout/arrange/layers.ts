@@ -1,7 +1,11 @@
 import { uniq } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { connectorsAffectedBy, layoutConnector } from '@open-pencil/scene-graph/connectors'
+import {
+  connectorEndIds,
+  connectorsAffectedBy,
+  layoutConnector
+} from '@open-pencil/scene-graph/connectors'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { minOf } from '@open-pencil/std/arrays'
 
@@ -120,8 +124,7 @@ function connectorEdges(graph: SceneGraph, pageId: string, chosen: Set<string>) 
   const joined = new Map<string, string>()
   for (const { node } of graph.flattenTree(pageId)) {
     if (node.type !== 'CONNECTOR') continue
-    const startId = node.connectorStart?.nodeId
-    const endId = node.connectorEnd?.nodeId
+    const [startId, endId] = connectorEndIds(graph, node)
     if (!startId || !endId) continue
     const from = chosenOwner(graph, startId, chosen)
     const to = chosenOwner(graph, endId, chosen)

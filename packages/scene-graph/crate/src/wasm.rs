@@ -20,6 +20,7 @@ use open_pencil_fig::model::NodeChange;
 
 use crate::bindings::{BoundValue, Field, Target, apply, bound_values};
 use crate::convert::layer;
+use crate::tree::{Links, OverriddenField, Overrides, Tree};
 use crate::variables::{Code, Diagnostic, Error, Literal, Memo, Variables};
 
 thread_local! {
@@ -198,6 +199,78 @@ fn layers(file: &[u8]) -> Result<Json, String> {
     .map_err(|error| error.to_string())
 }
 
+/// A layer as a host compares it with its own: its place in the tree, by ids, and its links.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TreeLayer<'t> {
+    id: &'t str,
+    parent_id: Option<&'t str>,
+    child_ids: Vec<&'t str>,
+    component_id: Option<&'t str>,
+    #[serde(flatten)]
+    links: Links,
+    overrides: Json,
+}
+
+/// The fields an instance overrides, by the path of the layer they are on, its own under an empty
+/// one; a swap to a component the file lacks names it after its field.
+fn overridden(overrides: &Overrides) -> Json {
+    let layers = overrides.layers.iter();
+    let layers = layers.map(|(path, fields)| (path.as_str(), fields));
+    [("", &overrides.own)]
+        .into_iter()
+        .chain(layers)
+        .filter(|(_, fields)| !fields.fields.is_empty())
+        .map(|(path, fields)| {
+            let names = fields.fields.iter().map(|field| {
+                let missing = fields.missing_component.as_ref();
+                match missing.filter(|_| *field == OverriddenField::COMPONENT) {
+                    Some(missing) => format!("{field} {missing}"),
+                    None => field.to_string(),
+                }
+            });
+            let mut names: Vec<String> = names.collect();
+            names.sort_unstable();
+            (path.to_owned(), json!(names))
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
+fn tree_layers(tree: &Tree<'_>) -> open_pencil_fig::Result<Json> {
+    let id = |layer| tree[layer].id.as_str();
+    let links = tree.links()?;
+    let mut overrides = tree.overrides(&links)?;
+    let layers = tree.ids().zip(tree.layers()).zip(links);
+    let layers = layers.map(|((at, layer), links)| TreeLayer {
+        id: &layer.id,
+        parent_id: layer.parent.map(id),
+        child_ids: layer.children.iter().copied().map(id).collect(),
+        component_id: layer.component.map(id),
+        links,
+        overrides: overridden(&overrides.remove(&at).unwrap_or_default()),
+    });
+    Ok(layers.map(|layer| to_json(&layer)).collect())
+}
+
+/// The layers a document holds with each page opened on its own, by the page's id, and with
+/// every page opened in turn.
+fn trees(file: &[u8]) -> Result<Json, String> {
+    let document = Document::open(file).map_err(|error| error.to_string())?;
+    let read = || -> Result<Json, crate::tree::Error> {
+        let mut pages = Vec::new();
+        let mut all = Tree::open(&document)?;
+        for (page, record) in document.index.pages.iter().enumerate() {
+            let alone = Tree::open(&document)?.load_page(page)?;
+            all = all.load_page(page)?;
+            let id = guid_string(document.index.records[*record].guid);
+            pages.push(json!({ "id": id, "layers": tree_layers(&alone)? }));
+        }
+        Ok(json!({ "pages": pages, "all": tree_layers(&all)? }))
+    };
+    read().map_err(|error| error.to_string())
+}
+
 /// Writes `result` as `read_variables` does and gives its status.
 fn finish(result: Result<Json, String>) -> i32 {
     let (text, status) = match result {
@@ -234,6 +307,18 @@ pub unsafe extern "C" fn read_layers(pointer: *mut u8, length: usize) -> i32 {
     // SAFETY: the caller passes back what `alloc` gave.
     let file = unsafe { taken(pointer, length) };
     finish(layers(&file))
+}
+
+/// Reads the tree of layers the `.fig` file the host wrote at `pointer` opens as. Returns the
+/// length of the JSON at `result`, or -1 with `result` holding why.
+///
+/// # Safety
+/// `pointer` and `length` must come from one `alloc` call, and the host must not use them after.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn read_trees(pointer: *mut u8, length: usize) -> i32 {
+    // SAFETY: the caller passes back what `alloc` gave.
+    let file = unsafe { taken(pointer, length) };
+    finish(trees(&file))
 }
 
 /// Reads the variables of the `.fig` file the host wrote at `pointer`. Returns the length of the

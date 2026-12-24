@@ -17,6 +17,7 @@ import {
   type TextParagraphStyle
 } from '@open-pencil/scene-graph'
 import { parseCSSFontFamily } from '@open-pencil/scene-graph/css'
+import { percentLength, pixelLength } from '@open-pencil/scene-graph/text'
 
 const RED: Fill = {
   type: 'SOLID',
@@ -61,8 +62,8 @@ describe('text export', () => {
       textDecoration: 'UNDERLINE',
       textDecorationStyle: 'WAVY',
       textDecorationFills: [RED],
-      textDecorationThickness: 2,
-      textUnderlineOffset: 4,
+      textDecorationThickness: pixelLength(2),
+      textUnderlineOffset: pixelLength(4),
       textDecorationSkipInk: false
     })
     expect(html).toContain(
@@ -70,6 +71,22 @@ describe('text export', () => {
         'text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-skip-ink: none'
     )
     expect(html).not.toContain('<span style="text-decoration')
+  })
+
+  test('writes underline lengths in percent, on spans where characters differ in size', () => {
+    const lengths = {
+      textDecoration: 'UNDERLINE' as const,
+      textDecorationThickness: percentLength(6.25),
+      textUnderlineOffset: percentLength(25)
+    }
+    const css = 'text-decoration-thickness: 6.25%; text-underline-offset: 25%'
+    expect(text({ text: 'Linked', ...lengths }).html.split(css)).toHaveLength(2)
+    const { html } = text({
+      text: 'Small Large',
+      ...lengths,
+      styleRuns: [{ start: 6, length: 5, style: { fontSize: 32 } }]
+    })
+    expect(html.split(css)).toHaveLength(3)
   })
 
   test('decorates spans when decorations differ, since CSS cannot take one off a descendant', () => {

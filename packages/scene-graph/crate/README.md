@@ -3,8 +3,8 @@
 OpenPencil's scene graph semantics over the `.fig` documents
 [`open-pencil-fig`](https://crates.io/crates/open-pencil-fig) reads: the variable collections and
 variables a document defines, their values in each mode, resolving a variable through aliases,
-composed colors, and formulas, the values a page's layers take from the variables they bind, and the
-fields of the layer each record makes.
+composed colors, and formulas, the values a page's layers take from the variables they bind, the
+fields of the layer each record makes, and the tree of layers the document's pages open as.
 
 It is the Rust counterpart of the scene graph in
 [OpenPencil](https://github.com/open-pencil/open-pencil), an open-source design editor, whose
@@ -38,8 +38,13 @@ editor runs after loading: layout numbers, text styles, paints, effects, and the
 layer binds, with instance overrides and saved sizes applied.
 
 `convert::layer` gives a record's layer fields as the editor's scene graph names them. It leaves out
-what needs the layers around it, such as ids and an instance's recorded overrides, and does not lay
-out text on a path yet.
+what needs the layers around it, such as an instance's recorded overrides, and does not lay out text
+on a path yet.
+
+`tree::Tree` opens a document's pages one at a time, each with the components it uses, and gives
+every layer its id, its parent, its children, the component it shows, and the component properties
+it defines, binds, and assigns. `Tree::overrides` lists the fields each instance changes from its
+component, on itself and on the layers inside it; the value of each is what the layer shows.
 
 The `exports` feature adds the raw functions a WebAssembly host calls; leave it off when
 depending on the crate.

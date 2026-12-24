@@ -2,9 +2,11 @@ import { omit } from 'es-toolkit/object'
 import { isEqual } from 'es-toolkit/predicate'
 
 import { unbindComponentProperties } from '../components/properties'
+import { resolvedEnds } from '../connectors/ends'
+import { attachedConnectors } from '../connectors/layout'
 import { cloneNodeProps } from '../copy'
 import type { SceneGraph } from '../graph'
-import type { SceneNode } from '../types'
+import type { ConnectorEndpoint, SceneNode } from '../types'
 import { instanceLayerLineage, overrideTarget, type OverrideTarget } from './addressing'
 import { lineageOverrides } from './adopt'
 import { INSTANCE_ROOT_SYNC_PROPS, instanceFieldOwner, overrideClaim } from './fields'
@@ -173,6 +175,28 @@ export function turnCopiesIntoInstances(
   })
 }
 
+/** Ends on the renamed layers, which `connectorEndId` cannot find from a shown connector's id. */
+function copiedConnectorEnds(
+  graph: SceneGraph,
+  copy: SceneNode,
+  renames: ReadonlyMap<string, string>
+) {
+  const renamedEnd = (own: ConnectorEndpoint | null, resolved: ConnectorEndpoint | null) => {
+    const nodeId = resolved?.nodeId && renames.get(resolved.nodeId)
+    return resolved && nodeId ? { ...resolved, nodeId } : own
+  }
+  return attachedConnectors(graph, [copy.id])
+    .filter(({ id }) => isInstanceLayerId(id))
+    .map((connector) => {
+      const resolved = resolvedEnds(graph, connector)
+      const ends = {
+        connectorStart: renamedEnd(connector.connectorStart, resolved.connectorStart),
+        connectorEnd: renamedEnd(connector.connectorEnd, resolved.connectorEnd)
+      }
+      return [connector.id, ends] as const
+    })
+}
+
 function turnIntoInstance(graph: SceneGraph, copy: SceneNode, main: SceneNode): void {
   const target = overrideTarget(graph, copy)
   if (!target) {
@@ -190,14 +214,17 @@ function turnIntoInstance(graph: SceneGraph, copy: SceneNode, main: SceneNode): 
   forEachInstanceOverride(shownCopyOverrides(graph, copy, main), (layerPath, field, value) =>
     setInstanceOverride(overrides, [...path, ...layerPath], field, value)
   )
-  graph.renameNodes(
-    new Map(
-      layers.map((layer) => [
-        layer.node.id,
-        instanceLayerId(owner.id, [...path, ...layer.path.slice(path.length - 1)])
-      ])
-    )
+  const renames = new Map(
+    layers.map((layer) => [
+      layer.node.id,
+      instanceLayerId(owner.id, [...path, ...layer.path.slice(path.length - 1)])
+    ])
   )
+  const joinedEnds = copiedConnectorEnds(graph, copy, renames)
+  graph.renameNodes(renames)
+  for (const [connectorId, ends] of joinedEnds) {
+    graph.updateNode(connectorId, ends)
+  }
   graph.updateNode(owner.id, { instanceOverrides: overrides })
   graph.updateNode(copy.id, { ...NO_COMPONENT_IDENTITY, type: 'INSTANCE', componentId: main.id })
 }

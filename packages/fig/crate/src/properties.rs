@@ -14,6 +14,7 @@
     reason = "positions within an expansion, and a GUID's halves"
 )]
 
+mod claims;
 mod cleared;
 mod geometry;
 mod maps;
@@ -23,6 +24,7 @@ mod replay;
 mod scale;
 mod styles;
 
+pub(crate) use references::Assets;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -38,6 +40,7 @@ use crate::model::{
     ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, NodeValue,
     StyleId, SymbolData, VariableField, Vector,
 };
+pub use claims::Claim;
 pub use geometry::Geometry;
 use replay::Replay;
 use scale::scale;
@@ -310,7 +313,7 @@ pub struct Properties<'a> {
     scale_start: Vec<u32>,
     scales: Vec<u32>,
     geometry: TiVec<OccurrenceId, Geometry>,
-    assets: references::Assets<'a>,
+    assets: &'a references::Assets,
     /// The model's field for each field of the file's `NodeChange`, by position.
     node_fields: Vec<Option<NodeField>>,
     /// Whole records prepared as the reader prepares them, by record: styles, and the records
@@ -328,11 +331,13 @@ pub struct Properties<'a> {
 }
 
 impl<'a> Properties<'a> {
-    pub fn new(
+    /// Made by `Document::properties`, which keeps the asset index this reads.
+    pub(crate) fn new(
         expansion: &'a Expansion<'a>,
         index: &'a Index,
         schema: &'a Schema,
         message: &'a [u8],
+        assets: &'a references::Assets,
     ) -> crate::Result<Self> {
         let count = expansion.occurrences.len();
         let group = |key: &dyn Fn(&Step) -> Option<OccurrenceId>| {
@@ -374,7 +379,7 @@ impl<'a> Properties<'a> {
             scale_start,
             scales,
             geometry: TiVec::new(),
-            assets: references::Assets::new(index, message),
+            assets,
             node_fields: schema.definitions[index.ids.node_change]
                 .fields
                 .iter()
@@ -540,7 +545,7 @@ impl<'a> Properties<'a> {
             records::normalize(entry);
         }
         references::Resolver {
-            assets: &self.assets,
+            assets: self.assets,
             index: self.index,
         }
         .resolve(entry);
@@ -570,6 +575,28 @@ impl<'a> Properties<'a> {
         Ok(Some(prepared))
     }
 
+    /// A record prepared, with its property definitions that name a parent definition completed
+    /// from its ancestors'.
+    pub fn completed(&self, record: RecordId) -> crate::Result<Option<Rc<NodeChange>>> {
+        let prepared = self.prepared(record)?;
+        let inherits = prepared.as_ref().is_some_and(|whole| {
+            let definitions = whole.component_prop_defs().into_iter().flatten();
+            definitions
+                .into_iter()
+                .any(|definition| definition.parent_prop_def_id.is_some())
+        });
+        if !inherits {
+            return Ok(prepared);
+        }
+        let ancestors = self.ancestor_definitions(record)?;
+        Ok(prepared.map(|mut whole| {
+            if let Some(definitions) = Rc::make_mut(&mut whole).component_prop_defs_mut() {
+                records::inherit(definitions, &ancestors);
+            }
+            whole
+        }))
+    }
+
     /// The style a reference names, by its GUID or else its library key, prepared
     /// (`referencedStyle`). A style the file cannot decode names nothing, and neither does a
     /// record that is no style, which is never prepared: a chain of layers naming each other
@@ -588,11 +615,11 @@ impl<'a> Properties<'a> {
         self.prepared(record).ok().flatten()
     }
 
-    /// An instance's complete assignment list, leaving out assignments of slot content the file
-    /// no longer has, which fall back to their component's content.
-    fn assignments(&self, list: u32) -> crate::Result<Vec<ComponentPropAssignment>> {
+    /// The assignments entries hold, leaving out those of slot content the file no longer has,
+    /// which fall back to their component's content.
+    fn assignments(&self, sources: &[Source]) -> crate::Result<Vec<ComponentPropAssignment>> {
         let mut assignments = Vec::new();
-        for &source in &self.expansion.assignment_lists[list as usize] {
+        for &source in sources {
             let Some(span) = self.span(source)? else {
                 continue;
             };
@@ -685,9 +712,7 @@ impl<'a> Properties<'a> {
         Ok(fields)
     }
 
-    fn read(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
-        let expansion = self.expansion;
-        let mut replay = Replay::new();
+    fn replay(&self, occurrence: OccurrenceId, replay: &mut Replay) -> crate::Result<()> {
         for step in self.steps(occurrence)? {
             match step {
                 Step::Layer(layer) => replay.layer(self, layer)?,
@@ -695,6 +720,13 @@ impl<'a> Properties<'a> {
                 Step::Resize { .. } | Step::Fit { .. } => {}
             }
         }
+        Ok(())
+    }
+
+    fn read(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
+        let expansion = self.expansion;
+        let mut replay = Replay::new();
+        self.replay(occurrence, &mut replay)?;
         let mut props = replay.props;
 
         // Sizes and positions come from the page-wide replay.
