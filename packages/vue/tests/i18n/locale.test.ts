@@ -44,6 +44,15 @@ describe('browser locale matching', () => {
     expect(resolveBrowserLocale(['en-US', 'ko-KR'])).toBe('en')
   })
 
+  test('matches regional Turkish to tr', () => {
+    expect(resolveBrowserLocale(['tr-TR', 'en-US'])).toBe('tr')
+    expect(resolveBrowserLocale(['tr'])).toBe('tr')
+    expect(resolveBrowserLocale(['TR-tr'])).toBe('tr')
+    expect(resolveBrowserLocale(['tr-CY', 'fr-CA'])).toBe('tr')
+    expect(resolveBrowserLocale(['en-US', 'tr-TR'])).toBe('en')
+    expect(resolveBrowserLocale(['az-AZ'])).toBe('en')
+  })
+
   test('falls back to English when no locale matches', () => {
     expect(resolveBrowserLocale(['nl-NL'])).toBe('en')
   })

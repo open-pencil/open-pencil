@@ -1,0 +1,16 @@
+{
+  "plan": "Plan",
+  "planDescription": "Hesabınıza nelerin dahil olduğu ve neler için ödeme yaptığınız.",
+  "planStorage": "Depolama",
+  "planStorageOf": "Sahip olduğunuz çalışma alanlarının tümünde {total} alanın {used} kadarı kullanıldı",
+  "planStorageUsed": "Sahip olduğunuz çalışma alanlarının tümünde {used} kullanıldı",
+  "planStorageFull": "Dosyalarınız salt okunur",
+  "planStorageFullDescription": "Dosyalarınız planınıza dahil olan tüm depolama alanını kullanıyor. Tekrar düzenleyebilmek için dosya silin veya daha fazla depolama alanı alın.",
+  "planMonthlyCredits": "Aylık krediler",
+  "planCredits": "{credits} kredi",
+  "planNoCredits": "Dahil değil",
+  "planUnlimitedCredits": "Aylık sınır yok",
+  "planBilling": "Planlar ve faturalandırma",
+  "planBillingDescription": "Planınızı değiştirin, daha fazla kredi satın alın ve faturalarınızı görün.",
+  "planOpenBilling": "Faturalandırmayı aç"
+}

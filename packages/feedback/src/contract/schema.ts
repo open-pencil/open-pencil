@@ -19,6 +19,7 @@ export const LOCALES = [
   'pl',
   'pt-BR',
   'ru',
+  'tr',
   'zh-CN'
 ] as const
 export const DOCUMENT_FORMATS = [

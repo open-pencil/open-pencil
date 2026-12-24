@@ -13,6 +13,7 @@ export const AVAILABLE_LOCALES = [
   'pl',
   'pt-BR',
   'ru',
+  'tr',
   'zh-CN'
 ] as const
 export type Locale = (typeof AVAILABLE_LOCALES)[number]
@@ -29,6 +30,7 @@ export const TRANSLATED_LOCALES = [
   'pl',
   'pt-BR',
   'ru',
+  'tr',
   'zh-CN'
 ] as const satisfies ReadonlyArray<TranslatedLocale>
 
@@ -43,6 +45,7 @@ export const LOCALE_DIR_NAMES = {
   pl: 'pl',
   'pt-BR': 'pt-br',
   ru: 'ru',
+  tr: 'tr',
   'zh-CN': 'zh-cn'
 } as const satisfies Record<TranslatedLocale, string>
 
@@ -58,6 +61,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   pl: 'Polski',
   'pt-BR': 'Português (Brasil)',
   ru: 'Русский',
+  tr: 'Türkçe',
   'zh-CN': '中文（简体）'
 }
 

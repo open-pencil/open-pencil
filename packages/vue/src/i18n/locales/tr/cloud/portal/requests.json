@@ -1,0 +1,13 @@
+{
+  "decline": "Reddet",
+  "removeAccess": "Erişimi kaldır",
+  "declineHeading": "{name} reddedilsin mi?",
+  "declineDescription": "Bu durum kendisine e-postayla bildirilir ve daha sonra yeniden isteyebilir.",
+  "removeAccessHeading": "{name} kişisinin erişimi kaldırılsın mı?",
+  "removeAccessDescription": "Artık giriş yapamaz ve bu durum kendisine e-postayla bildirilir.",
+  "reviewNote": "Yöneticiler için not (isteğe bağlı)",
+  "noteDetail": "Not: {note}",
+  "noOneWaiting": "Bekleyen yok",
+  "nothingHere": "Burada henüz bir şey yok",
+  "requestsEmptyDescription": "Yeni istekler burada görünür ve her biri için yöneticilere e-posta gönderilir."
+}

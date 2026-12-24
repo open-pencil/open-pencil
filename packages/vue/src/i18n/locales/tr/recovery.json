@@ -1,0 +1,12 @@
+{
+  "sectionTitle": "Kaydedilmemiş çalışmalar",
+  "sectionDescription": "Kaydedilmeden kapatılan veya OpenPencil çıkarken açık olan belgelerden saklanan kaydedilmemiş değişiklikler. Üzerinde çalışmaya devam etmek için birini açın.",
+  "crashNote": "Çökme sonrası saklandı",
+  "restoreFailed": "Bu belge geri yüklenemedi.",
+  "discardFailed": "Bu kopya atılamadı.",
+  "settingsTitle": "Kurtarma",
+  "settingsDescription": "Kaydedilmemiş belgelerin yerel çökme kurtarma kopyalarını denetleyin.",
+  "preserveUnsavedWork": "Kaydedilmemiş çalışmaları otomatik olarak koru",
+  "preserveUnsavedWorkDescription": "Beklenmedik bir kapanmadan sonra belgelerin geri yüklenebilmesi için yerel kurtarma kopyaları saklayın. Kopyalar dosyayı değiştirmez; dosyayı “Dosya › Yerel dosyaya otomatik kaydet” komutu kaydeder.",
+  "discard": "At"
+}

@@ -1,0 +1,23 @@
+{
+  "move": "Taşı",
+  "frame": "Çerçeve",
+  "section": "Bölüm",
+  "rectangle": "Dikdörtgen",
+  "ellipse": "Elips",
+  "line": "Çizgi",
+  "polygon": "Çokgen",
+  "star": "Yıldız",
+  "pen": "Kalem",
+  "pencil": "Kurşun kalem",
+  "text": "Metin",
+  "sticky": "Yapışkan not",
+  "spec": "Belirtim",
+  "shape": "Şekil",
+  "connector": "Bağlayıcı",
+  "hand": "El",
+  "comment": "Yorum",
+  "eyedropper": "Damlalık",
+  "scale": "Ölçekle",
+  "zoom": "Yakınlaştır",
+  "eyedropperSample": "Tuvalden bir renk seç"
+}

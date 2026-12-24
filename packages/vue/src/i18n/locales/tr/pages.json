@@ -1,0 +1,11 @@
+{
+  "newPage": "Yeni sayfa",
+  "rename": "Yeniden adlandır",
+  "delete": "Sil",
+  "pageName": "Sayfa {number}",
+  "pages": "Sayfalar",
+  "goToPage": "Sayfaya git…",
+  "recentPage": "Son kullanılan",
+  "currentPage": "Geçerli sayfa",
+  "pageNameLabel": "Sayfa adı"
+}
