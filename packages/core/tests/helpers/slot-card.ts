@@ -172,6 +172,19 @@ export function putPanelInItem({ graph }: Editor): void {
   graph.createInstance(panel.id, layerNamed(graph, 'Item').id, { name: 'Panel use' })
 }
 
+/** Puts a component `Sub` holding `Dot` in the slot of the main component `Panel`. */
+export function putSubInPanel({ graph }: Editor): SceneNode {
+  const panel = layerNamed(graph, 'Panel')
+  const sub = graph.createNode('COMPONENT', slotOf(graph, 'Panel').id, {
+    name: 'Sub',
+    width: 10,
+    height: 10
+  })
+  graph.createNode('RECTANGLE', sub.id, { name: 'Dot', width: 3, height: 3 })
+  graph.syncInstances(panel.id)
+  return sub
+}
+
 /** Moves `Use` into the slot of `Host use`, an instance of another component `Host`. */
 export function putUseInHost(editor: Editor): void {
   const { graph } = editor

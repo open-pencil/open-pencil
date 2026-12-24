@@ -11,6 +11,7 @@ import {
   layerNamed,
   layersIn,
   putPanelInItem,
+  putSubInPanel,
   slotOf
 } from '#core-tests/helpers/slot-card'
 
@@ -143,6 +144,29 @@ describe.each(CARD_DOCUMENTS)('editing a slot inside a component a slot shows, %
     editor.redoAction()
     expect(selected()).toEqual(['Base'])
   })
+
+  test.each([0, 1])(
+    'a component in the inner slot becomes an instance of it after an edit of the outer one, depth %i',
+    async (depth) => {
+      const editor = await cardEditor(kind, depth)
+      putPanelInItem(editor)
+      const sub = putSubInPanel(editor)
+      fillMainSlot(editor)
+      const { graph } = editor
+      const draw = (slotId: string) => {
+        editor.undo.runBatch('Draw', () => {
+          editor.createShape('RECTANGLE', 0, 0, 10, 10, slotId, 'Drawn')
+        })
+      }
+      draw(slotOf(graph).id)
+      editor.updateNodeWithUndo(inUse(graph, 'Dot').id, { opacity: 0.25 })
+      await expectOneStep(editor, () => draw(inUse(graph, 'Panel slot').id))
+      expect(inUse(graph, 'Sub')).toMatchObject({ type: 'INSTANCE', componentId: sub.id })
+      graph.updateNode(sub.id, { cornerRadius: 3 })
+      graph.syncInstances(sub.id)
+      expect([inUse(graph, 'Sub').cornerRadius, inUse(graph, 'Dot').opacity]).toEqual([3, 0.25])
+    }
+  )
 
   test('Paste to replace puts the layer where the one in the inner slot was', async () => {
     const { editor, graph, ids } = await nestedSlots(kind)
