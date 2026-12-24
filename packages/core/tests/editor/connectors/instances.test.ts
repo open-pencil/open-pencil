@@ -247,6 +247,9 @@ test('a component pasted in a frame and its instance join the same layer of anot
     expect(connector.connectorEnd?.nodeId).toBe(shown.childIds[0])
     expect(copy.connectorEnd).toEqual(connector.connectorEnd)
     await pasting
+    const end = (id: string) => graph.getNode(id)?.connectorEnd
+    expect(end(connector.id)?.nodeId).toBe(shown.childIds[0])
+    expect(end(copy.id)).toEqual(end(connector.id))
   } finally {
     editor.dispose()
   }
