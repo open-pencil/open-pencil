@@ -265,4 +265,106 @@ describe('detaching an instance with layers of its own in its slot', () => {
     expect(slotNames(graph, instance)).toEqual(['Tray', 'Lamp', 'Leaf'])
     expect(layerNamed(graph, 'Leaf')).toMatchObject({ x: 7, y: 8 })
   })
+
+  test('undo puts a layer someone else deleted back behind the sibling it followed', () => {
+    const { editor, graph, pageId, instance } = filledSlot('page')
+    detachWithCommand(editor, instance.id)
+    const bodyId = layerNamed(graph, 'Body', instance.id).id
+    graph.runOutsideEdits(() => {
+      graph.deleteNode(layerNamed(graph, 'Lamp', instance.id).id)
+      graph.reparentNode(layerNamed(graph, 'Pebble').id, pageId)
+      const moss = graph.createNode('RECTANGLE', bodyId, { name: 'Moss' })
+      graph.insertChildAt(moss.id, bodyId, 0)
+    })
+
+    editor.undoAction()
+    expect(slotNames(graph, instance)).toEqual(['Moss', 'Tray', 'Lamp'])
+    editor.redoAction()
+    editor.undoAction()
+    expect(slotNames(graph, instance)).toEqual(['Moss', 'Tray', 'Lamp'])
+  })
+
+  const peerOrders: [name: string, order: string[]][] = [
+    ['swaps the added layers', ['Tray', 'Leaf', 'Pebble', 'Lamp']],
+    ["moves a layer of the component's to the front", ['Lamp', 'Tray', 'Pebble', 'Leaf']],
+    ["moves an added layer behind the component's", ['Tray', 'Leaf', 'Lamp', 'Pebble']],
+    ['turns the order around', ['Lamp', 'Leaf', 'Pebble', 'Tray']],
+    ['adds a layer in between', ['Tray', 'Fern', 'Pebble', 'Leaf', 'Lamp']]
+  ]
+
+  function orderByPeer(graph: SceneGraph, parentId: string, names: readonly string[]): void {
+    graph.runOutsideEdits(() => {
+      for (const [index, name] of names.entries()) {
+        const child =
+          graph.getChildren(parentId).find((layer) => layer.name === name) ??
+          graph.createNode('RECTANGLE', parentId, { name })
+        graph.insertChildAt(child.id, parentId, index)
+      }
+    })
+  }
+
+  function slotWithTwoAdded(place: 'page' | 'nested') {
+    const filled = filledSlot(place)
+    const { editor, graph, pageId, instance, outer } = filled
+    const leaf = graph.createNode('RECTANGLE', pageId, { name: 'Leaf' })
+    editor.reorderChildWithUndo(leaf.id, slotOf(graph, instance).id, 2)
+    editor.undo.clear()
+    const body = () => layerNamed(graph, 'Body', outer.id)
+    const names = () => graph.getChildren(body().id).map(({ name }) => name)
+    expect(names()).toEqual(['Tray', 'Pebble', 'Leaf', 'Lamp'])
+    return { ...filled, body, names }
+  }
+
+  describe.each([
+    ['an instance', 'page'],
+    ['a nested instance', 'nested']
+  ] as const)('someone else, in the slot of %s,', (_name, place) => {
+    test.each(peerOrders)('%s after the detach, and undo and redo keep it', (_name, order) => {
+      const { editor, graph, instance, body, names } = slotWithTwoAdded(place)
+      detachWithCommand(editor, instance.id)
+      orderByPeer(graph, body().id, order)
+
+      editor.undoAction()
+      expect(names()).toEqual(order)
+      editor.redoAction()
+      expect(names()).toEqual(order)
+      editor.undoAction()
+      expect(names()).toEqual(order)
+    })
+
+    test.each(peerOrders)('%s after the undo, and redo keeps it', (_name, order) => {
+      const { editor, graph, instance, body, names } = slotWithTwoAdded(place)
+      detachWithCommand(editor, instance.id)
+      editor.undoAction()
+      orderByPeer(graph, body().id, order)
+
+      editor.redoAction()
+      expect(names()).toEqual(order)
+    })
+  })
+
+  test("undo gives a slot the instance never edited its component's order back", () => {
+    const { editor, graph, pageId } = filledSlot('page')
+    const panel = layerNamed(graph, 'Panel')
+    const untouched = expectDefined(graph.createInstance(panel.id, pageId, { name: 'Untouched' }))
+    detachWithCommand(editor, untouched.id)
+    orderByPeer(graph, layerNamed(graph, 'Body', untouched.id).id, ['Lamp', 'Tray'])
+
+    editor.undoAction()
+
+    expect(slotNames(graph, untouched)).toEqual(['Tray', 'Lamp'])
+  })
+
+  test('undo takes back an order the script gave the slot along with the detach', () => {
+    const { editor, graph, instance, body, names } = slotWithTwoAdded('page')
+    editor.recordEdit({ label: 'Script' }, () => {
+      graph.detachInstance(instance.id)
+      graph.insertChildAt(layerNamed(graph, 'Lamp', instance.id).id, body().id, 0)
+    })
+
+    editor.undoAction()
+    expect(names()).toEqual(['Tray', 'Pebble', 'Leaf', 'Lamp'])
+    editor.redoAction()
+    expect(names()).toEqual(['Lamp', 'Tray', 'Pebble', 'Leaf'])
+  })
 })
