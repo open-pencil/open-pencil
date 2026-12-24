@@ -1,1 +1,0 @@
-- Several CLI commands writing the same `.fig` at once, as agents working in parallel do, keep every edit instead of only the last one saved; a command also refuses to save over a change another program made while it ran.

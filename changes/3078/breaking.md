@@ -1,1 +1,0 @@
-- `isUnusedDeletedComponent` is no longer exported from `@open-pencil/fig/node-change`: `unusedKeptComponents` from `@open-pencil/scene-graph/instances` lists the deleted components no instance uses (#3078).

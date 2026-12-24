@@ -1,1 +1,0 @@
-- On an open path or a line, choose a round, square, or arrow cap for each end or swap the two from the Stroke panel. Branched paths take one cap for all their ends.

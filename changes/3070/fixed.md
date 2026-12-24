@@ -1,3 +1,0 @@
-- Underline thickness and offset set in percent stay a percent of the font size, as in Figma, instead of being read as pixels and drawn too thick and too low; `.fig` files, scripts, CSS, and design JSX keep the percent, and the Typography panel shows and edits it.
-- Retyping a text setting's current value, such as `2.50` over `2.5`, no longer adds an undo step that resets it.
-- People who can only view a live document see layers that others add.
