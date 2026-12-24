@@ -97,4 +97,44 @@ describe('collab component instances', () => {
       { bindGraphEvents: true }
     )
   })
+
+  test('undoing a detach puts a layer dropped into the slot back for both peers', async () => {
+    await withSyncedStores(
+      async (stores) => {
+        const { hostStore, hostSync } = stores
+        const { graph } = hostStore
+        const pageId = expectDefined(graph.getPages()[0], 'first page').id
+        const panel = graph.createNode('COMPONENT', pageId, {
+          name: 'Panel',
+          componentPropertyDefinitions: [
+            { id: 'panel:body', name: 'Body', type: 'SLOT', defaultValue: '' }
+          ]
+        })
+        graph.createNode('FRAME', panel.id, {
+          name: 'Body',
+          componentPropertyReferences: [{ propertyId: 'panel:body', field: 'SLOT_CONTENT' }]
+        })
+        const instance = expectDefined(graph.createInstance(panel.id, pageId), 'instance')
+        const pebble = graph.createNode('RECTANGLE', pageId, { name: 'Pebble' })
+        hostSync.syncAllNodesToYjs()
+        await settleAll()
+        const [slotId] = instance.childIds
+        hostStore.reparentNodes([pebble.id], slotId)
+        await settleAll()
+
+        hostStore.select([instance.id])
+        hostStore.detachInstance()
+        await settleAll()
+        hostStore.undoAction()
+        await settleAll()
+
+        for (const { graph: shared } of [stores.hostStore, stores.peerStore]) {
+          expect(getNodeOrThrow(shared, instance.id).childIds).toEqual([slotId])
+          expect(getNodeOrThrow(shared, slotId).childIds).toEqual([pebble.id])
+          expect(getNodeOrThrow(shared, pebble.id).parentId).toBe(slotId)
+        }
+      },
+      { bindGraphEvents: true }
+    )
+  })
 })
