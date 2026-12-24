@@ -1,9 +1,95 @@
 import { pick } from 'es-toolkit/object'
 
+import { STYLE_REF_KEYS } from '../fields/styles'
 import type { SceneGraph } from '../graph'
+import { SHARED_STYLE_FIELDS } from '../shared-styles'
 import type { SceneNode } from '../types'
-import { INSTANCE_ROOT_FOLLOWED_FIELDS } from './fields'
+import { effectBindingTarget, paintBindingTarget } from '../variables/fields'
+import { isSizeField, type SizeField } from '../variables/size'
+import { swappedTemplateFields } from './adopt'
+import { sourceInTargetCoordinates } from './coordinates'
+import { INSTANCE_ROOT_FOLLOWED_FIELDS, INSTANCE_SYNC_PROPS, type InstanceField } from './fields'
 import { instanceMainComponent } from './main-component'
+import { bindingOverrideField, claimsEveryBinding, overriddenBindingField } from './overrides'
+import { bindingProtection } from './protection'
+
+/** How far apart two sizes can be from scaling alone at the single precision `.fig` saves. */
+const ROUNDOFF = 1e-6
+
+function sameSize(a: number, b: number): boolean {
+  return Math.abs(a - b) <= ROUNDOFF * Math.max(1, Math.abs(a), Math.abs(b))
+}
+
+function listOfBinding(field: string): 'fills' | 'strokes' | 'effects' | undefined {
+  return paintBindingTarget(field)?.list ?? (effectBindingTarget(field) ? 'effects' : undefined)
+}
+
+const STYLED_LISTS = (['fill', 'stroke', 'effect', 'grid'] as const).map(
+  (kind): readonly string[] => [...SHARED_STYLE_FIELDS[kind], STYLE_REF_KEYS[kind]]
+)
+
+function withBoundListsAndStyleGroups(handSet: ReadonlySet<string>): ReadonlySet<string> {
+  const fields = new Set(handSet)
+  for (const field of handSet) {
+    const binding = overriddenBindingField(field)
+    if (binding !== null) fields.add(listOfBinding(binding) ?? binding)
+  }
+  for (const list of STYLED_LISTS) {
+    if (list.some((field) => fields.has(field))) {
+      for (const field of list) fields.add(field)
+    }
+  }
+  return fields
+}
+
+function handSetFields(
+  template: ReadonlySet<string>,
+  layer: SceneNode,
+  shown: SceneNode,
+  replacement: SceneNode
+): ReadonlySet<string> {
+  const bound = layer.boundVariables
+  const claimed = claimsEveryBinding(template)
+    ? Object.keys({ ...shown.boundVariables, ...replacement.boundVariables, ...bound })
+    : Object.keys(bound).filter((field) => bound[field] !== shown.boundVariables[field])
+  return withBoundListsAndStyleGroups(new Set([...template, ...claimed.map(bindingOverrideField)]))
+}
+
+interface KeptOfLayer {
+  value: (field: string) => boolean
+  binding: (field: string) => boolean
+}
+
+function keptOfLayer(layer: SceneNode, handSet: ReadonlySet<string>): KeptOfLayer {
+  const claims = bindingProtection([handSet])
+  const claimsBinding = (field: string) => claims(bindingOverrideField(field))
+  const value = (field: string) =>
+    field in layer.boundVariables ? claimsBinding(field) : claims(field)
+  return { value, binding: (field) => claimsBinding(field) || value(field) }
+}
+
+/**
+ * Whether a swapped copy takes a size from the component it shows. Figma records no size for a
+ * swap: a copy it left at the size of the layer it replaced stays there.
+ */
+function showsSizeOf(replacement: SceneNode, copy: SceneNode, field: SizeField): boolean {
+  if (field in replacement.boundVariables) return true
+  return sameSize(
+    copy[field] / copy.componentScale,
+    replacement[field] / replacement.componentScale
+  )
+}
+
+function mergedEntries<T>(
+  base: Readonly<Record<string, T>>,
+  own: Readonly<Record<string, T>>,
+  isOwn: (key: string) => boolean
+): Record<string, T> {
+  return Object.fromEntries([
+    ...Object.entries(base).filter(([key]) => !isOwn(key)),
+    ...Object.entries(own).filter(([key]) => isOwn(key))
+  ])
+}
 
 export function sourceWithEffectiveComponent(
   graph: SceneGraph,
@@ -14,20 +100,26 @@ export function sourceWithEffectiveComponent(
   const original = instanceMainComponent(graph, source)
   const effective = instanceMainComponent(graph, target)
   if (!original || !effective || original.id === effective.id) return source
-  const fillBindings = <T>(from: Record<string, T>, to: Record<string, T>): Record<string, T> =>
-    Object.fromEntries([
-      ...Object.entries(from).filter(([key]) => !key.startsWith('fills/')),
-      ...Object.entries(to).filter(([key]) => key.startsWith('fills/'))
-    ])
+  const replacement = sourceInTargetCoordinates(effective, source.componentScale)
+  const handSet = handSetFields(swappedTemplateFields(graph, target), source, original, replacement)
+  const kept = keptOfLayer(source, handSet)
+  const followsReplacement = (field: InstanceField) =>
+    !kept.value(field) && (!isSizeField(field) || showsSizeOf(replacement, target, field))
+  // Figma writes the modes a component sets on its instances too, so only the ones that differ
+  // from it are the layer's own.
+  const ownMode = (collection: string) =>
+    source.variableModes[collection] !== original.variableModes[collection]
   return {
     ...source,
-    ...pick(effective, INSTANCE_ROOT_FOLLOWED_FIELDS),
-    fills: effective.fills,
-    fillStyleId: effective.fillStyleId,
-    boundVariables: fillBindings(source.boundVariables, effective.boundVariables),
-    variableBindingScales: fillBindings(
+    ...pick(replacement, INSTANCE_ROOT_FOLLOWED_FIELDS),
+    ...pick(replacement, INSTANCE_SYNC_PROPS.filter(followsReplacement)),
+    name: handSet.has('name') ? source.name : target.name,
+    boundVariables: mergedEntries(replacement.boundVariables, source.boundVariables, kept.binding),
+    variableBindingScales: mergedEntries(
+      replacement.variableBindingScales,
       source.variableBindingScales,
-      effective.variableBindingScales
-    )
+      kept.binding
+    ),
+    variableModes: mergedEntries(replacement.variableModes, source.variableModes, ownMode)
   }
 }

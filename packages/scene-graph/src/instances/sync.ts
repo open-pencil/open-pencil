@@ -1,6 +1,7 @@
 // Synchronizing the copies an instance shows with the layers they copy, matched by their ids.
 import { isEqual } from 'es-toolkit/predicate'
 
+import { SIZE_FIELDS } from '../fields/geometry'
 import type { SceneGraph } from '../graph'
 import { isOwnedSlotContent, ownsSlotContent, slotPropertyId } from '../slots/frames'
 import type { SceneNode } from '../types'
@@ -165,6 +166,7 @@ export function syncCopy(
     instParent,
     factor: componentScale / compChild.componentScale,
     skip: kept,
+    sizesFromShownComponent: SIZE_FIELDS.filter((key) => effectiveSource[key] !== compChild[key]),
     recorded
   })
   // So are the marks only plugin data keeps, such as its icon or what it is in a listing, as the

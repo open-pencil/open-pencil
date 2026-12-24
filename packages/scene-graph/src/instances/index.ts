@@ -19,24 +19,22 @@ import { applyBoundPaintColorsIn, keepCopyBoundPaints } from '../variables/paint
 import {
   instanceLayerLineage,
   instanceLayerSource,
-  isSwappedCopy,
   overrideTarget,
   overriddenFields
 } from './addressing'
-import { adoptCopies, lineageOverrides } from './adopt'
+import { adoptCopies, isAdoptedField, lineageOverrides, swappedTemplateFields } from './adopt'
 import { copyScopeOf, createCopies, syncsFromComponent } from './build'
 import { keepOwnContentSize } from './content-size'
 import { sourceInTargetCoordinates } from './coordinates'
 import { groupCopyRemovals, type CopyRemovals } from './copies'
 import { canCreateInstance } from './cycles'
-import { INSTANCE_ROOT_SYNC_PROPS, isOverridableField } from './fields'
+import { INSTANCE_ROOT_SYNC_PROPS } from './fields'
 import { parseInstanceLayerId } from './layer-ids'
 import { instanceMainComponent } from './main-component'
 import {
   cloneInstanceOverrideState,
   createInstanceOverrideState,
   hasInstanceOverride as hasOverrideAt,
-  overriddenBindingField,
   setInstanceOverride,
   type InstanceOverrideState
 } from './overrides'
@@ -236,11 +234,6 @@ function recordNestedSwap(graph: SceneGraph, instance: SceneNode, componentId: s
   graph.updateNode(target.owner.id, { instanceOverrides: overrides })
 }
 
-/** Whether adoption keeps a field: one an edit records, or a binding's own marker. */
-function isAdoptedField(field: string): boolean {
-  return isOverridableField(field) || overriddenBindingField(field) !== null
-}
-
 /**
  * A copy nested in an outer instance shows what the component it sits in set on its layers, such
  * as a tab's label, through the layers it copies: overrides the component's nested instance
@@ -334,19 +327,6 @@ function parkedContent(parked: ParkedSlotContent): ReadonlySet<string> {
   }
   return new Set(parked.slots.flatMap((slot) => slot.content))
 }
-
-/**
- * The fields a copy its owner swapped keeps from the layer it replaced, such as the size the
- * component it sits in gave that layer. Figma keeps a template's overrides across a nested swap
- * and does not write them again for the swap, so a swap read from a file records none of them,
- * where a swap made here records them when it happens.
- */
-function swappedTemplateFields(graph: SceneGraph, instance: SceneNode): ReadonlySet<string> {
-  if (!isSwappedCopy(graph, instance)) return NO_FIELDS
-  return new Set([...lineageOverrides(graph, instance).keys()].filter(isAdoptedField))
-}
-
-const NO_FIELDS: ReadonlySet<string> = new Set()
 
 /** What an instance takes from its component, and which fields it keeps as its own. */
 function ownSyncedProps(

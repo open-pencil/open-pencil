@@ -1,7 +1,8 @@
 // Copies that become layers of their own, as detaching an instance or cloning out of one makes them.
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
-import { instanceLayerLineage, overrideTarget } from './addressing'
+import { instanceLayerLineage, isSwappedCopy, overrideTarget } from './addressing'
+import { isOverridableField } from './fields'
 import { instanceLayerId, overridePathKey, parseInstanceLayerId, pathStartsWith } from './layer-ids'
 import { adoptedMissingComponent } from './missing-component'
 import {
@@ -9,6 +10,7 @@ import {
   forEachInstanceOverride,
   hasInstanceOverride,
   instanceOverridesAt,
+  overriddenBindingField,
   setInstanceOverride,
   type InstanceOverrideField,
   type InstanceOverrideState,
@@ -37,6 +39,24 @@ export function lineageOverrides(
       if (!fields.has(field)) fields.set(field, value)
   }
   return fields
+}
+
+/** Whether adoption keeps a field: one an edit records, or a binding's own marker. */
+export function isAdoptedField(field: string): boolean {
+  return isOverridableField(field) || overriddenBindingField(field) !== null
+}
+
+const NO_FIELDS: ReadonlySet<string> = new Set()
+
+/**
+ * The fields a copy its owner swapped keeps from the layer it replaced, such as the size the
+ * component it sits in gave that layer. Figma keeps a template's overrides across a nested swap
+ * and does not write them again for the swap, so a swap read from a file records none of them,
+ * where a swap made here records them when it happens.
+ */
+export function swappedTemplateFields(graph: SceneGraph, instance: SceneNode): ReadonlySet<string> {
+  if (!isSwappedCopy(graph, instance)) return NO_FIELDS
+  return new Set([...lineageOverrides(graph, instance).keys()].filter(isAdoptedField))
 }
 
 /** The copies inside `instance` its owner names below `prefix`, the instance included. */

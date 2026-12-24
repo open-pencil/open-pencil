@@ -85,6 +85,7 @@ export interface SyncedFieldsInput {
   factor: number
   /** Fields the copy keeps: overridden, bound, or driven by a property. */
   skip: (key: string) => boolean
+  sizesFromShownComponent?: readonly string[]
   /** The values its owner records for the copy, which it shows over the layer's. */
   recorded?: Partial<SceneNode>
 }
@@ -95,7 +96,14 @@ export function copySyncedFields(
   updates: Partial<SceneNode>,
   copy: SceneNode,
   source: SceneNode,
-  { compParent, instParent, factor, skip, recorded = {} }: SyncedFieldsInput
+  {
+    compParent,
+    instParent,
+    factor,
+    skip,
+    sizesFromShownComponent,
+    recorded = {}
+  }: SyncedFieldsInput
 ): SyncedPlacement {
   // In an auto layout flow the layout places the copy, as it placed the component's layer.
   const placedByLayout = instParent.layoutMode !== 'NONE' && source.layoutPositioning !== 'ABSOLUTE'
@@ -109,7 +117,7 @@ export function copySyncedFields(
       continue
     }
     if (skip(key) || (owner && skip(owner))) continue
-    const from = placement ? placed : source
+    const from = placement && !sizesFromShownComponent?.includes(key) ? placed : source
     // Most fields already match: comparing first spares cloning them for nothing.
     if (copy[key] === from[key] || isEqual(copy[key], from[key])) {
       continue
