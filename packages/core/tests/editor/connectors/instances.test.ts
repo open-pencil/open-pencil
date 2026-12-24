@@ -129,3 +129,28 @@ for (const inside of [false, true]) {
     }
   })
 }
+
+test('a connector copied with a main component joins the instance pasted for it', async () => {
+  const editor = createEditor()
+  try {
+    const { graph } = editor
+    const page = editor.state.currentPageId
+    const component = graph.createNode('COMPONENT', page, { width: 100, height: 100 })
+    const box = graph.createNode('RECTANGLE', page, { x: 400, width: 100, height: 100 })
+    const connector = createConnector(graph, page, {
+      start: boundEndpoint(component.id),
+      end: boundEndpoint(box.id)
+    })
+    graph.insertChildAt(connector.id, page, 0)
+    editor.select([connector.id, component.id, box.id])
+    await editor.pasteSnapshot(captureClipboardSnapshot(graph, [connector, component, box]))
+    const [pasted, instance, pastedBox] = [...editor.state.selectedIds].map((id) =>
+      expectDefined(graph.getNode(id))
+    )
+    expect(instance).toMatchObject({ type: 'INSTANCE', componentId: component.id })
+    expect(pasted.connectorStart?.nodeId).toBe(instance.id)
+    expect(pasted.connectorEnd?.nodeId).toBe(pastedBox.id)
+  } finally {
+    editor.dispose()
+  }
+})

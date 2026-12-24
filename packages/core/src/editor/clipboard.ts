@@ -275,8 +275,10 @@ export function createClipboardActions(ctx: EditorContext) {
       ...[...dependencies, ...nodes].flatMap(clipboardLayers),
       ...ctx.graph.getAllNodes()
     ])
+    /** Instances pasted for main components, which a connector follows and nothing else names. */
+    const pastedInstances = new Map<string, string>()
     const pastedEnd = (end: ConnectorEndpoint | null) =>
-      end?.nodeId ? { ...end, nodeId: remap(end.nodeId) } : end
+      end?.nodeId ? { ...end, nodeId: pastedInstances.get(end.nodeId) ?? remap(end.nodeId) } : end
     const references = (source: ClipboardNodeTree) => ({
       componentId: source.componentId && remap(source.componentId),
       connectorStart: pastedEnd(source.connectorStart),
@@ -348,6 +350,7 @@ export function createClipboardActions(ctx: EditorContext) {
         const instance = asInstances.has(node.id)
           ? ctx.graph.createInstance(node.id, pasteTarget)
           : null
+        if (instance) pastedInstances.set(node.id, instance.id)
         created.push(instance ? instance.id : createNodeTree(node, pasteTarget))
       }
       // A copy's id is known once its instance is pasted, so a layer pasted before it that names
