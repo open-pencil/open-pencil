@@ -2,7 +2,7 @@ import { componentPropertyDefinitions, unbindComponentProperties } from '../comp
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { adoptCopies } from './adopt'
-import { turnComponentsIntoFrames, turnCopiesIntoInstances } from './component-copies'
+import { turnCopiesIntoFrames, turnCopiesIntoInstances } from './component-copies'
 import { parseInstanceLayerId } from './layer-ids'
 import { canHoldMainComponents } from './main-placement'
 import { createInstanceOverrideState } from './overrides'
@@ -16,6 +16,7 @@ function detach(graph: SceneGraph, instance: SceneNode): void {
   const insideInstance = !!instance.parentId && !canHoldMainComponents(graph, instance.parentId)
   if (insideInstance) {
     turnCopiesIntoInstances(graph, graph.getChildren(instance.id))
+    turnCopiesIntoFrames(graph, instance.childIds)
   }
   adoptCopies(graph, instance)
   graph.updateNode(instance.id, {
@@ -24,9 +25,6 @@ function detach(graph: SceneGraph, instance: SceneNode): void {
     instanceOverrides: createInstanceOverrideState()
   })
   unbindComponentProperties(graph, instance.id, definitions)
-  if (insideInstance) {
-    turnComponentsIntoFrames(graph, instance.id)
-  }
 }
 
 /**

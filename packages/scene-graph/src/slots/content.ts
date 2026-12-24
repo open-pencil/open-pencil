@@ -9,7 +9,7 @@ import {
 import { heldCopy } from '../instances/adopt'
 import {
   holdsComponents,
-  turnComponentsIntoFrames,
+  turnCopiesIntoFrames,
   turnCopiesIntoInstances
 } from '../instances/component-copies'
 import { groupCopyRemovals } from '../instances/copies'
@@ -132,9 +132,7 @@ function takeOverSlotContent(
     for (const key of content) layers.delete(key)
     graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
   }
-  for (const id of frame.childIds) {
-    turnComponentsIntoFrames(graph, id)
-  }
+  turnCopiesIntoFrames(graph, frame.childIds)
   assignOwnSlotContent(graph, instance, propertyId)
 }
 

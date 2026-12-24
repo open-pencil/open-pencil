@@ -16,7 +16,7 @@ import {
   overridePathKey,
   parseInstanceLayerId
 } from './layer-ids'
-import { isComponentOrSet } from './main-placement'
+import { isComponentOrSet, isShownCopy } from './main-placement'
 import {
   createInstanceOverrideState,
   forEachInstanceOverride,
@@ -243,17 +243,31 @@ export function holdsComponents(graph: SceneGraph, nodeId: string): boolean {
  * Turns the components and sets in a layer, itself included, into the frames they look like, where
  * no main component is left to show. What the instances among them show stays.
  */
-export function turnComponentsIntoFrames(graph: SceneGraph, nodeId: string): void {
+export function turnComponentsIntoFrames(
+  graph: SceneGraph,
+  nodeId: string,
+  turns: (component: SceneNode) => boolean = () => true
+): void {
   const node = graph.getNode(nodeId)
   if (!node || node.type === 'INSTANCE') {
     return
   }
-  if (isComponentOrSet(node)) {
+  if (isComponentOrSet(node) && turns(node)) {
     const definitions = node.componentPropertyDefinitions
     graph.updateNode(nodeId, { ...NO_COMPONENT_IDENTITY, type: 'FRAME' })
     unbindComponentProperties(graph, nodeId, definitions)
   }
   for (const childId of node.childIds) {
-    turnComponentsIntoFrames(graph, childId)
+    turnComponentsIntoFrames(graph, childId, turns)
+  }
+}
+
+/**
+ * As `turnComponentsIntoFrames`, for layers an instance shows: a main component that an older
+ * build or a merge left among them stays one, as instances anywhere may show it.
+ */
+export function turnCopiesIntoFrames(graph: SceneGraph, layerIds: readonly string[]): void {
+  for (const id of layerIds) {
+    turnComponentsIntoFrames(graph, id, (component) => isShownCopy(graph, component))
   }
 }

@@ -239,6 +239,36 @@ describe('cloning and detaching inside an instance', () => {
     await reopen(graph)
   })
 
+  test.each<[string, (held: Awaited<ReturnType<typeof heldMain>>) => void]>([
+    [
+      'detaching the instance around it inside another one',
+      ({ editor, graph, proxy }) => {
+        putUseInHost(editor)
+        proxy(layerNamed(graph, 'Use').id).detachInstance()
+      }
+    ],
+    [
+      'the first edit of the slot it is in',
+      ({ graph, proxy, old }) => {
+        const other = layerNamed(graph, 'Card').id
+        const use = expectDefined(graph.createInstance(other, firstPage(graph)), 'use')
+        use.name = 'Other use'
+        const slot = slotOf(graph, 'Other use')
+        graph.reparentNode(old.id, slot.id)
+        proxy(layerNamed(graph, 'Default', slot.id).id).x = 4
+      }
+    ]
+  ])('a component an older build put in a slot stays one after %s', async (_, edit) => {
+    const setup = await heldMain()
+    const { graph, old } = setup
+    graph.createInstance(old.id, firstPage(graph), { name: 'Page use', y: 2000 })
+    edit(setup)
+    expect(graph.getNode(old.id)?.type).toBe('COMPONENT')
+    const opened = await reopen(graph)
+    const use = layerNamed(opened, 'Page use')
+    expect(opened.getNode(use.componentId ?? '')?.name).toBe('Old')
+  })
+
   test('a clone of a layer of the locked part lands beside the instance', async () => {
     const { graph, proxy } = await shownItem()
     graph.createNode('RECTANGLE', layerNamed(graph, 'Card').id, { name: 'Edge', x: 5, y: 7 })
