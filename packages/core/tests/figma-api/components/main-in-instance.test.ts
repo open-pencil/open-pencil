@@ -10,11 +10,13 @@ import {
   layersIn,
   outline,
   putPanelInItem,
+  putSubInPanel,
   putUseInHost,
   reopen,
   slotOf
 } from '#core-tests/helpers/slot-card'
 
+import type { Editor } from '@open-pencil/core'
 import { FigmaAPI, type FigmaComponentNode, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -208,9 +210,10 @@ describe('cloning and detaching inside an instance', () => {
   })
 
   /** `Item` holds an instance `Panel use` whose own slot holds `Base`; `node` gives those `Use` shows. */
-  async function nestedSlots() {
+  async function nestedSlots(prepare: (editor: Editor) => void = () => undefined) {
     const editor = await cardEditor()
     putPanelInItem(editor)
+    prepare(editor)
     fillMainSlot(editor)
     const { graph } = editor
     const figma = new FigmaAPI(graph)
@@ -260,6 +263,19 @@ describe('cloning and detaching inside an instance', () => {
     expect([base.name, base.id]).toEqual(['Base', idOf('Base')])
     expect(figma.getNodeById(heldId)).toBe(base)
     expect(figma.getNodeById(base.id)).toBe(base)
+  })
+
+  test('an id a script read between two slot edits that change it names the layer', async () => {
+    const { graph, figma, node, idOf } = await nestedSlots(putSubInPanel)
+    const ids = [idOf('Dot')]
+    for (const slot of ['Body', 'Panel slot']) {
+      node(slot).appendChild(figma.createRectangle())
+      ids.push(idOf('Dot'))
+    }
+    expect(new Set(ids).size).toBe(3)
+    const found = ids.map((id) => figma.getNodeById(id)?.id)
+    expect(found).toEqual(ids.map(() => idOf('Dot')))
+    expect(graph.getNode(ids[1])).toBeUndefined()
   })
 
   test('a layer an undo puts back is found under its id again', async () => {

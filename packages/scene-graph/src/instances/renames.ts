@@ -10,12 +10,11 @@ export function followRenames(
   current: Map<string, string>,
   renames: ReadonlyMap<string, string>
 ): void {
-  const reached = new Set(current.values())
   for (const [original, id] of current) {
     current.set(original, renames.get(id) ?? id)
   }
   for (const [from, to] of renames) {
-    if (!reached.has(from) && !current.has(from)) {
+    if (!current.has(from)) {
       current.set(from, to)
     }
   }
