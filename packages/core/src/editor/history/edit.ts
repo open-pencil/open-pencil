@@ -66,7 +66,6 @@ function foldsIntoOuterEdit(options: RecordEditOptions): boolean {
   return !options.joinStep && !options.onRecorded && options.push !== false && !options.ownStep
 }
 
-/** Takes back what an edit changed. One around it that goes on recorded its renames, so it hears these. */
 function rollBack(ctx: EditorContext, change: DocumentChange, selection: SelectionChange): void {
   if (isEmptyDocumentChange(change)) {
     return

@@ -140,7 +140,6 @@ export function assertMainsStayOutOfInstances(
   }
 }
 
-/** Has the instances in a clone of `source` show the components in it, not the clones of those. */
 function showOriginalComponents(g: SceneGraph, source: SceneNode, clone: SceneNode): void {
   const cloned = g.flattenTree(clone.id).map(({ node }) => node)
   const originalIds = g.flattenTree(source.id).map(({ node }) => node.id)

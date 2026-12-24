@@ -262,7 +262,6 @@ export class SceneGraph {
     for (const observer of this.changeObservers) observer.beforeRecord?.('collection', id)
   }
 
-  /** Tells `observeNodeChanges` observers which nodes took new ids, or theirs back in a rollback. */
   reportRenames(renames: ReadonlyMap<string, string>): void {
     for (const observer of this.changeObservers) observer.renamed?.(renames)
   }
