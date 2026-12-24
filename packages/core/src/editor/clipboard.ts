@@ -1,4 +1,4 @@
-import { isEqual, omit, uniq } from 'es-toolkit'
+import { compact, isEqual, omit, uniq } from 'es-toolkit'
 
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
 import { CommittedGraphEventError, type SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -120,9 +120,13 @@ export function createClipboardActions(ctx: EditorContext) {
       .filter((n) => !n.parentId || !selectedSet.has(n.parentId))
       .sort((a, b) => stackIndex(a) - stackIndex(b))
     const parents = topLevel.map((node) => node.parentId ?? ctx.state.currentPageId)
-    if (!prepareSlotEdits(ctx, parents)) return
+    const currentId = prepareSlotEdits(ctx, parents)
+    if (!currentId) return
     recordEdit(ctx, { label: 'Duplicate', selection: 'restore' }, () =>
-      duplicateInto(topLevel, parents)
+      duplicateInto(
+        compact(topLevel.map((node) => ctx.graph.getNode(currentId(node.id)))),
+        parents.map(currentId)
+      )
     )
   }
 
@@ -211,22 +215,24 @@ export function createClipboardActions(ctx: EditorContext) {
       // One undo step for the paste and any slot it claims.
       const pasted = ctx.undo.runBatch('Paste', () => {
         const replacementTargets = options.replaceSelection ? selectedReplacementTargets(ctx) : []
-        const requestedTarget = replacementTargets[0]?.parentId ?? resolvePasteTarget(ctx)
+        const requestedBefore = replacementTargets[0]?.parentId ?? resolvePasteTarget(ctx)
         const operation = prepareClipboardImport(
           figma.nodes,
           ctx.graph,
           (source, rootIds) =>
             rootIds.some((id) => outermostMainComponents(source, id).length > 0)
-              ? mainSafeParent(ctx.graph, requestedTarget)
-              : requestedTarget,
+              ? mainSafeParent(ctx.graph, requestedBefore)
+              : requestedBefore,
           figma.blobs
         )
         const pasteTarget = operation.parentId
         const edited =
-          replacementTargets.length > 0 ? [pasteTarget, requestedTarget] : [pasteTarget]
-        if (!prepareSlotEdits(ctx, edited)) {
+          replacementTargets.length > 0 ? [pasteTarget, requestedBefore] : [pasteTarget]
+        const currentId = prepareSlotEdits(ctx, edited)
+        if (!currentId) {
           return null
         }
+        const requestedTarget = currentId(requestedBefore)
         diagnostics = operation.diagnostics
         const label = replacementTargets.length > 0 ? 'Paste to replace' : 'Paste'
         return recordEdit(ctx, { label, selection: 'restore' }, () => {
@@ -362,7 +368,7 @@ export function createClipboardActions(ctx: EditorContext) {
       return id
     }
 
-    const { requestedTarget, returningTo } = requestedPasteTarget(
+    const { requestedTarget: requestedBefore, returningTo } = requestedPasteTarget(
       ctx,
       placement.sources.map((source) => source?.id ?? null),
       replacementTargets[0]?.parentId ?? null,
@@ -371,19 +377,22 @@ export function createClipboardActions(ctx: EditorContext) {
     // A main component of this document pastes as an instance of it, as it duplicates, so it
     // counts as a reference when the target is checked for cycles.
     const liveComponents: LiveComponents = ownShownCopies
-      ? livePastedComponents(ctx.graph, nodes, requestedTarget)
+      ? livePastedComponents(ctx.graph, nodes, requestedBefore)
       : new Map()
-    const mainSafeTarget = mainSafePasteTarget(ctx.graph, requestedTarget, nodes, liveComponents)
-    const pasteTarget = cycleSafePasteTarget(
+    const mainSafeTarget = mainSafePasteTarget(ctx.graph, requestedBefore, nodes, liveComponents)
+    const targetBefore = cycleSafePasteTarget(
       ctx.graph,
       mainSafeTarget,
       [...nodes, ...dependencies],
       liveComponents
     )
-    const edited = replacementTargets.length > 0 ? [pasteTarget, requestedTarget] : [pasteTarget]
-    if (!prepareSlotEdits(ctx, edited)) {
+    const edited = replacementTargets.length > 0 ? [targetBefore, requestedBefore] : [targetBefore]
+    const currentId = prepareSlotEdits(ctx, edited)
+    if (!currentId) {
       return created
     }
+    const pasteTarget = currentId(targetBefore)
+    const requestedTarget = currentId(requestedBefore)
     for (const [pastedId, componentId] of liveComponents) {
       if (copiesAsInstance(ctx.graph, componentId, pasteTarget)) {
         asInstances.set(pastedId, componentId)
@@ -421,7 +430,7 @@ export function createClipboardActions(ctx: EditorContext) {
       }
       keepPastedBoundPaints(ctx.graph, copiedIds, applied)
       if (created.length === 0) return created
-      if (mainSafeTarget !== requestedTarget) {
+      if (mainSafeTarget !== requestedBefore) {
         stackAboveRequested(ctx.graph, created, requestedTarget)
       }
       placementActions.keepCanvasTransforms(created, placement.transforms)
@@ -432,7 +441,7 @@ export function createClipboardActions(ctx: EditorContext) {
       }
 
       if (cursorPos) placementActions.centerNodesAtCanvasPoint(created, cursorPos)
-      else if (returningTo === pasteTarget) placementActions.placeReturned(created)
+      else if (returningTo === targetBefore) placementActions.placeReturned(created)
       else placementActions.placePasted(created, placement, pasteTarget, requestedTarget)
       computeAllLayouts(ctx.graph, ctx.state.currentPageId)
       ctx.setSelectedIds(new Set(created))
@@ -513,22 +522,30 @@ export function createClipboardActions(ctx: EditorContext) {
       entries.push({ id, parentId: node.parentId ?? ctx.state.currentPageId })
     }
     if (entries.length === 0) return
-    const parentIds = entries.map((entry) => entry.parentId)
-    prepareSlotEdits(ctx, parentIds)
+    const currentId = prepareSlotEdits(
+      ctx,
+      entries.map((entry) => entry.parentId)
+    )
+    if (!currentId) return
+    const parentIds = entries.map((entry) => currentId(entry.parentId))
 
     const prevSelection = [...ctx.state.selectedIds]
     // What stays selected leaves out the deleted layers, those kept for instances among them.
-    const deletedIds = new Set(entries.map((entry) => entry.id))
+    const deletedIds = new Set(entries.map((entry) => currentId(entry.id)))
     const survivors = prevSelection.filter(
       (id) => !ctx.graph.closest(id, (node) => deletedIds.has(node.id))
     )
     const selectionAfter = recordEdit(ctx, { label: 'Delete', selection: 'restore' }, () => {
       // A main component that instances elsewhere still use moves to the internal page instead.
       const kept = keepUsedMainComponents(ctx.graph, [...deletedIds])
-      for (const { id } of entries) if (!kept.has(id)) ctx.graph.deleteNode(id)
+      for (const id of deletedIds) if (!kept.has(id)) ctx.graph.deleteNode(id)
       ctx.runLayoutForParents(parentIds)
-      const after = nextSelection ?? new Set(survivors.filter((id) => ctx.graph.getNode(id)))
-      ctx.setSelectedIds(new Set(after))
+      const after = new Set(
+        nextSelection
+          ? [...nextSelection].map(currentId)
+          : survivors.filter((id) => ctx.graph.getNode(id))
+      )
+      ctx.setSelectedIds(after)
       return after
     })
     // Groups shrink to the layers left in them, and one left empty goes, in the same undo step,

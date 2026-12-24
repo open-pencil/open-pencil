@@ -1,6 +1,6 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { generatedFrameKind } from '@open-pencil/scene-graph/generated'
-import { canMoveLayerInto } from '@open-pencil/scene-graph/instances'
+import { canMoveLayerInto, type CurrentId } from '@open-pencil/scene-graph/instances'
 import { defaultNodeName } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { renameChanges } from '@open-pencil/scene-graph/text'
@@ -40,14 +40,10 @@ export function createStructureActions(ctx: EditorContext) {
     return !parentId || parentId === ctx.graph.rootId || parentId === ctx.state.currentPageId
   }
 
-  /**
-   * Moves layers under a new parent; refuses the locked part of an instance, and a layer that
-   * would make a component contain itself or put a main component in an instance, as Figma does.
-   */
-  function reparentNodes(nodeIds: string[], newParentId: string): boolean {
+  function movableInto(nodeIds: readonly string[], newParentId: string): string[] {
     const parent = ctx.graph.getNode(newParentId)
     // Sections only go into pages and other sections.
-    const movable = nodeIds.filter(
+    return nodeIds.filter(
       (id) =>
         (ctx.graph.getNode(id)?.type !== 'SECTION' ||
           !parent ||
@@ -55,14 +51,33 @@ export function createStructureActions(ctx: EditorContext) {
           parent.type === 'SECTION') &&
         canMoveLayerInto(ctx.graph, id, newParentId)
     )
-    if (movable.length === 0) return true
+  }
+
+  /**
+   * Readies `reparentNodes` for these layers without moving them: the slots it edits become their
+   * instances' own, and layers can take new ids, which the function returned gives. Null when the
+   * move would be refused. A drag calls it before it writes positions, so undo restores them.
+   */
+  function prepareReparent(nodeIds: readonly string[], newParentId: string): CurrentId | null {
+    const movable = movableInto(nodeIds, newParentId)
+    if (movable.length === 0) return (id) => id
     const parents = new Set([newParentId])
     for (const id of movable) {
       const current = ctx.graph.getNode(id)?.parentId
       if (current && current !== newParentId) parents.add(current)
     }
-    if (!prepareSlotEdits(ctx, parents)) return false
-    for (const id of movable) ctx.graph.reparentNode(id, newParentId)
+    return prepareSlotEdits(ctx, parents)
+  }
+
+  /**
+   * Moves layers under a new parent; refuses the locked part of an instance, and a layer that
+   * would make a component contain itself or put a main component in an instance, as Figma does.
+   */
+  function reparentNodes(nodeIds: string[], newParentId: string): boolean {
+    const movable = movableInto(nodeIds, newParentId)
+    const currentId = prepareReparent(movable, newParentId)
+    if (!currentId) return false
+    for (const id of movable) ctx.graph.reparentNode(currentId(id), currentId(newParentId))
     return true
   }
 
@@ -203,6 +218,7 @@ export function createStructureActions(ctx: EditorContext) {
     /** Scales these layers evenly about a canvas point, as Figma's Scale tool does. */
     scaleLayers: (nodes: readonly SceneNode[], scale: number, anchor: Vector) =>
       scaleLayers(ctx, nodes, scale, anchor),
+    prepareReparent,
     reparentNodes,
     wrapSelectionInContainer,
     wrapInAutoLayout,

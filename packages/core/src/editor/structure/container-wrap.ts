@@ -1,4 +1,4 @@
-import { groupBy } from 'es-toolkit'
+import { compact, groupBy } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@open-pencil/scene-graph/coordinate'
@@ -60,7 +60,7 @@ export function sharedParentId(ctx: EditorContext, nodes: readonly SceneNode[]):
  */
 export function wrapParentId(ctx: EditorContext, nodes: readonly SceneNode[]): string | null {
   const parentId = sharedParentId(ctx, nodes)
-  return parentId && prepareSlotEdits(ctx, [parentId]) ? parentId : null
+  return (parentId && prepareSlotEdits(ctx, [parentId])?.(parentId)) ?? null
 }
 
 /**
@@ -188,13 +188,17 @@ export function wrapEachParent(
   const label = `Create ${containerType.toLowerCase()}`
   // Claiming an instance slot's content is part of the same undo step.
   return ctx.undo.runBatch(label, () => {
-    if (!prepareSlotEdits(ctx, parentIds)) return []
+    const currentId = prepareSlotEdits(ctx, parentIds)
+    if (!currentId) return []
     return recordEdit(ctx, { label, selection: 'restore' }, () => {
-      const ids = parentIds.flatMap((parentId) => {
+      const ids = parentIds.flatMap((selectedParentId) => {
+        const parentId = currentId(selectedParentId)
         const parent = ctx.graph.getNode(parentId)
-        const nodes = byParent[parentId]
+        const nodes = compact(
+          byParent[selectedParentId].map((node) => ctx.graph.getNode(currentId(node.id)))
+        )
         if (!parent) return []
-        const name = names.get(parentId) ?? CONTAINER_NAMES[containerType]
+        const name = names.get(selectedParentId) ?? CONTAINER_NAMES[containerType]
         const index = canvasWrapIndex(parent, nodes)
         const id = wrapNodes(ctx.graph, containerType, nodes, parentId, index, { name }).id
         // An auto layout places the new container among the layers left beside it.

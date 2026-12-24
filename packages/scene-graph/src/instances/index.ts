@@ -98,6 +98,7 @@ export { propertyDrivenFields } from './assignments'
 export { copyLayerTrees } from './copy-trees'
 export { detachInstance } from './detach'
 export { renameKeptOverrides } from './kept-overrides'
+export { followRenames, trackRenames, type CurrentId } from './renames'
 export { renameRemovedCopies } from './copies'
 export { clonedLayerIds, clonedLayerOverrides } from './clone-tree'
 export {

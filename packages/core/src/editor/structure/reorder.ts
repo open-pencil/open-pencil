@@ -36,12 +36,13 @@ export function createStructureReorderActions(ctx: EditorContext) {
     if (!node) return
     const origParentId = node.parentId ?? ctx.state.currentPageId
     if (origParentId !== parentId && !canMoveLayerInto(ctx.graph, nodeId, parentId)) return
-    if (!prepareSlotEdits(ctx, [origParentId, parentId])) return
+    const currentId = prepareSlotEdits(ctx, [origParentId, parentId])
+    if (!currentId) return
 
     recordEdit(ctx, { label: 'Reorder', selection: 'keep' }, () =>
-      doReorderChild(nodeId, parentId, insertIndex)
+      doReorderChild(currentId(nodeId), currentId(parentId), insertIndex)
     )
-    fitEnclosingGroupsWithUndo(ctx, [origParentId])
+    fitEnclosingGroupsWithUndo(ctx, [currentId(origParentId)])
   }
 
   /**
@@ -62,17 +63,21 @@ export function createStructureReorderActions(ctx: EditorContext) {
     const origParentId = node.parentId ?? ctx.state.currentPageId
     const reparents = origParentId !== newParentId
     if (reparents && !canMoveLayerInto(ctx.graph, nodeId, newParentId)) return
-    if (!prepareSlotEdits(ctx, [origParentId, newParentId])) return
+    const currentId = prepareSlotEdits(ctx, [origParentId, newParentId])
+    if (!currentId) return
+    const movedId = currentId(nodeId)
+    const targetId = currentId(newParentId)
+    const parentIds = [targetId, currentId(origParentId)]
     recordEdit(ctx, { label: 'Reorder', selection: 'keep' }, () => {
-      if (reparents) ctx.graph.reparentNode(nodeId, newParentId)
-      ctx.graph.insertChildAt(nodeId, newParentId, insertIndex)
+      if (reparents) ctx.graph.reparentNode(movedId, targetId)
+      ctx.graph.insertChildAt(movedId, targetId, insertIndex)
       // A new parent can change what the layer inherits, such as its layout direction.
-      if (reparents) ctx.runLayoutForNode(nodeId)
-      ctx.runLayoutForParents([newParentId, origParentId])
+      if (reparents) ctx.runLayoutForNode(movedId)
+      ctx.runLayoutForParents(parentIds)
     })
     // Groups the layer left or joined fit their layers; a stacking change can move a group's box
     // too, when a mask changes what it clips.
-    fitEnclosingGroupsWithUndo(ctx, [origParentId, newParentId])
+    fitEnclosingGroupsWithUndo(ctx, parentIds)
   }
 
   /**
@@ -100,8 +105,11 @@ export function createStructureReorderActions(ctx: EditorContext) {
     const before = ctx.graph.getNode(parentId)?.childIds
     if (!before || order.every((id, index) => id === before[index])) return
     ctx.undo.runBatch(label, () => {
-      if (!prepareSlotEdits(ctx, [parentId])) return
-      recordEdit(ctx, { label, selection: 'keep' }, () => applyChildOrder(parentId, order))
+      const currentId = prepareSlotEdits(ctx, [parentId])
+      if (!currentId) return
+      recordEdit(ctx, { label, selection: 'keep' }, () =>
+        applyChildOrder(currentId(parentId), order.map(currentId))
+      )
     })
   }
 

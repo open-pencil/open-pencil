@@ -1,7 +1,11 @@
 import { canvasRootId, stagedSlide, type Editor } from '@open-pencil/core'
 import type { NodeType, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import { cycleSafeParent, layerSafeParent } from '@open-pencil/scene-graph/instances'
+import {
+  cycleSafeParent,
+  layerSafeParent,
+  type CurrentId
+} from '@open-pencil/scene-graph/instances'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -151,11 +155,26 @@ function enclosingContainer(id: string, editor: Editor): string {
 }
 
 /**
- * Moves dropped layers into the frame under the cursor, or onto the page. A layer that lands in
- * the frame already holding it keeps its group.
+ * The layers a drop moves into the frame under the cursor, or onto the page. A layer that lands
+ * in the frame already holding it keeps its group.
  */
+function enteringNodes(editor: Editor, ids: readonly string[], target: string): string[] {
+  return ids.filter((id) => enclosingContainer(id, editor) !== target)
+}
+
+/** Moves dropped layers into the frame under the cursor, or onto the page. */
 export function reparentDroppedNodes(editor: Editor, ids: string[], targetId: string | null) {
   const target = targetId ?? editor.state.currentPageId
-  const moving = ids.filter((id) => enclosingContainer(id, editor) !== target)
+  const moving = enteringNodes(editor, ids, target)
   if (moving.length > 0) editor.reparentNodes(moving, target)
+}
+
+/** Readies `reparentDroppedNodes`, giving the ids the layers have for it (`prepareReparent`). */
+export function prepareDrop(
+  editor: Editor,
+  ids: readonly string[],
+  targetId: string | null
+): CurrentId | null {
+  const target = targetId ?? editor.state.currentPageId
+  return editor.prepareReparent(enteringNodes(editor, ids, target), target)
 }

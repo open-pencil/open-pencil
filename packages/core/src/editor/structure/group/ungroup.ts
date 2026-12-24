@@ -64,13 +64,15 @@ export function ungroupSelected(ctx: EditorContext, selectedNodes: SceneNode[]):
 
   // Claiming an instance slot's content is part of the same undo step.
   return ctx.undo.runBatch('Ungroup', () => {
-    if (!prepareSlotEdits(ctx, [...parentIds, ...containers.map((node) => node.id)])) return []
+    const currentId = prepareSlotEdits(ctx, [...parentIds, ...containers.map((node) => node.id)])
+    if (!currentId) return []
+    const currentParentIds = parentIds.map(currentId)
     return recordEdit(ctx, { label: 'Ungroup', selection: 'restore' }, () => {
-      const freed = containers.flatMap((node) => ungroupNode(ctx.graph, node.id) ?? [])
+      const freed = containers.flatMap((node) => ungroupNode(ctx.graph, currentId(node.id)) ?? [])
       // A group around the ungrouped layer spans its children now; an auto layout places them.
-      refitContainers(ctx, parentIds)
-      ctx.runLayoutForParents(parentIds)
-      ctx.setSelectedIds(new Set([...freed, ...kept]))
+      refitContainers(ctx, currentParentIds)
+      ctx.runLayoutForParents(currentParentIds)
+      ctx.setSelectedIds(new Set([...freed, ...kept.map(currentId)]))
       return freed
     })
   })

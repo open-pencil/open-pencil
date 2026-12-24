@@ -2,6 +2,7 @@ import { pick } from 'es-toolkit/object'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { REPARENTED_SHAPE_FIELDS } from '@open-pencil/scene-graph/fields'
+import { followRenames, trackRenames, type CurrentId } from '@open-pencil/scene-graph/instances'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -14,7 +15,11 @@ import {
   isPastPointerDragThreshold,
   POINTER_DRAG_START_THRESHOLD_PX
 } from '#vue/shared/input/drag-threshold'
-import { findMoveDropTarget, reparentDroppedNodes } from '#vue/shared/input/drop-target'
+import {
+  findMoveDropTarget,
+  prepareDrop,
+  reparentDroppedNodes
+} from '#vue/shared/input/drop-target'
 export { duplicateAndDrag } from '#vue/shared/input/duplicate-drag'
 import type { Editor } from '@open-pencil/core'
 
@@ -329,6 +334,24 @@ function ignoreTargetAutoLayout(d: DragMove, editor: Editor) {
   }
 }
 
+/**
+ * Readies the drop before positions are written, and what the drag holds by id follows the layers
+ * that takes new ids. Returns the landings by the ids the layers have now.
+ */
+function prepareMovedNodes(d: DragMove, editor: Editor, landings: Landings): Landings {
+  const { dropTargetId } = editor.state
+  const currentId = prepareDrop(editor, [...d.originals.keys()], dropTargetId)
+  if (!currentId) return landings
+  d.originals = new Map(
+    [...d.originals].map(([id, place]) => [
+      currentId(id),
+      { ...place, parentId: currentId(place.parentId) }
+    ])
+  )
+  editor.setDropTarget(dropTargetId && currentId(dropTargetId))
+  return new Map([...landings].map(([id, landing]) => [currentId(id), landing]))
+}
+
 function dropMovedNodes(d: DragMove, editor: Editor) {
   const ids = [...d.originals.keys()]
   for (const [id, place] of d.originals) {
@@ -450,8 +473,13 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
     }
     // Claiming a slot records its own step; the batch makes it one undo with the reorder.
     editor.undo.runBatch('Reorder', () => {
+      const moved = new Map<string, string>()
+      const currentId: CurrentId = (id) => moved.get(id) ?? id
       for (const id of d.originals.keys()) {
-        editor.reorderInAutoLayout(id, indicator.parentId, indicator.index)
+        const { renames } = trackRenames(editor.graph, () =>
+          editor.reorderInAutoLayout(currentId(id), currentId(indicator.parentId), indicator.index)
+        )
+        followRenames(moved, renames)
       }
     })
     editor.setDropTarget(null)
@@ -488,7 +516,8 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
     if (moved) {
       ignoreTargetAutoLayout(d, editor)
       restoreOriginalPositions(d, editor)
-      applyFinalPositions(d, editor, landings)
+      const placed = d.keepParents ? landings : prepareMovedNodes(d, editor, landings)
+      applyFinalPositions(d, editor, placed)
       if (!d.keepParents) dropMovedNodes(d, editor)
       layOutOriginalParents(d, editor)
     }
