@@ -154,14 +154,19 @@ describe('the models of the agent a draft uses', () => {
       await nextTick()
     }
 
-    test('a recent one shows at once and starts no agent', async () => {
-      const { source, asked } = remembering(claudeModels, true)
+    test('a recent one shows at once while the agent is asked again', async () => {
+      const { source, answers, asked, kept } = remembering(claudeModels, true)
       const { selection } = selectionFor(CLAUDE, source)
       await remembered()
       expect(selection.state.value).toBe('ready')
       expect(selection.models.value).toEqual(claudeModels.models)
       expect(selection.imageInput.value).toBe(true)
-      expect(asked).toEqual([])
+      expect(asked).toEqual(['claude-code'])
+      answers[0]?.resolve(olderModels)
+      await nextTick()
+      await nextTick()
+      expect(selection.models.value).toEqual(olderModels.models)
+      expect(kept).toEqual([olderModels])
     })
 
     test('an older one shows while the agent is asked again, and the answer is kept', async () => {
@@ -190,13 +195,14 @@ describe('the models of the agent a draft uses', () => {
       expect(selection.models.value).toEqual(olderModels.models)
     })
 
-    test('a retry asks the agent even when its offer is recent', async () => {
+    test('a retry asks the agent again, past the remembered offer', async () => {
       const { source, answers, asked } = remembering(olderModels, true)
       const { selection } = selectionFor(CLAUDE, source)
       await remembered()
       const retried = selection.retry()
-      expect(asked).toEqual(['claude-code'])
-      answers[0]?.resolve(claudeModels)
+      // Once for the read behind the remembered offer, and once for the retry.
+      expect(asked).toEqual(['claude-code', 'claude-code'])
+      answers[1]?.resolve(claudeModels)
       await retried
       expect(selection.models.value).toEqual(claudeModels.models)
     })

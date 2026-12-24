@@ -38,10 +38,11 @@ export const HOST_AGENT_MODELS: AgentModelSource = {
 
 /**
  * The models an ACP agent offers while a draft uses it, whether it takes images, and the efforts
- * and modes of the draft's model. What the agent offered last time shows at once; the agent is
- * started to ask only when nothing recent is remembered, on a retry, or for a model never read.
- * Reading fails quietly: the draft keeps the model, effort, and modes it names, and the person can
- * retry or type a model ID. A typed model's choices are not read, so it keeps the agent's own.
+ * and modes of the draft's model. What the agent offered last time shows at once, then the agent
+ * is started to ask again and its answer replaces it, so a provider the person added or removed
+ * in the agent's own config shows without waiting out a cache. Reading fails quietly: the draft
+ * keeps the model, effort, and modes it names, and the person can retry or type a model ID. A
+ * typed model's choices are not read, so it keeps the agent's own.
  */
 export function useAgentModelSelection(
   draft: AIModelProfileDraft,
@@ -70,7 +71,7 @@ export function useAgentModelSelection(
     state.value = 'ready'
   }
 
-  /** `again` asks the agent even when its last offer is recent. */
+  /** `again` asks the agent without showing what it offered last time first. */
   async function read(again = false): Promise<void> {
     const current = agent.value
     const request = ++reading
@@ -86,7 +87,6 @@ export function useAgentModelSelection(
     }
     if (remembered) {
       show(remembered.offer)
-      if (remembered.fresh) return
     } else {
       state.value = 'loading'
     }
