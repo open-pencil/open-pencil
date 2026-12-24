@@ -21,21 +21,25 @@ export function followRenames(
   }
 }
 
-/** Runs `edit` and gives the ids the layers it renamed have now. */
+/**
+ * Runs `edit` and gives the ids the layers it renamed have now. An edit of several steps reads
+ * the ids it holds through the function it gets, as an earlier step can rename a later one's layers.
+ */
 export function trackRenames(
   graph: SceneGraph,
-  edit: () => void
+  edit: (currentId: CurrentId) => void
 ): { renames: ReadonlyMap<string, string>; currentId: CurrentId } {
   const renames = new Map<string, string>()
+  const currentId: CurrentId = (id) => renames.get(id) ?? id
   const stop = graph.observeNodeChanges({
     before: noop,
     created: noop,
     renamed: (renamed) => followRenames(renames, renamed)
   })
   try {
-    edit()
+    edit(currentId)
   } finally {
     stop()
   }
-  return { renames, currentId: (id) => renames.get(id) ?? id }
+  return { renames, currentId }
 }

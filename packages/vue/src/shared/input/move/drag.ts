@@ -2,7 +2,7 @@ import { pick } from 'es-toolkit/object'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { REPARENTED_SHAPE_FIELDS } from '@open-pencil/scene-graph/fields'
-import { followRenames, trackRenames, type CurrentId } from '@open-pencil/scene-graph/instances'
+import { trackRenames } from '@open-pencil/scene-graph/instances'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -103,12 +103,18 @@ function dragAlongFlows(d: DragMove, flows: FlowDrag[], dx: number, dy: number, 
 
 /** Puts each flow's block in the slot the drag reached, as one undo step. */
 function dropAlongFlows(d: DragMove, flows: FlowDrag[], editor: Editor) {
+  const reorders = flows.flatMap((flow, i) => {
+    const slot = d.flowSlots?.[i] ?? flow.start
+    return slot === flow.start
+      ? []
+      : [{ parentId: flow.parentId, order: flowOrder(flow, slot, editor) }]
+  })
   editor.undo.runBatch('Reorder', () => {
-    for (const [i, flow] of flows.entries()) {
-      const slot = d.flowSlots?.[i] ?? flow.start
-      if (slot === flow.start) continue
-      editor.setChildOrder(flow.parentId, flowOrder(flow, slot, editor))
-    }
+    trackRenames(editor.graph, (currentId) => {
+      for (const { parentId, order } of reorders) {
+        editor.setChildOrder(currentId(parentId), order.map(currentId))
+      }
+    })
   })
 }
 
@@ -473,14 +479,11 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
     }
     // Claiming a slot records its own step; the batch makes it one undo with the reorder.
     editor.undo.runBatch('Reorder', () => {
-      const moved = new Map<string, string>()
-      const currentId: CurrentId = (id) => moved.get(id) ?? id
-      for (const id of d.originals.keys()) {
-        const { renames } = trackRenames(editor.graph, () =>
+      trackRenames(editor.graph, (currentId) => {
+        for (const id of d.originals.keys()) {
           editor.reorderInAutoLayout(currentId(id), currentId(indicator.parentId), indicator.index)
-        )
-        followRenames(moved, renames)
-      }
+        }
+      })
     })
     editor.setDropTarget(null)
     return

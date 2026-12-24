@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import type { Editor } from '@open-pencil/core'
+import { computeAllLayouts } from '@open-pencil/core/layout'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { duplicateAndDrag, handleMoveMove, handleMoveUp } from '#vue/shared/input/move/drag'
@@ -48,7 +49,7 @@ function setup(layoutMode: 'NONE' | 'VERTICAL' = 'NONE') {
     expectDefined(graph.flattenTree(use.id).find(({ node }) => node.name === name)?.node, name)
   const places = () =>
     graph.flattenTree(h.page).map(({ node }) => [node.name, node.x, node.y, node.parentId])
-  return { h, layer, places }
+  return { h, layer, places, inner, outer }
 }
 
 function expectUndoAndRedo(places: () => unknown, edit: () => void) {
@@ -95,6 +96,31 @@ describe('dragging between a slot and the slot of an instance inside a component
     expect(parents()).toEqual(['Page 1', 'Inner slot'])
     editor.redoAction()
     expect(parents()).toEqual(['Outer slot', 'Outer slot'])
+  })
+
+  test('layers of both reorder, each along its own flow', () => {
+    const { h, layer, places, inner, outer } = setup('VERTICAL')
+    const { graph } = editor
+    graph.updateNode(inner.slotId, { layoutMode: 'VERTICAL' })
+    h.node('RECTANGLE', inner.slotId, { name: 'Deeper' })
+    graph.syncInstances(inner.id)
+    graph.syncInstances(outer.id)
+    computeAllLayouts(graph, h.page)
+    const order = () =>
+      ['Outer slot', 'Inner slot'].map((slot) =>
+        graph.getChildren(layer(slot).id).map(({ name }) => name)
+      )
+    expect(order()).toEqual([
+      ['Plain', 'Shown'],
+      ['Deep', 'Deeper']
+    ])
+    const ids = [layer('Plain').id, layer('Deep').id]
+    expectUndoAndRedo(places, () => h.drag(ids, [310, 10], [310, 70]))
+    expect(order()).toEqual([
+      ['Shown', 'Plain'],
+      ['Deeper', 'Deep']
+    ])
+    expect([...editor.state.selectedIds]).toEqual([layer('Plain').id, layer('Deep').id])
   })
 
   test('a copy dragged out of the inner slot lands in the outer one', () => {
