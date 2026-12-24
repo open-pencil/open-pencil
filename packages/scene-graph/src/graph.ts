@@ -262,6 +262,11 @@ export class SceneGraph {
     for (const observer of this.changeObservers) observer.beforeRecord?.('collection', id)
   }
 
+  /** Tells `observeNodeChanges` observers which nodes took new ids, or theirs back in a rollback. */
+  reportRenames(renames: ReadonlyMap<string, string>): void {
+    for (const observer of this.changeObservers) observer.renamed?.(renames)
+  }
+
   /** Tells `observeNodeChanges` observers which ids a slot's claim, or its undo or redo, changed. */
   reportSlotClaim(renames: ReadonlyMap<string, string>): void {
     for (const observer of this.changeObservers) observer.slotClaimed?.(renames)
@@ -998,7 +1003,7 @@ export class SceneGraph {
       this.addRenamed(plan)
       Instances.renameKeptOverrides(this, plan.sources)
       Instances.renameRemovedCopies(this, plan.sources)
-      for (const observer of this.changeObservers) observer.renamed?.(plan.sources)
+      this.reportRenames(plan.sources)
     })
   }
 

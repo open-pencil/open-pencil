@@ -54,8 +54,9 @@ export interface NodeChangeObserver {
    */
   beforeRecord?: (kind: DocumentRecordKind, id: string) => void
   /**
-   * Nodes just took new ids (`SceneGraph.renameNodes`), new by old. A history that puts the old
-   * ids back hands the reverse to `renameKeptOverrides`, so what switches kept follows them.
+   * Nodes just took new ids (`SceneGraph.renameNodes`), new by old, or a failed edit's rollback
+   * gave them the old ones back. A history that puts the old ids back hands the reverse to
+   * `renameKeptOverrides`, so what switches kept follows them.
    */
   renamed?: (renames: ReadonlyMap<string, string>) => void
   /**

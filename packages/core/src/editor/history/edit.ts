@@ -10,6 +10,7 @@ import {
   type FieldEdit,
   type SelectionChange
 } from '#core/editor/history/document-change'
+import { renamesTowards } from '#core/editor/history/renames'
 import { applyDocumentChange, restoreDocumentChange } from '#core/editor/history/restore'
 import { documentStep, type EditorUndoEntry } from '#core/editor/history/step'
 import type { EditorContext } from '#core/editor/types'
@@ -65,6 +66,17 @@ function foldsIntoOuterEdit(options: RecordEditOptions): boolean {
   return !options.joinStep && !options.onRecorded && options.push !== false && !options.ownStep
 }
 
+/** Takes back what an edit changed. One around it that goes on recorded its renames, so it hears these. */
+function rollBack(ctx: EditorContext, change: DocumentChange, selection: SelectionChange): void {
+  if (isEmptyDocumentChange(change)) {
+    return
+  }
+  restoreDocumentChange(ctx, change, 'before', selection)
+  for (const renamed of renamesTowards(change.renames, 'before')) {
+    ctx.graph.reportRenames(renamed)
+  }
+}
+
 function begin(ctx: EditorContext, options: RecordEditOptions) {
   const pageId = options.pageId ?? ctx.state.currentPageId
   const requested = options.selection ?? 'clear'
@@ -109,9 +121,7 @@ function begin(ctx: EditorContext, options: RecordEditOptions) {
       (ctx.undo.peekUndo() !== options.joinStep || ctx.undo.isBatching)
     // A failed edit leaves nothing half done: what it changed goes back, and no step is left.
     if (failed || stale) {
-      if (!isEmptyDocumentChange(change)) {
-        restoreDocumentChange(ctx, change, 'before', selection())
-      }
+      rollBack(ctx, change, selection())
       options.onRecorded?.(emptyDocumentChange(pageId))
       return true
     }

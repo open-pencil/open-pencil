@@ -15,7 +15,9 @@ import {
 } from '#core-tests/helpers/slot-card'
 
 import type { Editor } from '@open-pencil/core'
+import { FigmaAPI } from '@open-pencil/core/figma-api'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 afterEach(disposeCardEditors)
 
@@ -163,6 +165,36 @@ describe.each(CARD_DOCUMENTS)('editing a slot inside a component a slot shows, %
       graph.updateNode(sub.id, { cornerRadius: 3 })
       graph.syncInstances(sub.id)
       expect([inUse(graph, 'Sub').cornerRadius, inUse(graph, 'Dot').opacity]).toEqual([3, 0.25])
+    }
+  )
+
+  test.each<[string, (edit: () => void) => void]>([
+    ['goes on without it', () => undefined],
+    ['makes it again', (edit) => edit()]
+  ])(
+    'undo and redo of an edit that catches one that failed and %s select its layer',
+    async (...c) => {
+      const [, goOn] = c
+      const { editor, graph, ids } = await nestedSlots(kind)
+      const script = expectDefined(new FigmaAPI(graph).getNodeById(ids.base), 'base')
+      editor.select([ids.base])
+      const claim = () => editor.addInstanceToSlot(ids.outer, layerNamed(graph, 'Panel').id)
+      editor.recordEdit({ label: 'Outer', selection: 'keep' }, () => {
+        graph.updateNode(layerNamed(graph, 'Card').id, { opacity: 0.5 })
+        const failing = () =>
+          editor.recordEdit({ label: 'Inner', selection: 'keep' }, () => {
+            claim()
+            throw new Error('failed')
+          })
+        expect(failing).toThrow('failed')
+        goOn(claim)
+      })
+      editor.select([inUse(graph, 'Base').id])
+      for (const replay of [editor.undoAction, editor.redoAction]) {
+        replay()
+        expect([...editor.state.selectedIds]).toEqual([inUse(graph, 'Base').id])
+        expect(script.id).toBe(inUse(graph, 'Base').id)
+      }
     }
   )
 })
