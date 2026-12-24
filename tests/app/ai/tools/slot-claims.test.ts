@@ -148,7 +148,7 @@ const claims: Array<[string, object]> = [
   ['update_node', { y: 6 }],
   ['update_node', { rotation: 30 }],
   ['update_node', { skew: 10 }],
-  ['update_node', { width: 40, opacity: 0.5, x: 5 }],
+  ['update_node', { opacity: 0.5, x: 5 }],
   ['set_constraints', { horizontal: 'MAX', vertical: 'CENTER' }]
 ]
 

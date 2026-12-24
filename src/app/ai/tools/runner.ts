@@ -187,7 +187,6 @@ async function editAndRecord(
       isAtomicTool(def) && runAtomicTool(call, { label: prefix, onRecorded: options.onRecorded })
     if (atomic) {
       await settle()
-      // Loading its fonts is not part of the edit.
       await loadAtomicToolFonts(store, figma, args, { isLive: call.isLive })
       return atomic.result
     }
