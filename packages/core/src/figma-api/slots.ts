@@ -8,7 +8,13 @@ import {
   createComponentPropertyId,
   componentPropertyDefinitions
 } from '@open-pencil/scene-graph/components'
-import { putsMainInInstance, turnComponentsIntoFrames } from '@open-pencil/scene-graph/instances'
+import {
+  instanceLayerId,
+  outermostMainComponents,
+  parseInstanceLayerId,
+  putsMainInInstance,
+  turnComponentsIntoFrames
+} from '@open-pencil/scene-graph/instances'
 import {
   DEFAULT_SLOT_SETTINGS,
   createSlotProperty,
@@ -18,6 +24,7 @@ import {
   slotScope,
   type SlotLimitViolation
 } from '@open-pencil/scene-graph/slots'
+import { remapCopiedReferences } from '@open-pencil/scene-graph/transfer'
 
 import { acceptingParent } from '#core/editor/components/slots'
 import { claimSlot } from '#core/figma-api/claims'
@@ -133,6 +140,23 @@ export function assertMainsStayOutOfInstances(
   }
 }
 
+/** Has the instances in a clone of `source` show the components in it, not the clones of those. */
+function showOriginalComponents(g: SceneGraph, source: SceneNode, clone: SceneNode): void {
+  const cloned = g.flattenTree(clone.id).map(({ node }) => node)
+  const originalIds = g.flattenTree(source.id).map(({ node }) => node.id)
+  const toOriginal = new Map(cloned.map(({ id }, index) => [id, originalIds[index]]))
+  const copyId = (id: string) => {
+    const address = parseInstanceLayerId(id)
+    const path = address?.path.map((layerId) => toOriginal.get(layerId) ?? layerId)
+    return address && path ? instanceLayerId(address.owner, path) : id
+  }
+  g.renameNodes(new Map(cloned.map(({ id }) => [id, copyId(id)])))
+  const instanceIds = cloned.flatMap(({ id, type }, index) =>
+    type === 'INSTANCE' ? [[originalIds[index], id] as const] : []
+  )
+  remapCopiedReferences(g, new Map(instanceIds), { aliases: toOriginal })
+}
+
 /**
  * Clones a layer beside itself, or beside the instance whose locked part it is in, as a paste
  * there lands. In a slot the clone is the instance's own content, so a main component in it
@@ -149,7 +173,8 @@ export function cloneBeside(g: SceneGraph, node: SceneNode, parentId: string): S
   if (targetId !== parentId) {
     g.reparentNode(clone.id, targetId)
   }
-  if (scope.kind === 'slot') {
+  if (scope.kind === 'slot' && outermostMainComponents(g, clone.id).length > 0) {
+    showOriginalComponents(g, node, clone)
     turnComponentsIntoFrames(g, clone.id)
   }
   return clone

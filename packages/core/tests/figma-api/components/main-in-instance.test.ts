@@ -195,12 +195,48 @@ describe('cloning and detaching inside an instance', () => {
     }
   )
 
-  test('a clone of a layer an older build put a component in holds a frame', async () => {
-    const { graph, proxy } = await shownItem()
+  /** `Held`, in the slot of `Use`, holds a component `Old` an older build put there and an instance. */
+  async function heldMain() {
+    const shown = await shownItem()
+    const { graph, proxy } = shown
     const held = graph.createNode('FRAME', firstPage(graph), { name: 'Held' })
     proxy(slotOf(graph).id).appendChild(proxy(held.id))
-    graph.createNode('COMPONENT', held.id, { name: 'Old' })
-    expect(layersIn(graph, proxy(held.id).clone().id)).toEqual(['FRAME Old'])
+    const old = graph.createNode('COMPONENT', held.id, { name: 'Old', width: 30, height: 30 })
+    graph.createNode('RECTANGLE', old.id, { name: 'Dot', width: 3, height: 3 })
+    const made = graph.createInstance(old.id, firstPage(graph), { name: 'Old use' })
+    const use = expectDefined(made, 'use')
+    proxy(use.id).resize(50, 40)
+    graph.reparentNode(use.id, held.id)
+    return { ...shown, held, old, use }
+  }
+
+  test('a clone of a layer an older build put a component in holds a frame', async () => {
+    const { graph, proxy, held, old, use } = await heldMain()
+    proxy(layerNamed(graph, 'Dot', use.id).id).opacity = 0.5
+    const clone = proxy(held.id).clone()
+    const shown = ['FRAME Old', 'RECTANGLE Dot', 'INSTANCE Old use', 'RECTANGLE Dot']
+    expect(layersIn(graph, clone.id)).toEqual(shown)
+    const cloned = layerNamed(graph, 'Old use', clone.id)
+    expect(cloned).toMatchObject({ componentId: old.id, width: 50, height: 40 })
+    expect(layerNamed(graph, 'Dot', cloned.id).opacity).toBe(0.5)
+    const opened = await reopen(graph)
+    const last = expectDefined(opened.getChildren(slotOf(opened).id).at(-1), 'clone')
+    expect(layersIn(opened, last.id)).toEqual(shown)
+  })
+
+  test('a clone shows the original of a component swapped in or nested in one cloned with it', async () => {
+    const { graph, proxy, held, old } = await heldMain()
+    const deep = graph.createNode('COMPONENT', held.id, { name: 'Deep' })
+    graph.createInstance(old.id, deep.id, { name: 'Inner' })
+    graph.createInstance(deep.id, held.id, { name: 'Deep use' })
+    const outer = graph.createNode('COMPONENT', firstPage(graph), { name: 'Outer' })
+    graph.createInstance(layerNamed(graph, 'Item').id, outer.id, { name: 'Swapped' })
+    const outerUse = expectDefined(graph.createInstance(outer.id, held.id), 'outer use')
+    graph.swapInstanceComponent(outerUse.childIds[0], old.id)
+    const shown = (rootId: string) =>
+      graph.flattenTree(rootId).flatMap(({ node }) => node.componentId ?? [])
+    expect(shown(proxy(held.id).clone().id)).toEqual(shown(held.id))
+    await reopen(graph)
   })
 
   test('a clone of a layer of the locked part lands beside the instance', async () => {
