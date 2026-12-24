@@ -15,6 +15,7 @@ export {
   cssFontFamilyName,
   parseCSSFontFamilies,
   parseCSSFontFamily,
+  parseCSSDecorationLength,
   parseCSSLetterSpacing,
   parseCSSLineHeight,
   resolveCSSFontFamily,

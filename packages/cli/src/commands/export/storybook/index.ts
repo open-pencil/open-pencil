@@ -23,7 +23,7 @@ import {
   type StorybookFramework
 } from '@open-pencil/dom-css'
 import { appendAll } from '@open-pencil/std/arrays'
-import { errorMessage } from '@open-pencil/std/errors'
+import { errorMessage, hasErrorCode } from '@open-pencil/std/errors'
 
 import { requireFile } from '#cli/app/client'
 import { requestedPage } from '#cli/app/target'
@@ -118,10 +118,6 @@ function conflict(outputDir: string, path: string, manifest: StoryManifest, scop
   return new Error(`${target} was generated from ${owner.source}, page ${owner.page}${elsewhere}`)
 }
 
-function isErrorCode(error: unknown, ...codes: string[]): boolean {
-  return error instanceof Error && 'code' in error && codes.includes(String(error.code))
-}
-
 /**
  * Refuses a path whose `.design` folder is a symbolic link: removing or writing an image
  * through it would reach outside the output directory.
@@ -130,7 +126,7 @@ async function refuseLinkedFolder(outputDir: string, path: string): Promise<void
   const folder = dirname(path)
   if (folder === '.') return
   const stats = await lstat(join(outputDir, folder)).catch((error: unknown) => {
-    if (isErrorCode(error, 'ENOENT')) return null
+    if (hasErrorCode(error, 'ENOENT')) return null
     throw error
   })
   if (stats && !stats.isDirectory())
@@ -166,7 +162,7 @@ async function replaceGeneratedFiles(
     if (folder === '.') continue
     // Only a folder the removal emptied goes; anything else someone put there stays.
     await rmdir(join(outputDir, folder)).catch((error: unknown) => {
-      if (!isErrorCode(error, 'ENOTEMPTY', 'ENOENT', 'EEXIST')) throw error
+      if (!hasErrorCode(error, 'ENOTEMPTY', 'ENOENT', 'EEXIST')) throw error
     })
   }
 

@@ -49,8 +49,11 @@ export type ConnectionRelay = {
   authTimeoutMs: number
   /** Admits a newcomer whose ticket verified, or turns it away and answers null. */
   admit(socket: RelaySocket, authorization: RelayAuthorization): Promise<RelayPeer | null>
-  /** Takes a refreshed ticket for a peer already in its room, whose later messages wait for it. */
-  refreshed(peer: RelayPeer): Promise<void>
+  /**
+   * Takes a refreshed ticket for a peer already in its room, whose later messages wait for it, or
+   * closes its socket and answers false.
+   */
+  refreshed(peer: RelayPeer): Promise<boolean>
   /** Handles a peer's room message; a promise while it waits for the room's document. */
   deliver(peer: RelayPeer, frame: RelayRoomFrame): Promise<void> | undefined
   depart(peer: RelayPeer): void
@@ -88,16 +91,34 @@ export function openRelayConnection(
         relay.authTimeoutMs
       )
 
+  /**
+   * Ends the connection as the relay sees it, dropping what it still holds of the peer's messages:
+   * a socket told to close may stay open, and send more, until the peer answers.
+   */
+  function retire() {
+    state.closed = true
+    queued.length = 0
+    queuedBytes = 0
+    clearTimeout(authTimer)
+    if (peer) relay.depart(peer)
+  }
+
+  /** Turns away a ticket, and with it the peer that presented it. */
+  function refuse(reason: string) {
+    socket.close(RELAY_CLOSE.unauthorized, reason)
+    retire()
+  }
+
   async function authenticate(token: string) {
     let authorization: RelayAuthorization
     try {
       authorization = await authorizeRelayTicket(token, relay.authSecret)
     } catch {
-      socket.close(RELAY_CLOSE.unauthorized, 'Invalid collaboration ticket')
+      refuse('Invalid collaboration ticket')
       return
     }
     if (relay.documentId !== undefined && authorization.documentId !== relay.documentId) {
-      socket.close(RELAY_CLOSE.unauthorized, 'Ticket is for a different document')
+      refuse('Ticket is for a different document')
       return
     }
     if (state.closed) return
@@ -109,12 +130,12 @@ export function openRelayConnection(
         authorization.roomId !== current.roomId ||
         principalKey(authorization.principal) !== principalKey(current.principal)
       ) {
-        socket.close(RELAY_CLOSE.unauthorized, 'Ticket is for a different room or person')
+        refuse('Ticket is for a different room or person')
         return
       }
       verified = authorization
       peer.authorization = authorization
-      await relay.refreshed(peer)
+      if (!(await relay.refreshed(peer))) retire()
       return
     }
     clearTimeout(authTimer)
@@ -192,12 +213,6 @@ export function openRelayConnection(
       queued.push(data)
       flush()
     },
-    closed() {
-      state.closed = true
-      queued.length = 0
-      queuedBytes = 0
-      clearTimeout(authTimer)
-      if (peer) relay.depart(peer)
-    }
+    closed: retire
   }
 }

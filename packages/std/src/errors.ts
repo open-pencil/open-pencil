@@ -8,6 +8,11 @@ export function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
 
+/** Whether `error` is a system error with one of `codes`, such as `ENOENT`. */
+export function hasErrorCode(error: unknown, ...codes: readonly string[]): boolean {
+  return error instanceof Error && 'code' in error && codes.includes(String(error.code))
+}
+
 /**
  * Whether `error` reports a cancellation: an aborted signal, or a person dismissing a picker or
  * share sheet, which browsers report as a `DOMException` named `AbortError`.

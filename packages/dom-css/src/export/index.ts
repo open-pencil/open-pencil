@@ -6,6 +6,7 @@ export {
   type SceneGraphToDesignOptions,
   type VectorElementRenderer
 } from './projection'
+export type { DrawingPaintValues } from './motion/vector'
 export { LOTTIE_SOURCE_ATTRIBUTE, type LottieFileSource } from './lottie'
 export { exportHTMLBundle } from './bundle'
 export { deckDocument, isWholeDeck } from './deck'

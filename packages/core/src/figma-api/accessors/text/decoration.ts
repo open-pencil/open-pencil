@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { CharacterStyleOverride, SceneNode } from '@open-pencil/scene-graph'
 
 import {
   raw,
@@ -11,9 +11,9 @@ import {
 import { assertTextFontsLoaded } from '#core/figma-api/fonts/loaded'
 import { getTextStyle, rangeHasUnderline } from '#core/figma-api/text/style'
 import { parseFigma } from '#core/figma-api/validation'
-import { textStyleChanges, type TextStylePatch } from '#core/text/character/style'
+import { textStyleChanges } from '#core/text/character/style'
 
-import { DECORATION_STYLES, decorationColorFills, enumValue, lengthOrAuto, sized } from './values'
+import { DECORATION_STYLES, decorationColorFills, enumValue, lengthOrAuto } from './values'
 
 /** The text properties that style an underline, as Figma names them. */
 export type DecorationField =
@@ -35,20 +35,18 @@ const NAMES: Record<DecorationField, string> = {
 /** What a value gives the characters it styles, checked as Figma checks it for `property`. */
 const PATCHES: Record<
   DecorationField,
-  (method: string, value: unknown, property: string) => TextStylePatch
+  (method: string, value: unknown, property: string) => CharacterStyleOverride
 > = {
   textDecorationStyle: (method, value, property) => ({
     textDecorationStyle: enumValue(method, value, DECORATION_STYLES, property)
   }),
-  // Kept in pixels, so a percent gives characters of each size their own length.
-  textDecorationOffset: (method, value, property) => {
-    const length = sized(lengthOrAuto(method, value, property))
-    return (fontSize) => ({ textUnderlineOffset: length(fontSize) })
-  },
-  textDecorationThickness: (method, value, property) => {
-    const length = sized(lengthOrAuto(method, value, property))
-    return (fontSize) => ({ textDecorationThickness: length(fontSize) })
-  },
+  // A percent stays a percent, following the size of the characters it styles, as in Figma.
+  textDecorationOffset: (method, value, property) => ({
+    textUnderlineOffset: lengthOrAuto(method, value, property)
+  }),
+  textDecorationThickness: (method, value, property) => ({
+    textDecorationThickness: lengthOrAuto(method, value, property)
+  }),
   textDecorationColor: (method, value) => ({
     textDecorationFills: decorationColorFills(method, value)
   }),
@@ -80,7 +78,7 @@ export function rangeDecorationPatch(
   start: number,
   end: number,
   value: unknown
-): TextStylePatch {
+): CharacterStyleOverride {
   const patch = PATCHES[field](method, value, 'value')
   assertUnderlined(method, field, node, start, end)
   return patch
@@ -108,11 +106,7 @@ function decorationAccessor(
         assertUnderlined(method, field, node, 0, node.text.length)
       // The colour is a paint, which Figma takes with the text's fonts unloaded.
       if (field !== 'textDecorationColor') assertTextFontsLoaded(method, node)
-      const changes =
-        typeof patch === 'function'
-          ? textStyleChanges(node, patch(node.fontSize), patch)
-          : textStyleChanges(node, patch)
-      updateNode(this, internals, changes)
+      updateNode(this, internals, textStyleChanges(node, patch))
     }
   }
 }

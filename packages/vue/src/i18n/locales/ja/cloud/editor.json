@@ -204,6 +204,7 @@
   "settingsShowOnHome": "ホームに表示",
   "settingsDisconnectServer": "サーバーとの接続を解除",
   "settingsSignOutFailed": "サインアウトできませんでした。接続を確認して、もう一度お試しください。",
+  "settingsDisconnectSessionLeft": "サーバーとの接続は解除されましたが、サインアウトできませんでした。サーバー上のセッションはまだ有効な可能性があります。",
   "settingsDisconnectHeading": "{host} との接続を解除しますか？",
   "settingsDisconnectDescription": "サインアウトされ、このデバイスのホームからワークスペースが消えます。ドキュメントはサーバーに残り、いつでも再接続できます。",
   "settingsDisconnectUnsavedDescription": {

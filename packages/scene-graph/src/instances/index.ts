@@ -80,6 +80,7 @@ export { propertyDrivenFields } from './assignments'
 export { copyLayerTrees } from './copy-trees'
 export { renameKeptOverrides } from './kept-overrides'
 export { renameRemovedCopies } from './copies'
+export { completeGeneratedCopy } from './generated-copies'
 export { clonedLayerIds, clonedLayerOverrides } from './clone-tree'
 export {
   copyLayerId,
