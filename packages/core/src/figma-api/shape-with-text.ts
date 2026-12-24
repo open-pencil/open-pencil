@@ -52,7 +52,7 @@ export function installShapeWithTextAccessors(
       set(this: ProxyThis, value: unknown) {
         const node = raw(this, internals)
         const kind = checkedShapeType(node, value)
-        prepareFollowedFieldEdit(graphOf(this), node, 'shapeType', 'shape-type')
+        prepareFollowedFieldEdit(this, node, 'shapeType', 'shape-type')
         // The new kind lays the label out in its own area, as FigJam's shape switcher does.
         updateNode(this, internals, shapeWithTextKindFields(node, kind))
       }

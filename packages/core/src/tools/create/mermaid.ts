@@ -39,7 +39,7 @@ export const importMermaid = defineTool({
     const graph = graphOf(figma)
     const parentId = args.parent_id ?? figma.currentPage.id
     if (!graph.getNode(parentId)) return { error: `Parent ${parentId} not found` }
-    prepareSlotInsertion(graph, parentId, 'import_mermaid')
+    prepareSlotInsertion(figma, parentId, 'import_mermaid')
     const beside = besideContent(graph, parentId)
     const topLeft = { x: args.x ?? beside.x, y: args.y ?? beside.y }
     const result = await addFlowchart(graph, parentId, chart, { topLeft })

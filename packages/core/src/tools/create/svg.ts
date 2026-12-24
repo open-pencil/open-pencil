@@ -40,7 +40,7 @@ export async function importSVGLayers(
   const parentId = options.parentId ?? figma.currentPage.id
   // The parent may have been removed while the styles and fonts loaded.
   if (!graphOf(figma).getNode(parentId)) throw new Error(`Parent ${parentId} not found`)
-  prepareSlotInsertion(graphOf(figma), parentId, 'import_svg')
+  prepareSlotInsertion(figma, parentId, 'import_svg')
   return createSVGNodesFromImport(graphOf(figma), parentId, data, {
     name: options.name,
     x: options.x,

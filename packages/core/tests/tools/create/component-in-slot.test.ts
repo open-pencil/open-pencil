@@ -3,9 +3,11 @@ import { afterEach, expect, test } from 'bun:test'
 import {
   cardEditor,
   disposeCardEditors,
+  fillMainSlot,
   firstPage,
   layerNamed,
   layersIn,
+  putPanelInItem,
   reopen,
   slotOf
 } from '#core-tests/helpers/slot-card'
@@ -68,6 +70,18 @@ test('convert_to_components converts a layer named twice once', async () => {
   })
   expect(result).toMatchObject({ converted: [{ name: 'Free', originalId: free.id }] })
   expect(layersIn(graph, page)).toContain('COMPONENT Free')
+})
+
+test('delete_nodes reaches layers whose ids it changed on the way', async () => {
+  const editor = await cardEditor()
+  putPanelInItem(editor)
+  fillMainSlot(editor)
+  const { graph } = editor
+  const use = layerNamed(graph, 'Use').id
+  const ids = ['Default', 'Base'].map((name) => layerNamed(graph, name, use).id)
+  await getTool('delete_nodes').execute(new FigmaAPI(graph), { ids })
+  const left = layersIn(graph, slotOf(graph).id)
+  expect(left).toEqual(['FRAME Wrap', 'INSTANCE Item', 'INSTANCE Panel use', 'FRAME Panel slot'])
 })
 
 test('an instance renders into a slot', async () => {

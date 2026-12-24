@@ -92,7 +92,7 @@ export const insertIcon = defineTool({
     // Read after the lookup, beside the inserts, so a profile changed meanwhile is the one used.
     const parsedColor = parseColor(color, graphOf(figma).documentColorSpace)
     const parentId = args.parent_id ?? figma.currentPage.id
-    prepareSlotInsertion(graphOf(figma), parentId, 'insert_icon')
+    prepareSlotInsertion(figma, parentId, 'insert_icon')
     for (const name of names) {
       const icon = icons.get(name)
       if (!icon || icon.paths.length === 0) {

@@ -21,6 +21,7 @@ import { defaultIcons, type IconProvider } from '#core/icons'
 import type { RasterCodec } from '#core/io/formats/raster'
 import { fontManager } from '#core/text/font/manager'
 
+import { currentIdOf, followClaims } from './claims'
 import { listFigmaFonts } from './fonts/list'
 import { loadFigmaFont } from './fonts/load'
 import type { FigmaFontNameInput } from './fonts/names'
@@ -168,6 +169,7 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
       (node) => this.wrapNode(nodeIdOf(node)).absoluteBoundingBox
     )
     bindGraph(this, graph)
+    followClaims(this, (renames) => this.#rename(renames))
     this.#fetch = options.fetch ?? ((input, init) => fetch(input, init))
     if (options.signal) cancelScriptWaits(this, options.signal)
     this.#prepareFontList = options.prepareFontList
@@ -241,6 +243,22 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
     return proxy
   }
 
+  /** Has the nodes a script holds name their layers by the ids an edit gave those. */
+  #rename(renames: ReadonlyMap<string, string>): void {
+    const renamed = [...renames].map(([from, to]) => {
+      const held = { to, proxy: this.#nodeCache.get(from), type: this.#nodeTypes.get(from) }
+      this.#nodeCache.delete(from)
+      this.#nodeTypes.delete(from)
+      return held
+    })
+    for (const { to, proxy, type } of renamed) {
+      if (!proxy) continue
+      proxy[INTERNAL_ID] = to
+      this.#nodeCache.set(to, proxy)
+      this.#nodeTypes.set(to, type)
+    }
+  }
+
   #ensurePageProxy(proxy: FigmaNodeProxy): FigmaPageProxy {
     if (!this.#pageProxies.has(proxy)) {
       Object.defineProperty(proxy, 'selection', {
@@ -271,8 +289,8 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
 
   getNodeById(id: string): FigmaNodeProxy | null {
     flushPendingComponentSync(this.#graph)
-    const node = this.#graph.getNode(id)
-    return node ? this.wrapNode(id) : null
+    const node = this.#graph.getNode(id) ?? this.#graph.getNode(currentIdOf(this, id))
+    return node ? this.wrapNode(node.id) : null
   }
 
   /** The async lookup that Figma requires in dynamic-page mode; same result as getNodeById. */

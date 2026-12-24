@@ -9,6 +9,7 @@ import {
   layerNamed,
   layersIn,
   outline,
+  putPanelInItem,
   putUseInHost,
   reopen,
   slotOf
@@ -204,6 +205,74 @@ describe('cloning and detaching inside an instance', () => {
     expect([clone.parent?.id, clone.x, clone.y]).toEqual([firstPage(graph), use.x + 5, use.y + 7])
     const opened = await reopen(graph)
     expect(opened.getChildren(firstPage(opened)).at(-1)?.name).toBe('Edge')
+  })
+
+  /** `Item` holds an instance `Panel use` whose own slot holds `Base`; `node` gives those `Use` shows. */
+  async function nestedSlots() {
+    const editor = await cardEditor()
+    putPanelInItem(editor)
+    fillMainSlot(editor)
+    const { graph } = editor
+    const figma = new FigmaAPI(graph)
+    const idOf = (name: string) => layerNamed(graph, name, layerNamed(graph, 'Use').id).id
+    const node = (name: string) => expectDefined(figma.getNodeById(idOf(name)), name)
+    return { editor, graph, figma, idOf, node }
+  }
+
+  // Claiming the outer slot gives the layers inside the component it shows new ids.
+  test.each([
+    ['appendChild', 'Base', 'Body'],
+    ['insertChild', 'Base', 'Body'],
+    ['appendChild', 'Default', 'Panel slot'],
+    ['insertChild', 'Default', 'Panel slot']
+  ] as const)('%s moves %s to %s, a slot in another one', async (method, moved, into) => {
+    const { editor, graph, node, idOf } = await nestedSlots()
+    const [child, parent] = [node(moved), node(into)]
+    const before = outline(graph)
+    editor.recordEdit({ label: 'Script' }, () => {
+      if (method === 'appendChild') {
+        parent.appendChild(child)
+      } else {
+        parent.insertChild(0, child)
+      }
+    })
+    expect([child.parent?.id, parent.id]).toEqual([idOf(into), idOf(into)])
+    const place = parent.children.map(({ name }) => name)
+    expect(place.at(method === 'appendChild' ? -1 : 0)).toBe(moved)
+    const after = outline(graph)
+    editor.undoAction()
+    expect(outline(graph)).toEqual(before)
+    editor.redoAction()
+    expect(outline(graph)).toEqual(after)
+  })
+
+  test.each<[string, (slot: FigmaNodeProxy, layer: FigmaNodeProxy, figma: FigmaAPI) => void]>([
+    ['a layer added to the slot', (slot, _, figma) => slot.appendChild(figma.createRectangle())],
+    ['a layer of the slot moved', (_, layer) => (layer.x = 5)],
+    ['a layer of the slot removed', (_, layer) => layer.remove()],
+    ['a layer of the slot cloned', (_, layer) => void layer.clone()]
+  ])('a script keeps the nodes and ids it holds after %s', async (_, edit) => {
+    const { figma, node, idOf } = await nestedSlots()
+    const base = node('Base')
+    const heldId = base.id
+    edit(node('Body'), node('Default'), figma)
+    expect(idOf('Base')).not.toBe(heldId)
+    expect([base.name, base.id]).toEqual(['Base', idOf('Base')])
+    expect(figma.getNodeById(heldId)).toBe(base)
+    expect(figma.getNodeById(base.id)).toBe(base)
+  })
+
+  test('a layer an undo puts back is found under its id again', async () => {
+    const { editor, figma, node } = await nestedSlots()
+    const base = node('Base')
+    const heldId = base.id
+    editor.recordEdit({ label: 'Script' }, () => base.clone())
+    expect(base.id).toBe(heldId)
+    editor.recordEdit({ label: 'Script' }, () => node('Default').clone())
+    expect(base.id).not.toBe(heldId)
+    editor.undoAction()
+    const found = expectDefined(figma.getNodeById(heldId), 'found')
+    expect([found.id, found.name]).toEqual([heldId, 'Base'])
   })
 
   test('detachInstance leaves no component in the instance around it', async () => {

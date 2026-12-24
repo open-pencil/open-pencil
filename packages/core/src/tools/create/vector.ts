@@ -71,7 +71,7 @@ export const createVector = defineTool({
       parsedPath = parsed
     }
     const parent = args.parent_id ? figma.getNodeById(args.parent_id) : null
-    if (parent) prepareSlotInsertion(graphOf(figma), parent.id, 'create_vector')
+    if (parent) prepareSlotInsertion(figma, parent.id, 'create_vector')
 
     const node = figma.createVector()
     node.x = args.x

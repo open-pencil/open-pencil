@@ -14,10 +14,11 @@ import {
   refreshInstanceOverrideValues
 } from '@open-pencil/scene-graph/instances'
 import { styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
-import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
+import { slotScope } from '@open-pencil/scene-graph/slots'
 import { regionFillChanges } from '@open-pencil/scene-graph/vector-network'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
+import { claimSlot } from '#core/figma-api/claims'
 import { bindGraph, graphOf } from '#core/figma-api/graph'
 import { flushPendingComponentSync } from '#core/figma-api/pending-sync'
 import type { NodeProxyHost } from '#core/figma-api/proxy'
@@ -70,10 +71,11 @@ export function assertProxyEditable(target: ProxyThis, internals: NodeProxyInter
  * 126); an async method's rejection names no setter, so it passes none. Slot content is the
  * instance's own and keeps the edit: a slot still showing the component's default content is
  * claimed first, as Figma does on the first edit, so a later sync leaves it alone. A layer of a
- * read-only library definition is refused before anything is claimed.
+ * read-only library definition is refused before anything is claimed. `owner` is the API or the
+ * node the edit goes through.
  */
 export function prepareFollowedFieldEdit(
-  scene: SceneGraph,
+  owner: object,
   node: SceneNode,
   setter: string | null,
   property:
@@ -89,6 +91,7 @@ export function prepareFollowedFieldEdit(
     | 'animation-style'
     | 'timeline'
 ): void {
+  const scene = graphOf(owner)
   assertNodeEditable(scene, node.id)
   if (!node.parentId) return
   const scope = slotScope(scene, node.parentId)
@@ -96,7 +99,7 @@ export function prepareFollowedFieldEdit(
     const message = `This property cannot be overridden in an instance: ${property}`
     throw new Error(setter ? `in set_${setter}: ${message}` : message)
   }
-  if (scope.kind === 'slot') claimSlotContent(scene, scope)
+  if (scope.kind === 'slot') claimSlot(owner, scope)
 }
 
 /** Fields whose change can move a node's bounds or drop it from its group's, so groups refit. */

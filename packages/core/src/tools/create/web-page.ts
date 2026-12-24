@@ -180,7 +180,7 @@ export const importWebPage = defineTool({
     // The parent may have been removed or changed while the page loaded.
     const late = insertionRefusal(graph, parentId, 'import_web_page')
     if (late) return { error: late }
-    prepareSlotInsertion(graph, parentId, 'import_web_page')
+    prepareSlotInsertion(figma, parentId, 'import_web_page')
     const beside = besideContent(graph, parentId)
     const topLeft = { x: args.x ?? beside.x, y: args.y ?? beside.y }
     const [id] = placeImportedPage(content, graph, parentId, topLeft, args.name)

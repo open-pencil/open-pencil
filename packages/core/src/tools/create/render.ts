@@ -38,7 +38,7 @@ export const render = defineTool({
     const { renderJSX } = designJSXRenderer(figma.icons)
 
     const placement = resolveRenderPlacement(graphOf(figma), args, figma.currentPageId)
-    prepareSlotInsertion(graphOf(figma), placement.parentId, 'render')
+    prepareSlotInsertion(figma, placement.parentId, 'render')
     const rendered = await renderJSX(graphOf(figma), args.jsx, placement)
     const results = finishRenderPlacement(graphOf(figma), rendered, placement)
     const result = results[0]

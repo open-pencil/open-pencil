@@ -303,7 +303,7 @@ export function installMotionNodeProxyAccessors(
         // A layer field takes the base value as its own, as Figma's does.
         if (target.kind === 'node' && parsed.baseValue?.type === 'FLOAT')
           Object.assign(changes, { [target.field]: parsed.baseValue.value })
-        prepareFollowedFieldEdit(graphOf(this), node, null, 'keyframe-track')
+        prepareFollowedFieldEdit(this, node, null, 'keyframe-track')
         updateNode(this, internals, changes)
       }
     },
@@ -313,7 +313,7 @@ export function installMotionNodeProxyAccessors(
         const address = addressOf(parseFigma(fieldSchema, field, method, 'field'), method)
         const node = raw(this, internals)
         if (!Object.hasOwn(node.keyframeTracks, address)) return
-        prepareFollowedFieldEdit(graphOf(this), node, null, 'keyframe-track')
+        prepareFollowedFieldEdit(this, node, null, 'keyframe-track')
         updateNode(this, internals, { keyframeTracks: omit(node.keyframeTracks, [address]) })
       }
     },
@@ -325,7 +325,7 @@ export function installMotionNodeProxyAccessors(
         if (!frame || frame.id !== id) throw invalid(method, `No timeline ${id}`, 'id')
         if (typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0)
           throw invalid(method, 'Expected a duration greater than zero', 'duration')
-        prepareFollowedFieldEdit(graph, frame, null, 'timeline')
+        prepareFollowedFieldEdit(this, frame, null, 'timeline')
         applyLayerChanges(
           graph,
           frame.id,
