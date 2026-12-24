@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { parseFigBuffer, readStreamBytes, writeFigArchive, writeFigContainer } from '#fig/index'
 import {
+  type FigRecordFieldPatch,
   figArchiveRecordInfo,
   figComponentUsePages,
   figRecordPages,
@@ -278,6 +279,81 @@ describe('splicing an encoded message', () => {
       'Renamed again',
       'Added'
     ])
+  })
+})
+
+describe('text an older OpenPencil bound to a property', () => {
+  beforeAll(() => initCodec())
+
+  const PROPERTY = guid(80)
+  const propertyText = (resolvedDataType: string) => ({
+    variableField: 'TEXT_DATA',
+    variableData: {
+      value: { propRefValue: { defId: PROPERTY } },
+      dataType: 'PROP_REF',
+      resolvedDataType
+    }
+  })
+  const variableText = {
+    variableField: 'TEXT_DATA',
+    variableData: {
+      value: { alias: { guid: guid(81) } },
+      dataType: 'ALIAS',
+      resolvedDataType: 'STRING'
+    }
+  }
+  const variableSize = {
+    variableField: 'FONT_SIZE',
+    variableData: {
+      value: { alias: { guid: guid(82) } },
+      dataType: 'ALIAS',
+      resolvedDataType: 'FLOAT'
+    }
+  }
+  const text = (localID: number, entries: object[], extra: Partial<NodeChange> = {}) =>
+    record(localID, 1, {
+      type: 'TEXT',
+      name: 'Caption',
+      editInfo: { userId: 'a' },
+      parameterConsumptionMap: { entries },
+      ...extra
+    })
+  const saved = (nodeChanges: NodeChange[], fields: FigRecordFieldPatch[] = []) => {
+    const codec = getCompiledSchema()
+    const message = { type: 'NODE_CHANGES', sessionID: 0, ackID: 0 }
+    const patch = { records: [], fields, blobs: [], removed: [], replaceVariables: false }
+    const data = codec.encodeMessage({ ...message, nodeChanges })
+    return {
+      bytes: patchFigMessage(figmaSchema, data, patch),
+      encoded: (expected: NodeChange[]) =>
+        codec.encodeMessage({ ...message, nodeChanges: expected })
+    }
+  }
+  const page = [record(0, null, { type: 'DOCUMENT' }), record(1, 0, { type: 'CANVAS' })]
+
+  test.each([
+    ['text', text(2, [variableSize, propertyText('STRING')])],
+    ['text on a path', text(2, [variableSize, propertyText('STRING')], { type: 'TEXT_PATH' })]
+  ])('takes the type Figma reads in %s no edit touched, and nothing else changes', (_, old) => {
+    const { bytes, encoded } = saved([...page, old])
+    const entries = [variableSize, propertyText('TEXT_DATA')]
+    expect(bytes).toEqual(encoded([...page, { ...old, parameterConsumptionMap: { entries } }]))
+  })
+
+  test('takes it along with the fields an edit changed', () => {
+    const { bytes, encoded } = saved(
+      [...page, text(2, [propertyText('STRING')])],
+      [{ guid: guid(2), set: { name: 'Renamed' }, unset: [] }]
+    )
+    expect(bytes).toEqual(
+      encoded([...page, text(2, [propertyText('TEXT_DATA')], { name: 'Renamed' })])
+    )
+  })
+
+  test('leaves the bindings Figma saves as they are', () => {
+    const records = [...page, text(2, [propertyText('TEXT_DATA')]), text(3, [variableText])]
+    const { bytes, encoded } = saved(records)
+    expect(bytes).toEqual(encoded(records))
   })
 })
 
