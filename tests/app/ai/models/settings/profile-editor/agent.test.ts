@@ -184,6 +184,52 @@ describe('the models of the agent a draft uses', () => {
       expect(kept).toEqual([claudeModels])
     })
 
+    test('a refresh keeps the choices read for a model it still lists, though it did not ask about it', async () => {
+      const opusChoices = {
+        thought_level: {
+          name: 'Effort',
+          current: 'low',
+          values: [{ id: 'low', name: 'Low' }]
+        }
+      }
+      const { source, answers } = remembering(
+        { ...claudeModels, choices: { opus: opusChoices } },
+        true
+      )
+      const { draft, selection } = selectionFor(CLAUDE, source)
+      draft.modelID = 'opus'
+      await remembered()
+      answers[0]?.resolve(claudeModels)
+      await nextTick()
+      await nextTick()
+      expect(selection.choices.value).toEqual(opusChoices)
+    })
+
+    test('a refresh drops the choices of a model the agent no longer lists', async () => {
+      const opusChoices = {
+        thought_level: {
+          name: 'Effort',
+          current: 'low',
+          values: [{ id: 'low', name: 'Low' }]
+        }
+      }
+      const { source, answers } = remembering(
+        { ...claudeModels, choices: { opus: opusChoices } },
+        true
+      )
+      const { draft, selection } = selectionFor(CLAUDE, source)
+      draft.modelID = 'opus'
+      await remembered()
+      answers[0]?.resolve({
+        imageInput: true,
+        models: [{ id: 'default', name: 'Default' }],
+        choices: {}
+      })
+      await nextTick()
+      await nextTick()
+      expect(selection.choices.value).toBeNull()
+    })
+
     test('an older one stays when the agent cannot be asked again', async () => {
       const { source, answers } = remembering(olderModels, false)
       const { selection } = selectionFor(CLAUDE, source)

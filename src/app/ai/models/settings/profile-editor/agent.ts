@@ -6,6 +6,7 @@ import { acpAgentFor, type ACPAgentDef, type ModelOption } from '@open-pencil/co
 import {
   rememberAgentOffer,
   rememberedAgentOffer,
+  withKeptChoices,
   type RememberedAgentOffer
 } from '@/app/ai/agents/acp/offers'
 import { readAgentChoices, readAgentOffer, type AgentOffer } from '@/app/ai/agents/acp/oneoff'
@@ -93,8 +94,11 @@ export function useAgentModelSelection(
     try {
       const offer = await source.read(current)
       if (request !== reading) return
-      show(offer)
-      void source.remember?.(current, offer)
+      // Choices another profile read for its model stay until the agent drops the model,
+      // even though this reading asked about its own model only.
+      const next = withKeptChoices(offer, remembered?.offer ?? null)
+      show(next)
+      void source.remember?.(current, next)
     } catch {
       // An older offer stays on screen; only a read with nothing to show reports the failure.
       if (request === reading && !remembered) state.value = 'failed'
