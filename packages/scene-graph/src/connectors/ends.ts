@@ -33,6 +33,17 @@ export function connectorEndId(
   return named
 }
 
+/** `endpoint` on `nodeId`, a copy of the layer it names: a pinned end keeps its point, at the copy's scale. */
+export function endOnCopy<End extends ConnectorEndpoint>(
+  graph: SceneGraph,
+  endpoint: End,
+  nodeId: string
+): End {
+  const copied = (endpoint.nodeId && graph.getNode(endpoint.nodeId)?.componentScale) || 1
+  const scale = (graph.getNode(nodeId)?.componentScale ?? 1) / copied
+  return { ...endpoint, nodeId, position: scaledPoint(endpoint.position, scale) }
+}
+
 /**
  * A connector's end on the layer it follows, as `connectorEndId` finds it. An end pinned to a
  * point of a component's layer is pinned to that point of the copy, at the copy's scale.
@@ -44,9 +55,7 @@ export function resolvedEnd<End extends ConnectorEndpoint | null>(
 ): End {
   const nodeId = connectorEndId(graph, connector, endpoint)
   if (!endpoint?.nodeId || nodeId === null || nodeId === endpoint.nodeId) return endpoint
-  const copied = graph.getNode(endpoint.nodeId)?.componentScale ?? 1
-  const scale = (graph.getNode(nodeId)?.componentScale ?? 1) / copied
-  return { ...endpoint, nodeId, position: scaledPoint(endpoint.position, scale) }
+  return endOnCopy(graph, endpoint, nodeId)
 }
 
 /** Both of a connector's ends as `resolvedEnd` finds them, for a copy that becomes its own layer. */

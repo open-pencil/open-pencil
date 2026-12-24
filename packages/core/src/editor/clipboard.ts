@@ -7,7 +7,7 @@ import {
   type SceneGraph,
   type SceneNode
 } from '@open-pencil/scene-graph'
-import { attachedConnectors } from '@open-pencil/scene-graph/connectors'
+import { attachedConnectors, endOnCopy } from '@open-pencil/scene-graph/connectors'
 import {
   getAxisAlignedBoundsInParent,
   getNodeLocalMatrix
@@ -287,12 +287,12 @@ export function createClipboardActions(ctx: EditorContext) {
     const shownLayers = new Map<string, string>()
     const pastedEnd = (id: string, end: ConnectorEndpoint | null) => {
       if (!end?.nodeId) return end
-      const definition = parseInstanceLayerId(id)?.path.at(-1)
-      if (definition === undefined)
-        return { ...end, nodeId: shownLayers.get(end.nodeId) ?? remap(end.nodeId) }
       // A connector inside an instance keeps its component's ends, which change only when the
       // component is pasted too. Its path names the pasted component's layers by then.
-      return pastedIds.has(definition) ? { ...end, nodeId: remap(end.nodeId) } : end
+      const definition = parseInstanceLayerId(id)?.path.at(-1)
+      if (definition !== undefined && !pastedIds.has(definition)) return end
+      const shown = shownLayers.get(end.nodeId)
+      return shown ? endOnCopy(ctx.graph, end, shown) : { ...end, nodeId: remap(end.nodeId) }
     }
     const references = (source: ClipboardNodeTree, id: string) => ({
       componentId: source.componentId && remap(source.componentId),

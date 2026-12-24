@@ -217,3 +217,67 @@ test('a connector inside a pasted instance keeps the ends of its component', asy
     other.dispose()
   }
 })
+
+test('a component pasted in a frame and its instance join the same layer of another component', async () => {
+  const editor = createEditor()
+  try {
+    const { graph } = editor
+    const page = editor.state.currentPageId
+    const target = graph.createNode('COMPONENT', page, { x: 800, width: 100, height: 100 })
+    const inner = graph.createNode('RECTANGLE', target.id, { width: 50, height: 50 })
+    const holder = graph.createNode('FRAME', page, { width: 300, height: 100 })
+    const component = graph.createNode('COMPONENT', holder.id, { width: 300, height: 100 })
+    const from = graph.createNode('RECTANGLE', component.id, { width: 100, height: 100 })
+    createConnector(graph, component.id, {
+      start: boundEndpoint(from.id),
+      end: boundEndpoint(inner.id)
+    })
+    const instance = expectDefined(graph.createInstance(component.id, page, { y: 300 }))
+    await settle()
+    const pasting = editor.pasteSnapshot(
+      captureClipboardSnapshot(graph, [holder, instance, target])
+    )
+    // The paste lays the layers out before the sync that follows it, so both ends count now.
+    const [pastedHolder, pastedInstance, shown] = [...editor.state.selectedIds].map((id) =>
+      expectDefined(graph.getNode(id))
+    )
+    const [definition] = graph.getChildren(pastedHolder.id)
+    const connector = graph.getChildren(definition.id)[1]
+    const copy = graph.getChildren(pastedInstance.id)[1]
+    expect(connector.connectorEnd?.nodeId).toBe(shown.childIds[0])
+    expect(copy.connectorEnd).toEqual(connector.connectorEnd)
+    await pasting
+  } finally {
+    editor.dispose()
+  }
+})
+
+test('an end pinned inside a scaled main component keeps its point in the instance pasted for it', async () => {
+  const editor = createEditor()
+  try {
+    const { graph } = editor
+    const page = editor.state.currentPageId
+    const scaled = { componentScale: 2 }
+    const component = graph.createNode('COMPONENT', page, { width: 200, height: 200, ...scaled })
+    const inner = graph.createNode('RECTANGLE', component.id, {
+      width: 100,
+      height: 100,
+      ...scaled
+    })
+    const connector = createConnector(graph, page, {
+      start: { nodeId: inner.id, magnet: 'ABSOLUTE', position: { x: 40, y: 20 } },
+      end: { nodeId: null, magnet: 'NONE', position: { x: 500, y: 50 } }
+    })
+    await editor.pasteSnapshot(captureClipboardSnapshot(graph, [component, connector]))
+    const [instance, pasted] = [...editor.state.selectedIds].map((id) =>
+      expectDefined(graph.getNode(id))
+    )
+    const [shown] = graph.getChildren(instance.id)
+    const start = expectDefined(pasted.connectorStart)
+    expect(start.nodeId).toBe(shown.id)
+    expect(start.position.x / shown.width).toBeCloseTo(0.4)
+    expect(start.position.y / shown.height).toBeCloseTo(0.2)
+  } finally {
+    editor.dispose()
+  }
+})
