@@ -92,6 +92,7 @@ export interface FigmaAPIOptions {
 }
 
 export { FigmaNodeProxy } from './proxy'
+export { SlotClaimError } from './claims'
 export { graphOf } from './graph'
 export { getPageBackgrounds, getPageColor, setPageBackgrounds } from './page-backgrounds'
 export { flushPendingLayout } from './pending-layout'

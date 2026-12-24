@@ -16,6 +16,7 @@ import {
   overridePathKey,
   parseInstanceLayerId
 } from './layer-ids'
+import { isComponentOrSet } from './main-placement'
 import {
   createInstanceOverrideState,
   forEachInstanceOverride,
@@ -229,6 +230,15 @@ function turnIntoInstance(graph: SceneGraph, copy: SceneNode, main: SceneNode): 
   graph.updateNode(copy.id, { ...NO_COMPONENT_IDENTITY, type: 'INSTANCE', componentId: main.id })
 }
 
+/** Whether a layer or one in it, outside the instances it holds, is a component, a set or a copy of one. */
+export function holdsComponents(graph: SceneGraph, nodeId: string): boolean {
+  const node = graph.getNode(nodeId)
+  if (!node || node.type === 'INSTANCE') {
+    return false
+  }
+  return isComponentOrSet(node) || node.childIds.some((id) => holdsComponents(graph, id))
+}
+
 /**
  * Turns the components and sets in a layer, itself included, into the frames they look like, where
  * no main component is left to show. What the instances among them show stays.
@@ -238,7 +248,7 @@ export function turnComponentsIntoFrames(graph: SceneGraph, nodeId: string): voi
   if (!node || node.type === 'INSTANCE') {
     return
   }
-  if (node.type === 'COMPONENT' || node.type === 'COMPONENT_SET') {
+  if (isComponentOrSet(node)) {
     const definitions = node.componentPropertyDefinitions
     graph.updateNode(nodeId, { ...NO_COMPONENT_IDENTITY, type: 'FRAME' })
     unbindComponentProperties(graph, nodeId, definitions)

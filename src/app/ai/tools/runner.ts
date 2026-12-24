@@ -1,5 +1,10 @@
-import { executeAtomicTool, isEmptyDocumentChange, type DocumentChange } from '@open-pencil/core'
-import { graphOf } from '@open-pencil/core/figma-api'
+import {
+  executeAtomicTool,
+  isEmptyDocumentChange,
+  type AtomicToolOptions,
+  type DocumentChange
+} from '@open-pencil/core'
+import { graphOf, SlotClaimError } from '@open-pencil/core/figma-api'
 import type { FigmaAPI } from '@open-pencil/core/figma-api'
 import {
   isAtomicTool,
@@ -92,6 +97,25 @@ function writtenPageId(figma: FigmaAPI, args: Record<string, unknown>): string {
   return page?.id ?? figma.currentPageId
 }
 
+/**
+ * Runs an atomic tool, which records and commits its own step at once, from the layers it touched.
+ * False when the call has to be recorded as other tools are, since it makes the first edit of a
+ * slot that shows a component, which turns the component's copy into an instance.
+ */
+function runAtomicTool(
+  { store, figma, def, args, signal, isLive }: EditorToolCall,
+  options: AtomicToolOptions
+): { result: unknown } | false {
+  try {
+    return { result: executeAtomicTool(store, figma, def, args, { ...options, signal, isLive }) }
+  } catch (error) {
+    if (error instanceof SlotClaimError) {
+      return false
+    }
+    throw error
+  }
+}
+
 /** Records a reply's call once it ran: its undo entry, its change, and where its agent worked. */
 async function recordReplyCall(
   call: EditorToolCall,
@@ -159,25 +183,20 @@ async function editAndRecord(
     }
   }
   try {
-    if (isAtomicTool(def)) {
-      // An atomic tool records and commits its own step at once, from the layers it touched;
-      // loading its fonts after is not part of it.
-      const result = executeAtomicTool(store, figma, def, args, {
-        label: prefix,
-        signal: call.signal,
-        isLive: call.isLive,
-        onRecorded: options.onRecorded
-      })
+    const atomic =
+      isAtomicTool(def) && runAtomicTool(call, { label: prefix, onRecorded: options.onRecorded })
+    if (atomic) {
       await settle()
+      // Loading its fonts is not part of the edit.
       await loadAtomicToolFonts(store, figma, args, { isLive: call.isLive })
-      return result
+      return atomic.result
     }
     // A tool that answers with an error, as atomic tools' failures do, is rolled back too.
     const failure: { result?: unknown } = {}
     try {
       return await recordAgentEdit(
         store,
-        options,
+        isAtomicTool(def) ? { ...options, selection: 'keep' } : options,
         async () => {
           const result = await def.execute(figma, args)
           if (!isToolError(result)) return result

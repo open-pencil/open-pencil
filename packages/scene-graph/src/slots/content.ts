@@ -7,7 +7,11 @@ import {
   overrideTarget
 } from '../instances/addressing'
 import { heldCopy } from '../instances/adopt'
-import { turnComponentsIntoFrames, turnCopiesIntoInstances } from '../instances/component-copies'
+import {
+  holdsComponents,
+  turnComponentsIntoFrames,
+  turnCopiesIntoInstances
+} from '../instances/component-copies'
 import { groupCopyRemovals } from '../instances/copies'
 import {
   instanceLayerId,
@@ -70,6 +74,20 @@ export function slotScope(graph: SceneGraph, parentId: string): SlotScope {
     current = parentOf(graph, current)
   }
   return { kind: 'free' }
+}
+
+/**
+ * Whether `claimSlotContent` would change what layers in the slot are, and not only whose they
+ * are: a component's copy there becomes an instance or a frame, and layers in it get new ids.
+ */
+export function claimTurnsLayers(
+  graph: SceneGraph,
+  { frame, propertyId }: Extract<SlotScope, { kind: 'slot' }>
+): boolean {
+  return (
+    !ownsSlotContent(graph, frame, propertyId) &&
+    frame.childIds.some((id) => holdsComponents(graph, id))
+  )
 }
 
 /**

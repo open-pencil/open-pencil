@@ -1,5 +1,6 @@
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import { followRenames, trackRenames } from '@open-pencil/scene-graph/instances'
-import { claimSlotContent, type SlotScope } from '@open-pencil/scene-graph/slots'
+import { claimSlotContent, claimTurnsLayers, type SlotScope } from '@open-pencil/scene-graph/slots'
 
 import { graphOf } from './graph'
 
@@ -31,12 +32,38 @@ export function currentIdOf(owner: object, id: string): string {
   return followedIds.get(owner)?.current.get(id) ?? id
 }
 
+/** An edit that may only change properties reached a slot whose claim turns layers into others. */
+export class SlotClaimError extends Error {
+  constructor() {
+    super('The first edit of this slot turns the components it shows into instances')
+    this.name = 'SlotClaimError'
+  }
+}
+
+const propertyEdits = new WeakSet<SceneGraph>()
+
+/**
+ * Runs an edit that may only change properties. It fails with a `SlotClaimError` before it claims
+ * a slot in a way that changes more than that.
+ */
+export function runPropertyEdit<T>(graph: SceneGraph, edit: () => T): T {
+  propertyEdits.add(graph)
+  try {
+    return edit()
+  } finally {
+    propertyEdits.delete(graph)
+  }
+}
+
 /**
  * Makes a slot's content its instance's own for an edit through `owner`, an API object or a node
  * of it. That can give layers new ids, which the nodes and ids a script holds follow.
  */
 export function claimSlot(owner: object, scope: Extract<SlotScope, { kind: 'slot' }>): void {
   const graph = graphOf(owner)
+  if (propertyEdits.has(graph) && claimTurnsLayers(graph, scope)) {
+    throw new SlotClaimError()
+  }
   const { renames } = trackRenames(graph, () => claimSlotContent(graph, scope))
   const followed = followedIds.get(owner)
   if (!followed || renames.size === 0) return
