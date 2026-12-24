@@ -1,18 +1,26 @@
 import { expect, test } from 'bun:test'
 
-import { h } from 'vue'
+import { h, type VNode } from 'vue'
 
 import { asDouble } from '@open-pencil/test-support/doubles'
 import '@open-pencil/test-support/vue/sfc'
-import { createTestRenderer, hostNode, type HostNode } from '@open-pencil/test-support/vue/renderer'
+import { createTestRenderer, hostNode } from '@open-pencil/test-support/vue/renderer'
 
 import { providePortal, type PortalContext } from '@/app/cloud-portal/context'
 
-const text = (node: HostNode): string[] => [node.text.trim(), ...node.children.flatMap(text)]
+/** The props the section hands to the first component of this type in its render tree. */
+function propsOf(vnode: VNode, type: unknown): Record<string, unknown> | undefined {
+  if (vnode.type === type) return vnode.component?.props
+  if (vnode.component) return propsOf(vnode.component.subTree, type)
+  const children = Array.isArray(vnode.children) ? (vnode.children as VNode[]) : []
+  return children.map((child) => propsOf(child, type)).find(Boolean)
+}
 
 test('a passkey alone leaves the authenticator app off and able to be set up', async () => {
   const { default: SecuritySection } =
     await import('@/components/cloud-portal/sections/SecuritySection.vue')
+  const { default: PortalAccountSecurity } =
+    await import('@/components/cloud-portal/account/PortalAccountSecurity.vue')
 
   const api = {
     authenticationMethods: async () => ({ methods: [], availableSocialProviders: [] }),
@@ -37,18 +45,17 @@ test('a passkey alone leaves the authenticator app off and able to be set up', a
     account: { value: null }
   })
   const root = hostNode()
+  let section: VNode | undefined
   const app = createTestRenderer().createApp({
     setup() {
       providePortal(portal)
-      return () => h(SecuritySection)
+      return () => (section = h(SecuritySection))
     }
   })
   app.mount(root)
   await new Promise((resolve) => setTimeout(resolve, 0))
 
-  const shown = text(root)
+  const authenticator = section && propsOf(section, PortalAccountSecurity)?.authenticator
   app.unmount()
-  expect(shown).toContain('Set up')
-  expect(shown).not.toContain('Turn off')
-  expect(shown).not.toContain('New recovery codes')
+  expect(authenticator).toEqual({ available: true, on: false })
 })
