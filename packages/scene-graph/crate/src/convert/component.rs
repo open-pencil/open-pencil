@@ -71,7 +71,8 @@ pub struct PropertyReference {
 #[serde(rename_all = "camelCase")]
 pub struct OwnContent {
     pub component_id: Id,
-    pub value: String,
+    /// The SHA-256 of the text or visibility, in hex.
+    pub digest: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -1184,7 +1184,8 @@ export type ComponentPropertyReferenceField = 'VISIBLE' | 'TEXT' | 'INSTANCE_SWA
 
 export interface OwnContent {
   componentId: string
-  value: string
+  /** Of the text or visibility, so a text replaced since does not reach rooms and libraries. */
+  digest: string
 }
 
 export interface ComponentPropertyReference {

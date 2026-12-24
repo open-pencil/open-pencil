@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use open_pencil_fig::index::{NO_GUID, guid_string};
 use open_pencil_fig::model::NodeChange;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use super::{LayerId, Source, Tree};
 use crate::convert::{
@@ -59,6 +60,13 @@ impl Content {
             PropertyField::InstanceSwap | PropertyField::SlotContent => None,
         }
     }
+}
+
+fn content_digest(content: &str) -> String {
+    Sha256::digest(content)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// A variant's copies of its set's properties, each by its own id to the property's.
@@ -221,7 +229,7 @@ impl Linker<'_, '_> {
             .map(|definition| &definition.default_value)?;
         (value != default).then(|| OwnContent {
             component_id: self.tree[variant].id.clone(),
-            value: value.clone(),
+            digest: content_digest(value),
         })
     }
 

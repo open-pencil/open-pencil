@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 
 import { combinedSet, componentWithOwnDefaults } from '#fig-tests/helpers/combined-set'
 import {
@@ -16,6 +17,8 @@ import { readFixtureBytes } from '@open-pencil/test-support/paths'
 
 /** The ids both readers give the layers of a document with these records on its page. */
 const idsOf = async (records: NodeChange[]) => (await layersOf(records)).map(({ id }) => id)
+
+const contentDigest = (content: string) => createHash('sha256').update(content).digest('hex')
 
 const FIXTURES = [
   'circle-text.fig',
@@ -60,12 +63,20 @@ test('a variant’s layers note where they differ from the set’s defaults, and
     { componentPropertyReferences: [{ propertyId: '1:60', field: 'TEXT' }] },
     {
       componentPropertyReferences: [
-        { propertyId: '1:60', field: 'TEXT', ownContent: { componentId: '1:51', value: 'Fancy' } }
+        {
+          propertyId: '1:60',
+          field: 'TEXT',
+          ownContent: { componentId: '1:51', digest: contentDigest('Fancy') }
+        }
       ]
     },
     {
       componentPropertyReferences: [
-        { propertyId: '1:61', field: 'VISIBLE', ownContent: { componentId: '1:51', value: 'true' } }
+        {
+          propertyId: '1:61',
+          field: 'VISIBLE',
+          ownContent: { componentId: '1:51', digest: contentDigest('true') }
+        }
       ]
     },
     { componentPropertyReferences: [{ propertyId: '1:60', field: 'TEXT' }] }

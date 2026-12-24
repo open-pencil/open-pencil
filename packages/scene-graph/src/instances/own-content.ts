@@ -1,3 +1,6 @@
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
+
 import type { SceneGraph } from '../graph'
 import type { ComponentPropertyReference, OwnContent, SceneNode } from '../types'
 import { isInstanceLayerId } from './layer-ids'
@@ -9,6 +12,10 @@ function contentOf(layer: SceneNode, reference: ComponentPropertyReference): str
     return layer.type === 'TEXT' ? layer.text : undefined
   }
   return reference.field === 'VISIBLE' ? String(layer.visible) : undefined
+}
+
+function contentDigest(content: string): string {
+  return bytesToHex(sha256(utf8ToBytes(content)))
 }
 
 function componentAround(graph: SceneGraph, layer: SceneNode): SceneNode | undefined {
@@ -54,7 +61,7 @@ function ownContentOf(
   if (shown === undefined || shown === value) {
     return undefined
   }
-  return { componentId: component.id, value }
+  return { componentId: component.id, digest: contentDigest(value) }
 }
 
 export function recordOwnContent(graph: SceneGraph, layers: readonly SceneNode[]): void {
@@ -80,11 +87,12 @@ export function defaultOverOwnContent(
   if (reference.ownContent === undefined) {
     return undefined
   }
-  if (contentOf(layer, reference) !== reference.ownContent.value) {
-    return undefined
-  }
   const component = componentAround(graph, layer)
   if (component?.id !== reference.ownContent.componentId) {
+    return undefined
+  }
+  const content = contentOf(layer, reference)
+  if (content === undefined || contentDigest(content) !== reference.ownContent.digest) {
     return undefined
   }
   return defaultOf(graph, component, reference.propertyId)
