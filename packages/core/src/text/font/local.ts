@@ -9,6 +9,7 @@ import {
   describeInstalledFace,
   installedFaceRank,
   installedFaceStyles,
+  variableFamilyRank,
   type InstalledFaceTraits
 } from '#core/text/font/installed/faces'
 import { SharedReads } from '#core/text/font/reads'
@@ -203,7 +204,7 @@ function ownFaces(data: ArrayBuffer): FamilyFace[] {
  * Variable's optical sizes as families of their own ("Segoe UI Variable Display"), with styles
  * in another order ("Display Bold" for the font's "Bold Display"), and Sitka's as "Sitka Banner"
  * and the rest, while the font, and Figma, name the family "Segoe UI Variable" and "Sitka".
- * Each listed face's names are read once.
+ * Remembered names let the reader skip faces that cannot improve the match.
  */
 export class OwnFaceNames {
   private readonly names = new Map<string, InstalledFaceTraits | null>()
@@ -379,9 +380,10 @@ export class OwnFaceNames {
         unread ??= { error }
         continue
       }
+      // A replacement can keep the listed names and PostScript name but lose its weight axis.
+      // Rank the bytes we will return, even when cached traits suggested this face.
       const names =
-        known ??
-        (generation === this.learned ? this.remember(font, data) : describeInstalledFace(data))
+        generation === this.learned ? this.remember(font, data) : describeInstalledFace(data)
       const rank = names && faceRank(names, font, family, style)
       if (rank === null || (closest && rank >= closest.rank)) continue
       closest = { font, data, rank }
@@ -424,8 +426,8 @@ function nameWords(name: string): string {
 }
 
 /**
- * How closely the face is `style` of the family (`installedFaceRank`), when it is listed under
- * the family or its font names itself that family; `null` when it is not.
+ * How closely the face is `style` of the family. A name a .fig file gives a variable
+ * font comes after the listed and actual family names.
  */
 function faceRank(
   names: InstalledFaceTraits,
@@ -434,6 +436,7 @@ function faceRank(
   style: string
 ): number | null {
   const wanted = styleSpelling(family)
-  if (styleSpelling(font.family) !== wanted && styleSpelling(names.family) !== wanted) return null
-  return installedFaceRank(names, style)
+  return styleSpelling(font.family) === wanted || styleSpelling(names.family) === wanted
+    ? installedFaceRank(names, style)
+    : variableFamilyRank(names, family, style)
 }

@@ -233,17 +233,42 @@ function familyNames(family: string): string[] {
   return uniq([family, normalizeFontFamily(family)])
 }
 
+/** A .fig file drops the separate "Variable" suffix. An optical size is not that suffix. */
+function variableFamily(face: InstalledFaceTraits, family: string): boolean {
+  return (
+    face.weightAxis !== null &&
+    /\sVariable$/iu.test(face.family) &&
+    isFamily(normalizeFontFamily(face.family), family)
+  )
+}
+
+/** A browser reads one face at a time. Even a named variable instance ranks after an exact family. */
+export function variableFamilyRank(
+  face: InstalledFaceTraits,
+  family: string,
+  style: string
+): number | null {
+  if (!variableFamily(face, family)) return null
+  const rank = installedFaceRank(face, style)
+  return rank === null ? null : ON_WEIGHT_AXIS + OTHER_WIDTH + 1 + rank
+}
+
+/** A platform's short list for a family, or the complete set of installed faces. */
+export type InstalledFaceScope = 'family' | 'catalog'
+
 /**
  * The installed face for a family and style, the closest by `installedFaceRank`, in the order
  * the faces are given. Faces whose font names the family come first, then those whose font gives
  * it as another name, as macOS names SF `.SF NS`. A family listed apart, such as "Segoe UI
  * Semibold", finds its faces by the names they are listed under, its style among them
- * ("Regular"). Names compare without case or spaces.
+ * ("Regular"). Only then try a variable font by the name a .fig file gives it.
+ * Names compare without case or spaces.
  */
 export function chooseInstalledFace<Face extends InstalledFaceTraits>(
   faces: readonly Face[],
   family: string,
-  style: string
+  style: string,
+  scope: InstalledFaceScope = 'catalog'
 ): Face | undefined {
   for (const name of familyNames(family)) {
     const { own, aliased, listed } = familyFaces(faces, name)
@@ -253,18 +278,28 @@ export function chooseInstalledFace<Face extends InstalledFaceTraits>(
       closestFace(listed, style, listedNames)
     if (found) return found
   }
-  return undefined
+  // A file listed under a different family can still name the requested family exactly.
+  if (scope === 'family') return undefined
+  return closestFace(
+    faces.filter((face) => variableFamily(face, family)),
+    style,
+    ownNames
+  )
 }
 
 /** Whether `family` is installed only in faces whose outlines the renderer cannot draw. */
 export function hasOnlyUndrawableFaces(
   faces: readonly InstalledFace<unknown>[],
-  family: string
+  family: string,
+  scope: InstalledFaceScope = 'catalog'
 ): boolean {
   const listed = familyNames(family).flatMap((name) => {
     const { own, aliased, listed } = familyFaces(faces, name)
     return [...own, ...aliased, ...listed]
   })
+  if (scope === 'catalog') {
+    for (const face of faces) if (variableFamily(face, family)) listed.push(face)
+  }
   return listed.length > 0 && listed.every((face) => !face.drawable)
 }
 
