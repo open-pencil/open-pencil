@@ -8,7 +8,8 @@ import {
   instanceLayerId,
   instanceScope,
   parseInstanceLayerId,
-  pathStartsWith
+  pathStartsWith,
+  referencesWithoutOwnContent
 } from '@open-pencil/scene-graph/instances'
 import { contentPluginData } from '@open-pencil/scene-graph/plugin-data'
 import { ownsSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
@@ -209,6 +210,9 @@ function libraryField(node: SceneNode, key: string, value: unknown): unknown {
   // Plugin content such as a behaviour is part of the asset; its bookkeeping is not.
   if (key === 'pluginData') return contentPluginData(node.pluginData)
   if (key === 'fontStyle') return libraryStyleName(node)
+  if (key === 'componentPropertyReferences') {
+    return referencesWithoutOwnContent(node)
+  }
   return normalizedLibraryField(key, value)
 }
 

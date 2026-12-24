@@ -5,6 +5,7 @@ import { badgeSet, named } from '#core-tests/helpers/fig/badge-set'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
   createLibraryRevision,
+  discoverPublishableLibraryChanges,
   encodeStoredLibraryRevision,
   ensureLibraryAssetKeys
 } from '@open-pencil/core/library'
@@ -41,4 +42,10 @@ test('a published revision does not hold the text a variant showed before it was
   const stored = JSON.stringify(encodeStoredLibraryRevision(await publish(graph)))
   expect(stored).toContain('Replacement')
   expect(stored).not.toContain('Original wording')
+})
+
+test('a set whose variant differs from the defaults has no changes to publish again', async () => {
+  const graph = await reopen(keyedSet())
+  const { changes } = await discoverPublishableLibraryChanges(await publish(graph), graph)
+  expect(changes).toEqual([])
 })
