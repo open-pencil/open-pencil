@@ -50,6 +50,8 @@ export {
   compileScript,
   diffDocuments,
   diffPageLayersJSX,
+  documentText,
+  mergeDocuments,
   ScriptError,
   wrapEvalCode
 } from './analyze'
@@ -61,6 +63,8 @@ export type {
   AnalyzeTypographyResult,
   DocumentDiff,
   DocumentDiffOptions,
+  DocumentMerge,
+  MergeConflict,
   LayerCluster,
   LayerJSXChange,
   SimilarColorCluster,
