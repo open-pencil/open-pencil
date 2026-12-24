@@ -1,0 +1,2 @@
+- Main components no longer end up inside an instance's slot, which saved a file that did not open: a dropped or cut and pasted one stays on the page, as in Figma (#3093).
+- Files open again after editing the layers of an instance detached inside another instance's slot (#3093).
