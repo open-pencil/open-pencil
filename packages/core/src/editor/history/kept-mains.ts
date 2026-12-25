@@ -6,6 +6,7 @@ import { keepUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 
 import type { LayerUpdate, StoredLayer } from './document-change'
+import { isOutdatedCopy } from './outdated-copies'
 
 function isInternalPage(node: SceneNode): boolean {
   return node.type === 'CANVAS' && node.internalOnly
@@ -24,10 +25,11 @@ export function isKept(graph: SceneGraph, id: string): boolean {
 export function neverWent(
   graph: SceneGraph,
   id: string,
-  restoredIds: ReadonlySet<string>
+  restored: readonly StoredLayer[]
 ): boolean {
-  const isRestoredMain = ({ type, id: mainId }: SceneNode) =>
-    (type === 'COMPONENT' || type === 'COMPONENT_SET') && restoredIds.has(mainId)
+  const isRestoredMain = ({ type, id: mainId, deletedFrom }: SceneNode) =>
+    (type === 'COMPONENT' || type === 'COMPONENT_SET') &&
+    restored.some((layer) => layer.id === mainId && (layer.type === type || deletedFrom.length > 0))
   const node = graph.getNode(id)
   return node !== undefined && (isInternalPage(node) || !!graph.closest(id, isRestoredMain))
 }
@@ -45,6 +47,13 @@ export function keepNeededLayers(
   const leavingIds = new Set(leaving.map(({ id }) => id))
   const relinked = updated.filter(({ fields }) => fields && 'componentId' in fields.after)
   const going = new Set([...leavingIds, ...relinked.map(({ id }) => id)])
+  for (const { id } of leaving) {
+    for (const user of graph.getInstances(id)) {
+      if (isOutdatedCopy(graph, user)) {
+        going.add(user.id)
+      }
+    }
+  }
   const needed = new Set(keepUsedMainComponents(graph, [...leavingIds], going))
   for (const id of leavingIds) {
     const node = graph.getNode(id)
@@ -62,7 +71,12 @@ export function bringBackKeptMain(graph: SceneGraph, stored: StoredLayer): void 
   if (!isMain || !stored.parentId || !graph.getNode(stored.parentId)) {
     return
   }
+  // Keeping a variant may hand it the properties of the set it leaves.
+  const isVariant = graph.getNode(stored.parentId)?.type === 'COMPONENT_SET'
   const fields = createDefaultNode(() => stored.id, stored.type, structuredClone(stored))
   graph.insertChildAt(stored.id, stored.parentId, Infinity)
-  graph.updateNode(stored.id, pick(fields, [...TRANSFORM_FIELDS, 'deletedFrom']))
+  graph.updateNode(stored.id, {
+    ...pick(fields, [...TRANSFORM_FIELDS, 'deletedFrom']),
+    ...(isVariant ? pick(fields, ['componentPropertyDefinitions']) : {})
+  })
 }

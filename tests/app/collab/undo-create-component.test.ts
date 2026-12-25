@@ -274,6 +274,41 @@ describe('the other person’s own history after that', () => {
     })
   })
 
+  const DETACHES: [string, (room: Room, useId: string) => void][] = [
+    ['undo', ({ ann }) => ann.undoAction()],
+    [
+      'hand',
+      ({ ann }, useId) => {
+        ann.select([useId])
+        ann.detachInstance()
+      }
+    ]
+  ]
+  test.each(DETACHES)(
+    'a layer moved into the frame detached by %s stays when the placement is undone',
+    async (_name, detach) => {
+      await withRoom(async (room) => {
+        const { ann, ben, graph, screensId, share, seen, place } = room
+        const keep = layer(room, screensId, 'Label', { x: 600 })
+        await share()
+        const useId = await place(await cardComponent(room), screensId)
+        detach(room, useId)
+        await settleAll()
+        const own = childNamed(room, useId, 'Label')
+        ann.recordEdit({ label: 'Move in' }, () => {
+          graph.deleteNode(own)
+          graph.reparentNode(keep, useId)
+        })
+        await settleAll()
+        const { x } = graph.getAbsolutePosition(keep)
+        ben.undoAction()
+        expect((await seen()).pages[1]).toBe('Screens(Label)')
+        expect(graph.getChildren(screensId).map(({ id }) => id)).toEqual([keep])
+        expect(graph.getAbsolutePosition(keep).x).toBe(x)
+      })
+    }
+  )
+
   test('an edit of the frame stays through redo and can be undone', async () => {
     await withRoom(async (room) => {
       const { ann, ben, graph, screensId, seen, place } = room
@@ -359,5 +394,20 @@ test('undoing a group made inside a component leaves its instances alone', async
     ann.undoAction()
     expect((await seen()).pages[1]).toBe('Screens(Use=Card(Label Dot))')
     expect(getNodeOrThrow(graph, useId).type).toBe('INSTANCE')
+  })
+})
+
+test('two undos at once by one person leave an instance around the component alone', async () => {
+  await withRoom(async (room) => {
+    const { ann, graph, screensId, share, seen } = room
+    const panel = graph.createNode('COMPONENT', screensId, { name: 'Panel', ...BOX }).id
+    graph.createInstance(panel, screensId, { name: 'Outer' })
+    await share()
+    const mainId = await cardComponent(room)
+    ann.recordEdit({ label: 'Place' }, () => graph.createInstance(mainId, panel, { name: 'Inner' }))
+    await settleAll()
+    ann.undoAction()
+    ann.undoAction()
+    expect((await seen()).pages[1]).toBe('Screens(Panel Outer=Panel)')
   })
 })

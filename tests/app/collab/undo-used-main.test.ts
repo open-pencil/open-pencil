@@ -140,6 +140,27 @@ describe('undoing a component someone else already uses keeps it for the instanc
     })
   })
 
+  test('a variant back in its set has no properties of its own', async () => {
+    await withRoom(async (opened) => {
+      const { ann, graph, pageId, screensId, share, seen, place } = opened
+      const set = graph.createNode('COMPONENT_SET', pageId, { name: 'Chip', width: 200 }).id
+      button(graph, set, 'Size=Small')
+      await share()
+      const large = ann.recordEdit({ label: 'Add variant' }, () => button(graph, set, 'Size=Large'))
+      await place(large, screensId)
+      ann.undoAction()
+      expect((await seen()).hidden).toEqual(['Size=Large(Plate)'])
+      graph.updateNode(large, {
+        componentPropertyDefinitions: [
+          { id: 'icon:1', name: 'Icon', type: 'BOOLEAN', defaultValue: 'true' }
+        ]
+      })
+      ann.redoAction()
+      expect((await seen()).pages[0]).toBe(`Page 1(${CHIP})`)
+      expect(getNodeOrThrow(graph, large).componentPropertyDefinitions).toEqual([])
+    })
+  })
+
   test('an instance inside another main component counts', async () => {
     await withRoom(async (opened) => {
       const { ann, graph, pageId, share, seen, place } = opened
@@ -341,6 +362,23 @@ describe('without anyone else using it, the component goes as before', () => {
       ann.undoAction()
       ann.undoAction()
       expect(await seen()).toEqual({ pages: ['Page 1', 'Screens'], hidden: [] })
+      expect(graph.getNode(mainId)).toBeUndefined()
+      expect(graph.getPages(true)).toHaveLength(2)
+    })
+  })
+
+  test('when two undos run at once and copies of its instance are still there', async () => {
+    await withRoom(async (opened) => {
+      const { ann, graph, screensId, share, seen } = opened
+      const panel = graph.createNode('COMPONENT', screensId, { name: 'Panel', width: 200 }).id
+      graph.createInstance(panel, screensId, { name: 'Outer' })
+      await share()
+      const mainId = drawn(opened)
+      ann.recordEdit({ label: 'Place' }, () => graph.createInstance(mainId, panel))
+      await settleAll()
+      ann.undoAction()
+      ann.undoAction()
+      expect((await seen()).pages).toEqual(['Page 1', 'Screens(Panel Outer=Panel)'])
       expect(graph.getNode(mainId)).toBeUndefined()
       expect(graph.getPages(true)).toHaveLength(2)
     })

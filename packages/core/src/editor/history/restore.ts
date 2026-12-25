@@ -13,6 +13,7 @@ import { computeAllLayouts } from '#core/layout'
 import { restoredHuggedSize } from '#core/layout/apply'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
+import { contentsOfDetached } from './detached-contents'
 import type { FieldChanges } from './diff'
 import {
   followRenames,
@@ -273,11 +274,9 @@ function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void 
  */
 function keepOthersLayers(graph: SceneGraph, removed: readonly StoredLayer[]): void {
   const removedIds = new Set(removed.map((node) => node.id))
-  for (const { id, type } of removed) {
+  for (const { id } of removed) {
     const live = graph.getNode(id)
-    // What a made instance shows goes with it, also once it was detached into other layers.
-    const isDetached = type === 'INSTANCE' && live?.type !== 'INSTANCE'
-    if (!live || isDetached) continue
+    if (!live) continue
     const others = live.childIds.filter((childId) => !removedIds.has(childId))
     if (others.length === 0) continue
     // The nearest ancestor that stays, found by the graph's walk, which stops on a parent cycle,
@@ -307,7 +306,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
   // A layer the step brings back whose id another layer took meanwhile cannot come back without
   // replacing that one, so nothing changes.
   for (const { id } of restored) {
-    if (graph.getNode(id) && !neverWent(graph, id, broughtBack)) {
+    if (graph.getNode(id) && !neverWent(graph, id, restored)) {
       throw new Error(`Layer id collision ${id}: the step cannot be replayed`)
     }
   }
@@ -347,7 +346,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
   graph.preserveSourceMetadataDuring(() => {
     // Layers that survive have moved out of the removed ones by now, except untouched ones not
     // carried over, such as a collaborator's put into an agent's frame: those move out here.
-    keepOthersLayers(graph, removed)
+    keepOthersLayers(graph, [...removed, ...contentsOfDetached(graph, removed)])
     for (const node of removed) graph.deleteNode(node.id)
     for (const update of change.updated) {
       restoreLayer(graph, update, side)

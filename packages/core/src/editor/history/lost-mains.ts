@@ -6,6 +6,7 @@ import { instanceMainComponent, isInstanceLayerId } from '@open-pencil/scene-gra
 import { syncComponentsHolding } from '#core/editor/components/sync'
 
 import type { DocumentChange } from './document-change'
+import { isOutdatedCopy } from './outdated-copies'
 import type { Side } from './records'
 import { collectSubtrees } from './subtree'
 
@@ -62,7 +63,8 @@ export function detachFromMainsTakenApart(
   const leaving = side === 'before' ? change.created : change.deleted
   const relinked = change.updated.filter(({ fields }) => fields && 'componentId' in fields.after)
   const goingIds = new Set([...leaving, ...relinked].map(({ id }) => id))
-  const stays = ({ id }: SceneNode) => !graph.closest(id, (node) => goingIds.has(node.id))
+  const stays = (user: SceneNode) =>
+    !isOutdatedCopy(graph, user) && !graph.closest(user.id, (node) => goingIds.has(node.id))
   detachAll(graph, () => mainIds.flatMap((id) => graph.getInstances(id)).filter(stays))
 }
 

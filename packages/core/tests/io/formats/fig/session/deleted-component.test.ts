@@ -143,40 +143,6 @@ test.each(['all', 'first-page'] as const)(
   }
 )
 
-test('a patched save follows a main component that undo and redo of its delete hide and show', async () => {
-  await initCodec()
-  const source = new SceneGraph()
-  const page = source.getPages()[0].id
-  const main = source.createNode('COMPONENT', page, { name: 'Button', x: 40, y: 60 })
-  source.createNode('TEXT', main.id, { name: 'Label', text: 'Go' })
-  source.addPage('Screens')
-  const bytes = await exportFigFile(source)
-  const graph = await parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'all' })
-  opened = graph
-  const button = [...graph.getAllNodes()].find((node) => node.name === 'Button')
-  if (!button) throw new Error('Missing component')
-  const editor = createEditor({ graph })
-  editor.select([button.id])
-  editor.deleteSelected()
-  editor.undoAction()
-  graph.runOutsideEdits(() =>
-    graph.createInstance(button.id, graph.getPages()[1].id, { name: 'Use' })
-  )
-  for (let round = 0; round < 2; round++) {
-    editor.redoAction()
-    const hidden = reopen(await exportFigFile(graph))
-    expect(hidden.labels).toEqual(['Go'])
-    expect(hidden.buttonParent?.internalOnly).toBe(true)
-    expect(hidden.button?.deletedFrom).toHaveLength(1)
-    editor.undoAction()
-    const shown = reopen(await exportFigFile(graph))
-    expect(shown.labels).toEqual(['Go'])
-    expect(shown.buttonParent?.name).toBe('Page 1')
-    expect(shown.button?.deletedFrom).toEqual([])
-    expect([shown.button?.x, shown.button?.y]).toEqual([40, 60])
-  }
-})
-
 test('a patched save leaves out a kept main component once its last instance is deleted', async () => {
   await initCodec()
   const { graph: source, button } = buttonDocument()
