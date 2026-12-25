@@ -3,6 +3,7 @@ import { computed, watchEffect } from 'vue'
 
 import { parseColor } from '@open-pencil/scene-graph/color'
 
+import { appPreferences } from '@/app/settings/preferences/store'
 import {
   applyPageTheme,
   DEFAULT_THEME,
@@ -15,7 +16,6 @@ import { availableThemes, chooseTheme } from '@/app/theme/choose'
 import { customThemes } from '@/app/theme/custom'
 import { resolveTheme } from '@/app/theme/define'
 import { applyThemeProperties, themeProperties } from '@/app/theme/page'
-import { storedThemeChoices } from '@/app/theme/stored'
 
 /**
  * Takes the editor's appearance, theme, and accent, which a Cloud server's pages share with the
@@ -33,13 +33,13 @@ export function usePortalTheme(): void {
     resolveTheme(
       chooseTheme(
         appearance.value,
-        storedThemeChoices.value.themes[appearance.value],
+        appPreferences.value.appearance.themes[appearance.value],
         availableThemes(customThemes.value)
       )
     )
   )
   watchEffect(() => {
-    const { accent } = storedThemeChoices.value
+    const { accent } = appPreferences.value.appearance
     // A page has no desktop accent to follow, so the system's reads as the default.
     const base = accentBaseColor(accent, null, parseColor(theme.value.accent))
     const palette = deriveAccentPalette(base, appearance.value, textSurfaces(theme.value.colors))
