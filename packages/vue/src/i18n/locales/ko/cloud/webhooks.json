@@ -70,7 +70,6 @@
   "noDeliveriesDescription": "테스트 보내기를 누르면 지금 요청을 보냅니다.",
   "deliveryEvent": "이벤트",
   "deliveryStatus": "상태",
-  "deliveryResponse": "응답",
   "deliveryTime": "시간",
   "deliveryAttempts": "시도",
   "deliveryActions": "작업",

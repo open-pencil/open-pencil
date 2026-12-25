@@ -72,7 +72,6 @@
   "noDeliveriesDescription": "«Отправить тест» отправит запрос прямо сейчас.",
   "deliveryEvent": "Событие",
   "deliveryStatus": "Статус",
-  "deliveryResponse": "Ответ",
   "deliveryTime": "Время",
   "deliveryAttempts": "Попытки",
   "deliveryActions": "Действия",

@@ -72,7 +72,6 @@
   "noDeliveriesDescription": "Wyślij test od razu wysyła żądanie.",
   "deliveryEvent": "Zdarzenie",
   "deliveryStatus": "Status",
-  "deliveryResponse": "Odpowiedź",
   "deliveryTime": "Czas",
   "deliveryAttempts": "Próby",
   "deliveryActions": "Działania",

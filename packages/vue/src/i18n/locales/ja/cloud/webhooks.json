@@ -70,7 +70,6 @@
   "noDeliveriesDescription": "「テストを送信」で今すぐリクエストを送信します。",
   "deliveryEvent": "イベント",
   "deliveryStatus": "ステータス",
-  "deliveryResponse": "応答",
   "deliveryTime": "時刻",
   "deliveryAttempts": "試行回数",
   "deliveryActions": "操作",

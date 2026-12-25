@@ -83,7 +83,6 @@ export const cloudWebhookMessageDefaults = {
   noDeliveriesDescription: 'Send test sends a request now.',
   deliveryEvent: 'Event',
   deliveryStatus: 'Status',
-  deliveryResponse: 'Response',
   deliveryTime: 'Time',
   deliveryAttempts: 'Attempts',
   deliveryActions: 'Actions',

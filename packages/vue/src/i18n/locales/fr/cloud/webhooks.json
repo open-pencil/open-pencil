@@ -71,7 +71,6 @@
   "noDeliveriesDescription": "Envoyer un test envoie une requête maintenant.",
   "deliveryEvent": "Événement",
   "deliveryStatus": "Statut",
-  "deliveryResponse": "Réponse",
   "deliveryTime": "Heure",
   "deliveryAttempts": "Tentatives",
   "deliveryActions": "Actions",

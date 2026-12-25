@@ -7,6 +7,8 @@ type WebhookMessages = MessagesOf<'cloud/webhooks'>
 export function webhookEventGroups(t: WebhookMessages): {
   label: string
   events: { type: SubscribableWebhookEvent; label: string }[]
+  /** Whether the group's events quote a comment, which a webhook may send whole. */
+  quotesComments?: boolean
 }[] {
   return [
     {
@@ -30,6 +32,7 @@ export function webhookEventGroups(t: WebhookMessages): {
     },
     {
       label: t.eventGroupComments,
+      quotesComments: true,
       events: [
         { type: 'comment.created', label: t.eventCommentCreated },
         { type: 'comment.resolved', label: t.eventCommentResolved },

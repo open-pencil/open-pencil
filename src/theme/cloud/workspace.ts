@@ -42,12 +42,17 @@ export default {
     eventGroup: 'flex flex-col gap-1.5',
     eventGroupTitle: 'text-2xs font-medium text-surface',
     eventChoice: 'flex items-center gap-2 text-xs text-surface',
+    /** An option of the events above it, set apart from them. */
+    eventOption: 'mt-1 flex items-start gap-2 text-xs text-surface has-disabled:text-muted',
     switchRow: 'flex items-start justify-between gap-3',
     formActions: 'flex items-center justify-end gap-2',
     secret: 'flex flex-col gap-2',
     /** A delivery's status, coloured by `data-status`. */
     deliveryStatus:
       'text-muted data-[status=delivered]:text-success data-[status=failed]:text-error',
-    deliveryCode: 'font-mono text-2xs'
+    deliveryCode: 'font-mono text-2xs',
+    /** A delivery's status with what the receiver answered under it. */
+    deliveryOutcome: 'flex flex-col',
+    deliveryResponse: 'max-w-28 truncate font-mono text-2xs text-muted'
   }
 } as const

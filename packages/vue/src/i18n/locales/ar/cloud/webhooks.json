@@ -75,7 +75,6 @@
   "noDeliveriesDescription": "يرسل زر إرسال اختبار طلبًا الآن.",
   "deliveryEvent": "الحدث",
   "deliveryStatus": "الحالة",
-  "deliveryResponse": "الاستجابة",
   "deliveryTime": "الوقت",
   "deliveryAttempts": "المحاولات",
   "deliveryActions": "الإجراءات",

@@ -70,7 +70,6 @@
   "noDeliveriesDescription": "点击“发送测试”可立即发送一个请求。",
   "deliveryEvent": "事件",
   "deliveryStatus": "状态",
-  "deliveryResponse": "响应",
   "deliveryTime": "时间",
   "deliveryAttempts": "尝试次数",
   "deliveryActions": "操作",

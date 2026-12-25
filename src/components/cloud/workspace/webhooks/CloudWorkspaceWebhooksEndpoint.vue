@@ -99,36 +99,40 @@ const column = createColumnHelper<typeof features, WebhookDelivery>()
 const columns = column.columns([
   column.accessor('type', {
     header: () => t.value.deliveryEvent,
-    cell: (cell) => h('code', { class: ui.deliveryCode(), dir: 'ltr' }, cell.getValue()),
-    meta: { class: 'truncate' }
+    // An event's name may break before a dot, where a narrow table or a longer language needs room.
+    cell: (cell) =>
+      h(
+        'code',
+        { class: ui.deliveryCode(), dir: 'ltr' },
+        cell
+          .getValue()
+          .split('.')
+          .flatMap((part, index) => (index === 0 ? [part] : [h('wbr'), `.${part}`]))
+      )
   }),
   column.accessor('status', {
     header: () => t.value.deliveryStatus,
-    cell: (cell) =>
-      h(
-        'span',
-        { class: ui.deliveryStatus(), 'data-status': cell.getValue() },
-        statusLabels.value[cell.getValue()]
-      ),
-    meta: { class: 'w-20' }
-  }),
-  column.display({
-    id: 'response',
-    header: () => t.value.deliveryResponse,
-    cell: ({ row: { original: delivery } }) =>
-      h(
-        'span',
-        { class: ui.deliveryCode(), dir: 'ltr' },
+    // What the receiver answered goes under the status, so the row's time keeps to one line.
+    cell: ({ row: { original: delivery } }) => {
+      const response =
         delivery.responseStatus === null
           ? (delivery.error ?? '')
           : `HTTP ${delivery.responseStatus}`
-      ),
-    meta: { class: 'w-24 truncate' }
+      return h('span', { class: ui.deliveryOutcome() }, [
+        h(
+          'span',
+          { class: ui.deliveryStatus(), 'data-status': delivery.status },
+          statusLabels.value[delivery.status]
+        ),
+        response &&
+          h('span', { class: ui.deliveryResponse(), dir: 'ltr', title: response }, response)
+      ])
+    }
   }),
   column.accessor('createdAt', {
     header: () => t.value.deliveryTime,
     cell: (cell) => dates.relative(cell.getValue()),
-    meta: { class: 'w-24' }
+    meta: { class: 'whitespace-nowrap' }
   }),
   column.accessor('attempts', {
     header: () => t.value.deliveryAttempts,

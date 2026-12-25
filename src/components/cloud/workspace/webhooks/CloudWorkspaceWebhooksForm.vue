@@ -62,6 +62,12 @@ const eventsChecked = ref(false)
 const submittedURL = ref<string | null>(null)
 
 const groups = computed(() => webhookEventGroups(t.value))
+/** Whether an event chosen quotes a comment, without which the whole comment has nothing to say. */
+const quotesComments = computed(() =>
+  groups.value.some(
+    (group) => group.quotesComments && group.events.some((event) => events.value.has(event.type))
+  )
+)
 
 /**
  * Whether `text` is a web address at all. Which ones the server takes is its own rule: HTTPS, or
@@ -175,17 +181,24 @@ function submit() {
               />
               <span :id="`${id}-${event.type}`">{{ event.label }}</span>
             </label>
+            <label v-if="group.quotesComments" :class="ui.eventOption()">
+              <AppCheckbox
+                v-model="includeCommentText"
+                :disabled="busy || !quotesComments"
+                :ariaLabelledby="`${id}-comment-text`"
+                :aria-describedby="`${id}-comment-text-hint`"
+              />
+              <span :class="ui.person()">
+                <span :id="`${id}-comment-text`">{{ t.webhookIncludeCommentText }}</span>
+                <span :id="`${id}-comment-text-hint`" :class="ui.personDetail()">
+                  {{ t.webhookIncludeCommentTextHint }}
+                </span>
+              </span>
+            </label>
           </div>
         </div>
       </template>
     </AppFormField>
-    <div :class="ui.switchRow()">
-      <span :class="ui.person()">
-        <span :class="ui.personName()">{{ t.webhookIncludeCommentText }}</span>
-        <span :class="ui.personDetail()">{{ t.webhookIncludeCommentTextHint }}</span>
-      </span>
-      <AppSwitch v-model="includeCommentText" :label="t.webhookIncludeCommentText" />
-    </div>
     <div v-if="endpoint" :class="ui.switchRow()">
       <span :class="ui.person()">
         <span :class="ui.personName()">{{ t.webhookEnabled }}</span>
