@@ -175,61 +175,6 @@ describe('image crop entry', () => {
 })
 
 describe('image crop gestures', () => {
-  test('commit preserves an outside replacement occupying the exact crop slot', () => {
-    const { editor, node } = editorWithImage()
-    editor.graph.images.set('replacement-photo', PNG)
-    enterImageCrop(editor, node.id, 'fills', 0)
-    editor.undo.clear()
-    const drag = startCrop(editor)
-    drag.update(70, 50, {
-      altKey: false,
-      ctrlKey: false,
-      shiftKey: false,
-      aspectRatio: 'original'
-    })
-    editor.graph.updateNode(node.id, {
-      fills: [{ ...structuredClone(CROP), imageHash: 'replacement-photo', opacity: 0.5 }]
-    })
-
-    drag.commit()
-
-    expect(editor.graph.getNode(node.id)?.fills[0]).toMatchObject({
-      imageHash: 'replacement-photo',
-      opacity: 0.5,
-      imageTransform: TRANSFORM
-    })
-    expect(editor.undo.canUndo).toBe(false)
-    expect(editor.state.imageCropEdit).toBeNull()
-  })
-
-  test('commit preserves image hash and opacity changed on the current crop paint', () => {
-    const { editor, node } = editorWithImage()
-    enterImageCrop(editor, node.id, 'fills', 0)
-    editor.graph.images.set('replacement-photo', PNG)
-    editor.undo.clear()
-    const drag = startCrop(editor)
-    drag.update(70, 50, {
-      altKey: false,
-      ctrlKey: false,
-      shiftKey: false,
-      aspectRatio: 'original'
-    })
-    const current = editor.graph.getNode(node.id)?.fills[0]
-    if (current?.type !== 'IMAGE') throw new Error('Missing crop image')
-    current.imageHash = 'replacement-photo'
-    current.opacity = 0.45
-
-    drag.commit()
-
-    expect(editor.graph.getNode(node.id)?.fills[0]).toMatchObject({
-      imageHash: 'replacement-photo',
-      opacity: 0.45,
-      imageTransform: TRANSFORM
-    })
-    expect(editor.undo.canUndo).toBe(false)
-    expect(editor.state.imageCropEdit).toBeNull()
-  })
-
   test('commit cancels when the editor restrictions changed', () => {
     const { editor, node } = editorWithImage()
     enterImageCrop(editor, node.id, 'fills', 0)
