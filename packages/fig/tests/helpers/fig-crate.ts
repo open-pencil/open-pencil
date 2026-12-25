@@ -138,7 +138,9 @@ export async function openWithCrate(file: Uint8Array): Promise<CrateDocument> {
 type Tree = ReadonlyArray<{ sourceId: string; depth: number }>
 
 /** The TypeScript reader's page in the crate's order, depth first. */
-function flatten(page: InstanceOccurrence): Array<{ layer: InstanceOccurrence; depth: number }> {
+export function flatten(
+  page: InstanceOccurrence
+): Array<{ layer: InstanceOccurrence; depth: number }> {
   const layers: Array<{ layer: InstanceOccurrence; depth: number }> = []
   const walk = (layer: InstanceOccurrence, depth: number): void => {
     layers.push({ layer, depth })

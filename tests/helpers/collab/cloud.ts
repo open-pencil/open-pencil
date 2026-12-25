@@ -37,9 +37,9 @@ export async function until(condition: () => boolean): Promise<void> {
   }
 }
 
-/** A Cloud relay that stops once the test ends. */
-export async function startRelay() {
-  const relay = await startTestRelay()
+/** A Cloud relay that stops once the test ends, carrying on from another's `rooms` when given them. */
+export async function startRelay(rooms?: Relay['rooms']) {
+  const relay = await startTestRelay(rooms)
   cleanups.push(() => relay.close())
   return relay
 }

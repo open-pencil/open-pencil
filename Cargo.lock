@@ -3924,14 +3924,17 @@ dependencies = [
 name = "open-pencil-scene-graph"
 version = "0.2.0"
 dependencies = [
+ "indexmap 2.14.2",
+ "kurbo",
  "open-pencil-fig",
  "serde",
  "serde_json",
+ "serde_with",
 ]
 
 [[package]]
 name = "open_pencil"
-version = "0.19.0-beta.2"
+version = "0.19.0"
 dependencies = [
  "arboard",
  "fix-path-env",

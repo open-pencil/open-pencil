@@ -52,12 +52,7 @@ import { parseFigma } from '#core/figma-api/validation'
 import { paintColorVariables } from '#core/figma-api/variables/bindings'
 import type { FigmaVariableAlias } from '#core/figma-api/variables/values'
 import { rangeFillsRuns } from '#core/text/character/bindings'
-import {
-  characterStyles,
-  nodeStyle,
-  styleRunsWithPatch,
-  type TextStylePatch
-} from '#core/text/character/style'
+import { characterStyles, nodeStyle, styleRunsWithPatch } from '#core/text/character/style'
 import { textStyleName } from '#core/text/font/names'
 
 import { rangeDecorationPatch, type DecorationField } from './decoration'
@@ -113,7 +108,7 @@ type RangeSetter = (
   end: number,
   value: unknown,
   graph: SceneGraph
-) => TextStylePatch
+) => CharacterStyleOverride
 
 /** A `setRangeTextDecoration*` method's setter. */
 function underlineStyle(field: DecorationField): RangeSetter {

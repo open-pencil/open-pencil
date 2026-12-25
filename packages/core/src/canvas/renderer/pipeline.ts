@@ -5,9 +5,11 @@ import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import { needsImagePreviews } from '#core/canvas/images/previews'
 import { recordSamplingDetail } from '#core/canvas/images/sampling'
 import { emptyTitleHits } from '#core/canvas/labels/title/hits'
+import { selectionHandles } from '#core/canvas/overlays/selection'
 import { paintPageBackground } from '#core/canvas/page/background'
 import { type PageKey, pageKeyFor } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
+import { passOverTiles } from '#core/canvas/renderer/tiles/frame'
 import { warmUpEffectPrograms } from '#core/canvas/warm-up'
 import { framePlay, liveFrames } from '#core/editor/play/in-place'
 import type { EditorState } from '#core/editor/types'
@@ -177,7 +179,6 @@ export function renderFromEditorState(
       moments,
       hoveredNodeId: editChrome ? state.hoveredNodeId : null,
       showPixelGrid: showsPixelGrid(profile, state),
-      showSizeLabels: state.showSizeLabels,
       titleLayout: state.titleLayout,
       titlePlay: (node) => framePlay(graph, state, node.id),
       hoveredTitleButton: editChrome ? state.hoveredTitleButton : null,
@@ -211,9 +212,8 @@ export function renderFromEditorState(
       designIssues: state.designIssues,
       textMatches: state.textMatches,
       codeFocusNodeId: state.codeFocusNodeId,
-      scaleTool: state.activeTool === 'SCALE',
       autoLayoutHover: state.autoLayoutHover,
-      shapeHandleHover: state.shapeHandleHover,
+      ...selectionHandles(state, profile),
       connectorTarget: state.connectorTarget
     },
     // Recorded pictures follow what the canvas draws, not every document change.
@@ -400,8 +400,6 @@ export function render(
   const sceneCanvas = documentSurface?.getCanvas() ?? canvas
   if (layer === 'overlays') {
     canvas.clear(r.ck.Color4f(0, 0, 0, 0))
-  } else {
-    paintPageBackground(r, sceneCanvas, { x: r.panX * r.dpr, y: r.panY * r.dpr }, r.zoom * r.dpr)
   }
 
   r.worldViewport = {
@@ -421,16 +419,15 @@ export function render(
   )
 
   if (layer !== 'overlays') {
-    // Drawn directly, the whole scene is on screen this frame.
-    if (requiresUncachedSceneRender) {
-      r.tiledScenePending = false
-      r.tiledSceneCovered = true
+    if (requiresUncachedSceneRender) passOverTiles(r)
+    const beginScene = () => {
+      const origin = { x: r.panX * r.dpr, y: r.panY * r.dpr }
+      paintPageBackground(r, sceneCanvas, origin, r.zoom * r.dpr)
+      sceneCanvas.scale(r.dpr, r.dpr)
+      clipToStage(r, sceneCanvas, graph)
     }
     const sceneSaves = sceneCanvas.save()
     try {
-      sceneCanvas.scale(r.dpr, r.dpr)
-      clipToStage(r, sceneCanvas, graph)
-
       p.beginPhase('render:scene')
       if (layer === 'scene' && !requiresUncachedSceneRender) {
         // The scene layer is tiles, idle or moving; the whole-scene picture serves one canvas.
@@ -439,13 +436,15 @@ export function render(
           sceneCanvas,
           graph,
           sceneVersion,
-          r.navigationGeneration
+          r.navigationGeneration,
+          beginScene
         )
         r.tiledScenePending = tiled.pending
         r.tiledSceneBackgroundPending = tiled.backgroundPending
         r.tiledSceneCovered = tiled.covered
         p.setScenePictureMode('hit', tiled.covered ? 'tiled' : 'tiled-fallback')
       } else {
+        beginScene()
         sceneCanvas.translate(r.panX, r.panY)
         sceneCanvas.scale(r.zoom, r.zoom)
         renderSceneContent(

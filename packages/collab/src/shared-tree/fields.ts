@@ -16,7 +16,7 @@ import { randomIndex } from '@open-pencil/std/random'
  * changed as no load does (`file-pages.ts`). Both only gain entries; a build that reads neither
  * still reads the rest of the document.
  */
-export const TREE_FORMAT = 11
+export const TREE_FORMAT = 12
 export const PARENTS_FIELD = 'parents'
 export const ORDER_KEY_FIELD = 'orderKey'
 export const PAGE_FIELD = 'page'

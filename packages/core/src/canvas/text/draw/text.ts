@@ -125,7 +125,7 @@ export function drawTextEmoji(r: SkiaRenderer, canvas: Canvas, node: SceneNode):
  * glyphs stand in for a missing or substituted font and keep path text on its path. Not while the
  * text is edited either: the caret, selection, and hit testing follow the live layout.
  */
-function drawsSaved(r: SkiaRenderer, node: SceneNode): boolean {
+export function drawsSaved(r: SkiaRenderer, node: SceneNode): boolean {
   const readiness = r.nodeFontReadiness(node)
   // Fonts still loading leave nothing else to draw, edited or not.
   if (readiness === 'pending') return true

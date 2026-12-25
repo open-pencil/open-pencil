@@ -9,6 +9,11 @@ import {
   nestedInstanceRecords
 } from '#fig-tests/helpers/bindings/locked-ratio'
 import { scaledInstanceBindingItsPadding } from '#fig-tests/helpers/bindings/scaled-instance'
+import {
+  INSTANCE_SCALE,
+  scaledCards,
+  withShaderEffectFirst
+} from '#fig-tests/helpers/bindings/scaled-shadow'
 import { TEXT_PATH_DOCUMENTS } from '#fig-tests/helpers/bindings/text-path'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { boundNestedScaledText } from '#fig-tests/helpers/instance-overrides/nested-scale'
@@ -78,6 +83,19 @@ test.each(Object.entries(ALIAS_MODE_DOCUMENTS))(
     await expectCrateBindsAsReader(records)
   }
 )
+
+test.each([
+  ['a constant times a variable', 2],
+  ['a variable alone in the effects a scaled instance writes', 1 / INSTANCE_SCALE]
+])('the scene graph crate scales a shadow bound to %s as the reader does', async (_, factor) => {
+  await expectCrateBindsAsReader(scaledCards({ factor, instanceWritesEffects: true }))
+})
+
+test('the scene graph crate counts a shader effect before a bound shadow, as the reader does', async () => {
+  await expectCrateBindsAsReader(
+    withShaderEffectFirst(scaledCards({ factor: 1, instanceWritesEffects: false }))
+  )
+})
 
 const SHOWN_IN_SECOND_MODE: NodeChange = {
   guid: guid(7),

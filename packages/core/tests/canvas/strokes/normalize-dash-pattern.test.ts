@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { normalizeDashPattern } from '#core/canvas/strokes/draw'
+import { dashCycle, normalizeDashPattern } from '#core/canvas/strokes/draw'
 
 describe('normalizeDashPattern', () => {
   test('preserves valid values and mirrors odd-length patterns', () => {
@@ -8,7 +8,14 @@ describe('normalizeDashPattern', () => {
     expect(normalizeDashPattern([8, 4])).toEqual([8, 4])
     expect(normalizeDashPattern([8])).toEqual([8, 8])
     expect(normalizeDashPattern([8, 4, 2])).toEqual([8, 4, 2, 8, 4, 2])
-    expect(normalizeDashPattern([0, 4])).toEqual([0, 4])
+  })
+
+  // Figma dashes [0, 10] as [10] and [5, 0, 3, 7] as [5, 3, 7]: a length of zero is dropped.
+  test('drops lengths of zero, as Figma does', () => {
+    expect(normalizeDashPattern([0, 4])).toEqual([4, 4])
+    expect(normalizeDashPattern([0, 10, 0, 20])).toEqual([10, 20])
+    expect(dashCycle([5, 0, 3, 7])).toEqual([5, 3, 7])
+    expect(normalizeDashPattern([5, 0, 3, 7])).toEqual([5, 3, 7, 5, 3, 7])
   })
 
   test('draws lengths Skia refuses as a solid line', () => {

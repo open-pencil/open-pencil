@@ -211,7 +211,7 @@
     },
     "packages/canvaskit": {
       "name": "@open-pencil/canvaskit",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@webgpu/types": "0.1.21",
       },
@@ -221,7 +221,7 @@
     },
     "packages/cli": {
       "name": "@open-pencil/cli",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "bin": {
         "openpencil": "./bin/openpencil.js",
       },
@@ -238,6 +238,7 @@
         "comark": "0.9.2",
         "es-toolkit": "^1.53.2",
         "js-base64": "^3.9.8",
+        "proper-lockfile": "4.1.2",
         "valibot": "^1.5.0",
       },
       "devDependencies": {
@@ -245,11 +246,12 @@
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/test-support": "workspace:*",
         "@types/bun": "^1.5.0",
+        "@types/proper-lockfile": "4.1.4",
       },
     },
     "packages/cloud": {
       "name": "@open-pencil/cloud",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "bin": {
         "openpencil-services": "./dist/bin/services.mjs",
         "openpencil-cloud": "./dist/bin/server.mjs",
@@ -338,7 +340,7 @@
     },
     "packages/collab": {
       "name": "@open-pencil/collab",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@noble/hashes": "^2.4.0",
         "@open-pencil/scene-graph": "workspace:*",
@@ -360,7 +362,7 @@
     },
     "packages/comark": {
       "name": "@open-pencil/comark",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@comark/vue": "0.9.2",
         "comark": "0.9.2",
@@ -384,7 +386,7 @@
     },
     "packages/core": {
       "name": "@open-pencil/core",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@figma/plugin-typings": "^1.143.0",
         "@iconify/utils": "^3.1.4",
@@ -471,7 +473,7 @@
     },
     "packages/design-jsx": {
       "name": "@open-pencil/design-jsx",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@lezer/common": "^1.5.2",
         "@lezer/javascript": "^1.5.4",
@@ -539,7 +541,7 @@
     },
     "packages/dom-css": {
       "name": "@open-pencil/dom-css",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@acemir/cssom": "^0.10.1",
         "@noble/hashes": "^2.4.0",
@@ -589,7 +591,7 @@
     },
     "packages/drawio": {
       "name": "@open-pencil/drawio",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@xmldom/xmldom": "^0.9.12",
         "fflate": "^0.8.3",
@@ -605,7 +607,7 @@
     },
     "packages/embed": {
       "name": "@open-pencil/embed",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@open-pencil/std": "workspace:*",
         "ufo": "^1.6.4",
@@ -621,7 +623,7 @@
     },
     "packages/emit": {
       "name": "@open-pencil/emit",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@sveltejs/acorn-typescript": "^1.0.13",
         "acorn": "^8.18.0",
@@ -640,7 +642,7 @@
     },
     "packages/feedback": {
       "name": "@open-pencil/feedback",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@internationalized/date": "^3.12.4",
         "@open-pencil/fig": "workspace:*",
@@ -667,7 +669,7 @@
     },
     "packages/fig": {
       "name": "@open-pencil/fig",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@noble/hashes": "^2.4.0",
         "@open-pencil/std": "workspace:*",
@@ -690,7 +692,7 @@
     },
     "packages/harness": {
       "name": "@open-pencil/harness",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "bin": {
         "openpencil-harness": "./dist/stdio.mjs",
       },
@@ -709,7 +711,7 @@
     },
     "packages/html-engine": {
       "name": "@open-pencil/html-engine",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@open-pencil/dom-css": "workspace:*",
         "@open-pencil/std": "workspace:*",
@@ -728,7 +730,7 @@
     },
     "packages/kiwi": {
       "name": "@open-pencil/kiwi",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@hpcc-js/wasm-zstd": "^1.16.2",
         "fflate": "^0.8.3",
@@ -742,7 +744,7 @@
     },
     "packages/mcp": {
       "name": "@open-pencil/mcp",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "bin": {
         "mcp": "./dist/stdio.mjs",
         "openpencil-mcp": "./dist/stdio.mjs",
@@ -774,7 +776,7 @@
     },
     "packages/mermaid": {
       "name": "@open-pencil/mermaid",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "entities": "^9.0.0",
         "parse5": "^8.0.1",
@@ -790,7 +792,7 @@
     },
     "packages/oxlint-plugin": {
       "name": "@open-pencil/oxlint-plugin",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@oxlint/plugins": "1.57.0",
         "es-toolkit": "^1.53.2",
@@ -804,7 +806,7 @@
     },
     "packages/pen": {
       "name": "@open-pencil/pen",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@open-pencil/std": "workspace:*",
         "es-toolkit": "^1.53.2",
@@ -823,7 +825,7 @@
     },
     "packages/pixso": {
       "name": "@open-pencil/pixso",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "fflate": "^0.8.3",
         "valibot": "^1.5.0",
@@ -840,7 +842,7 @@
     },
     "packages/scene-graph": {
       "name": "@open-pencil/scene-graph",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@noble/hashes": "^2.4.0",
         "@open-pencil/std": "workspace:*",
@@ -866,7 +868,7 @@
     },
     "packages/sketch": {
       "name": "@open-pencil/sketch",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@sketch-hq/sketch-file-format-ts": "^6.5.0",
         "es-toolkit": "^1.53.2",
@@ -887,7 +889,7 @@
     },
     "packages/std": {
       "name": "@open-pencil/std",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@types/bun": "^1.5.0",
@@ -897,7 +899,7 @@
     },
     "packages/taffy": {
       "name": "@open-pencil/taffy",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "devDependencies": {
         "@open-pencil/fork-releases-tools": "workspace:*",
       },
@@ -938,7 +940,7 @@
     },
     "packages/theme": {
       "name": "@open-pencil/theme",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "devDependencies": {
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@types/bun": "^1.5.0",
@@ -948,7 +950,7 @@
     },
     "packages/vue": {
       "name": "@open-pencil/vue",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
       "dependencies": {
         "@atlaskit/pragmatic-drag-and-drop": "^4.0.0",
         "@atlaskit/pragmatic-drag-and-drop-hitbox": "^3.0.0",
@@ -1071,7 +1073,7 @@
     "tools/checks/vue-types": {
       "name": "@open-pencil/vue-types-tools",
       "dependencies": {
-        "@vue/content-mapper": "4.0.0-alpha.14",
+        "@vue/content-mapper": "4.0.0-alpha.17",
         "typescript": "7.1.2",
       },
     },
@@ -2119,6 +2121,12 @@
     "@lottiefiles/dotlottie-web": ["@lottiefiles/dotlottie-web@0.83.2", "", {}, "sha512-MMI4RVcFtB5Vjv9mwbP8oWsSqy4N7GO2P+jwHVLo4GjbYAdR4Z7seK3rR7YefpcfayWrsQogaORMBzv6YFWntQ=="],
 
     "@marijn/find-cluster-break": ["@marijn/find-cluster-break@1.0.3", "", {}, "sha512-FY+MKLBoTsLNJF/eLWaOsXGdz6uh3Iu1axjPf6TUq92IYumcTcXWHoS747JARLkcdlJ/Waiaxc5wQfFO8jC6NA=="],
+
+    "@mdit-vue/plugin-component": ["@mdit-vue/plugin-component@4.0.0", "", { "dependencies": { "@mdit-vue/types": "4.0.0", "markdown-it": "^15.0.3" } }, "sha512-AflqdSLBBWtDhgTuJTF9i+/xp2g95NXzOCC1LYmNa24PJn59csZyu1ZJx/QcTYUqF6PmDOHL0BkhFT0bjJPhTw=="],
+
+    "@mdit-vue/plugin-sfc": ["@mdit-vue/plugin-sfc@4.0.0", "", { "dependencies": { "@mdit-vue/types": "4.0.0", "markdown-it": "^15.0.3" } }, "sha512-PolNeZ3zJLcVahGN3j/97kVv6I1M2yKx1HU6O31hPuBAKCEXJTXvE4UDkomv6jPVuOkvAemIDqNIscbN4Gn55Q=="],
+
+    "@mdit-vue/types": ["@mdit-vue/types@4.0.0", "", { "dependencies": { "markdown-it": "^15.0.3" } }, "sha512-c8YYON97dW2WIE5zPwH5noB8a9JYsvktEZLy8G3nLcsDJTlnzVJ0Ux9VRNqkv8yEHN+iTLP53wuB+Vd79ntICw=="],
 
     "@mdn/browser-compat-data": ["@mdn/browser-compat-data@6.1.5", "", {}, "sha512-PzdZZzRhcXvKB0begee28n5lvwAcinGKYuLZOVxHAZm+n7y01ddEGfdS1ZXRuVcV+ndG6mSEAE8vgudom5UjYg=="],
 
@@ -3250,7 +3258,7 @@
 
     "@vue/compiler-ssr": ["@vue/compiler-ssr@3.5.47", "", { "dependencies": { "@vue/compiler-dom": "3.5.47", "@vue/shared": "3.5.47" } }, "sha512-7Ck+2eIkftCCw/07GaGJhPoH5UB2GLmP4XQz5BjyVyuL0CEKw0WQvLVb0iTdhMsSdcvcWfKTC+/Tf/NJGOa27w=="],
 
-    "@vue/content-mapper": ["@vue/content-mapper@4.0.0-alpha.14", "", { "dependencies": { "@vue/compiler-dom": "^3.5.0", "@vue/shared": "^3.5.0", "alien-signals": "^3.2.1", "muggle-string": "^1.0.6", "path-browserify": "^1.0.1", "picomatch": "^4.0.4" }, "peerDependencies": { "typescript": ">=7.1.0-beta || >=7.1.1-0 || >=7.2.0-0" }, "optionalPeers": ["typescript"] }, "sha512-8FOmzsvamO9qXdJPsByN842xBKBZoxMYgUVJPBbvm9UbJfnvbeJPkgRncU/YS2Xx7VMwjQ2w1NJ0O8gEetGSMA=="],
+    "@vue/content-mapper": ["@vue/content-mapper@4.0.0-alpha.17", "", { "dependencies": { "@mdit-vue/plugin-component": "^4.0.0", "@mdit-vue/plugin-sfc": "^4.0.0", "@vue/compiler-dom": "^3.5.0", "@vue/shared": "^3.5.0", "alien-signals": "^3.2.1", "entities": "^7.0.1", "markdown-it": "^15.1.0", "markdown-it-container": "^4.0.0", "muggle-string": "^1.0.6", "path-browserify": "^1.0.1", "picomatch": "^4.0.4" }, "peerDependencies": { "typescript": "*" }, "optionalPeers": ["typescript"] }, "sha512-Zd7JD5eEWY7u9ifTisblmvRmzlAb2dVzQOJYKROyRvoUJojZhOJ+OBpjZ1rZHPIYhPTB/StuTWwKVC6F+Sfkrw=="],
 
     "@vue/devtools-api": ["@vue/devtools-api@8.2.1", "", { "dependencies": { "@vue/devtools-kit": "^8.2.1" } }, "sha512-6u4vXBlIBAC1wMplIZgpyPn7uh/s4Bf6F5bMzvLv+EdJ0aHs/+4B7Ygv864EStQSjRbsRzTko/kUG1A1IejQ3A=="],
 
@@ -4409,6 +4417,8 @@
     "markdown-exit": ["markdown-exit@2.1.3", "", { "dependencies": { "character-entities": "^2.0.2", "linkify-it": "^6.1.0", "mdurl": "^2.1.0", "punycode.js": "^2.3.1", "uc.micro": "^3.0.0" } }, "sha512-kHd0ffgNzRsjyd8ovxZX1iQsv1tkpRU9F7EGDcrMDxB6IwF5w0IMphqhIfDCSlgTh+NYSFyANaGQHsgHZU7mDw=="],
 
     "markdown-it": ["markdown-it@14.3.1", "", { "dependencies": { "argparse": "^2.0.1", "entities": "^4.5.0", "linkify-it": "^5.0.2", "mdurl": "^2.0.0", "punycode.js": "^2.3.1", "uc.micro": "^2.1.0" }, "bin": { "markdown-it": "bin/markdown-it.mjs" } }, "sha512-4Ej49aYTDFIQ+uBkfX8GBvJGccoARxxPep+7aWTs55ozbjQJpW9M26Fe53vnGgvLeVzva/amzjQQaQu9w0vMhA=="],
+
+    "markdown-it-container": ["markdown-it-container@4.0.0", "", {}, "sha512-HaNccxUH0l7BNGYbFbjmGpf5aLHAMTinqRZQAEQbMr2cdD3z91Q6kIo1oUn1CQndkT03jat6ckrdRYuwwqLlQw=="],
 
     "markdown-table": ["markdown-table@3.0.4", "", {}, "sha512-wiYz4+JrLyb/DqW2hkFJxP7Vd7JuTDm77fvbM8VfEQdmSMqcImWeeRbHwZjBjIFki/VaMK2BhFi7oUUZeM5bqw=="],
 
@@ -5720,6 +5730,12 @@
 
     "@isaacs/cliui/wrap-ansi": ["wrap-ansi@8.1.0", "", { "dependencies": { "ansi-styles": "^6.1.0", "string-width": "^5.0.1", "strip-ansi": "^7.0.1" } }, "sha512-si7QWI6zUMq56bESFvagtmzMdGOtoxfR+Sez11Mobfc7tm+VkUckk9bW2UeffTGVUbOksxmSw0AA2gs8g71NCQ=="],
 
+    "@mdit-vue/plugin-component/markdown-it": ["markdown-it@15.2.0", "", { "dependencies": { "argparse": "^3.0.4", "entities": "^8.1.0", "linkify-it": "^6.1.2", "mdurl": "^2.1.0", "punycode.js": "^2.3.1", "uc.micro": "^3.0.0" }, "bin": { "markdown-it": "bin/markdown-it.mjs" } }, "sha512-VNZbudCJJe79woBxhGjMtsUuJ3tyh+G7hG0HQRv5QpXx0CgoprqUuGsgeFPF5SjDe1IREN5OchFqx9YWVLk3NQ=="],
+
+    "@mdit-vue/plugin-sfc/markdown-it": ["markdown-it@15.2.0", "", { "dependencies": { "argparse": "^3.0.4", "entities": "^8.1.0", "linkify-it": "^6.1.2", "mdurl": "^2.1.0", "punycode.js": "^2.3.1", "uc.micro": "^3.0.0" }, "bin": { "markdown-it": "bin/markdown-it.mjs" } }, "sha512-VNZbudCJJe79woBxhGjMtsUuJ3tyh+G7hG0HQRv5QpXx0CgoprqUuGsgeFPF5SjDe1IREN5OchFqx9YWVLk3NQ=="],
+
+    "@mdit-vue/types/markdown-it": ["markdown-it@15.2.0", "", { "dependencies": { "argparse": "^3.0.4", "entities": "^8.1.0", "linkify-it": "^6.1.2", "mdurl": "^2.1.0", "punycode.js": "^2.3.1", "uc.micro": "^3.0.0" }, "bin": { "markdown-it": "bin/markdown-it.mjs" } }, "sha512-VNZbudCJJe79woBxhGjMtsUuJ3tyh+G7hG0HQRv5QpXx0CgoprqUuGsgeFPF5SjDe1IREN5OchFqx9YWVLk3NQ=="],
+
     "@modelcontextprotocol/client/eventsource-parser": ["eventsource-parser@3.1.1", "", {}, "sha512-EKN1vKAMcZ8MlYMpaNuxN6R9yakzH6uajHcHVTqWJzvu5pWw9DyhbP35HH8MVBQ+dZjAfDxk+A8NiR9KWaXiyQ=="],
 
     "@modelcontextprotocol/server/@modelcontextprotocol/core": ["@modelcontextprotocol/core@2.0.0", "", { "dependencies": { "zod": "^4.2.0" } }, "sha512-pJCEwGG7Lfr/+PQp9ZTwKXNeO5wzbfKL7H3MYpCorM4oFBoQrdjnBgEoqG+RjhsvS1FKrDbKux+M1HhlnGWqcA=="],
@@ -5823,6 +5839,10 @@
     "@vue/compiler-core/entities": ["entities@7.0.1", "", {}, "sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA=="],
 
     "@vue/compiler-sfc/magic-string": ["magic-string@0.30.21", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.5" } }, "sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ=="],
+
+    "@vue/content-mapper/entities": ["entities@7.0.1", "", {}, "sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA=="],
+
+    "@vue/content-mapper/markdown-it": ["markdown-it@15.2.0", "", { "dependencies": { "argparse": "^3.0.4", "entities": "^8.1.0", "linkify-it": "^6.1.2", "mdurl": "^2.1.0", "punycode.js": "^2.3.1", "uc.micro": "^3.0.0" }, "bin": { "markdown-it": "bin/markdown-it.mjs" } }, "sha512-VNZbudCJJe79woBxhGjMtsUuJ3tyh+G7hG0HQRv5QpXx0CgoprqUuGsgeFPF5SjDe1IREN5OchFqx9YWVLk3NQ=="],
 
     "@vue/content-mapper/picomatch": ["picomatch@4.0.7", "", {}, "sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA=="],
 
@@ -6404,6 +6424,18 @@
 
     "@isaacs/cliui/wrap-ansi/ansi-styles": ["ansi-styles@6.2.3", "", {}, "sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg=="],
 
+    "@mdit-vue/plugin-component/markdown-it/entities": ["entities@8.1.0", "", {}, "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA=="],
+
+    "@mdit-vue/plugin-component/markdown-it/linkify-it": ["linkify-it@6.1.2", "", { "dependencies": { "uc.micro": "^3.0.0" } }, "sha512-cSnsAHdN6l53Dnq8OWZhivjOtShE/c39QDt891RYmA8KLN9Wt8szHE63V8Z7b2tTADnFnp5/i/Y07DHRzEUnTQ=="],
+
+    "@mdit-vue/plugin-sfc/markdown-it/entities": ["entities@8.1.0", "", {}, "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA=="],
+
+    "@mdit-vue/plugin-sfc/markdown-it/linkify-it": ["linkify-it@6.1.2", "", { "dependencies": { "uc.micro": "^3.0.0" } }, "sha512-cSnsAHdN6l53Dnq8OWZhivjOtShE/c39QDt891RYmA8KLN9Wt8szHE63V8Z7b2tTADnFnp5/i/Y07DHRzEUnTQ=="],
+
+    "@mdit-vue/types/markdown-it/entities": ["entities@8.1.0", "", {}, "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA=="],
+
+    "@mdit-vue/types/markdown-it/linkify-it": ["linkify-it@6.1.2", "", { "dependencies": { "uc.micro": "^3.0.0" } }, "sha512-cSnsAHdN6l53Dnq8OWZhivjOtShE/c39QDt891RYmA8KLN9Wt8szHE63V8Z7b2tTADnFnp5/i/Y07DHRzEUnTQ=="],
+
     "@open-pencil/vue-types-tools/typescript/@typescript/typescript-aix-ppc64": ["@typescript/typescript-aix-ppc64@7.1.2", "", { "os": "aix", "cpu": "ppc64" }, "sha512-YsNgZa+GznqU44qLeZgixR7cwSCJO9WHuI0bf7CtPV8Z1knfzy5kIU/I+P5b4BLtNNLyz6OAbDHLzCFN+jJLpg=="],
 
     "@open-pencil/vue-types-tools/typescript/@typescript/typescript-darwin-arm64": ["@typescript/typescript-darwin-arm64@7.1.2", "", { "os": "darwin", "cpu": "arm64" }, "sha512-ROVgh8dtipoZEPF/9iT0KXjmSYYqEvJkE0lZ04hCOXuJM7aaZk/cqorkjTTxTg5flNNmgTkinIMKLso7xsqQAA=="],
@@ -6515,6 +6547,10 @@
     "@vue-macros/common/@vue/compiler-sfc/postcss": ["postcss@8.5.26", "", { "dependencies": { "nanoid": "^3.3.17", "picocolors": "^1.1.1", "source-map-js": "^1.2.1" } }, "sha512-u82N74LFzG8ca+dD8puPnplTXoGH4fTPpVGuIbt36G3qvNlkvfD0lEAZSxaly3KX8TS/L1A1gsCEmvKmBcVbkQ=="],
 
     "@vue-macros/common/@vue/compiler-sfc/source-map-js": ["source-map-js@1.2.2", "", {}, "sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw=="],
+
+    "@vue/content-mapper/markdown-it/entities": ["entities@8.1.0", "", {}, "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA=="],
+
+    "@vue/content-mapper/markdown-it/linkify-it": ["linkify-it@6.1.2", "", { "dependencies": { "uc.micro": "^3.0.0" } }, "sha512-cSnsAHdN6l53Dnq8OWZhivjOtShE/c39QDt891RYmA8KLN9Wt8szHE63V8Z7b2tTADnFnp5/i/Y07DHRzEUnTQ=="],
 
     "@wdio/cli/yargs/cliui": ["cliui@8.0.1", "", { "dependencies": { "string-width": "^4.2.0", "strip-ansi": "^6.0.1", "wrap-ansi": "^7.0.0" } }, "sha512-BSeNnyus75C4//NQ9gQt1/csTXyo/8Sb+afLAkzAptFuMsod9HFokGNudZpi/oQV73hnVK+sR+5PVRMd+Dr7YQ=="],
 

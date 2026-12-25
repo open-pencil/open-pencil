@@ -148,6 +148,20 @@ describe('tile planner', () => {
     cache.clear()
   })
 
+  test('a tile that lacks only a sharper image stands in for itself, until an edit reaches it', () => {
+    const cache = new TileImageCache()
+    const key = { pageId: 'page', level: 1, x: 0, y: 0 }
+    const bounds = { minX: 0, minY: 0, maxX: 512, maxY: 512 }
+    const standsIn = () => standInLookup(cache, 'page', 1, null, 'unedited')(key)
+    expect(standsIn()).toBe(false)
+    cache.install(renderedTile(key), 1)
+    cache.invalidateBounds('page', bounds, 2, 'refinement')
+    expect(standsIn()).toBe(true)
+    cache.invalidateBounds('page', bounds, 3)
+    expect(standsIn()).toBe(false)
+    cache.clear()
+  })
+
   test('plans the coarse backdrop only once the visible level and its overscan are complete', () => {
     const cache = new TileImageCache()
     cache.install(rendered(0), 2)

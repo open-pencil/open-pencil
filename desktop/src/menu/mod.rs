@@ -80,9 +80,10 @@ struct AppMenuFile {
 
 #[cfg(target_os = "macos")]
 fn app_menu_file() -> tauri::Result<AppMenuFile> {
-    Ok(serde_json::from_str(include_str!(
-        "../../generated/app-menu.json"
-    ))?)
+    Ok(serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/generated/app-menu.json"
+    )))?)
 }
 
 /// Whether `accelerator` holds a modifier other than Shift: Ctrl, Alt, Super, or Cmd.
@@ -284,7 +285,10 @@ fn build_recent_files_submenu<R: tauri::Runtime>(
 const HELP_MENU_LABEL: &str = "Help";
 
 fn schema_groups() -> serde_json::Result<Vec<MenuGroup>> {
-    serde_json::from_str(include_str!("../../generated/menu.json"))
+    serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/generated/menu.json"
+    )))
 }
 
 /// Whether the schema has a check item `id`, shown or hidden.

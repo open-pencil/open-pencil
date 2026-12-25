@@ -2,9 +2,11 @@ import { mapValues, omitBy, pick } from 'es-toolkit/object'
 
 import { cloneVectorNetwork, copyDerivedGlyphs, scaleGeometryPaths } from '../copy'
 import { scaledShapeTracks } from '../motion/shape'
-import { scaledTextLength } from '../text/lengths'
+import type { Vector } from '../primitives'
+import { pixelLength, scaledTextLength } from '../text/lengths'
 import { followsPath } from '../text/path'
 import {
+  type ConnectorEndpoint,
   type Effect,
   type Fill,
   type GridTrack,
@@ -20,6 +22,14 @@ import { scaledAtFloat32 } from './precision'
 
 function scaledOptional(value: number | null, scale: number): number | null {
   return value == null ? null : value * scale
+}
+
+/**
+ * A decoration length at `scale`, at double precision as `.fig` claims scale theirs: only pixels
+ * scale, since a percent follows the font size, and null is Auto.
+ */
+function scaledDecorationLength(length: TextLength | null, scale: number): TextLength | null {
+  return length?.unit === 'PIXELS' ? pixelLength(length.value * scale) : length
 }
 
 function scaledEffects(effects: readonly Effect[], scale: number): Effect[] {
@@ -130,7 +140,7 @@ function scaledStyleRuns(styleRuns: readonly StyleRun[], scale: number): StyleRu
       ...scaledTextStyleLengths(pick(run.style, RUN_LENGTH_FIELDS), scale),
       ...mapValues(
         omitBy(pick(run.style, RUN_DECORATION_FIELDS), (length) => length === undefined),
-        (length) => scaledOptional(length ?? null, scale)
+        (length) => scaledDecorationLength(length ?? null, scale)
       )
     }
   }))
@@ -217,6 +227,16 @@ function scaledPathText(node: SceneNode, scale: number): Partial<SceneNode> {
 
 const times = (value: number, scale: number): number => value * scale
 
+const scaledPoint = ({ x, y }: Vector, scale: number): Vector => ({ x: x * scale, y: y * scale })
+
+/**
+ * A connector's free end, whose point is in its parent's axes. An end on a layer is in that
+ * layer's axes, which scale only when it does (`resolvedEnd`, `rescaledEnds`).
+ */
+function scaledEnd(end: ConnectorEndpoint | null, scale: number): ConnectorEndpoint | null {
+  return end?.nodeId === null ? { ...end, position: scaledPoint(end.position, scale) } : end
+}
+
 /** A text length, in pixels or a percent of the font size, at `scale`. */
 function textStyleLength<T extends number | TextLength | null>(value: T, scale: number): T {
   return lengthAtScale(value, scale) as T
@@ -249,8 +269,8 @@ const FIELD_SCALERS: FieldScalers = {
   paragraphSpacing: textStyleLength,
   paragraphIndent: textStyleLength,
   listSpacing: textStyleLength,
-  textDecorationThickness: scaledOptional,
-  textUnderlineOffset: scaledOptional,
+  textDecorationThickness: scaledDecorationLength,
+  textUnderlineOffset: scaledDecorationLength,
   styleRuns: scaledStyleRuns,
   textParagraphs: scaledParagraphStyles,
   derivedTextHeight: scaledOptional,
@@ -278,7 +298,14 @@ const FIELD_SCALERS: FieldScalers = {
   // A path that changes shape keeps fitting the path it scales with.
   keyframeTracks: scaledKeyframeTracks,
   fillGeometry: (paths, scale) => scaleGeometryPaths(paths, scale, scale),
-  strokeGeometry: (paths, scale) => scaleGeometryPaths(paths, scale, scale)
+  strokeGeometry: (paths, scale) => scaleGeometryPaths(paths, scale, scale),
+  shapeUserHeight: times,
+  connectorStart: scaledEnd,
+  connectorEnd: scaledEnd,
+  connectorControlPoints: (points, scale) =>
+    points.map((point) => ({ ...point, position: scaledPoint(point.position, scale) })),
+  connectorCurveHandles: (handles, scale) =>
+    handles && [scaledPoint(handles[0], scale), scaledPoint(handles[1], scale)]
 }
 
 const SCALED_FIELDS = Object.keys(FIELD_SCALERS) as (keyof SceneNode)[]

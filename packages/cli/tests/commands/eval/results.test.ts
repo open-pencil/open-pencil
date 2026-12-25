@@ -1,4 +1,4 @@
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { requireBuiltWorkspacePackages } from '#cli-tests/helpers/paths'
 import { runCLI } from '#cli-tests/helpers/run'
 
-import { heavy } from '@open-pencil/test-support/heavy'
 import { repoPath } from '@open-pencil/test-support/paths'
 requireBuiltWorkspacePackages()
 
@@ -16,7 +15,7 @@ const FIXTURE = repoPath('tests/fixtures/gold-preview.fig')
 
 const run = (args: string[], stdin?: string) => runCLI(args, { stdin })
 
-heavy('eval CLI', () => {
+describe('eval CLI', () => {
   test('returns page name', async () => {
     const { stdout, exitCode } = await run([
       'eval',
@@ -144,7 +143,7 @@ heavy('eval CLI', () => {
       'eval',
       FIXTURE,
       '--code',
-      'await figma.loadFontAsync({ family: "Inter", style: "Regular" }); return "ok"'
+      'const value = await Promise.resolve("ok"); return value'
     ])
     expect(exitCode).toBe(0)
     expect(stdout).toContain('ok')

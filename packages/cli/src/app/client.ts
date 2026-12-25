@@ -4,6 +4,7 @@ import type { IncomingMessage } from 'node:http'
 import { readDiscoveryFile } from '@open-pencil/mcp/discovery'
 import type { DiscoveryInfo } from '@open-pencil/mcp/discovery'
 import { clientRPCDeadline, platformHasUnixSockets } from '@open-pencil/mcp/transport'
+import { hasErrorCode } from '@open-pencil/std/errors'
 
 import type { AppTarget } from '#cli/app/target'
 
@@ -119,11 +120,8 @@ class UnauthorizedError extends Error {
 
 function isSocketConnectionError(error: unknown): boolean {
   if (!(error instanceof Error)) return false
-  const code = 'code' in error ? String(error.code) : ''
   return (
-    code === 'ECONNREFUSED' ||
-    code === 'ENOENT' ||
-    code === 'FailedToOpenSocket' ||
+    hasErrorCode(error, 'ECONNREFUSED', 'ENOENT', 'FailedToOpenSocket') ||
     error.message.includes('ECONNREFUSED') ||
     error.message.includes('ENOENT')
   )

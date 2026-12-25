@@ -1,5 +1,4 @@
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
-import { uniq } from 'es-toolkit'
 
 import type { ColorProfile, SceneNode } from '@open-pencil/scene-graph'
 import { hasMotion, trimsPath } from '@open-pencil/scene-graph/motion'
@@ -36,24 +35,114 @@ export interface DrawingMotion {
   trims: boolean
 }
 
+/** A paint a drawing's shapes take from it, as a property of their own and its opacity. */
+type PaintChannel = 'fill' | 'stroke'
+
 /**
- * A layer's first fill and first stroke as the paint of its drawing: a solid one's color, in the
- * document's profile, and its paint opacity, as the drawing's shapes are painted; `none` for none.
+ * The custom properties a drawing holds its layer's first fill and first stroke in, for its shapes
+ * to paint with: whatever the vector renderer draws in a paint, a head or cap in the stroke's
+ * colour too, follows it as it animates.
  */
-function paintStyle(node: SceneNode, profile: ColorProfile): DesignStyleDeclaration {
-  const paint = (paints: SceneNode['fills'], name: 'fill' | 'stroke') => {
-    const shown = paints.find((each) => each.visible)
-    if (shown?.type !== 'SOLID') return { [name]: 'none' }
-    return {
-      [name]: cssColor({ ...shown.color, a: 1 }, profile),
-      [`${name}-opacity`]: String(Number(shown.opacity.toFixed(4)))
-    }
-  }
-  return { ...paint(node.fills, 'fill'), ...paint(node.strokes, 'stroke') }
-}
+export const DRAWING_PAINT_PROPERTIES = {
+  fill: '--op-paint-fill',
+  'fill-opacity': '--op-paint-fill-opacity',
+  stroke: '--op-paint-stroke',
+  'stroke-opacity': '--op-paint-stroke-opacity'
+} as const
+
+/** What a vector renderer writes in place of a layer's solid paint and its opacity. */
+export type DrawingPaintValues = Partial<Record<keyof typeof DRAWING_PAINT_PROPERTIES, string>>
+
+/**
+ * The `@property` rules that let the drawing paint properties ease between keyframes, as colours
+ * and numbers rather than switching halfway.
+ */
+export const DRAWING_PAINT_RULES: readonly string[] = (['fill', 'stroke'] as const).flatMap(
+  (channel) => [
+    `@property ${DRAWING_PAINT_PROPERTIES[channel]} { syntax: '<color>'; inherits: true; initial-value: transparent; }`,
+    `@property ${DRAWING_PAINT_PROPERTIES[`${channel}-opacity`]} { syntax: '<number>'; inherits: true; initial-value: 1; }`
+  ]
+)
+
+const CHANNELS = { fill: 'fills', stroke: 'strokes' } as const
+
+/** A layer's first visible fill or stroke. */
+const shownPaint = (node: SceneNode, channel: PaintChannel) =>
+  node[CHANNELS[channel]].find((paint) => paint.visible)
 
 /** Whether a track draws what the drawing paints: its first fill or stroke. */
 const paintsTrack = (address: string) => /^(fills|strokes)\/0\//.test(address)
+
+/**
+ * The paint a layer's vector renderer should write as the drawing's properties: its solid first
+ * fill and first stroke, when its timeline moves either. A gradient or image keeps its own paint.
+ */
+export function drawingPaints(node: SceneNode): DrawingPaintValues | undefined {
+  if (!hasMotion(node) || !Object.keys(node.keyframeTracks).some(paintsTrack)) return undefined
+  const values: DrawingPaintValues = {}
+  for (const channel of ['fill', 'stroke'] as const) {
+    if (shownPaint(node, channel)?.type !== 'SOLID') continue
+    const opacity = `${channel}-opacity` as const
+    values[channel] = `var(${DRAWING_PAINT_PROPERTIES[channel]})`
+    values[opacity] = `var(${DRAWING_PAINT_PROPERTIES[opacity]})`
+  }
+  return Object.keys(values).length > 0 ? values : undefined
+}
+
+/**
+ * The drawing paint properties for a layer at a moment: each paint's colour, in the document's
+ * profile, and its paint opacity, as the shapes are painted; transparent while it is hidden.
+ */
+function paintProperties(
+  node: SceneNode,
+  profile: ColorProfile,
+  channels: readonly PaintChannel[]
+): DesignStyleDeclaration {
+  const style: DesignStyleDeclaration = {}
+  for (const channel of channels) {
+    const shown = shownPaint(node, channel)
+    const solid = shown?.type === 'SOLID'
+    style[DRAWING_PAINT_PROPERTIES[channel]] = solid
+      ? cssColor({ ...shown.color, a: 1 }, profile)
+      : 'transparent'
+    style[DRAWING_PAINT_PROPERTIES[`${channel}-opacity`]] = solid
+      ? String(Number(shown.opacity.toFixed(4)))
+      : '0'
+  }
+  return style
+}
+
+/**
+ * An element with each attribute the renderer wrote as a drawing paint property moved to its
+ * style, where CSS resolves `var()`, and the channels it found.
+ */
+function paintedElement(
+  element: DesignElement,
+  values: ReadonlyMap<string, PaintChannel>,
+  found: Set<PaintChannel>
+): DesignElement {
+  const attrs: Record<string, string> = {}
+  const style: DesignStyleDeclaration = {}
+  for (const [name, value] of Object.entries(element.attrs)) {
+    const channel = values.get(value)
+    if (!channel) {
+      attrs[name] = value
+      continue
+    }
+    style[name] = value
+    found.add(channel)
+  }
+  if (Object.keys(style).length === 0) return element
+  return { ...element, attrs, inlineStyle: { ...element.inlineStyle, ...style } }
+}
+
+function withElements(
+  node: DesignNode,
+  change: (element: DesignElement) => DesignElement
+): DesignNode {
+  if (node.type !== 'element') return node
+  return change({ ...node, children: node.children.map((child) => withElements(child, change)) })
+}
 
 const stroked = (shape: DesignElement) =>
   Object.hasOwn(shape.attrs, 'stroke') && shape.attrs.stroke !== 'none'
@@ -104,13 +193,13 @@ function trimMask(id: string, shape: DesignElement, node: SceneNode): DesignElem
 }
 
 /**
- * A drawing ready to animate as its layer does: when every shape is painted with one solid fill
- * and one stroke, as a one-paint vector draws, the paint moves from the shapes to the drawing,
- * which they inherit it from, so its fill and stroke tracks play on the drawing; and when the
- * layer trims its strokes, each stroked shape takes a length of 1 for the dashes that trim it,
- * or, dashed itself, a mask that does. A drawing whose stroke is a saved outline, filled rather
- * than stroked, keeps its paint and draws in full: the vector renderer strokes a trimmed layer's
- * path instead (`trimsPath`). Returns the drawing, the style of the layer at a moment that
+ * A drawing ready to animate as its layer does. When the vector renderer wrote the layer's paint
+ * as the drawing paint properties (`drawingPaints`), they move to the shapes' style and the
+ * drawing holds them, so its fill and stroke tracks play on the drawing and reach every shape
+ * that paints with them. When the layer trims its strokes, each stroked shape takes a length of 1
+ * for the dashes that trim it, or, dashed itself, a mask that does. A drawing whose stroke is a
+ * saved outline, filled rather than stroked, draws in full: the vector renderer strokes a trimmed
+ * layer's path instead (`trimsPath`). Returns the drawing, the style of the layer at a moment that
  * animation compares, and what of its paint plays.
  */
 export function animatableDrawing(
@@ -121,28 +210,13 @@ export function animatableDrawing(
 ): { drawing: DesignElement; styleOf: StyleOf; shows: DrawingMotion } {
   const still = { drawing, styleOf, shows: { paints: false, trims: false } }
   if (!hasMotion(node)) return still
-  const addresses = Object.keys(node.keyframeTracks)
   const shapes = shapesOf(drawing)
   // The canvas strokes a vector's centreline; a saved outline is the stroke already filled.
   const outlined = node.strokes.some((stroke) => stroke.visible) && !shapes.some(stroked)
-  const solid = (value: string | undefined) => value === undefined || !value.startsWith('url(')
-  const uniform = PAINT_ATTRIBUTES.every(
-    (name) =>
-      uniq(shapes.map((shape) => shape.attrs[name])).length <= 1 &&
-      shapes.every((shape) => solid(shape.attrs[name]))
-  )
-  const paints = !outlined && uniform && shapes.length > 0 && addresses.some(paintsTrack)
   const trims = !outlined && shapes.some(stroked) && trimsPath(node)
-  if (!paints && !trims) return still
   const masks: DesignElement[] = []
-  const changed = withShapes(drawing, (shape) => {
-    const attrs = paints
-      ? Object.fromEntries(
-          Object.entries(shape.attrs).filter(
-            ([name]) => !(PAINT_ATTRIBUTES as readonly string[]).includes(name)
-          )
-        )
-      : { ...shape.attrs }
+  const trimmed = withShapes(drawing, (shape) => {
+    const attrs = { ...shape.attrs }
     if (trims && stroked(shape) && dashed(shape)) {
       const id = `${node.id.replace(/[^\w-]/g, '-')}-trim-${masks.length}`
       masks.push(trimMask(id, shape, node))
@@ -150,14 +224,27 @@ export function animatableDrawing(
     } else if (trims && stroked(shape)) attrs.pathLength = '1'
     return { ...shape, attrs }
   })
-  if (changed.type !== 'element') return still
+  const found = new Set<PaintChannel>()
+  const values = new Map(
+    Object.entries(drawingPaints(node) ?? {}).map(([name, value]) => [
+      value,
+      name.startsWith('stroke') ? ('stroke' as const) : ('fill' as const)
+    ])
+  )
+  const changed = withElements(trimmed, (element) => paintedElement(element, values, found))
+  const channels = [...found]
+  const paints = channels.length > 0
+  if ((!paints && !trims) || changed.type !== 'element') return still
   appendAll(changed.children, masks)
   const painted: StyleOf = paints
-    ? (layer) => ({ ...styleOf(layer), ...paintStyle(layer, profile) })
+    ? (layer) => ({ ...styleOf(layer), ...paintProperties(layer, profile, channels) })
     : styleOf
   return {
     drawing: paints
-      ? { ...changed, inlineStyle: { ...changed.inlineStyle, ...paintStyle(node, profile) } }
+      ? {
+          ...changed,
+          inlineStyle: { ...changed.inlineStyle, ...paintProperties(node, profile, channels) }
+        }
       : changed,
     styleOf: painted,
     shows: { paints, trims }

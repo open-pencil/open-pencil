@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref } from 'vue'
 
 import {
   effectOptions,
@@ -13,8 +13,7 @@ import {
   isShadow,
   selectionSpreadBlocker,
   spreadBlockerLabel,
-  type EffectChange,
-  type EffectEditSnapshot
+  type EffectChange
 } from '#vue/controls/effects/helpers'
 import { useNodeProps } from '#vue/controls/node-props/use'
 import { useEditor } from '#vue/editor/context'
@@ -31,8 +30,7 @@ export function useEffectsControls() {
   const expandedIndex = ref<number | null>(null)
   const { nodes } = useNodeProps()
   const spreadBlocker = computed(() => selectionSpreadBlocker(nodes.value))
-  const effectsBeforeScrub = shallowRef<Map<string, EffectEditSnapshot> | null>(null)
-  const editActions = createEffectEditActions(editor, effectsBeforeScrub)
+  const editActions = createEffectEditActions(editor)
   const controlActions = createEffectControlActions(expandedIndex)
 
   return {
@@ -61,6 +59,8 @@ export function useEffectsControls() {
     /** Applies a change to one effect on every selected layer in one undo step. */
     commitEffect: (index: number, changes: EffectChange) =>
       editActions.commitEffect(nodes.value, index, changes),
+    /** Puts back what a cancelled scrub previewed on every selected layer. */
+    cancelEffect: editActions.cancelEffect,
     ...controlActions
   }
 }

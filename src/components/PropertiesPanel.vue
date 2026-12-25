@@ -66,18 +66,14 @@ const problemCount = computed(() => {
   >
     <CloudVersionHistory v-if="history" />
     <CommentsPanel v-else-if="commenting" />
-    <TabsRoot
-      v-show="!commenting && !history"
-      v-model="activeTab"
-      class="flex min-h-0 flex-1 flex-col"
-    >
+    <TabsRoot v-show="!commenting && !history" v-model="activeTab" :class="tabStyles.root()">
       <TabsList :class="tabStyles.list()">
         <TabsTrigger
           value="design"
           data-test-id="properties-tab-design"
-          :class="tabStyles.trigger()"
+          :class="tabStyles.trigger({ class: 'min-w-0 shrink' })"
         >
-          {{ panels.design }}
+          <span class="truncate">{{ panels.design }}</span>
         </TabsTrigger>
         <TabsTrigger
           v-if="!animates"
