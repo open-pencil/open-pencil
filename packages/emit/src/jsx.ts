@@ -7,10 +7,11 @@ import { withQuotedStrings, type SyntaxNode } from './estree'
  * JSX attribute strings end at `"`, decode `&` entities, and keep backslashes literally,
  * so the printer's escapes for backslashes and line breaks would change the value. JSX
  * text also treats braces and angle brackets as syntax and trims whitespace at line
- * edges. Anything else is written as a string literal, which the printer escapes.
+ * edges, and Babel reads a tab in it as a space. Anything else is written as a string
+ * literal, which the printer escapes.
  */
 const LITERAL_ATTRIBUTE = /^[^"&\\\r\n]*$/
-const LITERAL_TEXT = /^[^{}<>&\r\n]*$/
+const LITERAL_TEXT = /^[^{}<>&\t\r\n]*$/
 
 export const identifier = (name: string): SyntaxNode => ({ type: 'JSXIdentifier', name })
 

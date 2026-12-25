@@ -212,6 +212,7 @@ export function createCanvasSurfaceManager({
     )
     renderLoop.markRendered()
     options?.onFrame?.({ panX: view.panX, panY: view.panY, zoom: view.zoom })
+    if (options?.layer !== 'overlays') editor.reportDrawn()
     reportPresented(state.renderer)
     if (options?.layer === 'scene' && tileWorkPending(state.renderer)) {
       renderLoop.markDirty()

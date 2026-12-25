@@ -133,14 +133,7 @@ impl HostProcesses {
         let kept = if keep_mcp { self.mcp_id() } else { None };
         let stopped: Vec<(u32, Running)> = {
             let mut running = self.lock();
-            let ids: Vec<u32> = running
-                .keys()
-                .copied()
-                .filter(|id| Some(*id) != kept)
-                .collect();
-            ids.into_iter()
-                .filter_map(|id| running.remove(&id).map(|process| (id, process)))
-                .collect()
+            running.extract_if(|id, _| Some(*id) != kept).collect()
         };
         for (id, running) in stopped {
             app.state::<Permissions>().ended(app, id);
@@ -237,6 +230,10 @@ fn from_editor<R: Runtime>(
 
 /// Starts a program from the table and returns its handle; what it sends arrives on `events`.
 #[tauri::command]
+#[expect(
+    clippy::too_many_lines,
+    reason = "each step undoes or depends on the ones before it, from the lock to the process table"
+)]
 pub async fn host_start<R: Runtime>(
     app: AppHandle<R>,
     webview: tauri::Webview<R>,

@@ -66,6 +66,7 @@ function savedDesktopDocument() {
     state,
     stopWatchingFile: () => undefined,
     startWatchingFile: async () => undefined,
+    withdrawReloadOffer: () => undefined,
     getRenderer: () => asDouble<NonNullable<Editor['renderer']>>({}),
     ...source
   })

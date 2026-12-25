@@ -52,6 +52,15 @@ export const workspaceInvitationParamsSchema = v.object({
   workspaceId: uuidParamSchema,
   invitationId: uuidParamSchema
 })
+export const webhookEndpointParamsSchema = v.object({
+  workspaceId: uuidParamSchema,
+  endpointId: uuidParamSchema
+})
+export const webhookDeliveryParamsSchema = v.object({
+  workspaceId: uuidParamSchema,
+  endpointId: uuidParamSchema,
+  deliveryId: uuidParamSchema
+})
 export const workspaceMemberParamsSchema = v.object({
   workspaceId: uuidParamSchema,
   userId: textParamSchema

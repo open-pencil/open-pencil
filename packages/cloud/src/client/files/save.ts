@@ -1,4 +1,4 @@
-import type { DocumentSummary } from '#cloud/contract'
+import type { DocumentSummary, SavedLayerStatus } from '#cloud/contract'
 
 import { CloudAPIError, type CloudAPIClient } from '../api'
 import { splitCloudDocument } from './archive'
@@ -51,6 +51,11 @@ export async function saveCloudDocument(input: {
   baseRevision: string | null
   /** A PNG of the file at `CLOUD_COVER_SIZE` for the gallery and link previews; null for none. */
   cover?: Uint8Array | null
+  /**
+   * The file's layers with a status, which the server compares with the last save's to tell the
+   * workspace's webhooks; left out when unknown, which keeps the last save's list.
+   */
+  statuses?: SavedLayerStatus[]
   objectFetch: CloudObjectFetch
   onProgress?: (progress: CloudTransferProgress) => void
 }): Promise<DocumentSummary> {
@@ -78,7 +83,8 @@ export async function saveCloudDocument(input: {
       kind: input.kind,
       multipart: upload.multipart,
       cover: cover?.checksum,
-      images: document.images.map((image) => ({ name: image.name, checksum: image.checksum }))
+      images: document.images.map((image) => ({ name: image.name, checksum: image.checksum })),
+      statuses: input.statuses
     })
   }
   return save().catch((error: unknown) => {

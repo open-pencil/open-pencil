@@ -5,6 +5,7 @@ import { librariesContract } from './libraries'
 import { publicSharingContract, sharingContract } from './sharing'
 import { documentToolsContract } from './tools'
 import { versionsContract } from './versions'
+import { webhooksContract } from './webhooks'
 import { sessionContract, workspacesContract } from './workspaces'
 
 export {
@@ -32,11 +33,13 @@ export {
 export { publicSharingContract, sharingContract } from './sharing'
 export { documentToolsContract } from './tools'
 export { versionsContract } from './versions'
+export { webhooksContract } from './webhooks'
 export { sessionContract, workspacesContract } from './workspaces'
 export {
   CLOUD_API_ERROR_STATUS,
   DOCUMENT_ERRORS,
   LIBRARY_ERRORS,
+  WEBHOOK_ERRORS,
   cloudAPIErrorBodySchema,
   type CloudAPIErrorCode
 } from './errors'
@@ -57,6 +60,7 @@ export const cloudAPIContract = {
   comments: commentsContract,
   sharing: sharingContract,
   workspaces: workspacesContract,
+  webhooks: webhooksContract,
   session: sessionContract
 }
 

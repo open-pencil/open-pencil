@@ -4,6 +4,7 @@ import { createDocumentCleanupService } from '#cloud/server/cleanup'
 import type { CloudDatabase } from '#cloud/server/db'
 import type { CloudErrorReporter } from '#cloud/server/errors'
 import type { ObjectStore } from '#cloud/server/objects'
+import { noWebhooks, type WebhookRecorder } from '#cloud/server/webhooks/record'
 import { compact, uniq } from 'es-toolkit'
 import type { Kysely, Transaction } from 'kysely'
 import * as v from 'valibot'
@@ -33,6 +34,8 @@ export type DocumentTrashOptions = {
   leaseDurationMs: number
   /** Where destroying a document deleted forever with no grace reports a failure. */
   reportError?: CloudErrorReporter
+  /** Tells the workspace's webhooks about documents restored and deleted forever. */
+  webhooks?: WebhookRecorder
 }
 
 /** A deployment's defaults: 30 days in Trash, 7 days' grace, and a five-minute cleanup lease. */
@@ -71,6 +74,7 @@ export function createDocumentTrash(
   objects: ObjectStore,
   options: DocumentTrashOptions
 ) {
+  const webhooks = options.webhooks ?? noWebhooks
   const cleanup = createDocumentCleanupService(database, objects, {
     reportError: options.reportError
   })
@@ -137,12 +141,19 @@ export function createDocumentTrash(
     async restore(userId: string, documentId: string, now = new Date()): Promise<void> {
       await database.transaction().execute(async (transaction) => {
         await lockInTrash(transaction, userId, documentId, now)
-        await transaction
+        const restored = await transaction
           .updateTable('document')
           // Changed now, so devices that deleted it stop hiding it (see `reconcileStorageDocuments`).
           .set({ deletedAt: null, deletedBy: null, updatedAt: now })
           .where('id', '=', documentId)
-          .execute()
+          .returning(['id', 'workspaceId', 'name', 'kind'])
+          .executeTakeFirstOrThrow()
+        await webhooks.record(transaction, {
+          workspaceId: restored.workspaceId,
+          type: 'document.restored',
+          actor: { userId },
+          data: { document: webhooks.document(restored) }
+        })
       })
     },
 
@@ -156,7 +167,18 @@ export function createDocumentTrash(
         if (!(await trashedDocumentAllows(transaction, userId, documentId, 'purge'))) {
           throw new DocumentForbiddenError()
         }
+        const purged = await transaction
+          .selectFrom('document')
+          .select(['id', 'workspaceId', 'name', 'kind'])
+          .where('id', '=', documentId)
+          .executeTakeFirstOrThrow()
         await markPurged(transaction, [documentId], userId, now)
+        await webhooks.record(transaction, {
+          workspaceId: purged.workspaceId,
+          type: 'document.deleted',
+          actor: { userId },
+          data: { document: { id: purged.id, name: purged.name, kind: purged.kind } }
+        })
       })
       if (options.purgeGraceMs > 0) return
       try {

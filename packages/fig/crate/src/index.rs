@@ -897,6 +897,46 @@ fn has_parent_cycle(records: &TiVec<RecordId, Record>, by_guid: &GuidMap<u64, Re
     false
 }
 
+/// A record's place among its siblings, as the text it is saved as.
+fn position<'m>(record: &Record, message: &'m [u8]) -> &'m [u8] {
+    &message[record.position.range()]
+}
+
+/// Gives each record the range of its children in the list returned, in saved order: positions
+/// compared as text, ties in record order. Variables and their collections are resources, not
+/// layers.
+fn link_children(
+    records: &mut TiVec<RecordId, Record>,
+    by_guid: &GuidMap<u64, RecordId>,
+    ids: &Ids,
+    message: &[u8],
+) -> Vec<RecordId> {
+    let mut links: Vec<(RecordId, RecordId)> = Vec::with_capacity(records.len());
+    for (index, record) in records.iter_enumerated() {
+        if record.ty == ids.variable || record.ty == ids.variable_set {
+            continue;
+        }
+        if let Some(&parent) = by_guid.get(&record.parent) {
+            links.push((parent, index));
+        }
+    }
+    links.sort_by(|a, b| {
+        let positions = [a.1, b.1].map(|child| position(&records[child], message));
+        a.0.cmp(&b.0)
+            .then_with(|| positions[0].cmp(positions[1]))
+            .then(a.1.cmp(&b.1))
+    });
+    let mut at = 0;
+    while at < links.len() {
+        let start = at;
+        while at < links.len() && links[at].0 == links[start].0 {
+            at += 1;
+        }
+        records[links[start].0].children = Run::between(start, at);
+    }
+    links.iter().map(|link| link.1).collect()
+}
+
 impl Index {
     pub fn build(schema: &Schema, message: &[u8]) -> crate::Result<Self> {
         // Spans and record positions are `u32`s.
@@ -961,35 +1001,7 @@ impl Index {
             })
             .map_err(|_| crate::Error::Message)?;
         let pools = walk.pools;
-        let position = |records: &TiVec<RecordId, Record>, record: RecordId| {
-            &message[records[record].position.range()]
-        };
-
-        // Children in saved order: positions compared as text, ties in record order. Variables
-        // and their collections are resources, not layers.
-        let mut links: Vec<(RecordId, RecordId)> = Vec::with_capacity(records.len());
-        for (index, record) in records.iter_enumerated() {
-            if record.ty == ids.variable || record.ty == ids.variable_set {
-                continue;
-            }
-            if let Some(&parent) = by_guid.get(&record.parent) {
-                links.push((parent, index));
-            }
-        }
-        links.sort_by(|a, b| {
-            a.0.cmp(&b.0)
-                .then_with(|| position(&records, a.1).cmp(position(&records, b.1)))
-                .then(a.1.cmp(&b.1))
-        });
-        let child_list: Vec<RecordId> = links.iter().map(|link| link.1).collect();
-        let mut at = 0;
-        while at < links.len() {
-            let start = at;
-            while at < links.len() && links[at].0 == links[start].0 {
-                at += 1;
-            }
-            records[links[start].0].children = Run::between(start, at);
-        }
+        let child_list = link_children(&mut records, &by_guid, &ids, message);
         if has_parent_cycle(&records, &by_guid) {
             return Err(crate::Error::ParentCycle);
         }
@@ -1000,8 +1012,8 @@ impl Index {
             .map(|(id, _)| id)
             .collect();
         pages.sort_by(|&a, &b| {
-            position(&records, a)
-                .cmp(position(&records, b))
+            position(&records[a], message)
+                .cmp(position(&records[b], message))
                 .then(a.cmp(&b))
         });
 
