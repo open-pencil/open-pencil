@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { templateRef } from '@vueuse/core'
-import { ref } from 'vue'
 
 import type { GradientStop } from '@open-pencil/scene-graph'
+
+import { useStopDrag } from '#vue/primitives/GradientEditor/useStopDrag'
 
 const { stops, ui } = defineProps<{
   stops: GradientStop[]
@@ -19,25 +20,10 @@ const emit = defineEmits<{
 }>()
 
 const barRef = templateRef<HTMLElement>('barRef')
-const draggingIndex = ref<number | null>(null)
-
-function stopPointerDown(index: number, e: PointerEvent) {
-  emit('selectStop', index)
-  draggingIndex.value = index
-  barRef.value?.setPointerCapture(e.pointerId)
-}
-
-function onPointerMove(e: PointerEvent) {
-  const el = barRef.value
-  if (!el || draggingIndex.value === null || !el.hasPointerCapture(e.pointerId)) return
-  const rect = el.getBoundingClientRect()
-  const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-  emit('dragStop', draggingIndex.value, pos)
-}
-
-function onPointerUp() {
-  draggingIndex.value = null
-}
+const { draggingIndex, stopPointerDown } = useStopDrag(barRef, {
+  select: (index) => emit('selectStop', index),
+  drag: (index, position) => emit('dragStop', index, position)
+})
 
 const actions = {
   stopPointerDown
@@ -47,13 +33,7 @@ defineExpose({ barRef })
 </script>
 
 <template>
-  <div
-    ref="barRef"
-    :class="ui?.bar"
-    :style="{ background: barBackground }"
-    @pointermove="onPointerMove"
-    @pointerup="onPointerUp"
-  >
+  <div ref="barRef" :class="ui?.bar" :style="{ background: barBackground }">
     <slot
       :stops="stops"
       :active-stop-index="activeStopIndex"
