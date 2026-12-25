@@ -17,11 +17,10 @@ import {
   type AppTheme
 } from '@/app/settings/theme'
 import { accentPreference, useAccentPalette } from '@/app/shell/accent'
-import type { AccentPalette } from '@/app/shell/accent/palette'
-
-import { BUNDLED_THEMES } from './bundled'
-import { customThemes } from './custom'
-import { BUILT_IN_THEMES, resolveTheme, type ResolvedTheme, type ThemeDefinition } from './define'
+import { availableThemes as availableThemesOf, chooseTheme } from '@/app/theme/choose'
+import { customThemes } from '@/app/theme/custom'
+import { resolveTheme, type ThemeDefinition } from '@/app/theme/define'
+import { applyThemeProperties, themeProperties } from '@/app/theme/page'
 
 const theme = useLocalStorage<AppTheme>(THEME_STORAGE_KEY, DEFAULT_THEME)
 const prefersDark = usePreferredDark()
@@ -29,18 +28,14 @@ const prefersDark = usePreferredDark()
 export const resolvedAppTheme = computed(() => resolveAppTheme(theme.value, prefersDark.value))
 
 /** Every theme a person can pick: the bundled ones, then their own. */
-export const availableThemes = computed<readonly ThemeDefinition[]>(() => [
-  ...BUNDLED_THEMES,
-  ...customThemes.value
-])
+export const availableThemes = computed(() => availableThemesOf(customThemes.value))
 
 /** The theme an appearance uses: the one picked for it, or its built-in theme if that is gone. */
 export function themeFor(appearance: ThemeAppearance): ThemeDefinition {
-  const id = appPreferences.value.appearance.themes[appearance]
-  return (
-    availableThemes.value.find(
-      (candidate) => candidate.id === id && candidate.appearance === appearance
-    ) ?? BUILT_IN_THEMES[appearance]
+  return chooseTheme(
+    appearance,
+    appPreferences.value.appearance.themes[appearance],
+    availableThemes.value
   )
 }
 
@@ -76,32 +71,13 @@ export function setAppTheme(value: AppTheme): void {
   theme.value = value
 }
 
-/** The custom properties set on the page last, removed when the next set leaves them out. */
-let appliedProperties: string[] = []
-
-/**
- * The theme's own properties, and over them the accent family when the person picked an accent
- * other than the theme's.
- */
-function pageProperties(resolved: ResolvedTheme, palette: AccentPalette): Record<string, string> {
-  if (accentPreference.value.kind === 'theme') return { ...resolved.properties }
-  return { ...resolved.properties, ...palette.tokens }
-}
-
-function applyProperties(properties: Record<string, string>): void {
-  const style = document.documentElement.style
-  for (const property of appliedProperties) {
-    if (!(property in properties)) style.removeProperty(property)
-  }
-  for (const [property, value] of Object.entries(properties)) style.setProperty(property, value)
-  appliedProperties = Object.keys(properties)
-}
-
 function applyTheme(value: ThemeAppearance, setting: AppTheme): void {
   if (!IS_BROWSER || !('document' in globalThis)) return
   applyPageTheme(value)
   document.documentElement.dataset.themeSetting = setting
-  applyProperties(pageProperties(activeTheme.value, accentPalette.value))
+  applyThemeProperties(
+    themeProperties(activeTheme.value, accentPalette.value, accentPreference.value)
+  )
   storeThemeCanvas({
     light: resolveTheme(themeFor('light')).colors.canvas,
     dark: resolveTheme(themeFor('dark')).colors.canvas

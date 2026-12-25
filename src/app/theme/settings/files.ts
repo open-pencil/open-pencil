@@ -5,8 +5,8 @@ import { randomHex } from '@open-pencil/std/random'
 import { saveExportedFile } from '@/app/document/export/files'
 import { downloadBlob } from '@/app/document/io/browser'
 
-import type { ThemeDefinition } from './define'
-import { themeFileSchema } from './schema'
+import type { ThemeDefinition } from '../define'
+import { themeFileSchema } from '../schema'
 
 const THEME_FILE_EXTENSION = '.json'
 const THEME_FILE_MIME = 'application/json'

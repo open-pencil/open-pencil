@@ -15,13 +15,13 @@ import {
   DEFAULT_APP_PREFERENCES,
   INTERFACE_SCALES
 } from '@/app/settings/preferences/store'
-import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
 import { interfaceScalePreference } from '@/app/shell/interface-scale'
 import { animationPreference } from '@/app/shell/motion'
 import { WINDOW_FRAME_CHOOSABLE, windowFramePreference } from '@/app/shell/title-bar'
 import { DEFAULT_WARM_TABS } from '@/app/tabs/warm/limit'
 import { warmTabs } from '@/app/tabs/warm/preference'
 import { WARM_TABS_MAX, WARM_TABS_MIN } from '@/app/tabs/warm/schema'
+import { DEFAULT_ACCENT } from '@/app/theme/accent/palette'
 import CredentialSettingsSection from '@/components/settings/credentials/CredentialSettingsSection.vue'
 import AccentColorPicker from '@/components/settings/general/AccentColorPicker.vue'
 import CacheSettingsSection from '@/components/settings/general/CacheSettingsSection.vue'

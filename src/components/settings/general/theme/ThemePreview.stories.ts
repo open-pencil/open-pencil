@@ -1,6 +1,6 @@
 import { expect, within } from 'storybook/test'
 
-import { BUILT_IN_THEMES, themeStyle, type ThemeDefinition } from '@/app/shell/theme/define'
+import { BUILT_IN_THEMES, themeStyle, type ThemeDefinition } from '@/app/theme/define'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 

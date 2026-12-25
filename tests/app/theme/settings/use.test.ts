@@ -4,10 +4,11 @@ import { createApp, effectScope, ref } from 'vue'
 
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
 import { availableThemes } from '@/app/shell/theme'
-import { customThemes, saveCustomTheme } from '@/app/shell/theme/custom'
-import type { ThemeDefinition } from '@/app/shell/theme/define'
-import { THEME_NAME_MAX_LENGTH } from '@/app/shell/theme/schema'
-import { useThemeSettings } from '@/app/shell/theme/settings/use'
+import { customThemes } from '@/app/theme/custom'
+import type { ThemeDefinition } from '@/app/theme/define'
+import { THEME_NAME_MAX_LENGTH } from '@/app/theme/schema'
+import { saveCustomTheme } from '@/app/theme/settings/themes'
+import { useThemeSettings } from '@/app/theme/settings/use'
 
 const MESSAGES = ref({
   requiredField: 'Required',
