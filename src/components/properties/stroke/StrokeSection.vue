@@ -16,7 +16,7 @@ import {
 } from '@open-pencil/vue/primitives/BindableValue'
 
 import { useGradientEditing } from '@/components/fill-picker/edit/gradient'
-import { useImageCropEditing, type ImageCropTarget } from '@/components/fill-picker/edit/image-crop'
+import { useImageCropEditing } from '@/components/fill-picker/edit/image-crop'
 import FillPicker from '@/components/fill-picker/FillPicker.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
 import PaintField from '@/components/inputs/PaintField.vue'
@@ -116,28 +116,13 @@ function updateStrokeColor(
   if (commit) commitPaintMutation(binding)
 }
 
+/** A crop places the picture, which leaves the paint's colour binding alone. */
 function updateCropStroke(
   binding: BindableValueActions<Color>,
   flush: () => void,
-  stroke: Stroke,
-  paint: Fill,
-  target: ImageCropTarget | null,
-  update: (
-    index: number,
-    stroke: Stroke,
-    prepare?: (source: Stroke, replacement: Stroke) => Stroke
-  ) => void,
-  index: number
+  update: () => void
 ) {
-  applyPaintMutation(
-    binding,
-    flush,
-    () =>
-      update(index, applyStrokePaint(stroke, paint), (source, replacement) =>
-        imageCrops.preserveIdentity(target, source, replacement)
-      ),
-    'geometry'
-  )
+  applyPaintMutation(binding, flush, update, 'geometry')
 }
 
 /** Opening the sides gives every layer its own weight per side; closing strokes all sides again. */
@@ -233,27 +218,14 @@ function onToggleSides(nodes: readonly SceneNode[]) {
                     flush,
                     stroke,
                     $event,
-                    (next) =>
-                      actions.update(index, next, (source, replacement) =>
-                        imageCrops.preserveIdentity(
-                          imageCrops.target(selectedNodeIds, 'strokes', index),
-                          source,
-                          replacement
-                        )
-                      ),
+                    (next) => actions.update(index, next),
                     () => gradients.activate(gradients.target(selectedNodeIds, 'strokes', index))
                   )
                 "
                 @open-change="onPickerOpenChange(selectedNodeIds, index, $event, binding.actions)"
                 @crop-update="
-                  updateCropStroke(
-                    binding.actions,
-                    flush,
-                    stroke,
-                    $event,
-                    imageCrops.target(selectedNodeIds, 'strokes', index),
-                    actions.update,
-                    index
+                  updateCropStroke(binding.actions, flush, () =>
+                    actions.update(index, applyStrokePaint(stroke, $event))
                   )
                 "
                 @commit="commitPaintMutation(binding.actions)"

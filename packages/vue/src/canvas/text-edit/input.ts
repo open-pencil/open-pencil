@@ -12,7 +12,7 @@ import { maxOf } from '@open-pencil/std/arrays'
 
 import type { CanvasLabelKind } from '#vue/canvas/labels/edit'
 import { canvasToLocalPoint } from '#vue/shared/input/geometry'
-import { enterImageCrop } from '#vue/shared/input/image-crop'
+import { enterImageCrop } from '#vue/shared/input/image-crop/mode'
 import type { DragState } from '#vue/shared/input/types'
 
 type GetCoords = (e: MouseEvent) => { cx: number; cy: number }
@@ -218,25 +218,18 @@ export function createTextEditInput(options: TextEditInputOptions) {
     return true
   }
 
-  function enterTopmostImageCrop(node: SceneNode): boolean {
+  /** Crops the topmost shown image of the selected layer a double-click lands on. */
+  function enterSelectedImageCrop(hit: SceneNode | null, selectedId: string | undefined): boolean {
+    // A text or a vector is edited itself, whatever fills it, as in Figma.
+    if (!hit || hit.id !== selectedId || hit.type === 'TEXT' || hit.type === 'VECTOR') return false
+    if (isGeneratedFrame(hit)) return false
     for (const paint of ['strokes', 'fills'] as const) {
-      for (let index = node[paint].length - 1; index >= 0; index--) {
-        const candidate = node[paint][index]
-        if (candidate.type === 'IMAGE' && candidate.visible && candidate.opacity > 0) {
-          return enterImageCrop(editor, node.id, paint, index)
-        }
-      }
+      const index = hit[paint].findLastIndex(
+        ({ type, visible, opacity }) => type === 'IMAGE' && visible && opacity > 0
+      )
+      if (index !== -1) return enterImageCrop(editor, hit.id, paint, index)
     }
     return false
-  }
-
-  function enterSelectedImageCrop(
-    hit: SceneNode | null,
-    selectedId: string | undefined,
-    readOnly: boolean
-  ): boolean {
-    if (readOnly || !hit || hit.id !== selectedId) return false
-    return enterTopmostImageCrop(hit)
   }
 
   /**
@@ -255,7 +248,7 @@ export function createTextEditInput(options: TextEditInputOptions) {
       editor.state.selectedIds.size === 1 ? [...editor.state.selectedIds][0] : undefined
     const found = hitTestLayer(cx, cy, true)
     const hit = found ? (generatedFrameOwner(editor.graph, found) ?? found) : null
-    if (enterSelectedImageCrop(hit, selectedId, readOnly)) return
+    if (!readOnly && enterSelectedImageCrop(hit, selectedId)) return
     if (handleContainerDoubleClick(selectedId, cx, cy)) return
 
     if (!found) return

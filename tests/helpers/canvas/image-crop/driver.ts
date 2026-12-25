@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test'
 
 import type { ImageCropEdit } from '@open-pencil/core'
-import type { ImageCropHandle, ImageCropLayout } from '@open-pencil/core/geometry'
+import type { ImageCropLayout } from '@open-pencil/core/geometry'
 import type { Fill, Stroke } from '@open-pencil/scene-graph'
-import type { Vector } from '@open-pencil/scene-graph/primitives'
+import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
 import { expect } from '#tests/e2e/fixtures'
 import type { CanvasHelper } from '#tests/helpers/canvas'
@@ -21,6 +21,15 @@ interface PaintProbe {
   imageScaleMode?: Fill['imageScaleMode']
   imageTransform?: Fill['imageTransform']
 }
+
+/** The corners, clockwise from the top left, each handle sits on or between. */
+const HANDLE_CORNERS = {
+  'north-west': [0],
+  'south-east': [2],
+  east: [1, 2],
+  west: [3, 0]
+} as const
+type CropHandle = keyof typeof HANDLE_CORNERS
 
 function center(points: readonly Vector[]): Vector {
   const x = points.reduce((sum, point) => sum + point.x, 0) / points.length
@@ -118,11 +127,19 @@ export function imageCropDriver(page: () => Page, canvas: () => CanvasHelper) {
       return center(current.viewport)
     },
 
-    async handle(handle: Exclude<ImageCropHandle, 'rotate'>): Promise<Vector> {
+    /** A handle of the cropped layer, or the same place on the picture under it. */
+    async handle(of: 'viewport' | 'image', handle: CropHandle): Promise<Vector> {
       const current = await layout()
-      const point = current?.handles.find((candidate) => candidate.handle === handle)?.point
-      if (!point) throw new Error(`Missing crop handle ${handle}`)
-      return point
+      if (!current) throw new Error(`Missing crop handle ${handle}`)
+      return center(HANDLE_CORNERS[handle].map((corner) => current[of][corner]))
+    },
+
+    box(nodeId: string): Promise<Rect> {
+      return page().evaluate((id) => {
+        const node = window.openPencil?.getStore?.().graph.getNode(id)
+        if (!node) throw new Error('Missing crop node')
+        return { x: node.x, y: node.y, width: node.width, height: node.height }
+      }, nodeId)
     },
 
     async rotation(): Promise<Vector> {
@@ -168,7 +185,7 @@ export function imageCropDriver(page: () => Page, canvas: () => CanvasHelper) {
     },
 
     async outsideClick(scene: ImageCropScenes.ImageCropScene) {
-      const point = await localPoint(scene.outsideId, { x: 40, y: 40 })
+      const point = await localPoint(scene.outsideId, { x: 140, y: 100 })
       await canvas().click(point.x, point.y)
       await canvas().waitForRender()
     },

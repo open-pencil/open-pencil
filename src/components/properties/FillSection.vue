@@ -15,7 +15,7 @@ import {
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { useGradientEditing } from '@/components/fill-picker/edit/gradient'
-import { useImageCropEditing, type ImageCropTarget } from '@/components/fill-picker/edit/image-crop'
+import { useImageCropEditing } from '@/components/fill-picker/edit/image-crop'
 import { useMeshEditing } from '@/components/fill-picker/edit/mesh'
 import FillPicker from '@/components/fill-picker/FillPicker.vue'
 import { useShaderHandlePress } from '@/components/fill-picker/shader/shader-edit'
@@ -124,23 +124,13 @@ function updateDrawnPaint(
   activate()
 }
 
+/** A crop places the picture, which leaves the paint's colour binding alone. */
 function updateCropPaint(
   binding: BindableValueActions<Color>,
   flush: () => void,
-  paint: Fill,
-  target: ImageCropTarget | null,
-  update: (index: number, paint: Fill, prepare?: (source: Fill, replacement: Fill) => Fill) => void,
-  index: number
+  update: () => void
 ) {
-  applyPaintMutation(
-    binding,
-    flush,
-    () =>
-      update(index, paint, (source, replacement) =>
-        imageCrops.preserveIdentity(target, source, replacement)
-      ),
-    'geometry'
-  )
+  applyPaintMutation(binding, flush, update, 'geometry')
 }
 
 function activatePaintEditing(nodeIds: readonly string[], index: number) {
@@ -255,14 +245,7 @@ function updateSolidColor(
                       binding.actions,
                       flush,
                       $event,
-                      (next) =>
-                        actions.update(index, next, (source, replacement) =>
-                          imageCrops.preserveIdentity(
-                            imageCrops.target(selectedNodeIds, 'fills', index),
-                            source,
-                            replacement
-                          )
-                        ),
+                      (next) => actions.update(index, next),
                       () => activatePaintEditing(selectedNodeIds, index)
                     )
                   "
@@ -283,14 +266,7 @@ function updateSolidColor(
                     )
                   "
                   @crop-update="
-                    updateCropPaint(
-                      binding.actions,
-                      flush,
-                      $event,
-                      imageCrops.target(selectedNodeIds, 'fills', index),
-                      actions.update,
-                      index
-                    )
+                    updateCropPaint(binding.actions, flush, () => actions.update(index, $event))
                   "
                   @open-change="onPickerOpenChange(selectedNodeIds, index, $event, binding.actions)"
                   @commit="commitPaintMutation(binding.actions)"

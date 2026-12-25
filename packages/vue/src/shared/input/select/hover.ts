@@ -1,9 +1,5 @@
-import { editedImageCropLayout, resolveEditorProfile, type Editor } from '@open-pencil/core'
-import {
-  hitTestImageCrop,
-  type ImageCropHit,
-  type ImageCropLayout
-} from '@open-pencil/core/geometry'
+import { resolveEditorProfile, type Editor } from '@open-pencil/core'
+import type { ImageCropHit, ImageCropLayout } from '@open-pencil/core/geometry'
 import { layerResizes, layerRotates } from '@open-pencil/scene-graph/generated'
 
 import { connectorLineCursor } from '#vue/shared/input/connector/line'
@@ -18,6 +14,7 @@ import {
   getHitHandleByMatrix,
   hitTestCornerRotationByMatrix
 } from '#vue/shared/input/geometry'
+import { imageCropPressAt } from '#vue/shared/input/image-crop/drag'
 import { lineEndAt } from '#vue/shared/input/line/end'
 import {
   selectionBox,
@@ -29,7 +26,8 @@ import { pressSelects } from '#vue/shared/input/select/move'
 import type { HitTestFns } from '#vue/shared/input/select/press'
 import { scalesByHandles } from '#vue/shared/input/sticky/scale'
 
-function imageCropCursor(layout: ImageCropLayout, hit: ImageCropHit): string {
+/** The cursor over the picture being cropped, turned with it. */
+function pictureCursor(layout: ImageCropLayout, hit: ImageCropHit): string {
   if (hit.kind === 'move') return MOVE_CURSOR
   if (hit.handle === 'rotate') {
     const center = {
@@ -139,18 +137,12 @@ export function updateHoverCursor(
 ): string | null {
   if (editor.state.imageCropEdit) {
     editor.setHoveredNode(null)
-    const layout = editedImageCropLayout(
-      editor.graph,
-      editor.state.imageCropEdit,
-      editor.state,
-      editor.state.rotationPreview
-    )
-    if (!layout) return null
-    const hit = hitTestImageCrop(layout, {
-      x: cx * editor.state.zoom + editor.state.panX,
-      y: cy * editor.state.zoom + editor.state.panY
-    })
-    return hit ? imageCropCursor(layout, hit) : null
+    const { zoom, panX, panY } = editor.state
+    const press = imageCropPressAt(editor, cx * zoom + panX, cy * zoom + panY)
+    if (!press) return null
+    return press.kind === 'frame'
+      ? buildResizeCursor(press.rotation)
+      : pictureCursor(press.layout, press.hit)
   }
 
   if (editor.getNodeEditState()) {

@@ -22,10 +22,11 @@ import {
   type PickerKeepOpen
 } from '@open-pencil/vue/primitives/ColorPicker'
 import { FillRoot } from '@open-pencil/vue/primitives/Fill'
+import type { ImageCropTarget } from '@open-pencil/vue/shared/input'
 
 import ColorPickerPanel from '@/components/color-picker-panel/ColorPickerPanel.vue'
 import { useEyedropperKeepOpen } from '@/components/color-picker-panel/eyedropper'
-import { useImageCropEditing, type ImageCropTarget } from '@/components/fill-picker/edit/image-crop'
+import { useImageCropEditing } from '@/components/fill-picker/edit/image-crop'
 import GradientEditor from '@/components/fill-picker/GradientEditor.vue'
 import ImageFillPicker from '@/components/fill-picker/ImageFillPicker.vue'
 import MeshFillPicker from '@/components/fill-picker/mesh/MeshFillPicker.vue'
@@ -147,21 +148,11 @@ function updateMesh(next: MeshGradient) {
 
 const cropEditing = useImageCropEditing()
 const cropActive = computed(() => cropEditing.active(cropTarget))
-const cropAspectRatio = computed(() => cropEditing.aspectRatio(cropTarget) ?? 'original')
+const cropAspectRatio = computed(() => cropEditing.aspectRatio(cropTarget))
 const cropZoom = computed(() => cropEditing.zoom(cropTarget))
-const cropRotation = computed(() => cropEditing.rotation(cropTarget))
-
-function enterCrop() {
-  cropEditing.enter(cropTarget)
-}
 
 function updateCropZoom(zoom: number) {
   const next = cropEditing.setZoom(cropTarget, zoom)
-  if (next) updateCrop(next)
-}
-
-function resizeCropToFit() {
-  const next = cropEditing.resizeToFit(cropTarget)
   if (next) updateCrop(next)
 }
 
@@ -318,13 +309,13 @@ const outside = pickerOutsideHandlers(() => keepPickerOrCropOpen)
               :crop-active="cropActive"
               :crop-aspect-ratio="cropAspectRatio"
               :crop-zoom="cropZoom"
-              :crop-rotation="cropRotation"
               @update="update"
               @image="updateImage"
-              @crop="enterCrop"
+              @crop="cropEditing.enter(cropTarget)"
+              @crop-end="cropEditing.exit(cropTarget)"
               @update:crop-aspect-ratio="cropEditing.setAspectRatio(cropTarget, $event)"
               @update:crop-zoom="updateCropZoom"
-              @crop-fit="resizeCropToFit"
+              @crop-fit="cropEditing.resizeToFit(cropTarget)"
               @crop-rotate="rotateCrop"
             />
           </div>

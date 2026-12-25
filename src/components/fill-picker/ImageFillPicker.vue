@@ -6,12 +6,12 @@ import type { StockPhotoResult } from '@open-pencil/core/tools'
 import type { Fill, ImageScaleMode } from '@open-pencil/scene-graph'
 import { cropImageTransform } from '@open-pencil/scene-graph/images'
 import { useMessages } from '@open-pencil/vue/i18n'
+import type { ImageCropTarget } from '@open-pencil/vue/shared/input'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { downloadPhoto } from '@/app/editor/photos/download'
 import type { PhotoService } from '@/app/editor/photos/search'
 import { toast } from '@/app/shell/ui'
-import type { ImageCropTarget } from '@/components/fill-picker/edit/image-crop'
 import NumberField from '@/components/inputs/NumberField.vue'
 import PhotoPicker from '@/components/photo-picker/PhotoPicker.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -27,9 +27,8 @@ const {
   layerSize = null,
   cropTarget = null,
   cropActive = false,
-  cropAspectRatio = 'original',
-  cropZoom = null,
-  cropRotation = null
+  cropAspectRatio = 'free',
+  cropZoom = null
 } = defineProps<{
   fill: Fill
   /** The layer the fill is on, which a new crop starts by covering, as Fill does. */
@@ -38,10 +37,9 @@ const {
   cropTarget?: ImageCropTarget | null
   /** Whether that exact paint is the active image crop. */
   cropActive?: boolean
-  /** Runtime-only ratio used by the canvas handles. */
+  /** The ratio last given to the layer, which its canvas handles keep. */
   cropAspectRatio?: number | 'original' | 'free'
   cropZoom?: number | null
-  cropRotation?: number | null
 }>()
 const emit = defineEmits<{
   update: [fill: Fill]
@@ -51,6 +49,7 @@ const emit = defineEmits<{
    */
   image: [withImage: () => Fill]
   crop: []
+  cropEnd: []
   'update:cropAspectRatio': [aspectRatio: number | 'original' | 'free']
   'update:cropZoom': [zoom: number]
   cropFit: []
@@ -125,13 +124,15 @@ function cropStart(): Fill['imageTransform'] {
 }
 
 const scaleMode = computed({
-  get: () => fill.imageScaleMode ?? ('FILL' as ImageScaleMode),
+  // A crop started on the canvas writes its mode with its first change.
+  get: (): ImageScaleMode => (cropActive ? 'CROP' : (fill.imageScaleMode ?? 'FILL')),
   set: (mode: ImageScaleMode) => {
     if (mode === scaleMode.value) return
     const next: Fill = { ...fill, imageScaleMode: mode }
     if (mode === 'CROP') next.imageTransform = cropStart()
     emit('update', next)
     if (mode === 'CROP') emit('crop')
+    else emit('cropEnd')
   }
 })
 
@@ -240,7 +241,6 @@ function commitCropZoom(zoom: number) {
         />
         <IconButton
           :label="pickerMessages.cropRotate"
-          :data-rotation="cropRotation"
           data-test-id="fill-picker-crop-rotate"
           @click="emit('cropRotate')"
         >

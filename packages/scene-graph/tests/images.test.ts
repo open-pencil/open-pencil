@@ -7,7 +7,6 @@ import {
   cropImageTransform,
   computeImageHash,
   coverImageTransform,
-  fitImageTransform,
   imageDataURL,
   imageHeader,
   imageMimeType,
@@ -44,19 +43,6 @@ describe('coverImageTransform', () => {
   })
 })
 
-describe('fitImageTransform', () => {
-  test('fits the image inside the layer, centred', () => {
-    expect(fitImageTransform(400, 200, 100, 100)).toEqual({
-      m00: 2,
-      m01: 0,
-      m02: -0.5,
-      m10: 0,
-      m11: 1,
-      m12: 0
-    })
-  })
-})
-
 describe('cropImageTransform', () => {
   test.each(['FILL', 'FIT'] as const)('keeps a rotated %s image in the same place', (mode) => {
     const fill: Fill = {
@@ -84,13 +70,13 @@ describe('cropImageTransform', () => {
 })
 
 describe('imageTransformMetrics', () => {
-  test('reports Cover and Fit zoom relative to the Cover frame', () => {
+  test('reports zoom relative to the Cover frame', () => {
     expect(
       imageTransformMetrics(coverImageTransform(400, 200, 100, 100), 400, 200, 100, 100)
     ).toEqual({ zoom: 100, rotation: 0 })
-    expect(
-      imageTransformMetrics(fitImageTransform(400, 200, 100, 100), 400, 200, 100, 100)
-    ).toEqual({ zoom: 50, rotation: 0 })
+    // Contained in the layer, a square image is half as large.
+    const contained = { m00: 2, m01: 0, m02: -0.5, m10: 0, m11: 1, m12: 0 }
+    expect(imageTransformMetrics(contained, 400, 200, 100, 100)).toEqual({ zoom: 50, rotation: 0 })
   })
 
   test('keeps Cover zoom and reports a 30-degree rotated cover', () => {

@@ -1,5 +1,5 @@
 import type { AttachModifiers, MovePlace, NodePreview, Tool } from '@open-pencil/core'
-import type { HandlePosition } from '@open-pencil/core/geometry'
+import type { HandlePosition, ImageCropModifiers } from '@open-pencil/core/geometry'
 import type {
   DerivedTextGlyph,
   GeometryPath,
@@ -191,6 +191,8 @@ export interface DragResize {
   lockedAspectRatio: number | null
   /** Whether the latest step set the lock aside, so the commit stores the new size. */
   freesLock?: boolean
+  /** Whether the latest step resizes about the middle, as Alt does while cropping. */
+  fromCenter?: boolean
   appliedRect?: Rect
   /** The layer's edited fields before the drag marked its size, to put back if it changes nothing. */
   origEditedFields?: string[]
@@ -369,20 +371,10 @@ export interface DragGradient {
   cancel: () => void
 }
 
-/** Dragging a handle or the viewport of the Crop image paint being edited. */
+/** Dragging the picture being cropped, or a handle of its layer. */
 export interface DragImageCrop {
   type: 'image-crop'
-  /** Moves the source image to a screen point with the current crop modifiers. */
-  update: (
-    screenX: number,
-    screenY: number,
-    modifiers: {
-      altKey: boolean
-      ctrlKey: boolean
-      shiftKey: boolean
-      aspectRatio: number | 'original' | 'free'
-    }
-  ) => void
+  update: (screenX: number, screenY: number, modifiers: ImageCropModifiers) => void
   commit: () => void
   cancel: () => void
 }

@@ -1,5 +1,6 @@
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
-import type { Matrix as FigmaMatrix, Vector } from '@open-pencil/scene-graph/primitives'
+import type { Matrix as FigmaMatrix, Rect, Size, Vector } from '@open-pencil/scene-graph/primitives'
+import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import { HANDLE_HIT_RADIUS, ROTATION_HANDLE_DISTANCE } from '#core/constants'
 
@@ -17,10 +18,18 @@ export type ImageCropHandle =
 export type ImageCropHit = { kind: 'move' } | { kind: 'handle'; handle: ImageCropHandle }
 
 export interface ImageCropLayout {
+  /** The cropped layer's corners, clockwise from its own top left. */
   viewport: readonly [Vector, Vector, Vector, Vector]
+  /** The whole picture's corners, in the same order. */
   image: readonly [Vector, Vector, Vector, Vector]
-  handles: { handle: Exclude<ImageCropHandle, 'rotate'>; point: Vector }[]
   rotation: Vector
+}
+
+/** The keys held while the picture is dragged. */
+export interface ImageCropModifiers {
+  altKey: boolean
+  ctrlKey: boolean
+  shiftKey: boolean
 }
 
 type ResizeHandle = Exclude<ImageCropHandle, 'rotate'>
@@ -41,25 +50,9 @@ const RESIZE_POINTS: Readonly<Record<ResizeHandle, UnitPoint>> = {
   'south-west': { x: 0, y: 1 }
 }
 
-const HANDLE_ORDER: readonly ResizeHandle[] = [
-  'north-west',
-  'north-east',
-  'south-east',
-  'south-west',
-  'north',
-  'east',
-  'south',
-  'west'
-]
-
-const CORNER_HANDLES = new Set<ResizeHandle>([
-  'north-west',
-  'north-east',
-  'south-east',
-  'south-west'
-])
-
-const EDGE_HANDLES = new Set<ResizeHandle>(['north', 'east', 'south', 'west'])
+/** The picture's corners and edges, in the order {@link ImageCropLayout} lists its corners. */
+const CORNER_HANDLES = ['north-west', 'north-east', 'south-east', 'south-west'] as const
+const EDGE_HANDLES = ['north', 'east', 'south', 'west'] as const
 
 const OPPOSITE_POINTS: Readonly<Record<ResizeHandle, UnitPoint>> = {
   east: { x: 0, y: 0.5 },
@@ -131,8 +124,48 @@ export function imageCropCorners(
   return mapUnitCorners(source)
 }
 
-function midpoint(a: Vector, b: Vector): Vector {
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+/** The upright box around the whole picture, in the layer's own space. */
+export function imageCropBounds(transform: FigmaMatrix, width: number, height: number): Rect {
+  const xs: number[] = []
+  const ys: number[] = []
+  for (const { x, y } of imageCropCorners(transform, width, height)) {
+    xs.push(x)
+    ys.push(y)
+  }
+  const [x, y] = [minOf(xs), minOf(ys)]
+  return { x, y, width: maxOf(xs) - x, height: maxOf(ys) - y }
+}
+
+/** The largest box of a ratio inside the picture's, centred on it, as Figma's presets crop. */
+export function largestCropFrame(picture: Rect, ratio: number): Rect {
+  const width = Math.min(picture.width, picture.height * ratio)
+  const height = width / ratio
+  return {
+    x: picture.x + (picture.width - width) / 2,
+    y: picture.y + (picture.height - height) / 2,
+    width,
+    height
+  }
+}
+
+/**
+ * The crop that leaves the picture where it is on the canvas when its layer takes another box.
+ * `toOriginal` maps the resized layer's own space back into the one it had.
+ */
+export function reframeImageCrop(
+  transform: FigmaMatrix,
+  from: Size,
+  to: Size,
+  toOriginal: Mat3
+): FigmaMatrix {
+  return Matrix.toAffine(
+    Matrix.multiply(
+      Matrix.fromAffine(transform),
+      Matrix.scaled(1 / from.width, 1 / from.height),
+      toOriginal,
+      Matrix.scaled(to.width, to.height)
+    )
+  )
 }
 
 function unit(point: Vector): Vector {
@@ -141,8 +174,8 @@ function unit(point: Vector): Vector {
 }
 
 /**
- * Projects the crop viewport, transformed source image, and screen-sized handles through the same
- * node-to-screen mapper used by the canvas.
+ * Projects the cropped layer, its whole picture, and the picture's rotation handle through the
+ * same node-to-screen mapper used by the canvas.
  */
 export function imageCropHandleLayout(
   transform: FigmaMatrix,
@@ -158,45 +191,16 @@ export function imageCropHandleLayout(
     toScreen({ x: 0, y: height })
   ] as const
   const image = localImage.map(toScreen) as [Vector, Vector, Vector, Vector]
-  const handlePoints: Readonly<Record<ResizeHandle, Vector>> = {
-    'north-west': localImage[0],
-    'north-east': localImage[1],
-    'south-east': localImage[2],
-    'south-west': localImage[3],
-    north: midpoint(localImage[0], localImage[1]),
-    east: midpoint(localImage[1], localImage[2]),
-    south: midpoint(localImage[2], localImage[3]),
-    west: midpoint(localImage[3], localImage[0])
-  }
-  const handles = HANDLE_ORDER.map((handle) => ({
-    handle,
-    point: toScreen(handlePoints[handle])
-  }))
   const outward = unit({ x: image[0].x - image[3].x, y: image[0].y - image[3].y })
   const rotation = {
     x: image[1].x + outward.x * ROTATION_HANDLE_DISTANCE,
     y: image[1].y + outward.y * ROTATION_HANDLE_DISTANCE
   }
-  return { viewport, image, handles, rotation }
+  return { viewport, image, rotation }
 }
 
 function distance(a: Vector, b: Vector): number {
   return Math.hypot(a.x - b.x, a.y - b.y)
-}
-
-function closestHandle(
-  layout: ImageCropLayout,
-  screen: Vector,
-  handles: ReadonlySet<ResizeHandle>
-) {
-  let nearest: { handle: ResizeHandle; distance: number } | null = null
-  for (const candidate of layout.handles) {
-    if (!handles.has(candidate.handle)) continue
-    const d = distance(screen, candidate.point)
-    if (d <= HANDLE_HIT_RADIUS && (!nearest || d < nearest.distance))
-      nearest = { handle: candidate.handle, distance: d }
-  }
-  return nearest?.handle
 }
 
 function distanceToSegment(point: Vector, from: Vector, to: Vector): number {
@@ -228,15 +232,35 @@ function insidePolygon(point: Vector, polygon: readonly Vector[]): boolean {
   return inside
 }
 
-/** Screen-space hit testing: rotation, corners, edges, then the fixed crop viewport. */
+/** The nearest of the picture's four corners or edges within reach of a point. */
+function nearestHandle(
+  handles: readonly ResizeHandle[],
+  distanceTo: (index: number) => number
+): ImageCropHit | null {
+  let nearest: { handle: ResizeHandle; distance: number } | null = null
+  for (const [index, handle] of handles.entries()) {
+    const reach = distanceTo(index)
+    if (reach <= HANDLE_HIT_RADIUS && (!nearest || reach < nearest.distance))
+      nearest = { handle, distance: reach }
+  }
+  return nearest && { kind: 'handle', handle: nearest.handle }
+}
+
+/**
+ * What a press on the picture takes: its rotation handle, a corner, anywhere along an edge, or the
+ * picture itself, inside its layer or in the dimmed part around it, as in Figma.
+ */
 export function hitTestImageCrop(layout: ImageCropLayout, screen: Vector): ImageCropHit | null {
+  const { image, viewport } = layout
   if (distance(screen, layout.rotation) <= HANDLE_HIT_RADIUS)
     return { kind: 'handle', handle: 'rotate' }
-  const corner = closestHandle(layout, screen, CORNER_HANDLES)
-  if (corner) return { kind: 'handle', handle: corner }
-  const edge = closestHandle(layout, screen, EDGE_HANDLES)
-  if (edge) return { kind: 'handle', handle: edge }
-  return insidePolygon(screen, layout.viewport) ? { kind: 'move' } : null
+  return (
+    nearestHandle(CORNER_HANDLES, (index) => distance(screen, image[index])) ??
+    nearestHandle(EDGE_HANDLES, (index) =>
+      distanceToSegment(screen, image[index], image[(index + 1) % image.length])
+    ) ??
+    (insidePolygon(screen, image) || insidePolygon(screen, viewport) ? { kind: 'move' } : null)
+  )
 }
 
 function sameMatrix(a: FigmaMatrix, b: FigmaMatrix): boolean {
@@ -308,16 +332,6 @@ function solveFactors(source: Mat3, vector: Vector): Vector | null {
   }
 }
 
-function ratioFactor(source: Mat3, aspectRatio: number | 'original' | 'free'): number | null {
-  const axes = basis(source)
-  const startRatio = Math.hypot(axes.x.x, axes.x.y) / Math.hypot(axes.y.x, axes.y.y)
-  if (!Number.isFinite(startRatio) || !(startRatio > 0)) return null
-  if (aspectRatio === 'original') return 1
-  if (aspectRatio === 'free') return 1
-  if (!Number.isFinite(aspectRatio) || !(aspectRatio > 0)) return null
-  return startRatio / aspectRatio
-}
-
 function freeScales(
   source: Mat3,
   handle: ResizeHandle,
@@ -326,7 +340,7 @@ function freeScales(
   vector: Vector
 ): Vector | null {
   if (handle !== 'north' && handle !== 'east' && handle !== 'south' && handle !== 'west') return raw
-  const scale = projectedScale(source, handleDelta, 1, vector)
+  const scale = projectedScale(source, handleDelta, vector)
   if (scale === null) return null
   switch (handle) {
     case 'east':
@@ -339,42 +353,29 @@ function freeScales(
   return raw
 }
 
-function projectedScale(source: Mat3, handlePoint: UnitPoint, ratio: number, vector: Vector) {
+/** How far along the line from the anchor through the handle the pointer has taken it. */
+function projectedScale(source: Mat3, handlePoint: UnitPoint, vector: Vector) {
   const axes = basis(source)
   const direction = {
-    x: handlePoint.x * axes.x.x + ratio * handlePoint.y * axes.y.x,
-    y: handlePoint.x * axes.x.y + ratio * handlePoint.y * axes.y.y
+    x: handlePoint.x * axes.x.x + handlePoint.y * axes.y.x,
+    y: handlePoint.x * axes.x.y + handlePoint.y * axes.y.y
   }
   const length = direction.x * direction.x + direction.y * direction.y
   return length > 0 ? (vector.x * direction.x + vector.y * direction.y) / length : null
 }
 
-function lockedScales(
-  source: Mat3,
-  handleDelta: UnitPoint,
-  ratio: number,
-  vector: Vector
-): Vector | null {
-  const scale = projectedScale(source, handleDelta, ratio, vector)
-  return scale === null ? null : { x: scale, y: scale * ratio }
-}
-
+/** The picture keeps its proportions, and Control stretches it, as in Figma. */
 function resizeScales(
   source: Mat3,
   handle: ResizeHandle,
   handleDelta: UnitPoint,
   raw: Vector,
   vector: Vector,
-  modifiers: {
-    ctrlKey: boolean
-    shiftKey: boolean
-    aspectRatio: number | 'original' | 'free'
-  }
+  stretches: boolean
 ): Vector | null {
-  const free = !modifiers.shiftKey && (modifiers.ctrlKey || modifiers.aspectRatio === 'free')
-  if (free) return freeScales(source, handle, handleDelta, raw, vector)
-  const ratio = ratioFactor(source, modifiers.shiftKey ? 'original' : modifiers.aspectRatio)
-  return ratio === null ? null : lockedScales(source, handleDelta, ratio, vector)
+  if (stretches) return freeScales(source, handle, handleDelta, raw, vector)
+  const scale = projectedScale(source, handleDelta, vector)
+  return scale === null ? null : { x: scale, y: scale }
 }
 
 function resizeImage(
@@ -384,12 +385,7 @@ function resizeImage(
   handle: ResizeHandle,
   from: Vector,
   to: Vector,
-  modifiers: {
-    altKey: boolean
-    ctrlKey: boolean
-    shiftKey: boolean
-    aspectRatio: number | 'original' | 'free'
-  }
+  modifiers: ImageCropModifiers
 ): FigmaMatrix {
   const source = imageCropSourceMatrix(original, width, height)
   if (!source || distance(from, to) <= 1e-12) return original
@@ -412,7 +408,7 @@ function resizeImage(
     x: handleDelta.x === 0 ? 1 : solved.x / handleDelta.x,
     y: handleDelta.y === 0 ? 1 : solved.y / handleDelta.y
   }
-  const scales = resizeScales(source, handle, handleDelta, raw, vector, modifiers)
+  const scales = resizeScales(source, handle, handleDelta, raw, vector, modifiers.ctrlKey)
   if (!scales) return original
   const scaleX = scales.x
   const scaleY = scales.y
@@ -478,12 +474,7 @@ export function updateImageCropTransform(
   hit: ImageCropHit,
   from: Vector,
   to: Vector,
-  modifiers: {
-    altKey: boolean
-    ctrlKey: boolean
-    shiftKey: boolean
-    aspectRatio: number | 'original' | 'free'
-  }
+  modifiers: ImageCropModifiers
 ): FigmaMatrix {
   if (
     !imageCropSourceMatrix(original, width, height) ||

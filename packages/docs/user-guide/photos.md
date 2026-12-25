@@ -27,13 +27,16 @@ Pexels has paused issuing new API keys. If you already have a Pexels key, it sti
 
 ## Crop a Photo
 
-Select a layer with an image fill or stroke, then double-click it or choose **Crop** in the image picker. Double-clicking targets the topmost visible image paint; the picker edits the exact fill or stroke you opened.
+Select a layer with an image fill or stroke, then double-click it or choose **Crop** in the image picker. Double-clicking takes the topmost visible image; the picker crops the exact fill or stroke you opened. A text or a vector opens its own editor on a double-click, so crop its image from the picker.
 
-1. Drag inside the crop viewport to reposition the image. Drag an edge or corner handle to resize it, or drag the rotation handle to turn it.
-2. Hold <Keys mac="⌥" other="Alt" /> to resize from the image center. Hold <Keys mac="⌃" other="Ctrl" /> to temporarily unlock the aspect ratio. Hold <Keys mac="⇧" other="Shift" /> while resizing to retain the original aspect ratio, or while rotating to snap to 15° steps.
-3. Use **Zoom**, **Aspect ratio**, and **Resize to fit** in the picker for precise framing. **Resize to fit** keeps the full image inside the layer; choose **Original**, **Free**, or a preset ratio for handle resizing.
+The whole picture shows dimmed behind the layer:
 
-Press <Keys mac="Enter" other="Enter" /> or click outside the crop to apply and leave crop mode. Press <Keys mac="Esc" other="Esc" /> during a drag to cancel only that drag; otherwise it leaves crop mode while keeping committed edits. Cropping is non-destructive: OpenPencil changes only the image transform, not the image bytes or layer geometry.
+1. Drag a handle of the layer to crop. The layer changes size and the picture stays where it is. Hold <Keys mac="⇧" other="Shift" /> to keep the layer's ratio, or <Keys mac="⌥" other="Alt" /> to resize it from the middle.
+2. Drag the picture, inside the layer or in its dimmed part, to move it under the layer.
+3. Drag an edge or a corner of the picture to scale it. Hold <Keys mac="⌥" other="Alt" /> to scale it from its center, or <Keys mac="⌃" other="Ctrl" /> to stretch it. Drag the handle above its corner to turn it, with <Keys mac="⇧" other="Shift" /> in 15° steps.
+4. In the picker, **Zoom** scales the picture. **Aspect ratio** crops the layer to the largest area of that ratio, which its handles then keep; **Free** lets them go. **Resize to fit** grows the layer to the whole picture.
+
+Press <Keys mac="Enter" other="Enter" /> or <Keys mac="Esc" other="Esc" />, or click outside the picture, to leave crop mode and keep the crop. <Keys mac="Esc" other="Esc" /> during a drag cancels only that drag. The image itself is never cut: crop the layer again at any time to bring the rest back.
 
 ## Credits and Keys
 

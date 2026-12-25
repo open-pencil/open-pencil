@@ -82,7 +82,8 @@ function activeCrop(store: EditorStore, nodeId: string) {
     nodeId,
     paint: 'fills',
     index: 0,
-    aspectRatio: 'original'
+    imageHash: 'crop-photo',
+    aspectRatio: 'free'
   }
 }
 
@@ -168,7 +169,8 @@ describe('paint edit exclusivity', () => {
         nodeId: node.id,
         paint: 'fills',
         index: 0,
-        aspectRatio: 'original'
+        imageHash: 'crop-photo',
+        aspectRatio: 'free'
       }
     })
     await nextTick()

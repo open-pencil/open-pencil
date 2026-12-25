@@ -3,7 +3,7 @@ import { generatedFrameText } from '@open-pencil/scene-graph/generated'
 import { randomHex } from '@open-pencil/std/random'
 
 import type { useEditorCommands } from '#vue/editor/commands'
-import { exitImageCrop, isImageCropDragging } from '#vue/shared/input/image-crop'
+import { exitImageCrop, isImageCropDragging } from '#vue/shared/input/image-crop/mode'
 
 import { focusedPlayingFrame } from './focus'
 

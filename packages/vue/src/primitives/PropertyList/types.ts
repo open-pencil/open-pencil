@@ -23,14 +23,7 @@ export type PropertyListIdentity = string | number
 export interface PropertyListActions<K extends PropertyListKey> {
   add(item: PropertyListItemFor<K>): void
   remove(index: number): void
-  update(
-    index: number,
-    item: PropertyListItemFor<K>,
-    prepare?: (
-      current: PropertyListItemFor<K>,
-      replacement: PropertyListItemFor<K>
-    ) => PropertyListItemFor<K>
-  ): void
+  update(index: number, item: PropertyListItemFor<K>): void
   patch(index: number, changes: PropertyListChange<K>): void
   toggleVisibility(index: number): void
   reorder(fromIndex: number, toIndex: number): void

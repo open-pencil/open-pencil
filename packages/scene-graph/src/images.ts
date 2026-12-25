@@ -164,22 +164,6 @@ export function coverImageTransform(
 }
 
 /**
- * The image as one existing crop transform fit inside: scaled uniformly to contain
- * the full image in a layer, centred, and stored in Figma's crop matrix.
- */
-export function fitImageTransform(
-  width: number,
-  height: number,
-  imageWidth: number,
-  imageHeight: number
-): Matrix {
-  const scale = Math.min(width / imageWidth, height / imageHeight)
-  const m00 = width / scale / imageWidth
-  const m11 = height / scale / imageHeight
-  return { m00, m01: 0, m02: (1 - m00) / 2, m10: 0, m11, m12: (1 - m11) / 2 }
-}
-
-/**
  * Starts Crop without moving an image already rendered as rotated Fill or Fit. The unrotated
  * picker behavior stays the same centred Cover frame, as it was before Crop held a transform.
  */

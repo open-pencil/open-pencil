@@ -84,16 +84,15 @@ export interface MeshEdit {
   mirror: boolean
 }
 
-/** The Crop image paint whose source and viewport the canvas shows for direct manipulation. */
+/** The image paint being cropped, whose whole picture the canvas shows behind its layer. */
 export interface ImageCropEdit {
   nodeId: string
   paint: 'fills' | 'strokes'
   index: number
+  /** The image the crop started on; another image in the paint's place ends the crop. */
+  imageHash: string
+  /** The ratio last given to the layer, which its handles keep until it is `free`. */
   aspectRatio: number | 'original' | 'free'
-  /** Runtime identity of the exact paint targeted when crop mode entered. */
-  paintIdentity?: number
-  /** Paint-list length from the same session, used to reject insertions and removals. */
-  paintListLength?: number
 }
 
 /** The progressive blur whose start and end handles the canvas shows while its settings are open. */

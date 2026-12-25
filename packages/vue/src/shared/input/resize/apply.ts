@@ -119,15 +119,21 @@ function resizedPlacement(
   // Control sets a lock aside even when Shift keeps the same ratio; the commit stores the size.
   d.freesLock = d.lockedAspectRatio !== null && ctrlKey
   const delta = canvasDeltaInLayer(placement, cx - d.startX, cy - d.startY)
+  // Both sides move by the drag, about the middle; no edge snaps, since the other would miss.
+  const reach = d.fromCenter ? 2 : 1
   const rect = resizedRect(
     d.handle,
     origRect,
-    delta,
+    { x: delta.x * reach, y: delta.y * reach },
     aspect,
     layerSnapSource(d, editor),
     editor,
-    ctrlKey
+    ctrlKey || d.fromCenter === true
   )
+  if (d.fromCenter) {
+    rect.x = origRect.x + (origRect.width - rect.width) / 2
+    rect.y = origRect.y + (origRect.height - rect.height) / 2
+  }
   return placeInResizedFrame(placement, origRect, rect)
 }
 

@@ -206,7 +206,7 @@ export function useCanvasInput(
 
   /**
    * Only a plain press of the select tool takes a double-click on its press: a drawing tool, a
-   * vector being edited, and a Shift-press that adds to the selection keep their own press.
+   * vector or picture being edited, and a Shift-press that adds to the selection keep their own press.
    */
   function takesMultiClick(e: MouseEvent): boolean {
     return (
@@ -214,7 +214,7 @@ export function useCanvasInput(
       !e.shiftKey &&
       editor.state.activeTool === 'SELECT' &&
       !editor.state.editingTextId &&
-      !editor.state.nodeEditState &&
+      !(editor.state.nodeEditState || editor.state.imageCropEdit) &&
       profile().pointer !== 'pan'
     )
   }

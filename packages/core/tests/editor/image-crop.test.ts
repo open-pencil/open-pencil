@@ -6,8 +6,6 @@ import {
   createEditor,
   editedImageCrop,
   editedImageCropLayout,
-  imageCropPaintIdentity,
-  inheritImageCropPaintIdentity,
   type Editor,
   type ImageCropEdit
 } from '@open-pencil/core'
@@ -25,15 +23,15 @@ const PNG = toUint8Array(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 )
 const CROP_TRANSFORM = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-const CROP: Fill = {
-  type: 'IMAGE',
+const CROP = {
+  type: 'IMAGE' as const,
   color: { r: 0, g: 0, b: 0, a: 1 },
   opacity: 1,
   visible: true,
   imageHash: 'photo',
-  imageScaleMode: 'CROP',
+  imageScaleMode: 'CROP' as const,
   imageTransform: CROP_TRANSFORM
-}
+} satisfies Fill
 
 const editors: Editor[] = []
 afterEach(() => {
@@ -45,7 +43,8 @@ function imageEdit(nodeId: string, overrides: Partial<ImageCropEdit> = {}): Imag
     nodeId,
     paint: 'fills',
     index: 0,
-    aspectRatio: 'original',
+    imageHash: 'photo',
+    aspectRatio: 'free',
     ...overrides
   }
 }
@@ -93,7 +92,7 @@ describe('edited image crops', () => {
 
     expect(editedImageCrop(graph, edit)).toEqual({
       node,
-      paint: node.fills[0],
+      paint: CROP,
       transform: CROP_TRANSFORM,
       size: { width: 1, height: 1 }
     })
@@ -119,7 +118,7 @@ describe('edited image crops', () => {
     })
   })
 
-  test('rejects a paint index that does not resolve to a Crop image', () => {
+  test('rejects a paint that is not the image the crop started on', () => {
     const { graph, node } = graphWithCrop()
 
     expect(editedImageCrop(graph, imageEdit(node.id, { index: 1 }))).toBeNull()
@@ -127,10 +126,24 @@ describe('edited image crops', () => {
       fills: [{ type: 'SOLID', color: CROP.color, opacity: 1, visible: true }]
     })
     expect(editedImageCrop(graph, imageEdit(node.id))).toBeNull()
-    graph.updateNode(node.id, {
-      fills: [{ ...CROP, imageScaleMode: 'FILL' }]
-    })
+    graph.images.set('other', PNG)
+    graph.updateNode(node.id, { fills: [{ ...CROP, imageHash: 'other' }] })
     expect(editedImageCrop(graph, imageEdit(node.id))).toBeNull()
+    graph.updateNode(node.id, { fills: [{ ...CROP, imageScaleMode: 'TILE' }] })
+    expect(editedImageCrop(graph, imageEdit(node.id))).toBeNull()
+  })
+
+  test('takes a Fill image as the crop that shows it where it is, without writing it', () => {
+    const { graph, node } = graphWithCrop()
+    const fill: Fill = { ...CROP, imageScaleMode: 'FILL', imageTransform: undefined }
+    graph.updateNode(node.id, { fills: [fill] })
+
+    // A square image covers the 40 × 20 layer, half its height showing.
+    expect(editedImageCrop(graph, imageEdit(node.id))).toMatchObject({
+      paint: { imageScaleMode: 'CROP' },
+      transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 0.5, m12: 0.25 }
+    })
+    expect(graph.getNode(node.id)?.fills).toEqual([fill])
   })
 
   test('resolves the exact stroke paint list and index', () => {
@@ -203,40 +216,6 @@ describe('edited image crops', () => {
 })
 
 describe('image crop edit lifecycle', () => {
-  test('disposal removes crop observation and event subscriptions', () => {
-    const graph = new SceneGraph()
-    graph.images.set('photo', PNG)
-    const node = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
-      fills: [structuredClone(CROP)]
-    })
-    const observeNodeChanges = graph.observeNodeChanges.bind(graph)
-    let cropObservers = 0
-    graph.observeNodeChanges = (observer) => {
-      const isCropObserver =
-        !observer.pause && !observer.resume && !observer.renamed && !observer.beforeRecord
-      if (isCropObserver) cropObservers++
-      const stop = observeNodeChanges(observer)
-      let active = true
-      return () => {
-        if (!active) return
-        active = false
-        if (isCropObserver) cropObservers--
-        stop()
-      }
-    }
-    const editor = createEditor({ graph })
-    editors.push(editor)
-    const edit = imageEdit(node.id)
-    editor.state.imageCropEdit = edit
-    expect(cropObservers).toBe(1)
-
-    editor.dispose()
-
-    expect(cropObservers).toBe(0)
-    editor.setTool('HAND')
-    expect(editor.state.imageCropEdit).toBe(edit)
-  })
-
   test('endPaintEdits clears image crop state with the other canvas paint edits', () => {
     const { editor } = editorWithCrop()
     const cropEdit = editor.state.imageCropEdit
@@ -293,176 +272,15 @@ describe('image crop edit lifecycle', () => {
     expect(editor.state.imageCropEdit).toBeNull()
   })
 
-  test('same-index replacement clears a one- or three-paint crop target', () => {
-    for (const paintCount of [1, 3]) {
-      const { editor, graph, node } = editorWithCrop()
-      const paints = Array.from({ length: paintCount }, (_, index) => ({
-        ...structuredClone(CROP),
-        imageTransform: { ...CROP_TRANSFORM, m02: index / 10 }
-      }))
-      graph.updateNode(node.id, { fills: paints })
-      const index = paintCount === 1 ? 0 : 1
-      const target = expectDefined(graph.getNode(node.id)?.fills[index], 'crop target')
-      editor.state.imageCropEdit = imageEdit(node.id, {
-        index,
-        paintIdentity: imageCropPaintIdentity(target),
-        paintListLength: paints.length
-      })
-
-      graph.updateNode(node.id, {
-        fills: paints.map((paint, paintIndex) =>
-          paintIndex === index
-            ? { ...paint, imageTransform: { ...CROP_TRANSFORM, m02: 0.75 } }
-            : paint
-        )
-      })
-
-      expect(editor.state.imageCropEdit).toBeNull()
-    }
-  })
-
-  test('an intentional replacement inherits the active crop identity', () => {
+  test('another change to the cropped paint keeps the crop, and another image ends it', () => {
     const { editor, graph, node } = editorWithCrop()
-    const paints = [structuredClone(CROP), structuredClone(CROP), structuredClone(CROP)]
-    graph.updateNode(node.id, { fills: paints })
-    const target = expectDefined(graph.getNode(node.id)?.fills[1], 'crop target')
-    const edit = imageEdit(node.id, {
-      index: 1,
-      paintIdentity: imageCropPaintIdentity(target),
-      paintListLength: paints.length
-    })
-    editor.state.imageCropEdit = edit
+    const edit = editor.state.imageCropEdit
+    graph.images.set('other', PNG)
 
-    graph.updateNode(node.id, {
-      fills: paints.map((paint, index) =>
-        index === 1
-          ? inheritImageCropPaintIdentity(paint, {
-              ...paint,
-              imageTransform: { ...CROP_TRANSFORM, m02: 0.25 }
-            })
-          : paint
-      )
-    })
-
+    graph.updateNode(node.id, { fills: [{ ...CROP, opacity: 0.5 }] })
     expect(editor.state.imageCropEdit).toBe(edit)
-  })
 
-  test('undoing a paint reorder follows the one logical crop target', () => {
-    const { graph, node } = graphWithCrop()
-    const paints = [0.1, 0.2, 0.3].map((offset) => ({
-      ...structuredClone(CROP),
-      imageTransform: { ...CROP_TRANSFORM, m02: offset }
-    }))
-    graph.updateNode(node.id, { fills: paints })
-    const editor = createEditor({ graph })
-    editors.push(editor)
-    editor.select([node.id])
-    editor.updateNodeWithUndo(
-      node.id,
-      { fills: [paints[0], paints[2], paints[1]] },
-      'Reorder fills'
-    )
-    const target = expectDefined(graph.getNode(node.id)?.fills[2], 'reordered crop target')
-    const paintIdentity = imageCropPaintIdentity(target)
-    editor.state.imageCropEdit = imageEdit(node.id, {
-      index: 2,
-      paintIdentity,
-      paintListLength: paints.length
-    })
-
-    editor.undoAction()
-
-    const restored = expectDefined(graph.getNode(node.id)?.fills[1], 'restored crop target')
-    expect(editor.state.imageCropEdit).toMatchObject({ index: 1, paintIdentity })
-    expect(imageCropPaintIdentity(restored)).toBe(paintIdentity)
-  })
-
-  test('undoing an intentional same-index replacement closes stale crop identity', () => {
-    const { editor, graph, node } = editorWithCrop()
-    const target = expectDefined(graph.getNode(node.id)?.fills[0], 'crop target')
-    const paintIdentity = imageCropPaintIdentity(target)
-    editor.state.imageCropEdit = imageEdit(node.id, {
-      paintIdentity,
-      paintListLength: 1
-    })
-    const replacement = inheritImageCropPaintIdentity(target, {
-      ...target,
-      imageTransform: { ...CROP_TRANSFORM, m02: 0.4 }
-    })
-    editor.updateNodeWithUndo(node.id, { fills: [replacement] }, 'Zoom crop')
-
-    editor.undoAction()
-
-    const restored = expectDefined(graph.getNode(node.id)?.fills[0], 'restored replacement')
-    expect(editor.state.imageCropEdit).toBeNull()
-    expect(restored.imageTransform).toEqual(CROP_TRANSFORM)
-    expect(imageCropPaintIdentity(restored)).not.toBe(paintIdentity)
-  })
-
-  test('replaying a replacement closes instead of adopting equal paint content', () => {
-    const { graph, node } = graphWithCrop()
-    const first = {
-      ...structuredClone(CROP),
-      imageTransform: { ...CROP_TRANSFORM, m02: 0.2 }
-    }
-    const second = {
-      ...structuredClone(CROP),
-      imageTransform: { ...CROP_TRANSFORM, m02: 0.1 }
-    }
-    const replacement = {
-      ...structuredClone(CROP),
-      imageTransform: { ...CROP_TRANSFORM, m02: 0.2 }
-    }
-    graph.updateNode(node.id, { fills: [first, second] })
-    const editor = createEditor({ graph })
-    editors.push(editor)
-    editor.select([node.id])
-    editor.updateNodeWithUndo(node.id, { fills: [first, replacement] }, 'Replace image paint')
-    const cropPaint = expectDefined(graph.getNode(node.id)?.fills[1], 'replacement crop paint')
-    editor.state.imageCropEdit = imageEdit(node.id, {
-      index: 1,
-      paintIdentity: imageCropPaintIdentity(cropPaint),
-      paintListLength: 2
-    })
-
-    editor.undoAction()
-
-    expect(editor.state.imageCropEdit).toBeNull()
-    expect(graph.getNode(node.id)?.fills.map((paint) => paint.imageTransform?.m02)).toEqual([
-      0.2, 0.1
-    ])
-  })
-
-  test('replay closes when equal paints cannot identify the reordered crop target', () => {
-    const { graph, node } = graphWithCrop()
-    const target = {
-      ...structuredClone(CROP),
-      imageTransform: { ...CROP_TRANSFORM, m02: 0.2 }
-    }
-    const paints = [
-      { ...structuredClone(CROP), imageTransform: { ...CROP_TRANSFORM, m02: 0.1 } },
-      target,
-      { ...structuredClone(CROP), imageTransform: { ...CROP_TRANSFORM, m02: 0.3 } },
-      structuredClone(target)
-    ]
-    graph.updateNode(node.id, { fills: paints })
-    const editor = createEditor({ graph })
-    editors.push(editor)
-    editor.select([node.id])
-    editor.updateNodeWithUndo(
-      node.id,
-      { fills: [paints[0], paints[2], paints[1], paints[3]] },
-      'Reorder equal fills'
-    )
-    const reordered = expectDefined(graph.getNode(node.id)?.fills[2], 'reordered equal crop target')
-    editor.state.imageCropEdit = imageEdit(node.id, {
-      index: 2,
-      paintIdentity: imageCropPaintIdentity(reordered),
-      paintListLength: paints.length
-    })
-
-    editor.undoAction()
-
+    graph.updateNode(node.id, { fills: [{ ...CROP, imageHash: 'other' }] })
     expect(editor.state.imageCropEdit).toBeNull()
   })
 

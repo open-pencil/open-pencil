@@ -23,14 +23,7 @@ const {
 const emit = defineEmits<{
   add: [item: PropertyListItemFor<K>]
   remove: [index: number]
-  update: [
-    index: number,
-    item: PropertyListItemFor<K>,
-    prepare?: (
-      current: PropertyListItemFor<K>,
-      replacement: PropertyListItemFor<K>
-    ) => PropertyListItemFor<K>
-  ]
+  update: [index: number, item: PropertyListItemFor<K>]
   patch: [index: number, changes: PropertyListChange<K>]
   toggleVisibility: [index: number]
   reorder: [fromIndex: number, toIndex: number]
@@ -52,8 +45,8 @@ const actions: PropertyListActions<K> = {
   remove: (index) => {
     if (!disabled.value) emit('remove', index)
   },
-  update: (index, item, prepare) => {
-    if (!disabled.value) emit('update', index, item, prepare)
+  update: (index, item) => {
+    if (!disabled.value) emit('update', index, item)
   },
   patch: (index, changes) => {
     if (!disabled.value) emit('patch', index, changes)

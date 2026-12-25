@@ -5,9 +5,12 @@ import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Matrix as FigmaMatrix, Vector } from '@open-pencil/scene-graph/primitives'
 
 import {
+  hitTestImageCrop,
+  imageCropBounds,
   imageCropCorners,
   imageCropHandleLayout,
-  hitTestImageCrop,
+  largestCropFrame,
+  reframeImageCrop,
   updateImageCropTransform
 } from '#core/geometry'
 
@@ -63,8 +66,6 @@ describe('image crop layout', () => {
     expect(layout.viewport[2]).toEqual({ x: 210, y: 145 })
     expect(layout.image[0]).toEqual(screen(corners[0]))
     expect(layout.image[3]).toEqual(screen(corners[3]))
-    const northWest = layout.handles.find((handle) => handle.handle === 'north-west')
-    expect(northWest?.point).toEqual(screen(corners[0]))
     expect(layout.rotation.y).toBeLessThan(layout.image[1].y)
   })
 
@@ -86,8 +87,7 @@ describe('image crop affine updates', () => {
   const defaults = {
     altKey: false,
     ctrlKey: false,
-    shiftKey: false,
-    aspectRatio: 'original' as const
+    shiftKey: false
   }
 
   test('moving translates every source corner by exactly the local pointer delta', () => {
@@ -137,81 +137,62 @@ describe('image crop affine updates', () => {
     )
     expect(ratio(after)).toBeCloseTo(ratio(before), 8)
 
-    for (const modifier of [
-      { ...defaults, ctrlKey: true },
-      { ...defaults, aspectRatio: 'free' as const }
-    ]) {
-      const unlocked = imageCropCorners(
-        updateImageCropTransform(
-          original,
-          WIDTH,
-          HEIGHT,
-          { kind: 'handle', handle: 'east' },
-          east,
-          { x: east.x + 20, y: east.y },
-          modifier
-        ),
+    const stretched = imageCropCorners(
+      updateImageCropTransform(
+        original,
         WIDTH,
-        HEIGHT
+        HEIGHT,
+        { kind: 'handle', handle: 'east' },
+        east,
+        { x: east.x + 20, y: east.y },
+        { ...defaults, ctrlKey: true }
+      ),
+      WIDTH,
+      HEIGHT
+    )
+    closePoint(axes(stretched)[1], axes(before)[1])
+    expect(ratio(stretched)).not.toBeCloseTo(ratio(before), 6)
+  })
+
+  test('a corner drag keeps the picture’s proportions, sheared ones included', () => {
+    for (const transform of [
+      coverImageTransform(WIDTH, HEIGHT, 200, 100),
+      reflectedShearTransform()
+    ]) {
+      const before = imageCropCorners(transform, WIDTH, HEIGHT)
+      const start = before[2]
+      const resized = updateImageCropTransform(
+        transform,
+        WIDTH,
+        HEIGHT,
+        { kind: 'handle', handle: 'south-east' },
+        start,
+        { x: start.x + 25, y: start.y + 70 },
+        defaults
       )
-      closePoint(axes(unlocked)[1], axes(before)[1])
-      expect(ratio(unlocked)).not.toBeCloseTo(ratio(before), 6)
+
+      expect(resized).not.toBe(transform)
+      expect(ratio(imageCropCorners(resized, WIDTH, HEIGHT))).toBeCloseTo(ratio(before), 8)
     }
   })
 
-  test('a corner drag projects to a square for a numeric ratio', () => {
-    const wide = coverImageTransform(WIDTH, HEIGHT, 200, 100)
-    const before = imageCropCorners(wide, WIDTH, HEIGHT)
-    const start = before[2]
-    const resized = updateImageCropTransform(
-      wide,
-      WIDTH,
-      HEIGHT,
-      { kind: 'handle', handle: 'south-east' },
-      start,
-      { x: start.x + 25, y: start.y + 70 },
-      { ...defaults, aspectRatio: 1 }
-    )
+  test('the west edge dragged out scales the picture as Figma does, freely and with modifiers', () => {
+    // Measured in Figma desktop: a 200 × 120 layer over a 400 × 200 picture, dragged 40 px left.
+    const measured = { m00: 0.5, m01: 0, m02: 0.3, m10: 0, m11: 0.6, m12: 0.2 }
+    const drag = (modifiers: Partial<typeof defaults>) =>
+      updateImageCropTransform(
+        measured,
+        WIDTH,
+        HEIGHT,
+        { kind: 'handle', handle: 'west' },
+        { x: -120, y: 24 },
+        { x: -160, y: 24 },
+        { ...defaults, ...modifiers }
+      )
 
-    expect(ratio(imageCropCorners(resized, WIDTH, HEIGHT))).toBeCloseTo(1, 8)
-  })
-
-  test('Original preserves the start source ratio during a corner drag', () => {
-    const wide = coverImageTransform(WIDTH, HEIGHT, 200, 100)
-    const before = imageCropCorners(wide, WIDTH, HEIGHT)
-    const start = before[2]
-    const resized = updateImageCropTransform(
-      wide,
-      WIDTH,
-      HEIGHT,
-      { kind: 'handle', handle: 'south-east' },
-      start,
-      { x: start.x + 25, y: start.y + 70 },
-      defaults
-    )
-
-    expect(ratio(imageCropCorners(resized, WIDTH, HEIGHT))).toBeCloseTo(ratio(before), 8)
-  })
-
-  test.each([
-    { ctrlKey: true, aspectRatio: 'free' as const },
-    { ctrlKey: true, aspectRatio: 1 },
-    { ctrlKey: false, aspectRatio: 'free' as const }
-  ])('Shift preserves the original ratio on transformed shear for %o', (mode) => {
-    const transform = reflectedShearTransform()
-    const before = imageCropCorners(transform, WIDTH, HEIGHT)
-    const start = before[2]
-    const shifted = updateImageCropTransform(
-      transform,
-      WIDTH,
-      HEIGHT,
-      { kind: 'handle', handle: 'south-east' },
-      start,
-      { x: start.x + 25, y: start.y + 70 },
-      { ...defaults, ...mode, shiftKey: true }
-    )
-
-    expect(ratio(imageCropCorners(shifted, WIDTH, HEIGHT))).toBeCloseTo(ratio(before), 8)
+    closeMatrix(drag({}), affine([1 / 2.2, 0, 4 / 11, 0, 6 / 11, 5 / 22]))
+    closeMatrix(drag({ ctrlKey: true }), affine([1 / 2.2, 0, 4 / 11, 0, 0.6, 0.2]))
+    closeMatrix(drag({ altKey: true }), affine([5 / 12, 0, 1 / 3, 0, 0.5, 0.25]))
   })
 
   test('Alt scales opposite corners around the source image center', () => {
@@ -373,36 +354,70 @@ describe('image crop affine updates', () => {
   })
 })
 
-describe('image crop hit testing', () => {
-  test('corner handles win over overlapping edge handles', () => {
-    const layout = imageCropHandleLayout(
-      coverImageTransform(WIDTH, HEIGHT, 100, 100),
-      WIDTH,
-      HEIGHT,
-      (point) => point
-    )
-    const corner = layout.handles.find((handle) => handle.handle === 'north-west')
-    if (!corner) throw new Error('Expected north-west handle')
-    const overlapping = {
-      ...layout,
-      handles: layout.handles.map((handle) =>
-        handle.handle === 'west' ? { ...handle, point: corner.point } : handle
-      )
-    }
+describe('image crop frames', () => {
+  const picture = { x: -120, y: -40, width: 400, height: 200 }
 
-    expect(hitTestImageCrop(overlapping, corner.point)).toEqual({
+  test('a preset takes the largest box of its ratio, centred on the picture', () => {
+    expect(largestCropFrame(picture, 1)).toEqual({ x: -20, y: -40, width: 200, height: 200 })
+    expect(largestCropFrame(picture, 2)).toEqual(picture)
+    expect(largestCropFrame(picture, 4)).toEqual({ x: -120, y: 10, width: 400, height: 100 })
+  })
+
+  test('a resized layer shows the picture where it was, mirrored or not', () => {
+    const transform = { m00: 0.5, m01: 0, m02: 0.3, m10: 0, m11: 0.6, m12: 0.2 }
+    const from = { width: WIDTH, height: HEIGHT }
+    const to = { width: 240, height: 120 }
+
+    closeMatrix(
+      reframeImageCrop(transform, from, to, Matrix.translated(-40, 0)),
+      affine([0.6, 0, 0.2, 0, 0.6, 0.2])
+    )
+    const mirrored = Matrix.multiply(Matrix.translated(300, 0), Matrix.scaled(-1, 1))
+    const flipped = reframeImageCrop(transform, from, to, mirrored)
+    const corners = imageCropCorners(flipped, to.width, to.height)
+    closePoint(Matrix.mapPoint(mirrored, corners[0]), { x: picture.x, y: picture.y })
+  })
+
+  test('the picture’s box surrounds a turned picture', () => {
+    const upright = imageCropBounds(
+      { m00: 0.5, m01: 0, m02: 0.3, m10: 0, m11: 0.6, m12: 0.2 },
+      WIDTH,
+      HEIGHT
+    )
+    closePoint(upright, picture)
+    closePoint({ x: upright.width, y: upright.height }, { x: picture.width, y: picture.height })
+    const turned = imageCropBounds(reflectedShearTransform(), WIDTH, HEIGHT)
+    for (const corner of imageCropCorners(reflectedShearTransform(), WIDTH, HEIGHT)) {
+      expect(corner.x).toBeGreaterThanOrEqual(turned.x)
+      expect(corner.y).toBeLessThanOrEqual(turned.y + turned.height)
+    }
+  })
+})
+
+describe('image crop hit testing', () => {
+  // The square picture covers the 200 × 120 layer, hanging 40 px over its top and bottom.
+  const layout = imageCropHandleLayout(
+    coverImageTransform(WIDTH, HEIGHT, 100, 100),
+    WIDTH,
+    HEIGHT,
+    (point) => point
+  )
+
+  test('takes a corner before the edges that meet there, and an edge anywhere along it', () => {
+    expect(hitTestImageCrop(layout, { x: 1, y: -39 })).toEqual({
       kind: 'handle',
       handle: 'north-west'
     })
+    expect(hitTestImageCrop(layout, { x: 35, y: -39 })).toEqual({ kind: 'handle', handle: 'north' })
   })
 
-  test('the rotation handle wins over a viewport hit', () => {
-    const layout = imageCropHandleLayout(
-      coverImageTransform(WIDTH, HEIGHT, 100, 100),
-      WIDTH,
-      HEIGHT,
-      (point) => point
-    )
+  test('moves the picture from its dimmed part too, and takes nothing outside it', () => {
+    expect(hitTestImageCrop(layout, { x: 100, y: 60 })).toEqual({ kind: 'move' })
+    expect(hitTestImageCrop(layout, { x: 100, y: -20 })).toEqual({ kind: 'move' })
+    expect(hitTestImageCrop(layout, { x: 300, y: 60 })).toBeNull()
+  })
+
+  test('the rotation handle wins over the picture', () => {
     const overlapping = { ...layout, rotation: { x: 100, y: 60 } }
 
     expect(hitTestImageCrop(overlapping, overlapping.rotation)).toEqual({

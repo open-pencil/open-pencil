@@ -88,7 +88,7 @@ async function installImagePaints(
         strokes: Array.from({ length: strokes }, (_, index) => stroke(index))
       })
       if (active)
-        store.state.imageCropEdit = { ...active, nodeId: node.id, aspectRatio: 'original' }
+        store.state.imageCropEdit = { ...active, nodeId: node.id, imageHash, aspectRatio: 'free' }
       else store.state.imageCropEdit = null
       store.requestRender()
     },
@@ -121,7 +121,7 @@ test('crop mode targets one exact image fill and survives closing its picker', a
       })
     )
     .toMatchObject({
-      edit: { paint: 'fills', index: 1, aspectRatio: 'original' },
+      edit: { paint: 'fills', index: 1, aspectRatio: 'free' },
       first: 'FILL',
       second: 'CROP'
     })
@@ -261,27 +261,21 @@ test('crop controls batch zoom and fit as picker edits', async () => {
   await page.getByTestId('fill-picker-crop-image').click()
   await expect(controls).toBeVisible()
   await canvas.clearHistory()
+  const layer = () =>
+    page.evaluate(() => {
+      const store = window.openPencil?.getStore?.()
+      const id = store && [...store.state.selectedIds][0]
+      const node = id ? store.graph.getNode(id) : null
+      return node && { width: node.width, height: node.height }
+    })
+  const cropped = await layer()
   await page.getByTestId('fill-picker-crop-fit').click()
-  await expect.poll(transform).not.toEqual(original)
+  // The 80 × 40 image covering a 160 × 120 layer is 240 × 120 in full.
+  await expect.poll(layer).toEqual({ width: 240, height: 120 })
   await expect(controls).toBeVisible()
-  const fitted = await transform()
-  await page.getByTestId('fill-picker-crop-fit').click()
-  await expect.poll(transform).toEqual(fitted)
   await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(layer).toEqual(cropped)
   await expect.poll(transform).toEqual(original)
-
-  await page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    const id = store && [...store.state.selectedIds][0]
-    const node = id ? store.graph.getNode(id) : null
-    const paint = node?.fills[0]
-    if (!store || !node || !paint) throw new Error('Missing crop fill')
-    store.graph.updateNode(node.id, { fills: [{ ...paint, opacity: 0.6 }] })
-  })
-  await expect
-    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.imageCropEdit))
-    .toBeNull()
-  await expect(controls).toHaveCount(0)
 })
 
 test('a rotated image keeps its rendered Fill placement when converted by the picker', async () => {
@@ -325,7 +319,7 @@ test('a rotated image keeps its rendered Fill placement when converted by the pi
         nodeId: original.nodeId,
         paint: 'fills',
         index: 0,
-        aspectRatio: 'original'
+        aspectRatio: 'free'
       }
     })
   await expect(page.getByTestId('fill-picker-crop-controls')).toBeVisible()
@@ -344,7 +338,7 @@ test('a rotated image keeps its rendered Fill placement when converted by the pi
   expect(converted.paint.imageRotation).toBe(90)
 })
 
-test('a stroke crop keeps picker controls after updates but clears on replacement', async () => {
+test('a stroke crop keeps its picker controls after updates but not on another image', async () => {
   await page.keyboard.press('Escape')
   await canvas.clearCanvas()
   await canvas.drawRect(100, 100, 160, 120)
@@ -374,6 +368,17 @@ test('a stroke crop keeps picker controls after updates but clears on replacemen
     if (!store || !node || !paint) throw new Error('Missing crop stroke')
     store.graph.updateNode(node.id, { strokes: [{ ...paint, opacity: 0.6 }] })
   })
+  await canvas.waitForRender()
+  await expect(controls).toBeVisible()
+
+  await page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    const id = store && [...store.state.selectedIds][0]
+    const node = id ? store.graph.getNode(id) : null
+    const paint = node?.strokes[0]
+    if (!store || !node || !paint) throw new Error('Missing crop stroke')
+    store.graph.updateNode(node.id, { strokes: [{ ...paint, imageHash: 'another' }] })
+  })
 
   await expect
     .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.imageCropEdit))
@@ -381,7 +386,7 @@ test('a stroke crop keeps picker controls after updates but clears on replacemen
   await expect(controls).toHaveCount(0)
 })
 
-test('crop aspect ratio is runtime state and crop rotation is one picker edit', async () => {
+test('crop rotation is one picker edit', async () => {
   await page.keyboard.press('Escape')
   await canvas.clearCanvas()
   await canvas.drawRect(100, 100, 160, 120)
@@ -396,13 +401,6 @@ test('crop aspect ratio is runtime state and crop rotation is one picker edit', 
   const original = await transform()
 
   await canvas.clearHistory()
-  await page.getByTestId('fill-picker-crop-aspect-ratio').click()
-  await page.getByRole('option', { name: '1:1', exact: true }).click()
-  await expect
-    .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.imageCropEdit))
-    .toMatchObject({ aspectRatio: 1 })
-  expect(await transform()).toEqual(original)
-
   await page.getByTestId('fill-picker-crop-rotate').click()
   await expect.poll(transform).not.toEqual(original)
   await page.keyboard.press('ControlOrMeta+z')

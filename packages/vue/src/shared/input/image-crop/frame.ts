@@ -1,0 +1,165 @@
+import { editedImageCrop, type Editor, type ImageCropEdit } from '@open-pencil/core'
+import {
+  imageCropBounds,
+  imageCropCorners,
+  largestCropFrame,
+  reframeImageCrop,
+  type HandlePosition,
+  type ImageCropModifiers
+} from '@open-pencil/core/geometry'
+import type { Fill } from '@open-pencil/scene-graph'
+import {
+  getWorldMatrix,
+  placeInResizedFrame,
+  selectionPlacement
+} from '@open-pencil/scene-graph/coordinate'
+import Matrix from '@open-pencil/scene-graph/matrix'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
+
+import {
+  applyResize,
+  applyResizedRect,
+  cancelResizePreview,
+  commitResizePreview,
+  scaledChanges
+} from '#vue/shared/input/resize/apply'
+import { createResizeDrag } from '#vue/shared/input/resize/start'
+
+type EditedImageCrop = NonNullable<ReturnType<typeof editedImageCrop>>
+
+/**
+ * A resize of the cropped layer under its picture, which stays where it is on the canvas while the
+ * layer shows more or less of it. It is the layer's ordinary resize, with its constraints, sizing,
+ * and snapping, and the paint follows. A locked ratio is set aside and takes the new size, as in
+ * Figma; a ratio chosen for the crop is kept instead.
+ */
+export function createCropFrameResize(
+  editor: Editor,
+  edit: ImageCropEdit,
+  { node, transform }: EditedImageCrop,
+  handle: HandlePosition,
+  from: { cx: number; cy: number }
+) {
+  const { graph } = editor
+  const nodeId = node.id
+  const resize = createResizeDrag(node, handle, from.cx, from.cy, editor)
+  resize.lockedAspectRatio = edit.aspectRatio === 'free' ? null : node.width / node.height
+  const stored = node[edit.paint][edit.index]
+  const uncropped = {
+    imageScaleMode: stored.imageScaleMode,
+    imageTransform: structuredClone(stored.imageTransform)
+  }
+  const size = { width: node.width, height: node.height }
+  const toLayer = Matrix.invert(getWorldMatrix(node, graph))
+  let moved = false
+
+  function paintsWith(crop: Pick<Fill, 'imageScaleMode' | 'imageTransform'>) {
+    const paints: Fill[] = graph.getNode(nodeId)?.[edit.paint] ?? []
+    return {
+      [edit.paint]: paints.map((paint, index) =>
+        index === edit.index ? { ...paint, ...crop } : paint
+      )
+    }
+  }
+
+  function keepPicture() {
+    const current = graph.getNode(nodeId)
+    if (!current || !toLayer) return
+    const toOriginal = Matrix.multiply(toLayer, getWorldMatrix(current, graph))
+    const imageTransform = reframeImageCrop(transform, size, current, toOriginal)
+    graph.updateNodePreview(nodeId, paintsWith({ imageScaleMode: 'CROP', imageTransform }))
+    moved = true
+    editor.requestRepaint()
+  }
+
+  function putBack() {
+    graph.updateNodePreview(nodeId, paintsWith(uncropped))
+  }
+
+  return {
+    drag(cx: number, cy: number, { altKey, ctrlKey, shiftKey }: ImageCropModifiers) {
+      resize.fromCenter = altKey
+      applyResize(resize, cx, cy, shiftKey, editor, ctrlKey)
+      keepPicture()
+    },
+    /** Gives the layer a box in its own space. */
+    place(box: Rect) {
+      const { origRect } = resize
+      const { rotation, skew, flipX, flipY, ...rect } = placeInResizedFrame(
+        selectionPlacement(node, graph),
+        origRect,
+        { ...box, x: origRect.x + box.x, y: origRect.y + box.y }
+      )
+      const changes = { ...scaledChanges(resize, node, rect), rotation, skew, flipX, flipY }
+      applyResizedRect(resize, node, rect, changes, editor)
+      keepPicture()
+    },
+    commit() {
+      const node = graph.getNode(nodeId)
+      const cropped = node?.[edit.paint][edit.index]
+      if (!moved || !cropped) return
+      const { imageScaleMode, imageTransform } = cropped
+      const { x, y, width, height } = resize.origRect
+      const kept = node.x === x && node.y === y && node.width === width && node.height === height
+      // The resize records the layer as the drag found it, so its paint goes back first.
+      putBack()
+      if (kept) {
+        cancelResizePreview(resize, editor)
+        return
+      }
+      resize.freesLock = true
+      editor.undo.runBatch('Crop image', () => {
+        commitResizePreview(resize, editor)
+        editor.updateNodeWithUndo(
+          nodeId,
+          paintsWith({ imageScaleMode, imageTransform }),
+          'Crop image'
+        )
+      })
+      editor.requestRender()
+    },
+    cancel() {
+      if (graph.getNode(nodeId) === undefined) return
+      if (moved) putBack()
+      cancelResizePreview(resize, editor)
+    }
+  }
+}
+
+/** The image's own ratio as it lies in the layer: a picture turned on its side trades its sides. */
+function pictureRatio({ transform, node, size }: EditedImageCrop): number {
+  const [from, to] = imageCropCorners(transform, node.width, node.height)
+  const onItsSide = Math.abs(to.y - from.y) > Math.abs(to.x - from.x)
+  return onItsSide ? size.height / size.width : size.width / size.height
+}
+
+function placeCropFrame(editor: Editor, boxIn: (picture: Rect, crop: EditedImageCrop) => Rect) {
+  const edit = editor.state.imageCropEdit
+  const crop = editedImageCrop(editor.graph, edit)
+  if (!edit || !crop) return
+  const box = boxIn(imageCropBounds(crop.transform, crop.node.width, crop.node.height), crop)
+  const resize = createCropFrameResize(editor, edit, crop, 'se', { cx: 0, cy: 0 })
+  resize.place(box)
+  resize.commit()
+}
+
+/** Resizes the cropped layer to show the whole picture, as Figma's Resize to fit does. */
+export function fitImageCropFrame(editor: Editor): void {
+  placeCropFrame(editor, (picture) => picture)
+}
+
+/**
+ * Gives the cropped layer a ratio, which its handles then keep: the largest box of it the picture
+ * holds, centred, as Figma's presets do. `free` leaves the layer as it is and lets its handles go.
+ */
+export function setImageCropRatio(editor: Editor, aspectRatio: ImageCropEdit['aspectRatio']): void {
+  const edit = editor.state.imageCropEdit
+  if (!edit) return
+  if (aspectRatio !== 'free') {
+    placeCropFrame(editor, (picture, crop) =>
+      largestCropFrame(picture, aspectRatio === 'original' ? pictureRatio(crop) : aspectRatio)
+    )
+  }
+  if (editor.state.imageCropEdit) editor.state.imageCropEdit = { ...edit, aspectRatio }
+  editor.requestRepaint()
+}

@@ -333,7 +333,7 @@ export function createEditor(options?: EditorOptions) {
   onEditorEvent('node:updated', invalidateEditedText)
   onEditorEvent('node:previewUpdated', invalidateEditedText)
 
-  const stopObservingImageCropEdit = observeImageCropEdit(ctx)
+  observeImageCropEdit(ctx)
 
   function replaceGraph(newGraph: SceneGraph) {
     connectorDrawing.connectorCancel()
@@ -365,7 +365,6 @@ export function createEditor(options?: EditorOptions) {
     canvas.releaseTextMeasurer()
     nodes.cancelNodePreviews()
     signals.clearInteractiveEdits()
-    stopObservingImageCropEdit()
     stopFontResolutionEvents()
     stopFontLoadEvents()
     stopUnblockEvents()

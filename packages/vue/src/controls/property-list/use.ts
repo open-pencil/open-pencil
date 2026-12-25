@@ -134,14 +134,7 @@ export function useEditorPropertyList<K extends PropertyListKey>(propKey: K) {
     else apply()
   }
 
-  function update(
-    index: number,
-    item: PropertyListItemFor<K>,
-    prepare?: (
-      current: PropertyListItemFor<K>,
-      replacement: PropertyListItemFor<K>
-    ) => PropertyListItemFor<K>
-  ) {
+  function update(index: number, item: PropertyListItemFor<K>) {
     const nodes = targetNodes()
     if (nodes.length === 0) return
     batch.ensure(
@@ -149,11 +142,8 @@ export function useEditorPropertyList<K extends PropertyListKey>(propKey: K) {
       `Change ${propKey}`
     )
     for (const node of nodes) {
-      const current = propArray(node)
-      const replacement = structuredClone(item)
-      const next = [...current]
-      const source = current[index]
-      next[index] = prepare && source ? prepare(source, replacement) : replacement
+      const next = [...propArray(node)]
+      next[index] = structuredClone(item)
       updateArray(node, next, `Change ${propKey}`)
     }
   }

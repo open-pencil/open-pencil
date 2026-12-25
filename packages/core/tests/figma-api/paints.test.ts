@@ -359,7 +359,7 @@ describe('an image paint', () => {
       { kind: 'move' },
       { x: 40, y: 35 },
       { x: 57, y: 44 },
-      { altKey: false, ctrlKey: false, shiftKey: false, aspectRatio: 'original' }
+      { altKey: false, ctrlKey: false, shiftKey: false }
     )
     const corners = imageCropCorners(moved, 200, 120)
     const center = {
@@ -373,7 +373,7 @@ describe('an image paint', () => {
       { kind: 'handle', handle: 'rotate' },
       { x: center.x + 100, y: center.y },
       { x: center.x + 86.602540378, y: center.y + 50 },
-      { altKey: false, ctrlKey: false, shiftKey: true, aspectRatio: 'original' }
+      { altKey: false, ctrlKey: false, shiftKey: true }
     )
     const imagePaint: Fill = {
       ...SCENE_PAINT,

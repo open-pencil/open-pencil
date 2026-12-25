@@ -93,12 +93,7 @@ export function moveCanvasDrag(
   const { sx, sy, cx, cy } = pointer()
 
   if (d.type === 'image-crop') {
-    d.update(sx, sy, {
-      altKey: e.altKey,
-      ctrlKey: e.ctrlKey,
-      shiftKey: e.shiftKey,
-      aspectRatio: editor.state.imageCropEdit?.aspectRatio ?? 'original'
-    })
+    d.update(sx, sy, e)
     return
   }
 

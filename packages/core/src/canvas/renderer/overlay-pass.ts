@@ -83,10 +83,7 @@ function suppressedIssueIds(overlays: RenderOverlays): Set<string> {
   return ids
 }
 
-/**
- * The selection and its handles, or, while a gradient, a mesh gradient, or a progressive blur is
- * edited, that paint's or blur's handles in their place, as Figma shows them. A previewing canvas shows neither.
- */
+/** Whether the selected layer's picture is being cropped, where its handles can be dragged. */
 function hasImageCropHandles(
   r: SkiaRenderer,
   graph: SceneGraph,
@@ -104,6 +101,11 @@ function hasImageCropHandles(
   )
 }
 
+/**
+ * The selection and its handles, or, while a gradient, a mesh gradient, an image crop, or a progressive
+ * blur is edited, that paint's or blur's handles in their place, as Figma
+ * shows them. A previewing canvas shows neither.
+ */
 function drawSelectionOrEditHandles(
   r: SkiaRenderer,
   canvas: Canvas,

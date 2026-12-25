@@ -10,7 +10,6 @@ import { editedImageCrop, editedImageCropLayoutWithGeometry } from '#core/editor
 import type { ImageCropEdit } from '#core/editor/types'
 import {
   imageCropCorners,
-  type ImageCropHandle,
   type ImageCropLayout,
   type RotationPreview,
   type SceneGeometry
@@ -23,6 +22,8 @@ const SIDE_HANDLE_LENGTH = 12
 const SIDE_HANDLE_WIDTH = 4
 const CORNER_HANDLE_LENGTH = 9
 const CORNER_HANDLE_WIDTH = 3
+/** A side too short to fit a bar between its corners' brackets shows none. */
+const MIN_BARRED_SIDE = 2 * CORNER_HANDLE_LENGTH + 2 * SIDE_HANDLE_LENGTH
 
 function drawSquareHandle(r: SkiaRenderer, canvas: Canvas, point: Vector) {
   const rect = r.ck.LTRBRect(
@@ -46,51 +47,12 @@ function unit(from: Vector, to: Vector): Vector {
   return length > 0 ? { x: x / length, y: y / length } : { x: 1, y: 0 }
 }
 
-function sideAxes(handle: ImageCropHandle, image: ImageCropLayout['image']) {
-  switch (handle) {
-    case 'north':
-      return { along: unit(image[0], image[1]), across: unit(image[0], image[3]) }
-    case 'east':
-      return { along: unit(image[1], image[2]), across: unit(image[1], image[0]) }
-    case 'south':
-      return { along: unit(image[3], image[2]), across: unit(image[3], image[0]) }
-    case 'west':
-      return { along: unit(image[0], image[3]), across: unit(image[0], image[1]) }
-    default:
-      return null
-  }
-}
-
-function cornerAxes(handle: ImageCropHandle, image: ImageCropLayout['image']) {
-  function bend(first: Vector, toward: Vector) {
-    let second = { x: -first.y, y: first.x }
-    if (second.x * toward.x + second.y * toward.y < 0) second = { x: -second.x, y: -second.y }
-    return [first, second] as const
-  }
-
-  switch (handle) {
-    case 'north-west':
-      return bend(unit(image[0], image[1]), unit(image[0], image[3]))
-    case 'north-east':
-      return bend(unit(image[1], image[0]), unit(image[1], image[2]))
-    case 'south-east':
-      return bend(unit(image[2], image[3]), unit(image[2], image[1]))
-    case 'south-west':
-      return bend(unit(image[3], image[2]), unit(image[3], image[0]))
-    default:
-      return null
-  }
-}
-
-function drawSideHandle(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  layout: ImageCropLayout,
-  handle: ImageCropLayout['handles'][number]
-) {
-  const axes = sideAxes(handle.handle, layout.image)
-  if (!axes) return
-  const { point } = handle
+/** The bar in the middle of one side of the layer, from corner `from` to corner `to`. */
+function drawSideHandle(r: SkiaRenderer, canvas: Canvas, from: Vector, to: Vector) {
+  if (Math.hypot(to.x - from.x, to.y - from.y) < MIN_BARRED_SIDE) return
+  const along = unit(from, to)
+  const axes = { along, across: { x: -along.y, y: along.x } }
+  const point = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
   const halfLength = SIDE_HANDLE_LENGTH / 2
   const halfWidth = SIDE_HANDLE_WIDTH / 2
   const corners = [
@@ -121,15 +83,14 @@ function drawSideHandle(
   path.delete()
 }
 
+/** The bracket on one corner of the layer, along the sides to the corners beside it. */
 function drawCornerHandle(
   r: SkiaRenderer,
   canvas: Canvas,
-  layout: ImageCropLayout,
-  handle: ImageCropLayout['handles'][number]
+  point: Vector,
+  beside: readonly [Vector, Vector]
 ) {
-  const axes = cornerAxes(handle.handle, layout.image)
-  if (!axes) return
-  const { point } = handle
+  const axes = beside.map((corner) => unit(point, corner))
   const path = polyline(
     r,
     [
@@ -158,21 +119,18 @@ function drawCornerHandle(
   path.delete()
 }
 
+/** The picture's outline and rotation handle, and the layer's handles, which crop the picture. */
 function drawCropChrome(r: SkiaRenderer, canvas: Canvas, layout: ImageCropLayout) {
-  strokeWithShadow(r, canvas, polyline(r, layout.image, true))
-  strokeWithShadow(r, canvas, polyline(r, layout.viewport, true))
-  canvas.drawLine(
-    layout.image[1].x,
-    layout.image[1].y,
-    layout.rotation.x,
-    layout.rotation.y,
-    r.selectionPaint
-  )
-  for (const handle of layout.handles) {
-    if (sideAxes(handle.handle, layout.image)) drawSideHandle(r, canvas, layout, handle)
-    else drawCornerHandle(r, canvas, layout, handle)
+  const { image, viewport, rotation } = layout
+  strokeWithShadow(r, canvas, polyline(r, image, true))
+  strokeWithShadow(r, canvas, polyline(r, viewport, true))
+  canvas.drawLine(image[1].x, image[1].y, rotation.x, rotation.y, r.selectionPaint)
+  for (const [index, corner] of viewport.entries()) {
+    const next = viewport[(index + 1) % viewport.length]
+    drawSideHandle(r, canvas, corner, next)
+    drawCornerHandle(r, canvas, corner, [next, viewport[(index + 3) % viewport.length]])
   }
-  drawSquareHandle(r, canvas, layout.rotation)
+  drawSquareHandle(r, canvas, rotation)
 }
 
 function drawSourceOutsideViewport(

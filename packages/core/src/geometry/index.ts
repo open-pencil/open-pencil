@@ -47,11 +47,19 @@ export type {
 } from './gradient'
 export {
   hitTestImageCrop,
+  imageCropBounds,
   imageCropCorners,
   imageCropHandleLayout,
+  largestCropFrame,
+  reframeImageCrop,
   updateImageCropTransform
 } from './image-crop'
-export type { ImageCropHandle, ImageCropHit, ImageCropLayout } from './image-crop'
+export type {
+  ImageCropHandle,
+  ImageCropHit,
+  ImageCropLayout,
+  ImageCropModifiers
+} from './image-crop'
 export {
   CONNECTOR_SEGMENT_HANDLE,
   QUICK_ADD_HANDLE,
