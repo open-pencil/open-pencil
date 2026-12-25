@@ -1,16 +1,11 @@
 import type { ConstraintType } from '@open-pencil/scene-graph'
 
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { constraintIndicatorDriver } from '#tests/helpers/canvas/constraint-indicators/driver'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const constrained = constraintIndicatorDriver(() => editor.page)
-
-async function expectCanvas(name: string) {
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot(`${name}.png`, { maxDiffPixelRatio: 0, threshold: 0 })
-}
 
 // A selected layer shows its constraints as dashed lines to its parent's edges (#1702).
 for (const [name, horizontal, vertical] of [
@@ -23,14 +18,14 @@ for (const [name, horizontal, vertical] of [
   test(`a selected layer pinned ${name} shows its constraint indicators`, async () => {
     await constrained.selectConstrainedLayer(horizontal, vertical)
     await editor.canvas.waitForRender()
-    await expectCanvas(`constraints-${name}`)
+    await expectCanvas(editor.canvas, `constraints-${name}`, { exact: true })
   })
 }
 
 test('constraint indicators follow a rotated parent', async () => {
   await constrained.selectConstrainedLayer('MIN', 'MAX', 20)
   await editor.canvas.waitForRender()
-  await expectCanvas('constraints-rotated-parent')
+  await expectCanvas(editor.canvas, 'constraints-rotated-parent', { exact: true })
 })
 
 // A group owns no constraints: a layer in it pins to the frame, and the group shows the ones its
@@ -38,17 +33,17 @@ test('constraint indicators follow a rotated parent', async () => {
 test('a layer in a group shows its constraints to the frame', async () => {
   await constrained.selectInGroup('MIN', 'first')
   await editor.canvas.waitForRender()
-  await expectCanvas('constraints-group-layer')
+  await expectCanvas(editor.canvas, 'constraints-group-layer', { exact: true })
 })
 
 test('a group shows the constraints its layers share', async () => {
   await constrained.selectInGroup('MAX', 'group')
   await editor.canvas.waitForRender()
-  await expectCanvas('constraints-group-shared')
+  await expectCanvas(editor.canvas, 'constraints-group-shared', { exact: true })
 })
 
 test('a group whose layers differ shows none', async () => {
   await constrained.selectInGroup('MIN', 'group')
   await editor.canvas.waitForRender()
-  await expectCanvas('constraints-group-mixed')
+  await expectCanvas(editor.canvas, 'constraints-group-mixed', { exact: true })
 })

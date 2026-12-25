@@ -1,7 +1,12 @@
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { pageScene, showView, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import {
+  expectCanvas,
+  pageScene,
+  showView,
+  waitForSettledScene
+} from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
 import { strokeSceneDriver } from '#tests/helpers/canvas/strokes/driver'
 import { oneSidedFrames } from '#tests/helpers/canvas/strokes/one-sided'
@@ -18,12 +23,13 @@ const oneSided = pageScene<typeof OneSidedScene>(
 test('strokes with sides of their own weights', async () => {
   await scene.show()
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
   // The corners are small next to the canvas: pin an absolute pixel budget below one corner,
   // and a colour threshold under the gap between a translucent stroke and the canvas.
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('side-strokes.png', {
-    maxDiffPixels: 24,
-    threshold: 0.05
+  await expectCanvas(editor.canvas, 'side-strokes', {
+    tolerance: {
+      maxDiffPixels: 24,
+      threshold: 0.05
+    }
   })
 })
 

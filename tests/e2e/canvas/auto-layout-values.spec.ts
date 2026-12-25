@@ -1,6 +1,7 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { autoLayoutValuesDriver } from '#tests/helpers/canvas/auto-layout-values/driver'
 import type { ValueSceneVariant } from '#tests/helpers/canvas/auto-layout-values/scene'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 // The pills Figma desktop 126 shows over a gap and a padding: as wide as the value, centred.
 
@@ -15,11 +16,9 @@ test('a gap and a padding show their values in pills that fit them', async () =>
   ] as const) {
     const point = scene.point(x, 50)
     await editor.canvas.hover(point.x, point.y)
-    editor.canvas.assertNoErrors()
-    const buffer = await editor.canvas.screenshotCanvasRegion(700, 400)
-    expect(buffer).toMatchSnapshot(`auto-layout-${name}-value.png`, {
-      maxDiffPixelRatio: 0,
-      threshold: 0
+    await expectCanvas(editor.canvas, `auto-layout-${name}-value`, {
+      region: { width: 700, height: 400 },
+      exact: true
     })
   }
 })
@@ -34,11 +33,9 @@ async function hoverGap(variant: ValueSceneVariant, height: number, name: string
   const turn = variant.rotation ? { rotation: variant.rotation, width: 242, height } : undefined
   const point = scene.point(GAP_X, (variant.paddingTop ?? 20) + 30, turn)
   await editor.canvas.hover(point.x, point.y)
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion(700, 500)
-  expect(buffer).toMatchSnapshot(`auto-layout-gap-${name}.png`, {
-    maxDiffPixelRatio: 0,
-    threshold: 0
+  await expectCanvas(editor.canvas, `auto-layout-gap-${name}`, {
+    region: { width: 700, height: 500 },
+    exact: true
   })
 }
 

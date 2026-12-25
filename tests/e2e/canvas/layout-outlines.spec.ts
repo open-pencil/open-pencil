@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 // Matches Figma desktop 126: hovering a flow auto layout frame dots its direct children, a single
 // selected layer dots its flow auto layout parent, and neither shows on plain frames or while
@@ -6,11 +7,7 @@ import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
-async function expectCanvas(name: string) {
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion(700, 460)
-  expect(buffer).toMatchSnapshot(`${name}.png`, { maxDiffPixelRatio: 0, threshold: 0 })
-}
+const CARD_SHOT = { region: { width: 700, height: 460 }, exact: true }
 
 /**
  * A vertical auto layout card holding a title, a horizontal row of two chips, and a button,
@@ -131,25 +128,25 @@ async function at(id: string, dx: number, dy: number) {
 test('a hovered auto layout frame dots its direct children', async () => {
   const { card } = await createCards()
   await show([], card)
-  await expectCanvas('layout-outlines-hovered-card')
+  await expectCanvas(editor.canvas, 'layout-outlines-hovered-card', CARD_SHOT)
 })
 
 test('a hovered nested auto layout frame dots only its own children', async () => {
   const { row } = await createCards()
   await show([], row)
-  await expectCanvas('layout-outlines-hovered-row')
+  await expectCanvas(editor.canvas, 'layout-outlines-hovered-row', CARD_SHOT)
 })
 
 test('a selected layer dots its auto layout parent', async () => {
   const { title } = await createCards()
   await show([title], null)
-  await expectCanvas('layout-outlines-selected-child')
+  await expectCanvas(editor.canvas, 'layout-outlines-selected-child', CARD_SHOT)
 })
 
 test('a hovered plain frame shows no outlines', async () => {
   const { plain } = await createCards()
   await show([], plain)
-  await expectCanvas('layout-outlines-hovered-plain')
+  await expectCanvas(editor.canvas, 'layout-outlines-hovered-plain', CARD_SHOT)
 })
 
 test('outlines step aside while a layer moves', async () => {
@@ -166,7 +163,7 @@ test('outlines step aside while a layer moves', async () => {
     .poll(() => editor.page.evaluate(() => window.openPencil?.getStore?.().state.transforming))
     .toBe(true)
   await editor.canvas.waitForRender()
-  await expectCanvas('layout-outlines-moving-child')
+  await expectCanvas(editor.canvas, 'layout-outlines-moving-child', CARD_SHOT)
 
   await editor.page.mouse.up()
   await expect
@@ -196,5 +193,5 @@ async function createSpec() {
 test('a hovered generated frame dots none of its sublayers, which it places itself', async () => {
   const { spec } = await createSpec()
   await show([], spec)
-  await expectCanvas('layout-outlines-hovered-generated')
+  await expectCanvas(editor.canvas, 'layout-outlines-hovered-generated', CARD_SHOT)
 })

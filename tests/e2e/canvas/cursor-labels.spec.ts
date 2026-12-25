@@ -1,4 +1,5 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 test.use({ viewport: { width: 900, height: 700 } })
 
@@ -27,6 +28,5 @@ test('collaborator cursor names are shaped and long names end with an ellipsis',
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(400, 320)).toMatchSnapshot('cursor-labels.png')
+  await expectCanvas(editor.canvas, 'cursor-labels', { region: { width: 400, height: 320 } })
 })

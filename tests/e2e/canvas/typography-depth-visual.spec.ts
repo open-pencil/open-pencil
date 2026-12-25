@@ -1,5 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import { expectCanvas, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { probeParagraphBuilds } from '#tests/helpers/canvas/text-preparation'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -76,8 +76,7 @@ test('text case vertical alignment and ending truncation', async () => {
     return preview.id
   })
   await waitForSettledScene(editor.page)
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('typography-depth.png')
+  await expectCanvas(editor.canvas, 'typography-depth')
 
   // Compare cold and warm text on the same direct-render path, not retained vs direct rasterization.
   await editor.page.evaluate((id) => {

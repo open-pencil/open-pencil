@@ -1,5 +1,6 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { grainEffectsDriver } from '#tests/helpers/canvas/effects/driver'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const scene = grainEffectsDriver(() => editor.page)
@@ -8,6 +9,5 @@ const scene = grainEffectsDriver(() => editor.page)
 test('noise and texture effects draw their grain', async () => {
   await scene.show()
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('grain-effects.png')
+  await expectCanvas(editor.canvas, 'grain-effects')
 })

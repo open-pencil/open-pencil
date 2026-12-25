@@ -1,7 +1,7 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import type * as ImagePreviewScenes from '#tests/helpers/canvas/image-previews/scene'
 import { imagePreviewState } from '#tests/helpers/canvas/image-previews/state'
-import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
+import { expectCanvas, pageScene, showView } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const scenes = pageScene<typeof ImagePreviewScenes>(
@@ -20,10 +20,7 @@ test('large-document previews preserve image fill modes and strokes across zoom'
     })
     .toBe(true)
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot(
-    'viewport-image-previews.png'
-  )
+  await expectCanvas(editor.canvas, 'viewport-image-previews')
   await editor.canvas.hover(200, 150)
   await editor.page.keyboard.down('Control')
   try {
@@ -52,9 +49,8 @@ test('a JPEG preview decoded at a reduced size keeps its Exif orientation', asyn
     })
     .toBe(true)
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
   // Turned a quarter clockwise: teal and red across the top, yellow and blue below.
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('rotated-jpeg-preview.png')
+  await expectCanvas(editor.canvas, 'rotated-jpeg-preview')
 })
 
 test('a few large images that compress well draw previews by their decoded size', async () => {
@@ -73,6 +69,5 @@ test('a few large images that compress well draw previews by their decoded size'
   expect(state.originals).toBe(5)
   expect(state.encodedBytes).toBeLessThan(32 * 1024 * 1024)
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('decoded-size-preview.png')
+  await expectCanvas(editor.canvas, 'decoded-size-preview')
 })

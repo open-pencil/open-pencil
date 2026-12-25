@@ -1,5 +1,6 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { frameHeaderDriver } from '#tests/helpers/canvas/frame-header/driver'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const frames = frameHeaderDriver(
@@ -14,7 +15,5 @@ test('titles show their marks in the order chosen, and their buttons where there
     ['export', 'chat', 'more'],
     Object.values(ids)
   )
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('title-marks.png', { maxDiffPixelRatio: 0, threshold: 0 })
+  await expectCanvas(editor.canvas, 'title-marks', { exact: true })
 })

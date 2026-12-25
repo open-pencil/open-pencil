@@ -6,6 +6,7 @@ import type { FontManager } from '#core/text/font/manager'
 
 import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import type { CanvasHelper } from '#tests/helpers/canvas'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
@@ -36,15 +37,14 @@ async function openEmptyDocument(page: Page): Promise<CanvasHelper> {
   return canvas
 }
 
-async function expectCanvas(canvas: CanvasHelper, name: string): Promise<void> {
+async function expectDrawnCanvas(canvas: CanvasHelper, name: string): Promise<void> {
   await canvas.page.evaluate(
     () =>
       new Promise<void>((resolve) => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       })
   )
-  canvas.assertNoErrors()
-  expect(await canvas.screenshotCanvasRegion()).toMatchSnapshot(`${name}.png`)
+  await expectCanvas(canvas, name)
 }
 
 test('international text is correct on its first visible paint', async ({ page }) => {
@@ -282,7 +282,7 @@ test('typed and tool-created text repaint with the same resolved fallbacks', asy
     return nodeIds.every((id) => fontManager.isNodeBlocked(store.graph, id))
   }, ids.nodeIds)
   expect(pending).toBe(true)
-  await expectCanvas(canvas, 'interactive-font-fallback-pending')
+  await expectDrawnCanvas(canvas, 'interactive-font-fallback-pending')
 
   const resolved = await managerModule.evaluate(
     async ({ fontManager }, { nodeIds, toolId, typedId }) => {

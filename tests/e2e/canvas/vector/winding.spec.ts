@@ -1,4 +1,5 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -53,9 +54,7 @@ test('mixed vector regions keep open stroke segments', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('mixed-region-open-segment.png')
+  await expectCanvas(editor.canvas, 'mixed-region-open-segment')
 })
 
 test('even-odd vector geometry preserves holes', async () => {
@@ -109,7 +108,5 @@ test('even-odd vector geometry preserves holes', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('even-odd-vector-holes.png')
+  await expectCanvas(editor.canvas, 'even-odd-vector-holes')
 })
