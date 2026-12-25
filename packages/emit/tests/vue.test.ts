@@ -46,6 +46,11 @@ describe('Vue templates', () => {
     expect(shownText(await render(between, { evil: 'injected' }))).toBe(value)
   })
 
+  test('keep the white space that neighbouring texts make together', async () => {
+    const node = vue.element('p', [], [vue.text('one '), vue.text(' two'), vue.element('b')])
+    expect(shownText(await render(node))).toBe('one  two')
+  })
+
   test('write a text as a string only where Vue would condense it', () => {
     const print = (value: string) => vue.printTemplate(vue.element('p', [], [vue.text(value)]))
     expect(print(' one two ')).toBe('<p> one two </p>')

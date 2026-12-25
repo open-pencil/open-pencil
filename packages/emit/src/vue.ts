@@ -12,8 +12,8 @@ const templateText = (value: string) => escapeText(value).replaceAll('{', '&#123
 
 /**
  * Text whose white space Vue's compiler condenses: tabs, line breaks, and runs of spaces become
- * one space, and a text of nothing but white space can go altogether. It decodes entities first,
- * so none keeps them.
+ * one space, and text that is only white space can be dropped. Writing the white space as
+ * entities would not keep it, since Vue decodes them before it condenses.
  */
 const CONDENSED_TEXT = /[\t\n\f\r]| {2}|^ $/
 
@@ -110,6 +110,18 @@ function printAttribute(item: VueAttribute): string {
   return `${item.argument ? `v-model:${item.argument}` : 'v-model'}="${value}"`
 }
 
+/** Joins neighbouring texts, which Vue reads as one, so white space across them is seen whole. */
+function joinTexts(nodes: readonly VueNode[]): VueNode[] {
+  const joined: VueNode[] = []
+  for (const node of nodes) {
+    const previous = joined.at(-1)
+    if (node.type === 'text' && previous?.type === 'text')
+      joined[joined.length - 1] = text(previous.value + node.value)
+    else joined.push(node)
+  }
+  return joined
+}
+
 /** Markup with nothing added around it, as text content needs. */
 function printInline(node: VueNode): string {
   if (node.type === 'text')
@@ -125,7 +137,7 @@ function printInline(node: VueNode): string {
   }
   const open = [node.tag, ...node.attributes.map(printAttribute)].join(' ')
   if (node.children.length === 0) return `<${open} />`
-  return `<${open}>${node.children.map(printInline).join('')}</${node.tag}>`
+  return `<${open}>${joinTexts(node.children).map(printInline).join('')}</${node.tag}>`
 }
 
 function printNode(node: VueNode, depth: number): string {

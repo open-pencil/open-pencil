@@ -28,7 +28,7 @@ const module = es.fill(es.parseModule("export const title = '$title'"), {
 es.printModule(module) // export const title = 'Checkout';
 ```
 
-`vue` builds templates and single-file components. Text and attribute values are escaped as HTML with `entities`, and text also writes `{` as an entity, since Vue reads `{{` as an interpolation before it decodes entities. A text whose white space Vue would condense, such as one with a line break or two spaces in a row, becomes a string in an interpolation:
+`vue` builds templates and single-file components. Text and attribute values are escaped as HTML with `entities`, and text also writes `{` as an entity, since Vue reads `{{` as an interpolation before it decodes entities. Text whose white space Vue would condense, such as a line break or two spaces in a row, becomes a string in an interpolation:
 
 ```ts
 import { es, vue } from '@open-pencil/emit'

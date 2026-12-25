@@ -1,2 +1,2 @@
-- Vue code keeps the line breaks, tabs, and repeated spaces of a text, and the spaces between the pieces of an animated text, instead of joining its lines or words.
-- React code keeps the tabs of a text when Babel compiles it.
+- Vue code keeps the line breaks, tabs, and repeated spaces in text, and the spaces between styled or animated parts of it.
+- React code keeps the tabs in text when Babel compiles it.
