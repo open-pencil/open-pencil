@@ -208,14 +208,6 @@ export function createExportSettingActions(editor: Editor, targetIds: ComputedRe
     addSetting,
     removeSetting,
     updateScale,
-    updateFormat,
-    addSelectionSetting: addSetting,
-    addPageSetting: addSetting,
-    removeSelectionSetting: removeSetting,
-    removePageSetting: removeSetting,
-    updateSelectionScale: updateScale,
-    updatePageScale: updateScale,
-    updateSelectionFormat: updateFormat,
-    updatePageFormat: updateFormat
+    updateFormat
   }
 }

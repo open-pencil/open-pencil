@@ -1,5 +1,4 @@
 import { computed } from 'vue'
-import type { ComputedRef } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
 import type { Effect, Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
@@ -52,8 +51,6 @@ export function areArrayItemsEqual(a: ArrayItem, b: ArrayItem): boolean {
   return true
 }
 
-type ArrayPropKey = 'fills' | 'strokes' | 'effects'
-
 export function createNodePropSelectionState(store: Editor) {
   const { node, nodes } = useSelectedNodeState(store)
   const isMulti = computed(() => nodes.value.length > 1)
@@ -74,13 +71,7 @@ export function createNodePropSelectionState(store: Editor) {
     return computed(() => merged(key))
   }
 
-  function updateAllWithUndo(patch: Partial<SceneNode>, label: string) {
-    for (const n of nodes.value) {
-      store.updateNodeWithUndo(n.id, patch, label)
-    }
-  }
-
-  return { node, nodes, isMulti, active, activeNode, merged, prop, updateAllWithUndo }
+  return { node, nodes, isMulti, active, activeNode, merged, prop }
 }
 
 export function isNodeArrayMixed(nodes: SceneNode[], key: keyof SceneNode): boolean {
@@ -101,58 +92,6 @@ export function isNodeArrayMixed(nodes: SceneNode[], key: keyof SceneNode): bool
     }
   }
   return false
-}
-
-export function createNodePropArrayActions({
-  store,
-  nodes,
-  activeNode,
-  isMulti
-}: {
-  store: Editor
-  nodes: ComputedRef<SceneNode[]>
-  activeNode: ComputedRef<SceneNode | null>
-  isMulti: ComputedRef<boolean>
-}) {
-  function targetNodes(): SceneNode[] {
-    if (isMulti.value) return nodes.value
-    return activeNode.value ? [activeNode.value] : []
-  }
-
-  function updateArrayItem(
-    key: ArrayPropKey,
-    index: number,
-    patch: Record<string, unknown> | Fill | Stroke,
-    label: string
-  ) {
-    for (const n of targetNodes()) {
-      const arr = [...n[key]]
-      arr[index] = { ...arr[index], ...patch }
-      store.updateNodeWithUndo(n.id, { [key]: arr }, label)
-    }
-  }
-
-  function removeArrayItem(key: ArrayPropKey, index: number, label: string) {
-    for (const n of targetNodes()) {
-      store.updateNodeWithUndo(
-        n.id,
-        { [key]: (n[key] as unknown[]).filter((_, i) => i !== index) },
-        label
-      )
-    }
-  }
-
-  function toggleArrayVisibility(key: ArrayPropKey, index: number) {
-    for (const n of targetNodes()) {
-      const items = n[key] as Array<{ visible: boolean }>
-      if (!items[index]) continue
-      const arr = [...n[key]]
-      arr[index] = { ...arr[index], visible: !items[index].visible }
-      store.updateNodeWithUndo(n.id, { [key]: arr }, `Toggle ${key} visibility`)
-    }
-  }
-
-  return { targetNodes, updateArrayItem, removeArrayItem, toggleArrayVisibility }
 }
 
 /** Previews one property on every selected layer until the edit commits or cancels. */

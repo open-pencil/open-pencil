@@ -8,9 +8,7 @@ import {
   ListboxRoot,
   type AcceptableValue
 } from 'reka-ui'
-import { provide, toRef } from 'vue'
 
-import { COMMAND_PALETTE_KEY } from './context'
 import type {
   CommandPaletteGroup,
   CommandPaletteItem,
@@ -35,17 +33,6 @@ const {
 
 const emit = defineEmits<{ select: [item: CommandPaletteItem] }>()
 const palette = useCommandPalette(() => ({ groups, resultLimit }))
-
-provide(COMMAND_PALETTE_KEY, {
-  groups: toRef(() => groups),
-  searchTerm: palette.searchTerm,
-  isNested: palette.isNested,
-  labels: toRef(() => labels),
-  ui: toRef(() => ui),
-  navigate: palette.navigate,
-  navigateBack: palette.navigateBack,
-  select: palette.select
-})
 
 function highlight(value: AcceptableValue) {
   palette.selectedId.value = typeof value === 'string' ? value : undefined
