@@ -71,12 +71,12 @@ The old `HOMEBREW_TAP_TOKEN` workflow secret is no longer used and can be remove
 
 ## New npm packages
 
-`build.yml` publishes to npm only through trusted publishing, which a package that has never been published cannot have yet. Shortly before the tag build, a maintainer creates each new package by hand, with npm 11.15.0 or later and Node.js 22.14.0 or later, which `npm stage` needs:
+`build.yml` publishes to npm only through trusted publishing, which a package that has never been published cannot have yet. Nightlies publish npm packages too, so before the pull request that adds a package merges, a maintainer creates it by hand, with npm 11.15.0 or later and Node.js 22.14.0 or later, which `npm stage` needs:
 
-1. On `master`, before the release changes the version, run `bun run build:packages`, then, with [`cargo-about`](https://github.com/EmbarkStudios/cargo-about) installed at the version `build.yml` pins, `bun tools/release/release-packages/src/cli.ts notices`, `compile-cli-programs --notices`, `prepare`, and `pack`. The tarballs land in `.npm-packages/` and carry `master`'s version, which is never the one being released.
-2. Stage the package with `npm stage publish ./<tarball> --access public`, adding `--tag <name>` when that version is a pre-release, such as `--tag beta`. The registry creates the package with a `0.0.0-stage` placeholder; wait until `npm stage list <package>` shows the stage as `staged`.
-3. Add `open-pencil/open-pencil`'s `.github/workflows/build.yml` as the package's trusted publisher and turn on **Allow npm publish**: a new trusted publisher may only stage, and `build.yml` publishes directly. A trusted publisher that has not published within two days expires and has to be deleted and created again, so add it no earlier than two days before the tag build.
-4. Approve the stage with `npm stage approve <id>`, or reject it with `npm stage reject <id>`; both need 2FA. A stage left pending holds its version, and a publish of that version fails with `409 Cannot publish over previously staged version`.
+1. On the pull request's branch, run `bun run build:packages`, then, with [`cargo-about`](https://github.com/EmbarkStudios/cargo-about) installed at the version `build.yml` pins, `bun tools/release/release-packages/src/cli.ts notices`, `compile-cli-programs --notices`, `prepare`, and `pack`. Repack each new package's tarball from `.npm-packages/` at the throwaway version `0.0.0-bootstrap.0`, without `publishConfig`: a staged version holds its number, so staging a real one would block the build that publishes it.
+2. Stage it with `npm stage publish ./<tarball> --access=public --tag=bootstrap`. The registry creates the package; wait until `npm stage list <package>` shows the stage as `staged`, and leave it pending.
+3. Add `open-pencil/open-pencil`'s `.github/workflows/build.yml` as the package's trusted publisher and turn on **Allow npm publish**: a new trusted publisher may only stage, and `build.yml` publishes directly. A trusted publisher that has not published within two days expires and has to be deleted and created again, so add it on the day the pull request merges: that night's nightly publishes the package.
+4. Once `build.yml` has published a version, reject the bootstrap stage with `npm stage reject <id>` (2FA). Rejecting it earlier, while it is the package's only version, deletes the package and its trusted publisher.
 
 Never publish the version being released by hand: `release-packages resume` stops on a published version without `build.yml` provenance.
 

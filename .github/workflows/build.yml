@@ -112,11 +112,11 @@ jobs:
           tool: cargo-about@0.9.3
       - name: Write third-party notices
         run: bun .pipeline/tools/release/release-packages/src/cli.ts notices
-      # Into each platform's npm package, with the notices of what it carries, which need the
-      # crates' above; the CLI programs job runs them from the packed tarballs before anything
-      # publishes them.
+      # Into each platform's npm package the source declares, none in a tag from before them, with
+      # the notices of what it carries, which need the crates' above; the CLI programs job runs
+      # them from the packed tarballs before anything publishes them.
       - name: Compile the CLI's programs
-        run: bun .pipeline/tools/release/release-packages/src/cli.ts compile-cli-programs --notices
+        run: bun .pipeline/tools/release/release-packages/src/cli.ts compile-cli-programs --platforms declared --notices
       # A nightly publishes its packages too, so the desktop app has an MCP server of its version.
       - name: Prepare npm packages
         run: bun .pipeline/tools/release/release-packages/src/cli.ts prepare

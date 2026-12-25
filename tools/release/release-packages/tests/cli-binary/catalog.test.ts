@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
   CLI_PROGRAMS_FOLDER,
   cliPlatforms,
+  declaredPlatforms,
   programPackage,
   selectPlatforms
 } from '#release/cli-binary/catalog'
@@ -29,6 +31,17 @@ test('platforms are picked by name', () => {
   ])
   expect(selectPlatforms('runners')).toHaveLength(cliPlatforms.length - 2)
   expect(() => selectPlatforms('plan9')).toThrow('Unknown CLI platform "plan9"')
+})
+
+test('a workspace declares the platforms it has packages for, and a tag from before them none', async () => {
+  const root = await resolveWorkspaceRoot(import.meta.dir)
+  expect(declaredPlatforms(root)).toEqual(cliPlatforms)
+  const before = await mkdtemp(join(tmpdir(), 'cli-programs-before-'))
+  try {
+    expect(declaredPlatforms(before)).toEqual([])
+  } finally {
+    await rm(before, { recursive: true, force: true })
+  }
 })
 
 const systemManifestSchema = v.object({

@@ -10,6 +10,7 @@ import {
   CLI_PROGRAMS_FOLDER,
   programNoticesPath,
   programPath,
+  declaredPlatforms,
   selectPlatforms
 } from './cli-binary/catalog'
 import { compileCLI } from './cli-binary/compile'
@@ -64,7 +65,12 @@ await runMain(
         args: {
           root: { type: 'string', description: 'Explicit workspace root' },
           outdir: { type: 'string', description: 'Output folder', default: CLI_PROGRAMS_FOLDER },
-          platforms: { type: 'string', description: 'Comma-separated names', default: 'all' },
+          platforms: {
+            type: 'string',
+            description:
+              'Comma-separated names, a group, or `declared` for those the workspace ships',
+            default: 'all'
+          },
           notices: {
             type: 'boolean',
             description: "Write each program's third-party notices beside it; run notices first",
@@ -73,8 +79,12 @@ await runMain(
         },
         async run({ args }) {
           const root = await resolveWorkspaceRoot(process.cwd(), args.root)
-          const bunLicense = args.notices ? await fetchBunLicense() : null
-          for (const platform of selectPlatforms(args.platforms)) {
+          const platforms =
+            args.platforms === 'declared'
+              ? declaredPlatforms(root)
+              : selectPlatforms(args.platforms)
+          const bunLicense = args.notices && platforms.length > 0 ? await fetchBunLicense() : null
+          for (const platform of platforms) {
             const outfile = join(args.outdir, programPath(platform))
             const files = await compileCLI({ root, outfile, target: platform.target })
             if (bunLicense === null) continue

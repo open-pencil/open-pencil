@@ -135,19 +135,20 @@ if (import.meta.main) {
     }
   })
   const selected = selectPlatforms(values.platforms)
-  const packed = await Promise.all(
-    selected.map(async (platform) =>
-      values.tarballs
-        ? (await platformTarballs(platform, resolve(values.tarballs))).length > 0
-        : true
-    )
-  )
-  const platforms = selected.filter((_, index) => packed[index])
   if (values.matrix) {
+    const packed = await Promise.all(
+      selected.map(async (platform) =>
+        values.tarballs
+          ? (await platformTarballs(platform, resolve(values.tarballs))).length > 0
+          : true
+      )
+    )
+    const platforms = selected.filter((_, index) => packed[index])
     console.log(JSON.stringify(platforms.map(({ name, runner }) => ({ name, runner }))))
     process.exit(0)
   }
-  for (const platform of platforms) {
+  // Every platform asked for runs, so a missing tarball fails in `unpackProgram`.
+  for (const platform of selected) {
     const unpacked = values.tarballs ? await mkdtemp(join(tmpdir(), 'openpencil-tarball-')) : null
     try {
       const program =

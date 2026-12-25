@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+
 /** A platform the CLI is compiled for, and where its program is run before it ships. */
 export interface CLIPlatform {
   /** `<os>-<cpu>`, with `-musl` for Linux systems built on it, such as Alpine. */
@@ -47,6 +50,16 @@ export function selectPlatforms(names: string): readonly CLIPlatform[] {
     if (!platform) throw new Error(`Unknown CLI platform "${name}"`)
     return platform
   })
+}
+
+/**
+ * The platforms whose npm package the workspace at `root` declares, which its release must ship:
+ * none in a tag from before the packages, which a release is rebuilt from with today's tooling.
+ */
+export function declaredPlatforms(root: string): readonly CLIPlatform[] {
+  return cliPlatforms.filter(({ name }) =>
+    existsSync(join(root, CLI_PROGRAMS_FOLDER, name, 'package.json'))
+  )
 }
 
 /** The folder of the platforms' npm packages, each of which ships its platform's program. */
