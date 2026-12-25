@@ -21,8 +21,7 @@ import {
   type DocumentChange,
   type DocumentSettings,
   type LayerUpdate,
-  type SelectionChange,
-  type StoredLayer
+  type SelectionChange
 } from './document-change'
 import { writeRecord, type RecordChange, type Side } from './records'
 
@@ -260,13 +259,16 @@ function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void 
 }
 
 /**
- * Moves the children of `removed` layers that are not removed with them, layers someone else put
+ * Moves the children of removed layers that are not removed with them, layers someone else put
  * there, to the nearest parent that stays, where the outermost removed layer was, keeping their
- * place on the canvas.
+ * place on the canvas. Returns the parents they went to.
  */
-function keepOthersLayers(graph: SceneGraph, removed: readonly StoredLayer[]): void {
-  const removedIds = new Set(removed.map((node) => node.id))
-  for (const { id } of removed) {
+export function keepOthersLayers(
+  graph: SceneGraph,
+  removedIds: ReadonlySet<string>
+): ReadonlySet<string> {
+  const holderIds = new Set<string>()
+  for (const id of removedIds) {
     const live = graph.getNode(id)
     if (!live) continue
     const others = live.childIds.filter((childId) => !removedIds.has(childId))
@@ -277,12 +279,14 @@ function keepOthersLayers(graph: SceneGraph, removed: readonly StoredLayer[]): v
       ? graph.closest(live.parentId, (node) => !removedIds.has(node.id))
       : undefined
     if (!holder) continue
+    holderIds.add(holder.id)
     const outermost = graph.closest(id, (node) => node.parentId === holder.id) ?? live
     for (const childId of others) {
       graph.reparentNode(childId, holder.id)
       graph.insertChildAt(childId, holder.id, holder.childIds.indexOf(outermost.id))
     }
   }
+  return holderIds
 }
 
 /**
@@ -322,7 +326,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
     for (const list of change.children[side]) restoreChildList(graph, list, broughtBack)
     // Layers that survive have moved out of the removed ones by now, except ones the edit never
     // touched, such as a collaborator's put into an agent's frame: those move out here.
-    keepOthersLayers(graph, removed)
+    keepOthersLayers(graph, new Set(removed.map(({ id }) => id)))
     for (const node of removed) graph.deleteNode(node.id)
     for (const update of change.updated) {
       restoreLayer(graph, update, side)

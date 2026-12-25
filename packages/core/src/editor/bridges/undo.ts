@@ -20,6 +20,7 @@ export function createUndoBridge(
     commitMove: undoActions.commitMove,
     commitMoveWithReparent: undoActions.commitMoveWithReparent,
     commitDuplicateMove: undoActions.commitDuplicateMove,
+    discardDuplicateMove: undoActions.discardDuplicateMove,
     commitResize: undoActions.commitResize,
     commitGroupResize: undoActions.commitGroupResize,
     commitNodeUpdate: undoActions.commitNodeUpdate,

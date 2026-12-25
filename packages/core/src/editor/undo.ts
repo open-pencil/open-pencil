@@ -21,7 +21,10 @@ import {
   type RecordEditOptions
 } from './history/edit'
 import { pushPositionUndo } from './history/position'
-import { restoreDocumentChange as applyDocumentChangeToEditor } from './history/restore'
+import {
+  keepOthersLayers,
+  restoreDocumentChange as applyDocumentChangeToEditor
+} from './history/restore'
 import {
   restorePageFromSnapshot as restorePageSnapshot,
   snapshotPage as createPageSnapshot,
@@ -158,6 +161,15 @@ export function createUndoActions(ctx: EditorContext) {
     pushCreatedSubtreesUndo(ctx, 'Duplicate', rootIds, previousSelection, placed, duplicatedIds)
   }
 
+  /** Deletes the copies of a cancelled drag, with no undo step, and keeps the layers undo would. */
+  function discardDuplicateMove(rootIds: string[], duplicatedIds?: ReadonlySet<string>) {
+    const removed: string[] = []
+    for (const id of rootIds) collectSubtreeIds(ctx, id, removed, duplicatedIds)
+    const holderIds = keepOthersLayers(ctx.graph, new Set(removed))
+    for (const id of rootIds.toReversed()) ctx.graph.deleteNode(id)
+    ctx.runLayoutForParents(holderIds)
+  }
+
   function commitResize(nodeId: string, original: ResizeOriginal) {
     assertNodeEditable(ctx.graph, nodeId)
     const node = ctx.graph.getNode(nodeId)
@@ -246,6 +258,7 @@ export function createUndoActions(ctx: EditorContext) {
     commitMove,
     commitMoveWithReparent,
     commitDuplicateMove,
+    discardDuplicateMove,
     commitResize,
     commitGroupResize,
     commitNodeUpdate,

@@ -371,7 +371,7 @@ function placeAbsoluteDrop(d: DragMove, editor: Editor) {
  */
 export function cancelMove(d: DragMove, editor: Editor) {
   if (d.duplicated) {
-    for (const id of [...d.originals.keys()].toReversed()) editor.graph.deleteNode(id)
+    editor.discardDuplicateMove([...d.originals.keys()], d.duplicatedIds)
     editor.select([...(d.duplicatedPreviousSelection ?? [])])
   } else {
     restoreOriginalPositions(d, editor)
@@ -410,9 +410,7 @@ function dropInFlow(d: DragMove, place: { parentId: string; index: number }, edi
 
 function discardDuplicates(d: DragMove, editor: Editor) {
   const previousSelection = d.duplicatedPreviousSelection ?? new Set<string>()
-  for (const id of [...d.originals.keys()].toReversed()) {
-    editor.graph.deleteNode(id)
-  }
+  editor.discardDuplicateMove([...d.originals.keys()], d.duplicatedIds)
   editor.select([...previousSelection].filter((id) => id !== d.clickDeselectsId))
   editor.requestRender()
   editor.setDropTarget(null)

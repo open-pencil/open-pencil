@@ -3,7 +3,12 @@ import { describe, expect, test } from 'bun:test'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
-import { duplicateAndDrag, handleMoveMove, handleMoveUp } from '#vue/shared/input/move/drag'
+import {
+  cancelMove,
+  duplicateAndDrag,
+  handleMoveMove,
+  handleMoveUp
+} from '#vue/shared/input/move/drag'
 
 import {
   expectSameLayerTree,
@@ -349,6 +354,115 @@ test('a layer a peer adds to the component during the drag goes and returns with
         hostStore.redoAction()
         expect(await room.layers()).toEqual([...before, 'Used(Label Badge)'])
       }
+    },
+    { bindGraphEvents: true }
+  )
+})
+
+/** A `Card` with a `Body` frame in it and a `Beside` after it, in a frame `Holder` or on the page. */
+async function heldCardRoom(stores: SyncedStores, holder: Partial<SceneNode> | null) {
+  const { hostStore, hostSync } = stores
+  const { graph } = hostStore
+  const pageId = hostStore.state.currentPageId
+  hostStore.state.snappingPreferences = { geometry: false, objects: false, pixelGrid: false }
+  const note = graph.createNode('RECTANGLE', pageId, { name: 'Note', x: 700, y: 400 }).id
+  const box = { name: 'Holder', width: 500, height: 300 }
+  const holderId = holder ? graph.createNode('FRAME', pageId, { ...box, ...holder }).id : pageId
+  const size = { width: 60, height: 60 }
+  const card = graph.createNode('FRAME', holderId, { name: 'Card', ...size }).id
+  const body = graph.createNode('FRAME', card, { name: 'Body', width: 40, height: 40 }).id
+  graph.createNode('RECTANGLE', body, { name: 'Title', width: 20, height: 20 })
+  graph.createNode('RECTANGLE', holderId, { name: 'Beside', x: 100, ...size })
+  hostStore.runLayoutForNode(holderId)
+  hostSync.syncAllNodesToYjs()
+  await settleAll()
+  return { note, holderId, card }
+}
+
+const PLACES_IN_COPY: [
+  string,
+  (graph: SyncedStores['peerStore']['graph'], copy: string) => string
+][] = [
+  ['the copy', (_graph, copyId) => copyId],
+  ['a frame in the copy', (graph, copyId) => getNodeOrThrow(graph, copyId).childIds[0]]
+]
+
+describe.each([
+  ['the page', null, 300],
+  ['a frame', {}, 300],
+  ['an auto layout row, along it', { layoutMode: 'HORIZONTAL' }, 200],
+  ['an auto layout row, out of it', { layoutMode: 'HORIZONTAL' }, 650],
+  ['an auto layout row, pressed only', { layoutMode: 'HORIZONTAL' }, 11]
+] as [string, Partial<SceneNode> | null, number][])(
+  'cancelling an Alt drag in %s keeps what a peer put into',
+  (_name, holder, pointerX) => {
+    test.each(PLACES_IN_COPY)('%s', async (_place, placeIn) => {
+      await withSyncedStores(
+        async (stores) => {
+          const { hostStore, peerStore } = stores
+          const { graph } = hostStore
+          const peer = peerStore.graph
+          const { note, holderId, card } = await heldCardRoom(stores, holder)
+          const before = [...getNodeOrThrow(graph, holderId).childIds]
+
+          hostStore.select([card])
+          const { drag, originals } = duplicateAndDrag(10, 10, 10, 10, hostStore)
+          handleMoveMove(drag, pointerX, 10, pointerX, 10, hostStore)
+          await settleAll()
+          const [copyId] = originals.keys()
+          peer.reparentNode(note, placeIn(peer, copyId))
+          const later = peer.createNode('RECTANGLE', holderId, { name: 'Later' }).id
+          await settleAll()
+          const shown = graph.getAbsolutePosition(note)
+          cancelMove(drag, hostStore)
+          await settleAll()
+
+          expectSameLayerTree(stores, [hostStore.state.currentPageId])
+          expect(graph.getNode(copyId)).toBeUndefined()
+          expect(getNodeOrThrow(graph, holderId).childIds).toEqual([
+            ...before.filter((id) => id !== note),
+            note,
+            later
+          ])
+          expect(peer.getAbsolutePosition(note)).toEqual(graph.getAbsolutePosition(note))
+          if (!holder?.layoutMode) {
+            expect(graph.getAbsolutePosition(note)).toEqual(shown)
+          }
+          expect([...hostStore.state.selectedIds]).toEqual([card])
+          expect(hostStore.undo.canUndo).toBe(false)
+        },
+        { bindGraphEvents: true }
+      )
+    })
+  }
+)
+
+test('an Alt press released in place keeps a layer a peer put into the copy', async () => {
+  await withSyncedStores(
+    async (stores) => {
+      const { hostStore, peerStore } = stores
+      const { note, holderId, card } = await heldCardRoom(stores, { layoutMode: 'HORIZONTAL' })
+      hostStore.select([card])
+      const { drag, originals } = duplicateAndDrag(10, 10, 10, 10, hostStore)
+      handleMoveMove(drag, 11, 10, 11, 10, hostStore)
+      hostStore.setLayoutInsertIndicator({
+        parentId: holderId,
+        index: 0,
+        x: 0,
+        y: 0,
+        length: 60,
+        direction: 'VERTICAL'
+      })
+      await settleAll()
+      const [copyId] = originals.keys()
+      peerStore.graph.reparentNode(note, copyId)
+      await settleAll()
+      handleMoveUp(drag, hostStore)
+      await settleAll()
+      expectSameLayerTree(stores, [hostStore.state.currentPageId])
+      expect(hostStore.graph.getNode(copyId)).toBeUndefined()
+      expect(getNodeOrThrow(hostStore.graph, holderId).childIds.at(-1)).toBe(note)
+      expect(hostStore.undo.canUndo).toBe(false)
     },
     { bindGraphEvents: true }
   )
