@@ -51,6 +51,12 @@
       "import": "./dist/blur.js",
       "default": "./dist/blur.js"
     },
+    "./changed-fields": {
+      "types": "./dist/changed-fields.d.ts",
+      "bun": "./src/changed-fields.ts",
+      "import": "./dist/changed-fields.js",
+      "default": "./dist/changed-fields.js"
+    },
     "./checkpoint": {
       "types": "./dist/checkpoint.d.ts",
       "bun": "./src/checkpoint.ts",

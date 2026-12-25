@@ -1,0 +1,1 @@
+- Layers inside a frame or instance whose size a variable sets follow their constraints when the mode or the variable's value changes (#2917).

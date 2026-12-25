@@ -1,7 +1,7 @@
 import { uniq } from 'es-toolkit/array'
-import { omitBy } from 'es-toolkit/object'
-import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
+import { isEqual } from 'es-toolkit/predicate'
 
+import { writeChanged } from '../changed-fields'
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
 import { fitPlacedBooleans } from '../group-bounds'
@@ -195,14 +195,6 @@ function placeCopiedChildrenForSize(
   }
   // The booleans placed take their results' boxes, as a resize of the instance gives them.
   fitPlacedBooleans(graph, originals)
-}
-
-/** Writes only what differs: the plan places every layer, most of them where they already are. */
-function writeChanged(graph: SceneGraph, id: string, change: Partial<SceneNode>): void {
-  const node = graph.nodes.get(id)
-  if (!node) return
-  const changed = omitBy(change, (value, key) => node[key] === value)
-  if (!isEmptyObject(changed)) graph.updateNode(id, changed)
 }
 
 function resizesLayoutFrame(graph: SceneGraph, id: string, change: Partial<SceneNode>): boolean {
