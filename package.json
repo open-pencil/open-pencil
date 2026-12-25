@@ -111,7 +111,7 @@
     "check:commits": "commitlint",
     "check:changelog": "bun tools/release/release-packages/src/changelog/check.ts",
     "changelog:assemble": "bun tools/release/release-packages/src/changelog/assemble.ts",
-    "check:deps": "knip --include dependencies,unlisted,unresolved,binaries --exclude optionalPeerDependencies",
+    "check:deps": "knip --include dependencies,exports,unlisted,unresolved,binaries --exclude optionalPeerDependencies",
     "check:docs": "bun --filter @open-pencil/docs check && bun run check:authoring-reference",
     "check:authoring-reference": "bun tools/generate/authoring-reference/src/check.ts",
     "generate:authoring-reference": "bun tools/generate/authoring-reference/src/generate.ts",

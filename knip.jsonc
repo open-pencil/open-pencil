@@ -3,6 +3,12 @@
   "ignore": ["target/**", "**/dist/**", "**/node_modules/**"],
   "ignoreWorkspaces": ["packages/demos"],
   "ignoreUnresolved": ["~icons/*"],
+  // An export its own module uses is not dead code; what nothing uses is.
+  "ignoreExportsUsedInFile": true,
+  "ignoreIssues": {
+    // Mermaid's own source, kept as it ships.
+    "packages/mermaid/src/upstream/**": ["exports"]
+  },
   // System programs and the CLIs the visual oracles drive.
   "ignoreBinaries": [
     "figma-use",
@@ -23,7 +29,9 @@
         "lint/*.js",
         "public/oauth/*.js",
         "tests/helpers/fonts/offline.ts",
-        "tests/helpers/runner/browser/modules.ts"
+        "tests/helpers/runner/browser/modules.ts",
+        // Loaded in the page by path (tests/helpers/canvas/page-scene.ts).
+        "tests/helpers/canvas/**/scene.ts"
       ],
       "ignoreDependencies": [
         // The icon sets behind `~icons/*` and `<icon-*>`, which unplugin-icons reads.
@@ -47,7 +55,13 @@
       "ignoreDependencies": ["@open-pencil/canvaskit"]
     },
     "packages/cloud": {
-      "entry": ["deploy/**/worker.ts", "tests/e2e/**/*.ts", "tests/**/worker.ts"],
+      "entry": [
+        "deploy/**/worker.ts",
+        // Run by name, as each migration's exports.
+        "src/{server,services}/db/migrations/*.ts",
+        "tests/e2e/**/*.ts",
+        "tests/**/worker.ts"
+      ],
       "ignoreDependencies": [
         // `cloudflare:*` modules, which the Workers runtime provides, and their types.
         "cloudflare",

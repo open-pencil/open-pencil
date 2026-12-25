@@ -46,7 +46,6 @@ const credentialRevision = ref(0)
 
 export const isACPProvider = computed(() => providerKind(providerID.value) === 'acp')
 export const isHarnessProvider = computed(() => providerKind(providerID.value) === 'harness')
-export const isAgentProvider = computed(() => isACPProvider.value || isHarnessProvider.value)
 
 export const isConfigured = computed(() => {
   if (isACPProvider.value) return canRunHostProcesses()

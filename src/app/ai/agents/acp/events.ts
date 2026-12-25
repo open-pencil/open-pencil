@@ -209,11 +209,6 @@ function identify(update: ToolCallReport): ToolIdentity {
   )
 }
 
-/** Whether a tool call goes to OpenPencil's own MCP server. */
-export function isOwnToolCall(update: ToolCallReport): boolean {
-  return identify(update).kind === 'own'
-}
-
 function isFinished(update: ToolCallReport): boolean {
   return update.status === 'completed' || update.status === 'failed'
 }
