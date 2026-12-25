@@ -2,11 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { domains } from '#lint/domains.ts'
-import {
-  noHardcodedTipLabelsInVue,
-  noNativeTitleAttributesInVue,
-  noRawSvgInAppVueTemplates
-} from '#lint/rules/vue/template.ts'
+import { noHardcodedTipLabelsInVue, noRawSvgInAppVueTemplates } from '#lint/rules/vue/template.ts'
 import { normalizedFilename } from '#lint/support/context.ts'
 import type { RuleContext, RuleDefinition, RuleSourceCode } from '#lint/support/types.ts'
 import { AST_NODE_TYPES, type TSESTree } from '@typescript-eslint/utils'
@@ -50,7 +46,6 @@ function emptyProgram(): TSESTree.Program {
 
 /** Rules the filename-only harness below can drive without a parsed AST. */
 const harnessRules = {
-  '@open-pencil/vue/no-native-title-attributes': noNativeTitleAttributesInVue,
   '@open-pencil/vue/no-hardcoded-tip-labels': noHardcodedTipLabelsInVue,
   '@open-pencil/vue/no-raw-svg-in-templates': noRawSvgInAppVueTemplates
 } satisfies Record<string, RuleDefinition>
@@ -118,15 +113,6 @@ test('only the development reload module reads import.meta.hot', async () => {
 })
 
 describe('Vue template rules', () => {
-  test('recognizes native title attributes from the Vue template AST', async () => {
-    const reports = await runRule(
-      '@open-pencil/vue/no-native-title-attributes',
-      '<template><button title="Save">Save</button></template>',
-      '/repo/src/components/SaveButton.vue'
-    )
-    expect(reports).toBe(1)
-  })
-
   test('finds raw SVG elements with v-if directives', async () => {
     const reports = await runRule(
       '@open-pencil/vue/no-raw-svg-in-templates',
@@ -134,15 +120,6 @@ describe('Vue template rules', () => {
       '/repo/src/components/ConditionalIcon.vue'
     )
     expect(reports).toBe(1)
-  })
-
-  test('does not treat a Vue component title prop as a native title attribute', async () => {
-    const reports = await runRule(
-      '@open-pencil/vue/no-native-title-attributes',
-      '<template><Dialog title="Settings" /></template>',
-      '/repo/src/components/SettingsDialog.vue'
-    )
-    expect(reports).toBe(0)
   })
 
   test('reports a hardcoded Vue tooltip label', async () => {

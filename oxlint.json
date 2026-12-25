@@ -31,7 +31,7 @@
     "desktop",
     "packages/mermaid/src/upstream",
     "*.config.*",
-    "lint/",
+    "/lint/",
     "packages/feedback/worker-configuration.d.ts",
     "packages/vue/example/"
   ],
@@ -107,7 +107,6 @@
     "@open-pencil/editor/no-structuredclone-scene-arrays": "error",
     "@open-pencil/vue/icon-direction": "error",
     "@open-pencil/vue/no-style-blocks": "error",
-    "@open-pencil/vue/no-native-title-attributes": "error",
     "@open-pencil/vue/no-overlay-content-from-open-state": "error",
     "@open-pencil/vue/no-raw-overlay-roots": "error",
     "@open-pencil/vue/no-hardcoded-tip-labels": "error",

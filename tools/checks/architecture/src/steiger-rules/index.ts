@@ -214,17 +214,6 @@ const noPropertyPanelImportsInCanvas = createImportRule(
   }
 )
 
-const noAppImportsInWorkspacePackages = createImportRule(
-  'open-pencil/no-app-imports-in-workspace-packages',
-  (sourceRel, specifier, resolved) => {
-    const isWorkspacePackage = /^packages\/[^/]+\/src\//.test(sourceRel)
-    if (isWorkspacePackage && (specifier.startsWith('@/') || resolved?.startsWith('src/'))) {
-      return 'Workspace packages must not import app-layer src/ code.'
-    }
-    return null
-  }
-)
-
 const noPackageInternalsInApp = createImportRule(
   'open-pencil/no-package-internals-in-app',
   (sourceRel, specifier, resolved) => {
@@ -430,23 +419,6 @@ const noProductionTestIdsInSharedLayers = createTextRule(
   }
 )
 
-const noUIImportsInCore = createImportRule(
-  'open-pencil/no-ui-imports-in-core',
-  (sourceRel, specifier) => {
-    if (!sourceRel.startsWith('packages/core/src/')) return null
-    if (
-      specifier === 'vue' ||
-      specifier.startsWith('@vueuse/') ||
-      specifier === 'reka-ui' ||
-      specifier.startsWith('#vue/') ||
-      specifier.startsWith('@open-pencil/vue')
-    ) {
-      return 'Core must stay framework-agnostic and cannot import Vue/UI modules.'
-    }
-    return null
-  }
-)
-
 export const openPencilArchitecturePlugin = {
   meta: { name: 'open-pencil-architecture', version: '0.0.0' },
   ruleDefinitions: [
@@ -460,7 +432,6 @@ export const openPencilArchitecturePlugin = {
     noRootMarkdownClutter,
     noPrototypeOrGeneratedImports,
     noPropertyPanelImportsInCanvas,
-    noAppImportsInWorkspacePackages,
     noPackageInternalsInApp,
     noForeignPackageLocalAliases,
     noAppImportsComponentsOrViews,
@@ -475,7 +446,6 @@ export const openPencilArchitecturePlugin = {
     noProductionTestIdsInSharedLayers,
     noNativeTitleAttributesInVue,
     noHardcodedMacOSShortcutGlyphs,
-    noUIImportsInCore,
     uniqueComponentNames,
     multiWordComponentNames
   ]

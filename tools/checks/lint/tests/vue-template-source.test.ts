@@ -6,10 +6,10 @@ const SCRIPT = '<script setup lang="ts">\nconst id = "save"\n</script>\n'
 
 // Oxlint hands JS plugins only a component's <script>; template rules read the rest from the file.
 test('template rules see the template of a component Oxlint lints', async () => {
-  const rule = '@open-pencil/vue/no-native-title-attributes'
+  const rule = '@open-pencil/vue/no-raw-svg-in-templates'
   const diagnostics = await lintFiles(
     {
-      'src/components/SaveButton.vue': `${SCRIPT}<template><button title="Save">{{ id }}</button></template>\n`
+      'src/components/SaveIcon.vue': `${SCRIPT}<template><svg :id="id" /></template>\n`
     },
     { [rule]: 'error' }
   )
