@@ -524,3 +524,47 @@ describe.each([
     })
   }
 )
+
+describe('cancelling an Alt drag in a fitted container fits it to the layer a peer put into the copy', () => {
+  test.each(['GROUP', 'BOOLEAN_OPERATION'] as const)('%s in an auto layout row', async (type) => {
+    await withSyncedStores(
+      async (stores) => {
+        const { hostStore, peerStore } = stores
+        const { graph } = hostStore
+        const { note, holderId, card } = await heldCardRoom(stores, { layoutMode: 'HORIZONTAL' })
+        const [, beside] = getNodeOrThrow(graph, holderId).childIds
+        const container = graph.createNode(type, holderId, { width: 60, height: 60 }).id
+        graph.insertChildAt(container, holderId, 0)
+        graph.reparentNode(card, container)
+        hostStore.runLayoutForNode(holderId)
+        stores.hostSync.syncAllNodesToYjs()
+        await settleAll()
+
+        hostStore.select([card])
+        const { drag, originals } = duplicateAndDrag(10, 10, 10, 10, hostStore)
+        handleMoveMove(drag, 30, 30, 30, 30, hostStore)
+        await settleAll()
+        const [copyId] = originals.keys()
+        peerStore.graph.reparentNode(note, copyId)
+        await settleAll()
+        const offset = {
+          x: graph.getAbsolutePosition(note).x - graph.getAbsolutePosition(card).x,
+          y: graph.getAbsolutePosition(note).y - graph.getAbsolutePosition(card).y
+        }
+        cancelMove(drag, hostStore)
+        await settleAll()
+
+        expectSameLayerTree(stores, [hostStore.state.currentPageId])
+        const { width, height } = getNodeOrThrow(graph, note)
+        const fitted = { x: 0, width: offset.x + width, height: offset.y + height }
+        for (const { graph: shown } of [hostStore, peerStore]) {
+          expect(getNodeOrThrow(shown, container).childIds).toEqual([card, note])
+          expect(getNodeOrThrow(shown, container)).toMatchObject(fitted)
+          expect(getNodeOrThrow(shown, beside).x).toBe(fitted.width)
+        }
+        expect(hostStore.undo.canUndo).toBe(false)
+      },
+      { bindGraphEvents: true }
+    )
+  })
+})

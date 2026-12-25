@@ -1,9 +1,9 @@
-import { isEqual } from 'es-toolkit'
+import { compact, isEqual } from 'es-toolkit'
 import { pick } from 'es-toolkit/object'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { REPARENTED_SHAPE_FIELDS } from '@open-pencil/scene-graph/fields'
-import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
+import { fitEnclosingGroups, fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
 import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { ResizeSnapshot } from '@open-pencil/scene-graph/resize'
@@ -73,30 +73,32 @@ function cameWithCopies(id: string, duplicatedIds: ReadonlySet<string>): boolean
 function collectSubtreeIds(
   graph: SceneGraph,
   id: string,
-  into: string[],
+  into: Set<string>,
   duplicatedIds?: ReadonlySet<string>
 ) {
   const node = graph.getNode(id)
-  if (!node || (duplicatedIds && !cameWithCopies(id, duplicatedIds))) return
-  into.push(id)
+  if (!node || into.has(id) || (duplicatedIds && !cameWithCopies(id, duplicatedIds))) return
+  into.add(id)
   for (const childId of node.childIds) collectSubtreeIds(graph, childId, into, duplicatedIds)
 }
 
 /**
  * Deletes the copies of a drag that ended without a step, and keeps the layers undo would. It
- * works on the graph, as a gesture also ends when its document turns read-only. Returns the
- * parents the kept layers went to.
+ * works on the graph, as a gesture also ends when its document turns read-only. The groups the
+ * kept layers went to fit them. Returns the parents to lay out again.
  */
 export function discardDuplicates(
   graph: SceneGraph,
   rootIds: readonly string[],
   duplicatedIds?: ReadonlySet<string>
 ): ReadonlySet<string> {
-  const removed: string[] = []
+  const removed = new Set<string>()
   for (const id of rootIds) collectSubtreeIds(graph, id, removed, duplicatedIds)
-  const holderIds = keepOthersLayers(graph, new Set(removed))
+  const holderIds = keepOthersLayers(graph, removed)
   for (const id of rootIds.toReversed()) graph.deleteNode(id)
-  return holderIds
+  const fittedIds = fitEnclosingGroups(graph, holderIds)?.before.keys() ?? []
+  const aroundFitted = compact([...fittedIds].map((id) => graph.getNode(id)?.parentId))
+  return new Set([...holderIds, ...aroundFitted])
 }
 
 export function pushCreatedSubtreesUndo(
@@ -107,7 +109,7 @@ export function pushCreatedSubtreesUndo(
   placed?: ReadonlySet<string>,
   duplicatedIds?: ReadonlySet<string>
 ) {
-  const created: string[] = []
+  const created = new Set<string>()
   const parents = new Map<string, SceneNode>()
   for (const id of rootIds) {
     collectSubtreeIds(ctx.graph, id, created, duplicatedIds)

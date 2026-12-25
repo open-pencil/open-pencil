@@ -258,11 +258,21 @@ function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void 
   graph.restoreNodeProperties(update.id, changes, update.fields?.absent[side] ?? [])
 }
 
-/** The layers under `id` that stay, with everything below them, in the order the tree lists them. */
-function layersKeptUnder(graph: SceneGraph, id: string, removedIds: ReadonlySet<string>): string[] {
+/**
+ * The layers under `id` that stay, with everything below them, in the order the tree lists them.
+ * Bad data can hold a parent cycle; the walk ends where it has been.
+ */
+function layersKeptUnder(
+  graph: SceneGraph,
+  id: string,
+  removedIds: ReadonlySet<string>,
+  walked = new Set<string>()
+): string[] {
+  if (walked.has(id)) return []
+  walked.add(id)
   const childIds = graph.getNode(id)?.childIds ?? []
   return childIds.flatMap((childId) =>
-    removedIds.has(childId) ? layersKeptUnder(graph, childId, removedIds) : [childId]
+    removedIds.has(childId) ? layersKeptUnder(graph, childId, removedIds, walked) : [childId]
   )
 }
 

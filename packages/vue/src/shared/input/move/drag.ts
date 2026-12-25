@@ -369,14 +369,14 @@ function placeAbsoluteDrop(d: DragMove, editor: Editor) {
     editor.reorderChildWithUndo(id, targetId, index + offset)
 }
 
-/**
- * Ends a move without recording it: the layers go back where the drag found them, and a
- * duplicate's copies go away with the selection before them coming back.
- */
 function discardCopies(d: DragMove, editor: Editor) {
   layOutFlows(discardDuplicates(editor.graph, [...d.originals.keys()], d.duplicatedIds), editor)
 }
 
+/**
+ * Ends a move without recording it: the layers go back where the drag found them, and a
+ * duplicate's copies go away with the selection before them coming back.
+ */
 export function cancelMove(d: DragMove, editor: Editor) {
   if (d.duplicated) {
     discardCopies(d, editor)
