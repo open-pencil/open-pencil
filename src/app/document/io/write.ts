@@ -49,6 +49,9 @@ interface WriteTarget {
 /** Runs before a save touches its file and again right before it replaces it; throwing keeps it. */
 type BeforeReplace = () => Promise<void>
 
+/** Makes the check of a save to the file the document has now. */
+export type SaveGuard = () => BeforeReplace
+
 /** How many bytes one raw `write_file` call carries; smaller archive chunks are gathered. */
 const TAURI_WRITE_BYTES = 8 * 1024 * 1024
 
@@ -257,7 +260,7 @@ export function createDocumentWriter({
   return function writeFile(
     stream: ReadableStream<Uint8Array>,
     version: number,
-    beforeReplace?: BeforeReplace
+    guard?: SaveGuard
   ): Promise<boolean> {
     const target: WriteTarget = {
       storage: getStorageBinding(),
@@ -267,6 +270,8 @@ export function createDocumentWriter({
       fileHandle: getFileHandle(),
       base: getStorageSaveBase()
     }
+    // Taken with the target, so it checks the file this save writes.
+    const beforeReplace = guard?.()
     return writes.run(() => writeNow(stream, version, target, beforeReplace))
   }
 }

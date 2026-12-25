@@ -1,3 +1,5 @@
+import { normalize } from 'pathe'
+
 import {
   AUTOSAVE_PAUSED,
   FileChangedOnDiskError,
@@ -11,6 +13,11 @@ type FileGuardOptions = {
   /** The file's time as the document last read or wrote it. */
   getSourceModified: () => number | null
   pauseAutosave: () => void
+}
+
+/** Whether two paths name one file however they are spelled; a link counts as a file of its own. */
+export function isSamePath(first: string | null, second: string | null): boolean {
+  return first === second || (!!first && !!second && normalize(first) === normalize(second))
 }
 
 /** Keeps a document's saves from writing over what another program put in its file. */
@@ -32,7 +39,8 @@ export function createFileGuard({
       const now = await readFileModified(file)
       const current = sourceFile()
       // Read after the file's time, so a save that finished meanwhile compares as its own write.
-      if (current.path === file.path && current.handle === file.handle) known = getSourceModified()
+      if (isSamePath(current.path, file.path) && current.handle === file.handle)
+        known = getSourceModified()
       if (known !== null && now !== null && now !== known) throw new FileChangedOnDiskError()
     }
   }
@@ -42,7 +50,7 @@ export function createFileGuard({
    * nor one whose time it cannot compare: it pauses for this document instead, the file watcher
    * offers to reload the file, and a manual save asks the person.
    */
-  async function guardAutosave(save: (check: () => Promise<void>) => Promise<unknown>) {
+  async function guardAutosave(save: () => Promise<unknown>) {
     const file = sourceFile()
     try {
       if (file.path || file.handle) {
@@ -50,7 +58,7 @@ export function createFileGuard({
         const known = getSourceModified()
         if (known === null || now !== known) throw new FileChangedOnDiskError()
       }
-      await save(guardSave())
+      await save()
     } catch (error) {
       if (!(error instanceof FileChangedOnDiskError)) throw error
       pauseAutosave()

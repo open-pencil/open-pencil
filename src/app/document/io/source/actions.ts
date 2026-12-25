@@ -1,6 +1,5 @@
 import { createEventHook } from '@vueuse/core'
 import { isEqual } from 'es-toolkit'
-import { normalize } from 'pathe'
 import { watch } from 'vue'
 
 import type { Editor, EditorState } from '@open-pencil/core'
@@ -21,10 +20,11 @@ import {
   isFigArchiveName
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
-import { createFileGuard } from '@/app/document/io/source/guard'
+import { createFileGuard, isSamePath } from '@/app/document/io/source/guard'
 import { readFileModified } from '@/app/document/io/source/modified'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
 import type { DocumentKeeper, DocumentSourceAccess } from '@/app/document/io/types'
+import type { SaveGuard } from '@/app/document/io/write'
 import { createDocumentRecovery, type RecoverySource } from '@/app/document/recovery'
 import { createRecoveryCover } from '@/app/document/recovery/cover'
 import { recoveryEnabled } from '@/app/document/recovery/preferences'
@@ -287,8 +287,8 @@ export function createDocumentSourceActions({
     getSavedVersion,
     hasWritableSource,
     saveCurrentDocument: async (version) => {
-      await guard.guardAutosave((check) =>
-        saveAndTrack(async () => writeFile(await buildFigStream(), version, check))
+      await guard.guardAutosave(() =>
+        saveAndTrack(async () => writeFile(await buildFigStream(), version, guard.guardSave))
       )
     },
     onFailed: (error) => void autosaveFailed.trigger(error)
@@ -296,7 +296,7 @@ export function createDocumentSourceActions({
 
   /** Saves in place, unless another program changed the file and `replaceChanged` is not given. */
   function saveInPlace({ replaceChanged = false }: { replaceChanged?: boolean } = {}) {
-    return saveAndTrack(() => saveFigFile(replaceChanged ? undefined : guard.guardSave()))
+    return saveAndTrack(() => saveFigFile(replaceChanged ? undefined : guard.guardSave))
   }
 
   function markDocumentSaved() {
@@ -427,10 +427,7 @@ export function createDocumentSourceActions({
    * has moved on from the planned target, such as to a file Save As chose meanwhile, so a failure
    * never restores over another save's target.
    */
-  async function saveToNewTarget(
-    planTarget: () => void,
-    beforeReplace?: () => Promise<void>
-  ): Promise<boolean> {
+  async function saveToNewTarget(planTarget: () => void, saveGuard?: SaveGuard): Promise<boolean> {
     if (retargeting) return false
     retargeting = true
     committedSource = recoverySource()
@@ -472,7 +469,7 @@ export function createDocumentSourceActions({
       if (previous.filePath || previous.fileHandle) void startWatchingFile()
     }
     try {
-      const saved = await saveAndTrack(() => saveFigFile(beforeReplace))
+      const saved = await saveAndTrack(() => saveFigFile(saveGuard))
       if (!saved) restore()
       return saved
     } catch (error) {
@@ -498,9 +495,8 @@ export function createDocumentSourceActions({
     // Only the desktop app writes paths; a browser would fall back to a download.
     if (!isTauri()) return false
     // The file it already has may hold changes the document never read; another is the caller's.
-    const beforeReplace =
-      normalize(path) === normalize(getFilePath() ?? '') ? guard.guardSave() : undefined
-    const saved = await saveToNewTarget(() => setPlannedFilePath(path), beforeReplace)
+    const saveGuard = isSamePath(path, getFilePath()) ? guard.guardSave : undefined
+    const saved = await saveToNewTarget(() => setPlannedFilePath(path), saveGuard)
     if (saved) {
       // An edit made while the save ran saves now, as autosave turns on.
       turnAutosave(autosaveFilesEnabled.value)

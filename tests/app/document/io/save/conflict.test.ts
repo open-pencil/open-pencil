@@ -13,6 +13,7 @@ import {
   type ConflictChoice
 } from '@/app/document/io/save/conflict/prompt'
 import { saveAskingToReplace } from '@/app/document/io/save/conflict/save'
+import { isSamePath } from '@/app/document/io/source/guard'
 import * as sourceModified from '@/app/document/io/source/modified'
 import { FileChangedOnDiskError } from '@/app/document/io/source/modified'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
@@ -93,6 +94,22 @@ describe('saving over a file another program changed', () => {
     }
     await expect(store.saveFigFile()).rejects.toBeInstanceOf(FileChangedOnDiskError)
     expect(file.content).toBe('theirs')
+  })
+
+  test('checks the file a save writes when the document moved before it was built', async () => {
+    const { store } = await openEdited()
+    const elsewhere = fileOnDisk()
+    const saving = store.saveFigFile()
+    store.setDocumentSource('Copy.fig', 'fig', elsewhere.handle, undefined, elsewhere.file.modified)
+    elsewhere.file.change()
+    await expect(saving).rejects.toBeInstanceOf(FileChangedOnDiskError)
+    expect(elsewhere.file.content).toBe('theirs')
+  })
+
+  test('takes a path spelled another way for the same file', () => {
+    expect(isSamePath('/work/./design.fig', '/work/design.fig')).toBe(true)
+    expect(isSamePath('/work/design.fig', '/work/copy.fig')).toBe(false)
+    expect(isSamePath('/work/design.fig', null)).toBe(false)
   })
 
   test('pauses autosave when the change comes while it writes', async () => {

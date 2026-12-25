@@ -8,7 +8,7 @@ import { startSaveProgress, type SaveProgress } from '@/app/document/io/save/fee
 import { chooseBrowserFigSaveHandle, chooseTauriFigSavePath } from '@/app/document/io/save/targets'
 import type { NamedDocumentState } from '@/app/document/io/state'
 import type { DocumentSourceAccess } from '@/app/document/io/types'
-import { createDocumentWriter } from '@/app/document/io/write'
+import { createDocumentWriter, type SaveGuard } from '@/app/document/io/write'
 import type { StorageCoverDrawer } from '@/app/integrations/storage/types'
 import { rememberRecentFile } from '@/app/recent-files'
 import { IS_TAURI } from '@/constants'
@@ -88,8 +88,8 @@ export function createSaveActions({
     }
   }
 
-  /** `beforeReplace` may refuse to write over the file the document already saves to. */
-  function saveFigFile(beforeReplace?: () => Promise<void>) {
+  /** `guard` may refuse to write over the file the document already saves to. */
+  function saveFigFile(guard?: SaveGuard) {
     const filePath = getFilePath()
     const fileHandle = getFileHandle()
     const storageBinding = getStorageBinding()
@@ -97,7 +97,7 @@ export function createSaveActions({
     if (hasWritableSource()) {
       return withProgress(async (progress) => {
         const { stream, version } = await buildVersionedFigStream()
-        const wrote = await writeFile(progress.track(stream), version, beforeReplace)
+        const wrote = await writeFile(progress.track(stream), version, guard)
         if (wrote && !storageBinding) setSourceIdentity({ handle: fileHandle, path: filePath })
         return wrote
       })
