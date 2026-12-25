@@ -82,6 +82,20 @@ export function combinedSet(page = PAGE): NodeChange[] {
 }
 
 /**
+ * `combinedSet` where the second variant's label names the set's text property directly, as
+ * OpenPencil before 0.17 bound a layer, beside a visibility bound through the variant's copy.
+ */
+export function combinedSetWithDirectBinding(): NodeChange[] {
+  const entries = [
+    propertyBinding(LABEL, 'TEXT_DATA'),
+    propertyBinding(guid(57), 'VISIBLE')
+  ].flatMap(({ parameterConsumptionMap }) => parameterConsumptionMap?.entries ?? [])
+  return combinedSet().map((saved) =>
+    saved.guid?.localID === 52 ? { ...saved, parameterConsumptionMap: { entries } } : saved
+  )
+}
+
+/**
  * A component outside a set, `1:3`, whose layers hold another text and icon than its own
  * properties default to, and its instance, `1:5`.
  */

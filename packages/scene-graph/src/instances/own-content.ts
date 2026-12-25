@@ -65,13 +65,19 @@ function ownContentOf(
   return { componentId: component.id, digest: contentDigest(value) }
 }
 
-export function recordOwnContent(graph: SceneGraph, layers: readonly SceneNode[]): void {
+export function recordOwnContent(
+  graph: SceneGraph,
+  layers: readonly SceneNode[],
+  showsDefault: (layer: SceneNode, propertyId: string) => boolean = () => true
+): void {
   for (const layer of layers) {
     if (isInstanceLayerId(layer.id)) {
       continue
     }
     const references = layer.componentPropertyReferences.map((reference) => {
-      const ownContent = ownContentOf(graph, layer, reference)
+      const ownContent = showsDefault(layer, reference.propertyId)
+        ? ownContentOf(graph, layer, reference)
+        : undefined
       return ownContent ? { ...reference, ownContent } : reference
     })
     if (references.some(({ ownContent }) => ownContent)) {

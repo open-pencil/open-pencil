@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test'
 
-import { combinedSet, componentWithOwnDefaults } from '#fig-tests/helpers/combined-set'
+import {
+  combinedSet,
+  combinedSetWithDirectBinding,
+  componentWithOwnDefaults
+} from '#fig-tests/helpers/combined-set'
 import { INTERNAL_PAGE, PAGE } from '#fig-tests/helpers/scene-graph-crate/documents'
 
 import { materializeDocument } from '@open-pencil/fig'
@@ -38,6 +42,14 @@ test.each([
     ['Plain', false, '1:5'],
     ['Mine', true, '1:3']
   ])
+})
+
+test('an instance keeps its variant’s text bound to the set’s property directly when it syncs', () => {
+  const graph = open(combinedSetWithDirectBinding())
+  const label = () => graph.getChildren('1:70')[0].text
+  expect(label()).toBe('Fancy')
+  graph.syncInstances('1:51')
+  expect(label()).toBe('Fancy')
 })
 
 test('a component outside a set shows its own properties’ defaults, as its instance does', () => {

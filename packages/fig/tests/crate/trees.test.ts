@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 
-import { combinedSet, componentWithOwnDefaults } from '#fig-tests/helpers/combined-set'
+import {
+  combinedSet,
+  combinedSetWithDirectBinding,
+  componentWithOwnDefaults
+} from '#fig-tests/helpers/combined-set'
 import { componentPropDefsOf } from '#fig-tests/helpers/component-props'
 import {
   expectSameTrees,
@@ -85,6 +89,18 @@ test('a variant’s layers note where they differ from the set’s defaults, and
   ])
   expect(references('I1:70;1:52')?.componentPropertyReferences).toEqual([
     { propertyId: '1:60', field: 'TEXT' }
+  ])
+})
+
+test('a variant’s layer notes what it binds through a copy, not what names the set’s property', async () => {
+  const layers = await layersOf(combinedSetWithDirectBinding())
+  expect(layers.find(({ id }) => id === '1:52')?.componentPropertyReferences).toEqual([
+    { propertyId: '1:60', field: 'TEXT' },
+    {
+      propertyId: '1:61',
+      field: 'VISIBLE',
+      ownContent: { componentId: '1:51', digest: contentDigest('true') }
+    }
   ])
 })
 
