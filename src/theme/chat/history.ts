@@ -1,7 +1,7 @@
 import { focusStyles } from '@open-pencil/theme'
 
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingSurface } from '@/theme/overlay/surface'
 
 export default {
   slots: {

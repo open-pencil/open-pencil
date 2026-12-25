@@ -7,7 +7,6 @@ import {
   SelectTrigger,
   SelectValue
 } from 'reka-ui'
-import { tv } from 'tailwind-variants'
 import { computed, ref, watch, type VNode } from 'vue'
 
 import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
@@ -17,12 +16,14 @@ import AppSelectItem from '@/components/ui/select/AppSelectItem.vue'
 import type {
   AppSelectGroup,
   AppSelectOption,
-  SelectPlacement
+  SelectPlacement,
+  SelectUI
 } from '@/components/ui/select/select'
 import type { ComponentUI } from '@/components/ui/types'
 import type { ControlSize } from '@/theme/control'
-import theme from '@/theme/select/app'
 import type { AppSelectTheme } from '@/theme/select/app'
+
+import { useAppSelectUI } from './ui'
 
 interface AppSelectProps<TValue extends string | number> {
   label?: string
@@ -40,7 +41,8 @@ interface AppSelectProps<TValue extends string | number> {
   placement?: SelectPlacement
   /** The height on the control scale; the design panel's dense `xs` unless a form asks. */
   size?: ControlSize
-  ui?: ComponentUI<AppSelectTheme>
+  /** The field's parts, and the list's and items', which the select hands to them. */
+  ui?: ComponentUI<AppSelectTheme> & Omit<SelectUI, keyof AppSelectTheme['slots']>
 }
 
 defineOptions({ inheritAttrs: false })
@@ -55,7 +57,16 @@ const slots = defineSlots<{
   'option-end'?(props: { option: AppSelectOption<T> }): VNode[]
   footer?(props: { close: () => void }): VNode[]
 }>()
-const styles = tv(theme)()
+const { styles } = useAppSelectUI({
+  variants: () => ({ size }),
+  ui: () => ({
+    trigger: ui?.trigger,
+    value: ui?.value,
+    chevron: ui?.chevron,
+    separator: ui?.separator,
+    label: ui?.label
+  })
+})
 const { open: popupOpen, portalActive } = useRetainedPopup()
 
 const optionGroups = computed<AppSelectGroup<T>[]>(() => groups ?? [{ options: options ?? [] }])
@@ -97,24 +108,19 @@ function closePopup(): void {
     <SelectTrigger v-if="$slots.trigger" as-child :aria-label="label" v-bind="$attrs">
       <slot name="trigger" />
     </SelectTrigger>
-    <SelectTrigger
-      v-else
-      :aria-label="label"
-      v-bind="$attrs"
-      :class="styles.trigger({ size, class: ui?.trigger })"
-    >
+    <SelectTrigger v-else :aria-label="label" v-bind="$attrs" :class="styles.trigger">
       <!-- An icon before the chosen option, such as the glyph its menu row shows. -->
       <slot name="leading" />
-      <SelectValue :placeholder="placeholder" :class="styles.value({ class: ui?.value })">
+      <SelectValue :placeholder="placeholder" :class="styles.value">
         {{ displayLabel ?? selectedLabel ?? placeholder }}
       </SelectValue>
-      <icon-lucide-chevron-down :class="styles.chevron({ class: ui?.chevron })" />
+      <icon-lucide-chevron-down :class="styles.chevron" />
     </SelectTrigger>
     <AppSelectContent v-if="portalActive" :placement="contentPlacement" :ui="contentUI">
       <template v-for="(group, index) in optionGroups" :key="index">
-        <SelectSeparator v-if="index > 0" :class="styles.separator({ class: ui?.separator })" />
+        <SelectSeparator v-if="index > 0" :class="styles.separator" />
         <SelectGroup>
-          <SelectLabel v-if="group.label" :class="styles.label({ class: ui?.label })">
+          <SelectLabel v-if="group.label" :class="styles.label">
             {{ group.label }}
           </SelectLabel>
           <AppSelectItem
@@ -131,7 +137,7 @@ function closePopup(): void {
       </template>
       <!-- An action below the options, such as opening where they are managed; `close` shuts the menu. -->
       <template v-if="$slots.footer">
-        <SelectSeparator :class="styles.separator({ class: ui?.separator })" />
+        <SelectSeparator :class="styles.separator" />
         <slot name="footer" :close="closePopup" />
       </template>
     </AppSelectContent>

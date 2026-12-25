@@ -20,7 +20,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 import { AUTO_MODE, autoModeLabel } from './labels'
@@ -34,7 +34,7 @@ const emit = defineEmits<{ set: [collectionId: string, modeId: string | null] }>
 
 const panels = useMessages('panels')
 const menu = useMenuUI({ content: 'min-w-44' })
-const item = menuItem({ justify: 'start', class: 'relative ps-6' })
+const itemMenu = useMenuUI({ item: 'relative ps-6' }, { justify: 'start' })
 const groups = computed(() =>
   [
     { label: panels.value.variableModesInFile, choices: choices.filter((c) => !c.library) },
@@ -82,7 +82,7 @@ function select(choice: VariableModeChoice, value: string) {
                         (value) => typeof value === 'string' && select(choice, value)
                       "
                     >
-                      <DropdownMenuRadioItem :value="AUTO_MODE" :class="item">
+                      <DropdownMenuRadioItem :value="AUTO_MODE" :class="itemMenu.item">
                         <DropdownMenuItemIndicator class="absolute inset-s-1.5">
                           <icon-lucide-check :class="menu.icon" />
                         </DropdownMenuItemIndicator>
@@ -96,7 +96,7 @@ function select(choice: VariableModeChoice, value: string) {
                         v-for="mode in choice.modes"
                         :key="mode.modeId"
                         :value="mode.modeId"
-                        :class="item"
+                        :class="itemMenu.item"
                       >
                         <DropdownMenuItemIndicator class="absolute inset-s-1.5">
                           <icon-lucide-check :class="menu.icon" />

@@ -30,3 +30,30 @@ export function readStoredTheme(): string | null {
     return null
   }
 }
+
+/** Each appearance's canvas color in the themes last applied, for the splash to start on. */
+export const THEME_CANVAS_STORAGE_KEY = 'open-pencil:theme-canvas'
+
+const HEX_COLOR = /^#[\da-f]{6}$/i
+
+/** Remembers each appearance's canvas color; a page that cannot store keeps the stylesheet's. */
+export function storeThemeCanvas(canvas: Record<'dark' | 'light', string>): void {
+  try {
+    localStorage.setItem(THEME_CANVAS_STORAGE_KEY, JSON.stringify(canvas))
+  } catch (error) {
+    // The splash then starts on the built-in canvas, which is all this costs.
+    console.warn('Could not remember the theme canvas for the boot splash', error)
+  }
+}
+
+/** The stored canvas color of `theme`, or null for the stylesheet's own. */
+export function readThemeCanvas(theme: 'dark' | 'light'): string | null {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(THEME_CANVAS_STORAGE_KEY) ?? 'null')
+    if (typeof stored !== 'object' || stored === null) return null
+    const canvas: unknown = Reflect.get(stored, theme)
+    return typeof canvas === 'string' && HEX_COLOR.test(canvas) ? canvas : null
+  } catch {
+    return null
+  }
+}

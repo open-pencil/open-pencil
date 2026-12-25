@@ -1,5 +1,6 @@
-import { tv } from 'tailwind-variants'
+import type { MaybeRefOrGetter } from 'vue'
 
+import { defineComponentUI, type SlotClasses, type ThemeVariants } from '@/components/ui/theming'
 import type { ComponentUI } from '@/components/ui/types'
 import theme from '@/theme/select/select'
 
@@ -15,29 +16,16 @@ export interface AppSelectGroup<TValue extends string | number> {
   options: AppSelectOption<TValue>[]
 }
 
+const useThemedSelect = defineComponentUI('selectParts', theme)
+
 export type SelectPlacement = keyof typeof theme.variants.placement
+export type SelectVariants = ThemeVariants<typeof theme>
+export type SelectUI = ComponentUI<typeof theme>
 
-export interface SelectContentVariants {
-  placement?: SelectPlacement
-  padding?: keyof typeof theme.variants.padding
-}
-
-export type SelectUI = ComponentUI<typeof theme> & {
-  contentVariants?: SelectContentVariants
-}
-
-export function useSelectUI(ui?: SelectUI) {
-  const styles = tv(theme)(ui?.contentVariants)
-  return {
-    trigger: styles.trigger({ class: ui?.trigger }),
-    value: styles.value({ class: ui?.value }),
-    chevron: styles.chevron({ class: ui?.chevron }),
-    content: styles.content({ class: ui?.content }),
-    viewport: styles.viewport({ class: ui?.viewport }),
-    scrollButton: styles.scrollButton({ class: ui?.scrollButton }),
-    item: styles.item({ class: ui?.item }),
-    indicator: styles.indicator({ class: ui?.indicator }),
-    label: styles.label({ class: ui?.label }),
-    separator: styles.separator({ class: ui?.separator })
-  }
+/** The classes of a select's parts: its trigger, the list it opens, and the list's items. */
+export function useSelectPartsUI(
+  ui?: MaybeRefOrGetter<SlotClasses<typeof theme> | undefined>,
+  variants?: MaybeRefOrGetter<SelectVariants | undefined>
+) {
+  return useThemedSelect({ ui, variants }).classes
 }

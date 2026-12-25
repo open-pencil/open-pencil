@@ -1,5 +1,5 @@
 import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { floatingSurface } from '@/theme/overlay/surface'
 
 /** The mobile HUD's room pill: the room's state, the people in it, and the list it opens. */
 export default {

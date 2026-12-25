@@ -9,7 +9,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/?test')
     await new CanvasHelper(page).waitForInit()
-    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme/index.ts')
     await themeModule.evaluate(async (themeModule, value) => {
       themeModule.useAppTheme().setTheme(value)
     }, theme)

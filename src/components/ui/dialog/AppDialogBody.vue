@@ -2,7 +2,7 @@
 import { useDialogUI, type DialogUI } from '@/components/ui/dialog/ui'
 
 const { ui } = defineProps<{ ui?: DialogUI }>()
-const cls = useDialogUI(ui)
+const cls = useDialogUI(() => ui)
 </script>
 
 <template>

@@ -1,0 +1,19 @@
+{
+  "name": "@open-pencil/theme-tokens-tools",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#theme-tokens/*": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "bun test tests"
+  },
+  "dependencies": {
+    "@open-pencil/package-artifacts-tools": "workspace:*",
+    "@open-pencil/theme": "workspace:*",
+    "dedent": "^1.7.2"
+  },
+  "devDependencies": {
+    "@open-pencil/test-support": "workspace:*"
+  }
+}

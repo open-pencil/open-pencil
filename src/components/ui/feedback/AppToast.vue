@@ -8,7 +8,7 @@ import IconButton from '@/components/ui/button/IconButton.vue'
 
 import AppProgress from './AppProgress.vue'
 import SeverityIcon from './SeverityIcon.vue'
-import { toast as toastTheme, toastProgressState, type ToastProps } from './toast'
+import { useToastUI, toastProgressState, type ToastProps } from './toast'
 
 const {
   message,
@@ -29,18 +29,18 @@ const emit = defineEmits<{ close: []; action: [] }>()
 
 const { copy, copied } = useClipboard({ copiedDuring: 1500 })
 const state = computed(() => toastProgressState(progress))
-const styles = computed(() => {
-  const theme = toastTheme({ trailing: Boolean(actionLabel) || copyable, progress: state.value })
-  return {
-    root: theme.root({ class: ui?.root }),
-    icon: theme.icon({ class: ui?.icon }),
-    content: theme.content({ class: ui?.content }),
-    message: theme.message({ class: ui?.message }),
-    count: theme.count({ class: ui?.count }),
-    progress: theme.progress({ class: ui?.progress }),
-    action: theme.action({ class: ui?.action }),
-    controls: theme.controls({ class: ui?.controls })
-  }
+const { styles } = useToastUI({
+  variants: () => ({ trailing: Boolean(actionLabel) || copyable, progress: state.value }),
+  ui: () => ({
+    root: ui?.root,
+    icon: ui?.icon,
+    content: ui?.content,
+    message: ui?.message,
+    count: ui?.count,
+    progress: ui?.progress,
+    action: ui?.action,
+    controls: ui?.controls
+  })
 })
 </script>
 

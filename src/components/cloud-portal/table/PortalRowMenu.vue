@@ -10,7 +10,7 @@ import {
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menu } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 
 /**
  * The “…” menu at the end of a console row, holding what can be done to it besides its one
@@ -31,7 +31,7 @@ const {
 }>()
 const emit = defineEmits<{ select: [action: Action] }>()
 
-const menuUI = menu()
+const menuUI = useMenuUI(undefined, { justify: 'start' })
 </script>
 
 <template>
@@ -55,14 +55,11 @@ const menuUI = menu()
         side="bottom"
         align="end"
         :side-offset="4"
-        :class="[menuUI.content(), 'w-56']"
+        :class="[menuUI.content, 'w-56']"
       >
         <template v-for="item in items" :key="item.action">
-          <DropdownMenuSeparator v-if="item.separated" :class="menuUI.separator()" />
-          <DropdownMenuItem
-            :class="menuUI.item({ justify: 'start' })"
-            @select="emit('select', item.action)"
-          >
+          <DropdownMenuSeparator v-if="item.separated" :class="menuUI.separator" />
+          <DropdownMenuItem :class="menuUI.item" @select="emit('select', item.action)">
             {{ item.label }}
           </DropdownMenuItem>
         </template>

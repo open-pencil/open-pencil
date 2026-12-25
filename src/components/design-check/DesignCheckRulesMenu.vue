@@ -23,7 +23,7 @@ import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuCheckboxItem from '@/components/ui/menu/AppDropdownMenuCheckboxItem.vue'
 import AppDropdownMenuRadioItem from '@/components/ui/menu/AppDropdownMenuRadioItem.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuCheckItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuCheckItemUI, useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 import { usePresetLabels } from './usePresetLabels'
@@ -31,7 +31,7 @@ import { usePresetLabels } from './usePresetLabels'
 const messages = useMessages('design-check')
 const presetLabels = usePresetLabels()
 const menuCls = useMenuUI({ content: 'min-w-56' })
-const itemCls = menuCheckItem().item
+const checkMenu = useMenuCheckItemUI()
 const preferences = computed(() => appPreferences.value.designCheck)
 
 const presetModel = computed({
@@ -65,7 +65,7 @@ const presetModel = computed({
           </DropdownMenuRadioGroup>
           <template v-if="preferences.disabledRules.length > 0">
             <DropdownMenuSeparator :class="menuCls.separator" />
-            <DropdownMenuItem :class="itemCls" @select="turnOnDesignCheckRules">
+            <DropdownMenuItem :class="checkMenu.item" @select="turnOnDesignCheckRules">
               {{ messages.turnOnRules({ count: preferences.disabledRules.length }) }}
             </DropdownMenuItem>
           </template>

@@ -2,8 +2,7 @@
 import { tv } from 'tailwind-variants'
 import { useSlots, useTemplateRef } from 'vue'
 
-import { inputTheme } from '@open-pencil/theme'
-
+import { useInputUI } from '@/components/ui/input/input'
 import formulaFieldTheme from '@/theme/variables/formula-field'
 
 import type { ExpressionDialect, ReferenceCompletion } from './formula-field/dialects/types'
@@ -52,7 +51,7 @@ const emit = defineEmits<{
 const field = useTemplateRef<HTMLDivElement>('field')
 const slots = useSlots()
 const ui = tv(formulaFieldTheme)()
-const inputUI = tv(inputTheme)
+const { styles: input } = useInputUI({ variants: () => ({ size: 'sm' }) })
 
 const editing = useFormulaField(field, model, {
   dialect,
@@ -84,7 +83,7 @@ defineOptions({ inheritAttrs: false })
 
 <template>
   <div
-    :class="[inputUI({ size: 'sm' }), ui.root()]"
+    :class="[input.base, ui.root()]"
     :data-invalid="invalid ? '' : undefined"
     @pointerdown.self.prevent="editing.focus()"
   >

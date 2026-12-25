@@ -169,7 +169,10 @@ test('keeps the last valid preview while showing invalid-code diagnostics', asyn
   await expect(errorAlert).toBeVisible()
   await expect(errorAlert).toHaveCSS('color', 'rgb(250, 133, 133)')
 
-  const themeModule = await pageModule<typeof ThemeModule>(editor.page, '/src/app/shell/theme.ts')
+  const themeModule = await pageModule<typeof ThemeModule>(
+    editor.page,
+    '/src/app/shell/theme/index.ts'
+  )
   await themeModule.evaluate(async (themeModule) => {
     themeModule.useAppTheme().setTheme('light')
   })

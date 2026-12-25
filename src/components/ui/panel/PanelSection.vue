@@ -22,7 +22,6 @@ export interface PanelSectionSlots {
 </script>
 
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
 import { getCurrentInstance } from 'vue'
 
 import {
@@ -34,7 +33,7 @@ import {
   PropertySectionTitle
 } from '@open-pencil/vue/primitives/PropertySection'
 
-import theme from '@/theme/panel/section'
+import { usePanelSectionUI } from './ui'
 
 const {
   label,
@@ -49,7 +48,15 @@ const controlled = vnodeProps ? Object.hasOwn(vnodeProps, 'open') : false
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 const slots = defineSlots<PanelSectionSlots>()
 
-const styles = tv(theme)()
+const { styles } = usePanelSectionUI({
+  ui: () => ({
+    root: [ui?.root, className],
+    header: ui?.header,
+    title: ui?.title,
+    actions: ui?.actions,
+    body: ui?.body
+  })
+})
 </script>
 
 <template>
@@ -59,18 +66,18 @@ const styles = tv(theme)()
     :default-open="defaultOpen"
     :empty="empty"
     :aria-label="label"
-    :class="styles.root({ class: [ui?.root, className] })"
+    :class="styles.root"
     @update:open="emit('update:open', $event)"
   >
-    <PropertySectionHeader :class="styles.header({ class: ui?.header })">
-      <PropertySectionTitle :class="styles.title({ class: ui?.title })">
+    <PropertySectionHeader :class="styles.header">
+      <PropertySectionTitle :class="styles.title">
         <span role="heading" aria-level="3">{{ label }}</span>
       </PropertySectionTitle>
-      <PropertySectionActions v-if="slots.actions" :class="styles.actions({ class: ui?.actions })">
+      <PropertySectionActions v-if="slots.actions" :class="styles.actions">
         <slot name="actions" />
       </PropertySectionActions>
     </PropertySectionHeader>
-    <PropertySectionContent :class="styles.body({ class: ui?.body })">
+    <PropertySectionContent :class="styles.body">
       <slot />
       <PropertySectionEmptyAction v-if="slots.emptyAction" as-child>
         <slot name="emptyAction" />

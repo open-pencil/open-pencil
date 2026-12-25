@@ -14,7 +14,7 @@ const { range, canPrevious, canNext, previousLabel, nextLabel, ui } = defineProp
   ui?: TableUI
 }>()
 const emit = defineEmits<{ previous: []; next: [] }>()
-const cls = useTableUI(ui)
+const cls = useTableUI(() => ui)
 </script>
 
 <template>

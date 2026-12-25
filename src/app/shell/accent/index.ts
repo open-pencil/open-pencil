@@ -1,8 +1,12 @@
 import { computed } from 'vue'
 
-import { appPreferences, updateAccentPreference } from '@/app/settings/preferences/store'
+import { parseColor } from '@open-pencil/scene-graph/color'
 
-import { accentBaseColor, deriveAccentPalette, type AccentTheme } from './palette'
+import { updateAccentPreference } from '@/app/settings/preferences/appearance'
+import { appPreferences } from '@/app/settings/preferences/store'
+import type { ResolvedTheme } from '@/app/shell/theme/define'
+
+import { accentBaseColor, deriveAccentPalette, textSurfaces } from './palette'
 import { systemAccentColor } from './system'
 
 export const accentPreference = computed({
@@ -10,9 +14,15 @@ export const accentPreference = computed({
   set: updateAccentPreference
 })
 
-/** The accent family for the resolved interface theme. */
-export function useAccentPalette(theme: () => AccentTheme) {
-  return computed(() =>
-    deriveAccentPalette(accentBaseColor(accentPreference.value, systemAccentColor.value), theme())
-  )
+/** The accent family on the theme in effect, for text on its own surfaces. */
+export function useAccentPalette(theme: () => ResolvedTheme) {
+  return computed(() => {
+    const { appearance, colors, accent } = theme()
+    const base = accentBaseColor(
+      accentPreference.value,
+      systemAccentColor.value,
+      parseColor(accent)
+    )
+    return deriveAccentPalette(base, appearance, textSurfaces(colors))
+  })
 }

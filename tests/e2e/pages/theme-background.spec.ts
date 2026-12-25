@@ -33,7 +33,7 @@ test('a new document and its new pages take the dark page in the dark theme', as
 
 test('the light theme starts documents on the light page', async ({ page }) => {
   await openFresh(page)
-  const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+  const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme/index.ts')
   await themeModule.evaluate(async (themeModule) => {
     themeModule.setAppTheme('light')
   })

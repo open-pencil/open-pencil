@@ -1,11 +1,13 @@
 <script setup lang="ts" generic="T extends string | number">
 import { Primitive } from 'reka-ui'
-import { tv } from 'tailwind-variants'
+import { twMerge } from 'tailwind-variants'
 import { computed, normalizeClass, useSlots, useTemplateRef, type HTMLAttributes } from 'vue'
 
-import { inputAdornment, inputTheme } from '@open-pencil/theme'
+import { inputAdornment } from '@open-pencil/theme'
 
 import type { ControlSize } from '@/theme/control'
+
+import { useInputUI } from './input'
 
 interface AppInputProps {
   density?: 'compact' | 'comfortable'
@@ -27,7 +29,7 @@ interface AppInputProps {
 }
 
 const {
-  density = 'compact',
+  density,
   class: className,
   ui,
   id,
@@ -40,9 +42,9 @@ const {
   min,
   max,
   step,
-  tone = 'default',
-  size = 'sm',
-  state = 'idle'
+  tone,
+  size,
+  state
 } = defineProps<AppInputProps>()
 
 /** Numbers, addresses, and passwords read left to right in a mirrored interface too. */
@@ -59,22 +61,24 @@ defineExpose({
   blur: () => input.value?.blur()
 })
 const slots = useSlots()
+const { styles, variants } = useInputUI({
+  variants: () => ({ tone, size, state, density })
+})
 /** A field of a panel's height, whose icon and text sit closer than a form's. */
-const dense = computed(() => density === 'compact' && (size === 'xs' || size === 'sm'))
+const dense = computed(() => {
+  const { density: inEffect, size: height } = variants.value
+  return inEffect === 'compact' && (height === 'xs' || height === 'sm')
+})
+/** Read as the field renders, since Vue does not track which slots a computed saw filled. */
 function inputClass() {
-  return tv(inputTheme)({
-    tone,
-    size,
-    state,
-    density,
+  return twMerge(
+    styles.value.base,
+    !slots.leading && !slots.trailing && normalizeClass(className),
+    slots.leading && (dense.value ? 'ps-7' : 'ps-10'),
+    slots.trailing && 'pe-10 [&::-webkit-search-cancel-button]:appearance-none',
     // An instance's own input classes come last, so they can override the adornment padding.
-    class: [
-      !slots.leading && !slots.trailing ? normalizeClass(className) : '',
-      slots.leading ? (dense.value ? 'ps-7' : 'ps-10') : '',
-      slots.trailing ? 'pe-10 [&::-webkit-search-cancel-button]:appearance-none' : '',
-      ui?.input
-    ]
-  })
+    ui?.input
+  )
 }
 
 const modelValue = defineModel<T>({ required: true })

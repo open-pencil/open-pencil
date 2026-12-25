@@ -20,7 +20,7 @@ export interface BindingTriggerProps extends PrimitiveProps {
 
 <script setup lang="ts">
 import { Primitive } from 'reka-ui'
-import { computed, normalizeClass } from 'vue'
+import { normalizeClass } from 'vue'
 
 import { useBindingFieldUI } from '@/components/ui/binding/ui'
 
@@ -36,11 +36,9 @@ const {
   ui
 } = defineProps<BindingTriggerProps>()
 
-const styles = computed(() =>
-  useBindingFieldUI(
-    { state, open, disabled, derived },
-    { ...ui, trigger: compact([ui?.trigger, normalizeClass(className)]).join(' ') }
-  )
+const styles = useBindingFieldUI(
+  () => ({ state, open, disabled, derived }),
+  () => ({ ...ui, trigger: compact([ui?.trigger, normalizeClass(className)]).join(' ') })
 )
 
 defineOptions({ inheritAttrs: false })

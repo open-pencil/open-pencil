@@ -12,7 +12,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 import PropertyTypeIcon from './PropertyTypeIcon.vue'
@@ -23,7 +23,7 @@ const { field } = defineProps<{ field: BindableField }>()
 const binding = usePropertyBinding(field)
 const panels = useMessages('panels')
 const menu = useMenuUI({ content: 'min-w-44' })
-const item = menuItem({ justify: 'start' })
+const itemMenu = useMenuUI(undefined, { justify: 'start' })
 </script>
 
 <template>
@@ -40,7 +40,7 @@ const item = menuItem({ justify: 'start' })
     <DropdownMenuPortal>
       <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menu.content">
         <MenuScrollArea>
-          <DropdownMenuItem :class="item" @select="binding.create()">
+          <DropdownMenuItem :class="itemMenu.item" @select="binding.create()">
             <icon-lucide-plus :class="menu.icon" />
             {{ panels.createComponentProperty }}
           </DropdownMenuItem>
@@ -50,7 +50,7 @@ const item = menuItem({ justify: 'start' })
             <DropdownMenuItem
               v-for="definition in binding.compatible.value"
               :key="definition.id"
-              :class="item"
+              :class="itemMenu.item"
               @select="binding.bind(definition.id)"
             >
               <PropertyTypeIcon :kind="definition.type" />

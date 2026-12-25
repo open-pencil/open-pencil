@@ -13,22 +13,23 @@ export type PanelGridSlots = PropertyGridRootSlots
 </script>
 
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
-
 import { PropertyGridRoot } from '@open-pencil/vue/primitives/PropertyGrid'
 
-import theme from '@/theme/panel/grid'
+import { usePanelGridUI } from './ui'
 
-const { columns = 1, distribution = 'equal', class: className } = defineProps<PanelGridProps>()
+const { columns, distribution, class: className } = defineProps<PanelGridProps>()
 defineSlots<PanelGridSlots>()
-const panelGrid = tv(theme)
+const { styles, variants } = usePanelGridUI({
+  variants: () => ({ columns, distribution }),
+  ui: () => ({ base: className })
+})
 </script>
 
 <template>
   <PropertyGridRoot
-    :columns="columns"
-    :distribution="distribution"
-    :class="panelGrid({ columns, distribution, class: className })"
+    :columns="variants.columns"
+    :distribution="variants.distribution"
+    :class="styles.base"
   >
     <slot />
     <template v-if="$slots.actions" #actions>

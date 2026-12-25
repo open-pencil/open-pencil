@@ -1,22 +1,15 @@
 <script setup lang="ts">
 import { useLocalStorage } from '@vueuse/core'
-import { computed } from 'vue'
 
-import { banner, type BannerProps } from './banner'
+import { useBannerUI, type BannerProps } from './banner'
 
 const { storageKey, ui } = defineProps<BannerProps>()
 const emit = defineEmits<{ action: [] }>()
 const slots = defineSlots<{ default(): unknown; action?(): unknown; dismiss?(): unknown }>()
 
 const dismissed = storageKey ? useLocalStorage(storageKey, false) : null
-const styles = computed(() => {
-  const theme = banner()
-  return {
-    root: theme.root({ class: ui?.root }),
-    content: theme.content({ class: ui?.content }),
-    action: theme.action({ class: ui?.action }),
-    dismiss: theme.dismiss({ class: ui?.dismiss })
-  }
+const { styles } = useBannerUI({
+  ui: () => ({ root: ui?.root, content: ui?.content, action: ui?.action, dismiss: ui?.dismiss })
 })
 </script>
 

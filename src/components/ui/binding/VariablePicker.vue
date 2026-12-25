@@ -47,7 +47,10 @@ const creating = ref(false)
 const createName = ref('')
 const createInput = ref<HTMLInputElement | null>(null)
 const canCreate = computed(() => createName.value.trim().length > 0)
-const styles = computed(() => useBindingFieldUI({ state, open: open.value, disabled, derived }, ui))
+const styles = useBindingFieldUI(
+  () => ({ state, open: open.value, disabled, derived }),
+  () => ui
+)
 /** Hovering the variable button of a bound value names its variable. */
 const triggerTooltip = computed(() => {
   const bound = state === 'bound' ? items.find((item) => item.id === selected) : undefined

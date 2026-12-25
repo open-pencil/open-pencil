@@ -3,7 +3,7 @@ import { useTableUI, type TableUI } from './ui'
 
 /** One row across every column, for what shows when there are no rows. */
 const { colspan, ui } = defineProps<{ colspan: number; ui?: TableUI }>()
-const cls = useTableUI(ui)
+const cls = useTableUI(() => ui)
 </script>
 
 <template>

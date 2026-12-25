@@ -2,7 +2,7 @@
 import { TabsContent } from 'reka-ui'
 import { normalizeClass, type HTMLAttributes } from 'vue'
 
-import { tabs } from './ui'
+import { useTabsUI } from './ui'
 
 // Inactive panels unmount, matching settings' previous v-if lifecycle.
 // In particular, credentials must not be retained by force-mounting hidden forms.
@@ -17,16 +17,11 @@ const {
   class?: HTMLAttributes['class']
   ui?: { content?: string }
 }>()
-const styles = tabs()
+const styles = useTabsUI(() => ({ content: [ui?.content, normalizeClass(className)] }))
 </script>
 
 <template>
-  <TabsContent
-    :value="value"
-    :as-child="asChild"
-    data-slot="content"
-    :class="styles.content({ class: [ui?.content, normalizeClass(className)] })"
-  >
+  <TabsContent :value="value" :as-child="asChild" data-slot="content" :class="styles.content">
     <slot />
   </TabsContent>
 </template>

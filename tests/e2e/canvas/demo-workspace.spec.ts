@@ -17,7 +17,7 @@ async function openDemo(page: Page, tour: readonly number[]) {
 }
 
 async function setAppTheme(page: Page, theme: 'dark' | 'light') {
-  const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+  const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme/index.ts')
   await themeModule.evaluate(async (themeModule, value) => {
     themeModule.useAppTheme().setTheme(value)
   }, theme)

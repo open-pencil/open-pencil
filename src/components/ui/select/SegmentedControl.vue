@@ -27,29 +27,24 @@ export interface SegmentedControlSlots<T extends string = string> {
 </script>
 
 <script setup lang="ts" generic="T extends string">
-import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
-
 import {
   SegmentedControlItem,
   SegmentedControlRoot
 } from '@open-pencil/vue/primitives/SegmentedControl'
 
 import Tip from '@/components/ui/overlay/Tip.vue'
-import theme from '@/theme/select/segmented-control'
 
-const {
-  options,
-  label,
-  tooltips = false,
-  size = 'sm',
-  ui
-} = defineProps<SegmentedControlProps<T>>()
+import { useSegmentedControlUI } from './ui'
+
+const { options, label, tooltips = false, size, ui } = defineProps<SegmentedControlProps<T>>()
 defineSlots<SegmentedControlSlots<T>>()
 const modelValue = defineModel<T>({ required: true })
 const emit = defineEmits<{ change: [value: T] }>()
 
-const styles = computed(() => tv(theme)({ size }))
+const { styles } = useSegmentedControlUI({
+  variants: () => ({ size }),
+  ui: () => ({ root: ui?.root, item: ui?.item })
+})
 
 function select(value: string | string[] | undefined) {
   const option = options.find((candidate) => candidate.value === value)
@@ -63,7 +58,7 @@ function select(value: string | string[] | undefined) {
   <SegmentedControlRoot
     :model-value="modelValue"
     :aria-label="label"
-    :class="styles.root({ class: ui?.root })"
+    :class="styles.root"
     @update:model-value="select"
   >
     <Tip v-for="option in options" :key="option.value" :label="option.label" :disabled="!tooltips">
@@ -72,7 +67,7 @@ function select(value: string | string[] | undefined) {
         :value="option.value"
         :aria-label="option.label"
         :disabled="option.disabled"
-        :class="styles.item({ class: ui?.item })"
+        :class="styles.item"
       >
         <slot name="option" :option="option" :selected="selected">
           <span class="truncate">{{ option.label }}</span>

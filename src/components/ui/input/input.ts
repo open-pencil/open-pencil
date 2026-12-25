@@ -1,24 +1,9 @@
-import { tv } from 'tailwind-variants'
-
 import { inputTheme } from '@open-pencil/theme'
 
-export interface InputUI {
-  base?: string
-}
+import { defineComponentUI } from '@/components/ui/theming'
 
-export function useInputUI(options?: {
-  tone?: keyof typeof inputTheme.variants.tone
-  size?: keyof typeof inputTheme.variants.size
-  state?: keyof typeof inputTheme.variants.state
-  ui?: InputUI
-}) {
-  const input = tv(inputTheme)
-  return {
-    base: input({
-      tone: options?.tone,
-      size: options?.size,
-      state: options?.state,
-      class: options?.ui?.base
-    })
-  }
-}
+/** The editor's own defaults: a field a step taller than the shared theme's. */
+export const useInputUI = defineComponentUI('input', {
+  ...inputTheme,
+  defaultVariants: { ...inputTheme.defaultVariants, size: 'sm', density: 'compact' }
+})

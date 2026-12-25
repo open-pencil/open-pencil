@@ -95,7 +95,6 @@ import {
   PopoverTrigger,
   type AcceptableValue
 } from 'reka-ui'
-import { tv } from 'tailwind-variants'
 import { computed, shallowRef, useTemplateRef, watch, type ComponentPublicInstance } from 'vue'
 
 import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
@@ -103,7 +102,9 @@ import { fuzzySearch } from '@open-pencil/vue/shared/search'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
-import theme, { APP_PICKER_COLUMNS } from '@/theme/select/picker'
+import { APP_PICKER_COLUMNS } from '@/theme/select/picker'
+
+import { usePickerUI } from './ui'
 
 const {
   heading,
@@ -114,8 +115,8 @@ const {
   selected,
   tooltip,
   tooltipSide = 'top',
-  density = 'comfortable',
-  layout = 'list',
+  density,
+  layout,
   hasMore = false,
   loading = false,
   search = 'local',
@@ -136,7 +137,30 @@ const query = defineModel<string>('query', { default: '' })
 watch(open, (isOpen) => {
   if (!isOpen) query.value = ''
 })
-const styles = computed(() => tv(theme)({ density, layout }))
+const { styles, variants } = usePickerUI({
+  variants: () => ({ density, layout }),
+  ui: () => ({
+    content: ui?.content,
+    header: ui?.header,
+    title: ui?.title,
+    setup: ui?.setup,
+    search: ui?.search,
+    searchIcon: ui?.searchIcon,
+    input: ui?.input,
+    list: ui?.list,
+    group: ui?.group,
+    placeholder: ui?.placeholder,
+    empty: ui?.empty,
+    groupLabel: ui?.groupLabel,
+    item: ui?.item,
+    leading: ui?.leading,
+    text: ui?.text,
+    label: ui?.label,
+    description: ui?.description,
+    check: ui?.check,
+    footer: ui?.footer
+  })
+})
 
 const matches = computed(() => {
   const term = query.value.trim()
@@ -162,10 +186,14 @@ function highlight(payload: { value: AcceptableValue } | undefined) {
 }
 
 /** Thumbnails a row in the grid and gallery layouts; null for a list. */
-const columns = computed(() => (layout === 'list' ? null : APP_PICKER_COLUMNS[layout]))
+const columns = computed(() => {
+  const { layout: shown = 'list' } = variants.value
+  return shown === 'list' ? null : APP_PICKER_COLUMNS[shown]
+})
 /** Placeholders shown while loading: the visible rows of thumbnails, or a few list rows. */
 const LOADING_PLACEHOLDERS = computed(
-  () => ({ list: 3, grid: APP_PICKER_COLUMNS.grid * 7, gallery: 12 })[layout]
+  () =>
+    ({ list: 3, grid: APP_PICKER_COLUMNS.grid * 7, gallery: 12 })[variants.value.layout ?? 'list']
 )
 
 const ROW_KEYS = new Map([
@@ -227,12 +255,12 @@ function select(value: AcceptableValue) {
         :side-offset="8"
         :collision-padding="8"
         :aria-label="heading"
-        :class="styles.content({ class: ui?.content })"
+        :class="styles.content"
         @open-auto-focus.prevent
         @close-auto-focus="emit('closeAutoFocus', $event)"
       >
-        <div :class="styles.header({ class: ui?.header })">
-          <h3 :class="styles.title({ class: ui?.title })">{{ heading }}</h3>
+        <div :class="styles.header">
+          <h3 :class="styles.title">{{ heading }}</h3>
           <slot name="actions" />
           <PopoverClose as-child>
             <IconButton :label="closeLabel">
@@ -240,7 +268,7 @@ function select(value: AcceptableValue) {
             </IconButton>
           </PopoverClose>
         </div>
-        <div v-if="slots.setup" :class="styles.setup({ class: ui?.setup })">
+        <div v-if="slots.setup" :class="styles.setup">
           <slot name="setup" />
         </div>
         <ListboxRoot
@@ -253,40 +281,32 @@ function select(value: AcceptableValue) {
           @highlight="highlight"
           @keydown="moveRow"
         >
-          <div :class="styles.search({ class: ui?.search })">
-            <icon-lucide-search :class="styles.searchIcon({ class: ui?.searchIcon })" />
+          <div :class="styles.search">
+            <icon-lucide-search :class="styles.searchIcon" />
             <ListboxFilter
               v-model="query"
               auto-focus
               :placeholder="searchPlaceholder"
               :aria-label="searchPlaceholder"
-              :class="styles.input({ class: ui?.input })"
+              :class="styles.input"
             />
             <slot name="search-trailing" />
           </div>
-          <ListboxContent
-            ref="listContent"
-            :class="styles.list({ class: ui?.list })"
-            :aria-label="heading"
-          >
-            <div v-if="groups.length === 0 && loading" :class="styles.group({ class: ui?.group })">
+          <ListboxContent ref="listContent" :class="styles.list" :aria-label="heading">
+            <div v-if="groups.length === 0 && loading" :class="styles.group">
               <span class="sr-only" role="status">{{ emptyLabel }}</span>
               <span
                 v-for="index in LOADING_PLACEHOLDERS"
                 :key="index"
                 aria-hidden="true"
-                :class="styles.placeholder({ class: ui?.placeholder })"
+                :class="styles.placeholder"
               />
             </div>
-            <p v-else-if="groups.length === 0" :class="styles.empty({ class: ui?.empty })">
+            <p v-else-if="groups.length === 0" :class="styles.empty">
               <slot name="empty">{{ emptyLabel }}</slot>
             </p>
-            <ListboxGroup
-              v-for="[group, entries] in groups"
-              :key="group"
-              :class="styles.group({ class: ui?.group })"
-            >
-              <ListboxGroupLabel v-if="group" :class="styles.groupLabel({ class: ui?.groupLabel })">
+            <ListboxGroup v-for="[group, entries] in groups" :key="group" :class="styles.group">
+              <ListboxGroupLabel v-if="group" :class="styles.groupLabel">
                 {{ group }}
               </ListboxGroupLabel>
               <!-- Reka marks a disabled option only with data-disabled; assistive tech needs aria-disabled. -->
@@ -298,30 +318,27 @@ function select(value: AcceptableValue) {
                 :aria-disabled="item.disabled || undefined"
                 :aria-label="columns ? item.label : undefined"
                 :data-selected="item.value === selected || undefined"
-                :class="styles.item({ class: ui?.item })"
+                :class="styles.item"
               >
-                <span v-if="slots.leading" :class="styles.leading({ class: ui?.leading })">
+                <span v-if="slots.leading" :class="styles.leading">
                   <slot name="leading" :item="item" />
                 </span>
-                <span :class="styles.text({ class: ui?.text })">
-                  <span :class="styles.label({ class: ui?.label })">{{ item.label }}</span>
+                <span :class="styles.text">
+                  <span :class="styles.label">{{ item.label }}</span>
                   <span
-                    v-if="item.description && density === 'comfortable'"
-                    :class="styles.description({ class: ui?.description })"
+                    v-if="item.description && variants.density === 'comfortable'"
+                    :class="styles.description"
                   >
                     {{ item.description }}
                   </span>
                 </span>
                 <slot name="trailing" :item="item" />
-                <icon-lucide-check
-                  v-if="item.value === selected"
-                  :class="styles.check({ class: ui?.check })"
-                />
+                <icon-lucide-check v-if="item.value === selected" :class="styles.check" />
               </ListboxItem>
             </ListboxGroup>
           </ListboxContent>
         </ListboxRoot>
-        <div v-if="slots.footer" :class="styles.footer({ class: ui?.footer })">
+        <div v-if="slots.footer" :class="styles.footer">
           <slot name="footer" :close="close" :highlighted="highlighted" />
         </div>
       </PopoverContent>

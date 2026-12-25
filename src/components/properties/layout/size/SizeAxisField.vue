@@ -12,14 +12,14 @@ import Tip from '@/components/ui/overlay/Tip.vue'
 import AppSelectContent from '@/components/ui/select/AppSelectContent.vue'
 import AppSelectItem from '@/components/ui/select/AppSelectItem.vue'
 import AppSelectRoot from '@/components/ui/select/AppSelectRoot.vue'
-import { useSelectUI } from '@/components/ui/select/select'
+import { useSelectPartsUI } from '@/components/ui/select/select'
 import SelectFieldTrigger from '@/components/ui/select/SelectFieldTrigger.vue'
 
 const { axis, icon, label } = defineProps<SizeAxisFieldProps>()
 
 const { open: popupOpen, portalActive } = useRetainedPopup()
 const panels = useMessages('panels')
-const selectUI = useSelectUI()
+const selectUI = useSelectPartsUI()
 const {
   ctx,
   sizing,

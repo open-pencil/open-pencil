@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
 import { useId } from 'vue'
 
 import type { ComponentUI } from '@/components/ui/types'
-import theme from '@/theme/toggle/checkbox-card'
+import type theme from '@/theme/toggle/checkbox-card'
 
 import AppCheckbox from './AppCheckbox.vue'
+import { useCheckboxCardUI } from './ui'
 
 /** A checkbox choice whose whole card toggles it, named by its label and described by its text. */
 const {
@@ -20,17 +20,15 @@ const {
   ui?: ComponentUI<typeof theme>
 }>()
 const checked = defineModel<boolean>({ required: true })
-const styles = tv(theme)()
+const { styles } = useCheckboxCardUI({
+  ui: () => ({ root: ui?.root, text: ui?.text, label: ui?.label, description: ui?.description })
+})
 const id = useId()
 </script>
 
 <template>
   <!-- The whole card is the control, so its description is disabled along with the checkbox. -->
-  <label
-    data-slot="checkbox-card"
-    :aria-disabled="disabled || undefined"
-    :class="styles.root({ class: ui?.root })"
-  >
+  <label data-slot="checkbox-card" :aria-disabled="disabled || undefined" :class="styles.root">
     <AppCheckbox
       v-model="checked"
       :disabled="disabled"
@@ -38,13 +36,9 @@ const id = useId()
       :ariaDescribedby="description ? `${id}-description` : undefined"
     />
     <slot name="icon" />
-    <span :class="styles.text({ class: ui?.text })">
-      <span :id="`${id}-label`" :class="styles.label({ class: ui?.label })">{{ label }}</span>
-      <span
-        v-if="description"
-        :id="`${id}-description`"
-        :class="styles.description({ class: ui?.description })"
-      >
+    <span :class="styles.text">
+      <span :id="`${id}-label`" :class="styles.label">{{ label }}</span>
+      <span v-if="description" :id="`${id}-description`" :class="styles.description">
         {{ description }}
       </span>
     </span>
