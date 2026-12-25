@@ -27,7 +27,7 @@ export function createDocumentIOActions(
 
   void prefetchFigmaSchema()
 
-  const { reloadFromDisk } = createReloadActions({
+  const { reloadFromDisk, reload } = createReloadActions({
     editor,
     state,
     getFilePath: sourceState.getFilePath,
@@ -43,6 +43,7 @@ export function createDocumentIOActions(
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
     getLastWriteTime: sourceState.getLastWriteTime,
+    getSourceModified: sourceState.getSourceModified,
     reloadFromDisk: () => {
       void reloadFromDisk()
     }
@@ -97,6 +98,8 @@ export function createDocumentIOActions(
     startWatchingCurrentFile: sourceActions.startWatchingCurrentFile,
     /** Reloads the file, or with unsaved changes offers to, as when it changed on disk. */
     reloadFromDisk: () => void reloadFromDisk(),
+    /** Reads the file again in place of the document, whatever edits it holds. */
+    reloadDiscardingChanges: reload,
     disposeDocumentIO: sourceActions.disposeDocumentIO,
     openFigFile,
     openDOMFile,

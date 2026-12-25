@@ -84,7 +84,8 @@ export function createSaveActions({
     }
   }
 
-  function saveFigFile() {
+  /** `beforeReplace` may refuse to write over the file the document already saves to. */
+  function saveFigFile(beforeReplace?: () => Promise<void>) {
     const filePath = getFilePath()
     const fileHandle = getFileHandle()
     const storageBinding = getStorageBinding()
@@ -92,7 +93,7 @@ export function createSaveActions({
     if (hasWritableSource()) {
       return withProgress(async (progress) => {
         const { stream, version } = await buildVersionedFigStream()
-        const wrote = await writeFile(progress.track(stream), version)
+        const wrote = await writeFile(progress.track(stream), version, beforeReplace)
         if (wrote && !storageBinding) setSourceIdentity({ handle: fileHandle, path: filePath })
         return wrote
       })

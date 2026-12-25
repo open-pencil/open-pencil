@@ -192,5 +192,5 @@ export function createReloadActions({
     }
   }
 
-  return { reloadFromDisk }
+  return { reloadFromDisk, reload }
 }

@@ -273,7 +273,9 @@ export function createDocumentSourceActions({
     hasWritableSource,
     saveCurrentDocument: async (version) => {
       await refuseFileChangedOnDisk()
-      await saveAndTrack(async () => writeFile(await buildFigStream(), version))
+      await saveAndTrack(async () =>
+        writeFile(await buildFigStream(), version, refuseReplacingChanges)
+      )
     },
     onFailed: (error) => void autosaveFailed.trigger(error)
   })
@@ -281,7 +283,7 @@ export function createDocumentSourceActions({
   /**
    * An autosave never overwrites a file someone else changed since the document read or wrote it,
    * nor one whose time it cannot compare: it pauses for this document instead, the file watcher
-   * offers to reload the file, and a manual save is the person's choice.
+   * offers to reload the file, and a manual save asks the person.
    */
   async function refuseFileChangedOnDisk() {
     const file = sourceFile()
@@ -291,7 +293,25 @@ export function createDocumentSourceActions({
     const known = getSourceModified()
     if (known !== null && now === known) return
     state.autosaveEnabled = false
+    throw new FileChangedOnDiskError(
+      "The file changed since this document read it, or its time can't be read; automatic saving is paused."
+    )
+  }
+
+  /**
+   * Refuses to write over a file whose time is not the one the document read or wrote it at. A
+   * file that is gone, or whose time was never read, has nothing to compare and is written.
+   */
+  async function refuseReplacingChanges() {
+    const now = await readFileModified(sourceFile())
+    const known = getSourceModified()
+    if (known === null || now === null || now === known) return
     throw new FileChangedOnDiskError()
+  }
+
+  /** Saves in place, unless another program changed the file and `replaceChanged` is not given. */
+  function saveInPlace({ replaceChanged = false }: { replaceChanged?: boolean } = {}) {
+    return saveAndTrack(() => saveFigFile(replaceChanged ? undefined : refuseReplacingChanges))
   }
 
   function markDocumentSaved() {
@@ -413,7 +433,10 @@ export function createDocumentSourceActions({
    * has moved on from the planned target, such as to a file Save As chose meanwhile, so a failure
    * never restores over another save's target.
    */
-  async function saveToNewTarget(planTarget: () => void): Promise<boolean> {
+  async function saveToNewTarget(
+    planTarget: () => void,
+    beforeReplace?: () => Promise<void>
+  ): Promise<boolean> {
     if (retargeting) return false
     retargeting = true
     committedSource = recoverySource()
@@ -450,7 +473,7 @@ export function createDocumentSourceActions({
       if (previous.filePath || previous.fileHandle) void startWatchingFile()
     }
     try {
-      const saved = await saveAndTrack(saveFigFile)
+      const saved = await saveAndTrack(() => saveFigFile(beforeReplace))
       if (!saved) restore()
       return saved
     } catch (error) {
@@ -475,7 +498,11 @@ export function createDocumentSourceActions({
   async function saveFigFileToPath(path: string): Promise<boolean> {
     // Only the desktop app writes paths; a browser would fall back to a download.
     if (!isTauri()) return false
-    const saved = await saveToNewTarget(() => setPlannedFilePath(path))
+    // The file it already has may hold changes the document never read; another is the caller's.
+    const saved = await saveToNewTarget(
+      () => setPlannedFilePath(path),
+      path === getFilePath() ? refuseReplacingChanges : undefined
+    )
     if (saved) {
       // An edit made while the save ran saves now, as autosave turns on.
       turnAutosave(autosaveFilesEnabled.value)
@@ -539,7 +566,7 @@ export function createDocumentSourceActions({
     setKeptDocumentSource,
     startWatchingCurrentFile,
     disposeDocumentIO,
-    saveFigFile: () => saveAndTrack(saveFigFile),
+    saveFigFile: saveInPlace,
     saveFigFileAs: () => saveAndTrack(saveFigFileAs),
     hasUnsavedChanges: changes.hasUnsavedChanges,
     hasUnsavedDocumentEdits: changes.hasUnsavedDocumentEdits,

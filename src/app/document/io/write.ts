@@ -5,6 +5,7 @@ import * as v from 'valibot'
 import { createMutex } from '@open-pencil/std/async'
 
 import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
+import { FileChangedOnDiskError } from '@/app/document/io/source/modified'
 import type { DocumentKeeper } from '@/app/document/io/types'
 import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageCoverDrawer } from '@/app/integrations/storage/providers'
@@ -39,6 +40,9 @@ interface WriteTarget {
   filePath: string | null
   fileHandle: FileSystemFileHandle | null
 }
+
+/** Runs before a save touches its file and again right before it replaces it; throwing keeps it. */
+type BeforeReplace = () => Promise<void>
 
 /** How many bytes one raw `write_file` call carries; smaller archive chunks are gathered. */
 const TAURI_WRITE_BYTES = 8 * 1024 * 1024
@@ -80,7 +84,11 @@ async function writeTauriFile(path: string, stream: ReadableStream<Uint8Array>):
  * did.
  * @returns whether the file was replaced rather than written in place.
  */
-async function saveTauriFile(path: string, stream: ReadableStream<Uint8Array>): Promise<boolean> {
+async function saveTauriFile(
+  path: string,
+  stream: ReadableStream<Uint8Array>,
+  beforeReplace?: BeforeReplace
+): Promise<boolean> {
   if ((await lstat(path).catch(() => null))?.isSymlink) {
     await writeTauriFile(path, stream)
     return false
@@ -88,6 +96,7 @@ async function saveTauriFile(path: string, stream: ReadableStream<Uint8Array>): 
   const partial = v.parse(v.string(), await invoke<unknown>('allow_save_partial', { path }))
   try {
     await writeTauriFile(partial, stream)
+    await beforeReplace?.()
     await rename(partial, path)
     return true
   } catch (error) {
@@ -126,7 +135,8 @@ export function createDocumentWriter({
   async function writeNow(
     stream: ReadableStream<Uint8Array>,
     version: number,
-    { storage, keeper, fileName, filePath, fileHandle }: WriteTarget
+    { storage, keeper, fileName, filePath, fileHandle }: WriteTarget,
+    beforeReplace?: BeforeReplace
   ): Promise<boolean> {
     try {
       if (storage) {
@@ -151,14 +161,24 @@ export function createDocumentWriter({
         return await finishWrite(version)
       }
       if (filePath && isTauri()) {
-        const replaced = await saveTauriFile(filePath, stream)
+        await beforeReplace?.()
+        const replaced = await saveTauriFile(filePath, stream, beforeReplace)
         const finished = await finishWrite(version)
         if (replaced) onFileReplaced?.()
         return finished
       }
       if (fileHandle) {
         // The browser writes into a copy and swaps it in on close; a failure discards the copy.
-        await stream.pipeTo(await fileHandle.createWritable())
+        await beforeReplace?.()
+        const writable = await fileHandle.createWritable()
+        await stream.pipeTo(writable, { preventClose: true })
+        try {
+          await beforeReplace?.()
+        } catch (error) {
+          await writable.abort(error)
+          throw error
+        }
+        await writable.close()
         return await finishWrite(version)
       }
       await stream.cancel()
@@ -167,6 +187,8 @@ export function createDocumentWriter({
       // A target that failed before reading the stream leaves its producer, such as the archive
       // worker's port, waiting; a stream already read or cancelled ignores this.
       await stream.cancel(error).catch(() => undefined)
+      // The file was left alone on purpose, which is no failure to diagnose.
+      if (error instanceof FileChangedOnDiskError) throw error
       recordDocumentFailure({
         operation: 'save',
         format: 'fig',
@@ -184,7 +206,11 @@ export function createDocumentWriter({
    * Writes the `.fig` as `stream` produces it: the archive is never held whole, and a failure
    * partway leaves the previous file in place. A write the document has no target for cancels it.
    */
-  return function writeFile(stream: ReadableStream<Uint8Array>, version: number): Promise<boolean> {
+  return function writeFile(
+    stream: ReadableStream<Uint8Array>,
+    version: number,
+    beforeReplace?: BeforeReplace
+  ): Promise<boolean> {
     const target: WriteTarget = {
       storage: getStorageBinding(),
       keeper: getDocumentKeeper(),
@@ -192,6 +218,6 @@ export function createDocumentWriter({
       filePath: getFilePath(),
       fileHandle: getFileHandle()
     }
-    return writes.run(() => writeNow(stream, version, target))
+    return writes.run(() => writeNow(stream, version, target, beforeReplace))
   }
 }
