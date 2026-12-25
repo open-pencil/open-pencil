@@ -1,0 +1,1 @@
+- Setting an instance's `mainComponent` or a variable collection's `hiddenFromPublishing` in a script takes effect, and `.fig` files keep a collection hidden from publishing.
