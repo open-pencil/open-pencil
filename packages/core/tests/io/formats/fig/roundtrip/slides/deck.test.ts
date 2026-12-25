@@ -21,6 +21,7 @@ import {
   type SlideTransition
 } from '@open-pencil/scene-graph/slides'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 const SMART: SlideTransition = {
   style: 'SMART_ANIMATE',
@@ -29,18 +30,14 @@ const SMART: SlideTransition = {
   timing: { type: 'AFTER_DELAY', delay: 2 }
 }
 
-function pageOf(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
-
 function slidesOf(graph: SceneGraph): SceneNode[] {
-  return slideRows(graph, pageOf(graph)).flat()
+  return slideRows(graph, firstPageId(graph)).flat()
 }
 
 /** A deck of three slides in two rows, the second of them skipped. */
 function deck(): SceneGraph {
   const graph = createDocumentGraph('slides', 'light')
-  const grid = slideGrid(graph, pageOf(graph))
+  const grid = slideGrid(graph, firstPageId(graph))
   if (!grid) throw new Error('A new deck has a grid')
   createSlide(graph, graph.getChildren(grid.id)[0].id)
   createSlide(graph, createSlideRow(graph, grid.id).id)
@@ -129,7 +126,7 @@ describe('Slides decks', () => {
     expect(new TextDecoder().decode(canvas.slice(0, 8))).toBe('fig-deck')
     const reopened = await parseFigFile(bytes.slice().buffer)
     expect(reopened.documentKind).toBe('slides')
-    expect(slideRows(reopened, pageOf(reopened)).map((row) => row.length)).toEqual([2, 1])
+    expect(slideRows(reopened, firstPageId(reopened)).map((row) => row.length)).toEqual([2, 1])
   })
 
   test('notes, skipping, and transitions survive a save', async () => {
@@ -148,7 +145,7 @@ describe('Slides decks', () => {
     const [first, second, third] = slidesOf(graph)
     expect(nextSlide(graph, first)?.id).toBe(third.id)
     expect(nextSlide(graph, third)).toBeUndefined()
-    expect([...slideNumbers(graph, pageOf(graph))]).toEqual([
+    expect([...slideNumbers(graph, firstPageId(graph))]).toEqual([
       [first.id, 1],
       [second.id, null],
       [third.id, 2]

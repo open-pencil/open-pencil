@@ -3,6 +3,7 @@ import { describe, expect, mock, test } from 'bun:test'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { createRendererImages } from '#core/canvas/images/state'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -10,10 +11,6 @@ import { RenderedBoundsCache } from '#core/canvas/renderer/visual-bounds'
 import { renderNode } from '#core/canvas/scene'
 
 import { asCanvas, asRenderer } from './helpers'
-
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
 
 function createCanvas() {
   return {
@@ -73,7 +70,7 @@ function createRenderer() {
 describe('canvas culling', () => {
   test('uses accumulated absolute position for nested children', () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       x: 1000,
       y: 1000,
       width: 200,
@@ -99,13 +96,13 @@ describe('canvas culling', () => {
   test('keeps a text whose lines reach up into the viewport from a box below it', () => {
     const graph = new SceneGraph()
     const lines = { width: 100, height: 12, text: 'Line', derivedTextHeight: 20 }
-    const bottom = graph.createNode('TEXT', pageId(graph), {
+    const bottom = graph.createNode('TEXT', firstPageId(graph), {
       ...lines,
       x: 1000,
       y: 1205,
       textAlignVertical: 'BOTTOM'
     })
-    const top = graph.createNode('TEXT', pageId(graph), {
+    const top = graph.createNode('TEXT', firstPageId(graph), {
       ...lines,
       x: 1000,
       y: 1205,
@@ -131,8 +128,8 @@ describe('canvas culling', () => {
       y: 885,
       textAlignVertical: 'BOTTOM'
     } as const
-    const flipped = graph.createNode('TEXT', pageId(graph), { ...lines, flipY: true })
-    const upright = graph.createNode('TEXT', pageId(graph), lines)
+    const flipped = graph.createNode('TEXT', firstPageId(graph), { ...lines, flipY: true })
+    const upright = graph.createNode('TEXT', firstPageId(graph), lines)
     const { renderer, rendered } = createRenderer()
 
     renderNode(renderer, asCanvas(createCanvas()), graph, flipped.id, {})
@@ -144,7 +141,7 @@ describe('canvas culling', () => {
 
   test('uses world bounds for children of transformed instances', () => {
     const graph = new SceneGraph()
-    const instance = graph.createNode('INSTANCE', pageId(graph), {
+    const instance = graph.createNode('INSTANCE', firstPageId(graph), {
       x: 1000,
       y: 1000,
       width: 100,
@@ -170,7 +167,7 @@ describe('canvas culling', () => {
     const graph = new SceneGraph()
     // The frame's centre is (1150, 1100): a half turn brings its child from x 1220–1240, past the
     // viewport's right edge at 1200, to x 1060–1080.
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       x: 1050,
       y: 1000,
       width: 200,
@@ -191,7 +188,7 @@ describe('canvas culling', () => {
   test('a layer holding one a playing timeline moves into view is not culled by its own place', () => {
     const graph = new SceneGraph()
     // Stored at x 0–100, left of the viewport at 900–1200, the group's child moves 1000 right.
-    const group = graph.createNode('FRAME', pageId(graph), {
+    const group = graph.createNode('FRAME', firstPageId(graph), {
       x: 0,
       y: 1000,
       width: 100,
@@ -211,7 +208,7 @@ describe('canvas culling', () => {
 
   test('culling follows an ancestor rotation preview before the graph commits', () => {
     const graph = new SceneGraph()
-    const instance = graph.createNode('INSTANCE', pageId(graph), {
+    const instance = graph.createNode('INSTANCE', firstPageId(graph), {
       x: 1000,
       y: 1000,
       width: 100,
@@ -234,7 +231,7 @@ describe('canvas culling', () => {
 
   test('applies reflection before rotation like the scene transform matrix', () => {
     const graph = new SceneGraph()
-    const vector = graph.createNode('VECTOR', pageId(graph), {
+    const vector = graph.createNode('VECTOR', firstPageId(graph), {
       width: 100,
       height: 50,
       rotation: 90,
@@ -256,7 +253,7 @@ describe('canvas culling', () => {
 
   test('draws a layer outside the viewport whose shadow reaches into it', () => {
     const graph = new SceneGraph()
-    const rectangle = graph.createNode('RECTANGLE', pageId(graph), {
+    const rectangle = graph.createNode('RECTANGLE', firstPageId(graph), {
       x: 800,
       y: 1000,
       width: 80,
@@ -283,7 +280,7 @@ describe('canvas culling', () => {
 
   test('draws a layer outside the viewport whose outside stroke reaches into it', () => {
     const graph = new SceneGraph()
-    const rectangle = graph.createNode('RECTANGLE', pageId(graph), {
+    const rectangle = graph.createNode('RECTANGLE', firstPageId(graph), {
       x: 880,
       y: 1000,
       width: 16,
@@ -308,7 +305,12 @@ describe('canvas culling', () => {
 
   test('culls a group whose layers all lie outside the viewport, without visiting them', () => {
     const graph = new SceneGraph()
-    const group = graph.createNode('GROUP', pageId(graph), { x: 0, y: 0, width: 200, height: 200 })
+    const group = graph.createNode('GROUP', firstPageId(graph), {
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 200
+    })
     for (const x of [0, 100]) {
       graph.createNode('RECTANGLE', group.id, { x, y: 0, width: 100, height: 200 })
     }

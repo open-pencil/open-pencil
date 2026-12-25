@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
-import { pageId, rect } from './helpers'
+import { rect } from './helpers'
 
 describe('countDescendants', () => {
   test('nonexistent node returns 0', () => {
@@ -19,7 +20,7 @@ describe('countDescendants', () => {
 
   test('counts all descendants recursively', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     // Create a 3-level hierarchy: page → frame → rect, ellipse
     const frame = graph.createNode('FRAME', page, {
       name: 'F',
@@ -56,7 +57,7 @@ describe('countDescendants', () => {
     // RangeError: Maximum call stack size exceeded on real Figma documents.
     // This test guards against the regression introduced in a6122c13.
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = graph.createNode('FRAME', page, {
       name: 'BigFrame',
       x: 0,

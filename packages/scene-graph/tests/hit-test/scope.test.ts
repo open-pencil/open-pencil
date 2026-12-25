@@ -2,15 +2,11 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
-import { SOLID_FILL } from '@open-pencil/test-support/scene'
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
-
+import { SOLID_FILL, firstPageId } from '@open-pencil/test-support/scene'
 describe('hitTest — group behavior', () => {
   function setup() {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const group = graph.createNode('GROUP', page, {
       name: 'Group',
       x: 100,
@@ -66,7 +62,7 @@ describe('hitTest — group behavior', () => {
 describe('hitTest — nested groups', () => {
   function setup() {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const groupA = graph.createNode('GROUP', page, {
       name: 'GroupA',
       x: 100,
@@ -128,7 +124,7 @@ describe('hitTest — nested groups', () => {
 describe('hitTest — locked layers', () => {
   function setup(locked: 'frame' | 'over') {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const under = graph.createNode('RECTANGLE', page, {
       fills: [SOLID_FILL],
       name: 'Under',
@@ -185,7 +181,7 @@ describe('hitTest — locked layers', () => {
 
   test('a locked layer over nothing else selects nothing', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     graph.createNode('RECTANGLE', page, {
       fills: [SOLID_FILL],
       name: 'LockedRect',
@@ -203,7 +199,7 @@ describe('hitTest — locked layers', () => {
 describe('hitTest — visibility', () => {
   test('invisible node is not hit', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     graph.createNode('RECTANGLE', page, {
       fills: [SOLID_FILL],
       name: 'Hidden',
@@ -222,7 +218,7 @@ describe('hitTest — visibility', () => {
 describe('scene graph — locked node operations', () => {
   test('locked node cannot be deleted via filter', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const rect = graph.createNode('RECTANGLE', page, {
       fills: [SOLID_FILL],
       name: 'LockedRect',
@@ -240,7 +236,7 @@ describe('scene graph — locked node operations', () => {
 
   test('lock can be toggled', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const rect = graph.createNode('RECTANGLE', page, {
       fills: [SOLID_FILL],
       name: 'Rect',
@@ -259,7 +255,7 @@ describe('scene graph — locked node operations', () => {
 
   test('visibility can be toggled', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const rect = graph.createNode('RECTANGLE', page, {
       fills: [SOLID_FILL],
       name: 'Rect',
@@ -280,7 +276,7 @@ describe('scene graph — locked node operations', () => {
 describe('hitTest — frame with children', () => {
   test('frame scope hit test finds children', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = graph.createNode('FRAME', page, {
       name: 'Frame',
       x: 50,
@@ -304,7 +300,7 @@ describe('hitTest — frame with children', () => {
 
   test('rotated frame scope hit test finds children using rotated local bounds', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = graph.createNode('FRAME', page, {
       name: 'RotatedFrame',
       x: 100,
@@ -334,7 +330,7 @@ describe('hitTest — frame with children', () => {
 
   test('cached absolute positions refresh after preview flips and reparenting', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const left = graph.createNode('FRAME', page, { x: 100, y: 100, width: 200, height: 100 })
     const right = graph.createNode('FRAME', page, { x: 400, y: 100, width: 200, height: 100 })
     const child = graph.createNode('RECTANGLE', left.id, {
@@ -363,7 +359,7 @@ describe('hitTest — frame with children', () => {
 
   test('unrotated child inside a flipped ancestor uses transformed hit testing', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = graph.createNode('FRAME', page, {
       x: 100,
       y: 100,
@@ -387,7 +383,7 @@ describe('hitTest — frame with children', () => {
 describe('hitTest — opaque containers (COMPONENT/INSTANCE)', () => {
   test('hitTest on COMPONENT returns component itself (not child)', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const comp = graph.createNode('COMPONENT', page, {
       name: 'MyComp',
       x: 0,
@@ -411,7 +407,7 @@ describe('hitTest — opaque containers (COMPONENT/INSTANCE)', () => {
 
   test('hitTestDeep inside COMPONENT scope finds child', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const comp = graph.createNode('COMPONENT', page, {
       name: 'MyComp',
       x: 0,
@@ -435,7 +431,7 @@ describe('hitTest — opaque containers (COMPONENT/INSTANCE)', () => {
 
   test('hitTest on INSTANCE returns instance itself', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const inst = graph.createNode('INSTANCE', page, {
       name: 'MyInstance',
       x: 50,
@@ -459,7 +455,7 @@ describe('hitTest — opaque containers (COMPONENT/INSTANCE)', () => {
 
   test('hitTestDeep inside INSTANCE scope finds child', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const inst = graph.createNode('INSTANCE', page, {
       name: 'MyInstance',
       x: 50,
@@ -485,7 +481,7 @@ describe('hitTest — opaque containers (COMPONENT/INSTANCE)', () => {
 describe('hitTest — absolute position and scope offset', () => {
   test('scoped hitTest accounts for parent offset', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = graph.createNode('FRAME', page, {
       name: 'Frame',
       x: 200,

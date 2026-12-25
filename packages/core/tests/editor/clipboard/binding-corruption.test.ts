@@ -3,41 +3,17 @@ import { describe, expect, test } from 'bun:test'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId, addTestColorVariables } from '@open-pencil/test-support/scene'
 
 import { collectSubtrees } from '#core/editor/history/subtree'
-
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
-
-function setupColorVars(graph: SceneGraph, ...ids: string[]): void {
-  graph.addCollection({
-    id: 'col1',
-    name: 'Colors',
-    modes: [{ modeId: 'm1', name: 'Light' }],
-    defaultModeId: 'm1',
-    variableIds: []
-  })
-  for (const id of ids) {
-    graph.addVariable({
-      id,
-      name: `Var ${id}`,
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { m1: { r: 0.5, g: 0.5, b: 0.5, a: 1 } },
-      description: '',
-      hiddenFromPublishing: false
-    })
-  }
-}
 
 // ─── cloneTree deep-copies boundVariables, overrides, styleRuns ─────────────
 
 describe('cloneTree deep-copies boundVariables, overrides, and styleRuns', () => {
   test('clone.boundVariables is not the same reference as original', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1', 'v2')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1', 'v2')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Original',
       fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
     })
@@ -45,7 +21,7 @@ describe('cloneTree deep-copies boundVariables, overrides, and styleRuns', () =>
     const original = getNodeOrThrow(graph, node.id)
 
     const clone =
-      graph.cloneTree(node.id, pageId(graph)) ??
+      graph.cloneTree(node.id, firstPageId(graph)) ??
       (() => {
         throw new Error('clone failed')
       })()
@@ -55,8 +31,8 @@ describe('cloneTree deep-copies boundVariables, overrides, and styleRuns', () =>
 
   test('binding on clone does not corrupt original node', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1', 'v2')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1', 'v2')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Original',
       fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
     })
@@ -64,7 +40,7 @@ describe('cloneTree deep-copies boundVariables, overrides, and styleRuns', () =>
     const original = getNodeOrThrow(graph, node.id)
 
     const clone =
-      graph.cloneTree(node.id, pageId(graph)) ??
+      graph.cloneTree(node.id, firstPageId(graph)) ??
       (() => {
         throw new Error('clone failed')
       })()
@@ -78,14 +54,14 @@ describe('cloneTree deep-copies boundVariables, overrides, and styleRuns', () =>
 
   test('clone.overrides is not the same reference as original', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Original',
       instanceOverrides: createInstanceOverrideState()
     })
     const original = getNodeOrThrow(graph, node.id)
 
     const clone =
-      graph.cloneTree(node.id, pageId(graph)) ??
+      graph.cloneTree(node.id, firstPageId(graph)) ??
       (() => {
         throw new Error('clone failed')
       })()
@@ -94,7 +70,7 @@ describe('cloneTree deep-copies boundVariables, overrides, and styleRuns', () =>
 
   test('clone.styleRuns is not the same reference as original', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Original',
       text: 'Hello',
       fontSize: 14,
@@ -104,7 +80,7 @@ describe('cloneTree deep-copies boundVariables, overrides, and styleRuns', () =>
     const original = getNodeOrThrow(graph, node.id)
 
     const clone =
-      graph.cloneTree(node.id, pageId(graph)) ??
+      graph.cloneTree(node.id, firstPageId(graph)) ??
       (() => {
         throw new Error('clone failed')
       })()
@@ -117,14 +93,14 @@ describe('cloneTree deep-copies boundVariables, overrides, and styleRuns', () =>
 
   test('clone.fills is not the same reference as original', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Original',
       fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }]
     })
     const original = getNodeOrThrow(graph, node.id)
 
     const clone =
-      graph.cloneTree(node.id, pageId(graph)) ??
+      graph.cloneTree(node.id, firstPageId(graph)) ??
       (() => {
         throw new Error('clone failed')
       })()
@@ -141,8 +117,8 @@ describe('cloneTree deep-copies boundVariables, overrides, and styleRuns', () =>
 describe('instance child bindings are independent from component', () => {
   test('instance child boundVariables is not shared with component child', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1', 'v2')
-    const page = pageId(graph)
+    addTestColorVariables(graph, 'v1', 'v2')
+    const page = firstPageId(graph)
 
     // Create component with child
     const component = graph.createNode('COMPONENT', page, {
@@ -174,8 +150,8 @@ describe('instance child bindings are independent from component', () => {
 
   test('binding on instance child does not corrupt component child', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1', 'v2')
-    const page = pageId(graph)
+    addTestColorVariables(graph, 'v1', 'v2')
+    const page = firstPageId(graph)
 
     const component = graph.createNode('COMPONENT', page, {
       name: 'Button',
@@ -210,7 +186,7 @@ describe('instance child bindings are independent from component', () => {
 
   test('instance child overrides is not shared with component child', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
 
     const component = graph.createNode('COMPONENT', page, {
       name: 'Button',
@@ -237,7 +213,7 @@ describe('instance child bindings are independent from component', () => {
 
   test('instance child source.fig is not shared with component child', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
 
     const component = graph.createNode('COMPONENT', page, {
       name: 'Button',
@@ -293,8 +269,8 @@ describe('instance child bindings are independent from component', () => {
 describe('set_fill/set_stroke clean up stale bindings', () => {
   test('set_fill removes fills/N/color bindings that are out of range', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1', 'v2')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1', 'v2')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [
         { type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 },
@@ -318,7 +294,7 @@ describe('set_fill/set_stroke clean up stale bindings', () => {
 
   test('set_fill removes top-level fills binding (dead data)', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'Rect' })
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'Rect' })
     const n = getNodeOrThrow(graph, node.id)
 
     // Set a top-level 'fills' binding (dead data — renderer never reads this)
@@ -339,8 +315,8 @@ describe('set_fill/set_stroke clean up stale bindings', () => {
 describe('collectSubtrees deep-copies nodes', () => {
   test('collectSubtrees does not share boundVariables reference', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
     })
@@ -358,13 +334,13 @@ describe('collectSubtrees deep-copies nodes', () => {
 describe('undo of binding on clone restores original state', () => {
   test('bind on clone, then undo restores original binding state', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1', 'v2')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1', 'v2')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Original',
       fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
     })
     graph.bindVariable(node.id, 'fills/0/color', 'v1')
-    const clone = expectDefined(graph.cloneTree(node.id, pageId(graph)), 'clone')
+    const clone = expectDefined(graph.cloneTree(node.id, firstPageId(graph)), 'clone')
     graph.bindVariable(clone.id, 'fills/0/color', 'v2')
     expect(getNodeOrThrow(graph, clone.id).boundVariables['fills/0/color']).toBe('v2')
     // Original should be unaffected
@@ -377,13 +353,13 @@ describe('undo of binding on clone restores original state', () => {
 describe('variable deletion and re-clone safety', () => {
   test('deleting a variable removes bindings and re-cloning works safely', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1', 'v2')
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    addTestColorVariables(graph, 'v1', 'v2')
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Original',
       fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
     })
     graph.bindVariable(node.id, 'fills/0/color', 'v1')
-    const clone1 = expectDefined(graph.cloneTree(node.id, pageId(graph)), 'clone')
+    const clone1 = expectDefined(graph.cloneTree(node.id, firstPageId(graph)), 'clone')
     expect(getNodeOrThrow(graph, clone1.id).boundVariables['fills/0/color']).toBe('v1')
     // Delete the variable — this cleans up bindings on all nodes
     graph.removeVariable('v1')
@@ -391,7 +367,7 @@ describe('variable deletion and re-clone safety', () => {
     expect(getNodeOrThrow(graph, node.id).boundVariables['fills/0/color']).toBeUndefined()
     expect(getNodeOrThrow(graph, clone1.id).boundVariables['fills/0/color']).toBeUndefined()
     // Clone again — should not crash, clone has no stale binding
-    const clone2 = expectDefined(graph.cloneTree(node.id, pageId(graph)), 'clone')
+    const clone2 = expectDefined(graph.cloneTree(node.id, firstPageId(graph)), 'clone')
     expect(clone2).toBeDefined()
     expect(getNodeOrThrow(graph, clone2.id).boundVariables['fills/0/color']).toBeUndefined()
   })

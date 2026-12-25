@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('edge cases', () => {
   test('an empty hugging frame keeps its size, padding or not, as Figma keeps it', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'HUG',
       paddingTop: 10,
@@ -27,7 +28,7 @@ describe('edge cases', () => {
 
   test('single child', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 200,
       height: 100
     })
@@ -44,7 +45,7 @@ describe('edge cases', () => {
 
   test('a hugging frame whose children are all absolute keeps its size', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'HUG',
       paddingTop: 5,
@@ -64,7 +65,7 @@ describe('edge cases', () => {
 
   test('zero-size children', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'HUG'
     })

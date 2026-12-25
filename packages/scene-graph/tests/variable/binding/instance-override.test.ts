@@ -2,31 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getLayerOverride } from '@open-pencil/scene-graph/instances'
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
-
-function setupColorVars(graph: SceneGraph, ...ids: string[]): void {
-  graph.addCollection({
-    id: 'col1',
-    name: 'Colors',
-    modes: [{ modeId: 'm1', name: 'Light' }],
-    defaultModeId: 'm1',
-    variableIds: []
-  })
-  for (const id of ids) {
-    graph.addVariable({
-      id,
-      name: `Var ${id}`,
-      type: 'COLOR',
-      collectionId: 'col1',
-      valuesByMode: { m1: { r: 0.5, g: 0.5, b: 0.5, a: 1 } },
-      description: '',
-      hiddenFromPublishing: false
-    })
-  }
-}
-
+import { firstPageId, addTestColorVariables } from '@open-pencil/test-support/scene'
 function setupFloatVars(graph: SceneGraph, ...ids: string[]): void {
   graph.addCollection({
     id: 'col-f',
@@ -53,8 +29,8 @@ function setupFloatVars(graph: SceneGraph, ...ids: string[]): void {
 describe('bindVariable on instance child sets override flag', () => {
   test('binding on instance child sets boundVariables override on parent instance', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1', 'v2')
-    const page = pageId(graph)
+    addTestColorVariables(graph, 'v1', 'v2')
+    const page = firstPageId(graph)
 
     const component = graph.createNode('COMPONENT', page, {
       name: 'Button',
@@ -85,8 +61,8 @@ describe('bindVariable on instance child sets override flag', () => {
 
   test('binding on instance child survives syncInstances', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1', 'v2')
-    const page = pageId(graph)
+    addTestColorVariables(graph, 'v1', 'v2')
+    const page = firstPageId(graph)
 
     const component = graph.createNode('COMPONENT', page, {
       name: 'Button',
@@ -122,7 +98,7 @@ describe('unbindVariable on instance child', () => {
   function boundCopy(bindComponent: boolean) {
     const graph = new SceneGraph()
     setupFloatVars(graph, 'v1')
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const component = graph.createNode('COMPONENT', page, { name: 'Card', width: 100, height: 40 })
     const child = graph.createNode('FRAME', component.id, { name: 'Row', itemSpacing: 10 })
     if (bindComponent) graph.bindVariable(child.id, 'itemSpacing', 'v1')
@@ -158,8 +134,8 @@ describe('unbindVariable on instance child', () => {
 
   test('binding a paint again lets go of the paint list its unbinding kept', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const page = pageId(graph)
+    addTestColorVariables(graph, 'v1')
+    const page = firstPageId(graph)
     const component = graph.createNode('COMPONENT', page, { name: 'Button' })
     const child = graph.createNode('RECTANGLE', component.id, {
       name: 'Bg',
@@ -190,7 +166,7 @@ describe('bindVariable on INSTANCE node itself sets override', () => {
   test('binding on INSTANCE node sets bare boundVariables override key', () => {
     const graph = new SceneGraph()
     setupFloatVars(graph, 'v1', 'v2')
-    const page = pageId(graph)
+    const page = firstPageId(graph)
 
     const component = graph.createNode('COMPONENT', page, {
       name: 'Button',
@@ -216,7 +192,7 @@ describe('bindVariable on INSTANCE node itself sets override', () => {
   test('binding on INSTANCE node survives syncInstances', () => {
     const graph = new SceneGraph()
     setupFloatVars(graph, 'v1', 'v2')
-    const page = pageId(graph)
+    const page = firstPageId(graph)
 
     const component = graph.createNode('COMPONENT', page, {
       name: 'Button',
@@ -246,8 +222,8 @@ describe('bindVariable on INSTANCE node itself sets override', () => {
 describe('removeVariable emits events and sets overrides', () => {
   test('removeVariable emits node:updated for affected nodes', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const page = pageId(graph)
+    addTestColorVariables(graph, 'v1')
+    const page = firstPageId(graph)
     const node = graph.createNode('RECTANGLE', page, {
       name: 'Rect',
       fills: [{ type: 'SOLID', color: { r: 0.5, g: 0.5, b: 0.5, a: 1 }, visible: true, opacity: 1 }]
@@ -270,8 +246,8 @@ describe('removeVariable emits events and sets overrides', () => {
 
   test('removeVariable sets instance override on affected instance child', () => {
     const graph = new SceneGraph()
-    setupColorVars(graph, 'v1')
-    const page = pageId(graph)
+    addTestColorVariables(graph, 'v1')
+    const page = firstPageId(graph)
 
     const component = graph.createNode('COMPONENT', page, {
       name: 'Button',
@@ -303,7 +279,7 @@ describe('removeVariable emits events and sets overrides', () => {
   test('removeVariable does not emit for unaffected nodes', () => {
     const graph = new SceneGraph()
     setupFloatVars(graph, 'v1')
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const nodeA = graph.createNode('RECTANGLE', page, { name: 'A' })
     const nodeB = graph.createNode('RECTANGLE', page, { name: 'B' })
     graph.bindVariable(nodeA.id, 'opacity', 'v1')

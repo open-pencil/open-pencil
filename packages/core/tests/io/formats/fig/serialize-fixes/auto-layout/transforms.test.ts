@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { ROOT_GUID, pageId } from '#core-tests/io/formats/fig/serialize-fixes/helpers'
+import { ROOT_GUID } from '#core-tests/io/formats/fig/serialize-fixes/helpers'
 
 import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('Fix 1: auto-layout child transforms', () => {
   test('auto-layout child preserves its stored transform offsets', () => {
     const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph), {
+    const parent = graph.createNode('FRAME', firstPageId(graph), {
       name: 'AutoLayout',
       x: 0,
       y: 0,
@@ -54,7 +55,7 @@ describe('Fix 1: auto-layout child transforms', () => {
 
   test('absolute-positioned child inside auto-layout keeps its real x/y', () => {
     const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph), {
+    const parent = graph.createNode('FRAME', firstPageId(graph), {
       name: 'AutoLayout',
       x: 0,
       y: 0,
@@ -94,7 +95,7 @@ describe('Fix 1: auto-layout child transforms', () => {
 
   test('child in non-auto-layout parent keeps its real x/y', () => {
     const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph), {
+    const parent = graph.createNode('FRAME', firstPageId(graph), {
       name: 'PlainFrame',
       x: 0,
       y: 0,
@@ -132,7 +133,7 @@ describe('Fix 1: auto-layout child transforms', () => {
 
   test('preserves imported Figma layout metadata for instance roundtrips', () => {
     const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph), {
+    const parent = graph.createNode('FRAME', firstPageId(graph), {
       name: 'Checked List',
       width: 878,
       height: 24,
@@ -188,7 +189,7 @@ describe('Fix 1: auto-layout child transforms', () => {
 
   test('horizontal auto-layout child also preserves its stored transform offsets', () => {
     const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph), {
+    const parent = graph.createNode('FRAME', firstPageId(graph), {
       name: 'HorizontalLayout',
       x: 0,
       y: 0,

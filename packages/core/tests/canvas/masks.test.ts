@@ -6,6 +6,7 @@ import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type MaskType, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { RenderedBoundsCache } from '#core/canvas/renderer/visual-bounds'
 import { renderNode } from '#core/canvas/scene'
@@ -84,10 +85,6 @@ describe('a mask draws what it masks as Figma does', () => {
   })
 })
 
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
-
 function createCanvas() {
   return {
     save: mock(() => undefined),
@@ -146,7 +143,7 @@ function createRenderer() {
 describe('canvas masks', () => {
   test('uses a visible mask node to clip following siblings', () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), { width: 200, height: 200 })
+    const frame = graph.createNode('FRAME', firstPageId(graph), { width: 200, height: 200 })
     const below = graph.createNode('RECTANGLE', frame.id, { width: 200, height: 200 })
     const mask = graph.createNode('ELLIPSE', frame.id, {
       width: 100,
@@ -171,7 +168,7 @@ describe('canvas masks', () => {
 
   test('combines consecutive mask nodes before clipping following siblings', () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), { width: 200, height: 200 })
+    const frame = graph.createNode('FRAME', firstPageId(graph), { width: 200, height: 200 })
     const firstMask = graph.createNode('RECTANGLE', frame.id, {
       width: 80,
       height: 80,
@@ -207,7 +204,7 @@ describe('canvas masks', () => {
 
   test('applies luminance masks through a luma color filter', () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), { width: 200, height: 200 })
+    const frame = graph.createNode('FRAME', firstPageId(graph), { width: 200, height: 200 })
     const mask = graph.createNode('RECTANGLE', frame.id, {
       width: 100,
       height: 100,
@@ -229,7 +226,7 @@ describe('canvas masks', () => {
 
   test('does not draw mask nodes as ordinary layers', () => {
     const graph = new SceneGraph()
-    const mask = graph.createNode('RECTANGLE', pageId(graph), {
+    const mask = graph.createNode('RECTANGLE', firstPageId(graph), {
       width: 100,
       height: 100,
       isMask: true

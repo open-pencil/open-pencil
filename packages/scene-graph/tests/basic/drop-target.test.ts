@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type NodeType, type SceneNode } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
-import { pageId, rect } from './helpers'
+import { rect } from './helpers'
 
 // Each expectation matches a drag observed in Figma desktop 126 with real pointer input.
 
@@ -16,27 +17,27 @@ function container(
 }
 
 function dropAt(graph: SceneGraph, x: number, y: number, exclude: string[] = []) {
-  return graph.hitTestDropTarget(x, y, new Set(exclude), pageId(graph))?.id ?? null
+  return graph.hitTestDropTarget(x, y, new Set(exclude), firstPageId(graph))?.id ?? null
 }
 
 describe('hitTestDropTarget', () => {
   test('takes the frame under the cursor however little of the layer is inside', () => {
     const graph = new SceneGraph()
-    const frame = container(graph, 'FRAME', pageId(graph))
+    const frame = container(graph, 'FRAME', firstPageId(graph))
     expect(dropAt(graph, 190, 100)).toBe(frame.id)
     expect(dropAt(graph, 205, 150)).toBeNull()
   })
 
   test('takes the topmost of overlapping frames', () => {
     const graph = new SceneGraph()
-    container(graph, 'FRAME', pageId(graph))
-    const top = container(graph, 'FRAME', pageId(graph), { x: 100, y: 100 })
+    container(graph, 'FRAME', firstPageId(graph))
+    const top = container(graph, 'FRAME', firstPageId(graph), { x: 100, y: 100 })
     expect(dropAt(graph, 150, 150)).toBe(top.id)
   })
 
   test('takes the deepest frame', () => {
     const graph = new SceneGraph()
-    const outer = container(graph, 'FRAME', pageId(graph), { width: 400, height: 400 })
+    const outer = container(graph, 'FRAME', firstPageId(graph), { width: 400, height: 400 })
     const inner = container(graph, 'FRAME', outer.id, { x: 50, y: 50, width: 100, height: 100 })
     expect(dropAt(graph, 100, 100)).toBe(inner.id)
     expect(dropAt(graph, 300, 300)).toBe(outer.id)
@@ -44,17 +45,17 @@ describe('hitTestDropTarget', () => {
 
   test('never takes groups, boolean operations, or component sets', () => {
     const graph = new SceneGraph()
-    container(graph, 'GROUP', pageId(graph))
-    container(graph, 'BOOLEAN_OPERATION', pageId(graph))
-    container(graph, 'COMPONENT_SET', pageId(graph))
+    container(graph, 'GROUP', firstPageId(graph))
+    container(graph, 'BOOLEAN_OPERATION', firstPageId(graph))
+    container(graph, 'COMPONENT_SET', firstPageId(graph))
     expect(dropAt(graph, 100, 100)).toBeNull()
   })
 
   test('looks through groups and component sets to the frames inside', () => {
     const graph = new SceneGraph()
-    const group = container(graph, 'GROUP', pageId(graph))
+    const group = container(graph, 'GROUP', firstPageId(graph))
     const framed = container(graph, 'FRAME', group.id, { width: 100, height: 100 })
-    const set = container(graph, 'COMPONENT_SET', pageId(graph), { x: 300 })
+    const set = container(graph, 'COMPONENT_SET', firstPageId(graph), { x: 300 })
     const variant = container(graph, 'COMPONENT', set.id, { width: 100, height: 100 })
     expect(dropAt(graph, 50, 50)).toBe(framed.id)
     expect(dropAt(graph, 350, 50)).toBe(variant.id)
@@ -62,21 +63,21 @@ describe('hitTestDropTarget', () => {
 
   test('takes components', () => {
     const graph = new SceneGraph()
-    const component = container(graph, 'COMPONENT', pageId(graph))
+    const component = container(graph, 'COMPONENT', firstPageId(graph))
     expect(dropAt(graph, 100, 100)).toBe(component.id)
   })
 
   test('skips locked frames and their contents', () => {
     const graph = new SceneGraph()
-    const locked = container(graph, 'FRAME', pageId(graph), { locked: true })
+    const locked = container(graph, 'FRAME', firstPageId(graph), { locked: true })
     container(graph, 'FRAME', locked.id, { width: 100, height: 100 })
     expect(dropAt(graph, 50, 50)).toBeNull()
   })
 
   test('skips hidden frames and excluded layers', () => {
     const graph = new SceneGraph()
-    container(graph, 'FRAME', pageId(graph), { visible: false })
-    const dragged = container(graph, 'FRAME', pageId(graph), { x: 300 })
+    container(graph, 'FRAME', firstPageId(graph), { visible: false })
+    const dragged = container(graph, 'FRAME', firstPageId(graph), { x: 300 })
     expect(dropAt(graph, 100, 100)).toBeNull()
     expect(dropAt(graph, 350, 100, [dragged.id])).toBeNull()
   })
@@ -84,34 +85,34 @@ describe('hitTestDropTarget', () => {
   test('uses the rotated shape, not its bounding box', () => {
     const graph = new SceneGraph()
     // Rotated 45° about its center; the box corner (5, 5) lies outside the diamond.
-    const frame = container(graph, 'FRAME', pageId(graph), { rotation: 45 })
+    const frame = container(graph, 'FRAME', firstPageId(graph), { rotation: 45 })
     expect(dropAt(graph, 100, 100)).toBe(frame.id)
     expect(dropAt(graph, 5, 5)).toBeNull()
   })
 
   test('ignores the clipped-away part of a child frame', () => {
     const graph = new SceneGraph()
-    const clipping = container(graph, 'FRAME', pageId(graph), { clipsContent: true })
+    const clipping = container(graph, 'FRAME', firstPageId(graph), { clipsContent: true })
     container(graph, 'FRAME', clipping.id, { x: 150, y: 50, width: 200, height: 100 })
     expect(dropAt(graph, 300, 100)).toBeNull()
   })
 
   test('takes the overflowing part of a child frame when its parent does not clip', () => {
     const graph = new SceneGraph()
-    const parent = container(graph, 'FRAME', pageId(graph), { clipsContent: false })
+    const parent = container(graph, 'FRAME', firstPageId(graph), { clipsContent: false })
     const child = container(graph, 'FRAME', parent.id, { x: 150, y: 50, width: 200, height: 100 })
     expect(dropAt(graph, 300, 100)).toBe(child.id)
   })
 
   test('takes only a dragged variant back into its own component set', () => {
     const graph = new SceneGraph()
-    const set = container(graph, 'COMPONENT_SET', pageId(graph), { width: 300 })
+    const set = container(graph, 'COMPONENT_SET', firstPageId(graph), { width: 300 })
     const variant = container(graph, 'COMPONENT', set.id, { width: 60, height: 60 })
     const sibling = container(graph, 'COMPONENT', set.id, { x: 100, width: 100, height: 100 })
     const own = { componentSetIds: new Set([set.id]) }
-    const foreign = { componentSetIds: new Set([pageId(graph)]) }
+    const foreign = { componentSetIds: new Set([firstPageId(graph)]) }
     const drop = (x: number, y: number, options: typeof own) =>
-      graph.hitTestDropTarget(x, y, new Set([variant.id]), pageId(graph), options)?.id ?? null
+      graph.hitTestDropTarget(x, y, new Set([variant.id]), firstPageId(graph), options)?.id ?? null
     expect(drop(150, 50, own)).toBe(set.id)
     expect(drop(250, 150, own)).toBe(set.id)
     expect(drop(150, 50, foreign)).toBeNull()
@@ -120,14 +121,14 @@ describe('hitTestDropTarget', () => {
 
   test('isPointInNode follows rotation', () => {
     const graph = new SceneGraph()
-    const frame = container(graph, 'FRAME', pageId(graph), { rotation: 45 })
+    const frame = container(graph, 'FRAME', firstPageId(graph), { rotation: 45 })
     expect(graph.isPointInNode(frame.id, 100, 100)).toBe(true)
     expect(graph.isPointInNode(frame.id, 5, 5)).toBe(false)
   })
 
   test('ignores shapes covering a frame', () => {
     const graph = new SceneGraph()
-    const frame = container(graph, 'FRAME', pageId(graph))
+    const frame = container(graph, 'FRAME', firstPageId(graph))
     rect(graph, 'Cover', 0, 0, 200, 200)
     expect(dropAt(graph, 100, 100)).toBe(frame.id)
   })

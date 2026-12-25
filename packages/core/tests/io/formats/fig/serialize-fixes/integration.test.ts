@@ -5,15 +5,16 @@ import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { lineHeightPixels, pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
-import { ROOT_GUID, pageId } from './helpers'
+import { ROOT_GUID } from './helpers'
 
 describe('Integration: auto-layout component with all fixes', () => {
   test('full component roundtrip preserves layout structure', async () => {
     const graph = new SceneGraph()
 
     // Parent auto-layout frame (like a card component)
-    const card = graph.createNode('FRAME', pageId(graph), {
+    const card = graph.createNode('FRAME', firstPageId(graph), {
       name: 'StatCard',
       x: 100,
       y: 100,

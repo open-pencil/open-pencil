@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeAllLayouts, computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('vertical basic', () => {
   test('positions children top-to-bottom', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       width: 200,
       height: 400
@@ -28,7 +29,7 @@ describe('vertical basic', () => {
 
   test('applies item spacing vertically', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       width: 200,
       height: 400,
@@ -48,7 +49,7 @@ describe('vertical basic', () => {
 
   test('deleting a trailing child reflows fill siblings in fixed vertical auto-layout', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = autoFrame(graph, page, {
       layoutMode: 'VERTICAL',
       width: 300,

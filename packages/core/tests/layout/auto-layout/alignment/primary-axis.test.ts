@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('alignment - primary axis', () => {
   test('center alignment (horizontal)', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 400,
       height: 100,
       primaryAxisAlign: 'CENTER'
@@ -23,7 +24,7 @@ describe('alignment - primary axis', () => {
 
   test('max alignment (horizontal)', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 400,
       height: 100,
       primaryAxisAlign: 'MAX'
@@ -38,7 +39,7 @@ describe('alignment - primary axis', () => {
 
   test('space-between alignment (horizontal)', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 400,
       height: 100,
       itemSpacing: 32,
@@ -58,7 +59,7 @@ describe('alignment - primary axis', () => {
 
   test('space-between alignment ignores stored primary spacing vertically', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       width: 100,
       height: 400,
@@ -79,7 +80,7 @@ describe('alignment - primary axis', () => {
 
   test('center alignment (vertical)', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       width: 200,
       height: 400,
@@ -95,7 +96,7 @@ describe('alignment - primary axis', () => {
 
   test('max alignment (vertical)', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       width: 200,
       height: 400,

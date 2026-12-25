@@ -6,12 +6,9 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph, type Stroke } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { graphOf } from '#core/figma-api/graph'
-
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
 
 function rectWithStroke(graph: SceneGraph, name: string, strokeOverrides: Partial<Stroke> = {}) {
   const stroke: Stroke = {
@@ -23,7 +20,7 @@ function rectWithStroke(graph: SceneGraph, name: string, strokeOverrides: Partia
     align: 'CENTER',
     ...strokeOverrides
   }
-  return graph.createNode('RECTANGLE', pageId(graph), {
+  return graph.createNode('RECTANGLE', firstPageId(graph), {
     name,
     x: 0,
     y: 0,
@@ -73,7 +70,7 @@ describe('Stroke align', () => {
 describe('Individual stroke weights', () => {
   test('default independentStrokeWeights is false', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), { name: 'R' })
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'R' })
     expect(node.independentStrokeWeights).toBe(false)
     expect(node.borderTopWeight).toBe(0)
     expect(node.borderRightWeight).toBe(0)
@@ -163,7 +160,7 @@ describe('Individual stroke weights', () => {
 describe('Instance sync with stroke weights', () => {
   test('syncInstances propagates independentStrokeWeights', () => {
     const graph = new SceneGraph()
-    const comp = graph.createNode('COMPONENT', pageId(graph), {
+    const comp = graph.createNode('COMPONENT', firstPageId(graph), {
       name: 'Comp',
       strokes: [
         {
@@ -183,7 +180,7 @@ describe('Instance sync with stroke weights', () => {
     })
 
     const instance = expectDefined(
-      graph.createInstance(comp.id, pageId(graph)),
+      graph.createInstance(comp.id, firstPageId(graph)),
       'component instance'
     )
     expect(instance.independentStrokeWeights).toBe(true)

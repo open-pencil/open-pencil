@@ -1,8 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-export function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
-
+import { firstPageId } from '@open-pencil/test-support/scene'
 /** A fill that shows, so the layer takes clicks as a drawn shape does. */
 export const SOLID_FILL = {
   type: 'SOLID' as const,
@@ -12,7 +9,7 @@ export const SOLID_FILL = {
 }
 
 export function rect(graph: SceneGraph, name: string, x = 0, y = 0, w = 50, h = 50) {
-  return graph.createNode('RECTANGLE', pageId(graph), {
+  return graph.createNode('RECTANGLE', firstPageId(graph), {
     name,
     x,
     y,

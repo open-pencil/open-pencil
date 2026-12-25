@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('nested auto layout with fill children', () => {
   test('child frame with FILL sizing expands in parent', () => {
     const graph = new SceneGraph()
-    const outer = autoFrame(graph, pageId(graph), {
+    const outer = autoFrame(graph, firstPageId(graph), {
       width: 400,
       height: 200,
       itemSpacing: 10

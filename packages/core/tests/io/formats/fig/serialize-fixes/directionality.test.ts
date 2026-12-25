@@ -2,13 +2,12 @@ import { describe, expect, test } from 'bun:test'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
-
-import { pageId } from './helpers'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('Directionality plugin fallback', () => {
   test('text and layout direction roundtrip through export/parse', async () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       name: 'RTL Row',
       layoutMode: 'HORIZONTAL',
       layoutDirection: 'RTL',

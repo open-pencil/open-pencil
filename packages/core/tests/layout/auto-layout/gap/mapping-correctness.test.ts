@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('gap mapping correctness', () => {
   test('horizontal: itemSpacing is column gap, counterAxisSpacing is row gap', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 200,
       height: 300,
       layoutWrap: 'WRAP',
@@ -35,7 +36,7 @@ describe('gap mapping correctness', () => {
 
   test('vertical: itemSpacing is row gap, counterAxisSpacing is column gap', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       width: 300,
       height: 200,

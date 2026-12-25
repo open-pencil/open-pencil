@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { createEditor } from '@open-pencil/core'
 import { computeAllLayouts, computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('horizontal basic', () => {
   test('positions children left-to-right', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph))
+    const frame = autoFrame(graph, firstPageId(graph))
     rect(graph, frame.id, 80, 40)
     rect(graph, frame.id, 60, 40)
     rect(graph, frame.id, 100, 40)
@@ -24,7 +25,7 @@ describe('horizontal basic', () => {
 
   test('applies item spacing', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), { itemSpacing: 10 })
+    const frame = autoFrame(graph, firstPageId(graph), { itemSpacing: 10 })
     rect(graph, frame.id, 50, 50)
     rect(graph, frame.id, 50, 50)
     rect(graph, frame.id, 50, 50)
@@ -39,7 +40,7 @@ describe('horizontal basic', () => {
 
   test('applies padding', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       paddingTop: 10,
       paddingRight: 20,
       paddingBottom: 30,
@@ -56,7 +57,7 @@ describe('horizontal basic', () => {
 
   test('applies padding and spacing together', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       paddingLeft: 20,
       paddingTop: 15,
       itemSpacing: 10
@@ -75,7 +76,7 @@ describe('horizontal basic', () => {
 
   test('positions children right-to-left when layoutDirection is RTL', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 300,
       height: 80,
       layoutDirection: 'RTL',
@@ -95,7 +96,7 @@ describe('horizontal basic', () => {
 
   test('inherits RTL flow when layoutDirection is AUTO inside an RTL parent', () => {
     const graph = new SceneGraph()
-    const outer = autoFrame(graph, pageId(graph), {
+    const outer = autoFrame(graph, firstPageId(graph), {
       width: 320,
       height: 120,
       layoutDirection: 'RTL'
@@ -117,7 +118,7 @@ describe('horizontal basic', () => {
 
   test('allows nested frame to override parent flow direction', () => {
     const graph = new SceneGraph()
-    const outer = autoFrame(graph, pageId(graph), {
+    const outer = autoFrame(graph, firstPageId(graph), {
       width: 320,
       height: 120,
       layoutDirection: 'LTR'
@@ -139,7 +140,7 @@ describe('horizontal basic', () => {
 
   test('recomputes deep auto descendants when parent flow changes', () => {
     const graph = new SceneGraph()
-    const outer = graph.createNode('FRAME', pageId(graph), {
+    const outer = graph.createNode('FRAME', firstPageId(graph), {
       layoutMode: 'VERTICAL',
       primaryAxisSizing: 'FIXED',
       counterAxisSizing: 'FIXED',

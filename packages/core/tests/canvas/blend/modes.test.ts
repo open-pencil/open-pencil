@@ -5,6 +5,7 @@ import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type BlendMode, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { figmaBlendModeToSkia, saveBlendedLayer } from '#core/canvas/blend/modes'
 import { recordPicture, recordWorldPicture } from '#core/canvas/renderer/picture'
@@ -322,10 +323,6 @@ describe('a blended layer recorded in a picture and drawn zoomed out', () => {
   )
 })
 
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
-
 const blendModes = {
   SrcOver: 'SrcOver',
   Darken: 'Darken',
@@ -437,7 +434,7 @@ describe('canvas blend modes', () => {
 
   test('isolates node content when node blend mode needs compositing', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       width: 100,
       height: 100,
       blendMode: 'MULTIPLY'
@@ -464,7 +461,7 @@ describe('canvas blend modes', () => {
       visible: true,
       blendMode: 'SCREEN'
     }
-    const node = graph.createNode('SECTION', pageId(graph), {
+    const node = graph.createNode('SECTION', firstPageId(graph), {
       width: 100,
       height: 100,
       fills: [fill]

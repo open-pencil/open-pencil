@@ -7,10 +7,7 @@ import { fontManager, isVariableFont, FontManager } from '@open-pencil/core/text
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { fetchStub } from '@open-pencil/test-support/fetch'
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
-
+import { firstPageId } from '@open-pencil/test-support/scene'
 function createRecordingProvider() {
   const registrations: Array<{ family: string; byteLength: number }> = []
   const provider = {
@@ -134,7 +131,7 @@ describe('FontManager loaded font cache', () => {
 describe('collectFontKeys', () => {
   test('returns empty for non-text nodes', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('RECTANGLE', pageId(graph), {
+    const id = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       x: 0,
       y: 0,
@@ -146,7 +143,7 @@ describe('collectFontKeys', () => {
 
   test('includes default font (Inter) in collected keys', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('TEXT', pageId(graph), {
+    const id = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Label',
       x: 0,
       y: 0,
@@ -161,7 +158,7 @@ describe('collectFontKeys', () => {
 
   test('collects non-default font family', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('TEXT', pageId(graph), {
+    const id = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Label',
       x: 0,
       y: 0,
@@ -177,7 +174,7 @@ describe('collectFontKeys', () => {
 
   test('collects bold weight', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('TEXT', pageId(graph), {
+    const id = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Label',
       x: 0,
       y: 0,
@@ -193,7 +190,7 @@ describe('collectFontKeys', () => {
 
   test('collects italic variant', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('TEXT', pageId(graph), {
+    const id = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Label',
       x: 0,
       y: 0,
@@ -210,7 +207,7 @@ describe('collectFontKeys', () => {
 
   test('deduplicates same family+style', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     graph.createNode('TEXT', page, {
       name: 'A',
       x: 0,
@@ -238,7 +235,7 @@ describe('collectFontKeys', () => {
 
   test('collects multiple families', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     graph.createNode('TEXT', page, {
       name: 'A',
       x: 0,
@@ -268,7 +265,7 @@ describe('collectFontKeys', () => {
 
   test('walks into nested children', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = graph.createNode('FRAME', page, {
       name: 'Frame',
       x: 0,
@@ -292,7 +289,7 @@ describe('collectFontKeys', () => {
 
   test('collects fonts from style runs', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('TEXT', pageId(graph), {
+    const id = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Mixed',
       x: 0,
       y: 0,
@@ -322,7 +319,7 @@ describe('collectFontKeys', () => {
 
   test('style run inherits node font when not specified', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('TEXT', pageId(graph), {
+    const id = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Partial',
       x: 0,
       y: 0,
