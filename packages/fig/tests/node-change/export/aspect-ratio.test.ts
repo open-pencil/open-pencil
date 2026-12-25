@@ -1,22 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { nodeChangeToProps, sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
+import { nodeChangeToProps } from '#fig/node-change/index'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 function serialize(overrides: Partial<SceneNode>) {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   const node = graph.createNode('RECTANGLE', page.id, overrides)
-  return sceneNodeToKiwi(
-    node,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable()
-  )[0]
+  return layerRecord(graph, node)
 }
 
 // Copied from live Figma, 2026-10-10: a locked layer carries only `targetAspectRatio`.

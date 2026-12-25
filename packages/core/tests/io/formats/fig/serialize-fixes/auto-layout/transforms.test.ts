@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { ROOT_GUID } from '#core-tests/io/formats/fig/serialize-fixes/helpers'
+import { toKiwi } from '#core-tests/io/formats/fig/serialize-fixes/helpers'
 
-import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 import { firstPageId } from '@open-pencil/test-support/scene'
@@ -33,14 +32,7 @@ describe('Fix 1: auto-layout child transforms', () => {
     })
 
     // Serialize the parent — children are serialized recursively
-    const changes = sceneNodeToKiwi(
-      getNodeOrThrow(graph, parent.id),
-      ROOT_GUID,
-      0,
-      { value: 100 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = toKiwi(getNodeOrThrow(graph, parent.id), graph)
 
     // changes[0] = parent, changes[1] = child
     const childNc = expectDefined(
@@ -74,14 +66,7 @@ describe('Fix 1: auto-layout child transforms', () => {
       layoutPositioning: 'ABSOLUTE'
     })
 
-    const changes = sceneNodeToKiwi(
-      getNodeOrThrow(graph, parent.id),
-      ROOT_GUID,
-      0,
-      { value: 100 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = toKiwi(getNodeOrThrow(graph, parent.id), graph)
 
     const absNc = expectDefined(
       changes.find((nc) => nc.name === 'AbsChild'),
@@ -112,14 +97,7 @@ describe('Fix 1: auto-layout child transforms', () => {
       height: 80
     })
 
-    const changes = sceneNodeToKiwi(
-      getNodeOrThrow(graph, parent.id),
-      ROOT_GUID,
-      0,
-      { value: 100 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = toKiwi(getNodeOrThrow(graph, parent.id), graph)
 
     const childNc = expectDefined(
       changes.find((nc) => nc.name === 'Child'),
@@ -160,14 +138,7 @@ describe('Fix 1: auto-layout child transforms', () => {
       stackChildPrimaryGrow: 1
     }
 
-    const changes = sceneNodeToKiwi(
-      getNodeOrThrow(graph, parent.id),
-      ROOT_GUID,
-      0,
-      { value: 100 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = toKiwi(getNodeOrThrow(graph, parent.id), graph)
 
     const parentNc = expectDefined(
       changes.find((nc) => nc.name === 'Checked List'),
@@ -207,14 +178,7 @@ describe('Fix 1: auto-layout child transforms', () => {
       height: 80
     })
 
-    const changes = sceneNodeToKiwi(
-      getNodeOrThrow(graph, parent.id),
-      ROOT_GUID,
-      0,
-      { value: 100 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = toKiwi(getNodeOrThrow(graph, parent.id), graph)
 
     const itemNc = expectDefined(
       changes.find((nc) => nc.name === 'Item'),

@@ -2,21 +2,13 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
-import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
 function serialize(graph: SceneGraph, nodeId: string) {
-  const node = graph.getNode(nodeId)
-  if (!node) throw new Error('Expected scene node')
-  return sceneNodeToKiwi(
-    node,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 20 },
-    graph,
-    new FigBlobTable()
-  )[0]
+  return layerRecord(graph, getNodeOrThrow(graph, nodeId))
 }
 
 describe('Figma shared style export', () => {

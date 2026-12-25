@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 function serializeMiterLimit(strokeMiterLimit: number, importedMiterLimit?: number) {
   const graph = new SceneGraph()
@@ -21,14 +21,7 @@ function serializeMiterLimit(strokeMiterLimit: number, importedMiterLimit?: numb
   }
   const current = graph.getNode(node.id)
   if (!current) throw new Error('Expected vector node')
-  return sceneNodeToKiwi(
-    current,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable()
-  )[0].miterLimit
+  return layerRecord(graph, current).miterLimit
 }
 
 function serializeImportedDefaultJoin() {
@@ -47,14 +40,7 @@ function serializeImportedDefaultJoin() {
   })
   const current = graph.getNode(node.id)
   if (!current) throw new Error('Expected vector node')
-  return sceneNodeToKiwi(
-    current,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable()
-  )[0].strokeJoin
+  return layerRecord(graph, current).strokeJoin
 }
 
 describe('Figma stroke geometry export', () => {

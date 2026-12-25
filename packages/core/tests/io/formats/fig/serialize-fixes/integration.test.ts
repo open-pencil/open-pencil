@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
-import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { lineHeightPixels, pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 import { firstPageId } from '@open-pencil/test-support/scene'
 
-import { ROOT_GUID } from './helpers'
+import { toKiwi } from './helpers'
 
 describe('Integration: auto-layout component with all fixes', () => {
   test('full component roundtrip preserves layout structure', async () => {
@@ -62,14 +61,7 @@ describe('Integration: auto-layout component with all fixes', () => {
     })
 
     // Verify kiwi output directly
-    const changes = sceneNodeToKiwi(
-      getNodeOrThrow(graph, card.id),
-      ROOT_GUID,
-      0,
-      { value: 100 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = toKiwi(getNodeOrThrow(graph, card.id), graph)
 
     const cardNc = changes[0]
     const titleNc = expectDefined(

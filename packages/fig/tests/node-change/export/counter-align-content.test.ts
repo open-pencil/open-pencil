@@ -1,23 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { nodeChangeToProps, sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
+import { nodeChangeToProps } from '#fig/node-change/index'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 const wrapping = { layoutMode: 'HORIZONTAL', layoutWrap: 'WRAP', itemSpacing: 8 } as const
 
 function serialize(graph: SceneGraph, id: string) {
-  const node = graph.getNode(id)
-  if (!node) throw new Error('Expected the frame')
-  return sceneNodeToKiwi(
-    node,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable()
-  )[0]
+  return layerRecord(graph, getNodeOrThrow(graph, id))
 }
 
 function created(overrides: Partial<SceneNode>) {

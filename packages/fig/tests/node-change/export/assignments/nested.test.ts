@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
-
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import {
   applyComponentPropertyValue,
@@ -10,6 +8,7 @@ import {
 import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerRecords } from '@open-pencil/test-support/fig/export'
 
 interface Assignment {
   defID?: unknown
@@ -128,15 +127,9 @@ function rescaledCardWithFilledSlot() {
 
 /** The property values the copy's record gives the instances it holds, by override path. */
 function nestedAssignments(graph: SceneGraph, copy: SceneNode): Assignment[][] {
-  const records = sceneNodeToKiwi(
-    expectDefined(graph.getNode(copy.id)),
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable(),
-    { slotContentRecords: [] }
-  ) as InstanceRecord[]
+  const records = layerRecords(graph, expectDefined(graph.getNode(copy.id)), {
+    slotContentRecords: []
+  }) as InstanceRecord[]
   const record = expectDefined(records.find((item) => item.name === 'Copy'))
   return (record.symbolData?.symbolOverrides ?? []).flatMap((override) =>
     override.componentPropAssignments ? [override.componentPropAssignments] : []

@@ -21,6 +21,7 @@ import {
 } from '@open-pencil/scene-graph/instances'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 import { guid } from '@open-pencil/test-support/fig/guid'
 import { pageRecords } from '@open-pencil/test-support/fig/page'
 
@@ -80,14 +81,7 @@ describe('an instance unlocked from its component’s aspect ratio', () => {
     graph.updateNode(instance.id, { targetAspectRatio: null })
     recordInstanceOverride(graph, instance.id, ['targetAspectRatio'])
 
-    const [change] = sceneNodeToKiwi(
-      graph.getNode(instance.id) ?? instance,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, graph.getNode(instance.id) ?? instance)
     const claims = symbolDataOf(change)?.symbolOverrides ?? []
     expect(claims.map(({ targetAspectRatio }) => targetAspectRatio)).toEqual([{}])
 

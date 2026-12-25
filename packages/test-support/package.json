@@ -14,6 +14,7 @@
     "./doubles": "./src/doubles.ts",
     "./fetch": "./src/fetch.ts",
     "./fig/absolute-constraints": "./src/fig/absolute-constraints.ts",
+    "./fig/export": "./src/fig/export.ts",
     "./fig/fixtures": "./src/fig/fixtures.ts",
     "./fig/guid": "./src/fig/guid.ts",
     "./fig/nested-binding": "./src/fig/nested-binding.ts",

@@ -6,6 +6,7 @@ import { buildComponentPropIndex, sceneNodeToKiwi, FigBlobTable } from '#fig/nod
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerRecord, layerRecords } from '@open-pencil/test-support/fig/export'
 
 describe('exporting component properties', () => {
   test('reuses an export-scoped component property definition index', () => {
@@ -21,19 +22,11 @@ describe('exporting component properties', () => {
       componentPropertyAssignments: { '1:100': 'Override' }
     })
     const serialize = (definitions?: ReturnType<typeof buildComponentPropIndex>) =>
-      sceneNodeToKiwi(
-        instance,
-        { sessionID: 1, localID: 1 },
-        0,
-        { value: 2 },
-        graph,
-        new FigBlobTable(),
-        {
-          nodeIdToGuid: new Map(),
-          assignedGuidValues: new Set(),
-          componentPropertyDefinitionsById: definitions
-        }
-      )[0].componentPropAssignments
+      layerRecord(graph, instance, {
+        nodeIdToGuid: new Map(),
+        assignedGuidValues: new Set(),
+        componentPropertyDefinitionsById: definitions
+      }).componentPropAssignments
 
     const definitions = buildComponentPropIndex(graph)
     expect(definitions.get('1:100')).toBe(component.componentPropertyDefinitions[0])
@@ -55,14 +48,7 @@ describe('exporting component properties', () => {
       ]
     })
 
-    const [change] = sceneNodeToKiwi(
-      componentSet,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, componentSet)
 
     expect(change.componentPropDefs).toHaveLength(1)
     expect(componentPropDefsOf(change)?.[0].id).toEqual(
@@ -170,14 +156,7 @@ describe('exporting component properties', () => {
       ]
     })
 
-    const [buttonChange] = sceneNodeToKiwi(
-      button,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const buttonChange = layerRecord(graph, button)
 
     expect(componentPropDefsOf(buttonChange)?.[0].preferredValues?.instanceSwapValues).toEqual([
       { type: 'COMPONENT', key: 'icon-tune-key' },
@@ -194,14 +173,7 @@ describe('exporting component properties', () => {
       ]
     })
 
-    const [change] = sceneNodeToKiwi(
-      component,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, component)
 
     expect(componentPropDefsOf(change)?.[0].initialValue).toEqual({
       guidValue: { sessionID: 70, localID: 1 }
@@ -220,14 +192,7 @@ describe('exporting component properties', () => {
       componentPropertyReferences: [{ propertyId: 'prop:recursive', field: 'TEXT' }]
     })
 
-    const changes = sceneNodeToKiwi(
-      component,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = layerRecords(graph, component)
 
     expect(componentPropDefsOf(changes[0])?.[0].id).toEqual(
       componentPropRefsOf(changes[1])?.[0].defID
