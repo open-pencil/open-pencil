@@ -124,8 +124,7 @@ const columns = column.columns([
           { class: ui.deliveryStatus(), 'data-status': delivery.status },
           statusLabels.value[delivery.status]
         ),
-        response &&
-          h('span', { class: ui.deliveryResponse(), dir: 'ltr', title: response }, response)
+        response && h('span', { class: ui.deliveryResponse(), dir: 'ltr' }, response)
       ])
     }
   }),

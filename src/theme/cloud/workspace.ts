@@ -53,6 +53,6 @@ export default {
     deliveryCode: 'font-mono text-2xs',
     /** A delivery's status with what the receiver answered under it. */
     deliveryOutcome: 'flex flex-col',
-    deliveryResponse: 'max-w-28 truncate font-mono text-2xs text-muted'
+    deliveryResponse: 'font-mono text-2xs text-muted wrap-anywhere'
   }
 } as const
