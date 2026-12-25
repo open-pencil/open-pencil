@@ -207,7 +207,8 @@ describe('the scene graph crate keeps what the reader keeps of each record', () 
     const changed = (entries: object[]) => ({ parameterConsumptionMap: { entries } })
     const kept = await sourcesIn([
       record(3, 'SYMBOL'),
-      record(4, 'RECTANGLE', {}, guid(3)),
+      // The component's own binding is no change the instance makes.
+      record(4, 'RECTANGLE', changed([bound('WIDTH', MISSING)]), guid(3)),
       record(5, 'INSTANCE', {
         ...instanceOf(3, {
           symbolOverrides: [

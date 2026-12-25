@@ -14,10 +14,14 @@ use std::rc::Rc;
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::index::{NO_GUID, RecordId};
 use open_pencil_fig::model::{
-    ComponentPropAssignment, GUID, NodeChange, NodeField, VariableDataMap,
+    ComponentPropAssignment, GUID, NodeChange, NodeField, VariableDataMap, VariableDataMapEntry,
 };
 
-use super::{LayerId, Links, Overrides, Place, PropertyCopy, Source, Tree};
+use super::{
+    Fields, LayerId, Links, OverriddenField, Overrides, Place, PropertyCopy, Source, Tree,
+};
+use crate::bindings::{consumption_entries, entry_binding};
+use crate::variables::Variables;
 
 /// What a layer keeps of its record.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -77,6 +81,13 @@ pub(super) fn sources(
     links: &[Links],
     overrides: &HashMap<LayerId, Overrides>,
 ) -> open_pencil_fig::Result<Vec<SourceMetadata>> {
+    let binds = |fields: &Fields| fields.fields.contains(&OverriddenField::BINDINGS);
+    let variables = overrides
+        .values()
+        .any(|instance| binds(&instance.own) || instance.layers.values().any(binds))
+        .then(|| Variables::read(tree.document))
+        .transpose()?
+        .map(|(variables, _)| variables);
     // A layer another is drawn with has no record, and a layout without fields.
     let mut sources = vec![SourceMetadata::default(); tree.layers().len()];
     // Copies of one component layer nearly always keep the layout it has.
@@ -95,6 +106,18 @@ pub(super) fn sources(
         let set = is_instance
             .then(|| missing_component(tree, layer, record))
             .flatten();
+        let overridden = variables.as_ref().zip(overridden(tree, layer, overrides));
+        let unheld = overridden.map(|(held, fields)| missing_variables(record, fields, held));
+        let set = match unheld.filter(|entries| !entries.is_empty()) {
+            Some(entries) => {
+                let mut set = set.unwrap_or_default();
+                set.set_parameter_consumption_map(Some(VariableDataMap {
+                    entries: Some(entries),
+                }));
+                Some(set)
+            }
+            None => set,
+        };
         sources[layer.0] = SourceMetadata {
             record: tree.whole.contains(&layer).then(|| Rc::clone(record)),
             order_key: record.parent_index().map(|parent| parent.position.clone()),
@@ -109,22 +132,40 @@ pub(super) fn sources(
             },
         };
     })?;
-    for layer in tree.ids() {
-        let recorded = match tree.address(layer) {
-            Some((owner, path)) => overrides
-                .get(&owner)
-                .and_then(|overrides| overrides.layers.get(path)),
-            None => overrides.get(&layer).map(|overrides| &overrides.own),
-        };
-        let entries = recorded.map(|fields| &fields.missing_variables);
-        if let Some(entries) = entries.filter(|entries| !entries.is_empty()) {
-            let set = sources[layer.0].fields.get_or_insert_default();
-            set.set_parameter_consumption_map(Some(VariableDataMap {
-                entries: Some(entries.clone()),
-            }));
-        }
-    }
     Ok(sources)
+}
+
+/// What is overridden on a layer: a copy's by its path in the instance around it.
+fn overridden<'o>(
+    tree: &Tree<'_>,
+    layer: LayerId,
+    overrides: &'o HashMap<LayerId, Overrides>,
+) -> Option<&'o Fields> {
+    match tree.address(layer) {
+        Some((owner, path)) => overrides.get(&owner)?.layers.get(path),
+        None => overrides.get(&layer).map(|instance| &instance.own),
+    }
+}
+
+/// The entries of an override that bind a layer to variables the file lacks, which a save writes
+/// back, as no variable can stand for them (`keepEntryOfUnheldVariable` in
+/// `packages/fig/src/instance-overrides/bindings/variables.ts`).
+fn missing_variables(
+    record: &NodeChange,
+    overridden: &Fields,
+    variables: &Variables,
+) -> Vec<VariableDataMapEntry> {
+    let entries = consumption_entries(record).into_iter();
+    entries
+        .filter(|entry| {
+            entry_binding(entry).is_some_and(|binding| {
+                let field = OverriddenField::Binding(binding.target);
+                overridden.fields.contains(&field)
+                    && variables.variable(&binding.variable).is_none()
+            })
+        })
+        .cloned()
+        .collect()
 }
 
 /// What an instance's record says about its component when the file lacks it, but for entries that

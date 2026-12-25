@@ -13,15 +13,15 @@ use std::fmt;
 use indexmap::{IndexMap, IndexSet};
 use open_pencil_fig::expand::{FieldFilter, OccurrenceId, Source as Entry, Step};
 use open_pencil_fig::index::{NO_GUID, NONE, guid_string};
-use open_pencil_fig::model::{NodeChange, VariableDataMapEntry};
+use open_pencil_fig::model::NodeChange;
 use open_pencil_fig::{Properties, properties::Claim};
 
 use super::naming::SEPARATOR;
 use super::{LayerId, Links, Place, Source, Tree};
-use crate::bindings::{Target, bindings, claimed_targets, consumption_entries, entry_binding};
+use crate::bindings::{Target, claimed_targets};
 use crate::convert::PropertyField;
 use crate::records::id_of;
-use crate::variables::{Id, Variables};
+use crate::variables::Id;
 
 /// What of a layer an instance overrides; it prints as the scene graph's name for it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -58,21 +58,18 @@ impl OverriddenField {
 }
 
 /// The fields an instance overrides on one layer.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Fields {
     pub fields: IndexSet<OverriddenField>,
     /// The component a swap of the layer names that the file lacks, which the layer cannot show.
     pub missing_component: Option<Id>,
-    /// The entries binding the layer to variables the file lacks, each field once: a save writes
-    /// them back, as no variable can stand for them.
-    pub missing_variables: Vec<VariableDataMapEntry>,
     /// Whether the layer is an instance showing another component than the layer it copies, or
     /// naming a missing one.
     is_swapped: bool,
 }
 
 /// What an instance overrides. Only the outermost instance around a layer records overrides.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Overrides {
     /// Fields of the instance itself.
     pub own: Fields,
@@ -87,8 +84,6 @@ struct Recorder<'t, 'd> {
     /// Every layer by its id.
     ids: HashMap<&'t str, LayerId>,
     recorded: HashMap<LayerId, Overrides>,
-    /// The document's variables, once a binding asks for them.
-    variables: Option<Variables>,
 }
 
 pub(super) fn overrides(
@@ -100,7 +95,6 @@ pub(super) fn overrides(
         links,
         ids: tree.ids().map(|at| (tree[at].id.as_str(), at)).collect(),
         recorded: HashMap::new(),
-        variables: None,
     };
     for part in 0..tree.parts.len() {
         recorder.part(part)?;
@@ -270,54 +264,9 @@ impl Recorder<'_, '_> {
         for claim in properties.claims(place.occurrence)? {
             if self.declares(place.part, claim.owner) {
                 self.record(layer, claimed(&claim, &shown));
-                self.keep_missing_variables(layer, &claim, &shown)?;
             }
         }
         Ok(())
-    }
-
-    /// Keeps the entries of a claim that bind the layer to a variable the file lacks
-    /// (`keepEntryOfUnheldVariable` in
-    /// `packages/fig/src/instance-overrides/bindings/variables.ts`).
-    fn keep_missing_variables(
-        &mut self,
-        layer: LayerId,
-        claim: &Claim,
-        shown: &NodeChange,
-    ) -> open_pencil_fig::Result<()> {
-        let bound = bindings(shown);
-        for entry in consumption_entries(&claim.fields) {
-            let Some(binding) = entry_binding(entry) else {
-                continue;
-            };
-            let is_shown = bound
-                .iter()
-                .any(|shown| shown.target == binding.target && shown.variable == binding.variable);
-            if !is_shown || self.has_variable(&binding.variable)? {
-                continue;
-            }
-            let Some(fields) = self.fields(layer) else {
-                continue;
-            };
-            let kept = &mut fields.missing_variables;
-            match kept
-                .iter_mut()
-                .find(|kept| kept.variable_field == entry.variable_field)
-            {
-                Some(kept) => *kept = entry.clone(),
-                None => kept.push(entry.clone()),
-            }
-        }
-        Ok(())
-    }
-
-    fn has_variable(&mut self, id: &str) -> open_pencil_fig::Result<bool> {
-        if self.variables.is_none() {
-            let (variables, _) = Variables::read(self.tree.document)?;
-            self.variables = Some(variables);
-        }
-        let variables = self.variables.as_ref();
-        Ok(variables.is_some_and(|variables| variables.variable(id).is_some()))
     }
 
     /// A nested instance showing another component than the layer it copies is swapped, also
