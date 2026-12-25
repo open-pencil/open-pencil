@@ -32,7 +32,8 @@ export default {
         bubble: [
           "[&_.markdown-content>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:inline-block [&_.markdown-content>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:w-6 [&_.markdown-content>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:content-['']",
           "[&_.markdown-content>:is(ul,ol):last-child>li:last-child]:after:inline-block [&_.markdown-content>:is(ul,ol):last-child>li:last-child]:after:w-6 [&_.markdown-content>:is(ul,ol):last-child>li:last-child]:after:content-['']",
-          'has-[.markdown-content>:last-child:not(p,h1,h2,h3,h4,h5,h6,ul,ol)]:pb-8'
+          // Tailwind's has variant wraps this in :is(), making WebKit rescan unrelated DOM on removal.
+          '[&:has(.markdown-content>:last-child:not(p,h1,h2,h3,h4,h5,h6,ul,ol))]:pb-8'
         ]
       },
       false: {}
