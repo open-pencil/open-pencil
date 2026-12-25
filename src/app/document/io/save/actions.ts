@@ -25,7 +25,7 @@ type SaveActionsOptions = Omit<
   startWatchingFile: () => void
   /** Draws the cover storage shows of the document as it is saved, with the provider's `draw`. */
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
-  onWriteSuccess?: (version: number) => void | Promise<void>
+  onWriteSuccess?: (version: number, written?: number) => void | Promise<void>
   onDownloadSuccess?: (version: number) => void | Promise<void>
   /** After Save As writes the document to a new file, which it now saves to. */
   onSavedToNewFile?: () => void

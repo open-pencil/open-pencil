@@ -46,6 +46,19 @@ export function createFileGuard({
   }
 
   /**
+   * The check of a save the person let replace the changed file: that file is written as it is,
+   * while one the document moved to since is checked as for any save.
+   */
+  function guardReplacing(): () => () => Promise<void> {
+    const approved = sourceFile()
+    return () => {
+      const file = sourceFile()
+      const same = isSamePath(file.path, approved.path) && file.handle === approved.handle
+      return same ? () => Promise.resolve() : guardSave()
+    }
+  }
+
+  /**
    * An autosave never overwrites a file someone else changed since the document read or wrote it,
    * nor one whose time it cannot compare: it pauses for this document instead, the file watcher
    * offers to reload the file, and a manual save asks the person.
@@ -66,5 +79,5 @@ export function createFileGuard({
     }
   }
 
-  return { guardSave, guardAutosave }
+  return { guardSave, guardReplacing, guardAutosave }
 }

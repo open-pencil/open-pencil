@@ -201,6 +201,33 @@ describe('saving over a file another program changed', () => {
     expect([file.content, elsewhere.file.content]).toEqual(['theirs', 'opened'])
   })
 
+  test('checks the file the document moved to while an allowed replacement was built', async () => {
+    const { file, store } = await openEdited()
+    const elsewhere = fileOnDisk()
+    file.change()
+    const saving = store.saveFigFile({ replaceChanged: true })
+    store.setDocumentSource('Copy.fig', 'fig', elsewhere.handle, undefined, elsewhere.file.modified)
+    elsewhere.file.change()
+    await expect(saving).rejects.toBeInstanceOf(FileChangedOnDiskError)
+    expect(elsewhere.file.content).toBe('theirs')
+  })
+
+  test('brings the notice back only once every question is answered', async () => {
+    const { file, store } = await openEdited()
+    file.change()
+    const first = saveAskingToReplace(store)
+    const second = saveAskingToReplace(store)
+    await until(conflictPrompt).not.toBeNull()
+    await settle()
+    answerConflictPrompt('cancel')
+    await first
+    await until(conflictPrompt).not.toBeNull()
+    expect(toast.toasts.value).toHaveLength(0)
+    answerConflictPrompt('cancel')
+    await second
+    expect(toast.toasts.value).toHaveLength(1)
+  })
+
   test.each<[string, (store: EditorStore) => unknown]>([
     ['is saved over', (store) => store.saveFigFile({ replaceChanged: true })],
     ['is left for another', (store) => store.setDocumentSource('Copy.fig', 'fig')],

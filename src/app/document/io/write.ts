@@ -5,7 +5,7 @@ import * as v from 'valibot'
 import { createMutex } from '@open-pencil/std/async'
 
 import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
-import { FileChangedOnDiskError } from '@/app/document/io/source/modified'
+import { FileChangedOnDiskError, readFileModified } from '@/app/document/io/source/modified'
 import type { DocumentKeeper } from '@/app/document/io/types'
 import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageCoverDrawer } from '@/app/integrations/storage/providers'
@@ -34,7 +34,8 @@ type DocumentWriterOptions = {
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
   /** A desktop save replaced the file, which a watcher on the old one may no longer see. */
   onFileReplaced?: () => void
-  onWriteSuccess?: (version: number) => void | Promise<void>
+  /** `written` is the time of the file as this save wrote it, where that is known. */
+  onWriteSuccess?: (version: number, written?: number) => void | Promise<void>
 }
 
 /** Where a save goes, taken when it is asked for, so a later retarget does not redirect it. */
@@ -94,24 +95,26 @@ async function writeTauriFile(path: string, stream: ReadableStream<Uint8Array>):
  * app names and allows each save's copy, beside a document it was given (`allow_save_partial`). A
  * symbolic link is written through instead, so it keeps pointing at its target, as a save always
  * did.
- * @returns whether the file was replaced rather than written in place.
+ * @returns whether the file was replaced rather than written in place, and the time of the file it
+ * was replaced with, read before the move, which keeps it, so another program's is never taken for it.
  */
 async function saveTauriFile(
   path: string,
   stream: ReadableStream<Uint8Array>,
   beforeReplace?: BeforeReplace
-): Promise<boolean> {
+): Promise<{ replaced: boolean; written?: number }> {
   await beforeReplace?.()
   if ((await lstat(path).catch(() => null))?.isSymlink) {
     await writeTauriFile(path, stream)
-    return false
+    return { replaced: false }
   }
   const partial = v.parse(v.string(), await invoke<unknown>('allow_save_partial', { path }))
   try {
     await writeTauriFile(partial, stream)
+    const written = (await readFileModified({ path: partial })) ?? undefined
     await beforeReplace?.()
     await rename(partial, path)
-    return true
+    return { replaced: true, written }
   } catch (error) {
     await remove(partial).catch(() => undefined)
     throw error
@@ -152,11 +155,11 @@ export function createDocumentWriter({
   onFileReplaced,
   onWriteSuccess
 }: DocumentWriterOptions) {
-  async function finishWrite(version: number): Promise<true> {
+  async function finishWrite(version: number, written?: number): Promise<true> {
     setLastWriteTime(Date.now())
     setSavedVersion(version)
     try {
-      await onWriteSuccess?.(version)
+      await onWriteSuccess?.(version, written)
     } catch (error) {
       console.warn('[Recovery] Cleanup after document write failed:', error)
     }
@@ -192,6 +195,19 @@ export function createDocumentWriter({
     lineage: StorageSaveBase | null
     result: StorageSaveBase
   } | null = null
+
+  async function writeToPath(
+    path: string,
+    stream: ReadableStream<Uint8Array>,
+    version: number,
+    beforeReplace?: BeforeReplace
+  ): Promise<true> {
+    const { replaced, written } = await saveTauriFile(path, stream, beforeReplace)
+    // The time is this file's, not that of one the document has moved to since.
+    const finished = await finishWrite(version, getFilePath() === path ? written : undefined)
+    if (replaced) onFileReplaced?.()
+    return finished
+  }
 
   async function writeNow(
     stream: ReadableStream<Uint8Array>,
@@ -249,10 +265,7 @@ export function createDocumentWriter({
         return await finishWrite(version)
       }
       if (filePath && isTauri()) {
-        const replaced = await saveTauriFile(filePath, stream, beforeReplace)
-        const finished = await finishWrite(version)
-        if (replaced) onFileReplaced?.()
-        return finished
+        return await writeToPath(filePath, stream, version, beforeReplace)
       }
       if (fileHandle) {
         await saveHandleFile(fileHandle, stream, beforeReplace)

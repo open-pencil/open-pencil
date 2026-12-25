@@ -245,10 +245,10 @@ export function createDocumentSourceActions({
     startWatchingFile: () => {
       void startWatchingFile()
     },
-    onWriteSuccess: async (version) => {
+    onWriteSuccess: async (version, written) => {
       withdrawReloadOffer()
       // Read before the next save starts, which compares it with the file's time.
-      await noteSourceModified()
+      await noteSourceModified(written)
       recacheRecentCover(version)
       return recovery.markProtectedVersion(version)
     },
@@ -303,7 +303,9 @@ export function createDocumentSourceActions({
 
   /** Saves in place, unless another program changed the file and `replaceChanged` is not given. */
   function saveInPlace({ replaceChanged = false }: { replaceChanged?: boolean } = {}) {
-    return saveAndTrack(() => saveFigFile(replaceChanged ? undefined : guard.guardSave))
+    return saveAndTrack(() =>
+      saveFigFile(replaceChanged ? guard.guardReplacing() : guard.guardSave)
+    )
   }
 
   function markDocumentSaved() {

@@ -17,7 +17,7 @@ import { settle } from '#tests/helpers/async'
 import { clearToasts } from '#tests/helpers/toasts'
 
 function reloadHarness(
-  unsaved: boolean,
+  unsaved: boolean | (() => boolean),
   source: { path: string | null } = { path: null },
   markDocumentSaved: () => void = vi.fn(),
   whenSavesSettled: () => Promise<void> = async () => undefined
@@ -37,12 +37,12 @@ function reloadHarness(
     state: asDouble({ documentName: 'Design', panX: 0, panY: 0, zoom: 1, currentPageId: '0:1' }),
     getFilePath,
     getFileHandle: () => null,
-    hasUnsavedChanges: () => unsaved,
+    hasUnsavedChanges: () => (typeof unsaved === 'function' ? unsaved() : unsaved),
     whenSavesSettled,
     markDocumentSaved,
     preparationController: asDouble<EditorPreparationController>({ begin })
   })
-  return { actions, begin, getFilePath, load }
+  return { actions, begin, load }
 }
 
 afterEach(() => {
@@ -53,12 +53,13 @@ afterEach(() => {
 describe('reloading a document that changed on disk', () => {
   test('stops the open document’s reader worker before reading the file again', async () => {
     const stop = vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
-    const { actions, begin, getFilePath } = reloadHarness(false)
+    const read = vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(null)
+    const { actions, begin } = reloadHarness(false)
 
     await actions.reloadFromDisk()
 
     expect(stop).toHaveBeenCalledTimes(1)
-    expect(stop.mock.invocationCallOrder[0]).toBeLessThan(getFilePath.mock.invocationCallOrder[0])
+    expect(stop.mock.invocationCallOrder[0]).toBeLessThan(read.mock.invocationCallOrder[0])
     expect(begin).toHaveBeenCalledTimes(1)
   })
 
@@ -134,6 +135,43 @@ describe('reloading a document that changed on disk', () => {
     saves.resolve(undefined)
     await reloading
     expect(begin).toHaveBeenCalledTimes(1)
+  })
+
+  test.each(['reload', 'reloadFromDisk'] as const)(
+    'drops a %s when the document moves to another file while a save finishes',
+    async (kind) => {
+      const saves = createDeferred<undefined>()
+      const source = { path: '/designs/design.fig' }
+      const { actions, begin } = reloadHarness(false, source, undefined, () => saves.promise)
+
+      const reloading = actions[kind]()
+      source.path = '/designs/copy.fig'
+      saves.resolve(undefined)
+      await reloading
+
+      expect(begin).not.toHaveBeenCalled()
+    }
+  )
+
+  test('keeps an edit made while a clean document is read again, and offers to reload', async () => {
+    vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
+    vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(new SceneGraph())
+    const edits = { unsaved: false }
+    const replaced = vi.fn()
+    vi.spyOn(importedDocument, 'applyImportedDocument').mockImplementation(
+      async (_editor, _imported, _load, options) => {
+        edits.unsaved = true
+        options?.beforeReplace?.()
+        replaced()
+      }
+    )
+    const { actions, load } = reloadHarness(() => edits.unsaved, { path: '/designs/design.fig' })
+
+    await actions.reloadFromDisk()
+
+    expect(replaced).not.toHaveBeenCalled()
+    expect(load.fail).not.toHaveBeenCalled()
+    expect(toast.toasts.value).toHaveLength(1)
   })
 
   test('keeps unsaved edits and offers to reload, which discards them', async () => {
