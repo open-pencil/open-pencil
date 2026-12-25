@@ -2,7 +2,7 @@ import * as v from 'valibot'
 
 import type { FigmaNodeProxy } from '#core/figma-api'
 import { textFonts } from '#core/tools/modify/text'
-import { defineTool, nodeNotFound, toolNumber } from '#core/tools/schema'
+import { defineTool, layoutGrow, nodeNotFound, toolNumber } from '#core/tools/schema'
 
 const nonNegative = () => toolNumber(v.pipe(v.number(), v.minValue(0)))
 
@@ -16,7 +16,7 @@ const batchPropsSchema = v.strictObject({
   counter_align: v.optional(v.picklist(['MIN', 'CENTER', 'MAX', 'BASELINE'])),
   sizing_horizontal: v.optional(v.picklist(['FIXED', 'HUG', 'FILL'])),
   sizing_vertical: v.optional(v.picklist(['FIXED', 'HUG', 'FILL'])),
-  grow: v.optional(nonNegative()),
+  grow: v.optional(layoutGrow()),
   name: v.optional(v.string()),
   visible: v.optional(v.boolean()),
   corner_radius: v.optional(nonNegative()),

@@ -69,6 +69,7 @@ describe('batch_update', () => {
       { counter_align: 'STRETCH' },
       'at 1.props.counter_align'
     ],
+    ['a grow share other than 0 or 1', 'self', { grow: 2 }, 'at 1.props.grow'],
     ['a prop it does not take', 'self', { fill: '#f00' }, 'at 1.props.fill']
   ])('changes nothing when one operation names %s', (_, target, props, message) => {
     const { figma, editor, undo, rectangle } = setup()

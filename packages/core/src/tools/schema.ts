@@ -18,7 +18,6 @@ import {
   MAX_FONT_SIZE,
   MAX_LAYOUT_ANGLE,
   MAX_SKEW,
-  MAX_LAYOUT_FACTOR,
   MAX_LAYOUT_LENGTH,
   MAX_LAYOUT_SPACING
 } from '@open-pencil/scene-graph/layout'
@@ -290,9 +289,17 @@ export function layoutSpacing(description: string) {
   return boundedNumber(description, 0, MAX_LAYOUT_SPACING)
 }
 
-/** A unitless ratio, such as a flex grow share, which layout multiplies sizes by. */
-export function layoutFactor(description: string) {
-  return boundedNumber(description, 0, MAX_LAYOUT_FACTOR)
+/** Whether a layer fills its auto layout, which Figma writes as 1, or keeps its size with 0. */
+export function layoutGrow() {
+  return toolNumber(
+    v.pipe(
+      v.number(),
+      v.integer(),
+      v.minValue(0),
+      v.maxValue(1),
+      v.description('0 keeps the size, 1 grows to fill the parent')
+    )
+  )
 }
 
 /** A rotation in degrees, bounded so a typed value cannot overflow layout's arithmetic. */
