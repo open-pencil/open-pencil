@@ -72,12 +72,9 @@ function keptOfLayer(layer: SceneNode, handSet: ReadonlySet<string>): KeptOfLaye
  * Whether a swapped copy takes a size from the component it shows. Figma records no size for a
  * swap: a copy it left at the size of the layer it replaced stays there.
  */
-function showsSizeOf(replacement: SceneNode, copy: SceneNode, field: SizeField): boolean {
-  if (field in replacement.boundVariables) return true
-  return sameSize(
-    copy[field] / copy.componentScale,
-    replacement[field] / replacement.componentScale
-  )
+function showsSizeOf(component: SceneNode, copy: SceneNode, field: SizeField): boolean {
+  if (field in component.boundVariables) return true
+  return sameSize(copy[field] / copy.componentScale, component[field] / component.componentScale)
 }
 
 function mergedEntries<T>(
@@ -104,7 +101,7 @@ export function sourceWithEffectiveComponent(
   const handSet = handSetFields(swappedTemplateFields(graph, target), source, original, replacement)
   const kept = keptOfLayer(source, handSet)
   const followsReplacement = (field: InstanceField) =>
-    !kept.value(field) && (!isSizeField(field) || showsSizeOf(replacement, target, field))
+    !kept.value(field) && (!isSizeField(field) || showsSizeOf(effective, target, field))
   // Figma writes the modes a component sets on its instances too, so only the ones that differ
   // from it are the layer's own.
   const ownMode = (collection: string) =>

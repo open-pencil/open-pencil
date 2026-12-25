@@ -93,12 +93,14 @@ function rowWithSwappedBadge({
   wide = {},
   setByRowAuthor = {},
   setByLayout = {},
+  templateScale = 1,
   scale = 1
 }: {
   small?: Partial<SceneNode>
   wide?: Partial<SceneNode>
   setByRowAuthor?: Partial<SceneNode>
   setByLayout?: Partial<SceneNode>
+  templateScale?: number
   scale?: number
 }) {
   const graph = new SceneGraph()
@@ -115,6 +117,7 @@ function rowWithSwappedBadge({
   const row = graph.createNode('COMPONENT', pageId, { name: 'Row', width: 200, height: 40 })
   const dot = graph.createNode('ELLIPSE', row.id, { name: 'Dot', width: 10, height: 10 })
   const template = expectDefined(graph.createInstance(smallBadge.id, row.id), 'template')
+  if (templateScale !== 1) rescaleNodeTree(graph, template.id, templateScale)
   graph.updateNode(template.id, { ...setByRowAuthor, ...setByLayout })
   recordInstanceOverride(graph, template.id, Object.keys(setByRowAuthor))
   const placed = expectDefined(graph.createInstance(row.id, pageId), 'placed row')
@@ -170,6 +173,11 @@ describe('an edit of the component around a swapped copy', () => {
     {
       name: 'takes the width at the scale of the placed row',
       badges: { scale: 2 },
+      shows: { width: 128, height: 40, itemSpacing: 16 }
+    },
+    {
+      name: 'takes the width at the scale the author gave the badge',
+      badges: { templateScale: 2 },
       shows: { width: 128, height: 40, itemSpacing: 16 }
     },
     {
