@@ -18,6 +18,7 @@ import { boundNumberValue, reconcileVariableBindings } from '@open-pencil/scene-
 
 import { figmaFills } from '#core/figma-api/accessors/visual'
 import { parseFigmaPaints, withVideoPosters, type FigmaPaint } from '#core/figma-api/paints'
+import { installPluginDataMethods, PluginDataMembers } from '#core/figma-api/plugin-data'
 import type { FigmaNodeProxy } from '#core/figma-api/proxy'
 import { parseFigma } from '#core/figma-api/validation'
 import {
@@ -86,13 +87,14 @@ function restyle(style: FigmaBaseStyle): void {
  * Figma's `BaseStyle`: a shared style the document holds, read and written through the node that
  * keeps its values. A change to the style reaches every layer and text range that uses it.
  */
-export abstract class FigmaBaseStyle {
+export abstract class FigmaBaseStyle extends PluginDataMembers {
   readonly id: string
   abstract readonly type: FigmaStyleType
   readonly remote = false
   readonly documentationLinks: readonly never[] = Object.freeze([])
 
   constructor(host: StyleHost, id: string) {
+    super()
     hosts.set(this, host)
     this.id = id
   }
@@ -154,6 +156,12 @@ export abstract class FigmaBaseStyle {
     hostOf(this).forgetStyle(this.id)
   }
 }
+
+installPluginDataMethods(FigmaBaseStyle.prototype, {
+  read: (style, method) => styleNode(style, method).pluginData,
+  write: (style, pluginData, method) =>
+    hostOf(style).graph.updateNode(styleNode(style, method).id, { pluginData })
+})
 
 export class FigmaPaintStyle extends FigmaBaseStyle {
   readonly type = 'PAINT'

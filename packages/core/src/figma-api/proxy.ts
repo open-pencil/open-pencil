@@ -6,6 +6,7 @@ import {
   createsComponentCycle,
   keepUsedMainComponents,
   usedMainComponents,
+  isInstanceLayerId,
   recordInstanceOverride
 } from '@open-pencil/scene-graph/instances'
 import Matrix from '@open-pencil/scene-graph/matrix'
@@ -17,6 +18,7 @@ import { assertNodeEditable } from '#core/editor/capabilities'
 import { installBasicNodeProxyAccessors } from './accessors/basic'
 import { installComponentNodeAccessors } from './accessors/component'
 import { installConnectorNodeProxyAccessors } from './accessors/connector'
+import { installGridAccessors, placeNewGridChild } from './accessors/grid'
 import { installGuideAccessors } from './accessors/guides'
 import { installLayoutNodeProxyAccessors } from './accessors/layout'
 import { installShapeNodeProxyAccessors } from './accessors/shape'
@@ -25,7 +27,13 @@ import { installStrokeNodeProxyAccessors } from './accessors/strokes'
 import { installStyleReferenceAccessors } from './accessors/styles'
 import { installTextNodeProxyAccessors } from './accessors/text'
 import { installTextRangeMethods } from './accessors/text/ranges'
-import { prepareFollowedFieldEdit, fitGroupsAround } from './accessors/utils'
+import {
+  assertProxyEditable,
+  prepareFollowedFieldEdit,
+  fitGroupsAround,
+  raw,
+  type ProxyThis
+} from './accessors/utils'
 import { installVariableModeNodeProxyAccessors } from './accessors/variables'
 import { installVectorNodeProxyAccessors } from './accessors/vector'
 import { installVisualNodeProxyAccessors } from './accessors/visual'
@@ -35,16 +43,17 @@ import { installDevStatusAccessors } from './dev-status'
 import { installExportAccessors } from './export/accessors'
 import type { ExportHost } from './export/render'
 import { installGeometryAccessors } from './geometry/accessors'
-import { bindGraph } from './graph'
+import { bindGraph, graphOf } from './graph'
 import { FigmaNodeMembers } from './members'
 import { installMotionStyleProxyAccessors } from './motion/styles'
 import { installMotionNodeProxyAccessors } from './motion/tracks'
 import type { FigmaFrameNode, FigmaInstanceNode } from './node-types'
-import { installInstanceOverrideAccessors } from './overrides'
+import { installInstanceOverrideAccessors, resetInstanceOverrides } from './overrides'
 import { getPageBackgrounds, setPageBackgrounds } from './page-backgrounds'
 import { parseFigmaPaints, toFigmaPaint, type FigmaPaint } from './paints'
 import { flushPendingComponentSync } from './pending-sync'
 import { installPluginDataMethods } from './plugin-data'
+import { installPageSelection } from './selection'
 import { nodeProxyToJSON } from './serialization'
 import { installShapeWithTextAccessors } from './shape-with-text'
 import { installSlideNodeProxyAccessors } from './slides'
@@ -130,6 +139,7 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     if (type) installShapeNodeProxyAccessors(this, internals, type)
     if (type) installComponentNodeAccessors(this, internals, type)
     if (type) installGuideAccessors(this, internals, type)
+    if (type) installGridAccessors(this, internals, type)
     if (type) installInstanceOverrideAccessors(this, internals, type)
     if (type) installStyleReferenceAccessors(this, internals, type, id === graph.rootId, MIXED)
     if (type && id !== graph.rootId) installExportAccessors(this, internals)
@@ -142,12 +152,16 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     }
     // Figma loads a page's layers on demand in dynamic-page mode and has `loadAsync` on pages
     // alone, as the editor loads a page's layers when it is first visited.
-    if (type === 'CANVAS')
+    if (type === 'CANVAS') {
       Object.defineProperty(this, 'loadAsync', { value: () => loadPage(api, id) })
+      installPageSelection(this, internals)
+    }
     if (id === graph.rootId)
       Object.defineProperty(this, 'documentColorProfile', {
         get: () => (graph.documentColorSpace === 'display-p3' ? 'DISPLAY_P3' : 'SRGB')
       })
+    // As in Figma, a node takes no members it does not have: a strict script that sets one throws.
+    Object.preventExtensions(this)
   }
 
   #update(changes: Partial<SceneNode>): void {
@@ -237,6 +251,31 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     return this[INTERNAL_API].wrapNode(comp.id)
   }
 
+  /**
+   * Points this instance at another component and drops its overrides and size for the
+   * component's, as setting it does in Figma, where `swapComponent` keeps them.
+   */
+  set mainComponent(value: FigmaNodeProxy | null) {
+    const n = this.#raw()
+    if (n.type !== 'INSTANCE') throw new Error('mainComponent can only be set on instances')
+    // Scripts are not type-checked, so the value is checked as Figma checks it.
+    const target: SceneNode | undefined = value ? this.#graph.getNode(value.id) : undefined
+    if (!value) throw new Error(`in set_mainComponent: Expected node, got ${String(value)}`)
+    if (target?.type !== 'COMPONENT')
+      throw new Error(
+        'in set_mainComponent: Cannot change main component to node that is not a component'
+      )
+    assertNodeEditable(this.#graph, n.id)
+    resetInstanceOverrides(this.#graph, n)
+    // A nested instance keeps the size the component it sits in gives that layer.
+    const { width, height } = isInstanceLayerId(n.id)
+      ? n
+      : { width: target.width * n.componentScale, height: target.height * n.componentScale }
+    this.#graph.swapInstanceComponent(n.id, target.id)
+    this.#graph.updateNode(n.id, { width, height })
+    fitGroupsAround(this.#graph, n.parentId, this[INTERNAL_API].groupFitOptions)
+  }
+
   createInstance(): FigmaInstanceNode {
     const n = this.#raw()
     if (n.type !== 'COMPONENT') throw new Error('createInstance() can only be called on components')
@@ -320,6 +359,7 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
       )
     }
     const options = this[INTERNAL_API].groupFitOptions
+    if (previousParentId !== this[INTERNAL_ID]) placeNewGridChild(scene, childId, options)
     fitGroupsAround(scene, previousParentId, options)
     fitGroupsAround(scene, this[INTERNAL_ID], options)
   }
@@ -346,6 +386,8 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
           (reference) => reference.field !== 'SLOT_CONTENT'
         )
       })
+    // The copy sits beside its original, whose cell in a grid is taken.
+    placeNewGridChild(this.#graph, cloned.id, this[INTERNAL_API].groupFitOptions)
     return this[INTERNAL_API].wrapNode(cloned.id)
   }
 
@@ -438,7 +480,13 @@ installTextNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals, MIXED)
 installTextRangeMethods(FigmaNodeProxy.prototype, proxyInternals, MIXED)
 installLayoutNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installVariableModeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
-installPluginDataMethods(FigmaNodeProxy.prototype, proxyInternals)
+installPluginDataMethods<object>(FigmaNodeProxy.prototype, {
+  read: (node) => raw(node as ProxyThis, proxyInternals).pluginData,
+  write: (node, pluginData) => {
+    assertProxyEditable(node as ProxyThis, proxyInternals)
+    graphOf(node).updateNode(raw(node as ProxyThis, proxyInternals).id, { pluginData })
+  }
+})
 installComponentPropertyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installSlotAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installDevStatusAccessors(FigmaNodeProxy.prototype, proxyInternals)

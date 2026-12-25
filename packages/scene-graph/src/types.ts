@@ -620,6 +620,12 @@ export interface GridPosition {
   columnSpan: number
   rowSpan: number
 }
+/** Where a layer sits in its grid cell along one axis; `AUTO` is the cell's start. */
+export type GridChildAlign = 'AUTO' | 'MIN' | 'CENTER' | 'MAX'
+/** Whether a grid keeps as many rows as its layers use, or those it is given. */
+export type GridAutoTracks = 'NONE' | 'ROWS'
+/** Whether a grid's layers sit in cells of their own or flow row by row in layer order. */
+export type GridItemsPositioning = 'MANUAL' | 'ROW_AUTO_FLOW'
 export type LayoutAlign = 'MIN' | 'CENTER' | 'MAX' | 'SPACE_BETWEEN'
 export type LayoutCounterAlign = 'MIN' | 'CENTER' | 'MAX' | 'STRETCH' | 'BASELINE'
 export type LayoutAlignSelf = 'AUTO' | 'MIN' | 'CENTER' | 'MAX' | 'STRETCH' | 'BASELINE'
@@ -1064,6 +1070,10 @@ export interface SceneNode {
   gridColumnGap: number
   gridRowGap: number
   gridPosition: GridPosition | null
+  gridAutoTracks: GridAutoTracks
+  gridItemsPositioning: GridItemsPositioning
+  gridChildHorizontalAlign: GridChildAlign
+  gridChildVerticalAlign: GridChildAlign
 
   counterAxisAlignContent: 'AUTO' | 'SPACE_BETWEEN'
   itemReverseZIndex: boolean
@@ -1449,6 +1459,8 @@ export interface VariableCollection {
   modes: VariableCollectionMode[]
   defaultModeId: string
   variableIds: string[]
+  /** Whether publishing the file as a library leaves the collection out; absent means it does not. */
+  hiddenFromPublishing?: boolean
   /**
    * The attribute that switches a mode with no condition of its own, `data-theme` for
    * `[data-theme="dark"]`. Absent means one named after the collection.

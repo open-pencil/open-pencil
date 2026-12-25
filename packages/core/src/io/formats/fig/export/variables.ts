@@ -279,6 +279,7 @@ export function appendVariableNodeChanges(
       pluginData: collectionPluginDataNodeChange(collection, modeKey),
       key: collection.key,
       version: collection.version,
+      isPublishable: collection.hiddenFromPublishing ? false : undefined,
       ...(collection.deleted ? { isSoftDeleted: true } : {})
     })
     const variables = everyVariableIdOf(graph, collection.id).flatMap(

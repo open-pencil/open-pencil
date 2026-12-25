@@ -26,6 +26,28 @@ openpencil eval design.fig -c "
 "
 ```
 
+Scripts run in strict mode, and nodes take only the members Figma gives them, so a misspelled property such as `node.filles = []`, or one that cannot be set, fails instead of passing unnoticed. Declare variables with `const` or `let`: assigning an undeclared name fails too.
+
+`figma.commitUndo()` marks a point in the script and `figma.triggerUndo()` takes back what the script changed since the last one, or everything it changed when there is none.
+
+## Grids
+
+Frames with `layoutMode = 'GRID'` take Figma's grid members, which count rows and columns from 0:
+
+```js
+const grid = figma.createFrame()
+grid.resize(600, 400)
+grid.layoutMode = 'GRID'
+grid.gridColumnCount = 3
+grid.gridColumnSizes = [{ type: 'FIXED', value: 200 }, { type: 'FLEX' }, { type: 'FLEX' }]
+grid.gridColumnGap = 16
+const card = figma.createFrame()
+grid.appendChildAt(card, 0, 1)
+card.gridColumnSpan = 2
+```
+
+`appendChild` puts a layer in the first free cell and adds a row once every cell is taken. `gridAutoTracks = 'ROWS'` keeps as many rows as the layers use, and `gridItemsPositioning = 'ROW_AUTO_FLOW'` places layers by their order.
+
 ## Variable formulas
 
 Use `openpencil.setVariableFormula(collectionName, variableName, source, modeName?)` to replace a variable's definition with a formula. It validates before changing the document and returns the resolved value. Omitting the mode name edits the collection's default mode.

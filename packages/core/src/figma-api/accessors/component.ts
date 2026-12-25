@@ -2,6 +2,7 @@ import type { ComponentSetNode } from '@figma/plugin-typings/plugin-api-standalo
 import * as v from 'valibot'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { componentAssetKey } from '@open-pencil/scene-graph/asset-keys'
 import { defaultVariant, variantOptions } from '@open-pencil/scene-graph/components'
 
 import {
@@ -26,7 +27,7 @@ function instancesOf(target: ProxyThis, internals: NodeProxyInternals): FigmaNod
 }
 
 /**
- * The members Figma's `ComponentNode` and `ComponentSetNode` add: a description, a component's
+ * The members Figma's `ComponentNode` and `ComponentSetNode` add: a key, a description, a component's
  * instances, and a set's default variant and variant values. Installed on the proxies of those
  * nodes alone, as Figma has them on no other node.
  */
@@ -43,6 +44,19 @@ export function installComponentNodeAccessors(
     set(this: ProxyThis, value: unknown) {
       const description = parseFigma(v.string(), value, 'set_description', 'description')
       updateNode(this, internals, { symbolDescription: description })
+    }
+  })
+  Object.defineProperties(target, {
+    key: {
+      get(this: ProxyThis): string {
+        return componentAssetKey(raw(this, internals))
+      }
+    },
+    remote: {
+      get(this: ProxyThis): boolean {
+        const { librarySource, sourceLibraryKey } = raw(this, internals)
+        return librarySource?.readOnly ?? sourceLibraryKey !== null
+      }
     }
   })
   if (type === 'COMPONENT') {

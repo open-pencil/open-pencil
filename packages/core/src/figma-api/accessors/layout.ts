@@ -4,6 +4,7 @@ import type { LayoutGrid, LayoutMode, LayoutSizing, SceneNode } from '@open-penc
 import {
   aspectRatioLockEditable,
   counterAxisSpacingOf,
+  newGridTracks,
   layoutSizing,
   layoutSizingError,
   layoutSizingUpdates,
@@ -70,9 +71,14 @@ export function installLayoutNodeProxyAccessors(
       },
       set(this: ProxyThis, value: LayoutMode) {
         // A grid sizes to its tracks, so Figma fixes both axes; a flow keeps the sizing it had.
+        const node = raw(this, internals)
         const sizing =
-          value === 'GRID'
-            ? { primaryAxisSizing: 'FIXED' as const, counterAxisSizing: 'FIXED' as const }
+          value === 'GRID' && node.layoutMode !== 'GRID'
+            ? {
+                primaryAxisSizing: 'FIXED' as const,
+                counterAxisSizing: 'FIXED' as const,
+                ...newGridTracks(graphOf(this), node)
+              }
             : {}
         updateNode(this, internals, { layoutMode: value, ...sizing })
       }

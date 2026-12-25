@@ -85,6 +85,15 @@ export function variableMetadataNodeChange(
   return nc
 }
 
+/** Figma saves library copies as unpublishable, so only a file's own collection can be hidden. */
+export function readCollectionHidden(
+  nc: NodeChange
+): Pick<VariableCollection, 'hiddenFromPublishing'> {
+  return nc.isPublishable === false && typeof nc.key !== 'string'
+    ? { hiddenFromPublishing: true }
+    : {}
+}
+
 export function collectionPluginDataNodeChange(
   collection: VariableCollection,
   modeKey: ModeKey

@@ -20,7 +20,7 @@ import { routeShownConnectors } from './layout/connectors'
 import { usesDetachedDerivedLayout } from './layout/derived'
 import { applyEffectiveGeneratedTextLayout } from './layout/effective-generated-text'
 import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
-import { buildGridTree, createGridChildNode } from './layout/grid'
+import { buildGridTree, createGridChildNode, setGridTracks } from './layout/grid'
 import { configureChildAsLeaf } from './layout/leaf'
 import { sizeAutoResizingText } from './layout/text/auto-resize'
 import { measuringTextOf } from './layout/text/measurement'
@@ -66,7 +66,6 @@ import {
   configureAbsoluteChild,
   createLayoutNode,
   mapAlignSelf,
-  mapGridTrack,
   parentSizedAcross,
   parentStretchedAxis,
   setLayoutPadding,
@@ -473,13 +472,7 @@ function configureChildAsGrid(
   item.style.display = 'grid'
   item.style.direction = direction === 'RTL' ? 'rtl' : 'ltr'
 
-  if (child.gridTemplateColumns.length > 0)
-    item.style.gridTemplateColumns = child.gridTemplateColumns.map(mapGridTrack)
-  if (child.gridTemplateRows.length > 0)
-    item.style.gridTemplateRows = child.gridTemplateRows.map(mapGridTrack)
-
-  item.style.columnGap = child.gridColumnGap
-  item.style.rowGap = child.gridRowGap
+  setGridTracks(item, graph, child)
 
   setLayoutPadding(item, child)
 

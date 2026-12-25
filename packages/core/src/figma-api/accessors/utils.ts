@@ -88,6 +88,12 @@ export function prepareFollowedFieldEdit(
     | 'keyframe-track'
     | 'animation-style'
     | 'timeline'
+    | 'grid-row-span'
+    | 'grid-column-span'
+    | 'grid-child-horizontal-align'
+    | 'grid-child-vertical-align'
+    | 'grid-auto-tracks'
+    | 'grid-items-positioning'
 ): void {
   assertNodeEditable(scene, node.id)
   if (!node.parentId) return

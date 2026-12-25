@@ -1,4 +1,5 @@
 import { uniq } from 'es-toolkit/array'
+import * as v from 'valibot'
 
 import {
   isHiddenFromPublishing,
@@ -15,6 +16,8 @@ import {
 } from '@open-pencil/scene-graph'
 import { everyVariableIdOf, updateTokenExpression } from '@open-pencil/scene-graph/variables'
 
+import { installPluginDataMethods, PluginDataMembers } from '#core/figma-api/plugin-data'
+import { parseFigma } from '#core/figma-api/validation'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
 import {
@@ -83,12 +86,39 @@ export function writeVariableValue(
   reconcileVariableLayouts(graph, { variables: [variable.id] })
 }
 
+type PluginDataRecord = Pick<Variable, 'pluginData'>
+
+/** Installs plugin data on a handle whose record `changing` reports as about to change. */
+function installRecordPluginData<T extends object>(
+  prototype: T,
+  record: (target: T) => PluginDataRecord,
+  changing: (target: T, method: string) => PluginDataRecord
+): void {
+  installPluginDataMethods(prototype, {
+    read: (target) => record(target).pluginData ?? [],
+    write: (target, entries, method) => {
+      const changed = changing(target, method)
+      if (entries.length > 0) changed.pluginData = entries
+      else delete changed.pluginData
+    }
+  })
+}
+
 /** A variable as Figma's plugin API hands it out, reading and writing the document's. */
-export class FigmaVariable {
+export class FigmaVariable extends PluginDataMembers {
   readonly id: string
   readonly #graph: SceneGraph
 
+  static {
+    installRecordPluginData(
+      this.prototype,
+      (variable) => variable.#variable,
+      (variable, method) => variable.#changing(method)
+    )
+  }
+
   constructor(graph: SceneGraph, id: string) {
+    super()
     this.#graph = graph
     this.id = id
   }
@@ -239,12 +269,21 @@ export class FigmaVariable {
 }
 
 /** A variable collection as Figma's plugin API hands it out. */
-export class FigmaVariableCollection {
+export class FigmaVariableCollection extends PluginDataMembers {
   readonly id: string
   readonly isExtension = false
   readonly #graph: SceneGraph
 
+  static {
+    installRecordPluginData(
+      this.prototype,
+      (collection) => collection.#collection,
+      (collection, method) => collection.#changing(method)
+    )
+  }
+
   constructor(graph: SceneGraph, id: string) {
+    super()
     this.#graph = graph
     this.id = id
   }
@@ -270,18 +309,31 @@ export class FigmaVariableCollection {
     return collection
   }
 
+  /** The collection, reported to the graph as about to change. */
+  #changing(method: string): VariableCollection {
+    const collection = this.#editable(method)
+    this.#graph.willChangeCollection(collection.id)
+    return collection
+  }
+
   get name(): string {
     return this.#collection.name
   }
 
   set name(name: string) {
-    const collection = this.#editable('set_name')
-    this.#graph.willChangeCollection(collection.id)
-    collection.name = name
+    this.#changing('set_name').name = name
   }
 
   get hiddenFromPublishing(): boolean {
-    return false
+    return this.#collection.hiddenFromPublishing ?? false
+  }
+
+  set hiddenFromPublishing(value: boolean) {
+    const property = 'hiddenFromPublishing'
+    const hidden = parseFigma(v.boolean(), value, `set_${property}`, property)
+    const collection = this.#changing(`set_${property}`)
+    if (hidden) collection.hiddenFromPublishing = true
+    else delete collection.hiddenFromPublishing
   }
 
   get modes(): Array<{ modeId: string; name: string }> {
