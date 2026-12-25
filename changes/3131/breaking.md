@@ -1,0 +1,1 @@
+- `openpencil export` no longer takes `--thumbnail`, `--width`, and `--height`, which had no effect (#3131).
