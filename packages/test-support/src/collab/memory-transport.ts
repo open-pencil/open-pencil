@@ -14,16 +14,18 @@ export type MemorySend = { from: string; to: string; track: MediaStreamTrack }
 /**
  * Rooms in memory, for tests: every peer that joins a room ID meets the others in it, and
  * messages and tracks arrive on a later microtask, as they would over a network. `sends` lists
- * the tracks peers are sending each other now.
+ * the tracks peers are sending each other now, and `peers` the IDs peers joined with, in order.
  */
 export function createMemoryRooms(): {
   join: JoinCollabRoom
   settle: () => Promise<void>
   sends: () => MemorySend[]
+  peers: () => string[]
 } {
   const rooms = new Map<string, Set<MemoryPeer>>()
   const active: MemorySend[] = []
   let nextPeer = 1
+  const joined: string[] = []
 
   const join: JoinCollabRoom = (roomId): CollabRoomTransport => {
     const room = rooms.get(roomId) ?? new Set<MemoryPeer>()
@@ -35,6 +37,7 @@ export function createMemoryRooms(): {
       leaveHandlers: [],
       trackHandler: null
     }
+    joined.push(self.id)
     const others = () => [...room].filter((peer) => peer !== self)
     const deliver = (track: MediaStreamTrack, peerId: string) => {
       const peer = others().find((candidate) => candidate.id === peerId)
@@ -117,5 +120,5 @@ export function createMemoryRooms(): {
     }
   }
 
-  return { join, settle, sends: () => [...active] }
+  return { join, settle, sends: () => [...active], peers: () => [...joined] }
 }

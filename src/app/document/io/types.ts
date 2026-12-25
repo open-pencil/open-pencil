@@ -1,4 +1,5 @@
 import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
+import type { StorageSaveBase } from '@/app/storage/sync/types'
 
 export type DocumentSourceIdentity = Readonly<{
   handle: FileSystemFileHandle | null
@@ -21,7 +22,11 @@ export type DocumentSourceAccess = {
   getDownloadName: () => string | null
   setDownloadName: (name: string | null) => void
   getStorageBinding: () => StorageDocumentBinding | null
+  /** Binds the document to stored `binding`; another document starts with no save base. */
   setStorageBinding: (binding: StorageDocumentBinding | null) => void
+  /** What the document's content was made from, which its next storage save builds on. */
+  getStorageSaveBase: () => StorageSaveBase | null
+  setStorageSaveBase: (base: StorageSaveBase | null) => void
   getDocumentKeeper: () => DocumentKeeper | null
   setDocumentKeeper: (keeper: DocumentKeeper | null) => void
   /** Whether saving writes in place rather than asking for a location. */

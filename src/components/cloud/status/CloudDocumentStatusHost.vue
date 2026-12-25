@@ -11,6 +11,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { openCloudConnect } from '@/app/cloud/connect/flow'
 import {
   conflictChoiceRequested,
+  readConflictPreview,
   resolveCloudConflict,
   type CloudConflictChoice
 } from '@/app/cloud/documents/conflict'
@@ -33,8 +34,12 @@ import { useDateFormat } from '@/app/i18n/date'
 import { createStorageAdapter } from '@/app/integrations/storage'
 import { openHomeLocation } from '@/app/shell/menu/navigation'
 import { openExternalLink, toast } from '@/app/shell/ui'
-import { getLocalCanvasStore } from '@/app/storage/local-store'
-import { resumeStorageSync } from '@/app/storage/sync'
+import {
+  readStorageConflict,
+  resumeStorageSync,
+  StorageConflictChangedError,
+  type StorageConflict
+} from '@/app/storage/sync'
 import CloudConflictDialog from '@/components/cloud/conflict/CloudConflictDialog.vue'
 
 import CloudDocumentStatus from './CloudDocumentStatus.vue'
@@ -84,26 +89,31 @@ const choice = ref<CloudConflictChoice>('keep-both')
 const localPreview = shallowRef<Blob | null>(null)
 const localPreviewURL = useObjectUrl(localPreview)
 const cloudSavedAt = ref<string | null>(null)
+/** The conflict the open choice is for, which the choice resolves only while it still waits. */
+const offered = shallowRef<StorageConflict | null>(null)
 let conflictRequest = 0
 
-async function openConflict() {
+/** Opens the choice for the document's conflict as it stands; returns whether one was opened. */
+async function openConflict(): Promise<boolean> {
   const binding = store.getStorageBinding()
-  if (!binding) return
+  if (!binding) return false
   const request = ++conflictRequest
   choice.value = 'keep-both'
-  const thumb = await getLocalCanvasStore()
-    .readThumb(binding.documentId)
-    .catch(() => null)
+  const conflict = await readStorageConflict(binding.documentId).catch(() => null)
+  const thumb = conflict ? await readConflictPreview(binding.documentId, conflict) : null
   const stored = await createStorageAdapter(binding)
     .getDocumentMetadata?.(binding.documentId)
     .catch(() => null)
   // A later request supersedes this one, and its own reads fill and open the dialog; Save to
   // can also move the document elsewhere meanwhile, and these reads describe the old place.
-  if (request !== conflictRequest || !isEqual(store.getStorageBinding(), binding)) return
+  if (request !== conflictRequest || !isEqual(store.getStorageBinding(), binding)) return false
+  if (!conflict) return false
+  offered.value = conflict
   localPreview.value = thumb ? new Blob([Uint8Array.from(thumb)], { type: 'image/png' }) : null
   cloudSavedAt.value = stored?.updatedAt ?? null
   // Opened once both copies are read, so it never shows the last conflict's preview or time.
   resolving.value = true
+  return true
 }
 
 // A notification about this tab's conflict opens the choice once the status knows of it.
@@ -121,14 +131,26 @@ watch(
 
 async function confirm(picked: CloudConflictChoice) {
   resolving.value = false
+  const conflict = offered.value
+  if (!conflict) return
   try {
     await resolveCloudConflict(
       store,
       picked,
-      t.value.conflictYourCopyName({ name: store.state.documentName })
+      t.value.conflictYourCopyName({ name: store.state.documentName }),
+      conflict
     )
-  } catch {
-    toast.error(t.value.conflictResolveFailed)
+  } catch (error) {
+    if (!(error instanceof StorageConflictChangedError)) {
+      toast.error(t.value.conflictResolveFailed)
+      return
+    }
+    // Resolved elsewhere meanwhile: the choice opens again for a save that conflicted since. A
+    // copy keeping both made before the original refused stays, and the person is told of it.
+    // Said at once: reopening waits on reads, the server's among them.
+    if (error.keptCopy) toast.info(t.value.conflictCopyKept({ name: error.keptCopy.name }))
+    const reopened = await openConflict()
+    if (!error.keptCopy && reopened) toast.info(t.value.statusConflictDetail)
   }
 }
 

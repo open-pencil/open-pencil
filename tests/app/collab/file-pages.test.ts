@@ -1,18 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import * as Y from 'yjs'
+import type * as Y from 'yjs'
 
-import { exportFigFile, readFigFile } from '@open-pencil/core/io/formats/fig'
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { isLegacyInstanceLayer } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { createMemoryRooms } from '@open-pencil/test-support/collab/memory-transport'
 
-import { openRoomSession, type RoomSession } from '@/app/collab/session'
-import { createEditorStore, type EditorStore } from '@/app/editor/session'
+import type { EditorStore } from '@/app/editor/session'
 
-const ROOM = 'cccccccccccccccccccccccccccccccc'
+import { withFileTabs, type FileTab } from '#tests/helpers/collab/file-room'
 
 /** A file whose later pages load when first shown: a cover, the components, and screens. */
 async function threePageFile(): Promise<Uint8Array> {
@@ -59,60 +57,11 @@ function pageNamed(store: EditorStore, name: string): string {
   ).id
 }
 
-/** A tab of the file in the room. */
-interface Tab {
-  store: EditorStore
-  nodes: () => number
-  session: RoomSession
-  room: () => Y.Doc
-}
-
-/**
- * Opens the file in tabs that share one room, as tabs of a Cloud document do: the first seeds the
- * room with what it has loaded, the first page, and later tabs follow it. A tab opened with
- * `saved` reopens the room from that saved state.
- */
+/** Opens the three-page file in tabs that share one room (`withFileTabs`). */
 async function withTabs(
-  run: (open: (saved?: Uint8Array) => Promise<Tab>, settle: () => Promise<void>) => Promise<void>
+  run: (open: () => Promise<FileTab>, settle: () => Promise<void>) => Promise<void>
 ) {
-  const bytes = await threePageFile()
-  const rooms = createMemoryRooms()
-  const sessions: RoomSession[] = []
-  const stores: EditorStore[] = []
-  try {
-    await run(async (saved) => {
-      const graph = await readFigFile(new File([bytes.slice()], 'Kit.fig'), {
-        populate: 'first-page'
-      })
-      const store = createEditorStore(graph)
-      let room: Y.Doc | undefined
-      const session = openRoomSession({
-        roomId: ROOM,
-        store,
-        origin: 'shared',
-        holdsDocument: true,
-        leavable: false,
-        openSavedCopy: (_roomId, ydoc) => {
-          room = ydoc
-          if (saved) Y.applyUpdate(ydoc, saved)
-          return { whenSynced: Promise.resolve(), destroy: () => undefined }
-        },
-        joinRoom: rooms.join
-      })
-      stores.push(store)
-      sessions.push(session)
-      await rooms.settle()
-      if (!session.roomHasDocument()) {
-        session.shareDocument()
-        await rooms.settle()
-      }
-      const ydoc = () => expectDefined(room, 'room')
-      return { store, session, nodes: () => ydoc().getMap('nodes').size, room: ydoc }
-    }, rooms.settle)
-  } finally {
-    for (const session of sessions) session.dispose()
-    for (const store of stores) store.dispose()
-  }
+  await withFileTabs(await threePageFile(), run)
 }
 
 async function loadPages(store: EditorStore, settle: () => Promise<void>, ...names: string[]) {
@@ -215,6 +164,28 @@ describe('pages a tab loads from its file in a room', () => {
       const third = await open()
       await loadPages(third.store, settle, 'Screens', 'Components')
       expect(named(third.store.graph, 'Body')).toEqual([])
+    })
+  })
+
+  test('keep a component layer deleted after only a page using it loaded', async () => {
+    await withTabs(async (open, settle) => {
+      const first = await open()
+      // The screens bring the button in from the components page, which stays unloaded.
+      await loadPages(first.store, settle, 'Screens')
+      expect(first.store.isPagePending(pageNamed(first.store, 'Components'))).toBe(true)
+      const body = expectDefined(named(first.store.graph, 'Body')[0], 'component body')
+      first.store.graph.deleteNode(body.id)
+      await settle()
+
+      const next = await open()
+      await settle()
+      for (const tab of [first, next]) {
+        expect(named(tab.store.graph, 'Body')).toEqual([])
+        expect(tab.room().getMap('nodes').has(body.id)).toBe(false)
+      }
+      await loadPages(next.store, settle, 'Screens', 'Components')
+      expect(named(next.store.graph, 'Body')).toEqual([])
+      expect(named(next.store.graph, 'Label')).toEqual([])
     })
   })
 

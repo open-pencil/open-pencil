@@ -36,6 +36,7 @@ import {
 } from '@/app/libraries/places/files'
 import { cacheRecentFileCover, drawHomeCardCover } from '@/app/recent-files'
 import { createCanvasId } from '@/app/storage/id'
+import type { StorageSaveBase } from '@/app/storage/sync/types'
 import { isTauri } from '@/app/tauri/env'
 import { trackDocumentFormat } from '@/app/telemetry'
 
@@ -68,6 +69,8 @@ export function createDocumentSourceActions({
   setDownloadName,
   getStorageBinding,
   setStorageBinding,
+  getStorageSaveBase,
+  setStorageSaveBase,
   getDocumentKeeper,
   setDocumentKeeper,
   hasWritableSource,
@@ -215,6 +218,8 @@ export function createDocumentSourceActions({
     setDownloadName,
     getStorageBinding,
     setStorageBinding,
+    getStorageSaveBase,
+    setStorageSaveBase,
     getDocumentKeeper,
     setDocumentKeeper,
     hasWritableSource,
@@ -355,7 +360,15 @@ export function createDocumentSourceActions({
     }
   }
 
-  function setStorageDocumentSource(binding: StorageDocumentBinding, documentName: string) {
+  /**
+   * Saves the document to stored `binding` from now on, its content made from `base`: the revision
+   * it was read from. Without one, its saves build on what this device's copy holds.
+   */
+  function setStorageDocumentSource(
+    binding: StorageDocumentBinding,
+    documentName: string,
+    base: StorageSaveBase | null = null
+  ) {
     stopWatchingFile()
     setFileHandle(null)
     setFilePath(null)
@@ -363,6 +376,7 @@ export function createDocumentSourceActions({
     setSourceIdentity({ handle: null, path: null })
     setDocumentKeeper(null)
     setStorageBinding(binding)
+    setStorageSaveBase(base)
     state.documentName = documentName
     state.autosaveEnabled = true
     markDocumentOpened()
@@ -418,7 +432,11 @@ export function createDocumentSourceActions({
     if (retargeting) return false
     retargeting = true
     committedSource = recoverySource()
-    const previous = { ...currentTarget(), documentName: state.documentName }
+    const previous = {
+      ...currentTarget(),
+      storageSaveBase: getStorageSaveBase(),
+      documentName: state.documentName
+    }
     const librariesBefore = libraryFileLocations(editor.graph)
     planTarget()
     const planned = currentTarget()
@@ -435,6 +453,7 @@ export function createDocumentSourceActions({
         now.downloadName !== planned.downloadName
       if (moved) return
       setStorageBinding(previous.storageBinding)
+      setStorageSaveBase(previous.storageSaveBase)
       setDocumentKeeper(previous.keeper)
       setFileHandle(previous.fileHandle)
       setFilePath(previous.filePath)

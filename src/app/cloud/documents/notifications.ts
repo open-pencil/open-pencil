@@ -5,7 +5,7 @@ import { messageStores } from '@open-pencil/vue/i18n'
 
 import type { EditorStore } from '@/app/editor/session'
 import { notify, type NotificationEvent } from '@/app/shell/notifications'
-import { getLocalCanvasStore } from '@/app/storage/local-store'
+import { readStorageConflict } from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 import { getTabForStore, getTabsSnapshot, switchTab } from '@/app/tabs'
 
@@ -105,11 +105,15 @@ export function watchCloudDocumentNotices(): () => void {
   })
 
   const conflicted = new Set<string>()
+  // The latest check of each document: an earlier one that answers last has nothing to say.
+  const checks = new Map<string, number>()
   let stopped = false
   async function checkConflict(documentId: string) {
-    const meta = await getLocalCanvasStore().getMeta(documentId)
-    if (stopped) return
-    if (meta?.syncStatus !== 'conflict') {
+    const check = (checks.get(documentId) ?? 0) + 1
+    checks.set(documentId, check)
+    const conflict = await readStorageConflict(documentId)
+    if (stopped || checks.get(documentId) !== check) return
+    if (!conflict) {
       conflicted.delete(documentId)
       return
     }

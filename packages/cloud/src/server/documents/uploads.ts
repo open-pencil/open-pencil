@@ -322,19 +322,20 @@ export function createDocumentUploads(
     input: CommitUploadInput
   ): Promise<DocumentSummary> {
     const upload = await ownUpload(userId, uploadId, input.checksum)
+    let landed: { checkpointed: boolean; document?: DocumentSummary } = { checkpointed: false }
     if (upload.status !== 'committed') {
       await refuseAtStorageLimit(upload.documentId)
       if (input.cover && !(await images.isCover(upload.workspaceId, input.cover))) {
         throw new UploadInvalidError()
       }
-      const checkpointed =
+      landed =
         upload.kind === 'image'
           ? await finalizeUpload(upload, input.multipart, (stored) =>
-              landImage(upload, stored).then(() => false)
+              landImage(upload, stored).then(() => ({ checkpointed: false }))
             )
           : await finalizeUpload(upload, input.multipart, (stored) =>
-              database.transaction().execute((transaction) =>
-                landRevision(transaction, {
+              database.transaction().execute(async (transaction) => ({
+                checkpointed: await landRevision(transaction, {
                   userId,
                   uploadId,
                   upload,
@@ -346,12 +347,15 @@ export function createDocumentUploads(
                   name: input.name,
                   kind: input.kind,
                   statuses: input.statuses
-                })
-              )
+                }),
+                // Read while the document is still locked, so the reply names this save's
+                // revision rather than one another editor lands right after it.
+                document: await findDocument(transaction, userId, upload.documentId)
+              }))
             )
-      if (checkpointed) announceVersions(options.onVersionsChanged, upload.documentId)
+      if (landed.checkpointed) announceVersions(options.onVersionsChanged, upload.documentId)
     }
-    const document = await findDocument(database, userId, upload.documentId)
+    const document = landed.document ?? (await findDocument(database, userId, upload.documentId))
     if (!document) throw new DocumentNotFoundError()
     return document
   }

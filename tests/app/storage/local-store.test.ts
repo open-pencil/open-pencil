@@ -8,6 +8,7 @@ import {
   resetLocalCanvasStoreForTests
 } from '@/app/storage/local-store'
 import { createIdbLocalCanvasStore } from '@/app/storage/local-store/idb'
+import { LocalCopyChangedError } from '@/app/storage/local-store/meta'
 import type { LocalCanvasStore } from '@/app/storage/local-store/store'
 
 describe('local canvas store (memory)', () => {
@@ -166,5 +167,99 @@ describe.each([
     // A write that could not list them sends none, not the earlier revision's.
     const third = await write({ coverBytes: new Uint8Array([8]) })
     expect((await store.readRevisionExtras('covered', third.revision)).statuses).toBeUndefined()
+  })
+})
+
+describe.each([
+  ['memory', createMemoryLocalCanvasStore],
+  ['IndexedDB', createIdbLocalCanvasStore]
+] as const)('local canvas kept saves (%s)', (_kind, createStore) => {
+  test('sets a revision’s file and cover aside until dropped, and only while the copy holds it', async () => {
+    const store = createStore()
+    const write = (figBytes: Uint8Array, coverBytes?: Uint8Array) =>
+      store.writeCanvas({
+        id: 'kept',
+        providerId: 'openpencil-cloud',
+        name: 'Kept',
+        figBytes,
+        coverBytes
+      })
+
+    const first = await write(new Uint8Array([1]), new Uint8Array([7]))
+    expect(await store.keepSave('kept', first.revision + 1)).toBe(false)
+    expect(await store.keepSave('kept', first.revision)).toBe(true)
+    const second = await write(new Uint8Array([2]))
+    expect(await store.keepSave('kept', second.revision)).toBe(true)
+
+    const kept = expectDefined(await store.readKeptSave('kept', first.revision))
+    expect([...kept.fig]).toEqual([1])
+    expect([...expectDefined(kept.cover)]).toEqual([7])
+    expect((await store.readKeptSave('kept', second.revision))?.cover).toBeNull()
+    expect(await store.listKeptSaves()).toHaveLength(2)
+
+    await store.dropKeptSaves('kept', first.revision)
+    expect(await store.readKeptSave('kept', first.revision)).toBeNull()
+    expect(await store.listKeptSaves()).toEqual([{ id: 'kept', revision: second.revision }])
+    await store.remove('kept')
+    expect(await store.listKeptSaves()).toEqual([])
+  })
+
+  test('sets the statuses a revision listed aside with its file', async () => {
+    const store = createStore()
+    const statuses = [{ id: '1:2', name: 'Card', status: { id: 'ready-for-dev', name: 'Ready' } }]
+    const write = (options: { statuses?: typeof statuses }) =>
+      store.writeCanvas({
+        id: 'kept',
+        providerId: 'openpencil-cloud',
+        name: 'Kept',
+        figBytes: new Uint8Array([1]),
+        ...options
+      })
+
+    const listed = await write({ statuses })
+    expect(await store.keepSave('kept', listed.revision)).toBe(true)
+    const unlisted = await write({})
+    expect(await store.keepSave('kept', unlisted.revision)).toBe(true)
+
+    expect(await store.readKeptSave('kept', listed.revision)).toMatchObject({
+      cover: null,
+      statuses
+    })
+    expect((await store.readKeptSave('kept', unlisted.revision))?.statuses).toBeUndefined()
+  })
+})
+
+describe.each([
+  ['memory', createMemoryLocalCanvasStore],
+  ['IndexedDB', createIdbLocalCanvasStore]
+] as const)('local canvas conditional writes (%s)', (_kind, createStore) => {
+  test('never stores a file handed over as a Blob over a write that landed meanwhile', async () => {
+    const store = createStore()
+    const write = (figBytes: Uint8Array | Blob, ifRevision?: number) =>
+      store.writeCanvas({
+        id: 'raced',
+        providerId: 'openpencil-cloud',
+        name: 'Raced',
+        figBytes,
+        ifRevision
+      })
+    const opened = await write(new Uint8Array([1]))
+
+    // A write over the opened revision, whose file is read from a Blob, and another write at once.
+    const [conditional, other] = await Promise.allSettled([
+      write(new Blob([new Uint8Array([2])]), opened.revision),
+      write(new Uint8Array([3]))
+    ])
+
+    // Whichever went first, the other write is the copy now; the conditional one went in before it
+    // or was refused.
+    if (other.status === 'rejected') throw other.reason
+    expect(await store.getMeta('raced')).toMatchObject({ revision: other.value.revision })
+    expect([...expectDefined(await store.readFig('raced'))]).toEqual([3])
+    expect(
+      conditional.status === 'fulfilled'
+        ? conditional.value.revision < other.value.revision
+        : conditional.reason instanceof LocalCopyChangedError
+    ).toBe(true)
   })
 })
