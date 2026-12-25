@@ -248,6 +248,7 @@ mod platform {
     struct Notification(HANDLE);
     // SAFETY: the handle is only queried, which Windows allows from any thread.
     unsafe impl Send for Notification {}
+    // SAFETY: as for `Send`; nothing changes the handle once it is made.
     unsafe impl Sync for Notification {}
 
     fn low_memory() -> Option<bool> {
@@ -267,7 +268,7 @@ mod platform {
 
     fn memory_load() -> Option<u32> {
         let mut status = MEMORYSTATUSEX {
-            dwLength: u32::try_from(std::mem::size_of::<MEMORYSTATUSEX>()).ok()?,
+            dwLength: u32::try_from(size_of::<MEMORYSTATUSEX>()).ok()?,
             ..Default::default()
         };
         // SAFETY: `status` is sized as its `dwLength` says.
