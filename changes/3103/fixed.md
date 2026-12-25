@@ -1,0 +1,2 @@
+- Editing a component no longer resizes nested instances swapped to another variant, or text whose font size comes from a variable in another mode, inside its instances (#3103).
+- A stroke color set on a layer inside an instance keeps the component's stroke weight, instead of switching between the old and the new weight on every edit of the component (#3103).

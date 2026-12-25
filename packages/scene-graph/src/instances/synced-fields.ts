@@ -26,7 +26,7 @@ import {
   effectiveBoundVariables,
   type TextStyleLookup
 } from '../variables/style-bindings'
-import { remeasureChangedText, type SyncedPlacement } from './content-size'
+import type { SyncedPlacement } from './content-size'
 import { INSTANCE_SYNC_FIELDS, instanceFieldOwner } from './fields'
 import { followPathLettering } from './path-lettering'
 import { PLACEMENT_FIELDS, placedByConstraints } from './placement'
@@ -85,6 +85,7 @@ export interface SyncedFieldsInput {
   factor: number
   /** Fields the copy keeps: overridden, bound, or driven by a property. */
   skip: (key: string) => boolean
+  sizesFromShownComponent?: readonly string[]
   /** The values its owner records for the copy, which it shows over the layer's. */
   recorded?: Partial<SceneNode>
 }
@@ -95,7 +96,14 @@ export function copySyncedFields(
   updates: Partial<SceneNode>,
   copy: SceneNode,
   source: SceneNode,
-  { compParent, instParent, factor, skip, recorded = {} }: SyncedFieldsInput
+  {
+    compParent,
+    instParent,
+    factor,
+    skip,
+    sizesFromShownComponent,
+    recorded = {}
+  }: SyncedFieldsInput
 ): SyncedPlacement {
   // In an auto layout flow the layout places the copy, as it placed the component's layer.
   const placedByLayout = instParent.layoutMode !== 'NONE' && source.layoutPositioning !== 'ABSOLUTE'
@@ -109,7 +117,7 @@ export function copySyncedFields(
       continue
     }
     if (skip(key) || (owner && skip(owner))) continue
-    const from = placement ? placed : source
+    const from = placement && !sizesFromShownComponent?.includes(key) ? placed : source
     // Most fields already match: comparing first spares cloning them for nothing.
     if (copy[key] === from[key] || isEqual(copy[key], from[key])) {
       continue
@@ -118,7 +126,6 @@ export function copySyncedFields(
   }
   // New paints bring their style link, unless the copy keeps a style of its own.
   if (updates.fills) updates.fillStyleId = followedStyle(recorded, skip, copy, source)
-  remeasureChangedText(updates, copy)
   return { placed, x: !placedByLayout && !skip('x'), y: !placedByLayout && !skip('y') }
 }
 
@@ -133,19 +140,32 @@ function followedStyle(
   return skip('fillStyleId') ? copy.fillStyleId : source.fillStyleId
 }
 
-export function updateSyncedProps(
+export interface ResolvedProps {
+  readonly resolved: Partial<SceneNode>
+}
+
+export function resolveSyncedBindings(
   graph: SceneGraph,
   target: SceneNode,
   updates: Partial<SceneNode>,
+  kept: (field: string) => boolean
+): ResolvedProps {
+  // Read before either resolver, which gives the copy its new modes to resolve in.
+  const remoded = changesModes(target, updates)
+  resolveBoundNumbersInPlace(graph, target, updates, kept, remoded)
+  resolveBoundValuesInPlace(graph, target, updates, kept, remoded)
+  return { resolved: updates }
+}
+
+export function updateSyncedProps(
+  graph: SceneGraph,
+  target: SceneNode,
+  { resolved: updates }: ResolvedProps,
   /** A field the copy keeps as its own, which the sync leaves as it is. */
   kept: (field: string) => boolean = () => false,
   /** The component's layer, whose letters a text on a path takes while it looks the same. */
   source?: SceneNode
 ): void {
-  // Read before either resolver, which gives the copy its new modes to resolve in.
-  const remoded = changesModes(target, updates)
-  resolveBoundNumbersInPlace(graph, target, updates, kept, remoded)
-  resolveBoundValuesInPlace(graph, target, updates, kept, remoded)
   if (updates.fills || updates.strokes || updates.boundVariables) {
     applySyncedModes(graph, target, updates)
     keepCopyBoundPaints(graph, target, updates)
@@ -190,16 +210,14 @@ export function applySyncedStrokeLines(
   for (const key of STROKE_LINE_KEYS) {
     const field = STROKE_LINE_FIELDS[key]
     const own = kept(field)
-    // A field the copy keeps shows the value its owner records for it, when the sync writes one.
-    const value = own ? (updates[field] ?? target[field]) : updates[field]
-    if (value === undefined) continue
+    const shown = updates[field] ?? target[field]
     // A field the copy overrides holds for every stroke; the component's own values keep its
     // strokes' differences unless a binding resolved the first one apart.
     const differs = own
-      ? strokes.some((stroke) => !isEqual(value, strokeLine(stroke, key)))
-      : !isEqual(value, strokeLine(first, key))
+      ? strokes.some((stroke) => !isEqual(shown, strokeLine(stroke, key)))
+      : !isEqual(shown, strokeLine(first, key))
     if (!differs) continue
-    Reflect.set(lines, key, value)
+    Reflect.set(lines, key, shown)
     set = true
   }
   if (set) updates.strokes = withStrokeLines(strokes, lines)

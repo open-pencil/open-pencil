@@ -90,6 +90,47 @@ describe('collab component instances', () => {
     )
   })
 
+  test('an edit on either side leaves a swapped nested instance at the size of what it shows', async () => {
+    await withSyncedStores(
+      async (stores) => {
+        const { graph } = stores.hostStore
+        const pageId = expectDefined(graph.getPages()[0], 'first page').id
+        const badge = (name: string, width: number) =>
+          graph.createNode('COMPONENT', pageId, { name, width, height: 20 })
+        const small = badge('Small', 32)
+        const wide = badge('Wide', 96)
+        const row = graph.createNode('COMPONENT', pageId, { name: 'Row', width: 200, height: 40 })
+        const dot = graph.createNode('ELLIPSE', row.id, { name: 'Dot', width: 20, height: 20 })
+        const template = expectDefined(graph.createInstance(small.id, row.id), 'template')
+        const placed = expectDefined(graph.createInstance(row.id, pageId), 'placed row')
+        const copyId = expectDefined(placed.childIds[1], 'copy')
+        graph.swapInstanceComponent(copyId, wide.id)
+        stores.hostSync.syncAllNodesToYjs()
+        await settleAll()
+        const dotCopyId = expectDefined(placed.childIds[0], 'copy of the dot')
+        const sides = [stores.hostStore.graph, stores.peerStore.graph]
+        const widths = () => sides.map((side) => getNodeOrThrow(side, copyId).width)
+        const opacities = () => sides.map((side) => getNodeOrThrow(side, dotCopyId).opacity)
+
+        stores.hostStore.updateNodeWithUndo(dot.id, { opacity: 0.5 })
+        await settleAll()
+        expect(opacities()).toEqual([0.5, 0.5])
+        expect(widths()).toEqual([96, 96])
+        stores.peerStore.updateNodeWithUndo(dot.id, { opacity: 0.25 })
+        await settleAll()
+        expect(opacities()).toEqual([0.25, 0.25])
+        expect(widths()).toEqual([96, 96])
+
+        stores.peerStore.updateNodeWithUndo(template.id, { width: 50 })
+        await settleAll()
+        stores.hostStore.updateNodeWithUndo(small.id, { width: 50 })
+        await settleAll()
+        expect(widths()).toEqual([50, 50])
+      },
+      { bindGraphEvents: true }
+    )
+  })
+
   test('a collaborator’s component edit reaches the instances it synced', async () => {
     await withSyncedStores(
       async (stores) => {
