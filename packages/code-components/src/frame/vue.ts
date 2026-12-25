@@ -13,6 +13,7 @@ import {
   slotElement,
   type ComponentProps,
   type FrameworkAdapter,
+  plainData,
   type MountedComponent,
   type SetupContext
 } from './adapter'
@@ -21,17 +22,6 @@ import {
 function constructorNames(type: unknown): string[] {
   const types = Array.isArray(type) ? type : [type]
   return types.flatMap((item: unknown) => (typeof item === 'function' ? [item.name] : []))
-}
-
-/** `value` as the plain data it holds, or nothing for a value a document cannot keep. */
-function plainData(value: unknown): { default?: unknown } {
-  if (value === undefined) return {}
-  try {
-    const text = JSON.stringify(value)
-    return typeof text === 'string' ? { default: JSON.parse(text) as unknown } : {}
-  } catch {
-    return {}
-  }
 }
 
 /**

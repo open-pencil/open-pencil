@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { resolve, sep } from 'node:path'
 
@@ -176,6 +176,19 @@ const ofProject = (root: string, module: string) =>
   !/[?#\0]/.test(module) &&
   resolve(root, module.slice(1)).startsWith(root + sep)
 
+/** A file whose change may change what a component's types say. */
+const TYPED_SOURCE = /\.[cm]?tsx?$/
+
+/** Whether `file` is, links followed, a file under `root` and not one a link there leads out to. */
+async function insideProject(root: string, file: string): Promise<boolean> {
+  try {
+    const [project, actual] = await Promise.all([realpath(root), realpath(file)])
+    return actual.startsWith(project + sep)
+  } catch {
+    return false
+  }
+}
+
 /**
  * Reads which names the project's modules may export components by, from each module as the
  * server transforms it, which is JavaScript whatever it was written in. A module is read again
@@ -289,8 +302,11 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
       const exportsOf = createExportsReader(server)
       const root = resolve(server.config.root)
       const propsOf = createPropsReader(root, options.tsconfig)
-      // What a component's types say changes with any file they are written across.
-      server.watcher.on('all', () => propsOf.changed())
+      // What a component's types say changes with any file they are written across, and with
+      // no other: reading them again is work the server does between its own requests.
+      server.watcher.on('all', (_event, path) => {
+        if (TYPED_SOURCE.test(path)) propsOf.changed()
+      })
       /**
        * Answers a request of the host page's own with what `work` makes of its body, read as
        * `schema` says.
@@ -326,11 +342,18 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
           next(error)
         }
       }
-      /** The props the types of a component of the project declare; none for any other file. */
-      const typedProps = async (asked: v.InferOutput<typeof projectPropsRequestSchema>) =>
-        ofProject(root, asked.module)
-          ? propsOf.props(resolve(root, asked.module.slice(1)), asked.export)
-          : []
+      /**
+       * The props the types of a component of the project declare. Only a component is read:
+       * an export the server itself finds in the module as it serves it, in a file of the
+       * project's own. Any other file's types are not this page's to ask for.
+       */
+      async function typedProps(asked: v.InferOutput<typeof projectPropsRequestSchema>) {
+        const { module, export: named = DEFAULT_EXPORT } = asked
+        const exported = await exportsOf([module])
+        if (!exported[module].includes(named)) return []
+        const file = resolve(root, module.slice(1))
+        return (await insideProject(root, file)) ? propsOf.props(file, asked.export) : []
+      }
       // Under the server's public base, as the editor asks for it: middleware added here runs
       // before Vite's own strips the base from a request.
       server.middlewares.use(

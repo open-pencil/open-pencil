@@ -22,8 +22,8 @@ test('a project lists a component by its module, and by the name the module expo
 
 test('the props a project lists are declared as a component declares its own', () => {
   expect(configuredProps(cardTitle)).toEqual([
-    { name: 'title', types: ['String'], required: true, default: 'Create project' },
-    { name: 'size', types: [], required: false, options: ['sm', 'lg'] }
+    { name: 'title', default: 'Create project', types: ['String'], required: true },
+    { name: 'size', options: ['sm', 'lg'] }
   ])
   expect(configuredProps(undefined)).toEqual([])
 })
@@ -34,17 +34,27 @@ test('a component renders with the default its project gives a prop, and with no
 
 test("what is known of a prop goes over what its framework reads, in the framework's order", () => {
   const read = [
-    { name: 'size', types: ['String'], required: false },
+    { name: 'size', types: ['String'], required: true },
     { name: 'title', types: ['String'], required: false }
   ]
 
   expect(declaredProps(read, configuredProps(cardTitle))).toEqual([
-    { name: 'size', types: [], required: false, options: ['sm', 'lg'] },
+    { name: 'size', types: ['String'], required: true, options: ['sm', 'lg'] },
     { name: 'title', types: ['String'], required: true, default: 'Create project' }
   ])
-  expect(declaredProps([], [{ name: 'tone', types: [], required: false }])).toEqual([
+  expect(declaredProps([], [{ name: 'tone' }])).toEqual([
     { name: 'tone', types: [], required: false }
   ])
+})
+
+test('a default no document can keep is rendered with and not listed', () => {
+  const onPress = () => undefined
+  const pressed = v.parse(componentsConfigSchema, {
+    '/src/Button.tsx': { props: { onPress: { default: onPress } } }
+  })['/src/Button.tsx']
+
+  expect(configuredProps(pressed)).toEqual([{ name: 'onPress' }])
+  expect(configuredDefaults(pressed)).toEqual({ onPress })
 })
 
 test('a config that names a kind of value the editor does not edit is not read', () => {

@@ -1,22 +1,24 @@
 import type { ComponentProps } from '../frame'
-import { PROP_TYPE_CONSTRUCTORS, type ComponentConfig, type ComponentProp } from '../schema'
+import { plainData, type KnownProp } from '../frame/adapter'
+import { PROP_TYPE_CONSTRUCTORS, type ComponentConfig } from '../schema'
 
 /** The name a project's setup lists a component by: its module, and the name it is exported by. */
 export function componentKey(module: string, named?: string): string {
   return named === undefined ? module : `${module}#${named}`
 }
 
-/** The props a project's `config` lists for a component, as a component declares its own. */
-export function configuredProps(config: ComponentConfig | undefined): ComponentProp[] {
+/**
+ * What a project's `config` says of a component's props, and no more: what it leaves unsaid of
+ * a prop stays as the component declares it. A default that is no plain data, such as a
+ * function, is rendered with and not listed, since a document cannot keep it.
+ */
+export function configuredProps(config: ComponentConfig | undefined): KnownProp[] {
   return Object.entries(config?.props ?? {}).map(([name, prop]) => {
-    const declared: ComponentProp = {
-      name,
-      types: prop.type === undefined ? [] : [PROP_TYPE_CONSTRUCTORS[prop.type]],
-      required: prop.required ?? false
-    }
-    if (prop.default !== undefined) declared.default = prop.default
-    if (prop.options !== undefined) declared.options = prop.options
-    return declared
+    const known: KnownProp = { name, ...plainData(prop.default) }
+    if (prop.type !== undefined) known.types = [PROP_TYPE_CONSTRUCTORS[prop.type]]
+    if (prop.required !== undefined) known.required = prop.required
+    if (prop.options !== undefined) known.options = prop.options
+    return known
   })
 }
 

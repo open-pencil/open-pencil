@@ -14,11 +14,19 @@ interface ButtonProps extends ComponentProps<'button'>, Variants<{ size: typeof 
   onPress?: (label: string) => void
 }
 
-export function Button({ label, tone = 'plain', count = 2, busy, children }: ButtonProps) {
+export function Button({
+  label,
+  tone = 'plain',
+  count = 2,
+  busy,
+  tags = ['new'],
+  children
+}: ButtonProps) {
   return (
     <button data-tone={tone} aria-busy={busy}>
       {label}
       {count}
+      {tags.length}
       {children}
     </button>
   )
@@ -29,3 +37,11 @@ export function Badge({ text }: { text: string }) {
 }
 
 export const SETTINGS = { dense: true }
+
+function Label({ text, strong = false }: { text: string; strong?: boolean }) {
+  return strong ? <strong>{text}</strong> : <span>{text}</span>
+}
+
+export { Label as Caption }
+
+export default Badge
