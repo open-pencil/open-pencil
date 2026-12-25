@@ -227,6 +227,26 @@ describe.each([
     })
     expect((await store.readKeptSave('kept', unlisted.revision))?.statuses).toBeUndefined()
   })
+
+  test('fills a save set aside before its write put the statuses in', async () => {
+    const store = createStore()
+    const statuses = [{ id: '1:2', name: 'Card', status: { id: 'ready-for-dev', name: 'Ready' } }]
+    const write = (options: { revision?: number; statuses?: typeof statuses }) =>
+      store.writeCanvas({
+        id: 'kept',
+        providerId: 'openpencil-cloud',
+        name: 'Kept',
+        figBytes: new Uint8Array([1]),
+        ...options
+      })
+
+    // Another window sets the revision aside between its file going in and its statuses.
+    const { revision } = await write({})
+    expect(await store.keepSave('kept', revision)).toBe(true)
+    await write({ revision, statuses })
+
+    expect((await store.readKeptSave('kept', revision))?.statuses).toEqual(statuses)
+  })
 })
 
 describe.each([

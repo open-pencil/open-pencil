@@ -1,7 +1,5 @@
 import type { DBSchema } from 'idb'
 
-import { createMutex } from '@open-pencil/std/async'
-
 import type { StorageLayerStatus } from '@/app/integrations/storage/types'
 import {
   APP_DATABASE_NAMES,
@@ -100,23 +98,6 @@ interface LocalCanvasKeptDatabase extends DBSchema {
   }
 }
 
-/**
- * A copy's write and setting one of its saves aside take turns, across the app's windows: the
- * write puts a revision's cover and statuses in after its file, in another database, and a save
- * set aside between the two would keep that revision without them.
- */
-const LOCAL_COPY_LOCK_PREFIX = 'open-pencil:storage:local-copy:'
-
-/** Without Web Locks, copies take turns within this window only. */
-const inThisWindow = createMutex()
-
-/** Runs `change` to the copy of document `id` once no other window is changing it. */
-function inCopyTurn<T>(id: string, change: () => Promise<T>): Promise<T> {
-  const locks: LockManager | undefined =
-    typeof navigator === 'undefined' ? undefined : navigator.locks
-  return locks ? locks.request(LOCAL_COPY_LOCK_PREFIX + id, change) : inThisWindow.run(change)
-}
-
 /** Every kept save of document `id`. */
 function keptSavesOf(id: string): IDBKeyRange {
   return IDBKeyRange.bound([id, -Infinity], [id, Infinity])
@@ -134,6 +115,31 @@ export function createIdbLocalCanvasStore(): LocalCanvasStore {
 
   async function readBinary(storeName: 'fig' | 'thumb', id: string): Promise<Uint8Array | null> {
     return readStoredBinary(await (await database.open()).get(storeName, id))
+  }
+
+  /**
+   * Gives kept save `revision` the cover and statuses its write left, once they are in. A write
+   * puts them in after its file, in another database, so another window may set the revision aside
+   * between the two: the write and the set-aside each call this after their own step, and
+   * whichever goes second fills the kept save, in either order.
+   */
+  async function fillKeptSave(id: string, revision: number): Promise<void> {
+    const extras = await (await covers.open()).get('cover', id)
+    if (extras?.revision !== revision || (!extras.bytes && !extras.statuses)) return
+    const transaction = (await kept.open()).transaction('save', 'readwrite')
+    const saves = transaction.objectStore('save')
+    const save = await saves.get([id, revision])
+    if (save && ((!save.cover && extras.bytes) || (!save.statuses && extras.statuses))) {
+      await saves.put(
+        {
+          ...save,
+          cover: save.cover ?? extras.bytes ?? null,
+          statuses: save.statuses ?? extras.statuses
+        },
+        [id, revision]
+      )
+    }
+    await transaction.done
   }
 
   return {
@@ -162,51 +168,47 @@ export function createIdbLocalCanvasStore(): LocalCanvasStore {
     async writeCanvas(input: LocalCanvasWriteInput) {
       const storeBinary = await binaryStorage()
       const fig = await storedBinary(input.figBytes)
-      return inCopyTurn(input.id, async () => {
-        const transaction = (await database.open()).transaction(
-          ['meta', 'fig', 'thumb'],
-          'readwrite'
-        )
-        const figStore = transaction.objectStore('fig')
-        const thumbStore = transaction.objectStore('thumb')
-        const metaStore = transaction.objectStore('meta')
-        const existing = (await metaStore.get(input.id)) ?? null
-        checkWriteOver(input, existing)
+      const transaction = (await database.open()).transaction(['meta', 'fig', 'thumb'], 'readwrite')
+      const figStore = transaction.objectStore('fig')
+      const thumbStore = transaction.objectStore('thumb')
+      const metaStore = transaction.objectStore('meta')
+      const existing = (await metaStore.get(input.id)) ?? null
+      checkWriteOver(input, existing)
 
-        let hasThumb = existing?.hasThumb ?? false
-        await figStore.put(fig, input.id)
+      let hasThumb = existing?.hasThumb ?? false
+      await figStore.put(fig, input.id)
 
-        if (input.thumbBytes != null) {
-          if (input.thumbBytes.byteLength > 0) {
-            await thumbStore.put(storeBinary(input.thumbBytes), input.id)
-            hasThumb = true
-          } else {
-            await thumbStore.delete(input.id)
-            hasThumb = false
-          }
+      if (input.thumbBytes != null) {
+        if (input.thumbBytes.byteLength > 0) {
+          await thumbStore.put(storeBinary(input.thumbBytes), input.id)
+          hasThumb = true
+        } else {
+          await thumbStore.delete(input.id)
+          hasThumb = false
         }
+      }
 
-        const meta = buildWriteMeta(input, existing, hasThumb)
-        await metaStore.put(meta)
-        await transaction.done
-        // The cover and statuses of this revision, or none: an earlier revision's no longer match
-        // the file. A save that lost the race to a newer one leaves the newer revision's in place.
-        const coverTransaction = (await covers.open()).transaction('cover', 'readwrite')
-        const coverStore = coverTransaction.objectStore('cover')
-        const stored = await coverStore.get(input.id)
-        if (!stored || stored.revision <= meta.revision) {
-          if (input.coverBytes?.byteLength || input.statuses) {
-            const kept: RevisionExtrasRow = { revision: meta.revision }
-            if (input.coverBytes?.byteLength) kept.bytes = storeBinary(input.coverBytes)
-            if (input.statuses) kept.statuses = input.statuses
-            await coverStore.put(kept, input.id)
-          } else {
-            await coverStore.delete(input.id)
-          }
+      const meta = buildWriteMeta(input, existing, hasThumb)
+      await metaStore.put(meta)
+      await transaction.done
+      // The cover and statuses of this revision, or none: an earlier revision's no longer match
+      // the file. A save that lost the race to a newer one leaves the newer revision's in place.
+      const coverTransaction = (await covers.open()).transaction('cover', 'readwrite')
+      const coverStore = coverTransaction.objectStore('cover')
+      const stored = await coverStore.get(input.id)
+      if (!stored || stored.revision <= meta.revision) {
+        if (input.coverBytes?.byteLength || input.statuses) {
+          const kept: RevisionExtrasRow = { revision: meta.revision }
+          if (input.coverBytes?.byteLength) kept.bytes = storeBinary(input.coverBytes)
+          if (input.statuses) kept.statuses = input.statuses
+          await coverStore.put(kept, input.id)
+        } else {
+          await coverStore.delete(input.id)
         }
-        await coverTransaction.done
-        return meta
-      })
+      }
+      await coverTransaction.done
+      await fillKeptSave(input.id, meta.revision)
+      return meta
     },
 
     async upsertIndexMeta(input) {
@@ -275,20 +277,19 @@ export function createIdbLocalCanvasStore(): LocalCanvasStore {
     },
 
     async keepSave(id: string, revision: number) {
-      return inCopyTurn(id, async () => {
-        // The row and file read together, so the bytes kept are the revision's.
-        const transaction = (await database.open()).transaction(['meta', 'fig'], 'readonly')
-        const meta = await transaction.objectStore('meta').get(id)
-        const fig = await transaction.objectStore('fig').get(id)
-        await transaction.done
-        if (meta?.revision !== revision || !meta.hasFig || !fig) return false
-        const saved = await (await covers.open()).get('cover', id)
-        const own = saved?.revision === revision ? saved : undefined
-        await (
-          await kept.open()
-        ).put('save', { fig, cover: own?.bytes ?? null, statuses: own?.statuses }, [id, revision])
-        return true
-      })
+      // The row and file read together, so the bytes kept are the revision's.
+      const transaction = (await database.open()).transaction(['meta', 'fig'], 'readonly')
+      const meta = await transaction.objectStore('meta').get(id)
+      const fig = await transaction.objectStore('fig').get(id)
+      await transaction.done
+      if (meta?.revision !== revision || !meta.hasFig || !fig) return false
+      const saved = await (await covers.open()).get('cover', id)
+      const own = saved?.revision === revision ? saved : undefined
+      await (
+        await kept.open()
+      ).put('save', { fig, cover: own?.bytes ?? null, statuses: own?.statuses }, [id, revision])
+      await fillKeptSave(id, revision)
+      return true
     },
 
     async readKeptSave(id: string, revision: number) {
