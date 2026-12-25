@@ -25,8 +25,10 @@ export function themeWriteFailed(): boolean {
 }
 
 export const customThemes = useLocalStorage<ThemeDefinition[]>(STORAGE_KEY, [], {
-  // Written as it changes, so a save knows at once whether the theme was kept.
+  // Written as it changes, so a save knows at once whether the theme was kept, and only then: a page
+  // that only reads them stores nothing.
   flush: 'sync',
+  writeDefaults: false,
   onError: (error) => {
     lastWriteError = error
     console.warn('Could not keep the themes on this device', error)

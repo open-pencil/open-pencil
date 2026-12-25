@@ -440,6 +440,9 @@ export const appPreferences = useLocalStorage<AppPreferences>(
   STORAGE_KEY,
   structuredClone(DEFAULT_APP_PREFERENCES),
   {
+    // Nothing is stored until something changes, so a page that only reads, such as Cloud's or
+    // the metrics dashboard, leaves storage as it found it.
+    writeDefaults: false,
     serializer: {
       read: (text) => {
         const parsed = v.safeParse(v.pipe(v.string(), v.parseJson()), text)
