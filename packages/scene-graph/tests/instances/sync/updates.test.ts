@@ -10,11 +10,7 @@ import {
 } from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
-
-function must<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new Error(`Missing ${what}`)
-  return value
-}
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 /**
  * A Chip whose width and whose bar's width are bound to a Size variable (S 100, L 200), drawn
@@ -24,7 +20,7 @@ function chipInLargeCard() {
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
   const collection = graph.createCollection('Size')
-  const large = must(graph.createMode(collection.id, 'L'), 'mode')
+  const large = expectDefined(graph.createMode(collection.id, 'L'), 'mode')
   const width = graph.createVariable('Width', 'FLOAT', collection.id, 100)
   width.valuesByMode[large] = 200
   const chip = graph.createNode('COMPONENT', page, { name: 'Chip', width: 100, height: 20 })
@@ -32,14 +28,14 @@ function chipInLargeCard() {
   const bar = graph.createNode('RECTANGLE', chip.id, { name: 'Bar', width: 100, height: 4 })
   graph.bindVariable(bar.id, 'width', width.id)
   const card = graph.createNode('COMPONENT', page, { name: 'Card', width: 300, height: 40 })
-  must(graph.createInstance(chip.id, card.id), 'chip in card')
-  const placed = must(graph.createInstance(card.id, page), 'placed card')
+  expectDefined(graph.createInstance(chip.id, card.id), 'chip in card')
+  const placed = expectDefined(graph.createInstance(card.id, page), 'placed card')
   // The placed card sets its own mode, as the editor and the reader record it.
   setLayerOverride(graph, placed, 'variableModes')
   graph.updateNode(placed.id, { variableModes: { [collection.id]: large } })
   reconcileVariableBindings(graph)
-  const nested = () => must(graph.getChildren(placed.id)[0], 'nested chip')
-  const nestedBar = () => must(graph.getChildren(nested().id)[0], 'nested bar')
+  const nested = () => expectDefined(graph.getChildren(placed.id)[0], 'nested chip')
+  const nestedBar = () => expectDefined(graph.getChildren(nested().id)[0], 'nested bar')
   return { graph, chip, card, nested, nestedBar }
 }
 
@@ -56,8 +52,8 @@ test('syncing an edited component keeps a bound number in the mode its copy sits
 
 test('syncing a component that rebinds a number resolves its copies by the new binding', () => {
   const { graph, chip, card, nested } = chipInLargeCard()
-  const collection = must([...graph.variableCollections.values()][0], 'collection')
-  const large = must(
+  const collection = expectDefined([...graph.variableCollections.values()][0], 'collection')
+  const large = expectDefined(
     collection.modes.find((mode) => mode.name === 'L'),
     'mode'
   ).modeId
@@ -86,7 +82,7 @@ test('syncing a component that rebinds a number keeps the value its instance ove
   const chip = graph.createNode('COMPONENT', page, { name: 'Chip', width: 40, height: 20 })
   graph.bindVariable(chip.id, 'opacity', faded.id)
   reconcileVariableBindings(graph)
-  const instance = must(graph.createInstance(chip.id, page), 'instance')
+  const instance = expectDefined(graph.createInstance(chip.id, page), 'instance')
   setLayerOverride(graph, instance, 'opacity')
   graph.updateNode(instance.id, { opacity: 0.3 })
 
@@ -94,7 +90,7 @@ test('syncing a component that rebinds a number keeps the value its instance ove
   reconcileVariableBindings(graph, { subtrees: [chip.id] })
   graph.syncInstances(chip.id)
 
-  expect(must(graph.getNode(instance.id), 'synced instance').opacity).toBe(0.3)
+  expect(expectDefined(graph.getNode(instance.id), 'synced instance').opacity).toBe(0.3)
 })
 
 // Figma (desktop 126) keeps such a layer at its x and grows it, in the instance's mode and
@@ -104,7 +100,7 @@ test('syncing keeps a right-constrained layer at its x as its bound width grows'
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
   const collection = graph.createCollection('Size')
-  const large = must(graph.createMode(collection.id, 'L'), 'mode')
+  const large = expectDefined(graph.createMode(collection.id, 'L'), 'mode')
   const width = graph.createVariable('Width', 'FLOAT', collection.id, 100)
   width.valuesByMode[large] = 200
   const box = graph.createNode('COMPONENT', page, { name: 'Box', width: 300, height: 40 })
@@ -116,7 +112,7 @@ test('syncing keeps a right-constrained layer at its x as its bound width grows'
     horizontalConstraint: 'MAX'
   })
   graph.bindVariable(bar.id, 'width', width.id)
-  const placed = must(graph.createInstance(box.id, page), 'placed box')
+  const placed = expectDefined(graph.createInstance(box.id, page), 'placed box')
   setLayerOverride(graph, placed, 'variableModes')
   graph.updateNode(placed.id, { variableModes: { [collection.id]: large } })
   reconcileVariableBindings(graph)
@@ -124,7 +120,7 @@ test('syncing keeps a right-constrained layer at its x as its bound width grows'
   graph.updateNode(box.id, { opacity: 0.9 })
   graph.syncInstances(box.id)
 
-  const copy = must(graph.getChildren(placed.id)[0], 'bar copy')
+  const copy = expectDefined(graph.getChildren(placed.id)[0], 'bar copy')
   expect(copy.width).toBe(200)
   expect(copy.x).toBe(180)
 })
@@ -133,19 +129,19 @@ test('syncing a component that changed its own mode resolves its copies in the n
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
   const collection = graph.createCollection('Size')
-  const large = must(graph.createMode(collection.id, 'L'), 'mode')
+  const large = expectDefined(graph.createMode(collection.id, 'L'), 'mode')
   const width = graph.createVariable('Width', 'FLOAT', collection.id, 100)
   width.valuesByMode[large] = 200
   const chip = graph.createNode('COMPONENT', page, { name: 'Chip', width: 100, height: 20 })
   graph.bindVariable(chip.id, 'width', width.id)
-  const instance = must(graph.createInstance(chip.id, page), 'instance')
+  const instance = expectDefined(graph.createInstance(chip.id, page), 'instance')
   expect(instance.width).toBe(100)
 
   graph.updateNode(chip.id, { variableModes: { [collection.id]: large } })
   reconcileVariableBindings(graph, { subtrees: [chip.id] })
   graph.syncInstances(chip.id)
 
-  const synced = must(graph.getNode(instance.id), 'synced instance')
+  const synced = expectDefined(graph.getNode(instance.id), 'synced instance')
   expect(synced.variableModes).toEqual({ [collection.id]: large })
   expect(synced.width).toBe(200)
 })
@@ -158,14 +154,14 @@ test('syncing a component keeps a bound number its instance overrides', () => {
   const chip = graph.createNode('COMPONENT', page, { name: 'Chip', width: 40, height: 20 })
   graph.bindVariable(chip.id, 'opacity', faded.id)
   reconcileVariableBindings(graph)
-  const instance = must(graph.createInstance(chip.id, page), 'instance')
+  const instance = expectDefined(graph.createInstance(chip.id, page), 'instance')
   setLayerOverride(graph, instance, 'opacity')
   graph.updateNode(instance.id, { opacity: 0.3 })
 
   graph.updateNode(chip.id, { width: 60 })
   graph.syncInstances(chip.id)
 
-  const synced = must(graph.getNode(instance.id), 'synced instance')
+  const synced = expectDefined(graph.getNode(instance.id), 'synced instance')
   expect(synced.width).toBe(60)
   expect(synced.opacity).toBe(0.3)
 })
@@ -184,10 +180,13 @@ test.each(['fills', 'strokes'] as const)(
     const shape = graph.createNode('RECTANGLE', inner.id, { name: 'Shape', [list]: [paint(gray)] })
     graph.bindVariable(shape.id, `${list}/0/color`, tone.id)
     const outer = graph.createNode('COMPONENT', page, { name: 'Outer' })
-    must(graph.createInstance(inner.id, outer.id), 'inner in outer')
-    const placed = must(graph.createInstance(outer.id, page), 'placed outer')
+    expectDefined(graph.createInstance(inner.id, outer.id), 'inner in outer')
+    const placed = expectDefined(graph.createInstance(outer.id, page), 'placed outer')
     const nested = () =>
-      must(graph.getChildren(must(graph.getChildren(placed.id)[0], 'nested inner').id)[0], 'shape')
+      expectDefined(
+        graph.getChildren(expectDefined(graph.getChildren(placed.id)[0], 'nested inner').id)[0],
+        'shape'
+      )
     const literal = [paint({ r: 0.1, g: 0.2, b: 0.3, a: 1 })]
     // The outer instance claims the shape's paints; the shape itself binds nothing.
     graph.updateNode(nested().id, { [list]: literal, boundVariables: {} })
@@ -223,7 +222,7 @@ test('syncing places copies by their constraints, exactly, and keeps them turned
     horizontalConstraint: 'STRETCH'
   })
   const resized = (width: number, height: number) => {
-    const instance = must(graph.createInstance(box.id, page), 'instance')
+    const instance = expectDefined(graph.createInstance(box.id, page), 'instance')
     for (const field of ['width', 'height']) setLayerOverride(graph, instance, field)
     graph.updateNode(instance.id, { width, height })
     return instance
@@ -236,11 +235,11 @@ test('syncing places copies by their constraints, exactly, and keeps them turned
   graph.syncInstances(box.id)
 
   const round = (value: number) => Math.round(value * 1e4) / 1e4
-  const dotCopy = must(graph.getChildren(scaled.id)[0], 'dot copy')
+  const dotCopy = expectDefined(graph.getChildren(scaled.id)[0], 'dot copy')
   expect([dotCopy.x, dotCopy.y, dotCopy.width, dotCopy.height].map(round)).toEqual([
     1.4729, 4.2825, 25.9457, 18.843
   ])
-  const barCopy = must(graph.getChildren(narrow.id)[1], 'bar copy')
+  const barCopy = expectDefined(graph.getChildren(narrow.id)[1], 'bar copy')
   expect(barCopy).toMatchObject({ x: 0, y: 31, width: 10, height: 10, flipX: true })
 })
 
@@ -258,14 +257,14 @@ test('a boolean in a resized instance keeps its box when its constraints keep it
   })
   graph.createNode('RECTANGLE', boolean.id, { width: 60, height: 60 })
   graph.createNode('RECTANGLE', boolean.id, { x: 30, width: 30, height: 60 })
-  const instance = must(graph.createInstance(card.id, page), 'instance')
+  const instance = expectDefined(graph.createInstance(card.id, page), 'instance')
   for (const field of ['width', 'height']) setLayerOverride(graph, instance, field)
   graph.updateNode(instance.id, { width: 400, height: 300 })
 
   graph.updateNode(card.id, { opacity: 0.9 })
   graph.syncInstances(card.id)
 
-  const copy = must(graph.getChildren(instance.id)[0], 'boolean copy')
+  const copy = expectDefined(graph.getChildren(instance.id)[0], 'boolean copy')
   expect([copy.x, copy.y, copy.width, copy.height]).toEqual([40, 40, 30, 60])
 })
 
@@ -310,8 +309,8 @@ test('a frame in an instance follows the auto layout version of its component', 
     layoutMode: 'HORIZONTAL',
     shrinksPastPadding: true
   })
-  const instance = must(graph.createInstance(component.id, page), 'instance')
-  const copy = () => must(graph.getChildren(instance.id)[0], 'copy')
+  const instance = expectDefined(graph.createInstance(component.id, page), 'instance')
+  const copy = () => expectDefined(graph.getChildren(instance.id)[0], 'copy')
   expect(copy().shrinksPastPadding).toBe(true)
 
   graph.updateNode(copy().id, { shrinksPastPadding: true })
@@ -334,12 +333,14 @@ function legacyRowComponent(shrinksPastPadding: boolean) {
 
 test('an instance takes the auto layout version of its component', () => {
   const { graph, page, component } = legacyRowComponent(true)
-  expect(must(graph.createInstance(component.id, page), 'instance').shrinksPastPadding).toBe(true)
+  expect(
+    expectDefined(graph.createInstance(component.id, page), 'instance').shrinksPastPadding
+  ).toBe(true)
 })
 
 test('syncing gives an instance the auto layout version its component changed to', () => {
   const { graph, page, component } = legacyRowComponent(false)
-  const instance = must(graph.createInstance(component.id, page), 'instance')
+  const instance = expectDefined(graph.createInstance(component.id, page), 'instance')
   graph.updateNode(component.id, { shrinksPastPadding: true })
   graph.syncInstances(component.id)
   expect(instance.shrinksPastPadding).toBe(true)
@@ -349,15 +350,15 @@ test('a swapped nested instance keeps the auto layout version of the component i
   const { graph, page, component: legacy } = legacyRowComponent(true)
   const current = graph.createNode('COMPONENT', page, { layoutMode: 'HORIZONTAL' })
   const card = graph.createNode('COMPONENT', page, { width: 200, height: 80 })
-  must(graph.createInstance(legacy.id, card.id), 'nested')
-  const instance = must(graph.createInstance(card.id, page), 'instance')
-  const copy = must(graph.getChildren(instance.id)[0], 'copy')
+  expectDefined(graph.createInstance(legacy.id, card.id), 'nested')
+  const instance = expectDefined(graph.createInstance(card.id, page), 'instance')
+  const copy = expectDefined(graph.getChildren(instance.id)[0], 'copy')
   graph.swapInstanceComponent(copy.id, current.id)
-  expect(must(graph.getNode(copy.id), 'swapped').shrinksPastPadding).toBe(false)
+  expect(expectDefined(graph.getNode(copy.id), 'swapped').shrinksPastPadding).toBe(false)
 
   graph.syncInstances(card.id)
 
-  expect(must(graph.getNode(copy.id), 'swapped').shrinksPastPadding).toBe(false)
+  expect(expectDefined(graph.getNode(copy.id), 'swapped').shrinksPastPadding).toBe(false)
 })
 
 test('swapping the outer instance gives its nested row the auto layout version of the new row', () => {
@@ -370,14 +371,14 @@ test('swapping the outer instance gives its nested row the auto layout version o
   const current = graph.createNode('COMPONENT', page, { layoutMode: 'HORIZONTAL' })
   const first = graph.createNode('COMPONENT', page, { name: 'First' })
   const second = graph.createNode('COMPONENT', page, { name: 'Second' })
-  graph.updateNode(must(graph.createInstance(legacy.id, first.id), 'legacy row').id, {
+  graph.updateNode(expectDefined(graph.createInstance(legacy.id, first.id), 'legacy row').id, {
     name: 'Row'
   })
-  graph.updateNode(must(graph.createInstance(current.id, second.id), 'current row').id, {
+  graph.updateNode(expectDefined(graph.createInstance(current.id, second.id), 'current row').id, {
     name: 'Row'
   })
-  const instance = must(graph.createInstance(first.id, page), 'instance')
-  const row = () => must(graph.getChildren(instance.id)[0], 'row')
+  const instance = expectDefined(graph.createInstance(first.id, page), 'instance')
+  const row = () => expectDefined(graph.getChildren(instance.id)[0], 'row')
   expect(row().shrinksPastPadding).toBe(true)
 
   graph.swapInstanceComponent(instance.id, second.id)

@@ -15,8 +15,9 @@ import {
   recordInstanceOverride,
   setLayerOverride
 } from '@open-pencil/scene-graph/instances'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { must, rectangles, swappable, type Layers } from '../helpers/swappable'
+import { rectangles, swappable, type Layers } from '../helpers/swappable'
 
 /** A set with two variants and an instance of the first, left with the variant's name. */
 function setWithInstance() {
@@ -177,18 +178,18 @@ describe('layers of a swapped instance', () => {
     const variant = (name: string, y: number) => {
       const component = graph.createNode('COMPONENT', set.id, { name, y })
       graph.createNode('RECTANGLE', component.id, { name: 'Bg', width: 10, height: 10 })
-      must(graph.createInstance(icon.id, component.id, { name: 'Icon' }))
+      expectDefined(graph.createInstance(icon.id, component.id, { name: 'Icon' }))
       return component
     }
     const off = variant('State=Off', 0)
     const on = variant('State=On', 100)
-    const chip = must(graph.createInstance(off.id, pageId, { x: 500 }))
-    const nested = must(graph.getChildren(chip.id).find((node) => node.name === 'Icon'))
-    const glyph = must(graph.getChildren(nested.id)[0])
+    const chip = expectDefined(graph.createInstance(off.id, pageId, { x: 500 }))
+    const nested = expectDefined(graph.getChildren(chip.id).find((node) => node.name === 'Icon'))
+    const glyph = expectDefined(graph.getChildren(nested.id)[0])
     graph.updateNode(glyph.id, { visible: false })
     recordInstanceOverride(graph, glyph.id, ['visible'])
     graph.swapInstanceComponent(chip.id, on.id)
-    const onIcon = must(graph.getChildren(on.id)[1])
+    const onIcon = expectDefined(graph.getChildren(on.id)[1])
     expect(graph.getChildren(chip.id).map((node) => node.id)).toContain(nested.id)
     expect(nested.id).toBe(instanceLayerId(chip.id, [onIcon.id]))
     expect(glyph.id).toBe(instanceLayerId(chip.id, [onIcon.id, icon.childIds[0]]))
@@ -207,15 +208,15 @@ describe('layers of a swapped instance', () => {
     const set = graph.createNode('COMPONENT_SET', pageId, { name: 'Chip' })
     const variant = (name: string) => {
       const component = graph.createNode('COMPONENT', set.id, { name })
-      must(graph.createInstance(icon.id, component.id, { name: 'Icon' }))
+      expectDefined(graph.createInstance(icon.id, component.id, { name: 'Icon' }))
       return component
     }
     const off = variant('State=Off')
     const on = variant('State=On')
-    const chip = must(graph.createInstance(off.id, pageId))
-    const nested = must(graph.getChildren(chip.id)[0])
+    const chip = expectDefined(graph.createInstance(off.id, pageId))
+    const nested = expectDefined(graph.getChildren(chip.id)[0])
     graph.swapInstanceComponent(nested.id, star.id)
-    const starPoint = must(graph.getChildren(nested.id)[0])
+    const starPoint = expectDefined(graph.getChildren(nested.id)[0])
     graph.updateNode(starPoint.id, { opacity: 0.4 })
     recordInstanceOverride(graph, starPoint.id, ['opacity'])
 
@@ -261,7 +262,7 @@ function captionedDialog() {
   const set = graph.createNode('COMPONENT_SET', pageId, { name: 'Dialog' })
   const variant = (value: string, y: number) => {
     const component = graph.createNode('COMPONENT', set.id, { name: `Kind=${value}`, y })
-    const nested = must(graph.createInstance(label.id, component.id, { name: 'Label' }))
+    const nested = expectDefined(graph.createInstance(label.id, component.id, { name: 'Label' }))
     for (const definition of label.componentPropertyDefinitions) {
       applyComponentPropertyValue(graph, nested.id, definition, `${value} ${definition.name}`)
     }
@@ -269,8 +270,8 @@ function captionedDialog() {
   }
   const ok = variant('Ok', 0)
   const cancel = variant('Cancel', 100)
-  const dialog = must(graph.createInstance(ok.id, pageId, { x: 500 }))
-  const nested = must(graph.getChildren(dialog.id)[0])
+  const dialog = expectDefined(graph.createInstance(ok.id, pageId, { x: 500 }))
+  const nested = expectDefined(graph.getChildren(dialog.id)[0])
   const texts = () => graph.getChildren(nested.id).map((node) => node.text)
   return { graph, label, cancel, dialog, nested, texts }
 }
@@ -287,12 +288,12 @@ function badgedCards() {
   const card = (value: string, y: number) => {
     const component = graph.createNode('COMPONENT', cards.id, { name: `State=${value}`, y })
     graph.createNode('RECTANGLE', component.id, { name: 'Bg', width: 20, height: 20 })
-    must(graph.createInstance(small.id, component.id, { name: 'Badge' }))
+    expectDefined(graph.createInstance(small.id, component.id, { name: 'Badge' }))
     return component
   }
   const first = card('A', 0)
   const second = card('B', 100)
-  const instance = must(graph.createInstance(first.id, pageId, { x: 900 }))
+  const instance = expectDefined(graph.createInstance(first.id, pageId, { x: 900 }))
   return { graph, large, second, instance }
 }
 
@@ -305,7 +306,7 @@ describe('nested copies of a swapped instance', () => {
 
   test('keep the property values set on them, and take the others', () => {
     const { graph, label, cancel, dialog, nested, texts } = captionedDialog()
-    const text = must(label.componentPropertyDefinitions[0])
+    const text = expectDefined(label.componentPropertyDefinitions[0])
     applyComponentPropertyValue(graph, nested.id, text, 'Mine')
     recordAssignmentOverride(graph, nested.id, text.id)
     graph.swapInstanceComponent(dialog.id, cancel.id)
@@ -314,7 +315,7 @@ describe('nested copies of a swapped instance', () => {
 
   test('keep a variant chosen on them', () => {
     const { graph, large, second, instance } = badgedCards()
-    const badge = must(graph.getChildren(instance.id)[1])
+    const badge = expectDefined(graph.getChildren(instance.id)[1])
     graph.swapInstanceComponent(badge.id, large.id)
     graph.swapInstanceComponent(instance.id, second.id)
     expect(graph.getChildren(instance.id)[1]?.id).toBe(badge.id)
@@ -324,7 +325,7 @@ describe('nested copies of a swapped instance', () => {
 
   test('keep their IDs and overrides when renamed', () => {
     const { graph, second, instance } = badgedCards()
-    const bg = must(graph.getChildren(instance.id)[0])
+    const bg = expectDefined(graph.getChildren(instance.id)[0])
     graph.updateNode(bg.id, { name: 'Backdrop', opacity: 0.5 })
     recordInstanceOverride(graph, bg.id, ['name', 'opacity'])
     graph.swapInstanceComponent(instance.id, second.id)
@@ -352,15 +353,15 @@ function tabsWithTemplate(
   const off = variant('Selected=Off', 0)
   const on = variant('Selected=On', 40)
   const tabs = graph.createNode('COMPONENT', pageId, { name: 'Tabs', x: 300 })
-  const trigger = must(graph.createInstance(off.id, tabs.id))
+  const trigger = expectDefined(graph.createInstance(off.id, tabs.id))
   const label = () =>
-    must(graph.flattenTree(trigger.id).find(({ node }) => node.type === 'TEXT')?.node)
+    expectDefined(graph.flattenTree(trigger.id).find(({ node }) => node.type === 'TEXT')?.node)
   const copyOf = () => {
-    const outer = must(graph.createInstance(tabs.id, pageId, { x: 600 }))
-    return must(graph.getChildren(outer.id)[0])
+    const outer = expectDefined(graph.createInstance(tabs.id, pageId, { x: 600 }))
+    return expectDefined(graph.getChildren(outer.id)[0])
   }
   const copyLabel = (copy: SceneNode) =>
-    must(graph.flattenTree(copy.id).find(({ node }) => node.type === 'TEXT')?.node)
+    expectDefined(graph.flattenTree(copy.id).find(({ node }) => node.type === 'TEXT')?.node)
   return { graph, off, on, tabs, label, copyOf, copyLabel }
 }
 
@@ -390,9 +391,11 @@ describe('a nested copy swapped inside an outer instance', () => {
     recordInstanceOverride(graph, label().id, ['text'])
     const pageId = graph.getPages()[0].id
     const dialog = graph.createNode('COMPONENT', pageId, { name: 'Dialog', y: 400 })
-    must(graph.createInstance(tabs.id, dialog.id))
-    const outer = must(graph.createInstance(dialog.id, pageId, { y: 800 }))
-    const copy = must(graph.getChildren(must(graph.getChildren(outer.id)[0]).id)[0])
+    expectDefined(graph.createInstance(tabs.id, dialog.id))
+    const outer = expectDefined(graph.createInstance(dialog.id, pageId, { y: 800 }))
+    const copy = expectDefined(
+      graph.getChildren(expectDefined(graph.getChildren(outer.id)[0]).id)[0]
+    )
 
     graph.swapInstanceComponent(copy.id, on.id, { keepName: true })
 
@@ -407,16 +410,16 @@ describe('a nested copy swapped inside an outer instance', () => {
         caption = g.createNode('COMPONENT', g.getPages()[0].id, { name: 'Caption', x: 900 })
         g.createNode('TEXT', caption.id, { name: 'Text', text: 'Hint' })
       }
-      must(g.createInstance(caption.id, id))
+      expectDefined(g.createInstance(caption.id, id))
     })
     const caption = (rootId: string) =>
-      must(
+      expectDefined(
         graph
           .flattenTree(rootId)
           .find(({ node }) => node.type === 'INSTANCE' && node.name === 'Caption')?.node
       )
     // The Tabs component hides its tab's caption, which the caption instance records itself.
-    const trigger = must(
+    const trigger = expectDefined(
       [...graph.getAllNodes()].find(
         (node) => node.type === 'INSTANCE' && graph.getNode(node.parentId ?? '')?.name === 'Tabs'
       )
@@ -437,7 +440,7 @@ describe('a nested copy swapped inside an outer instance', () => {
         caption = g.createNode('COMPONENT', g.getPages()[0].id, { name: 'Caption', x: 900 })
         g.createNode('TEXT', caption.id, { name: 'Text', text: 'Caption' })
       }
-      must(g.createInstance(caption.id, id))
+      expectDefined(g.createInstance(caption.id, id))
     })
     // Edited inside the tab's caption, the caption instance holds the override.
     graph.updateNode(label().id, { text: 'Password' })
@@ -475,7 +478,7 @@ describe('a matched copy', () => {
     const { graph, instance, onVariant, child } = swappable(rectangles('Bg'), rectangles('Bg'))
     const bg = child('Bg')
     graph.swapInstanceComponent(instance.id, onVariant.id)
-    const layer = must(graph.getChildren(onVariant.id)[0])
+    const layer = expectDefined(graph.getChildren(onVariant.id)[0])
     expect(instanceLayerSource(graph, bg)).toBe(layer)
     graph.updateNode(layer.id, { opacity: 0.25 })
     graph.syncInstances(onVariant.id)
@@ -502,7 +505,7 @@ describe('a matched copy', () => {
     expect(child('Shape')).toBe(shape)
     expect(child('Shape').booleanOperation).toBe('SUBTRACT')
     expect(child('Shape').exportSettings).toEqual(
-      must(graph.getChildren(onVariant.id)[0]).exportSettings
+      expectDefined(graph.getChildren(onVariant.id)[0]).exportSettings
     )
   })
 })
@@ -524,11 +527,11 @@ describe('layers a switch adds', () => {
       text: 'Default',
       componentPropertyReferences: [{ field: 'TEXT', propertyId: 'prop:label' }]
     })
-    const chip = must(graph.createInstance(bare.id, pageId))
+    const chip = expectDefined(graph.createInstance(bare.id, pageId))
     graph.updateNode(chip.id, { componentPropertyAssignments: { 'prop:label': 'Hi' } })
 
     graph.swapInstanceComponent(chip.id, labelled.id)
 
-    expect(must(graph.getChildren(chip.id)[0]).text).toBe('Hi')
+    expect(expectDefined(graph.getChildren(chip.id)[0]).text).toBe('Hi')
   })
 })

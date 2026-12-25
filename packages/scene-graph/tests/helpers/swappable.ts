@@ -2,13 +2,7 @@
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
-
-export function must<T>(value: T | null | undefined): T {
-  if (value === null || value === undefined) {
-    throw new Error('Expected a value')
-  }
-  return value
-}
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 export type Layers = (graph: SceneGraph, componentId: string) => void
 
@@ -19,9 +13,9 @@ export function swappable(off: Layers, on: Layers, graph = new SceneGraph()) {
   off(graph, offVariant.id)
   const onVariant = graph.createNode('COMPONENT', set.id, { name: 'State=On', y: 100 })
   on(graph, onVariant.id)
-  const instance = must(graph.createInstance(offVariant.id, pageId, { x: 500 }))
+  const instance = expectDefined(graph.createInstance(offVariant.id, pageId, { x: 500 }))
   const child = (name: string, nth = 0) =>
-    must(graph.getChildren(instance.id).filter((node) => node.name === name)[nth])
+    expectDefined(graph.getChildren(instance.id).filter((node) => node.name === name)[nth])
   const override = (nodeId: string, changes: Partial<SceneNode>) => {
     graph.updateNode(nodeId, changes)
     recordInstanceOverride(graph, nodeId, Object.keys(changes))

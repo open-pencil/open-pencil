@@ -7,6 +7,7 @@ import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { collectionsBoundIn } from '@open-pencil/scene-graph/variables'
 import { createDeferred } from '@open-pencil/std/async'
 import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { createTestRenderer, hostNode } from '@open-pencil/test-support/vue/renderer'
 import { MIXED } from '@open-pencil/vue/controls/node-props'
 import {
@@ -37,11 +38,6 @@ afterEach(() => {
     editor.dispose()
   }
 })
-
-function expectDefined<T>(value: T | null | undefined, label: string): T {
-  if (value === null || value === undefined) throw new Error(`Expected ${label}`)
-  return value
-}
 
 /**
  * A Theme collection with Light and Dark modes, a single-mode Density collection, a frame whose
