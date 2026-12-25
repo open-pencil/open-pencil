@@ -44,17 +44,6 @@ const label = computed(() =>
     : ai.value.showNodeOnCanvas({ name: resolved.value.name })
 )
 
-/** What only the button form carries; the composer's span gets none of it. */
-const buttonAttrs = computed(() =>
-  interactive.value
-    ? {
-        type: 'button' as const,
-        disabled: resolved.value.present ? undefined : true,
-        'aria-label': label.value
-      }
-    : {}
-)
-
 /** Pointing at a layer's chip outlines the layer on the canvas, as the layers panel does. */
 function hover(on: boolean) {
   const store = getActiveEditorStoreOrNull()
@@ -85,8 +74,10 @@ async function open() {
 <template>
   <component
     :is="interactive ? 'button' : 'span'"
-    v-bind="buttonAttrs"
+    :type="interactive ? 'button' : undefined"
     :class="ui.root()"
+    :disabled="interactive && !resolved.present ? true : undefined"
+    :aria-label="interactive ? label : undefined"
     :data-present="resolved.present"
     :data-reference-kind="reference.kind"
     data-slot="chat-reference"

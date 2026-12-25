@@ -3,7 +3,6 @@ import { describe, expect, test } from 'bun:test'
 import {
   findReferences,
   parseReferenceURL,
-  referenceComponents,
   referenceLink,
   withReferenceLabels
 } from '@/app/ai/chat/references/link'
@@ -38,12 +37,8 @@ describe('chat references', () => {
     expect(parseReferenceURL('openpencil://node/1/2')).toBeNull()
   })
 
-  test('the transcript renders references as components and leaves other links alone', () => {
-    expect(
-      referenceComponents('Moved [Card "A"](openpencil://node/1:2) per [docs](https://x.dev).')
-    ).toBe(
-      'Moved :chat-reference[Card "A"]{kind="node" target="1:2" label="Card &quot;A&quot;"} per [docs](https://x.dev).'
-    )
+  test('a bracket before a reference stays out of its label', () => {
+    expect(withReferenceLabels('See [[Hero](openpencil://node/1:2)]')).toBe('See [Hero]')
   })
 
   test('plain text keeps only the labels', () => {

@@ -277,6 +277,7 @@
   "settingsShowOnHome": "홈에 표시",
   "settingsDisconnectServer": "서버 연결 해제",
   "settingsSignOutFailed": "로그아웃할 수 없습니다. 연결을 확인한 다음 다시 시도하세요.",
+  "settingsDisconnectSessionLeft": "서버 연결은 해제되었지만 로그아웃하지 못했습니다. 서버의 세션이 아직 활성 상태일 수 있습니다.",
   "settingsDisconnectHeading": "{host} 연결을 해제하시겠습니까?",
   "settingsDisconnectDescription": "로그아웃되며 이 기기의 홈에서 해당 서버의 워크스페이스가 사라집니다. 문서는 서버에 그대로 남아 있으며 언제든 다시 연결할 수 있습니다.",
   "settingsDisconnectUnsavedDescription": {

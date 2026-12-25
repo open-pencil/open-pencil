@@ -205,6 +205,7 @@
   "settingsShowOnHome": "在主页显示",
   "settingsDisconnectServer": "断开服务器连接",
   "settingsSignOutFailed": "无法退出登录。请检查网络连接后重试。",
+  "settingsDisconnectSessionLeft": "已断开服务器连接，但未能退出登录。你在该服务器上的会话可能仍然有效。",
   "settingsDisconnectHeading": "断开与 {host} 的连接？",
   "settingsDisconnectDescription": "你将被登出，其工作区会从此设备的主页中移除。你的文档仍保留在服务器上，可以随时重新连接。",
   "settingsDisconnectUnsavedDescription": {

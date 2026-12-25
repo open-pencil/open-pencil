@@ -12,6 +12,7 @@ import { blurReach, shadowReach } from '@open-pencil/scene-graph/blur'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { pixelLength } from '@open-pencil/scene-graph/text'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -389,8 +390,8 @@ describe('text past its box', () => {
       height: 23,
       fontSize: 32,
       textDecoration: 'UNDERLINE',
-      textUnderlineOffset: 5,
-      textDecorationThickness: 2
+      textUnderlineOffset: pixelLength(5),
+      textDecorationThickness: pixelLength(2)
     })
     expect(normal.maxY).toBe(43)
     expect(decorated.maxY).toBeCloseTo(61.2, 6)

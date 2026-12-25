@@ -82,6 +82,7 @@ export { propertyDrivenFields } from './assignments'
 export { copyLayerTrees } from './copy-trees'
 export { renameKeptOverrides } from './kept-overrides'
 export { renameRemovedCopies } from './copies'
+export { completeGeneratedCopy } from './generated-copies'
 export { clonedLayerIds, clonedLayerOverrides } from './clone-tree'
 export {
   copyLayerId,
@@ -97,6 +98,12 @@ export {
   type InstanceLayerAddress,
   type InstanceScope
 } from './layer-ids'
+export {
+  adoptedMissingComponent,
+  MISSING_COMPONENT_FIELDS,
+  savedMissingComponentId,
+  shownMissingComponentId
+} from './missing-component'
 export { isLegacyInstanceLayer, migrateInstanceLayers } from './migrate'
 export { applySyncedStrokeLines } from './synced-fields'
 export {

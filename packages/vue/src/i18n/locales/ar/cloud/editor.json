@@ -282,6 +282,7 @@
   "settingsShowOnHome": "إظهار في الصفحة الرئيسية",
   "settingsDisconnectServer": "قطع الاتصال بالخادم",
   "settingsSignOutFailed": "تعذّر تسجيل الخروج. تحقق من اتصالك ثم أعد المحاولة.",
+  "settingsDisconnectSessionLeft": "تم قطع الاتصال بالخادم، لكن تعذّر تسجيل الخروج منه. قد تظل جلستك عليه نشطة.",
   "settingsDisconnectHeading": "قطع الاتصال بـ {host}؟",
   "settingsDisconnectDescription": "سيتم تسجيل خروجك وستختفي مساحات عمله من الصفحة الرئيسية على هذا الجهاز. تبقى مستنداتك على الخادم، ويمكنك الاتصال مجددًا في أي وقت.",
   "settingsDisconnectUnsavedDescription": {

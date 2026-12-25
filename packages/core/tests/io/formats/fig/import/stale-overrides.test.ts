@@ -3,6 +3,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
+import { isRecord } from '@open-pencil/std/records'
 import { HEAVY_TEST_TIMEOUT_MS, runsHeavyTests } from '@open-pencil/test-support/heavy'
 import { readFixtureArrayBuffer } from '@open-pencil/test-support/paths'
 
@@ -33,8 +35,53 @@ test.if(runsHeavyTests)(
   HEAVY_TEST_TIMEOUT_MS
 )
 
-// The Internal Only Canvas keeps instances of deleted components. Export loads every page,
-// so an edited document must still export and reopen with those instances intact.
+type SavedRecord = ReturnType<typeof parseFigBuffer>['nodeChanges'][number]
+
+interface RecordSummary {
+  parentId: string
+  deleted: boolean
+}
+
+function recordId(guid: SavedRecord['guid']): string {
+  return guid ? guidToString(guid) : ''
+}
+
+/** Where each record sits and whether it was deleted, without holding the records themselves. */
+function summarizeRecords(bytes: ArrayBuffer): Map<string, RecordSummary> {
+  return new Map(
+    parseFigBuffer(bytes).nodeChanges.map((record) => [
+      recordId(record.guid),
+      {
+        parentId: recordId(record.parentIndex?.guid),
+        deleted:
+          (record.ancestorPathBeforeDeletion?.length ?? 0) > 0 || record.isSoftDeleted === true
+      }
+    ])
+  )
+}
+
+/** Whether a record or a layer it sits in was deleted. */
+function sitsInDeleted(records: ReadonlyMap<string, RecordSummary>, id: string): boolean {
+  for (let record = records.get(id); record; record = records.get(record.parentId))
+    if (record.deleted) return true
+  return false
+}
+
+/** The IDs in `ids` that `value` names anywhere. */
+function namedIds(value: unknown, ids: ReadonlySet<string>, found = new Set<string>()) {
+  if (!isRecord(value) && !Array.isArray(value)) return found
+  if (ArrayBuffer.isView(value)) return found
+  if (isRecord(value) && typeof value.sessionID === 'number' && typeof value.localID === 'number') {
+    const id = `${value.sessionID}:${value.localID}`
+    if (ids.has(id)) found.add(id)
+    return found
+  }
+  for (const child of Object.values(value)) namedIds(child, ids, found)
+  return found
+}
+
+// The Internal Only Canvas keeps deleted components, some holding instances of components the
+// file lacks. A whole save leaves out the deleted ones no instance uses, as Figma's does.
 // Each step keeps only what the next one checks, so one full graph is alive at a time.
 async function exportEditedDocument(): Promise<{ bytes: Uint8Array; orphanCount: number }> {
   await initCodec()
@@ -52,11 +99,6 @@ async function reopenedPageNames(bytes: Uint8Array): Promise<string[]> {
   return reopened.getPages().map((node) => node.name)
 }
 
-function exportedOrphanCount(bytes: Uint8Array): number {
-  const { nodeChanges } = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
-  return nodeChanges.filter((node) => node.type === 'INSTANCE' && !node.symbolData?.symbolID).length
-}
-
 test.if(runsHeavyTests)(
   'an edited document with instances of deleted components exports and reopens',
   async () => {
@@ -65,8 +107,14 @@ test.if(runsHeavyTests)(
     Bun.gc(true)
     expect(await reopenedPageNames(bytes)).toContain('Edited page')
     Bun.gc(true)
-    // Each orphan is still an instance record, with no component to point at.
-    expect(exportedOrphanCount(bytes)).toBe(orphanCount)
+
+    const original = summarizeRecords(readFixtureArrayBuffer('material3.fig'))
+    Bun.gc(true)
+    const saved = parseFigBuffer(bytes.slice().buffer as ArrayBuffer).nodeChanges
+    const savedIds = new Set(saved.map((record) => recordId(record.guid)))
+    const leftOut = new Set([...original.keys()].filter((id) => !savedIds.has(id)))
+    expect([...leftOut].filter((id) => !sitsInDeleted(original, id))).toEqual([])
+    expect([...namedIds(saved, leftOut)]).toEqual([])
   },
   HEAVY_TEST_TIMEOUT_MS * 4
 )

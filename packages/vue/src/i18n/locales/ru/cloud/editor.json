@@ -207,6 +207,7 @@
   "settingsShowOnHome": "Показывать на главной",
   "settingsDisconnectServer": "Отключить сервер",
   "settingsSignOutFailed": "Не удалось выйти. Проверьте подключение и попробуйте снова.",
+  "settingsDisconnectSessionLeft": "Сервер отключён, но выйти из аккаунта на нём не удалось. Возможно, сеанс на сервере ещё активен.",
   "settingsDisconnectHeading": "Отключить {host}?",
   "settingsDisconnectDescription": "Вы выйдете из аккаунта, а его рабочие пространства исчезнут с главного экрана на этом устройстве. Документы останутся на сервере, подключиться снова можно в любой момент.",
   "settingsDisconnectUnsavedDescription": {

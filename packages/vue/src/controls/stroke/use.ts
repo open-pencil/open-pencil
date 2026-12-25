@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import type { Stroke } from '@open-pencil/scene-graph'
 import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
@@ -24,6 +24,8 @@ import {
 import { useEditor } from '#vue/editor/context'
 import { useMessages } from '#vue/i18n'
 
+import { createStrokeEndpoints } from './endpoints'
+
 /**
  * Returns stroke-related helpers for property panels.
  *
@@ -33,30 +35,32 @@ import { useMessages } from '#vue/i18n'
 export function useStrokeControls() {
   const store = useEditor()
   const { nodes, merged } = useNodeProps()
-  const panels = useMessages('panels')
+  const strokeText = useMessages('panels/stroke')
   const sideMenuOpen = ref(false)
-  const alignOptions = [
-    { value: 'INSIDE' as const, label: panels.value.strokeAlignInside },
-    { value: 'CENTER' as const, label: panels.value.strokeAlignCenter },
-    { value: 'OUTSIDE' as const, label: panels.value.strokeAlignOutside }
-  ]
-  const capOptions = [
-    { value: 'NONE' as const, label: panels.value.strokeCapButt },
-    { value: 'ROUND' as const, label: panels.value.strokeCapRound },
-    { value: 'SQUARE' as const, label: panels.value.strokeCapSquare },
-    { value: 'ARROW_LINES' as const, label: panels.value.strokeCapArrowLines },
-    { value: 'ARROW_EQUILATERAL' as const, label: panels.value.strokeCapArrowEquilateral }
-  ]
-  const joinOptions = [
-    { value: 'MITER' as const, label: panels.value.strokeJoinMiter },
-    { value: 'BEVEL' as const, label: panels.value.strokeJoinBevel },
-    { value: 'ROUND' as const, label: panels.value.strokeJoinRound }
-  ]
+  const alignOptions = computed(() => [
+    { value: 'INSIDE' as const, label: strokeText.value.strokeAlignInside },
+    { value: 'CENTER' as const, label: strokeText.value.strokeAlignCenter },
+    { value: 'OUTSIDE' as const, label: strokeText.value.strokeAlignOutside }
+  ])
+  const capOptions = computed(() => [
+    { value: 'NONE' as const, label: strokeText.value.strokeCapButt },
+    { value: 'ROUND' as const, label: strokeText.value.strokeCapRound },
+    { value: 'SQUARE' as const, label: strokeText.value.strokeCapSquare },
+    { value: 'ARROW_LINES' as const, label: strokeText.value.strokeCapArrowLines },
+    { value: 'ARROW_EQUILATERAL' as const, label: strokeText.value.strokeCapArrowEquilateral }
+  ])
+  const joinOptions = computed(() => [
+    { value: 'MITER' as const, label: strokeText.value.strokeJoinMiter },
+    { value: 'BEVEL' as const, label: strokeText.value.strokeJoinBevel },
+    { value: 'ROUND' as const, label: strokeText.value.strokeJoinRound }
+  ])
   const geometryState = createStrokeGeometryState({ nodes, merged })
   const geometryActions = createStrokeGeometryActions(store, nodes)
-  const { selectSide, updateBorderWeight } = createStrokeSideActions(store, sideMenuOpen)
+  const { selectSide, updateBorderWeight, commitBorderWeight, cancelBorderWeight } =
+    createStrokeSideActions(store, sideMenuOpen)
 
   return {
+    endpoints: createStrokeEndpoints(store, nodes, geometryActions.setCap),
     alignOptions,
     capOptions,
     joinOptions,
@@ -83,8 +87,10 @@ export function useStrokeControls() {
     borderWeight: (side: (typeof BORDER_SIDES)[number]) => borderWeight(nodes.value, side),
     /** Strokes the chosen sides of every selected node. */
     selectSide: (side: StrokeSides) => selectSide(side, nodes.value),
-    /** Changes one side's weight on every selected node. */
+    /** Previews one side's weight on every selected node until it commits or cancels. */
     updateBorderWeight: (side: (typeof BORDER_SIDES)[number], value: number) =>
-      updateBorderWeight(side, value, nodes.value)
+      updateBorderWeight(side, value, nodes.value),
+    commitBorderWeight,
+    cancelBorderWeight
   }
 }

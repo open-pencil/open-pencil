@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useLocalStorage } from '@vueuse/core'
+import { uniqBy } from 'es-toolkit'
 import { basename } from 'pathe'
 import * as v from 'valibot'
 import { computed } from 'vue'
@@ -191,28 +192,33 @@ function entryVersion(document: RecentDocument): string {
 }
 
 /**
- * Forgets files on this device that the system says are gone. A path it cannot look up for another
- * reason is kept, and so is an entry opened or saved again while the check ran.
+ * Checks the files on this device: one the system says is gone is forgotten, and one recorded under
+ * a verbatim Windows path (`\\?\C:\…`), as releases before 0.19 did, takes the path the Open dialog
+ * gives it, so the two are one entry. A path that cannot be looked up for another reason is kept,
+ * and so is an entry opened or saved again while the check ran.
  */
-export async function forgetMissingRecentFiles(): Promise<void> {
+export async function checkRecentFiles(): Promise<void> {
   if (!isTauri()) return
   const checked = recentDocuments.value.filter((document) => document.kind === 'local')
   if (checked.length === 0) return
-  let missingPaths: string[]
+  let paths: (string | null)[]
   try {
-    missingPaths = await invoke<string[]>('missing_recent_files', {
+    paths = await invoke<(string | null)[]>('check_recent_files', {
       paths: checked.map((document) => document.path)
     })
   } catch (error) {
-    console.warn('[Recent files] Could not check for missing files', error)
+    console.warn('[Recent files] Could not check the recent files', error)
     return
   }
-  const missing = new Set(missingPaths)
-  const gone = new Set(checked.filter((document) => missing.has(document.path)).map(entryVersion))
-  if (gone.size === 0) return
-  recentDocuments.value = recentDocuments.value.filter(
-    (document) => !gone.has(entryVersion(document))
-  )
+  if (checked.every((document, index) => paths[index] === document.path)) return
+  const found = new Map(checked.map((document, index) => [entryVersion(document), paths[index]]))
+  const current = recentDocuments.value.flatMap((document) => {
+    const path = found.get(entryVersion(document))
+    if (path === null) return []
+    if (path === undefined || document.kind !== 'local') return [document]
+    return [{ ...document, id: localDocumentId(path), path }]
+  })
+  recentDocuments.value = uniqBy(current, (document) => document.id)
 }
 
 export async function clearRecentFiles(): Promise<void> {

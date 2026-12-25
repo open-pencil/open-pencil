@@ -22,7 +22,8 @@ import {
   svgStrokeAttrs,
   withDrawnStrokes,
   type GradientBox,
-  type SVGExportContext
+  type SVGExportContext,
+  type SVGPaintValues
 } from './defs'
 import { layerEffects, withLayerEffects, type ExportEffectWarning } from './effects'
 import { round } from './paths'
@@ -42,7 +43,12 @@ import { svg, svgElement, renderSVGNode } from './node'
 import type { SVGNode } from './node'
 import { boxOutlineElement, nodeShapeElements, vectorShapeElements } from './shape/elements'
 import { shapeWithTextDetailElements } from './shape/with-text'
-import { alignedStroke, alignedStrokeElement, textStrokeElements } from './strokes'
+import {
+  alignedStroke,
+  alignedStrokeElement,
+  textStrokeElements,
+  type SVGTextStrokes
+} from './strokes'
 import { renderTextNode } from './text/export'
 import type { SVGTextLayout } from './text/lines'
 
@@ -109,7 +115,7 @@ function buildShapeChildren(
   node: SceneNode,
   visibleFills: Fill[],
   fillAttr: string | null,
-  fillOpacity: number | undefined,
+  fillOpacity: number | string | undefined,
   strokeAttrs: Record<string, string | number | undefined>,
   visibleStrokes: Stroke[],
   ctx: SVGExportContext
@@ -138,7 +144,7 @@ function fillAndStrokeElements(
   node: SceneNode,
   visibleFills: Fill[],
   fillAttr: string | null,
-  fillOpacity: number | undefined,
+  fillOpacity: number | string | undefined,
   strokeAttrs: Record<string, string | number | undefined>,
   visibleStrokeCount: number,
   ctx: SVGExportContext
@@ -156,14 +162,8 @@ function fillAndStrokeElements(
   // A shape painted once per fill SVG can draw; with none, it draws below as one without fills.
   const drawn = visibleFills.length > 1 ? drawnFills(visibleFills, node, ctx) : []
   if (drawn.length > 0) {
-    return drawn.flatMap(({ fill, paint }, index) =>
-      nodeShapeElements(
-        node,
-        paint,
-        paintFillOpacity(fill, ctx.colors),
-        index === drawn.length - 1 ? strokeAttrs : {},
-        ctx
-      )
+    return drawn.flatMap(({ paint, opacity }, index) =>
+      nodeShapeElements(node, paint, opacity, index === drawn.length - 1 ? strokeAttrs : {}, ctx)
     )
   }
 
@@ -230,6 +230,54 @@ function textElements(node: SceneNode, visibleStrokes: Stroke[], ctx: SVGExportC
   return isPathTextWithStrokeGeometry(node) ? [...strokes, text] : [text, ...strokes]
 }
 
+/** A layer's stroke attributes, tinted or written as the context's values for a solid paint. */
+function strokePaint(
+  attrs: Record<string, string | number | undefined>,
+  stroke: Stroke | undefined,
+  tint: readonly ('fill' | 'stroke')[],
+  paints: SVGPaintValues | undefined
+): Record<string, string | number | undefined> {
+  if (!attrs.stroke) return attrs
+  if (tint.includes('stroke')) return { ...attrs, stroke: CURRENT_COLOR }
+  if (stroke?.type !== 'SOLID' || paints?.stroke === undefined) return attrs
+  return { ...attrs, stroke: paints.stroke, 'stroke-opacity': paints['stroke-opacity'] }
+}
+
+/**
+ * A layer's own fill and its first stroke as SVG attributes: tinted to `currentColor` where the
+ * context tints them, or written as the values it gives for a solid paint (`ctx.paints`).
+ */
+function layerPaint(
+  node: SceneNode,
+  visibleFills: Fill[],
+  visibleStrokes: Stroke[],
+  ctx: SVGExportContext
+): {
+  fillAttr: string | null
+  fillOpacity: number | string | undefined
+  strokeAttrs: Record<string, string | number | undefined>
+} {
+  const tint = ctx.tint?.(node) ?? []
+  const paints = ctx.paints?.(node)
+  const ownFill = visibleFills.length > 0 && !hasPathLevelFills(node) ? visibleFills[0] : undefined
+  const fill = exportedFill(ownFill, node, ctx)
+  const ownStrokes = svgStrokeAttrs(visibleStrokes, node, ctx)
+  const strokeAttrs = strokePaint(ownStrokes, visibleStrokes[0], tint, paints)
+  if (fill.color === null || !ownFill) {
+    return { fillAttr: fill.color, fillOpacity: fill.opacity, strokeAttrs }
+  }
+  // `currentColor` has no alpha. Display P3 normally bakes solid opacity into the color, which a
+  // tint throws away, so a tinted solid keeps `fill-opacity` in every color space.
+  if (tint.includes('fill')) {
+    const fillOpacity = paintFillOpacity(ownFill, ctx.colors, true)
+    return { fillAttr: CURRENT_COLOR, fillOpacity, strokeAttrs }
+  }
+  if (ownFill.type === 'SOLID' && paints?.fill !== undefined) {
+    return { fillAttr: paints.fill, fillOpacity: paints['fill-opacity'], strokeAttrs }
+  }
+  return { fillAttr: fill.color, fillOpacity: fill.opacity, strokeAttrs }
+}
+
 function drawNode(layer: SceneNode, ctx: SVGExportContext): SVGNode | null {
   const node = withDrawnStrokes(layer, ctx.graph)
   const effects = layerEffects(node, ctx)
@@ -245,20 +293,7 @@ function drawNode(layer: SceneNode, ctx: SVGExportContext): SVGNode | null {
   }
 
   const visibleFills = node.fills.filter((f) => f.visible)
-  const tint = ctx.tint?.(node) ?? []
-  const ownFill = visibleFills.length > 0 && !hasPathLevelFills(node) ? visibleFills[0] : undefined
-  const fill = exportedFill(ownFill, node, ctx)
-  const tintedFill = fill.color !== null && tint.includes('fill')
-  const fillAttr = tintedFill ? CURRENT_COLOR : fill.color
-  // `currentColor` has no alpha. Display P3 normally bakes solid opacity into the color, which a
-  // tint throws away, so a tinted solid keeps `fill-opacity` in every color space.
-  const fillOpacity =
-    ownFill && tintedFill ? paintFillOpacity(ownFill, ctx.colors, true) : fill.opacity
-  const ownStrokes = svgStrokeAttrs(visibleStrokes, node, ctx)
-  const strokeAttrs =
-    ownStrokes.stroke && tint.includes('stroke')
-      ? { ...ownStrokes, stroke: CURRENT_COLOR }
-      : ownStrokes
+  const { fillAttr, fillOpacity, strokeAttrs } = layerPaint(node, visibleFills, visibleStrokes, ctx)
 
   const children: (SVGNode | null)[] = buildShapeChildren(
     node,
@@ -315,6 +350,8 @@ export interface SVGExportOptions {
   textLayout?: SVGTextLayout
   /** Combined shapes of boolean operations. Without them, saved fill geometry stands in. */
   booleanOutlines?: SVGBooleanOutlines
+  /** Outlines of text strokes. Without them, the stroke geometry a file saved stands in. */
+  textStrokes?: SVGTextStrokes
   /** Each layer's name as its element's `id`, as Figma's "Include id attribute" writes it. */
   layerIds?: boolean
   /** Size the drawing to the layers' boxes rather than to everything they draw. */
@@ -364,6 +401,7 @@ export function renderNodesToSVG(
     onWarning: options.onWarning,
     textLayout: options.textLayout,
     booleanOutlines: options.booleanOutlines,
+    textStrokes: options.textStrokes,
     layerIds: options.layerIds ? { names: new Map(), taken: new Set() } : undefined
   }
 
@@ -415,7 +453,7 @@ export function renderNodeSVGElement(
     colorSpace = graph.documentColorSpace,
     ...services
   }: Pick<SVGExportOptions, 'colorSpace'> &
-    Pick<SVGExportContext, 'idPrefix' | 'tint' | 'booleanOutlines' | 'centredStrokes'>
+    Pick<SVGExportContext, 'idPrefix' | 'tint' | 'paints' | 'booleanOutlines' | 'centredStrokes'>
 ): SVGNode | null {
   const colors = { from: graph.documentColorSpace, to: colorSpace }
   const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colors, ...services }

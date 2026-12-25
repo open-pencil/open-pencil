@@ -5,7 +5,7 @@ import {
   regionSVGPaths
 } from '@open-pencil/scene-graph/vector-network'
 
-import { drawnFills, paintFillOpacity, type SVGExportContext } from './defs'
+import { drawnFills, type SVGExportContext } from './defs'
 import { svg, type SVGNode } from './node'
 import { geometryBlobToSVGPath } from './paths'
 
@@ -70,11 +70,11 @@ function paintedOutline(
     ctx
   )
   if (drawn.length === 0) return [svg('path', { ...attrs, fill: 'none' })]
-  return drawn.map(({ fill, paint }, index) =>
+  return drawn.map(({ paint, opacity }, index) =>
     svg('path', {
       ...attrs,
       fill: paint,
-      'fill-opacity': paintFillOpacity(fill, ctx.colors),
+      'fill-opacity': opacity,
       stroke: index === drawn.length - 1 ? attrs.stroke : 'none'
     })
   )

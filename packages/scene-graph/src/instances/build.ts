@@ -25,6 +25,7 @@ import {
   createInstanceOverrideState,
   getInstanceOverride,
   instanceOverridesAt,
+  swappedInMissingComponent,
   type OverridePath
 } from './overrides'
 import { overrideValueChanges, recordedBindingChanges } from './overrides/values'
@@ -64,6 +65,9 @@ export function shownComponentId(
   if (source.type !== 'INSTANCE') return null
   const swapped = getInstanceOverride(owner.instanceOverrides, path, 'componentId')
   if (typeof swapped === 'string') return swapped
+  if (swappedInMissingComponent(swapped)) {
+    return null
+  }
   return instanceMainComponent(graph, source)?.id ?? source.componentId
 }
 

@@ -206,6 +206,7 @@
   "settingsShowOnHome": "Mostra in Home",
   "settingsDisconnectServer": "Disconnetti server",
   "settingsSignOutFailed": "Impossibile uscire. Controlla la connessione e riprova.",
+  "settingsDisconnectSessionLeft": "Server disconnesso, ma non è stato possibile uscire dall’account. La tua sessione sul server potrebbe essere ancora attiva.",
   "settingsDisconnectHeading": "Disconnettere {host}?",
   "settingsDisconnectDescription": "Esci dall’account e le sue aree di lavoro spariscono dalla Home su questo dispositivo. I tuoi documenti restano sul server e puoi riconnetterti quando vuoi.",
   "settingsDisconnectUnsavedDescription": {

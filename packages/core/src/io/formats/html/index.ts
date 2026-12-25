@@ -11,8 +11,8 @@ import {
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { lottieFileSource } from '#core/io/formats/lottie/files'
-import { withBooleanOutlines } from '#core/io/formats/svg/boolean/combine'
 import type { SVGBooleanOutlines } from '#core/io/formats/svg/boolean/outline'
+import { withCanvasOutlines } from '#core/io/formats/svg/canvas-outlines'
 import type { ExportAsset, HTMLExportOptions } from '#core/io/types'
 import { exportWebFontFaceAssets } from '#core/text/web-font/assets'
 
@@ -53,8 +53,12 @@ export async function renderNodesToHTML(
   fileName?: string
 ): Promise<{ html: string; assets: ExportAsset[] }> {
   const lottieFile = await lottieFileSource(graph, nodeIds)
-  const design = await withBooleanOutlines(graph, nodeIds, async (booleanOutlines) =>
-    designDocument(graph, nodeIds, booleanOutlines, lottieFile, options.html === 'standalone')
+  const design = await withCanvasOutlines(
+    graph,
+    nodeIds,
+    async ({ booleanOutlines }) =>
+      designDocument(graph, nodeIds, booleanOutlines, lottieFile, options.html === 'standalone'),
+    { textStrokes: false }
   )
   const bundle = await exportHTMLBundle(design, {
     html: options.html,

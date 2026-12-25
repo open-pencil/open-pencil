@@ -3,6 +3,7 @@
 //! has one value per mode: a literal, an alias of another variable, a color composed from a color
 //! and an opacity, a formula, or an expression OpenPencil cannot evaluate, kept as unsupported.
 
+mod easing;
 pub mod formula;
 mod import;
 mod resolution;
@@ -15,6 +16,8 @@ use std::collections::HashMap;
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
+pub(crate) use easing::easing_curve;
+pub use easing::{CubicBezier, Easing, EasingCurve, Spring, SpringKind, SpringPlatform};
 pub use formula::{FormulaError, FormulaNode, FormulaType, Operator};
 pub use import::{Diagnostic, ReadError};
 pub use resolution::{Code, Error, Memo, ModeFor};
@@ -49,75 +52,6 @@ impl Color {
             .iter()
             .all(|channel| channel.is_finite())
     }
-}
-
-/// The curves and springs an easing can be, by the names `.fig` files give them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum EasingCurve {
-    InCubic,
-    OutCubic,
-    InoutCubic,
-    Linear,
-    InBackCubic,
-    OutBackCubic,
-    InoutBackCubic,
-    CustomCubic,
-    Spring,
-    GentleSpring,
-    CustomSpring,
-    SpringPresetOne,
-    SpringPresetTwo,
-    SpringPresetThree,
-    Hold,
-    EaseIn,
-}
-
-/// A CSS `cubic-bezier()`: the two control points between (0, 0) and (1, 1).
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct CubicBezier {
-    pub x1: f64,
-    pub y1: f64,
-    pub x2: f64,
-    pub y2: f64,
-}
-
-/// How a spring is edited: by its bounce, or by its three numbers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum SpringKind {
-    Normalized,
-    Physical,
-}
-
-/// The platform whose meaning a physical spring's numbers have.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum SpringPlatform {
-    IosWeb,
-    Android,
-}
-
-/// A spring as its physics.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct Spring {
-    pub stiffness: f64,
-    pub damping: f64,
-    pub mass: f64,
-    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
-    pub kind: Option<SpringKind>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub platform: Option<SpringPlatform>,
-}
-
-/// An EASING variable's value: a curve or spring, and the numbers it holds as a file saves them.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct Easing {
-    pub easing: EasingCurve,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bezier: Option<CubicBezier>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub spring: Option<Spring>,
 }
 
 /// A value a variable resolves to.

@@ -6,7 +6,7 @@ description: Utilisez Claude Code, Codex, Cursor ou un autre agent de code que v
 
 # Agents de code
 
-L’app de bureau peut utiliser comme IA un agent de code que vous avez déjà : Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursor](#cursor), [Grok Build](#grok-build) ou [Pi](#pi). L’agent tourne sur votre ordinateur avec votre propre abonnement, et OpenPencil lui donne les outils pour travailler sur le canevas.
+L’app de bureau peut utiliser comme IA un agent de code que vous avez déjà : Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursor](#cursor), [Grok Build](#grok-build), [OpenCode](#opencode) ou [Pi](#pi). L’agent tourne sur votre ordinateur avec votre propre abonnement, et OpenPencil lui donne les outils pour travailler sur le canevas.
 
 Les agents de code nécessitent l’[app de bureau](/fr/download) : le navigateur ne peut pas lancer de programmes sur votre ordinateur.
 
@@ -103,6 +103,10 @@ curl -fsSL https://x.ai/cli/install.sh | bash
 ```
 
 Sous Windows, utilisez la commande PowerShell de cette page. Lancez `grok login` une fois pour vous connecter.
+
+## OpenCode
+
+OpenCode n'a besoin d'aucun connecteur : son propre mode `opencode acp` parle ACP. Installez-le depuis [sa documentation](https://opencode.ai/docs/cli/acp) et lancez `opencode auth login` une fois pour vous connecter à un fournisseur de modèles. La configuration guidée ne peut ni vous connecter ni afficher le compte, connectez-vous donc depuis un terminal avant la première conversation.
 
 ## Pi
 

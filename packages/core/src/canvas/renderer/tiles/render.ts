@@ -1,4 +1,4 @@
-import type { Image as CKImage } from '@open-pencil/canvaskit'
+import type { Image as CKImage, Surface } from '@open-pencil/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { paintPageBackground } from '#core/canvas/page/background'
@@ -81,28 +81,41 @@ function isBoundedAtomicBlurChunk(graph: SceneGraph, chunk: RenderChunk): boolea
   )
 }
 
-export function renderTile(
+/** A tile drawn onto its surface but not yet submitted. */
+export interface DrawnTile {
+  key: TileKey
+  surface: Surface
+  /** Device pixels the surface extends past the tile on every side; without any it is pooled. */
+  margin: number
+  chunkCount: number
+  estimatedCost: number
+  allocationMs: number
+  drawMs: number
+}
+
+/** Draws `key`'s tile without submitting it. Null without a surface to draw on. */
+export function drawTile(
   renderer: SkiaRenderer,
   graph: SceneGraph,
   index: RenderChunkIndex,
   key: TileKey,
   pictureCache: RenderChunkPictureCache,
   surfacePool: TileSurfacePool
-): RenderedTile | null {
+): DrawnTile | RenderedTile | null {
   const startedAt = rendererNow()
   const { bounds, margin, chunks } = tileRegion(index, key)
   if (chunks.length === 0) return emptyTile(key, rendererNow() - startedAt)
-  const allocationStartedAt = rendererNow()
   const surface =
     margin > 0
       ? makeTileSurface(renderer, TILE_DEVICE_SIZE + 2 * margin)
       : surfacePool.acquire(renderer)
   if (!surface) return null
-  const allocationMs = rendererNow() - allocationStartedAt
+  const allocationMs = rendererNow() - startedAt
   const canvas = surface.getCanvas()
   const previousDetail = renderer.images.detailScale
   renderer.images.detailScale = key.level
   canvas.save()
+  let drawn = false
   try {
     const origin = { x: -bounds.minX * key.level, y: -bounds.minY * key.level }
     paintPageBackground(renderer, canvas, origin, key.level)
@@ -129,12 +142,41 @@ export function renderTile(
       const picture = pictureCache.get(renderer, graph, chunk)
       canvas.drawPicture(picture)
     }
-    const drawMs = rendererNow() - drawStartedAt
-    // Each tile is submitted on its own: batched with its neighbours' draws, Skia may rasterize
-    // the same glyphs and paths along different routes, and a tile rendered twice must match.
-    const flushStartedAt = rendererNow()
-    surface.flush()
-    const flushMs = rendererNow() - flushStartedAt
+    drawn = true
+    return {
+      key,
+      surface,
+      margin,
+      chunkCount: chunks.length,
+      estimatedCost: chunks.reduce((total, chunk) => total + chunk.estimatedCost, 0),
+      allocationMs,
+      drawMs: rendererNow() - drawStartedAt
+    }
+  } finally {
+    canvas.restore()
+    renderer.images.detailScale = previousDetail
+    if (!drawn) releaseTileSurface({ surface, margin }, surfacePool)
+  }
+}
+
+/**
+ * Submits a drawn tile and takes its image. Unless `atOnce`, null while WebGL still compiles
+ * programs it needs: the tile stays drawn, and submitting it again later picks up where it was, so
+ * the frame shows what stands in for it rather than waiting.
+ */
+export function submitTile(
+  tile: DrawnTile,
+  surfacePool: TileSurfacePool,
+  atOnce = false
+): RenderedTile | null {
+  const { surface, margin, ...drawn } = tile
+  const flushStartedAt = rendererNow()
+  // Each tile is submitted on its own: batched with its neighbours' draws, Skia may rasterize
+  // the same glyphs and paths along different routes, and a tile rendered twice must match.
+  if (atOnce) surface.flush()
+  else if (!surface.tryFlush()) return null
+  const flushMs = rendererNow() - flushStartedAt
+  try {
     const snapshotStartedAt = rendererNow()
     const image =
       margin > 0
@@ -147,22 +189,34 @@ export function renderTile(
         : surface.makeImageSnapshot()
     const snapshotMs = rendererNow() - snapshotStartedAt
     return {
-      key,
+      ...drawn,
       image,
-      chunkCount: chunks.length,
-      estimatedCost: chunks.reduce((total, chunk) => total + chunk.estimatedCost, 0),
-      renderMs: rendererNow() - startedAt,
-      allocationMs,
-      drawMs,
+      renderMs: drawn.allocationMs + drawn.drawMs + flushMs + snapshotMs,
       flushMs,
       snapshotMs
     }
   } finally {
-    canvas.restore()
-    renderer.images.detailScale = previousDetail
-    if (margin > 0) surface.dispose()
-    else surfacePool.release(surface)
+    releaseTileSurface(tile, surfacePool)
   }
+}
+
+export function releaseTileSurface(
+  { surface, margin }: Pick<DrawnTile, 'surface' | 'margin'>,
+  surfacePool: TileSurfacePool
+): void {
+  if (margin > 0) surface.dispose()
+  else surfacePool.release(surface)
+}
+
+/** Whether a tile is drawn but not submitted, rather than rendered. */
+export function isDrawnTile(tile: DrawnTile | RenderedTile): tile is DrawnTile {
+  return 'surface' in tile
+}
+
+/** Renders `key`'s tile at once, waiting for any program WebGL has to compile. */
+export function renderTile(...args: Parameters<typeof drawTile>): RenderedTile | null {
+  const tile = drawTile(...args)
+  return tile && isDrawnTile(tile) ? submitTile(tile, args[5], true) : tile
 }
 
 /** A tile over nothing: it costs no surface and draws as the page colour. */

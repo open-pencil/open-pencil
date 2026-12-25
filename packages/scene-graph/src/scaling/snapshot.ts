@@ -39,7 +39,7 @@ export function scaledSnapshotChanges(
   const changes = new Map<string, Partial<SceneNode>>()
   for (const [id, node] of snapshot.nodes) {
     const placement = snapshot.roots.get(id)
-    const change = rescaleNodeChanges(graph, node, scale, placement !== undefined)
+    const change = rescaleNodeChanges(graph, node, scale, placement !== undefined, snapshot.nodes)
     // At its own size, a root takes back exactly the place it started from.
     if (placement) {
       const { x, y } = scale === 1 ? node : placeScaledAbout(placement, anchor, scale)
