@@ -5,6 +5,7 @@ import { populationPort } from '#core-tests/helpers/fig/population-worker'
 import { createEditor } from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { createFigDocumentSession } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 
@@ -16,17 +17,27 @@ import {
 import { registerReaderRecovery } from '#core/kiwi/fig/session/document-state'
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
+/** The GUIDs of the file's records, which its layers take, as the reader is told them. */
+function figRecordIds(bytes: Uint8Array): readonly string[] {
+  return createFigDocumentSession(bytes.slice().buffer).archiveRecordInfo().recordIds
+}
+
 /** An editor of a file whose second page is loading through a worker that has yet to answer. */
-async function whileSecondPageLoads() {
+async function whileSecondPageLoads(firstId?: string) {
   await initCodec()
   const source = new SceneGraph()
   const second = source.addPage('Second')
-  source.createNode('RECTANGLE', second.id, { name: 'First' })
+  source.createNode('RECTANGLE', second.id, { ...(firstId && { id: firstId }), name: 'First' })
   source.createNode('RECTANGLE', second.id, { name: 'Last' })
   const bytes = await exportFigFile(source)
   const backend = openReaderSession(bytes.slice().buffer, 'first-page')
   const graph = deserializeSceneGraph(serializeSceneGraph(backend.graph))
-  registerReaderRecovery(graph, bytes.slice().buffer, structuredClone(backend.checkpoint()))
+  registerReaderRecovery(
+    graph,
+    bytes.slice().buffer,
+    structuredClone(backend.checkpoint()),
+    figRecordIds(bytes)
+  )
   const worker = populationPort()
   registerFigPopulationWorker(graph, worker.worker, worker.port)
   const editor = createEditor({ graph, skipInitialGraphSetup: true })
@@ -111,27 +122,58 @@ test('a page removed by someone else while it loads is not counted as loaded', a
   }
 })
 
-test('a layer moved off a loading page stays where it went once that page is deleted', async () => {
+// Figma's own files give records GUIDs such as `0:5`, spelled as ids the import mints.
+for (const firstId of [undefined, '0:5']) {
+  const layer = firstId ? `a layer whose record is ${firstId}` : 'a layer'
+  test(`${layer} moved off a loading page stays where it went once the page is deleted`, async () => {
+    const loading = await whileSecondPageLoads(firstId)
+    const { editor, graph, pageId, names } = loading
+    try {
+      loading.sendFirstLayer()
+      const [first] = graph.getPages()
+      const moved = graph.getChildren(pageId)[0].id
+      if (firstId) expect(moved).toBe(firstId)
+      editor.recordEdit({ label: 'Move' }, () => graph.reparentNode(moved, first.id))
+      editor.deletePage(pageId)
+      loading.sendResult()
+      await loading.switching
+      expect(graph.getNode(moved)?.parentId).toBe(first.id)
+
+      editor.undo.undo()
+      await editor.switchPage(pageId)
+      expect(graph.getNode(moved)?.parentId).toBe(first.id)
+      expect(names()).toEqual(['Last'])
+      const saved = await parseFigFile(new Uint8Array(await exportFigFile(graph)).buffer)
+      expect(
+        saved.getPages().map((page) => saved.getChildren(page.id).map((node) => node.name))
+      ).toEqual([['First'], ['Last']])
+    } finally {
+      loading.close()
+    }
+  })
+}
+
+test('layers regrouped as they move off a loading page all stay where they went', async () => {
   const loading = await whileSecondPageLoads()
-  const { editor, graph, pageId, names } = loading
+  const { editor, graph, pageId } = loading
   try {
     loading.sendFirstLayer()
+    loading.sendOtherLayers()
     const [first] = graph.getPages()
-    const moved = graph.getChildren(pageId)[0].id
-    editor.recordEdit({ label: 'Move' }, () => graph.reparentNode(moved, first.id))
+    const [inner, outer] = graph.getChildren(pageId).map((node) => node.id)
+    editor.recordEdit({ label: 'Move' }, () => {
+      graph.reparentNode(inner, outer)
+      graph.reparentNode(outer, first.id)
+    })
     editor.deletePage(pageId)
     loading.sendResult()
     await loading.switching
-    expect(graph.getNode(moved)?.parentId).toBe(first.id)
+    expect(graph.getNode(outer)?.parentId).toBe(first.id)
+    expect(graph.getNode(inner)?.parentId).toBe(outer)
 
     editor.undo.undo()
     await editor.switchPage(pageId)
-    expect(graph.getNode(moved)?.parentId).toBe(first.id)
-    expect(names()).toEqual(['Last'])
-    const saved = await parseFigFile(new Uint8Array(await exportFigFile(graph)).buffer)
-    expect(
-      saved.getPages().map((page) => saved.getChildren(page.id).map((node) => node.name))
-    ).toEqual([['First'], ['Last']])
+    expect(graph.getChildren(pageId)).toEqual([])
   } finally {
     loading.close()
   }

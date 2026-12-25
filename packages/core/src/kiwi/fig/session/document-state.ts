@@ -237,7 +237,7 @@ export function updateReaderRecovery(graph: SceneGraph, checkpoint: FigSessionCh
   if (state && !state.session) state.checkpoint = checkpoint
 }
 
-/** Ids the import mints for layers with no record, such as copies inside an instance. */
+/** The ids the import mints for layers with no record; Figma gives some records such GUIDs too. */
 const MINTED_ID = /^0:(\d+)$/
 
 /**
@@ -253,10 +253,12 @@ export function keepReaderLayers(graph: SceneGraph, layerIds: ReadonlySet<string
   const sources = [...checkpoint.sources]
   let { nextImportedId } = checkpoint
   for (const id of layerIds) {
-    const minted = MINTED_ID.exec(id)?.[1]
-    if (minted === undefined) {
+    if (hasRecord(state, id)) {
       if (!known.has(id)) sources.push([id, id])
-    } else if (nextImportedId !== undefined) {
+      continue
+    }
+    const minted = MINTED_ID.exec(id)?.[1]
+    if (minted !== undefined && nextImportedId !== undefined) {
       nextImportedId = Math.max(nextImportedId, Number(minted) + 1)
     }
   }

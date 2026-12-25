@@ -163,15 +163,22 @@ export function beginFigPopulation(graph: SceneGraph) {
    * removed and brought back since, as a page someone else restored holds them.
    */
   const layersInUse = (): Set<string> => {
-    const kept = new Set<string>()
-    // Parents come first, so whether a layer's parent stays is known before the layer.
-    for (const [id, { node, pageId }] of added) {
+    const kept = new Map<string, boolean>()
+    const stays = (id: string): boolean => {
+      const known = kept.get(id)
+      if (known !== undefined) return known
+      // Set first, so a parent cycle in bad data ends here.
+      kept.set(id, false)
+      const layer = added.get(id)
       const live = graph.getNode(id)
-      if (!live) continue
-      const parentGoes = added.has(live.parentId ?? '') && !kept.has(live.parentId ?? '')
-      if (!parentGoes && (live !== node || pageOf(id) !== pageId)) kept.add(id)
+      if (!layer || !live) return false
+      // A layer goes with the parent it has now, which may have been added after it.
+      const parentGoes = added.has(live.parentId ?? '') && !stays(live.parentId ?? '')
+      const result = !parentGoes && (live !== layer.node || pageOf(id) !== layer.pageId)
+      kept.set(id, result)
+      return result
     }
-    return kept
+    return new Set([...added.keys()].filter(stays))
   }
   const pageOf = (id: string) => graph.pageOf(id) ?? undefined
   return {
