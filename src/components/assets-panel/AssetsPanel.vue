@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { useVirtualList } from '@vueuse/core'
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal } from 'reka-ui'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
@@ -9,6 +10,7 @@ import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { instancePlacement, openLibraryBrowser, useLibraryService } from '@/app/libraries'
+import { remToPx } from '@/app/shell/root-font-size'
 import { openExternalLink } from '@/app/shell/ui'
 import AssetThumbnail from '@/components/assets-panel/AssetThumbnail.vue'
 import { findAssetPage } from '@/components/assets-panel/page'
@@ -192,6 +194,46 @@ const assetGroups = computed<AssetGroup[]>(() => {
   return [...groups.values()].sort((a, b) => a.pageName.localeCompare(b.pageName, locale.value))
 })
 
+// Each extra line is leading-3 plus mt-0.5. Short labels fit beside the size-10 thumbnail.
+function listHeight(asset: LocalAsset) {
+  const lines =
+    Number(asset.variants.length > 0) + Number(!!asset.description) + Number(asset.hasConflicts)
+  return Math.max(2.5, 1 + lines * 0.875) + 0.5
+}
+
+type AssetRow = { key: string; height: number; assets: LocalAsset[]; heading?: string }
+
+const rows = computed(() => {
+  const result: AssetRow[] = []
+  const grid = assetView.value === 'grid'
+  const columns = grid ? 2 : 1
+  const rowGap = grid ? 0.5 : 0.125
+  for (const group of assetGroups.value) {
+    result.push({
+      key: `heading:${group.pageId}`,
+      height: 1.25,
+      heading: group.pageName,
+      assets: []
+    })
+    for (let i = 0; i < group.assets.length; i += columns) {
+      const first = group.assets[i]
+      const gap = i + columns >= group.assets.length ? 0.75 : rowGap
+      // Grid: size-24 thumbnail, gap-1, leading-4 name and p-1.5.
+      const height = (grid ? 8 : listHeight(first)) + gap
+      result.push({ key: first.id, height, assets: group.assets.slice(i, i + columns) })
+    }
+  }
+  return result
+})
+
+const { list, containerProps, wrapperProps, scrollTo } = useVirtualList(rows, {
+  itemHeight: (index) => remToPx(rows.value[index].height),
+  overscan: 6
+})
+watch([query, assetView], () => {
+  if (rows.value.length) scrollTo(0)
+})
+
 onMounted(() => {
   void libraryService.refresh(editor)
 })
@@ -306,13 +348,24 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
       </SegmentedControl>
     </div>
 
-    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
-      <section v-for="group in assetGroups" :key="group.pageId" class="mb-3">
-        <h2 class="mb-1 px-1 text-2xs font-semibold text-muted">
-          {{ group.pageName }}
-        </h2>
-        <div :class="assetView === 'grid' ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-0.5'">
-          <AppContextMenuRoot v-for="asset in group.assets" :key="asset.id">
+    <div v-bind="containerProps" data-slot="asset-scroll" class="min-h-0 flex-1 px-2 pb-2">
+      <div v-bind="wrapperProps">
+        <div
+          v-for="{ data: row } in list"
+          :key="row.key"
+          :style="{ height: `${row.height}rem` }"
+          :class="{
+            'grid grid-cols-2 items-start gap-x-2':
+              row.heading === undefined && assetView === 'grid'
+          }"
+        >
+          <h2
+            v-if="row.heading !== undefined"
+            class="truncate px-1 text-2xs leading-4 font-semibold text-muted"
+          >
+            {{ row.heading }}
+          </h2>
+          <AppContextMenuRoot v-for="asset in row.assets" :key="asset.id">
             <AppContextMenuTrigger as-child>
               <div
                 role="button"
@@ -322,7 +375,7 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
                 :draggable="!!asset.componentId"
                 :aria-busy="insertingAssetId === asset.id"
                 :class="[
-                  'group/asset rounded text-start text-xs text-surface hover:bg-hover',
+                  'group/asset rounded text-start text-xs leading-4 text-surface hover:bg-hover',
                   focusStyles.ring,
                   assetView === 'grid'
                     ? 'flex min-w-0 flex-col items-center gap-1 p-1.5'
@@ -369,7 +422,7 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
                   <span
                     v-if="assetView === 'list' && asset.variants.length > 0"
                     data-test-id="asset-variant-summary"
-                    class="mt-0.5 block truncate text-3xs text-muted"
+                    class="mt-0.5 block truncate text-3xs leading-3 text-muted"
                   >
                     {{
                       panels.assetVariantSummary({
@@ -381,14 +434,14 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
                   <span
                     v-if="assetView === 'list' && asset.description"
                     data-test-id="asset-description"
-                    class="mt-0.5 block truncate text-3xs text-muted"
+                    class="mt-0.5 block truncate text-3xs leading-3 text-muted"
                   >
                     {{ asset.description }}
                   </span>
                   <span
                     v-if="assetView === 'list' && asset.hasConflicts"
                     data-test-id="asset-variant-conflict"
-                    class="mt-0.5 block truncate text-3xs text-warning"
+                    class="mt-0.5 block truncate text-3xs leading-3 text-warning"
                   >
                     {{ panels.duplicateVariantValues }}
                   </span>
@@ -441,7 +494,7 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
             </ContextMenuPortal>
           </AppContextMenuRoot>
         </div>
-      </section>
+      </div>
 
       <AppPlaceholder
         v-if="filteredAssets.length === 0"

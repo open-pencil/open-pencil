@@ -4,6 +4,8 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import type * as ComponentSetScenes from '#tests/helpers/canvas/component-sets/scene'
+import { pageScene } from '#tests/helpers/canvas/page-scene'
 import { documentLayerCount } from '#tests/helpers/libraries/browser/driver'
 
 async function selectedNodeSnapshot(page: Page) {
@@ -348,6 +350,36 @@ test('assets insertion accounts for entered container coordinates', async ({ pag
   expect(inserted?.parentId).toBe(setup.frameId)
   expect(inserted?.centerX).toBeCloseTo(inserted?.expectedCenterX ?? 0, 1)
   expect(inserted?.centerY).toBeCloseTo(inserted?.expectedCenterY ?? 0, 1)
+  canvas.assertNoErrors()
+})
+
+test('large asset collections mount only nearby rows in both views', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  await page.goto('/?test')
+  await canvas.waitForInit()
+  const scene = pageScene<typeof ComponentSetScenes>(
+    () => page,
+    '/tests/helpers/canvas/component-sets/scene.ts'
+  )
+  await scene.build('createAssetCollection', 201)
+  await page.getByTestId('left-panel-assets-tab').click()
+  const panel = page.getByTestId('assets-panel')
+  const viewport = panel.locator('[data-slot="asset-scroll"]')
+  const first = panel.getByText('Asset 000', { exact: true })
+  const last = panel.getByText('Asset 200', { exact: true })
+  for (const view of ['Grid view', 'List view']) {
+    await panel.getByRole('button', { name: view }).click()
+    await expect(first).toBeInViewport()
+    await expect(last).toHaveCount(0)
+    await viewport.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    await expect(last).toBeInViewport()
+    await expect(first).toHaveCount(0)
+  }
+  await panel.getByTestId('assets-search').fill('Asset 000')
+  await expect(first).toBeInViewport()
+  await expect(panel.getByTestId('asset-item')).toHaveCount(1)
+  await page.getByTestId('left-panel-layers-tab').click()
+  await expect(panel).toHaveCount(0)
   canvas.assertNoErrors()
 })
 
