@@ -1,0 +1,1 @@
+- Editing a component no longer resizes nested instances swapped to another variant, or text whose font size comes from a variable in another mode, inside its instances (#3103).
