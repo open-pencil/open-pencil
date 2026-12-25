@@ -1,0 +1,1 @@
+- Text component properties in saved `.fig` files work in Figma: an instance shows its own text and follows edits to it. A file from an older version is fixed by the next save after any edit (#3095).
