@@ -16,6 +16,7 @@ import {
 } from '@open-pencil/scene-graph'
 import { boundNumberValue, reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 
+import { assertNodeEditable } from '#core/editor/capabilities'
 import { figmaFills } from '#core/figma-api/accessors/visual'
 import { parseFigmaPaints, withVideoPosters, type FigmaPaint } from '#core/figma-api/paints'
 import { installPluginDataMethods, PluginDataMembers } from '#core/figma-api/plugin-data'
@@ -72,6 +73,13 @@ function styleNode(style: FigmaBaseStyle, method: string): SceneNode {
   return node
 }
 
+/** The style's node to write to, which a library's read-only style refuses. */
+function editableNode(style: FigmaBaseStyle, method: string): SceneNode {
+  const node = styleNode(style, method)
+  assertNodeEditable(hostOf(style).graph, node.id)
+  return node
+}
+
 /** The style's node as a layer, whose setters check and store its values. */
 function styleLayer(style: FigmaBaseStyle, method: string): FigmaNodeProxy {
   return hostOf(style).wrapNode(styleNode(style, method).id)
@@ -111,7 +119,7 @@ export abstract class FigmaBaseStyle extends PluginDataMembers {
   }
 
   set name(value: string) {
-    const node = styleNode(this, 'set_name')
+    const node = editableNode(this, 'set_name')
     const name = parseFigma(v.string(), value, 'set_name', 'name')
     hostOf(this).graph.updateNode(node.id, { name })
   }
@@ -122,7 +130,7 @@ export abstract class FigmaBaseStyle extends PluginDataMembers {
 
   /** Figma ignores a description that is not a string, without an error. */
   set description(value: string) {
-    const node = styleNode(this, 'set_description')
+    const node = editableNode(this, 'set_description')
     if (typeof value === 'string')
       hostOf(this).graph.updateNode(node.id, { symbolDescription: value })
   }
@@ -150,7 +158,7 @@ export abstract class FigmaBaseStyle extends PluginDataMembers {
 
   /** Deletes the style; what used it keeps the values it gave, as in Figma. */
   remove(): void {
-    const style = styleNode(this, 'remove')
+    const style = editableNode(this, 'remove')
     releaseUsers(hostOf(this).graph, style, hostOf(this).updateLayer)
     hostOf(this).graph.deleteNode(style.id)
     hostOf(this).forgetStyle(this.id)
@@ -160,7 +168,7 @@ export abstract class FigmaBaseStyle extends PluginDataMembers {
 installPluginDataMethods(FigmaBaseStyle.prototype, {
   read: (style, method) => styleNode(style, method).pluginData,
   write: (style, pluginData, method) =>
-    hostOf(style).graph.updateNode(styleNode(style, method).id, { pluginData })
+    hostOf(style).graph.updateNode(editableNode(style, method).id, { pluginData })
 })
 
 export class FigmaPaintStyle extends FigmaBaseStyle {
@@ -172,7 +180,7 @@ export class FigmaPaintStyle extends FigmaBaseStyle {
   }
 
   set paints(value: readonly FigmaPaint[]) {
-    const node = styleNode(this, 'set_paints')
+    const node = editableNode(this, 'set_paints')
     const fills = withVideoPosters(
       parseFigmaPaints(value, 'set_paints', 'paints'),
       hostOf(this).graph,

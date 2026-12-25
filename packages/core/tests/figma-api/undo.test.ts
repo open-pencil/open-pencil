@@ -60,4 +60,24 @@ describe('triggerUndo', () => {
     stop()
     expect([graph.getNode(cardId)?.x, graph.getNode('moved')?.x]).toEqual([0, 40])
   })
+
+  test('keeps the steps a rename outside the script leaves alone', () => {
+    const api = createAPI()
+    const graph = graphOf(api)
+    const cards = ['first', 'second', 'third'].map((name) =>
+      Object.assign(api.createRectangle(), { name })
+    )
+    const ids = cards.map(({ id }) => id)
+    const stop = recordScriptUndo(api, api.currentPage.id)
+    for (const card of cards) {
+      card.x = 40
+      api.commitUndo()
+    }
+    graph.runOutsideEdits(() => graph.renameNodes(new Map([[ids[0], 'moved']])))
+    api.triggerUndo()
+    api.triggerUndo()
+    expect(() => api.triggerUndo()).toThrow('layers this script changed were replaced')
+    stop()
+    expect(['moved', ids[1], ids[2]].map((id) => graph.getNode(id)?.x)).toEqual([40, 0, 0])
+  })
 })

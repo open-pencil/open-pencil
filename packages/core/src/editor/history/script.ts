@@ -12,9 +12,25 @@ import { applyDocumentChange } from './restore'
 /** What a script changed since its last `commitUndo`, still recording, and before each earlier one. */
 interface UndoRecording {
   finish: () => DocumentChange
-  committed: DocumentChange[]
-  /** Set when layers the script changed were renamed while it waited, so no step can name them. */
+  /** Steps still to go back to, after a null where a rename left older ones without layers. */
+  committed: (DocumentChange | null)[]
+  /** Set when layers changed since the last commit were renamed while the script waited. */
   lost: boolean
+}
+
+/** Whether a step names any of `ids`, as a layer it changed or as one's parent, child, or end. */
+function stepNames(step: DocumentChange, ids: ReadonlySet<string>): boolean {
+  const named = (id: string | null | undefined) => id != null && ids.has(id)
+  return (
+    step.updated.some(({ id }) => named(id)) ||
+    [...step.created, ...step.deleted].some(
+      ({ id, parentId, connectorStart, connectorEnd }) =>
+        named(id) || named(parentId) || named(connectorStart?.nodeId) || named(connectorEnd?.nodeId)
+    ) ||
+    [...step.children.before, ...step.children.after].some(
+      ({ id, childIds }) => named(id) || childIds.some(named)
+    )
+  )
 }
 
 const LOST =
@@ -22,7 +38,7 @@ const LOST =
 
 const recordings = new WeakMap<object, UndoRecording>()
 
-function record(api: object, pageId: string, committed: DocumentChange[]): void {
+function record(api: object, pageId: string, committed: UndoRecording['committed']): void {
   const recording: UndoRecording = {
     committed,
     lost: false,
@@ -40,8 +56,8 @@ function record(api: object, pageId: string, committed: DocumentChange[]): void 
 export function recordScriptUndo(api: object, pageId: string): () => void {
   record(api, pageId, [])
   let paused = false
-  // Committed steps name layers by ID, so a rename made outside the script, which none of them
-  // holds, leaves them nothing to undo by, as it does the editor's history.
+  // Steps name layers by ID, so a rename made outside the script leaves a committed step that
+  // names one, and those before it, nothing to undo by, as it does the editor's history.
   const unobserve = graphOf(api).observeNodeChanges({
     before: noop,
     created: noop,
@@ -51,9 +67,12 @@ export function recordScriptUndo(api: object, pageId: string): () => void {
     resume: () => {
       paused = false
     },
-    renamed: () => {
-      const recording = recordings.get(api)
-      if (paused && recording && recording.committed.length > 0) recording.lost = true
+    renamed: (renamed) => {
+      const committed = recordings.get(api)?.committed
+      if (!paused || !committed) return
+      const ids = new Set([...renamed].flat())
+      const last = committed.findLastIndex((step) => step !== null && stepNames(step, ids))
+      if (last !== -1) committed.splice(0, last + 1, null)
     }
   })
   return () => {
@@ -68,7 +87,7 @@ export function commitScriptUndo(api: object, pageId: string): void {
   const recording = recordings.get(api)
   if (!recording) return
   const change = recording.finish()
-  if (recording.lost) recording.committed.length = 0
+  if (recording.lost) recording.committed.splice(0, Infinity, null)
   else if (!isEmptyDocumentChange(change)) recording.committed.push(change)
   record(api, pageId, recording.committed)
 }
@@ -80,11 +99,9 @@ export function undoScript(api: object, pageId: string): void {
   const change = recording.finish()
   const { committed, lost } = recording
   try {
-    if (lost) {
-      committed.length = 0
-      throw new Error(LOST)
-    }
-    const step = isEmptyDocumentChange(change) ? committed.pop() : change
+    if (lost) committed.splice(0, Infinity, null)
+    const step = lost || isEmptyDocumentChange(change) ? committed.pop() : change
+    if (step === null) throw new Error(LOST)
     if (step) applyDocumentChange(graphOf(api), step, 'before')
   } finally {
     record(api, pageId, committed)

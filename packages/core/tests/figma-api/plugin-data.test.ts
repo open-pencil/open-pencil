@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { createAPI } from '#core-tests/helpers/figma-api'
 
+import { graphOf } from '#core/figma-api/graph'
+
 describe('plugin data', () => {
   test('styles, variables and collections keep it as nodes do', () => {
     const api = createAPI()
@@ -24,7 +26,7 @@ describe('plugin data', () => {
   test('a private key that looks like shared or OpenPencil’s own data stays private', () => {
     const { variables } = createAPI()
     const collection = variables.createVariableCollection('Tokens')
-    const keys = ['token', 'open-pencil/bar', 'script:x']
+    const keys = ['token', 'open-pencil/bar', 'script:x', 'script:token', 'script:script:token']
     for (const key of keys) collection.setPluginData(key, `value of ${key}`)
     expect(collection.getPluginDataKeys()).toEqual(keys)
     expect(keys.map((key) => collection.getPluginData(key))).toEqual(
@@ -33,6 +35,18 @@ describe('plugin data', () => {
     expect(collection.getSharedPluginData('open-pencil', 'bar')).toBe('')
     for (const key of keys) collection.setPluginData(key, '')
     expect(collection.getPluginDataKeys()).toEqual([])
+  })
+
+  test('a key saved under a name that looks marked reads as it was saved', () => {
+    const api = createAPI()
+    const frame = api.createFrame()
+    graphOf(api).updateNode(frame.id, {
+      pluginData: [{ pluginId: 'open-pencil', key: 'script:x', value: 'kept' }]
+    })
+    expect([frame.getPluginData('script:x'), frame.getPluginDataKeys()]).toEqual([
+      'kept',
+      ['script:x']
+    ])
   })
 
   test('refuses a namespace or value as Figma does', () => {

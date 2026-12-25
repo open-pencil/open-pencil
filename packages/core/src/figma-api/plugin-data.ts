@@ -58,15 +58,27 @@ export abstract class PluginDataMembers implements PluginDataMethods {
 const SCRIPT_KEY = 'script:'
 
 /**
- * The key a script's private entry is stored under: its own, unless that would read as a shared
- * entry, as one the document keeps for itself (`reserved`), or as a key already marked.
+ * Whether a private key stored as it is would read as something else: a shared entry, one the
+ * document keeps for itself (`reserved`), or a marked key. Any other `script:` key is a script's
+ * own name for its data and stays as it is.
  */
-function storedPrivateKey(key: string, reserved: readonly string[]): string {
-  const clashes =
+function clashes(key: string, reserved: readonly string[]): boolean {
+  return (
     key.startsWith(`${OPEN_PENCIL_PLUGIN_DATA_NAMESPACE}/`) ||
-    key.startsWith(SCRIPT_KEY) ||
-    reserved.includes(key)
-  return clashes ? `${SCRIPT_KEY}${key}` : key
+    reserved.includes(key) ||
+    (key.startsWith(SCRIPT_KEY) && clashes(key.slice(SCRIPT_KEY.length), reserved))
+  )
+}
+
+/** The key a script's private entry is stored under: its own, marked where that would clash. */
+function storedPrivateKey(key: string, reserved: readonly string[]): string {
+  return clashes(key, reserved) ? `${SCRIPT_KEY}${key}` : key
+}
+
+/** The key a script gave the private entry stored under `stored`. */
+function privateKey(stored: string, reserved: readonly string[]): string {
+  const marked = stored.startsWith(SCRIPT_KEY) && clashes(stored, reserved)
+  return marked ? stored.slice(SCRIPT_KEY.length) : stored
 }
 
 /** Where an object keeps its plugin data. `method` names the call for a refusal. */
@@ -125,7 +137,7 @@ export function installPluginDataMethods<T extends object>(
       return store
         .read(this, 'getPluginDataKeys')
         .filter((entry) => isOpenPencilPluginData(entry) && !isEncodedSharedPluginData(entry))
-        .map(({ key }) => (key.startsWith(SCRIPT_KEY) ? key.slice(SCRIPT_KEY.length) : key))
+        .map(({ key }) => privateKey(key, reserved))
     },
     getSharedPluginData(namespace, key) {
       const method = 'getSharedPluginData'

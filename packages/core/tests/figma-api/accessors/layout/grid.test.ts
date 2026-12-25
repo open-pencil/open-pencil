@@ -181,6 +181,19 @@ describe('grid cells', () => {
     expect(() => other.setGridChildPosition(0, 0)).toThrow('Node is not a grid child')
   })
 
+  test('a cell another layer shows in is taken, also when that layer was never placed there', () => {
+    const api = createAPI()
+    const frame = api.createFrame()
+    const [first, second] = fill(api, frame, 2)
+    frame.layoutMode = 'GRID'
+    expect(() => first.setGridChildPosition(0, 1)).toThrow('it is occupied by another node')
+    first.setGridChildPosition(1, 0)
+    expect([cell(first), cell(second)]).toEqual([
+      [1, 0],
+      [0, 1]
+    ])
+  })
+
   test('a span covers free cells inside the grid', () => {
     const api = createAPI()
     const grid = gridFrame(api)

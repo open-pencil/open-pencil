@@ -211,7 +211,9 @@ export function gridCellProblem(
   const rows = gridTracks(graph, frame, 'row').length
   const columns = gridTracks(graph, frame, 'column').length
   if (cell.row < 1 || cell.column < 1 || cell.row > rows || cell.column > columns) return 'outside'
-  const cells = gridCells(graph, frame, childId)
+  // The others are checked where they show now, which is where the edit keeps them.
+  const cells = gridCells(graph, frame)
+  cells.delete(childId)
   // Figma words a span that runs past the edge as a taken cell.
   const runsPast = cell.row + cell.rowSpan - 1 > rows || cell.column + cell.columnSpan - 1 > columns
   return runsPast || !isFree(cell, takenPlaces(cells.values())) ? 'occupied' : null
