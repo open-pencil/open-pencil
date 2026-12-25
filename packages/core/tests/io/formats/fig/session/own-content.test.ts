@@ -238,6 +238,17 @@ test.each(['Kind=Fancy', 'Default use'])(
   }
 )
 
+test('a variable that hides a layer in an instance shows over a main that shows it', async () => {
+  const { graph, editor } = await openBadges()
+  const collection = graph.createCollection('Content')
+  const hidden = graph.createVariable('Shown', 'BOOLEAN', collection.id, false)
+  editor.bindVariable(layerOf(graph, 'Default use', 1).id, 'visible', hidden.id)
+  editor.updateNodeWithUndo(layerOf(graph, 'Kind=Fancy', 1).id, { opacity: 0.9 })
+  editor.flushComponentSync()
+  expect(badgeLook(graph, 'Kind=Fancy')).toMatchObject({ dot: true })
+  expect(badgeLook(graph, 'Default use')).toMatchObject({ dot: false })
+})
+
 test('an instance’s own variables show over the defaults once reopened and edited', async () => {
   const { graph, editor } = await openBadges()
   const collection = graph.createCollection('Content')
