@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
-import { claimRoot, createYjsGraphSync } from '@open-pencil/collab'
 import { createDeferred } from '@open-pencil/std/async'
 
 import { CloudRoomSaveError, resolveCloudConflict } from '@/app/cloud/documents/conflict'
@@ -407,27 +406,25 @@ describe('keeping both over a room’s own save from another window', () => {
   })
 })
 
-describe('a room saver’s save made before its tab’s edits reached the room’s document', () => {
+describe('a room saver’s save made before its tab shared the document into the room', () => {
   test('waits for the person, and stays when the tab stops saving for the room', async () => {
     // This device keeps no copy of the room, which another test's may have filled.
     await forgetRoomCopy(binding.documentId)
     const inRoom = await openWindow()
     const relay = await startRelay()
-    // The room records the document's root before any of its layers, and its editor leaves.
-    const claiming = joinFirstEditor(relay, 2, (ydoc) =>
-      claimRoot(ydoc.getMap('meta'), inRoom.graph.rootId)
-    )
-    await until(() => (relay.rooms.get(`${binding.documentId}:0`)?.sequence ?? 0) > 0)
-    await claiming.leave()
+    // The tab reads the server before it shares, and that answer is slow.
+    const listing = holdNextListing(storage.provider)
     const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
     stopWithTab(inRoom, room)
-    await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
+    await listing.reached
     expect(room.session.followsRoomDocument()).toBe(false)
 
     setOnline(false)
     const early = await editAndSave(inRoom, 'Early')
     const revision = inRoom.getStorageSaveBase()?.localRevision
     storage.provider.saveElsewhere(binding.documentId, new Uint8Array([9]))
+    listing.release()
+    await until(() => room.session.followsRoomDocument() && inRoom.state.autosaveEnabled)
     const replaces = spyOn(sync, 'replaceStoredVersion')
     const reads = spyOn(sync, 'readStorageConflict')
     setOnline(true)
@@ -453,20 +450,15 @@ describe('a room saver’s save made before its tab’s edits reached the room�
   })
 })
 
-describe('a save whose file was captured before its tab’s edits reached the room’s document', () => {
-  test('names no room, though the room’s document reached the tab before the file was read', async () => {
+describe('a save whose file was captured before its tab shared the document into the room', () => {
+  test('names no room, though the tab followed the room before the file was read', async () => {
     await forgetRoomCopy(binding.documentId)
     const inRoom = await openWindow()
     const relay = await startRelay()
-    // The room records the document's root before any of its layers.
-    const editor = joinFirstEditor(relay, 2, (ydoc) =>
-      claimRoot(ydoc.getMap('meta'), inRoom.graph.rootId)
-    )
+    const listing = holdNextListing(storage.provider)
     const room = openRoom(relay, inRoom, { documentId: binding.documentId, name: 'Grace' })
     stopWithTab(inRoom, room)
-    await until(() => room.session.roomHasDocument())
-    await inRoom.whenSavesSettled()
-    expect(room.session.followsRoomDocument()).toBe(false)
+    await listing.reached
 
     // A save is written while the next one's file is captured and waits for it.
     setOnline(false)
@@ -479,21 +471,8 @@ describe('a save whose file was captured before its tab’s edits reached the ro
     inRoom.markDocumentChanged()
     expect(room.session.followsRoomDocument()).toBe(false)
     const second = inRoom.saveFigFile()
-    // The room's layers arrive, and the tab follows the room's document from now on.
-    createYjsGraphSync({
-      getEditor: () => ({
-        graph: inRoom.graph,
-        isReadOnly: () => true,
-        onEditorEvent: () => () => undefined,
-        requestRender: () => undefined,
-        refreshVariables: () => undefined,
-        refreshDocumentSettings: () => undefined
-      }),
-      getYdoc: () => editor.ydoc,
-      getYnodes: () => editor.ydoc.getMap('nodes'),
-      getYimages: () => editor.ydoc.getMap('images'),
-      setSuppressYjsEvents: () => undefined
-    }).syncAllNodesToYjs()
+    // The server answers, and the tab follows the room's document from now on.
+    listing.release()
     await until(() => room.session.followsRoomDocument())
     write.release()
     await first

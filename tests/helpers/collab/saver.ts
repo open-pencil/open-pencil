@@ -52,13 +52,11 @@ export async function joinAsSaver(store: EditorStore, roomIsCurrent?: () => Prom
 
 /**
  * An editor with a presence client lower than any tab's joins the room, so it saves for it while
- * there; `clientId` tells apart editors joining in turn, and `write` is what it puts in the room
- * as it joins.
+ * there; `clientId` tells apart editors joining in turn.
  */
-export function joinFirstEditor(relay: Relay, clientId = 1, write?: (ydoc: Y.Doc) => void) {
+export function joinFirstEditor(relay: Relay, clientId = 1) {
   const ydoc = new Y.Doc()
   ydoc.clientID = clientId
-  write?.(ydoc)
   const awareness = new awarenessProtocol.Awareness(ydoc)
   const connection = connectCollabRoom({
     roomId: cloudRoomId(binding.documentId),
@@ -77,7 +75,7 @@ export function joinFirstEditor(relay: Relay, clientId = 1, write?: (ydoc: Y.Doc
     ydoc.destroy()
   }
   cleanups.push(leave)
-  return { leave, ydoc }
+  return { leave }
 }
 
 /** The next listing of `provider`'s documents waits for `release`, as a slow server's does. */

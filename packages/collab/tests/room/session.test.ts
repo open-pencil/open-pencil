@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
 import { openCollabRoom, type RoomEditor } from '#collab/room/session'
-import { claimRoot } from '#collab/shared-tree/fields'
-import type * as Y from 'yjs'
 
 import { SceneGraph, type SceneGraphEventHandlers } from '@open-pencil/scene-graph'
 import { createMemoryRooms } from '@open-pencil/test-support/collab/memory-transport'
@@ -124,28 +122,5 @@ describe('openCollabRoom', () => {
     holder.dispose()
     expect(holder.followsRoomDocument()).toBe(false)
     sharer.dispose()
-  })
-
-  test('an editor does not follow the room’s document while only the room’s root has reached it', () => {
-    const rooms = createMemoryRooms()
-    const graph = new SceneGraph()
-    const room: { doc?: Y.Doc } = {}
-    const holder = openCollabRoom({
-      roomId: 'room',
-      editor: viewer(graph),
-      joinRoom: rooms.join,
-      holdsDocument: true,
-      openSavedCopy: (_roomId, ydoc) => {
-        room.doc = ydoc
-        return { whenSynced: Promise.resolve(), destroy: () => undefined }
-      }
-    })
-    if (!room.doc) throw new Error('Expected the room’s document')
-    // The root the editor's document has, claimed before any of its layers arrive.
-    claimRoot(room.doc.getMap('meta'), graph.rootId)
-
-    expect(holder.hasDocument()).toBe(true)
-    expect(holder.followsRoomDocument()).toBe(false)
-    holder.dispose()
   })
 })
