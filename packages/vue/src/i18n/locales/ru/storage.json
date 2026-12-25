@@ -15,6 +15,10 @@
   "endpoint": "Конечная точка",
   "bucket": "Бакет",
   "region": "Регион",
+  "addressing": "Адресация бакета",
+  "addressingPath": "В пути (endpoint/bucket)",
+  "addressingVirtualHosted": "В имени хоста (bucket.endpoint)",
+  "addressingHint": "Выберите имя хоста, если провайдер отклоняет запросы с бакетом в пути, как Alibaba Cloud OSS.",
   "accessKeyID": "Идентификатор ключа доступа",
   "secretAccessKey": "Секретный ключ доступа",
   "providerS3Description": "AWS S3, Backblaze B2, Cloudflare R2, MinIO и совместимые хранилища"

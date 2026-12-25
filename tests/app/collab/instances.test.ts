@@ -94,40 +94,6 @@ describe('collab component instances', () => {
     )
   })
 
-  test('moving a component’s layer leaves each instance one copy of it', async () => {
-    await withSyncedStores(
-      async (stores) => {
-        const { labelId, instanceId } = await seedComponent(stores)
-        stores.hostStore.graph.updateNode(labelId, { x: 4, y: 3 })
-        await settleAll()
-
-        const [host, peer] = instanceChildren(stores, instanceId)
-        expect(host).toHaveLength(1)
-        expect(peer).toEqual(host)
-      },
-      { bindGraphEvents: true }
-    )
-  })
-
-  test('a collaborator’s component edit reaches the instances it synced', async () => {
-    await withSyncedStores(
-      async (stores) => {
-        const { labelId, instanceId } = await seedComponent(stores)
-        stores.peerStore.graph.updateNode(labelId, { width: 80 })
-        await settleAll()
-
-        for (const graph of [stores.hostStore.graph, stores.peerStore.graph]) {
-          const [copyId] = getNodeOrThrow(graph, instanceId).childIds
-          expect(getNodeOrThrow(graph, expectDefined(copyId, 'copy')).width).toBe(80)
-        }
-        const [host, peer] = instanceChildren(stores, instanceId)
-        expect(host).toHaveLength(1)
-        expect(peer).toEqual(host)
-      },
-      { bindGraphEvents: true }
-    )
-  })
-
   test('a peer’s edit of a main leaves its instances at the default an opened file gave them', async () => {
     await withSyncedStores(
       async (stores) => {
@@ -173,6 +139,126 @@ describe('collab component instances', () => {
         hostStore.redoAction()
         await settleAll()
         expect(shown()).toEqual(['Replacement', 'Replacement'])
+      },
+      { bindGraphEvents: true }
+    )
+  })
+
+  test('moving a component’s layer leaves each instance one copy of it', async () => {
+    await withSyncedStores(
+      async (stores) => {
+        const { labelId, instanceId } = await seedComponent(stores)
+        stores.hostStore.graph.updateNode(labelId, { x: 4, y: 3 })
+        await settleAll()
+
+        const [host, peer] = instanceChildren(stores, instanceId)
+        expect(host).toHaveLength(1)
+        expect(peer).toEqual(host)
+      },
+      { bindGraphEvents: true }
+    )
+  })
+
+  test('a collaborator’s component edit reaches the instances it synced', async () => {
+    await withSyncedStores(
+      async (stores) => {
+        const { labelId, instanceId } = await seedComponent(stores)
+        stores.peerStore.graph.updateNode(labelId, { width: 80 })
+        await settleAll()
+
+        for (const graph of [stores.hostStore.graph, stores.peerStore.graph]) {
+          const [copyId] = getNodeOrThrow(graph, instanceId).childIds
+          expect(getNodeOrThrow(graph, expectDefined(copyId, 'copy')).width).toBe(80)
+        }
+        const [host, peer] = instanceChildren(stores, instanceId)
+        expect(host).toHaveLength(1)
+        expect(peer).toEqual(host)
+      },
+      { bindGraphEvents: true }
+    )
+  })
+
+  test('undoing a detach puts a layer dropped into the slot back for both peers', async () => {
+    await withSyncedStores(
+      async (stores) => {
+        const { hostStore, hostSync } = stores
+        const { graph } = hostStore
+        const pageId = expectDefined(graph.getPages()[0], 'first page').id
+        const panel = graph.createNode('COMPONENT', pageId, {
+          name: 'Panel',
+          componentPropertyDefinitions: [
+            { id: 'panel:body', name: 'Body', type: 'SLOT', defaultValue: '' }
+          ]
+        })
+        graph.createNode('FRAME', panel.id, {
+          name: 'Body',
+          componentPropertyReferences: [{ propertyId: 'panel:body', field: 'SLOT_CONTENT' }]
+        })
+        const instance = expectDefined(graph.createInstance(panel.id, pageId), 'instance')
+        const pebble = graph.createNode('RECTANGLE', pageId, { name: 'Pebble' })
+        hostSync.syncAllNodesToYjs()
+        await settleAll()
+        const [slotId] = instance.childIds
+        hostStore.reparentNodes([pebble.id], slotId)
+        await settleAll()
+
+        hostStore.select([instance.id])
+        hostStore.detachInstance()
+        await settleAll()
+        hostStore.undoAction()
+        await settleAll()
+
+        for (const { graph: shared } of [stores.hostStore, stores.peerStore]) {
+          expect(getNodeOrThrow(shared, instance.id).childIds).toEqual([slotId])
+          expect(getNodeOrThrow(shared, slotId).childIds).toEqual([pebble.id])
+          expect(getNodeOrThrow(shared, pebble.id).parentId).toBe(slotId)
+        }
+      },
+      { bindGraphEvents: true }
+    )
+  })
+
+  test("undoing a detach keeps the order a peer gave the slot's layers meanwhile", async () => {
+    await withSyncedStores(
+      async (stores) => {
+        const { hostStore, peerStore, hostSync } = stores
+        const { graph } = hostStore
+        const pageId = expectDefined(graph.getPages()[0], 'first page').id
+        const panel = graph.createNode('COMPONENT', pageId, {
+          name: 'Panel',
+          componentPropertyDefinitions: [
+            { id: 'panel:body', name: 'Body', type: 'SLOT', defaultValue: '' }
+          ]
+        })
+        const body = graph.createNode('FRAME', panel.id, {
+          name: 'Body',
+          componentPropertyReferences: [{ propertyId: 'panel:body', field: 'SLOT_CONTENT' }]
+        })
+        graph.createNode('RECTANGLE', body.id, { name: 'Lamp' })
+        const instance = expectDefined(graph.createInstance(panel.id, pageId), 'instance')
+        const pebble = graph.createNode('RECTANGLE', pageId, { name: 'Pebble' })
+        const leaf = graph.createNode('RECTANGLE', pageId, { name: 'Leaf' })
+        hostSync.syncAllNodesToYjs()
+        await settleAll()
+        const [slotId] = instance.childIds
+        hostStore.reparentNodes([pebble.id, leaf.id], slotId)
+        await settleAll()
+
+        hostStore.select([instance.id])
+        hostStore.detachInstance()
+        await settleAll()
+        const [detachedSlotId] = getNodeOrThrow(peerStore.graph, instance.id).childIds
+        peerStore.reorderChildWithUndo(leaf.id, detachedSlotId, 0)
+        await settleAll()
+        const namesIn = (shared: typeof graph, id: string) =>
+          shared.getChildren(id).map(({ name }) => name)
+        expect(namesIn(graph, detachedSlotId)).toEqual(['Leaf', 'Lamp', 'Pebble'])
+        hostStore.undoAction()
+        await settleAll()
+
+        for (const { graph: shared } of [hostStore, peerStore]) {
+          expect(namesIn(shared, slotId)).toEqual(['Leaf', 'Lamp', 'Pebble'])
+        }
       },
       { bindGraphEvents: true }
     )

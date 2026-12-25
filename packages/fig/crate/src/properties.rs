@@ -122,23 +122,14 @@ const STRUCTURAL_FIELDS: &[NodeField] = &[
     NodeField::ComponentPropAssignments,
 ];
 
-/// The fields preparing a record writes besides its style references: what the styles it names
-/// give it, the bindings a deleted text style leaves it, and property references from its map.
+/// The fields preparing a record writes besides its style references and a text style's fields:
+/// what the other styles it names give it, the bindings a deleted text style leaves it, and
+/// property references from its map.
 const PREPARED_FIELDS: &[NodeField] = &[
     NodeField::FillPaints,
     NodeField::StrokePaints,
     NodeField::Effects,
     NodeField::LayoutGrids,
-    NodeField::FontSize,
-    NodeField::FontName,
-    NodeField::LineHeight,
-    NodeField::LetterSpacing,
-    NodeField::TextDecoration,
-    NodeField::TextCase,
-    NodeField::ParagraphSpacing,
-    NodeField::ParagraphIndent,
-    NodeField::ListSpacing,
-    NodeField::LeadingTrim,
     NodeField::ParameterConsumptionMap,
     NodeField::ComponentPropRefs,
 ];
@@ -313,7 +304,7 @@ pub struct Properties<'a> {
     scale_start: Vec<u32>,
     scales: Vec<u32>,
     geometry: TiVec<OccurrenceId, Geometry>,
-    assets: &'a references::Assets,
+    assets: &'a Assets,
     /// The model's field for each field of the file's `NodeChange`, by position.
     node_fields: Vec<Option<NodeField>>,
     /// Whole records prepared as the reader prepares them, by record: styles, and the records
@@ -337,7 +328,7 @@ impl<'a> Properties<'a> {
         index: &'a Index,
         schema: &'a Schema,
         message: &'a [u8],
-        assets: &'a references::Assets,
+        assets: &'a Assets,
     ) -> crate::Result<Self> {
         let count = expansion.occurrences.len();
         let group = |key: &dyn Fn(&Step) -> Option<OccurrenceId>| {
@@ -464,7 +455,12 @@ impl<'a> Properties<'a> {
         .map_err(|_| Error::Message)?;
         self.prepare(&mut fields, derived, Some(cleared));
         // Only the fields preparing reads or writes can be ones the layer does not apply.
-        for &field in styles::REFERENCES.iter().chain(PREPARED_FIELDS) {
+        let prepared = [
+            styles::REFERENCES,
+            styles::TEXT_STYLE_FIELDS,
+            PREPARED_FIELDS,
+        ];
+        for &field in prepared.into_iter().flatten() {
             if !keeps(layer, field) {
                 fields.clear(field);
             }

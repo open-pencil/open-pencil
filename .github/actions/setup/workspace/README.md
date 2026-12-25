@@ -8,7 +8,7 @@ This action installs the manifest-selected Bun version, restores its package dow
 - `cache-scope` separates independent workflow groups; the default is `workspace`.
 - Keys include the runner OS and host architecture, not the cross-compilation target, plus `bun.lock`. Fallbacks preserve scope, OS and architecture.
 - `cache-save: 'false'` makes a consumer restore-only. A writer saves immediately after successful installation, using the restore action's primary key, only on an exact-key miss. No dependency cache post-step runs after a long build.
-- The desktop matrix designates one writer per host platform. The macOS Intel cross-build and Windows ARM64 cross-build are readers; package publication also reads the desktop Linux cache. This assumes both macOS entries use the same host architecture, as configured with `macos-latest`; revisit writer selection if runner labels change.
+- The desktop matrix designates one writer per host platform. The macOS Intel build and Windows ARM64 cross-build are readers; package publication also reads the desktop Linux cache. This assumes both macOS entries use the same host architecture, as configured with `macos-26-intel`; revisit writer selection if runner labels change.
 - Bun executable caching is disabled explicitly. Dependency caching remains enabled, avoiding a separate executable cache upload lifecycle.
 
 Rust release caching uses `. -> target`: the repository root is the Cargo workspace, and `target` is relative to it. The Rust action retains compiler/environment keys and the explicit target key; different target artifacts must not be mixed.

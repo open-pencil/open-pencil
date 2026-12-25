@@ -55,6 +55,14 @@ dbg_macro = "warn"
 print_stdout = "warn"
 undocumented_unsafe_blocks = "warn"
 tests_outside_test_module = "warn"
+# Code that does or copies more than it needs. A function past Clippy's 100 lines splits by step,
+# or names why it stays whole.
+too_many_lines = "warn"
+redundant_clone = "warn"
+needless_collect = "warn"
+
+[workspace.lints.rust]
+unused_qualifications = "warn"
 
 # Cargo reads profiles only here, never from a member's manifest. The desktop app builds with the
 # release profile: one codegen unit, LTO, and no symbols take its binary down by a third, at the

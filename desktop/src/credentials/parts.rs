@@ -240,6 +240,14 @@ mod tests {
         format!("{ACCOUNT}#{generation}.{index}")
     }
 
+    /// The value reads back, stored under its own account and in these parts alone.
+    fn assert_stored(backend: &PartedBackend<LimitedBackend>, value: &str, parts: &[String]) {
+        let mut accounts = vec![ACCOUNT.to_owned()];
+        accounts.extend_from_slice(parts);
+        assert_eq!(backend.inner.accounts(), accounts);
+        assert_eq!(backend.read(ACCOUNT).unwrap().as_deref(), Some(value));
+    }
+
     #[test]
     fn the_unparted_store_refuses_a_sign_in() {
         assert_eq!(
@@ -252,8 +260,7 @@ mod tests {
     fn stores_a_short_value_whole() {
         let backend = backend();
         backend.write(ACCOUNT, "sk-short").unwrap();
-        assert_eq!(backend.inner.accounts(), vec![ACCOUNT.to_owned()]);
-        assert_eq!(backend.read(ACCOUNT).unwrap().as_deref(), Some("sk-short"));
+        assert_stored(&backend, "sk-short", &[]);
     }
 
     #[test]
@@ -261,11 +268,7 @@ mod tests {
         let backend = backend();
         let value = sign_in('a');
         backend.write(ACCOUNT, &value).unwrap();
-        assert_eq!(
-            backend.inner.accounts(),
-            vec![ACCOUNT.to_owned(), part(1, 1), part(1, 2)]
-        );
-        assert_eq!(backend.read(ACCOUNT).unwrap(), Some(value));
+        assert_stored(&backend, &value, &[part(1, 1), part(1, 2)]);
         assert!(backend.exists(ACCOUNT).unwrap());
     }
 
@@ -287,14 +290,9 @@ mod tests {
         backend.write(ACCOUNT, &"x".repeat(3000)).unwrap();
         assert_eq!(backend.inner.accounts().len(), 4);
         backend.write(ACCOUNT, &sign_in('b')).unwrap();
-        assert_eq!(
-            backend.inner.accounts(),
-            vec![ACCOUNT.to_owned(), part(2, 1), part(2, 2)]
-        );
-        assert_eq!(backend.read(ACCOUNT).unwrap(), Some(sign_in('b')));
+        assert_stored(&backend, &sign_in('b'), &[part(2, 1), part(2, 2)]);
         backend.write(ACCOUNT, "sk-short").unwrap();
-        assert_eq!(backend.inner.accounts(), vec![ACCOUNT.to_owned()]);
-        assert_eq!(backend.read(ACCOUNT).unwrap().as_deref(), Some("sk-short"));
+        assert_stored(&backend, "sk-short", &[]);
     }
 
     #[test]
@@ -357,8 +355,7 @@ mod tests {
         assert_eq!(backend.read(ACCOUNT), Ok(None));
         backend.inner.stop_failing();
         backend.write(ACCOUNT, "sk-short").unwrap();
-        assert_eq!(backend.inner.accounts(), vec![ACCOUNT.to_owned()]);
-        assert_eq!(backend.read(ACCOUNT).unwrap().as_deref(), Some("sk-short"));
+        assert_stored(&backend, "sk-short", &[]);
     }
 
     #[test]

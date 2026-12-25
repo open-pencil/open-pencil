@@ -1,4 +1,4 @@
-import type { StorageProviderID } from '@/app/integrations/storage/types'
+import type { StorageLayerStatus, StorageProviderID } from '@/app/integrations/storage/types'
 
 /** Where a stored canvas lives besides its provider; see `StorageLocation`. */
 type LocalCanvasLocation = {
@@ -68,6 +68,11 @@ export type LocalCanvasWriteInput = LocalCanvasLocation & {
    * without one drops the cover an earlier write left, which no longer matches the file.
    */
   coverBytes?: Uint8Array | null
+  /**
+   * The layers with a status in the file, for a provider that reports them, as Cloud's webhooks
+   * do; a write without them leaves the provider's last list as it was.
+   */
+  statuses?: StorageLayerStatus[]
   /** If set, keep this revision; otherwise increment from existing. */
   revision?: number
   syncStatus?: LocalSyncStatus
@@ -90,3 +95,11 @@ export type LocalCanvasWriteInput = LocalCanvasLocation & {
 
 /** The state a copy must still be in for a conditional removal to go ahead. */
 export type LocalCanvasState = Pick<LocalCanvasMeta, 'revision' | 'syncStatus' | 'tombstoned'>
+
+/** What a write kept for its revision besides the file, which syncing sends with that file. */
+export type LocalCanvasRevisionExtras = {
+  /** The cover the write drew; null for none. */
+  cover: Uint8Array | null
+  /** The layers with a status the write listed; undefined when it listed none. */
+  statuses?: StorageLayerStatus[]
+}

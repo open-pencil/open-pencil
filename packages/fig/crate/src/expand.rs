@@ -455,6 +455,7 @@ impl<'a> Expansion<'a> {
     /// base, whose children become that occurrence's children.
     #[expect(
         clippy::too_many_arguments,
+        clippy::too_many_lines,
         reason = "one recursive step carries the whole occurrence it expands"
     )]
     fn expand(
