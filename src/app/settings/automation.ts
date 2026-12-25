@@ -12,6 +12,7 @@ import {
   CHANGE_PREVIEW_SIZES,
   DESIGN_CHECK_PRESETS,
   REASONING_DISPLAYS,
+  storedPreferences,
   updateDesignCheckPreferences,
   type AppPreferences
 } from '@/app/settings/preferences/store'
@@ -81,7 +82,7 @@ const automationSettingsPatchSchema = v.strictObject({
 export type AutomationSettingsPatch = v.InferOutput<typeof automationSettingsPatchSchema>
 
 export function readAutomationSettings(): AutomationSettings {
-  // Copy leaf groups: stored preferences can hold reactive proxies that cannot be cloned.
+  // Copy leaf groups: reading preferences gives reactive proxies, which cannot be cloned.
   const preferences = appPreferences.value
   return {
     appearance: {
@@ -115,7 +116,7 @@ export function updateAutomationSettings(input: unknown): AutomationSettings {
   if (theme) setAppTheme(theme)
   if (language) setLocale(language)
 
-  const current = appPreferences.value
+  const current = storedPreferences()
   appPreferences.value = {
     ...current,
     appearance: { ...current.appearance, ...appearance },
