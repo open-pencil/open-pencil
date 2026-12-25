@@ -67,6 +67,11 @@ export function imageCropDriver(page: () => Page, canvas: () => CanvasHelper) {
     })
   }
 
+  async function openPicker(paint: 'fills' | 'strokes', index: number) {
+    const name = paint === 'fills' ? 'Fill' : 'Stroke'
+    await propertyItem(page(), paint, index).getByRole('button', { name, exact: true }).click()
+  }
+
   return {
     async show(
       preset: ImageCropScenePreset,
@@ -95,21 +100,10 @@ export function imageCropDriver(page: () => Page, canvas: () => CanvasHelper) {
     },
 
     async enterPickerPaint(paint: 'fills' | 'strokes', index: number): Promise<void> {
-      const item = propertyItem(page(), paint, index)
-      await item
-        .getByRole('button', { name: paint === 'fills' ? 'Fill' : 'Stroke', exact: true })
-        .click()
+      await openPicker(paint, index)
       await expect(page().getByTestId('fill-picker-image-scale-mode')).toBeVisible()
       await page().getByTestId('fill-picker-image-scale-mode').click()
       await page().getByRole('option', { name: 'Crop', exact: true }).click()
-    },
-
-    async enterExistingPickerCrop(paint: 'fills' | 'strokes', index: number): Promise<void> {
-      const item = propertyItem(page(), paint, index)
-      await item
-        .getByRole('button', { name: paint === 'fills' ? 'Fill' : 'Stroke', exact: true })
-        .click()
-      await page().getByTestId('fill-picker-crop-image').click()
     },
 
     async selectCropAspectRatio(label: string, value: ImageCropEdit['aspectRatio']): Promise<void> {
@@ -206,32 +200,22 @@ export function imageCropDriver(page: () => Page, canvas: () => CanvasHelper) {
       })
     },
 
-    async removePaint(nodeId: string, paint: 'fills' | 'strokes', index: number) {
+    /** Removes the paint at `index`, or without one hides the whole list. */
+    async dropPaints(nodeId: string, paint: 'fills' | 'strokes', index?: number) {
       await page().evaluate(
         ({ nodeId, paint, index }) => {
           const store = window.openPencil?.getStore?.()
           const node = store?.graph.getNode(nodeId)
           if (!store || !node) throw new Error('Missing crop node')
+          const paints: Fill[] = node[paint]
           store.graph.updateNode(nodeId, {
-            [paint]: node[paint].filter((_, candidate) => candidate !== index)
+            [paint]:
+              index === undefined
+                ? paints.map((candidate) => ({ ...candidate, visible: false }))
+                : paints.filter((_, candidate) => candidate !== index)
           })
         },
         { nodeId, paint, index }
-      )
-      await canvas().waitForRender()
-    },
-
-    async hidePaints(nodeId: string, paint: 'fills' | 'strokes') {
-      await page().evaluate(
-        ({ nodeId, paint }) => {
-          const store = window.openPencil?.getStore?.()
-          const node = store?.graph.getNode(nodeId)
-          if (!store || !node) throw new Error('Missing crop node')
-          store.graph.updateNode(nodeId, {
-            [paint]: node[paint].map((candidate) => ({ ...candidate, visible: false }))
-          })
-        },
-        { nodeId, paint }
       )
       await canvas().waitForRender()
     },

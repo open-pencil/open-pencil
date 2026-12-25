@@ -37,7 +37,7 @@ function angle(corners: readonly Vector[], horizontal: boolean) {
 
 test('a double-clicked Fill image stays Fill until the crop first changes it', async () => {
   const scene = await crop.show('picker', { zoom: 1, panX: 0, panY: 0 })
-  await crop.hidePaints(scene.nodeId, 'strokes')
+  await crop.dropPaints(scene.nodeId, 'strokes')
   await editor.canvas.clearHistory()
   const modes = async () =>
     (await crop.paints(scene.nodeId)).fills.map((paint) => paint.imageScaleMode)
@@ -284,7 +284,7 @@ test('selection, page, paint deletion, node deletion, and read-only clear crop m
   )
 
   await crop.enterByDoubleClick(scene)
-  await crop.removePaint(scene.nodeId, 'strokes', 1)
+  await crop.dropPaints(scene.nodeId, 'strokes', 1)
   await expect.poll(() => crop.edit()).toBeNull()
 
   await editor.page.evaluate((id) => window.openPencil?.getStore?.().select([id]), scene.nodeId)
