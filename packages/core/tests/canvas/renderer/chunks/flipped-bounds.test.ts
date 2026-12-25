@@ -4,6 +4,7 @@ import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import { maxOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas'
 import { recordRenderChunk, RenderChunkIndex } from '#core/canvas/renderer/chunks'
@@ -20,10 +21,6 @@ afterAll(() => {
   direct.destroy()
   chunked.destroy()
 })
-
-function solid(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
 
 function emptyPage() {
   const graph = new SceneGraph()
@@ -134,7 +131,7 @@ describe('render chunk bounds of flipped nodes', () => {
         height: 20,
         flipX,
         flipY,
-        fills: solid(0.2, 0.4, 0.8)
+        fills: [solid(0.2, 0.4, 0.8)]
       })
 
       expectBoxClose(chunkBox(graph, pageId, leaf.id), worldBox(graph, leaf))
@@ -156,7 +153,7 @@ describe('render chunk bounds of flipped nodes', () => {
         y: 2,
         width: 8,
         height: 8,
-        fills: solid(0.9, 0.1, 0.1)
+        fills: [solid(0.9, 0.1, 0.1)]
       })
 
       const bounds = chunkBox(graph, pageId, parent.id)
@@ -184,7 +181,7 @@ describe('render chunk bounds of flipped nodes', () => {
       height: 24,
       rotation: 30,
       flipX: true,
-      fills: solid(0.2, 0.6, 0.3)
+      fills: [solid(0.2, 0.6, 0.3)]
     })
 
     expectBoxClose(chunkBox(graph, pageId, leaf.id), worldBox(graph, leaf))
@@ -211,7 +208,7 @@ describe('render chunk bounds of flipped nodes', () => {
         ...position,
         width: 9,
         height: 9,
-        fills: solid(0.1, 0.1, 0.9)
+        fills: [solid(0.1, 0.1, 0.9)]
       })
     )
 
@@ -235,14 +232,14 @@ describe('render chunk bounds of flipped nodes', () => {
       height: 80,
       flipX: true,
       clipsContent: false,
-      fills: solid(0.95, 0.9, 0.8)
+      fills: [solid(0.95, 0.9, 0.8)]
     })
     const child = graph.createNode('RECTANGLE', parent.id, {
       x: 110,
       y: 30,
       width: 30,
       height: 10,
-      fills: solid(0.9, 0.1, 0.1)
+      fills: [solid(0.9, 0.1, 0.1)]
     })
 
     const childBox = worldBox(graph, child)
@@ -276,14 +273,14 @@ describe('render chunk bounds of flipped nodes', () => {
       height: 60,
       flipX: true,
       clipsContent: true,
-      fills: solid(0.95, 0.9, 0.8)
+      fills: [solid(0.95, 0.9, 0.8)]
     })
     graph.createNode('RECTANGLE', frame.id, {
       x: 90,
       y: 10,
       width: 40,
       height: 10,
-      fills: solid(0.9, 0.1, 0.1)
+      fills: [solid(0.9, 0.1, 0.1)]
     })
 
     expectBoxClose(chunkBox(graph, pageId, frame.id), worldBox(graph, frame))

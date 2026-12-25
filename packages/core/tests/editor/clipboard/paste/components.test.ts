@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import { createEditor, type Editor } from '@open-pencil/core'
-import type { Fill, SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 const editors: Editor[] = []
 
@@ -20,10 +21,6 @@ function openEditor() {
 const BLUE: Color = { r: 0, g: 0.4, b: 1, a: 1 }
 const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
 const GREEN: Color = { r: 0, g: 0.8, b: 0.2, a: 1 }
-
-function solidFill(color: Color): Fill[] {
-  return [{ type: 'SOLID', color, opacity: 1, visible: true }]
-}
 
 /** A component set with a Small variant holding a Label text layer, plus a target frame. */
 function variantSetup() {
@@ -44,7 +41,7 @@ function variantSetup() {
     width: 100,
     height: 40,
     cornerRadius: 4,
-    fills: solidFill(BLUE),
+    fills: [paint(BLUE)],
     componentPropertyValues: { Size: 'Small' }
   })
   const label = graph.createNode('TEXT', variant.id, {
@@ -130,7 +127,7 @@ describe('pasting components and variants', () => {
     const { editor, graph, variant, label, frame } = variantSetup()
     const snapshot = await copyNodes(editor, [variant.id])
 
-    graph.updateNode(variant.id, { fills: solidFill(RED), width: 140 })
+    graph.updateNode(variant.id, { fills: [paint(RED)], width: 140 })
     graph.updateNode(label.id, { text: 'Submit' })
 
     editor.select([frame.id])
@@ -202,7 +199,7 @@ describe('pasting components and variants', () => {
       y: 260,
       width: 80,
       height: 24,
-      fills: solidFill(BLUE)
+      fills: [paint(BLUE)]
     })
     const snapshot = await copyNodes(editor, [badge.id])
 

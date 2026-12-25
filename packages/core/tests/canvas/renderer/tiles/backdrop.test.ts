@@ -6,6 +6,7 @@ import type { Image as CKImage } from '@open-pencil/canvaskit'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas'
 import { RenderChunkIndex, RenderChunkPictureCache } from '#core/canvas/renderer/chunks'
@@ -25,10 +26,6 @@ let ck: Awaited<ReturnType<typeof getCanvasKit>>
 beforeAll(async () => {
   ck = await getCanvasKit()
 })
-
-function color(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
 
 function pixels(image: ReturnType<typeof ck.MakeImageFromEncoded>, width: number, height: number) {
   if (!image) throw new Error('Expected image')
@@ -63,7 +60,7 @@ describe('tiles under glass', () => {
         y: 0,
         width: 16,
         height: 256,
-        fills: color(index % 2, index % 2, index % 2)
+        fills: [solid(index % 2, index % 2, index % 2)]
       })
     )
     const glass = graph.createNode('RECTANGLE', page.id, {
@@ -155,7 +152,7 @@ describe('tiles under glass', () => {
     // The stripe at 624 lies in the right tile only, 24 units past the glass's right edge.
     const stripe = expectDefined(stripes[39], 'stripe')
     const previousBounds = index.getChunksDependingOnNode(stripe.id).map((chunk) => ({ ...chunk }))
-    graph.updateNode(stripe.id, { fills: color(1, 0, 0) })
+    graph.updateNode(stripe.id, { fills: [solid(1, 0, 0)] })
     applyInvalidations(
       {
         index,

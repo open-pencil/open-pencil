@@ -1,7 +1,6 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** Solid and dashed translucent paths whose two ends take different caps. */
 export function createPathEndCapsScene(graph: SceneGraph, pageId: string) {

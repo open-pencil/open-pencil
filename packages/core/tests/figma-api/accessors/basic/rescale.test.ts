@@ -1,11 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { solidFill } from '#core-tests/helpers/figma-api'
-
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
+import { paint } from '@open-pencil/test-support/paints'
 
 beforeAll(() => registerTestFont())
 
@@ -27,7 +26,7 @@ describe('rescale', () => {
     frame.paddingBottom = 8
     frame.itemSpacing = 5
     frame.cornerRadius = 7
-    frame.strokes = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+    frame.strokes = [paint({ r: 0, g: 0, b: 0, a: 1 })]
     frame.strokeWeight = 3
     frame.strokeAlign = 'CENTER'
     frame.effects = [

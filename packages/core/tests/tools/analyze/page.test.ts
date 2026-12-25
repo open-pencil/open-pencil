@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { solidFill } from '#core-tests/helpers/figma-api'
 import { getTool, setupToolTest } from '#core-tests/helpers/tools'
 
 import type {
@@ -9,6 +8,7 @@ import type {
   AnalyzeSpacingResult
 } from '@open-pencil/core/tools'
 import type { Effect } from '@open-pencil/scene-graph'
+import { paint } from '@open-pencil/test-support/paints'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const BLUE = { r: 0, g: 0, b: 1, a: 1 }
@@ -33,13 +33,13 @@ describe('analyze_colors', () => {
     const collection = graph.createCollection('Theme')
     const brand = graph.createVariable('Brand', 'COLOR', collection.id, RED)
     const bound = graph.createNode('RECTANGLE', pageId, {
-      fills: [solidFill(RED)],
+      fills: [paint(RED)],
       effects: [shadow('DROP_SHADOW')]
     })
     graph.bindVariable(bound.id, 'fills/0/color', brand.id)
     // A blur draws no color of its own, so its color is not counted.
     graph.createNode('RECTANGLE', pageId, {
-      fills: [solidFill(RED)],
+      fills: [paint(RED)],
       effects: [{ ...shadow('LAYER_BLUR'), color: { r: 0, g: 1, b: 0, a: 1 } }]
     })
 
@@ -54,7 +54,7 @@ describe('analyze_colors', () => {
   test('reads only the current page', () => {
     const { graph, figma } = setupToolTest()
     const other = graph.addPage('Other')
-    graph.createNode('RECTANGLE', other.id, { fills: [solidFill(RED)] })
+    graph.createNode('RECTANGLE', other.id, { fills: [paint(RED)] })
     const result = getTool('analyze_colors').execute(figma, {}) as AnalyzeColorsResult
     expect(result.colors).toEqual([])
   })

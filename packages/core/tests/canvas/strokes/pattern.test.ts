@@ -2,9 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { SceneGraph, type Fill, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 const ck = await getCanvasKit()
 const SIZE = 80
@@ -15,10 +16,6 @@ const WHITE = { r: 1, g: 1, b: 1, a: 1 }
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const BLACK = { r: 0, g: 0, b: 0, a: 1 }
 const GREY = { r: 0.25, g: 0.25, b: 0.25, a: 1 }
-
-function solid(color: Color): Fill {
-  return { type: 'SOLID', color, opacity: 1, visible: true }
-}
 
 function patternStroke(sourceNodeId: string, align: Stroke['align']): Stroke {
   return {
@@ -51,7 +48,7 @@ function renderWithPatternSource(addLayers: AddLayers, edits: SourceEdit[] = [])
     y: 300,
     width: 10,
     height: 10,
-    fills: [solid(WHITE)]
+    fills: [paint(WHITE)]
   })
   addLayers(graph, page.id, source.id)
   const surface = expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface')
@@ -86,7 +83,7 @@ function strokedSquare(align: Stroke['align'], then?: Stroke): AddLayers {
   return (graph, pageId, sourceId) => {
     graph.createNode('RECTANGLE', pageId, {
       ...TARGET,
-      fills: [solid(GREY)],
+      fills: [paint(GREY)],
       strokeWeight: WEIGHT,
       strokes: [patternStroke(sourceId, align)]
     })
@@ -107,7 +104,7 @@ function strokedSquare(align: Stroke['align'], then?: Stroke): AddLayers {
 const squareDrawnThroughNodePicture: AddLayers = (graph, pageId, sourceId) => {
   graph.createNode('RECTANGLE', pageId, {
     ...TARGET,
-    fills: [solid(GREY)],
+    fills: [paint(GREY)],
     strokeWeight: WEIGHT,
     strokes: [patternStroke(sourceId, 'INSIDE')],
     effects: [
@@ -127,7 +124,7 @@ const squareDrawnThroughNodePicture: AddLayers = (graph, pageId, sourceId) => {
 
 function recolourSource(color: Color): SourceEdit {
   return (graph, renderer, sourceId) => {
-    graph.updateNode(sourceId, { fills: [solid(color)] })
+    graph.updateNode(sourceId, { fills: [paint(color)] })
     renderer.invalidateNodePicture(sourceId)
   }
 }
@@ -144,7 +141,7 @@ function deleteAndRestoreSource(color: Color): [SourceEdit, SourceEdit] {
       const snapshot = expectDefined(deleted, 'deleted source')
       graph.createNodeWithId(sourceId, snapshot.type, snapshot.parentId, {
         ...snapshot,
-        fills: [solid(color)]
+        fills: [paint(color)]
       })
       renderer.invalidateNodePicture(sourceId)
     }
@@ -175,7 +172,7 @@ describe('pattern strokes', () => {
   })
 
   test('leaves no pattern on the next layer stroke', () => {
-    const red: Stroke = { ...solid({ r: 1, g: 0, b: 0, a: 1 }), weight: 2, align: 'INSIDE' }
+    const red: Stroke = { ...paint({ r: 1, g: 0, b: 0, a: 1 }), weight: 2, align: 'INSIDE' }
     const at = renderWithPatternSource(strokedSquare('INSIDE', red))
 
     expect(at(70, 5)).toEqual([255, 0, 0, 255])
@@ -236,7 +233,7 @@ describe('pattern strokes', () => {
             y: 300,
             width: 10,
             height: 10,
-            fills: [solid(RED)]
+            fills: [paint(RED)]
           })
           graph.updateNode(copy.id, { source: { ...copy.source, id: 'library:dot' } })
           renderer.invalidateNodePicture(copy.id)

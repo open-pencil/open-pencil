@@ -2,8 +2,7 @@ import type { Effect, SceneGraph } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 function effect(type: Effect['type'], radius: number, color = { r: 0, g: 0, b: 0, a: 1 }): Effect {
   return {

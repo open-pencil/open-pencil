@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { pixelAt } from '#core-tests/canvas/renderer/tiles/helpers'
-import { RED, WHITE, solid } from '#core-tests/helpers/patterns'
+import { RED, WHITE } from '#core-tests/helpers/patterns'
 
 import { createEditor } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
@@ -10,6 +10,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { MAX_LAYOUT_GUIDE_LINES } from '@open-pencil/scene-graph/layout'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 import { layoutGridShapes } from '#core/canvas/layout-grids'
 
@@ -46,7 +47,7 @@ describe('layout grid rendering', () => {
         x: 20,
         width: 6,
         height: 60,
-        fills: [solid(WHITE)]
+        fills: [paint(WHITE)]
       })
       // A later sibling of the parent, drawn over all of it.
       graph.createNode('RECTANGLE', editor.state.currentPageId, {
@@ -54,7 +55,7 @@ describe('layout grid rendering', () => {
         y: parent.y,
         width: 4,
         height: 60,
-        fills: [solid(WHITE)]
+        fills: [paint(WHITE)]
       })
       const draw = () =>
         renderer.renderFromEditorState(editor.state, graph, null, 100, 100, false, 'overlays')

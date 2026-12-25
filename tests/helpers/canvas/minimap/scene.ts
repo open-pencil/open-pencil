@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** A phone screen's size, and the gap between screens in the row. */
 export const SCREEN = { width: 390, height: 800, gap: 110, count: 6 }

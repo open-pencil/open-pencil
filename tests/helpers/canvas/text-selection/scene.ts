@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /**
  * "Hello world" at 18 on the open page, beside a colour variable "Accent" and a text style

@@ -4,9 +4,10 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import type { Ref } from 'vue'
 
 import { createEditor } from '@open-pencil/core'
-import type { Fill, ColorProfile } from '@open-pencil/scene-graph'
+import type { ColorProfile } from '@open-pencil/scene-graph'
 import { colorToProfileCSS, okhclToRGBA, rgbaToOkHCL } from '@open-pencil/scene-graph/color'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { paint } from '@open-pencil/test-support/paints'
 import { createTestRenderer, hostNode } from '@open-pencil/test-support/vue/renderer'
 
 import {
@@ -43,8 +44,6 @@ function mountUnder<T>(parent: () => void, child: () => T) {
 }
 
 const P3_RED: Color = { r: 1, g: 0, b: 0, a: 1 }
-const solid = (color: Color): Fill => ({ type: 'SOLID', color, opacity: 1, visible: true })
-
 /** What a component under `provideColorSpace(stored, shown)`, or under none, shows `P3_RED` as. */
 function shown(stored?: Ref<ColorProfile>, presented?: Ref<ColorProfile>) {
   let colorCSS: ((color: Color) => string) | undefined
@@ -52,7 +51,7 @@ function shown(stored?: Ref<ColorProfile>, presented?: Ref<ColorProfile>) {
   const Child = defineComponent({
     setup() {
       colorCSS = useColorCSS()
-      swatch = useFill(ref(solid(P3_RED)), () => undefined).swatchBackground
+      swatch = useFill(ref(paint(P3_RED)), () => undefined).swatchBackground
       return () => h('div')
     }
   })

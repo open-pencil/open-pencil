@@ -7,14 +7,12 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { paint } from '@open-pencil/test-support/paints'
 
 const PALE_GREEN: Color = { r: 0.875, g: 1, b: 0.875, a: 1 }
 const GREEN: Color = { r: 0.125, g: 0.625, b: 0.125, a: 1 }
 const CYAN: Color = { r: 0, g: 0.5, b: 0.625, a: 1 }
 
-const solid = (color: Color): NonNullable<NodeChange['fillPaints']> => [
-  { type: 'SOLID', color, opacity: 1, visible: true }
-]
 const under = (parent: number) => ({ guid: guid(parent), position: '!' })
 const styleRef = (localID: number) => ({ guid: guid(localID) })
 
@@ -34,7 +32,7 @@ const RECORDS: NodeChange[] = [
     phase: 'CREATED',
     styleType: 'FILL',
     parentIndex: under(2),
-    fillPaints: solid(PALE_GREEN),
+    fillPaints: [paint(PALE_GREEN)],
     styleIdForFill: styleRef(SELF_NAMING)
   },
   {
@@ -43,7 +41,7 @@ const RECORDS: NodeChange[] = [
     phase: 'CREATED',
     styleType: 'FILL',
     parentIndex: under(2),
-    fillPaints: solid(GREEN)
+    fillPaints: [paint(GREEN)]
   },
   {
     guid: guid(CYAN_STYLE),
@@ -51,7 +49,7 @@ const RECORDS: NodeChange[] = [
     phase: 'CREATED',
     styleType: 'FILL',
     parentIndex: under(2),
-    fillPaints: solid(CYAN),
+    fillPaints: [paint(CYAN)],
     styleIdForFill: styleRef(GREEN_STYLE)
   },
   ...[SELF_NAMING, CYAN_STYLE].map((style, index): NodeChange => ({
@@ -61,7 +59,7 @@ const RECORDS: NodeChange[] = [
     name: `Uses ${style}`,
     parentIndex: under(1),
     size: { x: 10, y: 10 },
-    fillPaints: solid({ r: 0, g: 0, b: 0, a: 1 }),
+    fillPaints: [paint({ r: 0, g: 0, b: 0, a: 1 })],
     styleIdForFill: styleRef(style)
   }))
 ]

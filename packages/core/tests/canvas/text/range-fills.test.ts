@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { type Fill, SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -25,10 +26,6 @@ beforeAll(async () => {
   await renderer.loadFonts()
 })
 afterAll(() => renderer.destroy())
-
-function solid(r: number, g: number, b: number, opacity = 1): Fill {
-  return { type: 'SOLID', color: { r, g, b, a: 1 }, opacity, visible: true }
-}
 
 const black = solid(0, 0, 0)
 const green = solid(0, 0.8, 0)

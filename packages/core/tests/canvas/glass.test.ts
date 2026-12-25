@@ -14,6 +14,7 @@ import Matrix from '@open-pencil/scene-graph/matrix'
 import { maxOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { asDouble } from '@open-pencil/test-support/doubles'
+import { solid } from '@open-pencil/test-support/paints'
 
 import {
   createGlassMapCache,
@@ -78,13 +79,6 @@ function glass(params: Partial<GlassEffectParams>): Effect {
     }
   }
 }
-
-const solid = (r: number, g = r, b = r) => ({
-  type: 'SOLID' as const,
-  color: { r, g, b, a: 1 },
-  opacity: 1,
-  visible: true
-})
 
 /** Pixels of the frame the test reads: a row or a column, in frame pixels. */
 interface Strip {
@@ -185,13 +179,17 @@ function stripes(graph: SceneGraph, frameId: string) {
       x,
       width: 16,
       height: 256,
-      fills: [solid(x % 32 ? 1 : 0)]
+      fills: [solid(x % 32 ? 1 : 0, x % 32 ? 1 : 0, x % 32 ? 1 : 0)]
     })
   }
 }
 
 function gray(graph: SceneGraph, frameId: string) {
-  graph.createNode('RECTANGLE', frameId, { width: 256, height: 256, fills: [solid(128 / 255)] })
+  graph.createNode('RECTANGLE', frameId, {
+    width: 256,
+    height: 256,
+    fills: [solid(128 / 255, 128 / 255, 128 / 255)]
+  })
 }
 
 /** Columns whose red is their own x, so a pixel's red says where its backdrop came from. */

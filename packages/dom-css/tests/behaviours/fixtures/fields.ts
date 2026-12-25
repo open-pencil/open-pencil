@@ -1,6 +1,7 @@
 import { emptyBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { COLORS, componentSet, slot, solid, standalone, withTextProperty } from './sets'
+import { COLORS, componentSet, slot, standalone, withTextProperty } from './sets'
 
 /** A slider at 60 of 0 to 100 in steps of 5: a track holding its range, and a thumb. */
 export function sliderComponent() {
@@ -111,8 +112,8 @@ export function numberFieldComponent() {
   })
 }
 
-const INK = solid(0.07, 0.09, 0.15)
-const MUTED = solid(0.61, 0.64, 0.69)
+const INK = [solid(0.07, 0.09, 0.15)]
+const MUTED = [solid(0.61, 0.64, 0.69)]
 
 /**
  * A text field drawn empty, its placeholder in a muted color, and filled, its words in ink, its

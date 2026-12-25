@@ -1,6 +1,7 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { linearGradient, solid } from '../paints'
+import { linearGradient } from '../paints'
 
 /** A page of cards with a gradient band and a thin outline, wider than the cover's aspect. */
 export function createCoverPage(graph: SceneGraph, pageId: string) {

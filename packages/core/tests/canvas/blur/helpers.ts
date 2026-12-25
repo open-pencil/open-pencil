@@ -56,13 +56,6 @@ export const FIGMA: Record<string, number[]> = {
   ]
 }
 
-export const solid = (r: number, g: number, b: number, opacity = 1) => ({
-  type: 'SOLID' as const,
-  color: { r, g, b, a: 1 },
-  opacity,
-  visible: true
-})
-
 export function effect(type: Effect['type'], radius: number): Effect {
   return {
     type,

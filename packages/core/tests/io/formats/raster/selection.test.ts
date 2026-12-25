@@ -8,12 +8,9 @@ import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
 import { getWorldHandles } from '@open-pencil/scene-graph/coordinate'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 const ck = await getCanvasKit()
-
-function solidFill(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
 
 function exportedRgba(graph: SceneGraph, pageId: string, nodeIds: string | string[]) {
   const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
@@ -60,7 +57,7 @@ function frameOverNeighbour(
     y: 0,
     width: 40,
     height: 40,
-    fills: solidFill(0, 0, 1)
+    fills: [solid(0, 0, 1)]
   })
   const frame = graph.createNode('FRAME', page.id, {
     x: 20,
@@ -76,7 +73,7 @@ function frameOverNeighbour(
     y: 25,
     width: 10,
     height: 10,
-    fills: solidFill(1, 1, 1),
+    fills: [solid(1, 1, 1)],
     blendMode: childBlend
   })
   return { graph, pageId: page.id, frameId: frame.id }
@@ -118,13 +115,13 @@ test('selection export leaves out page neighbours when the node blurs its backgr
 })
 
 /** A blue square under a white one that overlaps its right half, both on the page. */
-function overlappingPair(topBlend: 'NORMAL' | 'MULTIPLY', topColor = solidFill(1, 1, 1)) {
+function overlappingPair(topBlend: 'NORMAL' | 'MULTIPLY', topColor = [solid(1, 1, 1)]) {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   const bottom = graph.createNode('RECTANGLE', page.id, {
     width: 40,
     height: 40,
-    fills: solidFill(0, 0, 1)
+    fills: [solid(0, 0, 1)]
   })
   const top = graph.createNode('RECTANGLE', page.id, {
     x: 20,
@@ -137,7 +134,7 @@ function overlappingPair(topBlend: 'NORMAL' | 'MULTIPLY', topColor = solidFill(1
 }
 
 test('a multi-layer export stacks the layers as the page does, whatever order they are given in', () => {
-  const { graph, pageId, ids } = overlappingPair('NORMAL', solidFill(1, 0, 0))
+  const { graph, pageId, ids } = overlappingPair('NORMAL', [solid(1, 0, 0)])
   expect(exportedRgba(graph, pageId, ids)(30, 20)).toEqual([255, 0, 0, 255])
 })
 
@@ -158,18 +155,18 @@ test('a background blur blurs the selected layers behind it', () => {
   const left = graph.createNode('RECTANGLE', page.id, {
     width: 20,
     height: 40,
-    fills: solidFill(0, 0, 0)
+    fills: [solid(0, 0, 0)]
   })
   const right = graph.createNode('RECTANGLE', page.id, {
     x: 20,
     width: 20,
     height: 40,
-    fills: solidFill(1, 1, 1)
+    fills: [solid(1, 1, 1)]
   })
   const glass = graph.createNode('FRAME', page.id, {
     width: 40,
     height: 40,
-    fills: [{ ...solidFill(1, 1, 1)[0], opacity: 0.01 }],
+    fills: [{ ...[solid(1, 1, 1)][0], opacity: 0.01 }],
     effects: [
       {
         type: 'BACKGROUND_BLUR',
@@ -203,7 +200,7 @@ test('selection export draws a selected layer once when its frame is selected to
     y: 0,
     width: 20,
     height: 20,
-    fills: solidFill(1, 1, 1),
+    fills: [solid(1, 1, 1)],
     opacity: 0.5
   })
   const pixelAt = exportedRgba(graph, page.id, [frame.id, child.id])
@@ -231,7 +228,7 @@ test('a clipped layer exported beside another stays clipped by its frame', () =>
     y: 20,
     width: 40,
     height: 40,
-    fills: solidFill(1, 0, 0)
+    fills: [solid(1, 0, 0)]
   })
   // Out past the frame, so the export reaches over where the clipped layer would overflow.
   const beside = graph.createNode('RECTANGLE', page.id, {
@@ -239,7 +236,7 @@ test('a clipped layer exported beside another stays clipped by its frame', () =>
     y: 70,
     width: 10,
     height: 10,
-    fills: solidFill(0, 0, 1)
+    fills: [solid(0, 0, 1)]
   })
   const pixel = exportedRgba(graph, page.id, [clipped.id, beside.id])
   // The export spans 20…80: the clipped layer shows up to the frame's edge at 40.
@@ -264,7 +261,7 @@ test('a turned layer exported out of a skewed frame keeps the shape the canvas d
     width: 100,
     height: 80,
     rotation: 45,
-    fills: solidFill(1, 0, 0)
+    fills: [solid(1, 0, 0)]
   })
   const { nw, ne, se, sw } = getWorldHandles(child, graph)
   const corners = [nw, ne, se, sw]

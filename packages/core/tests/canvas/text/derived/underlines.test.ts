@@ -1,15 +1,12 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import {
-  blackFills,
-  derivedGlyphRenderer,
-  exportedPixels
-} from '#core-tests/canvas/text/derived/helpers'
+import { derivedGlyphRenderer, exportedPixels } from '#core-tests/canvas/text/derived/helpers'
 import { savedGlyphs } from '#core-tests/helpers/saved-glyphs'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { pixelLength } from '@open-pencil/scene-graph/text'
+import { solid } from '@open-pencil/test-support/paints'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -27,7 +24,7 @@ describe('derived text underlines', () => {
       text: 'x',
       fontFamily: '__MissingFont__',
       textDecoration: 'UNDERLINE',
-      fills: blackFills(),
+      fills: [solid(0, 0, 0)],
       derivedTextGlyphs: savedGlyphs('x')
     })
 
@@ -58,7 +55,7 @@ describe('derived text underlines', () => {
           style: { textDecoration: 'NONE' }
         }
       ],
-      fills: blackFills(),
+      fills: [solid(0, 0, 0)],
       derivedTextGlyphs: savedGlyphs('on off')
     })
 
@@ -112,7 +109,7 @@ describe('derived text underlines', () => {
           }
         }
       ],
-      fills: blackFills(),
+      fills: [solid(0, 0, 0)],
       derivedTextGlyphs: savedGlyphs('red blue')
     })
 

@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** One large orange rectangle far from the origin, for a marquee drawn at a low zoom. */
 export function createMarqueeScene(graph: SceneGraph, pageId: string) {

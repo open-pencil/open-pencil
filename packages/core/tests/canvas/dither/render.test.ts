@@ -10,6 +10,7 @@ import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type Effect, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { dithers, drawingScreen, drawsGrainOn } from '#core/canvas/dither/render'
 import { drawingExport } from '#core/canvas/images/exporting'
@@ -29,13 +30,6 @@ const TILE_SHIFT = { x: 37, y: 53 }
 const PATTERN_SIZE = 61
 const DITHER_REACH = 3
 const ZOOMED_DETAIL = 8
-
-const solid = (value: number): Fill => ({
-  type: 'SOLID',
-  color: { r: value, g: value, b: value, a: 1 },
-  opacity: 1,
-  visible: true
-})
 
 const glow = (radius: number, alpha: number): Effect => ({
   type: 'DROP_SHADOW',
@@ -72,14 +66,14 @@ function buildGlowsAndFadingGradient(): GlowScene {
   const frame = graph.createNode('FRAME', pageId, {
     width: WIDTH,
     height: HEIGHT,
-    fills: [solid(GROUND / 255)]
+    fills: [solid(GROUND / 255, GROUND / 255, GROUND / 255)]
   })
   graph.createNode('RECTANGLE', frame.id, {
     x: 100,
     y: 30,
     width: 200,
     height: 20,
-    fills: [solid(1)],
+    fills: [solid(1, 1, 1)],
     effects: [glow(16, 0.16), glow(8, 0.1), glow(4, 0.08)]
   })
   graph.createNode('RECTANGLE', frame.id, {
@@ -95,7 +89,7 @@ function buildGlowsAndFadingGradient(): GlowScene {
     width: 200,
     height: 200,
     arcData: { startingAngle: 0, endingAngle: Math.PI, innerRadius: 0 },
-    fills: [solid(1)],
+    fills: [solid(1, 1, 1)],
     effects: [glow(16, 0.16)]
   })
   return { graph, pageId, frameId: frame.id }
@@ -158,7 +152,7 @@ const vectorPastItsBox =
       y: 150,
       width: 40,
       height: 40,
-      fills: [solid(1)],
+      fills: [solid(1, 1, 1)],
       strokes: strokes.map((stroke) => ({ ...stroke, weight: 6, align: 'OUTSIDE' as const })),
       strokeWeight: 6,
       vectorNetwork: {
@@ -182,14 +176,14 @@ const textPastItsBox =
       y: 100,
       fontFamily: 'Inter',
       fontSize: 14,
-      fills: [solid(1)],
+      fills: [solid(1, 1, 1)],
       effects: [effect],
       ...props
     })
 
 const LAYERS_PAST_THEIR_BOX: [string, BuildLayer][] = [
   ['a vector', vectorPastItsBox([])],
-  ['a vector with an outside stroke', vectorPastItsBox([solid(0.5)])],
+  ['a vector with an outside stroke', vectorPastItsBox([solid(0.5, 0.5, 0.5)])],
   [
     'text running past a fixed box',
     textPastItsBox(

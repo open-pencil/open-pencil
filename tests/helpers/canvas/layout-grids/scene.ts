@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** A flipped grid extends outside a rotated card, over its opaque child and a later sibling. */
 export function clippedGrid(graph: SceneGraph, pageId: string): void {

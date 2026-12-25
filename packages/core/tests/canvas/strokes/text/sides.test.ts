@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { SceneGraph, type Fill, type Stroke } from '@open-pencil/scene-graph'
-import type { Color } from '@open-pencil/scene-graph/primitives'
+import { SceneGraph, type Stroke } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { polygonBlob } from '@open-pencil/test-support/geometry'
+import { paint } from '@open-pencil/test-support/paints'
 
 const ck = await getCanvasKit()
 const SIZE = 40
@@ -17,10 +17,6 @@ const ROW = 18
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const BLACK = { r: 0, g: 0, b: 0, a: 1 }
 const GREY = { r: 0.25, g: 0.25, b: 0.25, a: 1 }
-
-function solid(color: Color, opacity = 1): Fill {
-  return { type: 'SOLID', color, opacity, visible: true }
-}
 
 function rectangle(left: number, top: number, right: number, bottom: number): Uint8Array {
   return polygonBlob([
@@ -73,7 +69,7 @@ function renderStrokedGlyph(
 ) {
   const graph = new SceneGraph()
   const page = expectDefined(graph.getPages()[0], 'page')
-  graph.createNode('RECTANGLE', page.id, { width: SIZE, height: SIZE, fills: [solid(GREY)] })
+  graph.createNode('RECTANGLE', page.id, { width: SIZE, height: SIZE, fills: [paint(GREY)] })
   const glyphWidth = (GLYPH.right - GLYPH.left) / FONT_SIZE
   const glyphHeight = (GLYPH.bottom - GLYPH.top) / FONT_SIZE
   graph.createNode('TEXT', page.id, {
@@ -82,7 +78,7 @@ function renderStrokedGlyph(
     text: 'I',
     fontFamily: 'Acme Sans',
     fontSize: FONT_SIZE,
-    fills: [solid(RED)],
+    fills: [paint(RED)],
     derivedTextGlyphs: [
       {
         commandsBlob: rectangle(0, 0, glyphWidth, glyphHeight),
@@ -93,7 +89,7 @@ function renderStrokedGlyph(
       }
     ],
     strokeWeight: WEIGHT,
-    strokes: [aligns].flat().map((align) => ({ ...solid(BLACK, 0.6), weight: WEIGHT, align })),
+    strokes: [aligns].flat().map((align) => ({ ...paint(BLACK, 0.6), weight: WEIGHT, align })),
     strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: centredBand(baselineShift) }],
     ...(onPath ? ON_PATH : {})
   })

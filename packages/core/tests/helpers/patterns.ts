@@ -6,13 +6,10 @@ import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import type { Effect, Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 export const TILE = 10
 export const TARGET = 40
-
-export function solid(color: Color): Fill {
-  return { type: 'SOLID', color, opacity: 1, visible: true }
-}
 
 export const WHITE = { r: 1, g: 1, b: 1, a: 1 }
 export const BLACK = { r: 0, g: 0, b: 0, a: 1 }
@@ -58,7 +55,7 @@ export function addOutline(
     ...box,
     fills: [],
     strokeWeight: 1,
-    strokes: [{ ...solid(BLACK), weight: 1, align: 'INSIDE' }]
+    strokes: [{ ...paint(BLACK), weight: 1, align: 'INSIDE' }]
   })
 }
 
@@ -71,7 +68,7 @@ export function addTarget(
   return graph.createNode('RECTANGLE', parentId, {
     width: TARGET,
     height: TARGET,
-    fills: [solid(WHITE), patternOf(source.id)],
+    fills: [paint(WHITE), patternOf(source.id)],
     effects
   })
 }

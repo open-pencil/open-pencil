@@ -18,6 +18,7 @@ import { computeImageHash, imageFillMatrix } from '@open-pencil/scene-graph/imag
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 afterEach(disposeFlattenEditors)
 
@@ -233,10 +234,6 @@ describe('flatten keeps paint placement', () => {
     })
   }
 })
-
-function solid(r: number, g: number, b: number): Fill {
-  return { type: 'SOLID', color: { r, g, b, a: 1 }, opacity: 1, visible: true }
-}
 
 const RED = solid(1, 0, 0)
 const BLUE = solid(0, 0, 1)

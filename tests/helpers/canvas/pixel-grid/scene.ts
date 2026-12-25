@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** A blue rectangle at the page origin, for pixel grid specs, built in the browser. */
 export function createPixelGridScene(graph: SceneGraph, pageId: string) {

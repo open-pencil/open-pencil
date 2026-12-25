@@ -6,6 +6,7 @@ import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type MaskType, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { RenderedBoundsCache } from '#core/canvas/renderer/visual-bounds'
@@ -16,13 +17,6 @@ import { asCanvas, asRenderer } from './helpers'
 const ck = await getCanvasKit()
 const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
 afterAll(() => renderer.destroy())
-
-const solid = (r: number, g: number, b: number, opacity = 1) => ({
-  type: 'SOLID' as const,
-  color: { r, g, b, a: 1 },
-  opacity,
-  visible: true
-})
 
 /** The alpha of a red square masked by an 80px ellipse, at the centre of the 100px frame. */
 function maskedAlpha(maskType: MaskType, mask: Partial<SceneNode>): number {

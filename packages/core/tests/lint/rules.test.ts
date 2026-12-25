@@ -2,16 +2,13 @@ import { describe, expect, test } from 'bun:test'
 
 import { createLinter, type LintMessage } from '@open-pencil/core/lint'
 import { SceneGraph, type ColorProfile, type SceneNode } from '@open-pencil/scene-graph'
+import { paint } from '@open-pencil/test-support/paints'
 
 const WHITE = { r: 1, g: 1, b: 1, a: 1 }
 const BLACK = { r: 0, g: 0, b: 0, a: 1 }
 const BLUE = { r: 0.23, g: 0.51, b: 0.96, a: 1 }
 const LIGHT_GRAY = { r: 0.8, g: 0.8, b: 0.8, a: 1 }
 const DARK_GREEN = { r: 25 / 255, g: 62 / 255, b: 51 / 255, a: 1 }
-
-function solid(color: SceneNode['fills'][number]['color']): SceneNode['fills'] {
-  return [{ type: 'SOLID', visible: true, opacity: 1, color }]
-}
 
 function lint(graph: SceneGraph, rule: string): LintMessage[] {
   const pageId = graph.getPages()[0].id
@@ -45,8 +42,8 @@ describe('no-hardcoded-colors', () => {
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id
     addColorVariable(graph, 'blue', 'Colors/Blue/500', BLUE)
-    const matching = graph.createNode('RECTANGLE', pageId, { name: 'Card', fills: solid(BLUE) })
-    graph.createNode('RECTANGLE', pageId, { name: 'Tint', fills: solid(LIGHT_GRAY) })
+    const matching = graph.createNode('RECTANGLE', pageId, { name: 'Card', fills: [paint(BLUE)] })
+    graph.createNode('RECTANGLE', pageId, { name: 'Tint', fills: [paint(LIGHT_GRAY)] })
 
     const messages = lint(graph, 'no-hardcoded-colors')
 
@@ -63,7 +60,7 @@ describe('no-hardcoded-colors', () => {
 
   test('stays quiet in a document without color variables', () => {
     const graph = new SceneGraph()
-    graph.createNode('RECTANGLE', graph.getPages()[0].id, { name: 'Card', fills: solid(BLUE) })
+    graph.createNode('RECTANGLE', graph.getPages()[0].id, { name: 'Card', fills: [paint(BLUE)] })
     expect(lint(graph, 'no-hardcoded-colors')).toEqual([])
   })
 })
@@ -73,11 +70,11 @@ describe('color-contrast', () => {
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id
     addColorVariable(graph, 'muted', 'Text/Muted', LIGHT_GRAY)
-    const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: solid(WHITE) })
+    const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: [paint(WHITE)] })
     const label = graph.createNode('TEXT', card.id, {
       name: 'Label',
       text: 'Hello',
-      fills: solid({ r: 0, g: 0, b: 0, a: 1 })
+      fills: [paint({ r: 0, g: 0, b: 0, a: 1 })]
     })
     graph.bindVariable(label.id, 'fills/0/color', 'muted')
 
@@ -96,11 +93,11 @@ describe('color-contrast', () => {
       const graph = new SceneGraph()
       graph.documentColorSpace = profile
       const pageId = graph.getPages()[0].id
-      const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: solid(WHITE) })
+      const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: [paint(WHITE)] })
       graph.createNode('TEXT', card.id, {
         name: 'Label',
         text: 'Hello',
-        fills: solid({ r: 1, g: 0.4, b: 0.4, a: 1 })
+        fills: [paint({ r: 1, g: 0.4, b: 0.4, a: 1 })]
       })
       return lint(graph, 'color-contrast')[0]?.data?.ratio
     }
@@ -115,7 +112,7 @@ describe('color-contrast', () => {
   test('large text needs 3:1, as WCAG AA asks of it', () => {
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id
-    const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: solid(WHITE) })
+    const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: [paint(WHITE)] })
     // 3.2:1 against white.
     const grey = { r: 0.55, g: 0.55, b: 0.55, a: 1 }
     const text = (name: string, fontSize: number, fontWeight: number) =>
@@ -124,7 +121,7 @@ describe('color-contrast', () => {
         text: name,
         fontSize,
         fontWeight,
-        fills: solid(grey)
+        fills: [paint(grey)]
       })
     const body = text('Body', 16, 400)
     const boldBody = text('Bold body', 18, 700)
@@ -140,9 +137,9 @@ describe('color-contrast', () => {
   test('holds text to the strictest threshold any of its style runs needs', () => {
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id
-    const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: solid(WHITE) })
+    const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: [paint(WHITE)] })
     // 3.2:1 against white: enough for large text, not for the rest.
-    const grey = solid({ r: 0.55, g: 0.55, b: 0.55, a: 1 })
+    const grey = [paint({ r: 0.55, g: 0.55, b: 0.55, a: 1 })]
     const mixed = graph.createNode('TEXT', card.id, {
       name: 'Large with a small run',
       text: 'Heading note',
@@ -169,9 +166,9 @@ describe('color-contrast', () => {
   test('keeps the base style for characters that only runs past the text end seem to cover', () => {
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id
-    const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: solid(WHITE) })
+    const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: [paint(WHITE)] })
     // 3.2:1 against white: enough for large text, not for the small base style.
-    const grey = solid({ r: 0.55, g: 0.55, b: 0.55, a: 1 })
+    const grey = [paint({ r: 0.55, g: 0.55, b: 0.55, a: 1 })]
     const label = graph.createNode('TEXT', card.id, {
       name: 'Large start, small rest',
       text: 'Heading note',
@@ -218,12 +215,12 @@ describe('color-contrast', () => {
   test('does not use an ancestor fill when a filled sibling overlaps the text', () => {
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id
-    const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: solid(WHITE) })
+    const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: [paint(WHITE)] })
     graph.createNode('VECTOR', card.id, {
       name: 'Background',
       width: 240,
       height: 120,
-      fills: solid(DARK_GREEN)
+      fills: [paint(DARK_GREEN)]
     })
     graph.createNode('TEXT', card.id, {
       name: 'Label',
@@ -232,7 +229,7 @@ describe('color-contrast', () => {
       y: 46,
       width: 120,
       height: 30,
-      fills: solid(WHITE)
+      fills: [paint(WHITE)]
     })
 
     expect(lint(graph, 'color-contrast')).toEqual([])
@@ -245,7 +242,7 @@ describe('color-contrast', () => {
       name: 'Card',
       width: 320,
       height: 320,
-      fills: solid(WHITE)
+      fills: [paint(WHITE)]
     })
     graph.createNode('VECTOR', card.id, {
       name: 'Disjoint rotated background',
@@ -254,7 +251,7 @@ describe('color-contrast', () => {
       width: 100,
       height: 100,
       rotation: -45,
-      fills: solid(DARK_GREEN)
+      fills: [paint(DARK_GREEN)]
     })
     const label = graph.createNode('TEXT', card.id, {
       name: 'Label',
@@ -264,7 +261,7 @@ describe('color-contrast', () => {
       width: 100,
       height: 100,
       rotation: 45,
-      fills: solid(WHITE)
+      fills: [paint(WHITE)]
     })
 
     expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([label.id])
@@ -273,14 +270,14 @@ describe('color-contrast', () => {
   test('finds text over the lean of a mirrored skewed layer', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0].id
-    const card = graph.createNode('FRAME', page, { width: 300, height: 300, fills: solid(WHITE) })
+    const card = graph.createNode('FRAME', page, { width: 300, height: 300, fills: [paint(WHITE)] })
     graph.createNode('RECTANGLE', card.id, {
       x: 100,
       width: 100,
       height: 100,
       skew: 30,
       flipX: true,
-      fills: solid(BLACK)
+      fills: [paint(BLACK)]
     })
     // Inside the mirrored lean, and outside the one the other way.
     const label = graph.createNode('TEXT', card.id, {
@@ -289,7 +286,7 @@ describe('color-contrast', () => {
       y: 75,
       width: 5,
       height: 5,
-      fills: solid(BLACK)
+      fills: [paint(BLACK)]
     })
     expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([label.id])
   })
@@ -301,13 +298,13 @@ describe('color-contrast', () => {
       name: 'Card',
       width: 240,
       height: 120,
-      fills: solid(WHITE)
+      fills: [paint(WHITE)]
     })
     graph.createNode('VECTOR', card.id, {
       name: 'Non-overlapping background',
       width: 10,
       height: 10,
-      fills: solid(DARK_GREEN)
+      fills: [paint(DARK_GREEN)]
     })
     const label = graph.createNode('TEXT', card.id, {
       name: 'Label',
@@ -316,14 +313,14 @@ describe('color-contrast', () => {
       y: 46,
       width: 120,
       height: 30,
-      fills: solid(WHITE)
+      fills: [paint(WHITE)]
     })
 
     graph.createNode('VECTOR', card.id, {
       name: 'Overlay',
       width: 240,
       height: 120,
-      fills: solid(DARK_GREEN)
+      fills: [paint(DARK_GREEN)]
     })
 
     expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([label.id])
@@ -339,13 +336,13 @@ describe('color-contrast over layers under the text', () => {
       name: 'Card',
       width: 240,
       height: 120,
-      fills: solid(WHITE)
+      fills: [paint(WHITE)]
     })
     graph.createNode('RECTANGLE', card.id, {
       name: 'Background',
       width: 240,
       height: 120,
-      fills: solid(DARK_GREEN),
+      fills: [paint(DARK_GREEN)],
       ...background
     })
     const content = graph.createNode('FRAME', card.id, {
@@ -366,22 +363,22 @@ describe('color-contrast over layers under the text', () => {
   }
 
   test('measures text against a layer under the frame that holds it', () => {
-    expect(lint(card({}, solid(WHITE)).graph, 'color-contrast')).toEqual([])
+    expect(lint(card({}, [paint(WHITE)]).graph, 'color-contrast')).toEqual([])
 
-    const { graph, text } = card({}, solid(BLACK))
+    const { graph, text } = card({}, [paint(BLACK)])
     const messages = lint(graph, 'color-contrast')
     expect(messages.map((message) => message.nodeId)).toEqual([text.id])
     expect(messages[0]?.data?.background).toBe('#193E33')
   })
 
   test('skips text a layer under it covers only in part', () => {
-    const { graph } = card({ width: 60 }, solid(WHITE))
+    const { graph } = card({ width: 60 }, [paint(WHITE)])
 
     expect(lint(graph, 'color-contrast')).toEqual([])
   })
 
   test('composites a translucent layer under the text over the card', () => {
-    const { graph, text } = card({ opacity: 0.1 }, solid(WHITE))
+    const { graph, text } = card({ opacity: 0.1 }, [paint(WHITE)])
     const messages = lint(graph, 'color-contrast')
 
     expect(messages.map((message) => message.nodeId)).toEqual([text.id])
@@ -390,8 +387,8 @@ describe('color-contrast over layers under the text', () => {
 
   test("applies a layer's opacity after compositing its fills", () => {
     // Black over white at half opacity is mid gray, not each fill at half strength.
-    const fills = [...solid(WHITE), ...solid(BLACK)]
-    const { graph, text } = card({ fills, opacity: 0.5 }, solid(WHITE))
+    const fills = [paint(WHITE), paint(BLACK)]
+    const { graph, text } = card({ fills, opacity: 0.5 }, [paint(WHITE)])
     const messages = lint(graph, 'color-contrast')
 
     expect(messages.map((message) => message.nodeId)).toEqual([text.id])
@@ -399,7 +396,7 @@ describe('color-contrast over layers under the text', () => {
   })
 
   test('ignores a layer under the text that paints nothing', () => {
-    const { graph, text } = card({ width: 60, fills: [] }, solid(WHITE))
+    const { graph, text } = card({ width: 60, fills: [] }, [paint(WHITE)])
 
     expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([text.id])
   })
@@ -407,10 +404,10 @@ describe('color-contrast over layers under the text', () => {
   test('uses each label’s paint order and refreshes it after a reorder', () => {
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id
-    const frame = graph.createNode('FRAME', pageId, { fills: solid(WHITE) })
-    const label = { text: 'Hello', width: 80, height: 20, fills: solid(DARK_GREEN) }
+    const frame = graph.createNode('FRAME', pageId, { fills: [paint(WHITE)] })
+    const label = { text: 'Hello', width: 80, height: 20, fills: [paint(DARK_GREEN)] }
     const first = graph.createNode('TEXT', frame.id, label)
-    const background = graph.createNode('RECTANGLE', frame.id, { fills: solid(DARK_GREEN) })
+    const background = graph.createNode('RECTANGLE', frame.id, { fills: [paint(DARK_GREEN)] })
     const second = graph.createNode('TEXT', frame.id, label)
     const linter = createLinter({ config: { rules: { 'color-contrast': 'error' } } })
     const findings = () => linter.lintGraph(graph, [pageId]).messages.map(({ nodeId }) => nodeId)
@@ -437,14 +434,14 @@ describe('color-contrast over translucent fills', () => {
 
   test('composites a translucent card over the opaque fill below it', () => {
     // A 10% white tint over a dark page stays dark: white text on it reads well.
-    const { graph } = textOn([solid(DARK), tint(0.1)], solid(WHITE))
+    const { graph } = textOn([[paint(DARK)], tint(0.1)], [paint(WHITE)])
 
     expect(lint(graph, 'color-contrast')).toEqual([])
   })
 
   test('reports against the composited background', () => {
     // A 90% white tint over a dark page is nearly white: white text on it does not read.
-    const { graph, label } = textOn([solid(DARK), tint(0.9)], solid(WHITE))
+    const { graph, label } = textOn([[paint(DARK)], tint(0.9)], [paint(WHITE)])
     const messages = lint(graph, 'color-contrast')
 
     expect(messages.map((message) => message.nodeId)).toEqual([label.id])
@@ -455,13 +452,13 @@ describe('color-contrast over translucent fills', () => {
     const faint: SceneNode['fills'] = [
       { type: 'SOLID', visible: true, opacity: 0.2, color: { r: 0, g: 0, b: 0, a: 1 } }
     ]
-    const { graph, label } = textOn([solid(WHITE)], faint)
+    const { graph, label } = textOn([[paint(WHITE)]], faint)
 
     expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([label.id])
   })
 
   test('skips text whose only backdrop is translucent', () => {
-    const { graph } = textOn([tint(0.1)], solid(WHITE))
+    const { graph } = textOn([tint(0.1)], [paint(WHITE)])
 
     expect(lint(graph, 'color-contrast')).toEqual([])
   })
@@ -469,11 +466,11 @@ describe('color-contrast over translucent fills', () => {
   test('composites a translucent fill over an opaque fill on the same frame', () => {
     // The frame paints white, then a 10% dark tint over it: dark gray text on it does not read.
     const frame: SceneNode['fills'] = [
-      ...solid(WHITE),
+      paint(WHITE),
       { type: 'SOLID', visible: true, opacity: 0.1, color: DARK }
     ]
-    const gray = solid({ r: 0.75, g: 0.75, b: 0.75, a: 1 })
-    const { graph, label } = textOn([solid(DARK), frame], gray)
+    const gray = [paint({ r: 0.75, g: 0.75, b: 0.75, a: 1 })]
+    const { graph, label } = textOn([[paint(DARK)], frame], gray)
     const messages = lint(graph, 'color-contrast')
 
     expect(messages.map((message) => message.nodeId)).toEqual([label.id])
@@ -483,10 +480,10 @@ describe('color-contrast over translucent fills', () => {
   test('composites every text fill in paint order', () => {
     // Half-white over black paints mid gray; the other way round, black would cover the white.
     const text: SceneNode['fills'] = [
-      ...solid({ r: 0, g: 0, b: 0, a: 1 }),
+      paint({ r: 0, g: 0, b: 0, a: 1 }),
       { type: 'SOLID', visible: true, opacity: 0.5, color: WHITE }
     ]
-    const { graph, label } = textOn([solid(DARK)], text)
+    const { graph, label } = textOn([[paint(DARK)]], text)
     const messages = lint(graph, 'color-contrast')
 
     expect(messages.map((message) => message.nodeId)).toEqual([label.id])
@@ -498,7 +495,7 @@ describe('color-contrast over translucent fills', () => {
       { type: 'GRADIENT_LINEAR', visible: true, opacity: 1, color: WHITE },
       { type: 'SOLID', visible: true, opacity: 0.5, color: WHITE }
     ]
-    const { graph } = textOn([solid(WHITE)], text)
+    const { graph } = textOn([[paint(WHITE)]], text)
 
     expect(lint(graph, 'color-contrast')).toEqual([])
   })
@@ -506,9 +503,9 @@ describe('color-contrast over translucent fills', () => {
   test('measures text whose gradient is covered by an opaque fill', () => {
     const text: SceneNode['fills'] = [
       { type: 'GRADIENT_LINEAR', visible: true, opacity: 1, color: WHITE },
-      ...solid(WHITE)
+      paint(WHITE)
     ]
-    const { graph, label } = textOn([solid(WHITE)], text)
+    const { graph, label } = textOn([[paint(WHITE)]], text)
 
     expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([label.id])
   })
@@ -516,17 +513,17 @@ describe('color-contrast over translucent fills', () => {
   test('skips text under a gradient that covers the opaque fill', () => {
     // A light gradient covers the dark fill: dark text on it is not dark on dark.
     const frame: SceneNode['fills'] = [
-      ...solid(DARK),
+      paint(DARK),
       { type: 'GRADIENT_LINEAR', visible: true, opacity: 1, color: WHITE }
     ]
-    const { graph } = textOn([frame], solid({ r: 0.15, g: 0.15, b: 0.15, a: 1 }))
+    const { graph } = textOn([frame], [paint({ r: 0.15, g: 0.15, b: 0.15, a: 1 })])
 
     expect(lint(graph, 'color-contrast')).toEqual([])
   })
 
   test('skips fully transparent text', () => {
     const hidden: SceneNode['fills'] = [{ type: 'SOLID', visible: true, opacity: 0, color: WHITE }]
-    const { graph } = textOn([solid(WHITE)], hidden)
+    const { graph } = textOn([[paint(WHITE)]], hidden)
 
     expect(lint(graph, 'color-contrast')).toEqual([])
   })

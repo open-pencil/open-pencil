@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import { pixelAt } from '#core-tests/canvas/renderer/tiles/helpers'
-import { RED, WHITE, solid } from '#core-tests/helpers/patterns'
+import { RED, WHITE } from '#core-tests/helpers/patterns'
 
 import { createEditor, type Editor } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
@@ -11,6 +11,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 const ck = await getCanvasKit()
 const SIZE = 120
@@ -175,7 +176,7 @@ describe('layout grid overlay', () => {
     const editor = createEditor()
     const { renderer } = canvasFor(editor)
     const frame = griddedFrame(editor)
-    editor.graph.updateNode(frame.id, { fills: [solid(WHITE)] })
+    editor.graph.updateNode(frame.id, { fills: [paint(WHITE)] })
     const png = expectDefined(
       renderNodesToImage(ck, renderer, editor.graph, editor.state.currentPageId, [frame.id], {
         scale: 1,

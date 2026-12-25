@@ -7,11 +7,6 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { renderNodesToImage } from '#core/io/formats/raster/render'
 
-/** An opaque black solid fill list. */
-export function blackFills() {
-  return [{ type: 'SOLID' as const, color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
-}
-
 /**
  * A renderer whose fonts are exhausted, so text with saved glyphs draws them: baked glyphs only
  * paint once font resolution is exhausted (see renderText's readiness gate).

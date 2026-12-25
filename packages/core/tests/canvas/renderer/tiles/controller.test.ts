@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import {
-  color,
   createGridScene,
   isPending,
   pixelAt,
@@ -13,6 +12,7 @@ import {
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { TiledSceneController, type TiledSceneFrameResult } from '#core/canvas/renderer/tiles'
 import { exactTileLevel } from '#core/canvas/renderer/tiles/geometry'
@@ -169,7 +169,7 @@ describe('tile scheduling', () => {
         y: Math.floor(index / 8) * 160,
         width: 160,
         height: 160,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
     }
     const clock = steppedClock()
@@ -240,7 +240,7 @@ describe('tile scheduling', () => {
       y: 3000,
       width: 40,
       height: 40,
-      fills: color(1, 0, 0)
+      fills: [solid(1, 0, 0)]
     })
     const clock = steppedClock()
     const controller = new TiledSceneController({ now: clock.now })

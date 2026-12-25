@@ -1,15 +1,12 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import {
-  blackFills,
-  derivedGlyphRenderer,
-  exportedPixels
-} from '#core-tests/canvas/text/derived/helpers'
+import { derivedGlyphRenderer, exportedPixels } from '#core-tests/canvas/text/derived/helpers'
 import { squareCommandsBlob } from '#core-tests/helpers/saved-glyphs'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { hasRotatedDerivedGlyphs } from '#core/canvas/text/derived'
@@ -35,7 +32,7 @@ describe('rotated derived glyphs (text-on-path)', () => {
         tValue: 0,
         forward: true
       },
-      fills: blackFills(),
+      fills: [solid(0, 0, 0)],
       derivedTextGlyphs: [
         {
           commandsBlob: squareCommandsBlob(),
@@ -85,7 +82,7 @@ describe('rotated derived glyphs (text-on-path)', () => {
       height: 200,
       text: 'x',
       fontFamily: '__MissingFont__',
-      fills: blackFills(),
+      fills: [solid(0, 0, 0)],
       derivedTextGlyphs: [
         {
           commandsBlob: squareCommandsBlob(),

@@ -5,6 +5,7 @@ import { expectRgbaPixels } from '#core-tests/canvas/helpers'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas'
 import { RenderChunkIndex, RenderChunkPictureCache } from '#core/canvas/renderer/chunks'
@@ -25,10 +26,6 @@ let ck: Awaited<ReturnType<typeof getCanvasKit>>
 beforeAll(async () => {
   ck = await getCanvasKit()
 })
-
-function color(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
 
 function pixels(image: ReturnType<typeof ck.MakeImageFromEncoded>, width: number, height: number) {
   if (!image) throw new Error('Expected image')
@@ -97,7 +94,7 @@ function createParityGraph() {
     height: 180,
     clipsContent: true,
     cornerRadius: 20,
-    fills: color(0.95, 0.95, 0.98)
+    fills: [solid(0.95, 0.95, 0.98)]
   })
   const frame = graph.createNode('FRAME', clip.id, { width: 360, height: 160, fills: [] })
   for (let index = 0; index < 48; index++) {
@@ -106,7 +103,7 @@ function createParityGraph() {
       y: Math.floor(index / 12) * 36,
       width: 32,
       height: 32,
-      fills: color((index % 3) * 0.35, 0.3, 0.85 - (index % 2) * 0.3)
+      fills: [solid((index % 3) * 0.35, 0.3, 0.85 - (index % 2) * 0.3)]
     })
   }
   const translucent = graph.createNode('FRAME', page.id, {
@@ -133,7 +130,7 @@ function createParityGraph() {
     y: 5,
     width: 80,
     height: 90,
-    fills: color(0.9, 0.2, 0.4),
+    fills: [solid(0.9, 0.2, 0.4)],
     effects: [
       {
         type: 'DROP_SHADOW',
@@ -158,14 +155,14 @@ function createParityGraph() {
     width: 90,
     height: 70,
     isMask: true,
-    fills: color(0, 0, 0)
+    fills: [solid(0, 0, 0)]
   })
   graph.createNode('RECTANGLE', masked.id, {
     x: -15,
     y: -5,
     width: 150,
     height: 90,
-    fills: color(0.1, 0.8, 0.35)
+    fills: [solid(0.1, 0.8, 0.35)]
   })
   const imageHash = 'tile-parity-image'
   graph.images.set(imageHash, testImageBytes())
@@ -195,7 +192,7 @@ function createParityGraph() {
     text: 'tile',
     fontFamily: '__MissingFont__',
     fontSize: 22,
-    fills: color(0.15, 0.1, 0.75),
+    fills: [solid(0.15, 0.1, 0.75)],
     derivedTextGlyphs: [
       { commandsBlob: squareCommandsBlob(), x: 0, y: 22, fontSize: 18 },
       { commandsBlob: squareCommandsBlob(), x: 20, y: 22, fontSize: 18 },
@@ -214,7 +211,7 @@ describe('tile rendering', () => {
       y: 20,
       width: 80,
       height: 80,
-      fills: color(1, 0, 0)
+      fills: [solid(1, 0, 0)]
     })
     const surface = expectDefined(ck.MakeSurface(320, 240), 'renderer surface')
     const renderer = new SkiaRenderer(ck, surface)
@@ -254,7 +251,7 @@ describe('tile rendering', () => {
         y: Math.floor(index / 12) * 100,
         width: 80,
         height: 80,
-        fills: color(0.2, 0.4, 0.8)
+        fills: [solid(0.2, 0.4, 0.8)]
       })
     }
     const surface = expectDefined(ck.MakeSurface(1280, 800), 'cancellation surface')
@@ -308,14 +305,14 @@ describe('tile rendering', () => {
       y: 20,
       width: 40,
       height: 40,
-      fills: color(1, 0, 0)
+      fills: [solid(1, 0, 0)]
     })
     graph.createNode('RECTANGLE', page.id, {
       x: 540,
       y: 20,
       width: 40,
       height: 40,
-      fills: color(0, 0, 1)
+      fills: [solid(0, 0, 1)]
     })
     const surface = expectDefined(ck.MakeSurface(640, 240), 'selective invalidation surface')
     const renderer = new SkiaRenderer(ck, surface)
@@ -335,7 +332,7 @@ describe('tile rendering', () => {
       expect(initial.covered).toBe(true)
 
       controller.invalidateNode(changed.id)
-      graph.updateNode(changed.id, { x: 30, fills: color(0, 1, 0) })
+      graph.updateNode(changed.id, { x: 30, fills: [solid(0, 1, 0)] })
       const refreshed = controller.renderFrame(renderer, surface.getCanvas(), graph, 2, 0)
       expect(refreshed.metrics.interruptibleCompleted).toBe(1)
       expect(refreshed.covered).toBe(true)
@@ -481,7 +478,7 @@ describe('tile rendering', () => {
       y: 20,
       width: 40,
       height: 40,
-      fills: color(1, 0, 0)
+      fills: [solid(1, 0, 0)]
     })
     const surface = expectDefined(ck.MakeSurface(320, 240), 'empty tile surface')
     const renderer = new SkiaRenderer(ck, surface)

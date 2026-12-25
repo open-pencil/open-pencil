@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createAPI, solidFill } from '#core-tests/helpers/figma-api'
+import { createAPI } from '#core-tests/helpers/figma-api'
 
 import { expectFills } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 describe('property access', () => {
   test('name get/set', () => {
     const api = createAPI()
@@ -31,7 +32,7 @@ describe('property access', () => {
   test('fills get/set', () => {
     const api = createAPI()
     const rect = api.createRectangle()
-    rect.fills = [solidFill({ r: 1, g: 0, b: 0, a: 1 })]
+    rect.fills = [paint({ r: 1, g: 0, b: 0, a: 1 })]
     expect(rect.fills).toEqual([expect.objectContaining({ color: { r: 1, g: 0, b: 0 } })])
   })
 

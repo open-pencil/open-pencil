@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createAPI, solidFill } from '#core-tests/helpers/figma-api'
+import { createAPI } from '#core-tests/helpers/figma-api'
 
 import { expectFills } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 describe('clone', () => {
   test('clone creates a deep copy', () => {
     const api = createAPI()
     const frame = api.createFrame()
     frame.name = 'Original'
-    frame.fills = [solidFill({ r: 1, g: 0, b: 0, a: 1 })]
+    frame.fills = [paint({ r: 1, g: 0, b: 0, a: 1 })]
     const child = api.createRectangle()
     child.name = 'Child'
     frame.appendChild(child)

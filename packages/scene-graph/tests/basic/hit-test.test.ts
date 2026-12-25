@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { firstPageId } from '@open-pencil/test-support/scene'
+import { firstPageId, SOLID_FILL } from '@open-pencil/test-support/scene'
 
-import { rect, SOLID_FILL } from './helpers'
+import { rect } from './helpers'
 
 describe('hitTest', () => {
   test('hits a rectangle', () => {

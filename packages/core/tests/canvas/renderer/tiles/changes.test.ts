@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import {
-  color,
   createGridScene,
   pixelAt,
   renderFramesWhile,
@@ -10,6 +9,7 @@ import {
 } from '#core-tests/canvas/renderer/tiles/helpers'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { TiledSceneController } from '#core/canvas/renderer/tiles'
 
@@ -45,7 +45,7 @@ describe('a large change, as an agent places one', () => {
         y: 40,
         width: 1200,
         height: 720,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
       controller.invalidateStructure(layer.id, pageId)
       clock.step = 10
@@ -85,7 +85,7 @@ describe('a large change, as an agent places one', () => {
         y: 100,
         width: 900,
         height: 800,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
       controller.invalidateStructure(layer.id, pageId)
       controller.renderFrame(renderer, surface.getCanvas(), graph, 2, 0)
@@ -126,7 +126,7 @@ describe('a large change, as an agent places one', () => {
         y: 40,
         width: 1200,
         height: 720,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
       controller.invalidateStructure(layer.id, pageId)
       // A few milliseconds a reading: frames as long as real ones, within how long a change holds.
@@ -165,11 +165,11 @@ describe('a large change, as an agent places one', () => {
       const layer = graph.createNode('RECTANGLE', pageId, {
         width: 3840,
         height: 800,
-        fills: color(0, 0, 1)
+        fills: [solid(0, 0, 1)]
       })
       // Settled, so the copy of the whole page stands in where the pan arrives first.
       renderUntilSettled(controller, { renderer, graph })
-      graph.updateNode(layer.id, { fills: color(1, 0, 0) })
+      graph.updateNode(layer.id, { fills: [solid(1, 0, 0)] })
       controller.invalidateNode(layer.id, graph)
       // A few milliseconds a reading, so the whole pan falls within how long a change holds.
       clock.step = 2
@@ -215,7 +215,7 @@ describe('a large change, as an agent places one', () => {
         y: 0,
         width: 2000,
         height: 1200,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
       controller.invalidateStructure(first.id, pageId)
       for (let index = 0; index < 30 && !isRed(pixelAt(ck, surface, 1200, 700)); index++) frame(2)
@@ -226,7 +226,7 @@ describe('a large change, as an agent places one', () => {
         y: 200,
         width: 700,
         height: 400,
-        fills: color(0, 1, 0)
+        fills: [solid(0, 1, 0)]
       })
       controller.invalidateStructure(second.id, pageId)
       clock.step = 2

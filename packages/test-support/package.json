@@ -28,6 +28,7 @@
     "./heavy": "./src/heavy.ts",
     "./junction-networks": "./src/junction-networks.ts",
     "./library": "./src/library.ts",
+    "./paints": "./src/paints.ts",
     "./paths": "./src/paths.ts",
     "./png": "./src/png.ts",
     "./scaling": "./src/scaling.ts",

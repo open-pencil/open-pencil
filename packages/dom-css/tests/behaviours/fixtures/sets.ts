@@ -1,18 +1,14 @@
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { withBehaviour, type Behaviour } from '@open-pencil/scene-graph/behaviours'
-
-/** A visible, opaque solid fill in unit RGB. */
-export const solid = (r: number, g: number, b: number) => [
-  { type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }
-]
+import { solid } from '@open-pencil/test-support/paints'
 
 /** The fills the fixtures draw with: off and on, hovered, white, and an error red. */
 export const COLORS = {
-  off: solid(0.8, 0.84, 0.88),
-  on: solid(0.31, 0.27, 0.9),
-  hover: solid(0.72, 0.77, 0.84),
-  white: solid(1, 1, 1),
-  error: solid(0.86, 0.15, 0.15)
+  off: [solid(0.8, 0.84, 0.88)],
+  on: [solid(0.31, 0.27, 0.9)],
+  hover: [solid(0.72, 0.77, 0.84)],
+  white: [solid(1, 1, 1)],
+  error: [solid(0.86, 0.15, 0.15)]
 }
 
 /** A component set whose variants are built by `draw` for each combination of `axes`. */

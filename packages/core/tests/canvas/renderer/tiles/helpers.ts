@@ -1,14 +1,10 @@
 import type { CanvasKit, Surface } from '@open-pencil/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas'
 import { TiledSceneController, type TiledSceneFrameResult } from '#core/canvas/renderer/tiles'
-
-/** An opaque solid fill list of one colour. */
-export function color(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
 
 /**
  * Four rows of twelve 80px squares 100px apart, and an idle renderer over a 1280 × 800 viewport
@@ -23,7 +19,7 @@ export function createGridScene(ck: CanvasKit) {
       y: Math.floor(index / 12) * 100,
       width: 80,
       height: 80,
-      fills: color(0.2, 0.4, 0.8)
+      fills: [solid(0.2, 0.4, 0.8)]
     })
   }
   return { graph, ...idleRenderer(ck, page.id), pageId: page.id }

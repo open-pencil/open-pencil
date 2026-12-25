@@ -1,11 +1,12 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { effect, solid } from '#core-tests/canvas/blur/helpers'
+import { effect } from '#core-tests/canvas/blur/helpers'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 const ck = await getCanvasKit()
 const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))

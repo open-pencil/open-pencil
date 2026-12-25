@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, mock, spyOn, test } from 'bun:test'
 
 import {
-  color,
   createGridScene,
   idleRenderer,
   isPending,
@@ -14,6 +13,7 @@ import {
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas'
 import type { ImagePreview, ImagePreviewDecoder } from '#core/canvas/images/previews'
@@ -61,7 +61,7 @@ describe('tile page content changes', () => {
       y: 1000,
       width: 40,
       height: 40,
-      fills: color(0, 0, 1)
+      fills: [solid(0, 0, 1)]
     })
     const surface = expectDefined(ck.MakeSurface(320, 240), 'preview surface')
     const renderer = new SkiaRenderer(ck, surface)
@@ -142,7 +142,7 @@ describe('tile page content changes', () => {
         y: 10,
         width: 20,
         height: 20,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
       controller.invalidateStructure(added.id, first.id)
       expect(controller.hasPendingWork()).toBe(true)
@@ -176,7 +176,7 @@ describe('tile page content changes', () => {
         y: 10,
         width: 40,
         height: 40,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
       const rgbAt = (x: number, y: number) => pixelAt(ck, surface, x, y).slice(0, 3)
       renderUntilSettled(controller, { renderer, graph })
@@ -210,7 +210,7 @@ describe('tile page content changes', () => {
       y: 0,
       width: 1280,
       height: 800,
-      fills: color(1, 1, 1),
+      fills: [solid(1, 1, 1)],
       ...frame
     })
     const square = (x: number, y: number) =>
@@ -219,7 +219,7 @@ describe('tile page content changes', () => {
         y,
         width: 80,
         height: 80,
-        fills: color(0.2, 0.4, 0.8)
+        fills: [solid(0.2, 0.4, 0.8)]
       })
     const near = square(40, 40)
     square(1100, 600)
@@ -239,7 +239,7 @@ describe('tile page content changes', () => {
       renderUntilSettled(controller, { renderer, graph })
       const farTile = { pageId, level: 1, x: 2, y: 1 }
 
-      graph.updateNode(near.id, { fills: color(1, 0, 0) })
+      graph.updateNode(near.id, { fills: [solid(1, 0, 0)] })
       controller.invalidateNode(near.id, graph)
       const changed = controller.renderFrame(renderer, surface.getCanvas(), graph, 2, 0)
 
@@ -365,14 +365,14 @@ describe('tile page content changes', () => {
         y: 300 + Math.floor(index / 10) * 20,
         width: 10,
         height: 10,
-        fills: color(0.5, 0.5, 0.5)
+        fills: [solid(0.5, 0.5, 0.5)]
       })
     }
     const controller = stillController()
     try {
       renderUntilSettled(controller, { renderer, graph })
 
-      graph.updateNode(near.id, { fills: color(1, 0, 0) })
+      graph.updateNode(near.id, { fills: [solid(1, 0, 0)] })
       controller.invalidateNode(near.id, graph)
       const changed = controller.renderFrame(renderer, surface.getCanvas(), graph, 2, 0)
 

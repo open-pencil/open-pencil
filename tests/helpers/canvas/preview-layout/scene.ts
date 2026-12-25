@@ -2,8 +2,7 @@ import { computeAllLayouts } from '@open-pencil/core/layout'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { withBehaviour } from '@open-pencil/scene-graph/behaviours'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** The frame to preview, with its size and its layers' boxes in their parents by name. */
 export interface PreviewLayoutScene {

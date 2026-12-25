@@ -5,6 +5,7 @@ import { asRenderer, expectRgbaPixels } from '#core-tests/canvas/helpers'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas'
 import { recordRenderChunk, RenderChunkIndex } from '#core/canvas/renderer/chunks'
@@ -68,10 +69,6 @@ function renderPair(graph: SceneGraph, pageId: string) {
   }
 }
 
-function color(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
-
 describe('recorded render chunks', () => {
   test('deletes the native picture recorder when chunk rendering throws', () => {
     const recorder = {
@@ -131,7 +128,7 @@ describe('recorded render chunks', () => {
       rotation: 8,
       cornerRadius: 18,
       clipsContent: true,
-      fills: color(0.9, 0.9, 0.95)
+      fills: [solid(0.9, 0.9, 0.95)]
     })
     const frame = graph.createNode('FRAME', clip.id, { x: 20, y: 15, width: 300, height: 100 })
     for (let index = 0; index < 40; index++) {
@@ -140,7 +137,7 @@ describe('recorded render chunks', () => {
         y: index % 2 === 0 ? 10 : 45,
         width: 18,
         height: 18,
-        fills: color(0.1, 0.4 + (index % 3) * 0.15, 0.8)
+        fills: [solid(0.1, 0.4 + (index % 3) * 0.15, 0.8)]
       })
     }
 
@@ -177,7 +174,7 @@ describe('recorded render chunks', () => {
       y: 20,
       width: 240,
       height: 180,
-      fills: color(0.9, 0.2, 0.2)
+      fills: [solid(0.9, 0.2, 0.2)]
     })
     const group = graph.createNode('FRAME', page.id, {
       x: 40,
@@ -194,7 +191,7 @@ describe('recorded render chunks', () => {
         y: Math.floor(index / 10) * 28,
         width: 28,
         height: 28,
-        fills: color(0.2, 0.7, 0.9)
+        fills: [solid(0.2, 0.7, 0.9)]
       })
     }
 
