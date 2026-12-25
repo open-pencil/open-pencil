@@ -5,6 +5,7 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { cornerRadii } from '@open-pencil/scene-graph/corners'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { exportFigFile, parseFigFile } from '#core/io/formats/fig'
@@ -126,6 +127,33 @@ describe('an edit of a component whose placed instance shows another badge', () 
     again.updateNodeWithUndo(named(reopened, 'Row').childIds[0], { opacity: 0.25 })
     await Promise.resolve()
     expect(widths(reopened, named(reopened, 'Placed').id)).toEqual([20, 50, 230])
+  })
+
+  test('draws one corner the author set on a badge that has them apart, also once reopened', async () => {
+    const { graph, editor, dot, small, wide, template, placed } = rowPlacedWithWideBadge()
+    editor.updateNodeWithUndo(small.id, { independentCorners: true, topRightRadius: 2 })
+    editor.updateNodeWithUndo(wide.id, { cornerRadius: 8 })
+    await Promise.resolve()
+    const instance = new FigmaAPI(graph).getNodeById(template.id)
+    if (instance?.type !== 'INSTANCE') throw new Error('Missing instance')
+    instance.topLeftRadius = 3
+    expect([...template.instanceOverrides.self.keys()]).toEqual(['topLeftRadius'])
+
+    const radii = (shown: SceneGraph, placedId: string) =>
+      cornerRadii(shown.getChildren(placedId)[1])
+    for (const opacity of [0.5, 0.4, 0.3]) {
+      editor.updateNodeWithUndo(dot.id, { opacity })
+      await Promise.resolve()
+      expect(radii(graph, placed.id)).toEqual([3, 8, 8, 8])
+    }
+
+    const reopened = await parseFigFile(await exportFigFile(graph))
+    const again = openEditor(reopened)
+    for (const opacity of [0.25, 0.2]) {
+      again.updateNodeWithUndo(named(reopened, 'Row').childIds[0], { opacity })
+      await Promise.resolve()
+      expect(radii(reopened, named(reopened, 'Placed').id)).toEqual([3, 8, 8, 8])
+    }
   })
 
   test('reaches a page opened after it with the sizes that page was saved with', async () => {

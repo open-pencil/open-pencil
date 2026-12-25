@@ -235,6 +235,79 @@ describe('an edit of the component around a swapped copy', () => {
     }
   })
 
+  const apart = { independentCorners: true, topLeftRadius: 1, topRightRadius: 2 }
+  const sidesApart = { independentStrokeWeights: true, borderTopWeight: 1, borderRightWeight: 2 }
+  test.each<{
+    name: string
+    small?: Partial<SceneNode>
+    wide?: Partial<SceneNode>
+    setByRowAuthor: Partial<SceneNode>
+    shows: Partial<SceneNode>
+  }>([
+    {
+      name: 'one corner of a badge that has them apart',
+      small: apart,
+      wide: { cornerRadius: 8 },
+      setByRowAuthor: { topLeftRadius: 3 },
+      shows: { independentCorners: true, topLeftRadius: 3, topRightRadius: 8, bottomLeftRadius: 8 }
+    },
+    {
+      name: 'one radius for every corner of a badge that has them joined',
+      wide: apart,
+      setByRowAuthor: { cornerRadius: 3 },
+      shows: { independentCorners: false, cornerRadius: 3 }
+    },
+    {
+      name: 'one stroke side of a badge that has them apart',
+      small: sidesApart,
+      wide: { strokeWeight: 4 },
+      setByRowAuthor: { borderTopWeight: 3 },
+      shows: { independentStrokeWeights: true, borderTopWeight: 3, borderRightWeight: 4 }
+    },
+    {
+      name: 'one weight for every stroke side of a badge that has them joined',
+      wide: sidesApart,
+      setByRowAuthor: { strokeWeight: 3 },
+      shows: { independentStrokeWeights: false, strokeWeight: 3 }
+    },
+    {
+      name: 'no corners apart that only the replaced badge has',
+      small: apart,
+      wide: { cornerRadius: 8 },
+      setByRowAuthor: {},
+      shows: { independentCorners: false, cornerRadius: 8 }
+    }
+  ])('draws $name from the swap on', ({ small, wide, setByRowAuthor, shows }) => {
+    const { copy, editRow } = rowWithSwappedBadge({ small, wide, setByRowAuthor })
+    expect(copy, 'swap').toMatchObject(shows)
+
+    for (const edit of ['first', 'second', 'third']) {
+      editRow()
+      expect(copy, `${edit} edit`).toMatchObject(shows)
+    }
+  })
+
+  test('draws one corner the author binds on a badge that has them apart', () => {
+    const { graph, template, copy, editRow } = rowWithSwappedBadge({
+      small: apart,
+      wide: { cornerRadius: 8 }
+    })
+    const radii = graph.createCollection('Radii')
+    const radius = graph.createVariable('Radius', 'FLOAT', radii.id, 5).id
+    graph.updateNode(template.id, { topLeftRadius: 5, boundVariables: { topLeftRadius: radius } })
+    recordInstanceOverride(graph, template.id, ['boundVariables', 'boundVariables/topLeftRadius'])
+
+    for (const edit of ['first', 'second', 'third']) {
+      editRow()
+      expect(copy, `${edit} edit`).toMatchObject({
+        independentCorners: true,
+        topLeftRadius: 5,
+        topRightRadius: 8,
+        boundVariables: { topLeftRadius: radius }
+      })
+    }
+  })
+
   test('takes everything from the component a recorded swap names, in the edit that brings it', () => {
     const { graph, copy, wideBadge, editRow } = rowWithSwappedBadge({ wide: { strokes: [] } })
     const sizes = graph.createCollection('Sizes')

@@ -1,11 +1,19 @@
 // Copies that become layers of their own, as detaching an instance or cloning out of one makes them.
 import type { SceneGraph } from '../graph'
+import { STROKE_WEIGHT_SIDES } from '../strokes'
 import type { SceneNode } from '../types'
-import { instanceLayerLineage, isSwappedCopy, overrideTarget } from './addressing'
+import { CORNER_RADIUS_SIDES } from '../variables/corners'
+import {
+  instanceLayerLineage,
+  instanceLayerSource,
+  isSwappedCopy,
+  overrideTarget
+} from './addressing'
 import { isOverridableField } from './fields'
 import { instanceLayerId, overridePathKey, parseInstanceLayerId, pathStartsWith } from './layer-ids'
 import { adoptedMissingComponent } from './missing-component'
 import {
+  bindingOverrideField,
   createInstanceOverrideState,
   forEachInstanceOverride,
   hasInstanceOverride,
@@ -48,6 +56,16 @@ export function isAdoptedField(field: string): boolean {
 
 const NO_FIELDS: ReadonlySet<string> = new Set()
 
+function withFlagsOfDrawnSides(fields: ReadonlySet<string>, layer: SceneNode): ReadonlySet<string> {
+  const flags = [CORNER_RADIUS_SIDES, STROKE_WEIGHT_SIDES]
+    .filter(({ whole, sides, independent }) => {
+      const drawn = layer[independent] ? sides : [whole]
+      return drawn.some((side) => fields.has(side) || fields.has(bindingOverrideField(side)))
+    })
+    .map(({ independent }) => independent)
+  return new Set([...fields, ...flags])
+}
+
 /**
  * The fields a copy its owner swapped keeps from the layer it replaced, such as the size the
  * component it sits in gave that layer. Figma keeps a template's overrides across a nested swap
@@ -56,7 +74,9 @@ const NO_FIELDS: ReadonlySet<string> = new Set()
  */
 export function swappedTemplateFields(graph: SceneGraph, instance: SceneNode): ReadonlySet<string> {
   if (!isSwappedCopy(graph, instance)) return NO_FIELDS
-  return new Set([...lineageOverrides(graph, instance).keys()].filter(isAdoptedField))
+  const fields = new Set([...lineageOverrides(graph, instance).keys()].filter(isAdoptedField))
+  const layer = instanceLayerSource(graph, instance)
+  return layer ? withFlagsOfDrawnSides(fields, layer) : fields
 }
 
 /** The copies inside `instance` its owner names below `prefix`, the instance included. */

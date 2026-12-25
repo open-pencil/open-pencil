@@ -210,15 +210,14 @@ export function applySyncedStrokeLines(
   for (const key of STROKE_LINE_KEYS) {
     const field = STROKE_LINE_FIELDS[key]
     const own = kept(field)
-    // The sync writes no field the copy already shows, whatever the new strokes were saved with.
-    const value = updates[field] ?? target[field]
+    const shown = updates[field] ?? target[field]
     // A field the copy overrides holds for every stroke; the component's own values keep its
     // strokes' differences unless a binding resolved the first one apart.
     const differs = own
-      ? strokes.some((stroke) => !isEqual(value, strokeLine(stroke, key)))
-      : !isEqual(value, strokeLine(first, key))
+      ? strokes.some((stroke) => !isEqual(shown, strokeLine(stroke, key)))
+      : !isEqual(shown, strokeLine(first, key))
     if (!differs) continue
-    Reflect.set(lines, key, value)
+    Reflect.set(lines, key, shown)
     set = true
   }
   if (set) updates.strokes = withStrokeLines(strokes, lines)
