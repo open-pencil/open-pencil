@@ -15,6 +15,10 @@
   "endpoint": "端点",
   "bucket": "存储桶",
   "region": "区域",
+  "addressing": "存储桶寻址方式",
+  "addressingPath": "路径形式 (endpoint/bucket)",
+  "addressingVirtualHosted": "虚拟托管形式 (bucket.endpoint)",
+  "addressingHint": "如果服务商拒绝路径形式的请求（例如阿里云 OSS），请选择虚拟托管形式。",
   "accessKeyID": "访问密钥 ID",
   "secretAccessKey": "机密访问密钥",
   "providerS3Description": "AWS S3、Backblaze B2、Cloudflare R2、MinIO 及兼容存储"

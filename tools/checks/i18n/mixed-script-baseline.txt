@@ -242,6 +242,9 @@ ja:settings.invalidURL
 ja:settings.modelIDHint
 ja:settings.temporaryDisableSnappingHint
 ja:storage.accessKeyID
+ja:storage.addressingHint
+ja:storage.addressingPath
+ja:storage.addressingVirtualHosted
 ja:storage.copyCors
 ja:storage.notAServer
 ja:storage.providerS3
@@ -492,6 +495,9 @@ zh-cn:settings.baseURLHint
 zh-cn:settings.invalidURL
 zh-cn:settings.temporaryDisableSnappingHint
 zh-cn:storage.accessKeyID
+zh-cn:storage.addressingHint
+zh-cn:storage.addressingPath
+zh-cn:storage.addressingVirtualHosted
 zh-cn:storage.copyCors
 zh-cn:storage.notAServer
 zh-cn:storage.providerS3

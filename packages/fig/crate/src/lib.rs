@@ -208,7 +208,20 @@ impl Document {
     /// The record an asset reference names by library key: its exact version, else the one
     /// without a version, else the only version. Of records sharing one, the first.
     pub fn published(&self, asset: &model::AssetRef) -> Option<index::RecordId> {
-        self.assets().first(asset)
+        self.assets().resolve(asset)
+    }
+
+    /// The GUID of the record a reference names: its own, else that of the record it names by
+    /// library key.
+    pub fn referenced(
+        &self,
+        guid: Option<&model::GUID>,
+        asset: Option<&model::AssetRef>,
+    ) -> Option<model::GUID> {
+        guid.cloned().or_else(|| {
+            let record = self.published(asset?)?;
+            Some(model::GUID::unpacked(self.index.records[record].guid))
+        })
     }
 }
 
