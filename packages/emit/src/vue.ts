@@ -1,6 +1,6 @@
 import { escapeAttribute, escapeText } from 'entities'
 
-import { printExpression, printModule, type SyntaxNode } from './estree'
+import { printExpression, printModule, string, type SyntaxNode } from './estree'
 import { styleText } from './html'
 
 /**
@@ -9,6 +9,23 @@ import { styleText } from './html'
  * can never become template syntax.
  */
 const templateText = (value: string) => escapeText(value).replaceAll('{', '&#123;')
+
+/**
+ * Text whose white space Vue's compiler condenses: tabs, line breaks, and runs of spaces become
+ * one space, and a text of nothing but white space can go altogether. It decodes entities first,
+ * so none keeps them.
+ */
+const CONDENSED_TEXT = /[\t\n\f\r]| {2}|^ $/
+
+/**
+ * A string literal for an interpolation, where Vue reads `}}` as its end and decodes entities,
+ * and where an HTML parser, such as an editor's, reads `<` as a tag.
+ */
+const interpolatedString = (value: string) =>
+  printExpression(string(value)).replace(
+    /[&<}]/g,
+    (char) => `\\x${char.charCodeAt(0).toString(16).toUpperCase()}`
+  )
 
 export type VueAttribute =
   | { type: 'static'; name: string; value: string }
@@ -95,7 +112,10 @@ function printAttribute(item: VueAttribute): string {
 
 /** Markup with nothing added around it, as text content needs. */
 function printInline(node: VueNode): string {
-  if (node.type === 'text') return templateText(node.value)
+  if (node.type === 'text')
+    return CONDENSED_TEXT.test(node.value)
+      ? `{{ ${interpolatedString(node.value)} }}`
+      : templateText(node.value)
   if (node.type === 'interpolation') {
     const expression = printExpression(node.expression)
     // The template ends an interpolation at the first `}}`, wherever it falls.

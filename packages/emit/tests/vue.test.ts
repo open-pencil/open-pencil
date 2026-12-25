@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { es, vue } from '#emit/index'
+import { decodeHTML } from 'entities'
 import { createSSRApp } from 'vue'
 import { parse } from 'vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
@@ -11,6 +12,9 @@ async function render(node: vue.VueNode, data: Record<string, unknown> = {}): Pr
   return renderToString(app)
 }
 
+/** The text rendered markup shows, without its tags and entities. */
+const shownText = (html: string) => decodeHTML(html.replace(/<[^>]*>/g, ''))
+
 describe('Vue templates', () => {
   test.each(['{{ evil }}', '<b>bold</b>', 'Fish &amp; chips', 'a { b } c'])(
     'keep text %p as written',
@@ -20,6 +24,35 @@ describe('Vue templates', () => {
       expect(html).toBe(`<p>${escaped}</p>`)
     }
   )
+
+  test.each([
+    'one\ntwo',
+    'one  two',
+    'one\ttwo',
+    'one\r\ntwo',
+    'one\ftwo',
+    '  padded  ',
+    ' ',
+    '\n',
+    `it's  "quoted"`,
+    'back\\slash\\n  x',
+    'a }}  {{ evil }}',
+    '&nbsp;\n&amp;amp; <b>bold</b>',
+    '</template>\n</script>'
+  ])('keep the white space of text %j, which Vue condenses in a template', async (value) => {
+    const alone = vue.element('p', [], [vue.text(value)])
+    expect(shownText(await render(alone, { evil: 'injected' }))).toBe(value)
+    const between = vue.element('p', [], [vue.element('b'), vue.text(value), vue.element('b')])
+    expect(shownText(await render(between, { evil: 'injected' }))).toBe(value)
+  })
+
+  test('write a text as a string only where Vue would condense it', () => {
+    const print = (value: string) => vue.printTemplate(vue.element('p', [], [vue.text(value)]))
+    expect(print(' one two ')).toBe('<p> one two </p>')
+    expect(print('one\ntwo')).toBe(String.raw`<p>{{ 'one\ntwo' }}</p>`)
+    // An editor pairs a component's tags with its layers, so a text's own must not read as one.
+    expect(print('<b>\n')).toBe(String.raw`<p>{{ '\x3Cb>\n' }}</p>`)
+  })
 
   test('fills a component’s named slot from a template', async () => {
     const node = vue.element(
