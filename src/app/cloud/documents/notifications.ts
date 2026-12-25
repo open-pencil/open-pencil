@@ -5,7 +5,7 @@ import { messageStores } from '@open-pencil/vue/i18n'
 
 import type { EditorStore } from '@/app/editor/session'
 import { notify, type NotificationEvent } from '@/app/shell/notifications'
-import { getLocalCanvasStore } from '@/app/storage/local-store'
+import { readStorageConflict } from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 import { getTabForStore, getTabsSnapshot, switchTab } from '@/app/tabs'
 
@@ -71,8 +71,9 @@ function notifyConflict(store: EditorStore, documentId: string): void {
 }
 
 /**
- * The open Cloud tab of `documentId` whose conflict waits for the person; a tab in a live room has
- * its conflicts settled by the room's saver, so it has none to choose.
+ * The open Cloud tab of `documentId` whose conflict waits for the person. A tab in a live room is
+ * not told: its saver settles the room's own conflicts as they come, and one of a save made
+ * outside the room on this device shows in the tab's status until the person chooses.
  */
 function tabWaitingOnConflict(documentId: string): EditorStore | null {
   const tab = getTabsSnapshot().find((candidate) => {
@@ -105,11 +106,15 @@ export function watchCloudDocumentNotices(): () => void {
   })
 
   const conflicted = new Set<string>()
+  // The latest check of each document: an earlier one that answers last has nothing to say.
+  const checks = new Map<string, number>()
   let stopped = false
   async function checkConflict(documentId: string) {
-    const meta = await getLocalCanvasStore().getMeta(documentId)
-    if (stopped) return
-    if (meta?.syncStatus !== 'conflict') {
+    const check = (checks.get(documentId) ?? 0) + 1
+    checks.set(documentId, check)
+    const conflict = await readStorageConflict(documentId)
+    if (stopped || checks.get(documentId) !== check) return
+    if (!conflict) {
       conflicted.delete(documentId)
       return
     }

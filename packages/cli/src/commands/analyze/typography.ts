@@ -45,7 +45,7 @@ function histogram(data: AnalyzeTypographyResult): { label: string; value: numbe
 }
 
 export default defineCommand({
-  meta: { description: 'Analyze typography usage' },
+  meta: { name: 'typography', description: 'Analyze typography usage' },
   args: {
     file: {
       type: 'positional',

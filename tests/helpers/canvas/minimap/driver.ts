@@ -82,6 +82,31 @@ export function minimapDriver(page: () => Page) {
       })
     },
 
+    /** Paints the last screen, out of view at 100%, a red that `edit` varies a little. */
+    paintLastScreenRed(edit: number) {
+      return page().evaluate((step) => {
+        const store = window.openPencil?.getStore?.()
+        const screen = store?.graph.getChildren(store.state.currentPageId).at(-1)
+        if (!store || !screen) throw new Error('The page has no screens')
+        const color = { r: 1, g: (step % 2) / 50, b: 0, a: 1 }
+        store.graph.updateNode(screen.id, {
+          fills: [{ type: 'SOLID', color, visible: true, opacity: 1 }]
+        })
+        store.requestRender()
+      }, edit)
+    },
+
+    /** Whether the map shows anything red. */
+    showsRed() {
+      const map = page().getByTestId('canvas-minimap').locator('canvas')
+      return map.evaluate((canvas: HTMLCanvasElement) => {
+        const picture = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height)
+        return Array.from({ length: canvas.width * canvas.height }, (_, pixel) =>
+          picture?.data.subarray(pixel * 4, pixel * 4 + 3)
+        ).some((rgb) => rgb && rgb[0] > Math.max(rgb[1], rgb[2]) + 100)
+      })
+    },
+
     /** Turns the open document into a deck. */
     makeDeck() {
       return page().evaluate(() => window.openPencil?.getStore?.().setDocumentKind('slides'))

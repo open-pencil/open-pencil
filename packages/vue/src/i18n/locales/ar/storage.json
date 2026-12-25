@@ -15,6 +15,10 @@
   "endpoint": "نقطة النهاية",
   "bucket": "الحاوية (Bucket)",
   "region": "المنطقة",
+  "addressing": "عنونة الحاوية",
+  "addressingPath": "في المسار (endpoint/bucket)",
+  "addressingVirtualHosted": "في اسم المضيف (bucket.endpoint)",
+  "addressingHint": "اختر العنونة في اسم المضيف إذا كان المزوّد يرفض الطلبات التي تضع الحاوية في المسار، مثل Alibaba Cloud OSS.",
   "accessKeyID": "معرّف مفتاح الوصول",
   "secretAccessKey": "مفتاح الوصول السري",
   "providerS3Description": "AWS S3 وBackblaze B2 وCloudflare R2 وMinIO ووحدات التخزين المتوافقة"

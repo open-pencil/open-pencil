@@ -1,7 +1,18 @@
 import { describe, expect, test } from 'bun:test'
 
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
+import { initCodec } from '@open-pencil/kiwi/fig/codec'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
+import {
+  layerNamed,
+  named,
+  pageOf,
+  saved,
+  withFileTabs,
+  type FileTab
+} from '#tests/helpers/collab/file-room'
 import {
   settleGraphSync,
   type SyncedStores,
@@ -79,25 +90,6 @@ describe('collab component instances', () => {
     )
   })
 
-  test('a collaborator’s component edit reaches the instances it synced', async () => {
-    await withSyncedStores(
-      async (stores) => {
-        const { labelId, instanceId } = await seedComponent(stores)
-        stores.peerStore.graph.updateNode(labelId, { width: 80 })
-        await settleAll()
-
-        for (const graph of [stores.hostStore.graph, stores.peerStore.graph]) {
-          const [copyId] = getNodeOrThrow(graph, instanceId).childIds
-          expect(getNodeOrThrow(graph, expectDefined(copyId, 'copy')).width).toBe(80)
-        }
-        const [host, peer] = instanceChildren(stores, instanceId)
-        expect(host).toHaveLength(1)
-        expect(peer).toEqual(host)
-      },
-      { bindGraphEvents: true }
-    )
-  })
-
   test('an edit on either side leaves a swapped nested instance at the size of what it shows', async () => {
     await withSyncedStores(
       async (stores) => {
@@ -137,5 +129,210 @@ describe('collab component instances', () => {
       },
       { bindGraphEvents: true }
     )
+  })
+
+  test('a collaborator’s component edit reaches the instances it synced', async () => {
+    await withSyncedStores(
+      async (stores) => {
+        const { labelId, instanceId } = await seedComponent(stores)
+        stores.peerStore.graph.updateNode(labelId, { width: 80 })
+        await settleAll()
+
+        for (const graph of [stores.hostStore.graph, stores.peerStore.graph]) {
+          const [copyId] = getNodeOrThrow(graph, instanceId).childIds
+          expect(getNodeOrThrow(graph, expectDefined(copyId, 'copy')).width).toBe(80)
+        }
+        const [host, peer] = instanceChildren(stores, instanceId)
+        expect(host).toHaveLength(1)
+        expect(peer).toEqual(host)
+      },
+      { bindGraphEvents: true }
+    )
+  })
+
+  test('undoing a detach puts a layer dropped into the slot back for both peers', async () => {
+    await withSyncedStores(
+      async (stores) => {
+        const { hostStore, hostSync } = stores
+        const { graph } = hostStore
+        const pageId = expectDefined(graph.getPages()[0], 'first page').id
+        const panel = graph.createNode('COMPONENT', pageId, {
+          name: 'Panel',
+          componentPropertyDefinitions: [
+            { id: 'panel:body', name: 'Body', type: 'SLOT', defaultValue: '' }
+          ]
+        })
+        graph.createNode('FRAME', panel.id, {
+          name: 'Body',
+          componentPropertyReferences: [{ propertyId: 'panel:body', field: 'SLOT_CONTENT' }]
+        })
+        const instance = expectDefined(graph.createInstance(panel.id, pageId), 'instance')
+        const pebble = graph.createNode('RECTANGLE', pageId, { name: 'Pebble' })
+        hostSync.syncAllNodesToYjs()
+        await settleAll()
+        const [slotId] = instance.childIds
+        hostStore.reparentNodes([pebble.id], slotId)
+        await settleAll()
+
+        hostStore.select([instance.id])
+        hostStore.detachInstance()
+        await settleAll()
+        hostStore.undoAction()
+        await settleAll()
+
+        for (const { graph: shared } of [stores.hostStore, stores.peerStore]) {
+          expect(getNodeOrThrow(shared, instance.id).childIds).toEqual([slotId])
+          expect(getNodeOrThrow(shared, slotId).childIds).toEqual([pebble.id])
+          expect(getNodeOrThrow(shared, pebble.id).parentId).toBe(slotId)
+        }
+      },
+      { bindGraphEvents: true }
+    )
+  })
+
+  test("undoing a detach keeps the order a peer gave the slot's layers meanwhile", async () => {
+    await withSyncedStores(
+      async (stores) => {
+        const { hostStore, peerStore, hostSync } = stores
+        const { graph } = hostStore
+        const pageId = expectDefined(graph.getPages()[0], 'first page').id
+        const panel = graph.createNode('COMPONENT', pageId, {
+          name: 'Panel',
+          componentPropertyDefinitions: [
+            { id: 'panel:body', name: 'Body', type: 'SLOT', defaultValue: '' }
+          ]
+        })
+        const body = graph.createNode('FRAME', panel.id, {
+          name: 'Body',
+          componentPropertyReferences: [{ propertyId: 'panel:body', field: 'SLOT_CONTENT' }]
+        })
+        graph.createNode('RECTANGLE', body.id, { name: 'Lamp' })
+        const instance = expectDefined(graph.createInstance(panel.id, pageId), 'instance')
+        const pebble = graph.createNode('RECTANGLE', pageId, { name: 'Pebble' })
+        const leaf = graph.createNode('RECTANGLE', pageId, { name: 'Leaf' })
+        hostSync.syncAllNodesToYjs()
+        await settleAll()
+        const [slotId] = instance.childIds
+        hostStore.reparentNodes([pebble.id, leaf.id], slotId)
+        await settleAll()
+
+        hostStore.select([instance.id])
+        hostStore.detachInstance()
+        await settleAll()
+        const [detachedSlotId] = getNodeOrThrow(peerStore.graph, instance.id).childIds
+        peerStore.reorderChildWithUndo(leaf.id, detachedSlotId, 0)
+        await settleAll()
+        const namesIn = (shared: typeof graph, id: string) =>
+          shared.getChildren(id).map(({ name }) => name)
+        expect(namesIn(graph, detachedSlotId)).toEqual(['Leaf', 'Lamp', 'Pebble'])
+        hostStore.undoAction()
+        await settleAll()
+
+        for (const { graph: shared } of [hostStore, peerStore]) {
+          expect(namesIn(shared, slotId)).toEqual(['Leaf', 'Lamp', 'Pebble'])
+        }
+      },
+      { bindGraphEvents: true }
+    )
+  })
+})
+
+/** A page's layers by name. */
+function pageLayers(graph: SceneGraph, name: string): string[] {
+  const page = expectDefined(
+    graph.getPages().find((candidate) => candidate.name === name),
+    name
+  )
+  return graph.getChildren(page.id).map((layer) => layer.name)
+}
+
+/** A button component on the cover, and an instance of it on the screens. */
+async function instanceFile(): Promise<Uint8Array> {
+  await initCodec()
+  const graph = new SceneGraph()
+  const [cover] = graph.getPages()
+  graph.updateNode(cover.id, { name: 'Cover' })
+  const button = graph.createNode('COMPONENT', cover.id, { name: 'Button' })
+  graph.createNode('RECTANGLE', button.id, { name: 'Face' })
+  const screens = graph.addPage('Screens')
+  graph.createInstance(button.id, screens.id, { name: 'Primary' })
+  return exportFigFile(graph)
+}
+
+const RED = { r: 1, g: 0, b: 0, a: 1 }
+
+/** The face inside the instance, whose ID names its place, `I<instance>;<face>`. */
+function copiedFace(peer: FileTab) {
+  return expectDefined(
+    named(peer.store.graph, 'Face').find((layer) => layer.id.startsWith('I')),
+    'face in the instance'
+  )
+}
+
+describe('a layer inside an instance on a page a joining peer has not loaded', () => {
+  test('cannot be deleted or moved in the editor', async () => {
+    await withFileTabs(await instanceFile(), async (open, settle) => {
+      const first = await open()
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      await settle()
+      const face = copiedFace(first)
+      first.store.select([face.id])
+      first.store.deleteSelected()
+      first.store.reorderChildWithUndo(face.id, pageOf(first, 'Screens'), 0)
+      expect(first.store.graph.getNode(face.id)?.parentId).toBe(layerNamed(first, 'Primary').id)
+    })
+  })
+
+  test('keeps an override in the joining peer’s save', async () => {
+    await withFileTabs(await instanceFile(), async (open, settle) => {
+      const first = await open()
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      await settle()
+      const face = copiedFace(first)
+      first.store.updateNodeWithUndo(face.id, {
+        fills: [{ type: 'SOLID', color: RED, opacity: 1, visible: true, blendMode: 'NORMAL' }]
+      })
+      await settle()
+
+      const late = await open()
+      await settle()
+      expect(late.loaded).toEqual(['Screens'])
+      const file = await saved(late)
+      expect(file.getNode(face.id)?.fills[0]?.color).toEqual(RED)
+    })
+  })
+
+  test('is found through its instance when the instance moved off the page', async () => {
+    await withFileTabs(await instanceFile(), async (open, settle) => {
+      const first = await open()
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      await settle()
+      const face = copiedFace(first).id
+      first.store.graph.reparentNode(layerNamed(first, 'Primary').id, pageOf(first, 'Cover'))
+      await settle()
+
+      const late = await open()
+      await settle()
+      expect(late.loaded).toEqual(['Screens'])
+      expect(late.store.graph.getNode(face)?.parentId).toBe(layerNamed(late, 'Primary').id)
+      expect(pageLayers(await saved(late), 'Cover')).toEqual(['Button', 'Primary'])
+      expect(await late.store.pageHoldingNode(face)).toBeNull()
+    })
+  })
+
+  test('goes with its instance when the instance was deleted', async () => {
+    await withFileTabs(await instanceFile(), async (open, settle) => {
+      const first = await open()
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      await settle()
+      first.store.select([layerNamed(first, 'Primary').id])
+      first.store.deleteSelected()
+      await settle()
+
+      const late = await open()
+      await settle()
+      expect(late.loaded).toEqual(['Screens'])
+      expect(pageLayers(await saved(late), 'Screens')).toEqual([])
+    })
   })
 })

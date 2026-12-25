@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'bun:test'
+import { afterEach, describe, expect, jest, test, vi } from 'bun:test'
 
 import { asDouble } from '@open-pencil/test-support/doubles'
 
@@ -6,6 +6,7 @@ import { saveExportedFile } from '@/app/document/export/files'
 import * as capability from '@/app/document/io/capability'
 import { watchTauriFile } from '@/app/document/io/watch/targets'
 
+import { settle } from '#tests/helpers/async'
 import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
 
 afterEach(async () => {
@@ -101,7 +102,7 @@ describe('Tauri export and watch actions', () => {
     })
   })
 
-  test('watches Tauri files and ignores recent local writes', async () => {
+  test('watches Tauri files for changes to their contents', async () => {
     const watcher: { onEvent: ((event: unknown) => void) | null } = { onEvent: null }
     const calls: string[] = []
     await mockTauriIPC((cmd, args) => {
@@ -122,34 +123,52 @@ describe('Tauri export and watch actions', () => {
     const unwatch = await watchTauriFile(
       '/tmp/design.fig',
       () => 0,
+      () => null,
       () => calls.push('reload')
     )
     watcher.onEvent?.({ type: { modify: { kind: 'data' } } })
-    expect(calls).toEqual(['reload'])
+    await settle()
+    expect(calls).toEqual(['plugin:fs|stat', 'reload'])
     // macOS updates a file's last-used date when it is opened, which changes nothing on screen.
     watcher.onEvent?.({ type: { modify: { kind: 'metadata', mode: 'extended' } } })
-    expect(calls).toEqual(['reload'])
+    await settle()
+    expect(calls).toEqual(['plugin:fs|stat', 'reload'])
+    unwatch()
+  })
 
-    await clearTauriMocks()
+  test.each([
+    ['ignores the app’s own save once it settles', 20, 0],
+    ['notices another program’s change made just after a save', 30, 1]
+  ])('%s', async (_name, modified, reloads) => {
+    const watcher: { onEvent: ((event: unknown) => void) | null } = { onEvent: null }
     await mockTauriIPC((cmd, args) => {
       if (cmd === 'plugin:fs|watch') {
         watcher.onEvent = (
           args as { onEvent: { onmessage: (event: unknown) => void } }
         ).onEvent.onmessage
-        return 8
+        return 7
       }
-      calls.push(cmd)
-      return null
+      return cmd === 'plugin:fs|stat' ? { mtime: modified } : null
     })
-    calls.length = 0
-    await watchTauriFile(
-      '/tmp/design.fig',
-      () => Date.now(),
-      () => calls.push('reload')
-    )
-    watcher.onEvent?.({ type: { modify: { kind: 'data' } } })
-    expect(calls).toEqual([])
-
-    unwatch()
+    jest.useFakeTimers()
+    let reloaded = 0
+    try {
+      const savedAt = Date.now()
+      const unwatch = await watchTauriFile(
+        '/tmp/design.fig',
+        () => savedAt,
+        () => 20,
+        () => reloaded++
+      )
+      watcher.onEvent?.({ type: { modify: { kind: 'data' } } })
+      expect(reloaded).toBe(0)
+      jest.advanceTimersByTime(1_000)
+      jest.useRealTimers()
+      await settle()
+      expect(reloaded).toBe(reloads)
+      unwatch()
+    } finally {
+      jest.useRealTimers()
+    }
   })
 })

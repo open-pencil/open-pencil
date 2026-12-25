@@ -1,4 +1,5 @@
 import { createDocumentVariables, type DocumentVariables } from '#fig/document/variables'
+import { partition } from 'es-toolkit'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -12,7 +13,7 @@ import {
 } from '../node-change/style/lookup'
 import type { ComponentLoops } from './loops'
 import { findWithinBoundary, type TreeShape } from './tree'
-import type { ComponentPropRef } from './types'
+import { MAX_LAYER_DEPTH, type ComponentPropRef } from './types'
 
 /** Archive records indexed by GUID, with children in saved order. */
 export interface SourceIndex {
@@ -61,19 +62,86 @@ export function bySavedPosition(a: NodeChange, b: NodeChange): number {
 export function createSourceIndex(changes: readonly NodeChange[]): SourceIndex {
   const sources = new Map<string, NodeChange>()
   const children = new Map<string, NodeChange[]>()
+  const childIds = new Map<string, string[]>()
+  const tops: string[] = []
   for (const change of changes) {
     const id = idOf(change)
     if (id === undefined) continue
     if (sources.has(id)) throw new Error(`Duplicate source node ${id}`)
     sources.set(id, change)
     const parentId = parentIdOf(change)
-    if (parentId === undefined) continue
+    if (parentId === undefined) {
+      tops.push(id)
+      continue
+    }
+    const ids = childIds.get(parentId)
+    if (ids) ids.push(id)
+    else childIds.set(parentId, [id])
     const siblings = children.get(parentId)
     if (siblings) siblings.push(change)
     else children.set(parentId, [change])
   }
   for (const siblings of children.values()) siblings.sort(bySavedPosition)
+  refuseDeepLayers(sources, childIds, tops)
   return { sources, children }
+}
+
+/** The error for layers nested deeper than a read follows. */
+export function tooDeepLayers(): Error {
+  return new Error(`Layers nest more than ${MAX_LAYER_DEPTH} levels deep`)
+}
+
+/**
+ * Refuses records nested more than `MAX_LAYER_DEPTH` levels below their page, walking down
+ * one level at a time without recursing, before any walk down the hierarchy can exhaust the stack.
+ */
+function refuseDeepLayers(
+  sources: ReadonlyMap<string, NodeChange>,
+  childIds: ReadonlyMap<string, readonly string[]>,
+  tops: readonly string[]
+): void {
+  const below = (ids: readonly string[]) => ids.flatMap((id) => childIds.get(id) ?? [])
+  // The document is level -1, and a page, or the top of records read without one, level 0.
+  const orphans = [...childIds].flatMap(([parentId, ids]) => (sources.has(parentId) ? [] : ids))
+  const [documents, others] = partition(
+    [...tops, ...orphans],
+    (id) => sources.get(id)?.type === 'DOCUMENT'
+  )
+  let level = [...others, ...below(documents)]
+  let reached = documents.length
+  for (let depth = 0; level.length > 0; depth += 1) {
+    if (depth > MAX_LAYER_DEPTH) throw tooDeepLayers()
+    reached += level.length
+    level = below(level)
+  }
+  if (reached < sources.size) refuseDeepLayersBelowCycles(sources)
+}
+
+/**
+ * The same refusal for records the walk down never reached, which hang below a parent cycle:
+ * each is counted from where its ancestors start repeating. Reading reports the cycle itself.
+ */
+function refuseDeepLayersBelowCycles(sources: ReadonlyMap<string, NodeChange>): void {
+  const depths = new Map<string, number>()
+  for (const id of sources.keys()) {
+    const chain: string[] = []
+    const seen = new Set<string>()
+    let above: number | undefined
+    for (let at: string | undefined = id; at !== undefined && !seen.has(at);) {
+      above = depths.get(at)
+      const record = sources.get(at)
+      if (above !== undefined || !record) break
+      seen.add(at)
+      chain.push(at)
+      at = parentIdOf(record)
+    }
+    above ??= -1
+    for (const at of chain.toReversed()) {
+      above += 1
+      if (above > MAX_LAYER_DEPTH) throw tooDeepLayers()
+      depths.set(at, above)
+    }
+  }
 }
 
 export function createInterpreterIndex(changes: readonly NodeChange[]): InterpreterIndex {

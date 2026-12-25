@@ -49,6 +49,8 @@ function cloudServer() {
   /** The workspace's images by checksum, as the object key their upload put them under. */
   const images = new Map<string, string>()
   const imageUploads: string[] = []
+  /** The `statuses` each commit carried, in order; absent when a commit left them out. */
+  const committedStatuses: unknown[] = []
   const summary = (id: string, doc: Doc) => ({
     id,
     workspaceId: WORKSPACE,
@@ -156,6 +158,7 @@ function cloudServer() {
           return json({ error: { code: 'invalid_upload' } }, 422)
         }
         if (doc.revision !== upload.base) return json({ error: { code: 'revision_conflict' } }, 409)
+        committedStatuses.push(body.statuses)
         const revision = crypto.randomUUID()
         objects.set(revision, objects.get(uploadId) ?? new Uint8Array())
         Object.assign(doc, {
@@ -292,6 +295,7 @@ function cloudServer() {
     objects,
     /** The checksums of every image an upload was offered for. */
     imageUploads,
+    committedStatuses,
     fullReads: () => fullReads,
     cancelledReads: () => cancelledReads,
     answerRanges(answer: typeof ranges) {
@@ -419,6 +423,24 @@ describe('Cloud storage adapter', () => {
     expect(opened['images/a1b2']).toEqual(photo)
     expect(opened['images/c3d4']).toEqual(logo)
     expect(opened['images/old name.png']).toEqual(logo)
+  })
+
+  test('commits the layers with a status a save listed, and leaves them out when it listed none', async () => {
+    const server = cloudServer()
+    const storage = adapter(server)
+    const id = crypto.randomUUID()
+    const statuses = [{ id: '1:2', name: 'Card', status: { id: 'ready-for-dev', name: 'Ready' } }]
+    const first = await storage.putDocument(
+      id,
+      new Uint8Array([1]),
+      { name: 'Doc', updatedAt: '' },
+      undefined,
+      { statuses }
+    )
+    await storage.putDocument(id, new Uint8Array([2]), { name: 'Doc', updatedAt: '' }, undefined, {
+      baseRevision: first.revision
+    })
+    expect(server.committedStatuses).toEqual([statuses, undefined])
   })
 
   test('saves on top of the revision it was edited from', async () => {

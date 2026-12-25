@@ -8,6 +8,8 @@ import {
   parseCreateServicesToken,
   parseImageRequest,
   parseSearchRequest,
+  parseInspirationRequest,
+  inspirationResultSchema,
   imageHold,
   parseVectorRequest,
   vectorHold,
@@ -15,6 +17,7 @@ import {
   serviceCatalogSchema,
   workspaceEntitlementsSchema,
   MAX_SEARCH_RESULTS,
+  MAX_INSPIRATION_RESULTS,
   type ImageModel,
   type VectorModel
 } from '#cloud/contract'
@@ -238,6 +241,61 @@ describe('Cloud services contract', () => {
     const script = ['javascript', 'alert(1)'].join(':')
     expect(v.is(searchResultSchema, { ...result, url: script })).toBe(false)
     expect(v.is(searchResultSchema, { ...result, url: 'data:text/html,hi' })).toBe(false)
+  })
+})
+
+describe('Cloud services inspiration contract', () => {
+  const page = {
+    url: 'https://studio.example.com',
+    title: 'Studio',
+    thumbnailURL: 'https://services.example.com/v1/inspiration/thumbnails/studio.jpg',
+    headline: 'We make quiet software',
+    tags: [
+      { kind: 'style', label: 'Minimal' },
+      { kind: 'section', label: 'Pricing' }
+    ],
+    source: { name: 'One Page Love', url: 'https://onepagelove.com/studio' },
+    authors: ['Ada Studio']
+  }
+
+  test('an inspiration search asks for a trimmed query and at most six pages, four by default', () => {
+    expect(parseInspirationRequest({ query: '  saas, dark minimal ' })).toEqual({
+      query: 'saas, dark minimal',
+      numResults: 4
+    })
+    expect(
+      parseInspirationRequest({ query: 'portfolio', numResults: MAX_INSPIRATION_RESULTS })
+        .numResults
+    ).toBe(MAX_INSPIRATION_RESULTS)
+    expect(() => parseInspirationRequest({ query: '  ' })).toThrow()
+    expect(() =>
+      parseInspirationRequest({ query: 'portfolio', numResults: MAX_INSPIRATION_RESULTS + 1 })
+    ).toThrow()
+  })
+
+  test('a catalog offers inspiration at a price per search, and parses without it', () => {
+    const catalog = { models: [], defaultModelID: 'model' }
+    expect(v.parse(serviceCatalogSchema, catalog).inspiration).toBeUndefined()
+    expect(
+      v.parse(serviceCatalogSchema, { ...catalog, inspiration: { creditsPerRequest: 3 } })
+        .inspiration
+    ).toEqual({ creditsPerRequest: 3 })
+  })
+
+  test('a page names the gallery it came from, and links only to web pages', () => {
+    expect(v.is(inspirationResultSchema, page)).toBe(true)
+    const script = ['javascript', 'alert(1)'].join(':')
+    expect(v.is(inspirationResultSchema, { ...page, url: script })).toBe(false)
+    expect(v.is(inspirationResultSchema, { ...page, thumbnailURL: 'data:image/png,x' })).toBe(false)
+    expect(
+      v.is(inspirationResultSchema, { ...page, source: { ...page.source, url: script } })
+    ).toBe(false)
+    expect(v.is(inspirationResultSchema, { ...page, source: { ...page.source, name: '' } })).toBe(
+      false
+    )
+    expect(
+      v.is(inspirationResultSchema, { ...page, tags: [{ kind: 'mood', label: 'Calm' }] })
+    ).toBe(false)
   })
 })
 

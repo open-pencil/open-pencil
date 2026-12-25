@@ -39,7 +39,7 @@
   "unsupportedVariableExpressions": "OpenPencil はまだこれらの変数を評価できないため、レイヤーはファイルに保存された値を保ちます: {names}",
   "savingDocument": "ドキュメントを保存しています…",
   "saveFailedRetry": "保存を再試行",
-  "fileChangedOnDisk": "「{name}」がディスク上で変更されました。保存していない変更は保持され、保存するとファイルが置き換えられます。",
+  "fileChangedOnDisk": "「{name}」がディスク上で変更されました。保存していない変更は保持され、保存時にはファイルを置き換える前に確認します。",
   "reloadDiscardingChanges": "再読み込み",
   "autosaveFailed": "「{name}」を保存できませんでした: {error}",
   "saveFailedTitle": "「{name}」を保存できませんでした",

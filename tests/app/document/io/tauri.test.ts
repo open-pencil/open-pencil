@@ -58,6 +58,8 @@ function writer(options: Partial<Parameters<typeof createDocumentWriter>[0]> = {
     getFilePath: () => '/tmp/document.fig',
     getFileHandle: () => null,
     getStorageBinding: () => null,
+    getStorageSaveBase: () => null,
+    setStorageSaveBase: () => undefined,
     getDocumentKeeper: () => null,
     getDownloadName: () => null,
     setSavedVersion: () => undefined,
@@ -108,6 +110,7 @@ describe('Tauri document IO helpers', () => {
         args: [1, 2, 3],
         options: { headers: { path: encodeURIComponent(partial), options: '{"append":false}' } }
       },
+      { cmd: 'plugin:fs|stat', args: { path: partial }, options: undefined },
       {
         cmd: 'plugin:fs|rename',
         args: { oldPath: partial, newPath: '/tmp/document.fig' },
@@ -261,5 +264,26 @@ describe('Tauri document IO helpers', () => {
     })
 
     await expect(chooseTauriFigSavePath('Retro', 'board')).resolves.toBe('/tmp/Retro.jam')
+  })
+})
+
+describe('the time a desktop save leaves', () => {
+  test('is that of the file it wrote, not of one another program put there since', async () => {
+    const times = new Map<string, number>()
+    const { promise, resolve } = Promise.withResolvers<number | undefined>()
+    await mockSaves((cmd, args, options) => {
+      if (cmd === 'plugin:fs|lstat') return EMPTY_FILE_INFO
+      if (cmd === 'plugin:fs|write_file') times.set(pathOf(options), 1000)
+      if (cmd === 'plugin:fs|stat') {
+        const { path } = v.parse(v.object({ path: v.string() }), args)
+        return { ...EMPTY_FILE_INFO, mtime: times.get(path) ?? null }
+      }
+      if (cmd === 'plugin:fs|rename') times.set('/tmp/document.fig', 2000)
+      return null
+    })
+    const write = writer({ onWriteSuccess: (_version, written) => resolve(written) })
+
+    expect(await write(streamOf([1]), 1)).toBe(true)
+    expect(await promise).toBe(1000)
   })
 })

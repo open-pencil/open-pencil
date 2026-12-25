@@ -277,6 +277,80 @@ describe('Cloud document routes', () => {
       await context.runtime.close()
     }
   })
+
+  test('answers a commit with its own revision when another lands before the reply', async () => {
+    const context = await testApp()
+    try {
+      const document = await context.api.documents.create({
+        params: { workspaceId: context.workspaceId },
+        body: { name: 'Homepage' }
+      })
+      const documentId = document.document.id
+      async function stagedUpload(baseRevisionId: string | null) {
+        const upload = await context.api.documents.createUpload({
+          params: { documentId },
+          body: { baseRevisionId, byteSize: 128, checksum, contentType: 'application/octet-stream' }
+        })
+        const row = await context.runtime.database
+          .selectFrom('upload')
+          .select('objectKey')
+          .where('id', '=', upload.id)
+          .executeTakeFirstOrThrow()
+        context.objects.put(row.objectKey, {
+          byteSize: 128,
+          checksum,
+          checksumVerification: 'native',
+          contentType: 'application/octet-stream'
+        })
+        return upload.id
+      }
+      const first = await stagedUpload(null)
+      async function landSuccessor() {
+        const own = await context.runtime.database
+          .selectFrom('document')
+          .select('currentRevisionId')
+          .where('id', '=', documentId)
+          .executeTakeFirstOrThrow()
+        const next = await context.api.documents.commitUpload({
+          params: { uploadId: await stagedUpload(own.currentRevisionId) },
+          body: { checksum }
+        })
+        return next.document.currentRevisionId
+      }
+      // Another editor's save lands once this commit's is in, and anything read after waits for it.
+      let successor: Promise<string | null> | undefined
+      const documents = createDocumentService(
+        context.runtime.database.withPlugin({
+          transformQuery: (args) => args.node,
+          async transformResult(args) {
+            await successor
+            return args.result
+          }
+        }),
+        context.objects.store,
+        { onVersionsChanged: () => (successor = landSuccessor()) }
+      )
+
+      const committed = await documents.commitUpload(actor.userId, first, {
+        checksum,
+        images: []
+      })
+
+      const revision = await context.runtime.database
+        .selectFrom('documentRevision')
+        .select('id')
+        .where('documentId', '=', documentId)
+        .where('parentRevisionId', 'is', null)
+        .executeTakeFirstOrThrow()
+      // The other save did land, as a revision of its own.
+      const landed = await successor
+      expect(landed).toEqual(expect.any(String))
+      expect(landed).not.toBe(revision.id)
+      expect(committed.currentRevisionId).toBe(revision.id)
+    } finally {
+      await context.runtime.close()
+    }
+  })
 })
 
 describe('documents shared with a person', () => {

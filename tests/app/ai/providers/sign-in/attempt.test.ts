@@ -76,7 +76,8 @@ describe('provider sign-in', () => {
 
   test('accepts only the redirect for the current attempt', () => {
     expect(callbackOutcome('?code=abc&state=s1', 's1')).toEqual({ kind: 'code', code: 'abc' })
-    expect(callbackOutcome('?code=abc&state=other', 's1')).toEqual({ kind: 'mismatch' })
+    expect(callbackOutcome('?code=abc&state=other', 's1')).toBeNull()
+    expect(callbackOutcome('?code=abc', 's1')).toEqual({ kind: 'mismatch' })
     expect(callbackOutcome('?error=access_denied&state=s1', 's1')).toEqual({ kind: 'denied' })
   })
 
@@ -124,6 +125,23 @@ describe('provider sign-in', () => {
     controller.abort()
     expect(callback.closed).toBe(1)
     expect(await sign.result).toEqual({ ok: false, reason: 'cancelled' })
+    expect(callback.closed).toBe(1)
+  })
+
+  test('expires an attempt still finding its sign-in page, and closes the callback', async () => {
+    const finding = createDeferred<undefined>()
+    const flow = fakeFlow({
+      authorizationURL: () => {
+        finding.resolve(undefined)
+        return createDeferred<string>().promise
+      }
+    })
+    const sign = startSignIn(flow)
+    await finding.promise
+    const [callback] = flow.callbacks
+    callback.redirect({ kind: 'expired' })
+    expect(await sign.result).toEqual({ ok: false, reason: 'expired' })
+    expect(callback.opened).toEqual([])
     expect(callback.closed).toBe(1)
   })
 
