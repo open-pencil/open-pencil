@@ -15,6 +15,10 @@
   "endpoint": "Punkt końcowy",
   "bucket": "Zasobnik",
   "region": "Region",
+  "addressing": "Adresowanie zasobnika",
+  "addressingPath": "W ścieżce (endpoint/bucket)",
+  "addressingVirtualHosted": "W nazwie hosta (bucket.endpoint)",
+  "addressingHint": "Wybierz nazwę hosta, jeśli dostawca odrzuca żądania z zasobnikiem w ścieżce, tak jak Alibaba Cloud OSS.",
   "accessKeyID": "Identyfikator klucza dostępu",
   "secretAccessKey": "Tajny klucz dostępu",
   "providerS3Description": "AWS S3, Backblaze B2, Cloudflare R2, MinIO i zgodne magazyny"

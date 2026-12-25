@@ -156,10 +156,13 @@ export interface StorageAdapter {
 export type StoragePreferenceField = {
   id: StorageFieldID
   label: string
-  kind: 'text' | 'url'
   required?: boolean
   placeholder?: string
-}
+} & (
+  | { kind: 'text' | 'url' }
+  /** One of a few values; the first applies until the user picks another. */
+  | { kind: 'choice'; choices: readonly [string, ...string[]] }
+)
 
 export type StorageCredentialField = {
   id: StorageFieldID
