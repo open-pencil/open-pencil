@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 
 import { combinedSet, componentWithOwnDefaults } from '#fig-tests/helpers/combined-set'
+import { componentPropDefsOf } from '#fig-tests/helpers/component-props'
 import {
   expectSameTrees,
   instanceOf,
@@ -10,6 +11,7 @@ import {
   PAGE,
   record
 } from '#fig-tests/helpers/scene-graph-crate/documents'
+import { omit } from 'es-toolkit'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
@@ -83,6 +85,33 @@ test('a variant’s layers note where they differ from the set’s defaults, and
   ])
   expect(references('I1:70;1:52')?.componentPropertyReferences).toEqual([
     { propertyId: '1:60', field: 'TEXT' }
+  ])
+})
+
+test('a variant’s layer that shows a set’s default saved as variable data notes nothing', async () => {
+  const typedDefault = { varValue: { value: { textValue: 'Plain' } } }
+  const layers = await layersOf(
+    combinedSet().map((saved) => ({
+      ...saved,
+      ...(saved.isStateGroup && {
+        componentPropDefs: componentPropDefsOf(saved)?.map((definition) =>
+          definition.id?.localID === 60
+            ? { ...omit(definition, ['initialValue']), ...typedDefault }
+            : definition
+        )
+      })
+    }))
+  )
+  const labels = ['1:42', '1:52'].map((id) => layers.find((layer) => layer.id === id))
+  expect(labels.map((label) => label?.componentPropertyReferences)).toEqual([
+    [{ propertyId: '1:60', field: 'TEXT' }],
+    [
+      {
+        propertyId: '1:60',
+        field: 'TEXT',
+        ownContent: { componentId: '1:51', digest: contentDigest('Fancy') }
+      }
+    ]
   ])
 })
 
