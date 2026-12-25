@@ -205,6 +205,61 @@ const OPENCODE_RULES: &str = r#"{"permission":{"*":"ask","execute":"allow","ques
 
 const PUBLIC_REGISTRY: &str = "--registry=https://registry.npmjs.org";
 
+fn install(manager: &PackageManager, package: &Package) -> Result<Launch, String> {
+    let name = package_name(package)?;
+    let args = match manager {
+        PackageManager::Npm => vec!["install", "--global", &name, PUBLIC_REGISTRY],
+        PackageManager::Bun => {
+            if matches!(package, Package::Adapter { .. }) {
+                return Err("Agent adapters install with npm.".to_owned());
+            }
+            vec!["add", "--global", &name, PUBLIC_REGISTRY]
+        }
+    };
+    let program = match manager {
+        PackageManager::Npm => "npm",
+        PackageManager::Bun => "bun",
+    };
+    Ok(plain(
+        program,
+        args.into_iter().map(str::to_owned).collect(),
+    ))
+}
+
+/// The MCP server's folders as PATH spells a list; a folder whose name holds the separator is
+/// refused. Windows quotes such a folder rather than refusing it, and the server does not undo the
+/// quotes, so it is refused there too.
+fn root_list(roots: &[Directory]) -> Result<String, String> {
+    let separator = if cfg!(windows) { ';' } else { ':' };
+    if roots
+        .iter()
+        .any(|dir| dir.path.to_string_lossy().contains(separator))
+    {
+        return Err("An MCP folder's name contains the path list separator.".to_owned());
+    }
+    std::env::join_paths(roots.iter().map(|dir| &dir.path))
+        .map_err(|_| "An MCP folder's name contains the path list separator.")?
+        .into_string()
+        .map_err(|_| "An MCP folder's path is not Unicode.".to_owned())
+}
+
+fn harness_env(
+    api_key: Option<&String>,
+    agent_dir: Option<&PathBuf>,
+) -> Result<BTreeMap<&'static str, String>, String> {
+    Ok(match (api_key, agent_dir) {
+        (Some(key), None) => BTreeMap::from([("OPENPENCIL_HARNESS_API_KEY", key.clone())]),
+        (None, Some(dir)) if dir.is_absolute() => BTreeMap::from([(
+            "OPENPENCIL_HARNESS_AGENT_DIR",
+            dir.to_string_lossy().into_owned(),
+        )]),
+        (None, None) => BTreeMap::new(),
+        _ => {
+            return Err("The harness signs in with an API key or an absolute Pi folder.".to_owned())
+        }
+    })
+}
+
 impl ProgramRequest {
     pub fn launch(&self, context: &LaunchContext) -> Result<Launch, String> {
         match self {
@@ -228,26 +283,7 @@ impl ProgramRequest {
                     .ok_or_else(|| format!("{} signs in through ACP.", agent.name()))?;
                 Ok(plain(program, strings(args)))
             }
-            Self::Install { manager, package } => {
-                let name = package_name(package)?;
-                let args = match manager {
-                    PackageManager::Npm => vec!["install", "--global", &name, PUBLIC_REGISTRY],
-                    PackageManager::Bun => {
-                        if matches!(package, Package::Adapter { .. }) {
-                            return Err("Agent adapters install with npm.".to_owned());
-                        }
-                        vec!["add", "--global", &name, PUBLIC_REGISTRY]
-                    }
-                };
-                let program = match manager {
-                    PackageManager::Npm => "npm",
-                    PackageManager::Bun => "bun",
-                };
-                Ok(plain(
-                    program,
-                    args.into_iter().map(str::to_owned).collect(),
-                ))
-            }
+            Self::Install { manager, package } => install(manager, package),
             Self::McpServer {
                 port,
                 tokenless_clients,
@@ -275,20 +311,6 @@ impl ProgramRequest {
                 if let Some(tool) = disabled_tools.iter().find(|tool| !is_tool_name(tool)) {
                     return Err(format!("{tool:?} is not a tool name."));
                 }
-                // A list as PATH spells one; a folder whose name holds the separator is refused.
-                // Windows quotes such a folder rather than refusing it, and the server does not
-                // undo the quotes, so it is refused there too.
-                let separator = if cfg!(windows) { ';' } else { ':' };
-                if roots
-                    .iter()
-                    .any(|dir| dir.path.to_string_lossy().contains(separator))
-                {
-                    return Err("An MCP folder's name contains the path list separator.".to_owned());
-                }
-                let root_list = std::env::join_paths(roots.iter().map(|dir| &dir.path))
-                    .map_err(|_| "An MCP folder's name contains the path list separator.")?
-                    .into_string()
-                    .map_err(|_| "An MCP folder's path is not Unicode.")?;
                 let mut env = BTreeMap::from([
                     ("PORT", port.to_string()),
                     // The server asks over its standard streams before a tool reads or writes
@@ -296,7 +318,7 @@ impl ProgramRequest {
                     ("OPENPENCIL_MCP_CONSENT", "stdio".to_owned()),
                     ("OPENPENCIL_MCP_CORS_ORIGIN", context.origin.to_owned()),
                     ("OPENPENCIL_MCP_TCP", "1".to_owned()),
-                    ("OPENPENCIL_MCP_ROOT", root_list),
+                    ("OPENPENCIL_MCP_ROOT", root_list(&roots)?),
                     (
                         "OPENPENCIL_MCP_APP_TIMEOUT_MS",
                         MCP_APP_TIMEOUT_MS.to_string(),
@@ -326,22 +348,7 @@ impl ProgramRequest {
                 })
             }
             Self::Harness { api_key, agent_dir } => {
-                let env = match (api_key, agent_dir) {
-                    (Some(key), None) => {
-                        BTreeMap::from([("OPENPENCIL_HARNESS_API_KEY", key.clone())])
-                    }
-                    (None, Some(dir)) if dir.is_absolute() => BTreeMap::from([(
-                        "OPENPENCIL_HARNESS_AGENT_DIR",
-                        dir.to_string_lossy().into_owned(),
-                    )]),
-                    (None, None) => BTreeMap::new(),
-                    _ => {
-                        return Err(
-                            "The harness signs in with an API key or an absolute Pi folder."
-                                .to_owned(),
-                        )
-                    }
-                };
+                let env = harness_env(api_key.as_ref(), agent_dir.as_ref())?;
                 Ok(Launch {
                     env,
                     protocol: Protocol::Harness,

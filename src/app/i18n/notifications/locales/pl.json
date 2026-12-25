@@ -39,7 +39,7 @@
   "unsupportedVariableExpressions": "OpenPencil nie potrafi jeszcze obliczyć tych zmiennych, więc warstwy zachowują wartości zapisane w pliku: {names}.",
   "savingDocument": "Zapisywanie dokumentu…",
   "saveFailedRetry": "Ponów zapis",
-  "fileChangedOnDisk": "Plik „{name}” zmienił się na dysku. Niezapisane zmiany zostają zachowane; zapisanie zastąpi plik.",
+  "fileChangedOnDisk": "Plik „{name}” zmienił się na dysku. Niezapisane zmiany zostają zachowane; przy zapisie pojawi się pytanie przed zastąpieniem pliku.",
   "reloadDiscardingChanges": "Wczytaj ponownie",
   "autosaveFailed": "Nie udało się zapisać „{name}”: {error}",
   "saveFailedTitle": "Nie udało się zapisać „{name}”",

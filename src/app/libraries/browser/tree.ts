@@ -30,10 +30,9 @@ function pageOf(graph: SceneGraph, node: SceneNode): SceneNode | null {
 
 /** The components a file offers: sets and standalone components, not copies from libraries. */
 export function fileComponents(graph: SceneGraph): SceneNode[] {
-  return [...graph.nodes.values()].filter((node) => {
+  return graph.getComponentNodes().filter((node) => {
     if (node.librarySource?.readOnly) return false
     if (node.type === 'COMPONENT_SET') return !pageOf(graph, node)?.internalOnly
-    if (node.type !== 'COMPONENT') return false
     const parent = node.parentId ? graph.getNode(node.parentId) : null
     return parent?.type !== 'COMPONENT_SET' && !pageOf(graph, node)?.internalOnly
   })

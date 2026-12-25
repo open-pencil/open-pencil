@@ -156,6 +156,7 @@ export function createCloudStorageAdapter(
           kind,
           baseRevision,
           cover: options?.cover,
+          statuses: options?.statuses,
           objectFetch: (input, init) => dependencies.objectFetch(input, init),
           onProgress
         })

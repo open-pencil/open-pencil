@@ -1,11 +1,13 @@
+import type { ConflictingDocument } from '@/app/document/io/save/conflict/save'
+
 import { holdsUnkeptEdits, type ClosableDocument } from './controller'
 import { requestDocumentClose } from './prompt'
 
-interface OpenDocument extends ClosableDocument {
-  state: { documentName: string; roomKeepsEdits: boolean }
-  persistRecoveryNow(): Promise<void>
-  discardRecovery(): Promise<void>
-}
+type OpenDocument = ClosableDocument &
+  ConflictingDocument & {
+    persistRecoveryNow(): Promise<void>
+    discardRecovery(): Promise<void>
+  }
 
 export async function confirmAllDocuments(
   getDocuments: () => OpenDocument[],
