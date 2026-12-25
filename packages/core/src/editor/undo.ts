@@ -71,7 +71,8 @@ export function pushCreatedSubtreesUndo(
   ctx: EditorContext,
   label: string,
   rootIds: string[],
-  previousSelection: Set<string>
+  previousSelection: Set<string>,
+  placed?: ReadonlySet<string>
 ) {
   const created: string[] = []
   const parents = new Map<string, SceneNode>()
@@ -87,7 +88,8 @@ export function pushCreatedSubtreesUndo(
     ctx,
     { label, selection: { before: [...previousSelection], after: [...rootIds] } },
     parents,
-    created
+    created,
+    placed
   )
 }
 
@@ -135,7 +137,7 @@ export function createUndoActions(ctx: EditorContext) {
   }
 
   function commitDuplicateMove(rootIds: string[], previousSelection: Set<string>) {
-    pushCreatedSubtreesUndo(ctx, 'Duplicate', rootIds, previousSelection)
+    pushCreatedSubtreesUndo(ctx, 'Duplicate', rootIds, previousSelection, new Set(rootIds))
   }
 
   function commitResize(nodeId: string, original: ResizeOriginal) {

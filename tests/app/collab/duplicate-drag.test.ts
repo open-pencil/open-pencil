@@ -8,7 +8,8 @@ import { duplicateAndDrag, handleMoveMove, handleMoveUp } from '#vue/shared/inpu
 import {
   expectSameLayerTree,
   settleGraphSync,
-  withSyncedStores
+  withSyncedStores,
+  type SyncedStores
 } from '#tests/helpers/collab/synced-stores'
 
 const TARGETS: [string, Partial<SceneNode>][] = [
@@ -64,3 +65,111 @@ describe('undoing an Alt drag of two layers takes the copies away for every peer
     )
   })
 })
+
+/** Frames `Source` and `Target` with layers in them, and an empty `Elsewhere`, for both peers. */
+async function framesRoom(stores: SyncedStores, target: Partial<SceneNode>) {
+  const { hostStore, hostSync } = stores
+  const { graph } = hostStore
+  const pageId = hostStore.state.currentPageId
+  hostStore.state.snappingPreferences = { geometry: false, objects: false, pixelGrid: false }
+  const frame = (name: string, x: number, props: Partial<SceneNode> = {}) =>
+    graph.createNode('FRAME', pageId, { name, x, width: 200, height: 200, ...props }).id
+  const layers = (parentId: string, names: string[]) =>
+    names.map(
+      (name, i) =>
+        graph.createNode('RECTANGLE', parentId, { name, x: i * 50, width: 40, height: 40 }).id
+    )
+  const ids = {
+    Source: frame('Source', 0),
+    Target: frame('Target', 300, target),
+    Elsewhere: frame('Elsewhere', 900)
+  }
+  const [picked, sourceSibling] = layers(ids.Source, ['Picked', 'Beside'])
+  const [first, targetSibling] = layers(ids.Target, ['First', 'Second', 'Third'])
+  hostStore.runLayoutForNode(ids.Target)
+  hostSync.syncAllNodesToYjs()
+  await settleAll()
+
+  const contents = async () => {
+    await settleAll()
+    const present = Object.entries(ids).filter(([, id]) => graph.getNode(id))
+    expectSameLayerTree(stores, [pageId])
+    return Object.fromEntries(
+      present.map(([name, id]) => [name, graph.getChildren(id).map((layer) => layer.name)])
+    )
+  }
+  const altDragIntoTarget = async (id: string) => {
+    const { x, y } = graph.getAbsolutePosition(id)
+    hostStore.select([id])
+    const { drag } = duplicateAndDrag(x + 20, y + 20, x + 20, y + 20, hostStore)
+    handleMoveMove(drag, 395, 30, 395, 30, hostStore)
+    handleMoveUp(drag, hostStore)
+    await settleAll()
+  }
+  return { ids, picked, sourceSibling, first, targetSibling, contents, altDragIntoTarget }
+}
+
+type FramesRoom = Awaited<ReturnType<typeof framesRoom>>
+
+type PeerEditCase = {
+  name: string
+  copied: 'picked' | 'first'
+  edit: (peer: SyncedStores['peerStore'], room: FramesRoom) => void
+  others: Record<string, string[]>
+}
+
+const PEER_EDITS: PeerEditCase[] = [
+  {
+    name: 'moves a layer out of the frame the copy came from',
+    copied: 'picked',
+    edit: ({ graph }, { ids, sourceSibling }) => graph.reparentNode(sourceSibling, ids.Elsewhere),
+    others: { Source: ['Picked'], Target: ['First', 'Second', 'Third'], Elsewhere: ['Beside'] }
+  },
+  {
+    name: 'moves a layer out of the frame the copy went to',
+    copied: 'picked',
+    edit: ({ graph }, { ids, targetSibling }) => graph.reparentNode(targetSibling, ids.Elsewhere),
+    others: { Source: ['Picked', 'Beside'], Target: ['First', 'Third'], Elsewhere: ['Second'] }
+  },
+  {
+    name: 'moves a layer out of the frame the copy stayed in',
+    copied: 'first',
+    edit: ({ graph }, { ids, targetSibling }) => graph.reparentNode(targetSibling, ids.Elsewhere),
+    others: { Source: ['Picked', 'Beside'], Target: ['First', 'Third'], Elsewhere: ['Second'] }
+  },
+  {
+    name: 'deletes the frame the copy came from',
+    copied: 'picked',
+    edit: ({ graph }, { ids }) => graph.deleteNode(ids.Source),
+    others: { Target: ['First', 'Second', 'Third'], Elsewhere: [] }
+  }
+]
+
+describe.each([
+  ['an auto layout row', { layoutMode: 'HORIZONTAL' }],
+  ['a frame', {}]
+] as [string, Partial<SceneNode>][])(
+  'undo and redo of an Alt drag into %s touch only the copy after a peer',
+  (_name, target) => {
+    test.each(PEER_EDITS)('$name', async ({ copied, edit, others }) => {
+      await withSyncedStores(
+        async (stores) => {
+          const { hostStore, peerStore } = stores
+          const room = await framesRoom(stores, target)
+          await room.altDragIntoTarget(room[copied])
+          edit(peerStore, room)
+          const withCopy = await room.contents()
+          expect(withCopy.Target).toHaveLength(others.Target.length + 1)
+
+          for (let round = 0; round < 2; round++) {
+            hostStore.undoAction()
+            expect(await room.contents()).toEqual(others)
+            hostStore.redoAction()
+            expect(await room.contents()).toEqual(withCopy)
+          }
+        },
+        { bindGraphEvents: true }
+      )
+    })
+  }
+)

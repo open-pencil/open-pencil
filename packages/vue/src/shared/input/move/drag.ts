@@ -395,11 +395,11 @@ function commitDuplicates(d: DragMove, editor: Editor) {
 function dropInFlow(d: DragMove, place: { parentId: string; index: number }, editor: Editor) {
   // Claiming a slot records its own step; the batch makes it one undo with the reorder.
   editor.undo.runBatch(d.duplicated ? 'Duplicate' : 'Reorder', () => {
-    if (d.duplicated) {
-      commitDuplicates(d, editor)
-    }
     for (const id of d.originals.keys()) {
       editor.reorderInAutoLayout(id, place.parentId, place.index)
+    }
+    if (d.duplicated) {
+      commitDuplicates(d, editor)
     }
   })
 }
