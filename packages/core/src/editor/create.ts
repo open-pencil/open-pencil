@@ -414,6 +414,7 @@ export function createEditor(options?: EditorOptions) {
     requestRefresh,
     textSelectionChanged: signals.textSelectionChanged,
     requestRepaint,
+    reportDrawn: signals.reportDrawn,
     reportPresented: signals.reportPresented,
     reportProgress: signals.reportProgress,
     onEditorEvent,

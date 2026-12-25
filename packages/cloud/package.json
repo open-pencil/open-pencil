@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/cloud",
-  "version": "0.19.0-beta.2",
+  "version": "0.19.0",
   "description": "Self-hostable OpenPencil Cloud: accounts, workspaces, document revisions, sharing, collaboration, and the services server, for Node and Cloudflare Workers.",
   "license": "Apache-2.0 AND MIT",
   "repository": {
@@ -60,6 +60,7 @@
     "#cloud/server/services": "./src/server/services/index.ts",
     "#cloud/server/sharing": "./src/server/sharing/index.ts",
     "#cloud/server/tokens": "./src/server/tokens/index.ts",
+    "#cloud/server/webhooks": "./src/server/webhooks/index.ts",
     "#cloud/server/workspaces": "./src/server/workspaces/index.ts",
     "#cloud/*": "./src/*.ts",
     "#cloud-tests/*": "./tests/*.ts"

@@ -82,6 +82,9 @@ export function createDocumentIOActions(
     getDocumentFileHandle: sourceState.getFileHandle,
     getSourceIdentity: sourceState.getSourceIdentity,
     getStorageBinding: sourceState.getStorageBinding,
+    getStorageSaveBase: sourceState.getStorageSaveBase,
+    setStorageSaveBase: sourceState.setStorageSaveBase,
+    setStorageSaveRoom: sourceState.setStorageSaveRoom,
     hasWritableSource: sourceState.hasWritableSource,
     getRecoveryId: sourceActions.getRecoveryId,
     adoptRecoverySnapshot: sourceActions.adoptRecoverySnapshot,
@@ -112,6 +115,7 @@ export function createDocumentIOActions(
     markDocumentChanged: sourceActions.markDocumentChanged,
     adoptChanges: sourceActions.adoptChanges,
     saveFigFile: sourceActions.saveFigFile,
-    saveFigFileAs: sourceActions.saveFigFileAs
+    saveFigFileAs: sourceActions.saveFigFileAs,
+    whenSavesSettled: sourceActions.whenSavesSettled
   }
 }

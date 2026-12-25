@@ -5,7 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 use tauri::menu::{
-    CheckMenuItemBuilder, Menu, MenuBuilder, MenuItemBuilder, MenuItemKind, Submenu, SubmenuBuilder,
+    CheckMenuItem, Menu, MenuBuilder, MenuItem, MenuItemBuilder, MenuItemKind, Submenu,
+    SubmenuBuilder,
 };
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -80,9 +81,10 @@ struct AppMenuFile {
 
 #[cfg(target_os = "macos")]
 fn app_menu_file() -> tauri::Result<AppMenuFile> {
-    Ok(serde_json::from_str(include_str!(
-        "../../generated/app-menu.json"
-    ))?)
+    Ok(serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/generated/app-menu.json"
+    )))?)
 }
 
 /// Whether `accelerator` holds a modifier other than Shift: Ctrl, Alt, Super, or Cmd.
@@ -207,6 +209,8 @@ fn build_submenu<R: tauri::Runtime>(
             }
         }
 
+        let enabled = item_enabled(entry, &build.inputs.disabled);
+        let accelerator = native_accelerator(entry);
         if entry.checkbox {
             // A rebuild keeps what the menu it replaces had checked, or the frontend set.
             let checked = entry
@@ -214,28 +218,19 @@ fn build_submenu<R: tauri::Runtime>(
                 .as_ref()
                 .and_then(|id| build.checked.get(id).copied())
                 .unwrap_or(true);
-            let mut item = CheckMenuItemBuilder::new(label)
-                .checked(checked)
-                .enabled(item_enabled(entry, &build.inputs.disabled));
-            if let Some(id) = &entry.id {
-                item = item.id(id);
-            }
-            if let Some(accelerator) = native_accelerator(entry) {
-                item = item.accelerator(accelerator);
-            }
-            builder = builder.item(&item.build(app)?);
+            let item = match &entry.id {
+                Some(id) => CheckMenuItem::with_id(app, id, label, enabled, checked, accelerator),
+                None => CheckMenuItem::new(app, label, enabled, checked, accelerator),
+            };
+            builder = builder.item(&item?);
             continue;
         }
 
-        let mut item =
-            MenuItemBuilder::new(label).enabled(item_enabled(entry, &build.inputs.disabled));
-        if let Some(id) = &entry.id {
-            item = item.id(id);
-        }
-        if let Some(accelerator) = native_accelerator(entry) {
-            item = item.accelerator(accelerator);
-        }
-        builder = builder.item(&item.build(app)?);
+        let item = match &entry.id {
+            Some(id) => MenuItem::with_id(app, id, label, enabled, accelerator),
+            None => MenuItem::new(app, label, enabled, accelerator),
+        };
+        builder = builder.item(&item?);
     }
 
     builder.build()
@@ -284,7 +279,10 @@ fn build_recent_files_submenu<R: tauri::Runtime>(
 const HELP_MENU_LABEL: &str = "Help";
 
 fn schema_groups() -> serde_json::Result<Vec<MenuGroup>> {
-    serde_json::from_str(include_str!("../../generated/menu.json"))
+    serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/generated/menu.json"
+    )))
 }
 
 /// Whether the schema has a check item `id`, shown or hidden.

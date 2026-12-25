@@ -10,6 +10,8 @@ import {
   type SerializedInstanceOverrideState
 } from '@open-pencil/scene-graph/instances/overrides'
 
+import { readDecorationLengths } from './lengths'
+
 export const OVERRIDES_FIELD = 'instanceOverrides'
 
 /**
@@ -42,6 +44,18 @@ function overrideEntries(state: OverrideState): Record<string, unknown> {
  * state as one value, which reads as it was written.
  */
 export function readOverrides(value: unknown): OverrideState {
+  const state = readOverrideState(value)
+  for (const fields of [
+    state.self,
+    ...state.layers.values(),
+    ...(state.legacyCopies?.values() ?? [])
+  ])
+    for (const [field, override] of fields)
+      fields.set(field, readDecorationLengths(field, override))
+  return state
+}
+
+function readOverrideState(value: unknown): OverrideState {
   if (!(value instanceof Y.Map)) return deserializeInstanceOverrideState(value)
   const self: SerializedInstanceOverrideState['self'] = []
   const layers = new Map<string, SerializedInstanceOverrideState['self']>()

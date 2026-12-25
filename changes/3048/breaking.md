@@ -1,3 +1,0 @@
-- Vue SDK: `useStrokeControls().updateBorderWeight` previews the weight; end the edit with `commitBorderWeight` or `cancelBorderWeight`.
-- Vue SDK: `useSelectionLayout().setSpacing` previews the spacing; end the edit with `flushSpacing` or `cancelSpacing`.
-- Vue SDK: `useStrokeControls().commitMiterLimit` takes no value and commits what `updateMiterLimit` previewed.

@@ -1,3 +1,5 @@
+import { clearDocument } from 'y-indexeddb'
+
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -37,9 +39,9 @@ export async function until(condition: () => boolean): Promise<void> {
   }
 }
 
-/** A Cloud relay that stops once the test ends. */
-export async function startRelay() {
-  const relay = await startTestRelay()
+/** A Cloud relay that stops once the test ends, carrying on from another's `rooms` when given them. */
+export async function startRelay(rooms?: Relay['rooms']) {
+  const relay = await startTestRelay(rooms)
   cleanups.push(() => relay.close())
   return relay
 }
@@ -73,8 +75,23 @@ export function joinRoom(
   })
 }
 
-/** Leaves `room` once the test ends. */
+/** The rooms the running test opened, whose copies on this device go once all of them are left. */
+const roomsToForget = new Set<string>()
+
+async function forgetOpenedRooms() {
+  for (const roomId of roomsToForget) await forgetSavedRoom(roomId)
+  roomsToForget.clear()
+}
+
+/**
+ * Leaves `room` once the test ends, and forgets this device's copy of it, which a later test's
+ * tab of the same document would otherwise take for the room's document. The copy goes after every
+ * room of the test is left, since deleting it closes the database under a room still open on it.
+ */
 export function closeAfterTest(room: ReturnType<typeof openCloudDocumentRoom>) {
+  // Cleanups run last first, so the one registered first runs after every room's own.
+  if (roomsToForget.size === 0) cleanups.unshift(forgetOpenedRooms)
+  roomsToForget.add(room.session.roomId)
   cleanups.push(() => {
     room.stop()
     room.session.dispose()
@@ -114,4 +131,17 @@ export async function openedTwice() {
   const [first, second] = await openedCopies(2)
   if (!first || !second) throw new Error('Expected two tabs')
   return [first, second] as const
+}
+
+/** Forgets this device's copy of room `roomId`, as the app keeps it (`src/app/collab/session.ts`). */
+function forgetSavedRoom(roomId: string): Promise<void> {
+  return clearDocument(`op-room-${roomId}`)
+}
+
+/**
+ * Forgets this device's copy of document `documentId`'s room, so a test's room starts empty here
+ * too, as its relay does.
+ */
+export function forgetRoomCopy(documentId: string): Promise<void> {
+  return forgetSavedRoom(cloudRoomId(documentId))
 }

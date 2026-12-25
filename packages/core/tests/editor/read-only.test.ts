@@ -51,7 +51,7 @@ describe('read-only documents', () => {
   })
 
   test('keeps selecting, moving around, and copying', () => {
-    const { editor, rect } = setup()
+    const { editor, pageId, rect } = setup()
     editor.setReadOnly(true)
 
     editor.clearSelection()
@@ -63,6 +63,8 @@ describe('read-only documents', () => {
     expect(editor.getNode(rect.id)?.name).toBe('Rect')
     // The unsaved-changes tracker asks this on every node event, read-only or not.
     expect(editor.isSyncingComponents()).toBe(false)
+    // A room asks this of every layer it brings someone who only views.
+    expect(editor.isPagePending(pageId)).toBe(false)
   })
 
   test('lets the canvas report the frames it draws', () => {
@@ -70,6 +72,7 @@ describe('read-only documents', () => {
     editor.setReadOnly(true)
     const { renderVersion, sceneVersion } = editor.state
     expect(() => editor.reportPresented({ renderVersion, sceneVersion })).not.toThrow()
+    expect(() => editor.reportDrawn()).not.toThrow()
   })
 
   test('clears a rotation preview, which only shows on the canvas', () => {

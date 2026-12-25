@@ -98,8 +98,9 @@ export function needsDocument(namespace: string, target: string | null): boolean
 /**
  * Applies a peer's V2 update to the room, inflated first for a sync reply, closing the peer's
  * socket when it is malformed or would grow the room past `limit`. An update that only deletes
- * what the room holds always fits, so a full room can still be cleared; what it deletes is let go
- * once the room is compacted. Whether the room took it.
+ * what the room holds always fits, and one that adds only the edit marks an editor records with
+ * it fits within a reserve kept under the limit, so a full room can still be cleared; what it
+ * deletes is let go once the room is compacted. Whether the room took it.
  */
 export function applyToRoom(
   content: RoomContent,
@@ -122,16 +123,38 @@ export function applyToRoom(
 }
 
 /**
+ * Room kept free under a room's limit for the edit marks editors record with deletions: other
+ * additions stop this far short of the limit, so a full room still takes deletions with their
+ * marks, room for a few thousand of them between compactions, and marks never take a room past
+ * its limit, which an editor's whole copy must fit (`MAX_COLLAB_MESSAGE_BYTES`).
+ */
+export const DELETION_MARKS_RESERVE_BYTES = 64 * 1024
+
+/**
+ * The smallest limit that keeps the reserve, sixteen times it: a room smaller than this, as only
+ * a small self-hosted limit makes, keeps none, and a deletion with marks fits it only as any
+ * other update does.
+ */
+const DELETION_MARKS_RESERVE_FROM_BYTES = 16 * DELETION_MARKS_RESERVE_BYTES
+
+/**
  * Whether `update` leaves the room within `limit`. The room counts each update whole until it
  * merges them, which shares their bookkeeping, so a room past its limit by that count is merged
- * and measured before an update is turned away; one that only deletes what the room holds always
- * fits. Both measures read the whole room, so they run only at the limit.
+ * and measured before an update is turned away. Additions stop `DELETION_MARKS_RESERVE_BYTES`
+ * short of the limit, and a deletion that adds only the edit marks an editor records with it
+ * fits up to the limit; one that only deletes what the room holds always fits. The merge reads
+ * the whole room, so these measures run only near the limit; the marks are read from the update
+ * alone.
  */
 function fits(state: RoomState, update: PeerUpdate, limit: number) {
-  if (state.bytes + update.data.byteLength <= limit) return true
+  const size = update.data.byteLength
+  const reserve = limit >= DELETION_MARKS_RESERVE_FROM_BYTES ? DELETION_MARKS_RESERVE_BYTES : 0
+  if (state.bytes + size <= limit - reserve) return true
   state.encode()
-  if (state.bytes + update.data.byteLength <= limit) return true
-  return !update.adds && state.deletesOnlyHeld(update.data)
+  if (state.bytes + size <= limit - reserve) return true
+  if (!state.deletesOnlyHeld(update.data)) return false
+  if (!update.adds) return true
+  return update.deletes && state.bytes + size <= limit && state.addsOnlyDeletionMarks(update.data)
 }
 
 /** A peer's update as the relay read it. */

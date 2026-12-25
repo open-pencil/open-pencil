@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 
 import { computeContentBounds } from '@open-pencil/core/io/formats/raster'
 import {
@@ -12,6 +12,7 @@ import { blurReach, shadowReach } from '@open-pencil/scene-graph/blur'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { pixelLength } from '@open-pencil/scene-graph/text'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -389,8 +390,8 @@ describe('text past its box', () => {
       height: 23,
       fontSize: 32,
       textDecoration: 'UNDERLINE',
-      textUnderlineOffset: 5,
-      textDecorationThickness: 2
+      textUnderlineOffset: pixelLength(5),
+      textDecorationThickness: pixelLength(2)
     })
     expect(normal.maxY).toBe(43)
     expect(decorated.maxY).toBeCloseTo(61.2, 6)
@@ -439,5 +440,46 @@ describe('RenderedBoundsCache', () => {
     expect(cache.ownAxes(graph, first).maxX).toBe(100)
     expect(cache.ownAxes(graph, second).maxX).toBe(10)
     expect(cache.ownAxes(graph, frame).maxX).toBe(100)
+  })
+})
+
+describe('content bounds asked for after each edit', () => {
+  test('hold what the layers draw now, and read only what was edited', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const still = graph.createNode('FRAME', page, {
+      width: 100,
+      height: 100,
+      clipsContent: false
+    })
+    const stillChild = graph.createNode('RECTANGLE', still.id, { x: 80, width: 60, height: 10 })
+    const edited = graph.createNode('FRAME', page, {
+      x: 300,
+      width: 100,
+      height: 100,
+      clipsContent: false
+    })
+    const child = graph.createNode('RECTANGLE', edited.id, { width: 50, height: 50 })
+    const turned = graph.createNode('RECTANGLE', page, {
+      y: 400,
+      width: 90,
+      height: 30,
+      rotation: 30
+    })
+    const ids = [still.id, edited.id, turned.id]
+    const cache = new RenderedBoundsCache()
+    expect(cache.contentBounds(graph, ids)).toEqual(computeContentBounds(graph, ids))
+
+    graph.updateNode(child.id, { x: 500 })
+    const read = spyOn(graph, 'getNode')
+    const bounds = cache.contentBounds(graph, ids)
+    const readIds = read.mock.calls.map(([id]) => id)
+    read.mockRestore()
+
+    expect(bounds).toEqual(computeContentBounds(graph, ids))
+    expect(bounds?.maxX).toBe(850)
+    expect(readIds).toContain(child.id)
+    expect(readIds).not.toContain(stillChild.id)
+    cache.dispose()
   })
 })

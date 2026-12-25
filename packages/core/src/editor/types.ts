@@ -396,6 +396,8 @@ export interface EditorEvents extends SceneGraphEvents {
    * visible scene are still to come. A wait for the frame tells a slow draw from a stuck one by it.
    */
   'render:progressed': (versions: RenderVersions) => void
+  /** A canvas drew the scene into a frame, whether or not tiles of it are still to come. */
+  'canvas:drawn': () => void
   'graph:replaced': (graph: SceneGraph) => void
   /** Typing into a text ended: the edit was committed, whatever it recorded. */
   'text:edit-ended': (nodeId: string) => void

@@ -21,8 +21,13 @@ import {
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
 import { FileChangedOnDiskError, readFileModified } from '@/app/document/io/source/modified'
+import { trackDocumentSaves } from '@/app/document/io/source/saves'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
-import type { DocumentKeeper, DocumentSourceAccess } from '@/app/document/io/types'
+import type {
+  DocumentFileStream,
+  DocumentKeeper,
+  DocumentSourceAccess
+} from '@/app/document/io/types'
 import { createDocumentRecovery, type RecoverySource } from '@/app/document/recovery'
 import { createRecoveryCover } from '@/app/document/recovery/cover'
 import { recoveryEnabled } from '@/app/document/recovery/preferences'
@@ -36,6 +41,7 @@ import {
 } from '@/app/libraries/places/files'
 import { cacheRecentFileCover, drawHomeCardCover } from '@/app/recent-files'
 import { createCanvasId } from '@/app/storage/id'
+import type { StorageSaveBase } from '@/app/storage/sync/types'
 import { isTauri } from '@/app/tauri/env'
 import { trackDocumentFormat } from '@/app/telemetry'
 
@@ -68,6 +74,9 @@ export function createDocumentSourceActions({
   setDownloadName,
   getStorageBinding,
   setStorageBinding,
+  getStorageSaveBase,
+  setStorageSaveBase,
+  getStorageSaveRoom,
   getDocumentKeeper,
   setDocumentKeeper,
   hasWritableSource,
@@ -115,18 +124,7 @@ export function createDocumentSourceActions({
     if (read === modifiedReads) setSourceModified(time)
   }
 
-  /** Runs a save, marking the revision it started from saved if it succeeds, releasing it if not. */
-  async function saveAndTrack(save: () => Promise<boolean>) {
-    const revision = changes.capture()
-    let saved = false
-    try {
-      saved = await save()
-    } finally {
-      if (saved) changes.markSaved(revision)
-      else changes.release(revision)
-    }
-    return saved
-  }
+  const { saveAndTrack, whenSavesSettled } = trackDocumentSaves(changes)
 
   function figExportOptions() {
     const renderer = getRenderer()
@@ -142,9 +140,12 @@ export function createDocumentSourceActions({
    * The document as its next save writes it. Storage that keeps comments itself, as Cloud does,
    * gets the file without them; every other target, a download included, keeps them.
    */
-  function buildFigStream() {
+  async function buildFigStream(): Promise<DocumentFileStream> {
+    // Read before the file is captured, which the export does from the graph as it is now.
+    const roomId = getStorageSaveRoom()
     const withoutComments = storageKeepsComments(getStorageBinding()?.providerId)
-    return exportFigFileStream(editor.graph, { ...figExportOptions(), withoutComments })
+    const options = { ...figExportOptions(), withoutComments }
+    return { stream: await exportFigFileStream(editor.graph, options), roomId }
   }
 
   /**
@@ -203,7 +204,7 @@ export function createDocumentSourceActions({
     }
   }
 
-  const { saveFigFile, saveFigFileAs, writeFile } = createSaveActions({
+  const { saveFigFile, saveFigFileAs, writeDocument } = createSaveActions({
     state,
     version: changes.revision,
     buildFigStream,
@@ -215,6 +216,9 @@ export function createDocumentSourceActions({
     setDownloadName,
     getStorageBinding,
     setStorageBinding,
+    getStorageSaveBase,
+    setStorageSaveBase,
+    getStorageSaveRoom,
     getDocumentKeeper,
     setDocumentKeeper,
     hasWritableSource,
@@ -225,6 +229,7 @@ export function createDocumentSourceActions({
       const renderer = getRenderer()
       return renderer ? draw(editor.graph, renderer, state.currentPageId) : null
     },
+    listStatuses: (list) => list(editor.graph),
     startWatchingFile: () => {
       void startWatchingFile()
     },
@@ -271,9 +276,12 @@ export function createDocumentSourceActions({
     version: changes.revision,
     getSavedVersion,
     hasWritableSource,
+    // Tracked from its check of the file on, so whoever waits for saves on their way waits for it.
     saveCurrentDocument: async (version) => {
-      await refuseFileChangedOnDisk()
-      await saveAndTrack(async () => writeFile(await buildFigStream(), version))
+      await saveAndTrack(async () => {
+        await refuseFileChangedOnDisk()
+        return writeDocument(version)
+      })
     },
     onFailed: (error) => void autosaveFailed.trigger(error)
   })
@@ -354,7 +362,15 @@ export function createDocumentSourceActions({
     }
   }
 
-  function setStorageDocumentSource(binding: StorageDocumentBinding, documentName: string) {
+  /**
+   * Saves the document to stored `binding` from now on, its content made from `base`: the revision
+   * it was read from. Without one, its saves build on what this device's copy holds.
+   */
+  function setStorageDocumentSource(
+    binding: StorageDocumentBinding,
+    documentName: string,
+    base: StorageSaveBase | null = null
+  ) {
     stopWatchingFile()
     setFileHandle(null)
     setFilePath(null)
@@ -362,6 +378,7 @@ export function createDocumentSourceActions({
     setSourceIdentity({ handle: null, path: null })
     setDocumentKeeper(null)
     setStorageBinding(binding)
+    setStorageSaveBase(base)
     state.documentName = documentName
     state.autosaveEnabled = true
     markDocumentOpened()
@@ -417,7 +434,11 @@ export function createDocumentSourceActions({
     if (retargeting) return false
     retargeting = true
     committedSource = recoverySource()
-    const previous = { ...currentTarget(), documentName: state.documentName }
+    const previous = {
+      ...currentTarget(),
+      storageSaveBase: getStorageSaveBase(),
+      documentName: state.documentName
+    }
     const librariesBefore = libraryFileLocations(editor.graph)
     planTarget()
     const planned = currentTarget()
@@ -434,6 +455,7 @@ export function createDocumentSourceActions({
         now.downloadName !== planned.downloadName
       if (moved) return
       setStorageBinding(previous.storageBinding)
+      setStorageSaveBase(previous.storageSaveBase)
       setDocumentKeeper(previous.keeper)
       setFileHandle(previous.fileHandle)
       setFilePath(previous.filePath)
@@ -541,6 +563,7 @@ export function createDocumentSourceActions({
     disposeDocumentIO,
     saveFigFile: () => saveAndTrack(saveFigFile),
     saveFigFileAs: () => saveAndTrack(saveFigFileAs),
+    whenSavesSettled,
     hasUnsavedChanges: changes.hasUnsavedChanges,
     hasUnsavedDocumentEdits: changes.hasUnsavedDocumentEdits,
     lastEditedAt: changes.editedAt,

@@ -21,9 +21,10 @@ const REPLY_PREVIEW_LENGTH = 200
 async function replyPreview(message: UIMessage): Promise<string> {
   const answer = message.parts.findLast((part) => part.type === 'text')
   if (!answer) return ''
-  const [{ parseMarkdown }, { textContent }] = await Promise.all([
+  const [{ parseMarkdown }, { textContent }, { default: taskList }] = await Promise.all([
     import('comark'),
-    import('comark/utils')
+    import('comark/utils'),
+    import('comark/plugins/task-list')
   ])
   // Lines of text read as their words; lists and quotes as their lines in turn, while tables
   // and code do not read as a sentence, so the preview keeps to the prose.
@@ -40,7 +41,12 @@ async function replyPreview(message: UIMessage): Promise<string> {
     return [words.map((child) => textContent(child)).join(''), ...blocks.flatMap(lines)]
   }
   // Paragraphs stay wrapped, so a quote's words read as the paragraph they are.
-  const { nodes } = await parseMarkdown(answer.text, { autoUnwrap: false })
+  // Without Comark's own syntax, as the chat reads the reply (`@/app/shell/markdown/config`).
+  const { nodes } = await parseMarkdown(answer.text, {
+    autoUnwrap: false,
+    registerDefaultPlugins: false,
+    plugins: [taskList()]
+  })
   const text = nodes.flatMap(lines).join(' ').replaceAll(/\s+/g, ' ').trim()
   if (text.length <= REPLY_PREVIEW_LENGTH) return text
   const cut = text.slice(0, REPLY_PREVIEW_LENGTH)

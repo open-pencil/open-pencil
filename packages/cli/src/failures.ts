@@ -3,7 +3,8 @@ import { mapValues } from 'es-toolkit'
 
 import { printError } from '#cli/format'
 
-async function resolved<T extends object>(value: Resolvable<T>): Promise<T> {
+/** A citty value that may be given as a function or a promise, resolved. */
+export async function resolved<T extends object>(value: Resolvable<T>): Promise<T> {
   return typeof value === 'function' ? value() : value
 }
 

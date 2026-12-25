@@ -1,9 +1,11 @@
 /* eslint-disable max-lines -- SceneGraph is the facade over the domain modules */
 import { omit, omitBy, pick } from 'es-toolkit/object'
-import { isEmptyObject, isUndefined } from 'es-toolkit/predicate'
+import { isEmptyObject, isEqual, isUndefined } from 'es-toolkit/predicate'
 
 import { removeStaleBindings } from './bindings'
 import { BufferedSceneEmitter } from './buffered-events'
+import { ComponentNodeIndex } from './components/node-index'
+import { CONNECTOR_END_FIELDS, reparentedEnds, resolvedEnd } from './connectors/ends'
 import {
   getAbsolutePosition,
   getNodeLocalMatrix,
@@ -18,6 +20,7 @@ import { isGeneratedFrame, withGeneratedFrameSize } from './generated'
 import * as HitTest from './hit-test'
 import { generateId } from './ids'
 import * as Instances from './instances'
+import { isInstanceLayerId } from './instances/layer-ids'
 import { layoutVersionChanges } from './layout/version'
 import { LayoutWrites } from './layout/writes'
 import Matrix from './matrix'
@@ -123,6 +126,7 @@ export class SceneGraph {
   /** Every connector in the graph, so routing need not scan every layer. */
   connectorIds = new Set<string>()
   readonly sharedStyleIndex = new SharedStyleIndex(() => this.nodes)
+  readonly componentNodeIndex = new ComponentNodeIndex(() => this.nodes)
   private readonly textLinks = new TextLinkIndex(() => this.nodes)
 
   constructor(private readonly idGenerator: () => string = generateId) {
@@ -147,6 +151,10 @@ export class SceneGraph {
   }
   getAllNodes(): Iterable<SceneNode> {
     return this.nodes.values()
+  }
+  /** Every component and component set, on any page, without reading the other layers. */
+  getComponentNodes(): SceneNode[] {
+    return this.componentNodeIndex.components()
   }
   getNode(id: string): SceneNode | undefined {
     return this.nodes.get(id)
@@ -511,9 +519,10 @@ export class SceneGraph {
     }
     return false
   }
-  /** Rebuilds the instance index from the nodes, for callers that replace `nodes` wholesale. */
+  /** Rebuilds the instance and component indexes from the nodes, for callers that replace `nodes` wholesale. */
   reindexInstances(): void {
     this.instanceIndex = new Map()
+    this.componentNodeIndex.invalidate()
     for (const node of this.nodes.values()) this.indexIfInstance(node)
   }
   private indexInstance(componentId: string, instanceId: string): void {
@@ -549,6 +558,7 @@ export class SceneGraph {
   private announceCreated(node: SceneNode): void {
     if (node.type === 'CONNECTOR') this.connectorIds.add(node.id)
     this.sharedStyleIndex.added(node)
+    this.componentNodeIndex.changed(node)
     this.textLinks.changed(node)
     for (const observer of this.changeObservers) observer.created(node)
     this.indexIfInstance(node)
@@ -819,6 +829,7 @@ export class SceneGraph {
     for (const key of absent) Reflect.deleteProperty(node, key)
     this.reindexInstance(node, indexedBefore)
     this.sharedStyleIndex.didChange(node, restyled)
+    if (changes.type) this.componentNodeIndex.changed(node)
     if (changes.styleRuns) this.textLinks.changed(node)
     this.publishNodeUpdate(id, changes)
   }
@@ -883,6 +894,12 @@ export class SceneGraph {
         Object.assign(node, pick(changes, TRANSFORM_FIELDS))
         resized = omit(changes, TRANSFORM_FIELDS)
       }
+    }
+    if (node.type === 'CONNECTOR') {
+      const ends = reparentedEnds(this, node, oldParent, newParent)
+      const moved = CONNECTOR_END_FIELDS.filter((field) => !isEqual(node[field], ends[field]))
+      Object.assign(node, pick(ends, moved))
+      this.markEdited(node, moved)
     }
     // The node keeps its place on the canvas by new coordinates, which a save must write.
     this.markEdited(
@@ -1034,10 +1051,13 @@ export class SceneGraph {
       const connector = this.nodes.get(id)
       if (!connector) return []
       const changes: Partial<SceneNode> = {}
-      for (const field of ['connectorStart', 'connectorEnd'] as const) {
+      // An end inside an instance names its component's layer until the instance is detached.
+      const staysCopy = isInstanceLayerId(sources.get(id) ?? id)
+      for (const field of CONNECTOR_END_FIELDS) {
         const end = connector[field]
-        const to = end?.nodeId ? sources.get(end.nodeId) : undefined
-        if (end && to) changes[field] = { ...end, nodeId: to }
+        const followed = staysCopy ? end : resolvedEnd(this, connector, end)
+        const to = followed?.nodeId ? sources.get(followed.nodeId) : undefined
+        if (followed && to) changes[field] = { ...followed, nodeId: to }
       }
       return isEmptyObject(changes) ? [] : [{ node: connector, changes }]
     })
@@ -1160,6 +1180,10 @@ export class SceneGraph {
     ids: ReadonlyMap<string, string>
   ): SceneNode {
     const props = cloneNodeProps(src, null)
+    const cloneId = ids.get(src.id)
+    if (cloneId && !Instances.isInstanceLayerId(cloneId)) {
+      props.source = Instances.adoptedMissingComponent(this, src) ?? props.source
+    }
     // Null out Figma source identifiers so the clone is treated as local.
     if (props.source) props.source = { ...props.source, id: null, orderKey: null }
     // A copy is a new design nobody has reviewed: Figma's duplicate and clone() drop the status.

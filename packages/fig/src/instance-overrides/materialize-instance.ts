@@ -1,8 +1,10 @@
+import { union } from 'es-toolkit/array'
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { Effect as KiwiEffect, NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { scaleGeometryPaths } from '@open-pencil/scene-graph/copy'
+import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
 import {
   copyLayerId,
   instanceLayerSource,
@@ -23,6 +25,7 @@ import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scen
 import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
 import { nodeChangeToProps } from '../node-change'
+import { readGeneratedFrame } from '../node-change/generated/codecs'
 import { modeledEffectIndexes } from '../node-change/paint'
 import { numericVariableBindingScales } from '../node-change/variable/bindings'
 import { effectBindingScales, effectVariableBinding } from '../node-change/variable/effects'
@@ -33,6 +36,7 @@ import {
   occurrenceScale
 } from './bindings/variables'
 import { OVERRIDE_FIELDS, type OverrideField, type RawOverrideField } from './fields'
+import { completeGeneratedCopies } from './generated-frames'
 import { resolveOccurrencePath } from './interpret'
 import type { InstanceOccurrence } from './occurrence/types'
 import type { SourceChild } from './source-children'
@@ -310,6 +314,9 @@ export function materializeInstance(
     const sharedSource = graph.getNode(sourceChildren.get(current)?.id ?? '')
     if (sharedSource) shareUnchanged(node, sharedSource)
     nodes.set(current, node)
+    // A copy is completed from the frame it copies, once this instance's overrides are recorded.
+    if (!isInstanceLayerId(node.id)) readGeneratedFrame(graph, node, current.properties, blobs)
+    const generated = isGeneratedFrame(node) ? [...node.childIds] : []
     if (existing && current !== occurrence && node.type === 'COMPONENT') return node
     applyBindingClaims(current, node)
     recordOwnerAssignments(graph, node, current)
@@ -319,11 +326,12 @@ export function materializeInstance(
       (child) =>
         create(child, node.id, node.type === 'INSTANCE' ? node : container, contentBelow).id
     )
-    node.childIds = children
+    node.childIds = union(children, generated)
     return node
   }
   const root = create(occurrence, parentId)
   recordPropertyClaims(graph, nodes)
+  completeGeneratedCopies(graph, nodes, sourceChildren, blobs)
   return { root, nodes }
 }
 

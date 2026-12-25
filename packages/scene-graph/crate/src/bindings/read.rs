@@ -21,6 +21,14 @@ pub struct Binding {
     pub multiplier: f64,
 }
 
+/// How far a multiplier saved as a 32-bit float may be from 1 and still be it.
+const UNIT_TOLERANCE: f64 = 1e-6;
+
+/// Whether a multiplier leaves the value as it is.
+pub fn is_unit(multiplier: f64) -> bool {
+    (multiplier - 1.0).abs() <= UNIT_TOLERANCE
+}
+
 /// A record's bindings, one per target, in the order they were last set.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Bindings(Vec<Binding>);
@@ -138,6 +146,11 @@ fn linear(data: &VariableData, depth: usize) -> Result<Option<Linear>, ()> {
         .as_deref()
         .unwrap_or_default();
     match (&expression.expression_function, arguments) {
+        // An animated field binds what it holds between its keyframes, the first argument.
+        (Some(ExpressionFunction::Keyframe), _) => match arguments.first() {
+            Some(still) => linear(still, depth + 1),
+            None => Ok(None),
+        },
         // Figma binds a number or boolean to text content as its text, and a boolean or text to
         // visibility as its truth: the variable itself, converted as the binding resolves.
         (Some(ExpressionFunction::Stringify | ExpressionFunction::IsTruthy), [only]) => only
@@ -171,14 +184,22 @@ fn linear(data: &VariableData, depth: usize) -> Result<Option<Linear>, ()> {
     }
 }
 
+/// Whether an entry carries a variable reference; one that does not clears what bound its field.
+pub fn names_variable(entry: &VariableDataMapEntry) -> bool {
+    entry
+        .variable_data
+        .as_deref()
+        .is_some_and(|data| matches!(data_type(data), DataType::Alias | DataType::Expression))
+}
+
 /// The variable a binding names by GUID, if it decodes to one.
-fn named_variable(data: &VariableData) -> Option<Id> {
+pub fn named_variable(data: &VariableData) -> Option<Id> {
     linear(data, 0).ok()??.reference?
 }
 
 /// The field an entry binds and the variable it names, if it names one by GUID
 /// (`resolveVariableConsumptionEntry`). An entry the reader cannot decode binds nothing.
-fn entry_binding(entry: &VariableDataMapEntry) -> Option<Binding> {
+pub fn entry_binding(entry: &VariableDataMapEntry) -> Option<Binding> {
     let field = entry_field(entry)?;
     let linear = linear(entry.variable_data.as_deref()?, 0).ok()??;
     Some(Binding {
@@ -188,24 +209,77 @@ fn entry_binding(entry: &VariableDataMapEntry) -> Option<Binding> {
     })
 }
 
-/// The variable an alias of a paint or an effect names by GUID.
+/// What a field holds when nothing animates it (`staticVariableData`).
+fn still(data: &VariableData) -> Option<&VariableData> {
+    let expression = data
+        .value
+        .as_ref()
+        .and_then(|value| value.expression_value.as_ref())
+        .filter(|expression| expression.expression_function == Some(ExpressionFunction::Keyframe));
+    match expression {
+        Some(animated) => animated.expression_arguments.as_ref()?.first(),
+        None => Some(data),
+    }
+}
+
+/// The variable an alias of a paint names by GUID.
 fn alias_of(data: Option<&VariableData>) -> Option<Id> {
-    let alias = data?.value.as_ref()?.alias.as_ref()?;
+    let alias = still(data?)?.value.as_ref()?.alias.as_ref()?;
     Some(id_of(alias.guid.as_ref()?))
 }
 
-/// The alias of an effect's property.
-fn effect_variable(effect: &Effect, property: EffectProperty) -> Option<Id> {
-    alias_of(
-        match property {
-            EffectProperty::Color => &effect.color_var,
-            EffectProperty::Radius => &effect.radius_var,
-            EffectProperty::Spread => &effect.spread_var,
-            EffectProperty::OffsetX => &effect.x_var,
-            EffectProperty::OffsetY => &effect.y_var,
+/// The variable an effect's property takes its value from, and the constant it is multiplied by.
+fn effect_variable(effect: &Effect, property: EffectProperty) -> Option<(Id, f64)> {
+    let linear = effect_linear(effect, property)?;
+    Some((linear.reference??, linear.multiplier))
+}
+
+fn effect_linear(effect: &Effect, property: EffectProperty) -> Option<Linear> {
+    let data = match property {
+        EffectProperty::Color => &effect.color_var,
+        EffectProperty::Radius => &effect.radius_var,
+        EffectProperty::Spread => &effect.spread_var,
+        EffectProperty::OffsetX => &effect.x_var,
+        EffectProperty::OffsetY => &effect.y_var,
+    };
+    linear(data.as_deref()?, 0).ok()?
+}
+
+/// What an instance's claim binds or unbinds on a layer, whichever variable it names and whether
+/// or not the file has it: the bindings its owner then keeps (`recordVariableBindingClaims`,
+/// `recordPaintBindingClaims`, and `recordEffectBindingClaims`).
+pub fn claimed_targets(claim: &NodeChange) -> Vec<Target> {
+    let entries = consumption_entries(claim).into_iter();
+    let mut targets: Vec<Target> = entries
+        .filter(|entry| entry.variable_data.is_none() || names_variable(entry))
+        .filter_map(entry_field)
+        .map(Target::Field)
+        .collect();
+    for list in PaintList::ALL {
+        for (index, paint) in list.of(claim).into_iter().flatten().enumerate() {
+            let value = paint
+                .color_var
+                .as_ref()
+                .and_then(|data| data.value.as_ref());
+            if value.is_some_and(|value| value.alias.is_some()) {
+                targets.push(Target::Paint { list, index });
+            }
         }
-        .as_deref(),
-    )
+    }
+    for (index, effect) in modeled_effects(claim).enumerate() {
+        for property in EffectProperty::ALL {
+            if effect_linear(effect, property).is_some_and(|linear| linear.reference.is_some()) {
+                targets.push(Target::Effect { index, property });
+            }
+        }
+    }
+    targets
+}
+
+/// A record's effects of the kinds the scene graph has.
+fn modeled_effects(record: &NodeChange) -> impl Iterator<Item = &Effect> {
+    let effects = record.effects().into_iter().flatten();
+    effects.filter(|effect| is_modeled_effect(effect.r#type.as_ref()))
 }
 
 /// The variables a record binds its fields, paints, and effects to. A later entry for a field
@@ -215,13 +289,10 @@ pub fn bindings(record: &NodeChange) -> Bindings {
     for entry in consumption_entries(record) {
         if let Some(binding) = entry_binding(entry) {
             bindings.set(binding);
-        } else if let Some(field) = entry_field(entry) {
-            let names_variable = entry.variable_data.as_deref().is_some_and(|data| {
-                matches!(data_type(data), DataType::Alias | DataType::Expression)
-            });
-            if !names_variable {
-                bindings.clear(Target::Field(field));
-            }
+        } else if let Some(field) = entry_field(entry)
+            && !names_variable(entry)
+        {
+            bindings.clear(Target::Field(field));
         }
     }
     for list in PaintList::ALL {
@@ -237,21 +308,16 @@ pub fn bindings(record: &NodeChange) -> Bindings {
     }
     // Effects bind by their index among the effects the scene graph models; a shadow binds
     // every property, any other effect its radius (`effectBindingsFromKiwi`).
-    let modeled = record
-        .effects()
-        .into_iter()
-        .flatten()
-        .filter(|effect| is_modeled_effect(effect.r#type.as_ref()));
-    for (index, effect) in modeled.enumerate() {
+    for (index, effect) in modeled_effects(record).enumerate() {
         for property in EffectProperty::ALL {
             if property != EffectProperty::Radius && !is_shadow(effect.r#type.as_ref()) {
                 continue;
             }
-            if let Some(variable) = effect_variable(effect, property) {
+            if let Some((variable, multiplier)) = effect_variable(effect, property) {
                 bindings.set(Binding {
                     target: Target::Effect { index, property },
                     variable,
-                    multiplier: 1.0,
+                    multiplier,
                 });
             }
         }

@@ -58,6 +58,8 @@ function writer(options: Partial<Parameters<typeof createDocumentWriter>[0]> = {
     getFilePath: () => '/tmp/document.fig',
     getFileHandle: () => null,
     getStorageBinding: () => null,
+    getStorageSaveBase: () => null,
+    setStorageSaveBase: () => undefined,
     getDocumentKeeper: () => null,
     getDownloadName: () => null,
     setSavedVersion: () => undefined,
@@ -217,33 +219,35 @@ describe('Tauri document IO helpers', () => {
     expect(savedVersions).toEqual([17])
   })
 
-  test('chooses a Tauri save path through plugin-dialog', async () => {
+  test('suggests the name the document has in the save dialog', async () => {
     await mockSaves((cmd, args) => {
       expect(cmd).toBe('plugin:dialog|save')
       expect(args).toEqual({
         options: {
-          defaultPath: 'Untitled.fig',
+          defaultPath: 'Landing page.fig',
           filters: [{ name: 'Figma file', extensions: ['fig'] }]
         }
       })
-      return '/tmp/Untitled.fig'
+      return '/tmp/Landing page.fig'
     })
 
-    await expect(chooseTauriFigSavePath('design')).resolves.toBe('/tmp/Untitled.fig')
+    await expect(chooseTauriFigSavePath('Landing page', 'design')).resolves.toBe(
+      '/tmp/Landing page.fig'
+    )
   })
 
   test('saves slides as a Figma Slides .deck', async () => {
     await mockSaves((_cmd, args) => {
       expect(args).toEqual({
         options: {
-          defaultPath: 'Untitled.deck',
+          defaultPath: 'Pitch.deck',
           filters: [{ name: 'Figma Slides deck', extensions: ['deck'] }]
         }
       })
-      return '/tmp/Untitled.deck'
+      return '/tmp/Pitch.deck'
     })
 
-    expect(await chooseTauriFigSavePath('slides')).toBe('/tmp/Untitled.deck')
+    expect(await chooseTauriFigSavePath('Pitch', 'slides')).toBe('/tmp/Pitch.deck')
   })
 
   test('saves a board as a FigJam .jam', async () => {
@@ -251,13 +255,13 @@ describe('Tauri document IO helpers', () => {
       expect(cmd).toBe('plugin:dialog|save')
       expect(args).toEqual({
         options: {
-          defaultPath: 'Untitled.jam',
+          defaultPath: 'Retro.jam',
           filters: [{ name: 'FigJam board', extensions: ['jam'] }]
         }
       })
-      return '/tmp/Untitled.jam'
+      return '/tmp/Retro.jam'
     })
 
-    await expect(chooseTauriFigSavePath('board')).resolves.toBe('/tmp/Untitled.jam')
+    await expect(chooseTauriFigSavePath('Retro', 'board')).resolves.toBe('/tmp/Retro.jam')
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { electCloudSaver } from '@/app/cloud/rooms/live'
+import { electCloudSaver } from '@/app/cloud/rooms/saver'
 
 // What the relay writes into presence (`stampAwareness`).
 const editor = { cloud: { kind: 'user', id: 'u1', name: 'Ann', permission: 'edit' } }

@@ -21,7 +21,8 @@ const entitlements: AccountEntitlements = {
     guestPresence: true,
     collaboration: true,
     revisionHistory: true,
-    cloudServices: true
+    cloudServices: true,
+    webhooks: true
   },
   limits: {
     maximumFileBytes: 100 * MB,

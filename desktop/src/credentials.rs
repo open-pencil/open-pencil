@@ -152,36 +152,55 @@ fn map_keyring_error(error: KeyringError) -> BackendError {
     }
 }
 
-#[cfg(feature = "native-test")]
-static TEST_CREDENTIALS: std::sync::LazyLock<Mutex<std::collections::HashMap<String, String>>> =
-    std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+/// Credentials kept in memory, for tests.
+#[cfg(any(test, feature = "native-test"))]
+#[derive(Default)]
+struct MemoryBackend(Mutex<std::collections::HashMap<String, String>>);
 
-#[cfg(feature = "native-test")]
-impl CredentialBackend for NativeCredentialBackend {
+#[cfg(any(test, feature = "native-test"))]
+impl CredentialBackend for MemoryBackend {
     fn read(&self, account: &str) -> Result<Option<String>, BackendError> {
-        Ok(TEST_CREDENTIALS
-            .lock()
-            .map_err(|_| BackendError::Failed)?
-            .get(account)
-            .cloned())
+        let values = self.0.lock().map_err(|_| BackendError::Failed)?;
+        Ok(values.get(account).cloned())
     }
+
     fn write(&self, account: &str, value: &str) -> Result<(), BackendError> {
-        // Reserved fixture value in the memory-only native-test backend.
-        if value == "open-pencil-native-test-denied" {
-            return Err(BackendError::Locked);
-        }
-        TEST_CREDENTIALS
+        self.0
             .lock()
             .map_err(|_| BackendError::Failed)?
             .insert(account.to_owned(), value.to_owned());
         Ok(())
     }
+
     fn remove(&self, account: &str) -> Result<(), BackendError> {
-        TEST_CREDENTIALS
+        self.0
             .lock()
             .map_err(|_| BackendError::Failed)?
             .remove(account);
         Ok(())
+    }
+}
+
+#[cfg(feature = "native-test")]
+static TEST_CREDENTIALS: std::sync::LazyLock<MemoryBackend> =
+    std::sync::LazyLock::new(MemoryBackend::default);
+
+#[cfg(feature = "native-test")]
+impl CredentialBackend for NativeCredentialBackend {
+    fn read(&self, account: &str) -> Result<Option<String>, BackendError> {
+        TEST_CREDENTIALS.read(account)
+    }
+
+    fn write(&self, account: &str, value: &str) -> Result<(), BackendError> {
+        // Reserved fixture value in the memory-only native-test backend.
+        if value == "open-pencil-native-test-denied" {
+            return Err(BackendError::Locked);
+        }
+        TEST_CREDENTIALS.write(account, value)
+    }
+
+    fn remove(&self, account: &str) -> Result<(), BackendError> {
+        TEST_CREDENTIALS.remove(account)
     }
 }
 
@@ -420,36 +439,6 @@ pub async fn credential_remove(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{collections::HashMap, sync::Mutex};
-
-    #[derive(Default)]
-    struct MemoryBackend(Mutex<HashMap<String, String>>);
-
-    impl CredentialBackend for MemoryBackend {
-        fn read(&self, account: &str) -> Result<Option<String>, BackendError> {
-            Ok(self
-                .0
-                .lock()
-                .ok()
-                .and_then(|values| values.get(account).cloned()))
-        }
-
-        fn write(&self, account: &str, value: &str) -> Result<(), BackendError> {
-            self.0
-                .lock()
-                .map_err(|_| BackendError::Failed)?
-                .insert(account.to_owned(), value.to_owned());
-            Ok(())
-        }
-
-        fn remove(&self, account: &str) -> Result<(), BackendError> {
-            self.0
-                .lock()
-                .map_err(|_| BackendError::Failed)?
-                .remove(account);
-            Ok(())
-        }
-    }
 
     fn reset_access() {
         reset_access_state();

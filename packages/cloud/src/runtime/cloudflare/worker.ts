@@ -12,6 +12,7 @@ import {
   createConfiguredCloudPolicy,
   createInvitationOutbox,
   createTransactionalEmailService,
+  createWebhookDeliveries,
   reportCloudError,
   runCleanup,
   type CloudErrorReporter,
@@ -38,6 +39,7 @@ import {
 } from './relay'
 import { finishAfterResponse } from './response'
 import { assetSiteFiles } from './site'
+import { createCloudflareWebhookTransport } from './webhooks'
 import { provideXMLParser } from './xml'
 
 function emailTransport({ config }: PreparedCloudflareCloud, env: CloudflareCloudEnvironment) {
@@ -58,6 +60,12 @@ function keptAlive(
     return reported
   }
 }
+
+/**
+ * How many webhooks a request sends once it is done: each may take a slow receiver's whole
+ * deadline, and `waitUntil` gives the Worker only so long after the response.
+ */
+const AFTER_REQUEST_WEBHOOKS = 5
 
 /**
  * What one request or cron run needs. Workers can't share connections between requests, so each
@@ -107,6 +115,17 @@ function cloudServices(
       leaseDurationMs: config.emailLeaseDurationMs,
       maximumAttempts: config.emailMaximumAttempts
     })
+  // Webhooks a request queued go out once it is done, as its email does; the cron sends the rest.
+  let webhooksQueued = false
+  const webhooks = createWebhookDeliveries(database, config, {
+    transport: createCloudflareWebhookTransport({
+      allowPrivateAddresses: config.webhookAllowPrivateAddresses
+    }),
+    policy: createConfiguredCloudPolicy(config, database),
+    email: transport ? email : undefined
+  })
+  const deliverWebhooks = (batchSize = config.webhookBatchSize) =>
+    webhooks.deliverPending({ batchSize, leaseDurationMs: config.webhookLeaseDurationMs })
   return {
     config,
     database,
@@ -115,20 +134,31 @@ function cloudServices(
     transport,
     runInBackground,
     deliver,
+    deliverWebhooks,
+    onWebhookQueued: () => {
+      webhooksQueued = true
+    },
     reporter,
     /** Sends what the request queued and closes the database after everything it started. */
     finish() {
       context.waitUntil(
         Promise.allSettled(background)
+          // Email first, as sign-in links wait on it; then a few of the webhooks the request
+          // queued, which `waitUntil` has time for, leaving the rest to the cron.
           .then(() => (enqueued && transport ? deliver() : undefined))
           .catch((error: unknown) => reportError('Sending email failed', error, 'email'))
+          .then(() => (webhooksQueued ? deliverWebhooks(AFTER_REQUEST_WEBHOOKS) : undefined))
+          .catch((error: unknown) => reportError('Sending webhooks failed', error, 'webhooks'))
           .then(() => database.destroy())
       )
     }
   }
 }
 
-/** Cleanup, and email that failed to send after its request or that a full batch left behind. */
+/**
+ * Cleanup, email that failed to send after its request or that a full batch left behind, and
+ * webhooks due now, such as a document's changes after their window or a retry.
+ */
 async function runScheduled(
   prepared: PreparedCloudflareCloud,
   env: CloudflareCloudEnvironment,
@@ -151,7 +181,16 @@ async function runScheduled(
         cleanupPassOptions(config)
       )
     }
-    if (services.transport) await services.deliver()
+    try {
+      // Before the webhooks, whose receivers may be slow; a notice they queue goes out at the end.
+      if (services.transport) await services.deliver()
+    } finally {
+      await services.deliverWebhooks().catch((error: unknown) =>
+        reportCloudError(services.reporter, 'Sending webhooks failed', error, {
+          source: 'webhooks'
+        })
+      )
+    }
   } finally {
     services.finish()
   }
@@ -224,6 +263,8 @@ export function createCloudflareCloud(
                 pairingFor(c.env, pairing, relayJurisdiction).callPairedTool(pairing, call)
             : undefined,
           runInBackground,
+          onWebhookQueued: services.onWebhookQueued,
+          webhookIPAddresses: false,
           reportError: services.reporter,
           forwardedRequestId: cloudflareRayId
         })

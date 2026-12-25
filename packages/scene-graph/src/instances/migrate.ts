@@ -14,6 +14,7 @@ import {
   createInstanceOverrideState,
   getInstanceOverride,
   setInstanceOverride,
+  swappedInMissingComponent,
   type InstanceOverrideState
 } from './overrides'
 import { layerOverrideValue } from './overrides/values'
@@ -138,6 +139,9 @@ function shownComponent(
     (owner && address
       ? getInstanceOverride(owner.instanceOverrides, address.path, 'componentId')
       : undefined)
+  if (swappedInMissingComponent(swapped)) {
+    return null
+  }
   return typeof swapped === 'string' ? current(migration, swapped) : source.componentId
 }
 
@@ -230,7 +234,7 @@ function migrateCopies(
           field,
           legacyValue(target, field, value)
         )
-      if (shown !== source.componentId)
+      if (shown && shown !== source.componentId)
         setInstanceOverride(owner.instanceOverrides, address.path, 'componentId', shown)
     }
     target.instanceOverrides = createInstanceOverrideState()

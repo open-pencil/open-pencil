@@ -19,7 +19,7 @@ import {
   DEFAULT_STROKE_WEIGHT
 } from '@open-pencil/scene-graph/constants'
 import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
-import { unusedKeptComponents } from '@open-pencil/scene-graph/instances'
+import { MISSING_COMPONENT_FIELDS } from '@open-pencil/scene-graph/instances'
 import {
   layoutGridAlignment,
   layoutGridColor,
@@ -74,6 +74,7 @@ import {
 } from './context'
 import { generatedFrameRecord, writesGeneratedFrame } from './generated'
 import { writeOwnInstanceName } from './instance-name'
+import { namesMissingComponent } from './missing-component'
 import { mergeOverrides, serializeRuntimePropertyOverrides } from './override-claims'
 import { boundPropertyGuid, variantPropertyCopies, writtenSetProperties } from './property-copies'
 import { exportedNode } from './resolved-bindings'
@@ -711,20 +712,7 @@ function exportedChildren(node: SceneNode, context: SceneNodeToKiwiContext): Sce
   }
   return context.graph
     .getChildren(node.id)
-    .filter(
-      (child) =>
-        !child.internalOnly &&
-        child.sharedStyleType === null &&
-        !isUnusedDeletedComponent(context.graph, child)
-    )
-}
-
-/**
- * A deleted main component kept for its instances that none uses any more: a save leaves it out,
- * as Figma's does.
- */
-export function isUnusedDeletedComponent(graph: SceneGraph, node: SceneNode): boolean {
-  return node.deletedFrom.length > 0 && unusedKeptComponents(graph).has(node.id)
+    .filter((child) => !child.internalOnly && child.sharedStyleType === null)
 }
 
 /** Stroke geometry and lock state, which a layer's record and its instance claims both write. */
@@ -798,6 +786,9 @@ export function sceneNodeToKiwiWithContext(
     nc.resizeToFit = true
   }
   const saved = savedFieldsOf(node)
+  if (saved.has('symbolData') && !namesMissingComponent(context, node)) {
+    saved.supersede(...MISSING_COMPONENT_FIELDS)
+  }
   applyNodeStateProps(node, nc)
   applyNodeVisualProps(context, node, nc, saved)
   applyKeptFields(node, nc, saved)

@@ -143,6 +143,7 @@
   "conflictYourCopyName": "{name} (tu copia)",
   "conflictYouOnThisDevice": "Tú, en este dispositivo",
   "conflictResolveFailed": "No se pudo resolver el conflicto. Tus cambios siguen en este dispositivo.",
+  "conflictCopyKept": "Se guardó una copia de tu versión como «{name}».",
   "statusViewOnlyDetail": "Puedes explorar y seguir a otros; tus cambios no llegarán a nadie.",
   "statusStorageFull": "Almacenamiento lleno",
   "statusStorageFullDetail": "El propietario de este archivo ha usado todo su almacenamiento, así que solo se puede ver hasta que se libere espacio o su plan crezca. Aún se puede abrir, descargar y eliminar.",
@@ -205,6 +206,7 @@
   "settingsShowOnHome": "Mostrar en Inicio",
   "settingsDisconnectServer": "Desconectar servidor",
   "settingsSignOutFailed": "No se pudo cerrar sesión. Comprueba tu conexión y vuelve a intentarlo.",
+  "settingsDisconnectSessionLeft": "Servidor desconectado, pero no se pudo cerrar la sesión. Es posible que tu sesión en el servidor siga activa.",
   "settingsDisconnectHeading": "¿Desconectar {host}?",
   "settingsDisconnectDescription": "Se cerrará tu sesión y sus espacios de trabajo desaparecerán de Inicio en este dispositivo. Tus documentos se quedan en el servidor y puedes volver a conectarte cuando quieras.",
   "settingsDisconnectUnsavedDescription": {

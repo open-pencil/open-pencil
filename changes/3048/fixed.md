@@ -1,3 +1,0 @@
-- Escape cancels a drag on a number field and restores its starting value, keeping the selection.
-- Cancelling a number field on layers with different values puts each layer back instead of setting them all to 0.
-- Dragging one side's stroke weight is one undo step.

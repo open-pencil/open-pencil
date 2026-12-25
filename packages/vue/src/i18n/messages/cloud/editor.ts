@@ -196,6 +196,7 @@ export const cloudMessageDefaults = {
   conflictYourCopyName: params('{name} (your copy)'),
   conflictYouOnThisDevice: 'You, on this device',
   conflictResolveFailed: 'Couldn’t resolve the conflict. Your changes are still on this device.',
+  conflictCopyKept: params('A copy of your version was saved as “{name}”.'),
 
   // Status
   statusViewOnlyDetail: 'You can look around and follow others; your changes won’t reach anyone.',
@@ -338,6 +339,8 @@ export const cloudMessageDefaults = {
   settingsShowOnHome: 'Show on Home',
   settingsDisconnectServer: 'Disconnect server',
   settingsSignOutFailed: 'Couldn’t sign out. Check your connection and try again.',
+  settingsDisconnectSessionLeft:
+    'Server disconnected, but signing out there failed. Your session on it may still be active.',
   settingsDisconnectHeading: params('Disconnect {host}?'),
   settingsDisconnectDescription:
     'You’re signed out and its workspaces leave Home on this device. Your documents stay on the server, and you can connect again anytime.',
