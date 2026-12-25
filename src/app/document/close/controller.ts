@@ -14,7 +14,9 @@ export function holdsUnkeptEdits(document: ClosableDocument): boolean {
 
 export async function confirmDocumentClose(
   document: ClosableDocument,
-  choose: () => Promise<CloseChoice>
+  choose: () => Promise<CloseChoice>,
+  /** How the chosen save runs, which may ask the person something more. */
+  save: () => Promise<boolean> = () => document.saveFigFile()
 ): Promise<CloseResult> {
   if (!document.hasUnsavedChanges()) return 'saved'
   if (document.state.roomKeepsEdits) {
@@ -25,6 +27,6 @@ export async function confirmDocumentClose(
   }
   const choice = await choose()
   if (choice !== 'save') return choice
-  const saved = await document.saveFigFile()
+  const saved = await save()
   return saved && !document.hasUnsavedChanges() ? 'saved' : 'cancel'
 }
