@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { getEditingTextId } from '#tests/helpers/store'
+import { getEditingTextId, getSelectedIds } from '#tests/helpers/store'
 
 async function addTwoTopLevelTexts(page: Page) {
   return page.evaluate(() => {
@@ -87,13 +87,6 @@ async function addFrameWithNestedText(page: Page, inner = false) {
   )
 }
 
-const selectedIds = (page: Page) =>
-  page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return [...store.state.selectedIds]
-  })
-
 test('double-clicks reach nested text one level at a time and edit it last', async ({ page }) => {
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
@@ -107,9 +100,9 @@ test('double-clicks reach nested text one level at a time and edit it last', asy
   // Card is top-level, so a click reaches Inner; Inner's text takes a double-click to select and
   // another to edit, as in Figma.
   await canvas.click(145, 145)
-  await expect.poll(() => selectedIds(page)).toEqual([ids.innerId])
+  await expect.poll(() => getSelectedIds(page)).toEqual([ids.innerId])
   await canvas.dblclick(145, 145)
-  await expect.poll(() => selectedIds(page)).toEqual([ids.textId])
+  await expect.poll(() => getSelectedIds(page)).toEqual([ids.textId])
   expect(await getEditingTextId(page)).toBeNull()
   await canvas.dblclick(145, 145)
   await expect.poll(() => getEditingTextId(page)).toBe(ids.textId)
@@ -135,7 +128,7 @@ test('quick clicks reach nested text and select it; a double-click then edits', 
   for (const [count, expected] of [ids.innerId, ids.textId, ids.textId].entries()) {
     await page.mouse.down({ clickCount: count + 1 })
     await page.mouse.up({ clickCount: count + 1 })
-    await expect.poll(() => selectedIds(page)).toEqual([expected])
+    await expect.poll(() => getSelectedIds(page)).toEqual([expected])
   }
   expect(await getEditingTextId(page)).toBeNull()
   await canvas.dblclick(145, 145)
@@ -186,5 +179,5 @@ test('double-click drill enters nested text edit mode', async ({ page }) => {
   await canvas.dblclick(125, 125)
 
   await expect.poll(() => getEditingTextId(page)).toBe(ids.textId)
-  await expect.poll(() => selectedIds(page)).toEqual([ids.textId])
+  await expect.poll(() => getSelectedIds(page)).toEqual([ids.textId])
 })

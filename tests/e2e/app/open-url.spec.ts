@@ -79,9 +79,9 @@ test('a web page opens as layers with the stylesheet and pictures it links', asy
     .toEqual([{ type: 'FRAME', width: 1440 }])
   await expect
     .poll(async () =>
-      (await getPageChildren(page, { inFrame: true })).map(({ width, fillTypes, childIds }) => ({
+      (await getPageChildren(page, { inFrame: true })).map(({ width, fills, childIds }) => ({
         width,
-        image: fillTypes.includes('IMAGE'),
+        image: fills.some((fill) => fill.type === 'IMAGE'),
         artwork: childIds.length > 0
       }))
     )
@@ -115,7 +115,9 @@ test('an address that holds a picture opens it in a new design', async ({ page }
 
   await expect(dialog).toHaveCount(0)
   await expect
-    .poll(async () => (await getPageChildren(page)).map(({ fillTypes }) => fillTypes))
+    .poll(async () =>
+      (await getPageChildren(page)).map(({ fills }) => fills.map((fill) => fill.type))
+    )
     .toEqual([['IMAGE']])
 })
 

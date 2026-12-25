@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { getSelectedIds } from '#tests/helpers/store'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -17,14 +18,6 @@ function topLevelFrames(page: Page): Promise<Frame[]> {
         ? [{ id, name: node.name, x: node.x, y: node.y, parentId: node.parentId }]
         : []
     })
-  })
-}
-
-function selection(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return [...store.state.selectedIds]
   })
 }
 
@@ -53,12 +46,12 @@ test('a frame holding a dragged-in frame is selected and moved by its name', asy
   expect(await topLevelFrames(page)).toHaveLength(1)
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
-  expect(await selection(page)).toEqual([])
+  expect(await getSelectedIds(page)).toEqual([])
 
   // Its body is a background now, as in Figma, so its name is how it is picked.
   const name = await namePoint(page, outer)
   await canvas.click(name.x, name.y)
-  await expect.poll(() => selection(page)).toEqual([outer.id])
+  await expect.poll(() => getSelectedIds(page)).toEqual([outer.id])
 
   await page.keyboard.press('Escape')
   await canvas.drag(name.x, name.y, name.x + 80, name.y + 40)

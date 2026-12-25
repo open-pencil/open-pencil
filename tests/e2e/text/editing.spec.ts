@@ -1,21 +1,9 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { getEditingTextId, getSelectedNode } from '#tests/helpers/store'
+import { getEditingTextId, getPageChildren, getSelectedNode } from '#tests/helpers/store'
 
 const editor = useEditorSetup()
-
-function getPageChildren() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((n) => ({
-      type: n.type,
-      name: n.name,
-      text: n.text
-    }))
-  })
-}
 
 test('pressing T activates text tool', async () => {
   await editor.page.keyboard.press('t')
@@ -32,7 +20,7 @@ test('clicking with text tool creates a text node', async () => {
   await editor.canvas.click(200, 200)
 
   await expect
-    .poll(async () => (await getPageChildren()).some((child) => child.type === 'TEXT'))
+    .poll(async () => (await getPageChildren(editor.page)).some((child) => child.type === 'TEXT'))
     .toBe(true)
 })
 
@@ -100,12 +88,12 @@ test('creating text via store works', async () => {
 })
 
 test('undo removes text node', async () => {
-  const beforeCount = (await getPageChildren()).length
+  const beforeCount = (await getPageChildren(editor.page)).length
 
   await editor.canvas.undo()
   await editor.canvas.waitForRender()
 
-  const afterCount = (await getPageChildren()).length
+  const afterCount = (await getPageChildren(editor.page)).length
   expect(afterCount).toBe(beforeCount - 1)
 })
 

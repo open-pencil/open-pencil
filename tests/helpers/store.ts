@@ -1,6 +1,89 @@
 import type { Page } from '@playwright/test'
 
-export function getSelectedIds(page: Page) {
+import type { SceneNode } from '@open-pencil/scene-graph'
+
+/** What the probes below read of a layer; add a field here when a spec needs one more. */
+const LAYER_FIELDS = [
+  'id',
+  'type',
+  'name',
+  'componentId',
+  'childIds',
+  'x',
+  'y',
+  'width',
+  'height',
+  'rotation',
+  'flipX',
+  'visible',
+  'locked',
+  'clipsContent',
+  'layoutMode',
+  'layoutWrap',
+  'layoutGrow',
+  'layoutAlignSelf',
+  'primaryAxisSizing',
+  'counterAxisSizing',
+  'primaryAxisAlign',
+  'counterAxisAlign',
+  'itemSpacing',
+  'counterAxisSpacing',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft',
+  'minWidth',
+  'maxWidth',
+  'minHeight',
+  'maxHeight',
+  'relativeWidth',
+  'relativeHeight',
+  'cornerRadius',
+  'independentCorners',
+  'fills',
+  'strokes',
+  'strokeWeight',
+  'independentStrokeWeights',
+  'vectorNetwork',
+  'text',
+  'textAutoResize',
+  'fontSize',
+  'fontFamily',
+  'fontWeight',
+  'italic',
+  'styleRuns'
+] as const satisfies readonly (keyof SceneNode)[]
+
+export type LayerSnapshot = Pick<SceneNode, (typeof LAYER_FIELDS)[number]>
+
+/** The selected layers, the layers on the page in view, those in its first layer, or one by ID. */
+type LayerSource = 'selection' | 'page' | 'first-frame' | { id: string }
+
+/** The layers of `source` in order, with null for one the document does not hold. */
+function readLayers(page: Page, source: LayerSource): Promise<(LayerSnapshot | null)[]> {
+  return page.evaluate(
+    ({ source, fields }) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      const layerIds = () => {
+        if (typeof source === 'object') return [source.id]
+        if (source === 'selection') return [...store.state.selectedIds]
+        const layers = store.graph.getChildren(store.state.currentPageId)
+        if (source === 'page') return layers.map((layer) => layer.id)
+        return store.graph.getChildren(layers[0].id).map((layer) => layer.id)
+      }
+      return layerIds().map((id) => {
+        const node = store.graph.getNode(id)
+        if (!node) return null
+        return Object.fromEntries(fields.map((field) => [field, node[field]])) as LayerSnapshot
+      })
+    },
+    { source, fields: LAYER_FIELDS }
+  )
+}
+
+/** How many layers are selected. */
+export function getSelectedCount(page: Page) {
   return page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
@@ -8,29 +91,54 @@ export function getSelectedIds(page: Page) {
   })
 }
 
+export function getSelectedIds(page: Page) {
+  return page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return [...store.state.selectedIds]
+  })
+}
+
+export function getFirstSelectedNodeId(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return [...store.state.selectedIds][0] ?? null
+  })
+}
+
+export function getActiveTool(page: Page) {
+  return page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return store.state.activeTool
+  })
+}
+
+export function getZoom(page: Page) {
+  return page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return store.state.zoom
+  })
+}
+
+/** How many layers the page in view holds directly. */
+export function getPageChildCount(page: Page) {
+  return page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return store.graph.getChildren(store.state.currentPageId).length
+  })
+}
+
 /**
  * The layers on the page in view, or with `inFrame`, the layers inside its first one, as a web
  * page opens in a frame the size of its window.
  */
-export function getPageChildren(page: Page, { inFrame = false }: { inFrame?: boolean } = {}) {
-  return page.evaluate((intoFrame) => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const [frame] = store.graph.getChildren(store.state.currentPageId)
-    const parentId = intoFrame ? frame.id : store.state.currentPageId
-    return store.graph.getChildren(parentId).map((n) => ({
-      id: n.id,
-      type: n.type,
-      x: n.x,
-      y: n.y,
-      width: n.width,
-      height: n.height,
-      layoutMode: n.layoutMode,
-      childIds: n.childIds,
-      vectorNetwork: n.vectorNetwork,
-      fillTypes: n.fills.map((fill) => fill.type)
-    }))
-  }, inFrame)
+export async function getPageChildren(page: Page, { inFrame = false }: { inFrame?: boolean } = {}) {
+  const layers = await readLayers(page, inFrame ? 'first-frame' : 'page')
+  return layers.filter((layer) => layer !== null)
 }
 
 /** The background color of the page in view, as the canvas shows it. */
@@ -58,114 +166,23 @@ export function getPageTexts(page: Page) {
   })
 }
 
-export function getSelectedNode(page: Page) {
-  return page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const id = [...store.state.selectedIds][0]
-    if (!id) return null
-    const n = store.graph.getNode(id)
-    if (!n) return null
-    return {
-      id: n.id,
-      type: n.type,
-      name: n.name,
-      text: n.text,
-      x: n.x,
-      y: n.y,
-      width: n.width,
-      height: n.height,
-      rotation: n.rotation,
-      visible: n.visible,
-      layoutMode: n.layoutMode,
-      primaryAxisAlign: n.primaryAxisAlign,
-      counterAxisAlign: n.counterAxisAlign,
-      itemSpacing: n.itemSpacing,
-      childIds: n.childIds,
-      cornerRadius: n.cornerRadius,
-      independentCorners: n.independentCorners,
-      independentStrokeWeights: n.independentStrokeWeights,
-      flipX: n.flipX,
-      clipsContent: n.clipsContent,
-      fills: n.fills,
-      strokes: n.strokes,
-      fontSize: n.fontSize,
-      fontFamily: n.fontFamily,
-      fontWeight: n.fontWeight,
-      italic: n.italic,
-      strokeWeight: n.strokeWeight,
-      textAutoResize: n.textAutoResize
-    }
+/** The first selected layer, or null when nothing is selected. */
+export async function getSelectedNode(page: Page) {
+  const [layer] = await readLayers(page, 'selection')
+  return layer ?? null
+}
+
+export async function getSelectedNodes(page: Page) {
+  const layers = await readLayers(page, 'selection')
+  return layers.map((layer) => {
+    if (!layer) throw new Error('A selected layer is missing from the document')
+    return layer
   })
 }
 
-export function getSelectedNodes(page: Page) {
-  return page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return [...store.state.selectedIds].map((id) => {
-      const n = store.graph.getNode(id)
-      if (!n) throw new Error(`Selected node ${id} not found`)
-      return {
-        id: n.id,
-        name: n.name,
-        type: n.type,
-        x: n.x,
-        y: n.y,
-        width: n.width,
-        height: n.height,
-        fills: n.fills
-      }
-    })
-  })
-}
-
-export function getNodeById(page: Page, id: string) {
-  return page.evaluate((nodeId: string) => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const n = store.graph.getNode(nodeId)
-    if (!n) return null
-    return {
-      id: n.id,
-      type: n.type,
-      x: n.x,
-      y: n.y,
-      width: n.width,
-      height: n.height,
-      rotation: n.rotation,
-      layoutMode: n.layoutMode,
-      primaryAxisSizing: n.primaryAxisSizing,
-      counterAxisSizing: n.counterAxisSizing,
-      layoutGrow: n.layoutGrow,
-      layoutAlignSelf: n.layoutAlignSelf,
-      primaryAxisAlign: n.primaryAxisAlign,
-      counterAxisAlign: n.counterAxisAlign,
-      itemSpacing: n.itemSpacing,
-      counterAxisSpacing: n.counterAxisSpacing,
-      layoutWrap: n.layoutWrap,
-      fontSize: n.fontSize,
-      strokeWeight: n.strokeWeight,
-      paddingTop: n.paddingTop,
-      paddingRight: n.paddingRight,
-      paddingBottom: n.paddingBottom,
-      paddingLeft: n.paddingLeft,
-      minWidth: n.minWidth,
-      maxWidth: n.maxWidth,
-      minHeight: n.minHeight,
-      maxHeight: n.maxHeight,
-      relativeWidth: n.relativeWidth,
-      relativeHeight: n.relativeHeight,
-      childIds: n.childIds,
-      cornerRadius: n.cornerRadius,
-      flipX: n.flipX,
-      clipsContent: n.clipsContent,
-      fills: n.fills,
-      fontWeight: n.fontWeight,
-      italic: n.italic,
-      styleRuns: n.styleRuns
-    }
-  }, id)
+export async function getNodeById(page: Page, id: string) {
+  const [layer] = await readLayers(page, { id })
+  return layer
 }
 
 export function getEditingTextId(page: Page) {

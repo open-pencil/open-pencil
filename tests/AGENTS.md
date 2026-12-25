@@ -9,6 +9,7 @@
 - Address a package's source by `#<pkg>/*` and its own helpers by `#<pkg>-tests/*` (`#core-tests/*`, `#fig-tests/*`); never drill with `../../`. Registering a new alias means `imports` in the package manifest and `PACKAGE_ALIASES`/`PACKAGE_ALIAS_OWNERS` in `tools/checks/architecture/src/steiger-rules/support.ts`.
 - Reach repository files, such as `tests/fixtures`, through `repoPath`/`testPath` in `tests/helpers/paths.ts`, or a package helper's `workspaceRoot()`, which finds the root by its lockfile; never climb from `import.meta` (`@open-pencil/imports/no-deep-parent-relative-paths`).
 - Owner-local helpers and fixtures stay local; a helper more than one owner's unit tests use belongs in `@open-pencil/test-support`, never copied (`packages/test-support`). Central `tests/helpers/<domain>/` serves app, integration, and E2E specs.
+- Read selection, page layers, the active tool, and zoom through the named probes in `tests/helpers/store.ts`, never a copy in the spec; a layer field a spec needs is one more entry in its `LAYER_FIELDS`.
 - A canvas driver builds its scene module in the page through `pageScene` and sets the view through `showView`; unit tests and scenes take solid paints from `@open-pencil/test-support/paints`, scenes their gradients from `paints.ts`, and hidden board tools share `toolDriver` (`tests/helpers/canvas/page-scene.ts`). `bun run test:dupes:helpers` fails on a copied helper.
 - Never commit temporary, diagnostic, or profile specs; keep them in ignored `scratch/`.
 
