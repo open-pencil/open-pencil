@@ -11,18 +11,17 @@ import { startServer } from '#mcp/server'
 import { mcpClientToken } from '#mcp/tool/client-token'
 import { parseDiscoveryInfo } from '#mcp/transport/discovery'
 
-import { connectMockBrowser, openWs, readHealth } from '../helpers/server'
+import {
+  connectMockBrowser,
+  openWs,
+  readHealth,
+  TEST_AUTH_TOKEN,
+  useSocketDir
+} from '../helpers/server'
 
-const isUnix = process.platform !== 'win32'
-const SOCKET_DIR = join(tmpdir(), `openpencil-test-client-token-${process.pid}`)
 const ROOT = join(tmpdir(), `open-pencil-client-token-root-${process.pid}`)
-const TEST_AUTH_TOKEN = 'test-auth-token'
-let testCounter = 0
 
-function testSocketPath(): string | null {
-  if (!isUnix) return null
-  return join(SOCKET_DIR, `mcp-test-${process.pid}-${++testCounter}.sock`)
-}
+const nextSocketPath = useSocketDir('client-token')
 
 describe('MCP client token', () => {
   /** A server with eval off and a file root, an app attached, and both of its tokens. */
@@ -34,12 +33,11 @@ describe('MCP client token', () => {
       commands: () => string[]
     }) => Promise<void>
   ) {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     await mkdir(ROOT, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       enableEval: false,
       mcpRoot: ROOT
