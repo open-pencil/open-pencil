@@ -158,3 +158,19 @@ describe('preview islands', () => {
     expect(shown?.opacity).toBe(0.5)
   })
 })
+
+test('an instance whose links loop back to it, as damaged data can, resolves unchanged', () => {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const card = graph.createNode('FRAME', pageId, { name: 'Card' })
+  const first = graph.createNode('INSTANCE', card.id, { name: 'First' })
+  const second = graph.createNode('INSTANCE', card.id, { name: 'Second', componentId: first.id })
+  graph.updateNode(first.id, { componentId: second.id })
+
+  const shown = resolvePlayState(
+    graph,
+    card.id,
+    new Map([['First', { variants: { State: 'On' } }]])
+  )
+  expect(shown.getNode(first.id)?.componentId).toBe(second.id)
+})
