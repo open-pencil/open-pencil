@@ -34,7 +34,7 @@ export const SERVER_RPC_DEADLINE_MS = APP_WAIT_DEADLINE_MS + APP_RPC_DEADLINE_MS
 export const PERSON_WAIT_DEADLINE_MS = 10 * MINUTE_MS
 /** How much longer a client waits than the server, so the server's answer arrives first. */
 const CLIENT_RPC_MARGIN_MS = 5 * SECOND_MS
-/** How long a client of the server, such as the stdio bridge or the CLI, waits for a call in all. */
+/** How long a client of the server, such as the CLI, waits for a call in all. */
 export const CLIENT_RPC_DEADLINE_MS = SERVER_RPC_DEADLINE_MS + CLIENT_RPC_MARGIN_MS
 
 /** The tools that set their own limit, as waiting on a model or rendering a page does. */
