@@ -1,5 +1,6 @@
 import { shallowRef } from 'vue'
 
+import { saveAskingToReplace, type ConflictingDocument } from '@/app/document/io/save/conflict/save'
 import { IS_TAURI } from '@/constants'
 
 import { confirmDocumentClose, type ClosableDocument, type CloseChoice } from './controller'
@@ -16,15 +17,22 @@ export function answerClosePrompt(choice: CloseChoice): void {
   resolve?.(choice)
 }
 
-export function requestDocumentClose(document: ClosableDocument, documentName: string) {
+export function requestDocumentClose(
+  document: ClosableDocument & ConflictingDocument,
+  documentName: string
+) {
   const result = pending.then(() =>
-    confirmDocumentClose(document, async () => {
-      if (IS_TAURI) return chooseNativeDocumentClose(documentName)
-      return new Promise<CloseChoice>((resolve) => {
-        resolvePrompt = resolve
-        closePrompt.value = { documentName }
-      })
-    })
+    confirmDocumentClose(
+      document,
+      async () => {
+        if (IS_TAURI) return chooseNativeDocumentClose(documentName)
+        return new Promise<CloseChoice>((resolve) => {
+          resolvePrompt = resolve
+          closePrompt.value = { documentName }
+        })
+      },
+      () => saveAskingToReplace(document)
+    )
   )
   pending = result.then(
     () => undefined,

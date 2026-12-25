@@ -10,6 +10,7 @@ import {
   type StorageAdapter,
   type StorageLocation
 } from '@/app/integrations/storage'
+import type { StorageLayerStatus } from '@/app/integrations/storage/types'
 import { createMemoryLocalCanvasStore, type LocalCanvasStore } from '@/app/storage/local-store'
 import { resetLocalCanvasStoreForTests } from '@/app/storage/local-store/store'
 import {
@@ -42,6 +43,8 @@ export function revisionedProvider() {
   const writes: { id: string; base: string | null }[] = []
   /** The cover each write carried, by write. */
   const covers: (number[] | null)[] = []
+  /** The layers with a status each write carried, by write. */
+  const statuses: (StorageLayerStatus[] | undefined)[] = []
   // The Cloud adapter can report a conflict without being able to name the newer revision.
   let conflictsNameRevision = true
   /** Ids of documents in the provider's Trash, which take no saves. */
@@ -85,6 +88,7 @@ export function revisionedProvider() {
       writes.push({ id, base })
       if (trashed.has(id)) throw new StorageDocumentInTrashError('In Trash')
       covers.push(options?.cover ? [...options.cover] : null)
+      statuses.push(options?.statuses)
       if (current && current.revision !== base) {
         throw new StorageRevisionConflictError(conflictsNameRevision ? current.revision : null)
       }
@@ -108,6 +112,7 @@ export function revisionedProvider() {
     documents,
     writes,
     covers,
+    statuses,
     trashed,
     hideConflictRevisions() {
       conflictsNameRevision = false

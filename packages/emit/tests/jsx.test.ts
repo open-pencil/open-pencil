@@ -30,7 +30,7 @@ describe('JSX text', () => {
     expect(card([], [jsx.text('Hello')])).toBe('<Card>Hello</Card>')
   })
 
-  test.each(['{braces}', '<tag>', 'a & b', 'one\ntwo', ' padded '])(
+  test.each(['{braces}', '<tag>', 'a & b', 'one\ntwo', 'one\ttwo', ' padded '])(
     'writes %p as a string expression',
     (value) => {
       expect(card([], [jsx.text(value)])).toBe(`<Card>{${JSON.stringify(value)}}</Card>`)
@@ -46,9 +46,12 @@ describe('JSX inline text', () => {
     )
   })
 
-  test.each(['{braces}', 'a & b', 'one\ntwo', ''])('writes %p as a string expression', (value) => {
-    expect(card([], [jsx.inlineText(value)])).toBe(`<Card>{${JSON.stringify(value)}}</Card>`)
-  })
+  test.each(['{braces}', 'a & b', 'one\ntwo', 'one\ttwo', ''])(
+    'writes %p as a string expression',
+    (value) => {
+      expect(card([], [jsx.inlineText(value)])).toBe(`<Card>{${JSON.stringify(value)}}</Card>`)
+    }
+  )
 })
 
 describe('JSX elements', () => {

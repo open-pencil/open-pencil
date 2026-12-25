@@ -143,5 +143,13 @@
   "commentSomeone": "Quelqu’un",
   "openComment": "Ouvrir le commentaire",
   "commentSettings": "Vous recevez ces e-mails selon vos réglages de notifications. Modifiez-les dans {link}.",
-  "commentSettingsLink": "les réglages de votre compte"
+  "commentSettingsLink": "les réglages de votre compte",
+  "webhookPausedSubject": "Un webhook de {workspace} a été mis en pause",
+  "webhookPausedHeading": "Webhook mis en pause",
+  "webhookPausedPreview": "OpenPencil n’envoie plus d’événements à {url}.",
+  "webhookPaused": "OpenPencil a mis en pause un webhook de l’espace de travail « {workspace} » qui envoie des événements à {url}.",
+  "webhookPausedFailing": "Les envois vers ce webhook ont échoué pendant trois jours.",
+  "webhookPausedGone": "L’adresse a répondu qu’elle n’existe plus et a demandé qu’on ne lui envoie plus de requêtes.",
+  "webhookPausedResume": "Plus rien ne lui sera envoyé tant qu’un administrateur ne l’aura pas réactivé dans les réglages Webhooks de l’espace de travail, dans OpenPencil.",
+  "webhookPausedAction": "Ouvrir OpenPencil"
 }

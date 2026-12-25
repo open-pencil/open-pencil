@@ -142,7 +142,7 @@ export const en: LandingMessages = {
         { title: 'Glass, progressive blur, noise, and texture' },
         { title: 'Image adjustments' },
         { title: 'The Scale tool' },
-        { title: 'A faster canvas' },
+        { title: 'A faster canvas, even on huge pages' },
         { title: 'Comments and voice calls in shared rooms' },
         { title: 'Interactive components and preview' },
         { title: 'Linting with one-click fixes' },
@@ -155,19 +155,46 @@ export const en: LandingMessages = {
         { title: 'Libraries on Cloud and from the community' },
         { title: 'ChatGPT, Claude, and Grok connected to Cloud' },
         { title: 'The editor and shared documents, embedded in your site' },
-        { title: 'A canvas minimap' }
+        { title: 'A canvas minimap' },
+        { title: 'Lottie import and export' },
+        { title: 'DESIGN.md design systems' },
+        { title: 'Plan mode for the AI' },
+        { title: 'Images and icons from Cloud or your ChatGPT plan' },
+        { title: 'A component browser' },
+        { title: 'Libraries as files' },
+        { title: 'Relative sizes and calc()' },
+        { title: 'Skew' },
+        { title: 'Find and replace' }
       ]
     },
     now: {
       label: 'Now',
       entries: [
         {
-          title: 'Image and SVG generation',
-          detail: 'Pictures and icons, generated with Cloud credits.'
+          title: 'Figma fidelity',
+          detail:
+            'Toward full compatibility: .fig files that open, render, and save as they do in Figma.'
         },
         {
-          title: 'Figma fidelity',
-          detail: '.fig files that open, render, and save as they do in Figma.'
+          title: 'A faster renderer',
+          detail: 'Written in Rust, for the largest files.'
+        },
+        {
+          title: 'Themes and a more modern look',
+          detail: 'A refreshed interface, with themes to choose from.'
+        },
+        {
+          title: 'Agents that work like designers',
+          detail:
+            'A space to collect references, draft alternatives side by side, compare, and refine.'
+        },
+        {
+          title: 'Webhooks',
+          detail: 'Workspace, document, comment, and version events, sent to your own services.'
+        },
+        {
+          title: 'Design references for agents',
+          detail: 'References and other context for agents, paid from Cloud credits.'
         },
         {
           title: 'Presentation templates',
@@ -184,16 +211,26 @@ export const en: LandingMessages = {
       leads: [],
       entries: [
         {
-          title: 'Agents that work like designers',
-          detail: 'Collect references, draft alternatives side by side, compare, and refine.'
+          title: 'Components from React and Vue',
+          detail: 'Import, preview, and edit components straight from React and Vue projects.'
+        },
+        {
+          title: 'Design versioning and Git',
+          detail: 'Structured diffs of design changes, with branches and merges in Git.'
         },
         {
           title: 'Single sign-on',
-          detail: 'OIDC and SSO for teams, with service accounts and webhooks.'
+          detail: 'OIDC and SSO for teams, with service accounts.'
         },
         {
           title: 'Projects and folders',
-          detail: 'Organize Cloud workspaces, with templates and search.'
+          detail:
+            'Organize large projects, component libraries, and Cloud workspaces, with templates and search.'
+        },
+        {
+          title: 'An iOS companion app',
+          detail:
+            'Open and present documents, follow a room, reply to comments, and get notifications.'
         }
       ]
     },
@@ -201,13 +238,24 @@ export const en: LandingMessages = {
       label: 'Later',
       entries: [
         {
-          title: 'iOS and Android apps',
-          detail: 'A companion app, and the editor itself on phones and tablets.'
+          title: 'The editor on phones and tablets',
+          detail: 'The editor itself on Android and iPadOS, and the companion app on Android.'
         },
-        { title: 'Governed design systems', detail: 'Propose, review, publish, and migrate.' },
+        {
+          title: 'Governed design systems',
+          detail: 'Propose, review, publish, and migrate.'
+        },
         {
           title: 'Advanced prototyping',
           detail: 'Flows between screens, state, and logic, until the prototype is your app.'
+        },
+        {
+          title: 'Svelte support',
+          detail: 'Svelte components, beside React and Vue.'
+        },
+        {
+          title: '3D animation',
+          detail: 'Layers that move and turn in 3D on the timeline.'
         }
       ]
     }

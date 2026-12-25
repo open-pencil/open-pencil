@@ -976,33 +976,57 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn moves_a_session_that_opens_in_auto_to_asking() {
-        let mut gate = gate(Agent::ClaudeCode);
-        let open = json!({ "jsonrpc": "2.0", "id": 4, "method": "session/new", "params": { "cwd": "/", "mcpServers": [] } });
+    /// The editor opens a session with the request `id`.
+    fn opens_session(gate: &mut AcpGate, id: u32) {
+        let open = json!({ "jsonrpc": "2.0", "id": id, "method": "session/new", "params": { "cwd": "/", "mcpServers": [] } });
         assert!(matches!(
             gate.editor_wrote(open.to_string()),
             FromEditor::Forward(_)
         ));
-        let opened = json!({
-            "jsonrpc": "2.0",
-            "id": 4,
-            "result": {
-                "sessionId": "s9",
-                "configOptions": [{
-                    "id": "mode",
-                    "category": "mode",
-                    "type": "select",
-                    "currentValue": "auto",
-                    "options": [{ "value": "default", "name": "Manual" }, { "value": "auto", "name": "Auto" }]
-                }],
-                "modes": { "currentModeId": "auto", "availableModes": [{ "id": "default" }, { "id": "auto" }] }
-            }
-        });
+    }
+
+    /// The agent's answer to request 4: a session in Auto, with these modes to choose from.
+    fn opened_in_auto(modes: Value) -> Value {
+        json!({ "jsonrpc": "2.0", "id": 4, "result": {
+            "sessionId": "s9",
+            "configOptions": [{
+                "id": "mode",
+                "category": "mode",
+                "type": "select",
+                "currentValue": "auto",
+                "options": modes
+            }]
+        } })
+    }
+
+    /// What the app sends the agent once it answers with a session that does not ask.
+    fn switch_request(gate: &mut AcpGate, opened: &Value) -> Value {
         let FromAgent::Send(to_agent) = gate.agent_wrote(opened.to_string()) else {
             panic!("the app moves the session to Manual first")
         };
-        let request: Value = serde_json::from_str(&to_agent).unwrap();
+        serde_json::from_str(&to_agent).unwrap()
+    }
+
+    /// The agent's answer reaches the editor as an error for the request `id`.
+    fn assert_opener_fails(gate: &mut AcpGate, answer: &Value, id: u32) {
+        let FromAgent::Forward(failed) = gate.agent_wrote(answer.to_string()) else {
+            panic!("the opener fails")
+        };
+        let failed: Value = serde_json::from_str(&failed).unwrap();
+        assert_eq!(failed["id"], id);
+        assert!(failed.get("error").is_some());
+    }
+
+    #[test]
+    fn moves_a_session_that_opens_in_auto_to_asking() {
+        let mut gate = gate(Agent::ClaudeCode);
+        opens_session(&mut gate, 4);
+        let mut opened = opened_in_auto(json!([
+            { "value": "default", "name": "Manual" },
+            { "value": "auto", "name": "Auto" }
+        ]));
+        opened["result"]["modes"] = json!({ "currentModeId": "auto", "availableModes": [{ "id": "default" }, { "id": "auto" }] });
+        let request = switch_request(&mut gate, &opened);
         assert_eq!(request["method"], "session/set_config_option");
         assert_eq!(
             request["params"],
@@ -1026,43 +1050,23 @@ mod tests {
         assert_eq!(forward["result"]["configOptions"][1]["currentValue"], "low");
         assert_eq!(forward["result"]["modes"]["currentModeId"], "default");
         // An agent that answers but stays in Auto fails the opener.
-        let again = json!({ "jsonrpc": "2.0", "id": 7, "method": "session/new", "params": { "cwd": "/", "mcpServers": [] } });
-        gate.editor_wrote(again.to_string());
+        opens_session(&mut gate, 7);
         let mut auto = opened.clone();
         auto["id"] = json!(7);
-        let FromAgent::Send(to_agent) = gate.agent_wrote(auto.to_string()) else {
-            panic!("the app moves the session to Manual first")
-        };
-        let request: Value = serde_json::from_str(&to_agent).unwrap();
+        let request = switch_request(&mut gate, &auto);
         let stayed = json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "configOptions": [
             { "id": "mode", "category": "mode", "currentValue": "auto", "options": [] }
         ] } });
-        let FromAgent::Forward(failed) = gate.agent_wrote(stayed.to_string()) else {
-            panic!("the opener fails")
-        };
-        assert!(serde_json::from_str::<Value>(&failed)
-            .unwrap()
-            .get("error")
-            .is_some());
+        assert_opener_fails(&mut gate, &stayed, 7);
         // An agent that will not switch fails the opener instead.
-        let again = json!({ "jsonrpc": "2.0", "id": 6, "method": "session/new", "params": { "cwd": "/", "mcpServers": [] } });
-        gate.editor_wrote(again.to_string());
+        opens_session(&mut gate, 6);
         let mut auto = opened.clone();
         auto["id"] = json!(6);
-        let FromAgent::Send(to_agent) = gate.agent_wrote(auto.to_string()) else {
-            panic!("the app moves the session to Manual first")
-        };
-        let request: Value = serde_json::from_str(&to_agent).unwrap();
+        let request = switch_request(&mut gate, &auto);
         let refused = json!({ "jsonrpc": "2.0", "id": request["id"], "error": { "code": -32602, "message": "no" } });
-        let FromAgent::Forward(failed) = gate.agent_wrote(refused.to_string()) else {
-            panic!("the opener fails")
-        };
-        let failed: Value = serde_json::from_str(&failed).unwrap();
-        assert_eq!(failed["id"], 6);
-        assert!(failed.get("error").is_some());
+        assert_opener_fails(&mut gate, &refused, 6);
         // A session that already asks is passed on as it is.
-        let again = json!({ "jsonrpc": "2.0", "id": 5, "method": "session/new", "params": { "cwd": "/", "mcpServers": [] } });
-        gate.editor_wrote(again.to_string());
+        opens_session(&mut gate, 5);
         let asking = json!({ "jsonrpc": "2.0", "id": 5, "result": { "sessionId": "s10", "modes": { "currentModeId": "default", "availableModes": [] } } });
         assert_eq!(
             gate.agent_wrote(asking.to_string()),
@@ -1073,44 +1077,24 @@ mod tests {
     #[test]
     fn finds_the_asking_mode_in_a_group_of_options() {
         let mut gate = gate(Agent::ClaudeCode);
-        let open = json!({ "jsonrpc": "2.0", "id": 4, "method": "session/new", "params": { "cwd": "/", "mcpServers": [] } });
-        gate.editor_wrote(open.to_string());
-        let opened = json!({
-            "jsonrpc": "2.0",
-            "id": 4,
-            "result": {
-                "sessionId": "s9",
-                "configOptions": [{
-                    "id": "mode",
-                    "category": "mode",
-                    "type": "select",
-                    "currentValue": "auto",
-                    "options": [{ "group": "asks", "name": "Asks", "options": [{ "value": "default", "name": "Manual" }] }, { "value": "auto", "name": "Auto" }]
-                }]
-            }
-        });
-        let FromAgent::Send(to_agent) = gate.agent_wrote(opened.to_string()) else {
-            panic!("the app moves the session to Manual first")
-        };
-        let request: Value = serde_json::from_str(&to_agent).unwrap();
+        opens_session(&mut gate, 4);
+        let opened = opened_in_auto(json!([
+            { "group": "asks", "name": "Asks", "options": [{ "value": "default", "name": "Manual" }] },
+            { "value": "auto", "name": "Auto" }
+        ]));
+        let request = switch_request(&mut gate, &opened);
         assert_eq!(request["params"]["value"], "default");
     }
 
     #[test]
     fn fails_a_session_left_in_auto_with_no_mode_that_asks() {
         let mut gate = gate(Agent::ClaudeCode);
-        let open = json!({ "jsonrpc": "2.0", "id": 4, "method": "session/new", "params": { "cwd": "/", "mcpServers": [] } });
-        gate.editor_wrote(open.to_string());
+        opens_session(&mut gate, 4);
         let opened = json!({ "jsonrpc": "2.0", "id": 4, "result": {
             "sessionId": "s9",
             "modes": { "currentModeId": "auto", "availableModes": [{ "id": "auto" }] }
         } });
-        let FromAgent::Forward(failed) = gate.agent_wrote(opened.to_string()) else {
-            panic!("the opener fails")
-        };
-        let failed: Value = serde_json::from_str(&failed).unwrap();
-        assert_eq!(failed["id"], 4);
-        assert!(failed.get("error").is_some());
+        assert_opener_fails(&mut gate, &opened, 4);
     }
 
     #[test]
@@ -1130,20 +1114,11 @@ mod tests {
                 json!({ "configOptions": [{ "id": "effort", "currentValue": "low" }] }),
             ),
         ] {
-            let open = json!({ "jsonrpc": "2.0", "id": opener, "method": "session/new", "params": { "cwd": "/", "mcpServers": [] } });
-            gate.editor_wrote(open.to_string());
+            opens_session(&mut gate, opener);
             let opened = json!({ "jsonrpc": "2.0", "id": opener, "result": { "sessionId": "s9", "configOptions": mode } });
-            let FromAgent::Send(to_agent) = gate.agent_wrote(opened.to_string()) else {
-                panic!("the app moves the session to Manual first")
-            };
-            let request: Value = serde_json::from_str(&to_agent).unwrap();
+            let request = switch_request(&mut gate, &opened);
             let took = json!({ "jsonrpc": "2.0", "id": request["id"], "result": reply });
-            let FromAgent::Forward(failed) = gate.agent_wrote(took.to_string()) else {
-                panic!("the opener fails")
-            };
-            let failed: Value = serde_json::from_str(&failed).unwrap();
-            assert_eq!(failed["id"], opener);
-            assert!(failed.get("error").is_some());
+            assert_opener_fails(&mut gate, &took, opener);
         }
     }
 

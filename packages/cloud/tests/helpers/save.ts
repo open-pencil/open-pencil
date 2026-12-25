@@ -1,4 +1,5 @@
 import type { CloudContractClient } from '#cloud/client/contract'
+import type { CommitUploadInput } from '#cloud/contract'
 import type { CloudDatabase, ObjectStore } from '#cloud/server'
 import { zipSync } from 'fflate'
 import { fromUint8Array, toUint8Array } from 'js-base64'
@@ -63,14 +64,15 @@ async function uploadImage(
 /**
  * Saves a document the way the editor does, as a file that carries `THUMBNAIL_PNG`, with `cover`
  * as the cover the save drew when given, and answers the revision it made. `label` makes each
- * save's bytes differ.
+ * save's bytes differ; `commit` adds what else an editor sends with it, such as a new title.
  */
 export async function saveDocument(
   saver: DocumentSaver,
   documentId: string,
   baseRevisionId: string | null,
   label: string,
-  cover?: Uint8Array
+  cover?: Uint8Array,
+  commit: Pick<CommitUploadInput, 'name' | 'statuses'> = {}
 ): Promise<string> {
   const { api, database, objects } = saver
   const coverChecksum = cover ? await uploadImage(saver, documentId, cover) : undefined
@@ -101,7 +103,7 @@ export async function saveDocument(
   })
   const committed = await api.documents.commitUpload({
     params: { uploadId: upload.id },
-    body: { checksum, cover: coverChecksum }
+    body: { checksum, cover: coverChecksum, ...commit }
   })
   const revision = committed.document.currentRevisionId
   if (!revision) throw new Error('The save left no revision')

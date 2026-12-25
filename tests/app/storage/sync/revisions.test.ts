@@ -82,6 +82,49 @@ describe('storage revisions', () => {
     expect(provider.covers).toEqual([[9, 9], null])
   })
 
+  test('sends the statuses a save listed with its file, and none once a save lists none', async () => {
+    const statuses = [{ id: '1:2', name: 'Card', status: { id: 'ready-for-dev', name: 'Ready' } }]
+    await persistStorageCanvasLocally({
+      ...location,
+      canvasId: 'canvas-1',
+      name: 'Design',
+      figBytes: new Uint8Array([1]),
+      statuses
+    })
+    await drain()
+    await save('canvas-1', [1, 2])
+
+    expect(provider.statuses).toEqual([statuses, undefined])
+  })
+
+  test('sends the statuses of a save set aside for another window’s with that save', async () => {
+    const status = (name: string) => [
+      { id: '1:2', name: 'Card', status: { id: 'ready-for-dev', name } }
+    ]
+    setOnline(false)
+    await persistStorageCanvasLocally({
+      ...location,
+      canvasId: 'canvas-1',
+      name: 'Design',
+      figBytes: new Uint8Array([1]),
+      statuses: status('First')
+    })
+    // Another window's save, made from what was stored rather than the first save, takes the copy.
+    await persistStorageCanvasLocally({
+      ...location,
+      canvasId: 'canvas-1',
+      name: 'Design',
+      figBytes: new Uint8Array([2]),
+      statuses: status('Second'),
+      base: { localRevision: null, remoteRevision: null }
+    })
+    setOnline(true)
+    await drain()
+
+    expect(provider.statuses[0]).toEqual(status('First'))
+    expect(provider.statuses.at(-1)).toEqual(status('Second'))
+  })
+
   test('keeps both versions and waits for a choice when someone else saved first', async () => {
     await save('canvas-1', [1])
     provider.saveElsewhere('canvas-1', new Uint8Array([9]))

@@ -1,3 +1,5 @@
+import { partition } from 'es-toolkit/array'
+
 import { insertAll } from '@open-pencil/std/arrays'
 
 import { rendererNow } from '#core/canvas/renderer/clock'
@@ -135,6 +137,26 @@ export class TileScheduler {
     this.jobs.sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority])
   }
 
+  /**
+   * Runs only the queued jobs matching `predicate`, on a budget of their own within the frame,
+   * adding to the `metrics` of the frame's earlier run.
+   */
+  runMatching(
+    predicate: (job: TileJob) => boolean,
+    execute: (job: TileJob, remainingMs: number) => TileJobResult,
+    budgetMs: number,
+    metrics: TileSchedulerMetrics
+  ): void {
+    const [matching, rest] = partition(this.jobs, predicate)
+    this.jobs = matching
+    try {
+      this.runFrame(execute, budgetMs, Number.POSITIVE_INFINITY, metrics)
+    } finally {
+      this.jobs = rest.concat(this.jobs)
+      metrics.remaining = this.jobs.length
+    }
+  }
+
   /** Drops queued jobs matching `predicate` and returns how many it dropped. */
   discard(predicate: (job: TileJob) => boolean): number {
     const previousCount = this.jobs.length
@@ -151,10 +173,10 @@ export class TileScheduler {
   runFrame(
     execute: (job: TileJob, remainingMs: number) => TileJobResult,
     budgetMs: number = this.budgetMs,
-    firstJobLimitMs = Number.POSITIVE_INFINITY
+    firstJobLimitMs = Number.POSITIVE_INFINITY,
+    metrics = emptyTileSchedulerMetrics()
   ): TileSchedulerMetrics {
     const frameStart = this.now()
-    const metrics = emptyTileSchedulerMetrics()
 
     let jobsExecuted = 0
     const deferred: TileJob[] = []
