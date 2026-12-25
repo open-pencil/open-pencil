@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { StorageUnavailableError, type StorageLocation } from '@/app/integrations/storage'
+import { S3HttpError } from '@/app/integrations/storage/s3/client'
 import { getOutbox, persistStorageCanvasLocally } from '@/app/storage/sync'
 import { isParkedJob } from '@/app/storage/sync/types'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
@@ -84,5 +85,21 @@ describe('a save that fails to send', () => {
     expect(events).toContain('changed')
     const [job] = await getOutbox().list()
     expect(job && isParkedJob(job)).toBe(true)
+  })
+
+  test.each([
+    ['a refusal by its status', new S3HttpError(403, 'Signature does not match'), true],
+    ['a missing credential by its status', new S3HttpError(401, 'No key given'), true],
+    [
+      'a server failure whose message holds 403',
+      new S3HttpError(503, 'Request 4031 failed'),
+      false
+    ],
+    ['a failure without a status whose message holds 401', new Error('Read 1401 bytes'), false]
+  ])('parks or retries %s', async (_what, error, parked) => {
+    await failingSave(error)
+
+    const [job] = await getOutbox().list()
+    expect(job && isParkedJob(job)).toBe(parked)
   })
 })
