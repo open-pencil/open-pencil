@@ -45,17 +45,38 @@ interface LocalCanvasDatabase extends DBSchema {
     key: string
     value: StoredBinary
   }
+  /**
+   * A document's thumbnail under its ID, and beside it, under `revisionKey`, what the write of its
+   * current revision kept besides the file. They share the file's transaction, so a save set aside
+   * always has its cover and statuses, and the store keeps the version the stable release opens,
+   * which reads only the thumbnails.
+   */
   thumb: {
     key: string
-    value: StoredBinary
+    value: StoredBinary | RevisionExtrasRow
   }
 }
 
+/** What a write kept for its revision besides the file: the cover it drew, and its statuses. */
+type RevisionExtrasRow = { cover: StoredBinary | null; statuses?: StorageLayerStatus[] }
+
+/** Where the `thumb` store keeps what the write of local `revision` kept besides the file. */
+function revisionKey(id: string, revision: number): string {
+  return `${id}\u0000${revision}`
+}
+
+/** Every revision's extras of document `id` in the `thumb` store, and not its thumbnail. */
+function revisionsOf(id: string): IDBKeyRange {
+  return IDBKeyRange.bound(`${id}\u0000`, `${id}\u0001`, false, true)
+}
+
+function isRevisionExtras(value: StoredBinary | RevisionExtrasRow): value is RevisionExtrasRow {
+  return !(value instanceof Blob || value instanceof Uint8Array || value instanceof ArrayBuffer)
+}
+
 /**
- * What a save kept for its revision besides the file: the cover it drew and the layers with a
- * status it listed. They are in a database of their own so the canvas database keeps the version
- * the stable release opens, and each names the local revision it was kept for. A row may lack
- * either; the releases that kept only covers read one without bytes as no cover.
+ * The covers the 0.19 release kept, in a database of its own, by document, with the revision each
+ * was drawn for. Read for a save that release left queued, and cleared with the document.
  */
 const localCanvasCoverDatabase = defineAppDatabase<LocalCanvasCoverDatabase>({
   name: APP_DATABASE_NAMES.localCanvasCovers,
@@ -67,19 +88,17 @@ const localCanvasCoverDatabase = defineAppDatabase<LocalCanvasCoverDatabase>({
   }
 })
 
-/** What one save kept for its revision; the releases that kept only covers always set `bytes`. */
-type RevisionExtrasRow = { revision: number; bytes?: StoredBinary; statuses?: StorageLayerStatus[] }
-
 interface LocalCanvasCoverDatabase extends DBSchema {
   cover: {
     key: string
-    value: RevisionExtrasRow
+    value: { revision: number; bytes: StoredBinary }
   }
 }
 
 /**
  * Saves set aside while another window's save holds the copy, by document and local revision, in
- * a database of their own for the same reason as covers. Each goes once its upload settles.
+ * a database of their own so the canvas database keeps the version the stable release opens. Each
+ * goes once its upload settles.
  */
 const localCanvasKeptDatabase = defineAppDatabase<LocalCanvasKeptDatabase>({
   name: APP_DATABASE_NAMES.localCanvasKept,
@@ -114,32 +133,14 @@ export function createIdbLocalCanvasStore(): LocalCanvasStore {
   const kept = connectAppDatabase(localCanvasKeptDatabase)
 
   async function readBinary(storeName: 'fig' | 'thumb', id: string): Promise<Uint8Array | null> {
-    return readStoredBinary(await (await database.open()).get(storeName, id))
+    const stored = await (await database.open()).get(storeName, id)
+    return stored && !isRevisionExtras(stored) ? readStoredBinary(stored) : null
   }
 
-  /**
-   * Gives kept save `revision` the cover and statuses its write left, once they are in. A write
-   * puts them in after its file, in another database, so another window may set the revision aside
-   * between the two: the write and the set-aside each call this after their own step, and
-   * whichever goes second fills the kept save, in either order.
-   */
-  async function fillKeptSave(id: string, revision: number): Promise<void> {
-    const extras = await (await covers.open()).get('cover', id)
-    if (extras?.revision !== revision || (!extras.bytes && !extras.statuses)) return
-    const transaction = (await kept.open()).transaction('save', 'readwrite')
-    const saves = transaction.objectStore('save')
-    const save = await saves.get([id, revision])
-    if (save && ((!save.cover && extras.bytes) || (!save.statuses && extras.statuses))) {
-      await saves.put(
-        {
-          ...save,
-          cover: save.cover ?? extras.bytes ?? null,
-          statuses: save.statuses ?? extras.statuses
-        },
-        [id, revision]
-      )
-    }
-    await transaction.done
+  /** The cover the 0.19 release kept for `revision`, for a save it left queued. */
+  async function earlierCover(id: string, revision: number): Promise<StoredBinary | null> {
+    const kept = await (await covers.open()).get('cover', id)
+    return kept?.revision === revision ? kept.bytes : null
   }
 
   return {
@@ -160,9 +161,14 @@ export function createIdbLocalCanvasStore(): LocalCanvasStore {
     },
 
     async readRevisionExtras(id: string, revision: number) {
-      const kept = await (await covers.open()).get('cover', id)
-      if (kept?.revision !== revision) return { cover: null }
-      return { cover: await readStoredBinary(kept.bytes), statuses: kept.statuses }
+      const extras = await (await database.open()).get('thumb', revisionKey(id, revision))
+      if (extras && isRevisionExtras(extras)) {
+        return {
+          cover: await readStoredBinary(extras.cover ?? undefined),
+          statuses: extras.statuses
+        }
+      }
+      return { cover: await readStoredBinary((await earlierCover(id, revision)) ?? undefined) }
     },
 
     async writeCanvas(input: LocalCanvasWriteInput) {
@@ -190,24 +196,17 @@ export function createIdbLocalCanvasStore(): LocalCanvasStore {
 
       const meta = buildWriteMeta(input, existing, hasThumb)
       await metaStore.put(meta)
-      await transaction.done
       // The cover and statuses of this revision, or none: an earlier revision's no longer match
-      // the file. A save that lost the race to a newer one leaves the newer revision's in place.
-      const coverTransaction = (await covers.open()).transaction('cover', 'readwrite')
-      const coverStore = coverTransaction.objectStore('cover')
-      const stored = await coverStore.get(input.id)
-      if (!stored || stored.revision <= meta.revision) {
-        if (input.coverBytes?.byteLength || input.statuses) {
-          const kept: RevisionExtrasRow = { revision: meta.revision }
-          if (input.coverBytes?.byteLength) kept.bytes = storeBinary(input.coverBytes)
-          if (input.statuses) kept.statuses = input.statuses
-          await coverStore.put(kept, input.id)
-        } else {
-          await coverStore.delete(input.id)
+      // the file, and a save of it still queued was set aside with them before this write.
+      await thumbStore.delete(revisionsOf(input.id))
+      if (input.coverBytes?.byteLength || input.statuses) {
+        const extras: RevisionExtrasRow = {
+          cover: input.coverBytes?.byteLength ? storeBinary(input.coverBytes) : null
         }
+        if (input.statuses) extras.statuses = input.statuses
+        await thumbStore.put(extras, revisionKey(input.id, meta.revision))
       }
-      await coverTransaction.done
-      await fillKeptSave(input.id, meta.revision)
+      await transaction.done
       return meta
     },
 
@@ -277,18 +276,18 @@ export function createIdbLocalCanvasStore(): LocalCanvasStore {
     },
 
     async keepSave(id: string, revision: number) {
-      // The row and file read together, so the bytes kept are the revision's.
-      const transaction = (await database.open()).transaction(['meta', 'fig'], 'readonly')
+      // The row, file, cover, and statuses read together, so what is kept is the revision's.
+      const transaction = (await database.open()).transaction(['meta', 'fig', 'thumb'], 'readonly')
       const meta = await transaction.objectStore('meta').get(id)
       const fig = await transaction.objectStore('fig').get(id)
+      const stored = await transaction.objectStore('thumb').get(revisionKey(id, revision))
       await transaction.done
       if (meta?.revision !== revision || !meta.hasFig || !fig) return false
-      const saved = await (await covers.open()).get('cover', id)
-      const own = saved?.revision === revision ? saved : undefined
+      const extras = stored && isRevisionExtras(stored) ? stored : undefined
+      const cover = extras ? extras.cover : await earlierCover(id, revision)
       await (
         await kept.open()
-      ).put('save', { fig, cover: own?.bytes ?? null, statuses: own?.statuses }, [id, revision])
-      await fillKeptSave(id, revision)
+      ).put('save', { fig, cover, statuses: extras?.statuses }, [id, revision])
       return true
     },
 
@@ -327,7 +326,8 @@ export function createIdbLocalCanvasStore(): LocalCanvasStore {
       await Promise.all([
         transaction.objectStore('meta').delete(id),
         transaction.objectStore('fig').delete(id),
-        transaction.objectStore('thumb').delete(id)
+        transaction.objectStore('thumb').delete(id),
+        transaction.objectStore('thumb').delete(revisionsOf(id))
       ])
       await transaction.done
       await (await covers.open()).delete('cover', id)

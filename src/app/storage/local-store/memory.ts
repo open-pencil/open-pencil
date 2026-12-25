@@ -82,13 +82,6 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
       } else {
         extras.delete(input.id)
       }
-      // A save set aside before this write's cover and statuses went in takes them now, as the
-      // IndexedDB store's does.
-      const setAside = kept.get(input.id)?.get(meta.revision)
-      if (setAside) {
-        setAside.cover ??= input.coverBytes?.byteLength ? new Uint8Array(input.coverBytes) : null
-        setAside.statuses ??= input.statuses && structuredClone(input.statuses)
-      }
       return meta
     },
 

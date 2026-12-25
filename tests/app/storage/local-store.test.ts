@@ -1,8 +1,11 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test } from 'bun:test'
 
+import { openDB } from 'idb'
+
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { APP_DATABASE_NAMES } from '@/app/storage/idb'
 import {
   createMemoryLocalCanvasStore,
   resetLocalCanvasStoreForTests
@@ -106,6 +109,53 @@ describe('local canvas store (IndexedDB)', () => {
 
     expect(writes.map((meta) => meta.revision).sort()).toEqual([1, 2])
     expect((await store.getMeta(id))?.revision).toBe(2)
+  })
+
+  test('keeps a revision’s cover and statuses beside the thumbnail without mixing them up', async () => {
+    const store = createIdbLocalCanvasStore()
+    const id = `extras-${crypto.randomUUID()}`
+    const statuses = [{ id: '1:2', name: 'Card', status: { id: 'ready-for-dev', name: 'Ready' } }]
+    const written = await store.writeCanvas({
+      id,
+      providerId: 'openpencil-cloud',
+      name: 'Extras',
+      figBytes: new Uint8Array([1]),
+      thumbBytes: new Uint8Array([3]),
+      coverBytes: new Uint8Array([7]),
+      statuses
+    })
+
+    expect([...expectDefined(await store.readThumb(id))]).toEqual([3])
+    const extras = await store.readRevisionExtras(id, written.revision)
+    expect([...expectDefined(extras.cover)]).toEqual([7])
+    expect(extras.statuses).toEqual(statuses)
+
+    await store.remove(id)
+    expect(await store.readRevisionExtras(id, written.revision)).toEqual({ cover: null })
+  })
+
+  test('sends and sets aside the cover the 0.19 release kept for a save it left queued', async () => {
+    const store = createIdbLocalCanvasStore()
+    const id = `earlier-${crypto.randomUUID()}`
+    const written = await store.writeCanvas({
+      id,
+      providerId: 'openpencil-cloud',
+      name: 'Earlier',
+      figBytes: new Uint8Array([1])
+    })
+    const covers = await openDB(APP_DATABASE_NAMES.localCanvasCovers, 1, {
+      upgrade: (database) => void database.createObjectStore('cover')
+    })
+    await covers.put('cover', { revision: written.revision, bytes: new Uint8Array([7]) }, id)
+    covers.close()
+
+    expect([
+      ...expectDefined((await store.readRevisionExtras(id, written.revision)).cover)
+    ]).toEqual([7])
+    expect(await store.keepSave(id, written.revision)).toBe(true)
+    const kept = expectDefined(await store.readKeptSave(id, written.revision))
+    expect([...expectDefined(kept.cover)]).toEqual([7])
+    await store.remove(id)
   })
 })
 
@@ -226,26 +276,6 @@ describe.each([
       statuses
     })
     expect((await store.readKeptSave('kept', unlisted.revision))?.statuses).toBeUndefined()
-  })
-
-  test('fills a save set aside before its write put the statuses in', async () => {
-    const store = createStore()
-    const statuses = [{ id: '1:2', name: 'Card', status: { id: 'ready-for-dev', name: 'Ready' } }]
-    const write = (options: { revision?: number; statuses?: typeof statuses }) =>
-      store.writeCanvas({
-        id: 'kept',
-        providerId: 'openpencil-cloud',
-        name: 'Kept',
-        figBytes: new Uint8Array([1]),
-        ...options
-      })
-
-    // Another window sets the revision aside between its file going in and its statuses.
-    const { revision } = await write({})
-    expect(await store.keepSave('kept', revision)).toBe(true)
-    await write({ revision, statuses })
-
-    expect((await store.readKeptSave('kept', revision))?.statuses).toEqual(statuses)
   })
 })
 
