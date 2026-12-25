@@ -51,54 +51,22 @@ fn unsupported<T>(reason: impl Into<String>) -> Read<T> {
     Err(Refusal::Unsupported(reason.into()))
 }
 
-/// Resources by library key and version: an exact version, else the unversioned one, else the
-/// only one (`createResourceResolver`). Of records sharing a key and version, which name one library
-/// asset, the first answers.
-#[derive(Debug, Clone, Default)]
-pub struct Library {
-    keys: HashMap<String, Vec<(String, Id)>>,
+/// What a document's variables name each other by.
+#[derive(Clone, Copy)]
+struct References<'d> {
+    document: &'d Document,
 }
 
-impl Library {
-    fn new(resources: &[NodeChange]) -> Self {
-        let mut keys: HashMap<String, Vec<(String, Id)>> = HashMap::new();
-        for resource in resources {
-            let (Some(guid), Some(key)) = (resource.guid(), resource.key()) else {
-                continue;
-            };
-            let version = resource.version().cloned().unwrap_or_default();
-            let versions = keys.entry(key.clone()).or_default();
-            if !versions.iter().any(|(known, _)| *known == version) {
-                versions.push((version, id_of(guid)));
-            }
-        }
-        Self { keys }
+impl References<'_> {
+    fn collection(self, reference: &model::VariableSetID) -> Option<Id> {
+        let (guid, asset) = (reference.guid.as_ref(), reference.asset_ref.as_deref());
+        self.document.referenced(guid, asset).as_ref().map(id_of)
     }
 
-    fn resolve(&self, guid: Option<&model::GUID>, asset: Option<&model::AssetRef>) -> Option<Id> {
-        if let Some(guid) = guid {
-            return Some(id_of(guid));
-        }
-        let asset = asset?;
-        let versions = self.keys.get(asset.key.as_deref()?);
-        let find = |wanted: &str| {
-            versions?
-                .iter()
-                .find(|(version, _)| version == wanted)
-                .map(|(_, id)| id.clone())
-        };
-        match asset.version.as_deref() {
-            Some(version) if !version.is_empty() => find(version),
-            _ => find("").or_else(|| match versions?.as_slice() {
-                [(_, only)] => Some(only.clone()),
-                _ => None,
-            }),
-        }
-    }
-
-    pub fn alias(&self, alias: Option<&model::VariableID>) -> Option<Id> {
-        let alias = alias?;
-        self.resolve(alias.guid.as_ref(), alias.asset_ref.as_deref())
+    /// The variable an alias names (`variableIdOf`).
+    fn variable(self, alias: &model::VariableID) -> Option<Id> {
+        let (guid, asset) = (alias.guid.as_ref(), alias.asset_ref.as_deref());
+        self.document.referenced(guid, asset).as_ref().map(id_of)
     }
 }
 
@@ -136,7 +104,7 @@ fn function_of(data: &VariableData) -> Option<&ExpressionFunction> {
         .as_ref()
 }
 
-impl Library {
+impl References<'_> {
     /// One value as the scene graph holds it (`valueOf`).
     fn value(&self, data: &VariableData, depth: usize) -> Read<Value> {
         if depth > MAX_FORMULA_DEPTH {
@@ -146,7 +114,11 @@ impl Library {
             return invalid("Missing variable value");
         };
         Ok(match data_type(data) {
-            DataType::Alias => match self.alias(value.alias.as_deref()) {
+            DataType::Alias => match value
+                .alias
+                .as_deref()
+                .and_then(|alias| self.variable(alias))
+            {
                 Some(id) => Value::Alias(id),
                 None => return invalid("Unresolved variable alias"),
             },
@@ -215,7 +187,9 @@ impl Library {
                     .value
                     .as_ref()
                     .and_then(|value| value.alias.as_deref());
-                if data_type(argument) == DataType::Alias && self.alias(alias).is_none() {
+                if data_type(argument) == DataType::Alias
+                    && alias.and_then(|alias| self.variable(alias)).is_none()
+                {
                     return unsupported("A formula uses a variable this document lacks");
                 }
                 operand(self.value(argument, depth + 1)?)
@@ -276,7 +250,12 @@ impl Library {
             return;
         };
         if value.alias.is_some() {
-            references.push(self.alias(value.alias.as_deref()));
+            references.push(
+                value
+                    .alias
+                    .as_deref()
+                    .and_then(|alias| self.variable(alias)),
+            );
         }
         let mut nested: Vec<&VariableData> = Vec::new();
         if let Some(arguments) = value
@@ -393,8 +372,8 @@ fn listed_modes(resource: &NodeChange) -> Vec<&model::VariableSetMode> {
 }
 
 /// What reading one document's variables builds up.
-struct Reader<'r> {
-    resolver: &'r Library,
+struct Reader<'d> {
+    references: References<'d>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -440,9 +419,7 @@ impl Reader<'_> {
         };
         // The collection a variable names by its reference, or else as its parent.
         let collection_id = match resource.variable_set_id() {
-            Some(set) => self
-                .resolver
-                .resolve(set.guid.as_ref(), set.asset_ref.as_deref()),
+            Some(set) => self.references.collection(set),
             None => resource.parent_index().map(|parent| id_of(&parent.guid)),
         };
         let collection = collection_id.as_ref().and_then(|id| collections.get(id));
@@ -493,20 +470,23 @@ impl Reader<'_> {
                 .variable_data
                 .as_deref()
                 .ok_or("Missing variable value")?;
-            let read = self.resolver.value(data, 0).and_then(|value| match value {
-                // Formulas compute colors, numbers, text and booleans; one held by a timing or an
-                // easing is kept as the file wrote it.
-                Value::Formula { .. } if formula_type_of(ty).is_none() => {
-                    unsupported("A formula cannot give an easing or a timing")
-                }
-                value => Ok(value),
-            });
+            let read = self
+                .references
+                .value(data, 0)
+                .and_then(|value| match value {
+                    // Formulas compute colors, numbers, text and booleans; one held by a timing or an
+                    // easing is kept as the file wrote it.
+                    Value::Formula { .. } if formula_type_of(ty).is_none() => {
+                        unsupported("A formula cannot give an easing or a timing")
+                    }
+                    value => Ok(value),
+                });
             let value = match read {
                 Ok(value) => value,
                 Err(Refusal::Invalid(reason)) => return Err(reason),
                 Err(Refusal::Unsupported(reason)) => {
                     let (mut references, mut modes) = (Vec::new(), Vec::new());
-                    self.resolver.walk(data, &mut references, &mut modes);
+                    self.references.walk(data, &mut references, &mut modes);
                     self.diagnostics.push(Diagnostic::UnsupportedExpression {
                         record: record.clone(),
                         mode: mode.clone(),
@@ -544,12 +524,6 @@ impl Reader<'_> {
 }
 
 impl Variables {
-    /// The variable a reference names: by its GUID, else by its library key and version among
-    /// the variables the document publishes (`variableIdOf`).
-    pub fn reference(&self, alias: &model::VariableID) -> Option<Id> {
-        self.library.alias(Some(alias))
-    }
-
     /// A document's collections and variables (`materializeVariableResources`), and what it
     /// leaves out of them or reads only in part.
     pub fn read(document: &Document) -> open_pencil_fig::Result<(Self, Vec<Diagnostic>)> {
@@ -561,9 +535,8 @@ impl Variables {
             .filter(|(_, record)| record.ty == ids.variable || record.ty == ids.variable_set)
             .map(|(id, _)| document.record(id))
             .collect::<Result<Vec<NodeChange>, _>>()?;
-        let resolver = Library::new(&resources);
         let mut reader = Reader {
-            resolver: &resolver,
+            references: References { document },
             diagnostics: Vec::new(),
         };
         let collections: HashMap<Id, Collection> = resources
@@ -578,10 +551,7 @@ impl Variables {
             .filter_map(|resource| reader.variable(resource, &collections))
             .collect();
         Ok((
-            Self {
-                library: resolver.clone(),
-                ..Self::new(collections.into_values(), variables)
-            },
+            Self::new(collections.into_values(), variables),
             reader.diagnostics,
         ))
     }
