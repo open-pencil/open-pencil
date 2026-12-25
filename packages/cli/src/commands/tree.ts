@@ -15,7 +15,7 @@ function toAgentfmtTree(node: TreeEntry): TreeNode {
 }
 
 export default defineCommand({
-  meta: { description: 'Print the node tree' },
+  meta: { name: 'tree', description: 'Print the node tree' },
   args: {
     file: {
       type: 'positional',

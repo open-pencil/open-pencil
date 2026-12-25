@@ -1,0 +1,1 @@
+- Help for a CLI command such as `openpencil eval --help` shows the command's name instead of the path of the script that runs it.

@@ -109,6 +109,19 @@ test('every installed command is run, read from the manifests rather than a list
     [join('/fixture', 'node_modules', '.bin', 'openpencil-services'), '--help'],
     [join('/fixture', 'node_modules', '.bin', 'tool'), '--help']
   ])
+  // A command runs with the variables named for it, and the others without.
+  await verifyPackageBinaries(
+    manifests,
+    '/fixture',
+    async (request) => {
+      requests.push(request)
+      return { stdout: '', stderr: '' }
+    },
+    { tool: { OPENPENCIL_CLI: 'compiled' } }
+  )
+  const tool = requests.slice(8).filter(({ args }) => args?.[0].endsWith('tool'))
+  expect(tool.map(({ env }) => env?.OPENPENCIL_CLI)).toEqual(['compiled', 'compiled'])
+  expect(requests.slice(8).filter(({ env }) => env !== undefined)).toHaveLength(2)
 })
 
 test.each(['node', 'bun'] as const)(
