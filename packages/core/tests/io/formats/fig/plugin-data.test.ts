@@ -422,7 +422,14 @@ describe('plugin data namespace collision guards', () => {
 
     frame.setPluginData('foo', 'private-value')
     frame.setPluginData('foo/bar', 'private-slash-value')
-    frame.setSharedPluginData('open-pencil', 'bar', 'shared-value')
+    // Figma's API takes no hyphen in a namespace, but a file can hold one.
+    const { pluginData } = graph.getNode(frame.id) ?? { pluginData: [] }
+    graph.updateNode(frame.id, {
+      pluginData: [
+        ...pluginData,
+        { pluginId: 'open-pencil', key: 'open-pencil/bar', value: 'shared-value' }
+      ]
+    })
 
     const keys = frame.getPluginDataKeys()
     expect(keys).toContain('foo')
@@ -457,22 +464,15 @@ describe('plugin data namespace collision guards', () => {
     // Write private data
     frame.setPluginData('layoutDirection', 'LTR')
 
-    // Set shared data using the 'open-pencil' namespace —
-    // this should NOT delete the private 'layoutDirection' entry
-    frame.setSharedPluginData('open-pencil', 'custom-key', 'shared')
+    // The 'open-pencil' namespace holds OpenPencil's own data; its hyphen is refused, as in Figma.
+    expect(() => frame.setSharedPluginData('open-pencil', 'layoutDirection', '')).toThrow(
+      'in setSharedPluginData: The namespace can only consist of alphanumeric characters, _ or .'
+    )
 
     const privateValue = frame.getPluginData('layoutDirection')
     expect(privateValue).toBe('LTR')
 
-    // The shared data is stored correctly
-    const sharedValue = frame.getSharedPluginData('open-pencil', 'custom-key')
-    expect(sharedValue).toBe('shared')
-
-    // And the private data key list does not include the shared-format key
-    const keys = frame.getPluginDataKeys()
-    expect(keys).toContain('layoutDirection')
-    expect(keys).not.toContain('open-pencil/custom-key')
-    expect(keys).not.toContain('custom-key')
+    expect(frame.getPluginDataKeys()).toEqual(['layoutDirection'])
   })
 
   test('getSharedPluginDataKeys does not leak private open-pencil keys', () => {

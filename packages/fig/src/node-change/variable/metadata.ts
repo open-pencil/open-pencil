@@ -1,6 +1,7 @@
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import {
   CODE_SYNTAX_PLATFORMS,
+  isLibraryCollection,
   VARIABLE_SCOPES,
   type CodeSyntaxPlatform,
   type PluginDataEntry,
@@ -83,6 +84,16 @@ export function variableMetadataNodeChange(
   }
   if (codeSyntax.length > 0) nc.codeSyntax = { entries: codeSyntax }
   return nc
+}
+
+/** Figma saves library copies as unpublishable, so only a file's own collection can be hidden. */
+export function readCollectionHidden(
+  nc: NodeChange
+): Pick<VariableCollection, 'hiddenFromPublishing'> {
+  const key = typeof nc.key === 'string' ? nc.key : undefined
+  return nc.isPublishable === false && !isLibraryCollection({ key })
+    ? { hiddenFromPublishing: true }
+    : {}
 }
 
 export function collectionPluginDataNodeChange(

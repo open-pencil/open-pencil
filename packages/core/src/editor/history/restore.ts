@@ -348,10 +348,6 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
 
 /**
  * The variables whose values the step changes, as an edit of a value or a conversion of colors
- * does; adding, copying, or reordering variables changes none, so layers keep what they saved.
- */
-/**
- * The variables whose values the step changes, as an edit of a value or a conversion of colors
  * does, and those of a collection whose default mode or modes it changes, which they resolve in.
  * Adding, copying, or reordering variables changes none, so layers keep what they saved.
  */
@@ -379,6 +375,18 @@ function rebound(change: DocumentChange): string[] {
   return change.updated.flatMap(({ id, fields }) =>
     fields && Object.hasOwn(fields.after, 'boundVariables') ? [id] : []
   )
+}
+
+/**
+ * Brings the layers a replayed step reaches through variables up to date. Layers on any page bound
+ * to a variable whose value the step changed take its value on this side, in whatever mode they
+ * are in now, and a binding brought back resolves against its variable as it is now, not as it was.
+ */
+export function refreshReplayedBindings(graph: SceneGraph, change: DocumentChange): void {
+  const variables = changedVariableIds(graph, change)
+  if (variables.length > 0) reconcileVariableLayouts(graph, { variables })
+  const subtrees = rebound(change)
+  if (subtrees.length > 0) reconcileVariableLayouts(graph, { subtrees })
 }
 
 /**
@@ -443,13 +451,7 @@ export function restoreDocumentChange(
   for (const pageId of pageIds) {
     if (ctx.graph.getNode(pageId)) computeAllLayouts(ctx.graph, pageId)
   }
-  // Layers on any page bound to a variable whose value the step changed take its value on this
-  // side, in whatever mode they are in now, as the edit's own refresh gave them.
-  const variables = changedVariableIds(ctx.graph, change)
-  if (variables.length > 0) reconcileVariableLayouts(ctx.graph, { variables })
-  // A binding brought back resolves against its variable as it is now, not as it was.
-  const subtrees = rebound(change)
-  if (subtrees.length > 0) reconcileVariableLayouts(ctx.graph, { subtrees })
+  refreshReplayedBindings(ctx.graph, change)
   if (pageIds.has(ctx.state.currentPageId)) {
     const selected = selectedAfterReplay(ctx, selection, side)
     ctx.setSelectedIds(new Set([...selected].filter((id) => ctx.graph.getNode(id))))
