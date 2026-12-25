@@ -9,6 +9,7 @@
   "exports": {
     "./assert": "./src/assert.ts",
     "./collab/memory-transport": "./src/collab/memory-transport.ts",
+    "./component-sets": "./src/component-sets.ts",
     "./dom-css": "./src/dom-css.ts",
     "./editor": "./src/editor.ts",
     "./embed/windows": "./src/embed/windows.ts",

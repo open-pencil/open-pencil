@@ -33,7 +33,7 @@ import {
   tooltipSet
 } from '#dom-css-tests/behaviours/fixtures/overlays'
 import { plainBadgeSet } from '#dom-css-tests/behaviours/fixtures/plain'
-import { componentSet, withBlendedShadow } from '#dom-css-tests/behaviours/fixtures/sets'
+import { withBlendedShadow } from '#dom-css-tests/behaviours/fixtures/sets'
 import { generate, removeApp, render, withoutComments } from '#dom-css-tests/export/components/sfc'
 import { shaderBackdropSet, shaderHeroSet } from '#dom-css-tests/export/components/shader-fixtures'
 import { exportStorybook } from '#dom-css/index'
@@ -41,6 +41,7 @@ import { createSSRApp, h, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
 import { emptyBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { componentSet } from '@open-pencil/test-support/component-sets'
 import { cssRules, fileText } from '@open-pencil/test-support/dom-css'
 
 afterAll(removeApp)

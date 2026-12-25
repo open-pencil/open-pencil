@@ -1,8 +1,9 @@
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { emptyBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { withIcon } from '@open-pencil/scene-graph/icons'
+import { componentSet, slot } from '@open-pencil/test-support/component-sets'
 
-import { COLORS, componentSet, slot, withTextProperty } from './sets'
+import { COLORS, withTextProperty } from './sets'
 
 /** A switch on and off, hovered and disabled, its thumb in a slot. */
 export function switchSet(graph?: SceneGraph) {

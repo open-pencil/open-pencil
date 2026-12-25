@@ -1,8 +1,9 @@
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { emptyBehaviour, withBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { componentSet, slot } from '@open-pencil/test-support/component-sets'
 
 import { collapsibleSet, toggleSet } from './controls'
-import { COLORS, componentSet, slot, withTextProperty } from './sets'
+import { COLORS, withTextProperty } from './sets'
 
 /** A Settings component holding a list slot above a panels slot, as tabs draw them. */
 function tabsLayout(graph: SceneGraph, { y, width }: { y: number; width: number }) {

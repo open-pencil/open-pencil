@@ -5,8 +5,9 @@ import {
   type BehaviourKind,
   type ListingPart
 } from '@open-pencil/scene-graph/behaviours'
+import { componentSet, slot } from '@open-pencil/test-support/component-sets'
 
-import { COLORS, componentSet, slot, withTextProperty } from './sets'
+import { COLORS, withTextProperty } from './sets'
 
 /** Where an overlay's content is drawn beside its trigger: below it, or above it. */
 type Side = 'below' | 'above'

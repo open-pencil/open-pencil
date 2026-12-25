@@ -1,7 +1,8 @@
 import { emptyBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { componentSet, slot, standalone } from '@open-pencil/test-support/component-sets'
 import { solid } from '@open-pencil/test-support/paints'
 
-import { COLORS, componentSet, slot, standalone, withTextProperty } from './sets'
+import { COLORS, withTextProperty } from './sets'
 
 /** A slider at 60 of 0 to 100 in steps of 5: a track holding its range, and a thumb. */
 export function sliderComponent() {
