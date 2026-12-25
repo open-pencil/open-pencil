@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
+import { omit } from 'es-toolkit'
 
 import type { SceneGraph } from '../graph'
 import type { ComponentPropertyReference, OwnContent, SceneNode } from '../types'
@@ -107,6 +108,23 @@ export function referencesWithoutOwnContent(layer: SceneNode): ComponentProperty
   return hasOwnContent(layer)
     ? layer.componentPropertyReferences.map(({ propertyId, field }) => ({ propertyId, field }))
     : layer.componentPropertyReferences
+}
+
+/**
+ * The layer's references with what they remember of it reduced to its effect: whether instances
+ * without a value show a default the layer itself does not.
+ */
+export function comparedReferences(
+  graph: SceneGraph,
+  layer: SceneNode
+): (ComponentPropertyReference & { showsDefault?: true })[] {
+  return layer.componentPropertyReferences.map((reference) => {
+    const compared = omit(reference, ['ownContent'])
+    const shown = defaultOverOwnContent(graph, layer, reference)
+    return shown === undefined || shown === contentOf(layer, reference)
+      ? compared
+      : { ...compared, showsDefault: true }
+  })
 }
 
 /** The references of a layer copied along with its component, whose copy `copyOf` names. */

@@ -4,12 +4,12 @@ import { SceneGraph, type SceneNode, type VariableCollection } from '@open-penci
 import { standardStyleName } from '@open-pencil/scene-graph/font-style'
 import { copyImages } from '@open-pencil/scene-graph/images'
 import {
+  comparedReferences,
   findInstanceAncestor,
   instanceLayerId,
   instanceScope,
   parseInstanceLayerId,
-  pathStartsWith,
-  referencesWithoutOwnContent
+  pathStartsWith
 } from '@open-pencil/scene-graph/instances'
 import { contentPluginData } from '@open-pencil/scene-graph/plugin-data'
 import { ownsSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
@@ -206,12 +206,12 @@ export function extractLibrarySnapshot(
 }
 
 /** A field as an asset's content compares it. */
-function libraryField(node: SceneNode, key: string, value: unknown): unknown {
+function libraryField(graph: SceneGraph, node: SceneNode, key: string, value: unknown): unknown {
   // Plugin content such as a behaviour is part of the asset; its bookkeeping is not.
   if (key === 'pluginData') return contentPluginData(node.pluginData)
   if (key === 'fontStyle') return libraryStyleName(node)
   if (key === 'componentPropertyReferences') {
-    return referencesWithoutOwnContent(node)
+    return comparedReferences(graph, node)
   }
   return normalizedLibraryField(key, value)
 }
@@ -282,7 +282,7 @@ export function canonicalLibraryNode(
           key !== 'name' &&
           key !== 'symbolDescription'
       )
-      .map(([key, value]) => [key, libraryField(node, key, value)])
+      .map(([key, value]) => [key, libraryField(graph, node, key, value)])
   )
   const component = node.componentId ? graph.getNode(node.componentId) : undefined
   const dependencyKey =
