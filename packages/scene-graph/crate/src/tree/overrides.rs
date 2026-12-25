@@ -17,7 +17,7 @@ use open_pencil_fig::model::{NodeChange, VariableDataMapEntry};
 use open_pencil_fig::{Properties, properties::Claim};
 
 use super::naming::SEPARATOR;
-use super::{Error, LayerId, Links, Place, Source, Tree};
+use super::{LayerId, Links, Place, Source, Tree};
 use crate::bindings::{Target, bindings, claimed_targets, consumption_entries, entry_binding};
 use crate::convert::PropertyField;
 use crate::records::id_of;
@@ -94,7 +94,7 @@ struct Recorder<'t, 'd> {
 pub(super) fn overrides(
     tree: &Tree<'_>,
     links: &[Links],
-) -> Result<HashMap<LayerId, Overrides>, Error> {
+) -> open_pencil_fig::Result<HashMap<LayerId, Overrides>> {
     let mut recorder = Recorder {
         tree,
         links,
@@ -178,7 +178,7 @@ impl Recorder<'_, '_> {
     }
 
     /// Records what one expansion's owners set on the layers it made.
-    fn part(&mut self, part: usize) -> Result<(), Error> {
+    fn part(&mut self, part: usize) -> open_pencil_fig::Result<()> {
         let tree = self.tree;
         let expansion = &tree.parts[part].expansion;
         let properties = tree.document.properties(expansion)?;
@@ -265,7 +265,7 @@ impl Recorder<'_, '_> {
         properties: &Properties<'_>,
         place: Place,
         layer: LayerId,
-    ) -> Result<(), Error> {
+    ) -> open_pencil_fig::Result<()> {
         let shown = properties.of(place.occurrence)?;
         for claim in properties.claims(place.occurrence)? {
             if self.declares(place.part, claim.owner) {
@@ -284,7 +284,7 @@ impl Recorder<'_, '_> {
         layer: LayerId,
         claim: &Claim,
         shown: &NodeChange,
-    ) -> Result<(), Error> {
+    ) -> open_pencil_fig::Result<()> {
         let bound = bindings(shown);
         for entry in consumption_entries(&claim.fields) {
             let Some(binding) = entry_binding(entry) else {
@@ -311,7 +311,7 @@ impl Recorder<'_, '_> {
         Ok(())
     }
 
-    fn has_variable(&mut self, id: &str) -> Result<bool, Error> {
+    fn has_variable(&mut self, id: &str) -> open_pencil_fig::Result<bool> {
         if self.variables.is_none() {
             let (variables, _) = Variables::read(self.tree.document)?;
             self.variables = Some(variables);

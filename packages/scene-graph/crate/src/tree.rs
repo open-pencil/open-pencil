@@ -38,14 +38,12 @@ pub use source::SourceMetadata;
 pub use types::Generated;
 use types::Types;
 
-use crate::variables::{Id, ReadError};
+use crate::variables::Id;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     /// The document's records could not be read.
     Fig(open_pencil_fig::Error),
-    /// The document's variables could not be read.
-    Variables(ReadError),
     /// The document has no such page.
     NoPage,
     /// A component that needs itself, which the document's repair should have left out.
@@ -58,7 +56,6 @@ impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Fig(error) => error.fmt(formatter),
-            Self::Variables(error) => error.fmt(formatter),
             Self::NoPage => formatter.write_str("the document has no such page"),
             Self::ComponentCycle => formatter.write_str("a component needs itself"),
             Self::Unmatched => formatter.write_str("a layer's component was never built"),
@@ -71,12 +68,6 @@ impl core::error::Error for Error {}
 impl From<open_pencil_fig::Error> for Error {
     fn from(error: open_pencil_fig::Error) -> Self {
         Self::Fig(error)
-    }
-}
-
-impl From<ReadError> for Error {
-    fn from(error: ReadError) -> Self {
-        Self::Variables(error)
     }
 }
 
@@ -220,7 +211,10 @@ impl<'d> Tree<'d> {
 
     /// What each instance changes from its component, by the instance, given what `links` says
     /// about every layer.
-    pub fn overrides(&self, links: &[Links]) -> Result<HashMap<LayerId, Overrides>, Error> {
+    pub fn overrides(
+        &self,
+        links: &[Links],
+    ) -> open_pencil_fig::Result<HashMap<LayerId, Overrides>> {
         overrides::overrides(self, links)
     }
 

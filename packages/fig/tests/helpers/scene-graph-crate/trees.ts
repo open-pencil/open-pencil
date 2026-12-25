@@ -2,7 +2,7 @@ import { asCrateWrites, LENIENT, withoutCopiedDefaults } from '#fig-tests/helper
 import { parseFigBuffer } from '#fig/archive/index'
 import { createFigDocumentSession } from '#fig/document/session'
 import { isBlobIndexField } from '#fig/node-change/blobs'
-import { isEqual, keyBy, mapValues, pick, union } from 'es-toolkit'
+import { isEqual, keyBy, mapKeys, mapValues, pick, union } from 'es-toolkit'
 import * as v from 'valibot'
 
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
@@ -172,7 +172,8 @@ export function readerTrees(file: Uint8Array): Trees {
 }
 
 /**
- * The parts of a layer's source metadata, its raw record fields each on its own. A layer that keeps
+ * The parts of a layer's source metadata, its raw record fields each on its own and named
+ * apart, since both hold fields such as `componentPropAssignments`. A layer that keeps
  * no layout has none or an empty one by how it was made.
  */
 const sourceFields = ({
@@ -182,7 +183,7 @@ const sourceFields = ({
   ...source,
   ...fig,
   layout: layout ?? {},
-  ...rawNodeFields
+  ...mapKeys(rawNodeFields, (_, field) => `rawNodeFields.${field}`)
 })
 
 function layerDifferences(where: string, reader: Tree, crate: Tree): string[] {

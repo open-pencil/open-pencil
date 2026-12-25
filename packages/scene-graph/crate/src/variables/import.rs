@@ -35,34 +35,6 @@ pub enum Diagnostic {
     },
 }
 
-/// Why a document's variables cannot be read at all.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReadError {
-    /// A record the message does not decode.
-    Fig(open_pencil_fig::Error),
-    /// Two records publish one library key and version, so references to it are ambiguous.
-    AmbiguousResource { key: String, version: String },
-}
-
-impl From<open_pencil_fig::Error> for ReadError {
-    fn from(error: open_pencil_fig::Error) -> Self {
-        Self::Fig(error)
-    }
-}
-
-impl core::fmt::Display for ReadError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Fig(error) => error.fmt(f),
-            Self::AmbiguousResource { key, version } => {
-                write!(f, "ambiguous resource {key} version {version}")
-            }
-        }
-    }
-}
-
-impl std::error::Error for ReadError {}
-
 /// Why one value is not read: it refuses its variable, or keeps its expression unsupported.
 enum Refusal {
     Invalid(String),
@@ -80,34 +52,27 @@ fn unsupported<T>(reason: impl Into<String>) -> Read<T> {
 }
 
 /// Resources by library key and version: an exact version, else the unversioned one, else the
-/// only one (`createResourceResolver`).
+/// only one (`createResourceResolver`). Of records sharing a key and version, which name one library
+/// asset, the first answers.
 #[derive(Debug, Clone, Default)]
 pub struct Library {
     keys: HashMap<String, Vec<(String, Id)>>,
 }
 
 impl Library {
-    fn new(resources: &[NodeChange]) -> Result<Self, ReadError> {
+    fn new(resources: &[NodeChange]) -> Self {
         let mut keys: HashMap<String, Vec<(String, Id)>> = HashMap::new();
         for resource in resources {
             let (Some(guid), Some(key)) = (resource.guid(), resource.key()) else {
                 continue;
             };
             let version = resource.version().cloned().unwrap_or_default();
-            let id = id_of(guid);
             let versions = keys.entry(key.clone()).or_default();
-            match versions.iter_mut().find(|(known, _)| *known == version) {
-                Some((_, known)) if *known != id => {
-                    return Err(ReadError::AmbiguousResource {
-                        key: key.clone(),
-                        version,
-                    });
-                }
-                Some(_) => {}
-                None => versions.push((version, id)),
+            if !versions.iter().any(|(known, _)| *known == version) {
+                versions.push((version, id_of(guid)));
             }
         }
-        Ok(Self { keys })
+        Self { keys }
     }
 
     fn resolve(&self, guid: Option<&model::GUID>, asset: Option<&model::AssetRef>) -> Option<Id> {
@@ -587,7 +552,7 @@ impl Variables {
 
     /// A document's collections and variables (`materializeVariableResources`), and what it
     /// leaves out of them or reads only in part.
-    pub fn read(document: &Document) -> Result<(Self, Vec<Diagnostic>), ReadError> {
+    pub fn read(document: &Document) -> open_pencil_fig::Result<(Self, Vec<Diagnostic>)> {
         let ids = &document.index.ids;
         let resources = document
             .index
@@ -596,7 +561,7 @@ impl Variables {
             .filter(|(_, record)| record.ty == ids.variable || record.ty == ids.variable_set)
             .map(|(id, _)| document.record(id))
             .collect::<Result<Vec<NodeChange>, _>>()?;
-        let resolver = Library::new(&resources)?;
+        let resolver = Library::new(&resources);
         let mut reader = Reader {
             resolver: &resolver,
             diagnostics: Vec::new(),

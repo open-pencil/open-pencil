@@ -283,7 +283,7 @@ fn source(id: &str, source: &SourceMetadata) -> Json {
     })
 }
 
-fn tree_layers(tree: &Tree<'_>) -> Result<Json, crate::tree::Error> {
+fn tree_layers(tree: &Tree<'_>) -> open_pencil_fig::Result<Json> {
     let id = |layer| tree[layer].id.as_str();
     let links = tree.links()?;
     let mut overrides = tree.overrides(&links)?;
