@@ -5,7 +5,7 @@ import {
   componentPropertyDefinitions
 } from '@open-pencil/scene-graph/components'
 
-import { extractPageContext, findPageId } from '#core/io/subgraph'
+import { findPageId, pageContextCopies } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 
 /** How one instance of an island is shown: the variant, properties, and layers it displays. */
@@ -96,28 +96,41 @@ function applyState(
   }
 }
 
+/** A private graph of an island with its instances shown in the given states, by layer path. */
+export type PlayStateResolver = (states: ReadonlyMap<string, InstanceState>) => SceneGraph
+
 /**
- * A private graph of the layer `rootId` with its instances shown in the given states, by layer
- * path below the root, and laid out again. Outer instances are applied before the layers inside
- * them, since a variant switch rebuilds what an instance contains. The document is untouched.
+ * Resolves the states of the island `rootId` for as long as the document stays as it is: a
+ * private graph of the layer with its instances shown in the given states, by layer path below
+ * the root, and laid out again. Outer instances are applied before the layers inside them, since
+ * a variant switch rebuilds what an instance contains. The document is untouched.
  */
+export function playStateResolver(source: SceneGraph, rootId: string): PlayStateResolver {
+  // The root's page context with every variant its instances can switch to, reading the
+  // document's own components, variables, and images, since a state never changes them.
+  const pageId = findPageId(source, rootId) ?? source.rootId
+  const copy = pageContextCopies(source, pageId, [rootId], {
+    componentSets: true,
+    shareTables: true,
+    shareComponents: true
+  })
+  return (states) => {
+    const graph = copy()
+    const ordered = [...states].sort(([a], [b]) => a.split('/').length - b.split('/').length)
+    for (const [path, state] of ordered) {
+      const instance = findLayerByPath(graph, rootId, path)
+      if (instance?.type === 'INSTANCE') applyState(graph, rootId, instance, state)
+    }
+    computeAllLayouts(graph, rootId)
+    return graph
+  }
+}
+
+/** The island `rootId` in one set of states (`playStateResolver`). */
 export function resolvePlayState(
   source: SceneGraph,
   rootId: string,
   states: ReadonlyMap<string, InstanceState>
 ): SceneGraph {
-  // The root's page context with every variant its instances can switch to, reading the
-  // document's own variables and images, since a state never changes them.
-  const pageId = findPageId(source, rootId) ?? source.rootId
-  const graph = extractPageContext(source, pageId, [rootId], {
-    componentSets: true,
-    shareTables: true
-  })
-  const ordered = [...states].sort(([a], [b]) => a.split('/').length - b.split('/').length)
-  for (const [path, state] of ordered) {
-    const instance = findLayerByPath(graph, rootId, path)
-    if (instance?.type === 'INSTANCE') applyState(graph, rootId, instance, state)
-  }
-  computeAllLayouts(graph, rootId)
-  return graph
+  return playStateResolver(source, rootId)(states)
 }

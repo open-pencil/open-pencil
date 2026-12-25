@@ -2,7 +2,7 @@ import { layerComponents, layerMarkup, type ComponentStyling } from '@open-penci
 import { html } from '@open-pencil/emit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
-import { vectorElement } from './formats/html/vectors'
+import { maskImage, vectorElement } from './formats/html/vectors'
 import { lottieFileSource } from './formats/lottie/files'
 
 /** What layers can be generated as: Vue or React components, or HTML. */
@@ -41,7 +41,7 @@ export async function layerCode(
       layerIds: drawn,
       images,
       scripts
-    } = await layerMarkup(graph, layerIds, { vectorElement, lottieFile, styling })
+    } = await layerMarkup(graph, layerIds, { vectorElement, maskImage, lottieFile, styling })
     // The stylesheet's own element comes first and the scripts last, and they draw no layer.
     const parts = [
       ...(css ? [html.styleElement(`\n${css}\n`)] : []),
@@ -57,6 +57,7 @@ export async function layerCode(
   }
   const components = await layerComponents(graph, layerIds, framework, {
     vectorElement,
+    maskImage,
     lottieFile,
     styling
   })

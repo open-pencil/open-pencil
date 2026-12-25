@@ -14,7 +14,7 @@ import {
 
 import { uniq } from 'es-toolkit'
 
-import { vectorElement } from '@open-pencil/core/io'
+import { maskImage, vectorElement } from '@open-pencil/core/io'
 import {
   exportStorybook,
   STORYBOOK_FRAMEWORKS,
@@ -203,6 +203,7 @@ async function writeStories(
     document: basename(file, extname(file)),
     linkPath: linkPath(file),
     vectorElement,
+    maskImage,
     renderDesignImage: args['design-images']
       ? async (nodeId) => {
           const result = await io.exportContent(

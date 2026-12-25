@@ -303,7 +303,7 @@ describe('canvas metrics, as preview projects', () => {
     expect(styleOf(doc, 'Frame')).toMatchObject({ 'padding-right': '5px' })
   })
 
-  it('keeps the stroke of an image a border, which the image would cover as a shadow', () => {
+  it('draws the stroke of an image as an outline, which neither shrinks it nor lies under it', () => {
     const style = padding({
       fills: [
         {
@@ -315,7 +315,8 @@ describe('canvas metrics, as preview projects', () => {
         }
       ]
     })
-    expect(style).toHaveProperty('border')
+    expect(style).toMatchObject({ outline: '2px solid #000000', 'outline-offset': '-2px' })
+    expect(style).not.toHaveProperty('border')
   })
 
   it('draws each side of a stroke with weights of its own as a band along that side', () => {

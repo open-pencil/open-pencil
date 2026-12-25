@@ -1,0 +1,5 @@
+- Preview and exported HTML and code draw masks, keep the crop of a cropped image, and draw an image fill behind a layer's children.
+- Preview draws text whose font is missing from the outlines saved in the file, as the canvas does.
+- Preview and exported HTML and code keep an auto layout layer above an absolutely placed or overlapped layer before it.
+- A stroke on an image no longer shrinks the image in preview.
+- Preview no longer crashes at times in Safari and the macOS app after entering and leaving it repeatedly.

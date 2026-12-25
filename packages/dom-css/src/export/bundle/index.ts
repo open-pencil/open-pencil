@@ -100,7 +100,7 @@ async function exportStandaloneHTML(
     entrypoint: 'index.html',
     files: [
       { path: 'index.html', content: page(link, body, document) },
-      { path: cssPath, content: `${fonts.css}${css}` },
+      { path: cssPath, content: `${fonts.css}${assets.extractCSS(css, options.assetBasePath)}` },
       ...fonts.files,
       ...assets.files
     ]

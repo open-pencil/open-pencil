@@ -1,4 +1,4 @@
-import { onMounted, shallowRef, type Ref } from 'vue'
+import { onBeforeUnmount, onMounted, shallowRef, type Ref } from 'vue'
 
 /** Styles of an island's own document; the app's styles do not reach into it. */
 const ISLAND_CSS = ':host{all:initial;display:block}*,*::before,*::after{box-sizing:border-box}'
@@ -22,6 +22,11 @@ export function useShadowContainer(
     const mount = document.createElement('div')
     shadow.append(mount)
     container.value = mount
+  })
+  // WebKit crashes when a sheet changes while a shadow root whose host is gone still adopts it.
+  onBeforeUnmount(() => {
+    const shadow = host.value?.shadowRoot
+    if (shadow) shadow.adoptedStyleSheets = []
   })
   return container
 }

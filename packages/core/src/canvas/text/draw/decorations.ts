@@ -2,7 +2,7 @@ import type { Canvas, CanvasKit, Paint, Path, PathBuilder } from '@open-pencil/c
 import type { ColorProfile, Fill, SceneNode, StyleRun } from '@open-pencil/scene-graph'
 import { normalizeColor, toExtendedSRGB } from '@open-pencil/scene-graph/color'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
-import type { Color } from '@open-pencil/scene-graph/primitives'
+import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 import { styleRunAt } from '@open-pencil/scene-graph/text'
 
 import type { TextLayout } from '#core/canvas/text/layout'
@@ -41,7 +41,7 @@ function solidColor(fills: Fill[]): Fill | undefined {
 }
 
 /** The centre of each dot of a dotted line along it, one diameter apart. */
-function dotCentres(rect: TextDecorationRect): number[] {
+export function dotCentres(rect: TextDecorationRect): number[] {
   // A line of no thickness has no dots; stepping by it would never end.
   if (!hasDots(rect)) return []
   const radius = rect.height / 2
@@ -64,7 +64,7 @@ function drawDots(ck: CanvasKit, canvas: Canvas, rect: TextDecorationRect, paint
 }
 
 /** A wavy line's stroke, as a share of its rect's height. */
-const WAVE_STROKE = 2 / 3
+export const WAVE_STROKE = 2 / 3
 
 /** Whether a dotted line has room for a dot, which `drawDots` paints one line height apart. */
 function hasDots(rect: TextDecorationRect): boolean {
@@ -87,19 +87,29 @@ export function decorationInk(rect: TextDecorationRect): VisualBounds | null {
   }
 }
 
-function wavePath(ck: CanvasKit, rect: TextDecorationRect): Path {
+/** The points a wavy line runs through. */
+export function wavePoints(rect: TextDecorationRect): Vector[] {
   // A cosine through the rect's middle that starts in a trough, as Figma draws it.
   const amplitude = rect.height / 2
   const period = rect.height * 3.5
   const y = rect.y + rect.height / 2
   const step = Math.max(0.25, period / 32)
+  const at = (x: number) => ({
+    x,
+    y: y + amplitude * Math.cos(((x - rect.x) / period) * Math.PI * 2)
+  })
+  const points = [at(rect.x)]
+  for (let x = rect.x + step; x < rect.x + rect.width; x += step) points.push(at(x))
+  points.push(at(rect.x + rect.width))
+  return points
+}
+
+function wavePath(ck: CanvasKit, rect: TextDecorationRect): Path {
   const path = new ck.PathBuilder()
-  path.moveTo(rect.x, y + amplitude)
-  for (let x = rect.x + step; x < rect.x + rect.width; x += step) {
-    path.lineTo(x, y + amplitude * Math.cos(((x - rect.x) / period) * Math.PI * 2))
-  }
-  const end = rect.x + rect.width
-  path.lineTo(end, y + amplitude * Math.cos(((end - rect.x) / period) * Math.PI * 2))
+  wavePoints(rect).forEach(({ x, y }, index) => {
+    if (index === 0) path.moveTo(x, y)
+    else path.lineTo(x, y)
+  })
   return path.detachAndDelete()
 }
 

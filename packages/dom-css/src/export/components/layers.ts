@@ -110,6 +110,7 @@ export async function layerComponents(
   const model = (layer: SceneNode, references?: ReadonlyMap<string, ComponentModel>) =>
     componentModel(graph, layer, {
       vectorElement: options.vectorElement,
+      maskImage: options.maskImage,
       lottieFile: options.lottieFile,
       name: names.get(layer.id),
       references
@@ -213,7 +214,7 @@ export async function layerMarkup(
     html.push(serializeHTML(page, { indent }))
     plays ||= containsLottie(document.children)
     appendAll(layers, markupLayers(graph, named, page, states))
-    if (sheet.css) css.push(sheet.css)
+    if (sheet.css) css.push(assets.extractCSS(sheet.css))
   }
   return {
     html: html.join('\n\n'),
