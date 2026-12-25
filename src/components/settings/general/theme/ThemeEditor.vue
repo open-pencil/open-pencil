@@ -35,12 +35,14 @@ import ThemeSpecimen from './ThemeSpecimen.vue'
  * derive from, its corners, and any color set exactly, beside a large preview. Saving hands the
  * theme back; the app changes only then.
  */
-const { heading, nameError, saveError } = defineProps<{
+const { heading, nameError, saveError, exportError } = defineProps<{
   heading: string
   /** Why the name cannot be saved, from the settings form that checks it. */
   nameError?: string
   /** Why the theme was not saved, which keeps the editor open. */
   saveError?: string
+  /** Why exporting the draft failed, shown beside its button for another try. */
+  exportError?: string
 }>()
 const open = defineModel<boolean>('open', { default: false })
 const draft = defineModel<ThemeDefinition>('theme', { required: true })
@@ -188,6 +190,7 @@ function updateExact(role: ThemeColorRole, value: string | undefined): void {
               }}</AppButton>
             </template>
           </AppAlert>
+          <AppAlert v-if="exportError" tone="error" :heading="exportError" />
           <AppFormField v-slot="{ labelId }" :label="messages.themeCorners" :label-for="false">
             <SegmentedControl
               v-model="corners"

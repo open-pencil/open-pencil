@@ -69,6 +69,21 @@ describe('theme settings', () => {
     expect(themes.editing.value).toBe(false)
   })
 
+  test('a draft is exported only under a name, and a failed export stays with the editor', async () => {
+    const themes = workflow()
+    themes.create('dark')
+    themes.draft.value = { ...themes.draft.value, name: '' }
+    await themes.exportDraft()
+    expect(themes.nameError.value).toBe('Required')
+    expect(themes.draftExportFailed.value).toBe(false)
+
+    // No file can be saved here, so the export fails, and the failure is the editor's own.
+    themes.draft.value = { ...themes.draft.value, name: 'Night' }
+    await themes.exportDraft()
+    expect(themes.draftExportFailed.value).toBe(true)
+    expect(themes.failure.value).toBeNull()
+  })
+
   test('a file that cannot be read is an import failure too', async () => {
     const themes = workflow()
     const unreadable = new File([''], 'theme.json')

@@ -114,6 +114,7 @@
   "themeExportFailed": "Nie udało się zapisać motywu.",
   "themeSaveFailed": "To urządzenie nie mogło zachować motywu. Wyeksportuj go do pliku, usuń motywy, których już nie używasz, a potem go zaimportuj.",
   "themeDeleteFailed": "To urządzenie nie mogło usunąć motywu.",
+  "themeImportKeepFailed": "To urządzenie nie mogło zachować zaimportowanego motywu. Usuń motywy, których już nie używasz, i zaimportuj plik ponownie.",
   "toolbar": "Pasek narzędzi",
   "toolbarDescription": "Przeciągaj narzędzia, aby zmienić ich kolejność, i upuść jedno na drugie, aby umieścić je w jednym menu. Ukryte narzędzia zachowują skróty.",
   "toolbarShow": "Pokaż {tool}",
