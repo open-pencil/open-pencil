@@ -60,6 +60,13 @@ describe('layers nested past what the reader follows', () => {
     expect(() =>
       materializeDocument([record(DOCUMENT, 'DOCUMENT', undefined, ''), ...pages])
     ).toThrow(TOO_DEEP)
+    // Or hang a chain below a parent cycle, which no page reaches.
+    const belowCycle = Array.from({ length: 20_000 }, (_, at) =>
+      record(FIRST + at, 'FRAME', at === 0 ? FIRST : FIRST + at - 1, '!')
+    ).toReversed()
+    expect(() =>
+      materializeDocument([record(DOCUMENT, 'DOCUMENT', undefined, ''), ...belowCycle])
+    ).toThrow(TOO_DEEP)
     // Deep enough to exhaust the stack one call per level.
     expect(() => framesRead(nestedFrames(20_000))).toThrow(TOO_DEEP)
   })

@@ -94,7 +94,6 @@ export function tooDeepLayers(): Error {
 /**
  * Refuses records nested more than `MAX_LAYER_DEPTH` levels below their page, walking down
  * one level at a time without recursing, before any walk down the hierarchy can exhaust the stack.
- * Records in a parent cycle are never reached here; reading reports them.
  */
 function refuseDeepLayers(
   sources: ReadonlyMap<string, NodeChange>,
@@ -109,9 +108,39 @@ function refuseDeepLayers(
     (id) => sources.get(id)?.type === 'DOCUMENT'
   )
   let level = [...others, ...below(documents)]
+  let reached = documents.length
   for (let depth = 0; level.length > 0; depth += 1) {
     if (depth > MAX_LAYER_DEPTH) throw tooDeepLayers()
+    reached += level.length
     level = below(level)
+  }
+  if (reached < sources.size) refuseDeepLayersBelowCycles(sources)
+}
+
+/**
+ * The same refusal for records the walk down never reached, which hang below a parent cycle:
+ * each is counted from where its ancestors start repeating. Reading reports the cycle itself.
+ */
+function refuseDeepLayersBelowCycles(sources: ReadonlyMap<string, NodeChange>): void {
+  const depths = new Map<string, number>()
+  for (const id of sources.keys()) {
+    const chain: string[] = []
+    const seen = new Set<string>()
+    let above: number | undefined
+    for (let at: string | undefined = id; at !== undefined && !seen.has(at);) {
+      above = depths.get(at)
+      const record = sources.get(at)
+      if (above !== undefined || !record) break
+      seen.add(at)
+      chain.push(at)
+      at = parentIdOf(record)
+    }
+    above ??= -1
+    for (const at of chain.toReversed()) {
+      above += 1
+      if (above > MAX_LAYER_DEPTH) throw tooDeepLayers()
+      depths.set(at, above)
+    }
   }
 }
 
