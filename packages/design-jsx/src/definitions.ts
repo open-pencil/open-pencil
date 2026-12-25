@@ -1,3 +1,5 @@
+import type { ParagraphProps, SpanProps } from './tree'
+
 export type DesignJSXNamedDefinition = {
   name: string
   description: string
@@ -6,42 +8,53 @@ export type DesignJSXNamedDefinition = {
 export type DesignJSXPropertyDefinition = DesignJSXNamedDefinition
 export type DesignJSXHelperDefinition = DesignJSXNamedDefinition
 
+/** What a text part's props hold besides the names its element lists itself. */
+type PartPropName<Props> = Exclude<keyof Props, 'key' | 'children'>
+
+/** `ParagraphProps`' names, as a record so one the type gains fails to compile until listed. */
+const PARAGRAPH_PROPERTIES = {
+  list: true,
+  checked: true,
+  level: true,
+  spacing: true,
+  listSpacing: true,
+  indent: true
+} as const satisfies Record<PartPropName<ParagraphProps>, true>
+
+/** `SpanProps`' names, as a record so one the type gains fails to compile until listed. */
+const SPAN_PROPERTIES = {
+  style: true,
+  size: true,
+  fontSize: true,
+  font: true,
+  fontFamily: true,
+  weight: true,
+  fontWeight: true,
+  italic: true,
+  color: true,
+  fill: true,
+  fills: true,
+  lineHeight: true,
+  letterSpacing: true,
+  textDecoration: true,
+  textDecorationStyle: true,
+  textDecorationColor: true,
+  textDecorationThickness: true,
+  textUnderlineOffset: true,
+  textDecorationSkipInk: true,
+  fontFeatures: true,
+  fontVariations: true,
+  lang: true,
+  textCase: true,
+  href: true
+} as const satisfies Record<PartPropName<SpanProps>, true>
+
 /** Props only `<Paragraph>` takes; like every element, it also takes `key`. */
-export const DESIGN_JSX_PARAGRAPH_PROPERTY_NAMES = [
-  'list',
-  'level',
-  'spacing',
-  'listSpacing',
-  'indent'
-] as const
+export const DESIGN_JSX_PARAGRAPH_PROPERTY_NAMES: readonly string[] =
+  Object.keys(PARAGRAPH_PROPERTIES)
 
 /** Props `<Span>` takes: `<Text>`'s character styles, under the same names, and a link. */
-export const DESIGN_JSX_SPAN_PROPERTY_NAMES = [
-  'style',
-  'size',
-  'fontSize',
-  'font',
-  'fontFamily',
-  'weight',
-  'fontWeight',
-  'italic',
-  'color',
-  'fill',
-  'fills',
-  'lineHeight',
-  'letterSpacing',
-  'textDecoration',
-  'textDecorationStyle',
-  'textDecorationColor',
-  'textDecorationThickness',
-  'textUnderlineOffset',
-  'textDecorationSkipInk',
-  'fontFeatures',
-  'fontVariations',
-  'lang',
-  'textCase',
-  'href'
-] as const
+export const DESIGN_JSX_SPAN_PROPERTY_NAMES: readonly string[] = Object.keys(SPAN_PROPERTIES)
 
 /** Props `<Text>` sets every paragraph's spacing with; a `<Paragraph>` sets its own. */
 export const DESIGN_JSX_TEXT_PARAGRAPH_PROPERTY_NAMES = [

@@ -45,6 +45,25 @@ describe('JSX runtime', () => {
     expect(tree.children).toEqual([Text({ children: 'One' }), Text({ children: 'Two' })])
   })
 
+  test('types the links and letter case of characters and the ticks of a checklist', () => {
+    const tree = (
+      <Text>
+        <Paragraph list="checklist" checked>
+          <Span href="https://example.com" textCase="small_caps">
+            Ship
+          </Span>
+        </Paragraph>
+      </Text>
+    )
+    expect(tree.children).toEqual([
+      Paragraph({
+        list: 'checklist',
+        checked: true,
+        children: [Span({ href: 'https://example.com', textCase: 'small_caps', children: 'Ship' })]
+      })
+    ])
+  })
+
   test('builds rich text from spans and paragraphs', () => {
     const tree = (
       <Text size={24}>
