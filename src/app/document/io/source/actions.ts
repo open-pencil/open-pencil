@@ -1,5 +1,6 @@
 import { createEventHook } from '@vueuse/core'
 import { isEqual } from 'es-toolkit'
+import { normalize } from 'pathe'
 import { watch } from 'vue'
 
 import type { Editor, EditorState } from '@open-pencil/core'
@@ -20,12 +21,8 @@ import {
   isFigArchiveName
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
-import {
-  AUTOSAVE_PAUSED,
-  FileChangedOnDiskError,
-  readFileModified,
-  requireUnchangedFile
-} from '@/app/document/io/source/modified'
+import { createFileGuard } from '@/app/document/io/source/guard'
+import { readFileModified } from '@/app/document/io/source/modified'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
 import type { DocumentKeeper, DocumentSourceAccess } from '@/app/document/io/types'
 import { createDocumentRecovery, type RecoverySource } from '@/app/document/recovery'
@@ -93,6 +90,14 @@ export function createDocumentSourceActions({
   function sourceFile() {
     return { path: isTauri() ? getFilePath() : null, handle: getFileHandle() }
   }
+
+  const guard = createFileGuard({
+    sourceFile,
+    getSourceModified,
+    pauseAutosave: () => {
+      state.autosaveEnabled = false
+    }
+  })
 
   /** The file a recovery copy names. */
   function recoverySource(): RecoverySource | null {
@@ -282,35 +287,16 @@ export function createDocumentSourceActions({
     getSavedVersion,
     hasWritableSource,
     saveCurrentDocument: async (version) => {
-      await refuseFileChangedOnDisk()
-      await saveAndTrack(async () =>
-        writeFile(await buildFigStream(), version, refuseReplacingChanges)
+      await guard.guardAutosave((check) =>
+        saveAndTrack(async () => writeFile(await buildFigStream(), version, check))
       )
     },
     onFailed: (error) => void autosaveFailed.trigger(error)
   })
 
-  /**
-   * An autosave never overwrites a file someone else changed since the document read or wrote it,
-   * nor one whose time it cannot compare: it pauses for this document instead, the file watcher
-   * offers to reload the file, and a manual save asks the person.
-   */
-  async function refuseFileChangedOnDisk() {
-    const file = sourceFile()
-    if (!file.path && !file.handle) return
-    const now = await readFileModified(file)
-    // Read after the file's time, so a save that finished meanwhile compares as its own write.
-    const known = getSourceModified()
-    if (known !== null && now === known) return
-    state.autosaveEnabled = false
-    throw new FileChangedOnDiskError(AUTOSAVE_PAUSED)
-  }
-
-  const refuseReplacingChanges = () => requireUnchangedFile(sourceFile(), getSourceModified)
-
   /** Saves in place, unless another program changed the file and `replaceChanged` is not given. */
   function saveInPlace({ replaceChanged = false }: { replaceChanged?: boolean } = {}) {
-    return saveAndTrack(() => saveFigFile(replaceChanged ? undefined : refuseReplacingChanges))
+    return saveAndTrack(() => saveFigFile(replaceChanged ? undefined : guard.guardSave()))
   }
 
   function markDocumentSaved() {
@@ -512,7 +498,8 @@ export function createDocumentSourceActions({
     // Only the desktop app writes paths; a browser would fall back to a download.
     if (!isTauri()) return false
     // The file it already has may hold changes the document never read; another is the caller's.
-    const beforeReplace = path === getFilePath() ? refuseReplacingChanges : undefined
+    const beforeReplace =
+      normalize(path) === normalize(getFilePath() ?? '') ? guard.guardSave() : undefined
     const saved = await saveToNewTarget(() => setPlannedFilePath(path), beforeReplace)
     if (saved) {
       // An edit made while the save ran saves now, as autosave turns on.

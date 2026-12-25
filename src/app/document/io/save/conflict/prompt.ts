@@ -2,10 +2,6 @@ import { shallowRef } from 'vue'
 
 import { createMutex } from '@open-pencil/std/async'
 
-import { IS_TAURI } from '@/constants'
-
-import { chooseNativeConflict } from './native'
-
 /** Write over the changed file, read it in place of the edits here, or leave both as they are. */
 export type ConflictChoice = 'replace' | 'reload' | 'cancel'
 
@@ -22,12 +18,16 @@ export function answerConflictPrompt(choice: ConflictChoice): void {
   resolve?.(choice)
 }
 
+/**
+ * Asked in the app on desktop too: the platform alert makes its first button the default, so
+ * Return would replace the file.
+ */
 export function chooseConflict(documentName: string): Promise<ConflictChoice> {
-  return questions.run(() => {
-    if (IS_TAURI) return chooseNativeConflict(documentName)
-    return new Promise<ConflictChoice>((resolve) => {
-      resolvePrompt = resolve
-      conflictPrompt.value = { documentName }
-    })
-  })
+  return questions.run(
+    () =>
+      new Promise<ConflictChoice>((resolve) => {
+        resolvePrompt = resolve
+        conflictPrompt.value = { documentName }
+      })
+  )
 }

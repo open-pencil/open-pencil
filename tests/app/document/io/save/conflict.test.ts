@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test, vi } from 'bun:test'
 
 import { until } from '@vueuse/core'
 import { noop } from 'es-toolkit'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
 import {
@@ -12,8 +13,11 @@ import {
   type ConflictChoice
 } from '@/app/document/io/save/conflict/prompt'
 import { saveAskingToReplace } from '@/app/document/io/save/conflict/save'
+import * as sourceModified from '@/app/document/io/source/modified'
 import { FileChangedOnDiskError } from '@/app/document/io/source/modified'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
+import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
+import * as tauriEnv from '@/app/tauri/env'
 
 import { settle } from '#tests/helpers/async'
 
@@ -34,18 +38,14 @@ function fileOnDisk() {
     kind: 'file',
     name: 'Checkout.fig',
     getFile: async () => new File([file.content], 'Checkout.fig', { lastModified: file.modified }),
-    createWritable: async () => {
-      const written = new WritableStream({
+    createWritable: async () =>
+      new WritableStream({
+        write: () => file.onWritten(),
         close() {
           file.modified++
           file.content = 'ours'
         }
       })
-      const pipeInto = new WritableStream({
-        write: () => file.onWritten()
-      })
-      return Object.assign(pipeInto, { close: () => written.close() })
-    }
   })
   return { file, handle }
 }
@@ -62,6 +62,7 @@ async function openEdited() {
 
 afterEach(() => {
   for (const store of stores.splice(0)) store.dispose()
+  appPreferences.value = structuredClone(DEFAULT_APP_PREFERENCES)
 })
 
 describe('saving over a file another program changed', () => {
@@ -80,6 +81,50 @@ describe('saving over a file another program changed', () => {
     }
     await expect(store.saveFigFile()).rejects.toBeInstanceOf(FileChangedOnDiskError)
     expect(file.content).toBe('theirs')
+  })
+
+  test('is refused for the file the save was asked for, wherever the document went since', async () => {
+    const { file, store } = await openEdited()
+    const elsewhere = fileOnDisk()
+    file.onWritten = () => {
+      if (file.content === 'theirs') return
+      store.setDocumentSource('Copy.fig', 'fig', elsewhere.handle)
+      file.change()
+    }
+    await expect(store.saveFigFile()).rejects.toBeInstanceOf(FileChangedOnDiskError)
+    expect(file.content).toBe('theirs')
+  })
+
+  test('pauses autosave when the change comes while it writes', async () => {
+    const { file, store } = await openEdited()
+    file.onWritten = () => {
+      if (file.content !== 'theirs') file.change()
+    }
+    const failed = createDeferred<unknown>()
+    store.onAutosaveFailed((error) => failed.resolve(error))
+    store.setAutosave(true)
+    expect(await failed.promise).toBeInstanceOf(FileChangedOnDiskError)
+    expect(store.state.autosaveEnabled).toBe(false)
+    expect(file.content).toBe('theirs')
+  })
+
+  test('is refused at another spelling of the document’s own path', async () => {
+    const desktop = vi.spyOn(tauriEnv, 'isTauri').mockReturnValue(true)
+    const modified = vi.spyOn(sourceModified, 'readFileModified').mockResolvedValue(1)
+    try {
+      const store = createEditorStore(new SceneGraph())
+      stores.push(store)
+      store.setDocumentSource('design.fig', 'fig', undefined, '/work/design.fig')
+      await settle()
+      store.markDocumentChanged()
+      modified.mockResolvedValue(2)
+      await expect(store.saveFigFileToPath('/work/./design.fig')).rejects.toBeInstanceOf(
+        FileChangedOnDiskError
+      )
+    } finally {
+      modified.mockRestore()
+      desktop.mockRestore()
+    }
   })
 
   test('leaves saves one after another alone', async () => {

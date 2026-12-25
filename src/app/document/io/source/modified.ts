@@ -2,7 +2,7 @@ import { stat } from '@tauri-apps/plugin-fs'
 
 import { isTauri } from '@/app/tauri/env'
 
-interface SourceFile {
+export interface SourceFile {
   path?: string | null
   handle?: FileSystemFileHandle | null
 }
@@ -33,18 +33,4 @@ export class FileChangedOnDiskError extends Error {
     super(message)
     this.name = 'FileChangedOnDiskError'
   }
-}
-
-/**
- * Refuses to write over a file whose time is not the one the document read or wrote it at. A file
- * that is gone, or whose time was never read, has nothing to compare and is written.
- */
-export async function requireUnchangedFile(
-  file: SourceFile,
-  getKnown: () => number | null
-): Promise<void> {
-  const now = await readFileModified(file)
-  // Read after the file's time, so a save that finished meanwhile compares as its own write.
-  const known = getKnown()
-  if (known !== null && now !== null && now !== known) throw new FileChangedOnDiskError()
 }
