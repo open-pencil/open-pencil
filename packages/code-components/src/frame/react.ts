@@ -107,15 +107,19 @@ function mountNow(
   }
 }
 
+/**
+ * Whether React renders `value` as a component: a function or class, or an object it marks, such
+ * as a memo's. A string would render as an element of that name.
+ */
+const isComponent = (value: unknown): boolean =>
+  typeof value === 'function' || (isRecord(value) && '$$typeof' in value)
+
 /** React as a host frame mounts components with it. */
 export const reactAdapter: FrameworkAdapter = {
+  mounts: isComponent,
   mount: async (component, element, props, slots, setup, signal) => {
     signal?.throwIfAborted()
-    // A string would render as an element of that name; React's own components are functions,
-    // and objects it marks, such as a memo's.
-    if (typeof component !== 'function' && !(isRecord(component) && '$$typeof' in component)) {
-      throw new Error('The export is not a React component.')
-    }
+    if (!isComponent(component)) throw new Error('The export is not a React component.')
     return mountNow(component, element, props, slots, setup)
   },
   modules: {

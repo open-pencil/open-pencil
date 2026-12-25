@@ -8,7 +8,7 @@ import * as v from 'valibot'
 
 import { createMutex } from '@open-pencil/std/async'
 import { errorMessage } from '@open-pencil/std/errors'
-import { DEADLINE_MS, isDeadline, SECOND_MS, sleep, withDeadline } from '@open-pencil/std/timing'
+import { isDeadline, SECOND_MS, sleep, withDeadline } from '@open-pencil/std/timing'
 
 import {
   HOST_CHANGED,
@@ -17,6 +17,7 @@ import {
   HOST_RESULT,
   HOST_WHEEL,
   hostRequestSchema,
+  requestDeadline,
   type ComponentFramework,
   type HostFrameMessage,
   type HostResult,
@@ -77,16 +78,35 @@ export interface ServedComponentHost {
 }
 
 /**
- * How long the frame works on one request: as long as the editor waits for its answer
- * (`createComponentHost`), after which nobody reads it.
- */
-const REQUEST_MS = DEADLINE_MS.request
-
-/**
  * How long a render's pictures and fonts are waited for before it is read as it stands: one that
  * never loads leaves the read time to answer within the request.
  */
 const SETTLE_MS = 3 * SECOND_MS
+
+/**
+ * How a component is laid out to be read: at the width its content takes, up to the page's. One
+ * that fills what holds it, as a card does, would otherwise be as wide as the page whatever it
+ * holds, and one with nothing in it yet still gets room to be seen and filled.
+ */
+const READ_STYLE = 'width:fit-content;min-width:min(320px,100%);max-width:100%'
+
+/**
+ * Whether what `element` holds is a page: something in it is styled as tall as the window, with
+ * `100vh` or a height that fills one, and so is laid out for the window's width too.
+ */
+function holdsPage(element: Element): boolean {
+  const tall = `${innerHeight}px`
+  return Array.from(element.querySelectorAll('*')).some((each) => {
+    const { height, minHeight } = getComputedStyle(each)
+    return height === tall || minHeight === tall
+  })
+}
+
+/** Lays `element` out to be read: a page as wide as the window, anything else as its content. */
+function sizeToRead(element: HTMLElement): void {
+  element.style.cssText = READ_STYLE
+  if (holdsPage(element)) element.style.cssText = ''
+}
 
 /** How long a request past its deadline is given to let go of the page before the next enters. */
 const WIND_DOWN_MS = SECOND_MS
@@ -163,6 +183,7 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     reads: boolean | undefined,
     signal: AbortSignal
   ): Promise<Answer> {
+    if (reads ?? true) sizeToRead(mount.element)
     await settled(mount.element, signal)
     current(signal)
     const declared = { props: mount.component.props, slots: mount.slots }
@@ -195,6 +216,8 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     style.textContent = loaded.css ?? ''
     document.head.append(style)
     const element = document.createElement('div')
+    // One shown live fills the box its layer has on the canvas.
+    if (action.reads) element.style.cssText = READ_STYLE
     options.root.append(element)
     let component: MountedComponent | undefined
     try {
@@ -258,7 +281,7 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
       .run(async () => {
         let work: Promise<unknown> = Promise.resolve()
         try {
-          return await withDeadline(REQUEST_MS, (signal) => {
+          return await withDeadline(requestDeadline(request), (signal) => {
             const answered = run(request, signal)
             work = answered
             return answered

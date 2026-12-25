@@ -8,6 +8,7 @@ import {
   codeComponentPropSchema,
   type CodeComponentProp
 } from '@open-pencil/scene-graph/code-components'
+import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 export const HOST_READY = 'open-pencil-component-host-ready'
 export const HOST_REQUEST = 'open-pencil-component-host-request'
@@ -34,7 +35,7 @@ const moduleSchema = v.pipe(v.string(), v.maxLength(MAX_MODULE_LENGTH))
 const exportSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_EXPORT_LENGTH))
 
 /** A component a project offers: a module's default export, or the one it exports by a name. */
-const projectComponentSchema = v.object({
+export const projectComponentSchema = v.object({
   module: moduleSchema,
   export: v.optional(exportSchema),
   framework: componentFrameworkSchema,
@@ -174,6 +175,13 @@ const actionSchema = v.variant('action', [
   v.object({ action: v.literal('list') })
 ])
 export type HostAction = v.InferInput<typeof actionSchema>
+/**
+ * How long the editor waits for a request's answer, and the frame works on it. A project's list
+ * is the first thing asked of its server, which may still be bundling the project then.
+ */
+export function requestDeadline(request: Pick<HostAction, 'action'>): number {
+  return request.action === 'list' ? DEADLINE_MS.slowRequest : DEADLINE_MS.request
+}
 /** A request to mount a component, as a host reads it. */
 export type MountAction = Extract<v.InferOutput<typeof actionSchema>, { action: 'mount' }>
 
