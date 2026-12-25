@@ -4,9 +4,9 @@ import { contrastRatio, parseColor, rgbaToOkHCL } from '@open-pencil/scene-graph
 import { minOf } from '@open-pencil/std/arrays'
 import { appearanceColors, type ThemeAppearance, type ThemeColors } from '@open-pencil/theme'
 
-import { textSurfaces } from '@/app/shell/accent/palette'
-import { BUILT_IN_THEMES, resolveTheme } from '@/app/shell/theme/define'
-import { deriveThemeColors, type ThemeSeeds } from '@/app/shell/theme/derive'
+import { textSurfaces } from '@/app/theme/accent/palette'
+import { BUILT_IN_THEMES, resolveTheme } from '@/app/theme/define'
+import { deriveThemeColors, type ThemeSeeds } from '@/app/theme/derive'
 
 const APPEARANCES: ThemeAppearance[] = ['dark', 'light']
 

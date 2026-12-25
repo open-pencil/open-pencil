@@ -4,8 +4,9 @@ import * as v from 'valibot'
 
 import { updateThemeChoice } from '@/app/settings/preferences/appearance'
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
-import { customThemes, deleteCustomTheme, saveCustomTheme } from '@/app/shell/theme/custom'
-import { customThemesSchema } from '@/app/shell/theme/schema'
+import { customThemes } from '@/app/theme/custom'
+import { customThemesSchema } from '@/app/theme/schema'
+import { deleteCustomTheme, saveCustomTheme } from '@/app/theme/settings/themes'
 
 afterEach(() => {
   appPreferences.value = structuredClone(DEFAULT_APP_PREFERENCES)

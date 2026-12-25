@@ -16,14 +16,16 @@ import { DEFAULT_TOOLBAR_LAYOUT, type ToolbarLayout } from '@/app/editor/toolbar
 import { toolbarLayoutSchema } from '@/app/editor/toolbar/schema'
 import { DEFAULT_RECENT_FILES_LIMIT } from '@/app/recent-files/limit'
 import { recentFilesLimitSchema } from '@/app/recent-files/schema'
-import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
-import { accentPreferenceSchema, type AccentPreference } from '@/app/shell/accent/schema'
 import {
   UPDATE_CHANNEL_PREFERENCES,
   type UpdateChannelPreference
 } from '@/app/shell/updater/channel'
 import { DEFAULT_WARM_TABS } from '@/app/tabs/warm/limit'
 import { warmTabsSchema } from '@/app/tabs/warm/schema'
+import { DEFAULT_ACCENT } from '@/app/theme/accent/palette'
+import { accentPreferenceSchema, type AccentPreference } from '@/app/theme/accent/schema'
+
+import { PREFERENCES_STORAGE_KEY } from './key'
 
 export const INTERFACE_SCALES = [100, 110, 125, 150] as const
 export type InterfaceScale = (typeof INTERFACE_SCALES)[number]
@@ -287,7 +289,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   prompts: { review: null, title: null, summary: null, design: { mode: 'add', text: '' } }
 }
 
-const STORAGE_KEY = 'open-pencil:preferences:v1'
+const STORAGE_KEY = PREFERENCES_STORAGE_KEY
 
 /** An object whose fields each fall back to their default, and that is all defaults when absent. */
 function section<TEntries extends v.ObjectEntries>(entries: TEntries) {

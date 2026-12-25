@@ -16,8 +16,8 @@ import {
   type AppPreferences
 } from '@/app/settings/preferences/store'
 import { APP_THEMES, type AppTheme } from '@/app/settings/theme'
-import { accentPreferenceSchema } from '@/app/shell/accent/schema'
 import { getAppTheme, setAppTheme } from '@/app/shell/theme'
+import { accentPreferenceSchema } from '@/app/theme/accent/schema'
 
 /**
  * The editor preferences that automation clients (CLI, MCP) may read and change.

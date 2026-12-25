@@ -1,8 +1,8 @@
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 
-import { BUNDLED_THEMES } from '@/app/shell/theme/bundled'
-import type { ThemeDefinition } from '@/app/shell/theme/define'
+import { BUNDLED_THEMES } from '@/app/theme/bundled'
+import type { ThemeDefinition } from '@/app/theme/define'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 
