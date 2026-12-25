@@ -18,6 +18,7 @@ OpenPencil moves fast, so parts of this page may be out of date. The [changelog]
 - Improve `.fig` import/export fidelity against real Figma files and Figma's own rendering, toward full compatibility.
 - Make OpenPencil Cloud dependable for teams: sync, rooms, sharing, version history, billing, and self-hosted operation that recover from interrupted writes, expired credentials, and provider failures.
 - Keep large design systems responsive in the browser and desktop app, with a faster renderer written in Rust.
+- Bring code components into the editor: import, preview, and edit components directly from React and Vue projects.
 - Refresh the interface with a more modern look and themes.
 - Give agents a space to brainstorm and iterate on designs: collect references, draft alternatives side by side, compare them, and refine the one you choose.
 - Send webhooks for workspace, document, membership, comment, and version events.
@@ -108,11 +109,11 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 - Maintain a public tool/API reference that maps editor operations to CLI commands, MCP tools, SDK APIs, and Figma Plugin API-compatible eval usage.
 - Add coverage tests that detect when a core editor capability exists in the UI but is missing from CLI/MCP/SDK, or vice versa.
 - Make `.pen` a first-class editable save target across app, CLI, MCP, and SDK workflows rather than an import-only or automation-specific format.
-- Import, preview, and edit components directly from React and Vue projects.
+- Code components: import, preview, and edit components directly from React and Vue projects.
 - Extend HTML, CSS, Tailwind, and JSX support toward component-aware design↔code updates that preserve intentional code structure instead of regenerating whole files.
 - Provide an adapter contract for additional design sources such as Stitch and Pixso, prioritizing formats with documented or testable semantics over brittle UI scraping.
 
-### iOS companion app
+### iOS and Android companion apps
 
 - Open Cloud and local documents, view and present them, follow a room live, reply to comments and mentions, and get the notifications the desktop app sends, such as an agent waiting for permission.
 
@@ -126,7 +127,6 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 
 ### Mobile
 
-- The companion app on Android, after iOS.
 - Mirror the desktop selection or a frame on a phone, as a device preview while designing for mobile.
 - Design on phones and tablets: the editor on Android (in progress, [#1593](https://github.com/open-pencil/open-pencil/pull/1593)) and iPadOS, with touch and pencil input, panels laid out for small screens, and saving through the system's document picker.
 - Share the editor, document model, and Cloud client with the desktop and web apps through Tauri's mobile targets rather than building a separate native editor.

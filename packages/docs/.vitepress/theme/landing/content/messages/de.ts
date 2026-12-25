@@ -178,6 +178,11 @@ export const de: LandingMessages = {
             'Auf dem Weg zur vollen Kompatibilität: .fig-Dateien öffnen, rendern und speichern wie in Figma.'
         },
         {
+          title: 'Code-Komponenten',
+          detail:
+            'Komponenten direkt aus React- und Vue-Projekten importieren, ansehen und bearbeiten.'
+        },
+        {
           title: 'Ein schnellerer Renderer',
           detail: 'In Rust geschrieben, für die größten Dateien.'
         },
@@ -215,11 +220,6 @@ export const de: LandingMessages = {
       leads: [],
       entries: [
         {
-          title: 'Komponenten aus React und Vue',
-          detail:
-            'Komponenten direkt aus React- und Vue-Projekten importieren, ansehen und bearbeiten.'
-        },
-        {
           title: 'Design-Versionen und Git',
           detail: 'Strukturierte Diffs von Designänderungen, mit Branches und Merges in Git.'
         },
@@ -233,7 +233,7 @@ export const de: LandingMessages = {
             'Große Projekte, Komponentenbibliotheken und Cloud-Arbeitsbereiche ordnen, mit Vorlagen und Suche.'
         },
         {
-          title: 'Eine Begleit-App für iOS',
+          title: 'Begleit-Apps für iOS und Android',
           detail:
             'Dokumente öffnen und präsentieren, einem Raum folgen, auf Kommentare antworten und Benachrichtigungen erhalten.'
         }
@@ -244,7 +244,7 @@ export const de: LandingMessages = {
       entries: [
         {
           title: 'Der Editor auf Smartphones und Tablets',
-          detail: 'Der Editor selbst auf Android und iPadOS, dazu die Begleit-App für Android.'
+          detail: 'Der Editor selbst auf Android und iPadOS.'
         },
         {
           title: 'Verwaltete Design-Systeme',
