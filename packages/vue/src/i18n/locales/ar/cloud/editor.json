@@ -162,6 +162,7 @@
   "conflictYourCopyName": "{name} (نسختك)",
   "conflictYouOnThisDevice": "أنت، على هذا الجهاز",
   "conflictResolveFailed": "تعذّر حل التعارض. لا تزال تغييراتك على هذا الجهاز.",
+  "conflictCopyKept": "تم حفظ نسخة من إصدارك باسم «{name}».",
   "statusViewOnlyDetail": "يمكنك التصفح ومتابعة الآخرين؛ لن تصل تغييراتك إلى أحد.",
   "statusStorageFull": "التخزين ممتلئ",
   "statusStorageFullDetail": "استخدم مالك هذا الملف كل مساحة التخزين لديه، لذا يبقى للعرض فقط حتى تُفرَّغ مساحة أو تتوسع خطته. لا يزال من الممكن فتحه وتنزيله وحذفه.",

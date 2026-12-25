@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock }
 
 import { nextTick } from 'vue'
 
+import { createDeferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { conflictChoiceRequested } from '@/app/cloud/documents/conflict'
@@ -10,8 +11,7 @@ import { cloudRoomPermissions, cloudRoomsReadOnly } from '@/app/cloud/rooms/live
 import { CLOUD_STORAGE_PROVIDER_ID } from '@/app/cloud/sessions/token'
 import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
 import * as notifications from '@/app/shell/notifications'
-import * as localStore from '@/app/storage/local-store'
-import type { LocalCanvasMeta } from '@/app/storage/local-store'
+import * as sync from '@/app/storage/sync'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 import { closeTab, createTab } from '@/app/tabs'
 
@@ -19,7 +19,8 @@ const DOCUMENT = '6f1d2c3b-4a5e-4f60-8b71-92a3b4c5d6e7'
 const LOCATION = { providerId: CLOUD_STORAGE_PROVIDER_ID, profileId: 'server', containerId: 'w' }
 
 let notify: Mock<typeof notifications.notify>
-let status: LocalCanvasMeta['syncStatus'] = 'pending'
+/** Whether the document's first queued save waits on a conflict, as the queue says. */
+let status: 'conflict' | 'synced' = 'synced'
 let stop: () => void = () => undefined
 let openedIds: string[] = []
 
@@ -32,8 +33,8 @@ function openCloudTab() {
   return { ...tab, binding }
 }
 
-/** The sync engine records the document's status and says it changed, as after an upload. */
-async function syncs(next: LocalCanvasMeta['syncStatus']) {
+/** The sync engine parks or uploads the document's save and says it changed, as after an upload. */
+async function syncs(next: typeof status) {
   status = next
   emitStorageWorkspaceEvent({ ...LOCATION, documentId: DOCUMENT, kind: 'changed' })
   await Bun.sleep(0)
@@ -42,12 +43,10 @@ async function syncs(next: LocalCanvasMeta['syncStatus']) {
 const shown = () => notify.mock.calls.map(([notice]) => [notice.event, notice.tabId])
 
 beforeEach(() => {
-  status = 'pending'
+  status = 'synced'
   notify = spyOn(notifications, 'notify').mockImplementation(() => undefined)
-  spyOn(localStore, 'getLocalCanvasStore').mockReturnValue(
-    asDouble<ReturnType<typeof localStore.getLocalCanvasStore>>({
-      getMeta: async () => asDouble<LocalCanvasMeta>({ syncStatus: status })
-    })
+  spyOn(sync, 'readStorageConflict').mockImplementation(async () =>
+    status === 'conflict' ? { revision: 1, conflictRevision: null } : null
   )
   stop = watchCloudDocumentNotices()
 })
@@ -72,6 +71,26 @@ describe('Cloud document notifications', () => {
     await syncs('synced')
     await syncs('conflict')
     expect(shown()).toHaveLength(2)
+  })
+
+  test('go by the latest check of a document when an earlier one answers last', async () => {
+    const { id } = openCloudTab()
+    // A check that read a conflict answers only after a later one found it resolved.
+    const answer = createDeferred<undefined>()
+    const read = spyOn(sync, 'readStorageConflict')
+    read.mockImplementationOnce(async () => {
+      await answer.promise
+      return { revision: 1, conflictRevision: null }
+    })
+    await syncs('conflict')
+    await syncs('synced')
+    answer.resolve(undefined)
+    // The check goes on with that answer before this does.
+    await read.mock.results[0]?.value
+    expect(shown()).toEqual([])
+
+    await syncs('conflict')
+    expect(shown()).toEqual([['cloudConflict', id]])
   })
 
   test('open the version choice on a click, unless the tab moved to a copy meanwhile', async () => {

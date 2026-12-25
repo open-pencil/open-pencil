@@ -363,7 +363,14 @@ describe('createMCPToolSource', () => {
 async function withFakeServer(
   onDelete: (request: Request) => Promise<Response>,
   run: () => Promise<void>,
-  { holdInitialized }: { holdInitialized?: Deferred<undefined> } = {}
+  {
+    holdInitialized,
+    refuse
+  }: {
+    holdInitialized?: Deferred<undefined>
+    /** Answers a tool list instead, such as with a refusal, unless it gives nothing. */
+    refuse?: (request: Request) => Promise<Response | null>
+  } = {}
 ): Promise<string[]> {
   const methods: string[] = []
   const realFetch = globalThis.fetch
@@ -386,6 +393,8 @@ async function withFakeServer(
       })
     }
     if (!('id' in message)) return new Response(null, { status: 202 })
+    const refused = message.method === 'tools/list' ? await refuse?.(request) : null
+    if (refused) return refused
     const params = isRecord(message.params) ? message.params : {}
     const result =
       message.method === 'initialize'
@@ -472,5 +481,51 @@ describe('openMCPSession', () => {
       }
     )
     expect(methods).toContain('DELETE session-1')
+  })
+
+  test('tells which token each refused request carried, when requests overlap', async () => {
+    let token = 'first'
+    const refusals: (string | undefined)[] = []
+    const olderSent = createDeferred<undefined>()
+    const bothSent = createDeferred<undefined>()
+    let sent = 0
+    await withFakeServer(
+      answerDelete,
+      async () => {
+        const session = await openMCPSession(
+          'https://example.com/mcp',
+          async () => ({}),
+          undefined,
+          {
+            authProvider: {
+              token: async () => token,
+              refresh: async (refusal) => {
+                refusals.push(refusal.token)
+                expect(refusal.answer.status).toBe(401)
+                token = 'renewed'
+              }
+            }
+          }
+        )
+        const older = session.listTools()
+        await olderSent.promise
+        token = 'second'
+        const newer = session.listTools()
+        expect(await Promise.all([older, newer])).toHaveLength(2)
+        await session.close()
+      },
+      {
+        refuse: async (request) => {
+          const carried = request.headers.get('Authorization')
+          if (carried === 'Bearer renewed') return null
+          sent++
+          if (sent === 1) olderSent.resolve(undefined)
+          if (sent === 2) bothSent.resolve(undefined)
+          await bothSent.promise
+          return new Response(null, { status: 401 })
+        }
+      }
+    )
+    expect(refusals.toSorted()).toEqual(['first', 'second'])
   })
 })

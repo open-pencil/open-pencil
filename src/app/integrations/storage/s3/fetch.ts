@@ -1,4 +1,4 @@
-import { anySignal } from '@open-pencil/std/timing'
+import { anySignal, DEADLINE_MS, SECOND_MS } from '@open-pencil/std/timing'
 
 import { isTauri } from '@/app/tauri/env'
 import { tauriFetch } from '@/app/tauri/http'
@@ -8,9 +8,16 @@ import { tauriFetch } from '@/app/tauri/http'
  * “Test connection” whose CORS or network never answers does not hang. A slow transfer that keeps
  * moving goes on however long it takes.
  */
-const STORAGE_STALL_TIMEOUT_MS = 20_000
+export const STORAGE_STALL_TIMEOUT_MS = 20_000
 
-function timedOut(): Error {
+/**
+ * The slowest an upload may go out before it counts as stalled, as a poor mobile connection sends:
+ * its body shows no progress to a fetch, so an upload gets this long for its size, and then its
+ * answer the stall time.
+ */
+const UPLOAD_FLOOR_BYTES_PER_SECOND = 16 * 1024
+
+export function timedOut(): Error {
   return new Error(
     'Storage request timed out. Check the endpoint URL, network, and bucket CORS settings.'
   )
@@ -23,9 +30,9 @@ function stallWatch(external: AbortSignal | null, stallTimeoutMs: number) {
   const stop = () => clearTimeout(timer)
   return {
     signal: anySignal([external, controller.signal]),
-    restart() {
+    restart(ms = stallTimeoutMs) {
       stop()
-      timer = setTimeout(() => controller.abort(timedOut()), stallTimeoutMs)
+      timer = setTimeout(() => controller.abort(timedOut()), ms)
     },
     stop,
     timedOut: () => controller.signal.aborted
@@ -65,6 +72,26 @@ function watchBody(response: Response, watch: StallWatch): Response {
   return watched
 }
 
+/** How long an upload's body may take at the slowest rate allowed; a transfer's for an unknown size. */
+function uploadTime(input: RequestInfo | URL, init: RequestInit | undefined): number {
+  const size =
+    bodySize(init?.body) ??
+    contentLength(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+  return size === null ? DEADLINE_MS.transfer : (size / UPLOAD_FLOOR_BYTES_PER_SECOND) * SECOND_MS
+}
+
+function bodySize(body: BodyInit | null | undefined): number | null {
+  if (body instanceof Blob) return body.size
+  if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) return body.byteLength
+  if (typeof body === 'string') return new TextEncoder().encode(body).byteLength
+  return null
+}
+
+function contentLength(headers: HeadersInit | undefined): number | null {
+  const length = Number(new Headers(headers).get('content-length'))
+  return Number.isFinite(length) && length > 0 ? length : null
+}
+
 type FetchImplementation = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
 /**
@@ -87,9 +114,10 @@ async function fetchWithTimeout(
     stallTimeoutMs
   )
   const { signal } = watch
-  // An upload shows no progress while its body goes out, so only cancelling it stops it.
+  // An upload shows no progress while its body goes out, so it gets as long as its size takes at
+  // the slowest rate allowed, then the stall time for its answer.
   const uploads = init?.body != null || (input instanceof Request && input.body !== null)
-  if (!uploads) watch.restart()
+  watch.restart(uploads ? stallTimeoutMs + uploadTime(input, init) : stallTimeoutMs)
   let response: Response
   try {
     if (isTauri()) {

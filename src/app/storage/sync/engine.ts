@@ -1,3 +1,5 @@
+import { isEqual, omit } from 'es-toolkit'
+
 import { IS_BROWSER } from '@open-pencil/core/constants'
 import { minOf } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
@@ -14,14 +16,24 @@ import {
   storageLocationOf,
   StorageDocumentInTrashError,
   StorageRevisionConflictError,
-  StorageUnavailableError
+  StorageUnavailableError,
+  type StorageLocation
 } from '@/app/integrations/storage'
 import { evictLocalFigCache } from '@/app/storage/cache-eviction'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
-import { getOutbox } from '@/app/storage/sync/outbox'
+import { uploadBaseOf } from '@/app/storage/sync/base'
+import { getOutbox, type Outbox } from '@/app/storage/sync/outbox'
 import { setUploadProgress } from '@/app/storage/sync/progress'
+import { pruneKeptSaves, readQueuedSave } from '@/app/storage/sync/queued'
 import { setPendingSyncCount, setSyncUI, syncUIState } from '@/app/storage/sync/status'
-import { isParkedJob, PARKED_ATTEMPT_AT, type OutboxJob } from '@/app/storage/sync/types'
+import { inEngineTurn } from '@/app/storage/sync/turns'
+import {
+  isParkedJob,
+  PARKED_ATTEMPT_AT,
+  runnableJobs,
+  type OutboxJob
+} from '@/app/storage/sync/types'
+import { adoptPreviousConflicts } from '@/app/storage/sync/upgrade'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 const MAX_ATTEMPTS = 8
@@ -59,10 +71,17 @@ function isPermanentError(error: unknown): boolean {
   )
 }
 
-async function runJob(job: OutboxJob): Promise<void> {
-  const store = getLocalCanvasStore()
-  const meta = await store.getMeta(job.canvasId)
+/** The document `job` belongs to, as its copy names it, and where it is stored. */
+async function documentOf(job: OutboxJob) {
+  const meta = await getLocalCanvasStore().getMeta(job.canvasId)
   const location = meta ? storageLocationOf(meta) : { providerId: activeStorageProviderID.value }
+  return { meta, location }
+}
+
+type JobDocument = Awaited<ReturnType<typeof documentOf>>
+
+async function runJob(job: OutboxJob, { meta, location }: JobDocument): Promise<void> {
+  const store = getLocalCanvasStore()
   const adapter = await openStorageAdapter(location)
 
   if (job.type === 'deleteCanvas') {
@@ -71,45 +90,87 @@ async function runJob(job: OutboxJob): Promise<void> {
     // confirms the object is gone. Removing it here opened a race where a
     // concurrent reconcile re-seeded the canvas from a stale remote listing.
     await store.updateMeta(job.canvasId, { syncStatus: 'synced', lastSyncError: null })
+    await store.dropKeptSaves(job.canvasId)
     return
   }
 
   if (!meta || meta.tombstoned) {
     // Nothing to put
+    await store.dropKeptSaves(job.canvasId, job.revision)
     return
   }
 
-  // Superseded by a newer local revision already on disk
-  if (meta.revision > job.revision) return
-  if (!meta.hasFig) return
-  const fig = await store.readFig(job.canvasId)
-  if (!fig || fig.byteLength === 0) throw new Error('Local document missing for sync')
-  const cover = await store.readCover(job.canvasId, meta.revision)
-  // A save between these reads would pair one file with another's cover; its own job uploads it.
-  if ((await store.getMeta(job.canvasId))?.revision !== meta.revision) return
+  // Uploaded already, as an attempt that failed after its upload landed: only its local work is
+  // left. The cover went in the same request as the file, so nothing is left to send.
+  if (meta.syncedRevision === job.revision) {
+    await finishUpload(job, location, meta.syncedRemoteRevision ?? null)
+    return
+  }
+  // A provider that names no revisions has no base for this save to conflict with, so a save
+  // older than one already stored there would replace it: as before saves were set aside for
+  // their turn, the newer upload stands and this one is not sent.
+  if (
+    meta.syncedRemoteRevision === null &&
+    meta.syncedRevision != null &&
+    meta.syncedRevision > job.revision
+  ) {
+    await store.dropKeptSaves(job.canvasId, job.revision)
+    return
+  }
+  const save = await readQueuedSave(store, job.canvasId, job.revision)
+  // Replaced by a later save made from it, which uploads instead.
+  if (!save) return
   setUploadProgress(job.canvasId, 0)
   let written: { revision: string | null }
   try {
     written = await adapter.putDocument(
       job.canvasId,
-      fig,
+      save.fig,
       {
-        name: meta.name,
+        // The name it was saved with: a rename in another window since goes with that window's save.
+        name: job.name ?? meta.name,
         updatedAt: meta.updatedAt
       },
       ({ transferredBytes, totalBytes }) => {
         if (totalBytes) setUploadProgress(job.canvasId, transferredBytes / totalBytes)
       },
-      { baseRevision: meta.remoteRevision ?? null, cover }
+      { baseRevision: uploadBaseOf(job, meta), cover: save.cover }
     )
   } finally {
     setUploadProgress(job.canvasId, null)
   }
-  // Later local edits build on what was just stored, even when they arrived mid-upload.
-  if (written.revision !== null) {
-    await store.updateMeta(job.canvasId, { remoteRevision: written.revision })
+  // Later saves made from this one build on what was just stored, even when they arrived
+  // mid-upload; saves made from anything else keep the revision they were made from.
+  // Recorded whether or not the provider names revisions, so a retry after this finishes only
+  // what is left here rather than sending the save again.
+  // Not over another window's record of the same save: one it rebased meanwhile, as a replace
+  // after this upload's answer was delayed, runs again from the queue, and one it sent and
+  // finished is recorded as its upload stored it, which this older answer must not undo. A save
+  // made from this one that took its place in the queue builds on this upload, which is recorded.
+  const queued = (await getOutbox().list()).find((candidate) => candidate.id === job.id)
+  if (queued && !sameSave(job)(queued)) return
+  const recorded = await store.updateMeta(
+    job.canvasId,
+    { syncedRevision: job.revision, syncedRemoteRevision: written.revision },
+    queued ? {} : { unlessSyncedSince: job.revision }
+  )
+  if (!recorded) return
+  await finishUpload(job, location, written.revision)
+}
+
+/** The local work once save `job` is on the provider as `remoteRevision`. */
+async function finishUpload(
+  job: OutboxJob,
+  location: StorageLocation,
+  remoteRevision: string | null
+): Promise<void> {
+  const store = getLocalCanvasStore()
+  if (remoteRevision !== null) {
+    // The copy's bytes are that revision now, unless a later save holds the copy.
+    await store.updateMeta(job.canvasId, { remoteRevision }, { expectedRevision: job.revision })
   }
-  // Only mark synced if still on this revision and no other pending work for newer rev
+  await store.dropKeptSaves(job.canvasId, job.revision)
+  // Only mark synced if still on this revision; a save set aside leaves the copy's own to upload.
   const latest = await store.getMeta(job.canvasId)
   if (latest && latest.revision === job.revision && !latest.tombstoned) {
     await store.updateMeta(
@@ -117,8 +178,7 @@ async function runJob(job: OutboxJob): Promise<void> {
       {
         syncStatus: 'synced',
         lastSyncedAt: new Date().toISOString(),
-        lastSyncError: null,
-        conflictRevision: null
+        lastSyncError: null
       },
       { expectedRevision: job.revision }
     )
@@ -135,6 +195,11 @@ async function pumpOnce(): Promise<void> {
   const outbox = getOutbox()
   const jobs = await outbox.list()
   setPendingSyncCount(jobs.length)
+  // Cleanup only, so a failure leaves it for the next pump and holds up no save; one that cannot
+  // read its own bytes fails on its own.
+  await pruneKeptSaves(getLocalCanvasStore(), outbox).catch((error: unknown) => {
+    console.warn('[Storage sync] dropping saves kept aside failed:', error)
+  })
 
   if (jobs.length === 0) {
     if (isOnline()) setSyncUI('idle')
@@ -148,119 +213,151 @@ async function pumpOnce(): Promise<void> {
   }
 
   const now = Date.now()
+  // A document's saves wait behind its earlier one, even when it waits for the person.
+  const runnable = runnableJobs(jobs)
   // Single-flight globally for simplicity (large figs)
-  const job = jobs.find((j) => j.nextAttemptAt <= now)
+  const job = runnable.find((j) => j.nextAttemptAt <= now)
   if (!job) {
     // Nothing is due, so the state stays as the last job left it, such as a save waiting in Trash;
     // once only work waiting for the person is left, the queue has settled on those failures.
-    if (jobs.every(isParkedJob) && syncUIState.value === 'syncing') setSyncUI('error')
-    const delay = nextSyncWakeDelay(jobs, now)
+    if (runnable.every(isParkedJob) && syncUIState.value === 'syncing') setSyncUI('error')
+    const delay = nextSyncWakeDelay(runnable, now)
     if (delay != null) scheduleWake(delay)
     return
   }
   setSyncUI('syncing')
 
+  // Read before the job runs, so a failure is announced where the document is stored without
+  // reading it again, as from a database that has gone away meanwhile.
+  const document = await documentOf(job)
   try {
-    await runJob(job)
-    await outbox.remove(job.id)
+    await runJob(job, document)
+    // Done, unless another window changed it meanwhile, as a replace rebases it: that runs next.
+    await outbox.removeUnlessChanged(job.id, sameSave(job))
+    // Said once the job left the queue too: a window following the upload reads the queue, and
+    // one that heard the upload land while the job was still queued hears nothing else.
+    announceChanged(job, document.location)
     const remaining = await outbox.list()
     setPendingSyncCount(remaining.length)
     if (remaining.length === 0) setSyncUI('idle')
     else scheduleWake(50)
   } catch (error) {
-    const { errorName, errorCode, retryable } = describeDiagnosticError(error)
-    recordStorageFailure({
-      operation: storageOperationForJob(job.type),
-      errorName,
-      errorCode,
-      retryable
-    })
-    const message = errorMessage(error)
-    if (error instanceof StorageRevisionConflictError) {
-      // Both versions stay: the local bytes on this device, the newer one on the provider.
-      // The job waits for the person to choose, and other work carries on.
-      await getLocalCanvasStore().updateMeta(job.canvasId, {
-        syncStatus: 'conflict',
-        conflictRevision: error.currentRevision,
-        lastSyncError: null
-      })
-      await outbox.update({ ...job, nextAttemptAt: PARKED_ATTEMPT_AT })
-      const conflicted = await getLocalCanvasStore().getMeta(job.canvasId)
-      if (conflicted) {
-        emitStorageWorkspaceEvent({
-          ...storageLocationOf(conflicted),
-          documentId: job.canvasId,
-          kind: 'changed'
-        })
-      }
-      scheduleWake(50)
-      return
-    }
-    if (error instanceof StorageDocumentInTrashError) {
-      // Saves wait for the person to restore the file and try again, which wakes parked work.
-      await getLocalCanvasStore().updateMeta(job.canvasId, {
-        syncStatus: 'trashed',
-        lastSyncError: message
-      })
-      await outbox.update({ ...job, nextAttemptAt: PARKED_ATTEMPT_AT })
-      const trashed = await getLocalCanvasStore().getMeta(job.canvasId)
-      if (trashed) {
-        emitStorageWorkspaceEvent({
-          ...storageLocationOf(trashed),
-          documentId: job.canvasId,
-          kind: 'changed'
-        })
-      }
-      setSyncUI('error', message)
-      // Other work carries on: the next pump finds the queue's next due job and wakes for it.
-      scheduleWake(50)
-      return
-    }
-    if (error instanceof StorageUnavailableError) {
-      await outbox.update({
-        ...job,
-        nextAttemptAt: PARKED_ATTEMPT_AT
-      })
-      setSyncUI('error', message)
-      return
-    }
-
-    const attempts = job.attempts + 1
-    const permanent = isPermanentError(error) || attempts >= MAX_ATTEMPTS
-    console.warn('[Storage sync] job failed:', job.type, job.canvasId, message)
-
-    if (permanent) {
-      await getLocalCanvasStore().updateMeta(job.canvasId, {
-        syncStatus: 'error',
-        lastSyncError: message
-      })
-      setSyncUI('error', message.slice(0, 120))
-      // Never discard a document mutation. Keep it durable until the user
-      // repairs credentials/permissions and explicitly wakes synchronization.
-      await outbox.update({
-        ...job,
-        attempts,
-        nextAttemptAt: PARKED_ATTEMPT_AT
-      })
-      return
-    }
-
-    const updated: OutboxJob = {
-      ...job,
-      attempts,
-      nextAttemptAt: Date.now() + backoffMs(attempts)
-    }
-    await outbox.update(updated)
-    await getLocalCanvasStore().updateMeta(job.canvasId, {
-      syncStatus: 'pending',
-      lastSyncError: message
-    })
-    // Wake for the next ready job across the whole queue — not this job's
-    // full backoff, which starved other jobs that were ready sooner.
-    const all = await outbox.list()
-    const nextAt = minOf(all.map((j) => j.nextAttemptAt))
-    scheduleWake(Math.max(250, nextAt - Date.now()))
+    await recordFailure(job, document.location, error)
   }
+}
+
+/** What a failed run of `job` leaves: when it runs again, or that it waits for the person. */
+async function recordFailure(
+  job: OutboxJob,
+  location: StorageLocation,
+  error: unknown
+): Promise<void> {
+  const { errorName, errorCode, retryable } = describeDiagnosticError(error)
+  recordStorageFailure({
+    operation: storageOperationForJob(job.type),
+    errorName,
+    errorCode,
+    retryable
+  })
+  const message = errorMessage(error)
+  if (error instanceof StorageRevisionConflictError) {
+    // Both versions stay: the local bytes on this device, the newer one on the provider.
+    // The job waits for the person to choose, and says so itself; other work carries on.
+    const parked = await recordVerdict(job, {
+      nextAttemptAt: PARKED_ATTEMPT_AT,
+      conflict: { remoteRevision: error.currentRevision }
+    })
+    if (!parked) return
+    // The job says it conflicts; a status that fails to update still lets the document say so.
+    await getLocalCanvasStore()
+      .updateMeta(job.canvasId, { lastSyncError: null })
+      .catch(warnStatusWrite)
+    announceChanged(job, location)
+    scheduleWake(50)
+    return
+  }
+  if (error instanceof StorageDocumentInTrashError) {
+    // Saves wait for the person to restore the file and try again, which wakes parked work.
+    if (!(await recordVerdict(job, { nextAttemptAt: PARKED_ATTEMPT_AT }))) return
+    await getLocalCanvasStore()
+      .updateMeta(
+        job.canvasId,
+        { syncStatus: 'trashed', lastSyncError: message },
+        { unlessSyncedSince: job.revision }
+      )
+      .catch(warnStatusWrite)
+    announceChanged(job, location)
+    setSyncUI('error', message)
+    // Other work carries on: the next pump finds the queue's next due job and wakes for it.
+    scheduleWake(50)
+    return
+  }
+  if (error instanceof StorageUnavailableError) {
+    if (!(await recordVerdict(job, { nextAttemptAt: PARKED_ATTEMPT_AT }))) return
+    // Parked until sign-in or settings are repaired; windows following the save hear it waits.
+    announceChanged(job, location)
+    setSyncUI('error', message)
+    return
+  }
+
+  const attempts = job.attempts + 1
+  const permanent = isPermanentError(error) || attempts >= MAX_ATTEMPTS
+  console.warn('[Storage sync] job failed:', job.type, job.canvasId, message)
+
+  if (permanent) {
+    // Never discard a document mutation. Keep it durable until the user
+    // repairs credentials/permissions and explicitly wakes synchronization.
+    if (!(await recordVerdict(job, { attempts, nextAttemptAt: PARKED_ATTEMPT_AT }))) return
+    await getLocalCanvasStore()
+      .updateMeta(
+        job.canvasId,
+        { syncStatus: 'error', lastSyncError: message },
+        { unlessSyncedSince: job.revision }
+      )
+      .catch(warnStatusWrite)
+    announceChanged(job, location)
+    setSyncUI('error', message.slice(0, 120))
+    return
+  }
+
+  const retried = await recordVerdict(job, {
+    attempts,
+    nextAttemptAt: Date.now() + backoffMs(attempts)
+  })
+  if (!retried) return
+  // Unless another window finished the same save once this one rescheduled it.
+  await getLocalCanvasStore().updateMeta(
+    job.canvasId,
+    { syncStatus: 'pending', lastSyncError: message },
+    { unlessSyncedSince: job.revision }
+  )
+  announceChanged(job, location)
+  // Wake for the next ready job across the whole queue — not this job's
+  // full backoff, which starved other jobs that were ready sooner.
+  const all = runnableJobs(await getOutbox().list())
+  const nextAt = minOf(all.map((j) => j.nextAttemptAt))
+  scheduleWake(Math.max(250, nextAt - Date.now()))
+}
+
+/** Tells this window and the others that the document's state changed with `job`'s verdict. */
+function announceChanged(job: OutboxJob, location: StorageLocation): void {
+  emitStorageWorkspaceEvent({ ...location, documentId: job.canvasId, kind: 'changed' })
+}
+
+function warnStatusWrite(error: unknown) {
+  console.warn('[Storage sync] updating the document status failed:', error)
+}
+
+/**
+ * Records `verdict` on `job`, what its failed run decided, only over the job as it ran: one changed
+ * since, as a replace rebased it or another window uploaded it, has the document's state that change
+ * left, and the next pump looks at it again. Whether it was recorded, which the document's state
+ * written for the verdict waits on.
+ */
+async function recordVerdict(job: OutboxJob, verdict: Partial<OutboxJob>): Promise<boolean> {
+  const recorded = await getOutbox().update({ ...job, ...verdict }, unchanged(job))
+  if (!recorded) scheduleWake(50)
+  return recorded
 }
 
 function scheduleWake(ms: number) {
@@ -283,6 +380,23 @@ function ensureOnlineListeners() {
   })
 }
 
+/** Each queue's conflicts from the previous release, moved onto its saves before it first runs. */
+const adopted = new WeakMap<Outbox, Promise<void>>()
+
+function adoptPreviousConflictsOnce(outbox: Outbox): Promise<void> {
+  let adopting = adopted.get(outbox)
+  if (!adopting) {
+    adopting = adoptPreviousConflicts(getLocalCanvasStore(), outbox)
+    adopted.set(outbox, adopting)
+    // A failure is not kept: the next start moves what is left, and what moved stays moved.
+    const failed = adopting
+    void failed.catch(() => {
+      if (adopted.get(outbox) === failed) adopted.delete(outbox)
+    })
+  }
+  return adopting
+}
+
 /** Start or continue draining the outbox. Safe to call often. */
 export async function kickSyncEngine(): Promise<void> {
   ensureOnlineListeners()
@@ -290,10 +404,13 @@ export async function kickSyncEngine(): Promise<void> {
   pumping = true
   let pumpFailed = false
   try {
+    await adoptPreviousConflictsOnce(getOutbox())
     // Drain a few jobs per kick to avoid long tight loops blocking the tab.
     for (let i = 0; i < 3; i++) {
       const before = (await getOutbox().list()).length
-      await pumpOnce()
+      // In turn with other windows' engines, so no two send or record the same job at once; this
+      // window waits for its turn once, however many kicks arrive meanwhile.
+      await inEngineTurn(pumpOnce)
       const after = (await getOutbox().list()).length
       if (after === 0 || after >= before) break
     }
@@ -310,13 +427,21 @@ export async function kickSyncEngine(): Promise<void> {
   // (Skip offline — pumpOnce owns those wakes — and errors, which keep their
   // 5s backoff; re-waking would clobber it into a tight retry loop.)
   if (pumpFailed || !isOnline()) return
-  const delay = nextSyncWakeDelay(await getOutbox().list())
+  const delay = nextSyncWakeDelay(runnableJobs(await getOutbox().list()))
   if (delay != null) scheduleWake(delay)
 }
 
-export async function enqueuePutCanvas(canvasId: string, revision: number): Promise<void> {
-  await getOutbox().enqueue({ canvasId, type: 'putCanvas', revision })
+/** A save to upload: the local revision it wrote and what it was made from. */
+export type PutCanvasInput = Pick<
+  OutboxJob,
+  'canvasId' | 'revision' | 'parentRevision' | 'baseRevision' | 'ancestorRevisions' | 'name'
+>
+
+/** Queues a save; returns it as queued, building on what a save it replaced did. */
+export async function enqueuePutCanvas(input: PutCanvasInput): Promise<PutCanvasInput> {
+  const job = await getOutbox().enqueue({ ...input, type: 'putCanvas' })
   void kickSyncEngine()
+  return job
 }
 
 export async function enqueueDeleteCanvas(canvasId: string): Promise<void> {
@@ -324,12 +449,33 @@ export async function enqueueDeleteCanvas(canvasId: string): Promise<void> {
   void kickSyncEngine()
 }
 
+/** Whether a queued job is still `job` as it was read, so a write made from that read stands. */
+function unchanged(job: OutboxJob): (queued: OutboxJob) => boolean {
+  return (queued) => isEqual(queued, job)
+}
+
+/** What decides when a job runs, which is not part of the save it uploads. */
+const SCHEDULING = ['attempts', 'nextAttemptAt'] as const
+
+/**
+ * Whether a queued job is still the save `job` is: the same content, built on the same revision,
+ * with the same conflict, as a replace changes them. When it runs next, as Retry reschedules it,
+ * is not what was uploaded.
+ */
+function sameSave(job: OutboxJob): (queued: OutboxJob) => boolean {
+  const save = omit(job, SCHEDULING)
+  return (queued) => isEqual(omit(queued, SCHEDULING), save)
+}
+
 /** Retry durable work immediately after storage settings or credentials change. */
 export async function resumeStorageSync(): Promise<void> {
   const outbox = getOutbox()
   const jobs = await outbox.list()
   const now = Date.now()
-  await Promise.all(jobs.map((job) => outbox.update({ ...job, nextAttemptAt: now })))
+  // Each as it was read: one changed since, as a replace rebases it, is scheduled by that change.
+  await Promise.all(
+    jobs.map((job) => outbox.update({ ...job, nextAttemptAt: now }, unchanged(job)))
+  )
   if (jobs.length > 0) setSyncUI('syncing')
   void kickSyncEngine()
 }

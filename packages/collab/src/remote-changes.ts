@@ -2,6 +2,7 @@
 import type * as Y from 'yjs'
 
 import type { CollabEditor } from './editor'
+import { observeEditedLayers } from './file-pages'
 import { migrateRoomInstanceLayers } from './instance-layers'
 import type { YNodes } from './shared-tree/fields'
 import { logCollabSyncError } from './sync-errors'
@@ -18,6 +19,8 @@ type YjsObserverOptions = {
   setSuppressGraphSync: (value: boolean) => void
   /** Returns whether the changes brought layers in the shape older rooms shared. */
   applyYjsToGraph: (events: Y.YEvent<Y.Map<unknown>>[]) => boolean
+  /** Called with the layers the room newly records as edited by a peer. */
+  followEditedLayers?: (ids: string[]) => void
 }
 
 export function registerYjsObservers({
@@ -27,7 +30,8 @@ export function registerYjsObservers({
   hasImageRef,
   getSuppressYjsEvents,
   setSuppressGraphSync,
-  applyYjsToGraph
+  applyYjsToGraph,
+  followEditedLayers
 }: YjsObserverOptions): () => void {
   function onNodes(events: Y.YEvent<Y.Map<unknown>>[]) {
     if (getSuppressYjsEvents()) return
@@ -69,10 +73,22 @@ export function registerYjsObservers({
     }
   }
 
+  function onEditedLayers(ids: string[]) {
+    if (getSuppressYjsEvents()) return
+    try {
+      followEditedLayers?.(ids)
+    } catch (error) {
+      logCollabSyncError('Failed to follow edited layers', error)
+    }
+  }
+
   ynodes.observeDeep(onNodes)
   yimages.observe(onImages)
+  const stopEditedLayers =
+    followEditedLayers && ynodes.doc ? observeEditedLayers(ynodes.doc, onEditedLayers) : undefined
   return () => {
     ynodes.unobserveDeep(onNodes)
     yimages.unobserve(onImages)
+    stopEditedLayers?.()
   }
 }

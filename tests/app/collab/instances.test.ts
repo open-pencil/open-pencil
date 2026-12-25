@@ -1,9 +1,19 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
+import { initCodec } from '@open-pencil/kiwi/fig/codec'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { recordOwnContent } from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
+import {
+  layerNamed,
+  named,
+  pageOf,
+  saved,
+  withFileTabs,
+  type FileTab
+} from '#tests/helpers/collab/file-room'
 import {
   settleGraphSync,
   type SyncedStores,
@@ -166,5 +176,105 @@ describe('collab component instances', () => {
       },
       { bindGraphEvents: true }
     )
+  })
+})
+
+/** A page's layers by name. */
+function pageLayers(graph: SceneGraph, name: string): string[] {
+  const page = expectDefined(
+    graph.getPages().find((candidate) => candidate.name === name),
+    name
+  )
+  return graph.getChildren(page.id).map((layer) => layer.name)
+}
+
+/** A button component on the cover, and an instance of it on the screens. */
+async function instanceFile(): Promise<Uint8Array> {
+  await initCodec()
+  const graph = new SceneGraph()
+  const [cover] = graph.getPages()
+  graph.updateNode(cover.id, { name: 'Cover' })
+  const button = graph.createNode('COMPONENT', cover.id, { name: 'Button' })
+  graph.createNode('RECTANGLE', button.id, { name: 'Face' })
+  const screens = graph.addPage('Screens')
+  graph.createInstance(button.id, screens.id, { name: 'Primary' })
+  return exportFigFile(graph)
+}
+
+const RED = { r: 1, g: 0, b: 0, a: 1 }
+
+/** The face inside the instance, whose ID names its place, `I<instance>;<face>`. */
+function copiedFace(peer: FileTab) {
+  return expectDefined(
+    named(peer.store.graph, 'Face').find((layer) => layer.id.startsWith('I')),
+    'face in the instance'
+  )
+}
+
+describe('a layer inside an instance on a page a joining peer has not loaded', () => {
+  test('cannot be deleted or moved in the editor', async () => {
+    await withFileTabs(await instanceFile(), async (open, settle) => {
+      const first = await open()
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      await settle()
+      const face = copiedFace(first)
+      first.store.select([face.id])
+      first.store.deleteSelected()
+      first.store.reorderChildWithUndo(face.id, pageOf(first, 'Screens'), 0)
+      expect(first.store.graph.getNode(face.id)?.parentId).toBe(layerNamed(first, 'Primary').id)
+    })
+  })
+
+  test('keeps an override in the joining peer’s save', async () => {
+    await withFileTabs(await instanceFile(), async (open, settle) => {
+      const first = await open()
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      await settle()
+      const face = copiedFace(first)
+      first.store.updateNodeWithUndo(face.id, {
+        fills: [{ type: 'SOLID', color: RED, opacity: 1, visible: true, blendMode: 'NORMAL' }]
+      })
+      await settle()
+
+      const late = await open()
+      await settle()
+      expect(late.loaded).toEqual(['Screens'])
+      const file = await saved(late)
+      expect(file.getNode(face.id)?.fills[0]?.color).toEqual(RED)
+    })
+  })
+
+  test('is found through its instance when the instance moved off the page', async () => {
+    await withFileTabs(await instanceFile(), async (open, settle) => {
+      const first = await open()
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      await settle()
+      const face = copiedFace(first).id
+      first.store.graph.reparentNode(layerNamed(first, 'Primary').id, pageOf(first, 'Cover'))
+      await settle()
+
+      const late = await open()
+      await settle()
+      expect(late.loaded).toEqual(['Screens'])
+      expect(late.store.graph.getNode(face)?.parentId).toBe(layerNamed(late, 'Primary').id)
+      expect(pageLayers(await saved(late), 'Cover')).toEqual(['Button', 'Primary'])
+      expect(await late.store.pageHoldingNode(face)).toBeNull()
+    })
+  })
+
+  test('goes with its instance when the instance was deleted', async () => {
+    await withFileTabs(await instanceFile(), async (open, settle) => {
+      const first = await open()
+      await first.store.loadPageNodes(pageOf(first, 'Screens'))
+      await settle()
+      first.store.select([layerNamed(first, 'Primary').id])
+      first.store.deleteSelected()
+      await settle()
+
+      const late = await open()
+      await settle()
+      expect(late.loaded).toEqual(['Screens'])
+      expect(pageLayers(await saved(late), 'Screens')).toEqual([])
+    })
   })
 })
