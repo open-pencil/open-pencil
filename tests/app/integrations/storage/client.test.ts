@@ -55,6 +55,26 @@ describe('S3 client', () => {
     expect(request?.cache).toBe('no-store')
   })
 
+  test('uses virtual-hosted requests for Alibaba Cloud OSS endpoints', async () => {
+    respond = () => new Response('fig', { status: 200, headers: { 'content-length': '3' } })
+    const ossConfig: S3CompatibleConfig = {
+      ...config,
+      endpoint: 'https://oss-cn-beijing.aliyuncs.com',
+      bucket: 'designs',
+      region: 'cn-beijing'
+    }
+
+    expect(await getObject(ossConfig, 'open_pencil_storage/canvases/a b.fig')).toEqual(
+      new TextEncoder().encode('fig')
+    )
+    const [request] = requests
+    const url = new URL(request?.url ?? '')
+    expect(url.origin + url.pathname).toBe(
+      'https://designs.oss-cn-beijing.aliyuncs.com/open_pencil_storage/canvases/a%20b.fig'
+    )
+    expect(request?.headers.get('authorization')).toStartWith('AWS4-HMAC-SHA256 ')
+  })
+
   test('follows list continuation tokens', async () => {
     respond = (request) =>
       new URL(request.url).searchParams.get('continuation-token') === 'a&b'

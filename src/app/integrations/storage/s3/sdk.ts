@@ -26,6 +26,11 @@ function normalizeEndpoint(endpoint: string): string {
   return hasProtocol(trimmed, { strict: true }) ? trimmed : `https://${trimmed}`
 }
 
+/** Alibaba Cloud OSS rejects path-style bucket requests with SecondLevelDomainForbidden. */
+function isAliyunOssEndpoint(endpoint: string): boolean {
+  return new URL(normalizeEndpoint(endpoint)).hostname.toLowerCase().endsWith('.aliyuncs.com')
+}
+
 export function createS3Client(config: S3CompatibleConfig, customFetch: typeof fetch): S3Client {
   return new S3Client({
     endpoint: normalizeEndpoint(config.endpoint),
@@ -34,8 +39,9 @@ export function createS3Client(config: S3CompatibleConfig, customFetch: typeof f
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey
     },
-    // Path-style {endpoint}/{bucket}/{key} works with B2, MinIO, R2, rclone, and AWS.
-    forcePathStyle: true,
+    // Path-style {endpoint}/{bucket}/{key} works with B2, MinIO, R2, rclone, and AWS;
+    // Alibaba Cloud OSS only accepts virtual-hosted buckets.
+    forcePathStyle: !isAliyunOssEndpoint(config.endpoint),
     // Default CRC32 checksums are rejected by several S3-compatible providers.
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
