@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { posix } from 'node:path'
 
 import { BaseDirectory } from '@tauri-apps/api/path'
@@ -41,9 +41,17 @@ async function mockDiscoveryPaths(runtime: () => string): Promise<void> {
   })
 }
 
+/** The runtime's own `navigator`, which a Linux stand-in replaces for a test. */
+let runtimeNavigator: PropertyDescriptor | undefined
+
+beforeAll(() => {
+  runtimeNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+})
+
 afterEach(async () => {
   await clearTauriMocks()
-  Reflect.deleteProperty(globalThis, 'navigator')
+  if (runtimeNavigator) Object.defineProperty(globalThis, 'navigator', runtimeNavigator)
+  else Reflect.deleteProperty(globalThis, 'navigator')
 })
 
 describe('Linux MCP discovery path', () => {

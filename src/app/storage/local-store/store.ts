@@ -10,12 +10,23 @@ import type {
 export type UpdateLocalCanvasMetaOptions = {
   /** Apply only if the row still has this revision. */
   expectedRevision?: number
+  /**
+   * Apply only while the copy has not uploaded this revision or a later one: its synced revision,
+   * if any, is older. Revisions upload in order, so a later one synced means this one is settled.
+   */
+  unlessSyncedSince?: number
 }
 
 export type RemoveLocalCanvasOptions = {
   /** Remove only if the row is still in this state, checked in the same transaction. */
   unchangedFrom?: LocalCanvasState
 }
+
+/** A save set aside with the cover it drew, until its upload settles. */
+export type KeptCanvasSave = { fig: Uint8Array; cover: Uint8Array | null }
+
+/** Which kept save: a document and the local revision the save wrote. */
+export type KeptCanvasSaveKey = { id: string; revision: number }
 
 export type LocalCanvasStore = {
   listMetas(includeTombstones?: boolean): Promise<LocalCanvasMeta[]>
@@ -36,7 +47,16 @@ export type LocalCanvasStore = {
   tombstone(id: string): Promise<LocalCanvasMeta | null>
   /** Drop only the cached fig blob (eviction) — meta and thumb stay. */
   clearFig(id: string): Promise<LocalCanvasMeta | null>
-  /** Removes the copy, and says whether it did; a changed row stays under `unchangedFrom`. */
+  /**
+   * Sets the copy's bytes and cover aside while the copy still holds local `revision`, so a save
+   * made from other content can take the copy while that one waits to upload. Says whether it did.
+   */
+  keepSave(id: string, revision: number): Promise<boolean>
+  readKeptSave(id: string, revision: number): Promise<KeptCanvasSave | null>
+  /** Drops the kept save of `revision`, or every kept save of the document. */
+  dropKeptSaves(id: string, revision?: number): Promise<void>
+  listKeptSaves(): Promise<KeptCanvasSaveKey[]>
+  /** Removes the copy and its kept saves, and says whether it did; a changed row stays under `unchangedFrom`. */
   remove(id: string, options?: RemoveLocalCanvasOptions): Promise<boolean>
   clearAll(): Promise<void>
 }
