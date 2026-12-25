@@ -15,7 +15,8 @@ import {
   slotElement,
   type ComponentProps,
   type FrameworkAdapter,
-  type MountedComponent
+  type MountedComponent,
+  type SetupContext
 } from './adapter'
 
 /** Where the development JSX transform says an element is written. */
@@ -64,17 +65,21 @@ function reactProps(props: ComponentProps, slots: readonly SlotBox[]): Component
 
 /**
  * What a project gives every React component the host mounts: it is called with the component's
- * element and returns what renders in its place, such as the element under the providers the
- * project's own app renders under.
+ * element and what the host knows of the component, and returns what renders in its place, such
+ * as the element under the providers the project's own app renders under.
  */
-export type ReactSetup = (component: React.ReactElement) => React.ReactNode
+export type ReactSetup = (component: React.ReactElement, context: SetupContext) => React.ReactNode
+
+/** What a setup is told of a component a frame mounts from source it was sent. */
+const NO_CONTEXT: SetupContext = { live: false }
 
 function mountNow(
   component: unknown,
   element: Element,
   props: ComponentProps,
   slots: readonly SlotBox[],
-  setup?: unknown
+  setup?: unknown,
+  context: SetupContext = NO_CONTEXT
 ): MountedComponent {
   const around = typeof setup === 'function' ? (setup as ReactSetup) : undefined
   let failure: unknown
@@ -88,7 +93,7 @@ function mountNow(
       component as React.ComponentType<ComponentProps>,
       reactProps(nextProps, nextSlots)
     )
-    ReactDOM.flushSync(() => root.render(around ? around(rendered) : rendered))
+    ReactDOM.flushSync(() => root.render(around ? around(rendered, context) : rendered))
     if (failure !== undefined) throw toError(failure)
   }
   try {
@@ -117,10 +122,10 @@ const isComponent = (value: unknown): boolean =>
 /** React as a host frame mounts components with it. */
 export const reactAdapter: FrameworkAdapter = {
   mounts: isComponent,
-  mount: async (component, element, props, slots, setup, signal) => {
+  mount: async (component, element, props, slots, setup, signal, context) => {
     signal?.throwIfAborted()
     if (!isComponent(component)) throw new Error('The export is not a React component.')
-    return mountNow(component, element, props, slots, setup)
+    return mountNow(component, element, props, slots, setup, context)
   },
   modules: {
     react: React,

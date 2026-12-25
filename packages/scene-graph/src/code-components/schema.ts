@@ -42,6 +42,9 @@ export const codeComponentSchema = v.object({
 /** The name of the slot a layer is content of: `default`, or one the component names. */
 export const codeSlotSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(64))
 
+/** A value a prop is picked from: a literal its type names. */
+const codePropOptionSchema = v.union([v.string(), v.number(), v.boolean()])
+
 /** A prop as a component declares it where it runs; a framework that declares none gives none. */
 export const codeComponentPropSchema = v.object({
   name: v.string(),
@@ -49,7 +52,9 @@ export const codeComponentPropSchema = v.object({
   types: v.array(v.string()),
   required: v.boolean(),
   /** The default, when it is plain data. */
-  default: v.optional(v.unknown())
+  default: v.optional(v.unknown()),
+  /** The values it takes, when its type names each of them, as `'sm' | 'lg'` does. */
+  options: v.optional(v.array(codePropOptionSchema))
 })
 
 /**
@@ -73,4 +78,5 @@ export const codeSourceSchema = v.pipe(v.string(), v.regex(/^[1-9]\d{0,6}:[1-9]\
 export type CodeComponent = v.InferOutput<typeof codeComponentSchema>
 export type CodeComponentFramework = CodeComponent['framework']
 export type CodeComponentProp = v.InferOutput<typeof codeComponentPropSchema>
+export type CodePropOption = v.InferOutput<typeof codePropOptionSchema>
 export type CodeRender = v.InferOutput<typeof codeRenderSchema>

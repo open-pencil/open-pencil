@@ -383,6 +383,7 @@
         "@open-pencil/std": "workspace:*",
         "@tanstack/hotkeys": "^0.24.0",
         "es-toolkit": "^1.53.2",
+        "react-docgen-typescript": "^2.4.0",
         "ufo": "^1.6.4",
         "valibot": "^1.5.0",
       },
@@ -402,12 +403,14 @@
       "peerDependencies": {
         "react": ">=18",
         "react-dom": ">=18",
+        "typescript": ">=5",
         "vite": ">=6",
         "vue": ">=3.4",
       },
       "optionalPeers": [
         "react",
         "react-dom",
+        "typescript",
         "vite",
         "vue",
       ],
@@ -4978,6 +4981,8 @@
     "re2js": ["re2js@1.4.0", "", {}, "sha512-KTOIcZTSOpOxbu3i0+T6mFQ6tkxXKlTxfcMFs1trQbsMnG84qNq+DjXr8Afu+FEFjvF1NNlldpC7roPyazFI8g=="],
 
     "react": ["react@19.3.1", "", {}, "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw=="],
+
+    "react-docgen-typescript": ["react-docgen-typescript@2.4.0", "", { "peerDependencies": { "typescript": ">= 4.3.x" } }, "sha512-ZtAp5XTO5HRzQctjPU0ybY0RRCQO19X/8fxn3w7y2VVTUbGHDKULPTL4ky3vB05euSgG5NpALhEhDPvQ56wvXg=="],
 
     "react-dom": ["react-dom@19.3.1", "", { "dependencies": { "scheduler": "^0.28.0" }, "peerDependencies": { "react": "^19.3.1" } }, "sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ=="],
 

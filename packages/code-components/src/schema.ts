@@ -267,3 +267,49 @@ export const projectModulesSchema = v.array(moduleSchema)
 
 /** The names each of a project's modules may export a component by, as its dev server reads them. */
 export const projectExportsSchema = v.record(moduleSchema, v.array(exportSchema))
+
+/** A component a project's host page asks its dev server about. */
+export const projectPropsRequestSchema = v.object({
+  module: moduleSchema,
+  export: v.optional(exportSchema)
+})
+
+/** The props a component's types declare, as its dev server reads them. */
+export const projectPropsSchema = v.array(codeComponentPropSchema)
+
+/** The kinds of value a project says a prop takes. */
+const PROP_TYPES = ['string', 'number', 'boolean', 'array', 'object'] as const
+
+/** The constructor that makes each kind of value, which a declared prop names its types by. */
+export const PROP_TYPE_CONSTRUCTORS: Record<(typeof PROP_TYPES)[number], string> = {
+  string: 'String',
+  number: 'Number',
+  boolean: 'Boolean',
+  array: 'Array',
+  object: 'Object'
+}
+
+const propConfigSchema = v.object({
+  /** The kind of value it takes, which says how the editor's panel edits it. */
+  type: v.optional(v.picklist(PROP_TYPES)),
+  /** The values it is picked from, such as the sizes a button comes in. */
+  options: v.optional(v.array(v.union([v.string(), v.number(), v.boolean()]))),
+  /** Whether the component renders nothing sensible without it. */
+  required: v.optional(v.boolean()),
+  /** What the component renders with on the canvas until the prop is set there. */
+  default: v.optional(v.unknown())
+})
+
+const componentConfigSchema = v.object({
+  /** The props the editor's panel lists for the component, by name. */
+  props: v.optional(v.record(v.string(), propConfigSchema), {})
+})
+
+/**
+ * What a project says of its components for the canvas, in its setup module's `components`
+ * export: each by its module as the dev server names it, such as `/src/components/Card.tsx`, or
+ * by the module and the name it exports the component by, such as `/src/ui/card.tsx#CardTitle`.
+ */
+export const componentsConfigSchema = v.record(v.string(), componentConfigSchema)
+export type ComponentsConfig = v.InferInput<typeof componentsConfigSchema>
+export type ComponentConfig = v.InferOutput<typeof componentConfigSchema>

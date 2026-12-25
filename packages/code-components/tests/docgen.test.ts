@@ -1,0 +1,48 @@
+import { expect, test } from 'bun:test'
+
+import { createPropsReader } from '#code-components/docgen'
+
+import { repoPath } from '@open-pencil/test-support/paths'
+
+const ROOT = repoPath('packages/code-components')
+const BUTTON = repoPath('packages/code-components/tests/fixtures/Button.tsx')
+
+test('a React component declares the props its types name, and not what its element takes', async () => {
+  const reader = createPropsReader(ROOT)
+
+  expect(await reader.props(BUTTON, 'Button')).toEqual([
+    { name: 'label', required: true, types: ['String'] },
+    {
+      name: 'tone',
+      required: false,
+      types: ['String'],
+      options: ['plain', 'loud'],
+      default: 'plain'
+    },
+    { name: 'count', required: false, types: ['Number'], default: 2 },
+    { name: 'busy', required: false, types: ['Boolean'] },
+    { name: 'tags', required: false, types: ['Array'] },
+    { name: 'icon', required: false, types: [] },
+    { name: 'onPress', required: false, types: ['Function'] },
+    { name: 'size', required: false, types: ['String'], options: ['sm', 'lg'] }
+  ])
+})
+
+test('each component of a file has its own props, and what is no component has none', async () => {
+  const reader = createPropsReader(ROOT)
+
+  expect(await reader.props(BUTTON, 'Badge')).toEqual([
+    { name: 'text', required: true, types: ['String'] }
+  ])
+  expect(await reader.props(BUTTON, 'SETTINGS')).toEqual([])
+  // Two components, so the file's default export, which it has none of, is neither.
+  expect(await reader.props(BUTTON)).toEqual([])
+})
+
+test('a file that is not there declares nothing', async () => {
+  const reader = createPropsReader(ROOT)
+
+  expect(
+    await reader.props(repoPath('packages/code-components/tests/fixtures/None.tsx'), 'None')
+  ).toEqual([])
+})
