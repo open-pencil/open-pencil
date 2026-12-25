@@ -208,7 +208,7 @@ mod platform {
 
     pub fn read() -> Option<MemoryPressure> {
         let mut level: libc::c_int = 0;
-        let mut size = std::mem::size_of::<libc::c_int>();
+        let mut size = size_of::<libc::c_int>();
         // SAFETY: the name is NUL-terminated, and `level` is an int of the size passed in.
         let result = unsafe {
             libc::sysctlbyname(

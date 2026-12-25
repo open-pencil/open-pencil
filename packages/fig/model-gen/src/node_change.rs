@@ -236,6 +236,10 @@ fn accessors(entry: &Entry) -> TokenStream {
 }
 
 /// `NodeValue`, `NodeChange`, its accessors and field operations, and its serde.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one template of the generated source, which reads as that source does"
+)]
 pub fn node_change(
     root: &Definition,
     definitions: &[&Definition],
