@@ -1,0 +1,1 @@
+- S3-compatible storage now connects to Alibaba Cloud OSS buckets, which reject path-style requests and require virtual-hosted bucket addresses.
