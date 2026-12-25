@@ -35,3 +35,12 @@ test('an HTML label reads as a browser shows it, with runs where its tags change
 test('a plain label is its text, its markup included', () => {
   expect(readLabel('a <b> c', false, BASE)).toEqual({ text: 'a <b> c', runs: [] })
 })
+
+test('a semicolon inside a quoted value ends no declaration', () => {
+  const label = readLabel(
+    `<span style='background:url("data:image/png;color:#00ff00;base64,AA"); font-size:20px'>big</span>`,
+    true,
+    BASE
+  )
+  expect(label.runs).toEqual([{ start: 0, length: 3, style: { fontSize: 20 } }])
+})

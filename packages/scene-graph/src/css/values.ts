@@ -67,6 +67,27 @@ export function cssLayerNodes(nodes: readonly Node[]): Node[][] {
   return layers
 }
 
+/**
+ * The declarations of an inline `style`, in order, each with its property and value as written. A
+ * semicolon inside a string or a function, such as a data URL's, ends no declaration.
+ */
+export function parseCSSDeclarations(css: string): [property: string, value: string][] {
+  const declarations = ['']
+  for (const node of valueParser(css).nodes) {
+    if (node.type === 'comment') continue
+    const [rest, ...next] =
+      node.type === 'word' ? node.value.split(';') : [valueParser.stringify(node)]
+    declarations[declarations.length - 1] += rest
+    for (const part of next) declarations.push(part)
+  }
+  return declarations.flatMap((declaration): [string, string][] => {
+    const colon = declaration.indexOf(':')
+    const property = declaration.slice(0, colon).trim()
+    const value = declaration.slice(colon + 1).trim()
+    return colon > 0 && property && value ? [[property, value]] : []
+  })
+}
+
 /** The layers of a comma-separated CSS list as text, each its parts joined by single spaces. */
 export function splitCSSLayers(value: string): string[] {
   return cssLayerNodes(valueParser(value).nodes).map((layer) =>

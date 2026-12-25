@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   parseCSSColor,
+  parseCSSDeclarations,
   parseCSSNumber,
   parseCSSURLReferences,
   parseFragmentReference,
@@ -25,6 +26,29 @@ describe('parseCSSNumber', () => {
       expect(parseCSSNumber(value)).toBeNull()
     }
   )
+})
+
+describe('parseCSSDeclarations', () => {
+  test('splits declarations at the semicolons between them', () => {
+    expect(parseCSSDeclarations(' color:red;; margin : 0 auto ;--gap:; not-one ')).toEqual([
+      ['color', 'red'],
+      ['margin', '0 auto']
+    ])
+  })
+
+  test('keeps the semicolons and colons a url, a string, or a function holds', () => {
+    const image = 'url(data:image/png;base64,iVBORw0KGgo=)'
+    const quoted = 'url("data:image/svg+xml;utf8,<svg fill=\'red\'/>"), "a;b"'
+    expect(parseCSSDeclarations(`mask: ${image};background: ${quoted};top:0`)).toEqual([
+      ['mask', image],
+      ['background', quoted],
+      ['top', '0']
+    ])
+  })
+
+  test('ignores comments', () => {
+    expect(parseCSSDeclarations('/* top: 1px; */ top: /* two */ 2px')).toEqual([['top', '2px']])
+  })
 })
 
 describe('parseCSSColor', () => {

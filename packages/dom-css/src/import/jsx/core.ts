@@ -1,5 +1,7 @@
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 
+import { parseCSSDeclarations } from '@open-pencil/scene-graph/css'
+
 export const Fragment = Symbol.for('open-pencil.dom-css.fragment')
 
 type JSXComponent = (props: JSXElementProps) => JSXChild
@@ -36,12 +38,9 @@ function styleObjectToDeclaration(style: JSXStyleObject): DesignStyleDeclaration
 }
 
 function styleStringToDeclaration(style: string): DesignStyleDeclaration | undefined {
-  const entries = style
-    .split(';')
-    .map((declaration) => declaration.split(':'))
-    .filter((parts): parts is [string, string, ...string[]] => parts.length >= 2)
-    .map(([property, ...value]) => [property.trim().toLowerCase(), value.join(':').trim()] as const)
-    .filter(([property, value]) => property.length > 0 && value.length > 0)
+  const entries = parseCSSDeclarations(style).map(
+    ([property, value]) => [property.toLowerCase(), value] as const
+  )
 
   if (entries.length === 0) return undefined
   return Object.fromEntries(entries)

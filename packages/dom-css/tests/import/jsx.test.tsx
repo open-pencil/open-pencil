@@ -30,6 +30,16 @@ describe('@open-pencil/dom-css JSX', () => {
     expect(card.inlineStyle?.['background-color']).toBe('white')
     expect(serializeHTML(document)).toContain('Design with JSX-shaped DOM.')
   })
+
+  it('keeps a semicolon inside a url or a string of a style attribute', async () => {
+    const image = 'url(data:image/png;base64,iVBORw0KGgo=)'
+    const document = await jsxToDesignDocument(
+      <p style={`background-image: ${image}; font-family: "Semi;colon"; color: red`}>Text</p>
+    )
+    expect(document.children[0]).toMatchObject({
+      inlineStyle: { 'background-image': image, 'font-family': '"Semi;colon"', color: 'red' }
+    })
+  })
 })
 
 describe('@open-pencil/dom-css JSX authoring', () => {
