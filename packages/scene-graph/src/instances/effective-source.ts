@@ -95,11 +95,12 @@ function mergedEntries<T>(
 export function sourceWithEffectiveComponent(
   graph: SceneGraph,
   source: SceneNode,
-  target: SceneNode
+  target: SceneNode,
+  shownId: string | null
 ): SceneNode {
   if (source.type !== 'INSTANCE' || target.type !== 'INSTANCE') return source
   const original = instanceMainComponent(graph, source)
-  const effective = instanceMainComponent(graph, target)
+  const effective = instanceMainComponent(graph, { componentId: shownId })
   if (!original || !effective || original.id === effective.id) return source
   const handSet = handSetFields(swappedTemplateFields(graph, target), source, original, effective)
   const kept = keptOfLayer(source, handSet)

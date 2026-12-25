@@ -115,10 +115,11 @@ export function syncCopy(
           driven.has(key) || (isProtectedSyncField(instChild, key, protectedField) && !rebound(key))
   const componentScale =
     (compChild.componentScale * instParent.componentScale) / compParent.componentScale
+  const shown = shownComponentId(graph, context.owner, copyPath(instChild), compChild)
   // A swapped copy shows its own component; any other takes the one its layer shows, which a
   // relinked copy is about to follow.
   const effectiveSource = isSwappedIn(context, instChild)
-    ? sourceWithEffectiveComponent(graph, compChild, instChild)
+    ? sourceWithEffectiveComponent(graph, compChild, instChild, shown)
     : compChild
   const source = sourceInTargetCoordinates(effectiveSource, componentScale, instChild)
   // Which properties a layer serves is the component's to say; a slot or exposed layer
@@ -135,9 +136,8 @@ export function syncCopy(
     // copy the component's own.
     updates.type = compChild.type
     updates.componentId = null
-  } else if (instChild.type === 'INSTANCE') {
-    const shown = shownComponentId(graph, context.owner, copyPath(instChild), compChild)
-    if (shown !== instChild.componentId) updates.componentId = shown
+  } else if (instChild.type === 'INSTANCE' && shown !== instChild.componentId) {
+    updates.componentId = shown
   }
   syncBindingFields(instChild, source, updates, protectedField)
   // The bindings its owner records, which may have arrived without the copy, as from a

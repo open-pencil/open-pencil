@@ -235,6 +235,32 @@ describe('an edit of the component around a swapped copy', () => {
     }
   })
 
+  test('takes everything from the component a recorded swap names, in the edit that brings it', () => {
+    const { graph, copy, wideBadge, editRow } = rowWithSwappedBadge({ wide: { strokes: [] } })
+    const sizes = graph.createCollection('Sizes')
+    const wideGap = graph.createVariable('Wide gap', 'FLOAT', sizes.id, 8).id
+    const tallGap = graph.createVariable('Tall gap', 'FLOAT', sizes.id, 11).id
+    const tallBadge = graph.createNode('COMPONENT', expectDefined(wideBadge.parentId, 'page'), {
+      name: 'Tall',
+      fills: [RED]
+    })
+    graph.bindVariable(wideBadge.id, 'itemSpacing', wideGap)
+    graph.bindVariable(tallBadge.id, 'itemSpacing', tallGap)
+    editRow()
+    expect(copy.boundVariables).toEqual({ itemSpacing: wideGap })
+    setLayerOverride(graph, copy, 'componentId', tallBadge.id)
+
+    for (const edit of ['first', 'second']) {
+      editRow()
+      expect(copy, `${edit} edit`).toMatchObject({
+        componentId: tallBadge.id,
+        itemSpacing: 11,
+        boundVariables: { itemSpacing: tallGap },
+        fills: [RED]
+      })
+    }
+  })
+
   test('follows a resize of the badge it shows, not of the one it replaced', () => {
     const { graph, copy, smallBadge, wideBadge, row, editRow } = rowWithSwappedBadge({})
     editRow()
