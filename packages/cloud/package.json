@@ -60,6 +60,7 @@
     "#cloud/server/services": "./src/server/services/index.ts",
     "#cloud/server/sharing": "./src/server/sharing/index.ts",
     "#cloud/server/tokens": "./src/server/tokens/index.ts",
+    "#cloud/server/webhooks": "./src/server/webhooks/index.ts",
     "#cloud/server/workspaces": "./src/server/workspaces/index.ts",
     "#cloud/*": "./src/*.ts",
     "#cloud-tests/*": "./tests/*.ts"

@@ -217,7 +217,7 @@ export function createDocumentSourceActions({
     }
   }
 
-  const { saveFigFile, saveFigFileAs, writeFile } = createSaveActions({
+  const { saveFigFile, saveFigFileAs, writeDocument } = createSaveActions({
     state,
     version: changes.revision,
     buildFigStream,
@@ -242,6 +242,7 @@ export function createDocumentSourceActions({
       const renderer = getRenderer()
       return renderer ? draw(editor.graph, renderer, state.currentPageId) : null
     },
+    listStatuses: (list) => list(editor.graph),
     startWatchingFile: () => {
       void startWatchingFile()
     },
@@ -292,10 +293,7 @@ export function createDocumentSourceActions({
     // Tracked from its check of the file on, so whoever waits for saves on their way waits for it.
     saveCurrentDocument: async (version) => {
       await saveAndTrack(() =>
-        guard.guardAutosave(async () => {
-          const { stream, roomId } = await buildFigStream()
-          return writeFile(stream, version, roomId, guard.guardSave)
-        })
+        guard.guardAutosave(() => writeDocument(version, { guard: guard.guardSave }))
       )
     },
     onFailed: (error) => void autosaveFailed.trigger(error)

@@ -34,8 +34,8 @@ export function createS3Client(config: S3CompatibleConfig, customFetch: typeof f
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey
     },
-    // Path-style {endpoint}/{bucket}/{key} works with B2, MinIO, R2, rclone, and AWS.
-    forcePathStyle: true,
+    // Path-style works with B2, MinIO, R2, rclone, and AWS; Alibaba Cloud OSS rejects it.
+    forcePathStyle: config.addressing !== 'virtual-hosted',
     // Default CRC32 checksums are rejected by several S3-compatible providers.
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
