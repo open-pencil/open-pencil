@@ -192,11 +192,8 @@ function resolveInModes(
   graph: SceneGraph,
   variableId: string,
   modeFor: (collectionId: string) => string,
-  visiting?: Set<string>,
-  memo?: Map<string, VariableLiteral>
+  visiting?: Set<string>
 ): VariableLiteral | undefined {
-  const cached = memo?.get(variableId)
-  if (cached !== undefined) return cached
   const initial = graph.variables.get(variableId)
   if (!initial) return undefined
   let id = variableId
@@ -210,7 +207,7 @@ function resolveInModes(
     }
     const result =
       typeof value === 'object' && 'expression' in value
-        ? resolveExpression(graph, variable, value, modeFor, visiting, memo)
+        ? resolveExpression(graph, variable, value, modeFor, visiting)
         : value
     return drawable(result, initial.type)
   }
@@ -223,18 +220,10 @@ function resolveExpression(
   variable: Variable,
   value: VariableValue,
   modeFor: (collectionId: string) => string,
-  visiting?: Set<string>,
-  memo?: Map<string, VariableLiteral>
+  visiting?: Set<string>
 ): VariableLiteral | undefined {
   try {
-    return evaluateDefinition(
-      graph,
-      variable,
-      value,
-      modeFor,
-      visiting ?? new Set(),
-      memo ?? new Map()
-    )
+    return evaluateDefinition(graph, variable, value, modeFor, visiting ?? new Set(), new Map())
   } catch {
     return undefined
   }
@@ -257,33 +246,6 @@ export function variableValueInMode(
   const defaultMode = graph.variableCollections.get(variable.collectionId)?.defaultModeId ?? ''
   if (Object.hasOwn(values, defaultMode)) return values[defaultMode]
   return Object.values(values).at(0)
-}
-
-export type NodeVariableResolver = (
-  nodeId: string,
-  variableId: string
-) => VariableLiteral | undefined
-
-/** One read/reconcile operation only: equal mode contexts share results, edits start a new cache. */
-export function createBatchVariableResolver(graph: SceneGraph): NodeVariableResolver {
-  const collections = [...graph.variableCollections.keys()]
-  const contexts = new Map<string, Map<string, VariableLiteral>>()
-  return (nodeId, variableId) => {
-    const modes = collections.map((id) => getNodeVariableModeId(graph, nodeId, id))
-    const key = JSON.stringify(modes)
-    let memo = contexts.get(key)
-    if (!memo) {
-      memo = new Map()
-      contexts.set(key, memo)
-    }
-    return resolveInModes(
-      graph,
-      variableId,
-      (id) => modes[collections.indexOf(id)] ?? '',
-      undefined,
-      memo
-    )
-  }
 }
 
 export function resolveColorVariable(graph: SceneGraph, variableId: string): Color | undefined {

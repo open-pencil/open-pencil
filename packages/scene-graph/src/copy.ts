@@ -105,20 +105,6 @@ export function copyStyleRun(r: StyleRun): StyleRun {
 
 // --- Array copy functions ---
 
-const internalCopySources = new WeakMap<object, object>()
-
-/** Record immutable lineage for an internal deep copy without sharing mutable values. */
-export function markCopySource<T extends object>(source: T, copy: T): T {
-  internalCopySources.set(copy, internalCopySources.get(source) ?? source)
-  return copy
-}
-
-/** Compare internal deep copies in O(1) without traversing large paint or text payloads. */
-export function hasSameCopySource(left: object, right: object): boolean {
-  if (left === right) return true
-  return (internalCopySources.get(left) ?? left) === (internalCopySources.get(right) ?? right)
-}
-
 export function copyFills(fills: Fill[]): Fill[] {
   return fills.map(copyFill)
 }
@@ -350,13 +336,13 @@ export function cloneNodeProps(
     variableAssignmentScales: { ...src.variableAssignmentScales },
     variableModes: { ...src.variableModes },
     instanceOverrides: cloneInstanceOverrideState(src.instanceOverrides),
-    fills: copyOpt(src.fills, (value) => markCopySource(value, copyFills(value))),
+    fills: copyOpt(src.fills, copyFills),
 
-    strokes: copyOpt(src.strokes, (value) => markCopySource(value, copyStrokes(value))),
-    effects: copyOpt(src.effects, (value) => markCopySource(value, copyEffects(value))),
+    strokes: copyOpt(src.strokes, copyStrokes),
+    effects: copyOpt(src.effects, copyEffects),
     layoutGrids: copyOpt(src.layoutGrids, copyLayoutGrids),
     guides: copyOpt(src.guides, (guides) => guides.map((guide) => ({ ...guide }))),
-    styleRuns: copyOpt(src.styleRuns, (value) => markCopySource(value, copyStyleRuns(value))),
+    styleRuns: copyOpt(src.styleRuns, copyStyleRuns),
     // Generated instance descendants have no independent Figma provenance. Retaining the source
     // component's opaque raw payload here duplicates megabytes of metadata per instance.
     source: componentId === null ? structuredClone(src.source) : createDefaultSourceMetadata(),
@@ -387,9 +373,7 @@ export function cloneNodeProps(
     arcData: src.arcData ? copyArcData(src.arcData) : null,
     vectorNetwork: src.vectorNetwork ? cloneVectorNetwork(src.vectorNetwork) : null,
     textPicture: src.textPicture ? new Uint8Array(src.textPicture) : null,
-    derivedTextGlyphs: src.derivedTextGlyphs
-      ? markCopySource(src.derivedTextGlyphs, copyDerivedGlyphs(src.derivedTextGlyphs) ?? [])
-      : null,
+    derivedTextGlyphs: copyDerivedGlyphs(src.derivedTextGlyphs),
     textPathData: src.textPathData ? structuredClone(src.textPathData) : null,
     textPathBox: src.textPathBox ? { ...src.textPathBox } : null,
     gridPosition: src.gridPosition ? { ...src.gridPosition } : null,

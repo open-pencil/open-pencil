@@ -31,10 +31,9 @@ export type GroupFitGraph = Pick<SceneGraph, 'getNode' | 'rootId'>
 type Placement = Pick<SceneNode, 'x' | 'y' | 'width' | 'height'> &
   Partial<Pick<SceneNode, 'connectorStart' | 'connectorEnd' | 'fillGeometry' | 'strokeGeometry'>>
 
-/** What `fitEnclosingGroups` changed, so a caller can undo and redo it. */
+/** What `fitEnclosingGroups` changed, so a caller can undo it. */
 export interface GroupFit {
   before: Map<string, Placement>
-  after: Map<string, Placement>
   /** Emptied groups, outermost last, with their index in their parent. */
   removed: Array<{ node: SceneNode; index: number }>
 }
@@ -267,10 +266,6 @@ function fitGroup(
     if (!fit.before.has(node.id)) fit.before.set(node.id, placement(node))
   }
   for (const [id, change] of changes) graph.updateNode(id, change)
-  for (const node of [group, ...children]) {
-    const current = graph.getNode(node.id)
-    if (current) fit.after.set(node.id, placement(current))
-  }
 }
 
 /**
@@ -301,7 +296,6 @@ function collapseEmptyBoolean(graph: SceneGraph, boolean: SceneNode, fit: GroupF
   if (isEqual(before, collapsed)) return
   if (!fit.before.has(boolean.id)) fit.before.set(boolean.id, before)
   graph.updateNode(boolean.id, collapsed)
-  fit.after.set(boolean.id, collapsed)
 }
 
 /**
@@ -315,7 +309,7 @@ export function fitEnclosingGroups(
   parentIds: Iterable<string>,
   options: GroupFitOptions = {}
 ): GroupFit | null {
-  const fit: GroupFit = { before: new Map(), after: new Map(), removed: [] }
+  const fit: GroupFit = { before: new Map(), removed: [] }
   const measured = graphFitOptions(graph, options)
   for (const group of fittedAncestors(graph, parentIds)) {
     const children = graph.getChildren(group.id)
@@ -558,12 +552,6 @@ export function fitBooleansAroundLayers(
     isRefittableAfterEdit(graph, graph.getNode(id))
   )
   return booleans.length > 0 ? fitEnclosingGroups(graph, booleans, measured) : null
-}
-
-/** Reapplies a fit after `undoGroupFit`. */
-export function redoGroupFit(graph: SceneGraph, fit: GroupFit): void {
-  for (const [id, value] of fit.after) graph.updateNode(id, value)
-  for (const { node } of fit.removed) graph.deleteNode(node.id)
 }
 
 /** Brings back the groups a fit removed and their earlier bounds. */
