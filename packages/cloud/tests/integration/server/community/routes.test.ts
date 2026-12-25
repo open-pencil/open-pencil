@@ -1,13 +1,11 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { closeGalleries, gallery } from '#cloud-tests/helpers/community'
+import { gallery } from '#cloud-tests/helpers/community'
 import { outcome } from '#cloud-tests/helpers/contract'
 import { COVER_PNG, THUMBNAIL_PNG } from '#cloud-tests/helpers/save'
 import { fetchCommunityExample, fetchCommunityTour } from '#cloud/client'
 import { CLOUD_COVER_MAX_BYTES } from '#cloud/contract'
 import { unzipSync } from 'fflate'
-
-afterEach(closeGalleries)
 
 describe('community gallery', () => {
   test('lists what the community workspace holds, for someone not signed in', async () => {

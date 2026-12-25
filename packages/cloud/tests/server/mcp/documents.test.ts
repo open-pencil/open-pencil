@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { asDouble } from '#cloud-tests/helpers/doubles'
 import type { MCPCaller } from '#cloud/server/mcp/context'
 import { registerDocumentTools } from '#cloud/server/mcp/documents'
 import type { McpServer } from '@modelcontextprotocol/server'
+
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 const DOCUMENT = '0b8e6a52-6f8f-4d36-9a52-5d1c0f4e2a11'
 const CURSOR = '5f2c9d1e-3b7a-4c8e-8f1d-2a6b9c0e4d73'

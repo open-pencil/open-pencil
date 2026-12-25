@@ -1,9 +1,5 @@
-import {
-  createBetterAuthAdapter,
-  createCloudDatabase,
-  migrateCloudDatabase,
-  parseCloudServerConfig
-} from '#cloud/server'
+import { cloudTestConfig } from '#cloud-tests/helpers/config'
+import { createBetterAuthAdapter, createCloudDatabase, migrateCloudDatabase } from '#cloud/server'
 import { PGlite } from '@electric-sql/pglite'
 import { PGliteDialect } from 'kysely-pglite-dialect'
 
@@ -12,17 +8,7 @@ export type CloudTestDatabase = {
   close(): Promise<void>
 }
 
-const testConfig = parseCloudServerConfig({
-  deployment: 'self-hosted',
-  publicURL: 'http://localhost:8787',
-  databaseURL: 'postgresql://test:test@localhost/test',
-  authSecret: 'integration-test-secret-at-least-32-characters',
-  s3Endpoint: 'http://localhost:9000',
-  s3Region: 'us-east-1',
-  s3Bucket: 'openpencil',
-  s3AccessKeyId: 'openpencil',
-  s3SecretAccessKey: 'openpencil-secret'
-})
+const testConfig = cloudTestConfig()
 
 /** A database with every migration applied, saved as an image once per test process. */
 async function migratedImage(): Promise<Blob> {

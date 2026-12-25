@@ -1,29 +1,13 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { cloudTestApp } from '#cloud-tests/helpers/app'
+import { cloudTestConfig } from '#cloud-tests/helpers/config'
 import { adminContractClient, contractClient, outcome } from '#cloud-tests/helpers/contract'
-import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
 import { saveDocument, THUMBNAIL_PNG } from '#cloud-tests/helpers/save'
-import {
-  createBetterAuthAdapter,
-  createCloudApp,
-  createDocumentSharingService,
-  parseCloudServerConfig,
-  type CloudActor
-} from '#cloud/server'
+import { createDocumentSharingService, type CloudActor } from '#cloud/server'
 import { testClient } from 'hono/testing'
 
-const config = parseCloudServerConfig({
-  deployment: 'self-hosted',
-  publicURL: 'http://localhost:8787',
-  databaseURL: 'postgresql://test:test@localhost/test',
-  authSecret: 'integration-test-secret-at-least-32-characters',
-  s3Endpoint: 'http://localhost:9000',
-  s3Region: 'us-east-1',
-  s3Bucket: 'openpencil',
-  s3AccessKeyId: 'openpencil',
-  s3SecretAccessKey: 'openpencil-secret'
-})
+const config = cloudTestConfig()
 
 const admin: CloudActor = {
   userId: 'alice',
@@ -34,27 +18,16 @@ const admin: CloudActor = {
 const member: CloudActor = { userId: 'alice', email: 'alice@example.com', name: 'Alice' }
 const trusted = { Origin: config.publicURL }
 
-const opened: { close(): Promise<void> }[] = []
-afterEach(async () => {
-  for (const runtime of opened.splice(0)) await runtime.close()
-})
-
 /**
  * Alice's server, where she is the deployment's administrator, with a Community workspace the
  * deployment names as its gallery and a private Studio. `asMember` is the same server answering
  * her as an ordinary account.
  */
 async function server() {
-  const runtime = await createCloudTestDatabase()
-  opened.push(runtime)
-  const objects = createMemoryObjectStore()
+  const { runtime, objects, appFor } = await cloudTestApp()
   const app = (actor: CloudActor, communityId?: string) =>
-    createCloudApp({
-      config: communityId ? { ...config, community: { workspaceId: communityId } } : config,
-      database: runtime.database,
-      auth: createBetterAuthAdapter(config, runtime.database),
-      objects: objects.store,
-      resolveSession: async () => actor
+    appFor(actor, {
+      config: communityId ? { ...config, community: { workspaceId: communityId } } : config
     })
   const ownerApp = app(admin)
   const ownerAPI = contractClient(ownerApp)

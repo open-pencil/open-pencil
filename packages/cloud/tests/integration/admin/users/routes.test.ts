@@ -1,28 +1,16 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { cloudTestApp } from '#cloud-tests/helpers/app'
+import { cloudTestConfig } from '#cloud-tests/helpers/config'
 import { adminContractClient, outcome } from '#cloud-tests/helpers/contract'
-import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
 import {
-  createBetterAuthAdapter,
-  createCloudApp,
   createTransactionalEmailService,
-  parseCloudServerConfig,
   type CloudActor,
   type TransactionalEmailService
 } from '#cloud/server'
 import { decryptTransactionalEmailPayload } from '#cloud/server/email'
 
-const config = parseCloudServerConfig({
-  deployment: 'self-hosted',
-  publicURL: 'http://localhost:8787',
-  databaseURL: 'postgresql://test:test@localhost/test',
-  authSecret: 'integration-test-secret-at-least-32-characters',
-  s3Endpoint: 'http://localhost:9000',
-  s3Region: 'us-east-1',
-  s3Bucket: 'openpencil',
-  s3AccessKeyId: 'openpencil',
-  s3SecretAccessKey: 'openpencil-secret',
+const config = cloudTestConfig({
   googleClientId: 'google-client',
   googleClientSecret: 'google-secret'
 })
@@ -37,11 +25,6 @@ const ada: CloudActor = {
   deploymentRole: 'admin'
 }
 
-const opened: { close(): Promise<void> }[] = []
-afterEach(async () => {
-  for (const runtime of opened.splice(0)) await runtime.close()
-})
-
 /**
  * Ada's server, which signs in with Google and not with passwords, and one person on it whose
  * Google account and password (set before passwords were turned off) are both on file. `email`
@@ -52,8 +35,7 @@ async function server(
   name: string,
   email: (queue: TransactionalEmailService) => TransactionalEmailService = (queue) => queue
 ) {
-  const runtime = await createCloudTestDatabase()
-  opened.push(runtime)
+  const { runtime, appFor } = await cloudTestApp()
   const queue = createTransactionalEmailService(runtime.database, {
     encryptionSecret: EMAIL_SECRET,
     from: 'cloud@example.com'
@@ -72,17 +54,9 @@ async function server(
   }))
   if (!password || !google) throw new Error('two methods')
   await runtime.database.insertInto('account').values([password, google]).execute()
-  const admin = adminContractClient(
-    createCloudApp({
-      config,
-      database: runtime.database,
-      auth: createBetterAuthAdapter(config, runtime.database),
-      objects: createMemoryObjectStore().store,
-      resolveSession: async () => ada,
-      transactionalEmail: email(queue)
-    }),
-    { Origin: config.publicURL }
-  )
+  const admin = adminContractClient(appFor(ada, { config, transactionalEmail: email(queue) }), {
+    Origin: config.publicURL
+  })
   const remove = (methodId: string, spelling = userId) =>
     admin.removeSignInMethod({ body: { userId: spelling, methodId } })
   const left = async () =>

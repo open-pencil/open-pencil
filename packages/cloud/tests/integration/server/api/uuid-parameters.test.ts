@@ -1,32 +1,19 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
+import { cloudTestApp } from '#cloud-tests/helpers/app'
+import { cloudTestConfig } from '#cloud-tests/helpers/config'
 import { adminContractClient, contractClient, outcome } from '#cloud-tests/helpers/contract'
-import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
 import {
   CLOUD_FEATURE_KEYS,
-  createBetterAuthAdapter,
-  createCloudApp,
   createDefaultCloudPolicy,
   EntitlementOpenFeatureProvider,
-  parseCloudServerConfig,
   StaticEntitlementSource,
   type CloudActor
 } from '#cloud/server'
 
-const config = parseCloudServerConfig({
-  deployment: 'self-hosted',
-  publicURL: 'http://localhost:8787',
-  databaseURL: 'postgresql://test:test@localhost/test',
-  authSecret: 'integration-test-secret-at-least-32-characters',
-  s3Endpoint: 'http://localhost:9000',
-  s3Region: 'us-east-1',
-  s3Bucket: 'openpencil',
-  s3AccessKeyId: 'openpencil',
-  s3SecretAccessKey: 'openpencil-secret'
-})
+const config = cloudTestConfig()
 
-const alice: CloudActor = {
+const administrator: CloudActor = {
   userId: 'alice',
   email: 'alice@example.com',
   name: 'Alice',
@@ -34,12 +21,9 @@ const alice: CloudActor = {
 }
 
 async function testApp() {
-  const runtime = await createCloudTestDatabase()
-  const app = createCloudApp({
+  const { runtime, app } = await cloudTestApp({
+    actor: administrator,
     config,
-    database: runtime.database,
-    auth: createBetterAuthAdapter(config, runtime.database),
-    objects: createMemoryObjectStore().store,
     // Share links need the links and guest view entitlements, tickets the collaboration one.
     policy: createDefaultCloudPolicy(
       new EntitlementOpenFeatureProvider(
@@ -49,8 +33,7 @@ async function testApp() {
           [CLOUD_FEATURE_KEYS.collaboration]: true
         })
       )
-    ),
-    resolveSession: async () => alice
+    )
   })
   const headers = { Origin: config.publicURL }
   const contract = contractClient(app, headers)
@@ -161,45 +144,36 @@ describe('Cloud API route parameters', () => {
       expect(logged).not.toHaveBeenCalled()
     } finally {
       logged.mockRestore()
-      await context.runtime.close()
     }
   })
 
   test('pass a well-formed ID through to the route', async () => {
     const context = await testApp()
-    try {
-      const share = await context.contract.sharing.createShare({
-        params: { documentId: context.documentId },
-        body: { permission: 'view' }
-      })
-      expect(
-        await outcome(
-          context.contract.publicSharing.resolveShare({
-            params: { shareId: share.share.id },
-            body: { secret: share.secret }
-          })
-        )
-      ).toBe('ok')
-      expect(
-        await outcome(
-          context.contract.documents.access({ params: { documentId: context.documentId } })
-        )
-      ).toBe('ok')
-    } finally {
-      await context.runtime.close()
-    }
+    const share = await context.contract.sharing.createShare({
+      params: { documentId: context.documentId },
+      body: { permission: 'view' }
+    })
+    expect(
+      await outcome(
+        context.contract.publicSharing.resolveShare({
+          params: { shareId: share.share.id },
+          body: { secret: share.secret }
+        })
+      )
+    ).toBe('ok')
+    expect(
+      await outcome(
+        context.contract.documents.access({ params: { documentId: context.documentId } })
+      )
+    ).toBe('ok')
   })
 
   test('give an ID one spelling, so a document has one relay', async () => {
     const context = await testApp()
-    try {
-      const { ticket } = await context.contract.sharing.collaborationTicket({
-        params: { documentId: context.documentId.toUpperCase() }
-      })
-      expect(ticket.documentId).toBe(context.documentId)
-      expect(ticket.roomId).toContain(context.documentId)
-    } finally {
-      await context.runtime.close()
-    }
+    const { ticket } = await context.contract.sharing.collaborationTicket({
+      params: { documentId: context.documentId.toUpperCase() }
+    })
+    expect(ticket.documentId).toBe(context.documentId)
+    expect(ticket.roomId).toContain(context.documentId)
   })
 })

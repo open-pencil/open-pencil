@@ -84,5 +84,6 @@ Optional, self-hostable backend; the design is in `packages/docs/development/clo
 ## Tests
 
 - Unit tests mirror `src` under `tests/{client,contract,email,runtime,server,services}`; integration tests mirror `src` under `tests/integration` and run on PGlite through `tests/helpers/database.ts`; `tests/e2e` holds Docker Compose runners that `test` never starts.
+- A route test gets its app, database, and object store from `cloudTestApp`, which closes them when the test finishes, and its settings from `cloudTestConfig`; it writes out its own `createCloudApp` only when a service needs something neither offers (`tests/helpers/app.ts`, `config.ts`).
 - Tests import source through `#cloud/*` and helpers through `#cloud-tests/*`; they call contract routes through `contractClient` and `adminContractClient`, check refusals with `outcome` (`tests/helpers/contract.ts`), and read other responses with `responseJSON` (`tests/helpers/response.ts`).
 - `bun run test:cloud` type-checks the package and runs unit and integration suites.
