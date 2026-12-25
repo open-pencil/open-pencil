@@ -84,6 +84,17 @@ describe('theme settings', () => {
     expect(themes.failure.value).toBeNull()
   })
 
+  test('an export that fails after its editor closed does not report to the next one', async () => {
+    const themes = workflow()
+    themes.create('dark')
+    themes.draft.value = { ...themes.draft.value, name: 'Night' }
+    const pending = themes.exportDraft()
+    themes.editing.value = false
+    themes.create('light')
+    await pending
+    expect(themes.draftExportFailed.value).toBe(false)
+  })
+
   test('a file that cannot be read is an import failure too', async () => {
     const themes = workflow()
     const unreadable = new File([''], 'theme.json')

@@ -36,6 +36,8 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
   const saveFailed = ref(false)
   /** The editor's draft could not be exported, shown in the editor, which stays open for a retry. */
   const draftExportFailed = ref(false)
+  /** Counts editor openings, so an export that finishes late reports only to the editor it began in. */
+  let session = 0
 
   /** The theme being edited, its name as typed; the editor writes it back whole. */
   const draft = computed<ThemeDefinition>({
@@ -50,6 +52,7 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
     // Settings hand out reactive themes, which `structuredClone` refuses; unwrapped, their nested
     // objects are plain too.
     base.value = structuredClone(toRaw(theme))
+    session++
     nameForm.reset(theme.name)
     saveFailed.value = false
     draftExportFailed.value = false
@@ -118,15 +121,19 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
      * checked first, since a file without one would not import.
      */
     async exportDraft(): Promise<void> {
+      // Taken before anything waits, so a later opening is never mistaken for this one.
+      const started = session
       // As in `save`: checking the field shows its error, and the submit runs only when it reads.
       await nameForm.blur()
       await nameForm.handleSubmit(async ({ name }) => {
+        let failed = false
         try {
           await exportThemeFile({ ...toRaw(base.value), name })
-          draftExportFailed.value = false
         } catch {
-          draftExportFailed.value = true
+          failed = true
         }
+        // The person may have closed this editor and opened another while the file was written.
+        if (started === session && editing.value) draftExportFailed.value = failed
       })()
     },
     async exportFile(theme: ThemeDefinition): Promise<void> {
