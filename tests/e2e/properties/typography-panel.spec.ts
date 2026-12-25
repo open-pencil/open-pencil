@@ -1,14 +1,12 @@
 import type * as ThemeModule from '@/app/shell/theme'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 for (const theme of ['light', 'dark'] as const) {
   test(`typography groups remain directly editable in ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 1200 })
-    await page.goto('/?test')
-    await new CanvasHelper(page).waitForInit()
+    await openEditor(page)
     const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
     const id = await themeModule.evaluate(async (module, mode) => {
       module.useAppTheme().setTheme(mode)

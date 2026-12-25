@@ -1,5 +1,4 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { motionDriver } from '#tests/helpers/canvas/motion/driver'
 import type * as MotionScenes from '#tests/helpers/canvas/motion/scene'
 import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
@@ -9,10 +8,7 @@ for (const [name, build] of [
   ['shared-row', 'createSharedRow']
 ] as const) {
   test(`motion layout draws ${name} at its midpoint`, async ({ page }) => {
-    await page.goto('/?test&no-chrome&no-rulers')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
-    await canvas.clearCanvas()
+    const canvas = await openEditor(page, '/?test&no-chrome&no-rulers', { clear: true })
     const motion = motionDriver(() => page)
     const scenes = pageScene<typeof MotionScenes>(
       () => page,

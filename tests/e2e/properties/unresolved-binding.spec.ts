@@ -1,5 +1,4 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 for (const theme of ['light', 'dark']) {
   test.describe(`unresolved bindings in ${theme}`, () => {
@@ -19,8 +18,7 @@ for (const theme of ['light', 'dark']) {
     })
     test(`unresolved number binding remains recoverable in ${theme}`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 1200 })
-      await page.goto('/?test')
-      await new CanvasHelper(page).waitForInit()
+      await openEditor(page)
       await page.evaluate(() => {
         const editor = window.openPencil?.getStore?.()
         if (!editor) throw new Error('Editor unavailable')

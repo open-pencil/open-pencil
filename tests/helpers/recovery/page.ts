@@ -1,11 +1,10 @@
 import type { Page } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { openEditor } from '#tests/e2e/fixtures'
 
 /** Setup: a new document holding a rectangle called `name`, with its recovery copy written. */
 export async function writeRecoveryCopy(page: Page, name: string): Promise<void> {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.evaluate(async (rectangle) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')

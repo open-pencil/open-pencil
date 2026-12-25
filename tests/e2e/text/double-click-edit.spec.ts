@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { getEditingTextId, getSelectedIds } from '#tests/helpers/store'
 
 async function addTwoTopLevelTexts(page: Page) {
@@ -88,9 +87,7 @@ async function addFrameWithNestedText(page: Page, inner = false) {
 }
 
 test('double-clicks reach nested text one level at a time and edit it last', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
   await canvas.clearCanvas()
 
@@ -111,9 +108,7 @@ test('double-clicks reach nested text one level at a time and edit it last', asy
 test('quick clicks reach nested text and select it; a double-click then edits', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
   await canvas.clearCanvas()
 
@@ -136,9 +131,7 @@ test('quick clicks reach nested text and select it; a double-click then edits', 
 })
 
 test('double-clicking top-level text enters text edit mode', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
   await canvas.clearCanvas()
 
@@ -151,9 +144,7 @@ test('double-clicking top-level text enters text edit mode', async ({ page }) =>
 })
 
 test('single-clicking another text switches text edit target', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
   await canvas.clearCanvas()
 
@@ -167,9 +158,7 @@ test('single-clicking another text switches text edit target', async ({ page }) 
 })
 
 test('double-click drill enters nested text edit mode', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
   await canvas.clearCanvas()
 

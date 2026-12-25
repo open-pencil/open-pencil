@@ -1,7 +1,6 @@
 import type { BrowserContext, Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 const SERVER_URL = 'http://ai-setup.test/v1'
 const CORS_HEADERS = {
@@ -11,8 +10,7 @@ const CORS_HEADERS = {
 }
 
 async function openGuidedSetup(page: Page) {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-ai').click()
   await page.getByTestId('settings-run-ai-setup').click()

@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { authenticationSelect, chooseBearerAuthentication } from '#tests/helpers/mcp/settings'
 
 async function selectMCPSection(page: Page, mobile: boolean) {
@@ -21,9 +20,7 @@ for (const viewport of [
     page
   }) => {
     await page.setViewportSize(viewport)
-    await page.goto('/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page)
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
     await selectMCPSection(page, viewport.width < 640)
     await expect(page.getByRole('heading', { name: 'Local server', exact: true })).toBeVisible()
@@ -63,8 +60,7 @@ for (const viewport of [
 test('MCP connection forms validate, retain invalid drafts and reset dirty state', async ({
   page
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
   await selectMCPSection(page, false)
   await page.getByRole('button', { name: 'Add connection', exact: true }).click()

@@ -1,10 +1,8 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { layerTypeDriver } from '#tests/helpers/properties/layer-type-driver'
 
 test('the layer type menu turns a frame into a group and back', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const layer = layerTypeDriver(() => page)
   await layer.build()
   const trigger = page.getByRole('button', { name: 'Layer type', exact: true })
@@ -17,8 +15,7 @@ test('the layer type menu turns a frame into a group and back', async ({ page })
 })
 
 test('the layer type menu turns a frame on the page into a section and back', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const layer = layerTypeDriver(() => page)
   await layer.build()
   const trigger = page.getByRole('button', { name: 'Layer type', exact: true })

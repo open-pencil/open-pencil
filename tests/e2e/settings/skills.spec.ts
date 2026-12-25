@@ -1,8 +1,7 @@
 import type { Page } from '@playwright/test'
 import { strToU8, zipSync } from 'fflate'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 const SKILL =
   '---\nname: grid\ndescription: Lay out pages on an eight-point grid.\n---\n# Grid\n\nSnap every frame to multiples of 8.'
@@ -21,9 +20,7 @@ async function upload(page: Page, name: string, buffer: Buffer) {
 test('an uploaded skill is switched in the list, read in its details, and deleted', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   await openSkills(page)
 
   await upload(page, 'grid.zip', Buffer.from(zipSync({ 'grid/SKILL.md': strToU8(SKILL) })))
@@ -51,8 +48,7 @@ test('an uploaded skill is switched in the list, read in its details, and delete
 })
 
 test('a file that holds no skill is refused', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await openSkills(page)
   await upload(page, 'notes.zip', Buffer.from(zipSync({ 'README.md': strToU8('# Notes') })))
   await expect(page.getByRole('alert')).toBeVisible()

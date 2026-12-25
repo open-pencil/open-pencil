@@ -4,8 +4,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 
 test.use({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 })
@@ -27,9 +26,7 @@ test('reused Unicode section labels match fresh paragraphs across zoom reversals
     }
   ])
   try {
-    await page.goto('/?test&no-rulers&navigation-benchmark')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page, '/?test&no-rulers&navigation-benchmark')
     await page.evaluate(() => {
       const store = window.openPencil?.getStore?.()
       if (!store) throw new Error('Editor unavailable')
@@ -133,9 +130,7 @@ test('reused Unicode section labels match fresh paragraphs across zoom reversals
 
 for (const rotation of [-145, -40, 50]) {
   test(`frame titles and dimensions remain readable at ${rotation} degrees`, async ({ page }) => {
-    await page.goto('/?test&no-rulers')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page, '/?test&no-rulers')
     await page.evaluate((angle) => {
       const store = window.openPencil?.getStore?.()
       if (!store) throw new Error('Editor unavailable')
@@ -156,9 +151,7 @@ for (const rotation of [-145, -40, 50]) {
 
 for (const zoom of [0.5, 1, 2]) {
   test(`section pills retain their size and hover target at ${zoom} zoom`, async ({ page }) => {
-    await page.goto('/?test&no-rulers')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page, '/?test&no-rulers')
     const lightId = await page.evaluate((scale) => {
       const store = window.openPencil?.getStore?.()
       if (!store) throw new Error('Editor unavailable')

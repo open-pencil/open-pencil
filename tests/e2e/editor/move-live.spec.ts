@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
-import { test, expect, openPage } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { test, expect, openPage, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 
 let page: Page
 let canvas: CanvasHelper
@@ -10,9 +10,7 @@ test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
   page = await openPage(browser)
-  await page.goto('/?test&no-chrome&no-rulers')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  canvas = await openEditor(page, '/?test&no-chrome&no-rulers')
 })
 
 test.afterAll(async () => {

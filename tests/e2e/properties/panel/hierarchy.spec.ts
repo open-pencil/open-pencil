@@ -1,10 +1,8 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 for (const type of ['TEXT', 'RECTANGLE', 'FRAME'] as const) {
   test(`${type} layout uses one appropriate sizing heading`, async ({ page }) => {
-    await page.goto('/?test')
-    await new CanvasHelper(page).waitForInit()
+    await openEditor(page)
     await page.evaluate((type) => {
       const editor = window.openPencil?.getStore?.()
       if (!editor) throw new Error('Editor unavailable')
@@ -22,8 +20,7 @@ for (const type of ['TEXT', 'RECTANGLE', 'FRAME'] as const) {
 }
 
 test('missing paint styles stay visible and detachable', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.evaluate(() => {
     const editor = window.openPencil?.getStore?.()
     if (!editor) throw new Error('Editor unavailable')

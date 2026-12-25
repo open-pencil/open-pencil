@@ -1,8 +1,7 @@
 import type * as ManagerModule from '#core/text/font/manager'
 import type * as ResolverModule from '#core/text/resolver/index'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const FAMILY = 'Late Arriving Test Face'
@@ -16,10 +15,7 @@ interface Sizes {
 test('text measured in a substitute takes its own face’s size once that face arrives', async ({
   page
 }) => {
-  await page.goto('/?test&no-chrome&no-rulers')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  const canvas = await openEditor(page, '/?test&no-chrome&no-rulers', { clear: true })
 
   const resolverModule = await pageModule<typeof ResolverModule>(
     page,

@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 async function clickCanvas(page: Page, x: number, y: number) {
   const canvas = page.getByTestId('canvas-element')
@@ -76,10 +75,7 @@ async function frameGap(page: Page, frameId: string) {
 }
 
 test('double-clicking an auto-layout padding handle opens a scrub editor', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  const canvas = await openEditor(page, '/?test', { clear: true })
 
   const frameId = await setupAutoLayoutFrame(page)
   await canvas.waitForRender()
@@ -103,10 +99,7 @@ test('double-clicking an auto-layout padding handle opens a scrub editor', async
 })
 
 test('clicking the canvas closes the auto-layout padding editor', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  const canvas = await openEditor(page, '/?test', { clear: true })
 
   await setupAutoLayoutFrame(page)
   await canvas.waitForRender()
@@ -122,10 +115,7 @@ test('clicking the canvas closes the auto-layout padding editor', async ({ page 
 })
 
 test('auto-layout padding editor follows canvas pan while open', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  const canvas = await openEditor(page, '/?test', { clear: true })
 
   await setupAutoLayoutFrame(page)
   await canvas.waitForRender()
@@ -153,10 +143,7 @@ test('auto-layout padding editor follows canvas pan while open', async ({ page }
 test('double-clicking an auto-layout gap edits it like a padding, as in Figma', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  const canvas = await openEditor(page, '/?test', { clear: true })
 
   const frameId = await setupAutoLayoutFrame(page)
   await canvas.waitForRender()
@@ -180,10 +167,7 @@ test('double-clicking an auto-layout gap edits it like a padding, as in Figma', 
 test('selecting another layer closes the value editor and keeps the value it had', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  const canvas = await openEditor(page, '/?test', { clear: true })
 
   const frameId = await setupAutoLayoutFrame(page)
   await canvas.waitForRender()
@@ -205,10 +189,7 @@ test('selecting another layer closes the value editor and keeps the value it had
 })
 
 test('deleting the frame closes its value editor', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  const canvas = await openEditor(page, '/?test', { clear: true })
 
   const frameId = await setupAutoLayoutFrame(page)
   await canvas.waitForRender()

@@ -4,17 +4,15 @@ import type { Page } from '@playwright/test'
 
 import type { FontManager } from '#core/text/font/manager'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
-async function openEditor(page: Page): Promise<CanvasHelper> {
+async function openEmptyDocument(page: Page): Promise<CanvasHelper> {
   // These tests install fixture fonts explicitly; remote arrivals must not race those fixtures.
   await mockFontsource(page, [])
-  await page.goto('/?test&no-chrome&no-rulers')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page, '/?test&no-chrome&no-rulers')
   await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
@@ -50,7 +48,7 @@ async function expectCanvas(canvas: CanvasHelper, name: string): Promise<void> {
 }
 
 test('international text is correct on its first visible paint', async ({ page }) => {
-  await openEditor(page)
+  await openEmptyDocument(page)
 
   const managerModule = await pageModule<{
     fontManager: FontManager
@@ -196,7 +194,7 @@ test('international text is correct on its first visible paint', async ({ page }
 })
 
 test('typed and tool-created text repaint with the same resolved fallbacks', async ({ page }) => {
-  const canvas = await openEditor(page)
+  const canvas = await openEmptyDocument(page)
 
   const managerModule = await pageModule<{
     fontManager: FontManager
@@ -352,7 +350,7 @@ test('typed and tool-created text repaint with the same resolved fallbacks', asy
 })
 
 test('substituted fonts still request fallbacks for CJK text', async ({ page }) => {
-  await openEditor(page)
+  await openEmptyDocument(page)
 
   const managerModule = await pageModule<{
     fontManager: FontManager

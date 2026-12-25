@@ -6,16 +6,14 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 
 import type { FontManager } from '#core/text/font/manager'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
-async function openEditor(page: Page): Promise<void> {
+async function openWithoutRemoteFonts(page: Page): Promise<void> {
   // The variable fixture is installed explicitly; remote arrivals must not race it.
   await mockFontsource(page, [])
-  await page.goto('/?test&no-chrome&no-rulers')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page, '/?test&no-chrome&no-rulers')
 }
 
 /** A variable font fixture, installed under a family for the styles it draws. */
@@ -101,7 +99,7 @@ async function exportLines(
 }
 
 test('variable fonts render each style at its named instance', async ({ page }) => {
-  await openEditor(page)
+  await openWithoutRemoteFonts(page)
 
   const samples = [
     { label: 'Regular 400', fontWeight: 400 },
@@ -124,7 +122,7 @@ test('variable fonts render each style at its named instance', async ({ page }) 
 })
 
 test('a range draws at its own optical size, as Figma saves one', async ({ page }) => {
-  await openEditor(page)
+  await openWithoutRemoteFonts(page)
 
   // At 32 px automatic optical size is 32; the fixture's axis runs from 14 to 32.
   const fixed = { opticalSizeFromFontSize: false, fontVariations: [{ axis: 'opsz', value: 14 }] }
@@ -141,7 +139,7 @@ test('a range draws at its own optical size, as Figma saves one', async ({ page 
 test('a face named apart from its weight draws at the named instance of that name', async ({
   page
 }) => {
-  await openEditor(page)
+  await openWithoutRemoteFonts(page)
 
   // Inter with an extra instance, "Display Heavy" at wght 850, as Roboto has "Condensed Bold".
   const result = await exportLines(
@@ -161,7 +159,7 @@ test('a face named apart from its weight draws at the named instance of that nam
 test('a list marker draws in its item’s face, named apart from its weight too', async ({
   page
 }) => {
-  await openEditor(page)
+  await openWithoutRemoteFonts(page)
 
   // The number follows the face of its item's first character, as Figma draws it.
   const list = { textParagraphs: [{ listType: 'ORDERED' as const, indentation: 1 }] }

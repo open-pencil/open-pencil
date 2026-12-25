@@ -3,16 +3,14 @@ import * as v from 'valibot'
 
 import type * as RenderPage from '@/app/document/io/url/render/page'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const SITE = 'https://spa.example.test'
 
 /** The scripts' source text as the desktop app sends it, compiled as the app compiles it. */
 async function pageScripts(page: Page) {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const renderPageModule = await pageModule<typeof RenderPage>(
     page,
     '/src/app/document/io/url/render/page.ts'

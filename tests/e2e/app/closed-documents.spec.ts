@@ -2,8 +2,7 @@ import type { Page } from '@playwright/test'
 
 import type * as AppTabs from '@/app/tabs'
 
-import { allowAppBoot, APP_BOOT_TIMEOUT_MS, expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { allowAppBoot, APP_BOOT_TIMEOUT_MS, expect, test, openEditor } from '#tests/e2e/fixtures'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 import { testPath } from '#tests/helpers/paths'
 const FIXTURE = 'gold-preview.fig'
@@ -45,8 +44,7 @@ test('documents closed in tabs are released', async ({ page }) => {
   // What is released does not depend on the document's fonts: an empty Fontsource catalog lets
   // each copy finish preparing without downloading them.
   await mockFontsource(page, [])
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const cdp = await page.context().newCDPSession(page)
   await page.evaluate(() => Reflect.set(window, '__closedGraphs', []))
 

@@ -1,5 +1,11 @@
-import { APP_BOOT_TIMEOUT_MS, allowAppBoot, expect, test, openContext } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import {
+  APP_BOOT_TIMEOUT_MS,
+  allowAppBoot,
+  expect,
+  test,
+  openContext,
+  openEditor
+} from '#tests/e2e/fixtures'
 import { loadSceneFonts } from '#tests/helpers/canvas/page-scene'
 import { specDriver } from '#tests/helpers/canvas/spec-driver'
 import { recoveryCards, writeRecoveryCopy } from '#tests/helpers/recovery/page'
@@ -10,9 +16,7 @@ test('keeps recovery independent from cancelling an unsaved-document close', asy
 }) => {
   const context = await openContext(browser, { baseURL })
   const page = await context.newPage()
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
 
   await page.evaluate(async () => {
     const store = window.openPencil?.getStore?.()
@@ -128,8 +132,7 @@ test('a recovered spec draws its blocks at the sizes they had, though its fonts 
 }) => {
   const context = await openContext(browser, { baseURL })
   const page = await context.newPage()
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const spec = specDriver(() => page)
   await spec.add(
     '# Checkout\n\nPay the **total** now, *please*.\n\n> Prices from billing.\n\n- [ ] Ship\n- [x] Pay\n\n```ts\nconst x = 1\n```\n',

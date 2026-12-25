@@ -1,13 +1,11 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { tiledEditsDriver } from '#tests/helpers/canvas/tiled-edits/driver'
 
 test.use({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1 })
 
 test.describe('edits inside a frame of a few layers', () => {
   test('redraw only the tiles around the layer, and leave nothing stale', async ({ page }) => {
-    await page.goto('/?test&no-rulers')
-    await new CanvasHelper(page).waitForInit()
+    await openEditor(page, '/?test&no-rulers')
     const scene = tiledEditsDriver(() => page)
     const { text, square } = await scene.show()
 

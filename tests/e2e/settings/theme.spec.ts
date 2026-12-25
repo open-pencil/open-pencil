@@ -1,13 +1,10 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 test('Appearance groups theme and animation controls and uses the persisted app theme', async ({
   page
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   await page.getByTestId('app-settings-trigger').click()
   const appearance = page.getByRole('region', { name: 'Appearance', exact: true })
   await expect(appearance.getByRole('combobox', { name: 'Animations', exact: true })).toBeVisible()
@@ -36,9 +33,7 @@ test('Appearance groups theme and animation controls and uses the persisted app 
 test('Accent color recolors the interface, persists, and a cancelled custom pick restores it', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const accent = () =>
     page.evaluate(() => document.documentElement.style.getPropertyValue('--color-accent'))
   const initial = await accent()
@@ -71,9 +66,7 @@ test('Accent color recolors the interface, persists, and a cancelled custom pick
 test('Escape during a custom accent drag puts back only that drag; closing then restores the accent', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
   const accent = () =>
     page.evaluate(() => document.documentElement.style.getPropertyValue('--color-accent'))
   const initial = await accent()
@@ -110,9 +103,7 @@ test('Escape during a custom accent drag puts back only that drag; closing then 
 })
 
 test('Escape during the first custom accent drag keeps the preset chosen', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
   const accent = () =>
     page.evaluate(() => document.documentElement.style.getPropertyValue('--color-accent'))
 

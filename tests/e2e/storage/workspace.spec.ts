@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 import { createDeferred } from '@open-pencil/std/async'
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { expect, test } from '#tests/e2e/fixtures'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { openAppMenu } from '#tests/helpers/menu'
 
@@ -130,9 +130,7 @@ test('configured storage lists previews through ranges before opening the docume
     await route.fulfill({ status: 404 })
   })
 
-  await page.goto('/storage?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page, '/storage?test')
   await page.keyboard.press('ControlOrMeta+KeyT')
   await page.getByRole('button', { name: 'Settings' }).last().click()
   await page.getByTestId('settings-section-storage').click()
@@ -204,8 +202,7 @@ async function heldStoredDocument(page: Page) {
 
 /** Sets up the in-memory bucket in Settings and shows its workspace on a new Home tab. */
 async function connectBucket(page: Page) {
-  await page.goto('/storage?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page, '/storage?test')
   await page.keyboard.press('ControlOrMeta+KeyN')
   await page.getByRole('button', { name: 'Settings' }).last().click()
   await page.getByTestId('settings-section-storage').click()
@@ -379,8 +376,7 @@ test.describe('a stored document in Recents', () => {
 })
 
 test('storage workspace directs unconfigured users to Settings', async ({ page }) => {
-  await page.goto('/storage?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page, '/storage?test')
   await page.keyboard.press('ControlOrMeta+KeyT')
 
   await expect(page.getByTestId('recent-files-home')).toBeVisible()
@@ -397,9 +393,7 @@ test('Save to storage uploads the open document and lists it in the workspace', 
 }) => {
   const objects = await memoryBucket(page)
 
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
 
   // With nowhere to save yet, the command opens the settings where a place is set up.
   let file = await openAppMenu(page, 'File')

@@ -1,14 +1,11 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { selectNode } from '#tests/helpers/components/properties'
 import { propertySection } from '#tests/helpers/properties'
 
 test('authors multiple variant dimensions and reports duplicate combinations', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
 
   const ids = await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
@@ -126,9 +123,7 @@ test('authors multiple variant dimensions and reports duplicate combinations', a
 })
 
 test('adds a variant to a standalone component the way Figma does', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const chipId = await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')

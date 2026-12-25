@@ -2,15 +2,13 @@ import type { Page } from '@playwright/test'
 
 import type * as AppTabs from '@/app/tabs'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { testPath } from '#tests/helpers/paths'
 async function openFixture(page: Page, fixture: string) {
   await page.route(`**/__fixtures/${fixture}`, (route) =>
     route.fulfill({ path: testPath('fixtures', fixture) })
   )
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const tabsModule = await pageModule<typeof AppTabs>(page, '/src/app/tabs/index.ts')
   await tabsModule.evaluate(async (tabs, name) => {
     const response = await fetch(`/__fixtures/${name}`)

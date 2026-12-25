@@ -1,15 +1,13 @@
 import type * as ThemeModule from '@/app/shell/theme'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 for (const deviceScaleFactor of [1, 2]) {
   test.describe(`brand at ${deviceScaleFactor}x`, () => {
     test.use({ deviceScaleFactor })
     test('the editor keeps its 24px ivory tile in both app themes', async ({ page }) => {
-      await page.goto('/?test')
-      await new CanvasHelper(page).waitForInit()
+      await openEditor(page)
       const logo = page.getByTestId('app-logo')
       await expect(logo).toHaveAttribute('alt', 'OpenPencil')
       for (const appearance of ['light', 'dark'] as const) {

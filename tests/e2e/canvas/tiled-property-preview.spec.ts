@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { expect, test } from '#tests/e2e/fixtures'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { propertyField } from '#tests/helpers/properties'
 
@@ -77,8 +77,7 @@ async function directReference(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/?test&no-rulers&navigation-benchmark')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page, '/?test&no-rulers&navigation-benchmark')
   await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     const hooks = window.openPencil?.test?.navigation

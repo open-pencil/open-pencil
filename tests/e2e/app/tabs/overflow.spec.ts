@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 const TAB_COUNT = 20
 /** Document tabs enough to overflow the row, since only documents show a preview. */
@@ -46,8 +45,7 @@ function scrollTabsToStart(page: Page) {
 
 test('overflowing tabs keep the new-tab button and active tab in view', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const newTab = page.getByTestId('tabbar-new')
   for (let count = 1; count < TAB_COUNT; count++) await newTab.click()
   await expect(page.getByTestId('tabbar-tab')).toHaveCount(TAB_COUNT)
@@ -75,8 +73,7 @@ test('a preview keyboard focus opens stays while the row scrolls to the focused 
   page
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const design = page.getByRole('button', { name: 'Design', exact: true })
   for (let count = 1; count < DOCUMENT_TAB_COUNT; count++) {
     await page.getByTestId('tabbar-new').click()

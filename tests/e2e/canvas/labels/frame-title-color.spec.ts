@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 import { fromUint8Array } from 'js-base64'
 
-import { expect, test, openPage } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openPage, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 // Figma desktop 126 draws a frame's name against what it sits on: a white section's frame names
@@ -15,9 +15,7 @@ test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
   page = await openPage(browser, { deviceScaleFactor: 2 })
-  await page.goto('/?test&no-chrome&no-rulers')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  canvas = await openEditor(page, '/?test&no-chrome&no-rulers')
 })
 
 test.afterAll(async () => {
