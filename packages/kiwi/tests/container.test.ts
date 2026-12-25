@@ -123,6 +123,13 @@ describe('Figma FIG Kiwi container helpers', () => {
     expect(parseFigKiwiChunks(new TextEncoder().encode('not-fig-kiwi'))).toBeNull()
   })
 
+  test('reports a file cut short as corrupted', () => {
+    const binary = buildFigKiwi(new Uint8Array([1, 2, 3]), sampleDocument())
+    expect(() => parseFigKiwiChunks(binary.slice(0, -1))).toThrow('Corrupted .fig file')
+    // Cut inside the length of its second chunk, only the schema is left.
+    expect(parseFigKiwiChunks(binary.slice(0, 12 + 4 + 3 + 2))).toBeNull()
+  })
+
   // Figma's "Save local copy" of a FigJam board writes `fig-jam.` where a design has `fig-kiwi`.
   test('writes and reads a FigJam board under its own header', () => {
     const schema = new Uint8Array([1, 2, 3])
