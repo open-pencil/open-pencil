@@ -495,7 +495,7 @@ mod tests {
 
     #[test]
     fn a_zero_read_timeout_is_refused() {
-        let request = super::ProxyHttpRequest {
+        let request = ProxyHttpRequest {
             id: "1".into(),
             url: "https://example.test".into(),
             method: None,
@@ -507,7 +507,7 @@ mod tests {
             read_timeout_ms: Some(0),
             page_resource: None,
         };
-        let error = tauri::async_runtime::block_on(super::send(request)).unwrap_err();
+        let error = tauri::async_runtime::block_on(send(request)).unwrap_err();
         assert_eq!(error.message, "readTimeoutMs must be greater than 0");
     }
 }

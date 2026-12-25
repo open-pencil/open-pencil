@@ -12,6 +12,7 @@ import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import {
   backdropReach,
   computeContentBounds,
+  isTranslation,
   worldNodeVisualBounds
 } from '#core/canvas/renderer/visual-bounds'
 import { shadowIncludesChildren } from '#core/canvas/shadows/silhouette'
@@ -192,8 +193,7 @@ export function chunkContext(graph: SceneGraph, node: SceneNode): RenderChunkCon
     const ancestor = chain[index]
     matrix = Matrix.multiply(matrix, getNodeLocalMatrix(ancestor))
     if (!clipsChildren(ancestor)) continue
-    const translated = matrix[0] === 1 && matrix[1] === 0 && matrix[3] === 0 && matrix[4] === 1
-    if (translated && !nodeHasRadius(ancestor) && !nodeHasSmoothCorners(ancestor)) {
+    if (isTranslation(matrix) && !nodeHasRadius(ancestor) && !nodeHasSmoothCorners(ancestor)) {
       const box = {
         minX: matrix[2],
         minY: matrix[5],

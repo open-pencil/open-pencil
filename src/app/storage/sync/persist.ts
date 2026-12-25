@@ -1,7 +1,7 @@
 import { extractFigThumbnailFromReader } from '@open-pencil/fig'
 
 import { storageLocationOf } from '@/app/integrations/storage/location'
-import type { StorageLocation } from '@/app/integrations/storage/types'
+import type { StorageLayerStatus, StorageLocation } from '@/app/integrations/storage/types'
 import { evictLocalFigCache } from '@/app/storage/cache-eviction'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 import { LocalCopyChangedError } from '@/app/storage/local-store/meta'
@@ -29,11 +29,15 @@ export type PersistStorageCanvasOptions = StorageLocation & {
   figBytes: Uint8Array | Blob
   /** The cover the save drew, for a provider that shows one; syncing sends it with the file. */
   coverBytes?: Uint8Array | null
+  /** The layers with a status in the file, for a provider that reports them; syncing sends them with it. */
+  statuses?: StorageLayerStatus[]
   /**
    * What the saving tab's content was made from: its last save or what it opened. Without one, the
    * content is taken to build on what the local copy holds, as a document's first save does.
    */
   base?: StorageSaveBase | null
+  /** The room the save was written for, which the base it leaves names; none for no room. */
+  roomId?: string | null
 }
 
 /** The preview a `.fig` carries, read in place. */
@@ -117,6 +121,7 @@ async function writeOverCopy(
         figBytes: options.figBytes,
         thumbBytes,
         coverBytes: options.coverBytes,
+        statuses: options.statuses,
         syncStatus,
         editedFrom: baseRevision,
         // A document's first save writes only while there is still no copy.
@@ -183,7 +188,11 @@ export async function persistStorageCanvasLocally(
   })
   return {
     revision: metadata.revision,
-    base: { localRevision: metadata.revision, remoteRevision: builtOn }
+    base: {
+      localRevision: metadata.revision,
+      remoteRevision: builtOn,
+      ...(options.roomId ? { roomId: options.roomId } : {})
+    }
   }
 }
 

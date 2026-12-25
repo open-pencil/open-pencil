@@ -1,0 +1,1 @@
+- Frames, components and instances holding a masked group export at the size the masked layers draw, as in Figma, not at the mask's size.

@@ -460,7 +460,18 @@ export function createYjsGraphSync({
     if (outside.length > 0) onApplied?.()
   }
 
+  /**
+   * Whether this peer places its edits in the room's tree, as it does once it follows the root
+   * the room records and that root is its document's: before that it holds them back.
+   */
+  function followsRoomRoot(): boolean {
+    const ydoc = getYdoc()
+    const rootId = ydoc ? sharedTreeOf(ydoc).rootId : null
+    return rootId !== null && rootId === getEditor().graph.rootId
+  }
+
   return {
+    followsRoomRoot,
     syncNodeToYjs,
     syncLocalEdit,
     syncAllNodesToYjs,

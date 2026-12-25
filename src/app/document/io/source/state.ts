@@ -14,7 +14,10 @@ export function createDocumentSourceState() {
   // Reactive too, so the status beside the name follows a document saved to storage.
   const storageBinding = shallowRef<StorageDocumentBinding | null>(null)
   // What the stored document's content in this tab was made from; see `StorageSaveBase`.
-  let storageSaveBase: StorageSaveBase | null = null
+  /** Observable, so a room's saver can tell the saves it made. */
+  const storageSaveBase = shallowRef<StorageSaveBase | null>(null)
+  // Which room a storage save is written for, as the tab's room says; see `StorageSaveBase`.
+  let storageSaveRoom: (() => string | null) | null = null
   const keeper = shallowRef<DocumentKeeper | null>(null)
   let savedVersion = 0
   let lastWriteTime = 0
@@ -41,12 +44,16 @@ export function createDocumentSourceState() {
     },
     getStorageBinding: () => storageBinding.value,
     setStorageBinding: (binding: StorageDocumentBinding | null) => {
-      if (binding !== storageBinding.value) storageSaveBase = null
+      if (binding !== storageBinding.value) storageSaveBase.value = null
       storageBinding.value = binding
     },
-    getStorageSaveBase: () => storageSaveBase,
+    getStorageSaveBase: () => storageSaveBase.value,
     setStorageSaveBase: (base: StorageSaveBase | null) => {
-      storageSaveBase = base
+      storageSaveBase.value = base
+    },
+    getStorageSaveRoom: () => storageSaveRoom?.() ?? null,
+    setStorageSaveRoom: (read: (() => string | null) | null) => {
+      storageSaveRoom = read
     },
     getDocumentKeeper: () => keeper.value,
     setDocumentKeeper: (next: DocumentKeeper | null) => {

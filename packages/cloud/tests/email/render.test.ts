@@ -74,3 +74,30 @@ describe('the storage-limit email', () => {
     expect(rendered.text).toContain('empty the trash')
   })
 })
+
+describe('the webhook-paused email', () => {
+  const MANAGE_URL = 'https://cloud.example.com/'
+  const content = (reason: 'failing' | 'gone'): TransactionalEmailContent => ({
+    kind: 'webhook-paused',
+    payload: {
+      workspaceName: 'Studio',
+      endpointURL: 'https://hooks.example.com/openpencil',
+      reason,
+      manageURL: MANAGE_URL
+    }
+  })
+
+  test('names the workspace and the address, and links to OpenPencil', async () => {
+    const rendered = await renderTransactionalEmail(content('failing'), 'en')
+    expect(rendered.subject).toContain('Studio')
+    expect(rendered.text).toContain('https://hooks.example.com/openpencil')
+    expect(rendered.text).toContain('three days')
+    expect(rendered.html).toContain(MANAGE_URL)
+  })
+
+  test('says why for an address that answered Gone', async () => {
+    const rendered = await renderTransactionalEmail(content('gone'), 'en')
+    expect(rendered.text).toContain('no more requests')
+    expect(rendered.text).not.toContain('three days')
+  })
+})

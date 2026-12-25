@@ -24,7 +24,7 @@ export function hasUnsentWork(
 }
 
 /**
- * The file and cover of queued save `revision`: the copy's while it holds that revision, otherwise
+ * The file, cover, and statuses of queued save `revision`: the copy's while it holds that revision, otherwise
  * the ones kept aside when another window's save took the copy. Null for a save replaced since.
  */
 export async function readQueuedSave(
@@ -35,11 +35,11 @@ export async function readQueuedSave(
   const meta = await store.getMeta(canvasId)
   if (meta?.revision === revision && meta.hasFig) {
     const fig = await store.readFig(canvasId)
-    const cover = await store.readCover(canvasId, revision)
-    // A save between these reads may have set this one aside, and the cover with it.
+    const extras = await store.readRevisionExtras(canvasId, revision)
+    // A save between these reads may have set this one aside, and its cover and statuses with it.
     if ((await store.getMeta(canvasId))?.revision === revision) {
       if (!fig?.byteLength) throw new Error('Local document missing for sync')
-      return { fig, cover }
+      return { fig, ...extras }
     }
   }
   return store.readKeptSave(canvasId, revision)
