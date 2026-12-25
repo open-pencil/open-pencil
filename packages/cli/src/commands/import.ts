@@ -164,6 +164,7 @@ async function writeOutput(args: ImportArgs, title: string, { styled, graph }: R
 
 export default defineCommand({
   meta: {
+    name: 'import',
     description:
       'Import HTML/CSS/Tailwind, from a file or a web address, into an OpenPencil document'
   },

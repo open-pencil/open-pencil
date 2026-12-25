@@ -101,11 +101,15 @@ export function packageBinaries(manifests: PackageManifest[]): string[] {
   return manifests.flatMap((manifest) => Object.keys(packageBinTargets(manifest))).sort()
 }
 
-/** Runs every installed command, so a published command that cannot load fails here. */
+/**
+ * Runs every installed command, so a published command that cannot load fails here; `env` adds
+ * variables to a command's run by its name.
+ */
 export async function verifyPackageBinaries(
   manifests: PackageManifest[],
   consumerDirectory: string,
-  execute: typeof runCommand = runCommand
+  execute: typeof runCommand = runCommand,
+  env: Readonly<Record<string, NodeJS.ProcessEnv>> = {}
 ): Promise<void> {
   const binaryDirectory = join(consumerDirectory, 'node_modules', '.bin')
   const requests: CommandRequest[] = RUNTIMES.flatMap((runtime) =>
@@ -113,6 +117,7 @@ export async function verifyPackageBinaries(
       command: runtime,
       args: [join(binaryDirectory, binary), BINARY_PROBES[binary] ?? '--help'],
       cwd: consumerDirectory,
+      env: binary in env ? { ...process.env, ...env[binary] } : undefined,
       timeoutMs: RUNTIME_TIMEOUT_MS
     }))
   )

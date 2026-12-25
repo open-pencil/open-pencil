@@ -71,8 +71,9 @@ function notifyConflict(store: EditorStore, documentId: string): void {
 }
 
 /**
- * The open Cloud tab of `documentId` whose conflict waits for the person; a tab in a live room has
- * its conflicts settled by the room's saver, so it has none to choose.
+ * The open Cloud tab of `documentId` whose conflict waits for the person. A tab in a live room is
+ * not told: its saver settles the room's own conflicts as they come, and one of a save made
+ * outside the room on this device shows in the tab's status until the person chooses.
  */
 function tabWaitingOnConflict(documentId: string): EditorStore | null {
   const tab = getTabsSnapshot().find((candidate) => {

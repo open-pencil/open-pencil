@@ -174,17 +174,31 @@ describe('saving over a file another program changed', () => {
     const { file, store } = await openEdited()
     file.change()
     store.reloadFromDisk()
+    await settle()
     expect(toast.toasts.value).toHaveLength(1)
     const saving = saveAskingToReplace(store)
     await until(conflictPrompt).not.toBeNull()
     expect(toast.toasts.value).toHaveLength(0)
     // The file changing again meanwhile is what the question is already about.
     store.reloadFromDisk()
+    await settle()
     expect(toast.toasts.value).toHaveLength(0)
     answerConflictPrompt('cancel')
     await saving
-    store.reloadFromDisk()
+    // Cancel leaves the file as different as it was.
     expect(toast.toasts.value).toHaveLength(1)
+  })
+
+  test('replaces nothing when the document left the file it asked about', async () => {
+    const { file, store } = await openEdited()
+    const elsewhere = fileOnDisk()
+    file.change()
+    const saving = saveAskingToReplace(store)
+    await until(conflictPrompt).not.toBeNull()
+    store.setDocumentSource('Copy.fig', 'fig', elsewhere.handle)
+    answerConflictPrompt('replace')
+    expect(await saving).toBe(false)
+    expect([file.content, elsewhere.file.content]).toEqual(['theirs', 'opened'])
   })
 
   test.each<[string, (store: EditorStore) => unknown]>([
@@ -195,6 +209,7 @@ describe('saving over a file another program changed', () => {
     const { file, store } = await openEdited()
     file.change()
     store.reloadFromDisk()
+    await settle()
     expect(toast.toasts.value).toHaveLength(1)
     await leave(store)
     expect(toast.toasts.value).toHaveLength(0)
@@ -207,7 +222,7 @@ describe('saving over a file another program changed', () => {
         state: { documentName: 'Checkout' },
         saveFigFile: () => Promise.reject(new FileChangedOnDiskError()),
         reloadDiscardingChanges: async () => void reloads++,
-        withoutReloadOffer: (ask) => ask()
+        askInPlaceOfOffer: (ask) => ask()
       },
       async () => 'reload'
     )
@@ -221,7 +236,7 @@ describe('saving over a file another program changed', () => {
         state: { documentName: 'Checkout' },
         saveFigFile: () => Promise.reject(new Error('Disk full')),
         reloadDiscardingChanges: () => Promise.resolve(),
-        withoutReloadOffer: (ask) => ask()
+        askInPlaceOfOffer: (ask) => ask()
       },
       async () => {
         throw new Error('Unexpected question')

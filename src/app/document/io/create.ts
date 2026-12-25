@@ -33,6 +33,7 @@ export function createDocumentIOActions(
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
     hasUnsavedChanges: () => sourceActions.hasUnsavedChanges(),
+    whenSavesSettled: () => sourceActions.whenSavesSettled(),
     markDocumentSaved: (modified) => {
       sourceActions.markDocumentSaved()
       sourceActions.noteSourceRead(modified)
@@ -87,6 +88,7 @@ export function createDocumentIOActions(
     getStorageBinding: sourceState.getStorageBinding,
     getStorageSaveBase: sourceState.getStorageSaveBase,
     setStorageSaveBase: sourceState.setStorageSaveBase,
+    setStorageSaveRoom: sourceState.setStorageSaveRoom,
     hasWritableSource: sourceState.hasWritableSource,
     getRecoveryId: sourceActions.getRecoveryId,
     adoptRecoverySnapshot: sourceActions.adoptRecoverySnapshot,
@@ -104,7 +106,7 @@ export function createDocumentIOActions(
     reloadFromDisk: () => void reloadFromDisk(),
     /** Reads the file again in place of the document, whatever edits it holds. */
     reloadDiscardingChanges: reloadActions.reload,
-    withoutReloadOffer: reloadActions.withoutReloadOffer,
+    askInPlaceOfOffer: reloadActions.askInPlaceOfOffer,
     disposeDocumentIO: sourceActions.disposeDocumentIO,
     openFigFile,
     openDOMFile,
@@ -120,6 +122,7 @@ export function createDocumentIOActions(
     markDocumentChanged: sourceActions.markDocumentChanged,
     adoptChanges: sourceActions.adoptChanges,
     saveFigFile: sourceActions.saveFigFile,
-    saveFigFileAs: sourceActions.saveFigFileAs
+    saveFigFileAs: sourceActions.saveFigFileAs,
+    whenSavesSettled: sourceActions.whenSavesSettled
   }
 }

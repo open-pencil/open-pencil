@@ -1,13 +1,13 @@
 import { FileChangedOnDiskError } from '@/app/document/io/source/modified'
 
-import { chooseConflict } from './prompt'
+import { chooseConflict, type ConflictChoice } from './prompt'
 
 export interface ConflictingDocument {
   state: { documentName: string }
   saveFigFile(options?: { replaceChanged?: boolean }): Promise<boolean>
   reloadDiscardingChanges(): Promise<void>
-  /** Runs `ask` with the document's notice of the change, which offers to reload too, taken away. */
-  withoutReloadOffer<T>(ask: () => Promise<T>): Promise<T>
+  /** Asks in place of the document's notice of the change, which offers to reload too. */
+  askInPlaceOfOffer(ask: () => Promise<ConflictChoice>): Promise<ConflictChoice>
 }
 
 /**
@@ -24,7 +24,7 @@ export async function saveAskingToReplace(
   } catch (error) {
     if (!(error instanceof FileChangedOnDiskError)) throw error
   }
-  const choice = await document.withoutReloadOffer(() => choose(document.state.documentName))
+  const choice = await document.askInPlaceOfOffer(() => choose(document.state.documentName))
   if (choice === 'replace') return document.saveFigFile({ replaceChanged: true })
   if (choice === 'reload') await document.reloadDiscardingChanges()
   return false

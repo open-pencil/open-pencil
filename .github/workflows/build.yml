@@ -112,6 +112,11 @@ jobs:
           tool: cargo-about@0.9.3
       - name: Write third-party notices
         run: bun .pipeline/tools/release/release-packages/src/cli.ts notices
+      # Into each platform's npm package the source declares, none in a tag from before them, with
+      # the notices of what it carries, which need the crates' above; the CLI programs job runs
+      # them from the packed tarballs before anything publishes them.
+      - name: Compile the CLI's programs
+        run: bun .pipeline/tools/release/release-packages/src/cli.ts compile-cli-programs --platforms declared --notices
       # A nightly publishes its packages too, so the desktop app has an MCP server of its version.
       - name: Prepare npm packages
         run: bun .pipeline/tools/release/release-packages/src/cli.ts prepare
@@ -148,14 +153,15 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  # Tests the CLI's programs, which nothing ships yet, so `publish` does not wait for them.
+  # Runs the programs in the tarballs the frontend job packed on each platform, which `publish`
+  # waits for.
   cli-programs:
     name: CLI programs
-    needs: plan
-    if: needs.plan.outputs.skip != 'true'
+    needs: [plan, frontend]
     uses: ./.github/workflows/cli-programs.yml
     with:
       ref: ${{ needs.plan.outputs.source }}
+      compiled: true
 
   native:
     needs: [plan, frontend]
@@ -268,7 +274,7 @@ jobs:
           compression-level: 0
 
   publish:
-    needs: [plan, frontend, native]
+    needs: [plan, frontend, native, cli-programs]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:

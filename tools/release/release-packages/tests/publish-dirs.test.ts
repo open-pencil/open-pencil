@@ -67,6 +67,18 @@ describe('publishPackageJSON', () => {
     })
   })
 
+  test('names the compiled programs exactly, as each is the whole CLI at its version', () => {
+    const source = {
+      name: '@open-pencil/cli',
+      version: '0',
+      dependencies: { '@open-pencil/core': 'workspace:*' },
+      optionalDependencies: { '@open-pencil/cli-linux-x64': 'workspace:*' }
+    }
+    const published = publishPackageJSON(source, '0.19.0')
+    expect(published.dependencies).toEqual({ '@open-pencil/core': '^0.19.0' })
+    expect(published.optionalDependencies).toEqual({ '@open-pencil/cli-linux-x64': '0.19.0' })
+  })
+
   test('rejects conflicting publication settings', () => {
     const conflicts: Array<Record<string, string | boolean>> = [
       { access: 'restricted' },

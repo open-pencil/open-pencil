@@ -11,6 +11,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { openCloudConnect } from '@/app/cloud/connect/flow'
 import {
   conflictChoiceRequested,
+  conflictChoices,
   readConflictPreview,
   resolveCloudConflict,
   type CloudConflictChoice
@@ -91,6 +92,8 @@ const localPreviewURL = useObjectUrl(localPreview)
 const cloudSavedAt = ref<string | null>(null)
 /** The conflict the open choice is for, which the choice resolves only while it still waits. */
 const offered = shallowRef<StorageConflict | null>(null)
+/** The choices offered for it: a room's tab keeps or replaces with the room's own save. */
+const choices = shallowRef<readonly CloudConflictChoice[]>([])
 let conflictRequest = 0
 
 /** Opens the choice for the document's conflict as it stands; returns whether one was opened. */
@@ -109,6 +112,7 @@ async function openConflict(): Promise<boolean> {
   if (request !== conflictRequest || !isEqual(store.getStorageBinding(), binding)) return false
   if (!conflict) return false
   offered.value = conflict
+  choices.value = conflictChoices(store, conflict)
   localPreview.value = thumb ? new Blob([Uint8Array.from(thumb)], { type: 'image/png' }) : null
   cloudSavedAt.value = stored?.updatedAt ?? null
   // Opened once both copies are read, so it never shows the last conflict's preview or time.
@@ -214,6 +218,7 @@ function retry() {
         savedAgo: ago(meta?.updatedAt)
       }"
       :cloud="{ previewURL: null, savedAgo: ago(cloudSavedAt) }"
+      :choices="choices"
       @confirm="confirm"
       @later="resolving = false"
     />

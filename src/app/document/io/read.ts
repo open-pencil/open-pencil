@@ -11,6 +11,7 @@ import { readFigDocument } from '@/app/document/io/fig'
 import { applyImportedDocument } from '@/app/document/io/imported-document'
 import { readReloadSource } from '@/app/document/io/reload-source'
 import { captureReloadState, restoreReloadState } from '@/app/document/io/reload-state'
+import type { ConflictChoice } from '@/app/document/io/save/conflict/prompt'
 import { readFileModified } from '@/app/document/io/source/modified'
 import type { NamedDocumentState, OpenFileOptions } from '@/app/document/io/state'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
@@ -23,6 +24,7 @@ type ReloadActionsOptions = {
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
   hasUnsavedChanges: () => boolean
+  whenSavesSettled: () => Promise<void>
   /** `modified` is the file's time, read before its bytes. */
   markDocumentSaved: (modified: number | null) => void
   preparationController: EditorPreparationController
@@ -93,12 +95,21 @@ export function createOpenActions({
   return { openFigFile }
 }
 
+/** The document moved to another file, as Save As does, while a reload was reading the one it had. */
+class DocumentMovedError extends Error {
+  constructor() {
+    super('The document moved to another file while this one was read')
+    this.name = 'DocumentMovedError'
+  }
+}
+
 export function createReloadActions({
   editor,
   state,
   getFilePath,
   getFileHandle,
   hasUnsavedChanges,
+  whenSavesSettled,
   markDocumentSaved,
   preparationController
 }: ReloadActionsOptions) {
@@ -110,15 +121,30 @@ export function createReloadActions({
     offer = null
   }
 
-  /** Asks the person about the changed file with no offer beside the question. */
-  async function withoutReloadOffer<T>(ask: () => Promise<T>): Promise<T> {
+  /** Tells later whether the document still has the file it has now, as Save As gives it another. */
+  function currentFile() {
+    const path = getFilePath()
+    const handle = getFileHandle()
+    return { path, handle, isCurrent: () => getFilePath() === path && getFileHandle() === handle }
+  }
+
+  /**
+   * Asks the person about the changed file in place of the offer, which returns when they cancel,
+   * as the file still differs. An answer about a file the document has since left counts as one.
+   */
+  async function askInPlaceOfOffer(ask: () => Promise<ConflictChoice>): Promise<ConflictChoice> {
+    const file = currentFile()
     withdrawReloadOffer()
     asking = true
+    let choice: ConflictChoice
     try {
-      return await ask()
+      choice = await ask()
     } finally {
       asking = false
     }
+    if (!file.isCurrent()) return 'cancel'
+    if (choice === 'cancel' && hasUnsavedChanges()) offerReload()
+    return choice
   }
 
   /**
@@ -129,15 +155,13 @@ export function createReloadActions({
     if (asking) return
     withdrawReloadOffer()
     const messages = notificationMessages.get()
-    const path = getFilePath()
-    const handle = getFileHandle()
+    const file = currentFile()
     const action = {
       label: messages.reloadDiscardingChanges,
       run: (toastId: number) => {
         toast.remove(toastId)
         // An offer for a file the document has since left, as after Save As, reloads nothing.
-        if (getFilePath() !== path || getFileHandle() !== handle) return
-        void reload()
+        if (file.isCurrent()) void reload()
       }
     }
     const message = messages.fileChangedOnDisk({ name: state.documentName })
@@ -145,14 +169,21 @@ export function createReloadActions({
   }
 
   async function reloadFromDisk() {
+    await whenSavesSettled()
     if (hasUnsavedChanges()) {
       offerReload()
       return
     }
-    await reload()
+    await readAgain()
   }
 
+  /** A save still being written holds the document as it was, so it never lands on what is read. */
   async function reload() {
+    await whenSavesSettled()
+    await readAgain()
+  }
+
+  async function readAgain() {
     withdrawReloadOffer()
     const load = preparationController.begin({
       kind: 'document-reload',
@@ -166,8 +197,7 @@ export function createReloadActions({
       stopFigReaderWorker(editor.graph)
       load.update({ phase: 'reading', detail: state.documentName })
       // One file for both reads; its time, read before the bytes, is never newer than they are.
-      const path = getFilePath()
-      const handle = getFileHandle()
+      const { path, handle, isCurrent } = currentFile()
       const modified = await readFileModified({ path, handle })
       const imported = await readReloadSource({
         filePath: path,
@@ -175,20 +205,27 @@ export function createReloadActions({
         signal: load.signal
       })
       // A save to another file meanwhile, as Save As, leaves the document attached to that one.
-      const sameFile = () => getFilePath() === path && getFileHandle() === handle
-      if (!imported || !sameFile()) {
+      if (!imported || !isCurrent()) {
         succeeded = true
         return
       }
-      await applyImportedDocument(editor, imported, load)
+      await applyImportedDocument(editor, imported, load, {
+        beforeReplace: () => {
+          if (!isCurrent()) throw new DocumentMovedError()
+        }
+      })
       // Saved as read, before the page it showed loads: an edit made while it loads, such as a
       // page rename, is not in the file. Nor is it the file the document saves to now.
-      if (sameFile()) markDocumentSaved(modified)
+      if (isCurrent()) markDocumentSaved(modified)
       await restoreReloadState(editor, state, snapshot)
       editor.requestRender()
       succeeded = true
     } catch (error) {
       if (load.signal.aborted) return
+      if (error instanceof DocumentMovedError) {
+        succeeded = true
+        return
+      }
       const diagnostic = describeDiagnosticError(error)
       load.fail({
         code: 'decode-failed',
@@ -213,5 +250,5 @@ export function createReloadActions({
     }
   }
 
-  return { reloadFromDisk, reload, withdrawReloadOffer, withoutReloadOffer }
+  return { reloadFromDisk, reload, withdrawReloadOffer, askInPlaceOfOffer }
 }

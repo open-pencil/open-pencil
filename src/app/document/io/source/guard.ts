@@ -50,7 +50,7 @@ export function createFileGuard({
    * nor one whose time it cannot compare: it pauses for this document instead, the file watcher
    * offers to reload the file, and a manual save asks the person.
    */
-  async function guardAutosave(save: () => Promise<unknown>) {
+  async function guardAutosave(save: () => Promise<boolean>): Promise<boolean> {
     const file = sourceFile()
     try {
       if (file.path || file.handle) {
@@ -58,7 +58,7 @@ export function createFileGuard({
         const known = getSourceModified()
         if (known === null || now !== known) throw new FileChangedOnDiskError()
       }
-      await save()
+      return await save()
     } catch (error) {
       if (!(error instanceof FileChangedOnDiskError)) throw error
       pauseAutosave()
