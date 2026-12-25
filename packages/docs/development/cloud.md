@@ -329,7 +329,9 @@ The relay joins an editor's fragments up to the room's limit and holds viewers a
 admitted to one message, so only an editor can make it buffer more. A room's document may hold at
 most 256 MiB encoded, or 24 MiB on Cloudflare, where a Durable Object has 128 MB of memory; an
 editor's update that would grow it past that is refused, while one that only deletes what the room
-holds always goes through, and frees the room once it is compacted. A peer the relay turns away for good, for a
+holds always goes through, and frees the room once it is compacted. Other additions stop 64 KiB
+short of the limit in a room of at least 1 MiB, which keeps that much for the edit marks an editor
+records with a deletion: a full room still takes deletions with their marks, up to its limit. A peer the relay turns away for good, for a
 ticket, a full room, or a frame past those limits, leaves the room: the document's status says it
 is not editing live and offers to rejoin, a viewer stays read-only, and an editor saves on its own,
 since a tab that was not the room's saver had its edits counted as saved by the room.
@@ -507,7 +509,22 @@ approves a device code. Each connection tells a signed-in account from one waiti
 whose sign-in expired, and one never signed in.
 
 Saves name the revision they were edited from, so a write over someone else's newer revision
-becomes a conflict to resolve. Opening a Cloud document also joins its room on the relay. An empty
+becomes a conflict to resolve. Independent saves from two windows on one device conflict with
+whichever of them uploaded first; nothing is lost, and the other asks how to resolve it. Windows
+share one queue, so any window's engine may upload or park another's save; what each engine does to
+a document, a failure included, reaches the other windows of the origin over a BroadcastChannel,
+where the browser has one; without it, other windows hear of it only when they next read the
+document's state. The engines take turns under one Web Lock, a whole pass each, upload included,
+so no two send or record the same save at once; saves and conflict choices never wait on it.
+
+Going back to an older build on the same storage is not supported for queued work. The older build
+opens the same outbox and copies, so it can drop a queued save that a newer build held aside for
+another window, and it shows a conflict the newer build recorded on the parked save as pending,
+with no choice offered; returning to the newer build does not restore a dropped upload. The
+databases keep their versions, since a build that asked for a newer one would wait for every open
+tab of the older build to close.
+
+Opening a Cloud document also joins its room on the relay. An empty
 room takes the first editor's document once the relay has answered; a tab that opened the stored
 file takes the room's copy when the room already has one, because each read of a `.fig` gives the
 layers new IDs. One signed-in editor, the one with the lowest presence client, saves for the room;

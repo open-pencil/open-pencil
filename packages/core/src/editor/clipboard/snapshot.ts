@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { resolvedEnds } from '@open-pencil/scene-graph/connectors'
 import { copyImages } from '@open-pencil/scene-graph/images'
 import {
   adoptedMissingComponent,
@@ -56,6 +57,9 @@ export function captureClipboardSnapshot(
       ...structuredClone(node),
       children: graph.getChildren(node.id).map((child) => capture(child, inside))
     }
+    // A connector taken without its instance follows the layers it followed there.
+    if (node.type === 'CONNECTOR' && address && !owners.has(address.owner))
+      Object.assign(tree, structuredClone(resolvedEnds(graph, node)))
     if (owner && address) {
       tree.source = structuredClone(adoptedMissingComponent(graph, node)) ?? tree.source
       tree.instanceOverrides = ownOverrides(

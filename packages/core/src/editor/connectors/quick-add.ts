@@ -1,7 +1,10 @@
+import { isEqual } from 'es-toolkit'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   attachedConnectors,
   boundEndpoint,
+  connectorEndIds,
   createConnector,
   type ConnectorSide
 } from '@open-pencil/scene-graph/connectors'
@@ -70,9 +73,8 @@ export function quickAddPlacement(
   })
   const joined =
     !!existing &&
-    attachedConnectors(graph, [node.id]).some(
-      ({ connectorStart, connectorEnd }) =>
-        connectorStart?.nodeId === node.id && connectorEnd?.nodeId === existing.id
+    attachedConnectors(graph, [node.id]).some((connector) =>
+      isEqual(connectorEndIds(graph, connector), [node.id, existing.id])
     )
   return { ...direction, existing, joined }
 }

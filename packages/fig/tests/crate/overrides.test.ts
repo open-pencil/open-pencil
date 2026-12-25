@@ -268,6 +268,43 @@ describe('the scene graph crate reads what an instance overrides as the reader d
     })
   })
 
+  test("a nested variant's property is the set's, though the file names the variant's copy", async () => {
+    const [property, copies] = [guid(20), [guid(21), guid(22)]]
+    const definition = { id: property, name: 'Label', type: 'TEXT', initialValue: text('Default') }
+    // A frame of variants is a set once it has a variant property.
+    const state = { id: guid(23), name: 'State', type: 'VARIANT' }
+    const variant = (id: number, copy = copies[0]) =>
+      record(
+        id,
+        'SYMBOL',
+        { componentPropDefs: [{ id: copy, parentPropDefId: property }] },
+        guid(3)
+      )
+    const assign = (copy = copies[0]) => ({
+      componentPropAssignments: [{ defID: copy, value: text('Mine') }]
+    })
+    const records = [
+      record(
+        3,
+        'FRAME',
+        { isStateGroup: true, componentPropDefs: [state, definition] },
+        INTERNAL_PAGE
+      ),
+      variant(4),
+      variant(5, copies[1]),
+      record(6, 'SYMBOL'),
+      record(7, 'INSTANCE', instanceOf(4), guid(6))
+    ]
+    const label = 'componentPropertyAssignments/1:20'
+    expect(await overridesIn([...records, overriding(6, [[[7], assign()]])])).toEqual({
+      '1:7': [label]
+    })
+    const swapped = { overriddenSymbolID: guid(5), ...assign(copies[1]) }
+    expect(await overridesIn([...records, overriding(6, [[[7], swapped]])])).toEqual({
+      '1:7': ['componentId', label]
+    })
+  })
+
   test('what an instance placed from another instance takes from it', async () => {
     const overrides = await overridesIn([
       ...COMPONENT_WITH_TEXT,

@@ -10,7 +10,7 @@ pub enum LengthUnit {
     Percent,
 }
 
-/// A line height or letter spacing, in pixels or a percent of the font size.
+/// A line height, letter spacing, or decoration length, in pixels or a percent of the font size.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Length {
     pub value: f64,
@@ -40,11 +40,14 @@ pub(super) fn decoration(decoration: Option<&TextDecoration>) -> TextDecoration 
         .unwrap_or(TextDecoration::None)
 }
 
-/// A decoration thickness or underline offset; Figma writes one set back to Auto as a raw number.
-pub(super) fn decoration_length(length: Option<&Number>) -> Option<f64> {
-    length
-        .filter(|length| length.units != NumberUnits::Raw)
-        .map(|length| length.value)
+/// A decoration thickness or underline offset, or `None` for Auto, which Figma writes as a raw
+/// number.
+pub(super) fn decoration_length(length: &Number) -> Option<Length> {
+    match length.units {
+        NumberUnits::Pixels => Some(Length::pixels(length.value)),
+        NumberUnits::Percent => Some(Length::percent(length.value)),
+        NumberUnits::Raw | NumberUnits::Unlisted(_) => None,
+    }
 }
 
 /// `None` for auto, which Figma writes as 100 percent; a percent the user set is a raw multiplier.

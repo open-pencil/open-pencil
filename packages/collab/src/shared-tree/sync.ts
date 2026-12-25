@@ -274,6 +274,19 @@ export function keepSharedLayers(shared: SharedTree, graph: SceneGraph, edit: Lo
   }
 }
 
+/** The layers under the graph's root that the room does not hold, outermost only. */
+export function layersOutsideRoom(graph: SceneGraph, ynodes: YNodes): string[] {
+  const outside: string[] = []
+  const visit = (id: string) => {
+    for (const childId of graph.getNode(id)?.childIds ?? []) {
+      if (ynodes.has(childId)) visit(childId)
+      else outside.push(childId)
+    }
+  }
+  visit(graph.rootId)
+  return outside
+}
+
 /** Records layers this peer wrote itself, such as when sharing its document. */
 export function recordLocalLayers(
   shared: SharedTree,

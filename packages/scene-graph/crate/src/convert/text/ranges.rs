@@ -51,9 +51,9 @@ pub struct TextStyle {
     pub line_height: Option<Option<Length>>,
     pub text_decoration: Option<TextDecoration>,
     pub text_decoration_style: Option<TextDecorationStyle>,
-    pub text_decoration_thickness: Option<Option<f64>>,
+    pub text_decoration_thickness: Option<Option<Length>>,
     pub text_decoration_skip_ink: Option<bool>,
-    pub text_underline_offset: Option<Option<f64>>,
+    pub text_underline_offset: Option<Option<Length>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub text_decoration_fills: Vec<Fill>,
     pub fills: Option<Vec<Fill>>,
@@ -158,13 +158,9 @@ impl TextStyle {
             line_height: range.line_height().map(line_height),
             text_decoration: range.text_decoration().map(|name| decoration(Some(name))),
             text_decoration_style: range.text_decoration_style().cloned(),
-            text_decoration_thickness: range
-                .text_decoration_thickness()
-                .map(|length| decoration_length(Some(length))),
+            text_decoration_thickness: range.text_decoration_thickness().map(decoration_length),
             text_decoration_skip_ink: range.text_decoration_skip_ink(),
-            text_underline_offset: range
-                .text_underline_offset()
-                .map(|length| decoration_length(Some(length))),
+            text_underline_offset: range.text_underline_offset().map(decoration_length),
             text_decoration_fills: fills(range.text_decoration_fill_paints()),
             // An empty list is the range's own: Figma draws it as nothing.
             fills: range.fill_paints().map(|paints| fills(Some(paints))),

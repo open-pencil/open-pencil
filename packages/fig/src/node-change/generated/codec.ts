@@ -10,18 +10,20 @@ import type { KiwiNodeChange, SceneNodeToKiwiContext } from '../export/context'
  * exporter ask the type's codec instead of testing for the type.
  */
 export interface GeneratedFrameCodec {
-  /** Gives a frame read from its record the sublayers the record describes. */
-  read(graph: SceneGraph, frame: SceneNode, record: NodeChange, blobs: Uint8Array[]): void
+  /** The frame's own fields that its record keeps elsewhere, such as on its background's entry. */
+  fields(frame: SceneNode, record: NodeChange, blobs: Uint8Array[]): Partial<SceneNode>
+  /** Gives a frame that has its fields the sublayers its record describes. */
+  build(graph: SceneGraph, frame: SceneNode, record: NodeChange, blobs: Uint8Array[]): void
   /**
-   * Points the frame at the layers its record names by GUID, as a connector's ends do. The reader
-   * calls it once every layer of the pass exists; `layerOf` gives the layer a record became.
+   * The layers the frame's record names by GUID, as a connector's ends do. The reader asks once
+   * every layer of the pass exists; `layerOf` gives the layer a record became.
    */
   link?(
     graph: SceneGraph,
     frame: SceneNode,
     record: NodeChange,
     layerOf: (sourceId: string) => string | undefined
-  ): void
+  ): Partial<SceneNode>
   /** The frame's own record, with its sublayers written on it as Figma stores them. */
   write(context: SceneNodeToKiwiContext, frame: SceneNode, nc: KiwiNodeChange): KiwiNodeChange
 }

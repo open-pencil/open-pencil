@@ -17,6 +17,13 @@ const connection: MCPConnection = {
   authentication: { type: 'none' }
 }
 
+/** Grant services for connections that never sign in with OAuth. */
+const noGrant = {
+  grantStatus: async () => 'missing' as const,
+  grantURL: async () => null,
+  setGrant: async () => undefined
+}
+
 let previousConnections = mcpConnectionSettings.value.connections
 beforeEach(() => {
   previousConnections = mcpConnectionSettings.value.connections
@@ -39,7 +46,7 @@ test('MCP save commits staged clearing without changing a new draft', async () =
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         token,
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         {
           status: async () => 'configured',
           setCredential: async () => pending,
@@ -47,7 +54,8 @@ test('MCP save commits staged clearing without changing a new draft', async () =
             saved.push(draft.enabled)
             return connection
           },
-          remove: async () => undefined
+          remove: async () => undefined,
+          ...noGrant
         }
       )
     )
@@ -83,7 +91,7 @@ test('MCP edit ignores credential status after another draft opens', async () =>
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         ref(''),
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         {
           status: async () => {
             await pending
@@ -91,7 +99,8 @@ test('MCP edit ignores credential status after another draft opens', async () =>
           },
           setCredential: async () => undefined,
           save: () => connection,
-          remove: async () => undefined
+          remove: async () => undefined,
+          ...noGrant
         }
       )
     )
@@ -115,14 +124,15 @@ test('MCP failed writes preserve replacements and staged removals', async () => 
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         token,
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         {
           status: async () => 'configured',
           setCredential: async () => {
             throw new Error('Offline')
           },
           save: () => connection,
-          remove: async () => undefined
+          remove: async () => undefined,
+          ...noGrant
         }
       )
     )
@@ -152,7 +162,7 @@ test('failed bearer write never enables the saved connection', async () => {
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         ref('token'),
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         {
           status: async () => 'configured',
           setCredential: async () => {
@@ -162,7 +172,8 @@ test('failed bearer write never enables the saved connection', async () => {
             saved.push(draft.enabled)
             return connection
           },
-          remove: async () => undefined
+          remove: async () => undefined,
+          ...noGrant
         }
       )
     )
@@ -184,7 +195,7 @@ test('clear never persists unsaved fields and cancel discards removal', async ()
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         ref(''),
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         {
           status: async () => 'configured',
           setCredential: async () => undefined,
@@ -193,7 +204,8 @@ test('clear never persists unsaved fields and cancel discards removal', async ()
             expect(draft.url).toBe(connection.transport.url)
             return connection
           },
-          remove: async () => undefined
+          remove: async () => undefined,
+          ...noGrant
         }
       )
     )
@@ -219,14 +231,15 @@ test('status lookup failure opens the editor with an error', async () => {
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         ref(''),
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         {
           status: async () => {
             throw new Error('Locked')
           },
           setCredential: async () => undefined,
           save: () => connection,
-          remove: async () => undefined
+          remove: async () => undefined,
+          ...noGrant
         }
       )
     )
@@ -251,7 +264,7 @@ test('serializes overlapping credential replacements', async () => {
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         token,
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         {
           status: async () => 'configured',
           setCredential: async (_id, value) => {
@@ -259,7 +272,8 @@ test('serializes overlapping credential replacements', async () => {
             if (value === 'first') await blocked
           },
           save: () => connection,
-          remove: async () => undefined
+          remove: async () => undefined,
+          ...noGrant
         }
       )
     )
@@ -299,14 +313,15 @@ test('reopened editors serialize writes to the same connection while other conne
       ...connection,
       id: draft.id ?? connection.id
     }),
-    remove: async () => undefined
+    remove: async () => undefined,
+    ...noGrant
   }
   try {
     const first = firstScope.run(() =>
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         ref('first'),
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         services
       )
     )
@@ -314,7 +329,7 @@ test('reopened editors serialize writes to the same connection while other conne
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         ref('second'),
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         services
       )
     )
@@ -322,7 +337,7 @@ test('reopened editors serialize writes to the same connection while other conne
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         ref('other'),
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         services
       )
     )
@@ -361,14 +376,15 @@ test('blank-token save rechecks status after a different editor clears the crede
       enabled.push(draft.enabled)
       return connection
     },
-    remove: async () => undefined
+    remove: async () => undefined,
+    ...noGrant
   }
   try {
     const first = scope.run(() =>
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         ref(''),
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         services
       )
     )
@@ -376,7 +392,7 @@ test('blank-token save rechecks status after a different editor clears the crede
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         ref(''),
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         services
       )
     )
@@ -407,12 +423,13 @@ test('cancel clears secrets and ignores a pending credential lookup', async () =
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         token,
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         {
           status: () => lookup.promise,
           save: () => connection,
           setCredential: async () => undefined,
-          remove: async () => undefined
+          remove: async () => undefined,
+          ...noGrant
         }
       )
     )
@@ -445,7 +462,7 @@ test('saving a connection without a token leaves the credential store alone', as
       useMCPConnectionSettings(
         ref(createMCPConnectionDraft()),
         ref(''),
-        ref({ bearerTokenRequired: 'Required' }),
+        ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
         {
           status: async () => 'missing',
           // As a store whose access is paused refuses every call.
@@ -457,7 +474,8 @@ test('saving a connection without a token leaves the credential store alone', as
             saved.push(draft.enabled)
             return { ...connection, id: draft.id ?? connection.id }
           },
-          remove: async () => undefined
+          remove: async () => undefined,
+          ...noGrant
         }
       )
     )
@@ -509,7 +527,7 @@ test('a token whose removal failed is removed on a later save, after a restart t
     useMCPConnectionSettings(
       ref(createMCPConnectionDraft()),
       ref(''),
-      ref({ bearerTokenRequired: 'Required' }),
+      ref({ bearerTokenRequired: 'Required', signInRequired: 'Sign in' }),
       {
         status: async () => 'locked',
         setCredential: async (id) => {
@@ -524,7 +542,8 @@ test('a token whose removal failed is removed on a later save, after a restart t
           mcpConnectionSettings.value.connections = [saved]
           return saved
         },
-        remove: async () => undefined
+        remove: async () => undefined,
+        ...noGrant
       }
     )
 
