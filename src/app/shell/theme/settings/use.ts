@@ -34,6 +34,8 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
   const failure = ref<ThemeFailure>(null)
   /** The editor's theme could not be kept on this device, so the editor stays open. */
   const saveFailed = ref(false)
+  /** The editor's draft could not be exported, shown in the editor, which stays open for a retry. */
+  const draftExportFailed = ref(false)
 
   /** The theme being edited, its name as typed; the editor writes it back whole. */
   const draft = computed<ThemeDefinition>({
@@ -50,6 +52,7 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
     base.value = structuredClone(toRaw(theme))
     nameForm.reset(theme.name)
     saveFailed.value = false
+    draftExportFailed.value = false
     heading.value = title
     editing.value = true
   }
@@ -69,6 +72,7 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
     blurName: nameForm.blur,
     failure,
     saveFailed,
+    draftExportFailed,
     create: (appearance: ThemeAppearance) =>
       openEditor(
         { id: newThemeId(), name: messages.value.themeNew, appearance },
@@ -108,6 +112,22 @@ export function useThemeSettings(messages: Readonly<Ref<ThemeSettingsMessages>>)
       const theme = parseThemeFile(text)
       if (!theme) failure.value = 'import'
       else failure.value = use(theme) ? null : 'keep'
+    },
+    /**
+     * Saves the editor's draft to a file, as a way to keep it when this device cannot; its name is
+     * checked first, since a file without one would not import.
+     */
+    async exportDraft(): Promise<void> {
+      // As in `save`: checking the field shows its error, and the submit runs only when it reads.
+      await nameForm.blur()
+      await nameForm.handleSubmit(async ({ name }) => {
+        try {
+          await exportThemeFile({ ...toRaw(base.value), name })
+          draftExportFailed.value = false
+        } catch {
+          draftExportFailed.value = true
+        }
+      })()
     },
     async exportFile(theme: ThemeDefinition): Promise<void> {
       try {

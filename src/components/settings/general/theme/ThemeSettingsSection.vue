@@ -60,7 +60,7 @@ importDialog.onChange((files) => {
 const failure = computed(() => {
   const kind = themes.failure.value
   if (kind === 'import') return messages.value.themeImportFailed
-  if (kind === 'keep') return messages.value.themeSaveFailed
+  if (kind === 'keep') return messages.value.themeImportKeepFailed
   if (kind === 'delete') return messages.value.themeDeleteFailed
   if (kind === 'export') return messages.value.themeExportFailed
   return null
@@ -106,9 +106,10 @@ function confirmDelete(): void {
     :heading="themes.heading.value"
     :name-error="themes.nameError.value"
     :save-error="themes.saveFailed.value ? messages.themeSaveFailed : undefined"
+    :export-error="themes.draftExportFailed.value ? messages.themeExportFailed : undefined"
     @save="themes.save"
     @blur-name="themes.blurName"
-    @export-draft="themes.exportFile(themes.draft.value)"
+    @export-draft="themes.exportDraft"
   />
   <AppConfirmationDialog
     v-model:open="confirmingDelete"

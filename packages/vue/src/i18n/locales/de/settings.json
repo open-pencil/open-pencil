@@ -114,6 +114,7 @@
   "themeExportFailed": "Das Theme konnte nicht gespeichert werden.",
   "themeSaveFailed": "Dieses Gerät konnte das Theme nicht behalten. Exportiere es in eine Datei, lösche Themes, die du nicht mehr verwendest, und importiere es dann.",
   "themeDeleteFailed": "Dieses Gerät konnte das Theme nicht löschen.",
+  "themeImportKeepFailed": "Dieses Gerät konnte das importierte Theme nicht behalten. Lösche Themes, die du nicht mehr verwendest, und importiere die Datei erneut.",
   "toolbar": "Werkzeugleiste",
   "toolbarDescription": "Ziehe Werkzeuge, um sie neu anzuordnen, und lege eines auf ein anderes, um beide in ein Menü zu legen. Ausgeblendete Werkzeuge behalten ihre Tastenkürzel.",
   "toolbarShow": "{tool} anzeigen",

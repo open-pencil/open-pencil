@@ -62,6 +62,7 @@
   "themeExportFailed": "Não foi possível salvar o tema.",
   "themeSaveFailed": "Este dispositivo não conseguiu guardar o tema. Exporte-o para um arquivo, exclua os temas que você não usa mais e depois importe-o.",
   "themeDeleteFailed": "Este dispositivo não conseguiu excluir o tema.",
+  "themeImportKeepFailed": "Este dispositivo não conseguiu guardar o tema importado. Exclua os temas que você não usa mais e importe o arquivo de novo.",
   "toolbar": "Barra de ferramentas",
   "toolbarDescription": "Arraste as ferramentas para reordená-las e solte uma sobre outra para colocar as duas em um menu. As ferramentas ocultas mantêm seus atalhos.",
   "toolbarShow": "Mostrar {tool}",

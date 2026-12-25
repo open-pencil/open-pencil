@@ -67,6 +67,8 @@ export const settingsMessageDefaults = {
   themeSaveFailed:
     'This device could not keep the theme. Export it to a file, delete themes you no longer use, then import it.',
   themeDeleteFailed: 'This device could not delete the theme.',
+  themeImportKeepFailed:
+    'This device could not keep the imported theme. Delete themes you no longer use, then import the file again.',
   toolbar: 'Toolbar',
   toolbarDescription:
     'Drag tools to reorder them, and drop one onto another to put both in a menu. Hidden tools keep their shortcuts.',
