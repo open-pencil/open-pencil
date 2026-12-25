@@ -1,9 +1,9 @@
 name: CLI programs
 
 # Compiles the CLI for every platform it ships on and runs each program on its own system:
-# build.yml calls it for the commit of every nightly and release, and pull requests that change
-# the build run it too. ci.yml already runs the Linux programs for every pull request, so a pull
-# request's run leaves them out.
+# build.yml calls it with the tarballs every nightly and release packs, and pull requests that
+# change the build run it too. ci.yml already runs the Linux programs for every pull request, so a
+# pull request's run leaves them out.
 on:
   workflow_call:
     inputs:
@@ -11,6 +11,13 @@ on:
         description: The commit to compile.
         required: true
         type: string
+      compiled:
+        description: >-
+          Run the programs in the npm tarballs the caller uploaded as the release-npm artifact
+          instead, with the caller's tooling, which compiled and packed them.
+        required: false
+        default: false
+        type: boolean
   workflow_dispatch:
   pull_request:
     paths:
@@ -29,13 +36,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Empty outside build.yml, which checks out the commit that started the run.
-  REF: ${{ inputs.ref }}
+  # Empty outside build.yml, which checks out the commit that started the run. Running what the
+  # caller packed takes the caller's tooling, as a rebuilt tag's own may lay its programs out
+  # otherwise.
+  REF: ${{ inputs.compiled && github.workflow_sha || inputs.ref }}
   PLATFORMS: ${{ github.event_name == 'pull_request' && 'runners' || 'all' }}
 
 jobs:
   compile:
-    name: Compile
+    name: ${{ inputs.compiled && 'List platforms' || 'Compile' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -47,23 +56,34 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup/workspace
         with:
-          packages: 'true'
+          packages: ${{ inputs.compiled && 'false' || 'true' }}
       - name: Compile the programs
+        if: ${{ !inputs.compiled }}
         run: bun run build:cli-programs --platforms "$PLATFORMS"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.compiled }}
+        with:
+          name: release-npm
+          path: .npm-packages
       - name: List the platforms to run them on
         id: platforms
-        run: echo "platforms=$(bun run test:cli-programs --platforms "$PLATFORMS" --matrix)" >> "$GITHUB_OUTPUT"
+        env:
+          TARBALLS: ${{ inputs.compiled && '.npm-packages' || '' }}
+        run: echo "platforms=$(bun run test:cli-programs --platforms "$PLATFORMS" --tarballs "$TARBALLS" --matrix)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !inputs.compiled }}
         with:
           name: cli-programs
-          path: .cli-programs
-          include-hidden-files: true
+          # Uploaded from the common folder, so each lands back in its package's dist.
+          path: packages/cli-programs/*/dist
           if-no-files-found: error
           retention-days: 3
 
   run:
     name: Run (${{ matrix.platform.name }})
     needs: compile
+    # None where a rebuilt tag predates the platform packages.
+    if: ${{ needs.compile.outputs.platforms != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -78,12 +98,19 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !inputs.compiled }}
         with:
           name: cli-programs
-          path: .cli-programs
+          path: packages/cli-programs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.compiled }}
+        with:
+          name: release-npm
+          path: .npm-packages
       - name: Run the program
         # Bash on every runner: Windows' default PowerShell does not read $PLATFORM.
         shell: bash
         env:
           PLATFORM: ${{ matrix.platform.name }}
-        run: bun run test:cli-programs --platforms "$PLATFORM"
+          TARBALLS: ${{ inputs.compiled && '.npm-packages' || '' }}
+        run: bun run test:cli-programs --platforms "$PLATFORM" --tarballs "$TARBALLS"
