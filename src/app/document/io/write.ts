@@ -8,7 +8,11 @@ import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostic
 import type { DocumentKeeper } from '@/app/document/io/types'
 import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageCoverDrawer } from '@/app/integrations/storage/providers'
-import type { StorageCoverDrawer, StorageDocumentBinding } from '@/app/integrations/storage/types'
+import type {
+  StorageCoverDrawer,
+  StorageDocumentBinding,
+  StorageLayerStatus
+} from '@/app/integrations/storage/types'
 import { persistStorageCanvasLocally } from '@/app/storage/sync/persist'
 import type { StorageSaveBase } from '@/app/storage/sync/types'
 import { isTauri } from '@/app/tauri/env'
@@ -173,7 +177,8 @@ export function createDocumentWriter({
       fileHandle,
       base: askedWith,
       roomId: capturedIn
-    }: WriteTarget
+    }: WriteTarget,
+    statuses: StorageLayerStatus[] | undefined
   ): Promise<boolean> {
     try {
       if (storage) {
@@ -196,6 +201,7 @@ export function createDocumentWriter({
           name: state.documentName || 'Untitled',
           figBytes,
           coverBytes,
+          statuses,
           base: madeFrom,
           roomId
         })
@@ -249,11 +255,13 @@ export function createDocumentWriter({
   /**
    * Writes the `.fig` as `stream` produces it: the archive is never held whole, and a failure
    * partway leaves the previous file in place. A write the document has no target for cancels it.
+   * `statuses` are the layers with a status in that file, for storage that reports them.
    */
   return function writeFile(
     stream: ReadableStream<Uint8Array>,
     version: number,
-    roomId: string | null = null
+    roomId: string | null = null,
+    statuses?: StorageLayerStatus[]
   ): Promise<boolean> {
     const target: WriteTarget = {
       storage: getStorageBinding(),
@@ -264,6 +272,6 @@ export function createDocumentWriter({
       base: getStorageSaveBase(),
       roomId
     }
-    return writes.run(() => writeNow(stream, version, target))
+    return writes.run(() => writeNow(stream, version, target, statuses))
   }
 }

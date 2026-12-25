@@ -9,7 +9,12 @@ import { chooseBrowserFigSaveHandle, chooseTauriFigSavePath } from '@/app/docume
 import type { NamedDocumentState } from '@/app/document/io/state'
 import type { DocumentFileStream, DocumentSourceAccess } from '@/app/document/io/types'
 import { createDocumentWriter } from '@/app/document/io/write'
-import type { StorageCoverDrawer } from '@/app/integrations/storage/types'
+import { storageStatusLister } from '@/app/integrations/storage/providers'
+import type {
+  StorageCoverDrawer,
+  StorageLayerStatus,
+  StorageStatusLister
+} from '@/app/integrations/storage/types'
 import { rememberRecentFile } from '@/app/recent-files'
 import { IS_TAURI } from '@/constants'
 
@@ -25,6 +30,8 @@ type SaveActionsOptions = Omit<
   startWatchingFile: () => void
   /** Draws the cover storage shows of the document as it is saved, with the provider's `draw`. */
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
+  /** Lists the layers with a status in the document as it is saved, with the provider's `list`. */
+  listStatuses?: (list: StorageStatusLister) => StorageLayerStatus[] | undefined
   onWriteSuccess?: (version: number) => void | Promise<void>
   onDownloadSuccess?: (version: number) => void | Promise<void>
   /** After Save As writes the document to a new file, which it now saves to. */
@@ -54,6 +61,7 @@ export function createSaveActions({
   setLastWriteTime,
   startWatchingFile,
   buildCover,
+  listStatuses,
   onWriteSuccess,
   onDownloadSuccess,
   onSavedToNewFile
@@ -80,6 +88,17 @@ export function createSaveActions({
     return { ...(await buildFigStream()), version }
   }
 
+  /**
+   * Writes the document where it saves to, as `version`. Its statuses are listed as the export
+   * starts, so an edit made meanwhile neither shows in them nor leaves the save without any.
+   */
+  async function writeDocument(version: number, progress?: SaveProgress): Promise<boolean> {
+    const list = storageStatusLister(getStorageBinding()?.providerId)
+    const statuses = list ? listStatuses?.(list) : undefined
+    const { stream, roomId } = await buildFigStream()
+    return writeFile(progress ? progress.track(stream) : stream, version, roomId, statuses)
+  }
+
   /** Runs a save the person waits for, showing its progress once it takes a while. */
   async function withProgress<T>(save: (progress: SaveProgress) => Promise<T>): Promise<T> {
     const progress = startSaveProgress()
@@ -92,10 +111,7 @@ export function createSaveActions({
 
   /** Writes the document to where it saves now, as a save the person waits for. */
   function writeWithProgress(): Promise<boolean> {
-    return withProgress(async (progress) => {
-      const { stream, version, roomId } = await buildVersionedFigStream()
-      return writeFile(progress.track(stream), version, roomId)
-    })
+    return withProgress((progress) => writeDocument(currentVersion(), progress))
   }
 
   function saveFigFile() {
@@ -200,5 +216,5 @@ export function createSaveActions({
     })
   }
 
-  return { saveFigFile, saveFigFileAs, writeFile }
+  return { saveFigFile, saveFigFileAs, writeDocument }
 }
