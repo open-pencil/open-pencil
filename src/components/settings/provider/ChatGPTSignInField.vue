@@ -6,6 +6,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import type { ProfileSignInStatus } from '@/app/ai/models/settings/profile-editor/sign-in'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
+import { motionStyles } from '@/theme/motion/styles'
 
 /** A ChatGPT connection's credential: a sign-in saved earlier, one made now, or none. */
 const {
@@ -39,7 +40,7 @@ const failure = computed(() => {
     <p class="text-2xs text-muted">{{ ai.aiSetupChatGPTUsage }}</p>
     <div v-if="status === 'waiting'" class="flex flex-wrap items-center gap-2">
       <p role="status" class="flex items-center gap-1.5 text-2xs text-muted">
-        <icon-lucide-loader-2 class="size-3.5 animate-spin" aria-hidden="true" />
+        <icon-lucide-loader-2 class="size-3.5" :class="motionStyles.spinner" aria-hidden="true" />
         {{ ai.aiSetupChatGPTWaiting }}
       </p>
       <AppButton class="ms-auto" size="xs" variant="outline" @click="emit('reopen')">
