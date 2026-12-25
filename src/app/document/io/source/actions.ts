@@ -21,7 +21,7 @@ import {
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
 import { createFileGuard, isSamePath } from '@/app/document/io/source/guard'
-import { type FileChangedOnDiskError, readFileModified } from '@/app/document/io/source/modified'
+import { type ChangedFile, readFileModified } from '@/app/document/io/source/modified'
 import { trackDocumentSaves } from '@/app/document/io/source/saves'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
 import type {
@@ -301,11 +301,11 @@ export function createDocumentSourceActions({
 
   /**
    * Saves in place, unless another program changed the file; `replacing` allows writing over the
-   * change a `FileChangedOnDiskError` found, but none made after it.
+   * change a `FileChangedOnDiskError` names, but none made after it.
    */
-  function saveInPlace({ replacing }: { replacing?: FileChangedOnDiskError } = {}) {
+  function saveInPlace({ replacing }: { replacing?: ChangedFile } = {}) {
     return saveAndTrack(() =>
-      saveFigFile(replacing ? guard.guardReplacing(replacing.modified) : guard.guardSave)
+      saveFigFile(replacing ? guard.guardReplacing(replacing) : guard.guardSave)
     )
   }
 
@@ -573,6 +573,7 @@ export function createDocumentSourceActions({
     startWatchingCurrentFile,
     disposeDocumentIO,
     saveFigFile: saveInPlace,
+    savesTo: guard.savesTo,
     saveFigFileAs: () => saveAndTrack(saveFigFileAs),
     whenSavesSettled,
     hasUnsavedChanges: changes.hasUnsavedChanges,

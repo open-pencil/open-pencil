@@ -4,6 +4,7 @@ import {
   AUTOSAVE_PAUSED,
   FileChangedOnDiskError,
   readFileModified,
+  type ChangedFile,
   type SourceFile
 } from '@/app/document/io/source/modified'
 
@@ -26,6 +27,12 @@ export function createFileGuard({
   getSourceModified,
   pauseAutosave
 }: FileGuardOptions) {
+  /** Whether the document saves to `file` now. */
+  function savesTo(file: Required<SourceFile>): boolean {
+    const current = sourceFile()
+    return isSamePath(current.path, file.path) && current.handle === file.handle
+  }
+
   /**
    * The check of a save asked for now. It refuses to write over a file whose time is not the one
    * the document read or wrote it at; a file that is gone, or whose time was never read, has
@@ -38,26 +45,19 @@ export function createFileGuard({
     let known = getSourceModified()
     return async () => {
       const now = await readFileModified(file)
-      const current = sourceFile()
       // Read after the file's time, so a save that finished meanwhile compares as its own write.
-      if (isSamePath(current.path, file.path) && current.handle === file.handle)
-        known = getSourceModified()
+      if (savesTo(file)) known = getSourceModified()
       if (known === null || now === null || now === known || now === replaceable) return
-      throw new FileChangedOnDiskError(now)
+      throw new FileChangedOnDiskError({ file, modified: now })
     }
   }
 
   /**
-   * The check of a save the person let replace the file as it was at `modified`: a file changed
-   * again since, or one the document moved to, is checked as for any save.
+   * The check of a save the person let replace the file as it was `changed`: one changed again
+   * since, or one the document moved to, is checked as for any save.
    */
-  function guardReplacing(modified: number | null): () => () => Promise<void> {
-    const approved = sourceFile()
-    return () => {
-      const file = sourceFile()
-      const same = isSamePath(file.path, approved.path) && file.handle === approved.handle
-      return guardSave(same ? modified : null)
-    }
+  function guardReplacing({ file, modified }: ChangedFile): () => () => Promise<void> {
+    return () => guardSave(savesTo(file) ? modified : null)
   }
 
   /**
@@ -71,15 +71,16 @@ export function createFileGuard({
       if (file.path || file.handle) {
         const now = await readFileModified(file)
         const known = getSourceModified()
-        if (known === null || now !== known) throw new FileChangedOnDiskError(now)
+        if (known === null || now !== known)
+          throw new FileChangedOnDiskError({ file, modified: now })
       }
       return await save()
     } catch (error) {
       if (!(error instanceof FileChangedOnDiskError)) throw error
       pauseAutosave()
-      throw new FileChangedOnDiskError(error.modified, AUTOSAVE_PAUSED)
+      throw new FileChangedOnDiskError(error.changed, AUTOSAVE_PAUSED)
     }
   }
 
-  return { guardSave, guardReplacing, guardAutosave }
+  return { savesTo, guardSave, guardReplacing, guardAutosave }
 }
