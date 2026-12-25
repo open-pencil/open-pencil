@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
 
-import { createEditor, InspectedLayerError, resolveEditorProfile } from '@open-pencil/core'
+import {
+  createDefaultEditorState,
+  createEditor,
+  InspectedLayerError,
+  resolveEditorProfile
+} from '@open-pencil/core'
 import {
   createCodeInstance,
   type CodeComponentRender,
@@ -327,6 +332,18 @@ test('a rendered layer is selected to be read, and nothing changes while it is',
   expect([...editor.state.selectedIds]).toEqual([card.id])
   editor.selectParent()
   expect([...editor.state.selectedIds]).toEqual([id])
+})
+
+test('an editor given a selection that holds a rendered layer reads it from the start', () => {
+  const { editor, text } = editorWithRender()
+  const { graph } = editor
+  const state = createDefaultEditorState(graph.getPages()[0].id)
+  state.selectedIds = new Set([text.id])
+
+  const reopened = createEditor({ graph, state })
+
+  expect(resolveEditorProfile(reopened.state).layerEdits).toBe('none')
+  expect(() => reopened.updateNode(text.id, { x: 99 })).toThrow(InspectedLayerError)
 })
 
 test('the host draws a component again while one of its layers is read', () => {

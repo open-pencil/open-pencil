@@ -17,6 +17,8 @@ import { offeredTool } from './views'
  * `graph` gives the document open now, which says what kind of layer a selection holds.
  */
 export function createEditorSignals(state: EditorState, graph: () => SceneGraph) {
+  // The selection the editor was given, before any change to it.
+  state.inspecting = holdsInspectedLayer(graph(), state.selectedIds)
   const events: Emitter<EditorEvents> = createNanoEvents()
   const interactiveEdits = new Set<symbol>()
 
