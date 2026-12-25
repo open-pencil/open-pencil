@@ -80,4 +80,40 @@ describe('triggerUndo', () => {
     stop()
     expect(['moved', ids[1], ids[2]].map((id) => graph.getNode(id)?.x)).toEqual([40, 0, 0])
   })
+
+  test('drops a step that attached a connector to a layer renamed since', () => {
+    const api = createAPI()
+    const graph = graphOf(api)
+    const [from, to] = [api.createRectangle(), api.createRectangle()]
+    const connector = graph.createNode('CONNECTOR', api.currentPage.id, {
+      connectorStart: { nodeId: from.id, magnet: 'AUTO', position: { x: 0, y: 0 } }
+    })
+    const stop = recordScriptUndo(api, api.currentPage.id)
+    graph.updateNode(connector.id, {
+      connectorStart: { nodeId: to.id, magnet: 'AUTO', position: { x: 0, y: 0 } }
+    })
+    api.commitUndo()
+    graph.runOutsideEdits(() => graph.renameNodes(new Map([[from.id, 'moved']])))
+    expect(() => api.triggerUndo()).toThrow('layers this script changed were replaced')
+    stop()
+    expect(graph.getNode(connector.id)?.connectorStart?.nodeId).toBe(to.id)
+  })
+
+  test('a binding brought back takes its variable’s value as it is now', () => {
+    const api = createAPI()
+    const graph = graphOf(api)
+    const collection = api.variables.createVariableCollection('Tokens')
+    const width = api.variables.createVariable('width', collection, 'FLOAT')
+    width.setValueForMode(collection.defaultModeId, 50)
+    const card = api.createRectangle()
+    card.setBoundVariable('width', width)
+    const stop = recordScriptUndo(api, api.currentPage.id)
+    card.setBoundVariable('width', null)
+    api.commitUndo()
+    graph.runOutsideEdits(() => width.setValueForMode(collection.defaultModeId, 80))
+    expect(card.width).toBe(50)
+    api.triggerUndo()
+    stop()
+    expect([card.boundVariables?.width?.id, card.width]).toEqual([width.id, 80])
+  })
 })

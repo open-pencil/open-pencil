@@ -415,10 +415,11 @@ function containerMembers(internals: NodeProxyInternals): PropertyDescriptorMap 
           throw new Error(
             `in appendChildAt: Cannot append child to grid at specified position: ${OCCUPIED}`
           )
+        // The others stay where they show, though appending can reorder them.
+        const cells = gridCells(graph, raw(this, internals)).set(childId, cell)
         const before = gridTracks(graph, raw(this, internals), 'row')
         this.appendChild(child)
         const frame = raw(this, internals)
-        const cells = gridCells(graph, frame).set(childId, cell)
         // Appending may have added a row for the layer, which its own cell makes needless.
         applyGridEdit(this, internals, frame, { frame: { gridTemplateRows: before }, cells })
       }

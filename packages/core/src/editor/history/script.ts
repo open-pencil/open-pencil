@@ -1,5 +1,7 @@
 import { noop } from 'es-toolkit'
 
+import type { SceneNode } from '@open-pencil/scene-graph'
+
 import { graphOf } from '#core/figma-api/graph'
 
 import {
@@ -7,7 +9,7 @@ import {
   isEmptyDocumentChange,
   type DocumentChange
 } from './document-change'
-import { applyDocumentChange } from './restore'
+import { applyDocumentChange, refreshReplayedBindings } from './restore'
 
 /** What a script changed since its last `commitUndo`, still recording, and before each earlier one. */
 interface UndoRecording {
@@ -18,14 +20,21 @@ interface UndoRecording {
   lost: boolean
 }
 
-/** Whether a step names any of `ids`, as a layer it changed or as one's parent, child, or end. */
+/**
+ * Whether a step names any of `ids`: as a layer it changed, or as one's parent, child, component,
+ * or connector end.
+ */
 function stepNames(step: DocumentChange, ids: ReadonlySet<string>): boolean {
   const named = (id: string | null | undefined) => id != null && ids.has(id)
+  const linked = ({ componentId, connectorStart, connectorEnd }: Partial<SceneNode>) =>
+    named(componentId) || named(connectorStart?.nodeId) || named(connectorEnd?.nodeId)
   return (
-    step.updated.some(({ id }) => named(id)) ||
+    step.updated.some(
+      ({ id, fields }) =>
+        named(id) || (fields !== null && (linked(fields.before) || linked(fields.after)))
+    ) ||
     [...step.created, ...step.deleted].some(
-      ({ id, parentId, connectorStart, connectorEnd }) =>
-        named(id) || named(parentId) || named(connectorStart?.nodeId) || named(connectorEnd?.nodeId)
+      (layer) => named(layer.id) || named(layer.parentId) || linked(layer)
     ) ||
     [...step.children.before, ...step.children.after].some(
       ({ id, childIds }) => named(id) || childIds.some(named)
@@ -102,7 +111,10 @@ export function undoScript(api: object, pageId: string): void {
     if (lost) committed.splice(0, Infinity, null)
     const step = lost || isEmptyDocumentChange(change) ? committed.pop() : change
     if (step === null) throw new Error(LOST)
-    if (step) applyDocumentChange(graphOf(api), step, 'before')
+    if (step) {
+      applyDocumentChange(graphOf(api), step, 'before')
+      refreshReplayedBindings(graphOf(api), step)
+    }
   } finally {
     record(api, pageId, committed)
   }

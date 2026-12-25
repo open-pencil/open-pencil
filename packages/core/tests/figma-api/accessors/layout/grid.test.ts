@@ -194,6 +194,18 @@ describe('grid cells', () => {
     ])
   })
 
+  test('appendChildAt leaves layers never placed where they show', () => {
+    const api = createAPI()
+    const frame = api.createFrame()
+    const [first, second] = fill(api, frame, 2)
+    frame.layoutMode = 'GRID'
+    frame.appendChildAt(first, 0, 0)
+    expect([cell(first), cell(second)]).toEqual([
+      [0, 0],
+      [0, 1]
+    ])
+  })
+
   test('a span covers free cells inside the grid', () => {
     const api = createAPI()
     const grid = gridFrame(api)
