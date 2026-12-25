@@ -1,0 +1,1 @@
+- Undoing an Alt-drag that dropped a copy into auto layout removes the copy (#3114).
