@@ -1,16 +1,13 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 
 import {
-  FIG_PACKAGE_STATUS,
   figArchiveKind,
   figArchiveMetaJSON,
   parseFigBuffer,
   readFigArchiveMeta,
-  readFigContainer,
   readStreamBytes,
   renameFigArchive,
-  writeFigArchive,
-  writeFigContainer
+  writeFigArchive
 } from '#fig/index'
 import { deflateSync } from 'fflate'
 import { toUint8Array } from 'js-base64'
@@ -21,6 +18,7 @@ import {
   getSchemaBytes,
   initCodec
 } from '@open-pencil/kiwi/fig/codec'
+import { buildFigKiwi } from '@open-pencil/kiwi/fig/container'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -39,23 +37,6 @@ function appendChunk(container: Uint8Array, chunk: Uint8Array): Uint8Array {
 describe('@open-pencil/fig package API', () => {
   beforeAll(async () => {
     await initCodec()
-  })
-
-  it('exports archive API status', () => {
-    expect(FIG_PACKAGE_STATUS).toBe('document-reader')
-  })
-
-  it('round-trips fig-kiwi container bytes', () => {
-    const bytes = writeFigContainer({
-      schemaDeflated: new Uint8Array([1, 2, 3]),
-      dataRaw: new Uint8Array([4, 5, 6])
-    })
-    const document = readFigContainer(bytes, { fileName: 'fixture.fig' })
-
-    expect(document.schemaDeflated).toEqual(new Uint8Array([1, 2, 3]))
-    expect(document.dataRaw).toEqual(new Uint8Array([4, 5, 6]))
-    expect(document.source?.bytes).toBe(bytes)
-    expect(document.source?.fileName).toBe('fixture.fig')
   })
 
   it('parses complete .fig archives and image resources', () => {
@@ -152,21 +133,19 @@ describe('@open-pencil/fig package API', () => {
   })
 
   it('parses legacy raw fig-kiwi files and preserves their thumbnail chunk', () => {
-    const container = writeFigContainer(
-      {
-        schemaDeflated: deflateSync(getSchemaBytes()),
-        dataRaw: encodeMessage(
-          createNodeChangesMessage(0, 0, [
-            {
-              guid: { sessionID: 0, localID: 0 },
-              type: 'DOCUMENT',
-              phase: 'CREATED',
-              name: 'Document'
-            }
-          ])
-        )
-      },
-      { version: 1 }
+    const container = buildFigKiwi(
+      deflateSync(getSchemaBytes()),
+      encodeMessage(
+        createNodeChangesMessage(0, 0, [
+          {
+            guid: { sessionID: 0, localID: 0 },
+            type: 'DOCUMENT',
+            phase: 'CREATED',
+            name: 'Document'
+          }
+        ])
+      ),
+      1
     )
     const thumbnailPNG = toUint8Array(PNG_3X2)
     const bytes = appendChunk(container, thumbnailPNG)
@@ -177,9 +156,5 @@ describe('@open-pencil/fig package API', () => {
     expect(parsed.images).toEqual([])
     expect(parsed.thumbnailPNG).toEqual(thumbnailPNG)
     expect(parsed.metaJSON).toBeNull()
-  })
-
-  it('rejects invalid fig-kiwi containers', () => {
-    expect(() => readFigContainer(new Uint8Array([1, 2, 3]))).toThrow('Invalid fig-kiwi')
   })
 })

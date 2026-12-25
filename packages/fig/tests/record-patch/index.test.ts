@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { parseFigBuffer, readStreamBytes, writeFigArchive, writeFigContainer } from '#fig/index'
+import { parseFigBuffer, readStreamBytes, writeFigArchive } from '#fig/index'
 import {
   figArchiveRecordInfo,
   figComponentUsePages,
@@ -20,6 +20,7 @@ import {
   initCodec,
   type NodeChange
 } from '@open-pencil/kiwi/fig/codec'
+import { buildFigKiwi } from '@open-pencil/kiwi/fig/container'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 const record = (localID: number, parent: number | null, extra: Partial<NodeChange> = {}) =>
@@ -328,10 +329,7 @@ describe('writing the patched archive', () => {
   })
 
   test('writes a bare fig-kiwi file as an archive', async () => {
-    const bare = writeFigContainer({
-      schemaDeflated: deflateSync(getSchemaBytes()),
-      dataRaw: document()
-    })
+    const bare = buildFigKiwi(deflateSync(getSchemaBytes()), document())
     const written = parseFigBuffer(
       (await readStreamBytes(patchFigArchive(bare.slice().buffer, PATCH, input))).buffer
     )

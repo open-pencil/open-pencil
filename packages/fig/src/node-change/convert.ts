@@ -180,7 +180,7 @@ function mapStackMode(mode?: string): LayoutMode {
   }
 }
 
-export function mapStackSizing(sizing?: string): AxisSizingMode {
+function mapStackSizing(sizing?: string): AxisSizingMode {
   switch (sizing) {
     case 'RESIZE_TO_FIT':
     case 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE':
@@ -190,7 +190,7 @@ export function mapStackSizing(sizing?: string): AxisSizingMode {
   }
 }
 
-export function mapStackJustify(justify?: string): LayoutAlign {
+function mapStackJustify(justify?: string): LayoutAlign {
   switch (justify) {
     case 'CENTER':
       return 'CENTER'
@@ -204,7 +204,7 @@ export function mapStackJustify(justify?: string): LayoutAlign {
   }
 }
 
-export function mapStackCounterAlign(align?: string): LayoutCounterAlign {
+function mapStackCounterAlign(align?: string): LayoutCounterAlign {
   switch (align) {
     case 'CENTER':
       return 'CENTER'
@@ -251,7 +251,7 @@ export function mapConstraint(c?: string): ConstraintType {
   }
 }
 
-export function mapArcData(data?: Partial<ArcData>): ArcData | null {
+function mapArcData(data?: Partial<ArcData>): ArcData | null {
   if (!data) return null
   return {
     startingAngle: data.startingAngle ?? 0,
@@ -1231,35 +1231,6 @@ function extractSourceMetadata(nc: NodeChange, blobs: Uint8Array[]): SceneNode['
       layout: extractFigmaLayoutMetadata(nc)
     }
   }
-}
-
-export function sortChildren(
-  children: string[],
-  parentNc: NodeChange,
-  nodeMap: Map<string, NodeChange>
-): void {
-  // Always sort by parentIndex.position first (canonical tree order)
-  const stackMode = parentNc.stackMode as string | undefined
-  const isHorizontal = stackMode === 'HORIZONTAL'
-  const isVertical = stackMode === 'VERTICAL'
-
-  children.sort((a, b) => {
-    const aPos = nodeMap.get(a)?.parentIndex?.position ?? ''
-    const bPos = nodeMap.get(b)?.parentIndex?.position ?? ''
-    // Primary sort: parentIndex.position (exact tree order)
-    if (aPos < bPos) return -1
-    if (aPos > bPos) return 1
-
-    // Tiebreaker for auto-layout: sort by transform position
-    if (isHorizontal || isVertical) {
-      const axis = isHorizontal ? 'm02' : 'm12'
-      const aT = nodeMap.get(a)?.transform?.[axis] ?? 0
-      const bT = nodeMap.get(b)?.transform?.[axis] ?? 0
-      if (aT !== bT) return aT - bT
-    }
-
-    return 0
-  })
 }
 
 export const FIGMA_RAW_NODE_FIELD_KEYS = [
