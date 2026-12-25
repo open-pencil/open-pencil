@@ -98,3 +98,26 @@ describe('undoing an Alt drag takes the copies away, and redo brings them back',
     }
   })
 })
+
+test('undoing an Alt drag of a section keeps the layer it landed on, and redo covers it again', () => {
+  const { editor, page, node } = createMoveHarness()
+  editor.state.snappingPreferences = { geometry: false, objects: false, pixelGrid: false }
+  const section = node('SECTION', page, { width: 60, height: 60 }).id
+  const covered = node('RECTANGLE', page, { x: 320, y: 20, width: 20, height: 20 }).id
+  editor.select([section])
+  const { drag, originals } = duplicateAndDrag(10, 10, 10, 10, editor)
+  handleMoveMove(drag, 310, 10, 310, 10, editor)
+  handleMoveUp(drag, editor)
+  const [copy] = originals.keys()
+  expect(editor.graph.getNode(copy)?.childIds).toEqual([covered])
+
+  for (let round = 0; round < 2; round++) {
+    editor.undoAction()
+    expect(editor.graph.getNode(page)?.childIds).toEqual([section, covered])
+    expect(editor.graph.getAbsolutePosition(covered)).toEqual({ x: 320, y: 20 })
+    editor.redoAction()
+    expect(editor.graph.getNode(page)?.childIds).toEqual([section, copy])
+    expect(editor.graph.getNode(copy)?.childIds).toEqual([covered])
+    expect(editor.graph.getAbsolutePosition(covered)).toEqual({ x: 320, y: 20 })
+  }
+})

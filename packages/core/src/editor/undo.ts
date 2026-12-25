@@ -4,6 +4,7 @@ import { pick } from 'es-toolkit/object'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import type { REPARENTED_SHAPE_FIELDS } from '@open-pencil/scene-graph/fields'
 import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
+import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { ResizeSnapshot } from '@open-pencil/scene-graph/resize'
 
@@ -56,15 +57,26 @@ type ResizeOriginal = Rect &
     >
   >
 
+/** Layers a copied instance gets from its component come with the copy, even ones added since. */
+function cameWithCopies(id: string, duplicatedIds: ReadonlySet<string>): boolean {
+  const owner = parseInstanceLayerId(id)?.owner
+  return duplicatedIds.has(id) || (owner !== undefined && duplicatedIds.has(owner))
+}
+
 /**
  * Records root subtrees that were just created: redo re-creates any that are missing and selects
  * them, undo deletes them and restores the previous selection.
  */
-function collectSubtreeIds(ctx: EditorContext, id: string, into: string[]) {
+function collectSubtreeIds(
+  ctx: EditorContext,
+  id: string,
+  into: string[],
+  duplicatedIds?: ReadonlySet<string>
+) {
   const node = ctx.graph.getNode(id)
-  if (!node) return
+  if (!node || (duplicatedIds && !cameWithCopies(id, duplicatedIds))) return
   into.push(id)
-  for (const childId of node.childIds) collectSubtreeIds(ctx, childId, into)
+  for (const childId of node.childIds) collectSubtreeIds(ctx, childId, into, duplicatedIds)
 }
 
 export function pushCreatedSubtreesUndo(
@@ -72,12 +84,13 @@ export function pushCreatedSubtreesUndo(
   label: string,
   rootIds: string[],
   previousSelection: Set<string>,
-  placed?: ReadonlySet<string>
+  placed?: ReadonlySet<string>,
+  duplicatedIds?: ReadonlySet<string>
 ) {
   const created: string[] = []
   const parents = new Map<string, SceneNode>()
   for (const id of rootIds) {
-    collectSubtreeIds(ctx, id, created)
+    collectSubtreeIds(ctx, id, created, duplicatedIds)
     const parentId = ctx.graph.getNode(id)?.parentId
     const parent = parentId ? (parents.get(parentId) ?? ctx.graph.getNode(parentId)) : undefined
     if (!parent) continue
@@ -136,8 +149,13 @@ export function createUndoActions(ctx: EditorContext) {
     recordLayerStates(ctx, { label: 'Move' }, previous)
   }
 
-  function commitDuplicateMove(rootIds: string[], previousSelection: Set<string>) {
-    pushCreatedSubtreesUndo(ctx, 'Duplicate', rootIds, previousSelection, new Set(rootIds))
+  function commitDuplicateMove(
+    rootIds: string[],
+    previousSelection: Set<string>,
+    duplicatedIds?: ReadonlySet<string>
+  ) {
+    const placed = new Set(rootIds)
+    pushCreatedSubtreesUndo(ctx, 'Duplicate', rootIds, previousSelection, placed, duplicatedIds)
   }
 
   function commitResize(nodeId: string, original: ResizeOriginal) {

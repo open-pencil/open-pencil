@@ -173,3 +173,183 @@ describe.each([
     })
   }
 )
+
+type CardRoom = Awaited<ReturnType<typeof cardRoom>>
+
+/** A frame `Card` holding `Title` and `Icon`, a `Note` beside it, and somewhere to drop the copy. */
+async function cardRoom(stores: SyncedStores, target: Partial<SceneNode> | null) {
+  const { hostStore, hostSync } = stores
+  const { graph } = hostStore
+  const pageId = hostStore.state.currentPageId
+  hostStore.state.snappingPreferences = { geometry: false, objects: false, pixelGrid: false }
+  const frame = (name: string, x: number, props: Partial<SceneNode> = {}) =>
+    graph.createNode('FRAME', pageId, { name, x, width: 200, height: 200, ...props }).id
+  const layer = (parentId: string, name: string, x: number) =>
+    graph.createNode('RECTANGLE', parentId, { name, x, width: 20, height: 20 }).id
+  const card = frame('Card', 0, { width: 60, height: 60 })
+  layer(card, 'Title', 0)
+  layer(card, 'Icon', 30)
+  const note = graph.createNode('RECTANGLE', pageId, { name: 'Note', x: 100, y: 400 }).id
+  const elsewhere = frame('Elsewhere', 900)
+  if (target) {
+    const targetId = frame('Target', 300, target)
+    layer(targetId, 'First', 0)
+    hostStore.runLayoutForNode(targetId)
+  }
+  hostSync.syncAllNodesToYjs()
+  await settleAll()
+
+  const outline = (id: string): string => {
+    const { name, childIds } = getNodeOrThrow(graph, id)
+    return childIds.length === 0 ? name : `${name}(${childIds.map(outline).join(' ')})`
+  }
+  const layers = async () => {
+    await settleAll()
+    expectSameLayerTree(stores, [pageId])
+    return getNodeOrThrow(graph, pageId).childIds.map(outline)
+  }
+  const altDragCard = async (whileDragging: (copyId: string) => void) => {
+    hostStore.select([card])
+    const { drag, originals } = duplicateAndDrag(50, 50, 50, 50, hostStore)
+    handleMoveMove(drag, 390, 120, 390, 120, hostStore)
+    await settleAll()
+    const [copyId] = originals.keys()
+    whileDragging(copyId)
+    await settleAll()
+    handleMoveUp(drag, hostStore)
+  }
+  return { note, elsewhere, layers, altDragCard }
+}
+
+type EditDuringDrag = {
+  name: string
+  edit: (peer: SyncedStores['peerStore'], copyId: string, room: CardRoom) => void
+  copy: string
+  /** What undo leaves where the copy was. */
+  left: string[]
+  redone: string
+  others?: string[]
+}
+
+const EDITS_DURING_DRAG: EditDuringDrag[] = [
+  {
+    name: 'moves a layer into the copy',
+    edit: ({ graph }, copyId, { note }) => graph.reparentNode(note, copyId),
+    copy: 'Card(Title Icon Note)',
+    left: ['Note'],
+    redone: 'Card(Title Icon)',
+    others: ['Elsewhere']
+  },
+  {
+    name: 'creates a layer in the copy',
+    edit: ({ graph }, copyId) => graph.createNode('ELLIPSE', copyId, { name: 'Dot' }),
+    copy: 'Card(Title Icon Dot)',
+    left: ['Dot'],
+    redone: 'Card(Title Icon)'
+  },
+  {
+    name: 'moves a copied layer out of the copy',
+    edit: ({ graph }, copyId, { elsewhere }) =>
+      graph.reparentNode(getNodeOrThrow(graph, copyId).childIds[0], elsewhere),
+    copy: 'Card(Icon)',
+    left: [],
+    redone: 'Card(Icon)',
+    others: ['Note', 'Elsewhere(Title)']
+  },
+  {
+    name: 'puts a copied layer into a frame of theirs in the copy',
+    edit: ({ graph }, copyId) => {
+      const [title] = getNodeOrThrow(graph, copyId).childIds
+      graph.reparentNode(title, graph.createNode('FRAME', copyId, { name: 'Wrap' }).id)
+    },
+    copy: 'Card(Icon Wrap(Title))',
+    left: ['Wrap(Title)'],
+    redone: 'Card(Icon)'
+  }
+]
+
+describe.each([
+  ['an auto layout row', { layoutMode: 'HORIZONTAL' }],
+  ['a frame', {}],
+  ['the page', null]
+] as [string, Partial<SceneNode> | null][])(
+  'undoing an Alt drag into %s keeps what a peer did to the copy during it',
+  (_name, target) => {
+    test.each(EDITS_DURING_DRAG)('$name', async ({ edit, copy, left, redone, others }) => {
+      await withSyncedStores(
+        async (stores) => {
+          const { hostStore, peerStore } = stores
+          const room = await cardRoom(stores, target)
+          const page = (...landed: string[]) => [
+            'Card(Title Icon)',
+            ...(others ?? ['Note', 'Elsewhere']),
+            ...(target ? [`Target(${['First', ...landed].join(' ')})`] : landed)
+          ]
+          await room.altDragCard((copyId) => edit(peerStore, copyId, room))
+          expect(await room.layers()).toEqual(page(copy))
+
+          for (let round = 0; round < 2; round++) {
+            hostStore.undoAction()
+            expect(await room.layers()).toEqual(page(...left))
+            hostStore.redoAction()
+            expect(await room.layers()).toEqual(page(redone, ...left))
+          }
+        },
+        { bindGraphEvents: true }
+      )
+    })
+  }
+)
+
+test('a layer a peer moved into the copy stays where it is on the canvas after undo', async () => {
+  await withSyncedStores(
+    async (stores) => {
+      const { hostStore, peerStore } = stores
+      const room = await cardRoom(stores, {})
+      await room.altDragCard((copyId) => peerStore.graph.reparentNode(room.note, copyId))
+      const dropped = hostStore.graph.getAbsolutePosition(room.note)
+      hostStore.undoAction()
+      await settleAll()
+      expect(hostStore.graph.getAbsolutePosition(room.note)).toEqual(dropped)
+      expect(peerStore.graph.getAbsolutePosition(room.note)).toEqual(dropped)
+    },
+    { bindGraphEvents: true }
+  )
+})
+
+test('a layer a peer adds to the component during the drag goes and returns with the copied instance', async () => {
+  await withSyncedStores(
+    async (stores) => {
+      const { hostStore, peerStore } = stores
+      const { graph } = hostStore
+      const pageId = hostStore.state.currentPageId
+      const room = await cardRoom(stores, null)
+      const button = graph.createNode('COMPONENT', pageId, { name: 'Button', y: 600 }).id
+      graph.createNode('RECTANGLE', button, { name: 'Label' })
+      const instance = graph.createInstance(button, room.elsewhere, { name: 'Used' })
+      expect(instance).not.toBeNull()
+      await settleAll()
+      hostStore.select(instance ? [instance.id] : [])
+      const { drag } = duplicateAndDrag(910, 10, 910, 10, hostStore)
+      handleMoveMove(drag, 400, 400, 400, 400, hostStore)
+      await settleAll()
+      peerStore.graph.createNode('ELLIPSE', button, { name: 'Badge' })
+      await settleAll()
+      handleMoveUp(drag, hostStore)
+
+      const before = [
+        'Card(Title Icon)',
+        'Note',
+        'Elsewhere(Used(Label Badge))',
+        'Button(Label Badge)'
+      ]
+      for (let round = 0; round < 2; round++) {
+        hostStore.undoAction()
+        expect(await room.layers()).toEqual(before)
+        hostStore.redoAction()
+        expect(await room.layers()).toEqual([...before, 'Used(Label Badge)'])
+      }
+    },
+    { bindGraphEvents: true }
+  )
+})

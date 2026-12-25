@@ -120,6 +120,7 @@ export interface DragMove {
   originals: Map<string, MovePlace>
   duplicated?: boolean
   duplicatedPreviousSelection?: Set<string>
+  duplicatedIds?: ReadonlySet<string>
   autoLayoutParentId?: string
   brokeFromAutoLayout?: boolean
   /** The auto layout flows the moved layers are dragged along, as blocks. */

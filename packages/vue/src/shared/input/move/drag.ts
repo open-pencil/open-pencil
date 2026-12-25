@@ -336,7 +336,10 @@ function dropMovedNodes(d: DragMove, editor: Editor) {
     if (node) place.shape = pick(node, REPARENTED_SHAPE_FIELDS)
   }
   reparentDroppedNodes(editor, ids, editor.state.dropTargetId)
-  for (const id of ids) {
+}
+
+function adoptUnderMovedSections(d: DragMove, editor: Editor) {
+  for (const id of d.originals.keys()) {
     if (editor.graph.getNode(id)?.type === 'SECTION') editor.adoptCoveredLayers(id)
   }
 }
@@ -389,7 +392,8 @@ function deselectClicked(d: DragMove, editor: Editor) {
 }
 
 function commitDuplicates(d: DragMove, editor: Editor) {
-  editor.commitDuplicateMove([...d.originals.keys()], d.duplicatedPreviousSelection ?? new Set())
+  const previousSelection = d.duplicatedPreviousSelection ?? new Set()
+  editor.commitDuplicateMove([...d.originals.keys()], previousSelection, d.duplicatedIds)
 }
 
 function dropInFlow(d: DragMove, place: { parentId: string; index: number }, editor: Editor) {
@@ -501,10 +505,12 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
       restoreOriginalPositions(d, editor)
       applyFinalPositions(d, editor, landings)
       if (!d.keepParents) dropMovedNodes(d, editor)
+      if (!d.keepParents && !d.duplicated) adoptUnderMovedSections(d, editor)
       layOutOriginalParents(d, editor)
     }
     if (d.duplicated) {
       commitDuplicates(d, editor)
+      if (moved && !d.keepParents) adoptUnderMovedSections(d, editor)
     } else if (moved && d.keepParents) {
       // Parents and order stay, so the step records positions alone.
       editor.commitMove(new Map([...d.originals].map(([id, { x, y }]) => [id, { x, y }])))

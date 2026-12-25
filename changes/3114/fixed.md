@@ -1,2 +1,4 @@
 - Undoing an Alt-drag that dropped a copy into auto layout removes the copy (#3114).
 - Undoing or redoing an Alt-drag leaves layers that collaborators moved since where they are (#3114).
+- Undoing an Alt-drag keeps layers that collaborators put into the copy while it was dragged (#3114).
+- Undoing an Alt-drag of a section keeps the layers it was dropped over (#3114).
