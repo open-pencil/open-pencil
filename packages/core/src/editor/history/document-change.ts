@@ -558,7 +558,8 @@ export function documentChangeFromStates(
   graph: SceneGraph,
   pageId: string,
   previous: ReadonlyMap<string, SceneNode>,
-  createdIds: Iterable<string> = []
+  createdIds: Iterable<string> = [],
+  placed?: ReadonlySet<string>
 ): DocumentChange {
   const created = new Set(createdIds)
   const lookup: Lookup = {
@@ -566,10 +567,8 @@ export function documentChangeFromStates(
     size: graph.nodes.size
   }
   const ids = new Set([...previous.keys(), ...created])
-  return buildDocumentChange(graph, pageId, ids, lookup, created, {
-    variables: [],
-    collections: []
-  })
+  const records = { variables: [], collections: [] }
+  return buildDocumentChange(graph, pageId, ids, lookup, created, records, placed)
 }
 
 /** One layer's fields before an edit already made, which `documentChangeFromFields` records. */

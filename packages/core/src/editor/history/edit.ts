@@ -256,8 +256,10 @@ export function recordLayerStates(
   ctx: EditorContext,
   options: RecordMadeEditOptions,
   previous: ReadonlyMap<string, SceneNode>,
-  createdIds: Iterable<string> = []
+  createdIds: Iterable<string> = [],
+  placed?: ReadonlySet<string>
 ): boolean {
-  const change = documentChangeFromStates(ctx.graph, ctx.state.currentPageId, previous, createdIds)
+  const pageId = ctx.state.currentPageId
+  const change = documentChangeFromStates(ctx.graph, pageId, previous, createdIds, placed)
   return recordMadeChange(ctx, options, change)
 }
