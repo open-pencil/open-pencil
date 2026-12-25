@@ -14,6 +14,7 @@ import {
   type VariableType,
   type VariableValue
 } from '@open-pencil/scene-graph'
+import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { everyVariableIdOf, updateTokenExpression } from '@open-pencil/scene-graph/variables'
 
 import { installPluginDataMethods, PluginDataMembers } from '#core/figma-api/plugin-data'
@@ -88,6 +89,11 @@ export function writeVariableValue(
 
 type PluginDataRecord = Pick<Variable, 'pluginData'>
 
+const { token, modeConditions, modeAttribute, libraryModes } = OPEN_PENCIL_PLUGIN_DATA
+
+/** What a `.fig` keeps about variables and collections as plugin data, written anew on each save. */
+const RECORD_KEYS = [token, modeConditions, modeAttribute, libraryModes].map(({ key }) => key)
+
 /** Installs plugin data on a handle whose record `changing` reports as about to change. */
 function installRecordPluginData<T extends object>(
   prototype: T,
@@ -95,6 +101,7 @@ function installRecordPluginData<T extends object>(
   changing: (target: T, method: string) => PluginDataRecord
 ): void {
   installPluginDataMethods(prototype, {
+    reserved: RECORD_KEYS,
     read: (target) => record(target).pluginData ?? [],
     write: (target, entries, method) => {
       const changed = changing(target, method)

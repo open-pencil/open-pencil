@@ -21,6 +21,20 @@ describe('plugin data', () => {
     }
   })
 
+  test('a private key that looks like shared or OpenPencil’s own data stays private', () => {
+    const { variables } = createAPI()
+    const collection = variables.createVariableCollection('Tokens')
+    const keys = ['token', 'open-pencil/bar', 'script:x']
+    for (const key of keys) collection.setPluginData(key, `value of ${key}`)
+    expect(collection.getPluginDataKeys()).toEqual(keys)
+    expect(keys.map((key) => collection.getPluginData(key))).toEqual(
+      keys.map((key) => `value of ${key}`)
+    )
+    expect(collection.getSharedPluginData('open-pencil', 'bar')).toBe('')
+    for (const key of keys) collection.setPluginData(key, '')
+    expect(collection.getPluginDataKeys()).toEqual([])
+  })
+
   test('refuses a namespace or value as Figma does', () => {
     const frame = createAPI().createFrame()
     expect(() => frame.getSharedPluginData('ab', 'k')).toThrow(

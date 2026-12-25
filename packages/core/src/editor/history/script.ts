@@ -1,3 +1,5 @@
+import { noop } from 'es-toolkit'
+
 import { graphOf } from '#core/figma-api/graph'
 
 import {
@@ -14,6 +16,9 @@ interface UndoRecording {
   /** Set when layers the script changed were renamed while it waited, so no step can name them. */
   lost: boolean
 }
+
+const LOST =
+  'in triggerUndo: layers this script changed were replaced while it waited, so its edits cannot be undone'
 
 const recordings = new WeakMap<object, UndoRecording>()
 
@@ -34,7 +39,25 @@ function record(api: object, pageId: string, committed: DocumentChange[]): void 
  */
 export function recordScriptUndo(api: object, pageId: string): () => void {
   record(api, pageId, [])
+  let paused = false
+  // Committed steps name layers by ID, so a rename made outside the script, which none of them
+  // holds, leaves them nothing to undo by, as it does the editor's history.
+  const unobserve = graphOf(api).observeNodeChanges({
+    before: noop,
+    created: noop,
+    pause: () => {
+      paused = true
+    },
+    resume: () => {
+      paused = false
+    },
+    renamed: () => {
+      const recording = recordings.get(api)
+      if (paused && recording && recording.committed.length > 0) recording.lost = true
+    }
+  })
   return () => {
+    unobserve()
     recordings.get(api)?.finish()
     recordings.delete(api)
   }
@@ -59,9 +82,7 @@ export function undoScript(api: object, pageId: string): void {
   try {
     if (lost) {
       committed.length = 0
-      throw new Error(
-        'in triggerUndo: layers this script changed were replaced while it waited, so its edits cannot be undone'
-      )
+      throw new Error(LOST)
     }
     const step = isEmptyDocumentChange(change) ? committed.pop() : change
     if (step) applyDocumentChange(graphOf(api), step, 'before')

@@ -37,6 +37,24 @@ describe('setting mainComponent', () => {
     expect([nested.mainComponent?.id, nested.opacity, nested.width]).toEqual([second.id, 1, 100])
   })
 
+  test('refuses a component the instance sits in, and changes nothing', () => {
+    const { first, second } = components()
+    const instance = second.createInstance()
+    first.appendChild(instance)
+    instance.opacity = 0.5
+    expect(() => {
+      instance.mainComponent = first
+    }).toThrow('in set_mainComponent: Cannot change main component, change would create a cycle')
+    expect(() => instance.swapComponent(first)).toThrow(
+      'in swapComponent: Cannot swap main component, change would create a cycle'
+    )
+    expect([instance.mainComponent?.id, instance.opacity, instance.width]).toEqual([
+      second.id,
+      0.5,
+      50
+    ])
+  })
+
   test('refuses anything but a component', () => {
     const { api, first } = components()
     const instance = first.createInstance()

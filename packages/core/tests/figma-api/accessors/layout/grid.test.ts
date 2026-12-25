@@ -4,6 +4,8 @@ import { createAPI } from '#core-tests/helpers/figma-api'
 
 import type { FigmaAPI, FigmaFrameNode, FigmaNodeProxy } from '@open-pencil/core/figma-api'
 
+import { graphOf } from '#core/figma-api/graph'
+
 // What Figma desktop answered for the same scripts (2026-12-23).
 
 function gridFrame(api: FigmaAPI, rows = 2, columns = 2): FigmaFrameNode {
@@ -89,6 +91,25 @@ describe('grid tracks', () => {
     expect(sizes(grid.gridColumnSizes)).toEqual(['FIXED:200', 'FLEX:1'])
     column.value = 90
     expect(sizes(grid.gridColumnSizes)).toEqual(['FIXED:90', 'FLEX:1'])
+  })
+
+  test('a share made fixed keeps the size it has inside the padding and the stroke', () => {
+    const api = createAPI()
+    const grid = gridFrame(api, 1, 2)
+    grid.resize(200, 100)
+    grid.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]
+    grid.strokeWeight = 10
+    grid.strokeAlign = 'INSIDE'
+    grid.strokesIncludedInLayout = true
+    grid.gridColumnSizes[0].type = 'FIXED'
+    expect(sizes(grid.gridColumnSizes)).toEqual(['FIXED:90', 'FLEX:1'])
+  })
+
+  test('refuses more tracks than layout takes', () => {
+    const grid = gridFrame(createAPI())
+    expect(() => {
+      grid.gridRowCount = 1e9
+    }).toThrow('Too big: expected number to be <=1000')
   })
 
   test('refuses what Figma refuses, in its words', () => {
@@ -183,6 +204,24 @@ describe('grid cells', () => {
     child.gridChildVerticalAlign = 'MAX'
     expect([child.x, child.y]).toEqual([90, 290])
   })
+
+  test('a layer from another grid leaves its old cell behind and the others where they are', () => {
+    const api = createAPI()
+    const frame = api.createFrame()
+    const children = fill(api, frame, 2)
+    frame.layoutMode = 'GRID'
+    const child = box(api)
+    gridFrame(api, 3, 5).appendChildAt(child, 0, 0)
+    frame.appendChild(child)
+    expect([...children, child].map(cell)).toEqual([
+      [0, 0],
+      [0, 1],
+      [1, 0]
+    ])
+    gridFrame(api, 3, 5).appendChildAt(child, 2, 4)
+    frame.appendChild(child)
+    expect([frame.gridRowCount, frame.gridColumnCount, cell(child)]).toEqual([2, 2, [1, 0]])
+  })
 })
 
 describe('grid order and flow', () => {
@@ -231,6 +270,37 @@ describe('grid order and flow', () => {
     expect(() => first.setGridChildPosition(1, 1)).toThrow('use parent.insertChild() instead')
     grid.gridItemsPositioning = 'MANUAL'
     expect(cell(first)).toEqual([0, 1])
+  })
+
+  test('an empty boolean takes no cell ahead of the layers layout places', () => {
+    const api = createAPI()
+    const grid = gridFrame(api, 1, 2)
+    graphOf(api).createNode('BOOLEAN_OPERATION', grid.id, { width: 0, height: 0 })
+    const [child] = fill(api, grid, 1)
+    grid.gridItemsPositioning = 'ROW_AUTO_FLOW'
+    expect([cell(child), child.x]).toEqual([[0, 0], 0])
+  })
+
+  test('a refused edit leaves a slot showing its component’s content', () => {
+    const api = createAPI()
+    const component = api.createComponent()
+    const slot = component.createSlot()
+    slot.layoutMode = 'GRID'
+    slot.appendChild(api.createRectangle())
+    slot.appendChild(api.createFrame())
+    const instance = component.createInstance()
+    const before = structuredClone(graphOf(api).getNode(instance.id)?.componentPropertyAssignments)
+    const [child, frame] = instance.children[0].children
+    expect(() => {
+      child.gridColumnSpan = 9
+    }).toThrow('Column span exceeds grid column count')
+    expect(() => {
+      Reflect.set(frame, 'gridAutoTracks', 'ROWS')
+    }).toThrow("requires layoutMode === 'GRID'")
+    expect(graphOf(api).getNode(instance.id)?.componentPropertyAssignments).toEqual(before)
+    child.gridRowSpan = 2
+    expect(instance.children[0].children[0].gridRowSpan).toBe(2)
+    expect(graphOf(api).getNode(instance.id)?.componentPropertyAssignments).not.toEqual(before)
   })
 
   test('an instance takes its own track sizes and keeps its component’s cells', () => {

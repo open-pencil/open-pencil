@@ -54,10 +54,27 @@ export abstract class PluginDataMembers implements PluginDataMethods {
   declare getSharedPluginDataKeys: PluginDataMethods['getSharedPluginDataKeys']
 }
 
+/** Marks a private key stored apart from entries that would mean something else under its own name. */
+const SCRIPT_KEY = 'script:'
+
+/**
+ * The key a script's private entry is stored under: its own, unless that would read as a shared
+ * entry, as one the document keeps for itself (`reserved`), or as a key already marked.
+ */
+function storedPrivateKey(key: string, reserved: readonly string[]): string {
+  const clashes =
+    key.startsWith(`${OPEN_PENCIL_PLUGIN_DATA_NAMESPACE}/`) ||
+    key.startsWith(SCRIPT_KEY) ||
+    reserved.includes(key)
+  return clashes ? `${SCRIPT_KEY}${key}` : key
+}
+
 /** Where an object keeps its plugin data. `method` names the call for a refusal. */
 export interface PluginDataStore<T> {
   read(target: T, method: keyof PluginDataMethods): readonly PluginDataEntry[]
   write(target: T, entries: PluginDataEntry[], method: keyof PluginDataMethods): void
+  /** Private keys the document writes itself on such an object and drops from what a script set. */
+  reserved?: readonly string[]
 }
 
 const NAMESPACE_CHARACTERS = /^[\w.]+$/
@@ -81,6 +98,7 @@ export function installPluginDataMethods<T extends object>(
   prototype: T,
   store: PluginDataStore<T>
 ): void {
+  const { reserved = [] } = store
   const methods: {
     [K in keyof PluginDataMethods]: (
       this: T,
@@ -88,16 +106,18 @@ export function installPluginDataMethods<T extends object>(
     ) => ReturnType<PluginDataMethods[K]>
   } = {
     getPluginData(key) {
-      const own = (entry: PluginDataEntry) => isOpenPencilPluginData(entry) && entry.key === key
+      const stored = storedPrivateKey(key, reserved)
+      const own = (entry: PluginDataEntry) => isOpenPencilPluginData(entry) && entry.key === stored
       return store.read(this, 'getPluginData').find(own)?.value ?? ''
     },
     setPluginData(key, text) {
       const method = 'setPluginData'
       const value = parseFigma(v.string(), text, method, 'value')
+      const stored = storedPrivateKey(key, reserved)
       const entries = withEntry(
         store.read(this, method),
-        (entry) => isOpenPencilPluginData(entry) && entry.key === key,
-        { pluginId: OPEN_PENCIL_PLUGIN_DATA_NAMESPACE, key, value }
+        (entry) => isOpenPencilPluginData(entry) && entry.key === stored,
+        { pluginId: OPEN_PENCIL_PLUGIN_DATA_NAMESPACE, key: stored, value }
       )
       store.write(this, entries, method)
     },
@@ -105,7 +125,7 @@ export function installPluginDataMethods<T extends object>(
       return store
         .read(this, 'getPluginDataKeys')
         .filter((entry) => isOpenPencilPluginData(entry) && !isEncodedSharedPluginData(entry))
-        .map((entry) => entry.key)
+        .map(({ key }) => (key.startsWith(SCRIPT_KEY) ? key.slice(SCRIPT_KEY.length) : key))
     },
     getSharedPluginData(namespace, key) {
       const method = 'getSharedPluginData'

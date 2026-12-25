@@ -14,7 +14,7 @@ import {
   refreshInstanceOverrideValues
 } from '@open-pencil/scene-graph/instances'
 import { styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
-import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
+import { claimSlotContent, slotScope, type SlotScope } from '@open-pencil/scene-graph/slots'
 import { regionFillChanges } from '@open-pencil/scene-graph/vector-network'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
@@ -72,7 +72,17 @@ export function assertProxyEditable(target: ProxyThis, internals: NodeProxyInter
  * claimed first, as Figma does on the first edit, so a later sync leaves it alone. A layer of a
  * read-only library definition is refused before anything is claimed.
  */
-export function prepareFollowedFieldEdit(
+export function prepareFollowedFieldEdit(...edit: Parameters<typeof followedFieldScope>): void {
+  const [scene] = edit
+  const scope = followedFieldScope(...edit)
+  if (scope?.kind === 'slot') claimSlotContent(scene, scope)
+}
+
+/**
+ * The slot scope an edit to a field a layer always takes from its component is made in, refusing it
+ * as `prepareFollowedFieldEdit` does but claiming nothing, for a setter with more to check first.
+ */
+export function followedFieldScope(
   scene: SceneGraph,
   node: SceneNode,
   setter: string | null,
@@ -94,15 +104,15 @@ export function prepareFollowedFieldEdit(
     | 'grid-child-vertical-align'
     | 'grid-auto-tracks'
     | 'grid-items-positioning'
-): void {
+): SlotScope | null {
   assertNodeEditable(scene, node.id)
-  if (!node.parentId) return
+  if (!node.parentId) return null
   const scope = slotScope(scene, node.parentId)
   if (scope.kind === 'locked') {
     const message = `This property cannot be overridden in an instance: ${property}`
     throw new Error(setter ? `in set_${setter}: ${message}` : message)
   }
-  if (scope.kind === 'slot') claimSlotContent(scene, scope)
+  return scope
 }
 
 /** Fields whose change can move a node's bounds or drop it from its group's, so groups refit. */

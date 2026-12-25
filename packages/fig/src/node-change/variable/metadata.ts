@@ -1,6 +1,7 @@
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import {
   CODE_SYNTAX_PLATFORMS,
+  isLibraryCollection,
   VARIABLE_SCOPES,
   type CodeSyntaxPlatform,
   type PluginDataEntry,
@@ -89,7 +90,8 @@ export function variableMetadataNodeChange(
 export function readCollectionHidden(
   nc: NodeChange
 ): Pick<VariableCollection, 'hiddenFromPublishing'> {
-  return nc.isPublishable === false && typeof nc.key !== 'string'
+  const key = typeof nc.key === 'string' ? nc.key : undefined
+  return nc.isPublishable === false && !isLibraryCollection({ key })
     ? { hiddenFromPublishing: true }
     : {}
 }

@@ -2,6 +2,8 @@ import { partition } from 'es-toolkit/array'
 
 import type { SceneGraph } from '../graph'
 import type { GridPosition, GridTrack, SceneNode } from '../types'
+import { inLayoutFlow } from './flow'
+import { includedStrokeWeights } from './strokes'
 
 /** The two directions a grid's tracks run in. */
 export type GridAxis = 'row' | 'column'
@@ -99,12 +101,17 @@ function wantedCell(frame: SceneNode, child: SceneNode): GridPosition {
 /**
  * The cell each child of a grid sits in, counted from 1 as CSS counts lines: the one it is placed
  * in, or for a child with none the next free one, row by row, as layout flows it. Hidden layers
- * flow last, as layout gives them no room.
+ * and empty booleans flow last, as layout gives them no room. `leftOut` names a child to go without.
  */
-export function gridCells(graph: SceneGraph, frame: SceneNode): Map<string, GridPosition> {
+export function gridCells(
+  graph: SceneGraph,
+  frame: SceneNode,
+  leftOut?: string
+): Map<string, GridPosition> {
   const cells = new Map<string, GridPosition>()
   const flowing: SceneNode[] = []
   for (const child of placedChildren(graph, frame)) {
+    if (child.id === leftOut) continue
     const cell = wantedCell(frame, child)
     if (cell.row >= 1 && cell.column >= 1) cells.set(child.id, cell)
     else flowing.push(child)
@@ -112,8 +119,8 @@ export function gridCells(graph: SceneGraph, frame: SceneNode): Map<string, Grid
   const columns = Math.max(1, frame.gridTemplateColumns.length, lastTrack(cells.values(), 'column'))
   const taken = takenPlaces(cells.values())
   let from = { row: 1, column: 1 }
-  const [visible, hidden] = partition(flowing, (child) => child.visible)
-  for (const child of [...visible, ...hidden]) {
+  const [shown, roomless] = partition(flowing, inLayoutFlow)
+  for (const child of [...shown, ...roomless]) {
     const wanted = wantedCell(frame, child)
     const cell = firstFree(wanted, columns, taken, from)
     cells.set(child.id, cell)
@@ -128,8 +135,17 @@ export function gridCells(graph: SceneGraph, frame: SceneNode): Map<string, Grid
  * grid with automatic rows has as many as its children use, at least one, new ones like its last.
  */
 export function gridTracks(graph: SceneGraph, frame: SceneNode, axis: GridAxis): GridTrack[] {
+  return tracksAround(frame, axis, gridCells(graph, frame))
+}
+
+/** The rows or columns of a grid whose children sit in `cells`. */
+function tracksAround(
+  frame: SceneNode,
+  axis: GridAxis,
+  cells: ReadonlyMap<string, GridPosition>
+): GridTrack[] {
   const own = frame[TEMPLATE[axis]].map((track) => ({ ...track }))
-  const used = lastTrack(gridCells(graph, frame).values(), axis)
+  const used = lastTrack(cells.values(), axis)
   if (axis === 'row' && frame.gridAutoTracks === 'ROWS') {
     const count = Math.max(1, used)
     return lengthened(own, count).slice(0, count)
@@ -166,10 +182,9 @@ export function newGridTracks(
  * with a row more when every cell is taken. The others keep the cells they show.
  */
 export function placeInGrid(graph: SceneGraph, frame: SceneNode, childId: string): GridEdit {
-  const cells = gridCells(graph, frame)
-  cells.delete(childId)
-  const columns = gridTracks(graph, frame, 'column')
-  const gridTemplateColumns = lengthened(columns, 1)
+  // The cell it had in the grid it came from says nothing about this one.
+  const cells = gridCells(graph, frame, childId)
+  const gridTemplateColumns = lengthened(tracksAround(frame, 'column', cells), 1)
   const { rowSpan, columnSpan } = graph.getNode(childId)?.gridPosition ?? {
     rowSpan: 1,
     columnSpan: 1
@@ -196,8 +211,7 @@ export function gridCellProblem(
   const rows = gridTracks(graph, frame, 'row').length
   const columns = gridTracks(graph, frame, 'column').length
   if (cell.row < 1 || cell.column < 1 || cell.row > rows || cell.column > columns) return 'outside'
-  const cells = gridCells(graph, frame)
-  cells.delete(childId)
+  const cells = gridCells(graph, frame, childId)
   // Figma words a span that runs past the edge as a taken cell.
   const runsPast = cell.row + cell.rowSpan - 1 > rows || cell.column + cell.columnSpan - 1 > columns
   return runsPast || !isFree(cell, takenPlaces(cells.values())) ? 'occupied' : null
@@ -347,9 +361,10 @@ export function gridTrackSize(
   if (!track) return 0
   if (track.sizing !== 'FR') return own(track, index)
   const gap = across ? frame.gridColumnGap : frame.gridRowGap
+  const stroke = includedStrokeWeights(frame)
   const padding = across
-    ? frame.paddingLeft + frame.paddingRight
-    : frame.paddingTop + frame.paddingBottom
+    ? frame.paddingLeft + frame.paddingRight + stroke.left + stroke.right
+    : frame.paddingTop + frame.paddingBottom + stroke.top + stroke.bottom
   let room = (across ? frame.width : frame.height) - padding - gap * (tracks.length - 1)
   let shares = 0
   for (const [at, other] of tracks.entries()) {

@@ -120,6 +120,17 @@ function assertNoComponentCycle(
     throw new Error(`in ${method}: Cannot move node. Reparenting would create a component cycle`)
 }
 
+/** Refuses a swap that would put a component inside itself, in Figma's words after `refusal`. */
+function assertSwapWithoutCycle(
+  graph: SceneGraph,
+  instance: SceneNode,
+  componentId: string,
+  refusal: string
+): void {
+  if (instance.parentId && createsComponentCycle(graph, componentId, instance.parentId))
+    throw new Error(`${refusal} main component, change would create a cycle`)
+}
+
 export class FigmaNodeProxy extends FigmaNodeMembers {
   /** Installed by `installGeometryAccessors` on the layers Figma gives it. */
   declare outlineStroke: () => FigmaNodeProxy | null;
@@ -266,6 +277,7 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
         'in set_mainComponent: Cannot change main component to node that is not a component'
       )
     assertNodeEditable(this.#graph, n.id)
+    assertSwapWithoutCycle(this.#graph, n, target.id, 'in set_mainComponent: Cannot change')
     resetInstanceOverrides(this.#graph, n)
     // A nested instance keeps the size the component it sits in gives that layer.
     const { width, height } = isInstanceLayerId(n.id)
@@ -304,6 +316,7 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     const target = this.#graph.getNode(component[INTERNAL_ID])
     if (target?.type !== 'COMPONENT') throw new Error('swapComponent() needs a component')
     assertNodeEditable(this.#graph, this[INTERNAL_ID])
+    assertSwapWithoutCycle(this.#graph, n, target.id, 'in swapComponent: Cannot swap')
     this.#graph.swapInstanceComponent(n.id, target.id)
   }
 

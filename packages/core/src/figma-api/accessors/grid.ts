@@ -13,6 +13,7 @@ import {
   gridCells,
   gridTracks,
   gridTrackSize,
+  MAX_GRID_TRACKS,
   placeInGrid,
   reorderGridTracks,
   resizeGrid,
@@ -25,6 +26,7 @@ import {
   applyLayerChanges,
   assertProxyEditable,
   fieldAccessor,
+  followedFieldScope,
   hostFitOptions,
   prepareFollowedFieldEdit,
   raw,
@@ -69,7 +71,7 @@ const SIZINGS = { FLEX: 'FR', FIXED: 'FIXED', HUG: 'AUTO' } as const
 const TEMPLATE = { row: 'gridTemplateRows', column: 'gridTemplateColumns' } as const
 const SIZES = { row: 'gridRowSizes', column: 'gridColumnSizes' } as const
 
-const countSchema = v.pipe(v.number(), v.integer(), v.minValue(1))
+const countSchema = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_GRID_TRACKS))
 const trackTypeSchema = v.picklist(['FLEX', 'FIXED', 'HUG'])
 const trackSizeSchema = v.object({ type: trackTypeSchema, value: v.optional(atLeast(0)) })
 const reorderSchema = v.object({
@@ -277,7 +279,7 @@ function spanAccessor(internals: NodeProxyInternals, axis: GridAxis): PropertyDe
     set(this: ProxyThis, value: unknown) {
       const span = parseFigma(countSchema, value, `set_${property}`, property)
       const node = raw(this, internals)
-      prepareFollowedFieldEdit(graphOf(this), node, property, `grid-${axis}-span`)
+      followedFieldScope(graphOf(this), node, property, `grid-${axis}-span`)
       const graph = graphOf(this)
       const frame = gridOf(this, internals)
       const cells = frame && gridCells(graph, frame)
@@ -328,7 +330,7 @@ function prepareFlowEdit(
 ): SceneNode {
   const node = raw(target, internals)
   const claim = property === 'gridAutoTracks' ? 'grid-auto-tracks' : 'grid-items-positioning'
-  prepareFollowedFieldEdit(graphOf(target), node, property, claim)
+  followedFieldScope(graphOf(target), node, property, claim)
   // An instance follows its component's flow on itself as well as inside it.
   if (node.type === 'INSTANCE')
     throw new Error(
@@ -336,6 +338,7 @@ function prepareFlowEdit(
     )
   if (!isGrid(node))
     throw new Error(`in set_${property}: ${property} requires layoutMode === 'GRID'`)
+  prepareFollowedFieldEdit(graphOf(target), node, property, claim)
   return node
 }
 
