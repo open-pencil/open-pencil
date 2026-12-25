@@ -1,5 +1,7 @@
 import { afterAll, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -36,26 +38,8 @@ function pixels(frame: LayerFrame | null, points: [number, number][]) {
     ? { slideId: page.id, layers: new Map([[id, frame]]), animatingId: id }
     : null
   renderFromEditorState(renderer, state, graph, null, SIZE, SIZE, false)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    return points.map(([x, y]) =>
-      Array.from(
-        expectDefined(
-          image.readPixels(x, y, {
-            width: 1,
-            height: 1,
-            colorType: ck.ColorType.RGBA_8888,
-            alphaType: ck.AlphaType.Unpremul,
-            colorSpace: ck.ColorSpace.SRGB
-          }),
-          'pixels'
-        ).subarray(0, 3)
-      )
-    )
-  } finally {
-    image.delete()
-  }
+  const image = surfacePixels(ck, renderer.surface)
+  return points.map(([x, y]) => image.at(x, y).slice(0, 3))
 }
 
 const RED = [255, 0, 0]

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { derivedGlyphRenderer, exportedPixels } from '#core-tests/canvas/text/derived/helpers'
+import { derivedGlyphRenderer } from '#core-tests/canvas/text/derived/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -47,7 +48,7 @@ describe('rotated derived glyphs (text-on-path)', () => {
     try {
       await renderer.loadFonts()
       expect(renderer.nodeFontReadiness(text)).toBe('ready')
-      const { pixels, width } = exportedPixels(ck, renderer, graph, page.id, text.id)
+      const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id])
       const alphaAt = (x: number, y: number) => pixels[(y * width + x) * 4 + 3]
       // Font-space Y inversion and the stored rotation place the square at [50, 70]².
       expect(alphaAt(60, 60)).toBe(255)
@@ -99,7 +100,7 @@ describe('rotated derived glyphs (text-on-path)', () => {
     try {
       // A blank canvas also yields a non-empty PNG, so decode and require the
       // rotated glyph to actually paint pixels — not merely render without throwing.
-      const { pixels } = exportedPixels(ck, renderer, graph, page.id, text.id)
+      const { data: pixels } = exportedPixels(ck, renderer, graph, page.id, [text.id])
       let paintedPixels = 0
       for (let index = 3; index < pixels.length; index += 4) {
         if ((pixels[index] ?? 0) > 0) paintedPixels++

@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import type { Canvas } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -51,22 +53,8 @@ function alphaChannel(scene: Scene, opacity: number, previewAngle?: number): Uin
   } else {
     renderPreviewed(canvas, graph, page.childIds[0], previewAngle)
   }
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const rgba = expectDefined(
-      image.readPixels(0, 0, {
-        width: SIZE,
-        height: SIZE,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-    return Uint8Array.from({ length: SIZE * SIZE }, (_, pixel) => rgba[pixel * 4 + 3])
-  } finally {
-    image.delete()
-  }
+  const rgba = surfacePixels(ck, renderer.surface).data
+  return Uint8Array.from({ length: SIZE * SIZE }, (_, pixel) => rgba[pixel * 4 + 3])
 }
 
 function worstDifference(actual: Uint8Array, expected: ArrayLike<number>): number {

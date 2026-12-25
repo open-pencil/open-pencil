@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 
+import { decodePNG } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
@@ -14,19 +16,9 @@ test('absolute resize constraints match native Figma pixels', async () => {
   const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
   const root = expectDefined(sources.get('1:4'))
   const decode = (bytes: Uint8Array) => {
-    const image = expectDefined(ck.MakeImageFromEncoded(bytes))
-    try {
-      expect([image.width(), image.height()]).toEqual([200, 120])
-      return image.readPixels(0, 0, {
-        width: 200,
-        height: 120,
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    } finally {
-      image.delete()
-    }
+    const image = decodePNG(ck, bytes)
+    expect([image.width, image.height]).toEqual([200, 120])
+    return image.data
   }
   try {
     const png = expectDefined(

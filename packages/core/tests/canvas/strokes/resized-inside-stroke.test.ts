@@ -1,8 +1,9 @@
 import { afterAll, afterEach, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { computeAllLayouts, setTextMeasurer } from '@open-pencil/core/layout'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -44,31 +45,8 @@ function pixel(pixels: Uint8Array, width: number, x: number, y: number) {
 
 function rendered(graph: SceneGraph, node: SceneNode) {
   const page = expectDefined(graph.getPages()[0]).id
-  const png = expectDefined(
-    renderNodesToImage(ck, renderer, graph, page, [node.id], {
-      scale: 1,
-      format: 'PNG',
-      trimTransparent: false
-    })
-  )
-  const image = expectDefined(ck.MakeImageFromEncoded(png))
-  try {
-    const width = image.width()
-    const height = image.height()
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width,
-        height,
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-    if (!(pixels instanceof Uint8Array)) throw new Error('Expected RGBA bytes')
-    return { pixels, width, height }
-  } finally {
-    image.delete()
-  }
+  const image = exportedPixels(ck, renderer, graph, page, [node.id], { trimTransparent: false })
+  return { pixels: image.data, width: image.width, height: image.height }
 }
 
 test('an inside stroke reaches the new edge after layout grows the frame', () => {

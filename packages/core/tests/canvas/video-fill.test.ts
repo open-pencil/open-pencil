@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type Fill, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-
-import { expectRgbaPixels } from './helpers'
 
 const ck = await getCanvasKit()
 
@@ -61,26 +60,8 @@ function pixelsOverRedSquare(
   const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
   const renderer = new SkiaRenderer(ck, surface)
   try {
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, graph.getPages()[0].id, [frame.id], {
-        scale: 1,
-        format: 'PNG'
-      }),
-      'png'
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-    const pixels = expectRgbaPixels(
-      image.readPixels(0, 0, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width: SIZE,
-        height: SIZE
-      })
-    )
-    image.delete()
-    return (x: number, y: number) =>
-      Array.from(pixels.subarray((y * SIZE + x) * 4, (y * SIZE + x) * 4 + 4))
+    const image = exportedPixels(ck, renderer, graph, graph.getPages()[0].id, [frame.id])
+    return (x: number, y: number) => image.at(x, y)
   } finally {
     renderer.destroy()
   }

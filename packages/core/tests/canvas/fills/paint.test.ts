@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { convertFills, convertStrokes } from '@open-pencil/fig/node-change'
@@ -37,25 +39,10 @@ function renderedPixels(layer: Partial<SceneNode>): number[][] {
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderSceneToCanvas(canvas, graph, page.id)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: SIZE,
-        height: SIZE,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return Array.from({ length: SIZE * SIZE }, (_, index) =>
-      Array.from(pixels.subarray(index * 4, index * 4 + 4))
-    )
-  } finally {
-    image.delete()
-  }
+  const pixels = surfacePixels(ck, renderer.surface).data
+  return Array.from({ length: SIZE * SIZE }, (_, index) =>
+    Array.from(pixels.subarray(index * 4, index * 4 + 4))
+  )
 }
 
 describe('Figma shader paints', () => {

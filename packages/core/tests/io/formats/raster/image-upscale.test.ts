@@ -5,17 +5,16 @@ import {
   imageFill,
   noiseImage,
   largestCoverageError,
-  rgbaInfo,
   shareOfImageColours,
   stripesImage,
   twoColourImage,
   type TestImage
 } from '#core-tests/helpers/images'
+import { exportedPixels } from '#core-tests/helpers/pixels'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -46,19 +45,10 @@ function exportLayer(
   const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
   const renderer = new SkiaRenderer(ck, surface)
   try {
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, graph.getPages()[0].id, [node.id], {
-        scale,
-        format: 'PNG'
-      }),
-      'png'
-    )
-    const exported = expectDefined(ck.MakeImageFromEncoded(png), 'export')
-    const width = exported.width()
-    const height = exported.height()
-    const read = exported.readPixels(0, 0, rgbaInfo(ck, width, height))
-    exported.delete()
-    return { width, height, pixels: Uint8Array.from(expectDefined(read, 'export pixels')) }
+    const exported = exportedPixels(ck, renderer, graph, graph.getPages()[0].id, [node.id], {
+      scale
+    })
+    return { width: exported.width, height: exported.height, pixels: exported.data }
   } finally {
     renderer.destroy()
   }

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, mock, test } from 'bun:test'
 
-import { asRenderer, expectRgbaPixels } from '#core-tests/canvas/helpers'
+import { asRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -33,17 +34,7 @@ function renderPixels(renderer: SkiaRenderer, graph: SceneGraph, pageId: string,
   } else {
     renderer.renderSceneToCanvas(canvas, graph, pageId)
   }
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  const pixels = image.readPixels(0, 0, {
-    width: 320,
-    height: 240,
-    colorType: ck.ColorType.RGBA_8888,
-    alphaType: ck.AlphaType.Unpremul,
-    colorSpace: ck.ColorSpace.SRGB
-  })
-  image.delete()
-  return expectRgbaPixels(pixels, 'rendered chunk pixels')
+  return surfacePixels(ck, renderer.surface).data
 }
 
 function differenceRatio(a: Uint8Array, b: Uint8Array, tolerance = 8) {

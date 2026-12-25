@@ -1,9 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { surfacePixels, exportedPixels } from '#core-tests/helpers/pixels'
+
 import type { Image, Shader } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import {
   SceneGraph,
   type Effect,
@@ -151,15 +152,7 @@ function render(
     } finally {
       image.delete()
     }
-    const pixels = expectDefined(
-      small.makeImageSnapshot().readPixels(0, 0, {
-        width: 256,
-        height: 256,
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
+    const pixels = surfacePixels(ck, small).data
     return (x, y) => pixels[(y * 256 + x) * 4]
   } finally {
     renderer.images.supersampledOutput = drawnFor
@@ -318,28 +311,10 @@ describe('glass geometry map', () => {
         fills: [],
         effects: [glass({ depth: 12, lightIntensity: 1 })]
       })
-      const png = expectDefined(
-        renderNodesToImage(ck, renderer, graph, page, [frame.id], {
-          scale: 1,
-          format: 'PNG',
-          trimTransparent: false
-        })
-      )
-      const image = expectDefined(ck.MakeImageFromEncoded(png))
-      try {
-        const pixels = expectDefined(
-          image.readPixels(0, 0, {
-            width: 64,
-            height: 64,
-            alphaType: ck.AlphaType.Unpremul,
-            colorType: ck.ColorType.RGBA_8888,
-            colorSpace: ck.ColorSpace.SRGB
-          })
-        )
-        return Array.from({ length: 64 * 64 }, (_, i) => pixels[i * 4])
-      } finally {
-        image.delete()
-      }
+      const pixels = exportedPixels(ck, renderer, graph, page, [frame.id], {
+        trimTransparent: false
+      }).data
+      return Array.from({ length: 64 * 64 }, (_, i) => pixels[i * 4])
     }
     const mapped = reds()
     const make = renderer.surface.makeSurface.bind(renderer.surface)

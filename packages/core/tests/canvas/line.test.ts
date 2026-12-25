@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -42,32 +43,12 @@ describe('line rendering', () => {
     const renderer = new SkiaRenderer(ck, surface)
 
     try {
-      const png = expectDefined(
-        renderNodesToImage(ck, renderer, graph, page.id, [frame.id], {
-          scale: 1,
-          format: 'PNG'
-        }),
-        'line png'
-      )
-      const image = expectDefined(ck.MakeImageFromEncoded(png), 'line image')
-      const pixels = expectDefined(
-        image.readPixels(0, 0, {
-          width: image.width(),
-          height: image.height(),
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        }),
-        'line pixels'
-      )
-      const width = image.width()
-      const alphaAt = (x: number, y: number) => pixels[(y * width + x) * 4 + 3]
+      const image = exportedPixels(ck, renderer, graph, page.id, [frame.id])
+      const alphaAt = (x: number, y: number) => image.at(x, y)[3]
 
       // The image starts at the frame's corner: the line turns about its start, down x = 10.
       expect(alphaAt(10, 20)).toBeGreaterThan(0)
       expect(alphaAt(22, 20)).toBe(0)
-
-      image.delete()
     } finally {
       surface.delete()
     }

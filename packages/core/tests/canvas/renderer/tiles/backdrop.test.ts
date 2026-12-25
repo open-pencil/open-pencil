@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, mock, test } from 'bun:test'
 
-import { asDouble, expectRgbaPixels } from '#core-tests/canvas/helpers'
+import { asDouble } from '#core-tests/canvas/helpers'
+import { imagePixels } from '#core-tests/helpers/pixels'
 
 import type { Image as CKImage } from '@open-pencil/canvaskit'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -26,20 +27,6 @@ let ck: Awaited<ReturnType<typeof getCanvasKit>>
 beforeAll(async () => {
   ck = await getCanvasKit()
 })
-
-function pixels(image: ReturnType<typeof ck.MakeImageFromEncoded>, width: number, height: number) {
-  if (!image) throw new Error('Expected image')
-  return expectRgbaPixels(
-    image.readPixels(0, 0, {
-      width,
-      height,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    }),
-    'tile pixels'
-  )
-}
 
 /** The largest difference between two images in any channel. */
 function largestDifference(a: Uint8Array, b: Uint8Array) {
@@ -115,7 +102,7 @@ describe('tiles under glass', () => {
       const tiledImage = tiled.surface.makeImageSnapshot()
 
       expect(
-        largestDifference(pixels(directImage, 1024, 256), pixels(tiledImage, 1024, 256))
+        largestDifference(imagePixels(ck, directImage).data, imagePixels(ck, tiledImage).data)
       ).toBeLessThanOrEqual(2)
       directImage.delete()
       tiledImage.delete()

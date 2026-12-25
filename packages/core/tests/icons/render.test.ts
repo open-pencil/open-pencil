@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { withOffscreenRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { readIcon, readIconTint } from '@open-pencil/scene-graph/icons'
@@ -30,30 +31,10 @@ async function drawnAlphas(
 ): Promise<number[]> {
   const ck = await getCanvasKit()
   const alphas = await withOffscreenRenderer(ck, async (renderer) => {
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, pageId, [frameId], {
-        scale: 1,
-        format: 'PNG',
-        trimTransparent: false
-      })
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png))
-    try {
-      return points.map(([x, y]) => {
-        const pixel = expectDefined(
-          image.readPixels(x, y, {
-            width: 1,
-            height: 1,
-            alphaType: ck.AlphaType.Unpremul,
-            colorType: ck.ColorType.RGBA_8888,
-            colorSpace: ck.ColorSpace.SRGB
-          })
-        )
-        return pixel[3]
-      })
-    } finally {
-      image.delete()
-    }
+    const image = exportedPixels(ck, renderer, graph, pageId, [frameId], { trimTransparent: false })
+    return points.map(([x, y]) => {
+      return image.at(x, y)[3]
+    })
   })
   return expectDefined(alphas, 'offscreen renderer')
 }

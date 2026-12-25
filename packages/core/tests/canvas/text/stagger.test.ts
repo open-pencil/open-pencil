@@ -1,5 +1,7 @@
 import { afterAll, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -77,36 +79,21 @@ function inkAt(
     playing: true,
     ...(time !== null && { motion: animatedLayersAt(graph, textId, time) })
   })
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: WIDTH,
-        height: HEIGHT,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return [
-      [0, 70],
-      [70, WIDTH]
-    ].map(([from, to]) => {
-      let mass = 0
-      let rows = 0
-      for (let y = options.top ?? 0; y < HEIGHT; y++)
-        for (let x = from; x < to; x++) {
-          const dark = 255 - pixels[(y * WIDTH + x) * 4]
-          mass += dark
-          rows += dark * y
-        }
-      return { mass, y: mass ? rows / mass : Number.NaN }
-    })
-  } finally {
-    image.delete()
-  }
+  const pixels = surfacePixels(ck, renderer.surface).data
+  return [
+    [0, 70],
+    [70, WIDTH]
+  ].map(([from, to]) => {
+    let mass = 0
+    let rows = 0
+    for (let y = options.top ?? 0; y < HEIGHT; y++)
+      for (let x = from; x < to; x++) {
+        const dark = 255 - pixels[(y * WIDTH + x) * 4]
+        mass += dark
+        rows += dark * y
+      }
+    return { mass, y: mass ? rows / mass : Number.NaN }
+  })
 }
 
 const still = inkAt({}, null)

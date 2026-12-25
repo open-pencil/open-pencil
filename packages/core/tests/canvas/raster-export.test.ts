@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, mock, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import type { Canvas } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -178,30 +180,12 @@ describe('raster export', () => {
     const renderer = new SkiaRenderer(ck, surface)
 
     try {
-      const png = expectDefined(
-        renderNodesToImage(ck, renderer, graph, page.id, [component.id], {
-          scale: 1,
-          format: 'PNG'
-        }),
-        'png'
-      )
-      const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-      const pixels = expectDefined(
-        image.readPixels(0, 0, {
-          alphaType: ck.AlphaType.Unpremul,
-          colorType: ck.ColorType.RGBA_8888,
-          colorSpace: ck.ColorSpace.SRGB,
-          width: image.width(),
-          height: image.height()
-        }),
-        'pixels'
-      )
+      const image = exportedPixels(ck, renderer, graph, page.id, [component.id])
+      const pixels = image.data
 
       expect(pixels[3]).toBe(0)
-      const centerAlpha = pixels[(5 * image.width() + 5) * 4 + 3]
+      const centerAlpha = pixels[(5 * image.width + 5) * 4 + 3]
       expect(centerAlpha).toBeGreaterThan(0)
-
-      image.delete()
     } finally {
       surface.delete()
     }

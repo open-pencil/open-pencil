@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { pixelAt } from '#core-tests/canvas/renderer/tiles/helpers'
 import { RED, WHITE } from '#core-tests/helpers/patterns'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { createEditor } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
@@ -59,7 +59,8 @@ describe('layout grid rendering', () => {
       })
       const draw = () =>
         renderer.renderFromEditorState(editor.state, graph, null, 100, 100, false, 'overlays')
-      const pixel = (x: number) => pixelAt(ck, renderer.surface, parent.x + x, parent.y + 10)
+      const pixel = (x: number) =>
+        surfacePixels(ck, renderer.surface).at(parent.x + x, parent.y + 10)
       draw()
       expect(pixel(10)).toEqual([255, 0, 0, 255])
       expect(pixel(22)).toEqual([255, 0, 0, 255]) // over the rectangle

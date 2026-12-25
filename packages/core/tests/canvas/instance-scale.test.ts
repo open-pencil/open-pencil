@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 
+import { decodePNG } from '#core-tests/helpers/pixels'
+
 import { createEditor } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -139,22 +141,9 @@ for (const edit of [
         ).arrayBuffer()
       )
       const pixels = (bytes: Uint8Array) => {
-        const image = expectDefined(ck.MakeImageFromEncoded(bytes), 'decoded PNG')
-        try {
-          expect([image.width(), image.height()]).toEqual([width, height])
-          return expectDefined(
-            image.readPixels(0, 0, {
-              width,
-              height,
-              alphaType: ck.AlphaType.Unpremul,
-              colorType: ck.ColorType.RGBA_8888,
-              colorSpace: ck.ColorSpace.SRGB
-            }),
-            'decoded pixels'
-          )
-        } finally {
-          image.delete()
-        }
+        const image = decodePNG(ck, bytes)
+        expect([image.width, image.height]).toEqual([width, height])
+        return image.data
       }
       expect(pixels(png)).toEqual(pixels(expectedBytes))
     } finally {

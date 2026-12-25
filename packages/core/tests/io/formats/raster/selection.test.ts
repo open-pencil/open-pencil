@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
 import { getWorldHandles } from '@open-pencil/scene-graph/coordinate'
@@ -16,26 +17,9 @@ function exportedRgba(graph: SceneGraph, pageId: string, nodeIds: string | strin
   const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
   const renderer = new SkiaRenderer(ck, surface)
   try {
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, pageId, [nodeIds].flat(), {
-        scale: 1,
-        format: 'PNG'
-      }),
-      'png'
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-    const width = image.width()
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width,
-        height: image.height()
-      }),
-      'pixels'
-    )
-    image.delete()
+    const image = exportedPixels(ck, renderer, graph, pageId, [nodeIds].flat())
+    const width = image.width
+    const pixels = image.data
     return (x: number, y: number) => {
       const offset = (y * width + x) * 4
       return Array.from(pixels.subarray(offset, offset + 4))

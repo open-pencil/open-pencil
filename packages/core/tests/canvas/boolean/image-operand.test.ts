@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import type { Path } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -104,23 +106,7 @@ function renderedCentreAlpha(operation: BooleanOperation, image: OperandImage): 
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderSceneToCanvas(canvas, graph, page.id)
-  renderer.surface.flush()
-  const snapshot = renderer.surface.makeImageSnapshot()
-  try {
-    const pixel = expectDefined(
-      snapshot.readPixels(CENTRE, CENTRE, {
-        width: 1,
-        height: 1,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixel'
-    )
-    return pixel[3]
-  } finally {
-    snapshot.delete()
-  }
+  return surfacePixels(ck, renderer.surface).at(CENTRE, CENTRE)[3]
 }
 
 describe('a boolean operand with an image fill', () => {

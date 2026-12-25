@@ -1,9 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { FigmaAPI, type FigmaFrameNode } from '@open-pencil/core/figma-api'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { blurReach } from '@open-pencil/scene-graph/blur'
 import { maxOf } from '@open-pencil/std/arrays'
@@ -116,28 +117,10 @@ function render(build: (api: FigmaAPI, frame: FigmaFrameNode) => void): Pixels {
   frame.fills = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }]
   frame.clipsContent = true
   build(api, frame)
-  const png = expectDefined(
-    renderNodesToImage(ck, renderer, graph, graph.getPages()[0].id, [frame.id], {
-      scale: 1,
-      format: 'PNG',
-      trimTransparent: false
-    })
-  )
-  const image = expectDefined(ck.MakeImageFromEncoded(png))
-  try {
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: 256,
-        height: 256,
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-    return (x, y) => pixels[(y * 256 + x) * 4]
-  } finally {
-    image.delete()
-  }
+  const image = exportedPixels(ck, renderer, graph, graph.getPages()[0].id, [frame.id], {
+    trimTransparent: false
+  })
+  return (x, y) => image.at(x, y)[0]
 }
 
 /** A black half below `edge` along `axis`, and a square of progressive background blur over it. */

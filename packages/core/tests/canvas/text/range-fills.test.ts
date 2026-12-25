@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { type Fill, SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -73,22 +75,7 @@ function draw(
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderSceneToCanvas(canvas, graph, page.id)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    return expectDefined(
-      image.readPixels(0, 0, {
-        width: WIDTH,
-        height: HEIGHT,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-  } finally {
-    image.delete()
-  }
+  return surfacePixels(ck, renderer.surface).data
 }
 
 function inked(rgba: ArrayLike<number>, x: number): boolean {

@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -25,18 +27,7 @@ test('the canvas fits oversized corners per edge, as Figma draws them', async ()
     const canvas = surface.getCanvas()
     canvas.clear(ck.TRANSPARENT)
     renderer.renderShape(canvas, node, graph)
-    surface.flush()
-    const alpha = (x: number, y: number) =>
-      expectDefined(
-        surface.makeImageSnapshot().readPixels(x, y, {
-          width: 1,
-          height: 1,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        }),
-        'pixel'
-      )[3]
+    const alpha = (x: number, y: number) => surfacePixels(ck, surface).at(x, y)[3]
     // Outside a 25px corner centred at 75,25, inside a 20px one centred at 80,20.
     expect(alpha(93, 5)).toBe(0)
     expect(alpha(70, 30)).toBe(255)

@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import type { CanvasKit, Surface } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -68,21 +70,8 @@ function draw({ graph, pageId }: { graph: SceneGraph; pageId: string }) {
   renderer.invalidateAllPictures()
   surface.getCanvas().clear(ck.WHITE)
   renderer.renderSceneToCanvas(surface.getCanvas(), graph, pageId)
-  surface.flush()
-  const image = surface.makeImageSnapshot()
-  const pixels = expectDefined(
-    image.readPixels(0, 0, {
-      width: WIDTH,
-      height: HEIGHT,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    }),
-    'pixels'
-  )
-  image.delete()
-  const at = (x: number, y: number) =>
-    Array.from(pixels.slice((y * WIDTH + x) * 4, (y * WIDTH + x) * 4 + 3))
+  const image = surfacePixels(ck, surface)
+  const at = (x: number, y: number) => image.at(x, y).slice(0, 3)
   return { at, row: (y: number) => Array.from({ length: WIDTH }, (_, x) => at(x, y)) }
 }
 

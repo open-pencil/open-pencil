@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import {
@@ -200,22 +202,8 @@ function inkedAlphas(target: SkiaRenderer, props: Partial<SceneNode>, opacity: n
     (node) => target.measureTextInk(node),
     () => target.renderSceneToCanvas(canvas, graph, page.id)
   )
-  target.surface.flush()
-  const image = target.surface.makeImageSnapshot()
-  try {
-    const rgba = expectDefined(
-      image.readPixels(0, 0, {
-        width: SIZE,
-        height: SIZE,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-    return Uint8Array.from({ length: SIZE * SIZE }, (_, pixel) => rgba[pixel * 4 + 3])
-  } finally {
-    image.delete()
-  }
+  const rgba = surfacePixels(ck, target.surface).data
+  return Uint8Array.from({ length: SIZE * SIZE }, (_, pixel) => rgba[pixel * 4 + 3])
 }
 
 function inkedExtent(target: SkiaRenderer, props: Partial<SceneNode>, opacity: number) {

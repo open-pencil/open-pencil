@@ -1,4 +1,4 @@
-import { unpremultipliedPixels } from '#core-tests/helpers/figma-rows'
+import { decodePNG } from '#core-tests/helpers/pixels'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import type { SkiaRenderer } from '@open-pencil/core/canvas'
@@ -74,13 +74,8 @@ export function addTarget(
 }
 
 export function channel(ck: CanvasKit, png: Uint8Array, index: number): number[] {
-  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-  try {
-    const pixels = unpremultipliedPixels(ck, image)
-    return Array.from({ length: image.width() * image.height() }, (_, i) => pixels[i * 4 + index])
-  } finally {
-    image.delete()
-  }
+  const { width, height, data } = decodePNG(ck, png)
+  return Array.from({ length: width * height }, (_, i) => data[i * 4 + index])
 }
 
 export function exportLayer(

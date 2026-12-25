@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
@@ -36,23 +38,7 @@ function draw(fields: Partial<SceneNode>): Uint8Array | Float32Array {
   const canvas = surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderShape(canvas, node, graph)
-  surface.flush()
-  const image = surface.makeImageSnapshot()
-  try {
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: WIDTH,
-        height: HEIGHT,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return pixels
-  } finally {
-    image.delete()
-  }
+  return surfacePixels(ck, surface).data
 }
 
 function paintsAnything(fields: Partial<SceneNode>): boolean {

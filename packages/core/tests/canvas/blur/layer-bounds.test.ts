@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
 import { effect } from '#core-tests/canvas/blur/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -44,16 +45,7 @@ describe('a layer blur bounded to the viewport', () => {
       const canvas = surface.getCanvas()
       canvas.clear(ck.TRANSPARENT)
       renderer.renderNode(canvas, graph, parent.id, {})
-      surface.flush()
-      const pixels = expectDefined(
-        canvas.readPixels(0, 0, {
-          width: 400,
-          height: 400,
-          alphaType: ck.AlphaType.Unpremul,
-          colorType: ck.ColorType.RGBA_8888,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-      )
+      const pixels = surfacePixels(ck, surface).data
       let area = 0
       for (let index = 3; index < pixels.length; index += 4) {
         if (pixels[index] > 127) {
@@ -91,16 +83,7 @@ describe('layer bounds after the graph changes', () => {
       const canvas = surface.getCanvas()
       canvas.clear(ck.TRANSPARENT)
       renderer.renderNode(canvas, graph, frameId, overlays)
-      surface.flush()
-      const pixels = expectDefined(
-        canvas.readPixels(0, 0, {
-          width: CANVAS,
-          height: CANVAS,
-          alphaType: ck.AlphaType.Unpremul,
-          colorType: ck.ColorType.RGBA_8888,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-      )
+      const pixels = surfacePixels(ck, surface).data
       let inked = 0
       for (let index = 3; index < pixels.length; index += 4) {
         if (pixels[index] > 128) {

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { expectRgbaPixels } from '#core-tests/canvas/helpers'
+import { decodePNG } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 
@@ -47,26 +47,9 @@ describe('boolean visual matrix', () => {
 
     const ck = await getCanvasKit()
     const bytes = await Bun.file(MATRIX_PATH).arrayBuffer()
-    const image = ck.MakeImageFromEncoded(bytes)
-    expect(image).not.toBeNull()
-    if (!image) return
-
-    const imageWidth = image.width()
-    const imageHeight = image.height()
-    expect(imageWidth).toBe(720)
-    expect(imageHeight).toBe(1200)
-
-    const pixels = expectRgbaPixels(
-      image.readPixels(0, 0, {
-        width: imageWidth,
-        height: imageHeight,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'boolean matrix pixels'
-    )
-    image.delete()
+    const { width, height, data: pixels } = decodePNG(ck, new Uint8Array(bytes))
+    expect(width).toBe(720)
+    expect(height).toBe(1200)
 
     let coloredPixels = 0
     for (let i = 0; i < pixels.length; i += 4) {
@@ -76,7 +59,7 @@ describe('boolean visual matrix', () => {
 
     for (let row = 0; row < MATRIX_ROWS; row++) {
       for (let column = 0; column < MATRIX_COLUMNS; column++) {
-        expect(countCellColoredPixels(pixels, imageWidth, column, row)).toBeGreaterThan(
+        expect(countCellColoredPixels(pixels, width, column, row)).toBeGreaterThan(
           MIN_CELL_COLORED_PIXELS
         )
       }

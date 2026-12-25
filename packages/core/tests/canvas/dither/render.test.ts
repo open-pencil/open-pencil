@@ -1,10 +1,9 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { unpremultipliedPixels } from '#core-tests/helpers/figma-rows'
 import { loadInterRegular } from '#core-tests/helpers/flatten'
 import { patternOf } from '#core-tests/helpers/patterns'
+import { surfacePixels, decodePNG, type Pixels } from '#core-tests/helpers/pixels'
 
-import type { Surface } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
@@ -93,17 +92,6 @@ function buildGlowsAndFadingGradient(): GlowScene {
     effects: [glow(16, 0.16)]
   })
   return { graph, pageId, frameId: frame.id }
-}
-
-type Pixels = ReturnType<typeof unpremultipliedPixels>
-
-function readSurface(surface: Surface): Pixels {
-  const image = surface.makeImageSnapshot()
-  try {
-    return unpremultipliedPixels(ck, image)
-  } finally {
-    image.delete()
-  }
 }
 
 function buildFaintPattern(): GlowScene {
@@ -209,8 +197,7 @@ function drawPlain(scene: GlowScene): Pixels {
   const surface = expectDefined(ck.MakeSurface(WIDTH, HEIGHT))
   try {
     renderer.renderSceneToCanvas(surface.getCanvas(), scene.graph, scene.pageId)
-    surface.flush()
-    return readSurface(surface)
+    return surfacePixels(ck, surface)
   } finally {
     surface.dispose()
   }
@@ -247,8 +234,7 @@ function drawWithGrain(
     } finally {
       drawer.dithering = false
     }
-    surface.flush()
-    return readSurface(surface)
+    return surfacePixels(ck, surface)
   } finally {
     surface.dispose()
   }
@@ -268,8 +254,7 @@ function drawPatternZoomedIn(scene: GlowScene, drawer: SkiaRenderer): Pixels {
     } finally {
       drawer.dithering = false
     }
-    surface.flush()
-    return readSurface(surface)
+    return surfacePixels(ck, surface)
   } finally {
     surface.dispose()
   }
@@ -285,16 +270,7 @@ function exportPNG(scene: GlowScene): Uint8Array {
   )
 }
 
-function decode(png: Uint8Array): Pixels {
-  const image = expectDefined(ck.MakeImageFromEncoded(png))
-  try {
-    return unpremultipliedPixels(ck, image)
-  } finally {
-    image.delete()
-  }
-}
-
-const red = (pixels: Pixels, x: number, y: number) => pixels[(y * WIDTH + x) * 4]
+const red = (pixels: Pixels, x: number, y: number) => pixels.at(x, y)[0]
 
 function levels(values: number[]): number {
   return new Set(values).size
@@ -365,13 +341,13 @@ describe('the screen, as Figma draws faint shadows and gradients', () => {
   })
 
   test('draws the same grain every time', () => {
-    expect(drawWithGrain(buildGlowsAndFadingGradient())).toEqual(screen)
+    expect(drawWithGrain(buildGlowsAndFadingGradient()).data).toEqual(screen.data)
   })
 
   test.each(LAYERS_PAST_THEIR_BOX)('keeps the whole shadow of %s', (_, build) => {
     const plain = drawPlain(buildLayer(build))
     const grained = drawWithGrain(buildLayer(build))
-    const alpha = (pixels: Pixels, index: number) => pixels[index * 4 + 3]
+    const alpha = (pixels: Pixels, index: number) => pixels.data[index * 4 + 3]
     const farApart = range(0, WIDTH * HEIGHT).filter(
       (index) => Math.abs(alpha(plain, index) - alpha(grained, index)) > DITHER_REACH
     )
@@ -391,7 +367,7 @@ describe('the screen, as Figma draws faint shadows and gradients', () => {
 
 describe('an export', () => {
   test('draws no grain', () => {
-    const pixels = decode(exported)
+    const pixels = decodePNG(ck, exported)
     expect(glowRowsWithGrain(pixels)).toBe(0)
     expect(gradientColumnsWithGrain(pixels)).toBe(0)
   })
@@ -414,8 +390,8 @@ describe('a pattern tile', () => {
     withFreshRenderer((sampler) => {
       const pattern = buildFaintPattern()
       samplePattern(sampler, pattern)
-      expect(drawWithGrain(pattern, undefined, sampler)).toEqual(
-        withFreshRenderer((fresh) => drawWithGrain(buildFaintPattern(), undefined, fresh))
+      expect(drawWithGrain(pattern, undefined, sampler).data).toEqual(
+        withFreshRenderer((fresh) => drawWithGrain(buildFaintPattern(), undefined, fresh).data)
       )
     })
   })
@@ -424,8 +400,8 @@ describe('a pattern tile', () => {
     withFreshRenderer((drawer) => {
       const pattern = buildFaintPattern()
       drawWithGrain(pattern, undefined, drawer)
-      expect(drawPatternZoomedIn(pattern, drawer)).toEqual(
-        withFreshRenderer((fresh) => drawPatternZoomedIn(buildFaintPattern(), fresh))
+      expect(drawPatternZoomedIn(pattern, drawer).data).toEqual(
+        withFreshRenderer((fresh) => drawPatternZoomedIn(buildFaintPattern(), fresh).data)
       )
     })
   })

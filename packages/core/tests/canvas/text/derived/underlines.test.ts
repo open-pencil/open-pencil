@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { derivedGlyphRenderer, exportedPixels } from '#core-tests/canvas/text/derived/helpers'
+import { derivedGlyphRenderer } from '#core-tests/canvas/text/derived/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
 import { savedGlyphs } from '#core-tests/helpers/saved-glyphs'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -31,7 +32,7 @@ describe('derived text underlines', () => {
     const { surface, renderer } = derivedGlyphRenderer(ck)
 
     try {
-      const { pixels, width } = exportedPixels(ck, renderer, graph, page.id, text.id)
+      const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id])
       // 10px text on a baseline at 12 is underlined from 13.99 to 14.67, as Figma places it.
       expect(pixels[(14 * width + 6) * 4 + 3]).toBeGreaterThan(0)
     } finally {
@@ -62,7 +63,7 @@ describe('derived text underlines', () => {
     const { surface, renderer } = derivedGlyphRenderer(ck)
 
     try {
-      const { pixels, width } = exportedPixels(ck, renderer, graph, page.id, text.id)
+      const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id])
       const leftUnderlineAlpha = pixels[(14 * width + 12) * 4 + 3] ?? 0
       const disabledUnderlineAlpha = pixels[(14 * width + 45) * 4 + 3] ?? 0
       expect(leftUnderlineAlpha).toBeGreaterThan(0)
@@ -116,7 +117,7 @@ describe('derived text underlines', () => {
     const { surface, renderer } = derivedGlyphRenderer(ck)
 
     try {
-      const { pixels } = exportedPixels(ck, renderer, graph, page.id, text.id)
+      const { data: pixels } = exportedPixels(ck, renderer, graph, page.id, [text.id])
       let redPixels = 0
       let bluePixels = 0
       for (let index = 0; index < pixels.length; index += 4) {

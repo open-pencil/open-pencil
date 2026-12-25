@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
 import { flippedCases } from '#core-tests/helpers/flipped-layers'
+import { decodePNG } from '#core-tests/helpers/pixels'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -19,20 +20,10 @@ const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surfa
 afterAll(() => renderer.destroy())
 
 function decode(png: Uint8Array) {
-  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-  const width = image.width()
-  const height = image.height()
-  const pixels = expectDefined(
-    image.readPixels(0, 0, {
-      alphaType: ck.AlphaType.Unpremul,
-      colorType: ck.ColorType.RGBA_8888,
-      colorSpace: ck.ColorSpace.SRGB,
-      width,
-      height
-    }),
-    'pixels'
-  )
-  image.delete()
+  const image = decodePNG(ck, png)
+  const width = image.width
+  const height = image.height
+  const pixels = image.data
   return { width, height, pixels }
 }
 

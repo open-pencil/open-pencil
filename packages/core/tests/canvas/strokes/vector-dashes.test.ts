@@ -1,12 +1,13 @@
 import { afterAll, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SceneGraph, type StrokeCap, type VectorNetwork } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
-import { renderNodesToImage } from '#core/io/formats/raster/render'
 
 const ck = await getCanvasKit()
 const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
@@ -77,28 +78,10 @@ function strokeRow(y: number, x0: number, x1: number, dashPattern = [8, 8]): num
       }
     ]
   })
-  const png = expectDefined(
-    renderNodesToImage(ck, renderer, graph, page.id, [ring.id], { scale: 1, format: 'PNG' }),
-    'png'
-  )
-  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-  try {
-    // The export starts where the centred stroke's ink reaches, half its weight outside the ring.
-    const offset = WEIGHT / 2
-    const pixels = expectDefined(
-      image.readPixels(x0 + offset, y + offset - 1, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width: x1 - x0,
-        height: 1
-      }),
-      'pixels'
-    )
-    return Array.from({ length: x1 - x0 }, (_, i) => pixels[i * 4 + 3])
-  } finally {
-    image.delete()
-  }
+  const image = exportedPixels(ck, renderer, graph, page.id, [ring.id])
+  // The export starts where the centred stroke's ink reaches, half its weight outside the ring.
+  const offset = WEIGHT / 2
+  return Array.from({ length: x1 - x0 }, (_, i) => image.at(x0 + offset + i, y + offset - 1)[3])
 }
 
 const gaps = (row: number[]) => row.filter((alpha) => alpha === 0).length
@@ -160,29 +143,11 @@ function openPathAlpha(
       }
     ]
   })
-  const png = expectDefined(
-    renderNodesToImage(ck, renderer, graph, page.id, [path.id], { scale: 1, format: 'PNG' }),
-    'png'
-  )
-  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-  try {
-    // The export starts half the stroke's weight before the path.
-    return at.map(({ x, y }) => {
-      const pixel = expectDefined(
-        image.readPixels(x + 2, y + 2, {
-          alphaType: ck.AlphaType.Unpremul,
-          colorType: ck.ColorType.RGBA_8888,
-          colorSpace: ck.ColorSpace.SRGB,
-          width: 1,
-          height: 1
-        }),
-        'pixel'
-      )
-      return pixel[3]
-    })
-  } finally {
-    image.delete()
-  }
+  const image = exportedPixels(ck, renderer, graph, page.id, [path.id])
+  // The export starts half the stroke's weight before the path.
+  return at.map(({ x, y }) => {
+    return image.at(x + 2, y + 2)[3]
+  })
 }
 
 // Figma's stroke geometry for this path: [18, 12] fitted to the 100 px side gives dashes 0–10,

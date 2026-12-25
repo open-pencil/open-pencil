@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { surfacePixels, type Pixels } from '#core-tests/helpers/pixels'
+
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import { maxOf } from '@open-pencil/std/arrays'
@@ -53,34 +55,14 @@ function expectBoxClose(
   expect(actual.maxY).toBeCloseTo(expected.maxY, 6)
 }
 
-function readPixels(renderer: SkiaRenderer): Uint8Array {
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = image.readPixels(0, 0, {
-      width: WIDTH,
-      height: HEIGHT,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    })
-    if (!(pixels instanceof Uint8Array)) {
-      throw new TypeError('expected 8-bit RGBA pixels')
-    }
-    return pixels
-  } finally {
-    image.delete()
-  }
-}
-
-function renderDirect(graph: SceneGraph, pageId: string): Uint8Array {
+function renderDirect(graph: SceneGraph, pageId: string): Pixels {
   const canvas = direct.surface.getCanvas()
   canvas.clear(ck.WHITE)
   direct.renderSceneToCanvas(canvas, graph, pageId)
-  return readPixels(direct)
+  return surfacePixels(ck, direct.surface)
 }
 
-function renderChunked(graph: SceneGraph, pageId: string): Uint8Array {
+function renderChunked(graph: SceneGraph, pageId: string): Pixels {
   const canvas = chunked.surface.getCanvas()
   canvas.clear(ck.WHITE)
   const { index } = RenderChunkIndex.build(graph, pageId)
@@ -93,10 +75,10 @@ function renderChunked(graph: SceneGraph, pageId: string): Uint8Array {
   } finally {
     index.dispose()
   }
-  return readPixels(chunked)
+  return surfacePixels(ck, chunked.surface)
 }
 
-function differentPixels(a: Uint8Array, b: Uint8Array): number {
+function differentPixels({ data: a }: Pixels, { data: b }: Pixels): number {
   let different = 0
   for (let offset = 0; offset < a.length; offset += 4) {
     const channels = [0, 1, 2, 3].map((channel) =>
@@ -107,11 +89,6 @@ function differentPixels(a: Uint8Array, b: Uint8Array): number {
     }
   }
   return different
-}
-
-function pixelAt(pixels: Uint8Array, x: number, y: number): number[] {
-  const offset = (Math.floor(y) * WIDTH + Math.floor(x)) * 4
-  return [pixels[offset], pixels[offset + 1], pixels[offset + 2]]
 }
 
 const flips = [
@@ -165,8 +142,8 @@ describe('render chunk bounds of flipped nodes', () => {
 
       const pixels = renderChunked(graph, pageId)
       const center = [(childBox.minX + childBox.maxX) / 2, (childBox.minY + childBox.maxY) / 2]
-      expect(pixelAt(pixels, center[0], center[1])).toEqual(
-        pixelAt(renderDirect(graph, pageId), center[0], center[1])
+      expect(pixels.at(center[0], center[1])).toEqual(
+        renderDirect(graph, pageId).at(center[0], center[1])
       )
       expect(differentPixels(pixels, renderDirect(graph, pageId))).toBe(0)
     })
@@ -258,7 +235,7 @@ describe('render chunk bounds of flipped nodes', () => {
       (childBox.minX + parentBox.minX) / 2,
       (childBox.minY + childBox.maxY) / 2
     ]
-    const [red, green] = pixelAt(pixels, pastTheEdgeCenter[0], pastTheEdgeCenter[1])
+    const [red, green] = pixels.at(pastTheEdgeCenter[0], pastTheEdgeCenter[1])
     expect(red).toBeGreaterThan(200)
     expect(green).toBeLessThan(80)
     expect(differentPixels(pixels, renderDirect(graph, pageId))).toBe(0)

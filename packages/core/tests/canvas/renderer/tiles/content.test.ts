@@ -4,11 +4,11 @@ import {
   createGridScene,
   idleRenderer,
   isPending,
-  pixelAt,
   renderFramesWhile,
   renderUntilSettled,
   stillController
 } from '#core-tests/canvas/renderer/tiles/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -97,7 +97,7 @@ describe('tile page content changes', () => {
       let result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
       expect(result.covered).toBe(true)
       // The preview is still decoding, so the image draws nothing yet.
-      expect(pixelAt(ck, renderer.surface, 160, 120)).toEqual([255, 255, 255, 255])
+      expect(surfacePixels(ck, renderer.surface).at(160, 120)).toEqual([255, 255, 255, 255])
       expect(renderer.images.fillUsers.get(hash)).toEqual(new Set([node.id]))
 
       expectDefined(release, 'release')()
@@ -114,7 +114,7 @@ describe('tile page content changes', () => {
       canvas.clear(ck.WHITE)
       result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
       expect(result.covered).toBe(true)
-      expect(pixelAt(ck, renderer.surface, 160, 120)).toEqual([255, 0, 0, 255])
+      expect(surfacePixels(ck, renderer.surface).at(160, 120)).toEqual([255, 0, 0, 255])
       expect(edges).toEqual([256])
 
       // Four times closer, the tiles record the chunk again with a preview for their level.
@@ -178,7 +178,7 @@ describe('tile page content changes', () => {
         height: 40,
         fills: [solid(1, 0, 0)]
       })
-      const rgbAt = (x: number, y: number) => pixelAt(ck, surface, x, y).slice(0, 3)
+      const rgbAt = (x: number, y: number) => surfacePixels(ck, surface).at(x, y).slice(0, 3)
       renderUntilSettled(controller, { renderer, graph })
       expect(rgbAt(30, 430)).toEqual([255, 0, 0])
       expect(rgbAt(230, 430)).toEqual([255, 255, 255])
@@ -224,7 +224,7 @@ describe('tile page content changes', () => {
     const near = square(40, 40)
     square(1100, 600)
     const { surface, renderer } = idleRenderer(ck, page.id)
-    const rgbAt = (x: number, y: number) => pixelAt(ck, surface, x, y).slice(0, 3)
+    const rgbAt = (x: number, y: number) => surfacePixels(ck, surface).at(x, y).slice(0, 3)
     return { graph, surface, renderer, pageId: page.id, holder, near, rgbAt }
   }
 

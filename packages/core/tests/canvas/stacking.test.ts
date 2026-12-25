@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
@@ -44,23 +45,7 @@ function overlappingRow(firstOnTop: boolean) {
 /** The colour at the middle of the overlap. */
 function overlapColor(firstOnTop: boolean): number[] {
   const { graph, pageId, row } = overlappingRow(firstOnTop)
-  const png = expectDefined(
-    renderNodesToImage(ck, renderer, graph, pageId, [row.id], { scale: 1, format: 'PNG' }),
-    'png'
-  )
-  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-  const pixel = expectDefined(
-    image.readPixels(30, 20, {
-      alphaType: ck.AlphaType.Unpremul,
-      colorType: ck.ColorType.RGBA_8888,
-      colorSpace: ck.ColorSpace.SRGB,
-      width: 1,
-      height: 1
-    }),
-    'pixel'
-  )
-  image.delete()
-  return [...pixel]
+  return exportedPixels(ck, renderer, graph, pageId, [row.id]).at(30, 20)
 }
 
 describe('auto layout stacking', () => {

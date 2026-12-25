@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -10,18 +12,7 @@ import { drawNodeHighlightRect } from '#core/canvas/overlays/highlight'
 const ck = await getCanvasKit()
 
 function pixel(surface: ReturnType<typeof ck.MakeSurface> & object, x: number, y: number) {
-  const image = surface.makeImageSnapshot()
-  const pixels = expectDefined(
-    image.readPixels(x, y, {
-      width: 1,
-      height: 1,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    }),
-    'pixel'
-  )
-  image.delete()
+  const pixels = surfacePixels(ck, surface).at(x, y)
   return [pixels[0], pixels[1], pixels[2], pixels[3]]
 }
 

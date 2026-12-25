@@ -1,5 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Fill } from '@open-pencil/scene-graph'
@@ -94,21 +96,8 @@ for (const textAlignVertical of ['TOP', 'CENTER', 'BOTTOM'] as const) {
           const canvas = surface.getCanvas()
           canvas.clear(ck.WHITE)
           renderer.renderShape(canvas, node, graph)
-          surface.flush()
-          const image = surface.makeImageSnapshot()
-          try {
-            const pixels = image.readPixels(0, 0, {
-              width: fixture.width,
-              height: fixture.height,
-              colorType: ck.ColorType.RGBA_8888,
-              alphaType: ck.AlphaType.Unpremul,
-              colorSpace: ck.ColorSpace.SRGB
-            })
-            if (!(pixels instanceof Uint8Array)) throw new Error('RGBA bytes unavailable')
-            return pixels.slice()
-          } finally {
-            image.delete()
-          }
+          const pixels = surfacePixels(ck, surface).data
+          return pixels.slice()
         }
         const reference = draw(solid)
         expect(reference.some((value, index) => index % 4 !== 3 && value < 128)).toBe(true)

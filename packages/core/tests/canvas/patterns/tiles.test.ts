@@ -1,6 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { unpremultipliedPixels } from '#core-tests/helpers/figma-rows'
 import {
   BLACK,
   TARGET,
@@ -14,6 +13,7 @@ import {
   exportLayer,
   patternOf
 } from '#core-tests/helpers/patterns'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -56,14 +56,8 @@ function canvasDarkPixels(graph: SceneGraph, page: string): number[] {
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   draw(graph, page)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = unpremultipliedPixels(ck, image)
-    return darkPixels(Array.from({ length: TARGET * TARGET }, (_, i) => pixels[i * 4]))
-  } finally {
-    image.delete()
-  }
+  const pixels = surfacePixels(ck, renderer.surface).data
+  return darkPixels(Array.from({ length: TARGET * TARGET }, (_, i) => pixels[i * 4]))
 }
 
 function darkPixelCount(graph: SceneGraph, page: string, firstRow = 0): number {

@@ -1,13 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
-
-import { exportedPixels } from './helpers'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -51,7 +51,7 @@ describe('derived text decorations', () => {
     renderer.nodeFontReadiness = () => 'exhausted'
 
     try {
-      const { pixels, width } = exportedPixels(ck, renderer, graph, page.id, text.id)
+      const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id])
       expect(underlineAlpha(pixels, width, 8)).toBeGreaterThan(0)
       expect(underlineAlpha(pixels, width, 30)).toBe(0)
     } finally {

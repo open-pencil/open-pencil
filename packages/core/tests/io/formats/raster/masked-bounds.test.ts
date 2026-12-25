@@ -1,8 +1,9 @@
 import { afterAll, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -33,31 +34,11 @@ function scrolledList() {
 
 test('a masked PNG export is as big as its mask and follows the mask shape', () => {
   const { graph, page, group } = scrolledList()
-  const png = expectDefined(
-    renderNodesToImage(ck, renderer, graph, page, [group], { scale: 1, format: 'PNG' }),
-    'png'
-  )
-  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-  try {
-    expect([image.width(), image.height()]).toEqual([80, 80])
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: 80,
-        height: 80,
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    const pixel = (x: number, y: number) => [
-      ...pixels.subarray((y * 80 + x) * 4, (y * 80 + x + 1) * 4)
-    ]
-    expect(pixel(40, 40)).toEqual([255, 0, 0, 255])
-    expect(pixel(40, 2)).toEqual([255, 0, 0, 255])
-    expect(pixel(2, 2)[3]).toBe(0)
-    expect(pixel(77, 77)[3]).toBe(0)
-  } finally {
-    image.delete()
-  }
+  const image = exportedPixels(ck, renderer, graph, page, [group])
+  expect([image.width, image.height]).toEqual([80, 80])
+  const pixel = (x: number, y: number) => image.at(x, y)
+  expect(pixel(40, 40)).toEqual([255, 0, 0, 255])
+  expect(pixel(40, 2)).toEqual([255, 0, 0, 255])
+  expect(pixel(2, 2)[3]).toBe(0)
+  expect(pixel(77, 77)[3]).toBe(0)
 })

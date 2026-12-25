@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type BlendMode, type SceneNode } from '@open-pencil/scene-graph'
@@ -55,24 +57,7 @@ function renderPixels(scene: Scene): Uint8Array {
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderSceneToCanvas(canvas, graph, page.id)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    return Uint8Array.from(
-      expectDefined(
-        image.readPixels(0, 0, {
-          width: SIZE,
-          height: SIZE,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        }),
-        'pixels'
-      )
-    )
-  } finally {
-    image.delete()
-  }
+  return surfacePixels(ck, renderer.surface).data
 }
 
 function rgbAt(pixels: Uint8Array, x: number, y: number): number[] {

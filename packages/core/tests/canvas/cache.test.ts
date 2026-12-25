@@ -1,6 +1,8 @@
 import { beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
+import { surfacePixels, decodePNG } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { parseFigFile } from '@open-pencil/core/io/formats/fig'
@@ -11,8 +13,6 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { heavy, HEAVY_TEST_TIMEOUT_MS } from '@open-pencil/test-support/heavy'
 import { repoPath } from '@open-pencil/test-support/paths'
-
-import { expectRgbaPixels } from './helpers'
 
 setDefaultTimeout(HEAVY_TEST_TIMEOUT_MS)
 
@@ -36,16 +36,7 @@ beforeAll(async () => {
 
 function renderPreview(renderer: SkiaRenderer, sceneVersion: number): Uint8Array {
   renderer.render(graph, new Set(), {}, sceneVersion)
-  const image = renderer.surface.makeImageSnapshot()
-  const pixels = image.readPixels(0, 0, {
-    width: 900,
-    height: 700,
-    colorType: ck.ColorType.RGBA_8888,
-    alphaType: ck.AlphaType.Unpremul,
-    colorSpace: ck.ColorSpace.SRGB
-  })
-  image.delete()
-  return expectRgbaPixels(pixels, 'rendered pixels')
+  return surfacePixels(ck, renderer.surface).data
 }
 
 function childNamed(parent: SceneNode | undefined, name: string): SceneNode | undefined {
@@ -110,22 +101,7 @@ heavy('render cache regressions', () => {
         format: 'PNG'
       })
       expect(png).toBeTruthy()
-      const image = expectDefined(
-        ck.MakeImageFromEncoded(expectDefined(png, 'badge png')),
-        'badge image'
-      )
-      const width = image.width()
-      const height = image.height()
-      const pixels = image.readPixels(0, 0, {
-        width,
-        height,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-      image.delete()
-
-      const renderedPixels = expectRgbaPixels(pixels, 'badge pixels')
+      const { width, height, data: renderedPixels } = decodePNG(ck, png)
       const contentCenter = maskYCenter(
         renderedPixels,
         width,

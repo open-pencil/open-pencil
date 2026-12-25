@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { derivedGlyphRenderer, exportedPixels } from '#core-tests/canvas/text/derived/helpers'
+import { derivedGlyphRenderer } from '#core-tests/canvas/text/derived/helpers'
+import { surfacePixels, exportedPixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -50,16 +51,7 @@ function savedGlyphAlphas(node: { fontSize: number; fontWeight: number }, scale:
     canvas.scale(scale, scale)
     renderer.fillPaint.setColor(ck.BLACK)
     expect(drawDerivedText(renderer, canvas, text)).toBeTrue()
-    const pixels = expectDefined(
-      canvas.readPixels(0, 0, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width: side * scale,
-        height: side * scale
-      }),
-      'pixels'
-    )
+    const pixels = surfacePixels(ck, surface).data
     return pixels.filter((_, index) => index % 4 === 3)
   } finally {
     renderer.destroy()
@@ -95,7 +87,7 @@ describe('derived text rendering', () => {
     // Saved glyphs draw while the face is not the text's own; a loaded face lays the text out live.
     renderer.nodeFontReadiness = () => 'substituted'
     try {
-      const { pixels, width } = exportedPixels(ck, renderer, graph, page.id, text.id, {
+      const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id], {
         trimTransparent: false
       })
       const at = (x: number, y: number) =>
@@ -176,7 +168,7 @@ describe('derived text rendering', () => {
     const { surface, renderer } = derivedGlyphRenderer(ck)
 
     try {
-      const { pixels } = exportedPixels(ck, renderer, graph, page.id, text.id)
+      const { data: pixels } = exportedPixels(ck, renderer, graph, page.id, [text.id])
       expect(maxOf(pixels.filter((_, index) => index % 4 === 3))).toBeGreaterThan(0)
     } finally {
       surface.delete()

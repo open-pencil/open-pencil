@@ -1,12 +1,13 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
-import { renderNodesToImage } from '#core/io/formats/raster/render'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -49,25 +50,9 @@ function exportSavedGlyphText(baselines: number[], props: Partial<SceneNode>): E
   renderer.nodeFontReadiness = () => 'exhausted'
 
   try {
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, page.id, [text.id], { scale: 1, format: 'PNG' }),
-      'png'
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-    const width = image.width()
-    const height = image.height()
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width,
-        height
-      }),
-      'pixels'
-    )
-    image.delete()
-    return { height, alpha: (x, y) => pixels[(y * width + x) * 4 + 3] }
+    const image = exportedPixels(ck, renderer, graph, page.id, [text.id])
+    const height = image.height
+    return { height, alpha: (x, y) => image.at(x, y)[3] }
   } finally {
     surface.delete()
   }
@@ -142,25 +127,8 @@ test('a translucent bottom-aligned text mask reveals what lies under its lines a
   renderer.nodeFontReadiness = () => 'exhausted'
 
   try {
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, page.id, [frame.id], { scale: 1, format: 'PNG' }),
-      'png'
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-    const width = image.width()
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width,
-        height: image.height()
-      }),
-      'pixels'
-    )
-    const alpha = (x: number, y: number) => pixels[(y * width + x) * 4 + 3]
-    image.delete()
-
+    const image = exportedPixels(ck, renderer, graph, page.id, [frame.id])
+    const alpha = (x: number, y: number) => image.at(x, y)[3]
     // The first line's glyph fills frame rows 5 to 25, above the text's box at rows 30 to 60.
     expect([alpha(10, 15), alpha(10, 45)]).toEqual([128, 128])
     expect([alpha(10, 2), alpha(30, 15), alpha(30, 45), alpha(10, 70)]).toEqual([0, 0, 0, 0])

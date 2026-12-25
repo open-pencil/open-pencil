@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 
 import { effect } from '#core-tests/canvas/blur/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -59,32 +60,12 @@ function renderCenter(build: Scene, under: Scene = greyBackdrop()): number[] {
 
 function renderMiddleRowRed(build: Scene, under: Scene): number[] {
   renderScene(build, under)
-  const row = readPixels(0, SIZE / 2, SIZE)
-  return row.filter((_, index) => index % 4 === 0)
+  const image = surfacePixels(ck, renderer.surface)
+  return Array.from({ length: SIZE }, (_, x) => image.at(x, SIZE / 2)[0])
 }
 
 function readCenter(): number[] {
-  return readPixels(SIZE / 2, SIZE / 2, 1)
-}
-
-function readPixels(x: number, y: number, width: number): number[] {
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = expectDefined(
-      image.readPixels(x, y, {
-        width,
-        height: 1,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return Array.from(pixels)
-  } finally {
-    image.delete()
-  }
+  return surfacePixels(ck, renderer.surface).at(SIZE / 2, SIZE / 2)
 }
 
 function expectNear(actual: number, expected: number) {

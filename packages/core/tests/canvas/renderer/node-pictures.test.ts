@@ -1,5 +1,7 @@
 import { afterAll, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -49,17 +51,7 @@ test('a node picture keeps the lines above a text box that lies off the canvas',
   })
 
   canvas.restore()
-  surface.flush()
-  const pixels = expectDefined(
-    canvas.readPixels(0, 0, {
-      alphaType: ck.AlphaType.Unpremul,
-      colorType: ck.ColorType.RGBA_8888,
-      colorSpace: ck.ColorSpace.SRGB,
-      width: SIZE,
-      height: SIZE
-    }),
-    'pixels'
-  )
+  const image = surfacePixels(ck, surface)
   paint.delete()
-  expect(pixels[(80 * SIZE + 10) * 4 + 3]).toBe(255)
+  expect(image.at(10, 80)[3]).toBe(255)
 })

@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
 import { effect } from '#core-tests/canvas/blur/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -195,16 +196,7 @@ describe('a node picture drawn into a tile that shows only its shadow', () => {
       }
       renderer.renderNode(canvas, graph, square.id, {})
       canvas.restore()
-      surface.flush()
-      const pixels = expectDefined(
-        canvas.readPixels(0, 0, {
-          width: CANVAS,
-          height: CANVAS,
-          alphaType: ck.AlphaType.Unpremul,
-          colorType: ck.ColorType.RGBA_8888,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-      )
+      const pixels = surfacePixels(ck, surface).data
       let ink = 0
       for (let y = 0; y < CANVAS; y++) {
         for (let x = tileLeft; x < CANVAS; x++) {

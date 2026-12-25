@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { expectRgbaPixels } from '#core-tests/canvas/helpers'
+import { imagePixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -27,20 +27,6 @@ let ck: Awaited<ReturnType<typeof getCanvasKit>>
 beforeAll(async () => {
   ck = await getCanvasKit()
 })
-
-function pixels(image: ReturnType<typeof ck.MakeImageFromEncoded>, width: number, height: number) {
-  if (!image) throw new Error('Expected image')
-  return expectRgbaPixels(
-    image.readPixels(0, 0, {
-      width,
-      height,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    }),
-    'tile pixels'
-  )
-}
 
 function differenceRatio(a: Uint8Array, b: Uint8Array, tolerance = 8) {
   let different = 0
@@ -211,8 +197,8 @@ describe('tile rendering', () => {
         renderTile(renderer, graph, index, key, pictureCache, surfacePool),
         'second tile'
       )
-      const firstPixels = pixels(first.image, TILE_DEVICE_SIZE, TILE_DEVICE_SIZE)
-      const secondPixels = pixels(second.image, TILE_DEVICE_SIZE, TILE_DEVICE_SIZE)
+      const firstPixels = imagePixels(ck, expectDefined(first.image, 'first image')).data
+      const secondPixels = imagePixels(ck, expectDefined(second.image, 'second image')).data
       expect(firstPixels.every((value, index) => value === secondPixels[index])).toBe(true)
       deleteRenderedTile(first)
       deleteRenderedTile(second)
@@ -362,7 +348,7 @@ describe('tile rendering', () => {
 
       const tiledImage = tiled.surface.makeImageSnapshot()
       expect(
-        differenceRatio(pixels(directImage, 320, 240), pixels(tiledImage, 320, 240))
+        differenceRatio(imagePixels(ck, directImage).data, imagePixels(ck, tiledImage).data)
       ).toBeLessThan(0.01)
       directImage.delete()
       tiledImage.delete()
@@ -430,7 +416,7 @@ describe('tile rendering', () => {
       const tiledImage = tiled.surface.makeImageSnapshot()
 
       expect(
-        differenceRatio(pixels(directImage, 320, 240), pixels(tiledImage, 320, 240))
+        differenceRatio(imagePixels(ck, directImage).data, imagePixels(ck, tiledImage).data)
       ).toBeLessThan(0.01)
       expect(rendered.every((tile) => tile.chunkCount <= index.size())).toBe(true)
       expect(
@@ -518,7 +504,7 @@ describe('tile rendering', () => {
         'mixed'
       )
       const image = expectDefined(mixed.image, 'mixed image')
-      const px = pixels(image, TILE_DEVICE_SIZE, TILE_DEVICE_SIZE)
+      const px = imagePixels(ck, image).data
       // The red square at world 20..60 lands in the top-left quadrant at half size: 10..30.
       const at = (x: number, y: number) =>
         Array.from(px.slice((y * TILE_DEVICE_SIZE + x) * 4, (y * TILE_DEVICE_SIZE + x) * 4 + 3))

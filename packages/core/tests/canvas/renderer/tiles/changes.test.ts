@@ -2,12 +2,13 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import {
   createGridScene,
-  pixelAt,
   renderFramesWhile,
   renderUntilSettled,
   steppedClock
 } from '#core-tests/canvas/renderer/tiles/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
+import type { Surface } from '@open-pencil/canvaskit'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { solid } from '@open-pencil/test-support/paints'
 
@@ -24,13 +25,15 @@ describe('a large change, as an agent places one', () => {
   const isRed = ([r = 0, g = 0, b = 0]: number[]) => r > 200 && g < 60 && b < 60
 
   /** How many of `points` show the placed layer: none before it shows, all once it does. */
-  function redCount(surface: Parameters<typeof pixelAt>[1], points: [number, number][]) {
-    return points.filter(([x, y]) => isRed(pixelAt(ck, surface, x, y))).length
+  function redCount(surface: Surface, points: [number, number][]) {
+    const image = surfacePixels(ck, surface)
+    return points.filter(([x, y]) => isRed(image.at(x, y))).length
   }
 
   /** How many of `points` show the bare page; the layers in these tests are never white. */
-  function whiteCount(surface: Parameters<typeof pixelAt>[1], points: [number, number][]) {
-    return points.filter(([x, y]) => (pixelAt(ck, surface, x, y)[1] ?? 0) > 200).length
+  function whiteCount(surface: Surface, points: [number, number][]) {
+    const image = surfacePixels(ck, surface)
+    return points.filter(([x, y]) => (image.at(x, y)[1] ?? 0) > 200).length
   }
 
   test('appears in one frame, never tile by tile', () => {
@@ -218,8 +221,9 @@ describe('a large change, as an agent places one', () => {
         fills: [solid(1, 0, 0)]
       })
       controller.invalidateStructure(first.id, pageId)
-      for (let index = 0; index < 30 && !isRed(pixelAt(ck, surface, 1200, 700)); index++) frame(2)
-      expect(isRed(pixelAt(ck, surface, 1200, 700))).toBe(true)
+      for (let index = 0; index < 30 && !isRed(surfacePixels(ck, surface).at(1200, 700)); index++)
+        frame(2)
+      expect(isRed(surfacePixels(ck, surface).at(1200, 700))).toBe(true)
 
       const second = graph.createNode('RECTANGLE', pageId, {
         x: 300,
@@ -233,7 +237,7 @@ describe('a large change, as an agent places one', () => {
       for (let index = 0; index < 30; index++) {
         frame(3)
         // Held or shown, the edge keeps the first change, which the view already showed.
-        expect(isRed(pixelAt(ck, surface, 1200, 700))).toBe(true)
+        expect(isRed(surfacePixels(ck, surface).at(1200, 700))).toBe(true)
       }
     } finally {
       controller.destroy()

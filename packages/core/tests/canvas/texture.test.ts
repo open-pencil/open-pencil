@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { texture } from '@open-pencil/design-jsx'
 import { SceneGraph, type ColorProfile, type Fill } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -34,22 +35,8 @@ function texturedSquare(clipToShape: boolean, space: ColorProfile = 'srgb'): num
     fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }],
     effects: [texture({ noiseSize: 2, radius: 4, clipToShape })]
   })
-  const png = renderNodesToImage(ck, renderer, graph, page, [host.id], { scale: 1, format: 'PNG' })
-  const image = expectDefined(ck.MakeImageFromEncoded(expectDefined(png)))
-  try {
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: 160,
-        height: 160,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-    return Array.from({ length: 160 * 160 }, (_, i) => pixels[i * 4])
-  } finally {
-    image.delete()
-  }
+  const pixels = exportedPixels(ck, renderer, graph, page, [host.id]).data
+  return Array.from({ length: 160 * 160 }, (_, i) => pixels[i * 4])
 }
 
 /**
@@ -113,21 +100,7 @@ describe('texture effects', () => {
     // A fresh renderer, so nothing a previous render cached hides the mask pass.
     const cold = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
     try {
-      const png = renderNodesToImage(ck, cold, graph, page, [frame.id], {
-        scale: 1,
-        format: 'PNG'
-      })
-      const image = expectDefined(ck.MakeImageFromEncoded(expectDefined(png)))
-      const pixels = expectDefined(
-        image.readPixels(50, 50, {
-          width: 1,
-          height: 1,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-      )
-      image.delete()
+      const pixels = exportedPixels(ck, cold, graph, page, [frame.id]).at(50, 50)
       expect([...pixels]).toEqual([255, 0, 0, 255])
     } finally {
       cold.destroy()
@@ -166,21 +139,7 @@ describe('texture effects', () => {
       fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 0.5, visible: true }],
       effects: [texture({ noiseSize: 2, radius: 4, clipToShape: true })]
     })
-    const png = renderNodesToImage(ck, renderer, graph, page, [square.id], {
-      scale: 1,
-      format: 'PNG'
-    })
-    const image = expectDefined(ck.MakeImageFromEncoded(expectDefined(png)))
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: 160,
-        height: 160,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-    image.delete()
+    const pixels = exportedPixels(ck, renderer, graph, page, [square.id]).data
     // Far from the edges the moved fill lands on the unmoved one; Figma keeps it at 50%.
     let maxAlpha = 0
     for (let y = 40; y < 120; y++) {
@@ -214,21 +173,7 @@ describe('texture effects', () => {
     })
     graph.createNode('RECTANGLE', ring.id, { width: 120, height: 120, fills: [blue] })
     graph.createNode('RECTANGLE', ring.id, { x: 30, y: 30, width: 60, height: 60, fills: [blue] })
-    const png = renderNodesToImage(ck, renderer, graph, page, [host.id], {
-      scale: 1,
-      format: 'PNG'
-    })
-    const image = expectDefined(ck.MakeImageFromEncoded(expectDefined(png)))
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: 160,
-        height: 160,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-    image.delete()
+    const pixels = exportedPixels(ck, renderer, graph, page, [host.id]).data
     // The hole spans 50 to 110 on both axes; the displaced ring must stay out of it.
     let inHole = 0
     for (let y = 50; y < 110; y++) {
@@ -263,26 +208,9 @@ describe('texture effects', () => {
         texture({ noiseSize: 2, radius: 4, clipToShape: true })
       ]
     })
-    const png = renderNodesToImage(ck, renderer, graph, page, [host.id], {
-      scale: 1,
-      format: 'PNG'
-    })
-    const image = expectDefined(ck.MakeImageFromEncoded(expectDefined(png)))
-    try {
-      const pixels = expectDefined(
-        image.readPixels(0, 0, {
-          width: 160,
-          height: 160,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-      )
-      // Below the square's right corner, only the shadow reaches: black, not the frame's white.
-      const at = (130 * 160 + 130) * 4
-      expect([pixels[at], pixels[at + 1], pixels[at + 2]]).toEqual([0, 0, 0])
-    } finally {
-      image.delete()
-    }
+    const pixels = exportedPixels(ck, renderer, graph, page, [host.id]).data
+    // Below the square's right corner, only the shadow reaches: black, not the frame's white.
+    const at = (130 * 160 + 130) * 4
+    expect([pixels[at], pixels[at + 1], pixels[at + 2]]).toEqual([0, 0, 0])
   })
 })
