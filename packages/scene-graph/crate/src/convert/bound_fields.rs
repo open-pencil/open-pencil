@@ -10,13 +10,10 @@ use serde::Serialize;
 
 use super::plugin_data;
 use crate::bindings::{
-    Field, PaintList, Target, bindings, consumption_entries, is_unit, named_variable,
-    names_variable,
+    Field, OPACITY_UNIT, PaintList, Scales, Target, bindings, consumption_entries, is_unit,
+    named_variable, names_variable,
 };
 use crate::records::Entries;
-
-/// Figma writes an opacity bound to a number as a percentage; a layer keeps it as a fraction.
-const OPACITY_UNIT: f64 = 0.01;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -121,5 +118,27 @@ impl BoundFields {
                 .collect(),
             variable_assignment_scales: BTreeMap::new(),
         }
+    }
+
+    /// Takes the scales the layer's place in its instances gives its bindings.
+    pub(super) fn scale(&mut self, scales: &Scales) {
+        self.variable_binding_scales.retain(|key, scale| {
+            if key.contains('/') {
+                *scale = scales.effect(*scale);
+                return !is_unit(*scale);
+            }
+            false
+        });
+        for field in Field::NUMERIC {
+            if self.bound_variables.contains_key(field.name()) {
+                let key = field.name().to_owned();
+                self.variable_binding_scales
+                    .insert(key, scales.binding(field));
+            }
+        }
+        self.variable_assignment_scales = scales
+            .assignments()
+            .map(|(field, scale)| (field.name().to_owned(), scale))
+            .collect();
     }
 }

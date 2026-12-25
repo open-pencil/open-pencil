@@ -24,11 +24,16 @@ export function readLayersWithCrate(file: Uint8Array): Promise<CrateLayers> {
   return readWithCrate(file, 'read_layers', crateLayersSchema)
 }
 
+/** The layers a `.fig` file opens as, showing their bound values, as the scene graph crate reads them. */
+export function readBoundLayersWithCrate(file: Uint8Array): Promise<CrateLayers> {
+  return readWithCrate(file, 'read_bound_layers', crateLayersSchema)
+}
+
 /** The fields the crate does not convert yet; a field it starts converting must leave this list. */
 export const NOT_CONVERTED: ReadonlySet<string> = new Set(['source', 'textPathBox'])
 
 /** Text on a path grows its box to its lettering, which the crate does not lay out yet. */
-const PATH_TEXT_BOX: ReadonlySet<string> = new Set([
+export const PATH_TEXT_BOX: ReadonlySet<string> = new Set([
   'x',
   'y',
   'width',
@@ -43,7 +48,7 @@ const TRIGONOMETRIC: ReadonlySet<string> = new Set(['x', 'y', 'rotation', 'skew'
 
 const TRIGONOMETRIC_TOLERANCE = 1e-9
 
-function sameField(field: string, reader: unknown, crate: unknown): boolean {
+export function sameField(field: string, reader: unknown, crate: unknown): boolean {
   if (TRIGONOMETRIC.has(field) && typeof reader === 'number' && typeof crate === 'number')
     return Math.abs(reader - crate) <= TRIGONOMETRIC_TOLERANCE
   return isEqual(reader, crate)

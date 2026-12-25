@@ -6,7 +6,7 @@
 
 use open_pencil_fig::Document;
 use open_pencil_fig::expand::{Expansion, OccurrenceId};
-use open_pencil_fig::model::{Paint, StyleType};
+use open_pencil_fig::model::{GUID, NodeChange, Paint, StyleType};
 use open_pencil_fig::properties::{Properties, scaled_length, scaled_through};
 use serde::Serialize;
 
@@ -14,8 +14,10 @@ use super::context::Context;
 use super::fields::{EffectProperty, Field, Target};
 use super::layers::{Overridden, layers};
 use super::read::{is_unit, text_style_bindings};
+use super::scales::{OPACITY_UNIT, Scales};
+use crate::records::id_of;
 use crate::variables::text::{variable_text, variable_truthy};
-use crate::variables::{Color, Literal, Variables};
+use crate::variables::{Color, Id, Literal, Variables};
 
 /// A value a binding gives its target, as the scene graph holds it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -38,11 +40,27 @@ pub enum BoundValue {
     Color(Color),
 }
 
-/// The values one layer takes from its bindings, by target.
+/// What one layer takes from the variables it, its text style, and the styles of its text's ranges
+/// bind.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayerValues {
     pub occurrence: OccurrenceId,
+    /// The values its own bindings give, by target, in the order they apply.
     pub values: Vec<(Target, BoundValue)>,
+    /// The values its text style's bindings give, over its own of the same fields.
+    pub text_style: Vec<(Field, BoundValue)>,
+    /// The values the styles of ranges of its text give those ranges, by style.
+    pub range_styles: Vec<(Id, Vec<(Field, BoundValue)>)>,
+    pub scales: Scales,
+}
+
+impl LayerValues {
+    /// The values the layer itself shows, a later one of a target over an earlier one.
+    pub fn shown(&self) -> impl Iterator<Item = (Target, &BoundValue)> {
+        let own = self.values.iter().map(|(target, value)| (*target, value));
+        let styled = self.text_style.iter();
+        own.chain(styled.map(|(field, value)| (Target::Field(*field), value)))
+    }
 }
 
 impl Context<'_> {
@@ -69,89 +87,84 @@ impl Context<'_> {
                 continue;
             };
             let value = if field == Field::Opacity {
-                BoundValue::Number((value * 0.01).clamp(0.0, 1.0))
+                (value * OPACITY_UNIT).clamp(0.0, 1.0)
             } else {
                 // A bound length takes each instance's scale in turn, innermost first, as Figma
                 // scales it unbound; the unit, such as an expression's multiplier, comes first.
-                let value = match (layer.units.get(&field), field) {
+                match (layer.units.get(&field), field) {
                     (Some(unit), _) => {
                         scaled_through(scaled_length(value, unit.unit), &unit.scales)
                     }
                     (None, Field::Rotation) => value,
                     (None, _) => scaled_through(value, &layer.scales),
-                };
-                if field.is_text_length() {
-                    BoundValue::Length {
-                        value,
-                        unit: "PIXELS",
-                    }
-                } else {
-                    BoundValue::Number(value)
                 }
             };
-            let follower = match value {
-                BoundValue::Number(size) => {
-                    self.size_following_locked_ratio(occurrence, field, size)
-                }
-                _ => None,
-            };
-            values.push((binding.target, value));
-            if let Some((follower, size)) = follower {
+            values.push((binding.target, field_value(field, value)));
+            if let Some((follower, size)) =
+                self.size_following_locked_ratio(occurrence, field, value)
+            {
                 values.push((Target::Field(follower), BoundValue::Number(size)));
             }
         }
     }
 
-    /// What a text's style binds, resolved in the text's modes, its lengths scaled with the
-    /// instance it is in; these replace the values of the text's own bindings of those fields
+    /// What a text style binds, resolved in the modes of a text using it, its lengths scaled with
+    /// the instance the text is in (`resolvedTextStyleBindings`).
+    fn style_values(&self, occurrence: OccurrenceId, style: &GUID) -> Vec<(Field, BoundValue)> {
+        let Some(style) = self.document.index.find_guid(style) else {
+            return Vec::new();
+        };
+        let style = self.record(style);
+        if style.style_type() != Some(&StyleType::Text) {
+            return Vec::new();
+        }
+        let bound = text_style_bindings(&style);
+        let values = bound.iter().filter_map(|binding| {
+            let Target::Field(field) = binding.target else {
+                return None;
+            };
+            if !field.is_numeric() {
+                return None;
+            }
+            let Literal::Number(value) = self.resolve_for(occurrence, &binding.variable)? else {
+                return None;
+            };
+            let value = if field.is_text_style_length() {
+                scaled_through(value, &self.layer(occurrence).scales)
+            } else {
+                value
+            };
+            value
+                .is_finite()
+                .then(|| (field, field_value(field, value)))
+        });
+        values.collect()
+    }
+
+    /// What the style of a text binds, and what the styles of its ranges do
     /// (`applyDocumentTextStyleBindings`).
-    fn text_style(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
+    fn text_styles(&self, occurrence: OccurrenceId, bound: &mut LayerValues) {
         let layer = self.layer(occurrence);
         if !layer.text {
             return;
         }
-        let index = &self.document.index;
-        let Some(style) = layer
-            .record
-            .style_id_for_text()
-            .and_then(|reference| reference.guid.as_ref())
-            .and_then(|guid| index.find_guid(guid))
-        else {
-            return;
-        };
-        let style = self.record(style);
-        if style.style_type() != Some(&StyleType::Text) {
-            return;
+        let used = |record: &NodeChange| record.style_id_for_text()?.guid.clone();
+        if let Some(style) = used(&layer.record) {
+            bound.text_style = self.style_values(occurrence, &style);
         }
-        for binding in text_style_bindings(&style) {
-            let Target::Field(field) = binding.target else {
-                continue;
-            };
-            if !field.is_numeric() {
-                continue;
-            }
-            let Some(Literal::Number(value)) = self.resolve_for(occurrence, &binding.variable)
-            else {
-                continue;
-            };
-            let value = if field.is_text_style_length() {
-                scaled_through(value, &layer.scales)
-            } else {
-                value
-            };
-            if !value.is_finite() {
+        let ranges = layer
+            .record
+            .text_data()
+            .and_then(|text| text.style_override_table.as_ref());
+        for style in ranges.into_iter().flatten().filter_map(used) {
+            let id = id_of(&style);
+            if bound.range_styles.iter().any(|(known, _)| *known == id) {
                 continue;
             }
-            let value = if field.is_text_length() {
-                BoundValue::Length {
-                    value,
-                    unit: "PIXELS",
-                }
-            } else {
-                BoundValue::Number(value)
-            };
-            values.retain(|(target, _)| *target != binding.target);
-            values.push((binding.target, value));
+            let values = self.style_values(occurrence, &style);
+            if !values.is_empty() {
+                bound.range_styles.push((id, values));
+            }
         }
     }
 
@@ -252,6 +265,18 @@ impl Context<'_> {
     }
 }
 
+/// A bound number as its field holds it.
+fn field_value(field: Field, value: f64) -> BoundValue {
+    if field.is_text_length() {
+        BoundValue::Length {
+            value,
+            unit: "PIXELS",
+        }
+    } else {
+        BoundValue::Number(value)
+    }
+}
+
 /// The paint as it stands where it already shows `color`, as a bound paint stores it.
 fn shown_color(paint: &Paint, color: Color) -> Option<BoundValue> {
     let saved = paint.color.as_ref()?;
@@ -273,8 +298,8 @@ fn shown_color(paint: &Paint, color: Color) -> Option<BoundValue> {
         })
 }
 
-/// The values each layer of an expansion takes from the variables it binds, in the modes it is
-/// in, as the reader's document binding passes give them. A layer without bindings is left out.
+/// What each layer of an expansion takes from the variables bound on it, in the modes it is in, by
+/// occurrence, as the reader's document binding passes give it.
 pub fn bound_values(
     document: &Document,
     expansion: &Expansion<'_>,
@@ -283,17 +308,21 @@ pub fn bound_values(
 ) -> open_pencil_fig::Result<Vec<LayerValues>> {
     let layers = layers(document, expansion, properties)?;
     let passes = Context::new(document, variables, properties, layers);
-    let mut layer_values = Vec::new();
-    for occurrence in expansion.occurrences.keys() {
-        let mut values = Vec::new();
-        passes.numbers(occurrence, &mut values);
-        passes.text_style(occurrence, &mut values);
-        passes.paints(occurrence, &mut values);
-        passes.effects(occurrence, &mut values);
-        passes.texts_and_visibility(occurrence, &mut values);
-        if !values.is_empty() {
-            layer_values.push(LayerValues { occurrence, values });
-        }
-    }
-    Ok(layer_values)
+    let occurrences = expansion.occurrences.keys();
+    let values = occurrences.map(|occurrence| {
+        let mut bound = LayerValues {
+            occurrence,
+            values: Vec::new(),
+            text_style: Vec::new(),
+            range_styles: Vec::new(),
+            scales: Scales::of(passes.layer(occurrence)),
+        };
+        passes.numbers(occurrence, &mut bound.values);
+        passes.text_styles(occurrence, &mut bound);
+        passes.paints(occurrence, &mut bound.values);
+        passes.effects(occurrence, &mut bound.values);
+        passes.texts_and_visibility(occurrence, &mut bound.values);
+        bound
+    });
+    Ok(values.collect())
 }

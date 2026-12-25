@@ -8,7 +8,7 @@ use open_pencil_fig::model::NodeChange;
 use serde::Serialize;
 
 use super::pages::{Pages, pages};
-use crate::bindings::{BoundValue, Field, Target, apply, bound_values};
+use crate::bindings::{BoundValue, Field, LayerValues, Target, apply, bound_values};
 use crate::variables::Variables;
 
 #[derive(Default, Serialize)]
@@ -31,15 +31,15 @@ struct AppliedSize {
 }
 
 impl AppliedSize {
-    fn of(record: &NodeChange, values: &[(Target, BoundValue)]) -> Self {
-        let binds_size = values
-            .iter()
+    fn of(record: &NodeChange, bound: &LayerValues) -> Self {
+        let binds_size = bound
+            .shown()
             .any(|(target, _)| matches!(target, Target::Field(Field::Width | Field::Height)));
         if !binds_size {
             return Self::default();
         }
         let mut record = record.clone();
-        apply(&mut record, values);
+        apply(&mut record, bound.shown());
         let size = record.size();
         Self {
             width: size.map(|size| size.x),
@@ -61,10 +61,10 @@ pub(super) fn read(document: &Document) -> Result<Pages<Vec<BoundLayer>>, Box<dy
         }
         for bound in bound_values(document, expansion, properties, &variables)? {
             let layer = &mut layers[usize::from(bound.occurrence)];
-            layer.applied = AppliedSize::of(&*properties.of(bound.occurrence)?, &bound.values);
-            let values = bound.values.into_iter();
-            layer.values = values
-                .map(|(target, value)| (target.key(), value))
+            layer.applied = AppliedSize::of(&*properties.of(bound.occurrence)?, &bound);
+            layer.values = bound
+                .shown()
+                .map(|(target, value)| (target.key(), value.clone()))
                 .collect();
         }
         Ok(layers)
