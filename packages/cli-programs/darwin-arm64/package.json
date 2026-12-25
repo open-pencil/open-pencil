@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/cli-darwin-arm64",
-  "version": "0.19.0-beta.2",
+  "version": "0.19.0",
   "description": "The OpenPencil CLI compiled for macOS on Apple silicon. @open-pencil/cli installs it; install that instead.",
   "license": "MIT",
   "repository": {

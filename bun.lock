@@ -259,27 +259,27 @@
     },
     "packages/cli-programs/darwin-arm64": {
       "name": "@open-pencil/cli-darwin-arm64",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
     },
     "packages/cli-programs/darwin-x64": {
       "name": "@open-pencil/cli-darwin-x64",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
     },
     "packages/cli-programs/linux-x64": {
       "name": "@open-pencil/cli-linux-x64",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
     },
     "packages/cli-programs/linux-x64-musl": {
       "name": "@open-pencil/cli-linux-x64-musl",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
     },
     "packages/cli-programs/windows-arm64": {
       "name": "@open-pencil/cli-windows-arm64",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
     },
     "packages/cli-programs/windows-x64": {
       "name": "@open-pencil/cli-windows-x64",
-      "version": "0.19.0-beta.2",
+      "version": "0.19.0",
     },
     "packages/cloud": {
       "name": "@open-pencil/cloud",

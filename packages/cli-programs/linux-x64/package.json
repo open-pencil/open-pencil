@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/cli-linux-x64",
-  "version": "0.19.0-beta.2",
+  "version": "0.19.0",
   "description": "The OpenPencil CLI compiled for Linux on x64 with glibc. @open-pencil/cli installs it; install that instead.",
   "license": "MIT",
   "repository": {
