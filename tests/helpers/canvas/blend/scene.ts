@@ -132,18 +132,23 @@ export const PASS_THROUGH_SWATCHES: readonly {
   { grey: 0.6, blendMode: 'SCREEN', opacity: 0.7, figma: 181 }
 ]
 
+function addGreySwatchBackdrop(graph: SceneGraph, pageId: string, index: number): number {
+  const x = 60 + index * SWATCH
+  graph.createNode('RECTANGLE', pageId, {
+    name: `Backdrop ${index}`,
+    x,
+    y: 60,
+    width: SWATCH,
+    height: SWATCH,
+    fills: [solid(0.5, 0.5, 0.5)]
+  })
+  return x
+}
+
 /** Each swatch's backdrop and pass-through frame, in a row; returns their centres. */
 export function createPassThroughScene(graph: SceneGraph, pageId: string): Vector[] {
   return PASS_THROUGH_SWATCHES.map(({ grey, blendMode, opacity }, index) => {
-    const x = 60 + index * SWATCH
-    graph.createNode('RECTANGLE', pageId, {
-      name: `Backdrop ${index}`,
-      x,
-      y: 60,
-      width: SWATCH,
-      height: SWATCH,
-      fills: [solid(0.5, 0.5, 0.5)]
-    })
+    const x = addGreySwatchBackdrop(graph, pageId, index)
     const frame = graph.createNode('FRAME', pageId, {
       name: `Pass-through ${index}`,
       x,
@@ -160,6 +165,54 @@ export function createPassThroughScene(graph: SceneGraph, pageId: string): Vecto
       height: SWATCH,
       blendMode,
       fills: [solid(grey, grey, grey)]
+    })
+    return { x: x + SWATCH / 2, y: 60 + SWATCH / 2 }
+  })
+}
+
+/**
+ * Masked swatches over a 50% grey backdrop: 50% and 70% alpha masks over MULTIPLY and SCREEN fills,
+ * plus a 50% alpha mask over a black SCREEN fill (which must leave the backdrop untouched).
+ */
+export const MASKED_BLEND_SWATCHES: readonly {
+  grey: number
+  blendMode: 'MULTIPLY' | 'SCREEN'
+  maskOpacity: number
+  figma: number
+}[] = [
+  { grey: 0.4, blendMode: 'MULTIPLY', maskOpacity: 0.5, figma: 90 },
+  { grey: 0.4, blendMode: 'MULTIPLY', maskOpacity: 0.7, figma: 75 },
+  { grey: 0.6, blendMode: 'SCREEN', maskOpacity: 0.5, figma: 166 },
+  { grey: 0.6, blendMode: 'SCREEN', maskOpacity: 0.7, figma: 181 },
+  { grey: 0, blendMode: 'SCREEN', maskOpacity: 0.5, figma: 128 }
+]
+
+/** Each swatch's backdrop and masked blending group, in a row; returns their centres. */
+export function createMaskedBlendScene(graph: SceneGraph, pageId: string): Vector[] {
+  return MASKED_BLEND_SWATCHES.map(({ grey, blendMode, maskOpacity }, index) => {
+    const x = addGreySwatchBackdrop(graph, pageId, index)
+    const group = graph.createNode('GROUP', pageId, {
+      name: `Masked ${index}`,
+      x,
+      y: 60,
+      width: SWATCH,
+      height: SWATCH,
+      blendMode: 'PASS_THROUGH'
+    })
+    graph.createNode('RECTANGLE', group.id, {
+      name: `Mask ${index}`,
+      width: SWATCH,
+      height: SWATCH,
+      fills: [solid(0, 0, 0)],
+      opacity: maskOpacity,
+      isMask: true,
+      maskType: 'ALPHA'
+    })
+    graph.createNode('RECTANGLE', group.id, {
+      name: `${blendMode} ${index}`,
+      width: SWATCH,
+      height: SWATCH,
+      fills: [{ ...solid(grey, grey, grey), blendMode }]
     })
     return { x: x + SWATCH / 2, y: 60 + SWATCH / 2 }
   })

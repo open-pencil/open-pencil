@@ -3,8 +3,14 @@ import type { MaskType } from '@open-pencil/scene-graph'
 import { maskRuns } from '@open-pencil/scene-graph/masks'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
+import { drawMaskedOverBackdrop } from './blend/modes'
 import { resetEffectLayerPaint } from './renderer/paints'
 import type { SkiaRenderer } from './renderer/skia'
+
+export interface MaskRunBackdropOptions {
+  blendsWithBackdrop: (maskedIds: readonly string[]) => boolean
+  backdropReach?: (maskedIds: readonly string[]) => number
+}
 
 function unionBounds(bounds: Array<Rect | null>): Rect | null {
   let result: Rect | null = null
@@ -46,7 +52,8 @@ export function renderMaskedChildIds(
   getVisibleMaskType: (childId: string) => MaskType | null,
   renderChild: (childId: string) => void,
   renderMask: (childId: string) => void,
-  getChildBounds?: (childId: string) => Rect | null
+  getChildBounds?: (childId: string) => Rect | null,
+  backdrop?: MaskRunBackdropOptions
 ): void {
   let next = 0
   for (const run of maskRuns(childIds, (childId) => getVisibleMaskType(childId) !== null)) {
@@ -58,7 +65,7 @@ export function renderMaskedChildIds(
       return type ? [{ id, type }] : []
     })
     const masked = childIds.slice(run.maskedStart, run.end)
-    drawMaskRun(r, canvas, masks, masked, renderChild, renderMask, getChildBounds)
+    drawMaskRun(r, canvas, masks, masked, renderChild, renderMask, getChildBounds, backdrop)
   }
   for (; next < childIds.length; next++) renderChild(childIds[next])
 }
@@ -70,7 +77,8 @@ function drawMaskRun(
   masked: string[],
   renderChild: (childId: string) => void,
   renderMask: (childId: string) => void,
-  getChildBounds?: (childId: string) => Rect | null
+  getChildBounds?: (childId: string) => Rect | null,
+  backdrop?: MaskRunBackdropOptions
 ): void {
   const lumaFilter = masks.some((mask) => mask.type === 'LUMINANCE')
     ? r.ck.ColorFilter.MakeLuma()
@@ -84,33 +92,61 @@ function drawMaskRun(
   const layerBounds = bounds
     ? r.ck.LTRBRect(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height)
     : undefined
+  const drawMasked = () => {
+    for (const id of masked) renderChild(id)
+  }
+  const drawMasks = () => {
+    // Masks draw into their own fresh layer, so blending inside a mask group sees its own siblings
+    // even when an outer translucent pass-through ancestor is backdrop-free.
+    const depth = r.backdropFreeLayers.length
+    r.backdropFreeLayers.push(false)
+    try {
+      for (const mask of masks) {
+        if (mask.type === 'LUMINANCE' && lumaFilter) {
+          resetEffectLayerPaint(r)
+          r.effectLayerPaint.setColorFilter(lumaFilter)
+          canvas.saveLayer(r.effectLayerPaint, layerBounds)
+          resetEffectLayerPaint(r)
+          renderMask(mask.id)
+          // Skia's luma is that of the premultiplied color; Figma also scales it by the mask's
+          // alpha, so a mask at half opacity shows a quarter of what it masks.
+          resetEffectLayerPaint(r)
+          r.effectLayerPaint.setBlendMode(r.ck.BlendMode.DstIn)
+          canvas.saveLayer(r.effectLayerPaint, layerBounds)
+          resetEffectLayerPaint(r)
+          renderMask(mask.id)
+          canvas.restore()
+          canvas.restore()
+          continue
+        }
+        renderMask(mask.id)
+      }
+    } finally {
+      r.backdropFreeLayers.length = depth
+    }
+  }
   try {
+    if (backdrop?.blendsWithBackdrop(masked)) {
+      drawMaskedOverBackdrop(
+        r,
+        canvas,
+        layerBounds ?? null,
+        backdrop.backdropReach?.(masked) ?? 0,
+        drawMasked,
+        drawMasks
+      )
+      return
+    }
     resetEffectLayerPaint(r)
     canvas.save()
     canvas.saveLayer(r.effectLayerPaint, layerBounds)
-    for (const id of masked) renderChild(id)
+    drawMasked()
 
     resetEffectLayerPaint(r)
     r.effectLayerPaint.setBlendMode(r.ck.BlendMode.DstIn)
     canvas.saveLayer(r.effectLayerPaint, layerBounds)
-    for (const mask of masks) {
-      if (mask.type === 'LUMINANCE' && lumaFilter) {
-        resetEffectLayerPaint(r)
-        r.effectLayerPaint.setColorFilter(lumaFilter)
-        canvas.saveLayer(r.effectLayerPaint, layerBounds)
-        renderMask(mask.id)
-        // Skia's luma is that of the premultiplied color; Figma also scales it by the mask's
-        // alpha, so a mask at half opacity shows a quarter of what it masks.
-        resetEffectLayerPaint(r)
-        r.effectLayerPaint.setBlendMode(r.ck.BlendMode.DstIn)
-        canvas.saveLayer(r.effectLayerPaint, layerBounds)
-        renderMask(mask.id)
-        canvas.restore()
-        canvas.restore()
-        continue
-      }
-      renderMask(mask.id)
-    }
+    resetEffectLayerPaint(r)
+    drawMasks()
     canvas.restore()
 
     canvas.restore()

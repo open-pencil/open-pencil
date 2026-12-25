@@ -1,0 +1,1 @@
+- Masked layers with blend modes or backdrop effects now blend with the backdrop behind the mask on the canvas and in raster exports (direct PDF export is unchanged).

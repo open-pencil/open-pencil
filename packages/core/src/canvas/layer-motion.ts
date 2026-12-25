@@ -14,7 +14,7 @@ export function heldBackByMotion(node: SceneNode, overlays: RenderOverlays): boo
 }
 
 /** A layer as a playing timeline draws it at the moment: with the fields its keyframes change. */
-function animatedNode(node: SceneNode, overlays: RenderOverlays): SceneNode {
+export function animatedNode(node: SceneNode, overlays: RenderOverlays): SceneNode {
   const animated = overlays.motion?.get(node.id)
   return animated ? { ...node, ...animated.fields } : node
 }
@@ -47,6 +47,12 @@ export function drawnNode(r: SkiaRenderer, node: SceneNode, overlays: RenderOver
   return drawn
 }
 
+/** The opacity a layer is drawn at, after any presentation motion multiplies it. */
+export function effectiveOpacity(node: SceneNode, overlays: RenderOverlays): number {
+  const motion = overlays.layerMotion?.get(node.id)
+  return motion ? node.opacity * motion.opacity : node.opacity
+}
+
 /**
  * Moves the canvas to where a presentation or a playing timeline draws an animating layer,
  * turned and scaled about its centre, and gives its opacity.
@@ -60,7 +66,7 @@ export function applyLayerMotion(
   if (motion) canvas.translate(motion.x, motion.y)
   const transform = overlays.motion?.get(node.id)?.transform
   if (transform) canvas.concat(motionMatrix(node, transform))
-  return motion ? node.opacity * motion.opacity : node.opacity
+  return effectiveOpacity(node, overlays)
 }
 
 /** A motion transform as a matrix in the layer's parent space, placed at the layer's corner. */

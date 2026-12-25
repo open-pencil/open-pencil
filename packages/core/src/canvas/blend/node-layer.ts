@@ -1,8 +1,12 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { BlendMode, SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 
+import { animatedNode, effectiveOpacity, heldBackByMotion } from '#core/canvas/layer-motion'
+import { isRecordingPatternTile } from '#core/canvas/patterns/tiles'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import type { RenderOverlays } from '#core/canvas/renderer/types'
 import { backdropReach } from '#core/canvas/renderer/visual-bounds'
+import { showsBackgroundBlur } from '#core/geometry/shadows'
 
 import { needsIsolatedBlendLayer, saveBlendedLayer, saveLayerOverBackdrop } from './modes'
 
@@ -55,35 +59,71 @@ function paintsBlend(node: SceneNode): boolean {
   )
 }
 
-function opensIsolatedLayer(node: SceneNode): boolean {
-  return node.opacity < 1 && node.blendMode !== 'PASS_THROUGH'
+function opensIsolatedLayer(node: SceneNode, opacity = node.opacity): boolean {
+  return opacity < 1 && node.blendMode !== 'PASS_THROUGH'
 }
 
-function ownEffectsSeeBackdrop(node: SceneNode): boolean {
+function ownEffectsSeeBackdrop(graph: SceneGraph, node: SceneNode): boolean {
   for (const effect of node.effects) {
-    if (effect.visible && (effect.type === 'BACKGROUND_BLUR' || effect.type === 'GLASS')) {
+    if (!effect.visible) {
+      continue
+    }
+    if (effect.type === 'GLASS') {
+      return true
+    }
+    if (effect.type === 'BACKGROUND_BLUR' && showsBackgroundBlur(graph, node)) {
       return true
     }
   }
   return false
 }
 
-function childDrawsWithBackdrop(graph: SceneGraph, child: SceneNode): boolean {
-  if (needsIsolatedBlendLayer(child.blendMode)) {
-    return true
-  }
-  if (opensIsolatedLayer(child)) {
-    return false
-  }
+function normalEffectsFadeOverBackdrop(
+  graph: SceneGraph,
+  node: SceneNode,
+  overlays?: RenderOverlays
+): boolean {
+  // Keep NORMAL isolation when the node's own paints or children blend; only fade over the backdrop
+  // when its sole backdrop dependency is an active BACKGROUND_BLUR or GLASS effect.
   return (
-    paintsBlend(child) || ownEffectsSeeBackdrop(child) || childrenDrawWithBackdrop(graph, child)
+    node.blendMode === 'NORMAL' &&
+    ownEffectsSeeBackdrop(graph, node) &&
+    !paintsBlend(node) &&
+    !childrenDrawWithBackdrop(graph, node, overlays)
   )
 }
 
-function childrenDrawWithBackdrop(graph: SceneGraph, node: SceneNode): boolean {
+function childDrawsWithBackdrop(
+  graph: SceneGraph,
+  child: SceneNode,
+  overlays?: RenderOverlays
+): boolean {
+  const effective = overlays ? animatedNode(child, overlays) : child
+  if (!effective.visible || (overlays && heldBackByMotion(effective, overlays))) {
+    return false
+  }
+  if (needsIsolatedBlendLayer(effective.blendMode)) {
+    return true
+  }
+  const opacity = overlays ? effectiveOpacity(effective, overlays) : effective.opacity
+  if (opensIsolatedLayer(effective, opacity)) {
+    return normalEffectsFadeOverBackdrop(graph, effective, overlays)
+  }
+  return (
+    paintsBlend(effective) ||
+    ownEffectsSeeBackdrop(graph, effective) ||
+    childrenDrawWithBackdrop(graph, effective, overlays)
+  )
+}
+
+function childrenDrawWithBackdrop(
+  graph: SceneGraph,
+  node: SceneNode,
+  overlays?: RenderOverlays
+): boolean {
   for (const childId of node.childIds) {
     const child = graph.getNode(childId)
-    if (child?.visible && childDrawsWithBackdrop(graph, child)) {
+    if (child?.visible && !child.isMask && childDrawsWithBackdrop(graph, child, overlays)) {
       return true
     }
   }
@@ -91,21 +131,65 @@ function childrenDrawWithBackdrop(graph: SceneGraph, node: SceneNode): boolean {
 }
 
 function insideBackdropFreeLayer(r: SkiaRenderer): boolean {
-  return r.backdropFreeLayers.at(-1) ?? false
+  // Skia's PDF backend falls back runtime blenders to SrcOver, except inside rasterized pattern tiles.
+  return (r.drawingPDF && !isRecordingPatternTile(r)) || (r.backdropFreeLayers.at(-1) ?? false)
+}
+
+export function nodesDrawWithBackdrop(
+  r: SkiaRenderer,
+  graph: SceneGraph,
+  nodeIds: readonly string[],
+  overlays?: RenderOverlays
+): boolean {
+  if (insideBackdropFreeLayer(r)) {
+    return false
+  }
+  for (const nodeId of nodeIds) {
+    const node = graph.getNode(nodeId)
+    if (node?.visible && childDrawsWithBackdrop(graph, node, overlays)) {
+      return true
+    }
+  }
+  return false
+}
+
+export function nodesBackdropReach(graph: SceneGraph, nodeIds: readonly string[]): number {
+  let reach = 0
+  for (const nodeId of nodeIds) {
+    const node = graph.getNode(nodeId)
+    if (node?.visible) {
+      reach = Math.max(reach, backdropReach(graph, node, true))
+    }
+  }
+  return reach
+}
+
+export function maskRunBackdrop(r: SkiaRenderer, graph: SceneGraph, overlays?: RenderOverlays) {
+  return {
+    blendsWithBackdrop: (maskedIds: readonly string[]) =>
+      nodesDrawWithBackdrop(r, graph, maskedIds, overlays),
+    backdropReach: (maskedIds: readonly string[]) => nodesBackdropReach(graph, maskedIds)
+  }
 }
 
 function fadesOverBackdrop(
   r: SkiaRenderer,
   graph: SceneGraph,
   node: SceneNode,
-  opacity: number
+  opacity: number,
+  overlays?: RenderOverlays
 ): boolean {
-  return (
-    opacity < 1 &&
-    node.blendMode === 'PASS_THROUGH' &&
-    !insideBackdropFreeLayer(r) &&
-    (paintsBlend(node) || ownEffectsSeeBackdrop(node) || childrenDrawWithBackdrop(graph, node))
-  )
+  if (opacity >= 1 || insideBackdropFreeLayer(r)) {
+    return false
+  }
+  if (node.blendMode === 'PASS_THROUGH') {
+    return (
+      paintsBlend(node) ||
+      ownEffectsSeeBackdrop(graph, node) ||
+      childrenDrawWithBackdrop(graph, node, overlays)
+    )
+  }
+  return normalEffectsFadeOverBackdrop(graph, node, overlays)
 }
 
 function saveNodeLayer(
@@ -114,9 +198,10 @@ function saveNodeLayer(
   graph: SceneGraph,
   node: SceneNode,
   opacity: number,
-  bounds: Float32Array | null
+  bounds: Float32Array | null,
+  overlays?: RenderOverlays
 ): void {
-  const fades = fadesOverBackdrop(r, graph, node, opacity)
+  const fades = fadesOverBackdrop(r, graph, node, opacity, overlays)
   r.backdropFreeLayers.push(node.blendMode === 'PASS_THROUGH' && !fades)
   if (fades) {
     const reach = backdropReach(graph, node, true)
@@ -134,12 +219,13 @@ export function withNodeLayer(
   node: SceneNode,
   opacity: number,
   bounds: Float32Array | null,
-  draw: () => void
+  draw: () => void,
+  overlays?: RenderOverlays
 ): void {
   const depth = r.backdropFreeLayers.length
   const saveCount = canvas.getSaveCount()
   try {
-    saveNodeLayer(r, canvas, graph, node, opacity, bounds)
+    saveNodeLayer(r, canvas, graph, node, opacity, bounds, overlays)
     draw()
   } finally {
     canvas.restoreToCount(saveCount)

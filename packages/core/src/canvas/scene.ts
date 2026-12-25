@@ -12,7 +12,7 @@ import { drawnLayerBlurReach, mapVisualBounds } from '#core/geometry/render-boun
 import { fontManager } from '#core/text/font/manager'
 
 import { needsIsolatedBlendLayer } from './blend/modes'
-import { withNodeLayer } from './blend/node-layer'
+import { maskRunBackdrop, withNodeLayer } from './blend/node-layer'
 import { beginLayerBlur, blurredContent, endLayerBlur, layerBlurFilter } from './blur/layer'
 import { renderBooleanOperation } from './boolean'
 import { renderLeafWithEffects } from './effects'
@@ -251,17 +251,9 @@ function renderChildIds(
     (childId) => r.renderNode(canvas, graph, childId, overlays, absX, absY, frame),
     (childId) => {
       const child = graph.getNode(childId)
-      if (child)
-        renderMaskNodeContent(
-          r,
-          canvas,
-          graph,
-          drawnNode(r, child, overlays),
-          overlays,
-          absX,
-          absY,
-          frame
-        )
+      if (!child) return
+      const mask = drawnNode(r, child, overlays)
+      renderMaskNodeContent(r, canvas, graph, mask, overlays, absX, absY, frame)
     },
     // A playing timeline may move the mask or what it masks past their stored bounds.
     overlays.motion?.size || overlays.layerMotion?.size
@@ -271,7 +263,8 @@ function renderChildIds(
           return child
             ? subtreeVisualRectInParent(r.renderedBounds, graph, child, overlays.rotationPreview)
             : null
-        }
+        },
+    maskRunBackdrop(r, graph, overlays)
   )
 }
 
@@ -502,7 +495,7 @@ export function renderNode(
       }
     }
     if (needsNodeLayer) {
-      withNodeLayer(r, canvas, graph, node, opacity, layerBounds, drawLayer)
+      withNodeLayer(r, canvas, graph, node, opacity, layerBounds, drawLayer, overlays)
     } else {
       drawLayer()
     }

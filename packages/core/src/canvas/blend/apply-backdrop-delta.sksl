@@ -1,0 +1,6 @@
+// Applies a masked, encoded backdrop delta in src back onto the backdrop in dst:
+// dst + mask * (content - dst) = lerp(dst, content, mask). Pixels outside the layer keep dst.
+half4 main(half4 src, half4 dst) {
+  if (src.a == 0.0) return dst;
+  return dst + (src - half4(128.0 / 255.0)) * half(255.0 / 127.0);
+}

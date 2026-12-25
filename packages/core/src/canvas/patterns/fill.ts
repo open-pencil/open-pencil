@@ -54,6 +54,9 @@ function recordPatternTile(
 ): Shader {
   const tile = r.ck.LTRBRect(0, 0, layout.rect.width, layout.rect.height)
   const recorder = new r.ck.PictureRecorder()
+  // Pattern tiles draw into their own picture, independent of any enclosing backdrop-free layer.
+  const backdropDepth = r.backdropFreeLayers.length
+  r.backdropFreeLayers.push(false)
   try {
     const canvas = recorder.beginRecording(tile)
     drawingPictureRasterizedByExport(r.images, canvas, () => {
@@ -80,6 +83,7 @@ function recordPatternTile(
     picture.delete()
     return shader
   } finally {
+    r.backdropFreeLayers.length = backdropDepth
     recorder.delete()
   }
 }

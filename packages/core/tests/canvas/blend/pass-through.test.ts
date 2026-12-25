@@ -4,96 +4,34 @@ import { effect } from '#core-tests/canvas/blur/helpers'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { SceneGraph, type BlendMode, type Fill, type VectorNetwork } from '@open-pencil/scene-graph'
+import { SceneGraph, type BlendMode, type Fill } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { restoreBlendedLayer, saveLayerOverBackdrop } from '#core/canvas/blend/modes'
 import { withNodeLayer } from '#core/canvas/blend/node-layer'
 
-const SIZE = 40
-const STRIPE = 4
+import {
+  SIZE,
+  createBlendCanvas,
+  expectChannelsNear,
+  expectNear,
+  grey,
+  greyBackdrop,
+  nothing,
+  premultiplied,
+  squareNetwork,
+  stripes as stripedBackdrop,
+  type Scene
+} from './helpers'
 
 const ck = await getCanvasKit()
 const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
 afterAll(() => renderer.destroy())
 
-type Scene = (graph: SceneGraph, pageId: string) => void
-
-const nothing: Scene = () => undefined
-
-function grey(value: number, opacity = 1, blendMode: BlendMode = 'NORMAL'): Fill {
-  return {
-    type: 'SOLID',
-    color: { r: value, g: value, b: value, a: 1 },
-    opacity,
-    visible: true,
-    blendMode
-  }
-}
-
-function greyBackdrop(opacity = 1): Scene {
-  return (graph, pageId) => {
-    graph.createNode('RECTANGLE', pageId, {
-      width: SIZE,
-      height: SIZE,
-      fills: [grey(0.5, opacity)]
-    })
-  }
-}
-
-function renderScene(build: Scene, under: Scene): void {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  under(graph, page.id)
-  build(graph, page.id)
-  renderer.pageId = page.id
-  const canvas = renderer.surface.getCanvas()
-  canvas.clear(ck.TRANSPARENT)
-  renderer.renderSceneToCanvas(canvas, graph, page.id)
-}
-
-function renderCenter(build: Scene, under: Scene = greyBackdrop()): number[] {
-  renderScene(build, under)
-  return readCenter()
-}
-
-function renderMiddleRowRed(build: Scene, under: Scene): number[] {
-  renderScene(build, under)
-  const row = readPixels(0, SIZE / 2, SIZE)
-  return row.filter((_, index) => index % 4 === 0)
-}
-
-function readCenter(): number[] {
-  return readPixels(SIZE / 2, SIZE / 2, 1)
-}
-
-function readPixels(x: number, y: number, width: number): number[] {
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = expectDefined(
-      image.readPixels(x, y, {
-        width,
-        height: 1,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return Array.from(pixels)
-  } finally {
-    image.delete()
-  }
-}
-
-function expectNear(actual: number, expected: number) {
-  expect(Math.abs(actual - expected)).toBeLessThan(2)
-}
-
-function expectChannelsNear(actual: number[], expected: number[]) {
-  expected.forEach((channel, index) => expectNear(actual[index], channel))
-}
+const { renderScene, readCenter, renderCenter, renderMiddleRowRed } = createBlendCanvas(
+  ck,
+  renderer
+)
 
 interface Layer {
   fill: Fill
@@ -122,10 +60,6 @@ function passThroughGroup(opacity: number, layers: Layer[]): Scene {
 
 function renderGroupRed(opacity: number, layers: Layer[], under = greyBackdrop()): number {
   return renderCenter(passThroughGroup(opacity, layers), under)[0]
-}
-
-function premultiplied(pixel: number[]): number[] {
-  return [...pixel.slice(0, 3).map((channel) => (channel * pixel[3]) / 255), pixel[3]]
 }
 
 // Live-measured in Figma: a 50% grey backdrop under a pass-through frame at 50% and 70%.
@@ -265,27 +199,7 @@ describe('a pass-through layer with opacity whose own paints blend', () => {
   })
 })
 
-function squareNetwork(regionFills: Fill[]): VectorNetwork {
-  const corners = [
-    { x: 0, y: 0 },
-    { x: SIZE, y: 0 },
-    { x: SIZE, y: SIZE },
-    { x: 0, y: SIZE }
-  ]
-  const straight = { tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
-  return {
-    vertices: corners,
-    segments: corners.map((_, index) => ({ start: index, end: (index + 1) % 4, ...straight })),
-    regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2, 3]], fills: regionFills }]
-  }
-}
-
-const stripes: Scene = (graph, pageId) => {
-  graph.createNode('RECTANGLE', pageId, { width: SIZE, height: SIZE, fills: [grey(0)] })
-  for (let x = 0; x < SIZE; x += STRIPE * 2) {
-    graph.createNode('RECTANGLE', pageId, { x, width: STRIPE, height: SIZE, fills: [grey(1)] })
-  }
-}
+const stripes = stripedBackdrop(grey(0), grey(1))
 
 function halfPassThroughFrame(graph: SceneGraph, pageId: string): string {
   return graph.createNode('FRAME', pageId, {
@@ -351,6 +265,82 @@ describe('background blur and pass-through opacity', () => {
     const opaque = renderMiddleRowRed(blurredShape(1), stripes)
     const half = renderMiddleRowRed(blurredShape(0.5), stripes)
     half.forEach((red, x) => expectNear(red, (opaque[x] + backdrop[x]) / 2))
+  })
+
+  test('fades the background blur of a translucent NORMAL shape over the backdrop', () => {
+    const blurredNormal = (opacity: number, blurred = true): Scene => {
+      return (graph, pageId) => {
+        graph.createNode('RECTANGLE', pageId, {
+          width: SIZE,
+          height: SIZE,
+          blendMode: 'NORMAL',
+          fills: [grey(1, 0.01)],
+          opacity,
+          effects: blurred ? [effect('BACKGROUND_BLUR', 4)] : []
+        })
+      }
+    }
+    const backdrop = renderMiddleRowRed(nothing, stripes)
+    const opaque = renderMiddleRowRed(blurredNormal(1), stripes)
+    const half = renderMiddleRowRed(blurredNormal(0.5), stripes)
+    expect(opaque).not.toEqual(renderMiddleRowRed(blurredNormal(1, false), stripes))
+    expect(half).not.toEqual(renderMiddleRowRed(blurredNormal(0.5, false), stripes))
+    half.forEach((red, x) => expectNear(red, (opaque[x] + backdrop[x]) / 2))
+  })
+
+  test('keeps a translucent NORMAL layer isolated when its blur does not draw or a child blends', () => {
+    const skippedBlur: Scene = (graph, pageId) => {
+      graph.createNode('RECTANGLE', pageId, {
+        width: SIZE,
+        height: SIZE,
+        blendMode: 'NORMAL',
+        opacity: 0.5,
+        fills: [],
+        strokes: [{ ...grey(0.4, 1, 'MULTIPLY'), weight: SIZE * 2, align: 'CENTER' }],
+        strokeWeight: SIZE * 2,
+        strokeAlign: 'CENTER',
+        effects: [effect('BACKGROUND_BLUR', 4)]
+      })
+    }
+    const skippedControl: Scene = (graph, pageId) => {
+      graph.createNode('RECTANGLE', pageId, {
+        width: SIZE,
+        height: SIZE,
+        blendMode: 'NORMAL',
+        opacity: 0.5,
+        fills: [],
+        strokes: [{ ...grey(0.4, 1, 'MULTIPLY'), weight: SIZE * 2, align: 'CENTER' }],
+        strokeWeight: SIZE * 2,
+        strokeAlign: 'CENTER'
+      })
+    }
+    // Isolated NORMAL layers composite 0.4 at 50% opacity over 50% grey -> 0.45 (~115), whereas
+    // leaking MULTIPLY to the 50% grey backdrop would produce MULTIPLY_AT_HALF (90).
+    const skipped = renderCenter(skippedBlur)
+    expectNear(skipped[0], 115)
+    expectChannelsNear(skipped, renderCenter(skippedControl))
+
+    const normalGroup = (blurred: boolean): Scene => {
+      return (graph, pageId) => {
+        const frame = graph.createNode('FRAME', pageId, {
+          width: SIZE,
+          height: SIZE,
+          blendMode: 'NORMAL',
+          opacity: 0.5,
+          fills: [grey(1, 0.01)],
+          effects: blurred ? [effect('BACKGROUND_BLUR', 4)] : []
+        })
+        graph.createNode('RECTANGLE', frame.id, {
+          width: SIZE,
+          height: SIZE,
+          fills: [grey(0.4)],
+          blendMode: 'MULTIPLY'
+        })
+      }
+    }
+    const blurred = renderCenter(normalGroup(true))
+    expectNear(blurred[0], 115)
+    expectChannelsNear(blurred, renderCenter(normalGroup(false)))
   })
 
   test('blurs under a translucent frame whether or not a child blends', () => {
