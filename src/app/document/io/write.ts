@@ -26,6 +26,8 @@ type DocumentWriterOptions = {
   getStorageBinding: () => StorageDocumentBinding | null
   getStorageSaveBase: () => StorageSaveBase | null
   setStorageSaveBase: (base: StorageSaveBase | null) => void
+  /** The room a storage save is written for now, or null when it is no room's. */
+  getStorageSaveRoom?: () => string | null
   getDocumentKeeper: () => DocumentKeeper | null
   /** The file name a keeper is handed. */
   getDownloadName: () => string | null
@@ -47,6 +49,8 @@ interface WriteTarget {
   fileHandle: FileSystemFileHandle | null
   /** The tab's save base when the save was asked for, which its content was made from. */
   base: StorageSaveBase | null
+  /** The room the tab followed as the save's file was captured. */
+  roomId: string | null
 }
 
 /** How many bytes one raw `write_file` call carries; smaller archive chunks are gathered. */
@@ -112,6 +116,7 @@ export function createDocumentWriter({
   getStorageBinding,
   getStorageSaveBase,
   setStorageSaveBase,
+  getStorageSaveRoom,
   getDocumentKeeper,
   getDownloadName,
   setSavedVersion,
@@ -144,6 +149,16 @@ export function createDocumentWriter({
     return opened === undefined ? base : opened
   }
 
+  /**
+   * The room a save to `storage` is written for: the one the tab followed both as the file was
+   * captured and once it is read out, since a room it came to follow meanwhile may hold another
+   * document than the file; none once the tab is bound elsewhere.
+   */
+  const roomOf = (storage: StorageDocumentBinding, capturedIn: string | null) => {
+    const now = storage === getStorageBinding() ? (getStorageSaveRoom?.() ?? null) : null
+    return capturedIn !== null && now === capturedIn ? now : null
+  }
+
   /** The last storage save: where it went, the content it built on, and the base it left. */
   let previous: {
     storage: StorageDocumentBinding
@@ -154,7 +169,15 @@ export function createDocumentWriter({
   async function writeNow(
     stream: ReadableStream<Uint8Array>,
     version: number,
-    { storage, keeper, fileName, filePath, fileHandle, base: askedWith }: WriteTarget,
+    {
+      storage,
+      keeper,
+      fileName,
+      filePath,
+      fileHandle,
+      base: askedWith,
+      roomId: capturedIn
+    }: WriteTarget,
     statuses: StorageLayerStatus[] | undefined
   ): Promise<boolean> {
     try {
@@ -170,14 +193,17 @@ export function createDocumentWriter({
           previous?.storage === storage && previous.lineage === lineage
             ? previous.result
             : askedWith
+        const figBytes = await new Response(stream).blob()
+        const roomId = roomOf(storage, capturedIn)
         const { base } = await persistStorageCanvasLocally({
           ...storageLocationOf(storage),
           canvasId: storage.documentId,
           name: state.documentName || 'Untitled',
-          figBytes: await new Response(stream).blob(),
+          figBytes,
           coverBytes,
           statuses,
-          base: madeFrom
+          base: madeFrom,
+          roomId
         })
         lineages.set(base, lineage)
         previous = { storage, lineage, result: base }
@@ -234,6 +260,7 @@ export function createDocumentWriter({
   return function writeFile(
     stream: ReadableStream<Uint8Array>,
     version: number,
+    roomId: string | null = null,
     statuses?: StorageLayerStatus[]
   ): Promise<boolean> {
     const target: WriteTarget = {
@@ -242,7 +269,8 @@ export function createDocumentWriter({
       fileName: getDownloadName() ?? `${state.documentName || 'Untitled'}.fig`,
       filePath: getFilePath(),
       fileHandle: getFileHandle(),
-      base: getStorageSaveBase()
+      base: getStorageSaveBase(),
+      roomId
     }
     return writes.run(() => writeNow(stream, version, target, statuses))
   }

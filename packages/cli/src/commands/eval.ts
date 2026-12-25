@@ -28,7 +28,7 @@ function serializeResult(value: unknown): unknown {
 }
 
 export default defineCommand({
-  meta: { description: 'Execute JavaScript with Figma plugin API' },
+  meta: { name: 'eval', description: 'Execute JavaScript with Figma plugin API' },
   args: {
     file: {
       type: 'positional',

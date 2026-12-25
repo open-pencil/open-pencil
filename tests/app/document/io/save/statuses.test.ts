@@ -38,7 +38,7 @@ function cloudDocument() {
   const actions = createSaveActions({
     state: { ...createDefaultEditorState('page'), documentName: 'Design' },
     version: () => 1,
-    buildFigStream: () => exported.promise,
+    buildFigStream: async () => ({ stream: await exported.promise, roomId: null }),
     getFilePath: () => null,
     setFilePath: vi.fn(),
     getFileHandle: () => null,
@@ -49,6 +49,7 @@ function cloudDocument() {
     setStorageBinding: vi.fn(),
     getStorageSaveBase: () => null,
     setStorageSaveBase: vi.fn(),
+    getStorageSaveRoom: () => null,
     getDocumentKeeper: () => null,
     setDocumentKeeper: vi.fn(),
     hasWritableSource: () => true,

@@ -19,6 +19,7 @@ import {
 } from '@open-pencil/package-artifacts-tools/tarball'
 import { verifyArtifactConsumers } from '@open-pencil/package-quality-tools/consumer'
 
+import { assertProgramsPrepared } from './cli-binary/prepared'
 import { assertNoticesPrepared } from './notices/artifacts'
 import { NPM_RELEASE_POLICY } from './policy'
 import {
@@ -135,10 +136,9 @@ export async function packReleasePackages(
   const paths = releasePaths(root)
   const packDirectory = options.packDirectory ?? npmPackDirectory
   const plan = await createPublicationPlan(root, isPublished)
-  await assertNoticesPrepared(
-    paths.prepared,
-    plan.map(({ package: pkg }) => pkg.directory)
-  )
+  const directories = plan.map(({ package: pkg }) => pkg.directory)
+  await assertNoticesPrepared(paths.prepared, directories)
+  await assertProgramsPrepared(paths.prepared, directories)
   await rm(paths.artifacts, { recursive: true, force: true })
   await mkdir(paths.artifacts, { recursive: true })
 

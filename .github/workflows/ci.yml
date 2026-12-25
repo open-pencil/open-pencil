@@ -186,12 +186,13 @@ jobs:
           key: npm-consumers-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: npm-consumers-${{ runner.os }}-
 
-      - name: Validate installed package artifacts with Node and Bun
-        run: bun run test:packages
-
+      # Into their npm packages, so the consumer below installs and runs this system's program.
       # The other platforms' programs run on their own systems in cli-programs.yml.
       - name: Compile the CLI for Linux
         run: bun run build:cli-programs --platforms containers
+
+      - name: Validate installed package artifacts with Node and Bun
+        run: bun run test:packages
 
       - name: Run the compiled CLI in bare containers
         run: bun run test:cli-programs --platforms containers

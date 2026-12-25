@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+
 /** A platform the CLI is compiled for, and where its program is run before it ships. */
 export interface CLIPlatform {
   /** `<os>-<cpu>`, with `-musl` for Linux systems built on it, such as Alpine. */
@@ -49,8 +52,36 @@ export function selectPlatforms(names: string): readonly CLIPlatform[] {
   })
 }
 
-/** Where a platform's program lies in the folder all of them are compiled into. */
+/**
+ * The platforms whose npm package the workspace at `root` declares, which its release must ship:
+ * none in a tag from before the packages, which a release is rebuilt from with today's tooling.
+ */
+export function declaredPlatforms(root: string): readonly CLIPlatform[] {
+  return cliPlatforms.filter(({ name }) =>
+    existsSync(join(root, CLI_PROGRAMS_FOLDER, name, 'package.json'))
+  )
+}
+
+/** The folder of the platforms' npm packages, each of which ships its platform's program. */
+export const CLI_PROGRAMS_FOLDER = 'packages/cli-programs'
+
+/** The npm package that ships a platform's program, which `@open-pencil/cli` depends on. */
+export function programPackage(platform: CLIPlatform): string {
+  return `@open-pencil/cli-${platform.name}`
+}
+
+/** Where a platform's program lies in the folder of the packages, which is where it ships. */
 export function programPath(platform: CLIPlatform): string {
+  return `${platform.name}/${programFile(platform)}`
+}
+
+/** Where a platform's program lies in its npm package. */
+export function programFile(platform: CLIPlatform): string {
   const extension = platform.name.startsWith('windows') ? '.exe' : ''
-  return `${platform.name}/openpencil${extension}`
+  return `dist/openpencil${extension}`
+}
+
+/** Where the third-party notices of a platform's program lie, beside it. */
+export function programNoticesPath(platform: CLIPlatform): string {
+  return `${platform.name}/dist/THIRD-PARTY-NOTICES.md`
 }

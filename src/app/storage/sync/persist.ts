@@ -36,6 +36,8 @@ export type PersistStorageCanvasOptions = StorageLocation & {
    * content is taken to build on what the local copy holds, as a document's first save does.
    */
   base?: StorageSaveBase | null
+  /** The room the save was written for, which the base it leaves names; none for no room. */
+  roomId?: string | null
 }
 
 /** The preview a `.fig` carries, read in place. */
@@ -186,7 +188,11 @@ export async function persistStorageCanvasLocally(
   })
   return {
     revision: metadata.revision,
-    base: { localRevision: metadata.revision, remoteRevision: builtOn }
+    base: {
+      localRevision: metadata.revision,
+      remoteRevision: builtOn,
+      ...(options.roomId ? { roomId: options.roomId } : {})
+    }
   }
 }
 

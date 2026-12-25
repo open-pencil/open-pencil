@@ -98,6 +98,55 @@ export async function dropCanvasUploads(canvasId: string): Promise<void> {
 }
 
 /**
+ * Which of a document's saves `revisions` go: all of them, except one the copy holds while another
+ * save of the document waits to upload, queued or set aside, as one made outside a room behind the
+ * room's. Dropped, it would leave the copy holding a save nothing sends, which a choice for the
+ * other save cannot take the place of; it stays queued and is settled in turn like any other save.
+ */
+async function savesToDrop(
+  canvasId: string,
+  revisions: ReadonlySet<number>
+): Promise<ReadonlySet<number>> {
+  const store = getLocalCanvasStore()
+  const copy = await store.getMeta(canvasId)
+  if (!copy || !revisions.has(copy.revision)) return revisions
+  const another = (revision: number) => !revisions.has(revision)
+  const waiting =
+    (await queuedSaves(getOutbox(), canvasId)).some((job) => another(job.revision)) ||
+    (await store.listKeptSaves()).some((kept) => kept.id === canvasId && another(kept.revision))
+  return waiting
+    ? new Set([...revisions].filter((revision) => revision !== copy.revision))
+    : revisions
+}
+
+/**
+ * Drops the queued uploads of a document's saves `revisions`, and what was kept of them, for edits
+ * kept elsewhere; other saves of the document stay and upload in turn. Returns those of
+ * `revisions` it kept, as the copy's while another save waits or one added to `revisions` since
+ * it started, which stay queued.
+ */
+export async function dropCanvasSaves(
+  canvasId: string,
+  revisions: ReadonlySet<number>
+): Promise<ReadonlySet<number>> {
+  if (revisions.size === 0) return new Set()
+  const store = getLocalCanvasStore()
+  const outbox = getOutbox()
+  // The saves asked for now: one its caller records in `revisions` while this runs stays queued,
+  // and is returned with those kept.
+  const dropped = await savesToDrop(canvasId, new Set(revisions))
+  // The kept saves go first: a job left without its save is dropped when it runs, while a kept
+  // save left without its job would wait for one.
+  for (const revision of dropped) await store.dropKeptSaves(canvasId, revision)
+  for (const job of await queuedSaves(outbox, canvasId)) {
+    if (dropped.has(job.revision)) await outbox.remove(job.id)
+  }
+  // A save that waited behind one dropped, as behind a conflict, has no wake of its own coming.
+  void kickSyncEngine()
+  return new Set([...revisions].filter((revision) => !dropped.has(revision)))
+}
+
+/**
  * Writes the provider's `content` as the document's copy, unless a save still waits to upload,
  * and only over the copy as `meta` read it: a save made since keeps it. Returns the copy's
  * revision that holds the content, or null when the copy keeps a save.
