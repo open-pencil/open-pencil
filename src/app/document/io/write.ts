@@ -11,6 +11,7 @@ import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageCoverDrawer } from '@/app/integrations/storage/providers'
 import type { StorageCoverDrawer, StorageDocumentBinding } from '@/app/integrations/storage/types'
 import { persistStorageCanvasLocally } from '@/app/storage/sync/persist'
+import type { StorageSaveBase } from '@/app/storage/sync/types'
 import { isTauri } from '@/app/tauri/env'
 
 type WriteDocumentState = { documentName: string }
@@ -20,6 +21,8 @@ type DocumentWriterOptions = {
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
   getStorageBinding: () => StorageDocumentBinding | null
+  getStorageSaveBase: () => StorageSaveBase | null
+  setStorageSaveBase: (base: StorageSaveBase | null) => void
   getDocumentKeeper: () => DocumentKeeper | null
   /** The file name a keeper is handed. */
   getDownloadName: () => string | null
@@ -39,6 +42,8 @@ interface WriteTarget {
   fileName: string
   filePath: string | null
   fileHandle: FileSystemFileHandle | null
+  /** The tab's save base when the save was asked for, which its content was made from. */
+  base: StorageSaveBase | null
 }
 
 /** Runs before a save touches its file and again right before it replaces it; throwing keeps it. */
@@ -89,6 +94,7 @@ async function saveTauriFile(
   stream: ReadableStream<Uint8Array>,
   beforeReplace?: BeforeReplace
 ): Promise<boolean> {
+  await beforeReplace?.()
   if ((await lstat(path).catch(() => null))?.isSymlink) {
     await writeTauriFile(path, stream)
     return false
@@ -105,11 +111,31 @@ async function saveTauriFile(
   }
 }
 
+/** The browser writes into a copy and swaps it in on close; a failure discards the copy. */
+async function saveHandleFile(
+  handle: FileSystemFileHandle,
+  stream: ReadableStream<Uint8Array>,
+  beforeReplace?: BeforeReplace
+): Promise<void> {
+  await beforeReplace?.()
+  const writable = await handle.createWritable()
+  await stream.pipeTo(writable, { preventClose: true })
+  try {
+    await beforeReplace?.()
+  } catch (error) {
+    await writable.abort(error)
+    throw error
+  }
+  await writable.close()
+}
+
 export function createDocumentWriter({
   state,
   getFilePath,
   getFileHandle,
   getStorageBinding,
+  getStorageSaveBase,
+  setStorageSaveBase,
   getDocumentKeeper,
   getDownloadName,
   setSavedVersion,
@@ -132,10 +158,27 @@ export function createDocumentWriter({
     return true
   }
 
+  /**
+   * The content each save's base came from: what the tab opened or reloaded, which its saves'
+   * bases chain from. A base that is no save's is its own.
+   */
+  const lineages = new WeakMap<StorageSaveBase, StorageSaveBase | null>()
+  const lineageOf = (base: StorageSaveBase | null) => {
+    const opened = base && lineages.get(base)
+    return opened === undefined ? base : opened
+  }
+
+  /** The last storage save: where it went, the content it built on, and the base it left. */
+  let previous: {
+    storage: StorageDocumentBinding
+    lineage: StorageSaveBase | null
+    result: StorageSaveBase
+  } | null = null
+
   async function writeNow(
     stream: ReadableStream<Uint8Array>,
     version: number,
-    { storage, keeper, fileName, filePath, fileHandle }: WriteTarget,
+    { storage, keeper, fileName, filePath, fileHandle, base: askedWith }: WriteTarget,
     beforeReplace?: BeforeReplace
   ): Promise<boolean> {
     try {
@@ -143,13 +186,29 @@ export function createDocumentWriter({
         // Drawn before the file is read out, from the same state the file holds.
         const draw = storageCoverDrawer(storage.providerId)
         const coverBytes = draw ? (buildCover?.(draw) ?? null) : null
-        await persistStorageCanvasLocally({
+        // The content holds every save the tab was asked for before it from the same content, and
+        // saves run one at a time, so it was made from the last of them. A reload or a save
+        // elsewhere meanwhile does not move it onto what the copy holds since.
+        const lineage = lineageOf(askedWith)
+        const madeFrom =
+          previous?.storage === storage && previous.lineage === lineage
+            ? previous.result
+            : askedWith
+        const { base } = await persistStorageCanvasLocally({
           ...storageLocationOf(storage),
           canvasId: storage.documentId,
           name: state.documentName || 'Untitled',
           figBytes: await new Response(stream).blob(),
-          coverBytes
+          coverBytes,
+          base: madeFrom
         })
+        lineages.set(base, lineage)
+        previous = { storage, lineage, result: base }
+        // The tab's next save builds on this one, unless the tab took other content meanwhile.
+        const current = getStorageSaveBase()
+        if (getStorageBinding() === storage && (current === askedWith || current === madeFrom)) {
+          setStorageSaveBase(base)
+        }
         return await finishWrite(version)
       }
       if (keeper) {
@@ -161,24 +220,13 @@ export function createDocumentWriter({
         return await finishWrite(version)
       }
       if (filePath && isTauri()) {
-        await beforeReplace?.()
         const replaced = await saveTauriFile(filePath, stream, beforeReplace)
         const finished = await finishWrite(version)
         if (replaced) onFileReplaced?.()
         return finished
       }
       if (fileHandle) {
-        // The browser writes into a copy and swaps it in on close; a failure discards the copy.
-        await beforeReplace?.()
-        const writable = await fileHandle.createWritable()
-        await stream.pipeTo(writable, { preventClose: true })
-        try {
-          await beforeReplace?.()
-        } catch (error) {
-          await writable.abort(error)
-          throw error
-        }
-        await writable.close()
+        await saveHandleFile(fileHandle, stream, beforeReplace)
         return await finishWrite(version)
       }
       await stream.cancel()
@@ -216,7 +264,8 @@ export function createDocumentWriter({
       keeper: getDocumentKeeper(),
       fileName: getDownloadName() ?? `${state.documentName || 'Untitled'}.fig`,
       filePath: getFilePath(),
-      fileHandle: getFileHandle()
+      fileHandle: getFileHandle(),
+      base: getStorageSaveBase()
     }
     return writes.run(() => writeNow(stream, version, target, beforeReplace))
   }

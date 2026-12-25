@@ -14,6 +14,8 @@ export default {
     detail: 'mt-0.5 text-2xs leading-relaxed text-muted',
     facts: 'mt-3 flex flex-col gap-1 rounded-md bg-panel-field px-2.5 py-2 text-2xs',
     fact: 'flex justify-between gap-3 [&_dt]:text-muted [&_dd]:truncate [&_dd]:text-surface',
-    actions: 'mt-3 flex flex-wrap items-center gap-2'
+    actions: 'mt-3 flex flex-wrap items-center gap-2',
+    // The action a state calls for takes its own row; Share and the workspace follow below.
+    leadAction: 'basis-full'
   }
 } as const

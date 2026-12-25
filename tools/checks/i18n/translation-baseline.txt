@@ -972,6 +972,7 @@ pt-br:settings.cache
 de:tools.zoom
 es:tools.zoom
 fr:tools.zoom
+it:automation.signInAccount
 it:tools.zoom
 pt-br:tools.zoom
 de:panels/pickers.iconRenderingPalette

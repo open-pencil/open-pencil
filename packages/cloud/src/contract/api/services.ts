@@ -11,6 +11,8 @@ import {
 import {
   CLOUD_SERVICES_API_PATHS,
   creditWalletSchema,
+  inspirationRequestSchema,
+  inspirationResponseSchema,
   searchRequestSchema,
   searchResponseSchema,
   serviceCatalogSchema,
@@ -35,7 +37,11 @@ export const servicesContract = {
   search: oc
     .meta(at('POST', CLOUD_SERVICES_API_PATHS.search))
     .input(v.object({ body: searchRequestSchema }))
-    .output(searchResponseSchema)
+    .output(searchResponseSchema),
+  inspiration: oc
+    .meta(at('POST', CLOUD_SERVICES_API_PATHS.inspiration))
+    .input(v.object({ body: inspirationRequestSchema }))
+    .output(inspirationResponseSchema)
 }
 
 /** What the billing service answers below its discovered `endpoint`, for the account's own pages. */

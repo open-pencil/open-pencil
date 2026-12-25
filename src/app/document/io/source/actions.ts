@@ -20,7 +20,12 @@ import {
   isFigArchiveName
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
-import { FileChangedOnDiskError, readFileModified } from '@/app/document/io/source/modified'
+import {
+  AUTOSAVE_PAUSED,
+  FileChangedOnDiskError,
+  readFileModified,
+  requireUnchangedFile
+} from '@/app/document/io/source/modified'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
 import type { DocumentKeeper, DocumentSourceAccess } from '@/app/document/io/types'
 import { createDocumentRecovery, type RecoverySource } from '@/app/document/recovery'
@@ -36,6 +41,7 @@ import {
 } from '@/app/libraries/places/files'
 import { cacheRecentFileCover, drawHomeCardCover } from '@/app/recent-files'
 import { createCanvasId } from '@/app/storage/id'
+import type { StorageSaveBase } from '@/app/storage/sync/types'
 import { isTauri } from '@/app/tauri/env'
 import { trackDocumentFormat } from '@/app/telemetry'
 
@@ -68,6 +74,8 @@ export function createDocumentSourceActions({
   setDownloadName,
   getStorageBinding,
   setStorageBinding,
+  getStorageSaveBase,
+  setStorageSaveBase,
   getDocumentKeeper,
   setDocumentKeeper,
   hasWritableSource,
@@ -215,6 +223,8 @@ export function createDocumentSourceActions({
     setDownloadName,
     getStorageBinding,
     setStorageBinding,
+    getStorageSaveBase,
+    setStorageSaveBase,
     getDocumentKeeper,
     setDocumentKeeper,
     hasWritableSource,
@@ -293,21 +303,10 @@ export function createDocumentSourceActions({
     const known = getSourceModified()
     if (known !== null && now === known) return
     state.autosaveEnabled = false
-    throw new FileChangedOnDiskError(
-      "The file changed since this document read it, or its time can't be read; automatic saving is paused."
-    )
+    throw new FileChangedOnDiskError(AUTOSAVE_PAUSED)
   }
 
-  /**
-   * Refuses to write over a file whose time is not the one the document read or wrote it at. A
-   * file that is gone, or whose time was never read, has nothing to compare and is written.
-   */
-  async function refuseReplacingChanges() {
-    const now = await readFileModified(sourceFile())
-    const known = getSourceModified()
-    if (known === null || now === null || now === known) return
-    throw new FileChangedOnDiskError()
-  }
+  const refuseReplacingChanges = () => requireUnchangedFile(sourceFile(), getSourceModified)
 
   /** Saves in place, unless another program changed the file and `replaceChanged` is not given. */
   function saveInPlace({ replaceChanged = false }: { replaceChanged?: boolean } = {}) {
@@ -374,7 +373,15 @@ export function createDocumentSourceActions({
     }
   }
 
-  function setStorageDocumentSource(binding: StorageDocumentBinding, documentName: string) {
+  /**
+   * Saves the document to stored `binding` from now on, its content made from `base`: the revision
+   * it was read from. Without one, its saves build on what this device's copy holds.
+   */
+  function setStorageDocumentSource(
+    binding: StorageDocumentBinding,
+    documentName: string,
+    base: StorageSaveBase | null = null
+  ) {
     stopWatchingFile()
     setFileHandle(null)
     setFilePath(null)
@@ -382,6 +389,7 @@ export function createDocumentSourceActions({
     setSourceIdentity({ handle: null, path: null })
     setDocumentKeeper(null)
     setStorageBinding(binding)
+    setStorageSaveBase(base)
     state.documentName = documentName
     state.autosaveEnabled = true
     markDocumentOpened()
@@ -440,7 +448,11 @@ export function createDocumentSourceActions({
     if (retargeting) return false
     retargeting = true
     committedSource = recoverySource()
-    const previous = { ...currentTarget(), documentName: state.documentName }
+    const previous = {
+      ...currentTarget(),
+      storageSaveBase: getStorageSaveBase(),
+      documentName: state.documentName
+    }
     const librariesBefore = libraryFileLocations(editor.graph)
     planTarget()
     const planned = currentTarget()
@@ -457,6 +469,7 @@ export function createDocumentSourceActions({
         now.downloadName !== planned.downloadName
       if (moved) return
       setStorageBinding(previous.storageBinding)
+      setStorageSaveBase(previous.storageSaveBase)
       setDocumentKeeper(previous.keeper)
       setFileHandle(previous.fileHandle)
       setFilePath(previous.filePath)
@@ -499,10 +512,8 @@ export function createDocumentSourceActions({
     // Only the desktop app writes paths; a browser would fall back to a download.
     if (!isTauri()) return false
     // The file it already has may hold changes the document never read; another is the caller's.
-    const saved = await saveToNewTarget(
-      () => setPlannedFilePath(path),
-      path === getFilePath() ? refuseReplacingChanges : undefined
-    )
+    const beforeReplace = path === getFilePath() ? refuseReplacingChanges : undefined
+    const saved = await saveToNewTarget(() => setPlannedFilePath(path), beforeReplace)
     if (saved) {
       // An edit made while the save ran saves now, as autosave turns on.
       turnAutosave(autosaveFilesEnabled.value)
@@ -572,7 +583,6 @@ export function createDocumentSourceActions({
     hasUnsavedDocumentEdits: changes.hasUnsavedDocumentEdits,
     lastEditedAt: changes.editedAt,
     markDocumentSaved,
-    /** Notes the file's time once the document is read from it again. */
     /** Notes the file's time the document was read at: `modified` when it was read beforehand. */
     noteSourceRead: (modified?: number | null) => void noteSourceModified(modified),
     markDocumentChanged: changes.markChanged,
