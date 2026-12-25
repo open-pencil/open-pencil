@@ -185,7 +185,12 @@ describe('Cloud document rooms, unsaved edits', () => {
     })
     cleanups.push(() => read.mockRestore())
     // The tab's save landed locally, as autosave leaves it, and is still on its way.
-    ada.setStorageSaveBase({ localRevision: saved.revision, remoteRevision: null })
+    // A save made in the room names it, as the tab's writes do.
+    ada.setStorageSaveBase({
+      localRevision: saved.revision,
+      remoteRevision: null,
+      roomId: session.roomId
+    })
     ada.markDocumentSaved()
     await until(() => reads > 0)
     expect(session.saves.unsaved()).toBe(true)

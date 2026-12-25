@@ -7,7 +7,7 @@ import { documentFileName, documentNameFromFigPath } from '@/app/document/io/nam
 import { startSaveProgress, type SaveProgress } from '@/app/document/io/save/feedback'
 import { chooseBrowserFigSaveHandle, chooseTauriFigSavePath } from '@/app/document/io/save/targets'
 import type { NamedDocumentState } from '@/app/document/io/state'
-import type { DocumentSourceAccess } from '@/app/document/io/types'
+import type { DocumentFileStream, DocumentSourceAccess } from '@/app/document/io/types'
 import { createDocumentWriter } from '@/app/document/io/write'
 import type { StorageCoverDrawer } from '@/app/integrations/storage/types'
 import { rememberRecentFile } from '@/app/recent-files'
@@ -15,13 +15,13 @@ import { IS_TAURI } from '@/constants'
 
 type SaveActionsOptions = Omit<
   DocumentSourceAccess,
-  'getSavedVersion' | 'getSourceModified' | 'setSourceModified'
+  'getSavedVersion' | 'getSourceModified' | 'setSourceModified' | 'setStorageSaveRoom'
 > & {
   state: NamedDocumentState
   /** The document's content revision, recorded as the saved version. */
   version: () => number
   /** The `.fig`, encoded and compressed, streaming as its target writes it. */
-  buildFigStream: () => Promise<ReadableStream<Uint8Array>>
+  buildFigStream: () => Promise<DocumentFileStream>
   startWatchingFile: () => void
   /** Draws the cover storage shows of the document as it is saved, with the provider's `draw`. */
   buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
@@ -45,6 +45,7 @@ export function createSaveActions({
   setStorageBinding,
   getStorageSaveBase,
   setStorageSaveBase,
+  getStorageSaveRoom,
   getDocumentKeeper,
   setDocumentKeeper,
   hasWritableSource,
@@ -64,6 +65,7 @@ export function createSaveActions({
     getStorageBinding,
     getStorageSaveBase,
     setStorageSaveBase,
+    getStorageSaveRoom,
     getDocumentKeeper,
     getDownloadName,
     setSavedVersion,
@@ -75,7 +77,7 @@ export function createSaveActions({
 
   async function buildVersionedFigStream() {
     const version = currentVersion()
-    return { stream: await buildFigStream(), version }
+    return { ...(await buildFigStream()), version }
   }
 
   /** Runs a save the person waits for, showing its progress once it takes a while. */
@@ -88,15 +90,21 @@ export function createSaveActions({
     }
   }
 
+  /** Writes the document to where it saves now, as a save the person waits for. */
+  function writeWithProgress(): Promise<boolean> {
+    return withProgress(async (progress) => {
+      const { stream, version, roomId } = await buildVersionedFigStream()
+      return writeFile(progress.track(stream), version, roomId)
+    })
+  }
+
   function saveFigFile() {
     const filePath = getFilePath()
     const fileHandle = getFileHandle()
     const storageBinding = getStorageBinding()
     const downloadName = getDownloadName()
     if (hasWritableSource()) {
-      return withProgress(async (progress) => {
-        const { stream, version } = await buildVersionedFigStream()
-        const wrote = await writeFile(progress.track(stream), version)
+      return writeWithProgress().then((wrote) => {
         if (wrote && !storageBinding) setSourceIdentity({ handle: fileHandle, path: filePath })
         return wrote
       })
@@ -121,10 +129,7 @@ export function createSaveActions({
       setFilePath(path)
       setFileHandle(null)
       state.documentName = documentNameFromFigPath(path)
-      const wrote = await withProgress(async (progress) => {
-        const { stream, version } = await buildVersionedFigStream()
-        return writeFile(progress.track(stream), version)
-      })
+      const wrote = await writeWithProgress()
       if (wrote) {
         setSourceIdentity({ handle: null, path })
         // A file saved to disk is listed on Home like one opened from there.
@@ -150,10 +155,7 @@ export function createSaveActions({
       setFilePath(null)
       state.documentName = documentNameFromFigPath(handle.name)
       try {
-        const wrote = await withProgress(async (progress) => {
-          const { stream, version } = await buildVersionedFigStream()
-          return writeFile(progress.track(stream), version)
-        })
+        const wrote = await writeWithProgress()
         if (wrote) {
           setSourceIdentity({ handle, path: null })
           onSavedToNewFile?.()
