@@ -25,6 +25,11 @@ import {
   type StoredLayer
 } from './document-change'
 import { bringBackKeptMain, isKept, keepNeededLayers, neverWent } from './kept-mains'
+import {
+  detachFromMainsTakenApart,
+  detachFromMissingMains,
+  withoutLostInstances
+} from './lost-mains'
 import { writeRecord, type RecordChange, type Side } from './records'
 import { carryChildren, keepLiveOrder, renamesTo } from './renamed-layers'
 
@@ -268,9 +273,11 @@ function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void 
  */
 function keepOthersLayers(graph: SceneGraph, removed: readonly StoredLayer[]): void {
   const removedIds = new Set(removed.map((node) => node.id))
-  for (const { id } of removed) {
+  for (const { id, type } of removed) {
     const live = graph.getNode(id)
-    if (!live) continue
+    // What a made instance shows goes with it, also once it was detached into other layers.
+    const isDetached = type === 'INSTANCE' && live?.type !== 'INSTANCE'
+    if (!live || isDetached) continue
     const others = live.childIds.filter((childId) => !removedIds.has(childId))
     if (others.length === 0) continue
     // The nearest ancestor that stays, found by the graph's walk, which stops on a parent cycle,
@@ -304,6 +311,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
       throw new Error(`Layer id collision ${id}: the step cannot be replayed`)
     }
   }
+  detachFromMainsTakenApart(graph, change, side)
   if (change.settings) restoreSettings(graph, change.settings, side)
   restoreRecordChanges(graph.variableCollections, change.collections, side, (id) =>
     graph.willChangeCollection(id)
@@ -442,7 +450,8 @@ export function restoreDocumentChange(
   selection: SelectionChange = 'clear'
 ): void {
   const colorSpace = ctx.graph.documentColorSpace
-  applyDocumentChange(ctx.graph, change, side)
+  applyDocumentChange(ctx.graph, withoutLostInstances(ctx.graph, change, side), side)
+  detachFromMissingMains(ctx.graph, change, side)
   if (ctx.graph.documentColorSpace !== colorSpace) {
     ctx.emitEditorEvent('document:color-space-changed', ctx.graph.documentColorSpace)
   }

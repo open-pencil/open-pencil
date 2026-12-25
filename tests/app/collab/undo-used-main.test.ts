@@ -1,93 +1,24 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
+import type { SyncedStores } from '#tests/helpers/collab/synced-stores'
 import {
-  expectSameLayerTree,
-  settleGraphSync,
-  withSyncedStores,
-  type SyncedStores
-} from '#tests/helpers/collab/synced-stores'
+  hiddenLayers,
+  reopened,
+  settleAll,
+  visiblePages,
+  withRoom,
+  type Room
+} from '#tests/helpers/collab/undo-room'
 
 type Store = SyncedStores['hostStore']
 
 beforeAll(async () => {
   await initCodec()
 })
-
-async function settleAll() {
-  for (let i = 0; i < 10; i++) {
-    await settleGraphSync()
-  }
-}
-
-/** The page and layers under it by name, an instance with the main component it follows. */
-function outline(graph: SceneGraph, id: string): string {
-  const node = getNodeOrThrow(graph, id)
-  const main = node.componentId ? `=${graph.getNode(node.componentId)?.name ?? 'nothing'}` : ''
-  const inside = node.childIds.map((childId) => outline(graph, childId)).join(' ')
-  return `${node.name}${main}${inside && `(${inside})`}`
-}
-
-const visiblePages = (graph: SceneGraph) => graph.getPages().map((page) => outline(graph, page.id))
-
-const hiddenLayers = (graph: SceneGraph) =>
-  graph
-    .getPages(true)
-    .filter((page) => page.internalOnly)
-    .flatMap((page) => page.childIds.map((id) => outline(graph, id)))
-
-async function reopened(graph: SceneGraph): Promise<SceneGraph> {
-  const bytes = await exportFigFile(graph)
-  return parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'all' })
-}
-
-function room(stores: SyncedStores) {
-  const { hostStore: ann, peerStore: ben, hostSync } = stores
-  const pageId = ann.state.currentPageId
-  const screensId = ann.graph.addPage('Screens').id
-
-  /** What both people see, which a save must keep; a reader leaves out hidden variants not used. */
-  const seen = async (readBack?: string[]) => {
-    await settleAll()
-    expectSameLayerTree(
-      stores,
-      ann.graph.getPages(true).map((page) => page.id)
-    )
-    const file = await reopened(ann.graph)
-    expect(visiblePages(file)).toEqual(visiblePages(ann.graph))
-    expect(hiddenLayers(file)).toEqual(readBack ?? hiddenLayers(ann.graph))
-    return { pages: visiblePages(ann.graph), hidden: hiddenLayers(ann.graph) }
-  }
-  const share = async () => {
-    hostSync.syncAllNodesToYjs()
-    await settleAll()
-  }
-  const place = async (mainId: string, parentId: string, name = 'Use') => {
-    await settleAll()
-    const use = ben.recordEdit({ label: 'Place' }, () =>
-      ben.graph.createInstance(mainId, parentId, { name, x: 300 })
-    )
-    await settleAll()
-    return expectDefined(use, 'instance').id
-  }
-  return { ann, ben, graph: ann.graph, pageId, screensId, seen, share, place }
-}
-
-type Room = ReturnType<typeof room>
-
-const withRoom = (run: (room: Room) => Promise<void>) =>
-  withSyncedStores(
-    async (stores) => {
-      const opened = room(stores)
-      await opened.share()
-      await run(opened)
-    },
-    { bindGraphEvents: true }
-  )
 
 function button(graph: SceneGraph, parentId: string, name = 'Button'): string {
   const main = graph.createNode('COMPONENT', parentId, {
@@ -269,21 +200,6 @@ describe('undoing a component someone else already uses keeps it for the instanc
   })
 })
 
-test('undoing a component made around a layer does not empty its instance', async () => {
-  await withRoom(async (opened) => {
-    const { ann, graph, pageId, screensId, share, place } = opened
-    const plate = graph.createNode('RECTANGLE', pageId, { name: 'Plate', width: 80, height: 40 })
-    await share()
-    ann.select([plate.id])
-    ann.createComponentFromSelection()
-    const useId = await place(selectedLayer(ann), screensId)
-    ann.undoAction()
-    await settleAll()
-    expect(graph.getNode(plate.id)?.parentId).toBe(pageId)
-    expect(graph.getChildren(useId).map((layer) => layer.name)).toEqual(['Plate'])
-  })
-})
-
 describe('redoing a delete of a component used since', () => {
   test('keeps it for the instance', async () => {
     await withRoom(async ({ ann, graph, pageId, screensId, share, seen, place }) => {
@@ -327,6 +243,47 @@ describe('both people undo', () => {
       })
       ann.redoAction()
       expect((await seen()).pages).toEqual(['Page 1(Button(Plate))', 'Screens(Use=Button(Plate))'])
+    })
+  })
+
+  test('an instance placed again without its main component becomes a frame', async () => {
+    await withRoom(async (opened) => {
+      const { ann, ben, screensId, seen, place } = opened
+      await place(drawn(opened), screensId)
+      ben.undoAction()
+      await settleAll()
+      ann.undoAction()
+      await settleAll()
+      for (let round = 0; round < 2; round++) {
+        ben.redoAction()
+        expect(await seen()).toEqual({ pages: ['Page 1', 'Screens(Use(Plate))'], hidden: [] })
+        ben.undoAction()
+        expect(await seen()).toEqual({ pages: ['Page 1', 'Screens'], hidden: [] })
+      }
+      ann.redoAction()
+      await settleAll()
+      ben.redoAction()
+      expect((await seen()).pages).toEqual(['Page 1(Button(Plate))', 'Screens(Use=Button(Plate))'])
+    })
+  })
+
+  test('undoing a detach whose component is deleted since leaves the frame', async () => {
+    await withRoom(async ({ ann, ben, graph, pageId, screensId, share, seen }) => {
+      const mainId = button(graph, pageId)
+      const use = expectDefined(graph.createInstance(mainId, screensId, { name: 'Use' }), 'use')
+      await share()
+      ann.select([use.id])
+      ann.detachInstance()
+      await settleAll()
+      ben.select([mainId])
+      ben.deleteSelected()
+      await settleAll()
+      for (let round = 0; round < 2; round++) {
+        ann.undoAction()
+        expect((await seen()).pages).toEqual(['Page 1', 'Screens(Use(Plate))'])
+        ann.redoAction()
+        expect((await seen()).pages).toEqual(['Page 1', 'Screens(Use(Plate))'])
+      }
     })
   })
 

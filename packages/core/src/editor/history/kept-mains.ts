@@ -32,17 +32,6 @@ export function neverWent(
   return node !== undefined && (isInternalPage(node) || !!graph.closest(id, isRestoredMain))
 }
 
-/** Main components made around layers that go back into the document and leave them empty. */
-function mainsAroundOthers(
-  graph: SceneGraph,
-  leaving: readonly StoredLayer[],
-  leavingIds: ReadonlySet<string>
-): string[] {
-  return leaving
-    .filter(({ childIds }) => childIds.some((child) => !leavingIds.has(child)))
-    .flatMap(({ id }) => graph.closest(id, (node) => node.type === 'COMPONENT')?.id ?? [])
-}
-
 /**
  * Moves the main components among `leaving` that an instance staying in the document uses to the
  * internal page, as deleting them does. Returns the layers that must not be deleted: those, all
@@ -56,9 +45,6 @@ export function keepNeededLayers(
   const leavingIds = new Set(leaving.map(({ id }) => id))
   const relinked = updated.filter(({ fields }) => fields && 'componentId' in fields.after)
   const going = new Set([...leavingIds, ...relinked.map(({ id }) => id)])
-  for (const id of mainsAroundOthers(graph, leaving, leavingIds)) {
-    going.delete(id)
-  }
   const needed = new Set(keepUsedMainComponents(graph, [...leavingIds], going))
   for (const id of leavingIds) {
     const node = graph.getNode(id)
