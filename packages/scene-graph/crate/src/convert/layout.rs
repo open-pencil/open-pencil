@@ -131,6 +131,8 @@ fn counter_align(record: &NodeChange) -> CounterAlign {
         Some(StackAlign::Center) => CounterAlign::Center,
         Some(StackAlign::Max) => CounterAlign::Max,
         Some(StackAlign::Baseline) => CounterAlign::Baseline,
+        // The schema here lists no stretch for this field; a file's own may.
+        Some(StackAlign::Unlisted(name)) if name.as_str() == "STRETCH" => CounterAlign::Stretch,
         Some(_) => CounterAlign::Min,
         None => match record.stack_counter_align() {
             Some(StackCounterAlign::Center) => CounterAlign::Center,
@@ -251,4 +253,20 @@ pub(super) fn derived_layout(
         width: lines.x,
         height: lines.y,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stretches_by_a_name_only_a_newer_schema_lists() {
+        let align = |name: &str| {
+            let mut record = NodeChange::default();
+            record.set_stack_counter_align_items(Some(StackAlign::Unlisted(Box::new(name.into()))));
+            counter_align(&record)
+        };
+        assert_eq!(align("STRETCH"), CounterAlign::Stretch);
+        assert_eq!(align("ANOTHER"), CounterAlign::Min);
+    }
 }
