@@ -430,8 +430,18 @@ export function sumLengths(a: string, b: string): string {
  * A family name as `font-family` writes it: a quoted string, which CSS reads back as the name
  * whatever it holds, where unquoted words could read as a generic family or end the declaration.
  * Letters such as `É` stay as they are and a name with an apostrophe takes double quotes, since
- * Tailwind's class for the declaration would double the backslash of an escape.
+ * Tailwind's class for the declaration would double the backslash of an escape. `substitute`
+ * follows it for a page that draws a missing family as the canvas does.
  */
-export function cssFontFamily(name: string): string {
-  return string.encode(name, !name.includes("'"))
+export function cssFontFamily(name: string, substitute?: string): string {
+  const quoted = string.encode(name, !name.includes("'"))
+  return substitute && substitute !== name ? `${quoted}, ${cssFontFamily(substitute)}` : quoted
+}
+
+/**
+ * A data URL as a CSS `url()`, in single quotes: a double quote is escaped in JSX, where Tailwind
+ * reads the backslash as part of the class and never matches it.
+ */
+export function dataURLToCSS(url: string): string {
+  return `url('${url.replaceAll("'", '%27')}')`
 }

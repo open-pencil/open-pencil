@@ -2,13 +2,18 @@ import { compact } from 'es-toolkit'
 
 import {
   axisLengths,
+  getNodeLocalMatrix,
   getNodeRotationOrigin,
   getWorldMatrix,
   localTransformFromWorld,
   skewMatrix
 } from '@open-pencil/scene-graph/coordinate'
 import { CSS_BLEND_MODE } from '@open-pencil/scene-graph/css'
-import { drawsStroke } from '@open-pencil/scene-graph/geometry'
+import {
+  drawsStroke,
+  transformedRectBounds,
+  visualBoundsToRect
+} from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 
 import { isPathTextWithStrokeGeometry } from '#core/canvas/strokes/dispatch'
@@ -34,11 +39,12 @@ import type { ColorProfile, Fill, SceneGraph, SceneNode, Stroke } from '@open-pe
 import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { hasRegionFills } from '@open-pencil/scene-graph/vector-network'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { booleanOutlines, type SVGBooleanOutlines } from './boolean/outline'
-import { renderMaskedChildren } from './masks'
+import { renderMaskedChildren, renderMasks } from './masks'
 import { svg, svgElement, renderSVGNode } from './node'
 import type { SVGNode } from './node'
 import { boxOutlineElement, nodeShapeElements, vectorShapeElements } from './shape/elements'
@@ -50,6 +56,7 @@ import {
   type SVGTextStrokes
 } from './strokes'
 import { renderTextNode } from './text/export'
+import { savedGlyphElements } from './text/glyphs'
 import type { SVGTextLayout } from './text/lines'
 
 // --- Main recursive renderer ---
@@ -225,9 +232,11 @@ function textElements(node: SceneNode, visibleStrokes: Stroke[], ctx: SVGExportC
   // A text's gradient spans its layer, as the canvas draws it, not just its characters' box.
   const drawnFill = node.fills.find(isDrawnPaint)
   const fill = exportedFill(drawnFill, node, ctx, 'layer')
-  const text = renderTextNode(node, drawnFill ? fill.color : 'none', ctx, fill.opacity)
+  const text = ctx.savedGlyphs?.(node)
+    ? savedGlyphElements(node, ctx)
+    : [renderTextNode(node, drawnFill ? fill.color : 'none', ctx, fill.opacity)]
   const strokes = textStrokeElements(node, visibleStrokes, ctx)
-  return isPathTextWithStrokeGeometry(node) ? [...strokes, text] : [text, ...strokes]
+  return isPathTextWithStrokeGeometry(node) ? [...strokes, ...text] : [...text, ...strokes]
 }
 
 /** A layer's stroke attributes, tinted or written as the context's values for a solid paint. */
@@ -453,7 +462,10 @@ export function renderNodeSVGElement(
     colorSpace = graph.documentColorSpace,
     ...services
   }: Pick<SVGExportOptions, 'colorSpace'> &
-    Pick<SVGExportContext, 'idPrefix' | 'tint' | 'paints' | 'booleanOutlines' | 'centredStrokes'>
+    Pick<
+      SVGExportContext,
+      'idPrefix' | 'tint' | 'paints' | 'booleanOutlines' | 'centredStrokes' | 'savedGlyphs'
+    >
 ): SVGNode | null {
   const colors = { from: graph.documentColorSpace, to: colorSpace }
   const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colors, ...services }
@@ -468,4 +480,36 @@ export function renderNodeSVGElement(
     ctx.defs.length > 0 ? svgElement('defs', {}, ctx.defs) : null,
     drawn
   )
+}
+
+/**
+ * What `masks` draw, as the alpha that masks `layer`, a sibling of theirs, in an SVG of its own
+ * over the layer's box: `area` is where in the box it goes, before the box is turned or skewed.
+ * Masks that draw nothing give an empty drawing, which hides the layer.
+ */
+export function renderMaskSVG(
+  graph: SceneGraph,
+  masks: readonly SceneNode[],
+  layer: SceneNode,
+  services: Pick<SVGExportContext, 'booleanOutlines' | 'savedGlyphs'> = {}
+): { svg: string; area: Rect } {
+  const colors = { from: graph.documentColorSpace, to: graph.documentColorSpace }
+  const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colors, ...services }
+  const { elements, bounds } = renderMasks(masks, ctx, renderNode)
+  // A page mirrors no box: a flipped layer draws its own flip inside one.
+  const box = getNodeLocalMatrix({ ...layer, flipX: false, flipY: false })
+  const intoBox = Matrix.invert(box)
+  const drawn =
+    bounds && intoBox ? transformedRectBounds(intoBox, visualBoundsToRect(bounds)) : null
+  const x = Math.floor(drawn?.minX ?? 0)
+  const y = Math.floor(drawn?.minY ?? 0)
+  const width = Math.max(1, Math.ceil(drawn?.maxX ?? 0) - x)
+  const height = Math.max(1, Math.ceil(drawn?.maxY ?? 0) - y)
+  const root = svg(
+    'svg',
+    { xmlns: 'http://www.w3.org/2000/svg', width, height, viewBox: `${x} ${y} ${width} ${height}` },
+    ctx.defs.length > 0 ? svgElement('defs', {}, ctx.defs) : null,
+    drawn && intoBox ? svgElement('g', { transform: matrixAttr(intoBox) }, elements) : null
+  )
+  return { svg: renderSVGNode(root), area: { x, y, width, height } }
 }

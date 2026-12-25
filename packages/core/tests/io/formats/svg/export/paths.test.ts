@@ -26,6 +26,16 @@ describe('geometryBlobToSVGPath()', () => {
     return new Uint8Array(buf)
   }
 
+  test('a close before the outline starts, which Figma saves in glyphs, is left out', () => {
+    const blob = makeBlobWithFloats([
+      { cmd: 0 },
+      { cmd: 1, floats: [0, 0] },
+      { cmd: 2, floats: [4, 0] },
+      { cmd: 0 }
+    ])
+    expect(geometryBlobToSVGPath(blob)).toMatch(/^M.*Z$/)
+  })
+
   test('empty blob', () => {
     expect(geometryBlobToSVGPath(new Uint8Array(0))).toBe('')
   })

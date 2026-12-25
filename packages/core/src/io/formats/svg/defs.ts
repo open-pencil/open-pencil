@@ -51,6 +51,8 @@ export interface SVGExportContext {
   paints?: (node: SceneNode) => SVGPaintValues | undefined
   /** Measured line breaks. Without them, only explicit newlines start a new baseline. */
   textLayout?: SVGTextLayout
+  /** Texts drawn from the outlines their document saved rather than as characters in a font. */
+  savedGlyphs?: (node: SceneNode) => boolean
   /** Combined shapes of boolean operations. Without them, saved fill geometry stands in. */
   booleanOutlines?: SVGBooleanOutlines
   /** Outlines of text strokes. Without them, the stroke geometry a file saved stands in. */

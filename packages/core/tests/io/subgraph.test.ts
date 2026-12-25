@@ -10,7 +10,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { sharedGoldPreviewFixture } from '@open-pencil/test-support/fig/fixtures'
 
-import { extractPageContext } from '#core/io/subgraph'
+import { extractPageContext, pageContextCopies } from '#core/io/subgraph'
 
 /** A Switch set with two variants, and a card on the same page holding an Off instance. */
 function cardWithSwitch() {
@@ -39,6 +39,24 @@ describe('extracting page context', () => {
     const { graph, pageId, card, instance, off } = cardWithSwitch()
     const copy = extractPageContext(graph, pageId, [card.id], { componentSets: true })
     expect([...(copy.instanceIndex.get(off.id) ?? [])]).toEqual([instance.id])
+  })
+
+  test('shares the main components it never changes, and gives each copy layers of its own', () => {
+    const { graph, pageId, card, instance, off, on } = cardWithSwitch()
+    const copy = pageContextCopies(graph, pageId, [card.id], {
+      componentSets: true,
+      shareComponents: true
+    })
+    const [first, second] = [copy(), copy()]
+    expect(first.getNode(on.id)).toBe(expectDefined(graph.getNode(on.id), 'component'))
+    expect(first.getNode(card.id)).not.toBe(graph.getNode(card.id))
+    expect(first.getNode(card.id)).not.toBe(second.getNode(card.id))
+
+    first.updateNode(card.id, { name: 'Renamed' })
+    first.swapInstanceComponent(instance.id, on.id)
+    expect(graph.getNode(card.id)?.name).toBe('Card')
+    expect(second.getNode(card.id)?.name).toBe('Card')
+    expect(graph.getNode(instance.id)?.componentId).toBe(off.id)
   })
 
   test("copies the source's tables, or shares them for a read-only view", () => {

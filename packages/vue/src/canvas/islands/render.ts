@@ -193,7 +193,8 @@ export function renderNode(
   const path = node.sourceSceneNodeId
     ? layerPath(context.graph, context.rootId, node.sourceSceneNodeId)
     : parentPath
-  const role = context.roles.get(path)
+  // What a layer draws inside its own element, such as an icon's paths, is no control of its own.
+  const role = node.sourceSceneNodeId ? context.roles.get(path) : undefined
   const base = (override?: ElementOverride) => renderElement(context, node, path, override)
   return role ? wrapRole(context, role, node, base) : base()
 }

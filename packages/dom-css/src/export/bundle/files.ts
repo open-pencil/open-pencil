@@ -43,10 +43,15 @@ const FILE_ATTRIBUTES: ReadonlyMap<string, FileKind> = new Map([
   [LOTTIE_SOURCE_ATTRIBUTE, ANIMATIONS]
 ])
 
+/** A background's inline picture, in the projection's quotes or those a CSS printer gives it. */
+const INLINE_IMAGE = /url\((?:"(data:image\/[^"]+)"|'(data:image\/[^']+)')\)/g
+
 /** Pictures and animations a page inlines as data URLs, to move into files beside it. */
 export interface AssetFiles {
   /** `node` with every data URL it can move named by its file's path, the rest left as it is. */
   extract: (node: DesignNode) => DesignNode
+  /** A stylesheet with the same done to its `url()`s, named from the page, or from `folder` in it. */
+  extractCSS: (css: string, folder?: string) => string
   /** The files moved so far, one per distinct data URL. */
   files: ExportHTMLFile[]
 }
@@ -97,5 +102,13 @@ export function assetFiles(assetBasePath: string): AssetFiles {
   const extract = (node: DesignNode): DesignNode =>
     node.type === 'text' ? node : extractElement(node)
 
-  return { extract, files }
+  const extractCSS = (css: string, folder?: string) =>
+    css.replace(INLINE_IMAGE, (declared, double?: string, single?: string) => {
+      const path = pathFor(double ?? single ?? '', IMAGES)
+      if (!path) return declared
+      const inFolder = folder !== undefined && path.startsWith(`${folder}/`)
+      return `url("${inFolder ? path.slice(folder.length + 1) : path}")`
+    })
+
+  return { extract, extractCSS, files }
 }

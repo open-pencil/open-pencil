@@ -2,7 +2,7 @@ import { PLACEMENT } from '#dom-css/behaviours/states/layers'
 import { tokenStylesheet } from '#dom-css/tokens/stylesheet'
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 import { compact } from 'es-toolkit/array'
-import { omit } from 'es-toolkit/object'
+import { omit, pick } from 'es-toolkit/object'
 
 import { html as markup } from '@open-pencil/emit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -21,7 +21,7 @@ import type { ComponentReferences } from '../components/references'
 import type { ComponentStyling } from '../components/styling'
 import { vueComponent } from '../components/vue'
 import { serializeHTML, serializeNode } from '../html'
-import { sceneNodeToDesignDocument, type VectorElementRenderer } from '../projection'
+import { sceneNodeToDesignDocument, type ProjectionServices } from '../projection'
 import { printComponentStories } from './component'
 import { collectGroups, type StoryGroup } from './groups'
 import {
@@ -70,7 +70,9 @@ export interface ExportStorybookOptions {
   /** Renders a variant to PNG; each story then shows it next to the link as its design. */
   renderDesignImage?: (nodeId: string) => Promise<Uint8Array>
   /** Draws vector layers as inline SVG, from the engine's SVG export. */
-  vectorElement?: VectorElementRenderer
+  vectorElement?: ProjectionServices['vectorElement']
+  /** Draws the masks of masked layers, from the engine's SVG export. */
+  maskImage?: ProjectionServices['maskImage']
   /**
    * How each story file is written, which a caller decides, such as from rules a user wrote:
    * which stories it has and its title. Every file is written as `variants` by default.
@@ -144,7 +146,7 @@ interface ModuleContext {
   storyNames: string[]
   /** Import path of each variant's design image, by variant index. */
   images: string[]
-  vectorElement?: VectorElementRenderer
+  drawing: Pick<ProjectionServices, 'vectorElement' | 'maskImage'>
   mode: Exclude<StoryMode, 'none'>
   /** Stylesheets every story file imports, such as the fonts its text uses. */
   styles: string[]
@@ -222,7 +224,7 @@ function storyModule(group: StoryGroup, context: ModuleContext): string {
         standalone(
           sceneNodeToDesignDocument(context.graph, variant.node.id, {
             includeSourceIds: false,
-            vectorElement: context.vectorElement
+            ...context.drawing
           })
         )
       )
@@ -307,7 +309,7 @@ function storyEntries(
 function generatedModels(
   graph: SceneGraph,
   entries: readonly StoryEntry[],
-  vectorElement: VectorElementRenderer | undefined
+  drawing: Pick<ProjectionServices, 'vectorElement' | 'maskImage'>
 ): Map<string, ComponentModel> {
   // Components are imported by their files' names, so the two always match. A group's item
   // component gets a file of its own, named apart from every story file.
@@ -320,7 +322,7 @@ function generatedModels(
   )
   const model = (set: SceneNode, file: string, references?: ComponentReferences) =>
     componentModel(graph, set, {
-      vectorElement,
+      ...drawing,
       references,
       name: file,
       itemName: itemNames.get(file)
@@ -422,7 +424,8 @@ export async function exportStorybook(
   // Every story file loads the document's fonts and tokens.
   const styles = shared.filter((file) => file.path.endsWith('.css')).map((file) => `./${file.path}`)
   const generate = GENERATORS[framework]
-  const models = generate ? generatedModels(graph, entries, options.vectorElement) : new Map()
+  const drawing = pick(options, ['vectorElement', 'maskImage'])
+  const models = generate ? generatedModels(graph, entries, drawing) : new Map()
 
   for (const { page, group, file, mode } of entries) {
     const component = group.set && models.get(group.set.id)
@@ -461,6 +464,7 @@ export async function exportStorybook(
     }
     const context = {
       ...options,
+      drawing,
       graph,
       framework,
       preview,

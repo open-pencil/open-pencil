@@ -285,6 +285,34 @@ function markerStyleCharacters(node: SceneNode): Map<number, number> {
   return characters
 }
 
+/** A saved glyph as every renderer of the text draws it. */
+export interface StyledSavedGlyph {
+  glyph: DerivedTextGlyph
+  /** Its baseline: on a whole pixel, but where the text follows a curve. */
+  y: number
+  /** The style run it is drawn in; undefined for the layer's own style. */
+  run: StyleRun | undefined
+}
+
+/** The outlines a text's saved glyphs draw, bottom to top. Emoji are drawn apart from them. */
+export function styledSavedGlyphs(node: SceneNode): StyledSavedGlyph[] {
+  // Pixel-snap is for horizontal Figma baselines only — on a curve it stair-steps
+  // letter positions and breaks registration with strokeGeometry.
+  const snapBaselines = !hasRotatedDerivedGlyphs(node)
+  const styled = savedTextEligibility(node)
+  const markerCharacters = markerStyleCharacters(node)
+  return (node.derivedTextGlyphs ?? []).flatMap((glyph, index) => {
+    // An emoji's outline is a placeholder square; its image is drawn apart from the fills.
+    if (glyph.emojiCodePoints) return []
+    const character = glyph.firstCharacter ?? markerCharacters.get(index)
+    return {
+      glyph,
+      y: snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y,
+      run: styled && character !== undefined ? styleRunAt(node.styleRuns, character) : undefined
+    }
+  })
+}
+
 function savedTextEligibility(node: SceneNode): boolean {
   // Glyphs without a character are list markers in a list, and unknown text otherwise.
   const charactersKnown = hasTextList(node)
@@ -383,29 +411,16 @@ export function drawDerivedText(
 ): boolean {
   if (!node.derivedTextGlyphs?.length) return false
 
-  // Pixel-snap is for horizontal Figma baselines only — on a curve it stair-steps
-  // letter positions and breaks registration with strokeGeometry.
-  const snapBaselines = !hasRotatedDerivedGlyphs(node)
-  const savedTextEligible = savedTextEligibility(node)
-  const markerCharacters = markerStyleCharacters(node)
   // A gradient spans the layer, so its glyphs are moved into layer space rather than drawn
   // under an em-scaled canvas that would stretch the gradient by the font size.
   const paintsLayerSpace = fill !== undefined && fill.type !== 'SOLID'
   const runPaints = new StyleRunPaints(r.fillPaint, r.documentColorSpace)
   try {
-    for (const [index, glyph] of node.derivedTextGlyphs.entries()) {
-      // An emoji's outline is a placeholder square; its image is drawn apart from the fills.
-      if (glyph.emojiCodePoints) continue
-      const glyphY = snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y
+    for (const { glyph, y, run } of styledSavedGlyphs(node)) {
       const emPath = derivedGlyphPath(r, glyph.commandsBlob)
-      const path = paintsLayerSpace ? layerSpaceGlyphPath(r, emPath, glyph, glyphY) : emPath
+      const path = paintsLayerSpace ? layerSpaceGlyphPath(r, emPath, glyph, y) : emPath
       canvas.save()
-      if (!paintsLayerSpace) applyGlyphEmTransform(canvas, glyph, glyphY)
-      const character = glyph.firstCharacter ?? markerCharacters.get(index)
-      const run =
-        savedTextEligible && character !== undefined
-          ? styleRunAt(node.styleRuns, character)
-          : undefined
+      if (!paintsLayerSpace) applyGlyphEmTransform(canvas, glyph, y)
       drawGlyphOutline(r, canvas, path, runPaints, run)
       if (path !== emPath) path.delete()
       canvas.restore()
@@ -415,7 +430,7 @@ export function drawDerivedText(
   }
 
   // Decorations follow horizontal lines; path text has none.
-  if (snapBaselines && hasDecoration(node)) {
+  if (!hasRotatedDerivedGlyphs(node) && hasDecoration(node)) {
     const glyphs = node.derivedTextGlyphs
     const rects = savedTextDecorationRects(
       r.textCaches.derivedDecorations,

@@ -103,7 +103,12 @@ export {
   type LiveInputs
 } from './play/in-place'
 export { previewMoving, previewSeconds } from './views/preview'
-export { resolvePlayState, type InstanceState } from './play/states'
+export {
+  playStateResolver,
+  resolvePlayState,
+  type InstanceState,
+  type PlayStateResolver
+} from './play/states'
 export {
   canvasRootId,
   EDIT_VIEW,

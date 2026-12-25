@@ -4,6 +4,7 @@ import { includedStrokeWeights, primaryAxisSpacingOf } from '@open-pencil/scene-
 import type { DesignStyleDeclaration } from '../types'
 import { borderWidths } from './css'
 import type { FieldCSS } from './paint-style'
+import { becomeContainingBlock } from './position'
 
 const px = (value: number) => `${value}px`
 
@@ -150,6 +151,26 @@ export function addOverlapMargin(
   if (!parent || node.layoutPositioning === 'ABSOLUTE') return
   const overlap = flowOverlap(graph, parent)
   if (overlap > 0) style[`margin-${trailingSide(graph, parent)}`] = px(-overlap)
+}
+
+/**
+ * Keep a child in the flow above the siblings before it that it may overlap, one placed out of the
+ * flow or one under a negative gap. CSS paints what is positioned over what is not, whatever their
+ * order, so the child is positioned too.
+ */
+export function addPaintOrder(
+  style: DesignStyleDeclaration,
+  graph: SceneGraph,
+  node: SceneNode,
+  parent: SceneNode | undefined
+): void {
+  if (!parent || parent.layoutMode === 'NONE' || node.layoutPositioning === 'ABSOLUTE') return
+  const before = parent.childIds.slice(0, parent.childIds.indexOf(node.id))
+  const covered = before.some((id) => {
+    const sibling = graph.getNode(id)
+    return sibling?.visible && sibling.layoutPositioning === 'ABSOLUTE'
+  })
+  if (covered || (before.length > 0 && flowOverlap(graph, parent) > 0)) becomeContainingBlock(style)
 }
 
 /**

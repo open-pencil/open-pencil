@@ -36,6 +36,19 @@ describe('asset files', () => {
     )
   })
 
+  test("moves a stylesheet's pictures too, named from the folder it is in", () => {
+    const css = `.card{background-image:url("${imageDataURL(PIXEL)}")}`
+    const assets = assetFiles('page.assets')
+    expect(assets.extractCSS(css)).toBe(
+      '.card{background-image:url("page.assets/images/image-1.png")}'
+    )
+    expect(assets.extractCSS(css, 'page.assets')).toBe(
+      '.card{background-image:url("images/image-1.png")}'
+    )
+    expect(assets.extractCSS(css.replaceAll('"', "'"))).toBe(assets.extractCSS(css))
+    expect(assets.files).toHaveLength(1)
+  })
+
   test('names an AVIF file for its type', () => {
     const src =
       'data:image/avif;base64,AAAAHGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZgAAAOltZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAQ0AAAAaAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGhpcHJwAAAASWlwY28AAAAUaXNwZQAAAAAAAAAlAAAAFQAAAA5waXhpAAAAAAEIAAAADGF2MUOBABwAAAAAE2NvbHJuY2x4AAEAAgAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAIm1kYXQSAAoGGBUkowqAMg4f8P/xQOlFjYHjUiqlgA=='

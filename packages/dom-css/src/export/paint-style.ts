@@ -1,4 +1,4 @@
-import { compact } from 'es-toolkit/array'
+import { compact, uniq } from 'es-toolkit/array'
 
 import type { ColorProfile, Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { CSS_BLEND_MODE } from '@open-pencil/scene-graph/css'
@@ -17,6 +17,7 @@ import {
   strokeDrawsAsShadows,
   strokeIsShadows
 } from './css'
+import { backgroundPicture, type BackgroundPicture } from './picture'
 import { effectsAroundShaderFrame, shaderEffectFrameBytes } from './shaders'
 
 /**
@@ -108,8 +109,8 @@ export function strokeShadows(
 }
 
 /**
- * The shadows a layer's stroke draws as, or none where it stays a border; see
- * `strokeIsShadows`. An image covers an inset shadow, so its stroke stays a border.
+ * The shadows a layer's stroke draws as, or none where it draws another way; see
+ * `strokeIsShadows`. An image covers an inset shadow, so its stroke is never one.
  */
 export function strokeAsShadows(
   node: SceneNode,
@@ -119,6 +120,27 @@ export function strokeAsShadows(
 ): string[] | undefined {
   if (image || !strokeIsShadows(node, preview)) return undefined
   return strokeShadows(node, css, profile)
+}
+
+/**
+ * A picture's stroke in preview, which its shadows would lie under and a border would shrink it
+ * for: an outline, as far inside the edge as the stroke is. Not one whose sides differ in weight.
+ */
+function outlinePicture(
+  style: DesignStyleDeclaration,
+  node: SceneNode,
+  css: FieldCSS,
+  profile: ColorProfile
+): boolean {
+  const projected = projectedStroke(node)
+  const literalColor = strokeColorToCSS(projected?.stroke, profile)
+  if (!literalColor || !projected || node.independentStrokeWeights) return false
+  const { stroke, index } = projected
+  const line = strokeIsDashed(stroke) ? 'dashed' : 'solid'
+  const color = css(`strokes/${index}/color`, literalColor)
+  style.outline = `${px(stroke.weight)} ${line} ${color}`
+  style['outline-offset'] = px(-stroke.weight * INSIDE_SHARE[stroke.align])
+  return true
 }
 
 const SIDE_BANDS = [
@@ -132,15 +154,17 @@ const SIDE_BANDS = [
  * The layer's visible fills, painted bottom to top: its lowest solid fill as `background-color`,
  * and every gradient and every colour stacked above another fill as `background-image`, the top
  * one first, as CSS stacks them. A colour can only stack as an image, so it is written as a
- * gradient of itself. An image fill is the element's own image.
+ * gradient of itself. A picture is a background layer only where the layer has children; otherwise
+ * it is the element's own image.
  */
 export function addBackground(
   style: DesignStyleDeclaration,
+  graph: SceneGraph,
   node: SceneNode,
   css: FieldCSS,
   profile: ColorProfile
 ): void {
-  const layers: { image: string; blend: string }[] = []
+  const layers: { image: string; blend: string; picture?: BackgroundPicture }[] = []
   let color: string | undefined
   node.fills.forEach((fill, index) => {
     if (!fill.visible) return
@@ -149,6 +173,11 @@ export function addBackground(
       const value = css(`fills/${index}/color`, fillToCSS(fill, profile) ?? '')
       if (color === undefined && layers.length === 0) color = value
       else layers.unshift({ image: `linear-gradient(${value}, ${value})`, blend })
+      return
+    }
+    const picture = backgroundPicture(graph, node, fill)
+    if (picture) {
+      layers.unshift({ image: picture.image, blend, picture })
       return
     }
     const gradient = gradientToCSS(fill, node.width, node.height, profile)
@@ -161,8 +190,28 @@ export function addBackground(
     if (layers.some((layer) => layer.blend !== 'normal')) {
       style['background-blend-mode'] = layers.map((layer) => layer.blend).join(', ')
     }
+    addPicturePlacement(
+      style,
+      node,
+      layers.map((layer) => layer.picture)
+    )
   }
   if (color) style['background-color'] = color
+}
+
+/** Where each background layer's picture goes; a colour or gradient keeps CSS's own placement. */
+function addPicturePlacement(
+  style: DesignStyleDeclaration,
+  node: SceneNode,
+  pictures: readonly (BackgroundPicture | undefined)[]
+): void {
+  if (!pictures.some(Boolean)) return
+  const listed = (values: string[]) => (uniq(values).length === 1 ? values[0] : values.join(', '))
+  style['background-size'] = listed(pictures.map((picture) => picture?.size ?? 'auto'))
+  style['background-position'] = listed(pictures.map((picture) => picture?.position ?? '0% 0%'))
+  style['background-repeat'] = listed(pictures.map((picture) => picture?.repeat ?? 'repeat'))
+  // The canvas places a picture on the whole layer, under its stroke.
+  if (projectedStroke(node)) style['background-origin'] = 'border-box'
 }
 
 /**
@@ -184,9 +233,9 @@ export function addImageStyle(style: DesignStyleDeclaration, node: SceneNode): v
 
 /**
  * A layer's stroke and effects. Preview draws a stroke as box shadows, except on an image, which
- * covers an inset shadow, so its stroke stays a border. A layer drawn as its Shader effect's frame
+ * covers an inset shadow, so its stroke is an outline. A layer drawn as its Shader effect's frame
  * keeps only what the canvas draws around the frame, which holds its stroke and inner shadows.
- * Returns whether the stroke was drawn as shadows.
+ * Returns whether the stroke was drawn without taking room.
  */
 export function addStrokeAndEffects(
   style: DesignStyleDeclaration,
@@ -202,10 +251,11 @@ export function addStrokeAndEffects(
 ): boolean {
   const framed = shaderEffectFrameBytes(graph, node) !== undefined
   const shadows = framed ? undefined : strokeAsShadows(node, css, profile, { preview, image })
-  if (!shadows) addStroke(style, node, css, profile)
+  const outlined = preview && image && !framed && outlinePicture(style, node, css, profile)
+  if (!shadows && !outlined) addStroke(style, node, css, profile)
   const effects = framed ? effectsAroundShaderFrame(node) : node.effects
   Object.assign(style, effectsToCSS(effects, css, profile, withoutCarriedShadows))
   // The stroke paints over the layer's inner shadows, as on the canvas.
   if (shadows?.length) style['box-shadow'] = compact([...shadows, style['box-shadow']]).join(', ')
-  return shadows !== undefined
+  return outlined || shadows !== undefined
 }

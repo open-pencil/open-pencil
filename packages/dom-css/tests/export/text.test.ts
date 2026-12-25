@@ -410,7 +410,7 @@ describe('font family names', () => {
       'A\\B',
       'Éclair'
     ]
-    expect(names.map(cssFontFamily)).toEqual([
+    expect(names.map((name) => cssFontFamily(name))).toEqual([
       "'Inter'",
       "'Open Sans'",
       "'8bit Wonder'",
