@@ -299,7 +299,14 @@ async function writeFigmaClipboardHTML(
   // A set brought for an instance writes every variant beneath it, a copied one too, which
   // takes new GUIDs there as Figma gives it (desktop 126), since the page already has its own.
   const dependencyGuids = new Map([...nodeIdToGuid].filter(([id]) => !selected.has(id)))
+  const isWrittenWithDependency = ({ parentId }: SceneNode) => {
+    const holder =
+      parentId &&
+      graph.closest(parentId, ({ id, type }) => type === 'INSTANCE' || dependencies.has(id))
+    return !!holder && holder.type !== 'INSTANCE'
+  }
   for (const component of dependencies.values()) {
+    if (isWrittenWithDependency(component)) continue
     collectTextNodes(component)
     appendAll(
       nodeChanges,
