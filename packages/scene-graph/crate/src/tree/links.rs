@@ -7,11 +7,14 @@ use std::collections::HashMap;
 
 use indexmap::IndexMap;
 use open_pencil_fig::index::NO_GUID;
-use open_pencil_fig::model::GUID;
+use open_pencil_fig::model::{GUID, NodeChange};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use super::{LayerId, Source, Tree};
-use crate::convert::{Component, Kind, PropertyDefinition, PropertyReference};
+use crate::convert::{
+    BoundFields, Component, Kind, OwnContent, PropertyDefinition, PropertyField, PropertyReference,
+};
 use crate::records::{Entries, id_of};
 use crate::variables::Id;
 
@@ -41,6 +44,40 @@ pub struct PropertyCopy {
 struct Own {
     kind: Option<Kind>,
     component: Option<Component>,
+    content: Content,
+}
+
+#[derive(Default)]
+struct Content {
+    text: Option<String>,
+    visible: Option<String>,
+}
+
+impl Content {
+    fn of(record: &NodeChange, kind: Kind) -> Self {
+        let bound = BoundFields::of(record).bound_variables;
+        let own = |field: &str, value: String| (!bound.contains_key(field)).then_some(value);
+        let characters = record.text_data().and_then(|text| text.characters.clone());
+        Self {
+            text: own("text", characters.unwrap_or_default()).filter(|_| kind == Kind::Text),
+            visible: own("visible", record.visible().unwrap_or(true).to_string()),
+        }
+    }
+
+    fn get(&self, field: PropertyField) -> Option<&String> {
+        match field {
+            PropertyField::Text => self.text.as_ref(),
+            PropertyField::Visible => self.visible.as_ref(),
+            PropertyField::InstanceSwap | PropertyField::SlotContent => None,
+        }
+    }
+}
+
+fn content_digest(content: &str) -> String {
+    Sha256::digest(content)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// A variant's copies of its set's properties, each by its own id.
@@ -76,13 +113,21 @@ fn own_fields(tree: &Tree<'_>) -> open_pencil_fig::Result<Vec<Own>> {
             _ => None,
         },
         component: None,
+        content: Content::default(),
     });
     let mut own: Vec<Own> = without_record.collect();
     tree.each_record(|layer, record| {
         let kind = Kind::of(record);
+        let component = kind.map(|kind| Component::of(record, kind));
+        let binds = component
+            .as_ref()
+            .is_some_and(|component| !component.component_property_references.is_empty());
         own[layer.0] = Own {
             kind,
-            component: kind.map(|kind| Component::of(record, kind)),
+            component,
+            content: kind
+                .filter(|_| binds)
+                .map_or_else(Content::default, |kind| Content::of(record, kind)),
         };
     })?;
     Ok(own)
@@ -148,6 +193,35 @@ impl Linker<'_, '_> {
         None
     }
 
+    /// The component whose definition a layer is part of, not one an instance around it shows.
+    fn component_around(&self, layer: LayerId) -> Option<LayerId> {
+        let mut holder = self.tree[layer].parent?;
+        while self.kind(holder) != Some(Kind::Component) {
+            if self.kind(holder) == Some(Kind::Instance) {
+                return None;
+            }
+            holder = self.tree[holder].parent?;
+        }
+        Some(holder)
+    }
+
+    fn own_content(&self, layer: LayerId, reference: &PropertyReference) -> Option<OwnContent> {
+        if self.tree[layer].owner.is_some() {
+            return None;
+        }
+        let value = self.own[layer.0].content.get(reference.field)?;
+        let variant = self.component_around(layer)?;
+        let default = self
+            .definitions(self.set_of(variant)?)
+            .iter()
+            .find(|definition| definition.id == reference.property_id)
+            .map(|definition| &definition.default_value)?;
+        (value != default).then(|| OwnContent {
+            component_id: self.tree[variant].id.clone(),
+            digest: content_digest(value),
+        })
+    }
+
     fn links(&self, layer: LayerId) -> Links {
         let own = &self.own[layer.0];
         let Some(component) = &own.component else {
@@ -173,6 +247,7 @@ impl Linker<'_, '_> {
             for reference in &mut references {
                 if let Some(copy) = copies.get(&reference.property_id) {
                     reference.property_id = id_of(&copy.property);
+                    reference.own_content = self.own_content(layer, reference);
                 }
             }
         }

@@ -1,9 +1,15 @@
 // What enclosing instances assign the component properties that drive a copy's layers.
 import type { SceneGraph } from '../graph'
-import type { ComponentPropertyReferenceField, SceneNode } from '../types'
-import { overrideTarget } from './addressing'
+import type {
+  ComponentPropertyReference,
+  ComponentPropertyReferenceField,
+  SceneNode
+} from '../types'
+import { hasLayerOverride, overrideTarget } from './addressing'
 import { instanceMainComponent } from './main-component'
-import { assignmentOverrideField, hasInstanceOverride } from './overrides'
+import { assignmentOverrideField, hasInstanceOverride, instanceOverridesAt } from './overrides'
+import { recordedBindingChanges } from './overrides/values'
+import { defaultOverOwnContent } from './own-content'
 
 /** SLOT_CONTENT is absent because it drives children, which `ownsSlotContent` keeps instead. */
 const PROPERTY_REFERENCE_FIELDS: Partial<Record<ComponentPropertyReferenceField, string>> = {
@@ -68,6 +74,42 @@ function enclosingAssignment(
   propertyId: string
 ): string | undefined {
   return findEnclosingAssignment(graph, node, propertyId)?.value
+}
+
+function followsVariable(
+  graph: SceneGraph,
+  copy: SceneNode,
+  layer: SceneNode,
+  field: string
+): boolean {
+  const target = overrideTarget(graph, copy)
+  const recorded =
+    target &&
+    recordedBindingChanges(
+      instanceOverridesAt(target.owner.instanceOverrides, target.path),
+      layer,
+      copy.componentScale
+    )
+  return Object.hasOwn((recorded ?? layer).boundVariables, field)
+}
+
+function shownDefault(
+  graph: SceneGraph,
+  copy: SceneNode,
+  layer: SceneNode,
+  reference: ComponentPropertyReference
+): string | undefined {
+  const field = PROPERTY_REFERENCE_FIELDS[reference.field]
+  const value = defaultOverOwnContent(graph, layer, reference)
+  if (
+    !field ||
+    value === undefined ||
+    hasLayerOverride(graph, copy, field) ||
+    followsVariable(graph, copy, layer, field)
+  ) {
+    return undefined
+  }
+  return value
 }
 
 /** The instances around `node`, nearest first. */
@@ -166,7 +208,12 @@ export function propertyDrivenFields(
     const field = PROPERTY_REFERENCE_FIELDS[reference.field]
     if (!field) continue
     const assignment = findEnclosingAssignment(graph, instChild, reference.propertyId)
-    if (!assignment) continue
+    if (!assignment) {
+      if (shownDefault(graph, instChild, compChild, reference) !== undefined) {
+        driven.add(field)
+      }
+      continue
+    }
     if (
       reference.field === 'TEXT' &&
       textEditOutranks(graph, instChild, reference.propertyId, assignment)
@@ -178,9 +225,10 @@ export function propertyDrivenFields(
 }
 
 /**
- * The text and visibility enclosing assignments give an existing child whose layer a property
- * drives. A layer linked to a property after the instance was made would otherwise keep what it
- * showed before, since synchronising leaves driven fields alone.
+ * The text and visibility enclosing assignments, or a default over the component's own content,
+ * give an existing child whose layer a property drives. A layer linked to a property after the
+ * instance was made would otherwise keep what it showed before, since synchronising leaves
+ * driven fields alone.
  */
 export function assignedFieldValues(
   graph: SceneGraph,
@@ -190,11 +238,12 @@ export function assignedFieldValues(
   const values: Partial<SceneNode> = {}
   for (const reference of compChild.componentPropertyReferences) {
     const assignment = findEnclosingAssignment(graph, instChild, reference.propertyId)
-    if (!assignment) continue
+    const value = assignment?.value ?? shownDefault(graph, instChild, compChild, reference)
+    if (value === undefined) continue
     if (reference.field === 'TEXT' && instChild.type === 'TEXT') {
-      if (!textEditOutranks(graph, instChild, reference.propertyId, assignment))
-        values.text = assignment.value
-    } else if (reference.field === 'VISIBLE') values.visible = assignment.value === 'true'
+      if (!assignment || !textEditOutranks(graph, instChild, reference.propertyId, assignment))
+        values.text = value
+    } else if (reference.field === 'VISIBLE') values.visible = value === 'true'
   }
   return values
 }

@@ -8,7 +8,8 @@ import {
   instanceLayerId,
   instanceScope,
   parseInstanceLayerId,
-  pathStartsWith
+  pathStartsWith,
+  publishedReferences
 } from '@open-pencil/scene-graph/instances'
 import { contentPluginData } from '@open-pencil/scene-graph/plugin-data'
 import { ownsSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
@@ -167,6 +168,7 @@ export function extractLibrarySnapshot(
       ...libraryLayerProps(node),
       // A behaviour or other plugin content belongs to the asset; where it came from does not.
       pluginData: contentPluginData(node.pluginData),
+      componentPropertyReferences: publishedReferences(source, node),
       libraryLayerId: identify(node)
     })
   )

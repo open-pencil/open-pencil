@@ -1,9 +1,12 @@
+import { compact } from 'es-toolkit'
+
 import { stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   deleteLayerOverride,
   hasLayerOverride,
   instanceMainComponent,
+  recordOwnContent,
   setLayerOverride
 } from '@open-pencil/scene-graph/instances'
 import { assignmentOverrideField } from '@open-pencil/scene-graph/instances/overrides'
@@ -97,13 +100,15 @@ function foldAssignmentOverrides(
  * properties, and an instance of it assigns them. `copiesOf` reads a variant's copies from its
  * record, so a variant read on an earlier page still links the instances of a later one.
  * Property ids are only unique within a set, as a set copied in the same file keeps its
- * properties' ids, so a copy stands only for a property of its own set.
+ * properties' ids, so a copy stands only for a property of its own set. Returns the set
+ * properties each layer binds to through a copy.
  */
-export function foldVariantPropertyCopies(
+function foldVariantPropertyCopies(
   graph: SceneGraph,
   materialized: readonly SceneNode[],
   copiesOf: (variant: SceneNode) => PropertyCopies
-): void {
+): Map<SceneNode, Set<string>> {
+  const boundThroughCopies = new Map<SceneNode, Set<string>>()
   const cache = new Map<string, Map<string, string>>()
   const copies = (variant: SceneNode): Map<string, string> => {
     let own = cache.get(variant.id)
@@ -126,11 +131,16 @@ export function foldVariantPropertyCopies(
     if (node.componentPropertyReferences.length > 0) {
       const variant = bindingVariant(graph, node)
       const bound = variant ? copies(variant) : undefined
-      if (bound?.size)
+      const properties = compact(
+        node.componentPropertyReferences.map(({ propertyId }) => bound?.get(propertyId))
+      )
+      if (properties.length > 0) {
+        boundThroughCopies.set(node, new Set(properties))
         node.componentPropertyReferences = node.componentPropertyReferences.map((reference) => {
-          const property = bound.get(reference.propertyId)
+          const property = bound?.get(reference.propertyId)
           return property ? { ...reference, propertyId: property } : reference
         })
+      }
     }
     const main = instanceVariant(graph, node)
     const assigned = main ? copies(main) : undefined
@@ -144,4 +154,18 @@ export function foldVariantPropertyCopies(
       foldAssignmentOverrides(graph, node, assigned)
     }
   }
+  return boundThroughCopies
+}
+
+export function linkComponentProperties(
+  graph: SceneGraph,
+  materialized: readonly SceneNode[],
+  copiesOf: (variant: SceneNode) => PropertyCopies
+): void {
+  const boundThroughCopies = foldVariantPropertyCopies(graph, materialized, copiesOf)
+  recordOwnContent(
+    graph,
+    [...boundThroughCopies.keys()],
+    (layer, propertyId) => boundThroughCopies.get(layer)?.has(propertyId) ?? false
+  )
 }

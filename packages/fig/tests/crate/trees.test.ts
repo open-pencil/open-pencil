@@ -1,5 +1,12 @@
 import { expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 
+import {
+  combinedSet,
+  combinedSetWithDirectBinding,
+  componentWithOwnDefaults
+} from '#fig-tests/helpers/combined-set'
+import { componentPropDefsOf } from '#fig-tests/helpers/component-props'
 import {
   expectSameTrees,
   instanceOf,
@@ -8,6 +15,7 @@ import {
   PAGE,
   record
 } from '#fig-tests/helpers/scene-graph-crate/documents'
+import { omit } from 'es-toolkit'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
@@ -15,6 +23,8 @@ import { readFixtureBytes } from '@open-pencil/test-support/paths'
 
 /** The ids both readers give the layers of a document with these records on its page. */
 const idsOf = async (records: NodeChange[]) => (await layersOf(records)).map(({ id }) => id)
+
+const contentDigest = (content: string) => createHash('sha256').update(content).digest('hex')
 
 const FIXTURES = [
   'circle-text.fig',
@@ -50,6 +60,81 @@ test('a component defined inside another is a copy in an instance of the outer o
     record(8, 'INSTANCE', instanceOf(3))
   ])
   expect(ids).toEqual(expect.arrayContaining(['1:4', 'I1:8;1:4', 'I1:8;1:5', 'I1:8;1:5;1:7']))
+})
+
+test('a variant’s layers note where they differ from the set’s defaults, and their copies do not', async () => {
+  const layers = await layersOf(combinedSet())
+  const references = (id: string) => layers.find((layer) => layer.id === id)
+  expect(['1:42', '1:52', '1:53', 'I1:70;1:52'].map(references)).toMatchObject([
+    { componentPropertyReferences: [{ propertyId: '1:60', field: 'TEXT' }] },
+    {
+      componentPropertyReferences: [
+        {
+          propertyId: '1:60',
+          field: 'TEXT',
+          ownContent: { componentId: '1:51', digest: contentDigest('Fancy') }
+        }
+      ]
+    },
+    {
+      componentPropertyReferences: [
+        {
+          propertyId: '1:61',
+          field: 'VISIBLE',
+          ownContent: { componentId: '1:51', digest: contentDigest('true') }
+        }
+      ]
+    },
+    { componentPropertyReferences: [{ propertyId: '1:60', field: 'TEXT' }] }
+  ])
+  expect(references('I1:70;1:52')?.componentPropertyReferences).toEqual([
+    { propertyId: '1:60', field: 'TEXT' }
+  ])
+})
+
+test('a variant’s layer notes what it binds through a copy, not what names the set’s property', async () => {
+  const layers = await layersOf(combinedSetWithDirectBinding())
+  expect(layers.find(({ id }) => id === '1:52')?.componentPropertyReferences).toEqual([
+    { propertyId: '1:60', field: 'TEXT' },
+    {
+      propertyId: '1:61',
+      field: 'VISIBLE',
+      ownContent: { componentId: '1:51', digest: contentDigest('true') }
+    }
+  ])
+})
+
+test('a variant’s layer that shows a set’s default saved as variable data notes nothing', async () => {
+  const typedDefault = { varValue: { value: { textValue: 'Plain' } } }
+  const layers = await layersOf(
+    combinedSet().map((saved) => ({
+      ...saved,
+      ...(saved.isStateGroup && {
+        componentPropDefs: componentPropDefsOf(saved)?.map((definition) =>
+          definition.id?.localID === 60
+            ? { ...omit(definition, ['initialValue']), ...typedDefault }
+            : definition
+        )
+      })
+    }))
+  )
+  const labels = ['1:42', '1:52'].map((id) => layers.find((layer) => layer.id === id))
+  expect(labels.map((label) => label?.componentPropertyReferences)).toEqual([
+    [{ propertyId: '1:60', field: 'TEXT' }],
+    [
+      {
+        propertyId: '1:60',
+        field: 'TEXT',
+        ownContent: { componentId: '1:51', digest: contentDigest('Fancy') }
+      }
+    ]
+  ])
+})
+
+test('a component outside a set shows the icon its own property defaults to', async () => {
+  expect(await idsOf(componentWithOwnDefaults())).toEqual(
+    expect.arrayContaining(['I1:9;1:8', 'I1:5;1:9;1:8'])
+  )
 })
 
 test('slot content two instances share keeps its GUID in the first and takes a counter id in the second', async () => {

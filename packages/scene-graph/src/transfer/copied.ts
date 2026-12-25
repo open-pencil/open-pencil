@@ -12,6 +12,7 @@ import {
   swapPropertyIds,
   type InstanceOverrideState
 } from '../instances/overrides'
+import { copiedReferences } from '../instances/own-content'
 import { remapStyleRunReferences } from '../text/references'
 import type { SceneNode } from '../types'
 
@@ -93,6 +94,11 @@ export function resolvedReferences(
   )
   if (!isEqual(definitions, node.componentPropertyDefinitions))
     changes.componentPropertyDefinitions = definitions
+  const references = copiedReferences(node.componentPropertyReferences, (id) =>
+    resolve.layer(id, null)
+  )
+  if (!isEqual(references, node.componentPropertyReferences))
+    changes.componentPropertyReferences = references
   const assignments = mapValues(node.componentPropertyAssignments, (value, id) =>
     isSwapProperty(id)
       ? resolve.component(value, previous.componentPropertyAssignments[id] ?? null)

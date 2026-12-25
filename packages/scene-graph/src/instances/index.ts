@@ -112,6 +112,8 @@ export {
   overrideValueChanges,
   takeOverrideValuesFromLayers
 } from './overrides/values'
+export { recordOwnContent, referencesWithoutOwnContent } from './own-content'
+export { publishedReferences, rememberPublishedContent } from './own-content'
 export { walkInstanceSources } from './source-walk'
 export {
   appliesRecordedValue,
