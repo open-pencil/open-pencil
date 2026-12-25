@@ -1,7 +1,7 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { includedStrokeWeights, primaryAxisSpacingOf } from '@open-pencil/scene-graph/layout'
 
-import type { DesignStyleDeclaration } from '../types'
+import type { DesignNode, DesignStyleDeclaration } from '../types'
 import { borderWidths } from './css'
 import type { FieldCSS } from './paint-style'
 import { becomeContainingBlock } from './position'
@@ -154,23 +154,23 @@ export function addOverlapMargin(
 }
 
 /**
- * Keep a child in the flow above the siblings before it that it may overlap, one placed out of the
- * flow or one under a negative gap. CSS paints what is positioned over what is not, whatever their
- * order, so the child is positioned too.
+ * Keeps each child in a frame's flow above the siblings before it that it may overlap, one placed
+ * out of the flow or one under a negative gap, taking the children in document order. CSS paints
+ * what is positioned over what is not, whatever their order, so such a child is positioned too.
  */
-export function addPaintOrder(
-  style: DesignStyleDeclaration,
+export function flowPaintOrder(
   graph: SceneGraph,
-  node: SceneNode,
-  parent: SceneNode | undefined
-): void {
-  if (!parent || parent.layoutMode === 'NONE' || node.layoutPositioning === 'ABSOLUTE') return
-  const before = parent.childIds.slice(0, parent.childIds.indexOf(node.id))
-  const covered = before.some((id) => {
-    const sibling = graph.getNode(id)
-    return sibling?.visible && sibling.layoutPositioning === 'ABSOLUTE'
-  })
-  if (covered || (before.length > 0 && flowOverlap(graph, parent) > 0)) becomeContainingBlock(style)
+  frame: SceneNode
+): (child: SceneNode, projected: DesignNode | null) => void {
+  if (frame.layoutMode === 'NONE' || frame.itemReverseZIndex) return () => undefined
+  const overlaps = flowOverlap(graph, frame) > 0
+  let covered = false
+  return (child, projected) => {
+    if (projected?.type !== 'element') return
+    if (child.layoutPositioning === 'ABSOLUTE') covered = true
+    else if (covered) becomeContainingBlock((projected.inlineStyle ??= {}))
+    covered ||= overlaps
+  }
 }
 
 /**

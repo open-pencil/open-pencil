@@ -1,6 +1,7 @@
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { imageDataURL, imageSize } from '@open-pencil/scene-graph/images'
+import { imageDataURL, imageSize, svgDataURL } from '@open-pencil/scene-graph/images'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
 import type { DesignElement, DesignStyleDeclaration } from '../types'
@@ -8,6 +9,7 @@ import { dataURLToCSS } from './css'
 import { becomeContainingBlock } from './position'
 
 const percent = (value: number) => `${Number((value * 100).toFixed(4))}%`
+const px = (value: number) => `${factor(value)}px`
 const factor = (value: number) => Number(value.toFixed(6))
 
 /** The layer's first fill when it is a picture, as the projection reads one fill. */
@@ -107,6 +109,28 @@ function backgroundOffset(start: number, share: number): string {
   return percent(start / (1 - share))
 }
 
+/**
+ * A picture as a background draws it, and its size. CSS neither fades nor turns a background, so
+ * a picture whose fill does is drawn faded and turned by an SVG of the size it then takes; a crop
+ * holds its own turn.
+ */
+function backgroundArtwork(fill: Fill, bytes: Uint8Array): { url: string; size: Size | null } {
+  const url = imageDataURL(bytes)
+  const size = imageSize(bytes)
+  const turn = fill.imageScaleMode === 'CROP' ? 0 : (fill.imageRotation ?? 0)
+  if (!size || (turn === 0 && fill.opacity >= 1)) return { url, size }
+  const radians = (turn * Math.PI) / 180
+  const cos = Math.abs(Math.cos(radians))
+  const sin = Math.abs(Math.sin(radians))
+  const width = factor(size.width * cos + size.height * sin)
+  const height = factor(size.width * sin + size.height * cos)
+  const place = `translate(${width / 2} ${height / 2}) rotate(${turn}) translate(${-size.width / 2} ${-size.height / 2})`
+  const image = `<image href="${url}" width="${size.width}" height="${size.height}" opacity="${fill.opacity}" transform="${place}"/>`
+  // A crop stretches the picture, which an SVG otherwise fits by its proportions.
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">${image}</svg>`
+  return { url: svgDataURL(svg), size: { width, height } }
+}
+
 /** A crop as a background's size and position, or undefined where none can place it. */
 function croppedBackground(
   placement: Mat3
@@ -135,8 +159,8 @@ export function backgroundPicture(
     return undefined
   const bytes = fill.imageHash ? graph.images.get(fill.imageHash) : undefined
   if (!bytes) return undefined
-  const image = dataURLToCSS(imageDataURL(bytes))
-  const placed = { image, position: 'center', repeat: 'no-repeat' }
+  const drawn = backgroundArtwork(fill, bytes)
+  const placed = { image: dataURLToCSS(drawn.url), position: 'center', repeat: 'no-repeat' }
   const placement = cropPlacement(fill)
   if (placement) {
     const crop = croppedBackground(placement)
@@ -146,10 +170,10 @@ export function backgroundPicture(
   if (fill.imageScaleMode === 'FIT') return { ...placed, size: 'contain' }
   if (fill.imageScaleMode !== 'TILE') return { ...placed, size: 'cover' }
   const scale = fill.scale && fill.scale > 0 ? fill.scale : 1
-  const size = imageSize(bytes)
+  const { size } = drawn
   return {
-    image,
-    size: size ? `${size.width * scale}px ${size.height * scale}px` : 'auto',
+    ...placed,
+    size: size ? `${px(size.width * scale)} ${px(size.height * scale)}` : 'auto',
     position: '0% 0%',
     repeat: 'repeat'
   }

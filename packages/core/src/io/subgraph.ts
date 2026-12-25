@@ -349,7 +349,11 @@ export function pageContextCopies(
   const ownLayers = new Set(options.ownLayers)
   if (options.shareComponents) {
     const expanded = new Set<string>()
-    for (const nodeId of nodeIds) collectDescendants(source, nodeId, ownLayers, expanded)
+    for (const nodeId of nodeIds) {
+      // Laying the layers out again may write to what holds them, such as the deck around a slide.
+      collectAncestors(source, nodeId, ownLayers)
+      collectDescendants(source, nodeId, ownLayers, expanded)
+    }
   }
   const plan = planExtraction(source, ids, { ...options, ownLayers })
   return () => copyPlanned(plan)

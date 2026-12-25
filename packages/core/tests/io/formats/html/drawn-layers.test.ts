@@ -2,7 +2,12 @@ import { describe, expect, test } from 'bun:test'
 
 import { squareCommandsBlob } from '#core-tests/helpers/saved-glyphs'
 
-import { sceneNodeToDesignDocument, type DesignElement } from '@open-pencil/dom-css/export'
+import {
+  sceneGraphToDesignDocument,
+  sceneNodeToDesignDocument,
+  sceneNodesToDesignDocument,
+  type DesignElement
+} from '@open-pencil/dom-css/export'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 
@@ -63,6 +68,33 @@ describe('masks', () => {
     expect(shown.inlineStyle).toHaveProperty('mask-image')
   })
 
+  test('a mask masks what is painted over it, first on top as well', () => {
+    const reversed = { layoutMode: 'HORIZONTAL', itemReverseZIndex: true } as const
+    const [, after] = frameWith(reversed, [mask, {}])
+    expect(after.inlineStyle).not.toHaveProperty('mask-image')
+    const [before] = frameWith(reversed, [{}, mask])
+    expect(before.inlineStyle).toHaveProperty('mask-image')
+  })
+
+  test('layers side by side on a page keep the masks among them; a mask alone is drawn', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const top = graph.createNode('RECTANGLE', page.id, mask)
+    const masked = graph.createNode('RECTANGLE', page.id, { width: 40, height: 40 })
+    const documents = [
+      sceneGraphToDesignDocument(graph, { rootId: page.id, maskImage }),
+      sceneNodesToDesignDocument(graph, [top.id, masked.id], { maskImage })
+    ]
+    for (const { children } of documents) {
+      expect(children).toHaveLength(1)
+      expect(children[0]).toMatchObject({ sourceSceneNodeId: masked.id })
+      expect(children[0]?.type === 'element' && children[0].inlineStyle).toHaveProperty(
+        'mask-image'
+      )
+    }
+    expect(sceneNodeToDesignDocument(graph, top.id, { maskImage }).children).toHaveLength(1)
+  })
+
   test('a mask that draws nothing hides what it masks', () => {
     const [masked] = frameWith({}, [{ ...mask, fills: [] }, {}])
     expect(maskSVG(masked)).toContain('<svg')
@@ -81,7 +113,14 @@ describe('text whose font is missing', () => {
       fontFamily: 'No Such Family',
       fills: [colorToFill('#FF0000')],
       derivedTextGlyphs: [
-        { commandsBlob: squareCommandsBlob(), x: 2, y: 22, fontSize: 20, firstCharacter: 0 }
+        {
+          commandsBlob: squareCommandsBlob(),
+          x: 2,
+          y: 22,
+          fontSize: 20,
+          firstCharacter: 0,
+          advance: 20
+        }
       ],
       ...text
     })
@@ -97,6 +136,14 @@ describe('text whose font is missing', () => {
     expect(element.tagName).toBe('svg')
     expect(element.attrs).toMatchObject({ role: 'img', 'aria-label': 'A' })
     expect(JSON.stringify(element.children)).toContain('#FF0000')
+  })
+
+  test('draws a dotted and a wavy underline as the canvas does, not as a bar', () => {
+    const underline = (textDecorationStyle: SceneNode['textDecorationStyle']) =>
+      JSON.stringify(savedText({ textDecoration: 'UNDERLINE', textDecorationStyle }).children)
+    expect(underline('SOLID')).toContain('"rect"')
+    expect(underline('DOTTED')).toContain('"circle"')
+    expect(underline('WAVY')).toContain('"polyline"')
   })
 
   test('stays text when it holds a link, or has no saved outlines', () => {

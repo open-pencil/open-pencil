@@ -58,6 +58,17 @@ export function addStroke(
 /** How much of a stroke lies inside the layer's edge, by where the stroke is aligned. */
 const INSIDE_SHARE = { INSIDE: 1, CENTER: 0.5, OUTSIDE: 0 } as const
 
+/** A share of a stroke's one weight as a CSS length, of the variable it is bound to if it is. */
+function weightShare(weight: number, css: FieldCSS): (share: number) => string {
+  const literal = px(weight)
+  const written = css('strokeWeight', literal)
+  return (share) => {
+    if (share === 0) return px(0)
+    if (share === 1) return written
+    return written === literal ? px(weight * share) : `calc(${written} * ${share})`
+  }
+}
+
 /**
  * A layer's projected stroke as box shadows, as preview draws it: inside, centred on or outside the
  * edge as the canvas draws it, and taking no room. On the canvas only an inside stroke included in
@@ -75,12 +86,7 @@ export function strokeShadows(
   const color = css(`strokes/${index}/color`, literalColor)
   const inside = INSIDE_SHARE[stroke.align]
   if (!node.independentStrokeWeights) {
-    const literal = px(stroke.weight)
-    const weight = css('strokeWeight', literal)
-    const part = (share: number) => {
-      if (share === 1) return weight
-      return weight === literal ? px(stroke.weight * share) : `calc(${weight} * ${share})`
-    }
+    const part = weightShare(stroke.weight, css)
     return [
       ...(inside > 0 ? [`inset 0 0 0 ${part(inside)} ${color}`] : []),
       ...(inside < 1 ? [`0 0 0 ${part(1 - inside)} ${color}`] : [])
@@ -138,8 +144,9 @@ function outlinePicture(
   const { stroke, index } = projected
   const line = strokeIsDashed(stroke) ? 'dashed' : 'solid'
   const color = css(`strokes/${index}/color`, literalColor)
-  style.outline = `${px(stroke.weight)} ${line} ${color}`
-  style['outline-offset'] = px(-stroke.weight * INSIDE_SHARE[stroke.align])
+  const part = weightShare(stroke.weight, css)
+  style.outline = `${part(1)} ${line} ${color}`
+  style['outline-offset'] = part(-INSIDE_SHARE[stroke.align])
   return true
 }
 

@@ -12,6 +12,11 @@ const PICTURE: Fill = {
   imageHash: 'photo',
   imageScaleMode: 'FILL'
 }
+/** The header of a PNG 40 pixels wide and 20 high. */
+const PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x28, 0x00, 0x00, 0x00, 0x14, 0x08, 0x06, 0x00, 0x00, 0x00
+])
 /** The middle half of the picture across, and all of it down. */
 const CROP: Fill = {
   ...PICTURE,
@@ -22,7 +27,7 @@ const CROP: Fill = {
 /** A layer painted with `fill`, projected as preview does. */
 function projected(fill: Fill, options: { holds?: boolean; layer?: Partial<SceneNode> } = {}) {
   const graph = new SceneGraph()
-  graph.images.set('photo', new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]))
+  graph.images.set('photo', PNG)
   const layer = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
     width: 100,
     height: 50,
@@ -86,6 +91,19 @@ describe('pictures', () => {
     })
   })
 
+  test('a background fades and turns as its fill does, at the size the turned picture takes', () => {
+    const background = (fill: Partial<Fill>) => {
+      const style = styleOf(projected({ ...PICTURE, ...fill }, { holds: true }))
+      return { image: decodeURIComponent(style['background-image'] ?? ''), style }
+    }
+    const faded = background({ opacity: 0.5 })
+    expect(faded.image).toContain('opacity="0.5"')
+    expect(faded.style).not.toHaveProperty('opacity')
+    const turned = background({ imageRotation: 90, imageScaleMode: 'TILE', scale: 2 })
+    expect(turned.image).toContain('rotate(90)')
+    expect(turned.style['background-size']).toBe('40px 80px')
+  })
+
   test('a background carries no double quote, which JSX would escape inside a Tailwind class', () => {
     const image = styleOf(projected(PICTURE, { holds: true }))['background-image']
     expect(image).toStartWith("url('data:image/png;base64,")
@@ -102,6 +120,26 @@ describe('pictures', () => {
     }
     expect([offset('INSIDE'), offset('CENTER'), offset('OUTSIDE')]).toEqual(['-4px', '-2px', '0px'])
   })
+})
+
+test('a picture’s outline follows the variable its stroke weight is bound to', () => {
+  const graph = new SceneGraph()
+  graph.images.set('photo', PNG)
+  const { id: collectionId, defaultModeId } = graph.createCollection('Sizes')
+  const line = graph.createVariable('line', 'FLOAT', collectionId, 4)
+  const layer = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
+    fills: [PICTURE],
+    strokes: [{ ...colorToFill('#FF0000'), type: 'SOLID', weight: 4, align: 'CENTER' }]
+  })
+  graph.bindVariable(layer.id, 'strokeWeight', line.id)
+  const [element] = sceneNodeToDesignDocument(graph, layer.id, {
+    tokens: true,
+    canvasMetrics: { autoLineHeight: () => undefined }
+  }).children
+  if (element?.type !== 'element') throw new Error('Expected an element')
+  expect(defaultModeId).toBeTruthy()
+  expect(element.inlineStyle?.outline).toStartWith('var(--')
+  expect(element.inlineStyle?.['outline-offset']).toMatch(/^calc\(var\(--.+\) \* -0\.5\)$/)
 })
 
 describe('paint order', () => {

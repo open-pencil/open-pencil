@@ -2,6 +2,7 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { readIcon } from '@open-pencil/scene-graph/icons'
+import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { trimsPath } from '@open-pencil/scene-graph/motion'
 import { appendAll } from '@open-pencil/std/arrays'
 
@@ -27,14 +28,7 @@ import {
   lottieCanvas,
   type LottieFileSource
 } from './lottie'
-import {
-  maskRoles,
-  takesRoom,
-  undrawn,
-  withMask,
-  type MaskImageRenderer,
-  type MaskRole
-} from './masks'
+import { inMasks, type MaskImageRenderer, maskRoles } from './masks'
 import {
   animatableDrawing,
   animateElement,
@@ -59,7 +53,14 @@ import {
   type HasBackdrop,
   type CarrierTracking
 } from './shadows'
-import { addFlexGap, addPadding, addWrappedLines, flowDirection, paddingExtra } from './spacing'
+import {
+  addFlexGap,
+  addPadding,
+  addWrappedLines,
+  flowDirection,
+  flowPaintOrder,
+  paddingExtra
+} from './spacing'
 import {
   addTextBox,
   addTextCase,
@@ -300,32 +301,15 @@ function layerChildren(
     backdrop,
     context.ownStackingContexts.has(node.id)
   )
-  const layers = nodeChildren(context.graph, node)
-  const roles = context.maskImage ? maskRoles(layers) : []
-  return layers.flatMap(
-    (child, index) =>
-      childDesignNode(context, node, child, roles[index], modes, backdrops(index)) ?? []
-  )
-}
-
-/** A masked layer blends only with what its mask holds, as a masked group does on the canvas. */
-const noBackdrop: HasBackdrop = () => false
-
-/** A layer inside `parent`, as its part in the masks there leaves it. */
-function childDesignNode(
-  context: ProjectionContext,
-  parent: SceneNode,
-  child: SceneNode,
-  role: MaskRole,
-  modes: CSSModes,
-  backdrop: HasBackdrop
-): DesignNode | null {
-  if (role === undefined) return sceneNodeToDesignNode(context, child, modes, false, backdrop)
-  if (role === 'mask' && !takesRoom(child, parent)) return null
-  const projected = sceneNodeToDesignNode(context, child, modes, false, noBackdrop)
-  if (!projected || !context.maskImage) return projected
-  if (role === 'mask') return undrawn(projected)
-  return withMask(projected, context.maskImage(context.graph, role, child))
+  const painted = paintOrder(node).flatMap((id) => context.graph.getNode(id) ?? [])
+  const roles = maskRoles(painted)
+  const order = flowPaintOrder(context.graph, node)
+  return nodeChildren(context.graph, node).flatMap((child, index) => {
+    const project = (over: HasBackdrop) => sceneNodeToDesignNode(context, child, modes, false, over)
+    const projected = inMasks(context, child, roles.get(child.id), node, backdrops(index), project)
+    order(child, projected)
+    return projected ?? []
+  })
 }
 
 /**
@@ -522,6 +506,28 @@ function projectionContext(
   }
 }
 
+/**
+ * The layers a document holds side by side. Those that share a parent keep the masks among them,
+ * as on their page; a layer projected on its own is drawn, a mask too.
+ */
+function rootDesignNodes(context: ProjectionContext, roots: readonly SceneNode[]): DesignNode[] {
+  const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
+  const parentId = roots.at(0)?.parentId
+  const parent = parentId ? context.graph.getNode(parentId) : undefined
+  const siblings = roots.length > 1 && roots.every((root) => root.parentId === parentId)
+  const held = new Set(roots.map((root) => root.id))
+  const painted = parent && siblings ? paintOrder(parent).filter((id) => held.has(id)) : []
+  const roles = maskRoles(painted.flatMap((id) => context.graph.getNode(id) ?? []))
+  const children = roots.flatMap(
+    (root) =>
+      inMasks(context, root, roles.get(root.id), undefined, pageBackdrop, (backdrop) =>
+        sceneNodeToDesignNode(context, root, modes, true, backdrop)
+      ) ?? []
+  )
+  paintAboveShadowCarriers(children, false, context.carriers.holdsCarrier)
+  return children
+}
+
 /** A projected document: its layers, and the `@keyframes` their motion names. */
 function projectedDocument(context: ProjectionContext, children: DesignNode[]): DesignDocument {
   const { keyframes, clicks } = context.motion
@@ -551,12 +557,7 @@ export function sceneGraphToDesignDocument(
     options,
     layers.map((layer) => layer.id)
   )
-  const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
-  const children = layers
-    .map((child) => sceneNodeToDesignNode(context, child, modes, true, pageBackdrop))
-    .filter((child): child is DesignNode => child !== null)
-  paintAboveShadowCarriers(children, false, context.carriers.holdsCarrier)
-  return projectedDocument(context, children)
+  return projectedDocument(context, rootDesignNodes(context, layers))
 }
 
 /** Project one node, including its own box, instead of the children of a root. */
@@ -578,14 +579,8 @@ export function sceneNodesToDesignDocument(
   options: Omit<SceneGraphToDesignOptions, 'rootId'> = {}
 ): DesignDocument {
   const context = projectionContext(graph, options, nodeIds)
-  const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
-  const children = nodeIds.flatMap((id) => {
-    const node = graph.getNode(id)
-    const projected = node ? sceneNodeToDesignNode(context, node, modes, true, pageBackdrop) : null
-    return projected ? [projected] : []
-  })
-  paintAboveShadowCarriers(children, false, context.carriers.holdsCarrier)
-  return projectedDocument(context, children)
+  const roots = nodeIds.flatMap((id) => graph.getNode(id) ?? [])
+  return projectedDocument(context, rootDesignNodes(context, roots))
 }
 
 /** What the engine draws for the projection, which dom-css cannot: vectors, masks, Lottie files. */

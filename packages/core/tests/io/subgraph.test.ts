@@ -59,6 +59,13 @@ describe('extracting page context', () => {
     expect(graph.getNode(instance.id)?.componentId).toBe(off.id)
   })
 
+  test('copies what holds the layers, which laying them out again writes to', () => {
+    const { graph, pageId, card, instance } = cardWithSwitch()
+    const copy = extractPageContext(graph, pageId, [instance.id], { shareComponents: true })
+    copy.updateNode(card.id, { width: 1234 })
+    expect(graph.getNode(card.id)?.width).not.toBe(1234)
+  })
+
   test("copies the source's tables, or shares them for a read-only view", () => {
     const { graph, pageId, card } = cardWithSwitch()
     expect(extractPageContext(graph, pageId, [card.id]).variables).not.toBe(graph.variables)

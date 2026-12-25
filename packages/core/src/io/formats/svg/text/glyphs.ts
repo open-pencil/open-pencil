@@ -3,10 +3,16 @@ import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 
 import { hasRotatedDerivedGlyphs, styledSavedGlyphs } from '#core/canvas/text/derived'
+import { dotCentres, WAVE_STROKE, wavePoints } from '#core/canvas/text/draw/decorations'
 import type { SVGExportContext } from '#core/io/formats/svg/defs'
 import { svg, type SVGNode } from '#core/io/formats/svg/node'
 import { geometryBlobToSVGPath, round } from '#core/io/formats/svg/paths'
-import { hasDecoration, savedDecoratedGlyphs, textDecorationRects } from '#core/text/decorations'
+import {
+  hasDecoration,
+  savedDecoratedGlyphs,
+  textDecorationRects,
+  type TextDecorationRect
+} from '#core/text/decorations'
 
 import { rangeFillAttrs, type SVGAttrs } from './export'
 
@@ -31,6 +37,36 @@ function emojiElements(node: SceneNode): SVGNode[] {
         )
       : []
   )
+}
+
+/** A line under or through text, drawn as the canvas draws its style. */
+function decorationElement(rect: TextDecorationRect, paint: SVGAttrs): SVGNode {
+  const { x, y, width, height } = rect
+  if (rect.style === 'DOTTED') {
+    const r = round(height / 2)
+    const dots = dotCentres(rect).map((cx) =>
+      svg('circle', { cx: round(cx), cy: round(y + height / 2), r })
+    )
+    return svg('g', paint, ...dots)
+  }
+  if (rect.style === 'WAVY') {
+    return svg('polyline', {
+      points: wavePoints(rect)
+        .map((point) => `${round(point.x)},${round(point.y)}`)
+        .join(' '),
+      fill: 'none',
+      stroke: paint.fill,
+      'stroke-opacity': paint['fill-opacity'],
+      'stroke-width': round(height * WAVE_STROKE)
+    })
+  }
+  return svg('rect', {
+    x: round(x),
+    y: round(y),
+    width: round(width),
+    height: round(height),
+    ...paint
+  })
 }
 
 /**
@@ -59,16 +95,8 @@ export function savedGlyphElements(node: SceneNode, ctx: SVGExportContext): SVGN
       : []
   return [
     ...glyphs,
-    ...decorations.flatMap(({ fills, x, y, width, height }) =>
-      painted(fills, (paint) =>
-        svg('rect', {
-          x: round(x),
-          y: round(y),
-          width: round(width),
-          height: round(height),
-          ...paint
-        })
-      )
+    ...decorations.flatMap((decoration) =>
+      painted(decoration.fills, (paint) => decorationElement(decoration, paint))
     ),
     ...emojiElements(node)
   ]

@@ -12,7 +12,7 @@ import { addGridPlacement } from './grid'
 import type { FieldCSS } from './paint-style'
 import { addPositioning, cappedStretch } from './position'
 import { addSize, addSizeConstraints } from './size'
-import { addOverlapMargin, addPaintOrder } from './spacing'
+import { addOverlapMargin } from './spacing'
 
 const px = (value: number) => `${value}px`
 
@@ -138,7 +138,6 @@ export function addLayoutChild(
   if (parent?.layoutMode === 'GRID') addGridPlacement(style, node)
   else if (parent && parent.layoutMode !== 'NONE' && node.layoutGrow > 0) style['flex-grow'] = '1'
   addOverlapMargin(style, graph, node, parent)
-  addPaintOrder(style, graph, node, parent)
   if (parent && keepsSize(node, parent)) style['flex-shrink'] = '0'
   const transform = compact([rotateCSS(node), skewCSS(node)]).join(' ')
   if (transform) style.transform = transform
