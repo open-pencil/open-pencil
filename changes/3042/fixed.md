@@ -1,1 +1,0 @@
-- Font axes such as weight and optical size, along with icon, gradient, image, font access and chat attachment text that stayed in English, follow the chosen interface language.

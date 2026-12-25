@@ -7,7 +7,6 @@ import {
   type FigUnreadVariable
 } from '@open-pencil/fig'
 import {
-  isUnusedDeletedComponent,
   nameImagesForFigma,
   placeKeyframeTracks,
   placeSlotContent,
@@ -18,6 +17,7 @@ import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { readComments } from '@open-pencil/scene-graph/comments'
+import { unusedKeptComponents } from '@open-pencil/scene-graph/instances'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -211,14 +211,13 @@ async function writeFigFile(
   const slotContentRecords: KiwiNodeChange[] = []
   const keyframeRecords: KiwiNodeChange[] = []
   const recordOptions = { ...figExportRecordOptions(setup), slotContentRecords, keyframeRecords }
+  const unusedComponents = unusedKeptComponents(graph)
   for (const { page, canvasGuid } of orderedCanvasEntries) {
     const children = graph
       .getChildren(page.id)
       .filter(
         (child) =>
-          !child.internalOnly &&
-          child.sharedStyleType === null &&
-          !isUnusedDeletedComponent(graph, child)
+          !child.internalOnly && child.sharedStyleType === null && !unusedComponents.has(child.id)
       )
     const base = countCanvasChildren(nodeChanges, canvasGuid)
     for (let i = 0; i < children.length; i++) {

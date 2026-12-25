@@ -1,10 +1,9 @@
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { runCLI } from '#cli-tests/helpers/run'
 import * as v from 'valibot'
 
-import { heavy } from '@open-pencil/test-support/heavy'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 setDefaultTimeout(30_000)
 
@@ -20,7 +19,7 @@ function parseRecord(stdout: string): Record<string, unknown> {
   return v.parse(recordSchema, stdout)
 }
 
-heavy('CLI tool operations via eval', () => {
+describe('CLI tool operations via eval', () => {
   test('create and read back a node', async () => {
     const { stdout, exitCode } = await evalCode(`
       const r = figma.createRectangle()

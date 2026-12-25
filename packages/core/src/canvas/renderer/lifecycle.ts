@@ -15,6 +15,7 @@ function disposePathCaches(r: SkiaRenderer): void {
   r.textCaches.glyphSilhouettes.clear()
   r.textCaches.derivedGlyphPaths.clear()
   r.textCaches.emojiImages.clear()
+  r.textCaches.strokes.clear()
 }
 
 /** Frees every live image `r`'s surface holds and forgets those an earlier surface held. */

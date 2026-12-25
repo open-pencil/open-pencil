@@ -68,7 +68,10 @@ export class UndoManager<C = unknown> {
   private redoStack: UndoStep<C>[] = []
   private batches: UndoEntry<C>[] = []
   private replaying = 0
-  private openEdits = 0
+  /** Edits opened with `openEdit` and not yet ended, oldest first, by id. */
+  private readonly openEdits: number[] = []
+  private lastEdit = 0
+  private drafts = 0
   private readonly settlers = new Set<() => void>()
   private readonly limit: number
   private readonly applyChange: (change: C, side: UndoSide) => void
@@ -292,13 +295,49 @@ export class UndoManager<C = unknown> {
    * or a layout before it finishes. Returns the function that ends it; ending it twice is a no-op.
    */
   openEdit(): () => void {
-    this.openEdits++
+    const edit = ++this.lastEdit
+    this.openEdits.push(edit)
     let open = true
     return () => {
       if (!open) return
       open = false
-      this.openEdits--
+      this.openEdits.splice(this.openEdits.indexOf(edit), 1)
     }
+  }
+
+  /**
+   * The newest edit still open, which the changes made now belong to: an edit opened inside
+   * another, or while another awaits, records its own. Undefined with none open.
+   */
+  get currentEdit(): number | undefined {
+    return this.openEdits.at(-1)
+  }
+
+  /** Whether the edit `currentEdit` named is still open, with neither its step nor its discard. */
+  isEditOpen(edit: number): boolean {
+    return this.openEdits.includes(edit)
+  }
+
+  /**
+   * Opens an edit that shows in the document while it is being made, over several tasks, such as
+   * a connector drawn by the pointer: until it ends, with a step or given up, the document holds
+   * changes no step accounts for, whatever other steps are recorded, undone, or redone meanwhile.
+   */
+  openDraft(): () => void {
+    const end = this.openEdit()
+    this.drafts++
+    let open = true
+    return () => {
+      if (!open) return
+      open = false
+      this.drafts--
+      end()
+    }
+  }
+
+  /** Whether an edit opened with `openDraft` is still being made. */
+  get isDrafting(): boolean {
+    return this.drafts > 0
   }
 
   /**
@@ -306,7 +345,7 @@ export class UndoManager<C = unknown> {
    * so they are not edits outside the history.
    */
   get isRecording(): boolean {
-    return this.isBatching || this.openEdits > 0
+    return this.isBatching || this.openEdits.length > 0
   }
 
   /** Committed history, or changes in an open batch that a settling hook commits first. */

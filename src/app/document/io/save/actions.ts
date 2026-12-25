@@ -128,7 +128,7 @@ export function createSaveActions({
 
   async function saveFigFileAs() {
     if (IS_TAURI) {
-      const path = await chooseTauriFigSavePath(state.documentKind)
+      const path = await chooseTauriFigSavePath(state.documentName, state.documentKind)
       if (!path) return false
       setStorageBinding(null)
       setDocumentKeeper(null)
@@ -151,7 +151,7 @@ export function createSaveActions({
     // A missing picker falls back to downloading. Cancelling a picker ends the save.
     let handle: FileSystemFileHandle | null
     try {
-      handle = await chooseBrowserFigSaveHandle(state.documentKind)
+      handle = await chooseBrowserFigSaveHandle(state.documentName, state.documentKind)
     } catch (error) {
       if (isAbortError(error)) return false
       throw error
@@ -185,7 +185,7 @@ export function createSaveActions({
 
     const filename = prompt(
       messageStores.files.get().saveAsPrompt,
-      getDownloadName() ?? documentFileName('Untitled', state.documentKind)
+      getDownloadName() ?? documentFileName(state.documentName, state.documentKind)
     )
     if (!filename) return false
     return downloadBuilt(filename)

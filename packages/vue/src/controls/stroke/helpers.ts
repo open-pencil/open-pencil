@@ -6,6 +6,7 @@ import { BLACK } from '@open-pencil/core/constants'
 import type { SceneNode, Stroke, StrokeCap, StrokeJoin } from '@open-pencil/scene-graph'
 import { cloneVectorNetwork } from '@open-pencil/scene-graph/copy'
 
+import { useNodePreview } from '#vue/controls/node-preview/use'
 import { MIXED } from '#vue/controls/node-props/use'
 import type { MixedValue } from '#vue/controls/node-props/use'
 
@@ -51,7 +52,8 @@ export interface StrokeGeometryActions {
   setCap: (value: StrokeCap) => void
   setJoin: (value: StrokeJoin) => void
   updateMiterLimit: (value: number) => void
-  commitMiterLimit: (value: number) => void
+  commitMiterLimit: () => void
+  cancelMiterLimit: () => void
 }
 
 export function createStrokeGeometryState({ nodes, merged }: StrokeGeometryStateInput) {
@@ -78,7 +80,7 @@ export function createStrokeGeometryActions(
   editor: Editor,
   nodes: ComputedRef<SceneNode[]>
 ): StrokeGeometryActions {
-  const originalMiterLimits = new Map<string, number>()
+  const preview = useNodePreview(editor)
 
   function runForSelection(label: string, action: (node: SceneNode) => void) {
     const selected = nodes.value
@@ -100,6 +102,8 @@ export function createStrokeGeometryActions(
         for (const vertex of network.vertices) delete vertex.strokeCap
         changes.vectorNetwork = network
       }
+      // Outlines saved with the layer hold the old caps.
+      if (node.strokeGeometry.length) changes.strokeGeometry = []
       editor.updateNodeWithUndo(node.id, changes, 'Change stroke cap')
     })
   }
@@ -115,23 +119,20 @@ export function createStrokeGeometryActions(
   }
 
   function updateMiterLimit(value: number) {
-    for (const node of nodes.value) {
-      if (!originalMiterLimits.has(node.id)) originalMiterLimits.set(node.id, node.strokeMiterLimit)
-      editor.updateNode(node.id, { strokeMiterLimit: Math.max(1, value) })
-    }
+    preview.update(
+      nodes.value.map((node) => node.id),
+      { strokeMiterLimit: Math.max(1, value) },
+      'Change stroke miter limit'
+    )
   }
 
-  function commitMiterLimit(value: number) {
-    if (originalMiterLimits.size === 0) updateMiterLimit(value)
-    runForSelection('Change stroke miter limit', (node) => {
-      const previous = originalMiterLimits.get(node.id)
-      if (previous === undefined) return
-      editor.commitNodeUpdate(node.id, { strokeMiterLimit: previous }, 'Change stroke miter limit')
-    })
-    originalMiterLimits.clear()
+  return {
+    setCap,
+    setJoin,
+    updateMiterLimit,
+    commitMiterLimit: preview.commit,
+    cancelMiterLimit: preview.cancel
   }
-
-  return { setCap, setJoin, updateMiterLimit, commitMiterLimit }
 }
 
 function alignOf(node: SceneNode): Stroke['align'] {
@@ -220,6 +221,8 @@ export function borderWeight(
 }
 
 export function createStrokeSideActions(editor: Editor, sideMenuOpen: Ref<boolean>) {
+  const weightPreview = useNodePreview(editor)
+
   function sideChanges(side: StrokeSides, node: SceneNode): Partial<SceneNode> {
     const weight = node.strokes.at(0)?.weight ?? 1
     if (side === 'ALL') {
@@ -267,12 +270,17 @@ export function createStrokeSideActions(editor: Editor, sideMenuOpen: Ref<boolea
     value: number,
     nodes: readonly SceneNode[]
   ) {
-    const key = borderKey(side)
-    editor.undo.runBatch('Change stroke weight', () => {
-      for (const node of nodes)
-        editor.updateNodeWithUndo(node.id, { [key]: value }, 'Change stroke weight')
-    })
+    weightPreview.update(
+      nodes.map((node) => node.id),
+      { [borderKey(side)]: value },
+      'Change stroke weight'
+    )
   }
 
-  return { selectSide, updateBorderWeight }
+  return {
+    selectSide,
+    updateBorderWeight,
+    commitBorderWeight: weightPreview.commit,
+    cancelBorderWeight: weightPreview.cancel
+  }
 }

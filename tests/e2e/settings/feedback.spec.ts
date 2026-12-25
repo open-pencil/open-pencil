@@ -5,6 +5,7 @@ import type * as AppModule from '@/app/settings/credentials/app'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { chooseBearerAuthentication } from '#tests/helpers/mcp/settings'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 async function openSettings(page: Page) {
@@ -165,7 +166,7 @@ test('MCP requires a token only for enabled bearer connections and preserves fai
     .getByRole('textbox', { name: 'MCP server URL', exact: true })
     .fill('https://example.com/mcp')
   await page.getByRole('switch', { name: 'Enable in the AI chat' }).click()
-  await page.getByRole('switch', { name: 'Use bearer authentication' }).click()
+  await chooseBearerAuthentication(page)
   const key = page.getByRole('textbox', { name: 'Bearer token', exact: true })
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(key).toBeFocused()

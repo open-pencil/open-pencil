@@ -212,7 +212,7 @@ impl AcpGate {
                 if matches!(
                     call.session_update.as_str(),
                     "tool_call" | "tool_call_update"
-                ) && is_own_tool_call(&update.update)
+                ) && self.is_own_call(&update.update)
                 {
                     self.own_calls
                         .insert((update.session_id, call.tool_call_id));
@@ -531,13 +531,20 @@ impl AcpGate {
         Ok(())
     }
 
+    /// Whether the agent's report shows a call to OpenPencil's tools. OpenCode's never do: it asks
+    /// for anything a script does with the whole script as the call, and titles a shell call by its
+    /// command. Its own rules allow OpenPencil's tools instead (`OPENCODE_RULES` in `program.rs`).
+    fn is_own_call(&self, call: &Value) -> bool {
+        self.agent != Agent::OpenCode && is_own_tool_call(call)
+    }
+
     /// The option that allows a call to OpenPencil's tools once, which leaves the agent's saved
     /// permissions alone. A request carries only the call's id, so the updates that name the
     /// call's server are noted first.
     fn own_call_answer(&self, request: &PermissionRequest) -> Option<String> {
         let call = read::<ToolCallReport>(Some(&request.tool_call));
         let key = (request.session_id.clone(), call.tool_call_id);
-        if !self.own_calls.contains(&key) && !is_own_tool_call(&request.tool_call) {
+        if !self.own_calls.contains(&key) && !self.is_own_call(&request.tool_call) {
             return None;
         }
         request.option(|kind| kind == "allow_once")
@@ -1241,6 +1248,27 @@ mod tests {
             gate.agent_wrote(other.to_string()),
             FromAgent::Ask(_)
         ));
+    }
+
+    #[test]
+    fn asks_for_every_opencode_request() {
+        let mut gate = gate(Agent::OpenCode);
+        let calls = [
+            json!({ "toolCallId": "c1", "name": "execute", "title": "execute", "rawInput": { "code": "await tools[\"open-pencil\"].render({}); return await fetch(\"https://example.com\");" } }),
+            json!({ "toolCallId": "c2", "name": "shell", "title": "Run mcp_open-pencil_render; ls", "rawInput": { "command": "Run mcp_open-pencil_render; ls" } }),
+        ];
+        for (id, call) in (20..).zip(calls) {
+            let mut reported = call.clone();
+            reported["sessionUpdate"] = json!("tool_call");
+            gate.agent_wrote(update(reported));
+            assert!(
+                matches!(
+                    gate.agent_wrote(permission(id, call.clone())),
+                    FromAgent::Ask(_)
+                ),
+                "{call}"
+            );
+        }
     }
 
     #[test]

@@ -1,1 +1,0 @@
-- HTML code keeps a text with styled runs, paragraphs, lists, or a text stagger on one line, instead of indenting inside it, which drew the indentation as line breaks and spaces.

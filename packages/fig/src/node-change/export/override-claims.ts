@@ -41,6 +41,7 @@ import {
   type SceneNodeToKiwiContext
 } from './context'
 import { fillsOwnSizingAxis } from './fill-sizing'
+import { missingComponentSwappedIn } from './missing-component'
 import { asResolved, exportedNode } from './resolved-bindings'
 import { claimedVariableModes } from './variable-modes'
 
@@ -62,8 +63,12 @@ function exportedSwapOverride(
   path: GUID[] | undefined,
   counter: { value: number }
 ): KiwiSymbolOverridePayload | undefined {
-  if (!path || target.type !== 'INSTANCE' || !target.componentId) return undefined
-  const component = getOrCreateNodeGuid(context, target.componentId, counter)
+  if (!path || target.type !== 'INSTANCE') {
+    return undefined
+  }
+  const component = target.componentId
+    ? getOrCreateNodeGuid(context, target.componentId, counter)
+    : missingComponentSwappedIn(context, target)
   return component ? { guidPath: { guids: path }, overriddenSymbolID: component } : undefined
 }
 
@@ -187,7 +192,7 @@ function rawClaim(
     case 'text-style':
       return {
         styleIdForText: target.textStyleId
-          ? exportedStyleReference(context, target.textStyleId)
+          ? exportedStyleReference(context, target.textStyleId, 'TEXT')
           : structuredClone(CLEARED_STYLE)
       }
     case 'paint':

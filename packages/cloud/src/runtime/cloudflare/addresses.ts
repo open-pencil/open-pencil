@@ -3,8 +3,10 @@ import { isIP } from 'node:net'
 
 import { isPublicRoutableHost } from '@better-auth/core/utils/host'
 
+import { hasErrorCode } from '@open-pencil/std/errors'
+
 /** What `node:dns` answers for a name with no records of the type asked for. */
-const NO_RECORDS = new Set(['ENODATA', 'ENOTFOUND'])
+const NO_RECORDS = ['ENODATA', 'ENOTFOUND']
 
 /**
  * The host's addresses of one family, through the Workers runtime's DNS over HTTPS, which also
@@ -14,7 +16,7 @@ async function addresses(resolve: (hostname: string) => Promise<string[]>, hostn
   try {
     return (await resolve(hostname)).filter((answer) => isIP(answer) !== 0)
   } catch (error) {
-    if (error instanceof Error && 'code' in error && NO_RECORDS.has(String(error.code))) return []
+    if (hasErrorCode(error, ...NO_RECORDS)) return []
     throw error
   }
 }

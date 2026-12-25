@@ -42,8 +42,8 @@ export type CharacterStyle = Required<
 > & {
   fontStyle: string | null
   lineHeight: TextLength | null
-  textDecorationThickness: number | null
-  textUnderlineOffset: number | null
+  textDecorationThickness: TextLength | null
+  textUnderlineOffset: TextLength | null
   hyperlink: HyperlinkTarget | null
   textStyleId: string | null
   fillStyleId: string | null
@@ -176,21 +176,14 @@ function withoutRedundantOverrides(node: SceneNode, runs: StyleRun[]): StyleRun[
 }
 
 /**
- * A style for a range, or one per font size for a length given in percent of the font size,
- * which characters of each size resolve to their own length.
- */
-export type TextStylePatch = CharacterStyleOverride | ((fontSize: number) => CharacterStyleOverride)
-
-/**
  * The styles characters leave when `style` changes what a style gave them, as a text leaves its
  * own: a font size leaves the text style, and fills leave the fill style.
  */
 function detachedStyles(
   node: SceneNode,
   current: CharacterStyleOverride,
-  style: CharacterStyleOverride | undefined
+  style: CharacterStyleOverride
 ): CharacterStyleOverride {
-  if (!style) return {}
   const styled = { ...node, ...current }
   const changes = pick(style, [...TEXT_STYLE_KEYS, 'fills', 'textStyleId', 'fillStyleId'])
   const detached = styleDetachmentChanges(styled, changes)
@@ -227,7 +220,7 @@ export function styleRunsWithPatch(
   node: SceneNode,
   start: number,
   end: number,
-  patch: TextStylePatch
+  patch: CharacterStyleOverride
 ): StyleRun[] {
   return styleRunsWithPatchOver(node, [[start, end]], patch)
 }
@@ -236,21 +229,13 @@ export function styleRunsWithPatch(
 export function styleRunsWithPatchOver(
   node: SceneNode,
   ranges: ReadonlyArray<readonly [number, number]>,
-  patch: TextStylePatch
+  patch: CharacterStyleOverride
 ): StyleRun[] {
   const length = node.text.length
   const chars = characterOverrides(node.styleRuns, length)
-  const sized = typeof patch === 'function' ? patch : null
-  const patches = new Map<number, CharacterStyleOverride>()
   for (const [start, end] of ranges) {
     for (let index = start; index < end; index++) {
-      let style = sized ? undefined : (patch as CharacterStyleOverride)
-      if (sized) {
-        const fontSize = chars[index].fontSize ?? node.fontSize
-        style = patches.get(fontSize) ?? sized(fontSize)
-        patches.set(fontSize, style)
-      }
-      const restyled = { ...chars[index], ...style, ...detachedStyles(node, chars[index], style) }
+      const restyled = { ...chars[index], ...patch, ...detachedStyles(node, chars[index], patch) }
       chars[index] = withoutBindingsStyleTakesOver(node, chars[index], restyled)
     }
   }
@@ -283,8 +268,7 @@ function withoutFillBindings(style: CharacterStyleOverride): CharacterStyleOverr
  */
 export function textStyleChanges(
   node: SceneNode,
-  changes: Partial<Pick<SceneNode, TextStyleKey | 'textStyleId' | 'fillStyleId'>>,
-  sized?: (fontSize: number) => CharacterStyleOverride
+  changes: Partial<Pick<SceneNode, TextStyleKey | 'textStyleId' | 'fillStyleId'>>
 ): Partial<SceneNode> {
   const changed = Object.keys(changes) as (keyof CharacterStyleOverride)[]
   // A style a range keeps no longer gives it what the whole text now sets.
@@ -305,14 +289,7 @@ export function textStyleChanges(
       ? withoutFillBindings(omit(run.style, keys))
       : omit(run.style, keys)
   }))
-  const updated = { ...node, ...changes }
-  const styleRuns = withoutRedundantOverrides(updated, runs)
-  // A percent gives characters of another size their own length.
-  if (!sized) return { ...changes, styleRuns }
-  return {
-    ...changes,
-    styleRuns: styleRunsWithPatch({ ...updated, styleRuns }, 0, node.text.length, sized)
-  }
+  return { ...changes, styleRuns: withoutRedundantOverrides({ ...node, ...changes }, runs) }
 }
 
 /**

@@ -1,7 +1,9 @@
-import { isEqual, mapValues } from 'es-toolkit'
+import { isEqual, mapValues, pick } from 'es-toolkit'
 
 import { componentPropertyDefinitions } from '../components/properties'
+import { CONNECTOR_END_FIELDS, resolvedEnds } from '../connectors/ends'
 import type { SceneGraph } from '../graph'
+import { isInstanceLayerId } from '../instances/layer-ids'
 import {
   instanceSwapLookup,
   instanceSwapPropertyIds,
@@ -135,6 +137,13 @@ export function remapCopiedReferences(
     endpoint: mapped,
     link: options.followTextLinks ? mapped : undefined,
     variable: (id) => id
+  }
+  // A connector copied out of an instance follows what it did there, not its component's layers.
+  for (const [from, to] of mappedIds) {
+    const copy = graph.getNode(to)
+    if (copy?.type !== 'CONNECTOR' || !isInstanceLayerId(from) || isInstanceLayerId(to)) continue
+    const ends = resolvedEnds(graph, { ...copy, id: from })
+    if (!isEqual(ends, pick(copy, CONNECTOR_END_FIELDS))) graph.updateNode(to, ends)
   }
   const copies = [...mappedIds.values()].flatMap((id) => graph.getNode(id) ?? [])
   const copiedSwaps = instanceSwapPropertyIds(copies)

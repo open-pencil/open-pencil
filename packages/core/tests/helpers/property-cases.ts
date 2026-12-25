@@ -267,8 +267,8 @@ export const PROPERTY_CASES: RoundTripCase[] = [
     textDecoration: 'UNDERLINE',
     textDecorationStyle: 'WAVY',
     textDecorationFills: [solidFill(BLUE)],
-    textDecorationThickness: 2,
-    textUnderlineOffset: 3,
+    textDecorationThickness: pixelLength(2),
+    textUnderlineOffset: pixelLength(3),
     textDecorationSkipInk: false
   }),
   leafCase('text font settings', 'TEXT', {

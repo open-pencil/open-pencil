@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { pixelLength } from '@open-pencil/scene-graph/text'
 
 describe('Figma font variation export', () => {
   test('exports base and styled-run variable font axes', () => {
@@ -12,7 +13,7 @@ describe('Figma font variation export', () => {
       fontVariations: [{ axis: 'wght', value: 650 }],
       textDecoration: 'UNDERLINE',
       textDecorationStyle: 'WAVY',
-      textDecorationThickness: 1.5,
+      textDecorationThickness: pixelLength(1.5),
       leadingTrim: 'CAP_HEIGHT',
       textDecorationFills: [
         {
@@ -47,7 +48,7 @@ describe('Figma font variation export', () => {
             ],
             textDecoration: 'UNDERLINE',
             textDecorationStyle: 'DOTTED',
-            textDecorationThickness: 2
+            textDecorationThickness: pixelLength(2)
           }
         }
       ]

@@ -11,7 +11,7 @@ import {
 import type { LibraryLocation } from '@open-pencil/scene-graph'
 
 import { bold, dim, fmtList, ok, printError } from '#cli/format'
-import { loadDocument, populateWholeDocument, writeFigDocument } from '#cli/headless'
+import { editDocumentFile, loadDocument, populateWholeDocument } from '#cli/headless'
 
 function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
@@ -108,15 +108,18 @@ const publish = defineCommand({
       printError('A library is published into its own .fig file')
       process.exit(1)
     }
-    const graph = await loadDocument(file)
-    populateWholeDocument(graph)
-    const revision = await publishLibraryInDocument(graph, {
-      libraryId: args.id,
-      name: args.name,
-      description: args.description,
-      renderThumbnail: fittedLayerRenderer(headlessRenderNodes, LIBRARY_THUMBNAIL_SIZE)
+    const revision = await editDocumentFile(file, file, async (save) => {
+      const graph = await loadDocument(file)
+      populateWholeDocument(graph)
+      const published = await publishLibraryInDocument(graph, {
+        libraryId: args.id,
+        name: args.name,
+        description: args.description,
+        renderThumbnail: fittedLayerRenderer(headlessRenderNodes, LIBRARY_THUMBNAIL_SIZE)
+      })
+      await save(graph)
+      return published
     })
-    await writeFigDocument(graph, file)
     if (args.json) {
       console.log(JSON.stringify(revision.manifest, null, 2))
       return

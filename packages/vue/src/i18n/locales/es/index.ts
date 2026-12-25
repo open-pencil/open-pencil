@@ -38,6 +38,7 @@ import panelsLibraries from './panels/libraries.json'
 import panelsLibrariesBrowser from './panels/libraries/browser.json'
 import panelsMotion from './panels/motion.json'
 import panelsPickers from './panels/pickers.json'
+import panelsStroke from './panels/stroke.json'
 import panelsTypography from './panels/typography.json'
 import permission from './permission.json'
 import recovery from './recovery.json'
@@ -92,6 +93,7 @@ export default {
   'panels/libraries': panelsLibraries,
   'panels/libraries/browser': panelsLibrariesBrowser,
   'panels/pickers': panelsPickers,
+  'panels/stroke': panelsStroke,
   'panels/typography': panelsTypography,
   permission,
   recovery,

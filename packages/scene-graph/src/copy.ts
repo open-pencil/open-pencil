@@ -95,6 +95,10 @@ export function copyStyleRun(r: StyleRun): StyleRun {
   if (r.style.hyperlink) copy.style.hyperlink = { ...r.style.hyperlink }
   if (r.style.lineHeight) copy.style.lineHeight = { ...r.style.lineHeight }
   if (r.style.letterSpacing) copy.style.letterSpacing = { ...r.style.letterSpacing }
+  if (r.style.textDecorationThickness)
+    copy.style.textDecorationThickness = { ...r.style.textDecorationThickness }
+  if (r.style.textUnderlineOffset)
+    copy.style.textUnderlineOffset = { ...r.style.textUnderlineOffset }
   if (r.style.boundVariables) copy.style.boundVariables = { ...r.style.boundVariables }
   return copy
 }
@@ -297,11 +301,18 @@ function copyArcData(a: ArcData): ArcData {
  */
 export type NodeCloneMode = 'deep' | 'fig-import'
 
-/** A text's line height and letter spacing, copied so a clone never shares them. */
-function copyTextLengths(src: SceneNode): Pick<SceneNode, 'lineHeight' | 'letterSpacing'> {
+/** A text's lengths with a unit, copied so a clone never shares them. */
+function copyTextLengths(
+  src: SceneNode
+): Pick<
+  SceneNode,
+  'lineHeight' | 'letterSpacing' | 'textDecorationThickness' | 'textUnderlineOffset'
+> {
   return {
     lineHeight: src.lineHeight && { ...src.lineHeight },
-    letterSpacing: { ...src.letterSpacing }
+    letterSpacing: { ...src.letterSpacing },
+    textDecorationThickness: src.textDecorationThickness && { ...src.textDecorationThickness },
+    textUnderlineOffset: src.textUnderlineOffset && { ...src.textUnderlineOffset }
   }
 }
 

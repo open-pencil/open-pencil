@@ -67,6 +67,9 @@ pub struct Occurrence {
     pub flags: OccurrenceFlags,
     /// The component record it expanded, or `RecordId::NONE`.
     pub component: RecordId,
+    /// The component definition whose layers it shows, or `RecordId::NONE`: `component`, or where
+    /// that is an instance standing in as a component, the definition at the end of the chain.
+    pub main: RecordId,
     /// The GUID of the component it expands once bindings and swaps chose it, also where the
     /// file lacks that component, or `NO_GUID`.
     pub expands: u64,
@@ -288,14 +291,18 @@ impl<'a> Expansion<'a> {
             .unwrap_or_default()
     }
 
-    fn from(
+    /// An expansion of nothing, for reading records on their own.
+    pub(crate) fn none(index: &'a Index, left_out: &'a GuidSet) -> Self {
+        Expansion::empty(index, left_out, None, false)
+    }
+
+    fn empty(
         index: &'a Index,
         left_out: &'a GuidSet,
-        root: RecordId,
         page: Option<RecordId>,
         discover: bool,
     ) -> Self {
-        let mut expansion = Expansion {
+        Expansion {
             index,
             page,
             occurrences: TiVec::new(),
@@ -307,7 +314,17 @@ impl<'a> Expansion<'a> {
             fits: Vec::new(),
             left_out,
             choices: discover.then(Vec::new),
-        };
+        }
+    }
+
+    fn from(
+        index: &'a Index,
+        left_out: &'a GuidSet,
+        root: RecordId,
+        page: Option<RecordId>,
+        discover: bool,
+    ) -> Self {
+        let mut expansion = Expansion::empty(index, left_out, page, discover);
         expansion.expand(root, &[], Vec::new(), 0, None, OccurrenceId::NONE, None);
         expansion
     }
@@ -340,6 +357,7 @@ impl<'a> Expansion<'a> {
             next_sibling: OccurrenceId::NONE,
             flags: OccurrenceFlags::empty(),
             component: RecordId::NONE,
+            main: RecordId::NONE,
             expands: NO_GUID,
             end: OccurrenceId(0),
         });
@@ -523,10 +541,14 @@ impl<'a> Expansion<'a> {
                 continue;
             }
             if layer.swap != NO_GUID {
-                if effective == NO_GUID {
+                // OpenPencil saved instances of missing components without one, some swapped for
+                // themselves, which leaves them as they are.
+                let missing_component_for_itself =
+                    r.ty == ids.instance && r.component == NO_GUID && layer.swap == r.guid;
+                if effective == NO_GUID && r.ty != ids.instance {
                     self.unresolved.swaps_on_non_instances += 1;
-                } else {
-                    replaced |= effective != layer.swap;
+                } else if !missing_component_for_itself {
+                    replaced |= effective != NO_GUID && effective != layer.swap;
                     effective = layer.swap;
                     swapped_at = Some((layer.rank, layer.owner));
                     self.component_keys(effective, &mut keys);
@@ -661,6 +683,10 @@ impl<'a> Expansion<'a> {
             self.expand_children(record, &scope, descendant, rank, me);
         } else {
             self.expand_children(record, bindings, descendant, rank, me);
+        }
+
+        if merge.is_some() && !has_base {
+            self.occurrences[me].main = record;
         }
 
         // The record is the top layer of its own root; a component standing in as a base gives

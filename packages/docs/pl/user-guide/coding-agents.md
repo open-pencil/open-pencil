@@ -6,7 +6,7 @@ description: Używaj Claude Code, Codex, Cursora lub innego agenta programistycz
 
 # Agenci programistyczni
 
-Aplikacja desktopowa może używać jako swojego AI agenta programistycznego, którego już masz: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursora](#cursor), [Grok Build](#grok-build) lub [Pi](#pi). Agent działa na twoim komputerze w ramach twojej subskrypcji, a OpenPencil daje mu narzędzia do pracy na płótnie.
+Aplikacja desktopowa może używać jako swojego AI agenta programistycznego, którego już masz: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursora](#cursor), [Grok Build](#grok-build), [OpenCode](#opencode) lub [Pi](#pi). Agent działa na twoim komputerze w ramach twojej subskrypcji, a OpenPencil daje mu narzędzia do pracy na płótnie.
 
 Agenci programistyczni wymagają [aplikacji desktopowej](/pl/download): przeglądarka nie może uruchamiać programów na twoim komputerze.
 
@@ -103,6 +103,10 @@ curl -fsSL https://x.ai/cli/install.sh | bash
 ```
 
 W Windows użyj polecenia PowerShell z tamtej strony. Uruchom raz `grok login`, aby się zalogować.
+
+## OpenCode
+
+OpenCode nie wymaga żadnego łącznika: jego własny tryb `opencode acp` mówi ACP. Zainstaluj go z [jego dokumentacji](https://opencode.ai/docs/cli/acp) i uruchom raz `opencode auth login`, aby zalogować się do dostawcy modeli. Konfiguracja z przewodnikiem nie może zalogować ani pokazać konta, więc zaloguj się z terminala przed pierwszym czatem.
 
 ## Pi
 

@@ -9,7 +9,8 @@ import {
   type RenderChunkPictureCache
 } from '#core/canvas/renderer/chunks'
 
-import type { TileImageCache } from './cache'
+import type { AwaitingTiles } from './awaiting'
+import type { InvalidationReason, TileImageCache } from './cache'
 import {
   applyInvalidations,
   applyStructureChanges,
@@ -41,7 +42,8 @@ export class TilePageContent {
   constructor(
     private readonly now: () => number,
     private readonly pictureCache: RenderChunkPictureCache,
-    private readonly tileCache: TileImageCache
+    private readonly tileCache: TileImageCache,
+    private readonly awaiting: AwaitingTiles
   ) {}
 
   /** The page's chunk index, null until a frame builds it. */
@@ -67,7 +69,7 @@ export class TilePageContent {
    * Records that `nodeId` changed, with the bounds of the chunks that drew it; a change that
    * moves it between interruptible and atomic chunks reshapes them and counts as structural.
    */
-  invalidateNode(nodeId: string, graph?: SceneGraph): void {
+  invalidateNode(nodeId: string, graph?: SceneGraph, reason: InvalidationReason = 'change'): void {
     const chunks = this.chunkIndex?.getChunksDependingOnNode(nodeId) ?? []
     const owningChunks = this.chunkIndex?.getChunksForNode(nodeId) ?? []
     const node = graph?.getNode(nodeId)
@@ -84,7 +86,8 @@ export class TilePageContent {
       nodeId,
       previousBounds:
         drawn ?? chunks.map(({ minX, minY, maxX, maxY }) => ({ minX, minY, maxX, maxY })),
-      layerOnly: drawn !== undefined
+      layerOnly: drawn !== undefined,
+      reason
     })
   }
 
@@ -192,7 +195,8 @@ export class TilePageContent {
       index: this.chunkIndex,
       pageId: this.page,
       pictureCache: this.pictureCache,
-      tileCache: this.tileCache
+      tileCache: this.tileCache,
+      awaiting: this.awaiting
     }
   }
 
