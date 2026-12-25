@@ -1,8 +1,9 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import { boundEndpoint, createConnector, freeEndpoint } from '@open-pencil/scene-graph/connectors'
 import { createShapeWithText, generatedFrameText } from '@open-pencil/scene-graph/generated'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import {
   handleConnectorDrawMove,
@@ -14,10 +15,8 @@ import type { DragState } from '#vue/shared/input/types'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 function square() {
-  editor = createEditor()
+  editor = openTestEditor()
   const page = editor.state.currentPageId
   const target = editor.graph.createNode('RECTANGLE', page, { width: 200, height: 200 })
   return { page, target }
@@ -145,7 +144,7 @@ test('dragging a rotated quick-add handle starts on the selected shape', () => {
 })
 
 test('dragging a nested quick-add handle joins its shape to another layer', () => {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.setDocumentKind('board')
   const page = editor.state.currentPageId
   const frame = editor.graph.createNode('FRAME', page, { x: 100, y: 100, width: 200, height: 200 })
@@ -174,7 +173,7 @@ test('dragging a nested quick-add handle joins its shape to another layer', () =
 })
 
 test('a clicked handle opens the new label for typing', () => {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.setDocumentKind('board')
   const shape = createShapeWithText(editor.graph, editor.state.currentPageId, {}, { text: 'Start' })
   editor.select([shape.id])

@@ -1,13 +1,13 @@
-import { createEditor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { handleMoveMove, handleMoveUp, type MoveModifiers } from '#vue/shared/input/move/drag'
 import { createSelectionMoveDrag } from '#vue/shared/input/select/move'
 import type { DragMove } from '#vue/shared/input/types'
 
-/** An editor with helpers that replay a canvas move the way pointer input drives it. */
+/** An editor for the running test, with helpers that replay a canvas move the way pointer input drives it. */
 export function createMoveHarness() {
-  const editor = createEditor()
+  const editor = openTestEditor()
   const page = editor.state.currentPageId
 
   function node(type: SceneNode['type'], parentId: string, props: Partial<SceneNode> = {}) {

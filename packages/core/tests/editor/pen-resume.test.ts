@@ -1,15 +1,14 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 /** A 100-wide open path in a frame at (200, 100), named "Path". */
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   const page = editor.state.currentPageId
   const frame = editor.graph.createNode('FRAME', page, { x: 200, y: 100, width: 300, height: 300 })
   const path = editor.graph.createNode('VECTOR', frame.id, {

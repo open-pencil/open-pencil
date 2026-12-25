@@ -1,16 +1,12 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '#core/editor'
-
-let editor: Editor
-
-afterEach(() => editor.dispose())
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 const binding = { libraryId: 'lib-1', revisionId: 'rev-1', enabled: true }
 
 describe('document settings in the editor', () => {
   test('announces a change to the libraries, and nothing when they stay the same', () => {
-    editor = createEditor()
+    const editor = openTestEditor()
     let announced = 0
     editor.onEditorEvent('document:libraries-changed', () => announced++)
     editor.updateEnabledLibraries((bindings) => bindings.set('lib-1', binding))
@@ -20,7 +16,7 @@ describe('document settings in the editor', () => {
   })
 
   test('a read-only document still takes settings written from elsewhere', () => {
-    editor = createEditor()
+    const editor = openTestEditor()
     editor.setReadOnly(true)
     const colorSpaces: string[] = []
     editor.onEditorEvent('document:color-space-changed', (colorSpace) =>

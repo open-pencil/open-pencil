@@ -1,15 +1,14 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { resolveHit } from '#vue/shared/input/select/hit'
 import { handleSelectDown, type HitTestFns } from '#vue/shared/input/select/press'
 import type { DragState } from '#vue/shared/input/types'
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 function labelHits(
   hits: Partial<Record<'frame' | 'section' | 'component', SceneNode>>
@@ -24,7 +23,7 @@ function labelHits(
 
 describe('label hits', () => {
   test('a press on overlapping labels picks the one drawn on top', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const pageId = editor.state.currentPageId
     const frame = editor.graph.createNode('FRAME', pageId, { name: 'Frame' })
     const section = editor.graph.createNode('SECTION', pageId, { name: 'Section' })
@@ -44,7 +43,7 @@ const press = { shiftKey: false, altKey: false, metaKey: false, ctrlKey: false }
  * label, as the shadcn kit lays its colours out. Presses resolve against the graph from the page.
  */
 function swatchRows() {
-  editor = createEditor()
+  editor = openTestEditor()
   const pageId = editor.state.currentPageId
   const section = editor.graph.createNode('SECTION', pageId, {
     name: 'Light',

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import {
   defaultSlideTransition,
@@ -7,20 +7,15 @@ import {
   slideSettings
 } from '@open-pencil/scene-graph/slides'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
-import { createEditor } from '#core/editor'
+import type { createEditor } from '#core/editor'
 import { createDocumentGraph } from '#core/editor/document-settings'
 
 type Editor = ReturnType<typeof createEditor>
-const opened: Editor[] = []
-afterEach(() => {
-  for (const editor of opened.splice(0)) editor.dispose()
-})
-
 /** A deck of two slides, the first holding a title, a box, and a circle. */
 function setup() {
-  const editor = createEditor()
-  opened.push(editor)
+  const editor = openTestEditor()
   editor.replaceGraph(createDocumentGraph('slides', 'light'))
   const [first] = slideRows(editor.graph, editor.state.currentPageId).flat()
   const second = expectDefined(editor.addSlide(first.id))

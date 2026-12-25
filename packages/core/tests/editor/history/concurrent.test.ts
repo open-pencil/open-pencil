@@ -1,27 +1,15 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { slideRows } from '@open-pencil/scene-graph/slides'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
-import { createEditor, type Editor } from '#core/editor'
 import { createDocumentGraph } from '#core/editor/document-settings'
-
-const opened: Editor[] = []
-
-afterEach(() => {
-  for (const editor of opened.splice(0)) editor.dispose()
-})
-
-function open(): Editor {
-  const editor = createEditor()
-  opened.push(editor)
-  return editor
-}
 
 describe('undo leaves what someone else changed since', () => {
   test('a document plugin data entry written after a compression change', () => {
-    const editor = open()
+    const editor = openTestEditor()
     const { graph } = editor
     editor.setFigCompression('smallest')
     const other = { pluginId: 'peer', key: 'note', value: 'kept' }
@@ -35,7 +23,7 @@ describe('undo leaves what someone else changed since', () => {
   })
 
   test("another mode's value of a variable whose value was edited", () => {
-    const editor = open()
+    const editor = openTestEditor()
     const { graph } = editor
     const collection = graph.createCollection('Sizes')
     const dark = expectDefined(graph.createMode(collection.id, 'Dark'))
@@ -54,7 +42,7 @@ describe('undo leaves what someone else changed since', () => {
   })
 
   test('a library enabled after another was', () => {
-    const editor = open()
+    const editor = openTestEditor()
     const { graph } = editor
     const binding = (libraryId: string) => ({ libraryId, revisionId: 'r1', enabled: true })
     editor.recordEdit({ label: 'Enable library' }, () =>
@@ -66,7 +54,7 @@ describe('undo leaves what someone else changed since', () => {
   })
 
   test('a layer moved to another parent after a reorder of its old one', () => {
-    const editor = open()
+    const editor = openTestEditor()
     const { graph } = editor
     const pageId = editor.state.currentPageId
     const parent = graph.createNode('FRAME', pageId)
@@ -84,7 +72,7 @@ describe('undo leaves what someone else changed since', () => {
 
 describe('the history stays consistent', () => {
   test('a step that cannot be replayed stays where it was', () => {
-    const editor = open()
+    const editor = openTestEditor()
     const { graph } = editor
     const pageId = editor.state.currentPageId
     const made = editor.recordEdit({ label: 'Make' }, () => graph.createNode('RECTANGLE', pageId))
@@ -97,7 +85,7 @@ describe('the history stays consistent', () => {
   })
 
   test('a nested edit that fails is rolled back, though the outer edit goes on', () => {
-    const editor = open()
+    const editor = openTestEditor()
     const { graph } = editor
     const layer = graph.createNode('RECTANGLE', editor.state.currentPageId)
     editor.recordEdit({ label: 'Outer' }, () => {
@@ -115,7 +103,7 @@ describe('the history stays consistent', () => {
   })
 
   test('an edit that ends after its document was replaced records nothing in the new one', async () => {
-    const editor = open()
+    const editor = openTestEditor()
     const layer = editor.graph.createNode('RECTANGLE', editor.state.currentPageId)
     let finish: () => void = () => undefined
     const edit = editor.recordEditAsync({ label: 'Agent' }, async () => {
@@ -131,7 +119,7 @@ describe('the history stays consistent', () => {
   })
 
   test('a slide move that leaves the deck as it was records no step', () => {
-    const editor = open()
+    const editor = openTestEditor()
     editor.replaceGraph(createDocumentGraph('slides', 'light'))
     const first = expectDefined(slideRows(editor.graph, editor.state.currentPageId)[0]?.[0]?.id)
     const second = expectDefined(editor.addSlide(first))
@@ -142,7 +130,7 @@ describe('the history stays consistent', () => {
   })
 
   test('moving a guide within its own page keeps one guide', () => {
-    const editor = open()
+    const editor = openTestEditor()
     const pageId = editor.state.currentPageId
     const guideId = expectDefined(editor.addGuide(pageId, 'x', 10))
     expect(editor.transferGuide(pageId, pageId, guideId, 50)).toBe(true)

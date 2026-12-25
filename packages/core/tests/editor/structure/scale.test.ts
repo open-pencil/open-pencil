@@ -1,14 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { createEditor, EDITOR_TOOLS, TOOL_SHORTCUTS, type Editor } from '@open-pencil/core'
+import { EDITOR_TOOLS, TOOL_SHORTCUTS, type Editor } from '@open-pencil/core'
 import { setTextMeasurer } from '@open-pencil/core/layout'
 import type { TextPathData } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 function current(id: string) {
   const node = editor.graph.getNode(id)
@@ -17,13 +16,13 @@ function current(id: string) {
 }
 
 test('Scale is K and sits in the Move flyout', () => {
-  editor = createEditor()
+  editor = openTestEditor()
   expect(TOOL_SHORTCUTS.K).toBe('SCALE')
   expect(EDITOR_TOOLS.find((tool) => tool.key === 'SELECT')?.flyout).toContain('SCALE')
 })
 
 test('picking the Scale tool puts its anchor at the center, as Figma does', () => {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.setScaleAnchor({ x: 0, y: 1 })
   editor.setTool('SCALE')
   expect(editor.state.scaleAnchor).toEqual({ x: 0.5, y: 0.5 })
@@ -31,7 +30,7 @@ test('picking the Scale tool puts its anchor at the center, as Figma does', () =
 
 describe('scaleSelected', () => {
   test('scales text size and stroke weight as one undo step', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
       x: 100,
       y: 50,
@@ -57,7 +56,7 @@ describe('scaleSelected', () => {
   })
 
   test('keeps text on a path on its path, and undo brings back its size on the path', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const textPathData: TextPathData = {
       network: {
         vertices: [
@@ -109,7 +108,7 @@ describe('scaleSelected', () => {
   })
 
   test('keeps the path of path text saved without glyph outlines through scale and undo', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const textPathData: TextPathData = {
       network: {
         vertices: [
@@ -152,7 +151,7 @@ describe('scaleSelected', () => {
   })
 
   test('scales how far the lines of a fixed-size text reach past it, and undo puts it back', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
       width: 100,
       height: 20,
@@ -170,7 +169,7 @@ describe('scaleSelected', () => {
   })
 
   test('undo with no fonts rescales the reach someone else set since the scale', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
       width: 100,
       height: 20,
@@ -216,7 +215,7 @@ describe('scaleSelected', () => {
     }
 
     test('measures the reach again, as lines rounded to whole pixels do not scale evenly', () => {
-      editor = createEditor()
+      editor = openTestEditor()
       measureLinesRoundedToPixels()
       const text = fixedText('a\nb\nc', 36)
 
@@ -226,7 +225,7 @@ describe('scaleSelected', () => {
     })
 
     test('undo measures the text as it is now, edited by someone else since the scale', () => {
-      editor = createEditor()
+      editor = openTestEditor()
       measureLinesRoundedToPixels()
       const text = fixedText('a\nb\nc', 36)
       editor.scaleSelected(2, { x: 0, y: 0 })
@@ -239,7 +238,7 @@ describe('scaleSelected', () => {
     })
 
     test('keeps the scaled reach while the fonts cannot be measured', () => {
-      editor = createEditor()
+      editor = openTestEditor()
       setTextMeasurer(() => null)
       const text = fixedText('a\nb\nc', 36)
 
@@ -249,7 +248,7 @@ describe('scaleSelected', () => {
     })
 
     test('undo with no fonts puts back the reach the scale measured, not one the measure left', () => {
-      editor = createEditor()
+      editor = openTestEditor()
       measureLinesRoundedToPixels()
       const unmeasured = fixedText('a\nb\nc', 0)
       editor.graph.updateNode(unmeasured.id, { derivedTextHeight: null })
@@ -268,7 +267,7 @@ describe('scaleSelected', () => {
     })
 
     test('undo with no fonts keeps a reach the scale measured back to where it was', () => {
-      editor = createEditor()
+      editor = openTestEditor()
       setTextMeasurer((node) => ({ width: node.width, height: 36 }))
       const text = fixedText('a\nb\nc', 36)
       editor.scaleSelected(2, { x: 0, y: 0 })
@@ -280,7 +279,7 @@ describe('scaleSelected', () => {
     })
 
     test('measures the reach at the width auto layout stretches the text to', () => {
-      editor = createEditor()
+      editor = openTestEditor()
       setTextMeasurer((node) => ({
         width: node.width,
         height: Math.ceil((node.text.length * node.fontSize) / node.width) * node.fontSize
@@ -307,7 +306,7 @@ describe('scaleSelected', () => {
     })
 
     test('leaves a text that sizes itself without a reach', () => {
-      editor = createEditor()
+      editor = openTestEditor()
       measureLinesRoundedToPixels()
       const text = editor.graph.createNode('TEXT', editor.state.currentPageId, {
         width: 100,
@@ -325,7 +324,7 @@ describe('scaleSelected', () => {
   })
 
   test('undoing a scale keeps the selection, a later edit to the layer, and a layer added since', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
       width: 100,
       height: 100,
@@ -345,7 +344,7 @@ describe('scaleSelected', () => {
   })
 
   test('scales an auto layout frame padding, gap, and text', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
       width: 100,
       height: 100,
@@ -364,7 +363,7 @@ describe('scaleSelected', () => {
   })
 
   test('scales layers in one parent as one box about the anchor', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const left = editor.graph.createNode('RECTANGLE', page, { width: 50, height: 50 })
     const right = editor.graph.createNode('RECTANGLE', page, { x: 100, width: 50, height: 50 })
@@ -379,7 +378,7 @@ describe('scaleSelected', () => {
 
   // Measured in Figma: a 200×100 frame scaled 1.5× from its top-left, then from its center.
   test('leaves locked layers, and what they hold, at their size and place in the parent', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
       width: 200,
       height: 100
@@ -423,7 +422,7 @@ describe('scaleSelected', () => {
   })
 
   test('scales a turned layer in its own frame, keeping its angle and the anchor', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const rect = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
       x: 0,
       y: 0,
@@ -448,7 +447,7 @@ describe('scaleSelected', () => {
   })
 
   test('scales an instance by its occurrence scale and leaves its main component', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const component = editor.graph.createNode('COMPONENT', page, { width: 200, height: 100 })
     editor.graph.createNode('TEXT', component.id, { text: 'Hi', fontSize: 20 })

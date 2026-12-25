@@ -1,10 +1,9 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 /** A group of two 40×40 rectangles, at x 0 and 100, on the page or in `parentId`. */
 function setup(parentId?: string) {
@@ -36,7 +35,7 @@ function worldX(id: string) {
 
 describe('groups fit their layers after layer edits', () => {
   test('a delete shrinks the group around the layers left, and undo and redo follow', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const { groupId, left, right } = setup()
 
     editor.select([left])
@@ -55,7 +54,7 @@ describe('groups fit their layers after layer edits', () => {
   })
 
   test('deleting every layer of a group removes it, and one undo brings both back', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const { page, groupId, left, right } = setup()
 
     editor.select([left, right])
@@ -69,7 +68,7 @@ describe('groups fit their layers after layer edits', () => {
   })
 
   test('moving a layer to another page shrinks the group it left', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const { groupId, left, right } = setup()
     const other = editor.addPage('Other')
 
@@ -84,7 +83,7 @@ describe('groups fit their layers after layer edits', () => {
   })
 
   test('dragging a layer in the layers panel fits the group it left and the one it joined', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const { page, groupId, left, right } = setup()
     const outside = editor.graph.createNode('RECTANGLE', page, {
       x: 300,
@@ -108,7 +107,7 @@ describe('groups fit their layers after layer edits', () => {
   })
 
   test('a hugging auto layout around a group makes room when the group shrinks', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const row = editor.graph.createNode('FRAME', editor.state.currentPageId, {
       layoutMode: 'HORIZONTAL',
       primaryAxisSizing: 'HUG',

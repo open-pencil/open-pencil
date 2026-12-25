@@ -1,23 +1,17 @@
-import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, Stroke } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 const BLUE = { r: 0, g: 0, b: 1, a: 1 }
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 
-const editors: Editor[] = []
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-})
-
 function instanceLayer() {
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = openTestEditor()
   const graph = editor.graph
   const page = graph.getPages()[0]
   const main = graph.createNode('COMPONENT', page.id, { name: 'Main', width: 100, height: 100 })

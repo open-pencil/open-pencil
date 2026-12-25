@@ -1,13 +1,12 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import { shownHandles } from '@open-pencil/core/vector'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { hitTestEditHandle } from '#vue/shared/input/vector'
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 const zero = { x: 0, y: 0 }
 
@@ -16,7 +15,7 @@ const zero = { x: 0, y: 0 }
  * edit mode with that point selected, so both show, the second segment's drawn on top.
  */
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   const path = editor.graph.createNode('VECTOR', editor.state.currentPageId, {
     width: 100,
     height: 100,

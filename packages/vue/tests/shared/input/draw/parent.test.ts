@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor, type Tool } from '@open-pencil/core'
+import type { Editor, Tool } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { handleDrawMove, startShapeDraw } from '#vue/shared/input/draw'
 import type { DragState } from '#vue/shared/input/types'
@@ -10,10 +11,8 @@ import type { DragState } from '#vue/shared/input/types'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   return editor.state.currentPageId
 }
 

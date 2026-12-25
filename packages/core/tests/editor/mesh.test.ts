@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
 import { renderJSX } from '@open-pencil/core/design-jsx'
 import { hitTestMeshHandles, meshHandleLayout } from '@open-pencil/core/geometry'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -8,15 +7,11 @@ import { copyFills } from '@open-pencil/scene-graph/copy'
 import { imageHeader } from '@open-pencil/scene-graph/images'
 import { meshOfPaint, uniformMesh } from '@open-pencil/scene-graph/mesh'
 import { stillContentKey } from '@open-pencil/scene-graph/paints'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const BLUE = { r: 0, g: 0, b: 1, a: 1 }
 const MESH = uniformMesh(2, 2, (column) => (column ? BLUE : RED))
-
-const editors: Editor[] = []
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-})
 
 function setup() {
   const graph = new SceneGraph()
@@ -25,8 +20,7 @@ function setup() {
     height: 20,
     fills: [{ type: 'SOLID', color: RED, opacity: 0.5, visible: true }]
   })
-  const editor = createEditor({ graph })
-  editors.push(editor)
+  const editor = openTestEditor({ graph })
   const read = () => {
     const current = editor.graph.getNode(node.id)
     if (!current) throw new Error('missing node')

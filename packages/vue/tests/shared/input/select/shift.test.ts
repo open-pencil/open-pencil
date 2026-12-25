@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import type { Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -10,8 +10,6 @@ import type { DragState } from '#vue/shared/input/types'
 import { createMoveHarness } from '../move/harness'
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 interface Keys {
   altKey?: boolean

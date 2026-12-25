@@ -2,12 +2,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { defineComponent, h, reactive } from 'vue'
 
-import { createDefaultEditorState, createEditor, type Editor } from '@open-pencil/core'
+import { createDefaultEditorState, type Editor } from '@open-pencil/core'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { collectionsBoundIn } from '@open-pencil/scene-graph/variables'
 import { createDeferred } from '@open-pencil/std/async'
 import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 import { createTestRenderer, hostNode } from '@open-pencil/test-support/vue/renderer'
 import { MIXED } from '@open-pencil/vue/controls/node-props'
 import {
@@ -24,28 +25,13 @@ import { messageStores } from '#vue/i18n/messages'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 
-const editors: Editor[] = []
-
-/** An editor the file disposes after each test, so its font subscriptions end with the test. */
-function trackedEditor(options: Parameters<typeof createEditor>[0]): Editor {
-  const editor = createEditor(options)
-  editors.push(editor)
-  return editor
-}
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) {
-    editor.dispose()
-  }
-})
-
 /**
  * A Theme collection with Light and Dark modes, a single-mode Density collection, a frame whose
  * fill is bound to Theme with a bound child inside it, and a plain frame.
  */
 function setup() {
   const graph = new SceneGraph()
-  const editor = trackedEditor({ graph })
+  const editor = openTestEditor({ graph })
   const page = expectDefined(graph.getPages()[0], 'first page').id
   const theme = graph.createCollection('Theme')
   const light = theme.defaultModeId
@@ -327,7 +313,7 @@ describe('variable mode labels in a mounted control', () => {
 
   test('follow the language and the file’s collections', async () => {
     const { graph, page, theme } = setup()
-    const editor = trackedEditor({ graph, state: reactive(createDefaultEditorState(page)) })
+    const editor = openTestEditor({ graph, state: reactive(createDefaultEditorState(page)) })
     const copy = graph.createCollection('Theme')
     graph.createMode(copy.id, 'Dark')
     const { choices } = mountModes(editor)

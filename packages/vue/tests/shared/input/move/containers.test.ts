@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { autoLayoutInsertIndex } from '#vue/shared/input/auto-layout/insertion'
 import { handleMoveMove, handleMoveUp } from '#vue/shared/input/move/drag'
@@ -9,8 +9,6 @@ import { createMoveHarness, type MoveHarness } from './harness'
 // Each case replays an interaction observed in Figma desktop 126 with real pointer input.
 
 let h: MoveHarness
-
-afterEach(() => h.editor.dispose())
 
 function setup() {
   h = createMoveHarness()

@@ -1,21 +1,14 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 import { paint } from '@open-pencil/test-support/paints'
 
-const editors: Editor[] = []
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-})
-
 function openEditor() {
-  const editor = createEditor({ getViewportSize: () => ({ width: 800, height: 600 }) })
-  editors.push(editor)
-  return editor
+  return openTestEditor({ getViewportSize: () => ({ width: 800, height: 600 }) })
 }
 
 const BLUE: Color = { r: 0, g: 0.4, b: 1, a: 1 }

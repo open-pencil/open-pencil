@@ -1,23 +1,17 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import {
-  createEditor,
-  executeAtomicTool,
-  ReadOnlyLibraryDefinitionError,
-  type Editor
-} from '@open-pencil/core'
+import { executeAtomicTool, ReadOnlyLibraryDefinitionError, type Editor } from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { computeLayout } from '@open-pencil/core/layout'
 import { ALL_TOOLS } from '@open-pencil/core/tools'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 function barInHugColumn() {
-  editor = createEditor()
+  editor = openTestEditor()
   const page = editor.graph.getPages()[0]
   const column = editor.graph.createNode('FRAME', page.id, {
     layoutMode: 'VERTICAL',
@@ -88,7 +82,7 @@ function stretchedBarsInColumn(parentId: string) {
 }
 
 function nestedStretchedBars() {
-  editor = createEditor()
+  editor = openTestEditor()
   const page = editor.graph.getPages()[0]
   const outer = editor.graph.createNode('FRAME', page.id, {
     layoutMode: 'VERTICAL',
@@ -169,7 +163,7 @@ describe('undoing a rotation restores the size a stretching layout gave the laye
 
 describe('a turn the layout does not resize writes no size', () => {
   function looseRectangle() {
-    editor = createEditor()
+    editor = openTestEditor()
     const rect = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
       width: 40,
       height: 10
@@ -208,7 +202,7 @@ describe('a turn the layout does not resize writes no size', () => {
 
 describe('undo and redo of a turn move the layers its frame pins back and forth', () => {
   function frameWithPinnedLayer(innerLayout: 'NONE' | 'VERTICAL') {
-    editor = createEditor()
+    editor = openTestEditor()
     const column = editor.graph.createNode('FRAME', editor.state.currentPageId, {
       layoutMode: 'VERTICAL',
       primaryAxisSizing: 'HUG',
@@ -273,7 +267,7 @@ describe('undo and redo of a turn move the layers its frame pins back and forth'
 
 describe('turning a layer of a read-only library component', () => {
   test('throws before anything turns, so no layer of the batch is left turned', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const component = editor.graph.createNode('COMPONENT', page, {
       librarySource: {
