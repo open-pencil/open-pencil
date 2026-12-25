@@ -25,6 +25,7 @@ import {
   type StoredLayer
 } from './document-change'
 import { writeRecord, type RecordChange, type Side } from './records'
+import { carryChildren, keepLiveOrder, renamesTo } from './renamed-layers'
 
 /** Keys of an object or a map, with its entries, so both merge the same way. */
 function entriesOf(value: unknown): Map<unknown, unknown> | null {
@@ -319,9 +320,13 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
     }
     // Parents come first, so a layer never moves under one of its own descendants.
     const broughtBack = new Set(restored.map(({ id }) => id))
-    for (const list of change.children[side]) restoreChildList(graph, list, broughtBack)
-    // Layers that survive have moved out of the removed ones by now, except ones the edit never
-    // touched, such as a collaborator's put into an agent's frame: those move out here.
+    const renames = renamesTo(change.renames, side)
+    const carried = carryChildren(graph, removed, restored, renames)
+    for (const list of change.children[side]) {
+      restoreChildList(graph, list, broughtBack)
+    }
+    // Layers that survive have moved out of the removed ones by now, except untouched ones not
+    // carried over, such as a collaborator's put into an agent's frame: those move out here.
     keepOthersLayers(graph, removed)
     for (const node of removed) graph.deleteNode(node.id)
     for (const update of change.updated) {
@@ -333,6 +338,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
       const node = sized ? graph.getNode(update.id) : undefined
       if (node) restoredHuggedSize(node)
     }
+    keepLiveOrder(graph, carried, change.children, renames, side)
   })
   // What variant switches kept for layers the edit renamed, and the copies removed inside them,
   // follow them to this side's ids.
