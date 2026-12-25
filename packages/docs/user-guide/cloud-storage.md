@@ -89,4 +89,4 @@ OpenPencil writes only under one prefix and leaves everything else in the bucket
 
 - **Cloudflare R2** needs the exact web app origin in its CORS rule; it does not accept wildcard origins such as `https://*.example.com`.
 - **MinIO** answers CORS requests from any origin unless you configure otherwise.
-- **`rclone serve s3`** works with two limits. It rejects CORS preflight requests, so the web app needs a reverse proxy in front of it that answers them; the desktop app does not. It also ignores conditional writes, so concurrent library publishes are not detected.
+- **`rclone serve s3`** works with two limits. It rejects CORS preflight requests, so the web app, and document uploads from the desktop app, need a reverse proxy in front of it that answers them. It also ignores conditional writes, so concurrent library publishes are not detected.
