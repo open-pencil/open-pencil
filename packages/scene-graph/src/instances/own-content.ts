@@ -111,20 +111,44 @@ export function referencesWithoutOwnContent(layer: SceneNode): ComponentProperty
 }
 
 /**
- * The layer's references with what they remember of it reduced to its effect: whether instances
- * without a value show a default the layer itself does not.
+ * The layer's references as a library publishes them: what they remember of the layer reduced to
+ * whether instances without a value show a default the layer itself does not.
  */
-export function comparedReferences(
+export function publishedReferences(
   graph: SceneGraph,
   layer: SceneNode
-): (ComponentPropertyReference & { showsDefault?: true })[] {
+): ComponentPropertyReference[] {
   return layer.componentPropertyReferences.map((reference) => {
-    const compared = omit(reference, ['ownContent'])
+    const published = omit(reference, ['ownContent'])
     const shown = defaultOverOwnContent(graph, layer, reference)
     return shown === undefined || shown === contentOf(layer, reference)
-      ? compared
-      : { ...compared, showsDefault: true }
+      ? published
+      : { ...published, showsDefault: true }
   })
+}
+
+/** Has layers copied from a library remember what they show where it published `showsDefault`. */
+export function rememberPublishedContent(graph: SceneGraph, layerIds: Iterable<string>): void {
+  for (const id of layerIds) {
+    const layer = graph.getNode(id)
+    if (!layer?.componentPropertyReferences.some(({ showsDefault }) => showsDefault)) {
+      continue
+    }
+    const component = componentAround(graph, layer)
+    graph.updateNode(id, {
+      componentPropertyReferences: layer.componentPropertyReferences.map(
+        ({ showsDefault, ...reference }) => {
+          const content = contentOf(layer, reference)
+          return showsDefault && component && content !== undefined
+            ? {
+                ...reference,
+                ownContent: { componentId: component.id, digest: contentDigest(content) }
+              }
+            : reference
+        }
+      )
+    })
+  }
 }
 
 /** The references of a layer copied along with its component, whose copy `copyOf` names. */

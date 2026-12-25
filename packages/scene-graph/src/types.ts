@@ -1196,6 +1196,11 @@ export interface ComponentPropertyReference {
    * default. While it still does, instances without a value show the default, as in Figma.
    */
   ownContent?: OwnContent
+  /**
+   * `ownContent` as a published library holds it: that instances show the default, without what
+   * the layer showed. Builds that do not know it hash it like any other field.
+   */
+  showsDefault?: true
 }
 
 /** Guidance for a slot property; Figma reports a breach but still accepts the content. */
