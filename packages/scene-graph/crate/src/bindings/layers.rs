@@ -68,6 +68,29 @@ impl Unit {
     }
 }
 
+/// The units a step's entry declares, before any scale is applied to them.
+fn declared(entry: &NodeChange, own_scale: f64) -> impl Iterator<Item = (Field, Unit)> {
+    let units = declared_units(entry, own_scale).into_iter();
+    units.map(|(field, unit)| (field, Unit::declared(unit)))
+}
+
+/// The nearest instance an occurrence is in.
+fn instance_around(
+    document: &Document,
+    expansion: &Expansion<'_>,
+    occurrence: OccurrenceId,
+) -> Option<OccurrenceId> {
+    let mut above = expansion.occurrences[occurrence].parent;
+    while above != OccurrenceId::NONE {
+        let at = &expansion.occurrences[above];
+        if document.index.records[at.record].ty == document.index.ids.instance {
+            return Some(above);
+        }
+        above = at.parent;
+    }
+    None
+}
+
 pub(super) fn is_text(record: &NodeChange) -> bool {
     matches!(record.r#type(), Some(NodeType::Text | NodeType::TextPath))
 }
@@ -143,11 +166,7 @@ pub(super) fn layers(
                                     1.0
                                 };
                             }
-                            units.extend(
-                                declared_units(&entry, own_scale)
-                                    .into_iter()
-                                    .map(|(field, unit)| (field, Unit::declared(unit))),
-                            );
+                            units.extend(declared(&entry, own_scale));
                         }
                     }
                     Source::Override(_) => {
@@ -155,11 +174,7 @@ pub(super) fn layers(
                             if entry.effects().is_some() {
                                 scale_in_effects = written_scale();
                             }
-                            units.extend(
-                                declared_units(&entry, 1.0)
-                                    .into_iter()
-                                    .map(|(field, unit)| (field, Unit::declared(unit))),
-                            );
+                            units.extend(declared(&entry, 1.0));
                             if records[expansion.occurrences[layer.owner].record].ty == ids.instance
                             {
                                 overrides.extend(
@@ -182,15 +197,8 @@ pub(super) fn layers(
                             .visible
                             .is_some_and(|(_, rank)| rank != u32::MAX);
                         if assigned {
-                            let mut above = placed.parent;
-                            while above != OccurrenceId::NONE {
-                                let at = &expansion.occurrences[above];
-                                if records[at.record].ty == ids.instance {
-                                    overrides.push((above, Overridden::Visible));
-                                    break;
-                                }
-                                above = at.parent;
-                            }
+                            let instance = instance_around(document, expansion, occurrence);
+                            overrides.extend(instance.map(|at| (at, Overridden::Visible)));
                         }
                     }
                     _ => {}
