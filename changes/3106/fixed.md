@@ -1,0 +1,1 @@
+- Web pages imported into the desktop app keep their styles and pictures when the site links them by relative address.

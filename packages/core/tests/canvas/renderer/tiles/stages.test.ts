@@ -16,6 +16,9 @@ import { solid } from '@open-pencil/test-support/paints'
 import { TiledSceneController } from '#core/canvas/renderer/tiles'
 import { someLevelHoldsPage } from '#core/canvas/renderer/tiles/snapshot'
 
+/** A viewport one row of tiles high, for tests of many frames, whose time goes to drawing them. */
+const ONE_ROW = { width: 640, height: 400 }
+
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
 beforeAll(async () => {
@@ -48,7 +51,7 @@ describe('background tile stages', () => {
     { between: 'several frames', frames: 5 },
     { between: 'one frame', frames: 0 }
   ])('draws the page copy a second into steady edits with $between between them', ({ frames }) => {
-    const { graph, renderer, pageId } = createGridScene(ck)
+    const { graph, renderer, pageId } = createGridScene(ck, ONE_ROW)
     // At 4× the page is wider than the view, so the whole of it is only in the page copy.
     renderer.zoom = 4
     let time = 0
@@ -88,14 +91,15 @@ describe('background tile stages', () => {
   ])(
     'keeps drawing the page copy after $edits once tiles of views left behind fill the cache',
     ({ gap, pause, drawnDuring }) => {
-      const { graph, renderer, pageId } = createGridScene(ck)
+      const { graph, renderer, pageId } = createGridScene(ck, ONE_ROW)
       renderer.zoom = 4
       renderer.fontsLoaded = true
       let time = 0
-      // Room for the 24 tiles in view and the page copy, but not for every view the canvas visits.
+      // Room for the six tiles at and around the view and the page copy, but not for every view
+      // the canvas visits.
       const controller = new TiledSceneController({
         now: () => time,
-        tileCacheBudget: (viewportBytes) => viewportBytes * 1.5
+        tileCacheBudget: (viewportBytes) => viewportBytes * 2.5
       })
       const edited = expectDefined(graph.getChildren(pageId).at(-1), 'last layer')
       try {
