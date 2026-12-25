@@ -294,6 +294,25 @@ describe('owned node previews', () => {
     }
   })
 
+  test('undoing a committed preview takes back its edited marks with its values', () => {
+    const editor = createEditor()
+    try {
+      const { id } = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { x: 10 })
+      const marks = () => editor.graph.getNode(id)?.source.editedFields
+      const preview = editor.beginNodePreview('Move')
+      preview.update(id, { x: 300 })
+      preview.commit()
+      expect(marks()).toEqual(['x'])
+
+      editor.undoAction()
+
+      expect(editor.graph.getNode(id)?.x).toBe(10)
+      expect(marks()).toEqual([])
+    } finally {
+      editor.dispose()
+    }
+  })
+
   test('an edit committed from a preview reaches the saved copy of an opened .fig', async () => {
     const { graph, editor, layer } = await openRectangles()
     try {

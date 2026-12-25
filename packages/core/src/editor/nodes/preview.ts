@@ -61,10 +61,7 @@ export function createNodePreviewActions(
       node.source.editedFields = uniq([...node.source.editedFields, ...Object.keys(changes)])
     }
 
-    function restoreOriginals() {
-      for (const [id, previous] of originals) {
-        graph.updateNodePreview(id, structuredClone(previous))
-      }
+    function restoreEditedMarks() {
       for (const [id, fields] of editedBefore) {
         const node = graph.getNode(id)
         if (node) {
@@ -72,6 +69,13 @@ export function createNodePreviewActions(
         }
       }
       editedBefore.clear()
+    }
+
+    function restoreOriginals() {
+      for (const [id, previous] of originals) {
+        graph.updateNodePreview(id, structuredClone(previous))
+      }
+      restoreEditedMarks()
     }
 
     function close() {
@@ -125,6 +129,8 @@ export function createNodePreviewActions(
           if (!isEqual(before, after)) edits.push({ id, before, after })
         }
         close()
+        // The recorded edit marks its fields itself, so undo takes the marks back with the values.
+        restoreEditedMarks()
         if (edits.length === 0) {
           if (originals.size) ctx.requestRender()
           return
