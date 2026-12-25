@@ -4,6 +4,7 @@ import { tv } from 'tailwind-variants'
 import { computed, ref, type ComponentPublicInstance } from 'vue'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { useEditorEvent } from '@open-pencil/vue/editor/events'
 import { useInlineRename } from '@open-pencil/vue/editor/inline-rename'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { PageListRoot } from '@open-pencil/vue/primitives/PageList'
@@ -17,10 +18,12 @@ import PageRenameRow from '@/components/pages/PageRenameRow.vue'
 import PagePresenceHover from '@/components/presence/PagePresenceHover.vue'
 import PresenceMarkers from '@/components/presence/PresenceMarkers.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppConfirmationDialog from '@/components/ui/dialog/AppConfirmationDialog.vue'
 import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
 import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
+import { useHeldContent } from '@/components/ui/overlay/held'
 import pageListTheme from '@/theme/page-list'
 
 type PageItem = Pick<SceneNode, 'id' | 'name' | 'childIds'>
@@ -68,6 +71,20 @@ function setPageActions(renamePage: (pageId: string, name: string) => void) {
 function startRename(pg: PageItem, renamePage: (pageId: string, name: string) => void) {
   setPageActions(renamePage)
   rename.start(pg.id, pg.name)
+}
+
+/** The page whose deletion waits for an answer. */
+const deleting = ref<PageItem | null>(null)
+const deletingShown = useHeldContent(deleting)
+// A file reloaded meanwhile can hold the same page with other layers: the answer is not for it.
+useEditorEvent('graph:replaced', () => {
+  deleting.value = null
+})
+
+/** Asks first when the page holds layers, including ones its file has not loaded yet. */
+function requestDelete(pg: PageItem, deletePage: PageActions['delete']) {
+  if (pg.childIds.length > 0 || storeRef.value?.isPagePending(pg.id)) deleting.value = pg
+  else deletePage(pg.id)
 }
 
 function pageDropPosition(pg: PageItem): 'before' | 'after' | undefined {
@@ -180,7 +197,7 @@ function setupPageRowRef(
                     data-test-id="pages-context-delete"
                     :class="menuCls.item"
                     :disabled="pages.length <= 1"
-                    @select="actions.delete(pg.id)"
+                    @select="requestDelete(pg, actions.delete)"
                   >
                     <icon-lucide-trash-2 :class="menuCls.icon" />
                     <span>{{ pageMessages.delete }}</span>
@@ -191,6 +208,15 @@ function setupPageRowRef(
           </AppContextMenuRoot>
         </div>
       </div>
+      <AppConfirmationDialog
+        :open="deleting !== null"
+        :heading="pageMessages.deleteConfirmation({ name: deletingShown?.name ?? '' })"
+        :description="pageMessages.deleteDescription"
+        :confirm-label="pageMessages.delete"
+        tone="danger"
+        @update:open="(open) => !open && (deleting = null)"
+        @confirm="deleting && actions.delete(deleting.id)"
+      />
     </div>
   </PageListRoot>
 </template>

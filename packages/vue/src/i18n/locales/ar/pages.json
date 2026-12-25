@@ -2,6 +2,8 @@
   "newPage": "صفحة جديدة",
   "rename": "إعادة تسمية",
   "delete": "حذف",
+  "deleteConfirmation": "هل تريد حذف «{name}»؟",
+  "deleteDescription": "سيُحذف معها كل ما في هذه الصفحة. يمكنك التراجع عن ذلك.",
   "pageName": "الصفحة {number}",
   "pages": "الصفحات",
   "goToPage": "الانتقال إلى صفحة…",

@@ -2,6 +2,8 @@
   "newPage": "Nouvelle page",
   "rename": "Renommer",
   "delete": "Supprimer",
+  "deleteConfirmation": "Supprimer « {name} » ?",
+  "deleteDescription": "Tout le contenu de cette page sera supprimé. Vous pouvez annuler cette action.",
   "pageName": "Page {number}",
   "pages": "Pages",
   "goToPage": "Aller à la page…",

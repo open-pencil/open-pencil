@@ -215,7 +215,7 @@ export function createEditor(options?: EditorOptions) {
   const selection = createSelectionActions(ctx)
   const shaderFrames = createShaderFrames(ctx, options)
   const meshFrames = createMeshFrames(ctx)
-  const pages = createPageActions(ctx, shaderFrames)
+  const pages = createPageActions(ctx, shaderFrames, () => readOnly.refusal('deletePage', []))
   const designIssues = createDesignIssueActions(ctx)
   const structure = createStructureActions(ctx)
   const components = createComponentActions(ctx)

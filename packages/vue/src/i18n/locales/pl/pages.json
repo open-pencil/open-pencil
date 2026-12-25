@@ -2,6 +2,8 @@
   "newPage": "Nowa strona",
   "rename": "Zmień nazwę",
   "delete": "Usuń",
+  "deleteConfirmation": "Usunąć „{name}”?",
+  "deleteDescription": "Cała zawartość tej strony też zostanie usunięta. Możesz to cofnąć.",
   "pageName": "Strona {number}",
   "pages": "Strony",
   "goToPage": "Przejdź do strony…",
