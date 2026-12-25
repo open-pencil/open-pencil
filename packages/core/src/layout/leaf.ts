@@ -2,7 +2,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { LayoutNode } from '@open-pencil/taffy'
 
 import { asFlatLeaf } from './axis-sizing'
-import { derivedGrowingLeafFitsParent } from './fills-parent'
+import type { SavedSizesFit } from './fills-parent'
 import {
   applyLockedAspectRatio,
   applyMinMaxConstraints,
@@ -110,7 +110,8 @@ export function configureChildAsLeaf(
   item: LayoutNode,
   node: SceneNode,
   parent: SceneNode,
-  graph: SceneGraph
+  graph: SceneGraph,
+  savedSizes: SavedSizesFit
 ): void {
   const child = asFlatLeaf(node, parent)
   const isRow = parent.layoutMode === 'HORIZONTAL'
@@ -123,13 +124,13 @@ export function configureChildAsLeaf(
   const textMeasurer = getTextMeasurer()
   const needsMeasureFunc = isText && textMeasurer && child.textAutoResize !== 'NONE'
 
-  const fixedDerivedMainAxis = isRow
-    ? derivedGrowingLeafFitsParent(graph, parent, child, 'width')
-    : derivedGrowingLeafFitsParent(graph, parent, child, 'height')
+  const savedSize = child.derivedLayout?.[isRow ? 'width' : 'height']
+  const fixedDerivedMainAxis =
+    isText && child.layoutGrow > 0 && savedSize !== undefined && savedSizes.growingText()
 
   if (fixedDerivedMainAxis) {
-    if (isRow) item.style.width = child.derivedLayout?.width ?? child.width
-    else item.style.height = child.derivedLayout?.height ?? child.height
+    if (isRow) item.style.width = savedSize
+    else item.style.height = savedSize
   }
 
   if (needsMeasureFunc) {

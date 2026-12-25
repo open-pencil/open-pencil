@@ -3,7 +3,7 @@ import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import { layoutSizing, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
 import type { LayoutNode } from '@open-pencil/taffy'
 
-import { derivedMainAxisFitsParent } from './fills-parent'
+import type { SavedSizesFit } from './fills-parent'
 import { keepsOwnAxes } from './turn/kind'
 
 type Axis = 'width' | 'height'
@@ -175,17 +175,16 @@ export function configureAutoLayoutChildSizing(
   item: LayoutNode,
   child: SceneNode,
   parent: SceneNode,
-  graph: SceneGraph,
   widthSizing: LayoutSizing,
-  heightSizing: LayoutSizing
+  heightSizing: LayoutSizing,
+  savedSizes: SavedSizesFit
 ): void {
   const isParentRow = parent.layoutMode === 'HORIZONTAL'
-  const fixedDerivedMainAxis = isParentRow
-    ? derivedMainAxisFitsParent(graph, parent, child, 'width')
-    : derivedMainAxisFitsParent(graph, parent, child, 'height')
+  const savedSize = child.derivedLayout?.[isParentRow ? 'width' : 'height']
+  const fixedDerivedMainAxis = savedSizes.frames() && savedSize !== undefined
 
   if (isParentRow) {
-    if (fixedDerivedMainAxis) item.style.width = child.derivedLayout?.width ?? child.width
+    if (fixedDerivedMainAxis) item.style.width = savedSize
     else setMainAxisSizing(item, 'width', widthSizing, child.width, child.layoutGrow)
     const keepsSize = fillKeepsSizeInHuggingParent(child, parent, 'height')
     setCrossAxisSizing(item, 'height', heightSizing, child.height, keepsSize)
@@ -194,7 +193,7 @@ export function configureAutoLayoutChildSizing(
 
   const keepsSize = fillKeepsSizeInHuggingParent(child, parent, 'width')
   setCrossAxisSizing(item, 'width', widthSizing, child.width, keepsSize)
-  if (fixedDerivedMainAxis) item.style.height = child.derivedLayout?.height ?? child.height
+  if (fixedDerivedMainAxis) item.style.height = savedSize
   else setMainAxisSizing(item, 'height', heightSizing, child.height, child.layoutGrow)
 }
 
