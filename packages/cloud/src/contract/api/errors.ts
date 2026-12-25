@@ -20,6 +20,10 @@ export const CLOUD_API_ERROR_STATUS = {
   already_member: 409,
   slug_conflict: 409,
   library_taken: 409,
+  webhook_limit_reached: 409,
+  webhook_paused: 409,
+  webhook_address_refused: 422,
+  feature_unavailable: 403,
   invalid_upload: 422,
   wrong_document_kind: 422,
   invalid_enrollment_transition: 409,
@@ -80,6 +84,17 @@ export const WORKSPACE_ERRORS = {
   cleanup_pending: {},
   already_member: {},
   slug_conflict: {},
+  rate_limited: {}
+} satisfies ErrorMap
+
+/** What a webhook route may answer besides its result. */
+export const WEBHOOK_ERRORS = {
+  not_found: {},
+  forbidden: {},
+  feature_unavailable: {},
+  webhook_limit_reached: {},
+  webhook_address_refused: {},
+  webhook_paused: {},
   rate_limited: {}
 } satisfies ErrorMap
 

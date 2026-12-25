@@ -278,7 +278,7 @@ fn follow_resize(
     step: impl FnOnce(&mut TiVec<OccurrenceId, Geometry>),
 ) {
     let before: Vec<(OccurrenceId, Option<[f64; 2]>)> = waiting
-        .range(range.clone())
+        .range(range)
         .map(|(&at, _)| (at, geometry[at].size))
         .collect();
     step(geometry);
@@ -317,6 +317,10 @@ fn matrix(m: &Matrix) -> [f64; 6] {
 
 impl Properties<'_> {
     /// Sizes and positions after every step, for every occurrence.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the steps replay in the reader's order over the same sizes and waiting instances"
+    )]
     pub(super) fn replay_geometry(&self) -> crate::Result<TiVec<OccurrenceId, Geometry>> {
         let occurrences = &self.expansion.occurrences;
         let mut geometry: TiVec<OccurrenceId, Geometry> =
