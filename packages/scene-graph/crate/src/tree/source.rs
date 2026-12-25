@@ -80,14 +80,8 @@ pub(super) fn sources(
     tree: &Tree<'_>,
     links: &[Links],
     overrides: &HashMap<LayerId, Overrides>,
+    variables: &Variables,
 ) -> open_pencil_fig::Result<Vec<SourceMetadata>> {
-    let binds = |fields: &Fields| fields.fields.contains(&OverriddenField::BINDINGS);
-    let variables = overrides
-        .values()
-        .any(|instance| binds(&instance.own) || instance.layers.values().any(binds))
-        .then(|| Variables::read(tree.document))
-        .transpose()?
-        .map(|(variables, _)| variables);
     // A layer another is drawn with has no record, and a layout without fields.
     let mut sources = vec![SourceMetadata::default(); tree.layers().len()];
     // Copies of one component layer nearly always keep the layout it has.
@@ -106,9 +100,9 @@ pub(super) fn sources(
         let set = is_instance
             .then(|| missing_component(tree, layer, record))
             .flatten();
-        let overridden = variables.as_ref().zip(overridden(tree, layer, overrides));
-        let unheld = overridden.map(|(held, fields)| missing_variables(record, fields, held));
-        let set = match unheld.filter(|entries| !entries.is_empty()) {
+        let missing = overridden(tree, layer, overrides)
+            .map(|fields| missing_variables(record, fields, variables));
+        let set = match missing.filter(|entries| !entries.is_empty()) {
             Some(entries) => {
                 let mut set = set.unwrap_or_default();
                 set.set_parameter_consumption_map(Some(VariableDataMap {

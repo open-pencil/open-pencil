@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use indexmap::IndexMap;
 use open_pencil_fig::index::NO_GUID;
 use open_pencil_fig::model::GUID;
 use serde::Serialize;
@@ -42,12 +43,8 @@ struct Own {
     component: Option<Component>,
 }
 
-/// A variant's copies of its set's properties.
-struct PropertyCopies {
-    saved: Vec<PropertyCopy>,
-    /// Each copied property's id by its copy's.
-    properties: HashMap<Id, Id>,
-}
+/// A variant's copies of its set's properties, each by its own id.
+type PropertyCopies = IndexMap<Id, PropertyCopy>;
 
 struct Linker<'t, 'd> {
     tree: &'t Tree<'d>,
@@ -112,25 +109,19 @@ impl Linker<'_, '_> {
         let index = &self.tree.document.index;
         let record = self.tree.record_of(self.tree[variant].source);
         let properties = self.definitions(set);
-        let mut copies = PropertyCopies {
-            saved: Vec::new(),
-            properties: HashMap::new(),
-        };
-        for definition in &index.definitions[index.records[record].definitions.range()] {
-            if definition.id == NO_GUID || definition.parent == NO_GUID {
-                continue;
-            }
-            let copy = PropertyCopy {
+        index.definitions[index.records[record].definitions.range()]
+            .iter()
+            .filter(|definition| definition.id != NO_GUID && definition.parent != NO_GUID)
+            .map(|definition| PropertyCopy {
                 id: GUID::unpacked(definition.id),
                 property: GUID::unpacked(definition.parent),
-            };
-            let property = id_of(&copy.property);
-            if properties.iter().any(|found| found.id == property) {
-                copies.properties.insert(id_of(&copy.id), property);
-                copies.saved.push(copy);
-            }
-        }
-        copies
+            })
+            .filter(|copy| {
+                let property = id_of(&copy.property);
+                properties.iter().any(|found| found.id == property)
+            })
+            .map(|copy| (id_of(&copy.id), copy))
+            .collect()
     }
 
     fn definitions(&self, layer: LayerId) -> &[PropertyDefinition] {
@@ -171,7 +162,7 @@ impl Linker<'_, '_> {
         };
         let mut definitions = component.component_property_definitions.clone();
         if let Some(copies) = self.copies.get(&layer) {
-            definitions.retain(|definition| !copies.properties.contains_key(&definition.id));
+            definitions.retain(|definition| !copies.contains_key(&definition.id));
         }
         let mut references = component.component_property_references.clone();
         if !references.is_empty()
@@ -180,8 +171,8 @@ impl Linker<'_, '_> {
                 .and_then(|variant| self.copies.get(&variant))
         {
             for reference in &mut references {
-                if let Some(property) = copies.properties.get(&reference.property_id) {
-                    reference.property_id.clone_from(property);
+                if let Some(copy) = copies.get(&reference.property_id) {
+                    reference.property_id = id_of(&copy.property);
                 }
             }
         }
@@ -190,16 +181,14 @@ impl Linker<'_, '_> {
             && let Some(copies) = self.tree[layer]
                 .component
                 .and_then(|main| self.copies.get(&main))
-                .filter(|copies| !copies.saved.is_empty())
+                .filter(|copies| !copies.is_empty())
         {
             assignments = assignments
                 .into_iter()
                 .map(|(property, value)| {
                     let property = copies
-                        .properties
                         .get(&property)
-                        .cloned()
-                        .unwrap_or(property);
+                        .map_or(property, |copy| id_of(&copy.property));
                     (property, value)
                 })
                 .collect();
@@ -215,7 +204,7 @@ impl Linker<'_, '_> {
             property_copies: self
                 .copies
                 .get(&layer)
-                .map(|copies| copies.saved.clone())
+                .map(|copies| copies.values().cloned().collect())
                 .unwrap_or_default(),
         }
     }

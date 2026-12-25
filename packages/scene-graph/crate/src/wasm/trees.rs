@@ -12,7 +12,7 @@ use super::pages::{Page, page_id};
 use crate::tree::{
     Fields, LayerId, Links, OverriddenField, Overrides, PropertyCopy, SourceMetadata, Tree,
 };
-use crate::variables::Id;
+use crate::variables::{Id, Variables};
 
 #[derive(Serialize)]
 pub(super) struct Trees<'d> {
@@ -23,18 +23,19 @@ pub(super) struct Trees<'d> {
 }
 
 pub(super) fn read(document: &Document) -> Result<Trees<'_>, Box<dyn Error>> {
+    let (variables, _) = Variables::read(document)?;
     let mut pages = Vec::new();
     let mut all = Tree::open(document)?;
     for page in 0..document.index.pages.len() {
         all = all.load_page(page)?;
         pages.push(Page {
             id: page_id(document, page),
-            layers: Layers::of(Tree::open(document)?.load_page(page)?)?,
+            layers: Layers::of(Tree::open(document)?.load_page(page)?, &variables)?,
         });
     }
     Ok(Trees {
         pages,
-        all: Layers::of(all)?,
+        all: Layers::of(all, &variables)?,
     })
 }
 
@@ -47,10 +48,10 @@ struct Layers<'d> {
 }
 
 impl<'d> Layers<'d> {
-    fn of(tree: Tree<'d>) -> open_pencil_fig::Result<Self> {
+    fn of(tree: Tree<'d>, variables: &Variables) -> open_pencil_fig::Result<Self> {
         let links = tree.links()?;
         let overrides = tree.overrides(&links)?;
-        let sources = tree.sources(&links, &overrides)?;
+        let sources = tree.sources(&links, &overrides, variables)?;
         Ok(Self {
             tree,
             links,

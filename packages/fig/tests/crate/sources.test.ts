@@ -127,7 +127,8 @@ describe('the scene graph crate keeps what the reader keeps of each record', () 
           name: 'State=A',
           componentPropDefs: [
             { id: guid(31), parentPropDefId: guid(21) },
-            { id: guid(30), parentPropDefId: guid(20) }
+            { id: guid(30), parentPropDefId: guid(20) },
+            { id: guid(31), parentPropDefId: guid(21) }
           ]
         },
         guid(3)

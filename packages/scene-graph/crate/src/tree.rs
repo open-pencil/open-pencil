@@ -39,7 +39,7 @@ pub use source::SourceMetadata;
 pub use types::Generated;
 use types::Types;
 
-use crate::variables::Id;
+use crate::variables::{Id, Variables};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
@@ -220,13 +220,14 @@ impl<'d> Tree<'d> {
     }
 
     /// What every layer keeps of its record, in the order of `layers`, given what `links` and
-    /// `overrides` say.
+    /// `overrides` say and the document's variables.
     pub fn sources(
         &self,
         links: &[Links],
         overrides: &HashMap<LayerId, Overrides>,
+        variables: &Variables,
     ) -> open_pencil_fig::Result<Vec<SourceMetadata>> {
-        source::sources(self, links, overrides)
+        source::sources(self, links, overrides, variables)
     }
 
     fn load(&mut self, needed: Vec<RecordId>, order: Order) -> Result<(), Error> {
