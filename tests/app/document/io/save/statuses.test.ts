@@ -33,7 +33,7 @@ function cloudDocument() {
   const sent: (StorageLayerStatus[] | undefined)[] = []
   vi.spyOn(persist, 'persistStorageCanvasLocally').mockImplementation(async (options) => {
     sent.push(options.statuses)
-    return { revision: 1 }
+    return { revision: 1, base: { localRevision: 1, remoteRevision: null } }
   })
   const actions = createSaveActions({
     state: { ...createDefaultEditorState('page'), documentName: 'Design' },
@@ -47,6 +47,8 @@ function cloudDocument() {
     setDownloadName: vi.fn(),
     getStorageBinding: () => ({ providerId: CLOUD_STORAGE_PROVIDER_ID, documentId: 'doc' }),
     setStorageBinding: vi.fn(),
+    getStorageSaveBase: () => null,
+    setStorageSaveBase: vi.fn(),
     getDocumentKeeper: () => null,
     setDocumentKeeper: vi.fn(),
     hasWritableSource: () => true,
