@@ -5,17 +5,17 @@
 
 use std::collections::HashMap;
 
-use indexmap::IndexMap;
-use open_pencil_fig::index::{NO_GUID, guid_string};
+use open_pencil_fig::index::NO_GUID;
+use open_pencil_fig::model::GUID;
 use serde::Serialize;
 
 use super::{LayerId, Source, Tree};
 use crate::convert::{Component, Kind, PropertyDefinition, PropertyReference};
-use crate::records::Entries;
+use crate::records::{Entries, id_of};
 use crate::variables::Id;
 
 /// What a layer says about component properties.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Links {
     /// What kind of layer it is, or `None` for a record that makes none.
@@ -24,9 +24,16 @@ pub struct Links {
     pub component_property_references: Vec<PropertyReference>,
     pub component_property_assignments: Entries,
     pub component_property_values: Entries,
-    /// A variant's copies of its set's properties, each with the property it copies.
+    /// A variant's copies of its set's properties, in its record's order.
     #[serde(skip)]
-    pub property_copies: Vec<(Id, Id)>,
+    pub property_copies: Vec<PropertyCopy>,
+}
+
+/// A variant's copy of one of its set's properties, by the ids the file gives both.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PropertyCopy {
+    pub id: GUID,
+    pub property: GUID,
 }
 
 /// A layer's fields as its record alone gives them.
@@ -35,8 +42,12 @@ struct Own {
     component: Option<Component>,
 }
 
-/// A variant's copies of its set's properties, each by its own id to the property's.
-type PropertyCopies = IndexMap<Id, Id>;
+/// A variant's copies of its set's properties.
+struct PropertyCopies {
+    saved: Vec<PropertyCopy>,
+    /// Each copied property's id by its copy's.
+    properties: HashMap<Id, Id>,
+}
 
 struct Linker<'t, 'd> {
     tree: &'t Tree<'d>,
@@ -101,12 +112,25 @@ impl Linker<'_, '_> {
         let index = &self.tree.document.index;
         let record = self.tree.record_of(self.tree[variant].source);
         let properties = self.definitions(set);
-        index.definitions[index.records[record].definitions.range()]
-            .iter()
-            .filter(|definition| definition.id != NO_GUID && definition.parent != NO_GUID)
-            .map(|definition| (guid_string(definition.id), guid_string(definition.parent)))
-            .filter(|(_, property)| properties.iter().any(|found| found.id == *property))
-            .collect()
+        let mut copies = PropertyCopies {
+            saved: Vec::new(),
+            properties: HashMap::new(),
+        };
+        for definition in &index.definitions[index.records[record].definitions.range()] {
+            if definition.id == NO_GUID || definition.parent == NO_GUID {
+                continue;
+            }
+            let copy = PropertyCopy {
+                id: GUID::unpacked(definition.id),
+                property: GUID::unpacked(definition.parent),
+            };
+            let property = id_of(&copy.property);
+            if properties.iter().any(|found| found.id == property) {
+                copies.properties.insert(id_of(&copy.id), property);
+                copies.saved.push(copy);
+            }
+        }
+        copies
     }
 
     fn definitions(&self, layer: LayerId) -> &[PropertyDefinition] {
@@ -147,7 +171,7 @@ impl Linker<'_, '_> {
         };
         let mut definitions = component.component_property_definitions.clone();
         if let Some(copies) = self.copies.get(&layer) {
-            definitions.retain(|definition| !copies.contains_key(&definition.id));
+            definitions.retain(|definition| !copies.properties.contains_key(&definition.id));
         }
         let mut references = component.component_property_references.clone();
         if !references.is_empty()
@@ -156,7 +180,7 @@ impl Linker<'_, '_> {
                 .and_then(|variant| self.copies.get(&variant))
         {
             for reference in &mut references {
-                if let Some(property) = copies.get(&reference.property_id) {
+                if let Some(property) = copies.properties.get(&reference.property_id) {
                     reference.property_id.clone_from(property);
                 }
             }
@@ -166,12 +190,16 @@ impl Linker<'_, '_> {
             && let Some(copies) = self.tree[layer]
                 .component
                 .and_then(|main| self.copies.get(&main))
-                .filter(|copies| !copies.is_empty())
+                .filter(|copies| !copies.saved.is_empty())
         {
             assignments = assignments
                 .into_iter()
                 .map(|(property, value)| {
-                    let property = copies.get(&property).cloned().unwrap_or(property);
+                    let property = copies
+                        .properties
+                        .get(&property)
+                        .cloned()
+                        .unwrap_or(property);
                     (property, value)
                 })
                 .collect();
@@ -187,7 +215,7 @@ impl Linker<'_, '_> {
             property_copies: self
                 .copies
                 .get(&layer)
-                .map(|copies| copies.clone().into_iter().collect())
+                .map(|copies| copies.saved.clone())
                 .unwrap_or_default(),
         }
     }

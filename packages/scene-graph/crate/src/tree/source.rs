@@ -17,8 +17,7 @@ use open_pencil_fig::model::{
     ComponentPropAssignment, GUID, NodeChange, NodeField, VariableDataMap,
 };
 
-use super::{LayerId, Links, Overrides, Place, Source, Tree};
-use crate::variables::Id;
+use super::{LayerId, Links, Overrides, Place, PropertyCopy, Source, Tree};
 
 /// What a layer keeps of its record.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -34,9 +33,8 @@ pub struct SourceMetadata {
     pub uniform_scale_factor: Option<f64>,
     /// Record fields the reader sets over the record's own, or on a layer that keeps none.
     pub fields: Option<Box<NodeChange>>,
-    /// A variant's copies of its set's properties, each with the property it copies: they name
-    /// the file's ids, which the layer's own fields replaced by the set's.
-    pub property_copies: Vec<(Id, Id)>,
+    /// A variant's copies of its set's properties: its own fields name the set's instead.
+    pub property_copies: Vec<PropertyCopy>,
     /// An instance's slot assignments whose content no layer shows.
     pub hidden_slot_assignments: Vec<ComponentPropAssignment>,
 }
@@ -54,6 +52,9 @@ impl SourceMetadata {
             for field in set.fields() {
                 raw.copy_from(set, field);
             }
+        }
+        if !self.property_copies.is_empty() {
+            raw.set_component_prop_defs(None);
         }
         raw
     }

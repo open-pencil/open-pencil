@@ -29,7 +29,7 @@ use open_pencil_fig::index::{RecordFlags, RecordId};
 use open_pencil_fig::{Document, Expansion};
 
 use copies::{Copies, Matcher};
-pub use links::Links;
+pub use links::{Links, PropertyCopy};
 use order::Order;
 pub use overrides::{Fields, OverriddenField, Overrides};
 use plan::{Plan, Planned};
