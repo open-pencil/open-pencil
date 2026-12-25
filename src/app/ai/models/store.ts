@@ -287,11 +287,6 @@ export function designModelProfiles(): AIModelProfile[] {
   return aiModelSettings.value.models.filter(isDesignModelProfile)
 }
 
-export function isACPModelProfile(profile: AIModelProfile | null): boolean {
-  const providerID = profile ? modelConnection(profile.connectionId)?.providerID : undefined
-  return providerID !== undefined && providerKind(providerID) === 'acp'
-}
-
 export function resolveAIModelRole(role: AIModelRole): ResolvedAIModelRole | null {
   const assignment = aiModelSettings.value.assignments[role]
   if (assignment === null) return null

@@ -245,11 +245,6 @@ export function tokenValueText(variable: Variable, value: VariableValue | undefi
   return typeof value === 'object' ? '' : String(value ?? '')
 }
 
-/** The group paths a collection's tokens use, in list order, for "Move to group". */
-export function groupPaths(groups: readonly TokenGroup[]): string[] {
-  return groups.flatMap((group) => (group.path ? [group.path] : []))
-}
-
 /** What a token is found by: its name, its CSS name with `--`, its description, and its values. */
 interface TokenSearchEntry {
   id: string
