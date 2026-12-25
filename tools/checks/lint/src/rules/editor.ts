@@ -74,9 +74,6 @@ const noDirectGraphEmitterSubscriptions = {
     }
   },
   create(context) {
-    const file = normalizedFilename(context)
-    if (file.endsWith('/packages/core/src/scene-graph/index.ts')) return {}
-
     return {
       CallExpression(node) {
         const callee = node.callee

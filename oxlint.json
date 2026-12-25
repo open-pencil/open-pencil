@@ -458,7 +458,7 @@
       }
     },
     {
-      "files": ["scripts/**/*.ts", "tools/**/*.ts"],
+      "files": ["tools/**/*.ts"],
       "rules": {
         "no-console": "off"
       }
