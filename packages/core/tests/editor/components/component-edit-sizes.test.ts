@@ -1,6 +1,6 @@
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
@@ -14,6 +14,18 @@ const FIXED_ROW = {
   primaryAxisSizing: 'FIXED',
   counterAxisSizing: 'FIXED'
 } as const
+
+const editors: Editor[] = []
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
+
+function openEditor(graph: SceneGraph): Editor {
+  const editor = createEditor({ graph })
+  editors.push(editor)
+  return editor
+}
 
 function rowPlacedWithWideBadge({ onSecondPage = false } = {}) {
   const graph = new SceneGraph()
@@ -35,7 +47,7 @@ function rowPlacedWithWideBadge({ onSecondPage = false } = {}) {
   const placed = expectDefined(graph.createInstance(row.id, placedOn, { name: 'Placed' }), 'placed')
   graph.swapInstanceComponent(graph.getChildren(placed.id)[1].id, wide.id)
   computeAllLayouts(graph)
-  const editor = createEditor({ graph })
+  const editor = openEditor(graph)
   return { graph, editor, dot, small, wide, template, placed }
 }
 
@@ -110,7 +122,7 @@ describe('an edit of a component whose placed instance shows another badge', () 
 
     const reopened = await parseFigFile(await exportFigFile(graph))
     expect(widths(reopened, named(reopened, 'Placed').id)).toEqual([20, 50, 230])
-    const again = createEditor({ graph: reopened })
+    const again = openEditor(reopened)
     again.updateNodeWithUndo(named(reopened, 'Row').childIds[0], { opacity: 0.25 })
     await Promise.resolve()
     expect(widths(reopened, named(reopened, 'Placed').id)).toEqual([20, 50, 230])
@@ -119,7 +131,7 @@ describe('an edit of a component whose placed instance shows another badge', () 
   test('reaches a page opened after it with the sizes that page was saved with', async () => {
     const { graph: saved } = rowPlacedWithWideBadge({ onSecondPage: true })
     const graph = await parseFigFile(await exportFigFile(saved), { populate: 'first-page' })
-    const editor = createEditor({ graph })
+    const editor = openEditor(graph)
     editor.updateNodeWithUndo(named(graph, 'Row').childIds[0], { opacity: 0.5 })
     await Promise.resolve()
 

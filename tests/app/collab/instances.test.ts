@@ -115,16 +115,18 @@ describe('collab component instances', () => {
         graph.swapInstanceComponent(copyId, wide.id)
         stores.hostSync.syncAllNodesToYjs()
         await settleAll()
-        const widths = () =>
-          [stores.hostStore.graph, stores.peerStore.graph].map(
-            (side) => getNodeOrThrow(side, copyId).width
-          )
+        const dotCopyId = expectDefined(placed.childIds[0], 'copy of the dot')
+        const sides = [stores.hostStore.graph, stores.peerStore.graph]
+        const widths = () => sides.map((side) => getNodeOrThrow(side, copyId).width)
+        const opacities = () => sides.map((side) => getNodeOrThrow(side, dotCopyId).opacity)
 
         stores.hostStore.updateNodeWithUndo(dot.id, { opacity: 0.5 })
         await settleAll()
+        expect(opacities()).toEqual([0.5, 0.5])
         expect(widths()).toEqual([96, 96])
         stores.peerStore.updateNodeWithUndo(dot.id, { opacity: 0.25 })
         await settleAll()
+        expect(opacities()).toEqual([0.25, 0.25])
         expect(widths()).toEqual([96, 96])
 
         stores.peerStore.updateNodeWithUndo(template.id, { width: 50 })
