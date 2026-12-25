@@ -10,6 +10,15 @@ impl Tree<'_> {
         self.parts[place.part].expansion.occurrences[place.occurrence]
     }
 
+    /// The occurrence `at`, while it is at or below a place.
+    pub(super) fn within(&self, root: Place, at: OccurrenceId) -> Option<(Place, Occurrence)> {
+        let place = Place {
+            occurrence: at,
+            ..root
+        };
+        (at < self.occurrence(root).end).then(|| (place, self.occurrence(place)))
+    }
+
     /// The occurrences at and below a place, from its `from`th on.
     pub(super) fn below(&self, root: Place, from: usize) -> impl Iterator<Item = Place> + use<> {
         let end = usize::from(self.occurrence(root).end);

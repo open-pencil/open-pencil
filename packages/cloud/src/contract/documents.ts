@@ -334,6 +334,28 @@ export const multipartCommitSchema = v.object({
   parts: v.pipe(v.array(completedUploadPartSchema), v.minLength(1), v.maxLength(10_000))
 })
 
+/**
+ * A layer that has a status, as the editor that saved a document reports it. The server compares
+ * the list a save reports with the previous save's to tell which statuses changed.
+ */
+export const savedLayerStatusSchema = v.object({
+  id: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+  name: v.pipe(v.string(), v.maxLength(500)),
+  status: v.object({
+    id: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+    name: v.pipe(v.string(), v.maxLength(200))
+  })
+})
+export type SavedLayerStatus = v.InferOutput<typeof savedLayerStatusSchema>
+
+/** The most layers with a status one save reports; an editor with more reports none. */
+export const MAX_SAVED_LAYER_STATUSES = 1000
+
+export const savedLayerStatusesSchema = v.pipe(
+  v.array(savedLayerStatusSchema),
+  v.maxLength(MAX_SAVED_LAYER_STATUSES)
+)
+
 export const commitUploadSchema = v.object({
   checksum: checksumSchema,
   /** The document title captured with this revision; omitted by older clients. */
@@ -353,7 +375,13 @@ export const commitUploadSchema = v.object({
       v.maxLength(CLOUD_MAX_DOCUMENT_IMAGES)
     ),
     []
-  )
+  ),
+  /**
+   * The layers with a status in the uploaded file, which the server compares with the previous
+   * save's to tell webhooks which statuses changed; omitted by older clients, and by an editor
+   * with more than `MAX_SAVED_LAYER_STATUSES`, which says nothing about this save's statuses.
+   */
+  statuses: v.optional(savedLayerStatusesSchema)
 })
 export type CommitUploadInput = v.InferOutput<typeof commitUploadSchema>
 

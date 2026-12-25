@@ -6,7 +6,7 @@ import {
   DocumentShareSignInRequiredError,
   InvitationDeliveryError
 } from '#cloud/server/sharing/errors'
-import { WorkspaceInvitationInvalidError } from '#cloud/server/workspaces/members'
+import { WorkspaceInvitationInvalidError } from '#cloud/server/workspaces/errors'
 import { ORPCError } from '@orpc/client'
 import type { Context } from 'hono'
 

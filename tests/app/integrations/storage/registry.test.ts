@@ -58,7 +58,8 @@ describe('storage provider registry', () => {
     expect(provider.preferenceFields.map((field) => field.id)).toEqual([
       'endpoint',
       'bucket',
-      'region'
+      'region',
+      'addressing'
     ])
     expect(provider.credentialFields.map((field) => field.id)).toEqual([
       'access-key-id',

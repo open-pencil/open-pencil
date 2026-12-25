@@ -3,6 +3,7 @@ import { defineStorageProvider } from '@/app/integrations/storage/registry'
 import type { StorageProviderRegistration } from '@/app/integrations/storage/types'
 
 import { drawCloudCover } from '../documents/cover'
+import { savedCloudStatuses } from '../documents/layer-statuses'
 import { CLOUD_SESSION_FIELD, CLOUD_STORAGE_PROVIDER_ID } from '../sessions/token'
 
 /**
@@ -19,6 +20,7 @@ export const CLOUD_STORAGE_PROVIDERS: readonly StorageProviderRegistration[] = [
     credentialFields: [{ id: CLOUD_SESSION_FIELD, label: 'Session' }],
     keepsComments: true,
     drawCover: drawCloudCover,
+    listStatuses: savedCloudStatuses,
     createAdapter: (runtime) => createCloudStorageAdapter(runtime)
   })
 ]

@@ -132,18 +132,23 @@ pub const REFERENCES: &[NodeField] = &[
     NodeField::StyleIdForGrid,
 ];
 
+/// The style a record names in one of `REFERENCES`.
+pub fn reference(node: &NodeChange, field: NodeField) -> Option<&StyleId> {
+    match field {
+        NodeField::StyleIdForFill => node.style_id_for_fill(),
+        NodeField::StyleIdForStrokeFill => node.style_id_for_stroke_fill(),
+        NodeField::StyleIdForText => node.style_id_for_text(),
+        NodeField::StyleIdForEffect => node.style_id_for_effect(),
+        NodeField::StyleIdForGrid => node.style_id_for_grid(),
+        _ => None,
+    }
+}
+
 /// Detaches a record from the styles it names that Figma deleted: it keeps the values they gave
 /// it, and a text the variables its style bound, without the reference (`detachDeletedStyles`).
 fn detach(node: &mut NodeChange, lookup: &Lookup, mut cleared: Option<&mut Cleared>) {
     for &field in REFERENCES {
-        let reference = match field {
-            NodeField::StyleIdForFill => node.style_id_for_fill(),
-            NodeField::StyleIdForStrokeFill => node.style_id_for_stroke_fill(),
-            NodeField::StyleIdForText => node.style_id_for_text(),
-            NodeField::StyleIdForEffect => node.style_id_for_effect(),
-            _ => node.style_id_for_grid(),
-        };
-        let Some(style) = named(reference, lookup) else {
+        let Some(style) = named(reference(node, field), lookup) else {
             continue;
         };
         if style.is_soft_deleted() != Some(true) {

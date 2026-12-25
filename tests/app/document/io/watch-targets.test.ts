@@ -19,6 +19,7 @@ test.each([
     handle,
     () => handle,
     () => 0,
+    () => null,
     reload,
     vi.fn()
   )
@@ -51,6 +52,7 @@ test('waits for the current file read before starting another poll', async () =>
     handle,
     () => handle,
     () => 0,
+    () => null,
     reload,
     vi.fn()
   )
@@ -84,6 +86,7 @@ test('ignores a pending read after watching has stopped', async () => {
     handle,
     () => handle,
     () => 0,
+    () => null,
     reload,
     stopWatching
   )
@@ -112,6 +115,7 @@ test('does not reload the app’s own write at the next poll or after the write 
     handle,
     () => handle,
     () => writeTime,
+    () => 10,
     reload,
     vi.fn()
   )
@@ -121,6 +125,36 @@ test('does not reload the app’s own write at the next poll or after the write 
     jest.advanceTimersByTime(2_000)
     await Promise.resolve()
     expect(reload).not.toHaveBeenCalled()
+  } finally {
+    stop()
+    jest.useRealTimers()
+  }
+})
+
+test('notices another program’s change made just after the app’s own save', async () => {
+  jest.useFakeTimers()
+  const writeTime = Date.now()
+  const getFile = vi
+    .fn(async () => new File(['theirs'], 'design.fig', { lastModified: 30 }))
+    .mockResolvedValueOnce(new File([], 'design.fig', { lastModified: 10 }))
+  const handle = asDouble<FileSystemFileHandle>({ name: 'design.fig', kind: 'file', getFile })
+  const reload = vi.fn()
+  const stop = await watchBrowserFile(
+    handle,
+    () => handle,
+    () => writeTime,
+    () => 20,
+    reload,
+    vi.fn()
+  )
+  try {
+    jest.advanceTimersByTime(2_000)
+    await Promise.resolve()
+    expect(reload).not.toHaveBeenCalled()
+
+    jest.advanceTimersByTime(2_000)
+    await Promise.resolve()
+    expect(reload).toHaveBeenCalledTimes(1)
   } finally {
     stop()
     jest.useRealTimers()

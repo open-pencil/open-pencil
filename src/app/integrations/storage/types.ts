@@ -59,7 +59,25 @@ export type StoragePutOptions = {
   baseRevision?: string | null
   /** The cover the save drew, which a provider that shows covers, as Cloud does, stores with it. */
   cover?: Uint8Array | null
+  /**
+   * The layers with a status in the saved file, for a provider that reports status changes, as
+   * Cloud's webhooks do; undefined when the save could not tell them.
+   */
+  statuses?: StorageLayerStatus[]
 }
+
+/** A layer with a status in a saved file, and the state it shows. */
+export type StorageLayerStatus = {
+  id: string
+  name: string
+  status: { id: string; name: string }
+}
+
+/**
+ * The layers with a status in `graph` as a provider sends them, or undefined when it cannot tell
+ * them all, which leaves the provider's last list as it was.
+ */
+export type StorageStatusLister = (graph: SceneGraph) => StorageLayerStatus[] | undefined
 
 /**
  * Draws a cover of `graph` with `renderer`, starting from `pageId`, the page in view; null when
@@ -156,10 +174,13 @@ export interface StorageAdapter {
 export type StoragePreferenceField = {
   id: StorageFieldID
   label: string
-  kind: 'text' | 'url'
   required?: boolean
   placeholder?: string
-}
+} & (
+  | { kind: 'text' | 'url' }
+  /** One of a few values; the first applies until the user picks another. */
+  | { kind: 'choice'; choices: readonly [string, ...string[]] }
+)
 
 export type StorageCredentialField = {
   id: StorageFieldID
@@ -191,6 +212,11 @@ export type StorageProviderRegistration = {
    * do; a provider without one shows none, and its saves draw none.
    */
   drawCover?: StorageCoverDrawer
+  /**
+   * Lists the layers with a status in each saved file, which the provider compares between saves,
+   * as Cloud's webhooks do; a provider without one gets none.
+   */
+  listStatuses?: StorageStatusLister
   createAdapter(runtime: StorageProviderRuntime): StorageAdapter
 }
 
