@@ -6,7 +6,7 @@ import { settingsTheme, type ThemeAppearance } from '@open-pencil/theme'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { AppTheme } from '@/app/settings/theme'
-import type { ThemeDefinition } from '@/app/shell/theme/define'
+import type { ThemeDefinition } from '@/app/theme/define'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 

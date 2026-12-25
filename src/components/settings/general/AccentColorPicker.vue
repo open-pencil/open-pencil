@@ -11,14 +11,14 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import type { PickerCancelCause } from '@open-pencil/vue/primitives/ColorPicker'
 
 import { accentPreference } from '@/app/shell/accent'
+import { SYSTEM_ACCENT_AVAILABLE, systemAccentColor } from '@/app/shell/accent/system'
+import { activeTheme } from '@/app/shell/theme'
 import {
   ACCENT_PRESET_COLORS,
   accentBaseColor,
   DEFAULT_ACCENT_PRESET
-} from '@/app/shell/accent/palette'
-import { ACCENT_PRESETS, type AccentPreference, type AccentPreset } from '@/app/shell/accent/schema'
-import { SYSTEM_ACCENT_AVAILABLE, systemAccentColor } from '@/app/shell/accent/system'
-import { activeTheme } from '@/app/shell/theme'
+} from '@/app/theme/accent/palette'
+import { ACCENT_PRESETS, type AccentPreference, type AccentPreset } from '@/app/theme/accent/schema'
 import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import theme from '@/theme/settings/accent'

@@ -3,9 +3,10 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { updateThemeChoice } from '@/app/settings/preferences/appearance'
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
 import { themeFor } from '@/app/shell/theme'
-import { customThemes, saveCustomTheme } from '@/app/shell/theme/custom'
-import type { ThemeDefinition } from '@/app/shell/theme/define'
-import { parseThemeFile, themeFileText } from '@/app/shell/theme/files'
+import { customThemes } from '@/app/theme/custom'
+import type { ThemeDefinition } from '@/app/theme/define'
+import { parseThemeFile, themeFileText } from '@/app/theme/settings/files'
+import { saveCustomTheme } from '@/app/theme/settings/themes'
 
 const SEA: ThemeDefinition = {
   id: 'custom-sea',

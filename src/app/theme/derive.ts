@@ -21,7 +21,7 @@ import {
   deriveAccentPalette,
   textSurfaces,
   type AccentToken
-} from '@/app/shell/accent/palette'
+} from './accent/palette'
 
 /** The colors a theme picks; every other color of its appearance follows them. */
 export interface ThemeSeeds {

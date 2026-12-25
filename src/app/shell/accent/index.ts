@@ -4,9 +4,9 @@ import { parseColor } from '@open-pencil/scene-graph/color'
 
 import { updateAccentPreference } from '@/app/settings/preferences/appearance'
 import { appPreferences } from '@/app/settings/preferences/store'
-import type { ResolvedTheme } from '@/app/shell/theme/define'
+import { accentBaseColor, deriveAccentPalette, textSurfaces } from '@/app/theme/accent/palette'
+import type { ResolvedTheme } from '@/app/theme/define'
 
-import { accentBaseColor, deriveAccentPalette, textSurfaces } from './palette'
 import { systemAccentColor } from './system'
 
 export const accentPreference = computed({
