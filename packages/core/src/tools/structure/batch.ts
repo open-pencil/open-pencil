@@ -13,7 +13,7 @@ const batchPropsSchema = v.strictObject({
   padding_horizontal: v.optional(nonNegative()),
   padding_vertical: v.optional(nonNegative()),
   align: v.optional(v.picklist(['MIN', 'CENTER', 'MAX', 'SPACE_BETWEEN'])),
-  counter_align: v.optional(v.picklist(['MIN', 'CENTER', 'MAX', 'STRETCH'])),
+  counter_align: v.optional(v.picklist(['MIN', 'CENTER', 'MAX', 'BASELINE'])),
   sizing_horizontal: v.optional(v.picklist(['FIXED', 'HUG', 'FILL'])),
   sizing_vertical: v.optional(v.picklist(['FIXED', 'HUG', 'FILL'])),
   grow: v.optional(nonNegative()),

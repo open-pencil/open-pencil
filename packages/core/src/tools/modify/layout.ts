@@ -46,7 +46,7 @@ export const setLayout = defineTool({
     ),
     counter_align: v.optional(
       v.pipe(
-        v.picklist(['MIN', 'CENTER', 'MAX', 'STRETCH']),
+        v.picklist(['MIN', 'CENTER', 'MAX', 'BASELINE']),
         v.description('Cross axis alignment (only changes if provided)')
       )
     ),

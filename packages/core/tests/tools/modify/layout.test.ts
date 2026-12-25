@@ -5,7 +5,7 @@ import { hasInstanceOverride, syncInstances } from '@open-pencil/scene-graph/ins
 
 import { FigmaAPI } from '#core/figma-api'
 import { computeAllLayouts } from '#core/layout'
-import { setLayoutChild } from '#core/tools/modify/layout'
+import { setLayout, setLayoutChild } from '#core/tools/modify/layout'
 
 function row() {
   const graph = new SceneGraph()
@@ -21,6 +21,22 @@ function row() {
   const child = graph.createNode('RECTANGLE', frame.id, { width: 50, height: 50, layoutGrow: 1 })
   return { graph, page, screen, frame, child, figma: new FigmaAPI(graph) }
 }
+
+describe('set_layout counter alignment', () => {
+  test('aligns children by baseline', () => {
+    const { graph, frame, figma } = row()
+    setLayout.execute(figma, { id: frame.id, counter_align: 'BASELINE' })
+    expect(graph.getNode(frame.id)?.counterAxisAlign).toBe('BASELINE')
+  })
+
+  test('refuses an alignment the frame cannot take before changing anything', () => {
+    const { graph, frame, figma } = row()
+    expect(() =>
+      setLayout.execute(figma, { id: frame.id, spacing: 8, counter_align: 'STRETCH' })
+    ).toThrow('Invalid arguments for set_layout')
+    expect(graph.getNode(frame.id)?.itemSpacing).toBe(0)
+  })
+})
 
 describe('set_layout_child relative sizes', () => {
   test('a share of the parent or the viewport sizes the layer and stops it filling', () => {
