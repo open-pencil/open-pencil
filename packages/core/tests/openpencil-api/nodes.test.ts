@@ -70,3 +70,17 @@ test('scripts write Markdown into a text through openpencil, once its fonts are 
     compileScript(`await openpencil.setTextMarkdown(figma.createFrame(), 'a')`)(figma)
   ).rejects.toThrow('Markdown is written into a text layer, not FRAME')
 })
+
+test('an OkHCL color set on a layer leaves the style its paint came from', () => {
+  const graph = new SceneGraph()
+  const figma = new FigmaAPI(graph)
+  const rect = figma.createRectangle()
+  rect.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]
+  graph.updateNode(rect.id, { fillStyleId: 'S:fill', strokeStyleId: 'S:stroke' })
+  const openpencil = new OpenPencilAPI(figma)
+
+  openpencil.setFillOkHCL(rect, { h: 30, c: 0.1, l: 0.5 })
+  expect(graph.getNode(rect.id)).toMatchObject({ fillStyleId: null, strokeStyleId: 'S:stroke' })
+  openpencil.setStrokeOkHCL(rect, { h: 30, c: 0.1, l: 0.5 })
+  expect(graph.getNode(rect.id)?.strokeStyleId).toBeNull()
+})
