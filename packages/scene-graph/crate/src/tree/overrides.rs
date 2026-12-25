@@ -243,11 +243,12 @@ impl Recorder<'_, '_> {
 
     /// Whether an occurrence's record declares overrides: an instance of its own. A copy of a
     /// nested instance carries the claims of the component that holds it, which its layers show
-    /// already.
+    /// already, and an instance on a page whose component the file lacks keeps its record whole.
     fn declares(&self, part: usize, occurrence: OccurrenceId) -> bool {
         let place = Place { part, occurrence };
         self.tree.layer_at(place).is_some_and(|layer| {
             self.tree[layer].owner.is_none()
+                && !self.tree.whole.contains(&layer)
                 && self.is_instance(layer)
                 && self.is_made_by(layer, place)
         })
