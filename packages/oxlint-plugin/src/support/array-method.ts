@@ -1,3 +1,4 @@
+import { staticMemberName } from '#oxlint-plugin/support/ast'
 import { constInitializer, resolveVariable } from '#oxlint-plugin/support/scope'
 import type { ESTree, SourceCode, Variable } from '@oxlint/plugins'
 
@@ -29,14 +30,8 @@ export function arrayMethodTarget(
 ): { readonly name: string; readonly object: ESTree.Node } | null {
   node = unwrapArrayExpression(node)
   if (node.type !== 'MemberExpression') return null
-  const property = node.property
-  if (!node.computed && property.type === 'Identifier') {
-    return { name: property.name, object: node.object }
-  }
-  if (node.computed && property.type === 'Literal' && typeof property.value === 'string') {
-    return { name: property.value, object: node.object }
-  }
-  return null
+  const name = staticMemberName(node)
+  return name === null ? null : { name, object: node.object }
 }
 
 function isArrayAnnotation(type: ESTree.TSType): boolean {

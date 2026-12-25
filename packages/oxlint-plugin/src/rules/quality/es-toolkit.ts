@@ -1,5 +1,5 @@
 import { staticMemberName } from '#oxlint-plugin/support/ast'
-import { resolveVariable } from '#oxlint-plugin/support/scope'
+import { isUnshadowedGlobal } from '#oxlint-plugin/support/scope'
 import { defineRule } from '@oxlint/plugins'
 import type { ESTree, SourceCode } from '@oxlint/plugins'
 
@@ -30,13 +30,6 @@ const SERIALIZED_CALLBACK_METHODS = new Set([
   'waitForFunction'
 ])
 
-/** A global such as `Set` or `Boolean` that no local binding shadows. */
-function isGlobal(sourceCode: SourceCode, node: ESTree.Node, name: string): boolean {
-  if (node.type !== 'Identifier' || node.name !== name) return false
-  const variable = resolveVariable(sourceCode, node)
-  return variable === null || variable.defs.length === 0
-}
-
 /** An expression that is an array without type information: a literal or an array method's result. */
 function isArrayExpression(node: ESTree.Node | undefined): boolean {
   if (!node) return false
@@ -48,7 +41,7 @@ function isSetOfArray(sourceCode: SourceCode, node: ESTree.Node | undefined): bo
   return (
     node?.type === 'NewExpression' &&
     node.arguments.length === 1 &&
-    isGlobal(sourceCode, node.callee, 'Set') &&
+    isUnshadowedGlobal(sourceCode, node.callee, 'Set') &&
     isArrayExpression(node.arguments[0])
   )
 }
@@ -107,7 +100,7 @@ export const preferEsToolkitRule = defineRule({
         const [argument] = node.arguments
         if (
           name === 'from' &&
-          isGlobal(sourceCode, node.callee.object, 'Array') &&
+          isUnshadowedGlobal(sourceCode, node.callee.object, 'Array') &&
           node.arguments.length === 1 &&
           isSetOfArray(sourceCode, argument)
         ) {
@@ -118,7 +111,7 @@ export const preferEsToolkitRule = defineRule({
           name === 'filter' &&
           node.arguments.length === 1 &&
           argument &&
-          isGlobal(sourceCode, argument, 'Boolean') &&
+          isUnshadowedGlobal(sourceCode, argument, 'Boolean') &&
           !isMethodCall(node.callee.object, ITERATOR_RETURNING_METHODS)
         )
           context.report({ node, messageId: 'compact' })

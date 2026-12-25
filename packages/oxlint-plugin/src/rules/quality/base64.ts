@@ -1,22 +1,15 @@
-import { staticMemberName } from '#oxlint-plugin/support/ast'
-import { resolveVariable } from '#oxlint-plugin/support/scope'
+import { GLOBAL_OBJECTS, staticMemberName } from '#oxlint-plugin/support/ast'
+import { isUnshadowedGlobal } from '#oxlint-plugin/support/scope'
 import { defineRule } from '@oxlint/plugins'
-import type { ESTree, SourceCode } from '@oxlint/plugins'
+import type { ESTree } from '@oxlint/plugins'
 
+const BASE64_FUNCTIONS = ['atob', 'btoa']
 const BASE64_ENCODINGS = new Set(['base64', 'base64url'])
-const GLOBAL_OBJECTS = new Set(['globalThis', 'window', 'self'])
 
 function isBase64Encoding(node: ESTree.Node | undefined): boolean {
   return (
     node?.type === 'Literal' && typeof node.value === 'string' && BASE64_ENCODINGS.has(node.value)
   )
-}
-
-/** `atob` or `btoa` that no local binding shadows. */
-function isGlobalBase64Function(sourceCode: SourceCode, node: ESTree.IdentifierReference): boolean {
-  if (node.name !== 'atob' && node.name !== 'btoa') return false
-  const variable = resolveVariable(sourceCode, node)
-  return variable === null || variable.defs.length === 0
 }
 
 /** Require js-base64 instead of the platform's string-based or Node-only Base64 conversions. */
@@ -36,7 +29,7 @@ export const noHandRolledBase64Rule = defineRule({
       CallExpression(node) {
         const { callee } = node
         if (callee.type === 'Identifier') {
-          if (isGlobalBase64Function(context.sourceCode, callee))
+          if (BASE64_FUNCTIONS.some((name) => isUnshadowedGlobal(context.sourceCode, callee, name)))
             context.report({ node, messageId: 'handRolled' })
           return
         }

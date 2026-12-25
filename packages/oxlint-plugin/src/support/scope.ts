@@ -14,6 +14,17 @@ export function resolveVariable(
   return null
 }
 
+/** Whether `node` is the global `name`, such as `JSON` or `Set`, that no local binding shadows. */
+export function isUnshadowedGlobal(
+  sourceCode: SourceCode,
+  node: ESTree.Node,
+  name: string
+): boolean {
+  if (node.type !== 'Identifier' || node.name !== name) return false
+  const variable = resolveVariable(sourceCode, node)
+  return variable === null || variable.defs.length === 0
+}
+
 /** The value a `const` binding is declared with, when it is one; `null` for any other binding. */
 export function constInitializer(variable: Variable): ESTree.Expression | null {
   for (const definition of variable.defs) {
