@@ -1,5 +1,6 @@
 import type { NodeChange, VariableDataEntry } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 import {
   floatVariableAlias,
   multipliedVariable
@@ -39,8 +40,7 @@ interface Cards {
 /** A component with a `factor` × variable shadow and a frame in Raised mode. */
 export function cardAndRaisedFrame(factor: number): NodeChange[] {
   return [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+    ...pageRecords({ document: 1, page: 2 }),
     {
       guid: guid(COLLECTION),
       type: 'VARIABLE_SET',

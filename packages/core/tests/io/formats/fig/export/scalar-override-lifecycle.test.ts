@@ -3,11 +3,11 @@ import { expect, test } from 'bun:test'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { materializeDocument, parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
-const guid = (localID: number) => ({ sessionID: 1, localID })
 const records = () => [
-  { guid: guid(0), type: 'DOCUMENT' },
-  { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+  ...pageRecords(),
   { guid: guid(2), type: 'SYMBOL', parentIndex: { guid: guid(1), position: '!' } },
   {
     guid: guid(3),

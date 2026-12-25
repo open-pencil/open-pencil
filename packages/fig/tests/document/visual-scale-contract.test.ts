@@ -2,12 +2,12 @@ import { expect, test } from 'bun:test'
 
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 test('uniform FIG scale covers corners, dashes, and effects', () => {
-  const guid = (localID: number) => ({ sessionID: 1, localID })
   const { graph, sources } = materializeDocument([
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     {
       guid: guid(2),
       type: 'SYMBOL',
@@ -50,10 +50,8 @@ test('uniform FIG scale covers corners, dashes, and effects', () => {
 })
 
 test('a scaled instance keeps its own placed-space visual values verbatim', () => {
-  const guid = (localID: number) => ({ sessionID: 1, localID })
   const { graph, sources } = materializeDocument([
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     {
       guid: guid(2),
       type: 'SYMBOL',

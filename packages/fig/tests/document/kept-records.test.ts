@@ -7,6 +7,7 @@ import { createFigDocumentSession } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 import { solid } from '@open-pencil/test-support/paints'
 
 function deepFreeze(value: unknown, seen = new Set<object>()): void {
@@ -46,8 +47,7 @@ function freezeServedRecords(): () => number {
 
 /** A card component nesting an icon, on one page, and overridden instances of it on another. */
 const records: NodeChange[] = [
-  { guid: guid(0), type: 'DOCUMENT' },
-  { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+  ...pageRecords(),
   { guid: guid(7), type: 'CANVAS', parentIndex: { guid: guid(0), position: '"' } },
   { guid: guid(2), type: 'SYMBOL', parentIndex: { guid: guid(1), position: '!' } },
   {

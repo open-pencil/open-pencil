@@ -3,20 +3,20 @@ import { describe, expect, test } from 'bun:test'
 import { materializeDocument } from '@open-pencil/fig'
 import type { SymbolData } from '@open-pencil/fig/instance-overrides'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 import { moveBlob } from '@open-pencil/test-support/geometry'
 
 import { canvas, doc, node } from './legacy/helpers'
 
 for (const uniformScale of [false, true]) {
   test(`uses recorded uniform scale rather than root stroke weight (scaled=${uniformScale})`, () => {
-    const guid = (localID: number) => ({ sessionID: 1, localID })
     const symbolData = {
       symbolID: guid(2),
       uniformScaleFactor: uniformScale ? 2 / 3 : 1
     } satisfies SymbolData
     const { graph, sources } = materializeDocument([
-      { guid: guid(0), type: 'DOCUMENT' },
-      { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+      ...pageRecords(),
       {
         guid: guid(2),
         type: 'SYMBOL',

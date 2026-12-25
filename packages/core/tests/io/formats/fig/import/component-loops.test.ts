@@ -12,10 +12,9 @@ import {
   type NodeChange
 } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
+import { guid } from '@open-pencil/test-support/fig/guid'
 
 import { readerDiagnostics } from '#core/kiwi/fig/session/document-state'
-
-const guid = (localID: number): GUID => ({ sessionID: 1, localID })
 
 function record(localID: number, type: string, parent: number | undefined, fields = {}) {
   return {

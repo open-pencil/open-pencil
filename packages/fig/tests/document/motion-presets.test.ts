@@ -7,6 +7,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { MotionPreset } from '@open-pencil/scene-graph/motion'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 const INTERNAL = guid(2, 20000001)
 const ASSET = { key: 'motion-preset-position', version: '66:64' }
@@ -24,14 +25,7 @@ const timing = (floatValue: number) => ({
 /** A layer sliding in from the top after 0.5 s by Figma's position preset (2026-12-01 capture). */
 function records(): NodeChange[] {
   return [
-    { guid: guid(0, 0), type: 'DOCUMENT', phase: 'CREATED', name: 'Document' },
-    {
-      guid: guid(1, 0),
-      type: 'CANVAS',
-      phase: 'CREATED',
-      name: 'Page',
-      parentIndex: { guid: guid(0, 0), position: '!' }
-    },
+    ...pageRecords({ sessionID: 0, name: 'Page', fields: { phase: 'CREATED' } }),
     {
       guid: INTERNAL,
       type: 'CANVAS',

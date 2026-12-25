@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { materializeDocument } from '@open-pencil/fig'
 import { applyStyleRefsToFields } from '@open-pencil/fig/node-change'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 describe('fig import style refs', () => {
   test('resolves library paint styles referenced by asset key and version', () => {
@@ -22,13 +23,7 @@ describe('fig import style refs', () => {
     }
     const parentIndex = { guid: { sessionID: 0, localID: 1 }, position: '!' }
     const graph = materializeDocument([
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', phase: 'CREATED' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        phase: 'CREATED'
-      },
+      ...pageRecords({ sessionID: 0, fields: { phase: 'CREATED' } }),
       {
         guid: { sessionID: 1, localID: 700 },
         parentIndex,

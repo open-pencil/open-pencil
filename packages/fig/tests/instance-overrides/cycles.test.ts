@@ -7,7 +7,6 @@ import {
   NESTED,
   OUTER_INSTANCE,
   ICON,
-  guid,
   id,
   record,
   instance,
@@ -17,6 +16,7 @@ import {
 } from '#fig-tests/helpers/component-loops'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
 
 // Each case is a set of records Figma was given by paste, and each expectation is the layers
 // Figma kept: it leaves out an instance whose component would contain itself, choosing it by

@@ -9,11 +9,11 @@ import {
 } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 import { layersUnder, namesUnder } from '@open-pencil/test-support/traversal'
 
 const records: NodeChange[] = [
-  { guid: guid(0), type: 'DOCUMENT' },
-  { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+  ...pageRecords(),
   { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(0), position: '"' } },
   { guid: guid(3), type: 'SYMBOL', name: 'Button', parentIndex: { guid: guid(1), position: '!' } },
   {
@@ -77,8 +77,7 @@ describe.each([
 
 /** A component on the first page, used by instances on a second page and on the internal page. */
 const internalUseRecords = (componentPage: 1 | 2): NodeChange[] => [
-  { guid: guid(0), type: 'DOCUMENT' },
-  { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+  ...pageRecords(),
   { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(0), position: '"' } },
   {
     guid: guid(6),
@@ -148,8 +147,7 @@ describe.each([
  * an instance on a third page, and a holder frame beside it.
  */
 const movedChildRecords = (internalOnly: boolean): NodeChange[] => [
-  { guid: guid(0), type: 'DOCUMENT' },
-  { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+  ...pageRecords(),
   { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(0), position: '"' } },
   { guid: guid(6), type: 'CANVAS', internalOnly, parentIndex: { guid: guid(0), position: '#' } },
   { guid: guid(9), type: 'SYMBOL', name: 'Icon', parentIndex: { guid: guid(1), position: '!' } },

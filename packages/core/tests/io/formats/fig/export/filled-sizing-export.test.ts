@@ -8,6 +8,7 @@ import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 // Figma stores fill on the child and keeps that axis fixed in the frame's own sizing; a hugging
 // value there wins over the fill, so a filled row or button opened in Figma shrank to its content.
@@ -72,8 +73,7 @@ describe('own sizing of frames that fill their parent', () => {
 
   test('an imported layer keeps its stored sizing until its layout is edited', async () => {
     const changes: NodeChange[] = [
-      { guid: guid(1), type: 'DOCUMENT' },
-      { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+      ...pageRecords({ document: 1, page: 2 }),
       {
         guid: guid(3),
         type: 'FRAME',

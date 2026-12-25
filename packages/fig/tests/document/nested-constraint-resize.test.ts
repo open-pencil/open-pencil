@@ -2,14 +2,14 @@ import { expect, test } from 'bun:test'
 
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 for (const autoLayout of [false, true]) {
   for (const pinned of [false, true]) {
     test(`nested resized occurrences preserve ${pinned ? 'pinned offsets' : 'text insets'} (auto-layout=${autoLayout})`, () => {
-      const guid = (localID: number) => ({ sessionID: 1, localID })
       const changes: NodeChange[] = [
-        { guid: guid(0), type: 'DOCUMENT' },
-        { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+        ...pageRecords(),
         {
           guid: guid(2),
           type: 'SYMBOL',

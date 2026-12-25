@@ -6,8 +6,9 @@ import { CLEARED_STYLE } from '#fig/instance-overrides/fields'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
-const guid = (localID: number) => ({ sessionID: 1, localID })
 const under = (parent: number, position = '!') => ({ guid: guid(parent), position })
 const heading = { assetRef: { key: 'heading', version: '2:0' } }
 const missingLibraryStyle = { assetRef: { key: 'missing', version: '1:0' } }
@@ -42,7 +43,7 @@ function instance(
 }
 
 const claim = (path: number[], fields: Partial<NodeChange>): NodeChange =>
-  ({ guidPath: { guids: path.map(guid) }, ...fields }) as NodeChange
+  ({ guidPath: { guids: path.map((localID) => guid(localID)) }, ...fields }) as NodeChange
 
 const STYLE_VARIABLE = 42
 const CLAIMED_VARIABLE = 43
@@ -86,8 +87,7 @@ const claimedVariableSize = {
 }
 
 const records: NodeChange[] = [
-  { guid: guid(0), type: 'DOCUMENT' },
-  { guid: guid(1), type: 'CANVAS', parentIndex: under(0) },
+  ...pageRecords(),
   {
     guid: guid(40),
     type: 'VARIABLE_SET',

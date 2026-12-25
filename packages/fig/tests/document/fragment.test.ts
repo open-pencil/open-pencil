@@ -4,6 +4,7 @@ import { normalizeFigFragment } from '#fig/document/fragment'
 
 import { materializeDocument, materializeFigFragment } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 const guid = (localID: number) => ({ sessionID: 0, localID })
 test('fragment containers avoid existing IDs and retain source input', () => {
@@ -44,14 +45,7 @@ test('empty missing instances detach only under explicit fragment policy', () =>
 
 test('fragment interpretation retains hidden component dependencies without selecting them', () => {
   const source: NodeChange[] = [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
-    {
-      guid: guid(2),
-      type: 'CANVAS',
-      internalOnly: true,
-      parentIndex: { guid: guid(0), position: '"' }
-    },
+    ...pageRecords({ internal: 2, sessionID: 0 }),
     {
       guid: guid(3),
       type: 'SYMBOL',

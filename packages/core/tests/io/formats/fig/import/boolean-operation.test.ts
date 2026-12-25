@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { materializeDocument } from '@open-pencil/fig'
 import { nodeChangeToProps } from '@open-pencil/fig/node-change'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 describe('Figma boolean operation import', () => {
   test('preserves boolean operation nodes', () => {
@@ -21,19 +22,7 @@ describe('Figma boolean operation import', () => {
 
   test('imports boolean operation nodes with children', () => {
     const graph = materializeDocument([
-      {
-        guid: { sessionID: 0, localID: 0 },
-        type: 'DOCUMENT',
-        name: 'Document',
-        phase: 'CREATED'
-      },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page',
-        phase: 'CREATED'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page', fields: { phase: 'CREATED' } }),
       {
         guid: { sessionID: 2, localID: 1 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },

@@ -10,14 +10,14 @@ import { createFigDocumentSession } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 test('checkpoint recovery keeps the effective fill of a swapped instance on a lazy page', async () => {
   const paint = (r: number): NonNullable<NodeChange['fillPaints']> => [
     { type: 'SOLID', color: { r, g: 1 - r, b: 0, a: 1 }, visible: true, opacity: 1 }
   ]
   const records: NodeChange[] = [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     {
       guid: guid(2),
       type: 'SYMBOL',

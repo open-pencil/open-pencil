@@ -4,10 +4,10 @@ import { interpretInstance, materializeInstance } from '@open-pencil/fig/instanc
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import { guid } from '@open-pencil/test-support/fig/guid'
 
 for (const reflected of [false, true]) {
   test(`derived size keeps the original local matrix (reflected=${reflected})`, () => {
-    const guid = (localID: number) => ({ sessionID: 1, localID })
     const transform = reflected
       ? { m00: 0, m01: -1, m02: 78, m10: -1, m11: 0, m12: 790 }
       : { m00: 1, m01: 0, m02: 8, m10: 0, m11: 1, m12: 8 }

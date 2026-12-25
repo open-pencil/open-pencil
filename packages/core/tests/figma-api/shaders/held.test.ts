@@ -8,6 +8,7 @@ import { initCodec, type NodeChange, type Paint } from '@open-pencil/kiwi/fig/co
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 import { FigmaAPI } from '#core/figma-api'
@@ -76,14 +77,7 @@ function shaderPaint(componentPropAssignments: object[] = []): Paint {
 
 function records(layer: Partial<NodeChange> = {}): NodeChange[] {
   return [
-    { guid: guid(0), type: 'DOCUMENT', phase: 'CREATED', name: 'Document' },
-    {
-      guid: guid(1),
-      type: 'CANVAS',
-      phase: 'CREATED',
-      name: 'Page',
-      parentIndex: { guid: guid(0), position: '!' }
-    },
+    ...pageRecords({ name: 'Page', fields: { phase: 'CREATED' } }),
     {
       guid: guid(10),
       type: 'RECTANGLE',

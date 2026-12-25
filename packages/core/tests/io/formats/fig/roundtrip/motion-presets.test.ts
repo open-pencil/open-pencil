@@ -11,6 +11,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 beforeAll(initCodec)
 
@@ -20,14 +21,7 @@ const ASSET = { key: 'motion-preset-position', version: '66:64' }
 /** A layer sliding in by Figma's position preset, as Figma saves it (2026-12-01 capture). */
 function records(): NodeChange[] {
   return [
-    { guid: guid(0, 0), type: 'DOCUMENT', phase: 'CREATED', name: 'Document' },
-    {
-      guid: guid(1, 0),
-      type: 'CANVAS',
-      phase: 'CREATED',
-      name: 'Page',
-      parentIndex: { guid: guid(0, 0), position: '!' }
-    },
+    ...pageRecords({ sessionID: 0, name: 'Page', fields: { phase: 'CREATED' } }),
     {
       guid: INTERNAL,
       type: 'CANVAS',

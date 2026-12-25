@@ -8,6 +8,7 @@ import { initCodec, type Effect as KiwiEffect, type NodeChange } from '@open-pen
 import { BLACK } from '@open-pencil/scene-graph/constants'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 import {
   SHADER_ASSET,
   shaderDefinitionRecords
@@ -44,14 +45,7 @@ const BLUR: KiwiEffect = {
 
 function records(effects: KiwiEffect[]): NodeChange[] {
   return [
-    { guid: guid(0), type: 'DOCUMENT', phase: 'CREATED', name: 'Document' },
-    {
-      guid: guid(1),
-      type: 'CANVAS',
-      phase: 'CREATED',
-      name: 'Page',
-      parentIndex: { guid: guid(0), position: '!' }
-    },
+    ...pageRecords({ name: 'Page', fields: { phase: 'CREATED' } }),
     {
       guid: guid(10),
       type: 'RECTANGLE',

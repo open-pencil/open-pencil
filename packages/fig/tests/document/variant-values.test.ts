@@ -2,15 +2,14 @@ import { expect, test } from 'bun:test'
 
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
-
-const guid = (localID: number) => ({ sessionID: 1, localID })
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 // A variant's specs name definitions owned by its component set; its own definitions do not
 // include them, so the names can only resolve once the set exists in the graph.
 test('variant property values resolve through the component set definitions', () => {
   const changes: NodeChange[] = [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     {
       guid: guid(2),
       type: 'FRAME',
@@ -43,8 +42,7 @@ test('variant property values resolve through the component set definitions', ()
 // Figma (desktop 126) reports as variantOptions: Open before Closed, against the layer order.
 test('a variant property saved without values takes their saved order', () => {
   const changes: NodeChange[] = [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     {
       guid: guid(2),
       type: 'FRAME',

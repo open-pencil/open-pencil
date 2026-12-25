@@ -9,7 +9,7 @@ import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { shownMissingComponentId } from '@open-pencil/scene-graph/instances'
 import { guid } from '@open-pencil/test-support/fig/guid'
-import { childOf } from '@open-pencil/test-support/fig/page'
+import { childOf, pageRecords } from '@open-pencil/test-support/fig/page'
 import { layerNamed } from '@open-pencil/test-support/traversal'
 
 const box = (width: number, height: number, x = 0) => ({
@@ -35,8 +35,7 @@ const instanceOf = (component: number, symbolOverrides: SavedOverride[]) => ({
  */
 function recordsWith(overrides: { badge: SavedOverride[]; card: SavedOverride[] }): NodeChange[] {
   return [
-    { guid: guid(0), type: 'DOCUMENT', name: 'Document' },
-    { guid: guid(1), type: 'CANVAS', name: 'Components', ...childOf(0, '!') },
+    ...pageRecords({ name: 'Components' }),
     { guid: guid(2), type: 'CANVAS', name: 'Screens', ...childOf(0, '"') },
     { guid: guid(10), type: 'SYMBOL', name: 'Badge', ...box(80, 40), ...childOf(1, '!') },
     {
