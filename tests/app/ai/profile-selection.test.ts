@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { effectScope, nextTick, reactive, ref } from 'vue'
 
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import { createModelProfileDraft } from '@/app/ai/models'
 import { resetModelsDevCatalogForTests } from '@/app/ai/models/catalog'
@@ -19,9 +19,8 @@ const labels = ref({
 })
 
 test('selection immediately applies loaded catalog metadata and display name', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = fetchStub(
-    async () =>
+  stubGlobalFetch(
+    () =>
       new Response(
         JSON.stringify({
           openai: {
@@ -67,15 +66,13 @@ test('selection immediately applies loaded catalog metadata and display name', a
     expect(draft.capabilities).toEqual(['tools'])
   } finally {
     scope.stop()
-    globalThis.fetch = originalFetch
     resetModelsDevCatalogForTests()
   }
 })
 
 test('catalog details read after opening show without editing the draft until saved', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = fetchStub(
-    async () =>
+  stubGlobalFetch(
+    () =>
       new Response(
         JSON.stringify({
           openai: {
@@ -118,7 +115,6 @@ test('catalog details read after opening show without editing the draft until sa
     expect(draft.maxOutputTokens).toBe(32000)
   } finally {
     scope.stop()
-    globalThis.fetch = originalFetch
     resetModelsDevCatalogForTests()
   }
 })

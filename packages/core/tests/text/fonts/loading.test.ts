@@ -6,7 +6,7 @@ import type { CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
 import { fontManager, isVariableFont, FontManager } from '@open-pencil/core/text'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 import { firstPageId } from '@open-pencil/test-support/scene'
 function createRecordingProvider() {
   const registrations: Array<{ family: string; byteLength: number }> = []
@@ -111,20 +111,15 @@ describe('FontManager loaded font cache', () => {
   test('loads bundled Inter ExtraBold without network access', async () => {
     const manager = new FontManager()
     const recording = createRecordingProvider()
-    const originalFetch = globalThis.fetch
-    globalThis.fetch = fetchStub(() => {
+    stubGlobalFetch(() => {
       throw new Error('network disabled')
     })
 
-    try {
-      manager.attachProvider({} as CanvasKit, recording.provider)
-      const data = expectDefined(await manager.loadFont('Inter', 'ExtraBold'), 'Inter ExtraBold')
+    manager.attachProvider({} as CanvasKit, recording.provider)
+    const data = expectDefined(await manager.loadFont('Inter', 'ExtraBold'), 'Inter ExtraBold')
 
-      expect(data.byteLength).toBeGreaterThan(0)
-      expect(recording.registrations).toEqual([{ family: 'Inter', byteLength: data.byteLength }])
-    } finally {
-      globalThis.fetch = originalFetch
-    }
+    expect(data.byteLength).toBeGreaterThan(0)
+    expect(recording.registrations).toEqual([{ family: 'Inter', byteLength: data.byteLength }])
   })
 })
 

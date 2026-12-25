@@ -1,16 +1,14 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import { downloadBlob } from '@/app/document/io/browser'
 import { openBrowserFileFromURL } from '@/app/shell/menu/files'
-const originalFetch = globalThis.fetch
 const originalDocument = globalThis.document
 const originalCreateObjectURL = URL.createObjectURL
 const originalRevokeObjectURL = URL.revokeObjectURL
 
 afterEach(() => {
-  globalThis.fetch = originalFetch
   if (originalDocument) Object.assign(globalThis, { document: originalDocument })
   else Reflect.deleteProperty(globalThis, 'document')
   URL.createObjectURL = originalCreateObjectURL
@@ -19,7 +17,7 @@ afterEach(() => {
 
 describe('openBrowserFileFromURL', () => {
   test('refuses a response with no body instead of opening an empty document', async () => {
-    globalThis.fetch = fetchStub(async () => new Response(null, { status: 200 }))
+    stubGlobalFetch(() => new Response(null, { status: 200 }))
 
     await expect(openBrowserFileFromURL(new URL('https://example.com/design.pen'))).rejects.toThrow(
       'carried no body'

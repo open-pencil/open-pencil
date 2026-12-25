@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { fetchStub, routeStub } from '@open-pencil/test-support/fetch'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
@@ -90,8 +90,7 @@ describe('fetchRemoteFile', () => {
       'https://loop.example.test/':
         '<meta http-equiv="refresh" content="0; url=https://loop.example.test/">'
     }
-    const fetch = fetchStub(async (input) => {
-      const url = input instanceof Request ? input.url : input.toString()
+    const fetch = routeStub(({ href: url }) => {
       const response = new Response(pages[url] ?? '', { headers: { 'content-type': 'text/html' } })
       Object.defineProperty(response, 'url', { value: url })
       return response

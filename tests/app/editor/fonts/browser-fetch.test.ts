@@ -1,13 +1,8 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { fetchStub } from '@open-pencil/test-support/fetch'
 
 import { browserWebFontFetch, createBrowserWebFontFetch } from '@/app/editor/fonts/browser-fetch'
-const originalFetch = globalThis.fetch
-
-afterEach(() => {
-  globalThis.fetch = originalFetch
-})
 
 describe('browser web font fetch', () => {
   test('rejects unapproved and non-HTTPS provider URLs', async () => {

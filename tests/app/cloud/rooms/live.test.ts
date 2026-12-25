@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { nextTick, shallowRef } from 'vue'
 
 import { createDeferred } from '@open-pencil/std/async'
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import { startCloudRoom } from '@/app/cloud/rooms/live'
 import { addCloudServer, cloudServers, removeCloudServer } from '@/app/cloud/servers/store'
@@ -26,7 +26,6 @@ let movedTicketAsked = createDeferred<undefined>()
 let heldOriginalTicket: ReturnType<typeof createDeferred<undefined>> | null = null
 /** Says the original document's held ticket request arrived. */
 let originalTicketAsked = createDeferred<undefined>()
-let fetching: Mock<typeof fetch>
 /** Tabs a test opened, closed once it ends. */
 const openedTabs: string[] = []
 
@@ -35,46 +34,42 @@ beforeEach(() => {
   movedTicketAsked = createDeferred<undefined>()
   heldOriginalTicket = null
   originalTicketAsked = createDeferred<undefined>()
-  fetching = spyOn(globalThis, 'fetch').mockImplementation(
-    fetchStub(async (input) => {
-      const url = new URL(input instanceof Request ? input.url : String(input))
-      if (url.pathname === '/.well-known/openpencil') {
-        return Response.json(cloudDiscoveryFixture(ORIGIN))
+  stubGlobalFetch(async (url) => {
+    if (url.pathname === '/.well-known/openpencil') {
+      return Response.json(cloudDiscoveryFixture(ORIGIN))
+    }
+    if (url.pathname === '/api/account/status') {
+      return Response.json({
+        user: { userId: 'user-1', email: 'ann@example.com', name: 'Ann' },
+        state: 'active'
+      })
+    }
+    if (url.pathname === '/api/workspaces') return Response.json({ workspaces: [] })
+    const ticket = /^\/api\/documents\/([^/]+)\/collaboration-ticket$/.exec(url.pathname)
+    if (ticket?.[1]) {
+      tickets.push(ticket[1])
+      if (ticket[1] === MOVED) movedTicketAsked.resolve(undefined)
+      const held = ticket[1] === ORIGINAL ? heldOriginalTicket : null
+      if (held) {
+        // Answered once released, as not on the server yet: its room waits for its first upload.
+        heldOriginalTicket = null
+        originalTicketAsked.resolve(undefined)
+        await held.promise
+        return Response.json({ error: { code: 'not_found' } }, { status: 404 })
       }
-      if (url.pathname === '/api/account/status') {
-        return Response.json({
-          user: { userId: 'user-1', email: 'ann@example.com', name: 'Ann' },
-          state: 'active'
-        })
-      }
-      if (url.pathname === '/api/workspaces') return Response.json({ workspaces: [] })
-      const ticket = /^\/api\/documents\/([^/]+)\/collaboration-ticket$/.exec(url.pathname)
-      if (ticket?.[1]) {
-        tickets.push(ticket[1])
-        if (ticket[1] === MOVED) movedTicketAsked.resolve(undefined)
-        const held = ticket[1] === ORIGINAL ? heldOriginalTicket : null
-        if (held) {
-          // Answered once released, as not on the server yet: its room waits for its first upload.
-          heldOriginalTicket = null
-          originalTicketAsked.resolve(undefined)
-          await held.promise
-          return Response.json({ error: { code: 'not_found' } }, { status: 404 })
-        }
-        // The moved document is not on the server yet, so its room waits for its first upload; a
-        // refusal ends the original's start at once.
-        return ticket[1] === MOVED
-          ? Response.json({ error: { code: 'not_found' } }, { status: 404 })
-          : Response.json({ error: { code: 'forbidden' } }, { status: 403 })
-      }
-      return Response.json({ error: { code: 'not_found' } }, { status: 404 })
-    })
-  )
+      // The moved document is not on the server yet, so its room waits for its first upload; a
+      // refusal ends the original's start at once.
+      return ticket[1] === MOVED
+        ? Response.json({ error: { code: 'not_found' } }, { status: 404 })
+        : Response.json({ error: { code: 'forbidden' } }, { status: 403 })
+    }
+    return Response.json({ error: { code: 'not_found' } }, { status: 404 })
+  })
 })
 
 afterEach(async () => {
   for (const id of openedTabs.splice(0)) await closeTab(id, 'discard')
   for (const server of cloudServers.value) removeCloudServer(server.id)
-  fetching.mockRestore()
 })
 
 /** An open tab of a signed-in server's Cloud document, whose binding the test moves. */

@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 
 import { CLOUD_SERVICES_CONTRACT_VERSION } from '@open-pencil/cloud/contract'
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import { cloudAIWorkspaces, firstCloudAIWorkspace } from '@/app/cloud/ai/access'
 import { addCloudServer, cloudServers, removeCloudServer } from '@/app/cloud/servers/store'
@@ -44,37 +44,34 @@ let goneAnswer: () => Response
 
 beforeEach(() => {
   goneAnswer = () => Response.json({ error: { code: 'not_found' } }, { status: 404 })
-  spyOn(globalThis, 'fetch').mockImplementation(
-    fetchStub(async (input) => {
-      const url = new URL(input instanceof Request ? input.url : String(input))
-      switch (url.pathname) {
-        case '/.well-known/openpencil':
-          return Response.json({
-            ...cloudDiscoveryFixture(ORIGIN),
-            services: {
-              endpoint: 'https://ai.example.com',
-              contractVersion: CLOUD_SERVICES_CONTRACT_VERSION
-            }
-          })
-        case '/api/account/status':
-          return Response.json({
-            user: { userId: 'user-1', email: 'ada@example.com', name: 'Ada' },
-            state: 'active'
-          })
-        case '/api/workspaces':
-          // The account left the first workspace after the editor listed it.
-          return Response.json({
-            workspaces: [workspace(GONE, 'Former'), workspace(STUDIO, 'Studio')]
-          })
-        case `/api/workspaces/${GONE}/entitlements`:
-          return goneAnswer()
-        case `/api/workspaces/${STUDIO}/entitlements`:
-          return Response.json({ entitlements })
-        default:
-          return new Response(null, { status: 404 })
-      }
-    })
-  )
+  stubGlobalFetch(async (url) => {
+    switch (url.pathname) {
+      case '/.well-known/openpencil':
+        return Response.json({
+          ...cloudDiscoveryFixture(ORIGIN),
+          services: {
+            endpoint: 'https://ai.example.com',
+            contractVersion: CLOUD_SERVICES_CONTRACT_VERSION
+          }
+        })
+      case '/api/account/status':
+        return Response.json({
+          user: { userId: 'user-1', email: 'ada@example.com', name: 'Ada' },
+          state: 'active'
+        })
+      case '/api/workspaces':
+        // The account left the first workspace after the editor listed it.
+        return Response.json({
+          workspaces: [workspace(GONE, 'Former'), workspace(STUDIO, 'Studio')]
+        })
+      case `/api/workspaces/${GONE}/entitlements`:
+        return goneAnswer()
+      case `/api/workspaces/${STUDIO}/entitlements`:
+        return Response.json({ entitlements })
+      default:
+        return new Response(null, { status: 404 })
+    }
+  })
 })
 
 afterEach(() => {

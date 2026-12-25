@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
+
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import {
   S3HttpError,
@@ -18,21 +20,16 @@ const config: S3CompatibleConfig = {
   region: 'auto'
 }
 
-const originalFetch = globalThis.fetch
 let requests: Request[] = []
 let respond: (request: Request) => Response
 
 beforeEach(() => {
   requests = []
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  stubGlobalFetch((_url, init, input) => {
     const request = new Request(input, init)
     requests.push(request)
     return respond(request)
-  }) as typeof fetch
-})
-
-afterEach(() => {
-  globalThis.fetch = originalFetch
+  })
 })
 
 function xml(body: string, status = 200): Response {

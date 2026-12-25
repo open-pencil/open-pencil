@@ -6,6 +6,7 @@ import type { ModelMessage, ToolSet } from 'ai'
 import { createDeferred, type Deferred } from '@open-pencil/std/async'
 import { isRecord } from '@open-pencil/std/records'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import {
   createMCPToolSource,
@@ -373,8 +374,7 @@ async function withFakeServer(
   } = {}
 ): Promise<string[]> {
   const methods: string[] = []
-  const realFetch = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  stubGlobalFetch(async (_url, init, input) => {
     const request = new Request(input, init)
     if (request.method === 'DELETE') {
       methods.push(`DELETE ${request.headers.get('mcp-session-id')}`)
@@ -408,12 +408,8 @@ async function withFakeServer(
       { jsonrpc: '2.0', id: message.id, result },
       { headers: { 'mcp-session-id': 'session-1' } }
     )
-  }) as typeof fetch
-  try {
-    await run()
-  } finally {
-    globalThis.fetch = realFetch
-  }
+  })
+  await run()
   return methods
 }
 

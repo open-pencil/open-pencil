@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import * as v from 'valibot'
 import { nextTick } from 'vue'
 
 import { cloudLocaleUpdateSchema } from '@open-pencil/cloud/contract'
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 import { localeSetting } from '@open-pencil/vue/i18n'
 
 import { addCloudServer, cloudServers, removeCloudServer } from '@/app/cloud/servers/store'
@@ -54,30 +54,27 @@ beforeEach(() => {
   locales = []
   duringCheck = undefined
   duringStatus = undefined
-  spyOn(globalThis, 'fetch').mockImplementation(
-    fetchStub(async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input))
-      authorization.push(new Headers(init?.headers).get('Authorization'))
-      if (url.pathname === '/api/account/status') {
-        statusRequests += 1
-        await duringStatus?.()
-      }
-      if (url.pathname === '/api/workspaces') duringCheck?.()
-      if (url.pathname === '/api/account/locale') {
-        locales.push(
-          v.parse(v.pipe(v.string(), v.parseJson(), cloudLocaleUpdateSchema), init?.body).locale
-        )
-        return Response.json({ ok: true })
-      }
-      if (url.pathname === '/.well-known/openpencil')
-        return Response.json(cloudDiscoveryFixture(ORIGIN))
-      const answer = answers[url.pathname]
-      if (!answer) return new Response(null, { status: 404 })
-      return Response.json(answer.body ?? { error: { code: 'unauthorized' } }, {
-        status: answer.status
-      })
+  stubGlobalFetch(async (url, init) => {
+    authorization.push(new Headers(init?.headers).get('Authorization'))
+    if (url.pathname === '/api/account/status') {
+      statusRequests += 1
+      await duringStatus?.()
+    }
+    if (url.pathname === '/api/workspaces') duringCheck?.()
+    if (url.pathname === '/api/account/locale') {
+      locales.push(
+        v.parse(v.pipe(v.string(), v.parseJson(), cloudLocaleUpdateSchema), init?.body).locale
+      )
+      return Response.json({ ok: true })
+    }
+    if (url.pathname === '/.well-known/openpencil')
+      return Response.json(cloudDiscoveryFixture(ORIGIN))
+    const answer = answers[url.pathname]
+    if (!answer) return new Response(null, { status: 404 })
+    return Response.json(answer.body ?? { error: { code: 'unauthorized' } }, {
+      status: answer.status
     })
-  )
+  })
 })
 
 afterEach(async () => {
