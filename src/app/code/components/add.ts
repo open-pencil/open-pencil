@@ -30,7 +30,9 @@ export async function addProjectComponents(
     })
     if (failed.length === 0) return
     const names = failed.map(({ component }) => nameOf(component)).join(', ')
-    const message = messageStores['panels/project-components'].get().placeFailed({ names })
+    const message = messageStores['panels/libraries/project-components']
+      .get()
+      .placeFailed({ names })
     toast.error(failed.length === 1 ? `${message}. ${errorMessage(failed[0].error)}` : message)
   } catch (error) {
     toast.error(errorMessage(error))

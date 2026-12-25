@@ -27,7 +27,7 @@ const emit = defineEmits<{ count: [count: number] }>()
 
 const editor = useEditorStore()
 const { locale } = useLocale()
-const messages = useMessages('panels/project-components')
+const messages = useMessages('panels/libraries/project-components')
 const components = useProjectComponents()
 
 interface Listed extends ProjectComponent {

@@ -21,7 +21,7 @@ const {
 }>()
 const emit = defineEmits<{ pick: [event: MouseEvent]; toggle: []; dragstart: [event: DragEvent] }>()
 
-const messages = useMessages('panels/project-components')
+const messages = useMessages('panels/libraries/project-components')
 </script>
 
 <template>
