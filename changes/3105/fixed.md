@@ -1,0 +1,1 @@
+- S3 bucket settings have an addressing style, so storage connects to providers that require virtual-hosted requests, such as Alibaba Cloud OSS.

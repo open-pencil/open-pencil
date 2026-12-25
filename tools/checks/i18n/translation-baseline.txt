@@ -880,6 +880,19 @@ ko:cloud/portal.deploymentOfficial
 ko:cloud/portal.emailTransportSMTP
 ko:cloud/portal.emailTransportCloudflare
 ko:cloud/portal/community.siteCopyright
+ar:cloud/webhooks.webhooksTab
+de:cloud/webhooks.webhooksTab
+de:cloud/webhooks.deliveryStatus
+es:cloud/webhooks.webhooksTab
+fr:cloud/webhooks.webhooksTab
+fr:cloud/webhooks.webhookDescription
+fr:cloud/webhooks.eventGroupDocuments
+fr:cloud/webhooks.eventGroupVersions
+fr:cloud/webhooks.eventGroupInvitations
+fr:cloud/webhooks.deliveryActions
+pl:cloud/webhooks.deliveryStatus
+pt-br:cloud/webhooks.webhooksTab
+pt-br:cloud/webhooks.deliveryStatus
 ko:code.sourceDesignJSX
 ko:code.sourceHTML
 ko:code.sourceVue
@@ -972,6 +985,7 @@ pt-br:settings.cache
 de:tools.zoom
 es:tools.zoom
 fr:tools.zoom
+it:automation.signInAccount
 it:tools.zoom
 pt-br:tools.zoom
 de:panels/pickers.iconRenderingPalette

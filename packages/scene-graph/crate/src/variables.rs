@@ -19,7 +19,7 @@ use serde::{Serialize, Serializer};
 pub(crate) use easing::easing_curve;
 pub use easing::{CubicBezier, Easing, EasingCurve, Spring, SpringKind, SpringPlatform};
 pub use formula::{FormulaError, FormulaNode, FormulaType, Operator};
-pub use import::{Diagnostic, ReadError};
+pub use import::Diagnostic;
 pub use resolution::{Code, Error, Memo, ModeFor};
 
 /// The id of a variable, collection, or mode, as the scene graph writes it (`session:local`).
@@ -232,9 +232,6 @@ fn values_by_mode<S: Serializer>(values: &[(Id, Value)], serializer: S) -> Resul
 pub struct Variables {
     collections: HashMap<Id, Collection>,
     variables: HashMap<Id, Variable>,
-    /// The resources a document publishes under library keys, which references from other
-    /// files name them by.
-    library: import::Library,
 }
 
 impl Variables {
@@ -251,7 +248,6 @@ impl Variables {
                 .into_iter()
                 .map(|variable| (variable.id.clone(), variable))
                 .collect(),
-            library: import::Library::default(),
         }
     }
 

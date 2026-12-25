@@ -14,7 +14,9 @@ import {
   type ServiceErrorCode,
   type CreditWallet,
   type SearchRequestInput,
-  type SearchResponse
+  type SearchResponse,
+  type InspirationRequestInput,
+  type InspirationResponse
 } from '#cloud/contract'
 import { joinURL, withoutTrailingSlash } from 'ufo'
 import * as v from 'valibot'
@@ -161,6 +163,10 @@ export function createCloudServicesClient(options: CloudServicesClientOptions) {
     /** A web search, charged to the workspace; only when the catalog lists `search`. */
     search(input: SearchRequestInput): Promise<SearchResponse> {
       return service.search({ body: input })
+    },
+    /** Pages from a curated gallery, charged to the workspace; only when the catalog lists `inspiration`. */
+    searchInspiration(input: InspirationRequestInput): Promise<InspirationResponse> {
+      return service.inspiration({ body: input })
     },
     /**
      * One image, charged to the workspace; only with a model the catalog's `images` lists. The

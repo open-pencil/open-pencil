@@ -318,7 +318,7 @@ pub fn open(html: &str, base_url: Option<&str>, width: u32, height: u32) {
         viewport: Some(Viewport::new(width, height, 1.0, ColorScheme::Light)),
         base_url: base_url.map(str::to_owned),
         net_provider: Some(net.clone() as Arc<dyn NetProvider>),
-        font_ctx: Some(FONTS.with_borrow(std::clone::Clone::clone)),
+        font_ctx: Some(FONTS.with_borrow(Clone::clone)),
         style_threading: StyleThreading::Sequential,
         ..DocumentConfig::default()
     };
@@ -451,25 +451,28 @@ fn translate_in_pixels(node: &Node) -> Option<String> {
     Some(format!("{x}px {y}px {}px", z.px()))
 }
 
-fn styles(doc: &BaseDocument, node: &Node, local: &[Url]) -> Value {
+/// The values `value_of` gives `PROPERTIES`, without those the host knows: a property left at its
+/// fixed initial value, and one Stylo does not implement, which it answers with an empty value.
+fn style_entries(value_of: impl Fn(&str) -> Option<String>) -> Value {
     let defaults = default_styles();
     let mut out = Map::new();
     for property in PROPERTIES {
-        let mut value = local_urls(doc.resolved_style_value(node.id, property), local);
-        if *property == "translate" {
-            value = translate_in_pixels(node).unwrap_or(value);
-        }
-        // Stylo answers a property it does not implement with an empty value.
-        if value.is_empty() {
+        let Some(value) = value_of(property).filter(|value| !value.is_empty()) else {
             continue;
+        };
+        if defaults.get(*property).is_none_or(|d| *d != value) {
+            out.insert((*property).into(), value.into());
         }
-        // A property with a fixed initial value is left out at it; the host knows them.
-        if defaults.get(*property).is_some_and(|d| *d == value) {
-            continue;
-        }
-        out.insert((*property).into(), value.into());
     }
     Value::Object(out)
+}
+
+fn styles(doc: &BaseDocument, node: &Node, local: &[Url]) -> Value {
+    style_entries(|property| {
+        let translate = (property == "translate").then(|| translate_in_pixels(node));
+        let resolved = || local_urls(doc.resolved_style_value(node.id, property), local);
+        Some(translate.flatten().unwrap_or_else(resolved))
+    })
 }
 
 /// `value` with each `url()` that points into the document itself written as its fragment,
@@ -891,6 +894,38 @@ struct Context {
     words: RefCell<HashMap<NodeId, HashMap<NodeId, Vec<WordsOnLine>>>>,
 }
 
+fn attributes(el: &blitz_dom::node::ElementData) -> Map<String, Value> {
+    let attrs = el.attrs().iter();
+    attrs
+        .map(|a| {
+            // `xlink:href` and `href` are different attributes, so the prefix stays in the key.
+            let key = match &a.name.prefix {
+                Some(prefix) => format!("{prefix}:{}", a.name.local),
+                None => a.name.local.to_string(),
+            };
+            (key, a.value.clone().into())
+        })
+        .collect()
+}
+
+/// The lines of an element's own text. Text a flex container or a grid holds among its items is
+/// laid out in anonymous blocks, which live outside the DOM; their lines are the element's own
+/// text's, as a browser reports them.
+fn own_lines(doc: &BaseDocument, node: &Node) -> Vec<Value> {
+    let anonymous = node.anonymous_blocks.iter();
+    std::iter::once(node)
+        .chain(anonymous.filter_map(|&id| doc.get_node(id)))
+        .filter_map(|block| {
+            let at = block.absolute_position(0.0, 0.0);
+            match lines(block, (at.x, at.y)) {
+                Some(Value::Array(lines)) => Some(lines),
+                _ => None,
+            }
+        })
+        .flatten()
+        .collect()
+}
+
 /// Captures a node and its subtree. `half_gutter` is half the collapsed-border gutter of the
 /// table a row, row group, or cell belongs to: Blitz lays collapsed borders out between the
 /// cells, where CSS gives each cell half of every border it shares (CSS 2.1 §17.6.2), so those
@@ -935,18 +970,7 @@ fn capture_node(
     let is_cell = display_inside(node) == Some(DisplayInside::TableCell);
     let child_gutter = collapsed_half_gutter(el).or(part_gutter.filter(|_| !is_cell));
     entry.insert("tag".into(), el.name.local.to_string().into());
-    let attrs: Map<String, Value> = el
-        .attrs()
-        .iter()
-        .map(|a| {
-            // `xlink:href` and `href` are different attributes, so the prefix stays in the key.
-            let key = match &a.name.prefix {
-                Some(prefix) => format!("{prefix}:{}", a.name.local),
-                None => a.name.local.to_string(),
-            };
-            (key, a.value.clone().into())
-        })
-        .collect();
+    let attrs = attributes(el);
     if !attrs.is_empty() {
         entry.insert("attrs".into(), Value::Object(attrs));
     }
@@ -989,22 +1013,7 @@ fn capture_node(
             .collect();
         entry.insert("fragments".into(), Value::Array(rects));
     }
-    // Text a flex container or a grid holds among its items is laid out in anonymous blocks, which
-    // live outside the DOM; their lines are the element's own text's, as a browser reports them.
-    let mut own_lines = match lines(node, (pos.x, pos.y)) {
-        Some(Value::Array(own)) => own,
-        _ => Vec::new(),
-    };
-    for anonymous in node
-        .anonymous_blocks
-        .iter()
-        .filter_map(|&id| doc.get_node(id))
-    {
-        let at = anonymous.absolute_position(0.0, 0.0);
-        if let Some(Value::Array(block)) = lines(anonymous, (at.x, at.y)) {
-            own_lines.extend(block);
-        }
-    }
+    let own_lines = own_lines(doc, node);
     if !own_lines.is_empty() {
         entry.insert("lines".into(), Value::Array(own_lines));
     }
@@ -1146,19 +1155,10 @@ fn line_height(style: &ComputedValues) -> f32 {
 /// A style's computed values of `PROPERTIES`, for a style no node has, so none are resolved
 /// against a box; those at a fixed initial value are left out, as `styles` leaves them.
 fn style_values(style: &ComputedValues) -> Value {
-    let defaults = default_styles();
-    let mut out = Map::new();
-    for property in PROPERTIES {
-        let Some(id) = references::longhand(property) else {
-            continue;
-        };
-        let value = style.computed_value_to_string(PropertyDeclarationId::Longhand(id));
-        if value.is_empty() || defaults.get(*property).is_some_and(|d| *d == value) {
-            continue;
-        }
-        out.insert((*property).into(), value.into());
-    }
-    Value::Object(out)
+    style_entries(|property| {
+        let id = PropertyDeclarationId::Longhand(references::longhand(property)?);
+        Some(style.computed_value_to_string(id))
+    })
 }
 
 fn capture_pseudo(
@@ -1304,7 +1304,7 @@ mod abi {
 
     #[unsafe(no_mangle)]
     pub extern "C" fn output_ptr() -> *const u8 {
-        OUTPUT.with_borrow(std::vec::Vec::as_ptr)
+        OUTPUT.with_borrow(Vec::as_ptr)
     }
 
     /// The decoded font in the output buffer; returns its length.

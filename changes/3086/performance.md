@@ -1,0 +1,1 @@
+- Edits, such as an agent writing over MCP, no longer slow down with the number of layers in the document, most of all in the desktop app (#3086).
