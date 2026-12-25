@@ -1,0 +1,1 @@
+- The minimap follows edits that never pause, such as an agent at work, instead of waiting for them to stop (#3086).
