@@ -23,6 +23,7 @@
   "preparationLayout": "正在计算布局",
   "preparationDrawingShaders": "正在绘制着色器",
   "preparationPreparingRender": "正在准备画布",
+  "preparationProgress": "{completed} / {total}",
   "importToCanvas": "导入到画布",
   "openURLHeading": "从 URL 打开",
   "openURLDescription": "网页会以图层打开，图片或设计文件按原样打开。",

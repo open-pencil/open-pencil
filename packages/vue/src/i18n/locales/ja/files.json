@@ -23,6 +23,7 @@
   "preparationLayout": "レイアウトを計算中",
   "preparationDrawingShaders": "シェーダーを描画中",
   "preparationPreparingRender": "キャンバスを準備中",
+  "preparationProgress": "{completed} / {total}",
   "importToCanvas": "キャンバスにインポート",
   "openURLHeading": "URL から開く",
   "openURLDescription": "Web ページはレイヤーとして、画像やデザインファイルはそのまま開きます。",

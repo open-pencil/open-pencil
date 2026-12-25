@@ -53,8 +53,11 @@ const progressSteps = computed(() => Math.round(progressValue.value ?? 0))
             />
           </div>
         </ProgressRoot>
-        <p v-if="progressValue !== null" class="text-xs tabular-nums text-surface/45">
-          {{ preparation.progress?.completed }} of {{ preparation.progress?.total }}
+        <p
+          v-if="preparation.progress && progressValue !== null"
+          class="text-xs tabular-nums text-surface/45"
+        >
+          {{ files.preparationProgress(preparation.progress) }}
         </p>
       </div>
     </div>

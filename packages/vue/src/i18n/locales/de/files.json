@@ -23,6 +23,7 @@
   "preparationLayout": "Layout wird berechnet",
   "preparationDrawingShaders": "Shader werden gezeichnet",
   "preparationPreparingRender": "Arbeitsfläche wird vorbereitet",
+  "preparationProgress": "{completed} von {total}",
   "importToCanvas": "Auf die Arbeitsfläche importieren",
   "openURLHeading": "Von URL öffnen",
   "openURLDescription": "Eine Webseite wird als Ebenen geöffnet, ein Bild oder eine Designdatei so, wie sie ist.",
