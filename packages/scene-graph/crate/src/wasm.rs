@@ -20,7 +20,7 @@ use open_pencil_fig::model::NodeChange;
 
 use crate::bindings::{BoundValue, Field, Target, apply, bound_values};
 use crate::convert::layer;
-use crate::tree::{Links, OverriddenField, Overrides, Tree};
+use crate::tree::{Links, OverriddenField, Overrides, SourceMetadata, Tree};
 use crate::variables::{Code, Diagnostic, Error, Literal, Memo, Variables};
 
 thread_local! {
@@ -210,6 +210,7 @@ struct TreeLayer<'t> {
     #[serde(flatten)]
     links: Links,
     overrides: Json,
+    source: Json,
 }
 
 /// The fields an instance overrides, by the path of the layer they are on, its own under an empty
@@ -237,18 +238,65 @@ fn overridden(overrides: &Overrides) -> Json {
         .into()
 }
 
-fn tree_layers(tree: &Tree<'_>) -> open_pencil_fig::Result<Json> {
+/// What a layer keeps of its record, as the scene graph's `SourceMetadata` holds it, with each
+/// blob as its index in the file. The fields edited since the file was read, always none, are
+/// left out.
+fn source(id: &str, source: &SourceMetadata) -> Json {
+    let record = source.record.as_deref();
+    let symbol = record.and_then(NodeChange::symbol_data);
+    let mut raw = to_json(&source.raw_fields());
+    if !source.property_copies.is_empty() {
+        let guid = |id: &str| -> Json {
+            let parts: Vec<u32> = id.split(':').filter_map(|part| part.parse().ok()).collect();
+            json!({ "sessionID": parts.first(), "localID": parts.get(1) })
+        };
+        let copies = source.property_copies.iter().map(|(copy, property)| {
+            json!({ "id": guid(copy), "parentPropDefId": guid(property), "keptBy": id })
+        });
+        raw["componentPropDefs"] = copies.collect();
+    }
+    json!({
+        "format": record.map(|_| "fig"),
+        "id": record.and_then(NodeChange::guid).map(|guid| guid_string(guid.packed())),
+        "orderKey": source.order_key,
+        "fig": {
+            "rawSize": record.and_then(NodeChange::size),
+            "rawTransform": record.and_then(NodeChange::transform),
+            "rawNodeFields": raw,
+            "layout": *source.layout,
+            "symbolOverrides": symbol
+                .and_then(|symbol| symbol.symbol_overrides.as_deref())
+                .unwrap_or_default(),
+            "componentPropAssignments": record
+                .and_then(NodeChange::component_prop_assignments)
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+            "hiddenSlotAssignments": source.hidden_slot_assignments,
+            "derivedSymbolData": record
+                .and_then(NodeChange::derived_symbol_data)
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+            "derivedSymbolDataLayoutVersion":
+                record.and_then(NodeChange::derived_symbol_data_layout_version),
+            "uniformScaleFactor": source.uniform_scale_factor,
+        },
+    })
+}
+
+fn tree_layers(tree: &Tree<'_>) -> Result<Json, crate::tree::Error> {
     let id = |layer| tree[layer].id.as_str();
     let links = tree.links()?;
     let mut overrides = tree.overrides(&links)?;
-    let layers = tree.ids().zip(tree.layers()).zip(links);
-    let layers = layers.map(|((at, layer), links)| TreeLayer {
+    let sources = tree.sources(&links, &overrides)?;
+    let layers = tree.ids().zip(tree.layers()).zip(links).zip(&sources);
+    let layers = layers.map(|(((at, layer), links), kept)| TreeLayer {
         id: &layer.id,
         parent_id: layer.parent.map(id),
         child_ids: layer.children.iter().copied().map(id).collect(),
         component_id: layer.component.map(id),
         links,
         overrides: overridden(&overrides.remove(&at).unwrap_or_default()),
+        source: source(&layer.id, kept),
     });
     Ok(layers.map(|layer| to_json(&layer)).collect())
 }

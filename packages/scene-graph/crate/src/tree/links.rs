@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use indexmap::IndexMap;
 use open_pencil_fig::index::{NO_GUID, guid_string};
 use serde::Serialize;
 
@@ -23,6 +24,9 @@ pub struct Links {
     pub component_property_references: Vec<PropertyReference>,
     pub component_property_assignments: Entries,
     pub component_property_values: Entries,
+    /// A variant's copies of its set's properties, each with the property it copies.
+    #[serde(skip)]
+    pub property_copies: Vec<(Id, Id)>,
 }
 
 /// A layer's fields as its record alone gives them.
@@ -32,7 +36,7 @@ struct Own {
 }
 
 /// A variant's copies of its set's properties, each by its own id to the property's.
-type PropertyCopies = HashMap<Id, Id>;
+type PropertyCopies = IndexMap<Id, Id>;
 
 struct Linker<'t, 'd> {
     tree: &'t Tree<'d>,
@@ -58,50 +62,22 @@ pub(super) fn links(tree: &Tree<'_>) -> open_pencil_fig::Result<Vec<Links>> {
 }
 
 fn own_fields(tree: &Tree<'_>) -> open_pencil_fig::Result<Vec<Own>> {
-    let nothing = tree.document.expand_nothing();
-    let records = tree.document.properties(&nothing)?;
-    let of = |record: &open_pencil_fig::model::NodeChange| {
+    let without_record = tree.layers().iter().map(|layer| Own {
+        kind: match layer.source {
+            Source::Generated(_, generated) => Some(generated.kind()),
+            _ => None,
+        },
+        component: None,
+    });
+    let mut own: Vec<Own> = without_record.collect();
+    tree.each_record(|layer, record| {
         let kind = Kind::of(record);
-        Own {
+        own[layer.0] = Own {
             kind,
             component: kind.map(|kind| Component::of(record, kind)),
-        }
-    };
-    let mut own: Vec<Option<Own>> = Vec::new();
-    own.resize_with(tree.layers().len(), || None);
-    for (part, expanded) in tree.parts.iter().enumerate() {
-        let properties = tree.document.properties(&expanded.expansion)?;
-        for (at, layer) in expanded.layers.iter().enumerate() {
-            let Some(layer) = *layer else { continue };
-            // A layer two expansions place is converted from the one that made it.
-            if let Source::Placed(place) = tree[layer].source
-                && place.part == part
-                && usize::from(place.occurrence) == at
-            {
-                own[layer.0] = Some(of(&*properties.of(place.occurrence)?));
-            }
-        }
-    }
-    tree.ids()
-        .zip(own)
-        .map(|(layer, own)| match (own, tree[layer].source) {
-            (Some(own), _) => Ok(own),
-            (None, Source::Generated(_, generated)) => Ok(Own {
-                kind: Some(generated.kind()),
-                component: None,
-            }),
-            (None, source) => {
-                let record = records.completed(tree.record_of(source))?;
-                Ok(record.map_or(
-                    Own {
-                        kind: None,
-                        component: None,
-                    },
-                    |record| of(&record),
-                ))
-            }
-        })
-        .collect()
+        };
+    })?;
+    Ok(own)
 }
 
 impl Linker<'_, '_> {
@@ -166,6 +142,7 @@ impl Linker<'_, '_> {
                 component_property_references: Vec::new(),
                 component_property_assignments: Entries::new(),
                 component_property_values: Entries::new(),
+                property_copies: Vec::new(),
             };
         };
         let mut definitions = component.component_property_definitions.clone();
@@ -207,6 +184,11 @@ impl Linker<'_, '_> {
             component_property_definitions: definitions,
             component_property_references: references,
             component_property_assignments: assignments,
+            property_copies: self
+                .copies
+                .get(&layer)
+                .map(|copies| copies.clone().into_iter().collect())
+                .unwrap_or_default(),
         }
     }
 

@@ -15,6 +15,8 @@ mod order;
 mod overrides;
 mod plan;
 mod reach;
+mod records;
+mod source;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -32,15 +34,18 @@ use order::Order;
 pub use overrides::{Fields, OverriddenField, Overrides};
 use plan::{Plan, Planned};
 use reach::{Reach, Reached};
+pub use source::SourceMetadata;
 pub use types::Generated;
 use types::Types;
 
-use crate::variables::Id;
+use crate::variables::{Id, ReadError};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
     /// The document's records could not be read.
     Fig(open_pencil_fig::Error),
+    /// The document's variables could not be read.
+    Variables(ReadError),
     /// The document has no such page.
     NoPage,
     /// A component that needs itself, which the document's repair should have left out.
@@ -53,6 +58,7 @@ impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Fig(error) => error.fmt(formatter),
+            Self::Variables(error) => error.fmt(formatter),
             Self::NoPage => formatter.write_str("the document has no such page"),
             Self::ComponentCycle => formatter.write_str("a component needs itself"),
             Self::Unmatched => formatter.write_str("a layer's component was never built"),
@@ -65,6 +71,12 @@ impl core::error::Error for Error {}
 impl From<open_pencil_fig::Error> for Error {
     fn from(error: open_pencil_fig::Error) -> Self {
         Self::Fig(error)
+    }
+}
+
+impl From<ReadError> for Error {
+    fn from(error: ReadError) -> Self {
+        Self::Variables(error)
     }
 }
 
@@ -118,6 +130,8 @@ pub struct Tree<'d> {
     of_record: HashMap<RecordId, LayerId>,
     components: HashMap<RecordId, Place>,
     types: Types,
+    /// The layers that keep their records whole: those no component or instance holds.
+    whole: HashSet<LayerId>,
     /// Pages loaded, by record.
     loaded: HashSet<RecordId>,
     /// The next counter id to try.
@@ -161,6 +175,7 @@ impl<'d> Tree<'d> {
             of_record: HashMap::new(),
             components: HashMap::new(),
             types: Types::of(&document.schema),
+            whole: HashSet::new(),
             loaded: HashSet::new(),
             next_id: 1,
         };
@@ -205,11 +220,18 @@ impl<'d> Tree<'d> {
 
     /// What each instance changes from its component, by the instance, given what `links` says
     /// about every layer.
-    pub fn overrides(
+    pub fn overrides(&self, links: &[Links]) -> Result<HashMap<LayerId, Overrides>, Error> {
+        overrides::overrides(self, links)
+    }
+
+    /// What every layer keeps of its record, in the order of `layers`, given what `links` and
+    /// `overrides` say.
+    pub fn sources(
         &self,
         links: &[Links],
-    ) -> open_pencil_fig::Result<HashMap<LayerId, Overrides>> {
-        overrides::overrides(self, links)
+        overrides: &HashMap<LayerId, Overrides>,
+    ) -> open_pencil_fig::Result<Vec<SourceMetadata>> {
+        source::sources(self, links, overrides)
     }
 
     fn load(&mut self, needed: Vec<RecordId>, order: Order) -> Result<(), Error> {
@@ -287,6 +309,7 @@ impl<'d> Tree<'d> {
             return layer;
         }
         let layer = self.push_record(record, parent, source);
+        self.whole.insert(layer);
         self.push_generated(record, layer);
         layer
     }
@@ -437,6 +460,7 @@ impl<'d> Tree<'d> {
             }
             // The layer's fields come from the tree that builds it whole.
             self.layers[existing.0].source = Source::Placed(place);
+            self.whole.remove(&existing);
             existing
         } else {
             let source = Source::Placed(place);
@@ -547,14 +571,10 @@ impl<'d> Tree<'d> {
             .collect()
     }
 
-    /// The content frame a slot shows, by the record holding its layers; none for an empty one.
-    fn slot_content(&self, slot: Place) -> Option<u64> {
-        let first = self.occurrence(slot).first_child;
-        let first = (first != OccurrenceId::NONE).then_some(Place {
-            occurrence: first,
-            ..slot
-        })?;
-        Some(self.document.index.records[self.occurrence(first).record].parent)
+    /// The content frame a slot shows.
+    fn slot_content(&self, slot: Place) -> Option<RecordId> {
+        let slots = &self.parts[slot.part].expansion.slots;
+        slots.get(&slot.occurrence).copied()
     }
 
     fn layer_at(&self, place: Place) -> Option<LayerId> {
