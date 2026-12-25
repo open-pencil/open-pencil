@@ -1,9 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
-export function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
-
 export function rect(
   graph: SceneGraph,
   name: string,

@@ -6,6 +6,7 @@ import { createResourceResolver } from '#fig/document/resource-reference'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 test('copies archive images into document-owned resources', () => {
   const bytes = new Uint8Array([1, 2, 3])
@@ -53,8 +54,7 @@ test('loads mode values without treating false, zero or empty text as missing', 
 
 test('keeps variable resources outside scene pages and rejects silent omission', () => {
   const changes: NodeChange[] = [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+    ...pageRecords({ document: 1, page: 2 }),
     { guid: guid(3), type: 'VARIABLE_SET', parentIndex: { guid: guid(2), position: '!' } },
     { guid: guid(4), type: 'VARIABLE', parentIndex: { guid: guid(3), position: '!' } }
   ]

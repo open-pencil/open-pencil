@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
   createLibraryRevision,
   isLibraryRevisionIntegrityError,
@@ -12,7 +11,7 @@ import {
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
-import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 const PICTURE = new Uint8Array([137, 80, 78, 71, 1, 2, 3])
 /** A name other than the picture's SHA-1, as images saved before they were named by it have. */
@@ -56,7 +55,7 @@ describe('the version a library file published', () => {
     await initCodec()
     const graph = libraryWithPicture()
     const revision = await published(graph)
-    const reopened = await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(graph)))
+    const reopened = await reopenFig(graph)
     const read = await readPublishedLibraryRevision(reopened)
     expect(read?.manifest).toEqual(revision.manifest)
     expect([...(read?.graph.images ?? [])]).toEqual([[STILL_NAME, PICTURE]])

@@ -3,16 +3,13 @@ import { describe, expect, it } from 'bun:test'
 import { htmlToSceneGraph } from '@open-pencil/dom-css'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { engineRuntime } from '../helpers/engine'
 
 async function importHTML(html: string) {
   const graph = await htmlToSceneGraph(html, { runtime: engineRuntime() })
-  const byName = (name: string): SceneNode => {
-    const node = [...graph.getAllNodes()].find((candidate) => candidate.name === name)
-    if (!node) throw new Error(`Missing ${name}`)
-    return node
-  }
+  const byName = (name: string) => layerNamed(graph, name)
   const sizing = (node: SceneNode) => [
     layoutSizing(graph, node, 'HORIZONTAL'),
     layoutSizing(graph, node, 'VERTICAL')

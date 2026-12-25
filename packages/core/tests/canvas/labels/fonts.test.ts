@@ -1,6 +1,8 @@
 import { beforeAll, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { repoPath } from '@open-pencil/test-support/paths'
@@ -81,25 +83,10 @@ test.each([
       expect(missingGlyphOccurrences(fixture.text, paragraph.getShapedLines())).toEqual([])
       canvas.drawParagraph(paragraph, 2, 2)
     })
-    surface.flush()
-    const image = surface.makeImageSnapshot()
-    try {
-      const pixels = expectDefined(
-        image.readPixels(0, 0, {
-          width: 320,
-          height: 64,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        }),
-        'label font pixels'
-      )
-      let ink = 0
-      for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 128 && pixels[i + 3] > 0) ink++
-      expect(ink).toBeGreaterThan(40)
-    } finally {
-      image.delete()
-    }
+    const pixels = surfacePixels(ck, surface).data
+    let ink = 0
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 128 && pixels[i + 3] > 0) ink++
+    expect(ink).toBeGreaterThan(40)
     const intrinsic = cache.measure(ck, provider, fixture.text, 24, 300, ck.BLACK, generation).width
     const shape = (candidate: LabelParagraphCache, width: number, weight: number) =>
       candidate.use(

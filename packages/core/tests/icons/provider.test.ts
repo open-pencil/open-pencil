@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { noop } from 'es-toolkit'
 
 import { maxOf, minOf } from '@open-pencil/std/arrays'
+import { routeStub } from '@open-pencil/test-support/fetch'
 
 import { createIconifyAPIClient } from '#core/icons/api'
 import { createIconifyProvider } from '#core/icons/provider'
@@ -69,18 +70,15 @@ function setup() {
   const requests: string[] = []
   const failing = new Set<string>()
   const stalling = new Set<string>()
-  const fetcher = async (input: RequestInfo | URL) => {
-    const url = new URL(input instanceof Request ? input.url : input)
+  const fetcher = routeStub((url) => {
     requests.push(url.pathname + url.search)
     if (failing.has(url.pathname)) return new Response('', { status: 500 })
     if (stalling.has(url.pathname)) return new Promise<Response>(noop)
     if (url.pathname === '/collections') return Response.json(CATALOGUE)
     if (url.pathname === '/collection') return Response.json(LIST)
     return Response.json(DRAWN_SETS[url.pathname] ?? SET)
-  }
-  const provider = createIconifyProvider(
-    createIconifyAPIClient(fetcher as typeof fetch, 'https://icons.test')
-  )
+  })
+  const provider = createIconifyProvider(createIconifyAPIClient(fetcher, 'https://icons.test'))
   return { provider, requests, failing, stalling }
 }
 

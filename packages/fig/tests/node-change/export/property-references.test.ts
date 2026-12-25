@@ -1,8 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
-
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { layerRecords } from '@open-pencil/test-support/fig/export'
 
 /** The fields a record's parameter map binds, in order. */
 function parameterFields(record: { parameterConsumptionMap?: unknown }): string[] {
@@ -44,14 +43,7 @@ test('a slot frame with a bound corner radius keeps its slot reference in the pa
     componentPropertyReferences: [{ propertyId: 'prop:slot', field: 'SLOT_CONTENT' }]
   })
 
-  const records = sceneNodeToKiwi(
-    component,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable()
-  )
+  const records = layerRecords(graph, component)
   const frame = records.find((record) => record.name === 'Content')
   expect(frame).toBeDefined()
   expect(parameterFields(frame ?? {}).sort()).toEqual(['CORNER_RADIUS', 'SLOT_CONTENT_ID'])

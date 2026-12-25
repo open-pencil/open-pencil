@@ -1,21 +1,18 @@
-import { afterAll, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { unpremultipliedPixels } from '#core-tests/helpers/figma-rows'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
 
 import { SceneGraph, type StrokeCap } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
-import { renderNodesToImage } from '#core/io/formats/raster/render'
 import { renderNodesToSVG } from '#core/io/formats/svg'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 const WEIGHT = 20
 /** Room around the line on every side of the white frame it is drawn in. */
 const ROOM = 20
@@ -76,14 +73,7 @@ function scene({
 /** Reads how dark the stroke is, from 0 to 255, at points measured from the line's start. */
 function darkness(ends: Ends) {
   const { graph, page, frame } = scene(ends)
-  const png = expectDefined(
-    renderNodesToImage(ck, renderer, graph, page.id, [frame.id], { scale: 1, format: 'PNG' }),
-    'png'
-  )
-  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-  const width = image.width()
-  const pixels = unpremultipliedPixels(ck, image)
-  image.delete()
+  const { width, data: pixels } = exportedPixels(ck, renderer, graph, page.id, [frame.id])
   // Heads reach past the frame, which the image then holds with room around it.
   const corner = pixels.findIndex((value, index) => index % 4 === 3 && value === 255) >> 2
   const [left, top] = [corner % width, Math.floor(corner / width)]
@@ -170,18 +160,8 @@ test('an exported diagonal path keeps the corners of its square caps', () => {
       }
     ]
   })
-  const png = expectDefined(
-    renderNodesToImage(ck, renderer, graph, page.id, [path.id], { scale: 1, format: 'PNG' }),
-    'png'
-  )
-  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-  const [width, height] = [image.width(), image.height()]
-  const pixels = unpremultipliedPixels(ck, image)
-  image.delete()
-  const rightEdge = Array.from(
-    { length: height },
-    (_, y) => pixels[(y * width + width - 1) * 4 + 3]
-  )
+  const image = exportedPixels(ck, renderer, graph, page.id, [path.id])
+  const rightEdge = Array.from({ length: image.height }, (_, y) => image.at(image.width - 1, y)[3])
   expect(rightEdge.filter((alpha) => alpha > 127)).toEqual([])
 })
 

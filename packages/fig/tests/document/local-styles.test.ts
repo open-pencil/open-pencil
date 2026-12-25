@@ -7,6 +7,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 const RED: NonNullable<NodeChange['fillPaints']> = [
   { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }
@@ -19,9 +20,7 @@ const RED: NonNullable<NodeChange['fillPaints']> = [
 function records(): NodeChange[] {
   const under = (parent: number, position: string) => ({ guid: guid(parent), position })
   return [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', name: 'Page', parentIndex: under(0, '!') },
-    { guid: guid(2), type: 'CANVAS', internalOnly: true, parentIndex: under(0, '"') },
+    ...pageRecords({ internal: 2, name: 'Page' }),
     {
       guid: guid(3),
       type: 'RECTANGLE',

@@ -77,7 +77,7 @@ describe('@open-pencil/fig package API', () => {
       metaJSON,
       images: [{ name: 'images/hash', data: new Uint8Array([9, 8, 7]) }]
     })
-    const parsed = parseFigBuffer(bytes.buffer as ArrayBuffer)
+    const parsed = parseFigBuffer(bytes.slice().buffer)
 
     expect(parsed.nodeChanges).toHaveLength(1)
     expect(parsed.nodeChanges[0]?.type).toBe('DOCUMENT')
@@ -170,7 +170,7 @@ describe('@open-pencil/fig package API', () => {
     )
     const thumbnailPNG = toUint8Array(PNG_3X2)
     const bytes = appendChunk(container, thumbnailPNG)
-    const parsed = parseFigBuffer(bytes.buffer as ArrayBuffer)
+    const parsed = parseFigBuffer(bytes.slice().buffer)
 
     expect(parsed.nodeChanges).toHaveLength(1)
     expect(parsed.figKiwiVersion).toBe(1)

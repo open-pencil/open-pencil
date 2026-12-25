@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 
 import type { CloudDiscovery } from '@open-pencil/cloud/contract'
 import { createDeferred } from '@open-pencil/std/async'
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import { addCloudServer, cloudServers, removeCloudServer } from '@/app/cloud/servers/store'
 import {
@@ -28,7 +28,6 @@ let online = true
 let token: string | null = null
 /** The server and token each session was ended with. */
 let revoked: { authURL: string; token: string | undefined }[] = []
-let fetchSpy: Mock<typeof fetch>
 let warn: Mock<typeof console.warn>
 const dependencies = {
   revoke: (discovery: CloudDiscovery, options?: { accessToken?: string }) => {
@@ -48,23 +47,19 @@ beforeEach(() => {
   revoked = []
   resetLocalCanvasStoreForTests(createMemoryLocalCanvasStore())
   warn = spyOn(console, 'warn').mockImplementation(() => undefined)
-  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
-    fetchStub(async (input) => {
-      if (!online) throw new TypeError('offline')
-      const { origin, pathname } = new URL(input instanceof Request ? input.url : String(input))
-      if (pathname === '/.well-known/openpencil')
-        return Response.json(cloudDiscoveryFixture(origin))
-      if (pathname === '/api/workspaces') return Response.json({ workspaces: [] })
-      if (pathname !== '/api/account/status') return new Response(null, { status: 404 })
-      return status
-        ? Response.json({ user, state: status })
-        : Response.json({ error: { code: 'unauthorized' } }, { status: 401 })
-    })
-  )
+  stubGlobalFetch(async (url) => {
+    if (!online) throw new TypeError('offline')
+    const { origin, pathname } = url
+    if (pathname === '/.well-known/openpencil') return Response.json(cloudDiscoveryFixture(origin))
+    if (pathname === '/api/workspaces') return Response.json({ workspaces: [] })
+    if (pathname !== '/api/account/status') return new Response(null, { status: 404 })
+    return status
+      ? Response.json({ user, state: status })
+      : Response.json({ error: { code: 'unauthorized' } }, { status: 401 })
+  })
 })
 
 afterEach(() => {
-  fetchSpy.mockRestore()
   warn.mockRestore()
   resetLocalCanvasStoreForTests()
   for (const server of cloudServers.value) {

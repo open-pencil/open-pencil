@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
 import { instanceLayerSource } from '@open-pencil/scene-graph/instances'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 function setup() {
   const editor = createEditor()
@@ -14,17 +15,12 @@ function setup() {
   return { editor, pageId, component, label, badge, instance }
 }
 
-function defined<T>(value: T | null | undefined): T {
-  if (value == null) throw new Error('Expected value')
-  return value
-}
-
 describe('manual component property authoring', () => {
   test('renames a property without replacing its identity or its links', () => {
     const { editor, label, component } = setup()
-    const first = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
+    const first = expectDefined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
     const other = editor.graph.createNode('TEXT', component.id, { name: 'Caption' })
-    const second = defined(editor.exposeComponentProperty(other.id, 'TEXT', 'Caption'))
+    const second = expectDefined(editor.exposeComponentProperty(other.id, 'TEXT', 'Caption'))
     expect(editor.renameComponentProperty(component.id, second, 'Secondary label')).toBe(true)
     expect(component.componentPropertyDefinitions.map((item) => item.id)).toEqual([first, second])
     expect(component.componentPropertyDefinitions.map((item) => item.name)).toEqual([
@@ -43,7 +39,7 @@ describe('manual component property authoring', () => {
     const { editor, component, label, instance } = setup()
     await Promise.resolve()
     editor.undo.clear()
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
+    const id = expectDefined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
     expect(component.componentPropertyDefinitions).toEqual([
       { id, name: 'Label', type: 'TEXT', defaultValue: 'Button' }
     ])
@@ -66,11 +62,11 @@ describe('manual component property authoring', () => {
     editor.graph.reparentNode(component.id, set.id)
     const other = editor.graph.createNode('COMPONENT', set.id, { name: 'Secondary' })
     const otherLabel = editor.graph.createNode('TEXT', other.id, { text: 'Secondary' })
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
+    const id = expectDefined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
     expect(set.componentPropertyDefinitions[0]?.id).toBe(id)
     expect(editor.bindComponentProperty(otherLabel.id, 'TEXT', id)).toBe(true)
     editor.addPropertyDefinition(set.id, 'Style', 'VARIANT', 'Primary')
-    const variantProperty = defined(
+    const variantProperty = expectDefined(
       set.componentPropertyDefinitions.find((item) => item.type === 'VARIANT')
     )
     editor.setVariantPropertyValue(other.id, variantProperty.id, 'Secondary')
@@ -85,7 +81,7 @@ describe('manual component property authoring', () => {
     const { editor, component, label, instance } = setup()
     const second = editor.graph.createNode('TEXT', component.id, { name: 'Second', text: 'Second' })
     await Promise.resolve()
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
+    const id = expectDefined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
     editor.bindComponentProperty(second.id, 'TEXT', id)
     await Promise.resolve()
     editor.setInstanceComponentProperty(instance.id, id, 'Together')
@@ -115,7 +111,7 @@ describe('manual component property authoring', () => {
     const { editor, component, label, instance } = setup()
     const second = editor.graph.createNode('TEXT', component.id, { name: 'Second', text: 'Second' })
     await Promise.resolve()
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
+    const id = expectDefined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
     editor.setInstanceComponentProperty(instance.id, id, 'Custom')
     editor.bindComponentProperty(second.id, 'TEXT', id)
     await Promise.resolve()
@@ -137,7 +133,7 @@ describe('manual component property authoring', () => {
 
   test('exposes visibility, renames without losing bindings, and deletes with undo', async () => {
     const { editor, component, badge, instance } = setup()
-    const id = defined(editor.exposeComponentProperty(badge.id, 'VISIBLE', 'Show badge'))
+    const id = expectDefined(editor.exposeComponentProperty(badge.id, 'VISIBLE', 'Show badge'))
     editor.setInstanceComponentProperty(instance.id, id, 'false')
     expect(editor.renameComponentProperty(component.id, id, 'Badge visible')).toBe(true)
     expect(editor.getInstanceComponentPropertyDefinitions(instance.id)[0]?.name).toBe(
@@ -163,9 +159,9 @@ describe('manual component property authoring', () => {
     const icon = editor.graph.createNode('COMPONENT', pageId, { name: 'Icon' })
     editor.graph.createNode('TEXT', icon.id, { text: 'Icon' })
     const otherIcon = editor.graph.createNode('COMPONENT', pageId, { name: 'Other icon' })
-    const nested = defined(editor.graph.createInstance(icon.id, component.id))
+    const nested = expectDefined(editor.graph.createInstance(icon.id, component.id))
     await Promise.resolve()
-    const id = defined(editor.exposeComponentProperty(nested.id, 'INSTANCE_SWAP', 'Icon'))
+    const id = expectDefined(editor.exposeComponentProperty(nested.id, 'INSTANCE_SWAP', 'Icon'))
     const copy = () =>
       editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE')
     const original = copy()?.componentId
@@ -176,12 +172,12 @@ describe('manual component property authoring', () => {
     // Undo puts the copy back as the instance had it.
     editor.undo.undo()
     expect(copy()?.componentId).toBe(original)
-    const inherited = defined(
+    const inherited = expectDefined(
       editor.graph.getChildren(instance.id).find((node) => node.name === label.name)
     )
     expect(editor.getComponentPropertyAuthoring(inherited.id)).toBeNull()
     expect(
-      editor.getComponentPropertyAuthoring(defined(editor.graph.getChildren(nested.id)[0]).id)
+      editor.getComponentPropertyAuthoring(expectDefined(editor.graph.getChildren(nested.id)[0]).id)
     ).toBeNull()
     expect(editor.exposeComponentProperty(inherited.id, 'TEXT', 'Wrong owner')).toBeNull()
     expect(editor.exposeComponentProperty(component.id, 'VISIBLE', 'Root')).toBeNull()
@@ -191,7 +187,7 @@ describe('manual component property authoring', () => {
   test('rejects empty and duplicate names and does not record invalid mutations', async () => {
     const { editor, component, label, badge } = setup()
     await Promise.resolve()
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
+    const id = expectDefined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
     editor.undo.clear()
     expect(editor.exposeComponentProperty(badge.id, 'VISIBLE', '  ')).toBeNull()
     expect(editor.exposeComponentProperty(badge.id, 'VISIBLE', 'Label')).toBeNull()
@@ -202,7 +198,7 @@ describe('manual component property authoring', () => {
 
   test('keeps library property definitions read-only while allowing instance edits', () => {
     const { editor, component, label, instance } = setup()
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
+    const id = expectDefined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
     editor.graph.updateNode(component.id, {
       librarySource: {
         identity: { libraryId: 'shared', assetKey: 'button', revisionId: 'r1' },
@@ -221,13 +217,13 @@ describe('manual component property authoring', () => {
 
   test('rejects shared names that collide with a property owned by another variant', () => {
     const { editor, pageId, component, label } = setup()
-    const localId = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Local label'))
+    const localId = expectDefined(editor.exposeComponentProperty(label.id, 'TEXT', 'Local label'))
     const set = editor.graph.createNode('COMPONENT_SET', pageId)
     editor.graph.reparentNode(component.id, set.id)
     const other = editor.graph.createNode('COMPONENT', set.id)
     const text = editor.graph.createNode('TEXT', other.id)
     expect(editor.exposeComponentProperty(text.id, 'TEXT', 'Local label')).toBeNull()
-    const sharedId = defined(editor.exposeComponentProperty(text.id, 'TEXT', 'Shared label'))
+    const sharedId = expectDefined(editor.exposeComponentProperty(text.id, 'TEXT', 'Shared label'))
     expect(editor.renameComponentProperty(set.id, sharedId, 'Local label')).toBe(false)
     expect(editor.renameComponentProperty(component.id, localId, 'Shared label')).toBe(false)
   })
@@ -235,8 +231,10 @@ describe('manual component property authoring', () => {
   test('a default shows on every linked layer and on instances without their own value', async () => {
     const { editor, component, label, instance } = setup()
     const second = editor.graph.createNode('TEXT', component.id, { name: 'Second', text: 'Second' })
-    const other = defined(editor.graph.createInstance(component.id, editor.state.currentPageId))
-    const id = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
+    const other = expectDefined(
+      editor.graph.createInstance(component.id, editor.state.currentPageId)
+    )
+    const id = expectDefined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
     editor.bindComponentProperty(second.id, 'TEXT', id)
     editor.setInstanceComponentProperty(other.id, id, 'Own value')
     await Promise.resolve()
@@ -258,8 +256,8 @@ describe('manual component property authoring', () => {
 
   test('moves a property among its siblings with undo', () => {
     const { editor, component, label, badge } = setup()
-    const text = defined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
-    const visible = defined(editor.exposeComponentProperty(badge.id, 'VISIBLE', 'Show badge'))
+    const text = expectDefined(editor.exposeComponentProperty(label.id, 'TEXT', 'Label'))
+    const visible = expectDefined(editor.exposeComponentProperty(badge.id, 'VISIBLE', 'Show badge'))
     expect(editor.moveComponentProperty(component.id, visible, 0)).toBe(true)
     expect(component.componentPropertyDefinitions.map((item) => item.id)).toEqual([visible, text])
     editor.undo.undo()
@@ -270,19 +268,19 @@ describe('manual component property authoring', () => {
   test('exposes a nested instance of the component, not one inside an instance', async () => {
     const { editor, pageId, component, instance } = setup()
     const icon = editor.graph.createNode('COMPONENT', pageId, { name: 'Icon' })
-    const nested = defined(editor.graph.createInstance(icon.id, component.id))
+    const nested = expectDefined(editor.graph.createInstance(icon.id, component.id))
     await Promise.resolve()
     expect(editor.getExposableInstances(component.id).map((node) => node.id)).toEqual([nested.id])
     // Figma only exposes an instance whose component has something to show.
     expect(editor.setInstanceExposed(nested.id, true)).toBe(false)
     const glyph = editor.graph.createNode('TEXT', icon.id, { name: 'Glyph', text: 'i' })
-    defined(editor.exposeComponentProperty(glyph.id, 'TEXT', 'Glyph'))
+    expectDefined(editor.exposeComponentProperty(glyph.id, 'TEXT', 'Glyph'))
     expect(editor.setInstanceExposed(nested.id, true)).toBe(true)
     expect(nested.isExposedInstance).toBe(true)
     editor.undo.undo()
     expect(nested.isExposedInstance).toBe(false)
     await Promise.resolve()
-    const copy = defined(
+    const copy = expectDefined(
       editor.graph.getChildren(instance.id).find((node) => node.type === 'INSTANCE')
     )
     expect(editor.setInstanceExposed(copy.id, true)).toBe(false)

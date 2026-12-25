@@ -1,5 +1,6 @@
 import { expect } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
 import { LottieValidator } from '@lottie-animation-community/lottie-specs'
 import schema from '@lottie-animation-community/lottie-specs/src/data/lottie.schema.json'
 import { DotLottie } from '@lottiefiles/dotlottie-web'
@@ -174,20 +175,7 @@ export function skottiePixels(ck: CanvasKit, animation: PlayedAnimation, time: n
     try {
       player.seekFrame(time * animation.fr)
       player.render(surface.getCanvas(), ck.LTRBRect(0, 0, animation.w, animation.h))
-      surface.flush()
-      const image = surface.makeImageSnapshot()
-      try {
-        const pixels = image.readPixels(0, 0, {
-          width: animation.w,
-          height: animation.h,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-        return expectDefined(pixels, 'pixels') as Uint8Array
-      } finally {
-        image.delete()
-      }
+      return surfacePixels(ck, surface).data
     } finally {
       surface.dispose()
     }

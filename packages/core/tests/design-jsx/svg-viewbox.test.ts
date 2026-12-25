@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderJSX } from '@open-pencil/core/design-jsx'
 import {
@@ -146,32 +147,29 @@ describe('inline SVG viewBox origin', () => {
     const [frame] = await renderJSX(graph, jsx)
     const page = expectDefined(graph.getPages()[0], 'page')
     const ck = await getCanvasKit()
-    const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
-    try {
-      const png = expectDefined(
-        renderNodesToImage(ck, renderer, graph, page.id, [frame.id], {
-          scale: 1,
-          format: 'PNG',
-          useAbsoluteBounds: true
-        }),
-        'icon PNG'
-      )
-      const comparison = comparePNGs(
-        createCanvasKitRasterCodec(ck),
-        new Uint8Array(await Bun.file(VIEWBOX_SNAPSHOT).bytes()),
-        png,
-        { threshold: 0 }
-      )
-      expect(comparison).toEqual({
-        width: 100,
-        height: 100,
-        changedPixels: 0,
-        totalPixels: 10_000,
-        mask: null
-      })
-    } finally {
-      renderer.destroy()
-    }
+    const renderer = testRenderer(ck)
+
+    const png = expectDefined(
+      renderNodesToImage(ck, renderer, graph, page.id, [frame.id], {
+        scale: 1,
+        format: 'PNG',
+        useAbsoluteBounds: true
+      }),
+      'icon PNG'
+    )
+    const comparison = comparePNGs(
+      createCanvasKitRasterCodec(ck),
+      new Uint8Array(await Bun.file(VIEWBOX_SNAPSHOT).bytes()),
+      png,
+      { threshold: 0 }
+    )
+    expect(comparison).toEqual({
+      width: 100,
+      height: 100,
+      changedPixels: 0,
+      totalPixels: 10_000,
+      mask: null
+    })
   })
 
   test('keeps a stroke at the shorter axis of composed non-uniform scales', async () => {

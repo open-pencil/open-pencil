@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  sceneGraphToDesignDocument,
-  sceneNodeToDesignDocument,
-  type DesignElement,
-  type DesignNode
-} from '@open-pencil/dom-css/export'
+import { sceneGraphToDesignDocument, sceneNodeToDesignDocument } from '@open-pencil/dom-css/export'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import {
   createSlide,
@@ -13,11 +8,7 @@ import {
   createSlideRow,
   defaultLayerAnimation
 } from '@open-pencil/scene-graph/slides'
-
-function element(node: DesignNode | undefined): DesignElement {
-  if (node?.type !== 'element') throw new Error('Expected an element')
-  return node
-}
+import { expectElement } from '@open-pencil/test-support/dom-css'
 
 /** A slide whose title fades in as it appears, then a box that slides in on the first click. */
 function deck() {
@@ -43,8 +34,8 @@ describe('slide builds in HTML export', () => {
   test('a step that plays as the slide appears runs; one that waits for a click is paused', () => {
     const { graph, slide } = deck()
     const document = sceneNodeToDesignDocument(graph, slide.id)
-    const root = element(document.children[0])
-    const [title, box] = root.children.map(element)
+    const root = expectElement(document.children[0])
+    const [title, box] = root.children.map(expectElement)
     expect(root.attrs['data-build-slide']).toBe('')
     expect(title.inlineStyle?.animation).toMatch(/ 0\.6s linear 1 both$/)
     expect(title.attrs['data-build-step']).toBeUndefined()
@@ -68,7 +59,7 @@ describe('slide builds in HTML export', () => {
         }
       }
     })
-    const root = element(sceneNodeToDesignDocument(graph, slide.id).children[0])
+    const root = expectElement(sceneNodeToDesignDocument(graph, slide.id).children[0])
     expect(root.attrs['data-build-slide']).toBe('')
     expect(root.inlineStyle?.animation).toBeDefined()
   })
@@ -77,9 +68,9 @@ describe('slide builds in HTML export', () => {
     const { graph, slide } = deck()
     const box = graph.getChildren(slide.id)[1]
     graph.updateNode(box.id, { animation: box.animation && { ...box.animation, duration: 0 } })
-    const [, exported] = element(
+    const [, exported] = expectElement(
       sceneNodeToDesignDocument(graph, slide.id).children[0]
-    ).children.map(element)
+    ).children.map(expectElement)
     expect(exported.attrs['data-build-step']).toBe('1')
     expect(exported.inlineStyle?.animation).toContain('both paused')
   })
@@ -98,7 +89,7 @@ describe('slide builds in HTML export', () => {
   test('a layer exported without its slide plays its step, with no click to wait for', () => {
     const { graph, slide } = deck()
     const box = graph.getChildren(slide.id)[1]
-    const exported = element(sceneNodeToDesignDocument(graph, box.id).children[0])
+    const exported = expectElement(sceneNodeToDesignDocument(graph, box.id).children[0])
     expect(exported.attrs['data-build-step']).toBeUndefined()
     expect(exported.inlineStyle?.animation).not.toContain('paused')
   })
@@ -106,7 +97,7 @@ describe('slide builds in HTML export', () => {
   test("a slide's layers exported without the slide play their steps", () => {
     const { graph, slide } = deck()
     const document = sceneGraphToDesignDocument(graph, { rootId: slide.id })
-    const box = element(document.children[1])
+    const box = expectElement(document.children[1])
     expect(box.attrs['data-build-step']).toBeUndefined()
     expect(box.inlineStyle?.animation).not.toContain('paused')
   })
@@ -118,7 +109,7 @@ describe('slide builds in HTML export', () => {
         animation: node.animation && { ...node.animation, trigger: 'AFTER_PREVIOUS' }
       })
     const document = sceneNodeToDesignDocument(graph, slide.id)
-    expect(element(document.children[0]).attrs['data-build-slide']).toBeUndefined()
+    expect(expectElement(document.children[0]).attrs['data-build-slide']).toBeUndefined()
     expect(document.scripts).toBeUndefined()
   })
 })

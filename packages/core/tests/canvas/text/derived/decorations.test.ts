@@ -1,36 +1,18 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
-
-import { exportedPixels } from './helpers'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
 beforeAll(async () => {
   ck = await getCanvasKit()
 })
-
-/** A unit square outline in the glyph commands blob format. */
-function squareCommandsBlob(): Uint8Array {
-  const corners = [
-    [1, 0, 0],
-    [2, 1, 0],
-    [2, 1, 1],
-    [2, 0, 1]
-  ] as const
-  const blob = new Uint8Array(1 + corners.length * 9)
-  const view = new DataView(blob.buffer)
-  corners.forEach(([command, x, y], index) => {
-    blob[index * 9] = command
-    view.setFloat32(index * 9 + 1, x, true)
-    view.setFloat32(index * 9 + 5, y, true)
-  })
-  return blob
-}
 
 /**
  * The highest coverage on the underline row at column `x` of a rendered text layer: 10px text
@@ -53,7 +35,7 @@ describe('derived text decorations', () => {
       fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
       derivedTextGlyphs: [
         {
-          commandsBlob: squareCommandsBlob(),
+          commandsBlob: rectBlob(rect(0, 0, 1, 1)),
           x: 2,
           y: 12,
           fontSize: 10,
@@ -62,17 +44,12 @@ describe('derived text decorations', () => {
         }
       ]
     })
-    const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck)
     // The font is missing, so the saved glyphs are what draws the text.
     renderer.nodeFontReadiness = () => 'exhausted'
 
-    try {
-      const { pixels, width } = exportedPixels(ck, renderer, graph, page.id, text.id)
-      expect(underlineAlpha(pixels, width, 8)).toBeGreaterThan(0)
-      expect(underlineAlpha(pixels, width, 30)).toBe(0)
-    } finally {
-      surface.delete()
-    }
+    const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id])
+    expect(underlineAlpha(pixels, width, 8)).toBeGreaterThan(0)
+    expect(underlineAlpha(pixels, width, 30)).toBe(0)
   })
 })

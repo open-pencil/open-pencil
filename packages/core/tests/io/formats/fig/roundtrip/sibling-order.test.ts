@@ -8,6 +8,7 @@ import {
 } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { pageNamed } from '@open-pencil/test-support/traversal'
 
 import {
   figArchive,
@@ -50,14 +51,7 @@ async function fixtureBytes(): Promise<Uint8Array> {
   return exportFigFile(source)
 }
 
-const open = (bytes: Uint8Array) =>
-  parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'first-page' })
-
-function pageNamed(graph: SceneGraph, name: string): SceneNode {
-  const page = graph.getPages().find((candidate) => candidate.name === name)
-  if (!page) throw new Error(`Missing page ${name}`)
-  return page
-}
+const open = (bytes: Uint8Array) => parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
 
 function childNamed(graph: SceneGraph, parent: SceneNode, name: string): SceneNode {
   const child = graph.getChildren(parent.id).find((candidate) => candidate.name === name)

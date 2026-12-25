@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { fakeGoogleFonts, withGoogleFonts } from '#core-tests/helpers/google-fonts'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import type { CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -46,16 +47,7 @@ function drawn(
     surface.getCanvas().clear(ck.WHITE)
     paragraph.layout(300)
     paragraph.draw(surface.getCanvas(), 0, 0)
-    return expectDefined(
-      surface.getCanvas().readPixels(0, 0, {
-        width: 300,
-        height: 60,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    ) as Uint8Array
+    return surfacePixels(ck, surface).data
   } finally {
     surface.delete()
   }

@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 setDefaultTimeout(60_000)
 
@@ -23,8 +23,7 @@ describe('roundtrip: stroke geometry without strokes', () => {
     })
     graph.createNode('RECTANGLE', page.id, { name: 'Default', strokes: [] })
 
-    const bytes = await exportFigFile(graph)
-    const nodes = collectAllNodes(await parseFigFile(bytes.buffer as ArrayBuffer))
+    const nodes = collectAllNodes(await reopenFig(graph))
     const kept = nodes.find((node) => node.name === 'Kept')
     expect([kept?.strokeWeight, kept?.strokeAlign]).toEqual([5, 'OUTSIDE'])
     const plain = nodes.find((node) => node.name === 'Default')

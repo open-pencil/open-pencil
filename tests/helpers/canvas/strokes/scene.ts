@@ -12,8 +12,7 @@ import {
   IDENTITY_GRADIENT_TRANSFORM
 } from '@open-pencil/scene-graph/gradient'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 const ALIGNS = ['INSIDE', 'CENTER', 'OUTSIDE'] as const
 const CORNERS = [

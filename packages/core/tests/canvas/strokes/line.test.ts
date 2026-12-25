@@ -1,6 +1,8 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -10,9 +12,7 @@ import { makeLineStrokeOutline } from '#core/canvas/strokes/line'
 const SIZE = 400
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SIZE, SIZE)
 /** Draws a 300 px line at (50, 200) with a 6 px black stroke and returns its pixels' alpha. */
 function drawLine(props: Partial<SceneNode> = {}, stroke: Partial<Stroke> = {}): Uint8Array {
   const graph = new SceneGraph()
@@ -41,23 +41,8 @@ function drawLine(props: Partial<SceneNode> = {}, stroke: Partial<Stroke> = {}):
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderSceneToCanvas(canvas, graph, page)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: SIZE,
-        height: SIZE,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return Uint8Array.from({ length: SIZE * SIZE }, (_, index) => pixels[index * 4 + 3])
-  } finally {
-    image.delete()
-  }
+  const pixels = surfacePixels(ck, renderer.surface).data
+  return Uint8Array.from({ length: SIZE * SIZE }, (_, index) => pixels[index * 4 + 3])
 }
 
 /** The painted pixels' bounds, as [left, top, right, bottom] inclusive. */

@@ -3,12 +3,12 @@ import { describe, expect, test } from 'bun:test'
 import { symbolDataOf } from '#fig/instance-overrides/types'
 import type { KiwiNodeChange, KiwiSymbolOverridePayload } from '#fig/node-change/export/context'
 import { mergeOverrides } from '#fig/node-change/export/override-claims'
-import { FigBlobTable, sceneNodeToKiwi } from '#fig/node-change/index'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 const at = (...ids: number[]) => ({ guids: ids.map((localID) => ({ sessionID: 1, localID })) })
 
@@ -104,15 +104,11 @@ describe('claims around slot content', () => {
     recordInstanceOverride(graph, dotCopy.id, ['opacity'])
 
     const slotContentRecords: KiwiNodeChange[] = []
-    const [change] = sceneNodeToKiwi(
-      expectDefined(graph.getNode(instance.id), 'card'),
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable(),
-      { nodeIdToGuid: new Map(), assignedGuidValues: new Set(), slotContentRecords }
-    )
+    const change = layerRecord(graph, expectDefined(graph.getNode(instance.id), 'card'), {
+      nodeIdToGuid: new Map(),
+      assignedGuidValues: new Set(),
+      slotContentRecords
+    })
 
     const claims = (records: KiwiNodeChange[]) =>
       records.flatMap((record) => symbolDataOf(record)?.symbolOverrides ?? [])

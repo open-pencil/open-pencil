@@ -1,7 +1,6 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { expect, openContext, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, openContext, test, openEditor } from '#tests/e2e/fixtures'
 import { layerDriver } from '#tests/helpers/canvas/layers'
 import { getUndoLabel } from '#tests/helpers/code-panel'
 
@@ -9,9 +8,7 @@ test('touch cancellation discards a rectangle in progress', async ({ browser, ba
   const context = await openContext(browser, { baseURL, hasTouch: true })
   try {
     const page = await context.newPage()
-    await page.goto('/?test&no-chrome&no-rulers')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page, '/?test&no-chrome&no-rulers')
     await page.keyboard.press('r')
     const bounds = expectDefined(await canvas.canvas.boundingBox(), 'canvas bounds')
     const session = await context.newCDPSession(page)
@@ -42,9 +39,7 @@ test('touch cancellation clears the selection marquee', async ({ browser, baseUR
   const context = await openContext(browser, { baseURL, hasTouch: true })
   try {
     const page = await context.newPage()
-    await page.goto('/?test&no-chrome&no-rulers')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page, '/?test&no-chrome&no-rulers')
     const bounds = expectDefined(await canvas.canvas.boundingBox(), 'canvas bounds')
     const session = await context.newCDPSession(page)
     const start = { x: bounds.x + 160, y: bounds.y + 140, id: 1 }

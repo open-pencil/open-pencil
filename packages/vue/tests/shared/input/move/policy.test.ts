@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import type { Editor } from '@open-pencil/core'
 
@@ -8,8 +8,6 @@ import { createSelectionMoveDrag } from '#vue/shared/input/select/move'
 import { createMoveHarness } from './harness'
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 // A host's move policy decides a drag while it previews, not only when it lands: a layer kept on
 // its line never leaves it, even for a frame.

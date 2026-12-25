@@ -1,11 +1,12 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { serializeSceneGraph, deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import {
@@ -36,12 +37,11 @@ function deleteWithEditor(graph: SceneGraph, ids: string[]): void {
   editor.deleteSelected()
 }
 
-const recordsOf = (bytes: Uint8Array) =>
-  parseFigBuffer(bytes.slice().buffer as ArrayBuffer).nodeChanges
+const recordsOf = (bytes: Uint8Array) => parseFigBuffer(bytes.slice().buffer).nodeChanges
 
 /** The Use instance's labels and the Button layer, once every page of the file is read. */
 function reopen(bytes: Uint8Array) {
-  const { session, graph } = openReaderSession(bytes.slice().buffer as ArrayBuffer, 'all')
+  const { session, graph } = openReaderSession(bytes.slice().buffer, 'all')
   for (const page of session.pages) session.loadPage(page.id)
   const named = (name: string) => [...graph.getAllNodes()].find((node) => node.name === name)
   const use = named('Use')
@@ -124,8 +124,7 @@ test.each(['all', 'first-page'] as const)(
   'a file opened with %s pages patches in a deleted main component as Figma keeps one',
   async (populate) => {
     await initCodec()
-    const bytes = await exportFigFile(buttonDocument().graph)
-    const graph = await parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate })
+    const graph = await reopenFig(buttonDocument().graph, { populate })
     opened = graph
     const button = [...graph.getAllNodes()].find((node) => node.name === 'Button')
     if (!button) throw new Error('Missing component')
@@ -147,8 +146,7 @@ test('a patched save leaves out a kept main component once its last instance is 
   await initCodec()
   const { graph: source, button } = buttonDocument()
   deleteWithEditor(source, [button])
-  const bytes = await exportFigFile(source)
-  const graph = await parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'all' })
+  const graph = await reopenFig(source, { populate: 'all' })
   opened = graph
   const use = [...graph.getAllNodes()].find((node) => node.name === 'Use')
   if (!use) throw new Error('Missing instance')
@@ -162,8 +160,7 @@ test('a patched save keeps a kept main component that a page not loaded yet uses
   const { graph: source, button } = buttonDocument()
   source.createInstance(button, source.getPages()[0].id, { name: 'Here' })
   deleteWithEditor(source, [button])
-  const bytes = await exportFigFile(source)
-  const graph = await parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'first-page' })
+  const graph = await reopenFig(source, { populate: 'first-page' })
   opened = graph
   const here = [...graph.getAllNodes()].find((node) => node.name === 'Here')
   if (!here) throw new Error('Missing instance')

@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { getSelectedIds } from '#tests/helpers/store'
 
 const editor = useEditorSetupWithClear()
 
@@ -24,30 +25,26 @@ function createFrameWithChildren() {
   })
 }
 
-function selectedIds() {
-  return editor.page.evaluate(() => [...(window.openPencil?.getStore?.().state.selectedIds ?? [])])
-}
-
 test('Enter, Shift+Enter, Tab, and Shift+Tab move through the layer tree', async () => {
   const { frameId, children } = await createFrameWithChildren()
   const [bottom, middle, top] = children
 
   await editor.page.keyboard.press('Enter')
-  expect(new Set(await selectedIds())).toEqual(new Set(children))
+  expect(new Set(await getSelectedIds(editor.page))).toEqual(new Set(children))
 
   await editor.page.keyboard.press('Shift+Enter')
-  expect(await selectedIds()).toEqual([frameId])
+  expect(await getSelectedIds(editor.page)).toEqual([frameId])
 
   await editor.page.evaluate((id) => window.openPencil?.getStore?.().select([id]), top)
   await editor.page.keyboard.press('Tab')
-  expect(await selectedIds()).toEqual([middle])
+  expect(await getSelectedIds(editor.page)).toEqual([middle])
   await editor.page.keyboard.press('Shift+Tab')
-  expect(await selectedIds()).toEqual([top])
+  expect(await getSelectedIds(editor.page)).toEqual([top])
   await editor.page.keyboard.press('Shift+Tab')
-  expect(await selectedIds()).toEqual([bottom])
+  expect(await getSelectedIds(editor.page)).toEqual([bottom])
 
   await editor.page.keyboard.press('Backslash')
-  expect(await selectedIds()).toEqual([frameId])
+  expect(await getSelectedIds(editor.page)).toEqual([frameId])
 })
 
 test('Tab keeps moving focus while a panel control holds it', async () => {
@@ -57,7 +54,7 @@ test('Tab keeps moving focus while a panel control holds it', async () => {
 
   await editor.page.keyboard.press('Tab')
 
-  expect(await selectedIds()).toEqual([frameId])
+  expect(await getSelectedIds(editor.page)).toEqual([frameId])
   await expect(button).not.toBeFocused()
 })
 
@@ -72,11 +69,11 @@ test('N and Shift+N zoom to the next and previous top-level frame', async () => 
   })
 
   await editor.page.keyboard.press('n')
-  expect(await selectedIds()).toEqual([frames[0]])
+  expect(await getSelectedIds(editor.page)).toEqual([frames[0]])
   await editor.page.keyboard.press('n')
-  expect(await selectedIds()).toEqual([frames[1]])
+  expect(await getSelectedIds(editor.page)).toEqual([frames[1]])
   await editor.page.keyboard.press('Shift+N')
-  expect(await selectedIds()).toEqual([frames[0]])
+  expect(await getSelectedIds(editor.page)).toEqual([frames[0]])
 })
 
 test('Page Down and Page Up switch pages', async () => {

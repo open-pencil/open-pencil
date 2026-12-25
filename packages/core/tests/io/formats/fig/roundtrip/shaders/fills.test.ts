@@ -1,6 +1,5 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
@@ -12,7 +11,8 @@ import {
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 setDefaultTimeout(60_000)
 
@@ -41,8 +41,7 @@ test('a shader fill keeps its frame and preset through a .fig archive', async ()
     pluginData: withShaderPaints(node, [paint], [{ ...shader, frame }])
   })
 
-  const bytes = await exportFigFile(graph)
-  const read = await parseFigFile(bytes.buffer as ArrayBuffer)
+  const read = await reopenFig(graph)
   const copy = expectDefined(
     collectAllNodes(read).find((candidate) => candidate.name === 'Shader'),
     'shader layer'
@@ -84,7 +83,7 @@ test('images stored under other names are written once, under the SHA-1 of their
     })
   }
 
-  const read = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+  const read = await reopenFig(graph)
   const figmaName = computeImageHash(png)
   const photos = collectAllNodes(read).filter((node) => node.name.startsWith('Photo'))
 

@@ -1,11 +1,9 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 async function openMCPPage(page: Page) {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-mcp').click()
 }

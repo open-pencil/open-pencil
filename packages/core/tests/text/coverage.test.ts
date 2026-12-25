@@ -7,26 +7,23 @@ import {
 } from '@open-pencil/core/text'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { repoPath } from '@open-pencil/test-support/paths'
-
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('font fallback coverage indexing', () => {
   test('collects glyphs after applying visual text case', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), { text: 'abc', textCase: 'UPPER' })
+    const node = graph.createNode('TEXT', firstPageId(graph), { text: 'abc', textCase: 'UPPER' })
     expect(collectGraphFontRequirements(graph, [node.id]).characters).toBe('ABC')
   })
 
   test('collects the list markers and the ellipsis a layout adds to the text', () => {
     const graph = new SceneGraph()
     const item = (listType: 'ORDERED' | 'UNORDERED') => ({ listType, indentation: 1 })
-    const list = graph.createNode('TEXT', pageId(graph), {
+    const list = graph.createNode('TEXT', firstPageId(graph), {
       text: 'a\nb',
       textParagraphs: [item('UNORDERED'), item('ORDERED')]
     })
-    const truncated = graph.createNode('TEXT', pageId(graph), {
+    const truncated = graph.createNode('TEXT', firstPageId(graph), {
       text: 'c',
       textTruncation: 'ENDING'
     })
@@ -42,7 +39,7 @@ describe('font fallback coverage indexing', () => {
     const data = await Bun.file(repoPath('packages/core/assets/InterVariable.ttf')).arrayBuffer()
     await fontManager.markLoaded(family, 'Regular', data)
     const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       text: 'A𠀀B',
       fontFamily: family,
       fontWeight: 400
@@ -56,7 +53,7 @@ describe('font fallback coverage indexing', () => {
     const data = await Bun.file(repoPath('packages/core/assets/InterVariable.ttf')).arrayBuffer()
     await fontManager.markLoaded(family, 'Regular', data)
     const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       text: '骨骨',
       textLanguage: 'ja-JP',
       fontFamily: family,
@@ -85,7 +82,7 @@ describe('font fallback coverage indexing', () => {
     await fontManager.markLoaded(cjkFamily, 'Regular', cjkData)
     await fontManager.markLoaded(latinFamily, 'Regular', latinData)
     const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       text: '😀你',
       fontFamily: cjkFamily,
       fontWeight: 400,

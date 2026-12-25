@@ -1,13 +1,7 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
-
-const editors: Array<ReturnType<typeof createEditor>> = []
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-})
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 function documentWith(librarySource: boolean) {
   const graph = new SceneGraph()
@@ -27,8 +21,7 @@ function documentWith(librarySource: boolean) {
   })
   const instance = graph.createInstance(component.id, shown.id)
   if (!instance) throw new Error('Expected instance')
-  const editor = createEditor({ graph })
-  editors.push(editor)
+  const editor = openTestEditor({ graph })
   editor.select([instance.id])
   return { editor, component, shown }
 }
@@ -65,8 +58,7 @@ describe('the view go to main component shows', () => {
     const instance = graph.createInstance(component.id, page.id)
     if (!instance) throw new Error('Expected instance')
     // The canvas Figma's probe showed with its panels open.
-    const editor = createEditor({ graph, getViewportSize: () => ({ width: 891, height: 911 }) })
-    editors.push(editor)
+    const editor = openTestEditor({ graph, getViewportSize: () => ({ width: 891, height: 911 }) })
     editor.state.zoom = zoom
     editor.select([instance.id])
     return { editor, component }

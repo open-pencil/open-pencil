@@ -1,5 +1,4 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 // The largest interface size grows the bar's rem-sized frame, which paging must leave room for.
 const CASES = [
@@ -31,9 +30,7 @@ for (const { animations, interfaceScale } of CASES) {
     })
     test('retains keyboard navigation', async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 })
-      await page.goto('/?test')
-      const canvas = new CanvasHelper(page)
-      await canvas.waitForInit()
+      const canvas = await openEditor(page)
       const toolbar = page.getByTestId('mobile-toolbar-container')
       await expect(toolbar).toHaveAttribute('role', 'toolbar')
       const tools = page.getByTestId('mobile-toolbar-tools')

@@ -1,12 +1,12 @@
-import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { describe, expect, test } from 'bun:test'
+import { readdir, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { corePackagePath } from '#core-tests/helpers/paths'
 import { build, defaultClientConditions, type Rolldown } from 'vite'
 
 import { openPencil, type OpenPencilPluginOptions } from '@open-pencil/core/node/vite'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 const CORE_SOURCE = corePackagePath('src')
 const CORE_ASSETS = corePackagePath('assets')
@@ -15,10 +15,6 @@ const CORE_ASSETS = corePackagePath('assets')
 const LOAD_CANVASKIT =
   "import { getCanvasKit } from '@open-pencil/core/canvaskit'\nwindow.loadCanvasKit = getCanvasKit\n"
 
-const roots: string[] = []
-
-afterAll(() => Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))))
-
 type Output = Array<Rolldown.OutputChunk | Rolldown.OutputAsset>
 
 async function buildPage(
@@ -26,8 +22,7 @@ async function buildPage(
   { base = '/', main = LOAD_CANVASKIT } = {}
 ): Promise<Output> {
   // Real path: Vite names the page by its path relative to the root, which a symlinked temp dir breaks.
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'open-pencil-vite-')))
-  roots.push(root)
+  const root = await realpath(await temporaryFolder('vite'))
   await writeFile(
     join(root, 'index.html'),
     '<!doctype html><html><head></head><body><script type="module" src="./main.js"></script></body></html>'

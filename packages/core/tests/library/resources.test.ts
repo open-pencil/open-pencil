@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
   createLibraryRevision,
   importLibraryAssets,
@@ -8,16 +7,14 @@ import {
   updateLibraryDefinitions
 } from '@open-pencil/core/library'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { isLibraryCollection, SceneGraph, type Fill } from '@open-pencil/scene-graph'
+import { isLibraryCollection, SceneGraph } from '@open-pencil/scene-graph'
 import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { paint } from '@open-pencil/test-support/paints'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const BLUE = { r: 0, g: 0, b: 1, a: 1 }
-
-function solid(): Fill {
-  return { type: 'SOLID', color: RED, opacity: 1, visible: true }
-}
 
 /** A library whose two components bind one token through an alias and share a style. */
 function library() {
@@ -30,14 +27,14 @@ function library() {
   const style = graph.createNode('RECTANGLE', page.id, {
     name: 'Outline',
     sharedStyleType: 'FILL',
-    fills: [solid()]
+    fills: [paint(RED)]
   })
   style.source.id = 'S:outline,'
   const component = (name: string) => {
     const node = graph.createNode('COMPONENT', page.id, {
       name,
       componentKey: name.toLowerCase(),
-      fills: [solid()],
+      fills: [paint(RED)],
       strokeStyleId: 'S:outline,'
     })
     graph.bindVariable(node.id, 'fills/0/color', accent.id)
@@ -102,7 +99,7 @@ describe('inserting library components', () => {
   test('brings the styles of a library read from a file', async () => {
     await initCodec()
     const { graph } = library()
-    const file = await parseFigFile((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+    const file = await reopenFig(graph)
     const consumer = new SceneGraph()
 
     const { componentId } = materializeLibraryAsset(consumer, await publish(file), 'button')
@@ -178,7 +175,7 @@ describe('renaming a library mode', () => {
     const button = graph.createNode('COMPONENT', page.id, {
       name: 'Button',
       componentKey: 'button',
-      fills: [solid()]
+      fills: [paint(RED)]
     })
     graph.bindVariable(button.id, 'fills/0/color', surface.id)
     const first = await publish(graph)
@@ -266,12 +263,12 @@ describe('using a library style or variable on its own', () => {
       variables: [red.id]
     })
     const card = consumer.createNode('RECTANGLE', consumer.getPages()[0].id, {
-      fills: [solid()],
+      fills: [paint(RED)],
       fillStyleId: 'S:outline,'
     })
     graph.variables.set(red.id, { ...red, valuesByMode: { [primitives.defaultModeId]: BLUE } })
     const outline = [...graph.getAllNodes()].find((node) => node.name === 'Outline')
-    graph.updateNode(expectDefined(outline).id, { fills: [{ ...solid(), color: BLUE }] })
+    graph.updateNode(expectDefined(outline).id, { fills: [{ ...paint(RED), color: BLUE }] })
     graph.bindVariable(expectDefined(outline).id, 'fills/0/color', red.id)
     const next = await publish(graph, first.manifest.revisionId)
 

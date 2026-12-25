@@ -1,6 +1,6 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { unpremultipliedPixels } from '#core-tests/helpers/figma-rows'
+import { testRenderer } from '#core-tests/canvas/helpers'
 import {
   BLACK,
   TARGET,
@@ -12,23 +12,21 @@ import {
   channel,
   darkPixels,
   exportLayer,
-  patternOf,
-  solid
+  patternOf
 } from '#core-tests/helpers/patterns'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type Effect, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 import { patternTilesOf } from '#core/canvas/patterns/tiles'
 import { createGraphEventSubscription } from '#core/editor/graph-events'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(TARGET, TARGET), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, TARGET, TARGET)
 const SHADOW: Effect = {
   type: 'DROP_SHADOW',
   color: { r: 0, g: 0, b: 1, a: 1 },
@@ -56,14 +54,8 @@ function canvasDarkPixels(graph: SceneGraph, page: string): number[] {
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   draw(graph, page)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = unpremultipliedPixels(ck, image)
-    return darkPixels(Array.from({ length: TARGET * TARGET }, (_, i) => pixels[i * 4]))
-  } finally {
-    image.delete()
-  }
+  const pixels = surfacePixels(ck, renderer.surface).data
+  return darkPixels(Array.from({ length: TARGET * TARGET }, (_, i) => pixels[i * 4]))
 }
 
 function darkPixelCount(graph: SceneGraph, page: string, firstRow = 0): number {
@@ -116,7 +108,7 @@ function selfPatternedSourceDarkPixels(tiledBeforeItsSource: boolean): number {
     y: HALF,
     width: HALF,
     height: HALF,
-    fills: [solid(WHITE)]
+    fills: [paint(WHITE)]
   })
   graph.createNode('RECTANGLE', source.id, {
     width: HALF,
@@ -126,7 +118,7 @@ function selfPatternedSourceDarkPixels(tiledBeforeItsSource: boolean): number {
   })
   addOutline(graph, source.id, { x: 4, y: 4, width: 12, height: 12 })
   if (target) {
-    graph.updateNode(target.id, { fills: [solid(WHITE), patternOf(source.id)] })
+    graph.updateNode(target.id, { fills: [paint(WHITE), patternOf(source.id)] })
   }
   renderer.invalidateAllPictures()
   return darkPixelCount(graph, page, HALF)
@@ -150,9 +142,9 @@ function sourceInTurnedParent(targetEffects: Effect[] = []) {
   const source = graph.createNode('FRAME', parent.id, {
     width: TILE,
     height: TILE,
-    fills: [solid(WHITE)]
+    fills: [paint(WHITE)]
   })
-  graph.createNode('RECTANGLE', source.id, { width: TILE, height: 3, fills: [solid(BLACK)] })
+  graph.createNode('RECTANGLE', source.id, { width: TILE, height: 3, fills: [paint(BLACK)] })
   const target = addTarget(graph, page, source, targetEffects)
   return { graph, page, source, target }
 }
@@ -342,7 +334,7 @@ describe('pattern tiles', () => {
       y: TARGET / 2,
       width: TARGET,
       height: TARGET / 2,
-      fills: [solid(WHITE), patternOf(source.id)]
+      fills: [paint(WHITE), patternOf(source.id)]
     })
     darkPixelCount(graph, page)
     exportLayer(ck, renderer, graph, page, plain)
@@ -407,7 +399,7 @@ describe('layer structure edits', () => {
     const frame = graph.createNode('FRAME', page, {
       width: TARGET,
       height: TARGET,
-      fills: [solid(WHITE)],
+      fills: [paint(WHITE)],
       effects: [BLUR]
     })
     const child = graph.createNode('RECTANGLE', frame.id, { width: 4, height: 4 })

@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { test, expect, openPage } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { test, expect, openPage, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 import { getSelectedNode, getEditingTextId, getNodeById } from '#tests/helpers/store'
 
 let page: Page
@@ -14,10 +14,7 @@ test.describe.configure({ mode: 'serial' })
 test.beforeAll(async ({ browser }) => {
   // Tall enough for the whole Typography section, which its screenshot shows.
   page = await openPage(browser, { viewport: { width: 1280, height: 1100 } })
-  await page.goto('/?test')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  canvas = await openEditor(page, '/?test', { clear: true })
 
   await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()

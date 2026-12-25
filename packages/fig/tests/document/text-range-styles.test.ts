@@ -6,17 +6,15 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { paint } from '@open-pencil/test-support/paints'
 
 const MUTED_COLOR: Color = { r: 0.5, g: 0.5, b: 0.5, a: 1 }
 const PRIMARY_COLOR: Color = { r: 0.2, g: 0.4, b: 0.9, a: 1 }
 
-const solid = (color: Color): NonNullable<NodeChange['fillPaints']> => [
-  { type: 'SOLID', color, opacity: 1, visible: true }
-]
-const MUTED = solid(MUTED_COLOR)
-const OUTDATED_PRIMARY = solid({ r: 0.9, g: 0.2, b: 0.2, a: 1 })
-const PRIMARY = solid(PRIMARY_COLOR)
-const OWN = solid({ r: 0.1, g: 0.8, b: 0.3, a: 1 })
+const MUTED = [paint(MUTED_COLOR)]
+const OUTDATED_PRIMARY = [paint({ r: 0.9, g: 0.2, b: 0.2, a: 1 })]
+const PRIMARY = [paint(PRIMARY_COLOR)]
+const OWN = [paint({ r: 0.1, g: 0.8, b: 0.3, a: 1 })]
 const ACCENT_COLOR: Color = { r: 0.9, g: 0.6, b: 0.1, a: 1 }
 const PRIMARY_LIBRARY_REF = { assetRef: { key: 'primary', version: '2:0' } }
 const HEADING_REF = { guid: guid(52) }
@@ -52,7 +50,7 @@ const STYLES: NodeChange[] = [
     guid: guid(53),
     type: 'RECTANGLE',
     styleType: 'FILL',
-    fillPaints: solid(ACCENT_COLOR)
+    fillPaints: [paint(ACCENT_COLOR)]
   }
 ]
 

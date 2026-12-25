@@ -1,16 +1,14 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type Stroke, type VectorNetwork } from '@open-pencil/scene-graph'
 import { maxOf } from '@open-pencil/std/arrays'
-import { expectDefined } from '@open-pencil/test-support/assert'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 const FRAME = 120
 const LEFT = 40
 const TOP = 40
@@ -81,28 +79,8 @@ function redRow(
       }
     ]
   })
-  const png = expectDefined(
-    renderNodesToImage(ck, renderer, graph, page, [host.id], {
-      scale: 1,
-      format: 'PNG',
-      trimTransparent: false
-    })
-  )
-  const image = expectDefined(ck.MakeImageFromEncoded(png))
-  try {
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: image.width(),
-        height: image.height(),
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-    return Array.from({ length: x1 - x0 + 1 }, (_, i) => pixels[(y * image.width() + x0 + i) * 4])
-  } finally {
-    image.delete()
-  }
+  const image = exportedPixels(ck, renderer, graph, page, [host.id], { trimTransparent: false })
+  return Array.from({ length: x1 - x0 + 1 }, (_, i) => image.at(x0 + i, y)[0])
 }
 
 const ONE = squares([0], [[0]])

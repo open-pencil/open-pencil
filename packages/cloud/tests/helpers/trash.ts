@@ -1,28 +1,10 @@
-import { contractClient, outcome } from '#cloud-tests/helpers/contract'
-import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
+import { cloudTestApp } from '#cloud-tests/helpers/app'
+import { cloudTestConfig } from '#cloud-tests/helpers/config'
+import { outcome } from '#cloud-tests/helpers/contract'
 import type { WorkspaceRole } from '#cloud/contract'
-import {
-  createBetterAuthAdapter,
-  createCloudApp,
-  parseCloudServerConfig,
-  type CloudActor,
-  type CloudErrorReporter
-} from '#cloud/server'
+import { type CloudActor, type CloudErrorReporter } from '#cloud/server'
 
 export const DAY_MS = 24 * 60 * 60_000
-
-const baseConfig = {
-  deployment: 'self-hosted',
-  publicURL: 'http://localhost:8787',
-  databaseURL: 'postgresql://test:test@localhost/test',
-  authSecret: 'integration-test-secret-at-least-32-characters',
-  s3Endpoint: 'http://localhost:9000',
-  s3Region: 'us-east-1',
-  s3Bucket: 'openpencil',
-  s3AccessKeyId: 'openpencil',
-  s3SecretAccessKey: 'openpencil-secret'
-}
 
 export const people = {
   alice: { userId: crypto.randomUUID(), email: 'alice@example.com', name: 'Alice' },
@@ -43,22 +25,19 @@ export type TrashAppOptions = {
  * roles a test gives them; each call acts as whoever `as` picked, Alice first.
  */
 export async function trashApp({ roles = {}, purgeGraceMs, reportError }: TrashAppOptions = {}) {
-  let actor: CloudActor = people.alice
-  const config = parseCloudServerConfig({
-    ...baseConfig,
-    ...(purgeGraceMs === undefined ? {} : { documentPurgeGraceMs: purgeGraceMs })
-  })
-  const runtime = await createCloudTestDatabase()
-  const objects = createMemoryObjectStore()
-  const app = createCloudApp({
-    config,
-    database: runtime.database,
-    auth: createBetterAuthAdapter(config, runtime.database),
-    objects: objects.store,
-    resolveSession: async () => actor,
+  const {
+    runtime,
+    objects,
+    app,
+    api,
+    as: actAs
+  } = await cloudTestApp({
+    config: cloudTestConfig(
+      purgeGraceMs === undefined ? {} : { documentPurgeGraceMs: purgeGraceMs }
+    ),
+    actor: people.alice,
     reportError
   })
-  const api = contractClient(app)
   await runtime.database
     .insertInto('user')
     .values(
@@ -86,7 +65,7 @@ export async function trashApp({ roles = {}, purgeGraceMs, reportError }: TrashA
     app,
     workspaceId,
     as(person: keyof typeof people) {
-      actor = people[person]
+      actAs(people[person])
     },
     async create(name: string): Promise<string> {
       return (await api.documents.create({ params: { workspaceId }, body: { name } })).document.id

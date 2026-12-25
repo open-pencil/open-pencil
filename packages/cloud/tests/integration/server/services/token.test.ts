@@ -1,17 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
+import { cloudTestApp } from '#cloud-tests/helpers/app'
 import { unusedAuthAdapter } from '#cloud-tests/helpers/auth'
-import { contractClient, outcome } from '#cloud-tests/helpers/contract'
-import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
+import { cloudTestConfig } from '#cloud-tests/helpers/config'
+import { outcome } from '#cloud-tests/helpers/contract'
 import { responseJSON } from '#cloud-tests/helpers/response'
 import { servicesTokenClaimsSchema, CLOUD_SERVICES_TOKEN_AUDIENCE } from '#cloud/contract'
 import {
   CLOUD_FEATURE_KEYS,
   CloudConfigError,
-  createCloudApp,
   loadServicesSigningKey,
-  parseCloudServerConfig,
   StaticEntitlementSource,
   type CloudActor
 } from '#cloud/server'
@@ -24,18 +22,6 @@ import {
   type JSONWebKeySet
 } from 'jose'
 import * as v from 'valibot'
-
-const baseConfig = {
-  deployment: 'self-hosted' as const,
-  publicURL: 'http://localhost:8787',
-  databaseURL: 'postgresql://test:test@localhost/test',
-  authSecret: 'integration-test-secret-at-least-32-characters',
-  s3Endpoint: 'http://localhost:9000',
-  s3Region: 'us-east-1',
-  s3Bucket: 'openpencil',
-  s3AccessKeyId: 'openpencil',
-  s3SecretAccessKey: 'openpencil-secret'
-}
 
 const member: CloudActor = { userId: 'member', email: 'member@example.com', name: 'Member' }
 const stranger: CloudActor = { userId: 'stranger', email: 'stranger@example.com', name: 'S' }
@@ -55,16 +41,21 @@ async function testApp(options: {
   entitlements?: Record<string, boolean | number>
   services?: boolean
 }) {
-  const runtime = await createCloudTestDatabase()
-  const config = parseCloudServerConfig(
+  const config = cloudTestConfig(
     options.services === false
-      ? baseConfig
+      ? {}
       : {
-          ...baseConfig,
           servicesEndpoint: 'https://services.example.com',
           servicesSigningKey: await signingKeyPEM()
         }
   )
+  const { runtime, app, api } = await cloudTestApp({
+    config,
+    auth: unusedAuthAdapter,
+    actor: options.actor,
+    entitlementSource: new StaticEntitlementSource(options.entitlements ?? {}),
+    servicesSigningKey: await loadServicesSigningKey(config)
+  })
   const workspaceId = crypto.randomUUID()
   await runtime.database
     .insertInto('workspace')
@@ -81,19 +72,9 @@ async function testApp(options: {
     .insertInto('workspaceMember')
     .values({ workspaceId, userId: member.userId, role: 'editor' })
     .execute()
-  const app = createCloudApp({
-    config,
-    database: runtime.database,
-    auth: unusedAuthAdapter(config),
-    objects: createMemoryObjectStore().store,
-    resolveSession: async () => options.actor,
-    entitlementSource: new StaticEntitlementSource(options.entitlements ?? {}),
-    servicesSigningKey: await loadServicesSigningKey(config)
-  })
   const client = testClient(app)
-  const api = contractClient(app)
   const requestToken = () => api.session.servicesToken({ body: { workspaceId } })
-  return { runtime, client, workspaceId, requestToken }
+  return { client, workspaceId, requestToken }
 }
 
 describe('Service tokens', () => {
@@ -105,53 +86,41 @@ describe('Service tokens', () => {
         [CLOUD_FEATURE_KEYS.monthlyCreditAllowance]: 5000
       }
     })
-    try {
-      const { token, expiresAt } = await context.requestToken()
+    const { token, expiresAt } = await context.requestToken()
 
-      const keys = await responseJSON(
-        await context.client['.well-known']['jwks.json'].$get(),
-        jwksSchema
-      )
-      const { payload, protectedHeader } = await jwtVerify(token, createLocalJWKSet(keys), {
-        issuer: 'http://localhost:8787',
-        audience: CLOUD_SERVICES_TOKEN_AUDIENCE
-      })
-      expect(protectedHeader.kid).toBe(keys.keys[0]?.kid)
-      expect(v.parse(servicesTokenClaimsSchema, payload)).toMatchObject({
-        sub: member.userId,
-        workspaceId: context.workspaceId,
-        // The credits are the workspace owner's, not the member's who asked.
-        accountId: 'owner',
-        monthlyCreditAllowance: 5000
-      })
-      expect(new Date(expiresAt).getTime()).toBe((payload.exp ?? 0) * 1000)
-    } finally {
-      await context.runtime.close()
-    }
+    const keys = await responseJSON(
+      await context.client['.well-known']['jwks.json'].$get(),
+      jwksSchema
+    )
+    const { payload, protectedHeader } = await jwtVerify(token, createLocalJWKSet(keys), {
+      issuer: 'http://localhost:8787',
+      audience: CLOUD_SERVICES_TOKEN_AUDIENCE
+    })
+    expect(protectedHeader.kid).toBe(keys.keys[0]?.kid)
+    expect(v.parse(servicesTokenClaimsSchema, payload)).toMatchObject({
+      sub: member.userId,
+      workspaceId: context.workspaceId,
+      // The credits are the workspace owner's, not the member's who asked.
+      accountId: 'owner',
+      monthlyCreditAllowance: 5000
+    })
+    expect(new Date(expiresAt).getTime()).toBe((payload.exp ?? 0) * 1000)
   })
 
   test('a workspace without the entitlement is refused, and one with no allowance gets null', async () => {
     const refused = await testApp({ actor: member })
-    try {
-      expect(await outcome(refused.requestToken())).toMatchObject({ status: 403 })
-    } finally {
-      await refused.runtime.close()
-    }
+    expect(await outcome(refused.requestToken())).toMatchObject({ status: 403 })
     const unlimited = await testApp({
       actor: member,
       entitlements: { [CLOUD_FEATURE_KEYS.cloudServices]: true }
     })
-    try {
-      const { token } = await unlimited.requestToken()
-      const keys = await responseJSON(
-        await unlimited.client['.well-known']['jwks.json'].$get(),
-        jwksSchema
-      )
-      const { payload } = await jwtVerify(token, createLocalJWKSet(keys))
-      expect(payload.monthlyCreditAllowance).toBeNull()
-    } finally {
-      await unlimited.runtime.close()
-    }
+    const { token } = await unlimited.requestToken()
+    const keys = await responseJSON(
+      await unlimited.client['.well-known']['jwks.json'].$get(),
+      jwksSchema
+    )
+    const { payload } = await jwtVerify(token, createLocalJWKSet(keys))
+    expect(payload.monthlyCreditAllowance).toBeNull()
   })
 
   test('someone outside the workspace cannot tell it exists', async () => {
@@ -159,11 +128,7 @@ describe('Service tokens', () => {
       actor: stranger,
       entitlements: { [CLOUD_FEATURE_KEYS.cloudServices]: true }
     })
-    try {
-      expect(await outcome(context.requestToken())).toMatchObject({ status: 404 })
-    } finally {
-      await context.runtime.close()
-    }
+    expect(await outcome(context.requestToken())).toMatchObject({ status: 404 })
   })
 
   test('a deployment without services publishes no keys and signs no tokens', async () => {
@@ -172,32 +137,16 @@ describe('Service tokens', () => {
       services: false,
       entitlements: { [CLOUD_FEATURE_KEYS.cloudServices]: true }
     })
-    try {
-      expect((await context.client['.well-known']['jwks.json'].$get()).status).toBe(404)
-      expect(await outcome(context.requestToken())).toMatchObject({ status: 404 })
-    } finally {
-      await context.runtime.close()
-    }
+    expect((await context.client['.well-known']['jwks.json'].$get()).status).toBe(404)
+    expect(await outcome(context.requestToken())).toMatchObject({ status: 404 })
   })
 
   test('an app configured with a key it was not given refuses to start', async () => {
-    const runtime = await createCloudTestDatabase()
-    try {
-      const config = parseCloudServerConfig({
-        ...baseConfig,
-        servicesEndpoint: 'https://services.example.com',
-        servicesSigningKey: await signingKeyPEM()
-      })
-      expect(() =>
-        createCloudApp({
-          config,
-          database: runtime.database,
-          auth: unusedAuthAdapter(config),
-          objects: createMemoryObjectStore().store
-        })
-      ).toThrow(CloudConfigError)
-    } finally {
-      await runtime.close()
-    }
+    const { appFor } = await cloudTestApp({ auth: unusedAuthAdapter })
+    const config = cloudTestConfig({
+      servicesEndpoint: 'https://services.example.com',
+      servicesSigningKey: await signingKeyPEM()
+    })
+    expect(() => appFor(null, { config, auth: unusedAuthAdapter })).toThrow(CloudConfigError)
   })
 })

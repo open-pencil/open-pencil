@@ -1,13 +1,14 @@
 import { beforeAll, describe, expect, mock, test } from 'bun:test'
 
-import { asDouble, expectRgbaPixels } from '#core-tests/canvas/helpers'
+import { asDouble, testRenderer } from '#core-tests/canvas/helpers'
+import { imagePixels } from '#core-tests/helpers/pixels'
 
 import type { Image as CKImage } from '@open-pencil/canvaskit'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { SkiaRenderer } from '#core/canvas'
 import { RenderChunkIndex, RenderChunkPictureCache } from '#core/canvas/renderer/chunks'
 import {
   deleteRenderedTile,
@@ -25,24 +26,6 @@ let ck: Awaited<ReturnType<typeof getCanvasKit>>
 beforeAll(async () => {
   ck = await getCanvasKit()
 })
-
-function color(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
-
-function pixels(image: ReturnType<typeof ck.MakeImageFromEncoded>, width: number, height: number) {
-  if (!image) throw new Error('Expected image')
-  return expectRgbaPixels(
-    image.readPixels(0, 0, {
-      width,
-      height,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    }),
-    'tile pixels'
-  )
-}
 
 /** The largest difference between two images in any channel. */
 function largestDifference(a: Uint8Array, b: Uint8Array) {
@@ -63,7 +46,7 @@ describe('tiles under glass', () => {
         y: 0,
         width: 16,
         height: 256,
-        fills: color(index % 2, index % 2, index % 2)
+        fills: [solid(index % 2, index % 2, index % 2)]
       })
     )
     const glass = graph.createNode('RECTANGLE', page.id, {
@@ -91,8 +74,8 @@ describe('tiles under glass', () => {
 
   test('glass across a tile edge bends what lies in the next tile, as drawn directly', () => {
     const { graph, page } = stripesUnderGlass()
-    const direct = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1024, 256), 'direct'))
-    const tiled = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1024, 256), 'tiled'))
+    const direct = testRenderer(ck, 1024, 256)
+    const tiled = testRenderer(ck, 1024, 256)
     const { index } = RenderChunkIndex.build(graph, page.id)
     const pictureCache = new RenderChunkPictureCache()
     const surfacePool = new TileSurfacePool()
@@ -118,7 +101,7 @@ describe('tiles under glass', () => {
       const tiledImage = tiled.surface.makeImageSnapshot()
 
       expect(
-        largestDifference(pixels(directImage, 1024, 256), pixels(tiledImage, 1024, 256))
+        largestDifference(imagePixels(ck, directImage).data, imagePixels(ck, tiledImage).data)
       ).toBeLessThanOrEqual(2)
       directImage.delete()
       tiledImage.delete()
@@ -126,8 +109,6 @@ describe('tiles under glass', () => {
       surfacePool.clear()
       pictureCache.clear()
       index.dispose()
-      direct.destroy()
-      tiled.destroy()
     }
   })
 
@@ -155,7 +136,7 @@ describe('tiles under glass', () => {
     // The stripe at 624 lies in the right tile only, 24 units past the glass's right edge.
     const stripe = expectDefined(stripes[39], 'stripe')
     const previousBounds = index.getChunksDependingOnNode(stripe.id).map((chunk) => ({ ...chunk }))
-    graph.updateNode(stripe.id, { fills: color(1, 0, 0) })
+    graph.updateNode(stripe.id, { fills: [solid(1, 0, 0)] })
     applyInvalidations(
       {
         index,

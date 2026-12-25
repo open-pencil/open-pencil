@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { nodeChangeToProps, sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
+import { nodeChangeToProps } from '#fig/node-change/index'
 
 import { getCompiledSchema, initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 function vectorMaskRecord() {
   const graph = new SceneGraph()
@@ -11,14 +12,7 @@ function vectorMaskRecord() {
     isMask: true,
     maskType: 'VECTOR'
   })
-  return sceneNodeToKiwi(
-    node,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable()
-  )[0]
+  return layerRecord(graph, node)
 }
 
 describe('Figma vector mask type', () => {

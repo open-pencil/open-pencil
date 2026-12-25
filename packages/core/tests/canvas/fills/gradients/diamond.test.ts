@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Fill } from '@open-pencil/scene-graph'
@@ -38,26 +41,12 @@ test('diamond contours use Manhattan distance and dispose their retained program
     expect(compiled).toHaveLength(1)
     draw()
     expect(effects()[0]).toBe(expectDefined(compiled[0], 'compiled program'))
-    const image = surface.makeImageSnapshot()
-    try {
-      const pixels = expectDefined(
-        image.readPixels(0, 0, {
-          width: 101,
-          height: 101,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        }),
-        'pixels'
-      )
-      const red = (x: number, y: number) => pixels[(y * 101 + x) * 4]
-      expect(red(50, 50)).toBe(0)
-      expect(red(75, 75)).toBe(red(100, 50))
-      expect(red(75, 75)).toBeGreaterThan(245)
-      expect(red(0, 0)).toBe(255)
-    } finally {
-      image.delete()
-    }
+    const image = surfacePixels(ck, surface)
+    const red = (x: number, y: number) => image.at(x, y)[0]
+    expect(red(50, 50)).toBe(0)
+    expect(red(75, 75)).toBe(red(100, 50))
+    expect(red(75, 75)).toBeGreaterThan(245)
+    expect(red(0, 0)).toBe(255)
   } finally {
     renderer.destroy()
   }
@@ -67,7 +56,7 @@ test('diamond contours use Manhattan distance and dispose their retained program
 
 test('diamond gradients preserve transformed contours and intermediate stops', async () => {
   const ck = await getCanvasKit()
-  const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(100, 100), 'surface'))
+  const renderer = testRenderer(ck, 100, 100)
   const graph = new SceneGraph()
   const page = expectDefined(graph.getPages()[0], 'page')
   const black = { r: 0, g: 0, b: 0, a: 1 }
@@ -84,35 +73,16 @@ test('diamond gradients preserve transformed contours and intermediate stops', a
     ]
   }
   const node = graph.createNode('RECTANGLE', page.id, { width: 100, height: 100, fills: [fill] })
-  try {
-    const canvas = renderer.surface.getCanvas()
-    canvas.clear(ck.TRANSPARENT)
-    renderer.renderShape(canvas, node, graph)
-    renderer.surface.flush()
-    const image = renderer.surface.makeImageSnapshot()
-    try {
-      const pixels = expectDefined(
-        image.readPixels(0, 0, {
-          width: 100,
-          height: 100,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        }),
-        'pixels'
-      )
-      const pixel = (x: number, y: number) =>
-        Array.from(pixels.slice((y * 100 + x) * 4, (y * 100 + x) * 4 + 4))
-      expect(pixel(50, 50)).toEqual([0, 0, 0, 255])
-      expect(pixel(50, 56)).toEqual([122, 0, 0, 255])
-      expect(pixel(62, 50)).toEqual(pixel(50, 56))
-      expect(pixel(50, 63)).toEqual([255, 10, 10, 255])
-      expect(pixel(76, 50)).toEqual(pixel(50, 63))
-      expect(pixel(50, 75)).toEqual([255, 255, 255, 255])
-    } finally {
-      image.delete()
-    }
-  } finally {
-    renderer.destroy()
-  }
+
+  const canvas = renderer.surface.getCanvas()
+  canvas.clear(ck.TRANSPARENT)
+  renderer.renderShape(canvas, node, graph)
+  const image = surfacePixels(ck, renderer.surface)
+  const pixel = (x: number, y: number) => image.at(x, y)
+  expect(pixel(50, 50)).toEqual([0, 0, 0, 255])
+  expect(pixel(50, 56)).toEqual([122, 0, 0, 255])
+  expect(pixel(62, 50)).toEqual(pixel(50, 56))
+  expect(pixel(50, 63)).toEqual([255, 10, 10, 255])
+  expect(pixel(76, 50)).toEqual(pixel(50, 63))
+  expect(pixel(50, 75)).toEqual([255, 255, 255, 255])
 })

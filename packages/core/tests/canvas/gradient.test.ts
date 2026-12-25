@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Fill, GradientTransform, SceneNode } from '@open-pencil/scene-graph'
@@ -54,24 +56,8 @@ async function render(type: Fill['type'], transform: number[], prepare?: Prepare
     const canvas = surface.getCanvas()
     canvas.clear(ck.TRANSPARENT)
     renderer.renderShape(canvas, node, graph)
-    surface.flush()
-    const image = surface.makeImageSnapshot()
-    try {
-      const pixels = expectDefined(
-        image.readPixels(0, 0, {
-          width: WIDTH,
-          height: HEIGHT,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        }),
-        'pixels'
-      )
-      return (x: number, y: number) =>
-        hue(Array.from(pixels.slice((y * WIDTH + x) * 4, (y * WIDTH + x) * 4 + 3)))
-    } finally {
-      image.delete()
-    }
+    const image = surfacePixels(ck, surface)
+    return (x: number, y: number) => hue(image.at(x, y).slice(0, 3))
   } finally {
     renderer.destroy()
   }

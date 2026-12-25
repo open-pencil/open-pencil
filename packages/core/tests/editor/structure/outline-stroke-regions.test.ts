@@ -7,13 +7,13 @@ import { vectorNetworkToPath } from '@open-pencil/core/vector'
 import type { Stroke, VectorNetwork } from '@open-pencil/scene-graph'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 afterEach(disposeFlattenEditors)
 
 const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
 const BLUE: Color = { r: 0, g: 0, b: 1, a: 1 }
-const solid = (color: Color) => ({ type: 'SOLID' as const, color, opacity: 1, visible: true })
-const stroke = (align: Stroke['align']): Stroke => ({ ...solid(RED), weight: 4, align })
+const stroke = (align: Stroke['align']): Stroke => ({ ...paint(RED), weight: 4, align })
 
 describe('outlineStrokeSelected on a vector network', () => {
   const network = (
@@ -52,7 +52,7 @@ describe('outlineStrokeSelected on a vector network', () => {
       width: 60,
       height: 40,
       vectorNetwork: network,
-      fills: [solid(BLUE)],
+      fills: [paint(BLUE)],
       strokes: [stroke(align)]
     })
     editor.select([vector.id])

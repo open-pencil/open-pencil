@@ -1,21 +1,18 @@
 import { describe, test, expect, beforeAll } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { firstPageId } from '@open-pencil/test-support/scene'
 beforeAll(async () => {
   await initCodec()
 })
 
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
-
 describe('Font family normalization on .fig export', () => {
   test('strips optical size suffix from font family', async () => {
     const graph = new SceneGraph()
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       name: 'Test',
       x: 0,
       y: 0,
@@ -27,8 +24,7 @@ describe('Font family normalization on .fig export', () => {
       fontSize: 14
     })
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const nodes = [...reimported.nodes.values()]
     const textNode = expectDefined(
@@ -40,7 +36,7 @@ describe('Font family normalization on .fig export', () => {
 
   test('preserves normal font family names', async () => {
     const graph = new SceneGraph()
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       name: 'Test',
       x: 0,
       y: 0,
@@ -52,8 +48,7 @@ describe('Font family normalization on .fig export', () => {
       fontSize: 14
     })
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const nodes = [...reimported.nodes.values()]
     const textNode = expectDefined(
@@ -65,7 +60,7 @@ describe('Font family normalization on .fig export', () => {
 
   test('strips Variable suffix from font family', async () => {
     const graph = new SceneGraph()
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       name: 'Test',
       x: 0,
       y: 0,
@@ -77,8 +72,7 @@ describe('Font family normalization on .fig export', () => {
       fontSize: 14
     })
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const nodes = [...reimported.nodes.values()]
     const textNode = expectDefined(
@@ -92,7 +86,7 @@ describe('Font family normalization on .fig export', () => {
 describe('TEXT node default fill', () => {
   test('TEXT node without explicit fills exports with solid black fill', async () => {
     const graph = new SceneGraph()
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       name: 'No Fill Specified',
       x: 0,
       y: 0,
@@ -104,8 +98,7 @@ describe('TEXT node default fill', () => {
       fontSize: 14
     })
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const nodes = [...reimported.nodes.values()]
     const textNode = expectDefined(
@@ -122,7 +115,7 @@ describe('TEXT node default fill', () => {
 
   test('TEXT node with explicit fill preserves it', async () => {
     const graph = new SceneGraph()
-    graph.createNode('TEXT', pageId(graph), {
+    graph.createNode('TEXT', firstPageId(graph), {
       name: 'Gold Text',
       x: 0,
       y: 0,
@@ -135,8 +128,7 @@ describe('TEXT node default fill', () => {
       fills: [{ type: 'SOLID', color: { r: 0.96, g: 0.72, b: 0, a: 1 }, opacity: 1, visible: true }]
     })
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const nodes = [...reimported.nodes.values()]
     const textNode = expectDefined(
@@ -151,7 +143,7 @@ describe('TEXT node default fill', () => {
 
   test('non-TEXT node still defaults to empty fills', async () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       x: 0,
       y: 0,

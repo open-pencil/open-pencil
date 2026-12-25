@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 
 import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 import { fillDriver } from '#tests/helpers/canvas/fill-driver'
 import { openTour } from '#tests/helpers/demo'
 import { propertyItems, propertySection } from '#tests/helpers/properties'
@@ -45,9 +45,7 @@ async function getSelectedStroke(page: Page) {
 }
 
 test('stroke picker updates stroke color on a rectangle', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
 
   await canvas.drawRect(120, 120, 180, 120)
   await propertySection(page, 'Stroke').getByRole('button', { name: 'Add stroke' }).click()
@@ -67,9 +65,7 @@ test('stroke picker updates stroke color on a rectangle', async ({ page }) => {
 })
 
 test('stroke picker alpha slider updates stroke opacity and alpha', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
 
   await canvas.drawRect(120, 120, 180, 120)
   await propertySection(page, 'Stroke').getByRole('button', { name: 'Add stroke' }).click()
@@ -88,9 +84,7 @@ test('stroke picker hsb saturation and brightness sliders update stroke color on
   page,
   tour
 }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/demo?test')
-  await canvas.waitForInit()
+  const canvas = await openEditor(page, '/demo?test')
   await openTour(page, tour)
 
   await page.evaluate(async () => {
@@ -146,9 +140,7 @@ test('stroke picker hsb saturation and brightness sliders update stroke color on
 test('bound stroke picker is non-destructive, keeps a detaching edit on Escape, and undoes it in one step', async ({
   page
 }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   await canvas.drawRect(120, 120, 180, 120)
   await propertySection(page, 'Stroke').getByRole('button', { name: 'Add stroke' }).click()
   await canvas.waitForRender()

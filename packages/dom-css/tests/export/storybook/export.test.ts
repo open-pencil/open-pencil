@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { mkdtemp, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { invalidCheckboxSet } from '#dom-css-tests/behaviours/fixtures/controls'
@@ -11,6 +10,7 @@ import { es } from '@open-pencil/emit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { emptyBehaviour, withBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { appendAll } from '@open-pencil/std/arrays'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 function buttonGraph() {
   const graph = new SceneGraph()
@@ -73,7 +73,7 @@ function importSources(content: string): string[] {
 }
 
 async function importStory(content: string): Promise<StoryModule> {
-  const dir = await mkdtemp(join(tmpdir(), 'open-pencil-storybook-'))
+  const dir = await temporaryFolder('storybook')
   const path = join(dir, 'story.ts')
   await writeFile(path, content)
   return import(path)

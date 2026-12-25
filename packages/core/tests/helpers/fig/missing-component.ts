@@ -1,8 +1,8 @@
 import { archiveOfRecords } from '#core-tests/helpers/fig/archive'
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 
 import { createEditor, type Editor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
-import { parseFigBuffer } from '@open-pencil/fig'
+import { parseFigFile, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
@@ -109,7 +109,7 @@ export async function written(graph: SceneGraph): Promise<NodeChange[]> {
   if (star) {
     graph.updateNode(star.node.id, { opacity: 0.9 })
   }
-  return parseFigBuffer((await exportFigFile(graph)).slice().buffer).nodeChanges
+  return await savedFigRecords(graph)
 }
 
 export function record(changes: readonly NodeChange[], name: string): NodeChange {

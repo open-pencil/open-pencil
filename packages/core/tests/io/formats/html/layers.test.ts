@@ -2,14 +2,11 @@ import { describe, expect, test } from 'bun:test'
 
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
 import { UNNAMED_HTML_PAGE } from '@open-pencil/core/io/formats/html/naming'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 async function layers(html: string) {
   const { graph } = await readHTMLDocument(html)
-  return (name: string) => {
-    const node = [...graph.getAllNodes()].find((candidate) => candidate.name === name)
-    if (!node) throw new Error(`No ${name}`)
-    return node
-  }
+  return (name: string) => layerNamed(graph, name)
 }
 
 const RING = 'background:white;width:60px;height:30px;box-shadow:0 0 0 3px red'

@@ -2,15 +2,9 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Fill } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { textCaretColor } from '#core/canvas/overlays/text-edit'
-
-const solid = (r: number, g: number, b: number, opacity = 1): Fill => ({
-  type: 'SOLID',
-  color: { r, g, b, a: 1 },
-  opacity,
-  visible: true
-})
 
 function textNode(fills: Fill[], runs: Array<[start: number, length: number, fills: Fill[]]> = []) {
   return createDefaultNode(() => 'caret-text', 'TEXT', {

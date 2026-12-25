@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import {
   toolbarFlyoutItemTestId,
   toolbarFlyoutTestId,
@@ -21,9 +20,7 @@ function toolbarOrder(page: Page) {
 test('the toolbar hides, reorders and regroups tools from Settings and keeps the layout', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
 
   await page.getByTestId('toolbar').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Customize toolbar…' }).click()
@@ -86,9 +83,7 @@ async function dockFromMenu(page: Page, group: 'Position' | 'Alignment', name: s
 test('the toolbar docks to any edge and end from its menu and Settings, and stays there', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const toolbar = page.getByTestId('toolbar')
 
   await dockFromMenu(page, 'Position', 'Left')

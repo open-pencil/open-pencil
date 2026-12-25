@@ -1,10 +1,10 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getLayerOverride } from '@open-pencil/scene-graph/instances'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 beforeAll(() => registerTestFont())
 
@@ -30,8 +30,7 @@ for (const text of ['User edit', '']) {
     expect(edited.children[0].characters).toBe(text)
     expect(inherited.children[0].characters).toBe('Component edit')
 
-    const bytes = await exportFigFile(graph)
-    const restored = await parseFigFile(bytes.buffer as ArrayBuffer)
+    const restored = await reopenFig(graph)
     for (const [name, expected] of [
       ['Edited', text],
       ['Inherited', 'Component edit']

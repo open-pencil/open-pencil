@@ -1,21 +1,20 @@
-import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { describe, expect, mock, test } from 'bun:test'
 
 import { reactive, ref } from 'vue'
 
-import { createDefaultEditorState, createEditor, type Editor } from '@open-pencil/core'
+import { createDefaultEditorState, type Editor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { startPenInput, updatePenHover } from '#vue/canvas/pen/input'
 import { resolveVertexSnap } from '#vue/shared/input/snap/resolve'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.setTool('PEN')
   return editor
 }
@@ -96,7 +95,7 @@ describe('pen vertex snapping', () => {
 test('undo takes back pen points when the editor state is reactive', () => {
   const graph = new SceneGraph()
   const page = expectDefined(graph.getPages()[0])
-  editor = createEditor({ graph, state: reactive(createDefaultEditorState(page.id)) })
+  editor = openTestEditor({ graph, state: reactive(createDefaultEditorState(page.id)) })
   editor.setTool('PEN')
   click(0, 0)
   click(100, 0)
@@ -234,7 +233,7 @@ describe('where a pen point lands', () => {
       ])
       editor.dispose()
     }
-    editor = createEditor()
+    editor = openTestEditor()
   })
 
   test('the hover cursor shows where the next point lands', () => {

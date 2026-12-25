@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type Stroke } from '@open-pencil/scene-graph'
 import { createMeshPaint, uniformMesh, withMeshPaints } from '@open-pencil/scene-graph/mesh'
@@ -21,26 +23,10 @@ async function draw(build: (graph: SceneGraph, pageId: string) => string) {
     const canvas = surface.getCanvas()
     canvas.clear(ck.TRANSPARENT)
     renderer.renderShape(canvas, node, graph)
-    surface.flush()
-    const image = surface.makeImageSnapshot()
-    try {
-      const pixels = expectDefined(
-        image.readPixels(0, 0, {
-          width: SIZE,
-          height: SIZE,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        }),
-        'pixels'
-      )
-      return {
-        at: (x: number, y: number) =>
-          Array.from(pixels.subarray((y * SIZE + x) * 4, (y * SIZE + x) * 4 + 4)),
-        cached: renderer.meshes.drawn.size
-      }
-    } finally {
-      image.delete()
+    const image = surfacePixels(ck, surface)
+    return {
+      at: (x: number, y: number) => image.at(x, y),
+      cached: renderer.meshes.drawn.size
     }
   } finally {
     renderer.destroy()

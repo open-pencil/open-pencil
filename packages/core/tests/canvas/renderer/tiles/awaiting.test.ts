@@ -1,17 +1,13 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 
 import { TiledSceneController } from '#core/canvas/renderer/tiles'
 import { MAX_AWAITING_TILES, MAX_HELD_TILES } from '#core/canvas/renderer/tiles/awaiting'
 
-import {
-  createGridScene,
-  isUnsettled,
-  pixelAt,
-  renderFramesWhile,
-  renderUntilSettled
-} from './helpers'
+import { createGridScene, isUnsettled, renderFramesWhile, renderUntilSettled } from './helpers'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -66,7 +62,7 @@ describe('tiles whose programs are compiling', () => {
       const settled = renderUntilSettled(controller, { renderer, graph })
       expect(settled.covered).toBe(true)
       expect(isUnsettled(settled)).toBe(false)
-      expect(pixelAt(ck, surface, 40, 40)).toEqual([51, 102, 204, 255])
+      expect(surfacePixels(ck, surface).at(40, 40)).toEqual([51, 102, 204, 255])
     } finally {
       destroy()
     }
@@ -83,7 +79,7 @@ describe('tiles whose programs are compiling', () => {
       const zoomed = renderFramesWhile(controller, { renderer, graph }, 0, () => false, 1, 1)
       expect(zoomed.pending).toBe(true)
       expect(zoomed.uncoveredContentAreaCount).toBe(0)
-      expect(pixelAt(ck, surface, 80, 80)).toEqual([51, 102, 204, 255])
+      expect(surfacePixels(ck, surface).at(80, 80)).toEqual([51, 102, 204, 255])
     } finally {
       destroy()
     }
@@ -102,7 +98,7 @@ describe('tiles whose programs are compiling', () => {
       })
       controller.invalidateNode(first.id, graph)
       renderFramesWhile(controller, { renderer, graph }, 30, (frame) => frame.pending, 2)
-      expect(pixelAt(ck, surface, 40, 40)).toEqual([255, 0, 0, 255])
+      expect(surfacePixels(ck, surface).at(40, 40)).toEqual([255, 0, 0, 255])
     } finally {
       destroy()
     }
@@ -120,7 +116,7 @@ describe('tiles whose programs are compiling', () => {
 
       programs.ready = true
       renderFramesWhile(controller, { renderer, graph }, 30, isUnsettled, 2)
-      expect(pixelAt(ck, surface, 40, 40)).toEqual([255, 0, 0, 255])
+      expect(surfacePixels(ck, surface).at(40, 40)).toEqual([255, 0, 0, 255])
     } finally {
       destroy()
     }
@@ -142,11 +138,11 @@ describe('tiles whose programs are compiling', () => {
       const waiting = renderFramesWhile(controller, { renderer, graph }, 3, isUnsettled, 2)
       expect(waiting.pending).toBe(true)
       expect(waiting.uncoveredContentAreaCount).toBe(0)
-      expect(pixelAt(ck, surface, 40, 40)).toEqual([51, 102, 204, 255])
+      expect(surfacePixels(ck, surface).at(40, 40)).toEqual([51, 102, 204, 255])
 
       programs.ready = true
       renderFramesWhile(controller, { renderer, graph }, 30, isUnsettled, 2)
-      expect(pixelAt(ck, surface, 40, 40)).toEqual([255, 0, 0, 255])
+      expect(surfacePixels(ck, surface).at(40, 40)).toEqual([255, 0, 0, 255])
     } finally {
       destroy()
     }
@@ -166,7 +162,7 @@ describe('tiles whose programs are compiling', () => {
       graph.updateNode(first.id, { fills: RED })
       for (const reason of order) controller.invalidateNode(first.id, graph, reason)
       renderFramesWhile(controller, { renderer, graph }, 30, (frame) => frame.pending, 2)
-      expect(pixelAt(ck, surface, 40, 40)).toEqual([255, 0, 0, 255])
+      expect(surfacePixels(ck, surface).at(40, 40)).toEqual([255, 0, 0, 255])
     } finally {
       destroy()
     }

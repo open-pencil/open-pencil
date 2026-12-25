@@ -26,33 +26,29 @@ describe('move history', () => {
 
 test('undo of a drag out of a skewed or turned frame gives back the turn and the size', () => {
   const h = createMoveHarness()
-  try {
-    for (const turn of [{ skew: 30 }, { rotation: 20 }]) {
-      const frame = h.node('FRAME', h.page, { width: 300, height: 300, ...turn })
-      const { id } = h.node('RECTANGLE', frame.id, {
-        x: 100,
-        y: 120,
-        width: 100,
-        height: 60,
-        rotation: 30
-      })
-      const shape = () => {
-        const { parentId, rotation, skew, width, height } = h.editor.graph.getNode(id) ?? {}
-        return { parentId, rotation, skew, width, height }
-      }
-      const before = shape()
-      h.drag([id], [150, 150], [900, 150])
-      const after = shape()
-      expect(after.parentId).toBe(h.page)
-      expect(after.rotation).not.toBe(30)
-      h.editor.undoAction()
-      expect(shape()).toEqual(before)
-      h.editor.redoAction()
-      expect(shape()).toEqual(after)
-      h.editor.graph.deleteNode(id)
-      h.editor.graph.deleteNode(frame.id)
+  for (const turn of [{ skew: 30 }, { rotation: 20 }]) {
+    const frame = h.node('FRAME', h.page, { width: 300, height: 300, ...turn })
+    const { id } = h.node('RECTANGLE', frame.id, {
+      x: 100,
+      y: 120,
+      width: 100,
+      height: 60,
+      rotation: 30
+    })
+    const shape = () => {
+      const { parentId, rotation, skew, width, height } = h.editor.graph.getNode(id) ?? {}
+      return { parentId, rotation, skew, width, height }
     }
-  } finally {
-    h.editor.dispose()
+    const before = shape()
+    h.drag([id], [150, 150], [900, 150])
+    const after = shape()
+    expect(after.parentId).toBe(h.page)
+    expect(after.rotation).not.toBe(30)
+    h.editor.undoAction()
+    expect(shape()).toEqual(before)
+    h.editor.redoAction()
+    expect(shape()).toEqual(after)
+    h.editor.graph.deleteNode(id)
+    h.editor.graph.deleteNode(frame.id)
   }
 })

@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import { named } from '#core-tests/helpers/html/kit'
-
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
 import { behaviourControls } from '@open-pencil/dom-css/export'
 import { missingBindings, readBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 const TRACK = 'display:flex;width:32px;height:18px;padding:2px;border-radius:9px;border:0'
 const THUMB = 'display:block;width:14px;height:14px;border-radius:7px;background:#fff'
@@ -63,7 +62,7 @@ describe('controls a page marks with Reka UI elements', () => {
       `<div data-op-component-set="Switch">${switchVariant('Off')}${switchVariant('On')}</div>`,
       { components: true }
     )
-    const set = named(graph, 'Switch')
+    const set = layerNamed(graph, 'Switch')
     const behaviour = readBehaviour(set)
     const state = set.componentPropertyDefinitions.find(({ name }) => name === 'State')
     expect(behaviour).toMatchObject({
@@ -90,7 +89,7 @@ describe('controls a page marks with Reka UI elements', () => {
       `<div data-op-component-set="Switch">${switchVariant('Off')}${switchVariant('On')}</div>`,
       { components: true }
     )
-    const set = named(graph, 'Switch')
+    const set = layerNamed(graph, 'Switch')
     const thumbs = graph
       .getChildren(set.id)
       .map((variant) => graph.getChildren(variant.id)[0]?.name)
@@ -109,7 +108,7 @@ describe('controls a page marks with Reka UI elements', () => {
       `<div data-op-component-set="Item">${item('Off')}${item('On')}</div>`,
       { components: true }
     )
-    const set = named(graph, 'Item')
+    const set = layerNamed(graph, 'Item')
     const behaviour = readBehaviour(set)
     expect(Object.keys(behaviour?.parts ?? {}).sort()).toEqual(['content', 'header', 'trigger'])
     expect(behaviour && missingBindings(graph, set, behaviour)).toEqual([])
@@ -164,7 +163,7 @@ describe('controls a page marks with Reka UI elements', () => {
     const { graph } = await readHTMLDocument(radioGroups(radioGroup('Type=Default', COLUMN)), {
       components: true
     })
-    const group = named(graph, 'Radio Group')
+    const group = layerNamed(graph, 'Radio Group')
     const behaviour = readBehaviour(group)
     expect(behaviour?.kind).toBe('radioGroup')
     if (!behaviour) throw new Error('No behaviour')
@@ -193,7 +192,7 @@ describe('controls a page marks with Reka UI elements', () => {
       ),
       { components: true }
     )
-    const group = named(graph, 'Radio Group')
+    const group = layerNamed(graph, 'Radio Group')
     const behaviour = readBehaviour(group)
     if (!behaviour) throw new Error('No behaviour')
     expect(missingBindings(graph, group, behaviour)).toEqual([])
@@ -210,7 +209,7 @@ describe('controls a page marks with Reka UI elements', () => {
       ),
       { components: true }
     )
-    const [variant] = graph.getChildren(named(graph, 'Radio Group').id)
+    const [variant] = graph.getChildren(layerNamed(graph, 'Radio Group').id)
     const [items] = graph.getChildren(variant.id)
     expect(items.layoutMode).toBe('GRID')
     expect(items.gridTemplateColumns).toHaveLength(2)
@@ -221,7 +220,7 @@ describe('controls a page marks with Reka UI elements', () => {
       `<button data-op-component="Plain" data-op-reka="Switch.Root" style="${TRACK}"><span data-op-reka="Switch.Thumb" style="${THUMB}"></span></button>`,
       { components: true }
     )
-    expect(readBehaviour(named(graph, 'Plain'))).toBeNull()
+    expect(readBehaviour(layerNamed(graph, 'Plain'))).toBeNull()
   })
 
   test('take variants that bind the control alike however their JSON is written', async () => {
@@ -234,7 +233,7 @@ describe('controls a page marks with Reka UI elements', () => {
       `<div data-op-component-set="Switch">${off}${on}</div>`,
       { components: true }
     )
-    expect(readBehaviour(named(graph, 'Switch'))?.kind).toBe('switch')
+    expect(readBehaviour(layerNamed(graph, 'Switch'))?.kind).toBe('switch')
   })
 
   test('give an instance of a group the slot its items are held in', async () => {
@@ -248,7 +247,7 @@ describe('controls a page marks with Reka UI elements', () => {
           .replace(' data-op-behaviour="{}"', '')}</div>`,
       { components: true }
     )
-    const [instance] = graph.getChildren(named(graph, 'page').id)
+    const [instance] = graph.getChildren(layerNamed(graph, 'page').id)
     expect(instance.type).toBe('INSTANCE')
     const [items] = graph.getChildren(instance.id)
     expect(items.name).toBe('Items')
@@ -264,7 +263,7 @@ describe('controls a page marks with Reka UI elements', () => {
       ),
       { components: true }
     )
-    const component = named(graph, 'Tabs')
+    const component = layerNamed(graph, 'Tabs')
     const behaviour = readBehaviour(component)
     expect(behaviour?.kind).toBe('tabs')
     if (!behaviour) throw new Error('No behaviour')
@@ -290,7 +289,7 @@ describe('controls a page marks with Reka UI elements', () => {
         `<div id="page">${radio('Off', 'data-op-instance="Radio" data-op-variant="Checked=Off"')}</div>`,
       { components: true }
     )
-    const [instance] = graph.getChildren(named(graph, 'page').id)
+    const [instance] = graph.getChildren(layerNamed(graph, 'page').id)
     expect(instance.type).toBe('INSTANCE')
   })
 })
@@ -309,7 +308,7 @@ describe("a menu's listing a page marks", () => {
       </div>`,
       { components: true }
     )
-    const instance = graph.createInstance(named(graph, 'Fruit').id, graph.getPages()[0].id)
+    const instance = graph.createInstance(layerNamed(graph, 'Fruit').id, graph.getPages()[0].id)
     if (!instance) throw new Error('No instance')
     const [control] = behaviourControls(graph, instance.id).values()
     expect(control?.options.map(({ text }) => text)).toEqual(['Apple', 'Banana', 'Pear'])
@@ -327,7 +326,7 @@ describe("a menu's listing a page marks", () => {
       </div>`,
       { components: true }
     )
-    const instance = graph.createInstance(named(graph, 'Fruit').id, graph.getPages()[0].id)
+    const instance = graph.createInstance(layerNamed(graph, 'Fruit').id, graph.getPages()[0].id)
     if (!instance) throw new Error('No instance')
     const [control] = behaviourControls(graph, instance.id).values()
     expect(control?.options.map(({ text }) => text)).toEqual(['Pear'])
@@ -351,7 +350,7 @@ describe("a menu's listing a page marks", () => {
       </div>`,
       { components: true }
     )
-    const menu = named(graph, 'Menu')
+    const menu = layerNamed(graph, 'Menu')
     const instance = graph.createInstance(menu.id, graph.getPages()[0].id)
     if (!instance) throw new Error('No instance')
     const [control] = behaviourControls(graph, instance.id).values()

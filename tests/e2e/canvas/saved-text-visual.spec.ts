@@ -1,5 +1,4 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { showView } from '#tests/helpers/canvas/page-scene'
 import {
   createFallbackText,
@@ -16,9 +15,7 @@ const MESSAGE = 'A sentence long enough that it has to wrap onto a second line.'
 test('wrapped text keeps its lines after a .fig is saved and reopened (#914)', async ({ page }) => {
   // The text is set in bundled Inter: an empty Fontsource catalog keeps reopening off the network.
   await mockFontsource(page, [])
-  await page.goto('/?test&no-chrome&no-rulers')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page, '/?test&no-chrome&no-rulers')
   await createWrappedText(page, MESSAGE)
   await saveAsAndReopenWrappedText(page)
 
@@ -37,9 +34,7 @@ for (const { style, italic, snapshot } of FALLBACK_STYLES) {
     page
   }) => {
     await mockFontsource(page, [])
-    await page.goto('/?test&no-chrome&no-rulers')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page, '/?test&no-chrome&no-rulers')
     const sampleId = await createFallbackText(page, { italic })
     await saveCopyAndReopenFallbackText(page)
 

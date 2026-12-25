@@ -4,7 +4,6 @@ import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import {
   getCodeNodeSummaries,
   getCodePreviewLinks,
-  getFirstSelectedNodeId,
   getUndoLabel,
   hasNode,
   hasNodeNamed,
@@ -12,6 +11,7 @@ import {
   waitForNodeNamed
 } from '#tests/helpers/code-panel'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
+import { getFirstSelectedNodeId } from '#tests/helpers/store'
 
 const editor = useEditorSetup('/?test', { clock: true })
 

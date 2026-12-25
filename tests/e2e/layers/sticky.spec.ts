@@ -1,14 +1,11 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { layerDriver } from '#tests/helpers/canvas/layers'
 
 /** A frame with enough children to scroll past its own row, expanded in the layers panel. */
 async function scrolledFrame(page: Page) {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
   await canvas.clearCanvas()
 

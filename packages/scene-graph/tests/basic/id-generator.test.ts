@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, setIdSession } from '@open-pencil/scene-graph'
-
-import { pageId } from './helpers'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 function sequence(prefix: string): () => string {
   let next = 1
@@ -12,7 +11,7 @@ function sequence(prefix: string): () => string {
 describe('SceneGraph ID generator', () => {
   test('scopes imported allocation through nested work and restores authoring after errors', () => {
     const graph = new SceneGraph(sequence('7'))
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const imported = sequence('12')
     expect(() =>
       graph.applyImportedStateDuring(() => {
@@ -35,8 +34,8 @@ describe('SceneGraph ID generator', () => {
     const graph = new SceneGraph(sequence('7'))
 
     expect(graph.rootId).toBe('7:1')
-    expect(pageId(graph)).toBe('7:2')
-    expect(graph.createNode('RECTANGLE', pageId(graph)).id).toBe('7:3')
+    expect(firstPageId(graph)).toBe('7:2')
+    expect(graph.createNode('RECTANGLE', firstPageId(graph)).id).toBe('7:3')
     const collection = graph.createCollection('Colors')
     expect(collection.id).toBe('7:4')
     expect(collection.defaultModeId).toBe('7:5')
@@ -45,7 +44,7 @@ describe('SceneGraph ID generator', () => {
 
   test('skips generated IDs already used by nodes, variables, collections, or modes', () => {
     const graph = new SceneGraph(sequence('7'))
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     graph.createNode('RECTANGLE', page, { id: '7:3' })
     graph.addCollection({
       id: '7:4',
@@ -73,12 +72,12 @@ describe('SceneGraph ID generator', () => {
     const collection = graph.createCollection('Colors')
     graph.addMode(collection.id, '7:5', 'Dark')
 
-    expect(graph.createNode('RECTANGLE', pageId(graph)).id).toBe('7:6')
+    expect(graph.createNode('RECTANGLE', firstPageId(graph)).id).toBe('7:6')
   })
 
   test('the default generator counts up in one random session outside the reserved sessions', () => {
     const graph = new SceneGraph()
-    const [root, page] = [graph.rootId, pageId(graph)].map((id) => id.split(':').map(Number))
+    const [root, page] = [graph.rootId, firstPageId(graph)].map((id) => id.split(':').map(Number))
 
     expect(root[0]).toBeGreaterThanOrEqual(2)
     expect(root[0]).toBeLessThan(2 ** 31)
@@ -89,7 +88,7 @@ describe('SceneGraph ID generator', () => {
     const previous = setIdSession(2_000_000_000)
     try {
       const graph = new SceneGraph()
-      const ids = [graph.rootId, pageId(graph), graph.createCollection('Colors').id]
+      const ids = [graph.rootId, firstPageId(graph), graph.createCollection('Colors').id]
       for (const id of ids) expect(id).toMatch(/^2000000000:\d+$/)
     } finally {
       setIdSession(previous)
@@ -118,7 +117,7 @@ describe('SceneGraph ID generator', () => {
 
   test('walks a sequence past more taken IDs than any fixed cap', () => {
     const graph = new SceneGraph(sequence('9'))
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     for (let i = 3; i <= 2002; i++) graph.createNodeWithId(`9:${i}`, 'RECTANGLE', page)
 
     expect(graph.createNode('RECTANGLE', page).id).toBe('9:2003')

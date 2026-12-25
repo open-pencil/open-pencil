@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { autoFrame, loadFixtureGraph, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, loadFixtureGraph, rect } from '#core-tests/helpers/layout'
 
 import { createEditor } from '@open-pencil/core'
 import { computeAllLayouts, setTextMeasurer } from '@open-pencil/core/layout'
@@ -8,10 +8,11 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 import { heavy, HEAVY_TEST_TIMEOUT_MS } from '@open-pencil/test-support/heavy'
+import { firstPageId } from '@open-pencil/test-support/scene'
 heavy('text measurement', () => {
   test('derived text layout preserves imported auto-layout text bounds during measurement', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const tabs = autoFrame(graph, page, {
       width: 180,
       height: 42,
@@ -50,7 +51,7 @@ heavy('text measurement', () => {
 
   test('direct imported text keeps its NodeChange bounds over glyph layout metadata', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = autoFrame(graph, page, {
       width: 424,
       height: 100,
@@ -92,7 +93,7 @@ heavy('text measurement', () => {
 
   test('live text without derived glyphs still uses CanvasKit measurement', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const tabs = autoFrame(graph, page, {
       width: 180,
       height: 42,
@@ -216,7 +217,7 @@ heavy('text measurement', () => {
 
   test('WIDTH_AND_HEIGHT text uses measured width in centered layout', () => {
     const graph = new SceneGraph()
-    const pid = pageId(graph)
+    const pid = firstPageId(graph)
 
     const frame = autoFrame(graph, pid, {
       width: 300,
@@ -266,7 +267,7 @@ heavy('text measurement', () => {
 
   test('without measurer, text preserves stored dimensions from .fig import', () => {
     const graph = new SceneGraph()
-    const pid = pageId(graph)
+    const pid = firstPageId(graph)
 
     const frame = autoFrame(graph, pid, {
       width: 300,
@@ -296,7 +297,7 @@ heavy('text measurement', () => {
 
   test('without measurer, text with 100x100 default falls back to estimate', () => {
     const graph = new SceneGraph()
-    const pid = pageId(graph)
+    const pid = firstPageId(graph)
 
     const frame = autoFrame(graph, pid, {
       width: 300,
@@ -328,7 +329,7 @@ heavy('text measurement', () => {
 
   test('without measurer, HEIGHT text preserves stored height from .fig import', () => {
     const graph = new SceneGraph()
-    const pid = pageId(graph)
+    const pid = firstPageId(graph)
 
     const frame = autoFrame(graph, pid, {
       width: 269,
@@ -358,7 +359,7 @@ heavy('text measurement', () => {
 
   test('without measurer, HEIGHT text with 100x100 default falls back to estimate', () => {
     const graph = new SceneGraph()
-    const pid = pageId(graph)
+    const pid = firstPageId(graph)
 
     const frame = autoFrame(graph, pid, {
       width: 269,
@@ -387,7 +388,7 @@ heavy('text measurement', () => {
 
   test('resizing vertical typography frames reflows fill-width auto-height text', () => {
     const graph = new SceneGraph()
-    const pid = pageId(graph)
+    const pid = firstPageId(graph)
 
     const frame = autoFrame(graph, pid, {
       width: 300,
@@ -428,7 +429,7 @@ heavy('text measurement', () => {
 
   test('text with w="fill" in flex="col" stretches to parent width', () => {
     const graph = new SceneGraph()
-    const pid = pageId(graph)
+    const pid = firstPageId(graph)
 
     const frame = autoFrame(graph, pid, {
       width: 300,
@@ -464,7 +465,7 @@ heavy('text measurement', () => {
 
   test('HEIGHT auto-resize text wraps via MeasureFunc when filling parent', () => {
     const graph = new SceneGraph()
-    const pid = pageId(graph)
+    const pid = firstPageId(graph)
 
     const frame = autoFrame(graph, pid, {
       width: 300,
@@ -498,7 +499,7 @@ heavy('text measurement', () => {
 
   test('MeasureFunc receives constraint width from flex layout', () => {
     const graph = new SceneGraph()
-    const pid = pageId(graph)
+    const pid = firstPageId(graph)
 
     const frame = autoFrame(graph, pid, {
       width: 400,
@@ -538,7 +539,7 @@ heavy('text measurement', () => {
 
   test('textAutoResize NONE skips MeasureFunc', () => {
     const graph = new SceneGraph()
-    const pid = pageId(graph)
+    const pid = firstPageId(graph)
 
     const frame = autoFrame(graph, pid, {
       width: 300,

@@ -1,29 +1,13 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { getSelectedNodes } from '#tests/helpers/store'
+import { getPageChildCount, getSelectedCount, getSelectedNodes } from '#tests/helpers/store'
 
 const editor = useEditorSetup()
-
-function getPageChildCount() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).length
-  })
-}
-
-function getSelectedCount() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.selectedIds.size
-  })
-}
 
 test('copy + paste via store duplicates a shape', async () => {
   await editor.canvas.drawRect(100, 100, 120, 80)
   await editor.canvas.waitForRender()
 
-  const countBefore = await getPageChildCount()
+  const countBefore = await getPageChildCount(editor.page)
 
   await editor.page.evaluate(async () => {
     const store = window.openPencil?.getStore?.()
@@ -33,7 +17,7 @@ test('copy + paste via store duplicates a shape', async () => {
   })
   await editor.canvas.waitForRender()
 
-  const countAfter = await getPageChildCount()
+  const countAfter = await getPageChildCount(editor.page)
   expect(countAfter).toBe(countBefore + 1)
 })
 
@@ -51,12 +35,12 @@ test('⌘D duplicates in place', async () => {
   await editor.canvas.drawRect(200, 200, 100, 80)
   await editor.canvas.waitForRender()
 
-  const countBefore = await getPageChildCount()
+  const countBefore = await getPageChildCount(editor.page)
   await editor.canvas.duplicate()
 
-  const countAfter = await getPageChildCount()
+  const countAfter = await getPageChildCount(editor.page)
   expect(countAfter).toBe(countBefore + 1)
-  expect(await getSelectedCount()).toBe(1)
+  expect(await getSelectedCount(editor.page)).toBe(1)
 })
 
 test('duplicate preserves fills', async () => {
@@ -94,7 +78,7 @@ test('cut removes original', async () => {
   await editor.canvas.drawRect(100, 100, 80, 60)
   await editor.canvas.waitForRender()
 
-  expect(await getPageChildCount()).toBe(1)
+  expect(await getPageChildCount(editor.page)).toBe(1)
 
   // Cut via store
   await editor.page.evaluate(async () => {
@@ -105,7 +89,7 @@ test('cut removes original', async () => {
   })
   await editor.canvas.waitForRender()
 
-  expect(await getPageChildCount()).toBe(0)
+  expect(await getPageChildCount(editor.page)).toBe(0)
 })
 
 test('multiple pastes can all be undone', async () => {
@@ -113,7 +97,7 @@ test('multiple pastes can all be undone', async () => {
   await editor.canvas.drawRect(100, 100, 80, 60)
   await editor.canvas.waitForRender()
 
-  expect(await getPageChildCount()).toBe(1)
+  expect(await getPageChildCount(editor.page)).toBe(1)
 
   // Duplicate 3 times via Cmd+D (synchronous, no clipboard issues)
   for (let i = 0; i < 3; i++) {
@@ -121,7 +105,7 @@ test('multiple pastes can all be undone', async () => {
     await editor.canvas.waitForRender()
   }
 
-  expect(await getPageChildCount()).toBe(4) // 1 original + 3 duplicates
+  expect(await getPageChildCount(editor.page)).toBe(4) // 1 original + 3 duplicates
 
   // Undo all 3 duplicates
   for (let i = 0; i < 3; i++) {
@@ -129,7 +113,7 @@ test('multiple pastes can all be undone', async () => {
     await editor.canvas.waitForRender()
   }
 
-  expect(await getPageChildCount()).toBe(1) // back to original only
+  expect(await getPageChildCount(editor.page)).toBe(1) // back to original only
 })
 
 test('multi-select duplicate creates copies of all', async () => {
@@ -139,12 +123,12 @@ test('multi-select duplicate creates copies of all', async () => {
   await editor.canvas.selectAll()
   await editor.canvas.waitForRender()
 
-  expect(await getSelectedCount()).toBe(2)
+  expect(await getSelectedCount(editor.page)).toBe(2)
 
-  const countBefore = await getPageChildCount()
+  const countBefore = await getPageChildCount(editor.page)
   await editor.canvas.duplicate()
 
-  const countAfter = await getPageChildCount()
+  const countAfter = await getPageChildCount(editor.page)
   expect(countAfter).toBe(countBefore + 2)
 
   editor.canvas.assertNoErrors()

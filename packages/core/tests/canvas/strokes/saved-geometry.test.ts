@@ -1,16 +1,14 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { renderRow } from '#core-tests/helpers/figma-rows'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { SceneGraph, Stroke } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
+import { contoursBlob } from '@open-pencil/test-support/geometry'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 const RED = 0
 const BLUE = 2
 const ALPHA = 3
@@ -26,25 +24,6 @@ function box(left: number, top: number, right: number, bottom: number): Point[] 
     [right, bottom],
     [left, bottom]
   ]
-}
-
-function contoursBlob(contours: Point[][]): Uint8Array {
-  const commands = contours.flatMap((points) => [
-    ...points.map(([x, y], index) => [index === 0 ? 1 : 2, x, y]),
-    [0, 0, 0]
-  ])
-  const blob = new Uint8Array(commands.reduce((length, [command]) => length + (command ? 9 : 1), 0))
-  const view = new DataView(blob.buffer)
-  let offset = 0
-  for (const [command, x, y] of commands) {
-    blob[offset++] = command
-    if (command) {
-      view.setFloat32(offset, x, true)
-      view.setFloat32(offset + 4, y, true)
-      offset += 8
-    }
-  }
-  return blob
 }
 
 function vectorWithSavedBand(align: Stroke['align']) {

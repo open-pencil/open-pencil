@@ -8,18 +8,12 @@ import { repoPath } from '@open-pencil/test-support/paths'
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import type * as FigmaShaderScenes from '#tests/helpers/canvas/figma-shader-paints/scene'
 import type * as ImageAdjustmentScenes from '#tests/helpers/canvas/image-adjustments/scene'
-import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
+import { expectCanvas, pageScene, showView } from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
 import { contrastingBlocksPNG, exportedPNG } from '#tests/helpers/canvas/raster-images'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
-
-async function expectCanvas(name: string) {
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot(`${name}.png`)
-}
 
 test('FIT avatar preserves the full clipboard fixture image', async () => {
   const bytes = await readFile(repoPath('tests/fixtures/vectorize/pilot_avatar.png'))
@@ -67,7 +61,7 @@ test('FIT avatar preserves the full clipboard fixture image', async () => {
     [...bytes]
   )
   await editor.canvas.waitForRender()
-  await expectCanvas('fit-avatar-clipboard-fixture')
+  await expectCanvas(editor.canvas, 'fit-avatar-clipboard-fixture')
 })
 
 test('gradients and image fill modes', async () => {
@@ -308,7 +302,7 @@ test('gradients and image fill modes', async () => {
   // The red top-left quarter turns to the top right, and a kept crop leaves the tile at full size.
   expect(turnedFill.slice(0, 3)).toEqual([239, 68, 68])
   expect(keptCrop.slice(0, 3)).toEqual([239, 68, 68])
-  await expectCanvas('gradients-and-image-fill-modes')
+  await expectCanvas(editor.canvas, 'gradients-and-image-fill-modes')
 })
 
 test('a shader paint draws its saved frame, and its live frame while one plays', async () => {
@@ -362,7 +356,7 @@ test('a shader paint draws its saved frame, and its live frame while one plays',
     { frame: saved, preset, presetKey }
   )
   await editor.canvas.waitForRender()
-  await expectCanvas('shader-saved-frame')
+  await expectCanvas(editor.canvas, 'shader-saved-frame')
 
   const live = await square('#22d3ee')
   await editor.page.evaluate(async (frame) => {
@@ -376,7 +370,7 @@ test('a shader paint draws its saved frame, and its live frame while one plays',
     store.requestRender()
   }, live)
   await editor.canvas.waitForRender()
-  await expectCanvas('shader-live-frame')
+  await expectCanvas(editor.canvas, 'shader-live-frame')
 
   await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
@@ -388,7 +382,7 @@ test('a shader paint draws its saved frame, and its live frame while one plays',
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('shader-saved-frame')
+  await expectCanvas(editor.canvas, 'shader-saved-frame')
 })
 
 test('a Figma shader paint adds no pixels to the paints beside it', async () => {
@@ -404,7 +398,7 @@ test('a Figma shader paint adds no pixels to the paints beside it', async () => 
   expect(underShader).toEqual(solid)
   expect(shaderStroke).toEqual(solid)
   expect(shaderOnly).toEqual(background)
-  await expectCanvas('figma-shader-paints')
+  await expectCanvas(editor.canvas, 'figma-shader-paints')
 })
 
 test('image adjustments', async () => {
@@ -414,7 +408,7 @@ test('image adjustments', async () => {
     () => editor.page,
     '/tests/helpers/canvas/image-adjustments/scene.ts'
   ).build('createImageAdjustmentsScene', [...bytes])
-  await expectCanvas('image-adjustments')
+  await expectCanvas(editor.canvas, 'image-adjustments')
 })
 
 test('image adjustments in a PNG export at 1.5x', async () => {

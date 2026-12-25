@@ -19,7 +19,7 @@ import {
   SHADER_ASSET,
   shaderDefinitionRecords
 } from '@open-pencil/test-support/fig/shader-definition'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 const SOLID: Paint = {
   type: 'SOLID',
@@ -111,7 +111,7 @@ async function opened(shader: Paint, withDefinition = false) {
 }
 
 async function savedPaints(graph: SceneGraph): Promise<Paint[]> {
-  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
   const plate = expectDefined(
     saved.nodeChanges.find((change) => change.name === 'Plate'),
     'saved plate'
@@ -120,7 +120,7 @@ async function savedPaints(graph: SceneGraph): Promise<Paint[]> {
 }
 
 async function savedStrokes(graph: SceneGraph): Promise<Paint[]> {
-  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
   const plate = expectDefined(
     saved.nodeChanges.find((change) => change.name === 'Plate'),
     'saved plate'

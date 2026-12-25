@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { layoutAuthoredNodes } from '@open-pencil/core/layout'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { parsePenFile, type PenDocument, type PenNode } from '@open-pencil/pen'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 const button: PenNode = {
   id: 'button',
@@ -62,7 +62,7 @@ describe('.pen instances saved as .fig', () => {
           target.getPages().map((page) => page.id)
         )
     })
-    const reopened = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reopened = await reopenFig(graph)
     const promo = [...reopened.getAllNodes()].find((node) => node.name === 'Promo')
     const nested = promo ? reopened.getChildren(promo.id)[1] : undefined
 

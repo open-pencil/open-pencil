@@ -7,6 +7,7 @@ import type {
   VariableConsumptionEntry
 } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 export const NARROW_WIDTH = guid(50)
 export const WIDE_WIDTH = guid(51)
@@ -58,8 +59,7 @@ export function swappedLayerRecords(
       [])
     : []
   return [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(10), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords({ page: 10 }),
     {
       guid: guid(1),
       type: 'SYMBOL',

@@ -1,19 +1,10 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
-
-import { createEditor, type Editor } from '#core/editor'
-
-const editors: Editor[] = []
-afterEach(() => {
-  for (const editor of editors.splice(0)) {
-    editor.dispose()
-  }
-})
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 function sizeSet() {
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = openTestEditor()
   const { graph } = editor
   const set = graph.createNode('COMPONENT_SET', editor.state.currentPageId, {
     name: 'Button',

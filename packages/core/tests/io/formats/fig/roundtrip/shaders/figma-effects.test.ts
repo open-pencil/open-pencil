@@ -8,11 +8,12 @@ import { initCodec, type Effect as KiwiEffect, type NodeChange } from '@open-pen
 import { BLACK } from '@open-pencil/scene-graph/constants'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 import {
   SHADER_ASSET,
   shaderDefinitionRecords
 } from '@open-pencil/test-support/fig/shader-definition'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 const ASSIGNMENTS = [
   {
@@ -44,14 +45,7 @@ const BLUR: KiwiEffect = {
 
 function records(effects: KiwiEffect[]): NodeChange[] {
   return [
-    { guid: guid(0), type: 'DOCUMENT', phase: 'CREATED', name: 'Document' },
-    {
-      guid: guid(1),
-      type: 'CANVAS',
-      phase: 'CREATED',
-      name: 'Page',
-      parentIndex: { guid: guid(0), position: '!' }
-    },
+    ...pageRecords({ name: 'Page', fields: { phase: 'CREATED' } }),
     {
       guid: guid(10),
       type: 'RECTANGLE',
@@ -75,7 +69,7 @@ async function opened(effects: KiwiEffect[]) {
 }
 
 async function savedEffects(graph: Awaited<ReturnType<typeof opened>>['graph']) {
-  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
   const plate = expectDefined(
     saved.nodeChanges.find((change) => change.name === 'Plate'),
     'saved plate'

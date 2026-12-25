@@ -1,6 +1,7 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { blackToWhite, linearGradient, solid } from '../paints'
+import { blackToWhite, linearGradient } from '../paints'
 
 /** Pattern fills drawn from a hidden source node. */
 export function createPatternFillScene(graph: SceneGraph, pageId: string): void {

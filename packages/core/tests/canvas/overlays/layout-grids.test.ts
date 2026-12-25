@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { pixelAt } from '#core-tests/canvas/renderer/tiles/helpers'
-import { RED, WHITE, solid } from '#core-tests/helpers/patterns'
+import { RED, WHITE } from '#core-tests/helpers/patterns'
+import { exportedPixels, surfacePixels } from '#core-tests/helpers/pixels'
 
 import { createEditor, type Editor } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 const ck = await getCanvasKit()
 const SIZE = 120
@@ -36,7 +36,7 @@ function canvasFor(editor: Editor) {
   })
   const draw = (layer: 'overlays' | 'scene' = 'overlays') =>
     renderer.renderFromEditorState(editor.state, editor.graph, null, SIZE, SIZE, false, layer)
-  const pixel = (x: number, y: number) => pixelAt(ck, renderer.surface, x, y)
+  const pixel = (x: number, y: number) => surfacePixels(ck, renderer.surface).at(x, y)
   return { renderer, draw, pixel }
 }
 
@@ -175,27 +175,9 @@ describe('layout grid overlay', () => {
     const editor = createEditor()
     const { renderer } = canvasFor(editor)
     const frame = griddedFrame(editor)
-    editor.graph.updateNode(frame.id, { fills: [solid(WHITE)] })
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, editor.graph, editor.state.currentPageId, [frame.id], {
-        scale: 1,
-        format: 'PNG'
-      }),
-      'png'
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-    cleanups.push(() => image.delete())
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: image.width(),
-        height: image.height(),
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    expect(new Set(pixels)).toEqual(new Set([255]))
+    editor.graph.updateNode(frame.id, { fills: [paint(WHITE)] })
+    const image = exportedPixels(ck, renderer, editor.graph, editor.state.currentPageId, [frame.id])
+    expect(new Set(image.data)).toEqual(new Set([255]))
   })
 
   test('toggling guides renders no tile again', () => {

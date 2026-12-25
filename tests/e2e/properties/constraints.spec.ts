@@ -1,11 +1,9 @@
-import { expect, test } from '#tests/e2e/fixtures'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { propertySection } from '#tests/helpers/properties'
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/?test&no-rulers')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page, '/?test&no-rulers')
 })
 
 async function createConstrainedChildren(page: Parameters<typeof propertySection>[0]) {

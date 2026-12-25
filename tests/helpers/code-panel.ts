@@ -8,14 +8,6 @@ export type CodeNodeSummary = {
   height: number
 }
 
-export function getFirstSelectedNodeId(page: Page): Promise<string | null> {
-  return page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return [...store.state.selectedIds][0] ?? null
-  })
-}
-
 export function hasNode(page: Page, id: string | null): Promise<boolean> {
   return page.evaluate((nodeId) => {
     const store = window.openPencil?.getStore?.()

@@ -3,17 +3,12 @@ import { describe, expect, test } from 'bun:test'
 import {
   sceneNodeToDesignDocument,
   sceneNodesToTailwindJSX,
-  type DesignElement,
-  type DesignNode
+  type DesignElement
 } from '@open-pencil/dom-css/export'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import type { Keyframe, KeyframeTrack } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
-
-function element(node: DesignNode | undefined): DesignElement {
-  if (node?.type !== 'element') throw new Error('Expected an element')
-  return node
-}
+import { expectElement } from '@open-pencil/test-support/dom-css'
 
 const at = (time: number, value: number, easing = easingPreset('LINEAR')): Keyframe => ({
   time,
@@ -41,7 +36,7 @@ function exported(fields: Partial<SceneNode>, timeline?: SceneNode['timeline']) 
     ...fields
   })
   const document = sceneNodeToDesignDocument(graph, card.id)
-  return { graph, card, document, style: element(document.children[0]).inlineStyle ?? {} }
+  return { graph, card, document, style: expectElement(document.children[0]).inlineStyle ?? {} }
 }
 
 describe('motion in CSS export', () => {

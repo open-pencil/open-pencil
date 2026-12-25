@@ -1,11 +1,11 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import type { SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { collectArrowEndpoints, ownEndCaps } from '@open-pencil/scene-graph/arrow-caps'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { createStrokeEndpoints } from '#vue/controls/stroke/endpoints'
 import { createStrokeGeometryActions, DEFAULT_STROKE } from '#vue/controls/stroke/helpers'
@@ -168,8 +168,7 @@ test('removes only terminal zero-length segments when placing a head there and r
     end: 'NONE',
     canSwap: true
   })
-  const bytes = await exportFigFile(editor.graph)
-  const reopened = await parseFigFile(bytes.buffer as ArrayBuffer)
+  const reopened = await reopenFig(editor.graph)
   const saved = reopened.getNode(node.id)
   if (!saved?.vectorNetwork) throw new Error('Missing saved path')
   const heads = collectArrowEndpoints(saved.vectorNetwork, saved.strokeCap)
@@ -373,8 +372,7 @@ for (const cap of ['ROUND', 'SQUARE'] as const) {
     controls.set('end', 'ARROW_EQUILATERAL')
     expect(node.vectorNetwork?.vertices[0].strokeCap).toBe(cap)
     expect(capAt(controls, 'end')).toBe('ARROW_EQUILATERAL')
-    const bytes = await exportFigFile(editor.graph)
-    const reopened = await parseFigFile(bytes.buffer as ArrayBuffer)
+    const reopened = await reopenFig(editor.graph)
     expect(reopened.getNode(node.id)?.vectorNetwork?.vertices[0].strokeCap).toBe(cap)
     editor.undo.undo()
     expect(node.vectorNetwork).toEqual(vectorNetwork)

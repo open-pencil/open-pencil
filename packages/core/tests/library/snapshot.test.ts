@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
   canonicalLibraryNode,
   createLibraryRevision,
@@ -8,6 +7,7 @@ import {
 } from '@open-pencil/core/library'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 
 // With a font at hand, saving shapes text and reading it back gives the text the height its
@@ -25,7 +25,7 @@ test('a FIG round trip with fonts loaded changes no library asset', async () => 
   graph.createNode('TEXT', component.id, { name: 'Label', text: 'Button', width: 60, height: 20 })
   const previous = await createLibraryRevision({ libraryId: 'library', name: 'Library', graph })
 
-  const restored = await parseFigFile((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const restored = await reopenFig(graph)
   const label = [...restored.getAllNodes()].find((node) => node.name === 'Label')
   expect(label?.derivedTextHeight).not.toBeNull()
   expect((await discoverPublishableLibraryChanges(previous, restored)).changes).toEqual([])

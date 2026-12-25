@@ -1,17 +1,16 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import {
-  blackFills,
-  derivedGlyphRenderer,
-  exportedPixels
-} from '#core-tests/canvas/text/derived/helpers'
-import { outlineCommandsBlob, squareCommandsBlob } from '#core-tests/helpers/saved-glyphs'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { derivedGlyphRenderer } from '#core-tests/canvas/text/derived/helpers'
+import { surfacePixels, exportedPixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { maxOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { polygonBlob, rectBlob, rect } from '@open-pencil/test-support/geometry'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { drawDerivedText, snapDerivedGlyphBaseline } from '#core/canvas/text/derived'
@@ -33,7 +32,7 @@ function savedGlyphAlphas(node: { fontSize: number; fontWeight: number }, scale:
     height: side,
     derivedTextGlyphs: [
       {
-        commandsBlob: outlineCommandsBlob([
+        commandsBlob: polygonBlob([
           [0, 0],
           [1, 0],
           [0, 1]
@@ -53,16 +52,7 @@ function savedGlyphAlphas(node: { fontSize: number; fontWeight: number }, scale:
     canvas.scale(scale, scale)
     renderer.fillPaint.setColor(ck.BLACK)
     expect(drawDerivedText(renderer, canvas, text)).toBeTrue()
-    const pixels = expectDefined(
-      canvas.readPixels(0, 0, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width: side * scale,
-        height: side * scale
-      }),
-      'pixels'
-    )
+    const pixels = surfacePixels(ck, surface).data
     return pixels.filter((_, index) => index % 4 === 3)
   } finally {
     renderer.destroy()
@@ -89,25 +79,21 @@ describe('derived text rendering', () => {
         }
       ],
       derivedTextGlyphs: [
-        { commandsBlob: squareCommandsBlob(), x: 0, y: 10, fontSize: 10, firstCharacter: 0 },
-        { commandsBlob: squareCommandsBlob(), x: 20, y: 10, fontSize: 10, firstCharacter: 3 }
+        { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 0, y: 10, fontSize: 10, firstCharacter: 0 },
+        { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 20, y: 10, fontSize: 10, firstCharacter: 3 }
       ]
     })
-    const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck)
     // Saved glyphs draw while the face is not the text's own; a loaded face lays the text out live.
     renderer.nodeFontReadiness = () => 'substituted'
-    try {
-      const { pixels, width } = exportedPixels(ck, renderer, graph, page.id, text.id, {
-        trimTransparent: false
-      })
-      const at = (x: number, y: number) =>
-        Array.from(pixels.slice((y * width + x) * 4, (y * width + x) * 4 + 4))
-      expect(at(5, 5)).toEqual([255, 0, 0, 128])
-      expect(at(25, 5)).toEqual([0, 0, 255, 255])
-    } finally {
-      renderer.destroy()
-    }
+
+    const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id], {
+      trimTransparent: false
+    })
+    const at = (x: number, y: number) =>
+      Array.from(pixels.slice((y * width + x) * 4, (y * width + x) * 4 + 4))
+    expect(at(5, 5)).toEqual([255, 0, 0, 128])
+    expect(at(25, 5)).toEqual([0, 0, 255, 255])
   })
 
   test('glyph silhouettes are disposed by cache clearing and renderer destruction', () => {
@@ -165,10 +151,10 @@ describe('derived text rendering', () => {
       height: 20,
       text: 'x',
       fontFamily: '__MissingFont__',
-      fills: blackFills(),
+      fills: [solid(0, 0, 0)],
       derivedTextGlyphs: [
         {
-          commandsBlob: squareCommandsBlob(),
+          commandsBlob: rectBlob(rect(0, 0, 1, 1)),
           x: 2,
           y: 12,
           fontSize: 10
@@ -179,7 +165,7 @@ describe('derived text rendering', () => {
     const { surface, renderer } = derivedGlyphRenderer(ck)
 
     try {
-      const { pixels } = exportedPixels(ck, renderer, graph, page.id, text.id)
+      const { data: pixels } = exportedPixels(ck, renderer, graph, page.id, [text.id])
       expect(maxOf(pixels.filter((_, index) => index % 4 === 3))).toBeGreaterThan(0)
     } finally {
       surface.delete()

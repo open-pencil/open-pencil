@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { expect, test } from '#tests/e2e/fixtures'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 import { testPath } from '#tests/helpers/paths'
@@ -20,8 +20,7 @@ async function createSelectedFrame(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await createSelectedFrame(page)
 })
 

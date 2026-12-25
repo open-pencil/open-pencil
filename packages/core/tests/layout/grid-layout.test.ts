@@ -1,18 +1,19 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, fixed, fr, gridFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, fixed, fr, gridFrame, rect } from '#core-tests/helpers/layout'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { computeLayout, computeAllLayouts } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { maxOf } from '@open-pencil/std/arrays'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('Grid Layout', () => {
   describe('basic grid', () => {
     test('places children in 2x2 equal columns', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr(), fr()], [fr(), fr()])
+      const frame = gridFrame(graph, firstPageId(graph), [fr(), fr()], [fr(), fr()])
       for (let i = 0; i < 4; i++) rect(graph, frame.id, 50, 50)
 
       computeLayout(graph, frame.id)
@@ -32,7 +33,7 @@ describe('Grid Layout', () => {
 
     test('fixed column widths', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fixed(100), fixed(300)], [fr()])
+      const frame = gridFrame(graph, firstPageId(graph), [fixed(100), fixed(300)], [fr()])
       rect(graph, frame.id, 50, 50)
       rect(graph, frame.id, 50, 50)
 
@@ -48,7 +49,7 @@ describe('Grid Layout', () => {
     test('mixed fr and fixed columns', () => {
       const graph = new SceneGraph()
       // 400px wide: 100px fixed + 300px remaining as 1fr
-      const frame = gridFrame(graph, pageId(graph), [fixed(100), fr()], [fr()])
+      const frame = gridFrame(graph, firstPageId(graph), [fixed(100), fr()], [fr()])
       rect(graph, frame.id, 50, 50)
       rect(graph, frame.id, 50, 50)
 
@@ -62,7 +63,7 @@ describe('Grid Layout', () => {
     test('unequal fr columns', () => {
       const graph = new SceneGraph()
       // 1fr + 2fr = 3fr total → 133.33px + 266.67px
-      const frame = gridFrame(graph, pageId(graph), [fr(1), fr(2)], [fr()], {
+      const frame = gridFrame(graph, firstPageId(graph), [fr(1), fr(2)], [fr()], {
         width: 300,
         height: 100
       })
@@ -80,7 +81,9 @@ describe('Grid Layout', () => {
   describe('gaps', () => {
     test('column gap', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr(), fr()], [fr()], { gridColumnGap: 20 })
+      const frame = gridFrame(graph, firstPageId(graph), [fr(), fr()], [fr()], {
+        gridColumnGap: 20
+      })
       rect(graph, frame.id, 50, 50)
       rect(graph, frame.id, 50, 50)
 
@@ -94,7 +97,7 @@ describe('Grid Layout', () => {
 
     test('row gap', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr()], [fr(), fr()], {
+      const frame = gridFrame(graph, firstPageId(graph), [fr()], [fr(), fr()], {
         gridRowGap: 20,
         height: 200
       })
@@ -111,7 +114,7 @@ describe('Grid Layout', () => {
 
     test('both column and row gaps', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr(), fr()], [fr(), fr()], {
+      const frame = gridFrame(graph, firstPageId(graph), [fr(), fr()], [fr(), fr()], {
         gridColumnGap: 10,
         gridRowGap: 10,
         width: 210,
@@ -137,7 +140,7 @@ describe('Grid Layout', () => {
   describe('padding', () => {
     test('padding offsets grid content', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr()], [fr()], {
+      const frame = gridFrame(graph, firstPageId(graph), [fr()], [fr()], {
         paddingTop: 10,
         paddingLeft: 20,
         paddingRight: 30,
@@ -156,7 +159,7 @@ describe('Grid Layout', () => {
   describe('explicit placement', () => {
     test('gridPosition places child at specific cell', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr(), fr(), fr()], [fr(), fr()])
+      const frame = gridFrame(graph, firstPageId(graph), [fr(), fr(), fr()], [fr(), fr()])
       // Place in column 2, row 1 (0-indexed internally, but grid lines are 1-indexed)
       rect(graph, frame.id, 50, 50, {
         gridPosition: { column: 2, row: 1, columnSpan: 1, rowSpan: 1 }
@@ -172,7 +175,7 @@ describe('Grid Layout', () => {
 
     test('column span stretches across multiple columns', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr(), fr(), fr()], [fr()], {
+      const frame = gridFrame(graph, firstPageId(graph), [fr(), fr(), fr()], [fr()], {
         width: 300,
         height: 100
       })
@@ -190,7 +193,7 @@ describe('Grid Layout', () => {
 
     test('row span stretches across multiple rows', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr()], [fr(), fr(), fr()], {
+      const frame = gridFrame(graph, firstPageId(graph), [fr()], [fr(), fr(), fr()], {
         width: 100,
         height: 300
       })
@@ -209,7 +212,7 @@ describe('Grid Layout', () => {
   describe('absolute children', () => {
     test('absolute children are skipped in grid layout', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr(), fr()], [fr()])
+      const frame = gridFrame(graph, firstPageId(graph), [fr(), fr()], [fr()])
       rect(graph, frame.id, 50, 50)
       rect(graph, frame.id, 50, 50, { layoutPositioning: 'ABSOLUTE', x: 300, y: 200 })
       rect(graph, frame.id, 50, 50)
@@ -227,7 +230,7 @@ describe('Grid Layout', () => {
   describe('hidden children', () => {
     test('hidden children preserve size in grid', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr(), fr()], [fr()])
+      const frame = gridFrame(graph, firstPageId(graph), [fr(), fr()], [fr()])
       rect(graph, frame.id, 50, 50, { visible: false })
       rect(graph, frame.id, 50, 50)
 
@@ -242,7 +245,7 @@ describe('Grid Layout', () => {
   describe('flex-to-grid switch', () => {
     test('HUG frame expands to fit children in grid', () => {
       const graph = new SceneGraph()
-      const page = pageId(graph)
+      const page = firstPageId(graph)
 
       const frame = autoFrame(graph, page, {
         layoutMode: 'VERTICAL',
@@ -303,7 +306,7 @@ describe('Grid Layout', () => {
   describe('computeAllLayouts with grid', () => {
     test('grid frames are computed in bottom-up pass', () => {
       const graph = new SceneGraph()
-      const page = pageId(graph)
+      const page = firstPageId(graph)
       const outer = autoFrame(graph, page, {
         layoutMode: 'VERTICAL',
         width: 400,
@@ -334,7 +337,7 @@ describe('Grid Layout', () => {
   describe('grid stretch sizing', () => {
     test('STRETCH child fills the cell height only', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr(), fr()], [fr()], {
+      const frame = gridFrame(graph, firstPageId(graph), [fr(), fr()], [fr()], {
         width: 300,
         height: 100
       })
@@ -350,7 +353,7 @@ describe('Grid Layout', () => {
 
     test('layoutGrow child fills the cell width only', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr(), fr()], [fr()], {
+      const frame = gridFrame(graph, firstPageId(graph), [fr(), fr()], [fr()], {
         width: 400,
         height: 200
       })
@@ -366,7 +369,7 @@ describe('Grid Layout', () => {
 
     test('grow and stretch together fill the whole cell', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr(), fr()], [fr()], {
+      const frame = gridFrame(graph, firstPageId(graph), [fr(), fr()], [fr()], {
         width: 400,
         height: 200
       })
@@ -382,7 +385,7 @@ describe('Grid Layout', () => {
 
     test('an auto-layout child keeps its size unless it fills', () => {
       const graph = new SceneGraph()
-      const frame = gridFrame(graph, pageId(graph), [fr(), fr()], [fr()], {
+      const frame = gridFrame(graph, firstPageId(graph), [fr(), fr()], [fr()], {
         width: 300,
         height: 200
       })

@@ -15,6 +15,8 @@ import {
   type SlideTransition
 } from '@open-pencil/scene-graph/slides'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 function firstSlide(graph: SceneGraph): SceneNode {
   const [slide] = slideRows(graph, graph.getPages()[0].id).flat()
@@ -34,16 +36,6 @@ function deck() {
   return { graph, slide, title, box, fast, pause, snappy }
 }
 
-async function reopen(graph: SceneGraph): Promise<SceneGraph> {
-  return parseFigFile((await exportFigFile(graph)).slice().buffer)
-}
-
-function byName(graph: SceneGraph, name: string): SceneNode {
-  const node = [...graph.getAllNodes()].find((item) => item.name === name)
-  if (!node) throw new Error(`No layer named ${name}`)
-  return node
-}
-
 describe('slide transitions in a .deck', () => {
   test('a custom curve, a spring, and the variables they follow survive a save', async () => {
     const { graph, slide, fast, pause, snappy } = deck()
@@ -56,7 +48,7 @@ describe('slide transitions in a .deck', () => {
       timing: { type: 'AFTER_DELAY', delay: 3, delayVariableId: pause.id }
     }
     graph.updateNode(slide.id, { slide: { skipped: false, notes: '', transition } })
-    const reopened = await reopen(graph)
+    const reopened = await reopenFig(graph)
     const saved = slideSettings(firstSlide(reopened))?.transition
     expect(saved?.easing).toEqual(transition.easing)
     expect(saved?.style).toBe('PUSH_FROM_RIGHT')
@@ -76,7 +68,7 @@ describe('slide transitions in a .deck', () => {
         transition: { ...transition, easing: { easing: 'CUSTOM_SPRING', spring } }
       }
     })
-    const sprung = slideSettings(firstSlide(await reopen(graph)))?.transition
+    const sprung = slideSettings(firstSlide(await reopenFig(graph)))?.transition
     expect(sprung?.easing).toEqual({ easing: 'CUSTOM_SPRING', spring })
   })
 
@@ -119,8 +111,8 @@ describe('layer animations in a .deck', () => {
     expect(JSON.stringify(steps)).toContain('"connectionType":"OBJECT_ANIMATION"')
 
     const reopened = await parseFigFile(bytes.slice().buffer)
-    expect(byName(reopened, 'Title').animation).toEqual(defaultLayerAnimation(0))
-    expect(byName(reopened, 'Box').animation).toMatchObject({
+    expect(layerNamed(reopened, 'Title').animation).toEqual(defaultLayerAnimation(0))
+    expect(layerNamed(reopened, 'Box').animation).toMatchObject({
       style: 'FADE',
       trigger: 'AFTER_PREVIOUS',
       order: 1
@@ -134,12 +126,12 @@ describe('layer animations in a .deck', () => {
     graph.updateNode(title.id, { animation: defaultLayerAnimation(0) })
     graph.updateNode(box.id, { animation: defaultLayerAnimation(1) })
     const opened = await open(await exportFigFile(graph))
-    opened.updateNode(byName(opened, 'Title').id, { animation: null })
-    const reopened = await parseFigFile((await exportFigFile(opened)).slice().buffer)
-    expect(byName(reopened, 'Title').animation).toBeNull()
+    opened.updateNode(layerNamed(opened, 'Title').id, { animation: null })
+    const reopened = await reopenFig(opened)
+    expect(layerNamed(reopened, 'Title').animation).toBeNull()
     // A file keeps the steps' order, not their numbers, so the one left is the first.
     expect(slideBuild(reopened, firstSlide(reopened).id).map((step) => step.layers)).toEqual([
-      [{ id: byName(reopened, 'Box').id, animation: defaultLayerAnimation(0) }]
+      [{ id: layerNamed(reopened, 'Box').id, animation: defaultLayerAnimation(0) }]
     ])
   })
 })
@@ -152,7 +144,7 @@ describe('moving a group of animated layers between slides', () => {
     const dot = graph.createNode('ELLIPSE', group.id, { name: 'Dot', width: 50, height: 50 })
     graph.updateNode(dot.id, { animation: defaultLayerAnimation(0) })
     const opened = await open(await exportFigFile(graph))
-    opened.reparentNode(byName(opened, 'Group').id, next.id)
+    opened.reparentNode(layerNamed(opened, 'Group').id, next.id)
     // Figma reads a slide's build from its own record, so both records must say where the step is.
     const slides = [...recordsOf(await exportFigFile(opened)).values()].filter(
       (record) => record.type === 'SLIDE'
@@ -176,7 +168,7 @@ describe('animated instances', () => {
     const instance = graph.createInstance(component.id, slide.id, { x: 0, y: 400 })
     if (!instance) throw new Error('No instance')
     graph.updateNode(instance.id, { name: 'Card copy', animation: defaultLayerAnimation(0) })
-    const reopened = await reopen(graph)
+    const reopened = await reopenFig(graph)
     const build = slideBuild(reopened, firstSlide(reopened).id)
     expect(
       build.flatMap((step) => step.layers.map(({ id }) => reopened.getNode(id)?.type))

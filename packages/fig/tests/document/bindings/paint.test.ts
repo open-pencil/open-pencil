@@ -10,6 +10,7 @@ import { setInstanceOverride } from '@open-pencil/scene-graph/instances/override
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 const BLACK_FILL: Fill = {
   type: 'SOLID',
@@ -117,8 +118,7 @@ test('a read gives instance copies their variable color in the instance mode, th
       ...fields
     }) as NodeChange
   const { graph, sources } = materializeDocument([
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+    ...pageRecords({ document: 1, page: 2 }),
     {
       guid: guid(3),
       type: 'VARIABLE_SET',

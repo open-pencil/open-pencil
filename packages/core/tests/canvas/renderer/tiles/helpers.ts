@@ -1,17 +1,13 @@
-import type { CanvasKit, Surface } from '@open-pencil/canvaskit'
+import type { CanvasKit } from '@open-pencil/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas'
 import { TiledSceneController, type TiledSceneFrameResult } from '#core/canvas/renderer/tiles'
 
 const VIEWPORT: Size = { width: 1280, height: 800 }
-
-/** An opaque solid fill list of one colour. */
-export function color(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
 
 /**
  * Four rows of twelve 80px squares 100px apart, and an idle renderer at zoom 1 and DPR 1
@@ -26,7 +22,7 @@ export function createGridScene(ck: CanvasKit, viewport?: Size) {
       y: Math.floor(index / 12) * 100,
       width: 80,
       height: 80,
-      fills: color(0.2, 0.4, 0.8)
+      fills: [solid(0.2, 0.4, 0.8)]
     })
   }
   return { graph, ...idleRenderer(ck, page.id, viewport), pageId: page.id }
@@ -47,24 +43,6 @@ export function idleRenderer(ck: CanvasKit, pageId: string, { width, height }: S
   renderer.zoom = 1
   renderer.navigationPhase = 'idle'
   return { surface, renderer }
-}
-
-/** The red, green, blue, and alpha of the surface's pixel at `x`, `y`, after a flush. */
-export function pixelAt(ck: CanvasKit, surface: Surface, x: number, y: number): number[] {
-  surface.flush()
-  const image = surface.makeImageSnapshot()
-  const pixels = expectDefined(
-    image.readPixels(x, y, {
-      width: 1,
-      height: 1,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    }),
-    'pixel'
-  )
-  image.delete()
-  return Array.from(pixels as Uint8Array)
 }
 
 /** What a frame of the tiled scene draws from: it draws onto the renderer's surface. */

@@ -2,9 +2,9 @@ import type { Page } from '@playwright/test'
 
 import type { ComponentPropertyReference } from '@open-pencil/scene-graph'
 import { withListingPart } from '@open-pencil/scene-graph/behaviours'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { expect } from '#tests/e2e/fixtures'
-import { solid } from '#tests/helpers/canvas/paints'
 import { propertySection } from '#tests/helpers/properties'
 
 const slotReference = (propertyId: string): ComponentPropertyReference[] => [

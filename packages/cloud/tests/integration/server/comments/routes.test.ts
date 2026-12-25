@@ -1,35 +1,11 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { contractClient, outcome } from '#cloud-tests/helpers/contract'
-import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
+import { cloudTestApp } from '#cloud-tests/helpers/app'
+import { outcome } from '#cloud-tests/helpers/contract'
 import { MAX_COMMENT_THREADS_PER_DOCUMENT } from '#cloud/contract'
-import {
-  createBetterAuthAdapter,
-  createCloudApp,
-  createDocumentSharingService,
-  parseCloudServerConfig,
-  type CloudActor
-} from '#cloud/server'
+import { createDocumentSharingService } from '#cloud/server'
 import { chunk } from 'es-toolkit'
 
-const opened: { close(): Promise<void> }[] = []
-afterEach(async () => {
-  for (const runtime of opened.splice(0)) await runtime.close()
-})
-const config = parseCloudServerConfig({
-  deployment: 'self-hosted',
-  publicURL: 'http://localhost:8787',
-  databaseURL: 'postgresql://test:test@localhost/test',
-  authSecret: 'integration-test-secret-at-least-32-characters',
-  s3Endpoint: 'http://localhost:9000',
-  s3Region: 'us-east-1',
-  s3Bucket: 'openpencil',
-  s3AccessKeyId: 'openpencil',
-  s3SecretAccessKey: 'openpencil-secret'
-})
-
-const alice: CloudActor = { userId: 'alice', email: 'alice@example.com', name: 'Alice' }
 const pin = {
   pageId: '0:1',
   pageName: 'Page 1',
@@ -42,18 +18,10 @@ const pin = {
 }
 
 async function testApp() {
-  const runtime = await createCloudTestDatabase()
-  opened.push(runtime)
   const announced: string[] = []
-  const app = createCloudApp({
-    config,
-    database: runtime.database,
-    auth: createBetterAuthAdapter(config, runtime.database),
-    objects: createMemoryObjectStore().store,
-    resolveSession: async () => alice,
+  const { app, api, runtime } = await cloudTestApp({
     onDocumentCommentsChanged: (_documentId, threadId) => announced.push(threadId)
   })
-  const api = contractClient(app)
   const workspace = await api.workspaces.create({ body: { name: 'Studio' } })
   const created = await api.documents.create({
     params: { workspaceId: workspace.workspace.id },

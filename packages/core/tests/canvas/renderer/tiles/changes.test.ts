@@ -1,15 +1,16 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import {
-  color,
   createGridScene,
-  pixelAt,
   renderFramesWhile,
   renderUntilSettled,
   steppedClock
 } from '#core-tests/canvas/renderer/tiles/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
+import type { Surface } from '@open-pencil/canvaskit'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { TiledSceneController } from '#core/canvas/renderer/tiles'
 
@@ -24,13 +25,15 @@ describe('a large change, as an agent places one', () => {
   const isRed = ([r = 0, g = 0, b = 0]: number[]) => r > 200 && g < 60 && b < 60
 
   /** How many of `points` show the placed layer: none before it shows, all once it does. */
-  function redCount(surface: Parameters<typeof pixelAt>[1], points: [number, number][]) {
-    return points.filter(([x, y]) => isRed(pixelAt(ck, surface, x, y))).length
+  function redCount(surface: Surface, points: [number, number][]) {
+    const image = surfacePixels(ck, surface)
+    return points.filter(([x, y]) => isRed(image.at(x, y))).length
   }
 
   /** How many of `points` show the bare page; the layers in these tests are never white. */
-  function whiteCount(surface: Parameters<typeof pixelAt>[1], points: [number, number][]) {
-    return points.filter(([x, y]) => (pixelAt(ck, surface, x, y)[1] ?? 0) > 200).length
+  function whiteCount(surface: Surface, points: [number, number][]) {
+    const image = surfacePixels(ck, surface)
+    return points.filter(([x, y]) => (image.at(x, y)[1] ?? 0) > 200).length
   }
 
   test('appears in one frame, never tile by tile', () => {
@@ -45,7 +48,7 @@ describe('a large change, as an agent places one', () => {
         y: 40,
         width: 1200,
         height: 720,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
       controller.invalidateStructure(layer.id, pageId)
       clock.step = 10
@@ -85,7 +88,7 @@ describe('a large change, as an agent places one', () => {
         y: 100,
         width: 900,
         height: 800,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
       controller.invalidateStructure(layer.id, pageId)
       controller.renderFrame(renderer, surface.getCanvas(), graph, 2, 0)
@@ -126,7 +129,7 @@ describe('a large change, as an agent places one', () => {
         y: 40,
         width: 1200,
         height: 720,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
       controller.invalidateStructure(layer.id, pageId)
       // A few milliseconds a reading: frames as long as real ones, within how long a change holds.
@@ -165,11 +168,11 @@ describe('a large change, as an agent places one', () => {
       const layer = graph.createNode('RECTANGLE', pageId, {
         width: 3840,
         height: 800,
-        fills: color(0, 0, 1)
+        fills: [solid(0, 0, 1)]
       })
       // Settled, so the copy of the whole page stands in where the pan arrives first.
       renderUntilSettled(controller, { renderer, graph })
-      graph.updateNode(layer.id, { fills: color(1, 0, 0) })
+      graph.updateNode(layer.id, { fills: [solid(1, 0, 0)] })
       controller.invalidateNode(layer.id, graph)
       // A few milliseconds a reading, so the whole pan falls within how long a change holds.
       clock.step = 2
@@ -215,25 +218,26 @@ describe('a large change, as an agent places one', () => {
         y: 0,
         width: 2000,
         height: 1200,
-        fills: color(1, 0, 0)
+        fills: [solid(1, 0, 0)]
       })
       controller.invalidateStructure(first.id, pageId)
-      for (let index = 0; index < 30 && !isRed(pixelAt(ck, surface, 1200, 700)); index++) frame(2)
-      expect(isRed(pixelAt(ck, surface, 1200, 700))).toBe(true)
+      for (let index = 0; index < 30 && !isRed(surfacePixels(ck, surface).at(1200, 700)); index++)
+        frame(2)
+      expect(isRed(surfacePixels(ck, surface).at(1200, 700))).toBe(true)
 
       const second = graph.createNode('RECTANGLE', pageId, {
         x: 300,
         y: 200,
         width: 700,
         height: 400,
-        fills: color(0, 1, 0)
+        fills: [solid(0, 1, 0)]
       })
       controller.invalidateStructure(second.id, pageId)
       clock.step = 2
       for (let index = 0; index < 30; index++) {
         frame(3)
         // Held or shown, the edge keeps the first change, which the view already showed.
-        expect(isRed(pixelAt(ck, surface, 1200, 700))).toBe(true)
+        expect(isRed(surfacePixels(ck, surface).at(1200, 700))).toBe(true)
       }
     } finally {
       controller.destroy()

@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import {
@@ -10,7 +9,7 @@ import {
 } from '@open-pencil/scene-graph/connectors'
 import { createSticky, stickySublayers } from '@open-pencil/scene-graph/generated'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 test('a sticky and a connector in a component keep their layers through two saves', async () => {
   const authored = new SceneGraph()
@@ -26,7 +25,7 @@ test('a sticky and a connector in a component keep their layers through two save
 
   let graph = authored
   for (let save = 0; save < 2; save++) {
-    graph = await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(graph)))
+    graph = await reopenFig(graph)
     // A connector saved before its label is shaped has no route, and layout gives it one.
     computeAllLayouts(graph, graph.getPages()[0].id)
     const holders = graph.getChildren(graph.getPages()[0].id)

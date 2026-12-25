@@ -1,10 +1,10 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtemp } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { runCLI } from '#cli-tests/helpers/run'
 import * as v from 'valibot'
+
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 setDefaultTimeout(60_000)
 
@@ -16,7 +16,7 @@ const describedSchema = v.object({
 })
 
 async function libraryFile() {
-  const dir = await mkdtemp(join(tmpdir(), 'open-pencil-libraries-cli-'))
+  const dir = await temporaryFolder('libraries-cli')
   const authored = join(dir, 'library.pen')
   const file = join(dir, 'library.fig')
   await Bun.write(

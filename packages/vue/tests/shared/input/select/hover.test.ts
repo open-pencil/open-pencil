@@ -1,6 +1,6 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   boundEndpoint,
@@ -8,6 +8,7 @@ import {
   layoutConnector
 } from '@open-pencil/scene-graph/connectors'
 import { createSticky } from '@open-pencil/scene-graph/generated'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import {
   MOVE_CURSOR,
@@ -19,11 +20,9 @@ import { updateHoverCursor } from '#vue/shared/input/select/hover'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 /** A selected 240×160 frame at the origin, viewed at 100%, with its label under every point. */
 function selectedFrame(labelled: boolean) {
-  editor = createEditor()
+  editor = openTestEditor()
   const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
     width: 240,
     height: 160
@@ -62,7 +61,7 @@ const NO_HITS = {
 }
 
 test('a connector has no resize cursor, its end handles included, as in FigJam', () => {
-  editor = createEditor()
+  editor = openTestEditor()
   const page = editor.state.currentPageId
   const a = editor.graph.createNode('RECTANGLE', page, { x: 0, y: 0, width: 100, height: 100 })
   const b = editor.graph.createNode('RECTANGLE', page, { x: 300, y: 0, width: 100, height: 100 })
@@ -77,7 +76,7 @@ test('a connector has no resize cursor, its end handles included, as in FigJam',
 })
 
 test("a sticky note's handles keep their cursor, since they scale it", () => {
-  editor = createEditor()
+  editor = openTestEditor()
   const sticky = createSticky(editor.graph, editor.state.currentPageId, { text: '' })
   editor.select([sticky.id])
   const hit = getHitHandleByMatrix(sticky.width, sticky.height, sticky, editor.graph)
@@ -88,7 +87,7 @@ test("a sticky note's handles keep their cursor, since they scale it", () => {
 })
 
 test("a line's ends show the move cursor, and its length takes no resize", () => {
-  editor = createEditor()
+  editor = openTestEditor()
   const line = editor.graph.createNode('LINE', editor.state.currentPageId, {
     width: 200,
     height: 0
@@ -100,7 +99,7 @@ test("a line's ends show the move cursor, and its length takes no resize", () =>
 })
 
 test("an elbow's segment handles show the way they slide, as in FigJam", () => {
-  editor = createEditor()
+  editor = openTestEditor()
   const page = editor.state.currentPageId
   const a = editor.graph.createNode('RECTANGLE', page, { x: 0, y: 0, width: 100, height: 100 })
   const b = editor.graph.createNode('RECTANGLE', page, { x: 300, y: 200, width: 100, height: 100 })

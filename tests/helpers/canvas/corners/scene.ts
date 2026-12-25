@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** A 100 × 100 rectangle whose top-left, top-right and bottom-left corners are too large for it. */
 export function createOversizedCornersScene(graph: SceneGraph, pageId: string): void {

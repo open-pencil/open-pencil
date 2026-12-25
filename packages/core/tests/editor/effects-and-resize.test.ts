@@ -3,10 +3,7 @@ import { describe, test, expect } from 'bun:test'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
-
+import { firstPageId } from '@open-pencil/test-support/scene'
 function makeEffect(overrides: Partial<Effect> = {}): Effect {
   return {
     type: 'DROP_SHADOW',
@@ -22,7 +19,7 @@ function makeEffect(overrides: Partial<Effect> = {}): Effect {
 describe('Effect types on scene graph', () => {
   test('drop shadow with spread value', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Card',
       width: 200,
       height: 100
@@ -36,7 +33,7 @@ describe('Effect types on scene graph', () => {
 
   test('inner shadow with spread value', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Card',
       width: 200,
       height: 100
@@ -51,7 +48,7 @@ describe('Effect types on scene graph', () => {
 
   test('background blur effect', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('FRAME', pageId(graph), {
+    const node = graph.createNode('FRAME', firstPageId(graph), {
       name: 'GlassCard',
       width: 300,
       height: 200
@@ -66,7 +63,7 @@ describe('Effect types on scene graph', () => {
 
   test('foreground blur effect', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('FRAME', pageId(graph), {
+    const node = graph.createNode('FRAME', firstPageId(graph), {
       name: 'FrostedOverlay',
       width: 300,
       height: 200
@@ -81,7 +78,7 @@ describe('Effect types on scene graph', () => {
 
   test('layer blur effect', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Blurred',
       width: 100,
       height: 100
@@ -96,7 +93,7 @@ describe('Effect types on scene graph', () => {
 
   test('text node with drop shadow', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       name: 'ShadowedText',
       width: 200,
       height: 50,
@@ -112,7 +109,7 @@ describe('Effect types on scene graph', () => {
 
   test('text node with inner shadow', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       name: 'InnerShadowText',
       width: 200,
       height: 50,
@@ -128,7 +125,7 @@ describe('Effect types on scene graph', () => {
 
   test('multiple effects on single node', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('FRAME', pageId(graph), {
+    const node = graph.createNode('FRAME', firstPageId(graph), {
       name: 'MultiEffect',
       width: 300,
       height: 200
@@ -153,7 +150,7 @@ describe('Effect types on scene graph', () => {
 
   test('invisible effect is preserved', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Hidden',
       width: 100,
       height: 100
@@ -166,7 +163,7 @@ describe('Effect types on scene graph', () => {
 
   test('drop shadow with negative spread (inset shrink)', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'ShrunkShadow',
       width: 100,
       height: 100

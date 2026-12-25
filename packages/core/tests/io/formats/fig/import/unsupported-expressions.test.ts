@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 import { deflateSync } from 'fflate'
 
 import { parseFigBuffer, writeFigArchive } from '@open-pencil/fig'
@@ -8,6 +9,7 @@ import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph, type VariableValue } from '@open-pencil/scene-graph'
 import { layerDependencies } from '@open-pencil/scene-graph/transfer'
 import { isUnsupportedVariableValue } from '@open-pencil/scene-graph/variables'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import {
   captureClipboardVariables,
@@ -105,7 +107,7 @@ test('layers bound to a kept expression open at the size the file saved', async 
 test('saving and reopening writes a kept expression back unchanged', async () => {
   const file = await figWithLookup()
   const graph = await parseFigFile(file.bytes.slice().buffer)
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const reopened = await reopenFig(graph)
   expect(reopened.variables.get(file.gap)?.valuesByMode[file.mode]).toEqual({
     expression: 'UNSUPPORTED',
     function: 'VAR_MODE_LOOKUP',
@@ -163,7 +165,7 @@ test('pasting a layer bound to a kept expression into another file follows the c
     references: [compact],
     modes: [transfer.modeIds.get(file.lookupMode)]
   })
-  const saved = parseFigBuffer((await exportFigFile(destination)).slice().buffer).nodeChanges
+  const saved = await savedFigRecords(destination)
   const savedCompact = saved.find((node) => node.name === 'Compact')?.guid
   const savedLookupMode = saved.find((node) => node.name === 'Lookup')?.variableSetModes?.[0]?.id
   expect(savedLookupMode).toBeDefined()

@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import {
-  color,
   createGridScene,
   steppedClock,
   isUnsettled,
@@ -12,6 +11,7 @@ import {
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { TiledSceneController } from '#core/canvas/renderer/tiles'
 import { someLevelHoldsPage } from '#core/canvas/renderer/tiles/snapshot'
@@ -73,7 +73,7 @@ describe('background tile stages', () => {
       const drawnAt: number[] = []
       for (let generation = 2; generation <= 26; generation++) {
         time += 100
-        graph.updateNode(edited.id, { fills: color(generation / 26, 0, 0) })
+        graph.updateNode(edited.id, { fills: [solid(generation / 26, 0, 0)] })
         controller.invalidateNode(edited.id, graph)
         renderFramesWhile(controller, { renderer, graph }, frames, () => true, generation)
         if (holdsPage(generation)) drawnAt.push(time)
@@ -116,7 +116,7 @@ describe('background tile stages', () => {
         for (let edit = 0; edit < 15; edit++) {
           time += gap
           generation++
-          graph.updateNode(edited.id, { fills: color(edit / 15, 0, 0) })
+          graph.updateNode(edited.id, { fills: [solid(edit / 15, 0, 0)] })
           controller.invalidateNode(edited.id, graph)
           renderFramesWhile(controller, { renderer, graph }, 0, () => false, generation, 3)
           time += pause

@@ -1,7 +1,6 @@
 import type { SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { polygonBlob } from '@open-pencil/test-support/geometry'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 const FONT_SIZE = 60
 const WEIGHT = 3

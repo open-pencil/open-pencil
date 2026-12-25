@@ -17,6 +17,7 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import { emptyBehaviour, readBehaviour, withBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
+import { componentSet } from '@open-pencil/test-support/component-sets'
 import { cssRules } from '@open-pencil/test-support/dom-css'
 
 import {
@@ -28,7 +29,7 @@ import {
 } from './fixtures/controls'
 import { textFieldSet } from './fixtures/fields'
 import { tabsComponent } from './fixtures/groups'
-import { COLORS, componentSet, withBlendedShadow } from './fixtures/sets'
+import { COLORS, withBlendedShadow } from './fixtures/sets'
 
 function styles(fixture: ReturnType<typeof switchSet>): StateStyles {
   const result = stateStyles(fixture.graph, fixture.set)

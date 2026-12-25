@@ -1,13 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createAPI, solidFill } from '#core-tests/helpers/figma-api'
+import { createAPI } from '#core-tests/helpers/figma-api'
+
+import { paint } from '@open-pencil/test-support/paints'
 
 import { graphOf } from '#core/figma-api/graph'
 describe('stroke details', () => {
   test('strokeWeight and strokeAlign', () => {
     const api = createAPI()
     const rect = api.createRectangle()
-    rect.strokes = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+    rect.strokes = [paint({ r: 0, g: 0, b: 0, a: 1 })]
     rect.strokeWeight = 2
     rect.strokeAlign = 'CENTER'
     expect(rect.strokeWeight).toBe(2)
@@ -19,7 +21,7 @@ describe('stroke details', () => {
   test('strokeCap and strokeJoin', () => {
     const api = createAPI()
     const line = api.createLine()
-    line.strokes = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+    line.strokes = [paint({ r: 0, g: 0, b: 0, a: 1 })]
     line.strokeWeight = 2
     line.strokeAlign = 'CENTER'
     expect(line.strokeCap).toBe('NONE')

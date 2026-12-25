@@ -1,4 +1,5 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 import { strokeSceneDriver } from '#tests/helpers/canvas/strokes/driver'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -9,8 +10,9 @@ const scene = strokeSceneDriver(() => editor.page, 'createDashEndsScene')
 test('dash ends, joins, and smoothed corners', async () => {
   await scene.show()
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('dash-ends.png', {
-    threshold: 0.05
+  await expectCanvas(editor.canvas, 'dash-ends', {
+    tolerance: {
+      threshold: 0.05
+    }
   })
 })

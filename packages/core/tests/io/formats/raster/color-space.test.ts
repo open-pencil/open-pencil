@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { buildP3BlendCells, P3_BLENDS, P3_CELL } from '#core-tests/helpers/display-p3'
 
 import type { ColorSpace, Image } from '@open-pencil/canvaskit'
@@ -8,12 +9,10 @@ import { SceneGraph, type ColorProfile } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { renderNodesToImage } from '#core/io/formats/raster/render'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
-afterAll(() => renderer.destroy())
+const renderer = testRenderer(ck)
 beforeAll(async () => {
   await registerTestFont('P3 text fixture')
   await renderer.loadFonts()

@@ -1,14 +1,12 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 const zero = { x: 0, y: 0 }
 
 /** The alpha at a point of a 100px frame holding an unfilled L-shaped path, stroked 20 wide. */
@@ -58,29 +56,9 @@ function alphaAt(x: number, y: number, join: 'MITER' | 'BEVEL'): number {
     strokeJoin: join,
     strokeCap: 'NONE'
   })
-  const png = expectDefined(
-    renderNodesToImage(ck, renderer, graph, page, [frame.id], {
-      scale: 1,
-      format: 'PNG',
-      trimTransparent: false
-    })
-  )
-  const image = expectDefined(ck.MakeImageFromEncoded(png))
-  try {
-    const offset = (image.width() - 100) / 2
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: image.width(),
-        height: image.height(),
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-    return pixels[((y + offset) * image.width() + x + offset) * 4 + 3]
-  } finally {
-    image.delete()
-  }
+  const image = exportedPixels(ck, renderer, graph, page, [frame.id], { trimTransparent: false })
+  const offset = (image.width - 100) / 2
+  return image.at(x + offset, y + offset)[3]
 }
 
 describe('stroking a vector path', () => {

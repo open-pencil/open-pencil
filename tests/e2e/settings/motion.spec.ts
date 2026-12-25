@@ -1,4 +1,4 @@
-import { expect, test } from '#tests/e2e/fixtures'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 for (const appearance of [undefined, null, { animations: 'invalid' }]) {
@@ -24,8 +24,7 @@ for (const appearance of [undefined, null, { animations: 'invalid' }]) {
     })
     test('normalizes the preference', async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'no-preference' })
-      await page.goto('/?test')
-      await new CanvasHelper(page).waitForInit()
+      await openEditor(page)
       await expect(page.locator('html')).toHaveAttribute('data-motion', 'full')
     })
   })
@@ -35,8 +34,7 @@ test('animation preference follows live system changes and persists the Off over
   page
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'full')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'off')

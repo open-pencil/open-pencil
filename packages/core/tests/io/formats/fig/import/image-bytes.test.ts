@@ -1,12 +1,11 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
 
-import { layerNamed } from '#core-tests/helpers/fig/patch'
-
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
 import { parseFigFile, parseFigFileViaWorker } from '#core/io/formats/fig/read'

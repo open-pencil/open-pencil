@@ -3,12 +3,9 @@ import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
-export function solid(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
-
-export const RED = solid(1, 0, 0)
+export const RED = [solid(1, 0, 0)]
 
 export function worldBox(graph: SceneGraph, node: SceneNode): VisualBounds {
   const { x, y, width, height } = getAxisAlignedWorldBounds(node, graph)

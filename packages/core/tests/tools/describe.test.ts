@@ -2,9 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import { getTool, setupToolTest, type ToolResult } from '#core-tests/helpers/tools'
 
-import type { ColorProfile, Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import type { ColorProfile, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 const NAVY: Color = { r: 2 / 255, g: 26 / 255, b: 59 / 255, a: 1 }
 
 const HIDDEN_STROKE: Stroke = {
@@ -78,10 +79,6 @@ function hex(value: string): Color {
   return { r: channel(1), g: channel(3), b: channel(5), a: 1 }
 }
 
-function solid(color: string, opacity = 1): Fill {
-  return { type: 'SOLID', color: hex(color), opacity, visible: true }
-}
-
 function describeTextOnBackground(
   textColor: string,
   backgroundColor: string,
@@ -100,13 +97,13 @@ function describeTextOnBackground(
   const frame = figma.createFrame()
   frame.name = 'Button'
   frame.resize(200, 60)
-  graph.updateNode(frame.id, { fills: [solid(backgroundColor)] })
+  graph.updateNode(frame.id, { fills: [paint(hex(backgroundColor))] })
 
   const label = figma.createText()
   label.name = 'Label'
   frame.appendChild(label)
   graph.updateNode(label.id, {
-    fills: [solid(textColor, textOpacity)],
+    fills: [paint(hex(textColor), textOpacity)],
     fontSize,
     fontWeight,
     opacity: options.opacity ?? 1,

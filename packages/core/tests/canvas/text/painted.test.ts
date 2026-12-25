@@ -1,12 +1,14 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Fill } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { withTextParagraph, type TextLayout } from '#core/canvas/text'
 import { fontManager } from '#core/text/font/manager'
 const FONT_FAMILY = 'Painted text fixture'
@@ -30,7 +32,7 @@ const gradient: Fill = {
 
 test('mutable foreground paints never enter the paragraph cache, including on errors', async () => {
   const ck = await getCanvasKit()
-  const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(100, 100), 'surface'))
+  const renderer = testRenderer(ck, 100, 100)
   const graph = new SceneGraph()
   const page = expectDefined(graph.getPages()[0], 'page')
   const node = graph.createNode('TEXT', page.id, {
@@ -40,24 +42,21 @@ test('mutable foreground paints never enter the paragraph cache, including on er
     height: 100
   })
   let borrowed: TextLayout | undefined
-  try {
-    await renderer.loadFonts()
-    expect(() =>
-      withTextParagraph(
-        renderer,
-        node,
-        ck.BLACK,
-        { halfLeading: true, foregroundPaint: renderer.fillPaint },
-        (paragraph) => {
-          borrowed = paragraph
-          throw new Error('paint failed')
-        }
-      )
-    ).toThrow('paint failed')
-    expect(borrowed?.isDeleted()).toBe(true)
-  } finally {
-    renderer.destroy()
-  }
+
+  await renderer.loadFonts()
+  expect(() =>
+    withTextParagraph(
+      renderer,
+      node,
+      ck.BLACK,
+      { halfLeading: true, foregroundPaint: renderer.fillPaint },
+      (paragraph) => {
+        borrowed = paragraph
+        throw new Error('paint failed')
+      }
+    )
+  ).toThrow('paint failed')
+  expect(borrowed?.isDeleted()).toBe(true)
 })
 
 for (const textAlignVertical of ['TOP', 'CENTER', 'BOTTOM'] as const) {
@@ -84,38 +83,22 @@ for (const textAlignVertical of ['TOP', 'CENTER', 'BOTTOM'] as const) {
         textAutoResize: 'NONE',
         fills: [solid]
       })
-      const surface = expectDefined(ck.MakeSurface(fixture.width, fixture.height), 'surface')
-      const renderer = new SkiaRenderer(ck, surface)
-      try {
-        await renderer.loadFonts()
-        expect(renderer.nodeFontReadiness(node)).toBe('ready')
-        const draw = (fill: Fill) => {
-          graph.updateNode(node.id, { fills: [fill] })
-          const canvas = surface.getCanvas()
-          canvas.clear(ck.WHITE)
-          renderer.renderShape(canvas, node, graph)
-          surface.flush()
-          const image = surface.makeImageSnapshot()
-          try {
-            const pixels = image.readPixels(0, 0, {
-              width: fixture.width,
-              height: fixture.height,
-              colorType: ck.ColorType.RGBA_8888,
-              alphaType: ck.AlphaType.Unpremul,
-              colorSpace: ck.ColorSpace.SRGB
-            })
-            if (!(pixels instanceof Uint8Array)) throw new Error('RGBA bytes unavailable')
-            return pixels.slice()
-          } finally {
-            image.delete()
-          }
-        }
-        const reference = draw(solid)
-        expect(reference.some((value, index) => index % 4 !== 3 && value < 128)).toBe(true)
-        expect(draw(gradient)).toEqual(reference)
-      } finally {
-        renderer.destroy()
+      const renderer = testRenderer(ck, fixture.width, fixture.height)
+      const { surface } = renderer
+
+      await renderer.loadFonts()
+      expect(renderer.nodeFontReadiness(node)).toBe('ready')
+      const draw = (fill: Fill) => {
+        graph.updateNode(node.id, { fills: [fill] })
+        const canvas = surface.getCanvas()
+        canvas.clear(ck.WHITE)
+        renderer.renderShape(canvas, node, graph)
+        const pixels = surfacePixels(ck, surface).data
+        return pixels.slice()
       }
+      const reference = draw(solid)
+      expect(reference.some((value, index) => index % 4 !== 3 && value < 128)).toBe(true)
+      expect(draw(gradient)).toEqual(reference)
     })
   }
 }

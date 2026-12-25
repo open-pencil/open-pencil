@@ -4,6 +4,7 @@ import { materializeDocument } from '#fig/document/materialize'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 const LIGHT = { r: 0, g: 0, b: 0, a: 0.25 }
 const DARK = { r: 1, g: 1, b: 1, a: 0.5 }
@@ -50,8 +51,7 @@ const alias = (id: number) => ({ dataType: 'ALIAS', value: { alias: { guid: guid
 
 test('bound effects take the values of the mode their layer is in, not those Figma saved', () => {
   const { graph } = materializeDocument([
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+    ...pageRecords({ document: 1, page: 2 }),
     ...variables(),
     {
       guid: guid(6),

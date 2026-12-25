@@ -4,17 +4,16 @@ import type { Page } from '@playwright/test'
 
 import type { FontManager } from '#core/text/font/manager'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
-async function openEditor(page: Page): Promise<CanvasHelper> {
+async function openEmptyDocument(page: Page): Promise<CanvasHelper> {
   // These tests install fixture fonts explicitly; remote arrivals must not race those fixtures.
   await mockFontsource(page, [])
-  await page.goto('/?test&no-chrome&no-rulers')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page, '/?test&no-chrome&no-rulers')
   await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
@@ -38,19 +37,18 @@ async function openEditor(page: Page): Promise<CanvasHelper> {
   return canvas
 }
 
-async function expectCanvas(canvas: CanvasHelper, name: string): Promise<void> {
+async function expectDrawnCanvas(canvas: CanvasHelper, name: string): Promise<void> {
   await canvas.page.evaluate(
     () =>
       new Promise<void>((resolve) => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       })
   )
-  canvas.assertNoErrors()
-  expect(await canvas.screenshotCanvasRegion()).toMatchSnapshot(`${name}.png`)
+  await expectCanvas(canvas, name)
 }
 
 test('international text is correct on its first visible paint', async ({ page }) => {
-  await openEditor(page)
+  await openEmptyDocument(page)
 
   const managerModule = await pageModule<{
     fontManager: FontManager
@@ -196,7 +194,7 @@ test('international text is correct on its first visible paint', async ({ page }
 })
 
 test('typed and tool-created text repaint with the same resolved fallbacks', async ({ page }) => {
-  const canvas = await openEditor(page)
+  const canvas = await openEmptyDocument(page)
 
   const managerModule = await pageModule<{
     fontManager: FontManager
@@ -284,7 +282,7 @@ test('typed and tool-created text repaint with the same resolved fallbacks', asy
     return nodeIds.every((id) => fontManager.isNodeBlocked(store.graph, id))
   }, ids.nodeIds)
   expect(pending).toBe(true)
-  await expectCanvas(canvas, 'interactive-font-fallback-pending')
+  await expectDrawnCanvas(canvas, 'interactive-font-fallback-pending')
 
   const resolved = await managerModule.evaluate(
     async ({ fontManager }, { nodeIds, toolId, typedId }) => {
@@ -352,7 +350,7 @@ test('typed and tool-created text repaint with the same resolved fallbacks', asy
 })
 
 test('substituted fonts still request fallbacks for CJK text', async ({ page }) => {
-  await openEditor(page)
+  await openEmptyDocument(page)
 
   const managerModule = await pageModule<{
     fontManager: FontManager

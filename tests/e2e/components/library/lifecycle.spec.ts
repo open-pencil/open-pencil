@@ -1,8 +1,7 @@
 import type { Page } from '@playwright/test'
 import * as v from 'valibot'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { saveToOriginFile } from '#tests/helpers/libraries/files'
 
 const publicationSchema = v.pipe(v.string(), v.parseJson(), v.object({ revisionId: v.string() }))
@@ -16,9 +15,7 @@ async function openLibraries(page: Page) {
 }
 
 test('preserves source publication identity across FIG save and reopen', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
+  await openEditor(page)
   const componentId = await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
@@ -137,9 +134,7 @@ test('preserves source publication identity across FIG save and reopen', async (
 test('publishes, consumes, saves, and reopens a multidimensional library instance offline', async ({
   page
 }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
 
   await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()

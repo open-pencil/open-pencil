@@ -2,12 +2,11 @@ import { describe, expect, test } from 'bun:test'
 
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
-
-import { exportFigFile, parseFigFile } from '#core/io/formats/fig'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 async function reopened(graph: SceneGraph) {
   await initCodec()
-  const graphAfter = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const graphAfter = await reopenFig(graph)
   return (name: string) => [...graphAfter.nodes.values()].find((node) => node.name === name)
 }
 

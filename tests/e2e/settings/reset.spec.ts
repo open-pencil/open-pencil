@@ -1,9 +1,7 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 test('a changed setting offers Reset to default, which puts the default back', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
   await page.getByTestId('settings-section-editor').click()
   const editor = page.getByTestId('settings-editor-panel')
@@ -26,8 +24,7 @@ test('a changed setting offers Reset to default, which puts the default back', a
 })
 
 test("a changed switch row's text still works its switch, not Reset", async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
   await page.getByTestId('settings-section-editor').click()
   const editor = page.getByTestId('settings-editor-panel')

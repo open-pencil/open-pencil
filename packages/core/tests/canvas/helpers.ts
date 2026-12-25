@@ -1,9 +1,10 @@
-import { onTestFinished } from 'bun:test'
+import { afterAll, onTestFinished } from 'bun:test'
 
 import type { Canvas, CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
-import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { fontManager } from '#core/text/font/manager'
 export { asDouble }
 
@@ -20,22 +21,14 @@ export function asRenderer(double: object): SkiaRenderer {
 }
 
 /**
- * `Image.readPixels` is typed for every colour type CanvasKit supports, so an 8-bit RGBA
- * read still widens to `Float32Array | Uint8Array | null`. Renderer tests always ask for
- * `RGBA_8888`; this narrows that result and fails the test when the surface returned
- * nothing or a float buffer instead.
+ * A renderer over a raster surface of its own, both destroyed when what made it is done: the file
+ * for one made at its top level, the describe block, or the test. Never make one in `beforeAll` or
+ * `beforeEach`: it would be destroyed as soon as the hook returns.
  */
-export function expectRgbaPixels(
-  pixels: Float32Array | Uint8Array | null,
-  label = 'pixels'
-): Uint8Array {
-  if (pixels == null) {
-    throw new Error(`${label} were expected to be read back`)
-  }
-  if (!(pixels instanceof Uint8Array)) {
-    throw new TypeError(`${label} were expected to be 8-bit RGBA data`)
-  }
-  return pixels
+export function testRenderer(ck: CanvasKit, width = 1, height = 1): SkiaRenderer {
+  const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(width, height), 'surface'))
+  afterAll(() => renderer.destroy())
+  return renderer
 }
 
 /**

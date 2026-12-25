@@ -72,7 +72,7 @@ test('a direct nested binding retains its alias and declaring-owner units', asyn
   editor.updateNodeWithUndo(rootId, { name: 'Direct binding round-trip target' })
   await initCodec()
   const bytes = await exportFigFile(graph)
-  const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer(bytes.slice().buffer)
   const { graph: reopened } = materializeDocument(parsed.nodeChanges, parsed.blobs, {
     derivedBounds: true
   })

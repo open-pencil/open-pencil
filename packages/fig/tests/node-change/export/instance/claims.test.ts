@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 
 import { CLEARED_STYLE } from '#fig/instance-overrides/fields'
 import { symbolDataOf } from '#fig/instance-overrides/types'
-import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import {
@@ -13,6 +12,7 @@ import {
 } from '@open-pencil/scene-graph/instances'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 /** The key an instance's overrides use for its copy `copy`. */
 const pathOf = (copy: SceneNode) => overridePathKey(parseInstanceLayerId(copy.id)?.path ?? [])
@@ -50,14 +50,7 @@ describe('exporting an instance’s claims on its layers', () => {
       }
     })
 
-    const [change] = sceneNodeToKiwi(
-      graph.getNode(instance.id) ?? instance,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, graph.getNode(instance.id) ?? instance)
 
     expect(sourceText.overrideKey).toBe('2:20')
     // Figma writes a text claim with its lines, as the layer's own record has them.
@@ -101,14 +94,7 @@ describe('exporting an instance’s claims on its layers', () => {
       }
     })
 
-    const [change] = sceneNodeToKiwi(
-      instance,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, instance)
 
     const [claim] = symbolDataOf(change)?.symbolOverrides ?? []
     // The first word takes style 1; the rest keep the layer's own style, 0.
@@ -170,14 +156,7 @@ describe('exporting an instance’s claims on its layers', () => {
       }
     })
 
-    const [change] = sceneNodeToKiwi(
-      graph.getNode(instance.id) ?? instance,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, graph.getNode(instance.id) ?? instance)
 
     expect(symbolDataOf(change)?.symbolOverrides).toEqual([
       {
@@ -214,14 +193,7 @@ describe('exporting an instance’s claims on its layers', () => {
     graph.updateNode(rect.id, { strokeWeight: 4 })
     recordInstanceOverride(graph, rect.id, ['strokeWeight'])
 
-    const [change] = sceneNodeToKiwi(
-      graph.getNode(instance.id) ?? instance,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, graph.getNode(instance.id) ?? instance)
 
     const [claim] = symbolDataOf(change)?.symbolOverrides ?? []
     expect(claim?.strokeWeight).toBe(4)
@@ -249,14 +221,7 @@ describe('exporting an instance’s claims on its layers', () => {
     // The variable now resolves to 4 where the copy sits, and the copy draws its strokes so.
     graph.updateNode(rect.id, { strokes: [{ ...red, weight: 4 }], strokeWeight: 4 })
 
-    const [change] = sceneNodeToKiwi(
-      graph.getNode(instance.id) ?? instance,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, graph.getNode(instance.id) ?? instance)
 
     const [claim] = symbolDataOf(change)?.symbolOverrides ?? []
     expect(claim?.strokeWeight).toBe(4)
@@ -293,14 +258,7 @@ describe('exporting an instance’s claims on its layers', () => {
     // The copy drifting from what the instance records does not change what it claims.
     graph.updateNode(layerId, { textCase: 'LOWER' })
 
-    const [change] = sceneNodeToKiwi(
-      expectDefined(graph.getNode(instance.id), 'instance'),
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, expectDefined(graph.getNode(instance.id), 'instance'))
 
     const claims = symbolDataOf(change)?.symbolOverrides ?? []
     expect(claims).toHaveLength(1)
@@ -337,14 +295,7 @@ describe('exporting an instance’s claims on its layers', () => {
     graph.syncInstance(instance.id)
     expect(graph.getNode(layer.id)?.visible).toBe(true)
 
-    const [change] = sceneNodeToKiwi(
-      expectDefined(graph.getNode(instance.id), 'instance'),
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, expectDefined(graph.getNode(instance.id), 'instance'))
 
     const claims = symbolDataOf(change)?.symbolOverrides ?? []
     expect(claims.find((claim) => 'visible' in claim)?.visible).toBe(true)
@@ -371,14 +322,7 @@ describe('exporting an instance’s claims on its layers', () => {
     graph.syncInstance(instance.id)
     expect(graph.getNode(layer.id)?.text).toBe('Assigned')
 
-    const [change] = sceneNodeToKiwi(
-      expectDefined(graph.getNode(instance.id), 'instance'),
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecord(graph, expectDefined(graph.getNode(instance.id), 'instance'))
 
     const claims = symbolDataOf(change)?.symbolOverrides ?? []
     expect(claims.find((claim) => claim.textData)?.textData).toMatchObject({

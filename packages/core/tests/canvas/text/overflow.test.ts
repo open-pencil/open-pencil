@@ -1,35 +1,20 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
-import { renderNodesToImage } from '#core/io/formats/raster/render'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
 beforeAll(async () => {
   ck = await getCanvasKit()
 })
-
-/** A unit square outline in the glyph commands blob format, drawn up from the baseline. */
-function squareCommandsBlob(): Uint8Array {
-  const corners = [
-    [1, 0, 0],
-    [2, 1, 0],
-    [2, 1, 1],
-    [2, 0, 1]
-  ] as const
-  const blob = new Uint8Array(1 + corners.length * 9)
-  const view = new DataView(blob.buffer)
-  corners.forEach(([command, x, y], index) => {
-    blob[index * 9] = command
-    view.setFloat32(index * 9 + 1, x, true)
-    view.setFloat32(index * 9 + 5, y, true)
-  })
-  return blob
-}
 
 interface ExportedText {
   height: number
@@ -51,7 +36,7 @@ function exportSavedGlyphText(baselines: number[], props: Partial<SceneNode>): E
     textAutoResize: 'NONE',
     fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
     derivedTextGlyphs: baselines.map((y) => ({
-      commandsBlob: squareCommandsBlob(),
+      commandsBlob: rectBlob(rect(0, 0, 1, 1)),
       x: 0,
       y,
       fontSize: 20,
@@ -66,25 +51,9 @@ function exportSavedGlyphText(baselines: number[], props: Partial<SceneNode>): E
   renderer.nodeFontReadiness = () => 'exhausted'
 
   try {
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, page.id, [text.id], { scale: 1, format: 'PNG' }),
-      'png'
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-    const width = image.width()
-    const height = image.height()
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width,
-        height
-      }),
-      'pixels'
-    )
-    image.delete()
-    return { height, alpha: (x, y) => pixels[(y * width + x) * 4 + 3] }
+    const image = exportedPixels(ck, renderer, graph, page.id, [text.id])
+    const height = image.height
+    return { height, alpha: (x, y) => image.at(x, y)[3] }
   } finally {
     surface.delete()
   }
@@ -140,7 +109,7 @@ test('a translucent bottom-aligned text mask reveals what lies under its lines a
     opacity: 0.5,
     fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
     derivedTextGlyphs: [-5, 25].map((y) => ({
-      commandsBlob: squareCommandsBlob(),
+      commandsBlob: rectBlob(rect(0, 0, 1, 1)),
       x: 0,
       y,
       fontSize: 20,
@@ -154,34 +123,12 @@ test('a translucent bottom-aligned text mask reveals what lies under its lines a
     height: 90,
     fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
   })
-  const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
-  const renderer = new SkiaRenderer(ck, surface)
+  const renderer = testRenderer(ck)
   renderer.nodeFontReadiness = () => 'exhausted'
 
-  try {
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, page.id, [frame.id], { scale: 1, format: 'PNG' }),
-      'png'
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-    const width = image.width()
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width,
-        height: image.height()
-      }),
-      'pixels'
-    )
-    const alpha = (x: number, y: number) => pixels[(y * width + x) * 4 + 3]
-    image.delete()
-
-    // The first line's glyph fills frame rows 5 to 25, above the text's box at rows 30 to 60.
-    expect([alpha(10, 15), alpha(10, 45)]).toEqual([128, 128])
-    expect([alpha(10, 2), alpha(30, 15), alpha(30, 45), alpha(10, 70)]).toEqual([0, 0, 0, 0])
-  } finally {
-    surface.delete()
-  }
+  const image = exportedPixels(ck, renderer, graph, page.id, [frame.id])
+  const alpha = (x: number, y: number) => image.at(x, y)[3]
+  // The first line's glyph fills frame rows 5 to 25, above the text's box at rows 30 to 60.
+  expect([alpha(10, 15), alpha(10, 45)]).toEqual([128, 128])
+  expect([alpha(10, 2), alpha(30, 15), alpha(30, 45), alpha(10, 70)]).toEqual([0, 0, 0, 0])
 })

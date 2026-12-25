@@ -108,7 +108,7 @@ async function rescaledInstance({
 
   await initCodec()
   const bytes = await exportFigFile(graph)
-  const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer(bytes.slice().buffer)
   if (savedDerived) {
     // Outlines the file saved for the instance: a triangle at the placed size, which must be
     // taken as it is and not scaled down a second time like the component's inherited ones.

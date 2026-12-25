@@ -1,20 +1,15 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import type { SceneNode, StyleRun } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
-import { createEditor, findOnPage, textSearchPattern } from '#core/editor'
+import { findOnPage, textSearchPattern } from '#core/editor'
 
 const BOLD = { fontWeight: 700 }
 
-const editors: ReturnType<typeof createEditor>[] = []
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-})
-
 function setup() {
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = openTestEditor()
   const { graph } = editor
   const pageId = editor.state.currentPageId
   return {

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { asDouble } from '#cloud-tests/helpers/doubles'
 import { durableRoomLoads, ROOM_LOAD_MARK_MS } from '#cloud/runtime/cloudflare/relay/loads'
+
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 /** Durable Object storage as far as the load record uses it. */
 function memoryStorage() {

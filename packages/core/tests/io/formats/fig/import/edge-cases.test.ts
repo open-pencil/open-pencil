@@ -11,12 +11,12 @@ setDefaultTimeout(60_000)
 describe('edge cases', () => {
   test('non-fig-kiwi bytes throw meaningful error', async () => {
     const garbage = new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
-    await expect(parseFigFile(garbage.buffer as ArrayBuffer)).rejects.toThrow()
+    await expect(parseFigFile(garbage.slice().buffer)).rejects.toThrow()
   })
 
   test('invalid zip data throws', async () => {
     const garbage = new Uint8Array(50).fill(0xff)
-    await expect(parseFigFile(garbage.buffer as ArrayBuffer)).rejects.toThrow()
+    await expect(parseFigFile(garbage.slice().buffer)).rejects.toThrow()
   })
 
   test('REMOVED nodes are skipped', () => {

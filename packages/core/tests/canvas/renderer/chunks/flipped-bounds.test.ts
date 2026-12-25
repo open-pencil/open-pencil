@@ -1,11 +1,14 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels, type Pixels } from '#core-tests/helpers/pixels'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import { maxOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { SkiaRenderer } from '#core/canvas'
 import { recordRenderChunk, RenderChunkIndex } from '#core/canvas/renderer/chunks'
 import { getCanvasKit } from '#core/canvaskit'
 
@@ -13,17 +16,8 @@ const WIDTH = 240
 const HEIGHT = 160
 
 const ck = await getCanvasKit()
-const direct = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(WIDTH, HEIGHT), 'direct surface'))
-const chunked = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(WIDTH, HEIGHT), 'chunk surface'))
-
-afterAll(() => {
-  direct.destroy()
-  chunked.destroy()
-})
-
-function solid(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
+const direct = testRenderer(ck, WIDTH, HEIGHT)
+const chunked = testRenderer(ck, WIDTH, HEIGHT)
 
 function emptyPage() {
   const graph = new SceneGraph()
@@ -56,34 +50,14 @@ function expectBoxClose(
   expect(actual.maxY).toBeCloseTo(expected.maxY, 6)
 }
 
-function readPixels(renderer: SkiaRenderer): Uint8Array {
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = image.readPixels(0, 0, {
-      width: WIDTH,
-      height: HEIGHT,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    })
-    if (!(pixels instanceof Uint8Array)) {
-      throw new TypeError('expected 8-bit RGBA pixels')
-    }
-    return pixels
-  } finally {
-    image.delete()
-  }
-}
-
-function renderDirect(graph: SceneGraph, pageId: string): Uint8Array {
+function renderDirect(graph: SceneGraph, pageId: string): Pixels {
   const canvas = direct.surface.getCanvas()
   canvas.clear(ck.WHITE)
   direct.renderSceneToCanvas(canvas, graph, pageId)
-  return readPixels(direct)
+  return surfacePixels(ck, direct.surface)
 }
 
-function renderChunked(graph: SceneGraph, pageId: string): Uint8Array {
+function renderChunked(graph: SceneGraph, pageId: string): Pixels {
   const canvas = chunked.surface.getCanvas()
   canvas.clear(ck.WHITE)
   const { index } = RenderChunkIndex.build(graph, pageId)
@@ -96,10 +70,10 @@ function renderChunked(graph: SceneGraph, pageId: string): Uint8Array {
   } finally {
     index.dispose()
   }
-  return readPixels(chunked)
+  return surfacePixels(ck, chunked.surface)
 }
 
-function differentPixels(a: Uint8Array, b: Uint8Array): number {
+function differentPixels({ data: a }: Pixels, { data: b }: Pixels): number {
   let different = 0
   for (let offset = 0; offset < a.length; offset += 4) {
     const channels = [0, 1, 2, 3].map((channel) =>
@@ -110,11 +84,6 @@ function differentPixels(a: Uint8Array, b: Uint8Array): number {
     }
   }
   return different
-}
-
-function pixelAt(pixels: Uint8Array, x: number, y: number): number[] {
-  const offset = (Math.floor(y) * WIDTH + Math.floor(x)) * 4
-  return [pixels[offset], pixels[offset + 1], pixels[offset + 2]]
 }
 
 const flips = [
@@ -134,7 +103,7 @@ describe('render chunk bounds of flipped nodes', () => {
         height: 20,
         flipX,
         flipY,
-        fills: solid(0.2, 0.4, 0.8)
+        fills: [solid(0.2, 0.4, 0.8)]
       })
 
       expectBoxClose(chunkBox(graph, pageId, leaf.id), worldBox(graph, leaf))
@@ -156,7 +125,7 @@ describe('render chunk bounds of flipped nodes', () => {
         y: 2,
         width: 8,
         height: 8,
-        fills: solid(0.9, 0.1, 0.1)
+        fills: [solid(0.9, 0.1, 0.1)]
       })
 
       const bounds = chunkBox(graph, pageId, parent.id)
@@ -168,8 +137,8 @@ describe('render chunk bounds of flipped nodes', () => {
 
       const pixels = renderChunked(graph, pageId)
       const center = [(childBox.minX + childBox.maxX) / 2, (childBox.minY + childBox.maxY) / 2]
-      expect(pixelAt(pixels, center[0], center[1])).toEqual(
-        pixelAt(renderDirect(graph, pageId), center[0], center[1])
+      expect(pixels.at(center[0], center[1])).toEqual(
+        renderDirect(graph, pageId).at(center[0], center[1])
       )
       expect(differentPixels(pixels, renderDirect(graph, pageId))).toBe(0)
     })
@@ -184,7 +153,7 @@ describe('render chunk bounds of flipped nodes', () => {
       height: 24,
       rotation: 30,
       flipX: true,
-      fills: solid(0.2, 0.6, 0.3)
+      fills: [solid(0.2, 0.6, 0.3)]
     })
 
     expectBoxClose(chunkBox(graph, pageId, leaf.id), worldBox(graph, leaf))
@@ -211,7 +180,7 @@ describe('render chunk bounds of flipped nodes', () => {
         ...position,
         width: 9,
         height: 9,
-        fills: solid(0.1, 0.1, 0.9)
+        fills: [solid(0.1, 0.1, 0.9)]
       })
     )
 
@@ -235,14 +204,14 @@ describe('render chunk bounds of flipped nodes', () => {
       height: 80,
       flipX: true,
       clipsContent: false,
-      fills: solid(0.95, 0.9, 0.8)
+      fills: [solid(0.95, 0.9, 0.8)]
     })
     const child = graph.createNode('RECTANGLE', parent.id, {
       x: 110,
       y: 30,
       width: 30,
       height: 10,
-      fills: solid(0.9, 0.1, 0.1)
+      fills: [solid(0.9, 0.1, 0.1)]
     })
 
     const childBox = worldBox(graph, child)
@@ -261,7 +230,7 @@ describe('render chunk bounds of flipped nodes', () => {
       (childBox.minX + parentBox.minX) / 2,
       (childBox.minY + childBox.maxY) / 2
     ]
-    const [red, green] = pixelAt(pixels, pastTheEdgeCenter[0], pastTheEdgeCenter[1])
+    const [red, green] = pixels.at(pastTheEdgeCenter[0], pastTheEdgeCenter[1])
     expect(red).toBeGreaterThan(200)
     expect(green).toBeLessThan(80)
     expect(differentPixels(pixels, renderDirect(graph, pageId))).toBe(0)
@@ -276,14 +245,14 @@ describe('render chunk bounds of flipped nodes', () => {
       height: 60,
       flipX: true,
       clipsContent: true,
-      fills: solid(0.95, 0.9, 0.8)
+      fills: [solid(0.95, 0.9, 0.8)]
     })
     graph.createNode('RECTANGLE', frame.id, {
       x: 90,
       y: 10,
       width: 40,
       height: 10,
-      fills: solid(0.9, 0.1, 0.1)
+      fills: [solid(0.9, 0.1, 0.1)]
     })
 
     expectBoxClose(chunkBox(graph, pageId, frame.id), worldBox(graph, frame))

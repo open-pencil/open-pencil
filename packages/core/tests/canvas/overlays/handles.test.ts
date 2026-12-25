@@ -1,6 +1,8 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -11,9 +13,7 @@ import type { LayerEdits } from '#core/editor/views/types'
 
 const SIZE = 64
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SIZE, SIZE)
 const BLACK = { r: 0, g: 0, b: 0, a: 1 }
 
 /**
@@ -42,23 +42,7 @@ function cornerPixel(layers: number, levels: { layerEdits?: LayerEdits; readOnly
   state.selectedIds = new Set(ids)
   state.hostRestrictions = { ...state.hostRestrictions, ...levels }
   renderFromEditorState(renderer, state, graph, null, SIZE, SIZE, false)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = expectDefined(
-      image.readPixels(14, 14, {
-        width: 1,
-        height: 1,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return Array.from(pixels.subarray(0, 3))
-  } finally {
-    image.delete()
-  }
+  return surfacePixels(ck, renderer.surface).at(14, 14).slice(0, 3)
 }
 
 const WHITE_PIXEL = [255, 255, 255]

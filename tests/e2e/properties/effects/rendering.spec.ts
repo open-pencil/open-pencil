@@ -1,13 +1,7 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { loadSceneFonts } from '#tests/helpers/canvas/page-scene'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas, loadSceneFonts } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
-
-async function expectCanvas(name: string) {
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot(`${name}.png`)
-}
 
 test('drop shadow on white card', async () => {
   await editor.page.evaluate(() => {
@@ -37,7 +31,7 @@ test('drop shadow on white card', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('drop-shadow-white-card')
+  await expectCanvas(editor.canvas, 'drop-shadow-white-card')
 })
 
 test('drop shadow with spread', async () => {
@@ -68,7 +62,7 @@ test('drop shadow with spread', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('drop-shadow-with-spread')
+  await expectCanvas(editor.canvas, 'drop-shadow-with-spread')
 })
 
 test('inner shadow', async () => {
@@ -101,7 +95,7 @@ test('inner shadow', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('inner-shadow')
+  await expectCanvas(editor.canvas, 'inner-shadow')
 })
 
 test('inner shadow with spread', async () => {
@@ -134,7 +128,7 @@ test('inner shadow with spread', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('inner-shadow-with-spread')
+  await expectCanvas(editor.canvas, 'inner-shadow-with-spread')
 })
 
 test('blend modes', async () => {
@@ -209,7 +203,7 @@ test('blend modes', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('blend-modes')
+  await expectCanvas(editor.canvas, 'blend-modes')
 })
 
 test('alpha mask stack', async () => {
@@ -284,7 +278,7 @@ test('alpha mask stack', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('alpha-mask-stack')
+  await expectCanvas(editor.canvas, 'alpha-mask-stack')
 })
 
 test('smoothed corners with blended shadow', async () => {
@@ -366,7 +360,7 @@ test('smoothed corners with blended shadow', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('smoothed-corners-with-blended-shadow')
+  await expectCanvas(editor.canvas, 'smoothed-corners-with-blended-shadow')
 })
 
 test('drop shadow on ellipse', async () => {
@@ -398,7 +392,7 @@ test('drop shadow on ellipse', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('drop-shadow-ellipse')
+  await expectCanvas(editor.canvas, 'drop-shadow-ellipse')
 })
 
 test('combined drop and inner shadow', async () => {
@@ -437,7 +431,7 @@ test('combined drop and inner shadow', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('combined-drop-inner-shadow')
+  await expectCanvas(editor.canvas, 'combined-drop-inner-shadow')
 })
 
 test('text drop shadow on glyphs', async () => {
@@ -472,7 +466,7 @@ test('text drop shadow on glyphs', async () => {
     return text.id
   })
   await loadSceneFonts(editor.page, [textId])
-  await expectCanvas('text-drop-shadow')
+  await expectCanvas(editor.canvas, 'text-drop-shadow')
 })
 
 test('layer blur', async () => {
@@ -505,7 +499,7 @@ test('layer blur', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('layer-blur')
+  await expectCanvas(editor.canvas, 'layer-blur')
 })
 
 test('invisible effect has no visual impact', async () => {
@@ -536,7 +530,7 @@ test('invisible effect has no visual impact', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('invisible-effect')
+  await expectCanvas(editor.canvas, 'invisible-effect')
 })
 
 test('glass over stripes', async () => {
@@ -595,5 +589,5 @@ test('glass over stripes', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('glass-over-stripes')
+  await expectCanvas(editor.canvas, 'glass-over-stripes')
 })

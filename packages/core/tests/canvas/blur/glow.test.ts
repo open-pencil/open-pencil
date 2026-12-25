@@ -1,19 +1,18 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { effect, solid } from '#core-tests/canvas/blur/helpers'
+import { effect } from '#core-tests/canvas/blur/helpers'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
 import { drawnBlurRadius } from '@open-pencil/scene-graph/blur'
 import { minOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 describe('a layer blur on a glowing dot', () => {
   const glow: Effect = {
     ...effect('DROP_SHADOW', 8),
@@ -52,33 +51,13 @@ describe('a layer blur on a glowing dot', () => {
       clipsContent: false
     })
     expectDefined(graph.createInstance(component.id, frame.id, { x: 42, y: 42 }))
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, page, [frame.id], {
-        scale: 1,
-        format: 'PNG',
-        trimTransparent: false
-      })
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png))
-    try {
-      const offset = (image.width() - 100) / 2
-      const pixels = expectDefined(
-        image.readPixels(0, 0, {
-          width: image.width(),
-          height: image.height(),
-          alphaType: ck.AlphaType.Unpremul,
-          colorType: ck.ColorType.RGBA_8888,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-      )
-      const row: number[] = []
-      for (let x = rowStart; x <= 76; x++) {
-        row.push(pixels[((50 + offset) * image.width() + x + offset) * 4 + 3])
-      }
-      return row
-    } finally {
-      image.delete()
+    const image = exportedPixels(ck, renderer, graph, page, [frame.id], { trimTransparent: false })
+    const offset = (image.width - 100) / 2
+    const row: number[] = []
+    for (let x = rowStart; x <= 76; x++) {
+      row.push(image.at(x + offset, 50 + offset)[3])
     }
+    return row
   }
 
   test('blurs its halo beyond the dot instead of cutting it at the dot box', () => {

@@ -1,7 +1,6 @@
 import type { Browser } from '@playwright/test'
 
-import { expect, test, openContext, withHeldClock } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openContext, withHeldClock, openEditor } from '#tests/e2e/fixtures'
 import { openAppMenu } from '#tests/helpers/menu'
 import {
   recordNotifications,
@@ -21,9 +20,7 @@ async function openAutosavePage(browser: Browser, baseURL: string | undefined) {
   const page = await context.newPage()
   await page.clock.install()
   await recordNotifications(page)
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   await page.evaluate(() => {
     const root = document.documentElement
     const handle = {

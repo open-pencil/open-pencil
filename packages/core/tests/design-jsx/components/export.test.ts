@@ -9,6 +9,7 @@ import {
   setLayerOverride
 } from '@open-pencil/scene-graph/instances'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 const BUTTON = `<Frame name="Library">
   <Component name="Star" w={4} h={4} />
@@ -33,12 +34,6 @@ async function library() {
   return { graph, library: frame.id }
 }
 
-function named(graph: SceneGraph, name: string): SceneNode {
-  const node = [...graph.getAllNodes()].find((item) => item.name === name)
-  if (!node) throw new Error(`No layer named ${name}`)
-  return node
-}
-
 function definitions(node: SceneNode) {
   return node.componentPropertyDefinitions.map(({ name, type, defaultValue }) => ({
     name,
@@ -50,7 +45,7 @@ function definitions(node: SceneNode) {
 describe('component export', () => {
   test('writes bound fields as the property() calls that bind them', async () => {
     const { graph } = await library()
-    const set = named(graph, 'Button')
+    const set = layerNamed(graph, 'Button')
     const jsx = sceneNodeToJSX(set.id, graph)
     expect(jsx).toContain('text={property("Label", "Hi")}')
     expect(jsx).toContain('visible={property("Has dot", true)}')
@@ -146,7 +141,7 @@ describe('component export', () => {
 
   test('writes an instance as the frame it draws when it sets a property whose name is shared', async () => {
     const { graph } = await library()
-    const set = named(graph, 'Button')
+    const set = layerNamed(graph, 'Button')
     const [created] = await renderJSX(graph, '<Instance of="Button" Label="Save" />')
     graph.updateNode(set.id, {
       componentPropertyDefinitions: set.componentPropertyDefinitions.map((definition) =>
@@ -168,7 +163,7 @@ describe('component export', () => {
     )
     const [created] = await renderJSX(graph, '<Instance of="Card" />')
     const icon = graph.getChildren(created.id)[0]
-    graph.swapInstanceComponent(icon.id, named(graph, 'Heart').id)
+    graph.swapInstanceComponent(icon.id, layerNamed(graph, 'Heart').id)
     const lobe = graph.getChildren(icon.id)[0]
     graph.updateNode(lobe.id, { opacity: 0.5 })
     recordInstanceOverride(graph, lobe.id, ['opacity'])

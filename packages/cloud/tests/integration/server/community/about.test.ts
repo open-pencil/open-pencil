@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { closeGalleries, gallery } from '#cloud-tests/helpers/community'
+import { gallery } from '#cloud-tests/helpers/community'
 import { outcome } from '#cloud-tests/helpers/contract'
-
-afterEach(closeGalleries)
 
 describe('what a community document says about itself', () => {
   test('lists the description its editors set, which is not a change to the file', async () => {

@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('min/max constraints', () => {
   test('maxWidth clamps child in horizontal layout', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 400,
       height: 100
     })
@@ -23,7 +24,7 @@ describe('min/max constraints', () => {
 
   test('minWidth prevents shrinking below minimum', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 100,
       height: 100
     })
@@ -37,7 +38,7 @@ describe('min/max constraints', () => {
 
   test('maxHeight clamps child in vertical layout', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       width: 200,
       height: 400
@@ -52,7 +53,7 @@ describe('min/max constraints', () => {
 
   test('minHeight enforces minimum in vertical layout', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       width: 200,
       height: 400
@@ -67,7 +68,7 @@ describe('min/max constraints', () => {
 
   test('min/max on nested auto-layout frame', () => {
     const graph = new SceneGraph()
-    const outer = autoFrame(graph, pageId(graph), {
+    const outer = autoFrame(graph, firstPageId(graph), {
       width: 500,
       height: 200
     })
@@ -94,7 +95,7 @@ describe('min/max constraints', () => {
       ['MAX', 300]
     ] as const) {
       const graph = new SceneGraph()
-      const column = autoFrame(graph, pageId(graph), {
+      const column = autoFrame(graph, firstPageId(graph), {
         layoutMode: 'VERTICAL',
         counterAxisAlign: align,
         width: 600,
@@ -120,7 +121,7 @@ describe('min/max constraints', () => {
   test('a fill capped in a hugging parent that has a width of its own sits where it aligns', () => {
     // Stretched across by its own parent, and holding its width over children that all fill.
     const graph = new SceneGraph()
-    const outer = autoFrame(graph, pageId(graph), {
+    const outer = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       width: 600,
       height: 100
@@ -137,7 +138,7 @@ describe('min/max constraints', () => {
       layoutAlignSelf: 'STRETCH',
       maxWidth: 300
     })
-    const holding = autoFrame(graph, pageId(graph), {
+    const holding = autoFrame(graph, firstPageId(graph), {
       layoutMode: 'VERTICAL',
       counterAxisSizing: 'HUG',
       counterAxisAlign: 'CENTER',

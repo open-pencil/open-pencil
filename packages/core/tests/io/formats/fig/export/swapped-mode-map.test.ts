@@ -5,9 +5,10 @@ import { materializeDocument, parseFigBuffer } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
-const id = (localID: number) => ({ sessionID: 1, localID })
-const onPage = (position: string) => ({ parentIndex: { guid: id(2), position } })
+const onPage = (position: string) => ({ parentIndex: { guid: guid(2), position } })
 const SIZES = 3
 const [COMPACT, WIDE] = [10, 11]
 const [COMPACT_LEAF, WIDE_LEAF, CARD, NESTED, OUTER] = [20, 21, 5, 6, 7]
@@ -15,26 +16,25 @@ const [COMPACT_LEAF, WIDE_LEAF, CARD, NESTED, OUTER] = [20, 21, 5, 6, 7]
 function pinned(mode: number): Partial<NodeChange> {
   return {
     variableModeBySetMap: {
-      entries: [{ variableSetID: { guid: id(SIZES) }, variableModeID: id(mode) }]
+      entries: [{ variableSetID: { guid: guid(SIZES) }, variableModeID: guid(mode) }]
     }
   }
 }
 
 function swappedNestedRecords(): NodeChange[] {
   return [
-    { guid: id(1), type: 'DOCUMENT' },
-    { guid: id(2), type: 'CANVAS', name: 'Page', parentIndex: { guid: id(1), position: '!' } },
+    ...pageRecords({ document: 1, page: 2, name: 'Page' }),
     {
-      guid: id(SIZES),
+      guid: guid(SIZES),
       type: 'VARIABLE_SET',
       name: 'Sizes',
       variableSetModes: [
-        { id: id(COMPACT), name: 'Compact', sortPosition: 'a' },
-        { id: id(WIDE), name: 'Wide', sortPosition: 'b' }
+        { id: guid(COMPACT), name: 'Compact', sortPosition: 'a' },
+        { id: guid(WIDE), name: 'Wide', sortPosition: 'b' }
       ]
     },
     {
-      guid: id(COMPACT_LEAF),
+      guid: guid(COMPACT_LEAF),
       type: 'SYMBOL',
       name: 'Small',
       size: { x: 40, y: 10 },
@@ -42,32 +42,34 @@ function swappedNestedRecords(): NodeChange[] {
       ...pinned(COMPACT)
     },
     {
-      guid: id(WIDE_LEAF),
+      guid: guid(WIDE_LEAF),
       type: 'SYMBOL',
       name: 'Large',
       size: { x: 64, y: 10 },
       ...onPage('b'),
       ...pinned(WIDE)
     },
-    { guid: id(CARD), type: 'SYMBOL', name: 'Card', size: { x: 100, y: 10 }, ...onPage('c') },
+    { guid: guid(CARD), type: 'SYMBOL', name: 'Card', size: { x: 100, y: 10 }, ...onPage('c') },
     {
-      guid: id(NESTED),
+      guid: guid(NESTED),
       type: 'INSTANCE',
       name: 'Nested',
       size: { x: 40, y: 10 },
-      parentIndex: { guid: id(CARD), position: 'a' },
-      symbolData: { symbolID: id(COMPACT_LEAF) },
+      parentIndex: { guid: guid(CARD), position: 'a' },
+      symbolData: { symbolID: guid(COMPACT_LEAF) },
       ...pinned(COMPACT)
     },
     {
-      guid: id(OUTER),
+      guid: guid(OUTER),
       type: 'INSTANCE',
       name: 'Outer',
       size: { x: 100, y: 10 },
       ...onPage('d'),
       symbolData: {
-        symbolID: id(CARD),
-        symbolOverrides: [{ guidPath: { guids: [id(NESTED)] }, overriddenSymbolID: id(WIDE_LEAF) }]
+        symbolID: guid(CARD),
+        symbolOverrides: [
+          { guidPath: { guids: [guid(NESTED)] }, overriddenSymbolID: guid(WIDE_LEAF) }
+        ]
       } as NodeChange['symbolData']
     }
   ]

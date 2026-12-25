@@ -3,10 +3,7 @@ import { expect, test } from 'bun:test'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { deleteLayerOverride, setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
-const solid = (r: number, g: number, b: number): SceneNode['fills'] => [
-  { type: 'SOLID', color: { r, g, b, a: 1 }, opacity: 1, visible: true }
-]
-
+import { solid } from '@open-pencil/test-support/paints'
 /**
  * A Row component holding a To do badge, and an instance of Row whose badge is swapped to Done,
  * as a status column swaps its badges. `template` prepares the badge inside Row.
@@ -15,13 +12,13 @@ function swappedBadge(template?: (graph: SceneGraph, badge: SceneNode) => void) 
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
   const todo = graph.createNode('COMPONENT', page, {
-    fills: solid(1, 0.55, 0),
+    fills: [solid(1, 0.55, 0)],
     fillStyleId: 'style-todo',
     boundVariables: { 'fills/0/color': 'orange' },
     variableBindingScales: { 'fills/0/color': 1 }
   })
   const done = graph.createNode('COMPONENT', page, {
-    fills: solid(0.1, 0.75, 0.3),
+    fills: [solid(0.1, 0.75, 0.3)],
     fillStyleId: 'style-done',
     boundVariables: { 'fills/0/color': 'green' },
     variableBindingScales: { 'fills/0/color': 2 }
@@ -75,11 +72,11 @@ test('a fill the template overrides on the badge survives the swap, bound or pla
   })
   expect(bound.target.boundVariables['fills/0/color']).toBe('purple')
   const plain = swappedBadge((graph, badge) => {
-    graph.updateNode(badge.id, { fills: solid(0.5, 0, 1), boundVariables: {} })
+    graph.updateNode(badge.id, { fills: [solid(0.5, 0, 1)], boundVariables: {} })
     setLayerOverride(graph, badge, 'fills', badge.fills)
     setLayerOverride(graph, badge, 'boundVariables/fills/0/color')
   })
-  expect(plain.target.fills).toEqual(solid(0.5, 0, 1))
+  expect(plain.target.fills).toEqual([solid(0.5, 0, 1)])
   expect(plain.target.boundVariables['fills/0/color']).toBeUndefined()
 })
 
@@ -94,7 +91,10 @@ test('the swapped badge keeps its own fill, binding and style overrides through 
   setLayerOverride(graph, target, 'fills', target.fills)
   setLayerOverride(graph, target, 'boundVariables/fills/0/color')
   setLayerOverride(graph, target, 'fillStyleId', 'style-own')
-  graph.updateNode(done.id, { fills: solid(0, 0, 1), boundVariables: { 'fills/0/color': 'blue' } })
+  graph.updateNode(done.id, {
+    fills: [solid(0, 0, 1)],
+    boundVariables: { 'fills/0/color': 'blue' }
+  })
   graph.syncInstance(outer.id)
   expect(target.fills).toEqual(todo.fills)
   expect(target.boundVariables).toEqual({ 'fills/0/color': 'own', opacity: 'faded' })
@@ -104,10 +104,10 @@ test('the swapped badge keeps its own fill, binding and style overrides through 
 
 test('its own plain fill override keeps the swapped badge unbound', () => {
   const { graph, outer, target } = swappedBadge()
-  graph.updateNode(target.id, { fills: solid(0.5, 0, 1), boundVariables: { opacity: 'faded' } })
+  graph.updateNode(target.id, { fills: [solid(0.5, 0, 1)], boundVariables: { opacity: 'faded' } })
   setLayerOverride(graph, target, 'fills', target.fills)
   graph.syncInstance(outer.id)
-  expect(target.fills).toEqual(solid(0.5, 0, 1))
+  expect(target.fills).toEqual([solid(0.5, 0, 1)])
   expect(target.boundVariables).toEqual({ opacity: 'faded' })
 })
 

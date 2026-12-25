@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import {
   boundEndpoint,
@@ -11,8 +11,6 @@ import { createMoveHarness, type MoveHarness } from './harness'
 // Each case replays an interaction observed in FigJam with real pointer input.
 
 let h: MoveHarness
-
-afterEach(() => h.editor.dispose())
 
 const settle = () => Promise.resolve()
 

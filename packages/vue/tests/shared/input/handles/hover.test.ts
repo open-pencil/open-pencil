@@ -1,16 +1,15 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { followCanvas, hoverHandles } from '#vue/shared/input/handles/hover'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 /** A board with a selected square and the pointer resting on its right quick-add handle. */
 function restOnHandle() {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.setDocumentKind('board')
   const { id } = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
     width: 200,

@@ -1,11 +1,9 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 test('wrap clears automatic spacing and restores both properties with one Undo', async ({
   page
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const id = await page.evaluate(() => {
     const editor = window.openPencil?.getStore?.()
     if (!editor) throw new Error('Editor unavailable')
@@ -30,8 +28,7 @@ test('wrap clears automatic spacing and restores both properties with one Undo',
 })
 
 test('layout guide live numeric edits form one Undo record', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const id = await page.evaluate(() => {
     const editor = window.openPencil?.getStore?.()
     if (!editor) throw new Error('Editor unavailable')

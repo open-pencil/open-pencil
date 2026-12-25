@@ -1,15 +1,14 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { effect, pixelProbes, solid } from '#core-tests/canvas/blur/helpers'
+import { effect, pixelProbes } from '#core-tests/canvas/blur/helpers'
+import { testRenderer } from '#core-tests/canvas/helpers'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
+const renderer = testRenderer(ck)
 const { inkArea } = pixelProbes(renderer)
 
 describe('a mask whose drawing reaches past its box', () => {

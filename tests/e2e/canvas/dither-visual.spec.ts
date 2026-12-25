@@ -4,7 +4,12 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import type * as DitherScenes from '#tests/helpers/canvas/dither/scene'
-import { pageScene, showView, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import {
+  expectCanvas,
+  pageScene,
+  showView,
+  waitForSettledScene
+} from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -34,12 +39,8 @@ test('faint glows and gradients break into grain on the canvas, the bare ground 
   expect(glowRows.filter((levels) => levels > 1).length).toBeGreaterThanOrEqual(4)
   expect(fadeColumns.filter((levels) => levels > 1).length).toBeGreaterThan(fadeColumns.length / 2)
   expect(ground).toBe(1)
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(500, 400)).toMatchSnapshot(
-    'faint-glow-grain.png',
-    {
-      maxDiffPixelRatio: 0,
-      threshold: 0
-    }
-  )
+  await expectCanvas(editor.canvas, 'faint-glow-grain', {
+    region: { width: 500, height: 400 },
+    exact: true
+  })
 })

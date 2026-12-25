@@ -7,6 +7,7 @@ import { fontManager } from '@open-pencil/core/text'
 import { vectorNetworkToPath } from '@open-pencil/core/vector'
 import type { Effect, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { paint } from '@open-pencil/test-support/paints'
 
 // Figma's Outline stroke (⇧⌘O), measured live: each stroked layer becomes its fill, "<name>", under
 // "<name> (Stroke)", painted with the stroke where it is drawn; both keep the layer's turn,
@@ -36,9 +37,8 @@ async function createEditorWithRenderer({ fonts = false } = {}) {
 
 const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
 const BLUE: Color = { r: 0, g: 0, b: 1, a: 1 }
-const solid = (color: Color) => ({ type: 'SOLID' as const, color, opacity: 1, visible: true })
 const stroke = (align: Stroke['align'] = 'INSIDE'): Stroke => ({
-  ...solid(RED),
+  ...paint(RED),
   weight: 4,
   align
 })
@@ -67,7 +67,7 @@ describe('outlineStrokeSelected', () => {
       y: 50,
       width: 100,
       height: 100,
-      fills: [solid(BLUE)],
+      fills: [paint(BLUE)],
       strokes: [stroke()]
     })
     editor.select([box.id])
@@ -147,7 +147,7 @@ describe('outlineStrokeSelected', () => {
       rotation: 30,
       opacity: 0.5,
       effects: [shadow],
-      fills: [solid(BLUE)],
+      fills: [paint(BLUE)],
       strokes: [stroke('OUTSIDE')]
     })
     editor.select([ellipse.id])
@@ -172,7 +172,7 @@ describe('outlineStrokeSelected', () => {
     })
     const inGroup = editor.graph.createNode('RECTANGLE', pageId, {
       name: 'Grouped',
-      fills: [solid(BLUE)],
+      fills: [paint(BLUE)],
       strokes: [stroke()]
     })
     editor.select([inGroup.id])
@@ -182,7 +182,7 @@ describe('outlineStrokeSelected', () => {
       name: 'Card',
       width: 160,
       height: 100,
-      fills: [solid(BLUE)],
+      fills: [paint(BLUE)],
       strokes: [stroke()]
     })
     editor.graph.createNode('RECTANGLE', frame.id, {
@@ -216,7 +216,7 @@ describe('outlineStrokeSelected', () => {
       fontSize: 40,
       width: 40,
       height: 48,
-      fills: [solid(BLUE)],
+      fills: [paint(BLUE)],
       strokes: [{ ...stroke('CENTER'), weight: 2 }]
     })
     editor.select([text.id])
@@ -252,8 +252,8 @@ describe('outlineStrokeSelected', () => {
       height: 50,
       textDecoration: 'UNDERLINE',
       styleRuns: [
-        { start: 0, length: 1, style: { fills: [solid(RED)] } },
-        { start: 1, length: 2, style: { fills: [solid(BLUE)] } }
+        { start: 0, length: 1, style: { fills: [paint(RED)] } },
+        { start: 1, length: 2, style: { fills: [paint(BLUE)] } }
       ]
     })
     editor.select([text.id])
@@ -280,7 +280,7 @@ describe('outlineStrokeSelected', () => {
       width: 60,
       height: 50,
       fills: [],
-      styleRuns: [{ start: 0, length: 2, style: { fills: [solid(RED)] } }]
+      styleRuns: [{ start: 0, length: 2, style: { fills: [paint(RED)] } }]
     })
     editor.select([text.id])
     editor.outlineStrokeSelected()
@@ -296,7 +296,7 @@ describe('outlineStrokeSelected', () => {
       booleanOperation: 'INTERSECT',
       width: 150,
       height: 150,
-      fills: [solid(BLUE)],
+      fills: [paint(BLUE)],
       strokes: [stroke()]
     })
     for (const at of [0, 50]) {
@@ -305,7 +305,7 @@ describe('outlineStrokeSelected', () => {
         y: at,
         width: 100,
         height: 100,
-        fills: [solid(BLUE)]
+        fills: [paint(BLUE)]
       })
     }
     editor.select([boolean.id])
@@ -356,7 +356,7 @@ describe('outlineStrokeSelected', () => {
       y: 20,
       width: 100,
       height: 60,
-      fills: [solid(BLUE)],
+      fills: [paint(BLUE)],
       strokes: [],
       opacity: 0.5
     })
@@ -378,20 +378,20 @@ describe('outlineStrokeSelected', () => {
       name: 'A',
       width: 40,
       height: 30,
-      fills: [solid(RED)]
+      fills: [paint(RED)]
     })
     const frame = editor.graph.createNode('FRAME', pageId, {
       name: 'F',
       x: 100,
       width: 200,
       height: 100,
-      fills: [solid(BLUE)]
+      fills: [paint(BLUE)]
     })
     editor.graph.createNode('RECTANGLE', frame.id, {
       name: 'B',
       width: 40,
       height: 30,
-      fills: [solid(RED)]
+      fills: [paint(RED)]
     })
     editor.select([group.id, frame.id])
     editor.outlineStrokeSelected()
@@ -416,7 +416,7 @@ describe('outlineStrokeSelected', () => {
     const fill = { layoutGrow: 1, layoutAlignSelf: 'STRETCH' } as const
     const shape = editor.graph.createNode('RECTANGLE', row.id, {
       name: 'R',
-      fills: [solid(BLUE)],
+      fills: [paint(BLUE)],
       strokes: [stroke('CENTER')],
       ...fill
     })
@@ -424,7 +424,7 @@ describe('outlineStrokeSelected', () => {
       name: 'T',
       text: 'Hey',
       fontSize: 32,
-      fills: [solid(BLUE)],
+      fills: [paint(BLUE)],
       ...fill
     })
     editor.select([shape.id, text.id])
@@ -444,7 +444,7 @@ describe('outlineStrokeSelected', () => {
     const editor = await createEditorWithRenderer()
     const pageId = editor.state.currentPageId
     const bare = editor.graph.createNode('RECTANGLE', pageId, { fills: [], strokes: [] })
-    const frame = editor.graph.createNode('FRAME', pageId, { fills: [solid(BLUE)] })
+    const frame = editor.graph.createNode('FRAME', pageId, { fills: [paint(BLUE)] })
     editor.select([bare.id, frame.id])
     expect(editor.outlineStrokeSelected()).toBeNull()
     expect(editor.graph.getNode(bare.id)?.type).toBe('RECTANGLE')
@@ -457,7 +457,7 @@ describe('outlineStrokeSelected', () => {
     const before = editor.graph.createNode('RECTANGLE', pageId, { name: 'Before' })
     const first = editor.graph.createNode('RECTANGLE', pageId, {
       name: 'First',
-      fills: [solid(BLUE)],
+      fills: [paint(BLUE)],
       strokes: [stroke()]
     })
     const second = editor.graph.createNode('ELLIPSE', pageId, {

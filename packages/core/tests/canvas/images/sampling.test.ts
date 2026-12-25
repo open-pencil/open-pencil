@@ -4,10 +4,10 @@ import {
   encodeImage,
   imageFill,
   noiseImage,
-  rgbaInfo,
   shareOfImageColours,
   type TestImage
 } from '#core-tests/helpers/images'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import type { Canvas, CanvasKit, SkPicture } from '@open-pencil/canvaskit'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -56,10 +56,7 @@ function drawnPixels(width: number, height: number, draw: (canvas: Canvas) => vo
     const canvas = surface.getCanvas()
     canvas.clear(ck.TRANSPARENT)
     draw(canvas)
-    surface.flush()
-    return Uint8Array.from(
-      expectDefined(canvas.readPixels(0, 0, rgbaInfo(ck, width, height)), 'pixels')
-    )
+    return surfacePixels(ck, surface).data
   } finally {
     surface.dispose()
   }
@@ -187,12 +184,7 @@ function sceneOfOneImage(image: TestImage) {
   const shareOfImageAtZoom = (zoom: number) => {
     renderer.zoom = zoom
     renderer.render(graph, new Set(), {}, 1)
-    surface.flush()
-    const pixels = expectDefined(
-      surface.getCanvas().readPixels(0, 0, rgbaInfo(ck, 128, 96)),
-      'scene pixels'
-    )
-    return shareOfImageColours(Uint8Array.from(pixels), image)
+    return shareOfImageColours(surfacePixels(ck, surface).data, image)
   }
   return { renderer, recorded, shareOfImageAtZoom }
 }

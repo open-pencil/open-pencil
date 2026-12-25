@@ -1,10 +1,13 @@
-import { afterAll, describe, expect, test, mock } from 'bun:test'
+import { describe, expect, test, mock } from 'bun:test'
+
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import type { Canvas } from '@open-pencil/canvaskit'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import type { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type BlendMode, type Fill, type SceneNode } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { figmaBlendModeToSkia, saveBlendedLayer } from '#core/canvas/blend/modes'
 import { recordPicture, recordWorldPicture } from '#core/canvas/renderer/picture'
@@ -12,14 +15,12 @@ import { RenderedBoundsCache } from '#core/canvas/renderer/visual-bounds'
 import { renderNode } from '#core/canvas/scene'
 import { renderSection } from '#core/canvas/sections'
 
-import { asCanvas, asCanvasKit, asRenderer, expectRgbaPixels } from '../helpers'
+import { asCanvas, asCanvasKit, asRenderer } from '../helpers'
 
 const SIZE = 40
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SIZE, SIZE)
 const BACKDROP = { r: 0.6, g: 0.4, b: 0.2 }
 const SOURCE = { r: 0.2, g: 0.8, b: 0.7 }
 
@@ -42,23 +43,7 @@ function renderCenter(build: Scene, under: Scene = backdrop): number[] {
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderSceneToCanvas(canvas, graph, page.id)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = expectDefined(
-      image.readPixels(SIZE / 2, SIZE / 2, {
-        width: 1,
-        height: 1,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return Array.from(pixels.subarray(0, 4))
-  } finally {
-    image.delete()
-  }
+  return surfacePixels(ck, renderer.surface).at(SIZE / 2, SIZE / 2)
 }
 
 function overlay(fills: Fill[], blendMode: BlendMode = 'PASS_THROUGH') {
@@ -255,21 +240,7 @@ describe('a blended layer recorded in a picture and drawn zoomed out', () => {
   }
 
   function readSurface(): Uint8Array {
-    renderer.surface.flush()
-    const image = renderer.surface.makeImageSnapshot()
-    try {
-      return expectRgbaPixels(
-        image.readPixels(0, 0, {
-          width: SIZE,
-          height: SIZE,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-      )
-    } finally {
-      image.delete()
-    }
+    return surfacePixels(ck, renderer.surface).data
   }
 
   function drawZoomed(scale: number, draw: (canvas: Canvas) => void): Uint8Array {
@@ -321,10 +292,6 @@ describe('a blended layer recorded in a picture and drawn zoomed out', () => {
     }
   )
 })
-
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
 
 const blendModes = {
   SrcOver: 'SrcOver',
@@ -437,7 +404,7 @@ describe('canvas blend modes', () => {
 
   test('isolates node content when node blend mode needs compositing', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       width: 100,
       height: 100,
       blendMode: 'MULTIPLY'
@@ -464,7 +431,7 @@ describe('canvas blend modes', () => {
       visible: true,
       blendMode: 'SCREEN'
     }
-    const node = graph.createNode('SECTION', pageId(graph), {
+    const node = graph.createNode('SECTION', firstPageId(graph), {
       width: 100,
       height: 100,
       fills: [fill]

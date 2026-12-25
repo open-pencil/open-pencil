@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { mapToFigmaType, sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
+import { mapToFigmaType } from '#fig/node-change/index'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
+import { layerRecords } from '@open-pencil/test-support/fig/export'
 
 describe('@open-pencil/fig SceneGraph export policy', () => {
   test('maps node types deterministically', () => {
@@ -15,14 +16,7 @@ describe('@open-pencil/fig SceneGraph export policy', () => {
     const page = graph.getPages()[0]
     const node = graph.createNode('RECTANGLE', page.id)
     node.source.orderKey = 'z'
-    const change = sceneNodeToKiwi(
-      node,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const change = layerRecords(graph, node)
     expect(change[0]?.parentIndex?.position).toBe(fractionalPosition(0))
   })
 })
@@ -47,14 +41,7 @@ describe('Figma export order keys', () => {
     const inserted = graph.createNode('RECTANGLE', frame.id, { name: 'Inserted' })
     frame.childIds = [inserted.id, ...frame.childIds.filter((id) => id !== inserted.id)]
 
-    const changes = sceneNodeToKiwi(
-      frame,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = layerRecords(graph, frame)
     const children = changes.slice(1)
     const positions = children.map((change) => change.parentIndex?.position ?? '')
 

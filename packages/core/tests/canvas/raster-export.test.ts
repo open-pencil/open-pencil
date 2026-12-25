@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, mock, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import type { Canvas } from '@open-pencil/canvaskit'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type ColorProfile } from '@open-pencil/scene-graph'
@@ -9,32 +11,13 @@ import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { asDouble } from '@open-pencil/test-support/doubles'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 
 import { NodePathCaches } from '#core/canvas/paths/cache'
 import { renderSceneToCanvas } from '#core/canvas/renderer/pipeline'
 import { prepareSelectionRenderGraph } from '#core/io/formats/raster/render'
 import { extractExportGraph } from '#core/io/subgraph'
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
-
-function rectangleCommandsBlob(x: number, y: number, width: number, height: number): Uint8Array {
-  const blob = new Uint8Array(1 + 4 * 9 + 1)
-  const view = new DataView(blob.buffer)
-  const points = [
-    { command: 1, x, y },
-    { command: 2, x: x + width, y },
-    { command: 2, x: x + width, y: y + height },
-    { command: 2, x, y: y + height }
-  ]
-  let offset = 0
-  for (const point of points) {
-    blob[offset] = point.command
-    view.setFloat32(offset + 1, point.x, true)
-    view.setFloat32(offset + 5, point.y, true)
-    offset += 9
-  }
-  blob[offset] = 0
-  return blob
-}
 
 beforeAll(async () => {
   ck = await getCanvasKit()
@@ -193,37 +176,14 @@ describe('raster export', () => {
       ]
     })
 
-    const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck)
 
-    try {
-      const png = expectDefined(
-        renderNodesToImage(ck, renderer, graph, page.id, [component.id], {
-          scale: 1,
-          format: 'PNG'
-        }),
-        'png'
-      )
-      const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-      const pixels = expectDefined(
-        image.readPixels(0, 0, {
-          alphaType: ck.AlphaType.Unpremul,
-          colorType: ck.ColorType.RGBA_8888,
-          colorSpace: ck.ColorSpace.SRGB,
-          width: image.width(),
-          height: image.height()
-        }),
-        'pixels'
-      )
+    const image = exportedPixels(ck, renderer, graph, page.id, [component.id])
+    const pixels = image.data
 
-      expect(pixels[3]).toBe(0)
-      const centerAlpha = pixels[(5 * image.width() + 5) * 4 + 3]
-      expect(centerAlpha).toBeGreaterThan(0)
-
-      image.delete()
-    } finally {
-      surface.delete()
-    }
+    expect(pixels[3]).toBe(0)
+    const centerAlpha = pixels[(5 * image.width + 5) * 4 + 3]
+    expect(centerAlpha).toBeGreaterThan(0)
   })
 
   test('keeps one-pixel transparent fringes when trimming exports', async () => {
@@ -232,7 +192,7 @@ describe('raster export', () => {
     const vector = graph.createNode('VECTOR', page.id, {
       width: 10,
       height: 10,
-      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectangleCommandsBlob(1, 1, 8, 8) }],
+      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectBlob(rect(1, 1, 8, 8)) }],
       fills: [
         {
           type: 'SOLID',
@@ -243,27 +203,22 @@ describe('raster export', () => {
       ]
     })
 
-    const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck)
 
-    try {
-      const png = expectDefined(
-        renderNodesToImage(ck, renderer, graph, page.id, [vector.id], {
-          scale: 1,
-          format: 'PNG',
-          trimTransparent: true
-        }),
-        'png'
-      )
-      const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
+    const png = expectDefined(
+      renderNodesToImage(ck, renderer, graph, page.id, [vector.id], {
+        scale: 1,
+        format: 'PNG',
+        trimTransparent: true
+      }),
+      'png'
+    )
+    const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
 
-      expect(image.width()).toBe(10)
-      expect(image.height()).toBe(10)
+    expect(image.width()).toBe(10)
+    expect(image.height()).toBe(10)
 
-      image.delete()
-    } finally {
-      surface.delete()
-    }
+    image.delete()
   })
 
   test('page exports can trim transparent text padding', async () => {
@@ -287,38 +242,33 @@ describe('raster export', () => {
       ]
     })
 
-    const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck)
     await renderer.loadFonts()
 
-    try {
-      const untrimmed = expectDefined(
-        renderNodesToImage(ck, renderer, graph, page.id, [text.id], {
-          scale: 1,
-          format: 'PNG'
-        }),
-        'untrimmed png'
-      )
-      const trimmed = expectDefined(
-        renderNodesToImage(ck, renderer, graph, page.id, [text.id], {
-          scale: 1,
-          format: 'PNG',
-          trimTransparent: true
-        }),
-        'trimmed png'
-      )
+    const untrimmed = expectDefined(
+      renderNodesToImage(ck, renderer, graph, page.id, [text.id], {
+        scale: 1,
+        format: 'PNG'
+      }),
+      'untrimmed png'
+    )
+    const trimmed = expectDefined(
+      renderNodesToImage(ck, renderer, graph, page.id, [text.id], {
+        scale: 1,
+        format: 'PNG',
+        trimTransparent: true
+      }),
+      'trimmed png'
+    )
 
-      const untrimmedImage = expectDefined(ck.MakeImageFromEncoded(untrimmed), 'untrimmed image')
-      const trimmedImage = expectDefined(ck.MakeImageFromEncoded(trimmed), 'trimmed image')
+    const untrimmedImage = expectDefined(ck.MakeImageFromEncoded(untrimmed), 'untrimmed image')
+    const trimmedImage = expectDefined(ck.MakeImageFromEncoded(trimmed), 'trimmed image')
 
-      expect(untrimmedImage.height()).toBe(40)
-      expect(trimmedImage.height()).toBeLessThan(untrimmedImage.height())
-      expect(trimmedImage.width()).toBeLessThan(untrimmedImage.width())
+    expect(untrimmedImage.height()).toBe(40)
+    expect(trimmedImage.height()).toBeLessThan(untrimmedImage.height())
+    expect(trimmedImage.width()).toBeLessThan(untrimmedImage.width())
 
-      untrimmedImage.delete()
-      trimmedImage.delete()
-    } finally {
-      surface.delete()
-    }
+    untrimmedImage.delete()
+    trimmedImage.delete()
   })
 })

@@ -1,8 +1,7 @@
 import type { Effect, SceneGraph } from '@open-pencil/scene-graph'
 import { stillContentKey } from '@open-pencil/scene-graph/paints'
 import { createShaderEffect, withShaderPaints } from '@open-pencil/scene-graph/shaders'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 const SHADOW: Effect = {
   type: 'DROP_SHADOW',

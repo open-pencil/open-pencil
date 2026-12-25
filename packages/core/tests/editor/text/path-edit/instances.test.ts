@@ -1,24 +1,18 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { straightLineNetwork } from '#core-tests/helpers/text/path'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
-import { createEditor, type Editor } from '#core/editor'
 import { fontManager } from '#core/text/font/manager'
-
-const editors: Editor[] = []
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-})
 
 /** A component holding `pencil` on a path, and the copy of that text in an instance of it. */
 async function lettering() {
   const font = expectDefined(await fontManager.fetchBundledFont('/InterVariable.ttf'), 'Inter')
   await fontManager.markLoaded('Inter', 'Regular', font)
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = openTestEditor()
   const { graph } = editor
   const component = graph.createNode('COMPONENT', editor.state.currentPageId, {
     width: 400,

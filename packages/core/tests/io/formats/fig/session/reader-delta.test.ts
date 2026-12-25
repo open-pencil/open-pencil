@@ -47,7 +47,7 @@ test('new-reader page loads transfer through the worker delta contract', async (
   source.createInstance(component.id, source.getPages()[0].id)
   source.createInstance(component.id, library.id)
   const bytes = await exportFigFile(source)
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+  const session = createFigDocumentSession(bytes.slice().buffer)
   const receiver = deserializeSceneGraph(serializeSceneGraph(session.graph))
   const pageId = session.graphPageId(session.pages[0].id)
   if (!pageId) throw new Error('Missing graph page')
@@ -81,7 +81,7 @@ test('new-reader page loads transfer through the worker delta contract', async (
   const recoveryGraph = deserializeSceneGraph(serializeSceneGraph(receiver))
   const recoveredComponent = recoveryGraph.getNode(existingComponent.id)
   const resumed = createFigDocumentSession(
-    bytes.buffer as ArrayBuffer,
+    bytes.slice().buffer,
     {},
     {
       graph: recoveryGraph,

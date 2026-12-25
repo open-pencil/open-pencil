@@ -1,13 +1,13 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { decompressFigKiwiDataAsync } from '@open-pencil/kiwi/fig/container'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { JSONObject } from '@open-pencil/std/json'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { parseFixture } from '@open-pencil/test-support/fig/fixtures'
+import { parseFixture, reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 import { runsHeavyTests } from '@open-pencil/test-support/heavy'
 setDefaultTimeout(60_000)
@@ -28,8 +28,7 @@ describe('text node export', () => {
       fontSize: 16
     })
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const greeting = [...reimported.getAllNodes()].find((n) => n.name === 'Greeting')
     expect(greeting).toBeDefined()
@@ -58,7 +57,7 @@ describe('text node export', () => {
       ]
     })
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
     const textNode = [...reimported.getAllNodes()].find((node) => node.name === 'Advanced type')
     expect(textNode).toMatchObject({
       textAlignHorizontal: 'JUSTIFIED',
@@ -84,7 +83,7 @@ describe('text node export', () => {
     text.resize(40, 16)
     text.textAutoResize = 'TRUNCATE'
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
     const textNode = [...reimported.getAllNodes()].find((node) => node.name === 'Truncated')
     expect(textNode).toMatchObject({ textAutoResize: 'NONE', textTruncation: 'ENDING' })
   })
@@ -101,7 +100,7 @@ describe('text node export', () => {
       fontFamily: 'Inter'
     })
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
     const textNode = [...reimported.getAllNodes()].find((node) => node.name === 'Localized Han')
 
     expect(expectDefined(textNode, 'textNode').text).toBe('骨')
@@ -123,8 +122,7 @@ describe('text node export', () => {
       fontSize: 14
     })
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const textNode = [...reimported.getAllNodes()].find((n) => n.name === 'Multiline')
     expect(textNode).toBeDefined()
@@ -314,8 +312,7 @@ describe('text node export', () => {
       }
     })
 
-    const exported = await exportFigFile(graph)
-    const parsed = await parseFigFile(exported.buffer as ArrayBuffer)
+    const parsed = await reopenFig(graph)
     const restored = [...parsed.getAllNodes()].find((node) => node.name === text.name)
 
     expect(restored?.textAutoResize).toBe('NONE')
@@ -380,8 +377,7 @@ describe('text node export', () => {
       const textNodes = [...original.getAllNodes()].filter((n) => n.type === 'TEXT')
       expect(textNodes.length).toBeGreaterThan(0)
 
-      const exported = await exportFigFile(original)
-      const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+      const reimported = await reopenFig(original)
 
       const reimportedText = [...reimported.getAllNodes()].filter((n) => n.type === 'TEXT')
       expect(reimportedText.length).toBe(textNodes.length)

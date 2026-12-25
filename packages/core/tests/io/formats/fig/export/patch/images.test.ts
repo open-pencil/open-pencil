@@ -1,7 +1,7 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
 
 import { encodeArchive, open } from '#core-tests/helpers/fig/archive'
-import { fixtureBytes, layerNamed, recordsOf } from '#core-tests/helpers/fig/patch'
+import { fixtureBytes, recordsOf } from '#core-tests/helpers/fig/patch'
 
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
@@ -16,6 +16,7 @@ import {
 } from '@open-pencil/scene-graph/mesh'
 import { stillContentKey } from '@open-pencil/scene-graph/paints'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 setDefaultTimeout(60_000)
 
@@ -28,7 +29,7 @@ test('an archive whose images Figma cannot read is written whole, every image by
     await exportFigFile(await open(await legacyImageArchive()))
   ]) {
     const photos = [...recordsOf(saved).values()].filter((record) => record.fillPaints?.length)
-    const parsed = parseFigBuffer(saved.slice().buffer as ArrayBuffer)
+    const parsed = parseFigBuffer(saved.slice().buffer)
     expect(photos.map((record) => paintImageName(record))).toEqual([PHOTO_NAME, PHOTO_NAME])
     expect(parsed.images.map(([name]) => name)).toEqual([PHOTO_NAME])
   }
@@ -67,7 +68,7 @@ async function legacyImageArchive(): Promise<Uint8Array> {
       ]
     })
   }
-  const parsed = parseFigBuffer((await exportFigFile(source)).slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer((await exportFigFile(source)).slice().buffer)
   for (const record of parsed.nodeChanges) {
     const image = record.fillPaints?.[0]?.image
     if (image) image.hash = Uint8Array.from(Buffer.from(LEGACY_NAME, 'hex'))

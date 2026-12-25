@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 const BLUE = { r: 0, g: 0, b: 1, a: 1 }
 const RED = { r: 1, g: 0, b: 0, a: 1 }
@@ -39,8 +39,7 @@ describe('re-editing an instance fill across multiple save/reload cycles', () =>
     // Round 1: export the blue edit, reimport it — this is the state a
     // freshly-reopened file would be in, with `blue` baked into the stored
     // symbolOverride but no live `overrides` bookkeeping (per §1 of the fix).
-    const bytes1 = await exportFigFile(graph)
-    const graph2 = await parseFigFile(bytes1.buffer as ArrayBuffer)
+    const graph2 = await reopenFig(graph)
     const { vector: vector2 } = findInstanceAndVector(graph2)
     expect(vector2.fills[0]?.color).toEqual(BLUE)
 
@@ -53,8 +52,7 @@ describe('re-editing an instance fill across multiple save/reload cycles', () =>
     if (!vectorProxy2) throw new Error('vector proxy not found')
     vectorProxy2.fills = [{ type: 'SOLID', color: RED, opacity: 1, visible: true }]
 
-    const bytes2 = await exportFigFile(graph2)
-    const graph3 = await parseFigFile(bytes2.buffer as ArrayBuffer)
+    const graph3 = await reopenFig(graph2)
     const { vector: vector3 } = findInstanceAndVector(graph3)
     expect(vector3.fills[0]?.color).toEqual(RED)
   })

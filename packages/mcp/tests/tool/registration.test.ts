@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readdir, readFile, realpath, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { fromUint8Array } from 'js-base64'
@@ -12,6 +11,7 @@ import { ALL_TOOLS } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { imageDataURL } from '@open-pencil/scene-graph/images'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 import type { PathConsent } from '#mcp/consent'
 import { createMCPSessionManager } from '#mcp/server/sessions'
@@ -65,7 +65,7 @@ async function server(
     pathConsent
   }: { withRoot?: boolean; open?: string[]; pathConsent?: PathConsent } = {}
 ) {
-  const root = await mkdtemp(join(tmpdir(), 'op-mcp-root-'))
+  const root = await temporaryFolder('mcp-root')
   const sent: Record<string, unknown>[] = []
   const commands: string[] = []
   const documentArgs: Record<string, unknown>[] = []
@@ -101,7 +101,6 @@ async function server(
   })
   cleanups.push(async () => {
     await manager.clear()
-    await rm(root, { recursive: true, force: true })
   })
   const connection = await manager.resolveTransport(undefined)
   if ('error' in connection) throw new Error(connection.error)

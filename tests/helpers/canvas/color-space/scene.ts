@@ -1,6 +1,7 @@
 import type { BlendMode, SceneGraph } from '@open-pencil/scene-graph'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { blackToWhite, linearGradient, solid } from '../paints'
+import { blackToWhite, linearGradient } from '../paints'
 
 const BLENDS: BlendMode[] = ['MULTIPLY', 'SCREEN', 'OVERLAY', 'COLOR_DODGE', 'HUE', 'LUMINOSITY']
 

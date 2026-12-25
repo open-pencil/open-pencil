@@ -1,5 +1,4 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import {
   dismissWideGamutBanner,
   focusWideGamutScene,
@@ -13,10 +12,7 @@ for (const colorSpace of ['srgb', 'display-p3'] as const) {
   test(`sRGB bitmap colors survive a ${colorSpace} document on an sRGB display`, async ({
     page
   }) => {
-    await page.goto('/?test&no-chrome&no-rulers')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
-    await canvas.clearCanvas()
+    const canvas = await openEditor(page, '/?test&no-chrome&no-rulers', { clear: true })
     test.skip(
       await page.evaluate(() => matchMedia('(color-gamut: p3)').matches),
       'Requires an sRGB display'
@@ -97,9 +93,7 @@ test.describe('a Display P3 document on an sRGB display', () => {
   test('draws text, gradients, shadows, noise, texture, and blends in its profile', async ({
     page
   }) => {
-    await page.goto('/?test&no-chrome&no-rulers')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page, '/?test&no-chrome&no-rulers')
     test.skip(
       await page.evaluate(() => matchMedia('(color-gamut: p3)').matches),
       'Requires an sRGB display'

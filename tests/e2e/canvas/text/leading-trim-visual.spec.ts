@@ -10,7 +10,7 @@ import {
   type NodeChange
 } from '@open-pencil/kiwi/fig/codec'
 
-import { expect, test } from '#tests/e2e/fixtures'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
@@ -45,9 +45,7 @@ async function drawSamples(
   samples: Sample[],
   figBytes: number[] = []
 ): Promise<DrawnBox[]> {
-  await page.goto('/?test&no-chrome&no-rulers')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page, '/?test&no-chrome&no-rulers')
   const boxes = await page.evaluate(
     async ({ card, samples, figBytes }) => {
       const store = window.openPencil?.getStore?.()

@@ -2,13 +2,12 @@ import { readFile } from 'node:fs/promises'
 
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { allowAppBoot, expect, test } from '#tests/e2e/fixtures'
+import { allowAppBoot, expect, test, openEditor } from '#tests/e2e/fixtures'
 import {
   holdFileBytes,
   holdImportedPageFrame,
   openAutomationBridge
 } from '#tests/helpers/automation/open-bridge'
-import { CanvasHelper } from '#tests/helpers/canvas'
 import { currentPageId } from '#tests/helpers/pages'
 
 const FILE_PATH = '/plan.pen'
@@ -16,9 +15,7 @@ const ROUTE = '**/files//plan.pen'
 
 test('an automation open can cancel its download and retry the same file', async ({ page }) => {
   allowAppBoot()
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   await canvas.drawRect(100, 100, 40, 40)
 
   const tab = page.getByRole('tab', { name: /Untitled/ })
@@ -62,8 +59,7 @@ test('a cancelled automation open leaves a reused empty tab ready for another fi
   page
 }) => {
   allowAppBoot()
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const file = await readFile(repoPath('tests/fixtures/pencil_button.pen'))
   await page.route(ROUTE, (route) => route.fulfill({ body: file }))
 
@@ -97,9 +93,7 @@ test('cancelling the first automation caller leaves a shared file open running',
   page
 }) => {
   allowAppBoot()
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   await canvas.drawRect(100, 100, 40, 40)
 
   const original = page.getByRole('tab', { name: /Untitled/ })
@@ -136,9 +130,7 @@ for (const { reuse, edited, outcome } of [
 ]) {
   test(`cancelling HTML during presentation ${outcome}`, async ({ page }) => {
     allowAppBoot()
-    await page.goto('/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page)
     if (!reuse) await canvas.drawRect(100, 100, 40, 40)
     const originalPage = await currentPageId(page)
 

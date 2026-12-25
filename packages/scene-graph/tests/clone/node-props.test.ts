@@ -5,14 +5,11 @@ import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
 import { instanceLayerId, setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { getInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
-
+import { firstPageId } from '@open-pencil/test-support/scene'
 describe('cloneNodeProps deep-copies vectorNetwork', () => {
   test('cloned vectorNetwork is not the same reference as original', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Vector',
       vectorNetwork: {
         vertices: [
@@ -24,7 +21,7 @@ describe('cloneNodeProps deep-copies vectorNetwork', () => {
       }
     })
     const original = getNodeOrThrow(graph, node.id)
-    const clone = expectDefined(graph.cloneTree(node.id, pageId(graph)), 'clone')
+    const clone = expectDefined(graph.cloneTree(node.id, firstPageId(graph)), 'clone')
     const clonedNode = getNodeOrThrow(graph, clone.id)
 
     expect(clonedNode.vectorNetwork).not.toBe(original.vectorNetwork)
@@ -37,7 +34,7 @@ describe('cloneNodeProps deep-copies vectorNetwork', () => {
 
   test('mutating clone vectorNetwork does not affect original', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Vector',
       vectorNetwork: {
         vertices: [
@@ -49,7 +46,7 @@ describe('cloneNodeProps deep-copies vectorNetwork', () => {
       }
     })
     const original = getNodeOrThrow(graph, node.id)
-    const clone = expectDefined(graph.cloneTree(node.id, pageId(graph)), 'clone')
+    const clone = expectDefined(graph.cloneTree(node.id, firstPageId(graph)), 'clone')
     const clonedNode = getNodeOrThrow(graph, clone.id)
 
     if (clonedNode.vectorNetwork) clonedNode.vectorNetwork.vertices[0].x = 999
@@ -60,7 +57,7 @@ describe('cloneNodeProps deep-copies vectorNetwork', () => {
 describe('cloneNodeProps deep-copies textPicture and derivedTextGlyphs', () => {
   test('cloned textPicture is not the same reference as original', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Text',
       text: 'Hello',
       fontSize: 14,
@@ -68,7 +65,7 @@ describe('cloneNodeProps deep-copies textPicture and derivedTextGlyphs', () => {
       textPicture: new Uint8Array([1, 2, 3, 4])
     })
     const original = getNodeOrThrow(graph, node.id)
-    const clone = expectDefined(graph.cloneTree(node.id, pageId(graph)), 'clone')
+    const clone = expectDefined(graph.cloneTree(node.id, firstPageId(graph)), 'clone')
     const clonedNode = getNodeOrThrow(graph, clone.id)
 
     expect(clonedNode.textPicture).not.toBe(original.textPicture)
@@ -80,7 +77,7 @@ describe('cloneNodeProps deep-copies textPicture and derivedTextGlyphs', () => {
 
   test('cloned derivedTextGlyphs is not the same reference as original', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('TEXT', pageId(graph), {
+    const node = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Text',
       text: 'Hi',
       fontSize: 14,
@@ -91,7 +88,7 @@ describe('cloneNodeProps deep-copies textPicture and derivedTextGlyphs', () => {
       ]
     })
     const original = getNodeOrThrow(graph, node.id)
-    const clone = expectDefined(graph.cloneTree(node.id, pageId(graph)), 'clone')
+    const clone = expectDefined(graph.cloneTree(node.id, firstPageId(graph)), 'clone')
     const clonedNode = getNodeOrThrow(graph, clone.id)
 
     expect(clonedNode.derivedTextGlyphs).not.toBe(original.derivedTextGlyphs)
@@ -109,7 +106,7 @@ describe('cloneNodeProps deep-copies textPicture and derivedTextGlyphs', () => {
 describe('cloneNodeProps deep-copies overrides values', () => {
   test('mutating clone overrides does not affect original', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const component = graph.createNode('COMPONENT', page, { name: 'Comp', width: 100, height: 40 })
     graph.createNode('RECTANGLE', component.id, {
       name: 'Bg',
@@ -149,7 +146,7 @@ describe('cloneNodeProps deep-copies overrides values', () => {
 describe('cloneNodeProps fig import mode', () => {
   test('shares immutable payloads while resetting provenance and mutable maps', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Imported component child',
       fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }],
       boundVariables: { 'fills/0/color': 'v1' },
@@ -185,7 +182,7 @@ describe('cloneNodeProps fig import mode', () => {
 describe('cloneNodeProps coverage guard', () => {
   test('cloneNodeProps does not crash when array fields are undefined', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const node = graph.createNode('RECTANGLE', page, { name: 'Rect' })
     const raw = getNodeOrThrow(graph, node.id)
     const patch: Partial<
@@ -210,7 +207,7 @@ describe('cloneNodeProps coverage guard', () => {
 
   test('cloneNodeProps does not share mutable object fields by default', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const node = graph.createNode('RECTANGLE', page, {
       name: 'Rich node',
       boundVariables: { 'fills/0/color': 'v1' },

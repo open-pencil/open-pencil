@@ -1,18 +1,17 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import { buildFigmaClipboardHTML } from '@open-pencil/core/clipboard'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 const ready = 'ready-for-dev'
 
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   return editor.graph.createNode('FRAME', editor.state.currentPageId, {
     name: 'Checkout',
     width: 100,

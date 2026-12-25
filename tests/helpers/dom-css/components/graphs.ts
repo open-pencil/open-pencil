@@ -1,12 +1,7 @@
-import { SceneGraph, type ComponentPropertyReference } from '@open-pencil/scene-graph'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { emptyBehaviour, withBehaviour, type Behaviour } from '@open-pencil/scene-graph/behaviours'
-
-const fill = (r: number, g: number, b: number) => [
-  { type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }
-]
-const slot = (propertyId: string): ComponentPropertyReference[] => [
-  { propertyId, field: 'SLOT_CONTENT' }
-]
+import { componentSet, slot, standalone } from '@open-pencil/test-support/component-sets'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** A set with a variant per value of one property, drawn by `draw`, and a behaviour. */
 function controlSet(
@@ -16,29 +11,14 @@ function controlSet(
   draw: (graph: SceneGraph, variantId: string, value: string) => void,
   graph = new SceneGraph()
 ): SceneGraph {
-  const set = graph.createNode('COMPONENT_SET', graph.getPages()[0].id, {
+  return componentSet(
     name,
-    componentPropertyDefinitions: [
-      {
-        id: 'value',
-        name: property.name,
-        type: 'VARIANT',
-        defaultValue: property.values[0] ?? '',
-        variantOptions: property.values
-      }
-    ]
-  })
-  for (const value of property.values) {
-    const variant = graph.createNode('COMPONENT', set.id, {
-      name: `${property.name}=${value}`,
-      componentPropertyValues: { [property.name]: value },
-      width: 40,
-      height: 22
-    })
-    draw(graph, variant.id, value)
-  }
-  graph.updateNode(set.id, { pluginData: withBehaviour(set, behaviour) })
-  return graph
+    { [property.name]: property.values },
+    behaviour,
+    (graph, variantId, values) => draw(graph, variantId, values[property.name]),
+    undefined,
+    graph
+  ).graph
 }
 
 export function switchGraph(graph?: SceneGraph): SceneGraph {
@@ -47,12 +27,12 @@ export function switchGraph(graph?: SceneGraph): SceneGraph {
     { name: 'State', values: ['Off', 'On'] },
     {
       ...emptyBehaviour('switch'),
-      booleans: { value: { propertyId: 'value', on: 'On', off: 'Off' } },
+      booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } },
       parts: { thumb: 'thumb' }
     },
     (graph, variantId, value) => {
       graph.updateNode(variantId, {
-        fills: value === 'On' ? fill(0.3, 0.27, 0.9) : fill(0.8, 0.84, 0.88)
+        fills: value === 'On' ? [solid(0.3, 0.27, 0.9)] : [solid(0.8, 0.84, 0.88)]
       })
       graph.createNode('FRAME', variantId, {
         name: 'Thumb',
@@ -61,7 +41,7 @@ export function switchGraph(graph?: SceneGraph): SceneGraph {
         y: 2,
         width: 18,
         height: 18,
-        fills: fill(1, 1, 1)
+        fills: [solid(1, 1, 1)]
       })
     },
     graph
@@ -85,7 +65,7 @@ export function pulsingSwitchGraph(): SceneGraph {
       y: 0,
       width: 4,
       height: 4,
-      fills: fill(1, 1, 1),
+      fills: [solid(1, 1, 1)],
       keyframeTracks: {
         opacity: {
           operation: 'SET',
@@ -108,13 +88,13 @@ export function radioGroupGraph(): SceneGraph {
     { name: 'Checked', values: ['Off', 'On'] },
     {
       ...emptyBehaviour('radio'),
-      booleans: { value: { propertyId: 'value', on: 'On', off: 'Off' } }
+      booleans: { value: { propertyId: 'checked', on: 'On', off: 'Off' } }
     },
     (graph, variantId, value) => {
       graph.updateNode(variantId, {
         width: 100,
         height: 20,
-        fills: value === 'On' ? fill(0.3, 0.27, 0.9) : fill(0.8, 0.84, 0.88)
+        fills: value === 'On' ? [solid(0.3, 0.27, 0.9)] : [solid(0.8, 0.84, 0.88)]
       })
       graph.createNode('TEXT', variantId, {
         name: 'Label',
@@ -198,7 +178,7 @@ function collapsibleSet(
     { name: 'Open', values: ['No', 'Yes'] },
     {
       ...emptyBehaviour('collapsible'),
-      booleans: { open: { propertyId: 'value', on: 'Yes', off: 'No' } },
+      booleans: { open: { propertyId: 'open', on: 'Yes', off: 'No' } },
       parts: { trigger: 'trigger', content: 'content' }
     },
     draw,
@@ -250,49 +230,35 @@ export function disclosureGraph(): SceneGraph {
         y: 12,
         width: 40,
         height: 10,
-        fills: fill(0.3, 0.27, 0.9)
+        fills: [solid(0.3, 0.27, 0.9)]
       })
   })
 }
 
-/** A standalone component with a behaviour, drawn by `draw`. */
-function controlComponent(
-  name: string,
-  behaviour: Behaviour,
-  draw: (graph: SceneGraph, componentId: string) => void,
-  size: { width: number; height: number }
-): SceneGraph {
-  const graph = new SceneGraph()
-  const component = graph.createNode('COMPONENT', graph.getPages()[0].id, { name, ...size })
-  draw(graph, component.id)
-  graph.updateNode(component.id, { pluginData: withBehaviour(component, behaviour) })
-  return graph
-}
-
 /** A slider at 60 of 0 to 100 in steps of 5. */
 export function sliderGraph(): SceneGraph {
-  return controlComponent(
+  return standalone(
     'Volume',
     {
       ...emptyBehaviour('slider'),
       parts: { track: 'track-slot', range: 'range-slot', thumb: 'thumb-slot' },
       numbers: { value: { min: 0, max: 100, step: 5, default: 60 } }
     },
-    (graph, id) => {
+    (graph, { id }) => {
       const track = graph.createNode('FRAME', id, {
         name: 'Track',
         componentPropertyReferences: slot('track-slot'),
         y: 8,
         width: 200,
         height: 4,
-        fills: fill(0.8, 0.84, 0.88)
+        fills: [solid(0.8, 0.84, 0.88)]
       })
       graph.createNode('FRAME', track.id, {
         name: 'Range',
         componentPropertyReferences: slot('range-slot'),
         width: 120,
         height: 4,
-        fills: fill(0.31, 0.27, 0.9)
+        fills: [solid(0.31, 0.27, 0.9)]
       })
       graph.createNode('FRAME', id, {
         name: 'Thumb',
@@ -300,16 +266,16 @@ export function sliderGraph(): SceneGraph {
         x: 110,
         width: 20,
         height: 20,
-        fills: fill(1, 1, 1)
+        fills: [solid(1, 1, 1)]
       })
     },
     { width: 200, height: 20 }
-  )
+  ).graph
 }
 
 /** A number field at 9 of 1 to 10, between its steppers. */
 export function numberFieldGraph(): SceneGraph {
-  const graph = controlComponent(
+  const { graph } = standalone(
     'Quantity',
     {
       ...emptyBehaviour('numberField'),
@@ -317,7 +283,7 @@ export function numberFieldGraph(): SceneGraph {
       parts: { decrement: 'decrement-slot', increment: 'increment-slot' },
       numbers: { value: { min: 1, max: 10, step: 1, default: 9 } }
     },
-    (graph, id) => {
+    (graph, { id }) => {
       graph.updateNode(id, {
         layoutMode: 'HORIZONTAL',
         primaryAxisSizing: 'HUG',
@@ -330,7 +296,7 @@ export function numberFieldGraph(): SceneGraph {
           componentPropertyReferences: slot(property),
           width: 24,
           height: 24,
-          fills: fill(0.8, 0.84, 0.88)
+          fills: [solid(0.8, 0.84, 0.88)]
         })
       stepper('Decrement', 'decrement-slot')
       graph.createNode('TEXT', id, {
@@ -363,13 +329,13 @@ export function textFieldGraph(): SceneGraph {
     {
       ...emptyBehaviour('textField'),
       texts: { value: { propertyId: 'email' } },
-      booleans: { filled: { propertyId: 'value', on: 'Yes', off: 'No' } }
+      booleans: { filled: { propertyId: 'filled', on: 'Yes', off: 'No' } }
     },
     (graph, variantId, value) => {
       graph.updateNode(variantId, {
         width: 200,
         height: 32,
-        fills: value === 'Yes' ? fill(0.95, 0.96, 0.97) : fill(1, 1, 1)
+        fills: value === 'Yes' ? [solid(0.95, 0.96, 0.97)] : [solid(1, 1, 1)]
       })
       graph.createNode('TEXT', variantId, {
         name: 'Value',
@@ -411,7 +377,7 @@ export function drawnMotionGraph(): { graph: SceneGraph; frameId: string } {
     name: 'Star',
     width: 80,
     height: 80,
-    fills: fill(1, 0, 0),
+    fills: [solid(1, 0, 0)],
     keyframeTracks: {
       'fills/0/color': {
         operation: 'SET',
@@ -428,7 +394,7 @@ export function drawnMotionGraph(): { graph: SceneGraph; frameId: string } {
     y: 40,
     width: 120,
     height: 0,
-    strokes: [{ ...fill(0, 0, 0)[0], weight: 3, align: 'CENTER' }],
+    strokes: [{ ...[solid(0, 0, 0)][0], weight: 3, align: 'CENTER' }],
     keyframeTracks: {
       'motion/trimEnd': {
         operation: 'SET',
@@ -475,7 +441,7 @@ export function overlayGraph(kind: OverlayKind): SceneGraph {
     { name: 'Open', values: ['No', 'Yes'] },
     {
       ...emptyBehaviour(kind),
-      booleans: { open: { propertyId: 'value', on: 'Yes', off: 'No' } },
+      booleans: { open: { propertyId: 'open', on: 'Yes', off: 'No' } },
       texts: kind === 'select' ? { value: { propertyId: 'label' } } : {},
       parts: { trigger: 'trigger', content: 'content' }
     },
@@ -502,7 +468,7 @@ export function overlayGraph(kind: OverlayKind): SceneGraph {
         width: 120,
         height: 48,
         layoutMode: 'VERTICAL',
-        fills: fill(1, 1, 1)
+        fills: [solid(1, 1, 1)]
       })
       for (const fruit of ['Apple', 'Banana']) {
         const item = graph.createNode('FRAME', content.id, { name: fruit, width: 120, height: 24 })

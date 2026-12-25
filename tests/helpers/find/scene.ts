@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../canvas/paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** Texts down a card, the first with a word across two styles and the last turned. */
 export function createTextCard(graph: SceneGraph, pageId: string, name: string, texts: string[]) {

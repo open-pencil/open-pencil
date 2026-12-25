@@ -1,13 +1,10 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { saveToOriginFile } from '#tests/helpers/libraries/files'
 
 test('library manager scopes populated updates and does not mutate on discovery', async ({
   page
 }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
+  await openEditor(page)
 
   const source = await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()

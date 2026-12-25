@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test'
 
 import { open } from '#core-tests/helpers/fig/archive'
-import { layerNamed, pageNamed } from '#core-tests/helpers/fig/patch'
 import { aliasGuids, savedRecord } from '#core-tests/helpers/fig/saved-records'
 
 import { createEditor } from '@open-pencil/core'
@@ -16,6 +15,7 @@ import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed, pageNamed } from '@open-pencil/test-support/traversal'
 
 import { parseFigFileViaWorker } from '#core/io/formats/fig/read'
 import {

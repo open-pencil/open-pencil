@@ -1,45 +1,26 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { mkdir, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 
 import { WebSocket } from 'ws'
 
 import { startServer, type ServerHandle } from '#mcp/server'
 import { getDiscoveryPath } from '#mcp/transport/paths'
 
-import { readHealth, socketRequest } from '../helpers/server'
+import { readHealth, socketRequest, TEST_AUTH_TOKEN, isUnix, useSocketDir } from '../helpers/server'
 
-const isUnix = process.platform !== 'win32'
-const SOCKET_DIR = join(tmpdir(), `openpencil-test-lifecycle-${process.pid}`)
-const TEST_AUTH_TOKEN = 'test-auth-token'
-let testCounter = 0
-
-function testSocketPath(): string | null {
-  if (!isUnix) return null
-  return join(SOCKET_DIR, `mcp-test-${process.pid}-${++testCounter}.sock`)
-}
+const nextSocketPath = useSocketDir('cleanup')
 
 // ---------------------------------------------------------------------------
 // Listen failure cleanup tests (Reviews 02, 03)
 // ---------------------------------------------------------------------------
 
 describe('MCP lifecycle failure cleanup', () => {
-  beforeAll(async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
-  })
-
-  afterAll(async () => {
-    if (isUnix) await rm(SOCKET_DIR, { recursive: true, force: true })
-  })
-
   test('TCP listen failure rejects and does not leak the server', async () => {
     // Start the first server on an ephemeral port
     const handle1 = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       enableEval: false,
       mcpRoot: null
@@ -53,7 +34,7 @@ describe('MCP lifecycle failure cleanup', () => {
         startServer({
           httpPort: occupiedPort,
           withTcp: true,
-          socketPath: testSocketPath(),
+          socketPath: nextSocketPath(),
           authToken: 'different-token',
           enableEval: false,
           mcpRoot: null
@@ -73,7 +54,7 @@ describe('MCP lifecycle failure cleanup', () => {
 
   if (isUnix) {
     test('Unix socket listen failure rejects and does not leak the server', async () => {
-      const socketPath = testSocketPath()
+      const socketPath = nextSocketPath()
       expect(socketPath).toBeTruthy()
       if (!socketPath) return
 
@@ -119,7 +100,7 @@ describe('MCP graceful shutdown', () => {
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       enableEval: false,
       mcpRoot: null
@@ -152,11 +133,10 @@ describe('MCP DELETE session cleanup', () => {
   let httpPort: number
 
   beforeAll(async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       enableEval: false,
       mcpRoot: null

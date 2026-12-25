@@ -3,16 +3,14 @@ import type * as VueModule from 'vue'
 import type * as IconButtonModule from '@/components/ui/button/IconButton.vue'
 import type * as AppSelectModule from '@/components/ui/select/AppSelect.vue'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 for (const custom of [false, true]) {
   test(`Select ${custom ? 'custom icon' : 'default value'} trigger preserves keyboard selection`, async ({
     page
   }) => {
-    await page.goto('/?test')
-    await new CanvasHelper(page).waitForInit()
+    await openEditor(page)
     const vueModule = await pageModule<typeof VueModule>(page, 'vue')
     const appSelectModule = await pageModule<typeof AppSelectModule>(
       page,

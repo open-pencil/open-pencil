@@ -7,12 +7,9 @@ import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 beforeAll(initCodec)
-
-function named(graph: SceneGraph, name: string): SceneNode {
-  return expectDefined([...graph.getAllNodes()].find((node) => node.name === name))
-}
 
 function layerIn(graph: SceneGraph, root: SceneNode, name: string): SceneNode {
   const pending = [...root.childIds]
@@ -68,9 +65,12 @@ test('a nested swap saves without the overrides an outer instance held on remove
   const file = await exportFigFile(placedTwoLevelsDeep())
   expect(opacityOverrides(file)).toBe(1)
   const opened = await parseFigFile(file.slice().buffer)
-  const placed = named(opened, 'Placed')
+  const placed = layerNamed(opened, 'Placed')
 
-  opened.swapInstanceComponent(layerIn(opened, placed, 'Badge').id, named(opened, 'Size=large').id)
+  opened.swapInstanceComponent(
+    layerIn(opened, placed, 'Badge').id,
+    layerNamed(opened, 'Size=large').id
+  )
   expect(layerIn(opened, placed, 'Ring').name).toBe('Ring')
 
   expect(opacityOverrides(await exportFigFile(opened))).toBe(0)

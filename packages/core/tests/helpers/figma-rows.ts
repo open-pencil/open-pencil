@@ -1,22 +1,11 @@
 import { expect } from 'bun:test'
 
-import type { CanvasKit, Image } from '@open-pencil/canvaskit'
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
+import type { CanvasKit } from '@open-pencil/canvaskit'
 import type { SkiaRenderer } from '@open-pencil/core/canvas'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { maxOf } from '@open-pencil/std/arrays'
-import { expectDefined } from '@open-pencil/test-support/assert'
-export function unpremultipliedPixels(ck: CanvasKit, image: Image) {
-  return expectDefined(
-    image.readPixels(0, 0, {
-      width: image.width(),
-      height: image.height(),
-      alphaType: ck.AlphaType.Unpremul,
-      colorType: ck.ColorType.RGBA_8888,
-      colorSpace: ck.ColorSpace.SRGB
-    })
-  )
-}
 
 /** Builds a scene into the frame `hostId`. */
 export type FigmaRowScene = (graph: SceneGraph, hostId: string) => void
@@ -43,25 +32,11 @@ export function renderRow(
     clipsContent: true
   })
   build(graph, host.id)
-  const png = expectDefined(
-    renderNodesToImage(ck, renderer, graph, page, [host.id], {
-      scale: 1,
-      format: 'PNG',
-      trimTransparent: false
-    })
-  )
-  const image = expectDefined(ck.MakeImageFromEncoded(png))
-  try {
-    const offset = (image.width() - 400) / 2
-    const pixels = unpremultipliedPixels(ck, image)
-    const values: number[] = []
-    for (let x = x0; x <= x1; x += 2) {
-      values.push(pixels[((y + offset) * image.width() + x + offset) * 4 + channel])
-    }
-    return values
-  } finally {
-    image.delete()
-  }
+  const image = exportedPixels(ck, renderer, graph, page, [host.id], { trimTransparent: false })
+  const offset = (image.width - 400) / 2
+  const values: number[] = []
+  for (let x = x0; x <= x1; x += 2) values.push(image.at(x + offset, y + offset)[channel])
+  return values
 }
 
 /** Our blur kernel is fitted to Figma's within a few levels; outlines must match exactly. */

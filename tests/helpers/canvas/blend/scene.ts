@@ -1,7 +1,6 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 const LINEAR_MODES = ['LINEAR_BURN', 'LINEAR_DODGE'] as const
 

@@ -1,12 +1,7 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
-
-async function expectCanvas(name: string) {
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot(`${name}.png`, { maxDiffPixelRatio: 0, threshold: 0 })
-}
 
 /** A card with a filled Body slot and an empty Footer slot; returns its instance. */
 async function createSlottedCard(): Promise<string> {
@@ -66,7 +61,7 @@ async function createSlottedCard(): Promise<string> {
 test('selected instance outlines its slots and tints empty ones', async () => {
   await createSlottedCard()
   await editor.canvas.waitForRender()
-  await expectCanvas('slot-outlines-instance-selected')
+  await expectCanvas(editor.canvas, 'slot-outlines-instance-selected', { exact: true })
 })
 
 test('selected slot frame and its hovered content render in slot pink', async () => {
@@ -80,5 +75,5 @@ test('selected slot frame and its hovered content render in slot pink', async ()
     store.requestRender()
   }, instanceId)
   await editor.canvas.waitForRender()
-  await expectCanvas('slot-frame-selected')
+  await expectCanvas(editor.canvas, 'slot-frame-selected', { exact: true })
 })

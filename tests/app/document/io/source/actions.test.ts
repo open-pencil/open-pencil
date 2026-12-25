@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, jest, test, vi } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { libraryResourcesPastedTwice } from '@open-pencil/test-support/library'
 
 import { autosaveFilesEnabled, setAutosaveFilesEnabled } from '@/app/document/autosave/preferences'
@@ -70,8 +70,7 @@ describe('opening a document', () => {
   // #2441: opening makes the extra copies the document's own, which its file lacks until saved.
   test('counts the library copies a 0.17 file held twice as a change to save', async () => {
     await initCodec()
-    const saved = await exportFigFile(libraryResourcesPastedTwice())
-    store = createEditorStore(await parseFigFile(saved.slice().buffer))
+    store = createEditorStore(await reopenFig(libraryResourcesPastedTwice()))
     store.setStorageDocumentSource(CLOUD, 'Nuxt UI v4')
     expect(store.hasUnsavedChanges()).toBe(true)
   })

@@ -2,10 +2,11 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { unzipSync } from 'fflate'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { storeImageBytes } from '@open-pencil/test-support/scene'
 describe('fig export/import with images', () => {
   beforeAll(async () => {
@@ -97,8 +98,7 @@ describe('fig export/import with images', () => {
       ]
     })
 
-    const zip = await exportFigFile(graph)
-    const restored = await parseFigFile(zip.buffer as ArrayBuffer)
+    const restored = await reopenFig(graph)
 
     expect(restored.images.size).toBe(2)
     expect(new Uint8Array(expectDefined(restored.images.get(hash1), 'restored image 1'))).toEqual(

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import type { Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -13,8 +13,6 @@ import { createMoveHarness } from '../move/harness'
 // into place: a press drags, but nothing resizes, rotates, copies, or changes parent.
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 function setup() {
   const harness = createMoveHarness()

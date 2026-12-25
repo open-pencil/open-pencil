@@ -6,6 +6,7 @@ import { createSourceIndex } from '#fig/instance-overrides/source-index'
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 function sceneOf(changes: readonly NodeChange[]) {
   return createSceneDocument(changes, createSourceIndex(changes))
@@ -38,14 +39,7 @@ test('retains external preferred choices separately from required component depe
 
 test('includes component ownership without pulling in unrelated internal definitions', () => {
   const changes: NodeChange[] = [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
-    {
-      guid: guid(3),
-      type: 'CANVAS',
-      internalOnly: true,
-      parentIndex: { guid: guid(1), position: '"' }
-    },
+    ...pageRecords({ document: 1, page: 2, internal: 3 }),
     { guid: guid(4), type: 'FRAME', parentIndex: { guid: guid(3), position: '!' } },
     { guid: guid(5), type: 'SYMBOL', parentIndex: { guid: guid(4), position: '!' } },
     {
@@ -155,14 +149,7 @@ test('includes the other variants of a set its record types as one', () => {
 
 test('reads a root record with what it needs, and none of its siblings', () => {
   const changes = [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
-    {
-      guid: guid(3),
-      type: 'CANVAS',
-      internalOnly: true,
-      parentIndex: { guid: guid(1), position: '"' }
-    },
+    ...pageRecords({ document: 1, page: 2, internal: 3 }),
     {
       guid: guid(4),
       type: 'FRAME',
@@ -191,14 +178,7 @@ function patternPaint(source: number): Paint {
 
 function patternDocument(target: Partial<NodeChange>): NodeChange[] {
   return [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
-    {
-      guid: guid(3),
-      type: 'CANVAS',
-      internalOnly: true,
-      parentIndex: { guid: guid(1), position: '"' }
-    },
+    ...pageRecords({ document: 1, page: 2, internal: 3 }),
     { guid: guid(4), type: 'FRAME', parentIndex: { guid: guid(3), position: '!' } },
     { guid: guid(5), type: 'SYMBOL', parentIndex: { guid: guid(4), position: '!' } },
     { guid: guid(6), type: 'VECTOR', parentIndex: { guid: guid(5), position: '!' } },

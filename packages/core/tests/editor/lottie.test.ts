@@ -1,22 +1,16 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { SLIDE_ANIMATION } from '#core-tests/helpers/lottie'
 
-import { createEditor, type Editor } from '@open-pencil/core'
 import { isLottieModified, readLottie } from '@open-pencil/scene-graph/lottie'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { importLottie } from '#core/io/formats/lottie/import'
 
-const editors: Editor[] = []
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-})
-
 /** An editor with the slide animation placed, its frame, and a layer of it edited. */
 async function editedAnimation() {
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = openTestEditor()
   await editor.placeFiles([new File([JSON.stringify(SLIDE_ANIMATION)], 'slide.json')], 200, 100)
   const frame = expectDefined(editor.graph.getChildren(editor.state.currentPageId)[0])
   editor.graph.updateNode(frame.id, { x: 40, name: 'Moved' })
@@ -65,8 +59,7 @@ describe('Lottie frames', () => {
   })
 
   test('detach in an instance stays when the component changes', () => {
-    const editor = createEditor()
-    editors.push(editor)
+    const editor = openTestEditor()
     const graph = editor.graph
     const pageId = editor.state.currentPageId
     const component = graph.createNode('COMPONENT', pageId, {

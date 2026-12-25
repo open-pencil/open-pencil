@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 import { toUint8Array } from 'js-base64'
 
-import { exportFigFile } from '@open-pencil/core/io/formats/fig'
-import { materializeDocument, parseFigBuffer } from '@open-pencil/fig'
+import { materializeDocument } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 
 import fixture from './export-contract.json'
@@ -14,8 +14,7 @@ test('Figma-authored minimal contract exports a decodable node stream', async ()
     fixture.records as NodeChange[],
     fixture.blobs.map((value) => toUint8Array(value))
   )
-  const bytes = await exportFigFile(graph)
-  const { nodeChanges } = parseFigBuffer(bytes.buffer as ArrayBuffer)
+  const nodeChanges = await savedFigRecords(graph)
   expect(nodeChanges.length).toBeGreaterThan(0)
   const text = nodeChanges.find((node) => node.type === 'TEXT' && node.name === 'Styled label')
   expect(text?.parameterConsumptionMap).toEqual({

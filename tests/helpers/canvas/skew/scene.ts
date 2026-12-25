@@ -1,7 +1,6 @@
 import { ISOMETRIC_FACES } from '@open-pencil/core/geometry'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 const SIZE = 160
 const CENTER = { x: 260, y: 300 }

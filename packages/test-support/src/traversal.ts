@@ -1,3 +1,5 @@
+import { expectDefined } from '#test-support/assert'
+
 import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 export function collectAllNodes(graph: SceneGraph): SceneNode[] {
@@ -34,6 +36,22 @@ export function countByType(nodes: SceneNode[]): Map<NodeType, number> {
     counts.set(node.type, (counts.get(node.type) ?? 0) + 1)
   }
   return counts
+}
+
+/** The first layer, page included, called `name`, failing the test when there is none. */
+export function layerNamed(graph: SceneGraph, name: string): SceneNode {
+  return expectDefined(
+    [...graph.getAllNodes()].find((node) => node.name === name),
+    `layer ${name}`
+  )
+}
+
+/** The page called `name`, failing the test when there is none; internal pages do not count. */
+export function pageNamed(graph: SceneGraph, name: string): SceneNode {
+  return expectDefined(
+    graph.getPages().find((page) => page.name === name),
+    `page ${name}`
+  )
 }
 
 export function childNamed(

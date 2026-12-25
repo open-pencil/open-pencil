@@ -1,6 +1,5 @@
 import type { Fill, SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 const WHITE: Fill[] = [solid(1, 1, 1)]
 

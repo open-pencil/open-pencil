@@ -1,17 +1,16 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { expectFigmaRow, renderRow } from '#core-tests/helpers/figma-rows'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import type { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 /** Rows of alpha from Figma 126 exports, read as `renderRow` reads ours. */
 const FIGMA = {
   roundCaps: [
@@ -113,11 +112,8 @@ describe('dashes with caps, joins, and smoothed corners, as in Figma', () => {
       renderNodesToImage(ck, target, graph, page, [id], { scale: 1, format: 'PNG' })
     draw(renderer)
     graph.updateNode(id, { width: 170 })
-    const fresh = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-    try {
-      expect(draw(renderer)).toEqual(draw(fresh))
-    } finally {
-      fresh.destroy()
-    }
+    const fresh = testRenderer(ck)
+
+    expect(draw(renderer)).toEqual(draw(fresh))
   })
 })

@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtemp } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 import { loadDocument, populateNodePage, populateWholeDocument } from '#cli/headless'
 import { openDocumentForReading } from '#cli/tool-data'
@@ -40,7 +39,7 @@ async function writeLazyFixture() {
       height: 40
     })
 
-  const dir = await mkdtemp(join(tmpdir(), 'open-pencil-headless-lazy-'))
+  const dir = await temporaryFolder('headless-lazy')
   const path = join(dir, 'lazy.fig')
   const result = await io.writeDocument('fig', graph)
   await Bun.write(path, result.data as Uint8Array)

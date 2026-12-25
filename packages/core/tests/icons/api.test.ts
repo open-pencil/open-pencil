@@ -1,13 +1,15 @@
 import { describe, expect, mock, test } from 'bun:test'
 
+import { fetchStub } from '@open-pencil/test-support/fetch'
+
 import { createIconifyAPIClient } from '#core/icons/api'
 
 function createMockFetch(responder: (request: Request) => Response) {
-  const fetcher = mock(async (input: RequestInfo | URL, init?: RequestInit) =>
-    responder(new Request(input, init))
+  return fetchStub(
+    mock(async (input: RequestInfo | URL, init?: RequestInit) =>
+      responder(new Request(input, init))
+    )
   )
-  // The client takes `typeof globalThis.fetch`, which carries Bun's `preconnect` extension.
-  return Object.assign(fetcher, { preconnect: fetch.preconnect })
 }
 
 describe('Iconify API client', () => {

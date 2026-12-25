@@ -1,16 +1,17 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { effect, solid } from '#core-tests/canvas/blur/helpers'
+import { effect } from '#core-tests/canvas/blur/helpers'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
+import { solid } from '@open-pencil/test-support/paints'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 describe('drop shadows bounded where their ink fades', () => {
   const CANVAS = 800
 
@@ -57,24 +58,6 @@ describe('drop shadows bounded where their ink fades', () => {
     }
   }
 
-  /** A closed rectangle as a saved path, the form a vector's fill geometry takes. */
-  function rectanglePathBlob(x: number, y: number, width: number, height: number): Uint8Array {
-    const corners = [
-      [x, y],
-      [x + width, y],
-      [x + width, y + height],
-      [x, y + height]
-    ]
-    const blob = new Uint8Array(corners.length * 9 + 1)
-    const view = new DataView(blob.buffer)
-    for (const [index, [cornerX, cornerY]] of corners.entries()) {
-      blob[index * 9] = index === 0 ? 1 : 2
-      view.setFloat32(index * 9 + 1, cornerX, true)
-      view.setFloat32(index * 9 + 5, cornerY, true)
-    }
-    return blob
-  }
-
   function shadowedPathPastItsBox(graph: SceneGraph, page: string): string[] {
     const vector = graph.createNode('VECTOR', page, {
       x: 200,
@@ -83,7 +66,7 @@ describe('drop shadows bounded where their ink fades', () => {
       height: 40,
       opacity: 0.6,
       fills: [solid(0, 0, 1)],
-      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectanglePathBlob(0, 0, 300, 40) }],
+      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectBlob(rect(0, 0, 300, 40)) }],
       effects: [{ ...effect('DROP_SHADOW', 30), color: { r: 1, g: 0, b: 0, a: 1 } }]
     })
     return [vector.id]
@@ -113,7 +96,7 @@ describe('drop shadows bounded where their ink fades', () => {
       height: 40,
       opacity: 0.6,
       fills: [solid(0, 0, 1)],
-      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectanglePathBlob(0, 0, 300, 40) }],
+      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectBlob(rect(0, 0, 300, 40)) }],
       vectorNetwork: rectangleNetwork(300, 40),
       strokes: [{ ...solid(1, 0, 0), weight: 20, align: 'OUTSIDE' }],
       strokeWeight: 20,
@@ -211,16 +194,7 @@ describe('a node picture drawn into a tile that shows only its shadow', () => {
       }
       renderer.renderNode(canvas, graph, square.id, {})
       canvas.restore()
-      surface.flush()
-      const pixels = expectDefined(
-        canvas.readPixels(0, 0, {
-          width: CANVAS,
-          height: CANVAS,
-          alphaType: ck.AlphaType.Unpremul,
-          colorType: ck.ColorType.RGBA_8888,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-      )
+      const pixels = surfacePixels(ck, surface).data
       let ink = 0
       for (let y = 0; y < CANVAS; y++) {
         for (let x = tileLeft; x < CANVAS; x++) {

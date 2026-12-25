@@ -1,13 +1,11 @@
 import type * as ThemeModule from '@/app/shell/theme'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 for (const theme of ['light', 'dark'] as const) {
   test(`auto-layout spacing compositions in ${theme}`, async ({ page }) => {
-    await page.goto('/?test')
-    await new CanvasHelper(page).waitForInit()
+    await openEditor(page)
     const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
     const id = await themeModule.evaluate(async (module, colorMode) => {
       module.useAppTheme().setTheme(colorMode)

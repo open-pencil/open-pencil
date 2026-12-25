@@ -3,19 +3,16 @@ import { describe, expect, test } from 'bun:test'
 import { createEditor } from '@open-pencil/core'
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { computeAutoLayoutIndicatorForFrame } from '#vue/shared/input/auto-layout/insertion'
 import { handleMoveUp } from '#vue/shared/input/move/drag'
 import type { DragMove } from '#vue/shared/input/types'
 
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
-
 describe('RTL auto-layout input', () => {
   test('computes insertion index by RTL visual order', () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       layoutMode: 'HORIZONTAL',
       layoutDirection: 'RTL',
       primaryAxisSizing: 'FIXED',
@@ -39,7 +36,7 @@ describe('RTL auto-layout input', () => {
 
   test('does not reorder on click-sized movement inside auto-layout', () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       layoutMode: 'HORIZONTAL',
       layoutDirection: 'RTL',
       primaryAxisSizing: 'FIXED',

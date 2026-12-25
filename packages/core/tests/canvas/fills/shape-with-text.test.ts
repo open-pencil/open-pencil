@@ -1,14 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { exportedPixels } from '#core-tests/helpers/pixels'
+
 import { SceneGraph, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 import { createShapeWithText } from '@open-pencil/scene-graph/generated'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
-import { renderNodesToImage } from '#core/io/formats/raster/render'
-
-import { expectRgbaPixels } from '../helpers'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -45,25 +44,10 @@ function drawnShape(kind: SceneNode['shapeWithTextType'], strokes: Stroke[]) {
   const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
   const renderer = new SkiaRenderer(ck, surface)
   try {
-    const png = expectDefined(
-      renderNodesToImage(ck, renderer, graph, page.id, [shape.id], { scale: 1, format: 'PNG' }),
-      'png'
-    )
-    const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-    const width = image.width()
-    const pixels = expectRgbaPixels(
-      image.readPixels(0, 0, {
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width,
-        height: image.height()
-      })
-    )
-    image.delete()
+    const image = exportedPixels(ck, renderer, graph, page.id, [shape.id])
     // A stroke centred on the outline grows the image by half its weight on every side.
     const offset = (strokes[0]?.weight ?? 0) / 2
-    return (x: number, y: number) => pixels[((y + offset) * width + x + offset) * 4 + 3]
+    return (x: number, y: number) => image.at(x + offset, y + offset)[3]
   } finally {
     surface.dispose()
   }

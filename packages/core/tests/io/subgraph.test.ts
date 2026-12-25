@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
 import { extractExportGraph } from '@open-pencil/core/io'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import type { SymbolData } from '@open-pencil/fig/instance-overrides'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { sharedGoldPreviewFixture } from '@open-pencil/test-support/fig/fixtures'
+import { sharedGoldPreviewFixture, reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { extractPageContext } from '#core/io/subgraph'
 
@@ -202,8 +202,7 @@ describe('export subgraph extraction', () => {
     if (!instance) throw new Error('Expected instance')
 
     const extracted = extractExportGraph(graph, { scope: 'page', pageId: page.id })
-    const exported = await exportFigFile(extracted.graph)
-    const parsed = await parseFigFile(exported.buffer as ArrayBuffer)
+    const parsed = await reopenFig(extracted.graph)
     const parsedInstance = [...parsed.getAllNodes()].find(
       (node) => node.type === 'INSTANCE' && node.name === instance.name
     )
@@ -212,8 +211,7 @@ describe('export subgraph extraction', () => {
     expect(parsedInstance?.componentId).toBeTruthy()
     expect(parsed.getNode(parsedInstance?.componentId ?? '')?.type).toBe('COMPONENT')
 
-    const exportedAgain = await exportFigFile(extracted.graph)
-    const reparsed = await parseFigFile(exportedAgain.buffer as ArrayBuffer)
+    const reparsed = await reopenFig(extracted.graph)
     const reparsedInstance = [...reparsed.getAllNodes()].find(
       (node) => node.type === 'INSTANCE' && node.name === instance.name
     )
@@ -225,7 +223,7 @@ describe('export subgraph extraction', () => {
     // exportFigFile clones its source, so the shared read-only parse is safe.
     const { graph } = await sharedGoldPreviewFixture()
     const exported = await exportFigFile(graph)
-    const parsed = parseFigBuffer(exported.buffer as ArrayBuffer)
+    const parsed = parseFigBuffer(exported.slice().buffer)
     const input = parsed.nodeChanges.find(
       (node) => node.guid && guidToString(node.guid) === '1:3503'
     )

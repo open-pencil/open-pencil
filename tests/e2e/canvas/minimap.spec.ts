@@ -1,6 +1,6 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { expect, test, withHeldClock } from '#tests/e2e/fixtures'
+import { expect, test, openEditor, withHeldClock } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { minimapDriver } from '#tests/helpers/canvas/minimap/driver'
 import { SCREEN } from '#tests/helpers/canvas/minimap/scene'
@@ -8,8 +8,7 @@ import { openAppMenu } from '#tests/helpers/menu'
 
 // Test runs leave the minimap out of their captures unless asked for it.
 test.beforeEach(async ({ page }) => {
-  await page.goto('/?test&minimap')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page, '/?test&minimap')
 })
 
 test('the minimap shows the page and moves the canvas from it', async ({ page }) => {

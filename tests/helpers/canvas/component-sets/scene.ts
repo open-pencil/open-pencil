@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** A component set with one variant reaching 80 px past its right edge. */
 export function createClippingComponentSetScene(graph: SceneGraph, pageId: string): void {

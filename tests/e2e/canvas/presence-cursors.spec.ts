@@ -1,4 +1,5 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 test.use({ viewport: { width: 900, height: 700 } })
 
@@ -33,8 +34,5 @@ test('people and agents show arrows in their color, agents with an outlined spar
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(600, 420)).toMatchSnapshot(
-    'presence-cursors.png'
-  )
+  await expectCanvas(editor.canvas, 'presence-cursors', { region: { width: 600, height: 420 } })
 })

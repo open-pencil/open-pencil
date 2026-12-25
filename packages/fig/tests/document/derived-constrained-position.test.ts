@@ -4,8 +4,9 @@ import { materializeDocument } from '@open-pencil/fig'
 import type { Matrix, Vector } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { ConstraintType, SceneNode } from '@open-pencil/scene-graph'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
-const guid = (localID: number) => ({ sessionID: 1, localID })
 const at = (x: number, y: number) => ({ m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: y })
 
 const SYMBOL_SIZE = { x: 1920, y: 1080 }
@@ -29,8 +30,7 @@ function layerInResizedInstance({
   frame = {}
 }: ResizedInstance): NodeChange[] {
   return [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     {
       guid: guid(2),
       type: 'SYMBOL',
@@ -188,8 +188,7 @@ test('a saved size without a transform keeps the position an inner instance save
   const inner = { x: 97, y: 30 }
   const outer = { x: 120, y: 30 }
   const changes: NodeChange[] = [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     {
       guid: guid(2),
       type: 'SYMBOL',

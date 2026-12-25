@@ -1,8 +1,8 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { expectRgbaPixels } from '#core-tests/canvas/helpers'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -20,9 +20,7 @@ const ROW = 12
 const SPAN = 20
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SIZE, SIZE)
 /**
  * The marquee's border width in screen pixels, measured along `ROW` on a black page while
  * `layers` layers are selected, at 5% zoom: the opaque selection blue, against the marquee's
@@ -50,23 +48,9 @@ function marqueeBorderWidth(layers: number): number {
   state.selectedIds = new Set(ids)
   state.marquee = { x: 200, y: 100, width: 800, height: 800 }
   renderFromEditorState(renderer, state, graph, null, SIZE, SIZE, false)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixels = expectRgbaPixels(
-      image.readPixels(0, ROW, {
-        width: SPAN,
-        height: 1,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-    return Array.from({ length: SPAN }, (_, x) => pixels[x * 4 + 2]).filter((blue) => blue > 128)
-      .length
-  } finally {
-    image.delete()
-  }
+  const image = surfacePixels(ck, renderer.surface)
+  return Array.from({ length: SPAN }, (_, x) => image.at(x, ROW)[2]).filter((blue) => blue > 128)
+    .length
 }
 
 // Figma strokes the marquee one screen pixel wide at every zoom. A single selection draws its

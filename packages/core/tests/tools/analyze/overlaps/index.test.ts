@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import {
   analyzeOverlaps,
@@ -11,12 +12,12 @@ import {
   type OverlapSeverity
 } from '#core/tools/analyze/overlaps'
 
-import { frame, pageId, rect, text } from './helpers'
+import { frame, rect, text } from './helpers'
 
 describe('analyze overlaps', () => {
   test('detects overlapping sibling rectangles', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parent = frame(graph, 'Parent', page, 0, 0, 200, 200)
     rect(graph, 'A', parent.id, 0, 0, 100, 100)
     rect(graph, 'B', parent.id, 50, 50, 100, 100)
@@ -28,7 +29,7 @@ describe('analyze overlaps', () => {
 
   test('ignores separated rectangles', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     rect(graph, 'A', page, 0, 0, 50, 50)
     rect(graph, 'B', page, 200, 200, 50, 50)
 
@@ -38,7 +39,7 @@ describe('analyze overlaps', () => {
 
   test('skips hidden and locked nodes by default', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     rect(graph, 'A', page, 0, 0, 100, 100)
     const hidden = rect(graph, 'Hidden', page, 50, 50, 100, 100)
     graph.updateNode(hidden.id, { visible: false })
@@ -49,7 +50,7 @@ describe('analyze overlaps', () => {
 
   test('includes hidden nodes when include_hidden is true', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     rect(graph, 'A', page, 0, 0, 100, 100)
     const hidden = rect(graph, 'Hidden', page, 50, 50, 100, 100)
     graph.updateNode(hidden.id, { visible: false })
@@ -60,7 +61,7 @@ describe('analyze overlaps', () => {
 
   test('reports text that overflows a non-clipping frame', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parent = frame(graph, 'Frame', page, 0, 0, 80, 80)
     text(graph, 'Wide', parent.id, 0, 0, 200, 20)
 
@@ -70,7 +71,7 @@ describe('analyze overlaps', () => {
 
   test('reports a child that is fully outside its non-clipping parent', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parent = frame(graph, 'Frame', page, 0, 0, 100, 100)
     rect(graph, 'Stray', parent.id, 200, 0, 50, 50)
 
@@ -84,7 +85,7 @@ describe('analyze overlaps', () => {
 
   test('does not report overflow when parent clips content', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parent = frame(graph, 'Frame', page, 0, 0, 80, 80, true)
     text(graph, 'Wide', parent.id, 0, 0, 200, 20)
 
@@ -94,7 +95,7 @@ describe('analyze overlaps', () => {
 
   test('detects rotated overlap', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     rect(graph, 'A', page, 0, 0, 100, 20)
     const rotated = rect(graph, 'B', page, 0, 0, 100, 20)
     graph.updateNode(rotated.id, { rotation: 45 })
@@ -105,7 +106,7 @@ describe('analyze overlaps', () => {
 
   test('detects a suspicious overlay covering a smaller sibling', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     // Create the smaller node first so the later (and therefore visually on-top) larger node
     // genuinely covers it.
     rect(graph, 'Badge', page, 10, 10, 10, 10)
@@ -119,7 +120,7 @@ describe('analyze overlaps', () => {
 
   test('filters by node type', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     rect(graph, 'A', page, 0, 0, 100, 100)
     const t = text(graph, 'B', page, 50, 50, 100, 100)
 
@@ -129,7 +130,7 @@ describe('analyze overlaps', () => {
 
   test('respects min_area threshold', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     rect(graph, 'A', page, 0, 0, 100, 100)
     rect(graph, 'B', page, 99, 99, 2, 2)
 
@@ -139,7 +140,7 @@ describe('analyze overlaps', () => {
 
   test('does not flag ancestor-descendant overlap', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parent = frame(graph, 'Frame', page, 0, 0, 200, 200)
     rect(graph, 'Child', parent.id, 0, 0, 100, 100)
 
@@ -149,7 +150,7 @@ describe('analyze overlaps', () => {
 
   test('scope=same-parent only reports siblings sharing a parent', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parentA = frame(graph, 'ParentA', page, 0, 0, 200, 200)
     const parentB = frame(graph, 'ParentB', page, 300, 0, 200, 200)
     rect(graph, 'A1', parentA.id, 0, 0, 100, 100)
@@ -168,7 +169,7 @@ describe('analyze overlaps', () => {
 
   test('scope=cross-parent only reports nodes from different parents', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parentA = frame(graph, 'ParentA', page, 0, 0, 200, 200)
     const parentB = frame(graph, 'ParentB', page, 300, 0, 200, 200)
     rect(graph, 'A', parentA.id, 150, 0, 110, 100)
@@ -181,7 +182,7 @@ describe('analyze overlaps', () => {
 
   test('scope=top-level only reports direct page children', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     rect(graph, 'TopA', page, 0, 0, 100, 100)
     rect(graph, 'TopB', page, 50, 50, 100, 100)
     const parent = frame(graph, 'Parent', page, 300, 300, 200, 200)
@@ -196,7 +197,7 @@ describe('analyze overlaps', () => {
 
   test('scope=inside-parent only reports children inside a non-page parent', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     rect(graph, 'TopA', page, 0, 0, 100, 100)
     rect(graph, 'TopB', page, 50, 50, 100, 100)
     const parent = frame(graph, 'Parent', page, 300, 300, 200, 200)
@@ -211,7 +212,7 @@ describe('analyze overlaps', () => {
 
   test('respects min_ratio threshold', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parent = frame(graph, 'Parent', page, 0, 0, 200, 200)
     rect(graph, 'A', parent.id, 0, 0, 100, 100)
     rect(graph, 'B', parent.id, 50, 50, 100, 100)
@@ -225,7 +226,7 @@ describe('analyze overlaps', () => {
 
   test('excludes locked nodes by default', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const locked = rect(graph, 'Locked', page, 0, 0, 100, 100)
     graph.updateNode(locked.id, { locked: true })
     rect(graph, 'A', page, 50, 50, 100, 100)
@@ -238,7 +239,7 @@ describe('analyze overlaps', () => {
 
   test('includes locked nodes when include_locked is true', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const locked = rect(graph, 'Locked', page, 0, 0, 100, 100)
     graph.updateNode(locked.id, { locked: true })
     rect(graph, 'A', page, 50, 50, 100, 100)
@@ -251,7 +252,7 @@ describe('analyze overlaps', () => {
 
   test('excludes absolutely-positioned nodes by default', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const absolute = rect(graph, 'Absolute', page, 0, 0, 100, 100)
     graph.updateNode(absolute.id, { layoutPositioning: 'ABSOLUTE' })
     rect(graph, 'A', page, 50, 50, 100, 100)
@@ -264,7 +265,7 @@ describe('analyze overlaps', () => {
 
   test('includes absolutely-positioned nodes when include_absolute is true', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const absolute = rect(graph, 'Absolute', page, 0, 0, 100, 100)
     graph.updateNode(absolute.id, { layoutPositioning: 'ABSOLUTE' })
     rect(graph, 'A', page, 50, 50, 100, 100)
@@ -277,7 +278,7 @@ describe('analyze overlaps', () => {
 
   test('filters results by page name', () => {
     const graph = new SceneGraph()
-    const page1 = pageId(graph)
+    const page1 = firstPageId(graph)
     const page2 = graph.addPage('Page 2')
 
     const a1 = rect(graph, 'A1', page1, 0, 0, 100, 100)
@@ -311,7 +312,7 @@ describe('analyze overlaps', () => {
 
   test('scope values are case-insensitive', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     rect(graph, 'A', page, 0, 0, 100, 100)
     rect(graph, 'B', page, 50, 50, 100, 100)
 
@@ -321,7 +322,7 @@ describe('analyze overlaps', () => {
 
   test('scope and severity inputs are trimmed of surrounding whitespace', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     rect(graph, 'A', page, 0, 0, 100, 100)
     rect(graph, 'B', page, 50, 50, 100, 100)
 
@@ -363,7 +364,7 @@ describe('analyze overlaps', () => {
 
   test('scope=top-level excludes nested parent-overflow', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parent = frame(graph, 'Frame', page, 0, 0, 80, 80)
     text(graph, 'Wide', parent.id, 0, 0, 200, 20)
 
@@ -376,7 +377,7 @@ describe('analyze overlaps', () => {
 
   test('scope=inside-parent includes nested parent-overflow', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parent = frame(graph, 'Frame', page, 0, 0, 80, 80)
     text(graph, 'Wide', parent.id, 0, 0, 200, 20)
 
@@ -386,7 +387,7 @@ describe('analyze overlaps', () => {
 
   test('skips nodes inside a hidden ancestor by default', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const hiddenParent = frame(graph, 'HiddenParent', page, 0, 0, 200, 200)
     graph.updateNode(hiddenParent.id, { visible: false })
     rect(graph, 'A', hiddenParent.id, 0, 0, 100, 100)
@@ -398,7 +399,7 @@ describe('analyze overlaps', () => {
 
   test('includes nodes inside a hidden ancestor when include_hidden is true', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const hiddenParent = frame(graph, 'HiddenParent', page, 0, 0, 200, 200)
     graph.updateNode(hiddenParent.id, { visible: false })
     rect(graph, 'A', hiddenParent.id, 0, 0, 100, 100)
@@ -410,7 +411,7 @@ describe('analyze overlaps', () => {
 
   test('skips nodes inside a locked ancestor by default', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const lockedParent = frame(graph, 'LockedParent', page, 0, 0, 200, 200)
     graph.updateNode(lockedParent.id, { locked: true })
     rect(graph, 'A', lockedParent.id, 0, 0, 100, 100)
@@ -422,7 +423,7 @@ describe('analyze overlaps', () => {
 
   test('summary totals reflect full result set when a limit is applied', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parent = frame(graph, 'Frame', page, 0, 0, 200, 200)
 
     for (let i = 0; i < 4; i++) {
@@ -441,7 +442,7 @@ describe('analyze overlaps', () => {
 
   test('limit of zero returns no overlaps while the summary still reports the full set', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parent = frame(graph, 'Frame', page, 0, 0, 200, 200)
 
     for (let i = 0; i < 4; i++) {
@@ -455,7 +456,7 @@ describe('analyze overlaps', () => {
 
   test('a negative limit is clamped to zero and returns no overlaps', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const parent = frame(graph, 'Frame', page, 0, 0, 200, 200)
 
     for (let i = 0; i < 4; i++) {

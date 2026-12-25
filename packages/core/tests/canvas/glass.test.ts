@@ -1,9 +1,10 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels, exportedPixels } from '#core-tests/helpers/pixels'
 
 import type { Image, Shader } from '@open-pencil/canvaskit'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import {
   SceneGraph,
   type Effect,
@@ -14,6 +15,7 @@ import Matrix from '@open-pencil/scene-graph/matrix'
 import { maxOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { asDouble } from '@open-pencil/test-support/doubles'
+import { solid } from '@open-pencil/test-support/paints'
 
 import {
   createGlassMapCache,
@@ -23,9 +25,7 @@ import {
 import type { GlassOutline } from '#core/canvas/glass/shader'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 /**
  * Red read from Figma 126 exports at 1×, a 200px square of glass at (28, 28) in a 256px frame:
  * across row 128 from x = 24 to 100 over 16px black and white stripes (refraction 1, depth 40),
@@ -78,13 +78,6 @@ function glass(params: Partial<GlassEffectParams>): Effect {
     }
   }
 }
-
-const solid = (r: number, g = r, b = r) => ({
-  type: 'SOLID' as const,
-  color: { r, g, b, a: 1 },
-  opacity: 1,
-  visible: true
-})
 
 /** Pixels of the frame the test reads: a row or a column, in frame pixels. */
 interface Strip {
@@ -157,15 +150,7 @@ function render(
     } finally {
       image.delete()
     }
-    const pixels = expectDefined(
-      small.makeImageSnapshot().readPixels(0, 0, {
-        width: 256,
-        height: 256,
-        alphaType: ck.AlphaType.Unpremul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
+    const pixels = surfacePixels(ck, small).data
     return (x, y) => pixels[(y * 256 + x) * 4]
   } finally {
     renderer.images.supersampledOutput = drawnFor
@@ -185,13 +170,17 @@ function stripes(graph: SceneGraph, frameId: string) {
       x,
       width: 16,
       height: 256,
-      fills: [solid(x % 32 ? 1 : 0)]
+      fills: [solid(x % 32 ? 1 : 0, x % 32 ? 1 : 0, x % 32 ? 1 : 0)]
     })
   }
 }
 
 function gray(graph: SceneGraph, frameId: string) {
-  graph.createNode('RECTANGLE', frameId, { width: 256, height: 256, fills: [solid(128 / 255)] })
+  graph.createNode('RECTANGLE', frameId, {
+    width: 256,
+    height: 256,
+    fills: [solid(128 / 255, 128 / 255, 128 / 255)]
+  })
 }
 
 /** Columns whose red is their own x, so a pixel's red says where its backdrop came from. */
@@ -320,28 +309,10 @@ describe('glass geometry map', () => {
         fills: [],
         effects: [glass({ depth: 12, lightIntensity: 1 })]
       })
-      const png = expectDefined(
-        renderNodesToImage(ck, renderer, graph, page, [frame.id], {
-          scale: 1,
-          format: 'PNG',
-          trimTransparent: false
-        })
-      )
-      const image = expectDefined(ck.MakeImageFromEncoded(png))
-      try {
-        const pixels = expectDefined(
-          image.readPixels(0, 0, {
-            width: 64,
-            height: 64,
-            alphaType: ck.AlphaType.Unpremul,
-            colorType: ck.ColorType.RGBA_8888,
-            colorSpace: ck.ColorSpace.SRGB
-          })
-        )
-        return Array.from({ length: 64 * 64 }, (_, i) => pixels[i * 4])
-      } finally {
-        image.delete()
-      }
+      const pixels = exportedPixels(ck, renderer, graph, page, [frame.id], {
+        trimTransparent: false
+      }).data
+      return Array.from({ length: 64 * 64 }, (_, i) => pixels[i * 4])
     }
     const mapped = reds()
     const make = renderer.surface.makeSurface.bind(renderer.surface)

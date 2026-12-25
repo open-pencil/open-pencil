@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { imagePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import {
   preprocessForVectorize,
@@ -21,14 +23,7 @@ async function loadFixturePNG(name: string): Promise<Uint8Array> {
 function countTransparentPixels(
   image: NonNullable<ReturnType<typeof ck.MakeImageFromEncoded>>
 ): number {
-  const pixels = image.readPixels(0, 0, {
-    alphaType: ck.AlphaType.Unpremul,
-    colorType: ck.ColorType.RGBA_8888,
-    colorSpace: ck.ColorSpace.SRGB,
-    width: image.width(),
-    height: image.height()
-  })
-  if (!pixels) return 0
+  const pixels = imagePixels(ck, image).data
   let transparent = 0
   for (let i = 3; i < pixels.length; i += 4) {
     if (pixels[i] === 0) transparent++

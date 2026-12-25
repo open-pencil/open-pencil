@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { renderNodesToPPTX, type PPTXExportStats, BUILTIN_IO_FORMATS } from '@open-pencil/core/io'
 import { createSlide, defaultSlideSettings, slideRows } from '@open-pencil/scene-graph/slides'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { createDocumentGraph } from '#core/editor/document-settings'
 
@@ -12,7 +13,6 @@ import {
   inches,
   makeGraph,
   makeSlideFrame,
-  pageId,
   placements,
   slideXML,
   solidFill,
@@ -25,16 +25,16 @@ describe('renderNodesToPPTX()', () => {
   test('returns null for empty or hidden selection', async () => {
     const graph = makeGraph()
     expect(
-      await renderNodesToPPTX(graph, pageId(graph), [], { rasterize: stubRasterize })
+      await renderNodesToPPTX(graph, firstPageId(graph), [], { rasterize: stubRasterize })
     ).toBeNull()
 
-    const hidden = graph.createNode('FRAME', pageId(graph), {
+    const hidden = graph.createNode('FRAME', firstPageId(graph), {
       width: 100,
       height: 100,
       visible: false
     })
     expect(
-      await renderNodesToPPTX(graph, pageId(graph), [hidden.id], { rasterize: stubRasterize })
+      await renderNodesToPPTX(graph, firstPageId(graph), [hidden.id], { rasterize: stubRasterize })
     ).toBeNull()
   })
 
@@ -42,7 +42,7 @@ describe('renderNodesToPPTX()', () => {
     const graph = makeGraph()
     const a = makeSlideFrame(graph, 'Slide A')
     const b = makeSlideFrame(graph, 'Slide B')
-    const data = await renderNodesToPPTX(graph, pageId(graph), [a.id, b.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [a.id, b.id], {
       rasterize: stubRasterize
     })
     expect(data).not.toBeNull()
@@ -68,7 +68,7 @@ describe('renderNodesToPPTX()', () => {
       fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
       styleRuns: [{ start: 0, length: 5, style: { fontWeight: 700 } }]
     })
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: stubRasterize
     })
     expect(data).not.toBeNull()
@@ -112,7 +112,7 @@ describe('renderNodesToPPTX()', () => {
     })
 
     let stats: PPTXExportStats | null = null
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: stubRasterize,
       onStats: (s) => {
         stats = s
@@ -156,7 +156,7 @@ describe('renderNodesToPPTX()', () => {
 
     let stats: PPTXExportStats | null = null
     const rasterCalls: string[][] = []
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: (ids) => {
         rasterCalls.push(ids)
         return Promise.resolve(TINY_PNG)
@@ -197,7 +197,7 @@ describe('renderNodesToPPTX()', () => {
       fills: [solidFill(0, 0, 1)]
     })
 
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: stubRasterize
     })
     expect(data).not.toBeNull()
@@ -227,7 +227,7 @@ describe('renderNodesToPPTX()', () => {
 
     let stats: PPTXExportStats | null = null
     const rasterCalls: string[][] = []
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: (ids) => {
         rasterCalls.push(ids)
         return Promise.resolve(TINY_PNG)
@@ -265,7 +265,7 @@ describe('renderNodesToPPTX()', () => {
 
     let stats: PPTXExportStats | null = null
     const rasterCalls: string[][] = []
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: (ids) => {
         rasterCalls.push(ids)
         return Promise.resolve(TINY_PNG)
@@ -303,7 +303,7 @@ describe('renderNodesToPPTX()', () => {
     })
 
     const rasterCalls: string[][] = []
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: (ids) => {
         rasterCalls.push(ids)
         return Promise.resolve(TINY_PNG)
@@ -337,7 +337,7 @@ describe('renderNodesToPPTX()', () => {
 
     let stats: PPTXExportStats | null = null
     const rasterCalls: string[][] = []
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: (ids) => {
         rasterCalls.push(ids)
         return Promise.resolve(TINY_PNG)
@@ -379,7 +379,7 @@ describe('renderNodesToPPTX()', () => {
     })
 
     let stats: PPTXExportStats | null = null
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: stubRasterize,
       onStats: (s) => {
         stats = s
@@ -405,7 +405,7 @@ describe('renderNodesToPPTX()', () => {
       height: 2,
       strokes: [solidStroke(1, 0, 0, 0.5)]
     })
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: stubRasterize
     })
     expect(data).not.toBeNull()
@@ -418,7 +418,7 @@ describe('renderNodesToPPTX()', () => {
 
   test('a stroked slide frame becomes a native shape, not an image', async () => {
     const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       width: 1280,
       height: 720,
       fills: [solidFill(1, 1, 1)],
@@ -426,7 +426,7 @@ describe('renderNodesToPPTX()', () => {
     })
 
     let stats: PPTXExportStats | null = null
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: stubRasterize,
       onStats: (s) => {
         stats = s
@@ -450,7 +450,7 @@ describe('renderNodesToPPTX()', () => {
 
   test('a non-solid slide background rasterizes without its children', async () => {
     const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       width: 1280,
       height: 720,
       fills: [
@@ -477,7 +477,7 @@ describe('renderNodesToPPTX()', () => {
     })
 
     const calls: { ids: string[]; paintOnly?: boolean }[] = []
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: (ids, _scale, options) => {
         calls.push({ ids, paintOnly: options?.paintOnly })
         return Promise.resolve(TINY_PNG)
@@ -493,12 +493,12 @@ describe('renderNodesToPPTX()', () => {
 
   test('solid frame background maps to slide background color', async () => {
     const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       width: 1280,
       height: 720,
       fills: [{ type: 'SOLID', color: { r: 0.2, g: 0.4, b: 0.6, a: 1 }, opacity: 1, visible: true }]
     })
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: stubRasterize
     })
     expect(data).not.toBeNull()
@@ -509,12 +509,12 @@ describe('renderNodesToPPTX()', () => {
 
   test('a translucent frame background keeps its alpha', async () => {
     const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       width: 1280,
       height: 720,
       fills: [solidFill(0.2, 0.4, 0.6, 0.5)]
     })
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: stubRasterize
     })
     expect(data).not.toBeNull()
@@ -550,14 +550,14 @@ describe('renderNodesToPPTX()', () => {
 
 test('a deck’s slides keep their speaker notes, and a skipped one is hidden', async () => {
   const graph = createDocumentGraph('slides', 'light')
-  const [first] = slideRows(graph, pageId(graph))[0]
+  const [first] = slideRows(graph, firstPageId(graph))[0]
   const second = createSlide(graph, expectDefined(first.parentId))
   graph.updateNode(first.id, {
     slide: { ...defaultSlideSettings(), notes: 'Open with the numbers' }
   })
   graph.updateNode(second.id, { slide: { ...defaultSlideSettings(), skipped: true } })
   const data = expectDefined(
-    await renderNodesToPPTX(graph, pageId(graph), [first.id, second.id], {
+    await renderNodesToPPTX(graph, firstPageId(graph), [first.id, second.id], {
       rasterize: stubRasterize
     })
   )
@@ -572,7 +572,7 @@ test('a deck’s slides keep their speaker notes, and a skipped one is hidden', 
 
 test('a slide’s grid shadows leave it editable', async () => {
   const graph = createDocumentGraph('slides', 'light')
-  const [slide] = slideRows(graph, pageId(graph))[0]
+  const [slide] = slideRows(graph, firstPageId(graph))[0]
   const shadow = (y: number, radius: number) => ({
     type: 'DROP_SHADOW' as const,
     color: { r: 0, g: 0, b: 0, a: 0.1 },
@@ -585,7 +585,7 @@ test('a slide’s grid shadows leave it editable', async () => {
   graph.updateNode(slide.id, { effects: [shadow(2, 8), shadow(8, 24)] })
   graph.createNode('RECTANGLE', slide.id, { width: 100, height: 100, fills: [solidFill(1, 0, 0)] })
   let stats: PPTXExportStats | undefined
-  await renderNodesToPPTX(graph, pageId(graph), [slide.id], {
+  await renderNodesToPPTX(graph, firstPageId(graph), [slide.id], {
     rasterize: stubRasterize,
     onStats: (value) => {
       stats = value

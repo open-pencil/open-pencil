@@ -1,17 +1,16 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import type { DragState, DragZoom } from '#vue/shared/input/types'
 import { startZoomDrag } from '#vue/shared/input/zoom'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 /** An editor with an 800×600 canvas at 100%, the origin at its top left. */
 function canvas() {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.setViewportSize(800, 600)
   editor.state.zoom = 1
   editor.state.panX = 0

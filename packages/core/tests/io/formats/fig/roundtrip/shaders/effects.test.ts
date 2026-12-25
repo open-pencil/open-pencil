@@ -1,5 +1,7 @@
 import { beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
+
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
@@ -13,7 +15,8 @@ import {
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 setDefaultTimeout(60_000)
 
@@ -56,7 +59,7 @@ function card(frameDrawn = true) {
 }
 
 test('a .fig shows Figma a Shader effect as its frame over the layer, which keeps its place', async () => {
-  const { nodeChanges } = parseFigBuffer((await exportFigFile(card())).slice().buffer)
+  const nodeChanges = await savedFigRecords(card())
   const layer = expectDefined(
     nodeChanges.find((record) => record.name === 'Card' && !record.locked)
   )
@@ -81,7 +84,7 @@ test('a .fig shows Figma a Shader effect as its frame over the layer, which keep
 })
 
 test('reading the .fig back puts the Shader effect back and drops the frame standing in', async () => {
-  const read = await parseFigFile((await exportFigFile(card())).slice().buffer)
+  const read = await reopenFig(card())
   const cards = collectAllNodes(read).filter((node) => node.name === 'Card')
   expect(cards).toHaveLength(1)
   const [node] = cards
@@ -121,7 +124,7 @@ test('a sticky drawn through a Shader effect is written transparent under its fr
     effects,
     pluginData: withShaderPaints(sticky, [], [shader], effects)
   })
-  const { nodeChanges } = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
+  const nodeChanges = await savedFigRecords(graph)
   const layer = expectDefined(nodeChanges.find((record) => record.type === 'STICKY'))
   const frame = expectDefined(
     nodeChanges.find((record) => record.locked && record.name === layer.name)
@@ -134,7 +137,7 @@ test('the frame keeps the glass the canvas draws behind it', async () => {
   const graph = card()
   const node = expectDefined([...graph.getAllNodes()].find((found) => found.name === 'Card'))
   graph.updateNode(node.id, { effects: [...node.effects, { ...SHADOW, type: 'GLASS' }] })
-  const { nodeChanges } = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
+  const nodeChanges = await savedFigRecords(graph)
   const frame = expectDefined(nodeChanges.find((record) => record.name === 'Card' && record.locked))
   expect(frame.effects?.map((effect) => effect.type)).toEqual(['DROP_SHADOW', 'GLASS'])
 })
@@ -152,7 +155,7 @@ function boundCard() {
 }
 
 test('a .fig gives Figma the opacity variable on the frame, the layer staying transparent', async () => {
-  const { nodeChanges } = parseFigBuffer((await exportFigFile(boundCard())).slice().buffer)
+  const nodeChanges = await savedFigRecords(boundCard())
   const fields = (locked: boolean) => {
     const record = expectDefined(
       nodeChanges.find((found) => found.name === 'Card' && Boolean(found.locked) === locked)
@@ -172,7 +175,7 @@ test('the frame taking the opacity variable resolves it in the mode the layer se
   const dim = expectDefined(graph.createMode(collection.id, 'Dim'))
   const node = expectDefined([...graph.getAllNodes()].find((found) => found.name === 'Card'))
   graph.updateNode(node.id, { variableModes: { [collection.id]: dim } })
-  const { nodeChanges } = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
+  const nodeChanges = await savedFigRecords(graph)
   const record = (locked: boolean) =>
     expectDefined(
       nodeChanges.find((found) => found.name === 'Card' && Boolean(found.locked) === locked)
@@ -182,7 +185,7 @@ test('the frame taking the opacity variable resolves it in the mode the layer se
 })
 
 test('reading the .fig back keeps the variables of the layer’s opacity and later effects', async () => {
-  const read = await parseFigFile((await exportFigFile(boundCard())).slice().buffer)
+  const read = await reopenFig(boundCard())
   const node = expectDefined(collectAllNodes(read).find((found) => found.name === 'Card'))
   const named = (field: string) => read.variables.get(node.boundVariables[field] ?? '')?.name
   expect(node.effects.map((effect) => effect.type)).toEqual([

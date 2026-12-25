@@ -12,6 +12,7 @@ import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 const collection = guid(10)
 const roomy = guid(11)
@@ -140,8 +141,7 @@ function savedAtScale(id: NodeChange['guid'], width: number, placement: Placemen
 function records(placement: Placement): NodeChange[] {
   const [inRoomy, inCompact] = TOKEN_VALUES[placement.field]
   return [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     {
       guid: collection,
       type: 'VARIABLE_SET',

@@ -2,13 +2,14 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { importClipboardNodes } from '@open-pencil/core/clipboard'
-import { exportFigFile, parseFigFile, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
+import { populateAllFigPages } from '@open-pencil/core/io/formats/fig'
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
 import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import { initCodec, type NodeChange, type StyleReference } from '@open-pencil/kiwi/fig/codec'
 import { isUnsetGuid } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 /**
@@ -58,7 +59,7 @@ function isClearedReference(value: unknown): boolean {
 
 /** A document saved as .fig and opened again. */
 async function reopened(graph: SceneGraph): Promise<SceneGraph> {
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer, {
+  const reopened = await reopenFig(graph, {
     populate: 'first-page'
   })
   populateAllFigPages(reopened)

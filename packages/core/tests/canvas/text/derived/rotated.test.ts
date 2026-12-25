@@ -1,17 +1,15 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import {
-  blackFills,
-  derivedGlyphRenderer,
-  exportedPixels
-} from '#core-tests/canvas/text/derived/helpers'
-import { squareCommandsBlob } from '#core-tests/helpers/saved-glyphs'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { derivedGlyphRenderer } from '#core-tests/canvas/text/derived/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { hasRotatedDerivedGlyphs } from '#core/canvas/text/derived'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
@@ -35,10 +33,10 @@ describe('rotated derived glyphs (text-on-path)', () => {
         tValue: 0,
         forward: true
       },
-      fills: blackFills(),
+      fills: [solid(0, 0, 0)],
       derivedTextGlyphs: [
         {
-          commandsBlob: squareCommandsBlob(),
+          commandsBlob: rectBlob(rect(0, 0, 1, 1)),
           x: 50,
           y: 50,
           fontSize: 20,
@@ -46,32 +44,29 @@ describe('rotated derived glyphs (text-on-path)', () => {
         }
       ]
     })
-    const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
-    try {
-      await renderer.loadFonts()
-      expect(renderer.nodeFontReadiness(text)).toBe('ready')
-      const { pixels, width } = exportedPixels(ck, renderer, graph, page.id, text.id)
-      const alphaAt = (x: number, y: number) => pixels[(y * width + x) * 4 + 3]
-      // Font-space Y inversion and the stored rotation place the square at [50, 70]².
-      expect(alphaAt(60, 60)).toBe(255)
-      expect(alphaAt(10, 10)).toBe(0)
-    } finally {
-      renderer.destroy()
-    }
+    const renderer = testRenderer(ck)
+
+    await renderer.loadFonts()
+    expect(renderer.nodeFontReadiness(text)).toBe('ready')
+    const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id])
+    const alphaAt = (x: number, y: number) => pixels[(y * width + x) * 4 + 3]
+    // Font-space Y inversion and the stored rotation place the square at [50, 70]².
+    expect(alphaAt(60, 60)).toBe(255)
+    expect(alphaAt(10, 10)).toBe(0)
   })
 
   test('hasRotatedDerivedGlyphs detects non-zero rotation', () => {
     expect(
       hasRotatedDerivedGlyphs({
         derivedTextGlyphs: [
-          { commandsBlob: squareCommandsBlob(), x: 0, y: 0, fontSize: 12, rotation: 0 }
+          { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 0, y: 0, fontSize: 12, rotation: 0 }
         ]
       })
     ).toBe(false)
     expect(
       hasRotatedDerivedGlyphs({
         derivedTextGlyphs: [
-          { commandsBlob: squareCommandsBlob(), x: 0, y: 0, fontSize: 12, rotation: -1.5 }
+          { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 0, y: 0, fontSize: 12, rotation: -1.5 }
         ]
       })
     ).toBe(true)
@@ -85,10 +80,10 @@ describe('rotated derived glyphs (text-on-path)', () => {
       height: 200,
       text: 'x',
       fontFamily: '__MissingFont__',
-      fills: blackFills(),
+      fills: [solid(0, 0, 0)],
       derivedTextGlyphs: [
         {
-          commandsBlob: squareCommandsBlob(),
+          commandsBlob: rectBlob(rect(0, 0, 1, 1)),
           x: 50,
           y: 50,
           fontSize: 20,
@@ -102,7 +97,7 @@ describe('rotated derived glyphs (text-on-path)', () => {
     try {
       // A blank canvas also yields a non-empty PNG, so decode and require the
       // rotated glyph to actually paint pixels — not merely render without throwing.
-      const { pixels } = exportedPixels(ck, renderer, graph, page.id, text.id)
+      const { data: pixels } = exportedPixels(ck, renderer, graph, page.id, [text.id])
       let paintedPixels = 0
       for (let index = 3; index < pixels.length; index += 4) {
         if ((pixels[index] ?? 0) > 0) paintedPixels++
