@@ -20,7 +20,7 @@ export type ToolCallPart = Extract<ChatMessagePart, { toolCallId: string }>
 const SUMMARY_LENGTH = 60
 const IMAGE_MEDIA_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp'])
 
-function truncate(text: string): string {
+export function truncate(text: string): string {
   const line = text.trim().split('\n')[0]?.trim() ?? ''
   return line.length > SUMMARY_LENGTH ? `${line.slice(0, SUMMARY_LENGTH - 1)}…` : line
 }
@@ -47,15 +47,17 @@ function jsxSummary(jsx: string): string {
   return name ? `${element} “${truncate(name)}”` : element
 }
 
-const SUMMARY_FIELDS = ['prompt', 'name', 'query', 'text', 'question', 'path', 'id'] as const
+const SUMMARY_FIELDS = ['prompt', 'name', 'query', 'text', 'question', 'path'] as const
 
-/** A one-line description of what a call does, read from its (possibly partial) input. */
+/**
+ * A one-line description of what a call does, read from its (possibly partial) input: its source,
+ * or a naming field. The layers it targets are named by `toolStepSummary` instead.
+ */
 export function toolSummary(part: ToolCallPart): string {
   const input = part.input
   if (!isRecord(input)) return ''
   if (typeof input.jsx === 'string') return jsxSummary(input.jsx)
   if (typeof input.code === 'string') return truncate(input.code)
-  if (Array.isArray(input.ids) && input.ids.length > 1) return `${input.ids.length} nodes`
   for (const field of SUMMARY_FIELDS) {
     const value = input[field]
     if (typeof value === 'string' && value.trim()) return truncate(value)

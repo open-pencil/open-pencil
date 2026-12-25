@@ -103,6 +103,7 @@ export {
   MAX_IMAGE_REFERENCES,
   setImageGenerator,
   setVectorGenerator,
+  unavailableGenerationTools,
   type AspectRatio,
   type ImageGenerationRequest,
   type ImageGenerator,

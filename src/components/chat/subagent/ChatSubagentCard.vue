@@ -5,7 +5,8 @@ import { computed, inject } from 'vue'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { subagentTranscript } from '@/app/ai/chat/subagents'
-import { toolDisplayName, type ChatMessagePart } from '@/app/ai/chat/tool-calls/display'
+import type { ChatMessagePart } from '@/app/ai/chat/tool-calls/display'
+import { toolStepTitle } from '@/app/ai/chat/tool-calls/step'
 import { chatSubagentTheme } from '@/components/chat/ui'
 
 import ChatSubagentFollowButton from './ChatSubagentFollowButton.vue'
@@ -21,6 +22,7 @@ import { useSubagentFollow } from './useSubagentFollow'
 const { part } = defineProps<{ part: ChatMessagePart }>()
 
 const ai = useMessages('ai')
+const steps = useMessages('ai/steps')
 const ui = chatSubagentTheme()
 const open = inject(OPEN_SUBAGENT_THREAD, null)
 const transcript = computed(() => subagentTranscript(part))
@@ -33,7 +35,7 @@ const activity = computed(() => {
     (item) => isTextUIPart(item) || isToolUIPart(item)
   )
   if (!latest) return undefined
-  if (isToolUIPart(latest)) return toolDisplayName(latest)
+  if (isToolUIPart(latest)) return toolStepTitle(latest, steps.value)
   return isTextUIPart(latest) ? latest.text.trim().split('\n').at(-1) : undefined
 })
 const state = computed(() => ai.value[subagentStateLabel(transcript.value?.state)])

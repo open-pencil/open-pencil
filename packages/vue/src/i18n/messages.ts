@@ -5,6 +5,7 @@ import { i18n } from '#vue/i18n/create'
 import { aiMessageDefaults } from '#vue/i18n/messages/ai'
 import { attachmentMessageDefaults } from '#vue/i18n/messages/ai/attachments'
 import { planMessageDefaults } from '#vue/i18n/messages/ai/plan'
+import { stepMessageDefaults } from '#vue/i18n/messages/ai/steps'
 import { suggestionMessageDefaults } from '#vue/i18n/messages/ai/suggestions'
 import { automationMessageDefaults } from '#vue/i18n/messages/automation'
 import { cloudMessageDefaults } from '#vue/i18n/messages/cloud/editor'
@@ -63,6 +64,7 @@ export const messageDefaults = {
   ai: aiMessageDefaults,
   'ai/attachments': attachmentMessageDefaults,
   'ai/plan': planMessageDefaults,
+  'ai/steps': stepMessageDefaults,
   'ai/suggestions': suggestionMessageDefaults,
   automation: automationMessageDefaults,
   'cloud/editor': cloudMessageDefaults,

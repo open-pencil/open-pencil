@@ -727,7 +727,10 @@ them; a catalog that cannot be read offers neither, since a request needs the mo
 ratios it names. Neither has a key of one's own, and a WebMCP page cannot call them. A generated
 image is stored with the document like any other, and uploaded with the next save. A ChatGPT Design
 model draws `generate_image`'s images through the person's plan instead
-(`src/app/ai/providers/chatgpt/generation.ts`), with up to five reference layers.
+(`src/app/ai/providers/chatgpt/generation.ts`), with up to five reference layers. While nothing
+generates images or vectors, OpenPencil's MCP server leaves the tool out of the list it gives
+agents, so an agent with an image generator of its own uses that and fills the layer from the file
+with `set_image_fill`'s `image_path` (`packages/mcp/src/tool/availability.ts`).
 
 Image and vector generation are priced one of two ways, named alike for both. A `fixed` price is
 `creditsPerRequest`, as a search's is: the service holds it before generating and charges exactly

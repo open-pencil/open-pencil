@@ -138,7 +138,6 @@ export const aiMessageDefaults = {
   /** The view of a stock photo search that shows and credits each photo it placed. */
   stockPhotoResults: 'Photos',
   toolSteps: params('Earlier steps: {count}'),
-  toolStepsFailed: params('failed: {count}'),
   showNodeOnCanvas: params('Show {name} on canvas'),
   toolChanges: 'Changes',
   changeHighlight: 'Highlight',
