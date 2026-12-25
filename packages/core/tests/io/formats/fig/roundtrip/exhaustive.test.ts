@@ -7,9 +7,8 @@ import {
 import { unzipSync } from 'fflate'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
-import { isZstdCompressed } from '@open-pencil/kiwi/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { parseFigKiwiChunks } from '@open-pencil/kiwi/fig/container'
+import { isZstdCompressed, parseFigKiwiChunks } from '@open-pencil/kiwi/fig/container'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { imageSize } from '@open-pencil/scene-graph/images'
 import { heavy } from '@open-pencil/test-support/heavy'

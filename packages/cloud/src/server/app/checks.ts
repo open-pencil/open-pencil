@@ -2,7 +2,6 @@ import { declaredContractTokenRoute } from '#cloud/server/api/tokens'
 import { createCloudIdentityResolver, createCloudSessionResolver } from '#cloud/server/auth'
 import { resourceChallenge } from '#cloud/server/oauth'
 import {
-  declaredTokenRoute,
   grantReaches,
   refuseTokenRoute,
   type GrantReach,
@@ -70,7 +69,7 @@ export function createRequestChecks(
     },
     /**
      * The API's caller: a session, or else a token on a route that declares what tokens it takes
-     * (`tokenRoute`): a personal access token, or an app's, held to its scopes and, for an app, to
+     * (`tokenRoutes`): a personal access token, or an app's, held to its scopes and, for an app, to
      * its grant's workspace. Account routes never get here.
      */
     requireActiveActor: async (context: Context, next: () => Promise<void>) => {
@@ -80,7 +79,7 @@ export function createRequestChecks(
         context.set('actor', session)
         return next()
       }
-      const route = declaredTokenRoute(context) ?? declaredContractTokenRoute(context)
+      const route = declaredContractTokenRoute(context)
       const actor = route ? await resolveToken(context.req.raw.headers) : null
       if (!actor) return unauthorized(context)
       const refusal = refuseTokenRoute(actor, route)

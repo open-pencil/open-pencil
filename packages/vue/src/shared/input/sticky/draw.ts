@@ -6,9 +6,7 @@ import { STICKY_SIZE, stickySublayers } from '@open-pencil/scene-graph/generated
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
 
-import { parentSpace } from '#vue/shared/input/draw'
-import { findDrawParent } from '#vue/shared/input/drop-target'
-import { gridRounding } from '#vue/shared/input/snap/resolve'
+import { drawOrigin } from '#vue/shared/input/draw'
 import { subtree } from '#vue/shared/input/sticky/scale'
 import type { DragState, DragStickyDraw } from '#vue/shared/input/types'
 
@@ -27,11 +25,7 @@ export function startStickyDraw(
   setDrag: (d: DragState) => void
 ) {
   editor.undo.beginBatch('Create sticky')
-  const parentId = findDrawParent(cx, cy, 'STICKY', editor)
-  const toLocal = parentSpace(editor, parentId)
-  const snap = gridRounding(editor)
-  const local = toLocal(cx, cy)
-  const start = { x: snap(local.x), y: snap(local.y) }
+  const { parentId, toLocal, snap, start } = drawOrigin('STICKY', cx, cy, editor)
   const sticky = editor.createStickyNote(parentId, {
     x: start.x + STICKY_SIZE / 2,
     y: start.y + STICKY_SIZE / 2

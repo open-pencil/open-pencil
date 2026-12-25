@@ -1,4 +1,4 @@
-import { staticMemberName } from '#oxlint-plugin/support/ast'
+import { staticMemberName, staticPropertyKey } from '#oxlint-plugin/support/ast'
 import { defineRule } from '@oxlint/plugins'
 import type { ESTree } from '@oxlint/plugins'
 
@@ -23,10 +23,9 @@ function valueName(node: ESTree.Node): string | null {
 }
 
 function propertyKeyName(property: ESTree.ObjectProperty): string | null {
-  if (!property.computed && property.key.type === 'Identifier') return property.key.name
-  if (property.key.type === 'Literal' && typeof property.key.value === 'string')
-    return property.key.value
-  return null
+  if (property.computed && property.key.type === 'Identifier') return null
+  const key = staticPropertyKey(property.key)
+  return typeof key === 'string' ? key : null
 }
 
 /**

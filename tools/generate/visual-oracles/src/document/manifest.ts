@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 
+import { isRecord } from '@open-pencil/std/records'
+
 export interface VisualOracleTarget {
   page: string
   node: string
@@ -28,10 +30,6 @@ const OPTIONAL_NUMBER_FIELDS = [
   'expectedHeight',
   'minimumPageRoots'
 ] as const
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
 
 function requiredString(record: Record<string, unknown>, field: string, context: string): string {
   const value = record[field]

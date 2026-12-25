@@ -435,11 +435,6 @@ export function planConnections(roles: Omit<OnboardingPlan, 'connections'>): Onb
   return uniq(providers)
 }
 
-/** Whether every role the person asked about has a model. */
-export function coversGoals(plan: OnboardingPlan, goals: OnboardingGoal[]): boolean {
-  return goals.every((goal) => plan[goal] !== null)
-}
-
 /** Requested goals that the access the person selected cannot cover without OpenRouter. */
 export function uncoveredGoals(answers: OnboardingAnswers, options: PlanOptions): OnboardingGoal[] {
   const plan = planOnboarding({ ...answers, spending: 'existing' }, options)

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, posix } from 'node:path'
 
 import { inlineImportSource, normalizedFilename } from '#lint/support/context.ts'
 import { createImportSourceRule } from '#lint/support/factories.ts'
@@ -117,21 +117,32 @@ const noCoreSelfPackageImports = createImportSourceRule({
     'Core internals must import local modules directly instead of importing the @open-pencil/core public package entrypoints.'
 })
 
+/** Whether `source`, imported by a package's `file`, is the app's code, by its alias or by path. */
+function isAppImport(source: string, file: string): boolean {
+  if (source.startsWith('@/')) return true
+  if (!source.startsWith('.')) return false
+  const root = file.slice(0, file.lastIndexOf('/packages/'))
+  return posix.join(posix.dirname(file), source).startsWith(`${root}/src/`)
+}
+
 const noAppImportsInPackages = createImportSourceRule({
   description: 'Disallow app-shell imports from workspace packages',
   applies: (file) => file.includes('/packages/'),
-  check: (source) =>
-    source.startsWith('@/') && `Workspace packages must not import app-shell alias '${source}'.`
+  includeExports: true,
+  check: (source, file) =>
+    isAppImport(source, file) && `Workspace packages must not import app code '${source}'.`
 })
 
-const frameworkImportPrefixes = ['@vue/', '@tauri-apps/', '@/']
+const frameworkPackages = ['vue', '@open-pencil/vue', 'reka-ui']
+const frameworkImportPrefixes = ['@vue/', '@vueuse/', '@tauri-apps/', '#vue/', '@/']
 
 const noCoreFrameworkImports = createImportSourceRule({
-  description: 'Keep @open-pencil/core framework-agnostic by disallowing Vue/Tauri/app imports',
+  description:
+    'Keep @open-pencil/core framework-agnostic by disallowing Vue, UI, Tauri, and app imports',
   applies: (file) => file.includes('/packages/core/src/'),
+  includeExports: true,
   check: (source) =>
-    (source === 'vue' ||
-      isPackageOrSubpath(source, '@open-pencil/vue') ||
+    (frameworkPackages.some((name) => isPackageOrSubpath(source, name)) ||
       frameworkImportPrefixes.some((prefix) => source.startsWith(prefix))) &&
     `@open-pencil/core must stay framework-agnostic; do not import '${source}'.`
 })

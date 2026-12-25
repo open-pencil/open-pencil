@@ -2,10 +2,6 @@ import path from 'node:path'
 
 import { multiWordComponentNames, uniqueComponentNames } from './component-names.ts'
 import { noCrossPackageReexportShims } from './cross-package-reexport-shims.ts'
-import {
-  noDynamicTailwindStateClasses,
-  noVueTemplateUIHooksOrSVG
-} from './dynamic-tailwind-classes.ts'
 import { sdkOnlyImportsInEmbed } from './embed.ts'
 import { noGraphBuildersInFrontEnds } from './graph-builders.ts'
 import { noNativeTitleAttributesInVue } from './native-titles.ts'
@@ -96,20 +92,6 @@ const preferDomainFoldersOverFilenamePrefixes: Rule = {
     return { diagnostics }
   }
 }
-
-const scriptsAreEntrypointShims = createTextRule(
-  'open-pencil/scripts-are-entrypoint-shims',
-  (sourceRel, content) => {
-    if (!sourceRel.startsWith('scripts/')) return []
-    if (/^#!\/usr\/bin\/env bun\s+import ['"]\.\.\/tools\/[^'"]+['"]\s*;?$/u.test(content.trim()))
-      return []
-    return [
-      {
-        message: 'Root scripts must be tiny shims. Move implementation logic into tools/<domain>/.'
-      }
-    ]
-  }
-)
 
 const TOOL_ROLES = new Set(['checks', 'generate', 'release', 'ci', 'dev'])
 const TOOL_LAYOUT_MESSAGE =
@@ -204,20 +186,13 @@ const noRootMarkdownClutter = createFileRule(
 
 const noPrototypeOrGeneratedImports = createImportRule(
   'open-pencil/no-prototype-or-generated-imports',
-  (sourceRel, _specifier, resolved) => {
+  (_sourceRel, _specifier, resolved) => {
     if (!resolved) return null
     if (resolved.startsWith('scratch/')) {
       return 'Committed code must not import scratch prototypes.'
     }
     if (resolved.startsWith('desktop/generated/')) {
       return 'Do not import generated desktop artifacts from TypeScript/app code.'
-    }
-    if (
-      resolved.startsWith('packages/core/src/kiwi/schema-runtime/') &&
-      resolved !== 'packages/core/src/kiwi/schema-runtime/index.ts' &&
-      !sourceRel.startsWith('packages/core/src/kiwi/schema-runtime/')
-    ) {
-      return 'Do not import Kiwi schema runtime internals directly; use the supported Kiwi APIs.'
     }
     return null
   }
@@ -234,17 +209,6 @@ const noPropertyPanelImportsInCanvas = createImportRule(
 
     if (isCanvasSurface && resolved?.startsWith('src/components/properties/')) {
       return 'Canvas/editor overlay code must not import property-panel internals. Extract app-neutral UI or keep concerns local.'
-    }
-    return null
-  }
-)
-
-const noAppImportsInWorkspacePackages = createImportRule(
-  'open-pencil/no-app-imports-in-workspace-packages',
-  (sourceRel, specifier, resolved) => {
-    const isWorkspacePackage = /^packages\/[^/]+\/src\//.test(sourceRel)
-    if (isWorkspacePackage && (specifier.startsWith('@/') || resolved?.startsWith('src/'))) {
-      return 'Workspace packages must not import app-layer src/ code.'
     }
     return null
   }
@@ -270,7 +234,7 @@ const noPackageInternalsInApp = createImportRule(
 const noForeignPackageLocalAliases = createImportRule(
   'open-pencil/no-foreign-package-local-aliases',
   (sourceRel, specifier) => {
-    if (sourceRel.startsWith('scripts/') || sourceRel.startsWith('tests/')) return null
+    if (sourceRel.startsWith('tests/')) return null
     for (const [alias, owner] of Object.entries(PACKAGE_ALIAS_OWNERS)) {
       if (specifier.startsWith(alias) && !sourceRel.startsWith(owner)) {
         return `Package-local alias ${alias} can only be used inside ${owner}. Use a public package export across package boundaries.`
@@ -407,7 +371,7 @@ const noPropertyPanelInternalsOutsidePanel = createImportRule(
   }
 )
 
-const MACOS_MODIFIER_GLYPH_PATTERN = /[⌘⌥⌃]/u
+const MACOS_MODIFIER_GLYPH_PATTERN = /[⌘⌥⌃]/gu
 
 const noHardcodedMacOSShortcutGlyphs = createTextRule(
   'open-pencil/no-hardcoded-macos-shortcut-glyphs',
@@ -455,60 +419,12 @@ const noProductionTestIdsInSharedLayers = createTextRule(
   }
 )
 
-const SHORTCUT_LABEL_PATTERN = /(?:Shift|Ctrl|Alt|Option|Cmd|Command|⌘|⇧|⌥|⌃)\s*[+)\w]/u
-
-const noShortcutTextInLabels = createTextRule(
-  'open-pencil/no-shortcut-text-in-labels',
-  (sourceRel, content) => {
-    if (
-      sourceRel !== 'packages/vue/src/i18n/messages.ts' &&
-      !sourceRel.startsWith('packages/vue/src/i18n/messages/') &&
-      !sourceRel.startsWith('packages/vue/src/i18n/locales/')
-    ) {
-      return []
-    }
-
-    const diagnostics: Array<{ message: string; line?: number; column?: number }> = []
-    for (const match of content.matchAll(
-      /['"]([^'"]*(?:Shift|Ctrl|Alt|Option|Cmd|Command|⌘|⇧|⌥|⌃)[^'"]*)['"]/gu
-    )) {
-      if (!SHORTCUT_LABEL_PATTERN.test(match[1])) continue
-      const before = content.slice(0, match.index)
-      const lines = before.split('\n')
-      diagnostics.push({
-        message: 'Keep shortcuts in command metadata, not translated labels.',
-        line: lines.length,
-        column: lines.at(-1)?.length ?? 0
-      })
-    }
-    return diagnostics
-  }
-)
-
-const noUIImportsInCore = createImportRule(
-  'open-pencil/no-ui-imports-in-core',
-  (sourceRel, specifier) => {
-    if (!sourceRel.startsWith('packages/core/src/')) return null
-    if (
-      specifier === 'vue' ||
-      specifier.startsWith('@vueuse/') ||
-      specifier === 'reka-ui' ||
-      specifier.startsWith('#vue/') ||
-      specifier.startsWith('@open-pencil/vue')
-    ) {
-      return 'Core must stay framework-agnostic and cannot import Vue/UI modules.'
-    }
-    return null
-  }
-)
-
 export const openPencilArchitecturePlugin = {
   meta: { name: 'open-pencil-architecture', version: '0.0.0' },
   ruleDefinitions: [
     preferDomainFoldersOverFilenamePrefixes,
     noCrossPackageReexportShims,
     noGraphBuildersInFrontEnds,
-    scriptsAreEntrypointShims,
     strictToolsLayout,
     strictTestFilePlacement,
     noUnitAssertionsInE2E,
@@ -516,7 +432,6 @@ export const openPencilArchitecturePlugin = {
     noRootMarkdownClutter,
     noPrototypeOrGeneratedImports,
     noPropertyPanelImportsInCanvas,
-    noAppImportsInWorkspacePackages,
     noPackageInternalsInApp,
     noForeignPackageLocalAliases,
     noAppImportsComponentsOrViews,
@@ -529,12 +444,8 @@ export const openPencilArchitecturePlugin = {
     noAppImportsInSharedUI,
     noPropertyPanelInternalsOutsidePanel,
     noProductionTestIdsInSharedLayers,
-    noDynamicTailwindStateClasses,
-    noVueTemplateUIHooksOrSVG,
     noNativeTitleAttributesInVue,
-    noShortcutTextInLabels,
     noHardcodedMacOSShortcutGlyphs,
-    noUIImportsInCore,
     uniqueComponentNames,
     multiWordComponentNames
   ]

@@ -1,5 +1,5 @@
-import { settle } from '#guide-images/app'
-import { menuPicture, picture, type Shot } from '#guide-images/shots/shared'
+import { clearPage, settle } from '#guide-images/app'
+import { menuPicture, windowPicture, type Shot } from '#guide-images/shots/shared'
 import type { Page } from '@playwright/test'
 
 /** A slide of the sample deck: its design, its notes, and the layers that build in on clicks. */
@@ -59,13 +59,11 @@ const DECK: SampleSlide[][] = [
 
 /** Makes the open document the sample deck, and returns its slides' IDs in order. */
 async function openDeck(page: Page): Promise<string[]> {
+  await clearPage(page)
   const ids = await page.evaluate(async (sections) => {
     const store = window.openPencil?.getStore?.()
     const run = window.openPencil?.test?.automation
     if (!store || !run) throw new Error('OpenPencil store not initialized')
-    for (const layer of store.graph.getChildren(store.state.currentPageId)) {
-      store.graph.deleteNode(layer.id)
-    }
     store.setDocumentKind('slides')
     const ids: string[] = []
     for (const [index, slides] of sections.entries()) {
@@ -128,13 +126,6 @@ async function show(page: Page, id: string | null) {
 async function select(page: Page, ids: string[]) {
   await page.evaluate((ids) => window.openPencil?.getStore?.()?.select(ids), ids)
   await settle(page)
-}
-
-/** The whole window. */
-function windowPicture(page: Page) {
-  const size = page.viewportSize()
-  if (!size) throw new Error('The window has no size')
-  return picture(page, { x: 0, y: 0, ...size }, 0)
 }
 
 const WINDOW = { width: 1280, height: 720 }

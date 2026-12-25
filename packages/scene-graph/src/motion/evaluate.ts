@@ -174,20 +174,6 @@ export function motionLayerIds(graph: SceneGraph, rootId: string): string[] {
     .map((node) => node.id)
 }
 
-/** The layers under `rootId` (itself included) that have tracks, and their fields at `time`. */
-export function motionAt(
-  graph: SceneGraph,
-  rootId: string,
-  time: number
-): Map<string, Map<string, KeyframeValue>> {
-  const layers = new Map<string, Map<string, KeyframeValue>>()
-  for (const id of motionLayerIds(graph, rootId)) {
-    const node = graph.getNode(id)
-    if (node) layers.set(id, layerMotionAt(node, time, graph))
-  }
-  return layers
-}
-
 /** When a layer's last keyframe plays, in seconds; 0 for a layer without keyframes. */
 export function layerMotionEnd(node: SceneNode): number {
   let end = 0

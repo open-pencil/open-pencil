@@ -741,7 +741,7 @@ fn is_local_mcp_url(url: &str) -> bool {
 }
 
 /// Whether a tool call goes to OpenPencil's own MCP server, by the way each agent names one;
-/// `isOwnToolCall` in `src/app/ai/agents/acp/events.ts` reads the same reports for the chat.
+/// `identify` in `src/app/ai/agents/acp/events.ts` reads the same reports for the chat.
 fn is_own_tool_call(call: &Value) -> bool {
     let input = call.get("rawInput").unwrap_or(&Value::Null);
     let title = str_at(call, "title");

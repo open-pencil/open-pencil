@@ -8,9 +8,9 @@ import { isEmptyObject } from 'es-toolkit'
 
 import { appendAll } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
+import { isRecord } from '@open-pencil/std/records'
 
 import type { FigmaAPI } from '#core/figma-api'
-import { graphOf } from '#core/figma-api/graph'
 
 import { isToolExposed, toolInputFor, toolStandardJSONSchema, type ToolDef } from './schema'
 
@@ -24,24 +24,6 @@ export interface ToolLogEntry {
   timestamp: number
   durationMs: number
   mutates: boolean
-  /** For mutating tools: snapshot of target node props before execution */
-  nodeBefore?: Record<string, unknown>
-  /** For mutating tools: snapshot of target node props after execution */
-  nodeAfter?: Record<string, unknown>
-  /** Props that didn't change despite the tool reporting success */
-  unchangedProps?: string[]
-  /** True when this exact tool+args combo was already called in the session */
-  isDuplicate?: boolean
-}
-
-export interface ToolDebugLog {
-  entries: ToolLogEntry[]
-  /** Detect repeated tool calls with identical args */
-  duplicates: Array<{ tool: string; args: Record<string, unknown>; count: number }>
-  /** Entries where mutating tool succeeded but node didn't change */
-  noopMutations: ToolLogEntry[]
-  /** Total bytes of tool results sent to model (rough token proxy) */
-  totalResultBytes: number
 }
 
 export interface StepBudget {
@@ -85,7 +67,7 @@ function appendStepWarning(result: unknown, budget: StepBudget): unknown {
   const remaining = budget.max - budget.current
   if (remaining > STEP_WARNING_THRESHOLD) return result
   const warning = `⚠ ${remaining} steps remaining out of ${budget.max}. Wrap up: finish critical fixes, skip polish. User can send "continue" for more steps.`
-  if (result && typeof result === 'object' && !Array.isArray(result)) {
+  if (isRecord(result)) {
     return { ...result, _warning: warning }
   }
   return { result, _warning: warning }
@@ -113,40 +95,15 @@ function extractNodeIds(result: unknown): string[] {
   return ids
 }
 
-function captureNodeSnapshot(
-  figma: FigmaAPI,
-  args: Record<string, unknown>
-): Record<string, unknown> | undefined {
-  const targetId = args.id as string | undefined
-  if (!targetId) return undefined
-  const raw = graphOf(figma).getNode(targetId)
-  if (!raw) return undefined
-  return Object.fromEntries(Object.entries(structuredClone(raw)))
-}
-
 function emitToolLog(
   options: AIAdapterOptions,
   def: ToolDef,
   args: Record<string, unknown>,
   startTime: number,
-  figma: FigmaAPI,
-  nodeBefore: Record<string, unknown> | undefined,
   execResult: unknown,
   failure?: { error: string; cause: unknown }
 ): void {
-  if (!options.onToolLog) return
-
-  let nodeAfter: Record<string, unknown> | undefined
-  let unchangedProps: string[] | undefined
-
-  if (def.mutates && !failure) {
-    nodeAfter = captureNodeSnapshot(figma, args)
-    if (nodeBefore && nodeAfter) {
-      unchangedProps = detectUnchangedProps(def.name, args, nodeBefore, nodeAfter)
-    }
-  }
-
-  options.onToolLog({
+  options.onToolLog?.({
     tool: def.name,
     args,
     result: execResult,
@@ -154,10 +111,7 @@ function emitToolLog(
     cause: failure?.cause,
     timestamp: startTime,
     durationMs: Date.now() - startTime,
-    mutates: !!def.mutates,
-    nodeBefore,
-    nodeAfter,
-    unchangedProps: unchangedProps?.length ? unchangedProps : undefined
+    mutates: !!def.mutates
   })
 }
 
@@ -217,8 +171,6 @@ export function toolsToAI(
       ) => {
         const startTime = Date.now()
         const figma = options.getFigma(abortSignal)
-        const nodeBefore =
-          def.mutates && options.onToolLog ? captureNodeSnapshot(figma, args) : undefined
 
         options.onBeforeExecute?.(def)
         try {
@@ -235,8 +187,6 @@ export function toolsToAI(
             def,
             args,
             startTime,
-            figma,
-            nodeBefore,
             execResult,
             error === undefined ? undefined : { error, cause: undefined }
           )
@@ -246,7 +196,7 @@ export function toolsToAI(
           return execResult
         } catch (err) {
           const errorMsg = errorMessage(err)
-          emitToolLog(options, def, args, startTime, figma, nodeBefore, null, {
+          emitToolLog(options, def, args, startTime, null, {
             error: errorMsg,
             cause: err
           })
@@ -291,99 +241,4 @@ export function toolsToAI(
   }
 
   return result
-}
-
-/**
- * Map from tool arg names to the SceneNode property they affect.
- * Only needed where the arg name differs from the node prop name.
- */
-const ARG_TO_NODE_PROP: Record<string, string> = {
-  color: 'fills',
-  corner_radius: 'cornerRadius',
-  font_size: 'fontSize',
-  font_weight: 'fontWeight',
-  text: 'text',
-  visible: 'visible',
-  opacity: 'opacity',
-  direction: 'layoutMode',
-  spacing: 'itemSpacing',
-  name: 'name',
-  rotation: 'rotation',
-  value: 'opacity',
-  mode: 'blendMode'
-}
-
-/** Args that are parameters to the tool, not node properties to track */
-const SKIP_ARGS: Partial<Record<string, Set<string>>> = {
-  set_effects: new Set(['type', 'color', 'offset_x', 'offset_y', 'radius', 'spread']),
-  set_fill: new Set(['type', 'color']),
-  set_stroke: new Set(['type', 'color']),
-  set_layout: new Set([
-    'align',
-    'counter_align',
-    'padding',
-    'padding_horizontal',
-    'padding_vertical'
-  ])
-}
-
-function detectUnchangedProps(
-  toolName: string,
-  args: Record<string, unknown>,
-  before: Record<string, unknown>,
-  after: Record<string, unknown>
-): string[] {
-  const skipSet = SKIP_ARGS[toolName]
-  const unchanged: string[] = []
-  for (const [argKey, argVal] of Object.entries(args)) {
-    if (argKey === 'id' || argVal === undefined) continue
-    if (skipSet?.has(argKey)) continue
-    const nodeProp = ARG_TO_NODE_PROP[argKey] ?? argKey
-    const beforeVal = before[nodeProp]
-    const afterVal = after[nodeProp]
-    if (beforeVal !== undefined && afterVal !== undefined) {
-      const bStr = JSON.stringify(beforeVal)
-      const aStr = JSON.stringify(afterVal)
-      if (bStr === aStr) {
-        unchanged.push(nodeProp)
-      }
-    }
-  }
-  return unchanged
-}
-
-export function buildDebugLog(entries: ToolLogEntry[]): ToolDebugLog {
-  const callCounts = new Map<
-    string,
-    { args: Record<string, unknown>; count: number; mutates: boolean }
-  >()
-  const noopMutations: ToolLogEntry[] = []
-  let totalResultBytes = 0
-
-  for (const entry of entries) {
-    totalResultBytes += JSON.stringify(entry.result ?? '').length
-
-    const key = `${entry.tool}:${JSON.stringify(entry.args)}`
-    const existing = callCounts.get(key)
-    if (existing) {
-      existing.count++
-      if (entry.mutates) entry.isDuplicate = true
-    } else {
-      callCounts.set(key, { args: entry.args, count: 1, mutates: entry.mutates })
-    }
-
-    if (entry.mutates && entry.error === undefined && entry.unchangedProps?.length) {
-      noopMutations.push(entry)
-    }
-  }
-
-  const duplicates: ToolDebugLog['duplicates'] = []
-  for (const [key, { args, count, mutates }] of callCounts) {
-    if (count > 1 && mutates) {
-      const tool = key.split(':')[0]
-      duplicates.push({ tool, args, count })
-    }
-  }
-
-  return { entries, duplicates, noopMutations, totalResultBytes }
 }

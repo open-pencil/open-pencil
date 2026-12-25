@@ -4,7 +4,7 @@ import {
   resolveArrayBinding,
   unwrapArrayExpression
 } from '#oxlint-plugin/support/array-method'
-import { constInitializer } from '#oxlint-plugin/support/scope'
+import { constInitializer, isUnshadowedGlobal } from '#oxlint-plugin/support/scope'
 import { defineRule } from '@oxlint/plugins'
 import type { ESTree, SourceCode, Variable } from '@oxlint/plugins'
 
@@ -52,13 +52,6 @@ function referencesAccumulator(
   const initializer = constInitializer(variable)
   if (initializer) return referencesAccumulator(sourceCode, initializer, accumulator, visited)
   return false
-}
-
-function isGlobalCopyOwner(sourceCode: SourceCode, node: ESTree.Node, name: string): boolean {
-  node = unwrapArrayExpression(node)
-  if (node.type !== 'Identifier' || node.name !== name) return false
-  const variable = resolveArrayBinding(sourceCode, node)
-  return variable === null || variable.defs.length === 0
 }
 
 function numericLiteral(node: ESTree.Node | undefined): number | null {
@@ -112,7 +105,7 @@ export const noReduceAccumulatorCopyRule = defineRule({
         let copiesAccumulator = false
         if (
           method.name === 'assign' &&
-          isGlobalCopyOwner(context.sourceCode, method.object, 'Object')
+          isUnshadowedGlobal(context.sourceCode, unwrapArrayExpression(method.object), 'Object')
         ) {
           const target = node.arguments[0]
           copiesAccumulator =
@@ -121,7 +114,7 @@ export const noReduceAccumulatorCopyRule = defineRule({
             node.arguments.slice(1).some(isAccumulator)
         } else if (
           method.name === 'from' &&
-          isGlobalCopyOwner(context.sourceCode, method.object, 'Array')
+          isUnshadowedGlobal(context.sourceCode, unwrapArrayExpression(method.object), 'Array')
         ) {
           const source = node.arguments[0]
           copiesAccumulator = source !== undefined && isAccumulator(source)

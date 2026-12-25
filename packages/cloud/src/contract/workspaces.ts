@@ -87,19 +87,3 @@ export type CreatedWorkspaceInvitation = v.InferOutput<typeof createdWorkspaceIn
 
 export const updateWorkspaceMemberSchema = v.object({ role: workspaceRoleSchema })
 export type UpdateWorkspaceMemberInput = v.InferOutput<typeof updateWorkspaceMemberSchema>
-
-export function parseCreateWorkspace(input: unknown): CreateWorkspaceInput {
-  return v.parse(createWorkspaceSchema, input)
-}
-
-export function parseUpdateWorkspace(input: unknown): UpdateWorkspaceInput {
-  return v.parse(updateWorkspaceSchema, input)
-}
-
-export function parseCreateWorkspaceInvitation(input: unknown): CreateWorkspaceInvitationInput {
-  return v.parse(createWorkspaceInvitationSchema, input)
-}
-
-export function parseUpdateWorkspaceMember(input: unknown): UpdateWorkspaceMemberInput {
-  return v.parse(updateWorkspaceMemberSchema, input)
-}

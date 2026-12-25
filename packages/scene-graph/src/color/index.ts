@@ -46,13 +46,6 @@ export function colorToCSS(color: Color): string {
   return formatRgb({ mode: 'rgb', r: color.r, g: color.g, b: color.b, alpha: color.a })
 }
 
-export function colorToCSSCompact(color: Color): string {
-  const { r, g, b } = colorToRgba255(color)
-  const a = Number(color.a.toFixed(3))
-  if (a >= 1) return `rgb(${r},${g},${b})`
-  return `rgba(${r},${g},${b},${a})`
-}
-
 export function rgba255ToColor(r: number, g: number, b: number, a = 1): Color {
   return { r: r / 255, g: g / 255, b: b / 255, a }
 }

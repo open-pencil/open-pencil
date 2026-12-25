@@ -6,10 +6,3 @@ export const controlHeight = {
   md: 'h-8',
   lg: 'h-9'
 } satisfies Record<ControlSize, string>
-
-export const squareControlSize = {
-  xs: 'size-6',
-  sm: 'size-7',
-  md: 'size-8',
-  lg: 'size-9'
-} satisfies Record<ControlSize, string>

@@ -471,10 +471,6 @@ export const usageQuerySchema = v.object({
 })
 export type UsageQuery = v.InferOutput<typeof usageQuerySchema>
 
-export function parseUsageQuery(input: unknown): UsageQuery {
-  return v.parse(usageQuerySchema, input)
-}
-
 export const usagePageSchema = v.object({
   entries: v.array(usageEntrySchema),
   next: v.nullable(v.string())

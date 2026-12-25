@@ -36,7 +36,7 @@ const metricsReport = tv(metricsReportTheme)
  * reply; the main column leads with what the sender wrote and, for an error, its exceptions, then
  * the document they attached and what the app recorded before; facts about the sender and their
  * build sit in a properties column. Status applies on pick; the team's note saves when left or
- * on ⌘Enter, and the page asks before closing over a note not saved yet.
+ * on Mod+Enter, and the page asks before closing over a note not saved yet.
  */
 const {
   report,

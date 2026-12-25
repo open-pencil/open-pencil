@@ -1,6 +1,6 @@
-import { boxOf, buildScene, settle } from '#guide-images/app'
+import { buildScene, settle } from '#guide-images/app'
 import { buttons } from '#guide-images/scenes'
-import { picture, type Shot } from '#guide-images/shots/shared'
+import { floatingPicture, type Shot } from '#guide-images/shots/shared'
 
 /** Every picture on this page, by name. */
 export const SHOTS: Record<string, Shot> = {
@@ -17,9 +17,7 @@ export const SHOTS: Record<string, Shot> = {
       await dialog.getByRole('heading').first().click()
       await page.mouse.move(10, 10)
       await settle(page)
-      const box = await boxOf(dialog)
-      const clip = { x: box.x + 1, y: box.y + 1, width: box.width - 2, height: box.height - 2 }
-      return picture(page, clip, 14)
+      return floatingPicture(page, dialog)
     }
   }
 }

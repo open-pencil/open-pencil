@@ -241,19 +241,6 @@ export function getOrCreatePropertyGuid(
   return guid
 }
 
-export function isDescendantOf(
-  context: SceneNodeToKiwiContext,
-  nodeId: string,
-  ancestorId: string
-) {
-  let current = context.graph.getNode(nodeId)
-  while (current?.parentId) {
-    if (current.parentId === ancestorId) return true
-    current = context.graph.getNode(current.parentId)
-  }
-  return false
-}
-
 export function applyColorVariableBinding(
   context: SceneNodeToKiwiContext,
   node: SceneNode,

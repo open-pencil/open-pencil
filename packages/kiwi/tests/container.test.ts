@@ -8,6 +8,7 @@ import {
   decompressFigKiwiDataAsync,
   FIG_KIWI_DEFAULT_VERSION,
   figFileKind,
+  isZstdCompressed,
   loadFigDataCompressor,
   loadFigDataDecompressor,
   loadWasmFigDataCompressor,
@@ -15,7 +16,6 @@ import {
   parseFigKiwiChunks,
   type FigDataCompressor
 } from '../src/fig/container'
-import { isZstdCompressed } from '../src/fig/protocol'
 
 /** Text that compresses better the harder zstd works, generated the same way every run. */
 function sampleDocument(): Uint8Array {

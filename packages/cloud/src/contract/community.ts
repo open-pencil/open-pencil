@@ -71,10 +71,6 @@ export const communityObjectQuerySchema = v.object({
 })
 export type CommunityObjectQuery = v.InferOutput<typeof communityObjectQuerySchema>
 
-export function parseCommunityDownloadQuery(input: unknown): CommunityDownloadQuery {
-  return v.parse(communityDownloadQuerySchema, input)
-}
-
 /** A community document, or one of its named versions, with where to download it. */
 export const communityDownloadSchema = v.object({
   document: documentDownloadSchema,

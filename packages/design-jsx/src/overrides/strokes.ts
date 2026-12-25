@@ -6,6 +6,7 @@ import { omit } from 'es-toolkit'
 import type { ColorProfile, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { isRecord } from '@open-pencil/std/records'
 
 import { isColor } from './fills'
 
@@ -85,24 +86,13 @@ function toShaderStroke(
   return { ...structuredClone(omit(value, READ_STROKE_KEYS)), ...lines, type: 'CUSTOM' }
 }
 
-/** `strokeWeights` names each side; a side it leaves out has no stroke. */
-interface StrokeWeights {
-  top?: unknown
-  right?: unknown
-  bottom?: unknown
-  left?: unknown
-}
-
-function isStrokeWeights(value: unknown): value is StrokeWeights {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 function sideWeight(value: unknown): number {
   return typeof value === 'number' ? value : 0
 }
 
+/** `strokeWeights` names each side; a side it leaves out has no stroke. */
 function applyStrokeWeights(value: unknown, o: Partial<SceneNode>): void {
-  if (!isStrokeWeights(value)) return
+  if (!isRecord(value)) return
   o.independentStrokeWeights = true
   o.borderTopWeight = sideWeight(value.top)
   o.borderRightWeight = sideWeight(value.right)

@@ -1,0 +1,127 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  "ignore": ["target/**", "**/dist/**", "**/node_modules/**"],
+  "ignoreWorkspaces": ["packages/demos"],
+  "ignoreUnresolved": ["~icons/*"],
+  // An export its own module uses is not dead code; what nothing uses is.
+  "ignoreExportsUsedInFile": true,
+  "ignoreIssues": {
+    // Mermaid's own source, kept as it ships.
+    "packages/mermaid/src/upstream/**": ["exports"]
+  },
+  // System programs and the CLIs the visual oracles drive.
+  "ignoreBinaries": [
+    "figma-use",
+    "identify",
+    "magick",
+    "open",
+    "open-pencil",
+    "osascript",
+    "sysctl"
+  ],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/*/main.ts",
+        "src/service-worker/sw.ts",
+        "src/splash/theme.ts",
+        "steiger.config.ts",
+        "lint/*.js",
+        "public/oauth/*.js",
+        "tests/helpers/fonts/offline.ts",
+        "tests/helpers/runner/browser/modules.ts",
+        // Loaded in the page by path (tests/helpers/canvas/page-scene.ts).
+        "tests/helpers/canvas/**/scene.ts"
+      ],
+      "ignoreDependencies": [
+        // The icon sets behind `~icons/*` and `<icon-*>`, which unplugin-icons reads.
+        "@iconify-json/lucide",
+        "@iconify-json/tabler",
+        // Run by name: `attw` in the package checks, and `runner: 'local'` in wdio.conf.ts.
+        "@arethetypeswrong/cli",
+        "@wdio/local-runner",
+        // Imported by the exported components that browser tests serve from the repository
+        // (tests/helpers/dom-css/components/app.ts).
+        "motion",
+        "radix-ui"
+      ]
+    },
+    "packages/canvaskit": {
+      // The types its fetched dist/index.d.ts refers to.
+      "ignoreDependencies": ["@webgpu/types"]
+    },
+    "packages/cli": {
+      // Core reaches it at run time, and the CLI's bundle leaves it out (tsdown.config.ts).
+      "ignoreDependencies": ["@open-pencil/canvaskit"]
+    },
+    "packages/cloud": {
+      "entry": [
+        "deploy/**/worker.ts",
+        // Run by name, as each migration's exports.
+        "src/{server,services}/db/migrations/*.ts",
+        "tests/e2e/**/*.ts",
+        "tests/**/worker.ts"
+      ],
+      "ignoreDependencies": [
+        // `cloudflare:*` modules, which the Workers runtime provides, and their types.
+        "cloudflare",
+        "@cloudflare/workers-types",
+        // Its tools go into the hosted MCP catalog the build generates, so it builds first.
+        "@open-pencil/mcp",
+        // Spawned by the Worker tests.
+        "wrangler"
+      ],
+      // Bundled as text by a rule in each deployment's wrangler.jsonc.
+      "ignoreUnresolved": ["./openpencil-cloud.toml"]
+    },
+    "packages/core": {
+      "entry": ["tests/**/*.bench.ts", "tests/canvas/visual/*.ts"],
+      // Holds filenamify's own dependency at a version for consumers, as the root override does.
+      "ignoreDependencies": ["filename-reserved-regex"]
+    },
+    "packages/docs": {
+      "entry": ["**/*.data.ts", ".vitepress/theme/**/*.vue", "developers/**/*.vue"],
+      "ignoreDependencies": [
+        // The icon set behind `~icons/simple-icons/*`.
+        "@iconify-json/simple-icons",
+        // Imported by the privacy page's script, in Markdown.
+        "@open-pencil/feedback",
+        // Reached through the app's components on the landing page; kept until a docs build shows
+        // that its server render resolves them without being declared here.
+        "@open-pencil/cloud",
+        "@open-pencil/comark",
+        "@open-pencil/design-jsx",
+        "@open-pencil/dom-css"
+      ]
+    },
+    "packages/dom-css": {
+      // Imported by the code the exporters write, which the tests type-check and render.
+      "ignoreDependencies": [
+        "@iconify/react",
+        "@iconify/vue",
+        "@storybook/html-vite",
+        "@storybook/react-vite",
+        "@storybook/vue3-vite",
+        "radix-ui",
+        "reka-ui",
+        "shaders",
+        "vue-tsc"
+      ]
+    },
+    "tools/checks/vue-types": {
+      // Named by `contentMappers` in its tsconfigs.
+      "ignoreDependencies": ["@vue/content-mapper"]
+    },
+    "tools/generate/kits": {
+      "entry": ["src/**/*.{ts,tsx,vue}"],
+      // Served to the kits by the primitives plugins (src/served/primitives.ts).
+      "ignoreDependencies": ["radix-ui", "reka-ui"]
+    },
+    "tools/release/release-packages": {
+      "entry": ["src/**/*.ts"],
+      // Resolved to its script and run (src/sourcemaps/publish.ts).
+      "ignoreDependencies": ["@posthog/cli"]
+    },
+    "tools/generate/visual-oracles": { "entry": ["src/operations/**/*.ts"] }
+  }
+}

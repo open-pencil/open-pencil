@@ -9,7 +9,6 @@ import {
   colorToHexRaw,
   colorToRgba255,
   colorToCSS,
-  colorToCSSCompact,
   rgba255ToColor,
   colorToFill,
   colorDistance
@@ -163,18 +162,6 @@ describe('colorToCSS', () => {
   test('transparent uses rgba()', () => {
     const result = colorToCSS({ r: 1, g: 0, b: 0, a: 0.5 })
     expect(result).toBe('rgba(255, 0, 0, 0.5)')
-  })
-})
-
-describe('colorToCSSCompact', () => {
-  test('no spaces between values', () => {
-    const result = colorToCSSCompact({ r: 1, g: 0, b: 0, a: 0.5 })
-    expect(result).toBe('rgba(255,0,0,0.5)')
-  })
-
-  test('opaque omits alpha', () => {
-    const result = colorToCSSCompact({ r: 1, g: 0, b: 0, a: 1 })
-    expect(result).toBe('rgb(255,0,0)')
   })
 })
 

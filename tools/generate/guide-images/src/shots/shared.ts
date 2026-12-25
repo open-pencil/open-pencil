@@ -73,9 +73,25 @@ export async function callout(
   return { number, side, at: inside(clip, edge) }
 }
 
+/** The whole window. */
+export function windowPicture(page: Page) {
+  const size = page.viewportSize()
+  if (!size) throw new Error('The window has no size')
+  return picture(page, { x: 0, y: 0, ...size }, 0)
+}
+
+/** What floats over the editor, a dialog or a popover, without its own border, which the card draws. */
+export async function floatingPicture(page: Page, floating: Locator, radius = 14) {
+  const box = await boxOf(floating)
+  const clip = { x: box.x + 1, y: box.y + 1, width: box.width - 2, height: box.height - 2 }
+  return picture(page, clip, radius)
+}
+
+/** The popover opened last. */
+export const popoverPicture = (page: Page) =>
+  floatingPicture(page, page.locator('[data-reka-popper-content-wrapper]').last(), 12)
+
 /** The open menu, without its own border, which the card draws. */
-export async function menuPicture(page: Page): Promise<Picture> {
-  const menu = await boxOf(page.getByRole('menu').last())
-  const clip = { x: menu.x + 1, y: menu.y + 1, width: menu.width - 2, height: menu.height - 2 }
-  return picture(page, clip, PANEL_RADIUS)
+export function menuPicture(page: Page): Promise<Picture> {
+  return floatingPicture(page, page.getByRole('menu').last(), PANEL_RADIUS)
 }

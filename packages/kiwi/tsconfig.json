@@ -8,6 +8,7 @@
     "noEmit": false,
     "outDir": "dist",
     "rootDir": ".",
+    "paths": {},
     "types": ["bun"]
   },
   "include": ["src/**/*.ts"],

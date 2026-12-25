@@ -2,6 +2,7 @@ import { union } from 'es-toolkit'
 import type { Delta } from 'jsondiffpatch'
 
 import { appendAll } from '@open-pencil/std/arrays'
+import { isRecord, type UnknownRecord } from '@open-pencil/std/records'
 
 import type { ProjectedNode } from './projection'
 
@@ -21,9 +22,6 @@ export type DiffOperation =
   | { kind: 'add'; path: string; parentId: string; index: number; jsx: string }
 
 // jsondiffpatch documents its delta shapes; its type guards are not exported at runtime.
-type ObjectDelta = Record<string, Delta>
-const isObjectDelta = (delta: unknown): delta is ObjectDelta =>
-  typeof delta === 'object' && delta !== null && !Array.isArray(delta)
 const isAdded = (delta: unknown): delta is [unknown] => Array.isArray(delta) && delta.length === 1
 const isDeleted = (delta: unknown): delta is [unknown, 0, 0] =>
   Array.isArray(delta) && delta.length === 3 && delta[2] === 0
@@ -56,7 +54,7 @@ interface Walk {
 }
 
 function childOperations(
-  delta: ObjectDelta,
+  delta: UnknownRecord,
   before: ProjectedNode,
   after: ProjectedNode,
   path: string,
@@ -96,17 +94,17 @@ function childOperations(
 }
 
 function nodeOperations(
-  delta: Delta,
+  delta: unknown,
   before: ProjectedNode,
   after: ProjectedNode,
   path: string,
   walk: Walk
 ): void {
-  if (!isObjectDelta(delta)) return
+  if (!isRecord(delta)) return
   if (delta.attributes) {
     walk.out.push({ kind: 'update', path, id: before.id, ...attributeChanges(before, after) })
   }
-  if (isObjectDelta(delta.children)) childOperations(delta.children, before, after, path, walk)
+  if (isRecord(delta.children)) childOperations(delta.children, before, after, path, walk)
 }
 
 /** The edits a delta between two projected trees describes, applying to the old tree. */

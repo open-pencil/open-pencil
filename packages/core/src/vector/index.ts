@@ -5,7 +5,6 @@ export { freehandNetwork, simplifyFreehand } from './freehand'
 export {
   breakAtVertex,
   deleteVectorParts,
-  deleteVertex,
   findAllHandles,
   findOppositeHandle,
   mirrorHandle,
@@ -102,4 +101,3 @@ export {
   type NearestResult,
   type NetworkNearestResult
 } from './curve-math'
-export { extractSubNetwork, findConnectedComponents } from './connectivity'

@@ -193,35 +193,6 @@ export const cloudAccessTokenCreatedResponseSchema = v.object({
 })
 export const cloudAccessTokenRevokeSchema = v.object({ id: v.pipe(v.string(), v.minLength(1)) })
 
-export function parseCloudAccessTokenCreate(input: unknown) {
-  return v.parse(cloudAccessTokenCreateSchema, input)
-}
-export function parseCloudAccessTokenRevoke(input: unknown) {
-  return v.parse(cloudAccessTokenRevokeSchema, input)
-}
-
-export function parseCloudTermsAcceptance(input: unknown) {
-  return v.parse(cloudTermsAcceptanceSchema, input)
-}
-export function parseCloudMFAEnable(input: unknown) {
-  return v.parse(cloudMFAEnableSchema, input)
-}
-export function parseCloudMFAVerify(input: unknown) {
-  return v.parse(cloudMFAVerifySchema, input)
-}
-export function parseCloudPasskeyDelete(input: unknown) {
-  return v.parse(cloudPasskeyDeleteSchema, input)
-}
-export function parseCloudPasswordChange(input: unknown) {
-  return v.parse(cloudPasswordChangeSchema, input)
-}
-export function parseCloudSocialLink(input: unknown) {
-  return v.parse(cloudSocialLinkSchema, input)
-}
-export function parseCloudUnlinkAuthenticationMethod(input: unknown) {
-  return v.parse(cloudUnlinkAuthenticationMethodSchema, input)
-}
-
 export const cloudAccountMutationResponseSchema = v.object({ ok: v.literal(true) })
 
 /** Who an account belongs to, as the portal shows it. */
@@ -339,22 +310,6 @@ export const cloudAccountDeletionResponseSchema = v.object({
 export const cloudAccountDeleteSchema = v.object({
   password: v.optional(v.pipe(v.string(), v.minLength(1)))
 })
-
-export function parseCloudProfileUpdate(input: unknown) {
-  return v.parse(cloudProfileUpdateSchema, input)
-}
-export function parseCloudPictureUpload(input: unknown) {
-  return v.parse(cloudPictureUploadSchema, input)
-}
-export function parseCloudEmailChange(input: unknown) {
-  return v.parse(cloudEmailChangeSchema, input)
-}
-export function parseCloudAccountDelete(input: unknown) {
-  return v.parse(cloudAccountDeleteSchema, input)
-}
-export function parseCloudSessionRevoke(input: unknown) {
-  return v.parse(cloudSessionRevokeSchema, input)
-}
 
 export type AccountSecurityErrorCode = v.InferOutput<typeof accountSecurityErrorCodeSchema>
 export type CloudAuthenticationProvider = v.InferOutput<typeof cloudAuthenticationProviderSchema>
