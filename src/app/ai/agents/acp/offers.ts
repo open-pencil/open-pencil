@@ -101,8 +101,26 @@ export function agentModelChoicesOffered(
   return knownOffer(agent)?.choices[modelID] ?? null
 }
 
+/**
+ * A fresh offer carrying the choices an earlier one read for models the fresh list still
+ * offers but this reading did not ask about — one reading asks about its own model only, so
+ * choices another profile read for its model are not withdrawn merely because this reading
+ * skipped them. Choices for a model the agent no longer lists are dropped with it.
+ */
+export function withKeptChoices(fresh: AgentOffer, remembered: AgentOffer | null): AgentOffer {
+  if (!remembered) return fresh
+  const listed = new Set(fresh.models.map((model) => model.id))
+  const choices: AgentOffer['choices'] = {}
+  for (const [model, modelChoices] of Object.entries(remembered.choices)) {
+    if (model === '' || listed.has(model)) choices[model] = modelChoices
+  }
+  return { ...fresh, choices: { ...choices, ...fresh.choices } }
+}
+
 /** Keeps an agent's offer for the next time a profile of it opens; a failed write is skipped. */
 export async function rememberAgentOffer(agent: ACPAgentDef, offer: AgentOffer): Promise<void> {
-  note(agent, offer)
-  await writeCacheJSON(offerKey(agent), offer).catch(() => undefined)
+  const existing = await readCacheJSON(offerKey(agent), offerSchema).catch(() => null)
+  const merged = withKeptChoices(offer, existing)
+  note(agent, merged)
+  await writeCacheJSON(offerKey(agent), merged).catch(() => undefined)
 }

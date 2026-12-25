@@ -123,8 +123,8 @@ export function useProfileModelSelection(
   const modelOptions = computed(() => {
     const options = modelPickerOptions(availableModels.value, providerDef.value.models, ai.value)
     if (isACP.value) {
-      // The agent's own choice and a custom ID come first, ahead of a long list that the picker
-      // shows only the start of; a saved model the agent no longer lists stays selectable.
+      // The agent's own choice and a custom ID come first, ahead of the agent's full list; a
+      // saved model the agent no longer lists stays selectable.
       const saved = draft.modelID && !options.some((option) => option.value === draft.modelID)
       return [
         pickerEntry(AGENT_DEFAULT_VALUE, ai.value.agentDefaultModel),
