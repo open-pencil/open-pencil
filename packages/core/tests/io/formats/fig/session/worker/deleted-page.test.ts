@@ -6,7 +6,7 @@ import { createEditor } from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 
 import { deserializeSceneGraph, serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import {
@@ -33,6 +33,9 @@ async function whileSecondPageLoads() {
   const pageId = graph.getPages()[1].id
   const switching = editor.switchPage(pageId)
   const result = structuredClone(backend.populate(pageId))
+  const [firstLayer, ...otherLayers] = result.delta.created.map(([, node]) => node)
+  const sendLayers = (created: SceneNode[]) =>
+    worker.send({ type: 'population-chunk', requestId, created })
   const { requestId, baseRevision } = worker.request()
   return {
     editor,
@@ -40,14 +43,17 @@ async function whileSecondPageLoads() {
     pageId,
     switching,
     names: () => graph.getChildren(pageId).map((node) => node.name),
-    sendFirstLayer: () =>
-      worker.send({
-        type: 'population-chunk',
-        requestId,
-        created: result.delta.created.slice(0, 1).map(([, node]) => node)
-      }),
+    sendFirstLayer: () => sendLayers([firstLayer]),
+    sendOtherLayers: () => sendLayers(otherLayers),
+    /** Ends the load, naming no layers again, as the worker does. */
     sendResult: () =>
-      worker.send({ type: 'population-result', requestId, baseRevision, ...result }),
+      worker.send({
+        type: 'population-result',
+        requestId,
+        baseRevision,
+        ...result,
+        delta: { ...result.delta, created: [] }
+      }),
     close() {
       releaseFigPopulationWorker(graph)
       editor.dispose()
@@ -104,3 +110,55 @@ test('a page removed by someone else while it loads is not counted as loaded', a
     loading.close()
   }
 })
+
+test('a layer moved off a loading page stays where it went once that page is deleted', async () => {
+  const loading = await whileSecondPageLoads()
+  const { editor, graph, pageId, names } = loading
+  try {
+    loading.sendFirstLayer()
+    const [first] = graph.getPages()
+    const moved = graph.getChildren(pageId)[0].id
+    editor.recordEdit({ label: 'Move' }, () => graph.reparentNode(moved, first.id))
+    editor.deletePage(pageId)
+    loading.sendResult()
+    await loading.switching
+    expect(graph.getNode(moved)?.parentId).toBe(first.id)
+
+    editor.undo.undo()
+    await editor.switchPage(pageId)
+    expect(graph.getNode(moved)?.parentId).toBe(first.id)
+    expect(names()).toEqual(['Last'])
+    const saved = await parseFigFile(new Uint8Array(await exportFigFile(graph)).buffer)
+    expect(
+      saved.getPages().map((page) => saved.getChildren(page.id).map((node) => node.name))
+    ).toEqual([['First'], ['Last']])
+  } finally {
+    loading.close()
+  }
+})
+
+// The worker names each new layer once, in the piece that brings it, so one that arrives while the
+// page is gone comes again only if the page counts as not loaded.
+for (const when of ['before', 'after']) {
+  test(`a page someone else deletes and restores ${when} its first layers has them all`, async () => {
+    const loading = await whileSecondPageLoads()
+    const { editor, graph, pageId, names } = loading
+    try {
+      if (when === 'after') loading.sendFirstLayer()
+      const layers = graph.getChildren(pageId).map((node) => structuredClone(node))
+      graph.applyPeerChangesDuring(() => graph.deleteNode(pageId))
+      if (when === 'before') loading.sendFirstLayer()
+      graph.applyPeerChangesDuring(() => {
+        graph.createNode('CANVAS', graph.rootId, { id: pageId, name: 'Second' })
+        for (const layer of layers) graph.createNodeWithId(layer.id, layer.type, pageId, layer)
+      })
+      loading.sendOtherLayers()
+      loading.sendResult()
+      await loading.switching
+      await editor.switchPage(pageId)
+      expect(names()).toEqual(['First', 'Last'])
+    } finally {
+      loading.close()
+    }
+  })
+}

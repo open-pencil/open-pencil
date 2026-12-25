@@ -237,6 +237,32 @@ export function updateReaderRecovery(graph: SceneGraph, checkpoint: FigSessionCh
   if (state && !state.session) state.checkpoint = checkpoint
 }
 
+/** Ids the import mints for layers with no record, such as copies inside an instance. */
+const MINTED_ID = /^0:(\d+)$/
+
+/**
+ * Counts `layerIds`, which a load given up left in the graph, as built from their records, whose
+ * GUIDs they keep, so loading their page again does not build them twice. Ids minted for them are
+ * not minted again.
+ */
+export function keepReaderLayers(graph: SceneGraph, layerIds: ReadonlySet<string>): void {
+  const state = states.get(graph)
+  if (!state?.checkpoint || state.session || layerIds.size === 0) return
+  const { checkpoint } = state
+  const known = new Set(checkpoint.sources.map(([sourceId]) => sourceId))
+  const sources = [...checkpoint.sources]
+  let { nextImportedId } = checkpoint
+  for (const id of layerIds) {
+    const minted = MINTED_ID.exec(id)?.[1]
+    if (minted === undefined) {
+      if (!known.has(id)) sources.push([id, id])
+    } else if (nextImportedId !== undefined) {
+      nextImportedId = Math.max(nextImportedId, Number(minted) + 1)
+    }
+  }
+  state.checkpoint = { ...checkpoint, sources, nextImportedId }
+}
+
 export function releaseReaderRecovery(graph: SceneGraph): void {
   states.delete(graph)
   workerStops.delete(graph)

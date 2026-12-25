@@ -4,6 +4,7 @@ import { randomHex } from '@open-pencil/std/random'
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 import { archiveChanges, trackArchiveChanges } from '#core/kiwi/fig/session/archive/changes'
 import {
+  keepReaderLayers,
   registerReaderWorkerStop,
   releaseReaderRecovery,
   updateReaderRecovery
@@ -227,6 +228,8 @@ export function createPopulationWorkerClient(
       abort?: () => void
       /** The page being loaded; none for components. */
       pageId?: string
+      /** The page was deleted since, even if it is back: layers sent meanwhile are missing. */
+      pageLost?: boolean
       revision: number
       startedAt: number
       timeout: ReturnType<typeof setTimeout>
@@ -242,7 +245,7 @@ export function createPopulationWorkerClient(
       clearTimeout(request.timeout)
       request.abort?.()
       // The page loads again on the main thread, from the start.
-      applyLoaded(() => request.population.rollback())
+      takeBack(request.population)
       request.end()
       request.resolve(null)
     }
@@ -269,7 +272,21 @@ export function createPopulationWorkerClient(
    * so no undo step takes it in.
    */
   const applyLoaded = <T>(apply: () => T): T => graph.runOutsideEdits(() => edits.ignoring(apply))
-  const releaseSubscription = () => edits.stop()
+  /** Takes back a load's layers, less those someone moved or restored, which count as built. */
+  const takeBack = (population: FigPopulation) =>
+    keepReaderLayers(
+      graph,
+      applyLoaded(() => population.rollback())
+    )
+  const stopWatchingPages = graph.onNodeEvents({
+    deleted: (id) => {
+      for (const request of pending.values()) if (request.pageId === id) request.pageLost = true
+    }
+  })
+  const releaseSubscription = () => {
+    edits.stop()
+    stopWatchingPages()
+  }
   /**
    * Stop loading pages here. A load the worker reports failing only retires its session, so the
    * worker keeps serving the archive; a stuck or crashed worker is stopped.
@@ -289,6 +306,7 @@ export function createPopulationWorkerClient(
     if (result.type === 'population-chunk') {
       const request = pending.get(result.requestId)
       if (!request) return
+      if (request.pageLost) return fail(true, false)
       clearTimeout(request.timeout)
       request.timeout = watchForStall()
       try {
@@ -312,13 +330,13 @@ export function createPopulationWorkerClient(
     if (stale || result.baseRevision !== request.revision) {
       pending.delete(result.requestId)
       emitTelemetry({ event: 'stale', reason: 'graph-mutation' })
-      applyLoaded(() => request.population.rollback())
+      takeBack(request.population)
       request.end()
       return request.resolve(null)
     }
     // Its layers have nowhere to go, as when a collaborator deleted the page meanwhile. The worker
     // counts it loaded, so loads go on here, from where the reader stood before.
-    if (request.pageId !== undefined && !graph.getNode(request.pageId)) return fail(true, false)
+    if (request.pageLost) return fail(true, false)
     const applyStartedAt = performance.now()
     let rebase: FigPopulationRebase
     try {
@@ -334,7 +352,7 @@ export function createPopulationWorkerClient(
       if (result.checkpoint) updateReaderRecovery(graph, result.checkpoint)
     } catch {
       pending.delete(result.requestId)
-      applyLoaded(() => request.population.rollback())
+      takeBack(request.population)
       request.end()
       fail()
       return request.resolve(null)
