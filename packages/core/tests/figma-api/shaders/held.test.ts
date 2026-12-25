@@ -8,7 +8,7 @@ import { initCodec, type NodeChange, type Paint } from '@open-pencil/kiwi/fig/co
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 import { FigmaAPI } from '#core/figma-api'
 

@@ -7,6 +7,7 @@ import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { multipliedVariable } from '@open-pencil/test-support/fig/variable-expressions'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 const SHADOW: Effect = {
   type: 'DROP_SHADOW',
@@ -164,13 +165,6 @@ async function doubledElevation() {
   return Uint8Array.from(patched).buffer
 }
 
-function nodeNamed(graph: SceneGraph, name: string) {
-  return expectDefined(
-    [...graph.getAllNodes()].find((node) => node.name === name),
-    name
-  )
-}
-
 describe('Figma effect bindings written as variable × number', () => {
   test('read as bindings and resolve to the product in each card’s mode', async () => {
     const graph = await parseFigFile(await doubledElevation())
@@ -183,7 +177,7 @@ describe('Figma effect bindings written as variable × number', () => {
       ['Light card', 16],
       ['Dark card', 48]
     ] as const) {
-      const card = nodeNamed(graph, name)
+      const card = layerNamed(graph, name)
       expect(card.boundVariables).toMatchObject({
         'effects/0/radius': blur.id,
         'effects/0/offsetY': blur.id
@@ -198,12 +192,12 @@ describe('Figma effect bindings written as variable × number', () => {
 
   test('follow a mode change', async () => {
     const graph = await parseFigFile(await doubledElevation())
-    const light = nodeNamed(graph, 'Light card')
-    const dark = nodeNamed(graph, 'Dark card')
+    const light = layerNamed(graph, 'Light card')
+    const dark = layerNamed(graph, 'Dark card')
     graph.updateNode(light.id, { variableModes: { ...dark.variableModes } })
     reconcileVariableBindings(graph, { subtrees: [light.id] })
 
-    expect(nodeNamed(graph, 'Light card').effects[0]).toMatchObject({
+    expect(layerNamed(graph, 'Light card').effects[0]).toMatchObject({
       radius: 48,
       offset: { x: 0, y: 48 }
     })
@@ -211,7 +205,7 @@ describe('Figma effect bindings written as variable × number', () => {
 
   test('save back as one expression per property, kept or rewritten with an edit', async () => {
     const graph = await parseFigFile(await doubledElevation())
-    const dark = nodeNamed(graph, 'Dark card')
+    const dark = layerNamed(graph, 'Dark card')
     graph.updateNode(dark.id, { effects: [{ ...dark.effects[0], spread: 3 }] })
     const records = parseFigBuffer(Uint8Array.from(await exportFigFile(graph)).buffer).nodeChanges
     const blur = expectDefined(

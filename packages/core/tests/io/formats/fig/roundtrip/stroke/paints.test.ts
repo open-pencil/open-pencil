@@ -4,7 +4,7 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 setDefaultTimeout(60_000)
 

@@ -8,8 +8,9 @@ import {
   populateFigPage
 } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { createShaderEffect, withShaderPaints } from '@open-pencil/scene-graph/shaders'
+import { pageNamed } from '@open-pencil/test-support/traversal'
 
 beforeAll(initCodec)
 
@@ -45,12 +46,6 @@ async function slotFile(owner: SlotOwner) {
   unrelated.name = 'Unrelated'
   unrelated.appendChild(figma.createRectangle())
   return { input: await exportFigFile(source), iconId: icon.id, originalPage }
-}
-
-function pageNamed(graph: SceneGraph, name: string): SceneNode {
-  const page = graph.getPages().find((node) => node.name === name)
-  if (!page) throw new Error(`Missing page ${name}`)
-  return page
 }
 
 /** Every save keeps the slot's `Icon` instance with its layers, and `Icon` off the first page. */

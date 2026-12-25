@@ -7,6 +7,7 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import { derivedSymbolDataOf, symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { archiveChanges } from '#core/kiwi/fig/session/archive/changes'
 
@@ -14,11 +15,7 @@ async function reopen(source: SceneGraph) {
   await initCodec()
   const graph = await parseFigFile((await exportFigFile(source)).slice().buffer as ArrayBuffer)
   const page = graph.getPages()[0]
-  const layer = (name: string) => {
-    const found = [...graph.nodes.values()].find((node) => node.name === name)
-    if (!found) throw new Error(`Missing ${name}`)
-    return found
-  }
+  const layer = (name: string) => layerNamed(graph, name)
   graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph, page.id))
   return { graph, page, layer }
 }

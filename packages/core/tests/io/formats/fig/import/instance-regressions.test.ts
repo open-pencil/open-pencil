@@ -6,13 +6,13 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { isInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { maxOf } from '@open-pencil/std/arrays'
 import { parseFixture } from '@open-pencil/test-support/fig/fixtures'
+import { readFixtureBytes } from '@open-pencil/test-support/paths'
 import {
   childMatching,
   childNamed,
   collectAllNodes,
   previewChild
-} from '@open-pencil/test-support/fig/traversal'
-import { readFixtureBytes } from '@open-pencil/test-support/paths'
+} from '@open-pencil/test-support/traversal'
 
 import { computeContentBounds } from '#core/io/formats/raster'
 setDefaultTimeout(60_000)

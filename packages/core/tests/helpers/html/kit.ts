@@ -32,12 +32,6 @@ export async function kit() {
   return graph
 }
 
-export function named(graph: SceneGraph, name: string): SceneNode {
-  const node = [...graph.getAllNodes()].find((candidate) => candidate.name === name)
-  if (!node) throw new Error(`No ${name}`)
-  return node
-}
-
 export function bound(graph: SceneGraph, node: SceneNode, field: string): string | undefined {
   const id = node.boundVariables[field]
   return id ? graph.variables.get(id)?.name : undefined

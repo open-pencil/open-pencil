@@ -13,6 +13,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
 import { rect } from '@open-pencil/test-support/geometry'
 import { FIXTURES } from '@open-pencil/test-support/paths'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { fontManager } from '#core/text/font/manager'
 
@@ -317,10 +318,8 @@ describe('boxes sized to their content', () => {
   const sizing = (graph: SceneGraph, node: SceneNode) =>
     `${layoutSizing(graph, node, 'HORIZONTAL')}/${layoutSizing(graph, node, 'VERTICAL')}`
 
-  function buttonOf(graph: SceneGraph): SceneNode {
-    const button = [...graph.getAllNodes()].find((node) => node.name === 'button')
-    if (!button) throw new Error('No button layer')
-    return button
+  function buttonOf(graph: SceneGraph) {
+    return layerNamed(graph, 'button')
   }
 
   test('hug their label across though the editor’s font sets it a pixel wider than the page’s', async () => {

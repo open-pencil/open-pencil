@@ -50,18 +50,6 @@ export async function fixtureBytes(): Promise<Uint8Array> {
   return exportFigFile(source)
 }
 
-export function pageNamed(graph: SceneGraph, name: string): SceneNode {
-  const page = graph.getPages().find((candidate) => candidate.name === name)
-  if (!page) throw new Error(`Missing page ${name}`)
-  return page
-}
-
-export function layerNamed(graph: SceneGraph, name: string): SceneNode {
-  const layer = [...graph.nodes.values()].find((node) => node.name === name)
-  if (!layer) throw new Error(`Missing layer ${name}`)
-  return layer
-}
-
 export interface LayerShape {
   name: string
   type: string

@@ -5,12 +5,7 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { hasInstanceOverride } from '@open-pencil/scene-graph/instances'
-
-function layerNamed(graph: SceneGraph, name: string) {
-  const found = [...graph.getAllNodes()].find((node) => node.name === name)
-  if (!found) throw new Error(`Missing ${name}`)
-  return found
-}
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 async function openRectangles() {
   await initCodec()

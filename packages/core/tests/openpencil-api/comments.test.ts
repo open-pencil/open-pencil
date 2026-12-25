@@ -6,6 +6,7 @@ import { compileScript } from '@open-pencil/core/tools'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { readComments } from '@open-pencil/scene-graph/comments'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 /** A document with a Card frame holding a Title, as a script would build it. */
 async function document() {
@@ -21,11 +22,7 @@ async function document() {
     title.name = 'Title'
     card.appendChild(title)
   `)(figma)
-  const named = (name: string) => {
-    const node = [...graph.getAllNodes()].find((entry) => entry.name === name)
-    if (!node) throw new Error(`No ${name}`)
-    return node
-  }
+  const named = (name: string) => layerNamed(graph, name)
   return { graph, figma, card: named('Card'), title: named('Title') }
 }
 

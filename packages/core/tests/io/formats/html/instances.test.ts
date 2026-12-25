@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { named } from '#core-tests/helpers/html/kit'
 import { pick } from 'es-toolkit'
 
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 const BUTTON = 'display:inline-flex;padding:6px 12px;border-radius:6px;font:14px sans-serif'
 const LOOKS = { Primary: 'background:#111;color:#fff', Outline: 'border:1px solid #ccc;color:#111' }
@@ -19,7 +19,7 @@ const SET = `<div data-op-component-set="Button">
 </div>`
 
 function used(graph: SceneGraph, id: string): SceneNode {
-  return named(graph, id)
+  return layerNamed(graph, id)
 }
 
 async function page(body: string) {

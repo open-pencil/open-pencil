@@ -7,6 +7,7 @@ import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 beforeAll(async () => {
   await initCodec()
@@ -52,14 +53,6 @@ async function reopen(graph: SceneGraph): Promise<SceneGraph> {
   return parseFigFile((await exportFigFile(graph)).slice().buffer)
 }
 
-function byName(graph: SceneGraph, name: string): SceneNode {
-  const node = [...graph.getAllNodes()].find((each) => each.name === name)
-  if (!node) {
-    throw new Error(`no layer named ${name}`)
-  }
-  return node
-}
-
 describe('strokes included in layout through a .fig archive', () => {
   test('reopens the flag and lays the rows out inside the stroke', async () => {
     const graph = new SceneGraph()
@@ -69,15 +62,15 @@ describe('strokes included in layout through a .fig archive', () => {
     const reopened = await reopen(graph)
     computeAllLayouts(reopened)
 
-    expect(byName(reopened, 'included').strokesIncludedInLayout).toBe(true)
-    expect(byName(reopened, 'excluded').strokesIncludedInLayout).toBe(false)
-    expect(byName(reopened, 'included').height).toBe(104)
-    expect(byName(reopened, 'excluded').height).toBe(102)
-    expect(['a', 'b', 'c'].map((row) => byName(reopened, `included-${row}`).y)).toEqual([
+    expect(layerNamed(reopened, 'included').strokesIncludedInLayout).toBe(true)
+    expect(layerNamed(reopened, 'excluded').strokesIncludedInLayout).toBe(false)
+    expect(layerNamed(reopened, 'included').height).toBe(104)
+    expect(layerNamed(reopened, 'excluded').height).toBe(102)
+    expect(['a', 'b', 'c'].map((row) => layerNamed(reopened, `included-${row}`).y)).toEqual([
       18, 42, 66
     ])
-    expect(byName(reopened, 'included-a').x).toBe(21)
-    expect(byName(reopened, 'included-a').width).toBe(198)
+    expect(layerNamed(reopened, 'included-a').x).toBe(21)
+    expect(layerNamed(reopened, 'included-a').width).toBe(198)
   })
 
   test('writes the flag back when the reopened file is saved again', async () => {
@@ -86,7 +79,7 @@ describe('strokes included in layout through a .fig archive', () => {
 
     const twice = await reopen(await reopen(graph))
 
-    expect(byName(twice, 'included').strokesIncludedInLayout).toBe(true)
+    expect(layerNamed(twice, 'included').strokesIncludedInLayout).toBe(true)
   })
 })
 
@@ -121,14 +114,14 @@ function cardWithExcludedCopy(): SceneGraph {
 }
 
 function copiedBody(graph: SceneGraph): SceneNode {
-  const copy = byName(graph, 'Card copy')
+  const copy = layerNamed(graph, 'Card copy')
   return graph.getChildren(copy.id)[0]
 }
 
 describe('strokes included in layout on a layer of an instance', () => {
   test('keeps the copy own flag when the component syncs', () => {
     const graph = cardWithExcludedCopy()
-    const component = byName(graph, 'Card')
+    const component = layerNamed(graph, 'Card')
 
     graph.updateNode(component.id, { name: 'Card edited' })
     graph.syncInstances(component.id)
@@ -140,7 +133,7 @@ describe('strokes included in layout on a layer of an instance', () => {
     const reopened = await reopen(cardWithExcludedCopy())
 
     expect(copiedBody(reopened).strokesIncludedInLayout).toBe(false)
-    expect(byName(reopened, 'Body').strokesIncludedInLayout).toBe(true)
+    expect(layerNamed(reopened, 'Body').strokesIncludedInLayout).toBe(true)
   })
 })
 
@@ -167,7 +160,7 @@ describe('strokes included in layout on a copy layer without auto layout', () =>
     const reopened = await reopen(graph)
 
     expect(copiedBody(reopened).strokesIncludedInLayout).toBe(true)
-    expect(byName(reopened, 'Body').strokesIncludedInLayout).toBe(false)
+    expect(layerNamed(reopened, 'Body').strokesIncludedInLayout).toBe(false)
   })
 
   test('leaves the flag off the component layer record', async () => {

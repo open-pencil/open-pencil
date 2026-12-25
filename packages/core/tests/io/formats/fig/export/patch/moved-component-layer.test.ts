@@ -8,7 +8,7 @@ import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
-import { layersUnder, namesUnder } from '@open-pencil/test-support/fig/traversal'
+import { layersUnder, namesUnder } from '@open-pencil/test-support/traversal'
 
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 import { populateFigInternalPages } from '#core/kiwi/fig/session/document-state'

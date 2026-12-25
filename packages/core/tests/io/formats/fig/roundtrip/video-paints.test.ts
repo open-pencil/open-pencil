@@ -7,7 +7,7 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec, type Paint } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 setDefaultTimeout(60_000)
 

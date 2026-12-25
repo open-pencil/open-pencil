@@ -20,7 +20,6 @@
     "./fig/page": "./src/fig/page.ts",
     "./fig/schema": "./src/fig/schema.ts",
     "./fig/shader-definition": "./src/fig/shader-definition.ts",
-    "./fig/traversal": "./src/fig/traversal.ts",
     "./fig/variable-expressions": "./src/fig/variable-expressions.ts",
     "./fonts/bundled": "./src/fonts/bundled.ts",
     "./fonts/files": "./src/fonts/files.ts",
@@ -34,6 +33,7 @@
     "./scaling": "./src/scaling.ts",
     "./scene": "./src/scene.ts",
     "./sketch/archive": "./src/sketch/archive.ts",
+    "./traversal": "./src/traversal.ts",
     "./undo": "./src/undo.ts",
     "./vue/renderer": "./src/vue/renderer.ts",
     "./vue/sfc": "./src/vue/sfc.ts"

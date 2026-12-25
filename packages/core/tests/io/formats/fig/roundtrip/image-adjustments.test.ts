@@ -5,9 +5,10 @@ import { encodeArchive, open } from '#core-tests/helpers/fig/archive'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 
@@ -67,11 +68,8 @@ async function adjustedPhotoArchive(): Promise<Uint8Array> {
   return encodeArchive(parsed, [{ name: `images/${PHOTO_NAME}`, data: PHOTO }])
 }
 
-function photoIn(graph: SceneGraph): SceneNode {
-  return expectDefined(
-    [...graph.nodes.values()].find((node) => node.name === 'Photo'),
-    'photo layer'
-  )
+function photoIn(graph: SceneGraph) {
+  return layerNamed(graph, 'Photo')
 }
 
 describe('roundtrip: image adjustments', () => {

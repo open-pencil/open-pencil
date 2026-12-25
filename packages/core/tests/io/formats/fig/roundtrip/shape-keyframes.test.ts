@@ -9,6 +9,7 @@ import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 beforeAll(initCodec)
 
@@ -35,8 +36,7 @@ function shapedGraph(): SceneGraph {
   return graph
 }
 
-const morphOf = (graph: SceneGraph) =>
-  expectDefined([...graph.getAllNodes()].find((node) => node.name === 'Morph'))
+const morphOf = (graph: SceneGraph) => layerNamed(graph, 'Morph')
 
 describe('shape keyframes in .fig files', () => {
   test('are kept beside the layer and read back onto its path', async () => {

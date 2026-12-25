@@ -6,10 +6,11 @@ import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { createFigDocumentSession } from '@open-pencil/fig'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import { shownMissingComponentId } from '@open-pencil/scene-graph/instances'
 import { guid } from '@open-pencil/test-support/fig/guid'
 import { childOf } from '@open-pencil/test-support/fig/page'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 const box = (width: number, height: number, x = 0) => ({
   size: { x: width, y: height },
@@ -89,14 +90,6 @@ async function openedPages(records: NodeChange[]): Promise<SceneGraph> {
     session.loadPage(page.id)
   }
   return session.graph
-}
-
-function layerNamed(graph: SceneGraph, name: string): SceneNode {
-  const layer = [...graph.getAllNodes()].find((node) => node.name === name)
-  if (!layer) {
-    throw new Error(`No layer ${name}`)
-  }
-  return layer
 }
 
 beforeAll(initCodec)

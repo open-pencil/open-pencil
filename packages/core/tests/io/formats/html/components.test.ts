@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
-import { bound, kit, named } from '#core-tests/helpers/html/kit'
+import { bound, kit } from '#core-tests/helpers/html/kit'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 describe('components a page marks', () => {
   test('become a set with its variants and one property they share', async () => {
-    const set = named(await kit(), 'Button')
+    const set = layerNamed(await kit(), 'Button')
     expect(set.type).toBe('COMPONENT_SET')
     expect(
       set.componentPropertyDefinitions.map(({ name, type, defaultValue, variantOptions }) => ({
@@ -30,14 +31,14 @@ describe('components a page marks', () => {
   test('take slots and visibility, and survive a .fig round trip', async () => {
     const bytes = await exportFigFile(await kit())
     const graph = await parseFigFile(bytes.slice().buffer)
-    const card = named(graph, 'Card')
+    const card = layerNamed(graph, 'Card')
     expect(card.type).toBe('COMPONENT')
     expect(card.componentPropertyDefinitions.map(({ name, type }) => [name, type]).sort()).toEqual([
       ['Content', 'SLOT'],
       ['Hint', 'BOOLEAN']
     ])
-    expect(named(graph, 'Button').componentPropertyDefinitions).toHaveLength(2)
-    expect(bound(graph, named(graph, 'State=Rest'), 'fills/0/color')).toBe('primary')
+    expect(layerNamed(graph, 'Button').componentPropertyDefinitions).toHaveLength(2)
+    expect(bound(graph, layerNamed(graph, 'State=Rest'), 'fills/0/color')).toBe('primary')
   })
 
   test('keep the look of the element that held a set', async () => {
@@ -45,10 +46,10 @@ describe('components a page marks', () => {
       '<div data-op-component-set="Dot" style="padding:10px;background:var(--brand)"><i data-op-component="Size=S" style="display:block;width:9px;height:9px;background:blue"></i></div>',
       { cssText: ':root { --brand: #ff0000 }', variables: {}, components: true }
     )
-    const set = named(graph, 'Dot')
+    const set = layerNamed(graph, 'Dot')
     expect(set.fills).toHaveLength(1)
     expect(bound(graph, set, 'fills/0/color')).toBe('brand')
-    expect(named(graph, 'Size=S')).toMatchObject({ x: 10, y: 10 })
+    expect(layerNamed(graph, 'Size=S')).toMatchObject({ x: 10, y: 10 })
   })
 
   test('paint nothing behind text they wrap', async () => {
@@ -56,7 +57,7 @@ describe('components a page marks', () => {
       '<p data-op-component="Label" style="color:white">Hi</p>',
       { components: true }
     )
-    expect(named(graph, 'Label')).toMatchObject({ type: 'COMPONENT', fills: [] })
+    expect(layerNamed(graph, 'Label')).toMatchObject({ type: 'COMPONENT', fills: [] })
   })
 
   test('leave out a box beside them that shows nothing and takes no room', async () => {
@@ -65,7 +66,7 @@ describe('components a page marks', () => {
       `<div data-op-component-set="Check"><button data-op-component="Checked=false">A</button>${hidden}<button data-op-component="Checked=true">B</button>${hidden}</div>`,
       { components: true }
     )
-    const set = named(graph, 'Check')
+    const set = layerNamed(graph, 'Check')
     expect(graph.getChildren(set.id).map((child) => child.type)).toEqual(['COMPONENT', 'COMPONENT'])
   })
 
@@ -74,7 +75,7 @@ describe('components a page marks', () => {
       '<div data-op-component-set="Check"><button data-op-component="Checked=false">A</button><i data-op-component="Ghost" style="position:absolute;opacity:0">x</i></div>',
       { components: true }
     )
-    expect(graph.getChildren(named(graph, 'Check').id).map((child) => child.name)).toEqual([
+    expect(graph.getChildren(layerNamed(graph, 'Check').id).map((child) => child.name)).toEqual([
       'Checked=false'
     ])
   })
@@ -87,7 +88,10 @@ describe('components a page marks', () => {
       </div>`,
       { components: true }
     )
-    expect([named(graph, 'Card').visible, named(graph, 'Chip').visible]).toEqual([false, false])
+    expect([layerNamed(graph, 'Card').visible, layerNamed(graph, 'Chip').visible]).toEqual([
+      false,
+      false
+    ])
   })
 
   test('refuse a mark on a word inside a sentence', async () => {

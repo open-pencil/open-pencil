@@ -20,6 +20,7 @@ import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import type { KeyframeTrack } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 beforeAll(initCodec)
 
@@ -86,15 +87,12 @@ function scene(): { graph: SceneGraph; frame: SceneNode } {
   return { graph, frame }
 }
 
-const named = (graph: SceneGraph, name: string) =>
-  expectDefined([...graph.getAllNodes()].find((node) => node.name === name))
-
 test('a saved file keeps its layers’ keyframes and its frames’ timelines', async () => {
   const { graph } = scene()
   const bytes = (await exportFigFile(graph)).slice().buffer as ArrayBuffer
   const reopened = await parseFigFile(bytes, { populate: 'all' })
-  expect(named(reopened, 'Box').keyframeTracks).toEqual(TRACKS)
-  expect(named(reopened, 'Scene').timeline).toEqual({
+  expect(layerNamed(reopened, 'Box').keyframeTracks).toEqual(TRACKS)
+  expect(layerNamed(reopened, 'Scene').timeline).toEqual({
     duration: 3,
     autoplay: false,
     loop: true,
@@ -109,7 +107,7 @@ test('a copy pasted back keeps its keyframes', async () => {
   const parsed = expectDefined(await parseFigmaClipboard(html))
   const target = new SceneGraph()
   importClipboardNodes(parsed.nodes, target, target.getPages()[0].id, 0, 0, parsed.blobs)
-  expect(named(target, 'Box').keyframeTracks).toEqual(TRACKS)
+  expect(layerNamed(target, 'Box').keyframeTracks).toEqual(TRACKS)
 })
 
 test('a file saved before Figma Motion takes its tracks with a schema that can write them', async () => {
@@ -130,7 +128,7 @@ test('a file saved before Figma Motion takes its tracks with a schema that can w
   graph.figSchemaDeflated = deflateSync(encodeBinarySchema(schema))
   const bytes = (await exportFigFile(graph)).slice().buffer as ArrayBuffer
   const reopened = await parseFigFile(bytes, { populate: 'all' })
-  expect(named(reopened, 'Box').keyframeTracks).toEqual(TRACKS)
+  expect(layerNamed(reopened, 'Box').keyframeTracks).toEqual(TRACKS)
   const saved = decodeBinarySchema(inflateSync(expectDefined(reopened.figSchemaDeflated)))
   const savedNodeChange = saved.definitions.find((definition) => definition.name === 'NodeChange')
   expect(savedNodeChange?.fields.find((field) => field.name === 'fileOnlyNote')?.value).toBe(
@@ -158,13 +156,13 @@ test('a saved file names each track once, and a removed track nowhere', async ()
   const reopened = await parseFigFile(once.slice().buffer as ArrayBuffer, { populate: 'all' })
   const twice = await exportFigFile(reopened)
   expect(keyframeExpressions(twice)).toBe(4)
-  const box = named(reopened, 'Box')
+  const box = layerNamed(reopened, 'Box')
   const { 'fills/0/color': _removed, ...kept } = box.keyframeTracks
   reopened.updateNode(box.id, { keyframeTracks: kept })
   const saved = await exportFigFile(reopened)
   expect(keyframeExpressions(saved)).toBe(3)
   const again = await parseFigFile(saved.slice().buffer as ArrayBuffer, { populate: 'all' })
-  expect(Object.keys(named(again, 'Box').keyframeTracks).toSorted()).toEqual([
+  expect(Object.keys(layerNamed(again, 'Box').keyframeTracks).toSorted()).toEqual([
     'motion/translation',
     'opacity',
     'width'
@@ -228,6 +226,6 @@ test('a rewritten effect field the layer keeps nowhere keeps the static value it
   }
   const opened = await parseFigFile(encodeArchive(parsed).slice().buffer, { populate: 'all' })
   // An edit makes the save write the layer afresh rather than copy its record.
-  opened.updateNode(named(opened, 'Glass').id, { name: 'Lens' })
+  opened.updateNode(layerNamed(opened, 'Glass').id, { name: 'Lens' })
   expect(savedSplay(await exportFigFile(opened))).toBe(9)
 })

@@ -19,7 +19,7 @@ import {
   SHADER_ASSET,
   shaderDefinitionRecords
 } from '@open-pencil/test-support/fig/shader-definition'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 const SOLID: Paint = {
   type: 'SOLID',

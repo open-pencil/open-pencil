@@ -1,7 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
 import { open } from '#core-tests/helpers/fig/archive'
-import { exportBothWays, layerNamed, pageNamed, recordsOf } from '#core-tests/helpers/fig/patch'
+import { exportBothWays, recordsOf } from '#core-tests/helpers/fig/patch'
 import { isEqual } from 'es-toolkit/predicate'
 
 import { exportFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
@@ -10,6 +10,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { setDefaultMode } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed, pageNamed } from '@open-pencil/test-support/traversal'
 
 import { populateFigInternalPages } from '#core/kiwi/fig/session/document-state'
 import { reconcileVariableLayouts } from '#core/layout/variables'

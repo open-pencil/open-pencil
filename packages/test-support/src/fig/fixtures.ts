@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { collectAllNodes } from '#test-support/fig/traversal'
 import { FIXTURES, readFixtureArrayBuffer } from '#test-support/paths'
+import { collectAllNodes } from '#test-support/traversal'
 import * as v from 'valibot'
 
 import { parseFigFile, type ParseFigFileOptions } from '@open-pencil/core/io/formats/fig'
