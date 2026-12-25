@@ -11,6 +11,7 @@ import {
 } from '@open-pencil/scene-graph'
 import { textVerticalOffset } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { polygonBlob } from '@open-pencil/test-support/geometry'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 import { buildParagraph } from '#core/canvas/text'
@@ -25,9 +26,6 @@ import { withTextInkMeasurer } from '#core/text/ink'
 const SIZE = 128
 const FONT_SIZE = 20
 const BOX = { x: 40, y: 50, width: 40, height: 20 }
-const MOVE_TO = 1
-const LINE_TO = 2
-const CLOSE = 0
 const GLYPH_BOTTOM_EMS = -0.25
 const GLYPH_TOP_EMS = 1.25
 const LARGE_SIZE = 32
@@ -56,28 +54,14 @@ afterAll(() => {
   loaded.destroy()
 })
 
-function rectangleCommandsBlob(bottom: number, top: number): Uint8Array {
-  const points = [
-    [0, bottom],
-    [1, bottom],
-    [1, top],
-    [0, top]
-  ]
-  const blob = new Uint8Array(points.length * 9 + 1)
-  const view = new DataView(blob.buffer)
-  for (const [index, [x, y]] of points.entries()) {
-    const offset = index * 9
-    blob[offset] = index === 0 ? MOVE_TO : LINE_TO
-    view.setFloat32(offset + 1, x, true)
-    view.setFloat32(offset + 5, y, true)
-  }
-  blob[points.length * 9] = CLOSE
-  return blob
-}
-
 function savedGlyph(placement: Partial<DerivedTextGlyph> = {}): DerivedTextGlyph {
   return {
-    commandsBlob: rectangleCommandsBlob(GLYPH_BOTTOM_EMS, GLYPH_TOP_EMS),
+    commandsBlob: polygonBlob([
+      [0, GLYPH_BOTTOM_EMS],
+      [1, GLYPH_BOTTOM_EMS],
+      [1, GLYPH_TOP_EMS],
+      [0, GLYPH_TOP_EMS]
+    ]),
     x: 0,
     y: BOX.height,
     fontSize: FONT_SIZE,
@@ -296,7 +280,12 @@ const drawnCases: Array<[string, SkiaRenderer, Partial<SceneNode>]> = [
         textDecoration,
         derivedTextGlyphs: [0, 1].map((index) =>
           savedGlyph({
-            commandsBlob: rectangleCommandsBlob(0, GLYPH_TOP_EMS),
+            commandsBlob: polygonBlob([
+              [0, 0],
+              [1, 0],
+              [1, GLYPH_TOP_EMS],
+              [0, GLYPH_TOP_EMS]
+            ]),
             x: index * FONT_SIZE,
             firstCharacter: index
           })

@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
@@ -12,24 +13,6 @@ let ck: Awaited<ReturnType<typeof getCanvasKit>>
 beforeAll(async () => {
   ck = await getCanvasKit()
 })
-
-/** A unit square outline in the glyph commands blob format, drawn up from the baseline. */
-function squareCommandsBlob(): Uint8Array {
-  const corners = [
-    [1, 0, 0],
-    [2, 1, 0],
-    [2, 1, 1],
-    [2, 0, 1]
-  ] as const
-  const blob = new Uint8Array(1 + corners.length * 9)
-  const view = new DataView(blob.buffer)
-  corners.forEach(([command, x, y], index) => {
-    blob[index * 9] = command
-    view.setFloat32(index * 9 + 1, x, true)
-    view.setFloat32(index * 9 + 5, y, true)
-  })
-  return blob
-}
 
 interface ExportedText {
   height: number
@@ -51,7 +34,7 @@ function exportSavedGlyphText(baselines: number[], props: Partial<SceneNode>): E
     textAutoResize: 'NONE',
     fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
     derivedTextGlyphs: baselines.map((y) => ({
-      commandsBlob: squareCommandsBlob(),
+      commandsBlob: rectBlob(rect(0, 0, 1, 1)),
       x: 0,
       y,
       fontSize: 20,
@@ -140,7 +123,7 @@ test('a translucent bottom-aligned text mask reveals what lies under its lines a
     opacity: 0.5,
     fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
     derivedTextGlyphs: [-5, 25].map((y) => ({
-      commandsBlob: squareCommandsBlob(),
+      commandsBlob: rectBlob(rect(0, 0, 1, 1)),
       x: 0,
       y,
       fontSize: 20,

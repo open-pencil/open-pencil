@@ -1,13 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { derivedGlyphRenderer, exportedPixels } from '#core-tests/canvas/text/derived/helpers'
-import { outlineCommandsBlob, squareCommandsBlob } from '#core-tests/helpers/saved-glyphs'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { maxOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { polygonBlob, rectBlob, rect } from '@open-pencil/test-support/geometry'
 import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -30,7 +30,7 @@ function savedGlyphAlphas(node: { fontSize: number; fontWeight: number }, scale:
     height: side,
     derivedTextGlyphs: [
       {
-        commandsBlob: outlineCommandsBlob([
+        commandsBlob: polygonBlob([
           [0, 0],
           [1, 0],
           [0, 1]
@@ -86,8 +86,8 @@ describe('derived text rendering', () => {
         }
       ],
       derivedTextGlyphs: [
-        { commandsBlob: squareCommandsBlob(), x: 0, y: 10, fontSize: 10, firstCharacter: 0 },
-        { commandsBlob: squareCommandsBlob(), x: 20, y: 10, fontSize: 10, firstCharacter: 3 }
+        { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 0, y: 10, fontSize: 10, firstCharacter: 0 },
+        { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 20, y: 10, fontSize: 10, firstCharacter: 3 }
       ]
     })
     const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
@@ -165,7 +165,7 @@ describe('derived text rendering', () => {
       fills: [solid(0, 0, 0)],
       derivedTextGlyphs: [
         {
-          commandsBlob: squareCommandsBlob(),
+          commandsBlob: rectBlob(rect(0, 0, 1, 1)),
           x: 2,
           y: 12,
           fontSize: 10

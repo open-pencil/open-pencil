@@ -5,6 +5,7 @@ import { expectRgbaPixels } from '#core-tests/canvas/helpers'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas'
@@ -47,25 +48,6 @@ function differenceRatio(a: Uint8Array, b: Uint8Array, tolerance = 8) {
     if (Math.abs(a[index] - b[index]) > tolerance) different++
   }
   return different / a.length
-}
-
-function squareCommandsBlob(): Uint8Array {
-  const blob = new Uint8Array(1 + 4 * 9 + 1)
-  const view = new DataView(blob.buffer)
-  let offset = 0
-  for (const [command, x, y] of [
-    [1, 0, 0],
-    [2, 1, 0],
-    [2, 1, 1],
-    [2, 0, 1]
-  ] as const) {
-    blob[offset] = command
-    view.setFloat32(offset + 1, x, true)
-    view.setFloat32(offset + 5, y, true)
-    offset += 9
-  }
-  blob[offset] = 0
-  return blob
 }
 
 function testImageBytes(): Uint8Array {
@@ -194,9 +176,9 @@ function createParityGraph() {
     fontSize: 22,
     fills: [solid(0.15, 0.1, 0.75)],
     derivedTextGlyphs: [
-      { commandsBlob: squareCommandsBlob(), x: 0, y: 22, fontSize: 18 },
-      { commandsBlob: squareCommandsBlob(), x: 20, y: 22, fontSize: 18 },
-      { commandsBlob: squareCommandsBlob(), x: 40, y: 22, fontSize: 18 }
+      { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 0, y: 22, fontSize: 18 },
+      { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 20, y: 22, fontSize: 18 },
+      { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 40, y: 22, fontSize: 18 }
     ]
   })
   return { graph, page }

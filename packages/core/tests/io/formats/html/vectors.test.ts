@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { moveTo } from '#core-tests/io/formats/svg/export/helpers'
-
 import type { DesignElement, DesignNode } from '@open-pencil/dom-css/export'
 import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { moveBlob } from '@open-pencil/test-support/geometry'
 
 import { buildIconData } from '#core/icons/artwork'
 import { placeIcon } from '#core/icons/render'
@@ -359,7 +358,7 @@ const network = {
   segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
   regions: []
 }
-const outline = [{ windingRule: 'NONZERO' as const, commandsBlob: moveTo(1, 1) }]
+const outline = [{ windingRule: 'NONZERO' as const, commandsBlob: moveBlob(1, 1) }]
 const isOutline = (shape: DesignElement) => shape.attrs.d === 'M1 1'
 
 describe('a layer its timeline trims, as the HTML vector renderer draws it', () => {

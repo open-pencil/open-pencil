@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { contoursBlob, fill, setup, stroke } from '../helpers/outline'
+import { contoursBlob } from '@open-pencil/test-support/geometry'
+
+import { fill, setup, stroke } from '../helpers/outline'
 
 describe('vector networks and saved geometry', () => {
   test("a fill's pad follows the filled area, not a stray open segment", () => {

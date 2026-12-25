@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { Fill } from '@open-pencil/scene-graph'
+import { moveBlob } from '@open-pencil/test-support/geometry'
 
-import { BLACK_STROKE, moveTo, paths, rects, solid, svgOf } from './helpers'
+import { BLACK_STROKE, paths, rects, solid, svgOf } from './helpers'
 
 describe('a stroke over fills SVG cannot all draw', () => {
   const stroke = BLACK_STROKE
@@ -53,7 +54,7 @@ describe('a stroke over fills SVG cannot all draw', () => {
           segments: [],
           regions: [{ windingRule: 'NONZERO', loops: [], fills: [solid(0, 0, 1, 1, 1), noise] }]
         },
-        fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(0, 0) }]
+        fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveBlob(0, 0) }]
       }).id
     ])
     expect(paths(svg)).toEqual([
@@ -81,8 +82,8 @@ describe('a vector with several filled regions exported to SVG', () => {
           ]
         },
         fillGeometry: [
-          { windingRule: 'NONZERO', commandsBlob: moveTo(0, 0) },
-          { windingRule: 'NONZERO', commandsBlob: moveTo(10, 0) }
+          { windingRule: 'NONZERO', commandsBlob: moveBlob(0, 0) },
+          { windingRule: 'NONZERO', commandsBlob: moveBlob(10, 0) }
         ]
       }).id
     ])

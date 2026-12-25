@@ -25,24 +25,6 @@ export const stroke = (
   ...overrides
 })
 
-/** A Figma geometry blob for straight contours, each closed. */
-export function contoursBlob(contours: Array<Array<[number, number]>>): Uint8Array {
-  const size = contours.reduce((sum, contour) => sum + contour.length * 9 + 1, 0)
-  const blob = new Uint8Array(size)
-  const view = new DataView(blob.buffer)
-  let offset = 0
-  for (const contour of contours) {
-    for (const [index, [x, y]] of contour.entries()) {
-      blob[offset++] = index === 0 ? 1 : 2
-      view.setFloat32(offset, x, true)
-      view.setFloat32(offset + 4, y, true)
-      offset += 8
-    }
-    blob[offset++] = 0
-  }
-  return blob
-}
-
 /** An open path along the x axis from 0 to `length`. */
 export function straight(length: number) {
   return {

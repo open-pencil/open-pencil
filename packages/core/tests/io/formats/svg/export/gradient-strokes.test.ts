@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { Fill, SceneGraph, Stroke } from '@open-pencil/scene-graph'
+import { moveBlob } from '@open-pencil/test-support/geometry'
 import { pngHeader } from '@open-pencil/test-support/png'
 
-import { BLACK_STROKE, moveTo, paths, rects, svgOf } from './helpers'
+import { BLACK_STROKE, paths, rects, svgOf } from './helpers'
 
 const IMAGE_HASH = 'svg-stroke-paint-image'
 
@@ -146,8 +147,8 @@ describe('a gradient stroke exports as the gradient the canvas strokes with', ()
         width: 10,
         height: 10,
         strokes: [{ ...RED_TO_BLUE, opacity: 0.5 }],
-        fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(0, 0) }],
-        strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(1, 1) }]
+        fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveBlob(0, 0) }],
+        strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveBlob(1, 1) }]
       }).id
     ])
     expect(paths(svg)).toEqual([
@@ -163,8 +164,8 @@ describe('a gradient stroke exports as the gradient the canvas strokes with', ()
         height: 10,
         strokes: [RED_TO_BLUE],
         strokeGeometry: [
-          { windingRule: 'EVENODD', commandsBlob: moveTo(1, 1) },
-          { windingRule: 'NONZERO', commandsBlob: moveTo(2, 2) }
+          { windingRule: 'EVENODD', commandsBlob: moveBlob(1, 1) },
+          { windingRule: 'NONZERO', commandsBlob: moveBlob(2, 2) }
         ]
       }).id
     ])
@@ -181,7 +182,7 @@ describe('a gradient stroke exports as the gradient the canvas strokes with', ()
         width: 20,
         height: 20,
         strokes: [{ ...RED_TO_BLUE, opacity: 0.5 }],
-        strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(2, 3) }]
+        strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveBlob(2, 3) }]
       }).id
     ])
     expect(svg.indexOf('<text')).toBeLessThan(svg.indexOf('<path'))
@@ -198,8 +199,8 @@ describe('a gradient stroke exports as the gradient the canvas strokes with', ()
         width: 20,
         height: 20,
         strokes: [RED_TO_BLUE],
-        strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(2, 3) }],
-        derivedTextGlyphs: [{ commandsBlob: moveTo(0, 0), x: 0, y: 0, fontSize: 14 }],
+        strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveBlob(2, 3) }],
+        derivedTextGlyphs: [{ commandsBlob: moveBlob(0, 0), x: 0, y: 0, fontSize: 14 }],
         textPathData: {
           network: { vertices: [], segments: [], regions: [] },
           normalizedSize: { x: 20, y: 20 },
@@ -229,7 +230,7 @@ describe('a gradient stroke exports as the gradient the canvas strokes with', ()
         width: 20,
         height: 20,
         strokes: [{ ...RED_TO_BLUE, align: 'INSIDE' }],
-        strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(2, 3) }]
+        strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveBlob(2, 3) }]
       }).id
     ])
     expect(paths(withoutDefs(svg))).toEqual([

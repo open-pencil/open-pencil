@@ -9,32 +9,13 @@ import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { asDouble } from '@open-pencil/test-support/doubles'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 
 import { NodePathCaches } from '#core/canvas/paths/cache'
 import { renderSceneToCanvas } from '#core/canvas/renderer/pipeline'
 import { prepareSelectionRenderGraph } from '#core/io/formats/raster/render'
 import { extractExportGraph } from '#core/io/subgraph'
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
-
-function rectangleCommandsBlob(x: number, y: number, width: number, height: number): Uint8Array {
-  const blob = new Uint8Array(1 + 4 * 9 + 1)
-  const view = new DataView(blob.buffer)
-  const points = [
-    { command: 1, x, y },
-    { command: 2, x: x + width, y },
-    { command: 2, x: x + width, y: y + height },
-    { command: 2, x, y: y + height }
-  ]
-  let offset = 0
-  for (const point of points) {
-    blob[offset] = point.command
-    view.setFloat32(offset + 1, point.x, true)
-    view.setFloat32(offset + 5, point.y, true)
-    offset += 9
-  }
-  blob[offset] = 0
-  return blob
-}
 
 beforeAll(async () => {
   ck = await getCanvasKit()
@@ -232,7 +213,7 @@ describe('raster export', () => {
     const vector = graph.createNode('VECTOR', page.id, {
       width: 10,
       height: 10,
-      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectangleCommandsBlob(1, 1, 8, 8) }],
+      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectBlob(rect(1, 1, 8, 8)) }],
       fills: [
         {
           type: 'SOLID',
