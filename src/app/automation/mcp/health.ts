@@ -3,6 +3,7 @@ import { ref } from 'vue'
 
 import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
 import { parseToolDescriptor, type ToolDescriptor } from '@open-pencil/mcp/tools'
+import { isRecord } from '@open-pencil/std/records'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 import { APP_VERSION } from '@/app/runtime/version'
@@ -62,22 +63,6 @@ export function getAutomationHealthFailure(): MCPFailure | null {
   return healthFailure
 }
 
-interface AutomationHealthRecord {
-  status?: unknown
-  version?: unknown
-  installCommand?: unknown
-  authRequired?: unknown
-  discoveryPath?: unknown
-  tools?: unknown
-  agentSessionEvents?: unknown
-  clientTokens?: unknown
-  rootList?: unknown
-}
-
-function isAutomationHealthRecord(value: unknown): value is AutomationHealthRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function optionalString(value: unknown): string | null | undefined {
   if (value === undefined) return undefined
   return typeof value === 'string' ? value : null
@@ -101,7 +86,7 @@ function parseToolDescriptors(value: unknown): ToolDescriptor[] | null | undefin
 }
 
 function parseAutomationHealth(value: unknown): AutomationHealth | null {
-  if (!isAutomationHealthRecord(value)) return null
+  if (!isRecord(value)) return null
   if (value.status !== 'ok' && value.status !== 'no_app') return null
   const version = optionalString(value.version)
   const authRequired = optionalBoolean(value.authRequired)

@@ -8,6 +8,7 @@ import { isEmptyObject } from 'es-toolkit'
 
 import { appendAll } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
+import { isRecord } from '@open-pencil/std/records'
 
 import type { FigmaAPI } from '#core/figma-api'
 
@@ -66,7 +67,7 @@ function appendStepWarning(result: unknown, budget: StepBudget): unknown {
   const remaining = budget.max - budget.current
   if (remaining > STEP_WARNING_THRESHOLD) return result
   const warning = `⚠ ${remaining} steps remaining out of ${budget.max}. Wrap up: finish critical fixes, skip polish. User can send "continue" for more steps.`
-  if (result && typeof result === 'object' && !Array.isArray(result)) {
+  if (isRecord(result)) {
     return { ...result, _warning: warning }
   }
   return { result, _warning: warning }

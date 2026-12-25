@@ -763,6 +763,7 @@
       "version": "0.19.0",
       "dependencies": {
         "@hpcc-js/wasm-zstd": "^1.16.2",
+        "@open-pencil/std": "workspace:*",
         "fflate": "^0.8.3",
       },
       "devDependencies": {
@@ -1365,6 +1366,7 @@
     "tools/generate/visual-oracles": {
       "name": "@open-pencil/visual-oracles-tools",
       "dependencies": {
+        "@open-pencil/std": "workspace:*",
         "citty": "^0.2.2",
       },
     },
@@ -1384,6 +1386,7 @@
       "name": "@open-pencil/package-artifacts-tools",
       "version": "0.0.0",
       "dependencies": {
+        "@open-pencil/std": "workspace:*",
         "@publint/pack": "^0.1.5",
         "binaryen": "132.0.0",
         "pkg-types": "^2.3.1",

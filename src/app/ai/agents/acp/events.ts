@@ -6,6 +6,7 @@ import * as v from 'valibot'
 import { OPEN_PENCIL_MCP_SERVER } from '@open-pencil/core/constants'
 import { appendAll } from '@open-pencil/std/arrays'
 import type { JSONObject } from '@open-pencil/std/json'
+import { isRecord, type UnknownRecord } from '@open-pencil/std/records'
 
 import { createReplyStream, type ReplyToolCall } from '@/app/ai/reply/stream'
 
@@ -43,14 +44,7 @@ const codexMCPInputSchema = v.object({
 })
 /** Codex's `{ result, error }`; both keys are always there, and an array is never one. */
 const codexMCPOutputSchema = v.pipe(
-  v.custom<Record<string, unknown>>(
-    (value) =>
-      typeof value === 'object' &&
-      value !== null &&
-      !Array.isArray(value) &&
-      'result' in value &&
-      'error' in value
-  ),
+  v.custom<UnknownRecord>((value) => isRecord(value) && 'result' in value && 'error' in value),
   v.object({ result: v.unknown(), error: v.unknown() })
 )
 const claudeMetaSchema = v.object({ claudeCode: v.object({ toolName: v.string() }) })

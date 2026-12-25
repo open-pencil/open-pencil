@@ -346,6 +346,7 @@
     {
       "files": ["tools/ci/policy/src/**/*.ts"],
       "rules": {
+        "@open-pencil/data/no-hand-rolled-std-helpers": "off",
         "@open-pencil/data/prefer-es-toolkit": "off"
       }
     },

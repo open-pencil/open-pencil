@@ -1,5 +1,7 @@
 import * as v from 'valibot'
 
+import { isRecord } from '@open-pencil/std/records'
+
 export type PackageTarget = string | null | PackageTarget[] | { [condition: string]: PackageTarget }
 
 export const packageTargetSchema: v.GenericSchema<PackageTarget> = v.lazy(() =>
@@ -11,13 +13,7 @@ export const packageTargetSchema: v.GenericSchema<PackageTarget> = v.lazy(() =>
   ])
 )
 
-const objectInputSchema = v.pipe(
-  v.unknown(),
-  v.check(
-    (value) => value !== null && typeof value === 'object' && !Array.isArray(value),
-    'Expected an object, not an array'
-  )
-)
+const objectInputSchema = v.pipe(v.unknown(), v.check(isRecord, 'Expected an object, not an array'))
 const stringsSchema = v.pipe(objectInputSchema, v.record(v.string(), v.string()))
 const nonemptySchema = v.pipe(v.string(), v.nonEmpty())
 

@@ -4,6 +4,7 @@ import { fromUint8Array, isValid, toUint8Array } from 'js-base64'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { migrateInstanceLayers } from '@open-pencil/scene-graph/instances'
+import { isRecord } from '@open-pencil/std/records'
 
 import type { PortableSceneGraphData } from '#core/kiwi/fig/parse/portable-data'
 
@@ -80,13 +81,7 @@ export function decodeStoredLibraryValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(decodeStoredLibraryValue)
   if (!value || typeof value !== 'object') return value
   if ('$openPencilType' in value) {
-    if (
-      value.$openPencilType === OBJECT_TAG &&
-      'value' in value &&
-      value.value &&
-      typeof value.value === 'object' &&
-      !Array.isArray(value.value)
-    ) {
+    if (value.$openPencilType === OBJECT_TAG && 'value' in value && isRecord(value.value)) {
       return mapValues(value.value, decodeStoredLibraryValue)
     }
     if (value.$openPencilType === MAP_TAG && 'entries' in value && Array.isArray(value.entries)) {

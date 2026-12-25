@@ -14,7 +14,11 @@ describe('@open-pencil/data/no-hand-rolled-std-helpers', () => {
     "export const cancelled = (error: Error) => error.name === 'AbortError'",
     "export const cancelled = (error: Error) => 'AbortError' !== error.name",
     "export const hex = (bytes: Uint8Array) => [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')",
-    "export const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')"
+    "export const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')",
+    "export const record = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value)",
+    "export const record = (value: unknown) => value !== null && typeof value === 'object' && !Array.isArray(value)",
+    "export const record = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value)",
+    "export const named = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value) && 'name' in value"
   ])('rejects %s', async (source) => {
     expect(ruleDiagnostics(await lint(source, rules, path), rule)).toHaveLength(1)
   })
@@ -28,7 +32,10 @@ describe('@open-pencil/data/no-hand-rolled-std-helpers', () => {
     "export const code = (value: number) => value.toString(16).padStart(2, '0')",
     "export const cell = (value: number) => value.toString(16).padStart(2, ' ')",
     "export const cells = (values: number[]) => values.map((value) => value.toString(16).padStart(2, ' '))",
-    "export const channels = (values: number[]) => values.map((c) => Math.round(c * 255).toString(16).padStart(2, '0'))"
+    "export const channels = (values: number[]) => values.map((c) => Math.round(c * 255).toString(16).padStart(2, '0'))",
+    "export const object = (value: unknown) => typeof value === 'object' && value !== null",
+    "export const fields = (value: unknown) => typeof value === 'object' && value !== null && !ArrayBuffer.isView(value)",
+    "export const pair = (a: unknown, b: unknown) => typeof a === 'object' && a !== null && !Array.isArray(b)"
   ])('accepts %s', async (source) => {
     expect(ruleDiagnostics(await lint(source, rules, path), rule)).toHaveLength(0)
   })

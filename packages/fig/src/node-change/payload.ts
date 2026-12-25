@@ -1,3 +1,5 @@
+import { isRecord } from '@open-pencil/std/records'
+
 import { isBlobIndexField } from './blobs'
 import type { FigBlobTable } from './blobs'
 import { STACK_ALIGNMENT_VALUES } from './layout-values'
@@ -65,25 +67,26 @@ interface VariableMapEntry {
 }
 
 function isVariableMap(value: unknown): value is VariableMap {
-  return !!value && typeof value === 'object' && !Array.isArray(value) && 'entries' in value
+  return isRecord(value) && 'entries' in value
 }
 
-function isVariableMapEntry(value: unknown): value is VariableMapEntry {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
+/** The data of an entry in a variable map, when the entry is an object. */
+function variableData(entry: unknown): VariableMapEntry['variableData'] {
+  return isRecord(entry) ? (entry as VariableMapEntry).variableData : undefined
 }
 
-function isSupportedVariableMapEntry(value: unknown): boolean {
-  if (!isVariableMapEntry(value)) return false
-  const dataType = value.variableData?.dataType
+function isSupportedVariableMapEntry(entry: unknown): boolean {
+  const data = variableData(entry)
+  const dataType = data?.dataType
   return (
     (typeof dataType === 'string' && SUPPORTED_VARIABLE_DATA_TYPES.has(dataType)) ||
-    !!value.variableData?.value?.propRefValue
+    !!data?.value?.propRefValue
   )
 }
 
-function isPropRefVariableMapEntry(value: unknown): boolean {
-  if (!isVariableMapEntry(value)) return false
-  return value.variableData?.dataType === 'PROP_REF' || !!value.variableData?.value?.propRefValue
+function isPropRefVariableMapEntry(entry: unknown): boolean {
+  const data = variableData(entry)
+  return data?.dataType === 'PROP_REF' || !!data?.value?.propRefValue
 }
 
 export interface MaterializeFigmaPayloadOptions {

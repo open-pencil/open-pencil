@@ -1,6 +1,8 @@
 import { uniq } from 'es-toolkit'
 import * as v from 'valibot'
 
+import { isRecord, type UnknownRecord } from '@open-pencil/std/records'
+
 import { LISTING_PARTS } from '../behaviours/kinds'
 import { behaviourSchema } from '../behaviours/schema'
 import type { OkHCLPayload } from '../color/okhcl'
@@ -53,9 +55,7 @@ const textPathBoxSchema: v.GenericSchema<unknown, Rect> = v.pipe(
 
 /** String-valued entries of a JSON object; other entries are dropped, not rejected. */
 const boundVariablesSchema = v.pipe(
-  v.custom<Record<string, unknown>>(
-    (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
-  ),
+  v.custom<UnknownRecord>(isRecord),
   v.transform((value) =>
     Object.fromEntries(
       Object.entries(value).filter(
