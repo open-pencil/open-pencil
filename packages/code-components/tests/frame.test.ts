@@ -1,7 +1,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 import type { FrameworkAdapter, MountedComponent } from '#code-components/frame/adapter'
-import { serveComponentHost, type ServedComponentHost } from '#code-components/frame/index'
+import {
+  serveComponentHost,
+  type LoadedComponent,
+  type ServedComponentHost
+} from '#code-components/frame/index'
 import { reactAdapter } from '#code-components/frame/react'
 import { vueAdapter } from '#code-components/frame/vue'
 import { HOST_ESCAPE, HOST_REQUEST, type HostAction } from '#code-components/schema'
@@ -71,13 +75,16 @@ function domElement(node: object): Element {
   return node as Element
 }
 
-function serve(mount: FrameworkAdapter['mount']): ServedComponentHost {
+function serve(
+  mount: FrameworkAdapter['mount'],
+  loaded: Omit<LoadedComponent, 'component'> = {}
+): ServedComponentHost {
   const adapter: FrameworkAdapter = { mount, mounts: () => true, modules: {} }
   served = serveComponentHost({
     root: domElement(dom.document.body),
     adapters: { vue: adapter },
     accepts: () => true,
-    load: () => ({ component: {} })
+    load: () => ({ component: {}, ...loaded })
   })
   return served
 }
@@ -91,7 +98,7 @@ function ask(id: string, request: HostAction): void {
   page.dispatchEvent(event)
 }
 
-const mountAction = (mount: string, reads = false): HostAction => ({
+const mountAction = (mount: string, reads = false): Extract<HostAction, { action: 'mount' }> => ({
   action: 'mount',
   mount,
   framework: 'vue',
@@ -151,6 +158,56 @@ describe('a component host frame', () => {
     page.dispatchEvent(used)
 
     expect(posted).toEqual([{ type: HOST_ESCAPE }])
+  })
+})
+
+describe('what a frame knows of a component besides what its framework reads', () => {
+  const size = { name: 'size', types: ['String'], required: false, options: ['sm', 'lg'] }
+
+  test('it renders with a default for each prop a request leaves out, and says which props it takes', async () => {
+    const rendered: unknown[] = []
+    const { component } = counted()
+    serve(
+      (_component, _element, props) => {
+        rendered.push(props)
+        return Promise.resolve({
+          ...component,
+          update: (next) => {
+            rendered.push(next)
+            return Promise.resolve()
+          }
+        })
+      },
+      { props: [size], defaults: { size: 'sm', label: 'Save' } }
+    )
+    ask('r1', { ...mountAction('m1'), props: { label: 'Send' } })
+    await settle()
+    ask('r2', { action: 'update', mount: 'm1', props: {}, reads: false })
+    await settle()
+
+    expect(rendered).toEqual([
+      { size: 'sm', label: 'Send' },
+      { size: 'sm', label: 'Save' }
+    ])
+    expect(posted.at(-1)).toMatchObject({ id: 'r2', ok: true, props: [size] })
+  })
+
+  test('its setup is told which component it is, and whether it is shown live', async () => {
+    const told: unknown[] = []
+    const { component } = counted()
+    serve((_component, _element, _props, _slots, _setup, _signal, context) => {
+      told.push(context)
+      return Promise.resolve(component)
+    })
+    ask('r1', { ...mountAction('m1'), module: '/src/Card.vue', export: 'Title' })
+    await settle()
+    ask('r2', mountAction('m2', true))
+    await settle()
+
+    expect(told).toEqual([
+      { module: '/src/Card.vue', export: 'Title', live: true },
+      { module: undefined, export: undefined, live: false }
+    ])
   })
 })
 

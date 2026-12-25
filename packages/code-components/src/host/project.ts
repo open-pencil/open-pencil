@@ -12,22 +12,28 @@ import { DEADLINE_MS, SECOND_MS, untilAborted } from '@open-pencil/std/timing'
 
 import { DEFAULT_EXPORT } from '../exports'
 import { serveComponentHost, type FrameworkAdapter } from '../frame'
+import { declaredProps } from '../frame/adapter'
 import {
   acceptsEditorOrigin,
   HOST_ROOT_ID,
   PROJECT_CHANGED_EVENT,
   PROJECT_EXPORTS_PATH,
   PROJECT_HOST_CONFIG_ID,
+  PROJECT_PROPS_PATH,
   PROJECT_RELOADING_EVENT,
   reloadsHostPage
 } from '../project'
 import {
+  componentsConfigSchema,
   projectExportsSchema,
   projectHostConfigSchema,
   projectModulesSchema,
+  projectPropsSchema,
   type ComponentFramework,
+  type ComponentProp,
   type ProjectComponent
 } from '../schema'
+import { componentKey, configuredDefaults, configuredProps } from './config'
 
 const adapters: Partial<Record<ComponentFramework, FrameworkAdapter>> = {}
 
@@ -73,6 +79,45 @@ async function moduleExports(
   })
   if (!response.ok) throw new Error('The dev server did not say what the project exports.')
   return v.parse(v.pipe(v.string(), v.parseJson(), projectExportsSchema), await response.text())
+}
+
+/**
+ * The props the types of the component `module` exports by `named` declare, as the page's dev
+ * server reads them; none when it cannot say, as for a project without types.
+ */
+async function typedProps(
+  module: string,
+  named: string | undefined,
+  base: string
+): Promise<ComponentProp[]> {
+  try {
+    const response = await fetch(joinURL(base, PROJECT_PROPS_PATH), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ module, export: named }),
+      signal: AbortSignal.timeout(DEADLINE_MS.request)
+    })
+    if (!response.ok) return []
+    const props = v.safeParse(
+      v.pipe(v.string(), v.parseJson(), projectPropsSchema),
+      await response.text()
+    )
+    return props.success ? props.output : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * What a project's setup module says of its components, by the name it lists each by; nothing
+ * from one that says it in a way the page does not read, which the console says.
+ */
+function componentsConfig(setup: unknown): v.InferOutput<typeof componentsConfigSchema> {
+  if (!isRecord(setup) || setup.components === undefined) return {}
+  const config = v.safeParse(componentsConfigSchema, setup.components)
+  if (config.success) return config.output
+  console.warn("[code-components] The setup module's `components` is not read:", config.issues)
+  return {}
 }
 
 /**
@@ -139,12 +184,13 @@ async function offered(modules: readonly string[], base: string): Promise<Projec
  * Starts answering the editors the page's settings name, with the adapters added so far.
  * `modules` are the project's modules the page offers as components, as its server found them,
  * and `setup` the project's setup module: what it exports under a framework's name goes around
- * every component of that framework.
+ * every component of that framework, and its `components` says what the editor lists of each.
  */
 export function startProjectHost(modules: unknown = [], setup: unknown = {}): void {
   const offers = v.parse(projectModulesSchema, modules)
   const { editors, base } = pageConfig()
   const root = document.getElementById(HOST_ROOT_ID) ?? document.body
+  const configs = componentsConfig(setup)
   const served = serveComponentHost({
     root,
     adapters,
@@ -153,8 +199,19 @@ export function startProjectHost(modules: unknown = [], setup: unknown = {}): vo
     // Asked of the server each time: a module's exports change as its file does.
     components: () => offered(offers, base),
     async load(request) {
-      const { module = '', export: name = DEFAULT_EXPORT } = request
-      return { component: await importedExport(module, name, base) }
+      const { module = '', export: named } = request
+      const key = componentKey(module, named)
+      const config = Object.hasOwn(configs, key) ? configs[key] : undefined
+      const [component, typed] = await Promise.all([
+        importedExport(module, named ?? DEFAULT_EXPORT, base),
+        typedProps(module, named, base)
+      ])
+      return {
+        component,
+        // What the project lists is said on purpose, over what its types happen to say.
+        props: declaredProps(typed, configuredProps(config)),
+        defaults: configuredDefaults(config)
+      }
     }
   })
   addEventListener(PROJECT_CHANGED_EVENT, () => served.changed())

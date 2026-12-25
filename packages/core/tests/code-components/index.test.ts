@@ -215,6 +215,27 @@ test('its props are edited by the types the component declared, then any it sets
   ])
 })
 
+test('a prop whose type names its values is picked from them, whatever it is set to', () => {
+  const graph = makeSceneGraph()
+  const instance = createCodeInstance(graph, graph.getPages()[0].id, {
+    ...COMPONENT,
+    props: { size: 'lg' }
+  })
+  const options = ['sm', 'lg']
+  setCodeInstanceLayers(graph, instance.id, {
+    ...rendered('Hello'),
+    props: [
+      { name: 'size', types: ['String'], required: false, options },
+      { name: 'tone', types: ['String'], required: false, options: [], default: 'plain' }
+    ]
+  })
+
+  expect(codePropControls(getNodeOrThrow(graph, instance.id))).toEqual([
+    { name: 'size', kind: 'select', value: 'lg', set: true, required: false, options },
+    { name: 'tone', kind: 'text', value: 'plain', set: false, required: false, options: [] }
+  ])
+})
+
 /** What a card rendered with `slotLayerId`'s stand-in inside it, below its title. */
 function renderedWithSlot(slotLayerId: string): CodeComponentRender {
   const render = rendered('Hello')

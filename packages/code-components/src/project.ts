@@ -11,6 +11,12 @@ export const PROJECT_HOST_PATH = '/__open-pencil/code-components'
  */
 export const PROJECT_EXPORTS_PATH = `${PROJECT_HOST_PATH}/exports`
 
+/**
+ * Where a project's dev server says which props a component's types declare, under the server's
+ * address: its host page posts the component and takes its props.
+ */
+export const PROJECT_PROPS_PATH = `${PROJECT_HOST_PATH}/props`
+
 /** The element components mount in, in every host page. */
 export const HOST_ROOT_ID = 'root'
 

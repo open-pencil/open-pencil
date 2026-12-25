@@ -13,7 +13,8 @@ import {
   slotElement,
   type ComponentProps,
   type FrameworkAdapter,
-  type MountedComponent
+  type MountedComponent,
+  type SetupContext
 } from './adapter'
 
 /** The name of a prop type's constructor, such as `String`. */
@@ -79,9 +80,10 @@ function vueSlots(slots: readonly SlotBox[]): Record<string, () => Vue.VNode[]> 
 
 /**
  * What a project gives every Vue component the host mounts: it is called with the app each
- * component mounts in before it mounts, to install the plugins the project's own app does.
+ * component mounts in before it mounts, and what the host knows of the component, to install the
+ * plugins the project's own app does.
  */
-export type VueSetup = (app: Vue.App) => void | Promise<void>
+export type VueSetup = (app: Vue.App, context: SetupContext) => void | Promise<void>
 
 async function mount(
   component: unknown,
@@ -89,7 +91,8 @@ async function mount(
   props: ComponentProps,
   slots: readonly SlotBox[],
   setup?: unknown,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  context: SetupContext = { live: false }
 ): Promise<MountedComponent> {
   const current = Vue.shallowRef({ props, slots })
   let failure: unknown
@@ -125,7 +128,7 @@ async function mount(
     await Vue.nextTick()
     if (failure !== undefined) throw toError(failure)
   }
-  if (typeof setup === 'function') await (setup as VueSetup)(app)
+  if (typeof setup === 'function') await (setup as VueSetup)(app, context)
   signal?.throwIfAborted()
   app.mount(element)
   try {

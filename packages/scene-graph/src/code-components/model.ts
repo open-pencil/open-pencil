@@ -13,7 +13,8 @@ import {
   codeSourceSchema,
   type CodeComponent,
   type CodeComponentFramework,
-  type CodeComponentProp
+  type CodeComponentProp,
+  type CodePropOption
 } from './schema'
 
 type WithPluginData = Pick<SceneNode, 'pluginData'>
@@ -270,7 +271,7 @@ export function codeSlotRows(graph: SceneGraph, node: SceneNode): CodeSlotRow[] 
 }
 
 /** How a prop of a code instance is edited: by the type its component declares, else its value's. */
-export type CodePropKind = 'text' | 'number' | 'toggle' | 'json'
+export type CodePropKind = 'text' | 'number' | 'toggle' | 'select' | 'json'
 
 /** One prop of a code instance as a panel edits it. */
 export interface CodePropControl {
@@ -281,6 +282,8 @@ export interface CodePropControl {
   /** Whether the instance sets it, rather than leaving the component its default. */
   set: boolean
   required: boolean
+  /** The values a `select` is picked from. */
+  options?: readonly CodePropOption[]
 }
 
 const KIND_BY_CONSTRUCTOR: Partial<Record<string, CodePropKind>> = {
@@ -296,9 +299,13 @@ function valueKind(value: unknown): CodePropKind {
   return 'json'
 }
 
-/** A prop that takes one declared type is edited as it; any other as its value is. */
-function controlKind(types: readonly string[], value: unknown): CodePropKind {
-  const [only, ...rest] = types
+/**
+ * A prop whose type names its values is picked from them; one that takes one declared type is
+ * edited as it; any other as its value is.
+ */
+function controlKind(prop: CodeComponentProp, value: unknown): CodePropKind {
+  if (prop.options !== undefined && prop.options.length > 0) return 'select'
+  const [only, ...rest] = prop.types
   const declared = rest.length === 0 ? KIND_BY_CONSTRUCTOR[only] : undefined
   if (declared) return declared
   return value === undefined ? 'json' : valueKind(value)
@@ -320,10 +327,11 @@ export function codePropControls(node: WithPluginData): CodePropControl[] {
     const value = set ? component.props[prop.name] : prop.default
     controls.push({
       name: prop.name,
-      kind: controlKind(prop.types, value),
+      kind: controlKind(prop, value),
       value,
       set,
-      required: prop.required
+      required: prop.required,
+      ...(prop.options === undefined ? {} : { options: prop.options })
     })
   }
   const names = new Set(declared.map((prop) => prop.name))

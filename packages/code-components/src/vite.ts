@@ -8,6 +8,7 @@ import { joinURL } from 'ufo'
 import * as v from 'valibot'
 import { parseAst, type Plugin, type ViteDevServer } from 'vite'
 
+import { createPropsReader } from './docgen'
 import { DEFAULT_EXPORT, exportedNames, namesComponent } from './exports'
 import {
   DEFAULT_EDITOR_ORIGINS,
@@ -16,9 +17,10 @@ import {
   PROJECT_EXPORTS_PATH,
   PROJECT_HOST_CONFIG_ID,
   PROJECT_HOST_PATH,
+  PROJECT_PROPS_PATH,
   PROJECT_RELOADING_EVENT
 } from './project'
-import { projectModulesSchema, type ComponentFramework } from './schema'
+import { projectModulesSchema, projectPropsRequestSchema, type ComponentFramework } from './schema'
 
 export interface CodeComponentsOptions {
   /**
@@ -43,9 +45,16 @@ export interface CodeComponentsOptions {
    * A module of the project, from its root, such as `/src/code-components.ts`, that sets every
    * component up as the project's own app does. Its `vue` export is called with the app each
    * Vue component mounts in, to install plugins such as a store or a router; its `react` export
-   * is called with each React component's element and returns it under the app's providers.
+   * is called with each React component's element and returns it under the app's providers;
+   * its `components` export says which props the editor lists for a component.
    */
   setup?: string
+  /**
+   * The config file, from the project's root, whose compiler options the types of React
+   * components are read with, for the props they declare. Without it `tsconfig.app.json`, else
+   * `tsconfig.json`.
+   */
+  tsconfig?: string
 }
 
 /** Where each framework's components are looked for until the project says. */
@@ -93,6 +102,9 @@ function listedFrameworks(root: string): ComponentFramework[] {
 
 /** The exports request's path under the host page's. */
 const EXPORTS_ROUTE = PROJECT_EXPORTS_PATH.slice(PROJECT_HOST_PATH.length)
+
+/** The props request's path under the host page's. */
+const PROPS_ROUTE = PROJECT_PROPS_PATH.slice(PROJECT_HOST_PATH.length)
 
 /** The host page's own module, which starts it. */
 const START_MODULE = 'virtual:open-pencil/code-components-host'
@@ -158,6 +170,12 @@ function componentNames(code: string): string[] {
   }
 }
 
+/** Whether `module` names a file under the project at `root`, and nothing else of the server's. */
+const ofProject = (root: string, module: string) =>
+  module.startsWith('/') &&
+  !/[?#\0]/.test(module) &&
+  resolve(root, module.slice(1)).startsWith(root + sep)
+
 /**
  * Reads which names the project's modules may export components by, from each module as the
  * server transforms it, which is JavaScript whatever it was written in. A module is read again
@@ -167,14 +185,8 @@ function createExportsReader(server: ViteDevServer) {
   const read = new Map<string, { etag: string | undefined; names: string[] }>()
   const root = resolve(server.config.root)
 
-  /** Whether `module` names a file under the project's root, and nothing else of the server's. */
-  const ofProject = (module: string) =>
-    module.startsWith('/') &&
-    !/[?#\0]/.test(module) &&
-    resolve(root, module.slice(1)).startsWith(root + sep)
-
   async function namesOf(module: string): Promise<string[]> {
-    if (!ofProject(module)) return []
+    if (!ofProject(root, module)) return []
     // A module that does not compile now offers nothing until it does.
     const transformed = await server.transformRequest(module).catch(() => null)
     if (!transformed) return []
@@ -275,11 +287,20 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
     },
     configureServer(server) {
       const exportsOf = createExportsReader(server)
-      /** Answers the host page's own request for what the modules it lists export. */
-      async function answerExports(
+      const root = resolve(server.config.root)
+      const propsOf = createPropsReader(root, options.tsconfig)
+      // What a component's types say changes with any file they are written across.
+      server.watcher.on('all', () => propsOf.changed())
+      /**
+       * Answers a request of the host page's own with what `work` makes of its body, read as
+       * `schema` says.
+       */
+      async function answerPage<TSchema extends v.GenericSchema>(
         request: IncomingMessage,
         response: ServerResponse,
-        next: (error?: unknown) => void
+        next: (error?: unknown) => void,
+        schema: TSchema,
+        work: (asked: v.InferOutput<TSchema>) => Promise<unknown>
       ): Promise<void> {
         // Only the page this server serves asks: another site's page is told nothing of the project.
         if (request.method !== 'POST' || request.headers['sec-fetch-site'] !== 'same-origin') {
@@ -289,28 +310,37 @@ export function codeComponents(options: CodeComponentsOptions = {}): Plugin {
         }
         // A request that ends before its body is read rejects, as a page closed meanwhile does.
         try {
-          const modules = v.safeParse(
-            v.pipe(v.string(), v.parseJson(), projectModulesSchema),
+          const asked = v.safeParse(
+            v.pipe(v.string(), v.parseJson(), schema),
             (await requestText(request)) ?? ''
           )
-          if (!modules.success) {
+          if (!asked.success) {
             response.statusCode = 400
             response.end()
             return
           }
-          const exported = await exportsOf(modules.output)
+          const answered = await work(asked.output)
           response.setHeader('Content-Type', 'application/json')
-          response.end(JSON.stringify(exported))
+          response.end(JSON.stringify(answered))
         } catch (error) {
           next(error)
         }
       }
+      /** The props the types of a component of the project declare; none for any other file. */
+      const typedProps = async (asked: v.InferOutput<typeof projectPropsRequestSchema>) =>
+        ofProject(root, asked.module)
+          ? propsOf.props(resolve(root, asked.module.slice(1)), asked.export)
+          : []
       // Under the server's public base, as the editor asks for it: middleware added here runs
       // before Vite's own strips the base from a request.
       server.middlewares.use(
         joinURL(server.config.base, PROJECT_HOST_PATH),
         (request, response, next) => {
-          if (request.url === EXPORTS_ROUTE) void answerExports(request, response, next)
+          if (request.url === EXPORTS_ROUTE) {
+            void answerPage(request, response, next, projectModulesSchema, exportsOf)
+          } else if (request.url === PROPS_ROUTE) {
+            void answerPage(request, response, next, projectPropsRequestSchema, typedProps)
+          }
           // The page itself, not a file under its path.
           else if (request.url !== '/' && request.url !== '') next()
           else void answer(server, response, next)

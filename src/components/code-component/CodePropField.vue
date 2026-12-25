@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import * as v from 'valibot'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import type { CodePropControl } from '@open-pencil/scene-graph/code-components'
 import { randomHex } from '@open-pencil/std/random'
 
 import NumberField from '@/components/inputs/NumberField.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import AppSelect from '@/components/ui/select/AppSelect.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
 /**
  * The value control of one prop of a code component, in the right column of its row, as an
- * instance property's is: text follows what is typed, one undo step for each visit to the field,
- * JSON commits on change or Enter, a number as any number field does, a boolean toggles. JSON
- * that does not parse is not committed, and JSON cleared takes the prop off, which leaves the
- * component its default.
+ * instance property's is: one whose type names its values picks among them, text follows what is
+ * typed, one undo step for each visit to the field, JSON commits on change or Enter, a number as
+ * any number field does, a boolean toggles. JSON that does not parse is not committed, and JSON
+ * cleared takes the prop off, which leaves the component its default.
  */
 const { control, apply } = defineProps<{
   control: CodePropControl
@@ -23,6 +24,16 @@ const { control, apply } = defineProps<{
 }>()
 
 const jsonSchema = v.pipe(v.string(), v.parseJson())
+
+/** The values a select picks from, each by its place among them: they may be of several types. */
+const choices = computed(() =>
+  (control.options ?? []).map((option, index) => ({ value: index, label: String(option) }))
+)
+/** The place of the prop's value among its options; none for a value that is not one of them. */
+const chosen = computed(() => {
+  const options: readonly unknown[] = control.options ?? []
+  return options.indexOf(control.value)
+})
 
 function text(value: unknown): string {
   if (control.kind === 'text') return typeof value === 'string' ? value : ''
@@ -94,6 +105,15 @@ function commit() {
       @update:model-value="void apply($event)"
     />
   </div>
+  <AppSelect
+    v-else-if="control.kind === 'select'"
+    :label="control.name"
+    :model-value="chosen"
+    :options="choices"
+    :placeholder="control.value === undefined ? '' : JSON.stringify(control.value)"
+    :data-property="`code-prop-${control.name}`"
+    @update:model-value="void apply(control.options?.[$event])"
+  />
   <NumberField
     v-else-if="control.kind === 'number'"
     :model-value="typeof control.value === 'number' ? control.value : 0"
