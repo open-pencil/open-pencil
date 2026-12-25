@@ -1,7 +1,7 @@
 import { isEqual } from 'es-toolkit'
 import { pick } from 'es-toolkit/object'
 
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { REPARENTED_SHAPE_FIELDS } from '@open-pencil/scene-graph/fields'
 import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
 import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
@@ -71,15 +71,32 @@ function cameWithCopies(id: string, duplicatedIds: ReadonlySet<string>): boolean
  * them, undo deletes them and restores the previous selection.
  */
 function collectSubtreeIds(
-  ctx: EditorContext,
+  graph: SceneGraph,
   id: string,
   into: string[],
   duplicatedIds?: ReadonlySet<string>
 ) {
-  const node = ctx.graph.getNode(id)
+  const node = graph.getNode(id)
   if (!node || (duplicatedIds && !cameWithCopies(id, duplicatedIds))) return
   into.push(id)
-  for (const childId of node.childIds) collectSubtreeIds(ctx, childId, into, duplicatedIds)
+  for (const childId of node.childIds) collectSubtreeIds(graph, childId, into, duplicatedIds)
+}
+
+/**
+ * Deletes the copies of a drag that ended without a step, and keeps the layers undo would. It
+ * works on the graph, as a gesture also ends when its document turns read-only. Returns the
+ * parents the kept layers went to.
+ */
+export function discardDuplicates(
+  graph: SceneGraph,
+  rootIds: readonly string[],
+  duplicatedIds?: ReadonlySet<string>
+): ReadonlySet<string> {
+  const removed: string[] = []
+  for (const id of rootIds) collectSubtreeIds(graph, id, removed, duplicatedIds)
+  const holderIds = keepOthersLayers(graph, new Set(removed))
+  for (const id of rootIds.toReversed()) graph.deleteNode(id)
+  return holderIds
 }
 
 export function pushCreatedSubtreesUndo(
@@ -93,7 +110,7 @@ export function pushCreatedSubtreesUndo(
   const created: string[] = []
   const parents = new Map<string, SceneNode>()
   for (const id of rootIds) {
-    collectSubtreeIds(ctx, id, created, duplicatedIds)
+    collectSubtreeIds(ctx.graph, id, created, duplicatedIds)
     const parentId = ctx.graph.getNode(id)?.parentId
     const parent = parentId ? (parents.get(parentId) ?? ctx.graph.getNode(parentId)) : undefined
     if (!parent) continue
@@ -159,15 +176,6 @@ export function createUndoActions(ctx: EditorContext) {
   ) {
     const placed = new Set(rootIds)
     pushCreatedSubtreesUndo(ctx, 'Duplicate', rootIds, previousSelection, placed, duplicatedIds)
-  }
-
-  /** Deletes the copies of a cancelled drag, with no undo step, and keeps the layers undo would. */
-  function discardDuplicateMove(rootIds: string[], duplicatedIds?: ReadonlySet<string>) {
-    const removed: string[] = []
-    for (const id of rootIds) collectSubtreeIds(ctx, id, removed, duplicatedIds)
-    const holderIds = keepOthersLayers(ctx.graph, new Set(removed))
-    for (const id of rootIds.toReversed()) ctx.graph.deleteNode(id)
-    ctx.runLayoutForParents(holderIds)
   }
 
   function commitResize(nodeId: string, original: ResizeOriginal) {
@@ -258,7 +266,6 @@ export function createUndoActions(ctx: EditorContext) {
     commitMove,
     commitMoveWithReparent,
     commitDuplicateMove,
-    discardDuplicateMove,
     commitResize,
     commitGroupResize,
     commitNodeUpdate,

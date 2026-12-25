@@ -2,3 +2,4 @@
 - Undoing or redoing an Alt-drag leaves layers that were not part of the copy where collaborators moved them (#3114).
 - Undoing or cancelling an Alt-drag keeps layers that collaborators put into the copy while it was dragged (#3114).
 - Undoing an Alt-drag of a section keeps the layers it was dropped over (#3114).
+- Undoing an edit that made nested frames keeps the order of layers collaborators put into them (#3114).

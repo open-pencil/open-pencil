@@ -16,7 +16,7 @@ import {
 } from '#vue/shared/input/drag-threshold'
 import { findMoveDropTarget, reparentDroppedNodes } from '#vue/shared/input/drop-target'
 export { duplicateAndDrag } from '#vue/shared/input/duplicate-drag'
-import type { Editor } from '@open-pencil/core'
+import { discardDuplicates, type Editor } from '@open-pencil/core'
 
 import { flowBlockBounds, flowOrder, flowSlot, type FlowDrag } from '#vue/shared/input/flow-reorder'
 import { landingOf, previewMove } from '#vue/shared/input/move/policy'
@@ -311,11 +311,15 @@ function keyMoveOnTimeline(d: DragMove, editor: Editor, landings: Landings): boo
   return editor.keyLayerMove(moves)
 }
 
-/** Closes the gaps moved layers leave in auto layout frames. */
-function layOutOriginalParents(d: DragMove, editor: Editor) {
-  for (const parentId of new Set([...d.originals.values()].map((orig) => orig.parentId))) {
+function layOutFlows(parentIds: ReadonlySet<string>, editor: Editor) {
+  for (const parentId of parentIds) {
     if (editor.graph.getNode(parentId)?.layoutMode !== 'NONE') editor.runLayoutForNode(parentId)
   }
+}
+
+/** Closes the gaps moved layers leave in auto layout frames. */
+function layOutOriginalParents(d: DragMove, editor: Editor) {
+  layOutFlows(new Set([...d.originals.values()].map((orig) => orig.parentId)), editor)
 }
 
 /** Control into auto layout: absolute first, so layout keeps the positions the move writes. */
@@ -369,9 +373,13 @@ function placeAbsoluteDrop(d: DragMove, editor: Editor) {
  * Ends a move without recording it: the layers go back where the drag found them, and a
  * duplicate's copies go away with the selection before them coming back.
  */
+function discardCopies(d: DragMove, editor: Editor) {
+  layOutFlows(discardDuplicates(editor.graph, [...d.originals.keys()], d.duplicatedIds), editor)
+}
+
 export function cancelMove(d: DragMove, editor: Editor) {
   if (d.duplicated) {
-    editor.discardDuplicateMove([...d.originals.keys()], d.duplicatedIds)
+    discardCopies(d, editor)
     editor.select([...(d.duplicatedPreviousSelection ?? [])])
   } else {
     restoreOriginalPositions(d, editor)
@@ -408,9 +416,9 @@ function dropInFlow(d: DragMove, place: { parentId: string; index: number }, edi
   })
 }
 
-function discardDuplicates(d: DragMove, editor: Editor) {
+function discardPressedCopies(d: DragMove, editor: Editor) {
   const previousSelection = d.duplicatedPreviousSelection ?? new Set<string>()
-  editor.discardDuplicateMove([...d.originals.keys()], d.duplicatedIds)
+  discardCopies(d, editor)
   editor.select([...previousSelection].filter((id) => id !== d.clickDeselectsId))
   editor.requestRender()
   editor.setDropTarget(null)
@@ -459,7 +467,7 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
   if (indicator) {
     if (getMoveDistance(d) < AUTO_LAYOUT_REORDER_CLICK_SLOP) {
       if (d.duplicated) {
-        discardDuplicates(d, editor)
+        discardPressedCopies(d, editor)
         return
       }
       editor.setDropTarget(null)
@@ -480,7 +488,7 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
     })
 
   if (d.duplicated && !moved) {
-    discardDuplicates(d, editor)
+    discardPressedCopies(d, editor)
     return
   }
 

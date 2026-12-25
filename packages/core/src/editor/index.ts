@@ -43,7 +43,7 @@ export {
   type ShaderHandle
 } from './handles/shader'
 export type { SelectionSpacing } from './alignment'
-export type { MovePlace } from './undo'
+export { discardDuplicates, type MovePlace } from './undo'
 export type { AttachModifiers } from './connectors/attach'
 export {
   replaceSelectionColor,

@@ -467,3 +467,60 @@ test('an Alt press released in place keeps a layer a peer put into the copy', as
     { bindGraphEvents: true }
   )
 })
+
+describe.each([
+  ['the page', null],
+  ['a frame', {}],
+  ['an auto layout row', { layoutMode: 'HORIZONTAL' }]
+] as [string, Partial<SceneNode> | null][])(
+  'layers a peer put at different depths of a copy in %s keep their order',
+  (_name, holder) => {
+    test.each(['cancel', 'undo'])('after %s', async (end) => {
+      await withSyncedStores(
+        async (stores) => {
+          const { hostStore, peerStore } = stores
+          const { graph } = hostStore
+          const { holderId, card } = await heldCardRoom(stores, holder)
+          const before = new Set(graph.getChildren(holderId).map(({ name }) => name))
+          hostStore.select([card])
+          const { drag, originals } = duplicateAndDrag(10, 10, 10, 10, hostStore)
+          handleMoveMove(drag, 250, 30, 250, 30, hostStore)
+          await settleAll()
+          const [copyId] = originals.keys()
+          const peer = peerStore.graph
+          const [body] = getNodeOrThrow(peer, copyId).childIds
+          const behind = peer.createNode('RECTANGLE', copyId, { name: 'Behind' }).id
+          peer.insertChildAt(behind, copyId, 0)
+          peer.createNode('RECTANGLE', body, { name: 'Inside' })
+          peer.createNode('RECTANGLE', copyId, { name: 'InFront' })
+          await settleAll()
+
+          const kept = async () => {
+            await settleAll()
+            expectSameLayerTree(stores, [hostStore.state.currentPageId])
+            expect(graph.getNode(copyId)).toBeUndefined()
+            const names = graph.getChildren(holderId).map(({ name }) => name)
+            expect(names.filter((name) => !before.has(name))).toEqual([
+              'Behind',
+              'Inside',
+              'InFront'
+            ])
+          }
+          if (end === 'cancel') {
+            cancelMove(drag, hostStore)
+            await kept()
+            return
+          }
+          handleMoveUp(drag, hostStore)
+          for (let round = 0; round < 2; round++) {
+            await settleAll()
+            hostStore.undoAction()
+            await kept()
+            hostStore.redoAction()
+          }
+        },
+        { bindGraphEvents: true }
+      )
+    })
+  }
+)

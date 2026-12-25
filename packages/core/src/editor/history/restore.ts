@@ -258,10 +258,18 @@ function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void 
   graph.restoreNodeProperties(update.id, changes, update.fields?.absent[side] ?? [])
 }
 
+/** The layers under `id` that stay, with everything below them, in the order the tree lists them. */
+function layersKeptUnder(graph: SceneGraph, id: string, removedIds: ReadonlySet<string>): string[] {
+  const childIds = graph.getNode(id)?.childIds ?? []
+  return childIds.flatMap((childId) =>
+    removedIds.has(childId) ? layersKeptUnder(graph, childId, removedIds) : [childId]
+  )
+}
+
 /**
  * Moves the children of removed layers that are not removed with them, layers someone else put
- * there, to the nearest parent that stays, where the outermost removed layer was, keeping their
- * place on the canvas. Returns the parents they went to.
+ * there, to the nearest parent that stays, where the outermost removed layer was, in the order
+ * they had and keeping their place on the canvas. Returns the parents they went to.
  */
 export function keepOthersLayers(
   graph: SceneGraph,
@@ -269,21 +277,13 @@ export function keepOthersLayers(
 ): ReadonlySet<string> {
   const holderIds = new Set<string>()
   for (const id of removedIds) {
-    const live = graph.getNode(id)
-    if (!live) continue
-    const others = live.childIds.filter((childId) => !removedIds.has(childId))
-    if (others.length === 0) continue
-    // The nearest ancestor that stays, found by the graph's walk, which stops on a parent cycle,
-    // and the outermost removed layer below it, where the children go.
-    const holder = live.parentId
-      ? graph.closest(live.parentId, (node) => !removedIds.has(node.id))
-      : undefined
+    const parentId = graph.getNode(id)?.parentId
+    const holder = parentId && !removedIds.has(parentId) ? graph.getNode(parentId) : undefined
     if (!holder) continue
-    holderIds.add(holder.id)
-    const outermost = graph.closest(id, (node) => node.parentId === holder.id) ?? live
-    for (const childId of others) {
-      graph.reparentNode(childId, holder.id)
-      graph.insertChildAt(childId, holder.id, holder.childIds.indexOf(outermost.id))
+    for (const keptId of layersKeptUnder(graph, id, removedIds)) {
+      graph.reparentNode(keptId, holder.id)
+      graph.insertChildAt(keptId, holder.id, holder.childIds.indexOf(id))
+      holderIds.add(holder.id)
     }
   }
   return holderIds
