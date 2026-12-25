@@ -210,11 +210,21 @@ describe('an edit of the component around a swapped copy', () => {
       name: 'a stroke paint at the weight of the badge it shows',
       setByRowAuthor: { strokes: [{ ...BLUE, weight: 1, align: 'INSIDE' }] },
       shows: { strokeWeight: 4, strokes: [expect.objectContaining({ ...BLUE, weight: 4 })] }
+    },
+    {
+      name: 'one stroke side, the others of the badge it shows',
+      setByRowAuthor: { independentStrokeWeights: true, borderTopWeight: 3 },
+      shows: { borderTopWeight: 3, borderRightWeight: 4, borderBottomWeight: 4 }
+    },
+    {
+      name: 'one corner, the others of the badge it shows',
+      setByRowAuthor: { independentCorners: true, topLeftRadius: 3 },
+      shows: { topLeftRadius: 3, topRightRadius: 8, bottomLeftRadius: 8 }
     }
   ])('keeps $name through every further edit', ({ setByRowAuthor, shows }) => {
     const { graph, template, copy, editRow } = rowWithSwappedBadge({
       small: { strokes: [{ ...BLUE, weight: 1, align: 'INSIDE' }] },
-      wide: { strokes: [{ ...RED, weight: 4, align: 'INSIDE' }] }
+      wide: { strokes: [{ ...RED, weight: 4, align: 'INSIDE' }], cornerRadius: 8 }
     })
     graph.updateNode(template.id, setByRowAuthor)
     recordInstanceOverride(graph, template.id, Object.keys(setByRowAuthor))

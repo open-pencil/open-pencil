@@ -3,7 +3,9 @@ import { pick } from 'es-toolkit/object'
 import { STYLE_REF_KEYS } from '../fields/styles'
 import type { SceneGraph } from '../graph'
 import { SHARED_STYLE_FIELDS } from '../shared-styles'
+import { STROKE_WEIGHT_SIDES } from '../strokes'
 import type { SceneNode } from '../types'
+import { CORNER_RADIUS_SIDES } from '../variables/corners'
 import { effectBindingTarget, paintBindingTarget } from '../variables/fields'
 import { isSizeField, type SizeField } from '../variables/size'
 import { swappedTemplateFields } from './adopt'
@@ -77,6 +79,8 @@ function showsSizeOf(component: SceneNode, copy: SceneNode, field: SizeField): b
   return sameSize(copy[field] / copy.componentScale, component[field] / component.componentScale)
 }
 
+const SIDES_SET_APART = [CORNER_RADIUS_SIDES.independent, STROKE_WEIGHT_SIDES.independent]
+
 function mergedEntries<T>(
   base: Readonly<Record<string, T>>,
   own: Readonly<Record<string, T>>,
@@ -97,9 +101,12 @@ export function sourceWithEffectiveComponent(
   const original = instanceMainComponent(graph, source)
   const effective = instanceMainComponent(graph, target)
   if (!original || !effective || original.id === effective.id) return source
-  const replacement = sourceInTargetCoordinates(effective, source.componentScale)
-  const handSet = handSetFields(swappedTemplateFields(graph, target), source, original, replacement)
+  const handSet = handSetFields(swappedTemplateFields(graph, target), source, original, effective)
   const kept = keptOfLayer(source, handSet)
+  const replacement = sourceInTargetCoordinates(effective, source.componentScale, {
+    ...target,
+    ...pick(source, SIDES_SET_APART.filter(kept.value))
+  })
   const followsReplacement = (field: InstanceField) =>
     !kept.value(field) && (!isSizeField(field) || showsSizeOf(effective, target, field))
   // Figma writes the modes a component sets on its instances too, so only the ones that differ
