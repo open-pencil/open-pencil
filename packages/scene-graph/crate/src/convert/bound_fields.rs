@@ -23,6 +23,10 @@ pub struct BoundFields {
     /// What each bound number is multiplied by to give the field's value.
     pub variable_binding_scales: BTreeMap<String, f64>,
     pub variable_assignment_scales: BTreeMap<String, f64>,
+    /// The constants other than 1 the record saves its effects' bindings with, which the scale Figma
+    /// saved into them divides.
+    #[serde(skip)]
+    effect_constants: BTreeMap<String, f64>,
 }
 
 /// The fields an entry speaks for: a layer's, and for a text style the face and paragraph fields
@@ -102,7 +106,15 @@ impl BoundFields {
                 .filter(|binding| !matches!(binding.target, Target::Field(_)))
                 .map(|binding| (binding.target.key(), binding.variable.clone())),
         );
+        let effect_constants = own
+            .iter()
+            .filter(|binding| {
+                matches!(binding.target, Target::Effect { .. }) && !is_unit(binding.multiplier)
+            })
+            .map(|binding| (binding.target.key(), binding.multiplier))
+            .collect();
         Self {
+            effect_constants,
             bound_variables: bound,
             variable_binding_scales: own
                 .iter()
@@ -122,13 +134,12 @@ impl BoundFields {
 
     /// Takes the scales the layer's place in its instances gives its bindings.
     pub(super) fn scale(&mut self, scales: &Scales) {
-        self.variable_binding_scales.retain(|key, scale| {
-            if key.contains('/') {
-                *scale = scales.effect(*scale);
-                return !is_unit(*scale);
-            }
-            false
-        });
+        self.variable_binding_scales = self
+            .effect_constants
+            .iter()
+            .map(|(key, constant)| (key.clone(), scales.effect(*constant)))
+            .filter(|(_, scale)| !is_unit(*scale))
+            .collect();
         for field in Field::NUMERIC {
             if self.bound_variables.contains_key(field.name()) {
                 let key = field.name().to_owned();

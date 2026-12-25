@@ -2,7 +2,6 @@ import { materializeFigArchive } from '#fig/document/materialize'
 import { union } from 'es-toolkit'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
 
 import { layersOf, READ_AS_EDITOR } from './bindings'
 import { BlobIndexes } from './blobs'
@@ -19,6 +18,32 @@ const NOT_SHOWN: ReadonlySet<string> = new Set(['textPathBox', 'keyframeTracks',
 const JOINED_LAYERS: ReadonlySet<string> = new Set(['connectorStart', 'connectorEnd'])
 
 const OUTLINES: ReadonlySet<string> = new Set(['fillGeometry', 'strokeGeometry'])
+
+const TEMPLATE_LAYOUT = [
+  'layoutMode',
+  'primaryAxisAlign',
+  'counterAxisAlign',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft'
+]
+
+/** What a generated frame takes from its type's template, which the crate does not have yet. */
+const FROM_TEMPLATE: Partial<Record<SceneNode['type'], ReadonlySet<string>>> = {
+  STICKY: new Set([...TEMPLATE_LAYOUT, 'primaryAxisSizing', 'itemSpacing', 'minHeight', 'fills']),
+  SHAPE_WITH_TEXT: new Set([
+    ...TEMPLATE_LAYOUT,
+    'shapeUserHeight',
+    'cornerRadius',
+    'fills',
+    'strokes',
+    'strokeWeight',
+    'strokeAlign',
+    'strokeCap'
+  ]),
+  CONNECTOR: new Set(['connectorLineType'])
+}
 
 /** Lists the reader leaves unset where a layer's own are dropped. */
 const NONE_IS_EMPTY: ReadonlySet<string> = new Set(['derivedTextGlyphs'])
@@ -64,7 +89,7 @@ function layerDifferences(node: SceneNode, crate: Fields, blobs: BlobIndexes): s
       continue
     }
     if (node.textPathData && PATH_TEXT_BOX.has(field)) continue
-    if (JOINED_LAYERS.has(field)) continue
+    if (JOINED_LAYERS.has(field) || FROM_TEMPLATE[type]?.has(field)) continue
     const [mine, theirs] = [reader, built].map((layer: Fields) =>
       plain(layer[field] ?? Reflect.get(fallback, field) ?? (NONE_IS_EMPTY.has(field) ? [] : null))
     )
@@ -97,8 +122,6 @@ export function shownDifferences(
         differences.push(`${node.id}: the crate makes no layer`)
         continue
       }
-      // A sticky's or shape's look comes from its template, which the crate does not have yet.
-      if (isGeneratedFrame(node)) continue
       compared++
       for (const found of layerDifferences(node, theirs, blobs)) differences.push(found)
     }
