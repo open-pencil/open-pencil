@@ -170,6 +170,20 @@ describe('saving over a file another program changed', () => {
     expect(store.hasUnsavedChanges()).toBe(!saved)
   })
 
+  test('asks again when the file changes once more before the person answers', async () => {
+    const { file, store } = await openEdited()
+    file.change()
+    const saving = saveAskingToReplace(store)
+    const first = await until(conflictPrompt).not.toBeNull()
+    file.change()
+    answerConflictPrompt('replace')
+    await until(conflictPrompt).toMatch((prompt) => prompt !== null && prompt !== first)
+    expect(file.content).toBe('theirs')
+    answerConflictPrompt('replace')
+    expect(await saving).toBe(true)
+    expect(file.content).toBe('ours')
+  })
+
   test('asks in place of the notice that offers to reload', async () => {
     const { file, store } = await openEdited()
     file.change()
@@ -205,7 +219,9 @@ describe('saving over a file another program changed', () => {
     const { file, store } = await openEdited()
     const elsewhere = fileOnDisk()
     file.change()
-    const saving = store.saveFigFile({ replaceChanged: true })
+    const saving = store.saveFigFile({
+      replacing: new FileChangedOnDiskError(file.modified)
+    })
     store.setDocumentSource('Copy.fig', 'fig', elsewhere.handle, undefined, elsewhere.file.modified)
     elsewhere.file.change()
     await expect(saving).rejects.toBeInstanceOf(FileChangedOnDiskError)
@@ -228,8 +244,11 @@ describe('saving over a file another program changed', () => {
     expect(toast.toasts.value).toHaveLength(1)
   })
 
-  test.each<[string, (store: EditorStore) => unknown]>([
-    ['is saved over', (store) => store.saveFigFile({ replaceChanged: true })],
+  test.each<[string, (store: EditorStore, modified: number) => unknown]>([
+    [
+      'is saved over',
+      (store, modified) => store.saveFigFile({ replacing: new FileChangedOnDiskError(modified) })
+    ],
     ['is left for another', (store) => store.setDocumentSource('Copy.fig', 'fig')],
     ['is closed', (store) => store.dispose()]
   ])('takes the notice back once the file %s', async (_, leave) => {
@@ -238,7 +257,7 @@ describe('saving over a file another program changed', () => {
     store.reloadFromDisk()
     await settle()
     expect(toast.toasts.value).toHaveLength(1)
-    await leave(store)
+    await leave(store, file.modified)
     expect(toast.toasts.value).toHaveLength(0)
   })
 

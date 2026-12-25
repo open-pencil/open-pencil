@@ -27,7 +27,9 @@ export const AUTOSAVE_PAUSED =
 
 /** A save found its file changed by another program since the document read or wrote it, and left it. */
 export class FileChangedOnDiskError extends Error {
+  /** `modified` is the time the save found the file changed at. */
   constructor(
+    readonly modified: number | null = null,
     message = 'Another program changed the file since this document read it; nothing was saved. Save to another path, or save in the app, which asks which version to keep.'
   ) {
     super(message)

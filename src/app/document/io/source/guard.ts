@@ -30,9 +30,10 @@ export function createFileGuard({
    * The check of a save asked for now. It refuses to write over a file whose time is not the one
    * the document read or wrote it at; a file that is gone, or whose time was never read, has
    * nothing to compare and is written. It stays with the file the save goes to, as Save As may
-   * move the document to another while the save waits or writes.
+   * move the document to another while the save waits or writes. `replaceable` is a time the
+   * person let the file be written over at.
    */
-  function guardSave(): () => Promise<void> {
+  function guardSave(replaceable?: number | null): () => Promise<void> {
     const file = sourceFile()
     let known = getSourceModified()
     return async () => {
@@ -41,20 +42,21 @@ export function createFileGuard({
       // Read after the file's time, so a save that finished meanwhile compares as its own write.
       if (isSamePath(current.path, file.path) && current.handle === file.handle)
         known = getSourceModified()
-      if (known !== null && now !== null && now !== known) throw new FileChangedOnDiskError()
+      if (known === null || now === null || now === known || now === replaceable) return
+      throw new FileChangedOnDiskError(now)
     }
   }
 
   /**
-   * The check of a save the person let replace the changed file: that file is written as it is,
-   * while one the document moved to since is checked as for any save.
+   * The check of a save the person let replace the file as it was at `modified`: a file changed
+   * again since, or one the document moved to, is checked as for any save.
    */
-  function guardReplacing(): () => () => Promise<void> {
+  function guardReplacing(modified: number | null): () => () => Promise<void> {
     const approved = sourceFile()
     return () => {
       const file = sourceFile()
       const same = isSamePath(file.path, approved.path) && file.handle === approved.handle
-      return same ? () => Promise.resolve() : guardSave()
+      return guardSave(same ? modified : null)
     }
   }
 
@@ -69,13 +71,13 @@ export function createFileGuard({
       if (file.path || file.handle) {
         const now = await readFileModified(file)
         const known = getSourceModified()
-        if (known === null || now !== known) throw new FileChangedOnDiskError()
+        if (known === null || now !== known) throw new FileChangedOnDiskError(now)
       }
       return await save()
     } catch (error) {
       if (!(error instanceof FileChangedOnDiskError)) throw error
       pauseAutosave()
-      throw new FileChangedOnDiskError(AUTOSAVE_PAUSED)
+      throw new FileChangedOnDiskError(error.modified, AUTOSAVE_PAUSED)
     }
   }
 

@@ -21,7 +21,7 @@ import {
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
 import { createFileGuard, isSamePath } from '@/app/document/io/source/guard'
-import { readFileModified } from '@/app/document/io/source/modified'
+import { type FileChangedOnDiskError, readFileModified } from '@/app/document/io/source/modified'
 import { trackDocumentSaves } from '@/app/document/io/source/saves'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
 import type {
@@ -299,10 +299,13 @@ export function createDocumentSourceActions({
     onFailed: (error) => void autosaveFailed.trigger(error)
   })
 
-  /** Saves in place, unless another program changed the file and `replaceChanged` is not given. */
-  function saveInPlace({ replaceChanged = false }: { replaceChanged?: boolean } = {}) {
+  /**
+   * Saves in place, unless another program changed the file; `replacing` allows writing over the
+   * change a `FileChangedOnDiskError` found, but none made after it.
+   */
+  function saveInPlace({ replacing }: { replacing?: FileChangedOnDiskError } = {}) {
     return saveAndTrack(() =>
-      saveFigFile(replaceChanged ? guard.guardReplacing() : guard.guardSave)
+      saveFigFile(replacing ? guard.guardReplacing(replacing.modified) : guard.guardSave)
     )
   }
 

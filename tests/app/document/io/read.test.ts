@@ -66,7 +66,9 @@ describe('reloading a document that changed on disk', () => {
   test('marks the file saved before the page it showed loads, so an edit meanwhile stays unsaved', async () => {
     vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
     vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(new SceneGraph())
-    vi.spyOn(importedDocument, 'applyImportedDocument').mockResolvedValue(undefined)
+    vi.spyOn(importedDocument, 'applyImportedDocument').mockImplementation(
+      async (_editor, _imported, _load, options) => options?.afterReplace?.()
+    )
     const calls: string[] = []
     vi.spyOn(reloadState, 'restoreReloadState').mockImplementation(async () => {
       calls.push('restore')
