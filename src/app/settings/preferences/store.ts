@@ -25,8 +25,6 @@ import { warmTabsSchema } from '@/app/tabs/warm/schema'
 import { DEFAULT_ACCENT } from '@/app/theme/accent/palette'
 import { accentPreferenceSchema, type AccentPreference } from '@/app/theme/accent/schema'
 
-import { PREFERENCES_STORAGE_KEY } from './key'
-
 export const INTERFACE_SCALES = [100, 110, 125, 150] as const
 export type InterfaceScale = (typeof INTERFACE_SCALES)[number]
 
@@ -289,7 +287,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   prompts: { review: null, title: null, summary: null, design: { mode: 'add', text: '' } }
 }
 
-const STORAGE_KEY = PREFERENCES_STORAGE_KEY
+const STORAGE_KEY = 'open-pencil:preferences:v1'
 
 /** An object whose fields each fall back to their default, and that is all defaults when absent. */
 function section<TEntries extends v.ObjectEntries>(entries: TEntries) {

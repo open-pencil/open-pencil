@@ -6,7 +6,6 @@ import { accentBaseColor, deriveAccentPalette, textSurfaces } from '@/app/theme/
 import { availableThemes, chooseTheme } from '@/app/theme/choose'
 import { resolveTheme, type ThemeDefinition } from '@/app/theme/define'
 import { themeProperties } from '@/app/theme/page'
-import { parseThemeChoices, type StoredThemeChoices } from '@/app/theme/stored'
 
 const SEA: ThemeDefinition = {
   id: 'custom-sea',
@@ -26,36 +25,6 @@ describe('the theme a page uses', () => {
     const themes = availableThemes([SEA])
     expect(chooseTheme('dark', 'custom-gone', themes).id).toBe('dark')
     expect(chooseTheme('light', SEA.id, themes).id).toBe('light')
-  })
-})
-
-describe('stored theme choices', () => {
-  test('come out of the stored preferences, the rest of them left alone', () => {
-    const stored = JSON.stringify({
-      appearance: {
-        animations: 'off',
-        themes: { light: 'paper', dark: SEA.id },
-        accent: { kind: 'preset', preset: 'green' }
-      },
-      files: { autosave: true }
-    })
-    expect(parseThemeChoices(stored)).toEqual({
-      themes: { light: 'paper', dark: SEA.id },
-      accent: { kind: 'preset', preset: 'green' }
-    })
-  })
-
-  test('default field by field where nothing usable is stored', () => {
-    const defaults: StoredThemeChoices = {
-      themes: { light: 'light', dark: 'dark' },
-      accent: { kind: 'theme' }
-    }
-    for (const stored of [null, 'not json', '[]', '{}', JSON.stringify({ appearance: 'dark' })]) {
-      expect(parseThemeChoices(stored)).toEqual(defaults)
-    }
-    expect(
-      parseThemeChoices(JSON.stringify({ appearance: { themes: { dark: 7 }, accent: 'teal' } }))
-    ).toEqual(defaults)
   })
 })
 
