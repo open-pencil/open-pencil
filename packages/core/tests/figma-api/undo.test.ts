@@ -116,4 +116,17 @@ describe('triggerUndo', () => {
     stop()
     expect([card.boundVariables?.width?.id, card.width]).toEqual([width.id, 80])
   })
+
+  test('refuses to give an instance back a component renamed since', () => {
+    const api = createAPI()
+    const graph = graphOf(api)
+    const [first, second] = [api.createComponent(), api.createComponent()]
+    const instance = first.createInstance()
+    const stop = recordScriptUndo(api, api.currentPage.id)
+    instance.swapComponent(second)
+    graph.runOutsideEdits(() => graph.renameNodes(new Map([[first.id, 'moved']])))
+    expect(() => api.triggerUndo()).toThrow('layers this script changed were replaced')
+    stop()
+    expect(graph.getNode(instance.id)?.componentId).toBe(second.id)
+  })
 })
