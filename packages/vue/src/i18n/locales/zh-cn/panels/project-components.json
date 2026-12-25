@@ -1,0 +1,8 @@
+{
+  "selectComponent": "选择 {name}",
+  "placeSelected": {
+    "many": "放置 {count} 个组件"
+  },
+  "clearSelection": "清除选择",
+  "placeFailed": "无法放置：{names}"
+}

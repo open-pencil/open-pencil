@@ -148,6 +148,8 @@ async function mount(
 /** Vue as a host frame mounts components with it. */
 export const vueAdapter: FrameworkAdapter = {
   mount,
+  // Vue renders a component's options, or a function; a string is an element's name.
+  mounts: (value) => typeof value === 'function' || isRecord(value),
   declares: vueProps,
   // A file whose script writes JSX calls Vue's runtime for it.
   modules: { vue: Vue, 'vue/jsx-runtime': VueJSXRuntime }

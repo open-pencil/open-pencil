@@ -8,6 +8,7 @@ import {
   isCodeInstanceStale,
   readCodeComponent,
   readCodeSlot,
+  UNDRAWN_COMPONENT_RENDER_SIZE,
   withCodeComponent,
   withCodeRender,
   type CodeComponent,
@@ -184,9 +185,13 @@ export function setCodeInstanceLayers(
     if (place) graph.updateNode(layer.id, { x: place.x - bounds.x, y: place.y - bounds.y })
     graph.insertChildAt(layer.id, id, graph.getChildren(id).length - 1)
   }
+  // One that takes no room, as a closed dialog or an empty table row, keeps enough to be
+  // seen and picked on the canvas.
+  const side = (size: number) =>
+    roots.length === 0 || size < 1 ? UNDRAWN_COMPONENT_RENDER_SIZE : size
   graph.updateNode(id, {
-    width: bounds.width,
-    height: bounds.height,
+    width: side(bounds.width),
+    height: side(bounds.height),
     pluginData: withCodeRender(graph, instance, render.props, render.slots, drawnFrom)
   })
 }

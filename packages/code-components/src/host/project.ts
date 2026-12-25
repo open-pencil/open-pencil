@@ -8,7 +8,7 @@ import * as v from 'valibot'
 
 import { projectCodeComponent } from '@open-pencil/scene-graph/code-components'
 import { isRecord } from '@open-pencil/std/records'
-import { DEADLINE_MS } from '@open-pencil/std/timing'
+import { DEADLINE_MS, SECOND_MS, untilAborted } from '@open-pencil/std/timing'
 
 import { DEFAULT_EXPORT } from '../exports'
 import { serveComponentHost, type FrameworkAdapter } from '../frame'
@@ -76,6 +76,42 @@ async function moduleExports(
 }
 
 /**
+ * How long the page reads what the project's modules export before it offers them all as they
+ * are named: the list never waits on a module that is slow to load.
+ */
+const CHECK_MS = 5 * SECOND_MS
+
+/** What the module named `module` holds under `name`. */
+async function importedExport(module: string, name: string, base: string): Promise<unknown> {
+  const address = projectModule(module, base)
+  if (!address) throw new Error('This host mounts modules of its own project only.')
+  const loaded: unknown = await import(/* @vite-ignore */ address)
+  return isRecord(loaded) && Object.hasOwn(loaded, name) ? loaded[name] : undefined
+}
+
+/**
+ * Whether what `component` names is something its framework mounts, not a route, a context's
+ * value or a table of settings a module also names with a capital. Only the module itself says,
+ * so it is imported, as placing the component imports it. One that fails to load or takes past
+ * `signal` is offered: placing it says what is wrong.
+ */
+async function isMountable(
+  component: ProjectComponent,
+  base: string,
+  signal: AbortSignal
+): Promise<boolean> {
+  try {
+    const value = await untilAborted(
+      importedExport(component.module, component.export ?? DEFAULT_EXPORT, base),
+      signal
+    )
+    return adapters[component.framework]?.mounts(value) ?? false
+  } catch {
+    return true
+  }
+}
+
+/**
  * The components among `modules` that a framework the page mounts with reads: one for each name
  * a module may export a component by.
  */
@@ -89,11 +125,14 @@ async function offered(modules: readonly string[], base: string): Promise<Projec
     files.map((file) => file.module),
     base
   )
-  return files.flatMap((file) =>
+  const named = files.flatMap((file) =>
     (Object.hasOwn(exported, file.module) ? exported[file.module] : []).map((name) =>
       name === DEFAULT_EXPORT ? file : { ...file, export: name }
     )
   )
+  const signal = AbortSignal.timeout(CHECK_MS)
+  const mountable = await Promise.all(named.map((each) => isMountable(each, base, signal)))
+  return named.filter((_, index) => mountable[index])
 }
 
 /**
@@ -114,13 +153,8 @@ export function startProjectHost(modules: unknown = [], setup: unknown = {}): vo
     // Asked of the server each time: a module's exports change as its file does.
     components: () => offered(offers, base),
     async load(request) {
-      const address = request.module === undefined ? undefined : projectModule(request.module, base)
-      if (!address) throw new Error('This host mounts modules of its own project only.')
-      const loaded: unknown = await import(/* @vite-ignore */ address)
-      const named = request.export ?? DEFAULT_EXPORT
-      return {
-        component: isRecord(loaded) && Object.hasOwn(loaded, named) ? loaded[named] : undefined
-      }
+      const { module = '', export: name = DEFAULT_EXPORT } = request
+      return { component: await importedExport(module, name, base) }
     }
   })
   addEventListener(PROJECT_CHANGED_EVENT, () => served.changed())

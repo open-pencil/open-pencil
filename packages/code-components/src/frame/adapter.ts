@@ -26,6 +26,8 @@ export interface FrameworkAdapter {
     setup?: unknown,
     signal?: AbortSignal
   ): Promise<MountedComponent>
+  /** Whether `value`, something a module exports, is a component this framework mounts. */
+  mounts(value: unknown): boolean
   /** The props `component` declares, known before it mounts, where its framework declares any. */
   declares?(component: unknown): ComponentProp[]
   /** What a component compiled in the frame may import, by module name. */

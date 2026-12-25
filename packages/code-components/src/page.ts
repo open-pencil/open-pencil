@@ -2,7 +2,7 @@ import { omit } from 'es-toolkit'
 import * as v from 'valibot'
 
 import { createDeferred, type Deferred } from '@open-pencil/std/async'
-import { DEADLINE_MS, isDeadline, untilAborted, withDeadline } from '@open-pencil/std/timing'
+import { isDeadline, untilAborted, withDeadline } from '@open-pencil/std/timing'
 
 import {
   HOST_CHANGED,
@@ -11,6 +11,7 @@ import {
   HOST_REQUEST,
   HOST_WHEEL,
   hostFrameMessageSchema,
+  requestDeadline,
   type ComponentFramework,
   type ComponentProp,
   type ComponentSnapshot,
@@ -202,7 +203,7 @@ export function createComponentHost(options: ComponentHostOptions): ComponentHos
   // A request that expires is forgotten at once: never sent, nor asked again of a page that
   // reloads, so nothing it would mount outlives the caller that gave up on it.
   const send = (request: HostAction): Promise<HostSuccess> =>
-    withDeadline(DEADLINE_MS.request, async (signal) => {
+    withDeadline(requestDeadline(request), async (signal) => {
       await untilAborted(ready.promise, signal)
       const id = `r${++requests}`
       const answer = createDeferred<HostSuccess>()

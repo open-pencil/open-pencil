@@ -25,6 +25,7 @@ import { configureChildAsLeaf } from './layout/leaf'
 import { sizeAutoResizingText } from './layout/text/auto-resize'
 import { measuringTextOf } from './layout/text/measurement'
 import { asTurnedInLayout, measureTurnedText } from './layout/turn/child'
+export { arrangeLayers } from './layout/arrange/layers'
 export { routeShownConnectors } from './layout/connectors'
 export { sizeAutoResizingText } from './layout/text/auto-resize'
 export {

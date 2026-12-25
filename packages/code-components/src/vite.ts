@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { resolve, sep } from 'node:path'
 
@@ -7,7 +8,7 @@ import { joinURL } from 'ufo'
 import * as v from 'valibot'
 import { parseAst, type Plugin, type ViteDevServer } from 'vite'
 
-import { exportedNames, namesComponent } from './exports'
+import { DEFAULT_EXPORT, exportedNames, namesComponent } from './exports'
 import {
   DEFAULT_EDITOR_ORIGINS,
   HOST_ROOT_ID,
@@ -179,7 +180,12 @@ function createExportsReader(server: ViteDevServer) {
     if (!transformed) return []
     const known = read.get(module)
     if (known?.etag !== undefined && known.etag === transformed.etag) return known.names
-    const names = componentNames(transformed.code)
+    // A development plugin may export names of its own from a module, as one that keeps a
+    // router's files refreshing does: a component is one the module's file itself names.
+    const source = await readFile(resolve(root, module.slice(1)), 'utf8').catch(() => '')
+    const names = componentNames(transformed.code).filter(
+      (name) => name === DEFAULT_EXPORT || source.includes(name)
+    )
     read.set(module, { etag: transformed.etag, names })
     return names
   }

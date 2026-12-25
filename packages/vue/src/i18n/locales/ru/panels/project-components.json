@@ -1,0 +1,10 @@
+{
+  "selectComponent": "Выбрать {name}",
+  "placeSelected": {
+    "one": "Разместить {count} компонент",
+    "few": "Разместить {count} компонента",
+    "many": "Разместить {count} компонентов"
+  },
+  "clearSelection": "Снять выделение",
+  "placeFailed": "Не удалось разместить: {names}"
+}

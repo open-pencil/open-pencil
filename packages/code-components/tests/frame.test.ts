@@ -2,6 +2,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import type { FrameworkAdapter, MountedComponent } from '#code-components/frame/adapter'
 import { serveComponentHost, type ServedComponentHost } from '#code-components/frame/index'
+import { reactAdapter } from '#code-components/frame/react'
+import { vueAdapter } from '#code-components/frame/vue'
 import { HOST_ESCAPE, HOST_REQUEST, type HostAction } from '#code-components/schema'
 import { Window } from 'happy-dom'
 
@@ -16,6 +18,7 @@ const PAGE_GLOBALS = {
   addEventListener: page.addEventListener.bind(page),
   removeEventListener: page.removeEventListener.bind(page)
 }
+const WINDOW_HEIGHT = 800
 const saved = new Map<string, PropertyDescriptor | undefined>()
 let dom: Window
 let served: ServedComponentHost | undefined
@@ -23,7 +26,12 @@ let served: ServedComponentHost | undefined
 beforeAll(() => {
   dom = new Window()
   Object.defineProperty(dom.document, 'fonts', { value: { ready: Promise.resolve() } })
-  const globals: Record<string, unknown> = { ...PAGE_GLOBALS, document: dom.document }
+  const globals: Record<string, unknown> = {
+    ...PAGE_GLOBALS,
+    document: dom.document,
+    getComputedStyle: dom.getComputedStyle.bind(dom),
+    innerHeight: WINDOW_HEIGHT
+  }
   for (const [name, value] of Object.entries(globals)) {
     saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
     Object.defineProperty(globalThis, name, { configurable: true, writable: true, value })
@@ -64,7 +72,7 @@ function domElement(node: object): Element {
 }
 
 function serve(mount: FrameworkAdapter['mount']): ServedComponentHost {
-  const adapter: FrameworkAdapter = { mount, modules: {} }
+  const adapter: FrameworkAdapter = { mount, mounts: () => true, modules: {} }
   served = serveComponentHost({
     root: domElement(dom.document.body),
     adapters: { vue: adapter },
@@ -83,13 +91,13 @@ function ask(id: string, request: HostAction): void {
   page.dispatchEvent(event)
 }
 
-const mountAction = (mount: string): HostAction => ({
+const mountAction = (mount: string, reads = false): HostAction => ({
   action: 'mount',
   mount,
   framework: 'vue',
   filename: 'Card.vue',
   props: {},
-  reads: false
+  reads
 })
 
 /** Lets the frame's pending work run: what it awaits settles before the next task. */
@@ -144,4 +152,43 @@ describe('a component host frame', () => {
 
     expect(posted).toEqual([{ type: HOST_ESCAPE }])
   })
+})
+
+describe('the room a component is read in', () => {
+  /** The style of the box a component whose element is styled `css` was read in. */
+  async function readIn(css: string): Promise<string | null> {
+    const { component } = counted()
+    serve((_component, element) => {
+      const root = document.createElement('div')
+      root.style.cssText = css
+      element.append(root)
+      return Promise.resolve(component)
+    })
+    ask('r1', mountAction('m1', true))
+    await settle()
+    await settle()
+    return dom.document.body.firstElementChild?.getAttribute('style') ?? null
+  }
+
+  test('one that fills what holds it gets the width of its content', async () => {
+    expect(await readIn('width: 100%')).toContain('fit-content')
+  })
+
+  test('one as tall as the window is a page, and gets the width of one', async () => {
+    expect(await readIn(`min-height: ${WINDOW_HEIGHT}px`)).toBeFalsy()
+  })
+})
+
+test('a framework mounts its components, and not a route or a table of settings', () => {
+  const Card = () => null
+  expect([Card, { $$typeof: Symbol.for('react.memo') }].map(reactAdapter.mounts)).toEqual([
+    true,
+    true
+  ])
+  expect([{ path: '/' }, 'Card', undefined].map(reactAdapter.mounts)).toEqual([false, false, false])
+  expect([{ setup: () => null }, 'Card', undefined].map(vueAdapter.mounts)).toEqual([
+    true,
+    false,
+    false
+  ])
 })

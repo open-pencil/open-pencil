@@ -34,7 +34,7 @@ import { drawNodeEditOverlay } from '#core/canvas/overlays/node-edit'
 import { drawPenOverlay, drawPencilOverlay } from '#core/canvas/overlays/pen'
 import { drawPixelGrid } from '#core/canvas/overlays/pixel-grid'
 import { drawCodeFocus } from '#core/canvas/overlays/selection'
-import { drawSlotOutlines } from '#core/canvas/overlays/slots'
+import { drawEmptyCodeInstances, drawSlotOutlines } from '#core/canvas/overlays/slots'
 import type { PageKey } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { drawRulers } from '#core/canvas/rulers'
@@ -180,6 +180,7 @@ export function drawOverlayPass(
   // Over the design and under every editing outline, as in Figma.
   if (overlays.showPixelGrid) drawPixelGrid(r, canvas)
   drawComponentSetBorders(r, canvas, graph, overlays.rotationPreview)
+  if (!overlays.playing) drawEmptyCodeInstances(r, canvas, graph, overlays.rotationPreview)
   drawCodeFocus(r, canvas, graph, overlays.codeFocusNodeId, overlays.rotationPreview)
   if (!measuring)
     drawSlotOutlines(r, canvas, graph, selectedIds, hoveredNodeId, overlays.rotationPreview)

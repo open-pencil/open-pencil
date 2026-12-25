@@ -13,6 +13,7 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import {
   codeComponentKey,
+  codeInstanceDrawsNothing,
   codePropControls,
   codeComponentName,
   projectCodeComponent,
@@ -399,4 +400,24 @@ test('a component a module exports by name is called by it, and is another than 
   expect(codeComponentName(header)).toBe('CardHeader')
   expect(codeComponentName(card)).toBe('card')
   expect(codeComponentKey(header)).not.toBe(codeComponentKey(card))
+})
+
+test('an instance whose component renders nothing keeps a size to be seen and picked by', () => {
+  const graph = makeSceneGraph()
+  const { id } = createCodeInstance(graph, graph.getPages()[0].id, COMPONENT)
+  setCodeInstanceLayers(graph, id, { layers: makeSceneGraph(), props: [] })
+  const { width, height } = getNodeOrThrow(graph, id)
+  expect([width, height]).toEqual([100, 100])
+  expect(codeInstanceDrawsNothing(graph, id)).toBe(true)
+})
+
+test('an instance draws nothing until a layer in it has text or paint', () => {
+  const { graph, id } = instanceWithLayers()
+  expect(codeInstanceDrawsNothing(graph, id)).toBe(false)
+  const [card] = graph.getChildren(id)
+  const [label] = graph.getChildren(card.id)
+  graph.updateNode(card.id, { fills: [], strokes: [], effects: [] })
+  expect(codeInstanceDrawsNothing(graph, id)).toBe(false)
+  graph.updateNode(label.id, { visible: false })
+  expect(codeInstanceDrawsNothing(graph, id)).toBe(true)
 })

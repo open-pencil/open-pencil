@@ -1,0 +1,8 @@
+{
+  "selectComponent": "{name} を選択",
+  "placeSelected": {
+    "many": "{count} 個のコンポーネントを配置"
+  },
+  "clearSelection": "選択を解除",
+  "placeFailed": "配置できませんでした: {names}"
+}

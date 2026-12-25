@@ -334,6 +334,21 @@ export function codePropControls(node: WithPluginData): CodePropControl[] {
   return controls
 }
 
+/**
+ * Whether nothing of what a code instance drew shows: its component rendered nothing, as a closed
+ * dialog does, or only boxes without paint, as a card's content before it has any.
+ */
+export function codeInstanceDrawsNothing(graph: SceneGraph, id: string): boolean {
+  const shows = (paints: readonly { visible: boolean }[]) => paints.some((each) => each.visible)
+  return graph.getChildren(id).every((layer) => {
+    if (!layer.visible) return true
+    const drawn =
+      layer.type === 'TEXT' ? layer.text.trim() !== '' : layer.width > 0 && layer.height > 0
+    if (drawn && (shows(layer.fills) || shows(layer.strokes) || shows(layer.effects))) return false
+    return codeInstanceDrawsNothing(graph, layer.id)
+  })
+}
+
 /** The component a code instance draws, or null for any other layer or unreadable data. */
 export function readCodeComponent(node: WithPluginData): CodeComponent | null {
   return readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeComponent) ?? null
