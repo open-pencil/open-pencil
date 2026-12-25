@@ -4,12 +4,16 @@ import type { SceneNode } from '../types'
 
 /**
  * The main components and sets inside layers about to be deleted that an instance outside them
- * still uses, and so stay as Figma keeps them. A set counts whole.
+ * still uses, and so stay as Figma keeps them. A set counts whole. `goingIds` names the layers
+ * that go where not everything inside the roots does.
  */
-export function usedMainComponents(graph: SceneGraph, rootIds: readonly string[]): SceneNode[] {
-  const deleted = new Set<string>()
+export function usedMainComponents(
+  graph: SceneGraph,
+  rootIds: readonly string[],
+  goingIds?: ReadonlySet<string>
+): SceneNode[] {
   const subtree = (id: string): string[] => subtreeIds(graph, id)
-  for (const id of rootIds) for (const each of subtree(id)) deleted.add(each)
+  const deleted = new Set(goingIds ?? rootIds.flatMap(subtree))
   const usedOutside = (component: SceneNode): boolean =>
     [...(graph.instanceIndex.get(component.id) ?? [])].some(
       (id) => graph.getNode(id) !== undefined && !deleted.has(id)
@@ -23,7 +27,7 @@ export function usedMainComponents(graph: SceneGraph, rootIds: readonly string[]
   /** Keeps the used components under `node`; returns whether it kept any. */
   const keepUnder = (node: SceneNode): boolean => {
     if (keptIds.has(node.id)) return false
-    if (!isUsed(node)) {
+    if (!deleted.has(node.id) || !isUsed(node)) {
       return graph.getChildren(node.id).reduce((found, child) => keepUnder(child) || found, false)
     }
     kept.push(node)
@@ -86,9 +90,10 @@ export function unusedKeptComponents(
  */
 export function keepUsedMainComponents(
   graph: SceneGraph,
-  rootIds: readonly string[]
+  rootIds: readonly string[],
+  goingIds?: ReadonlySet<string>
 ): ReadonlySet<string> {
-  const kept = usedMainComponents(graph, rootIds)
+  const kept = usedMainComponents(graph, rootIds, goingIds)
   if (kept.length === 0) return new Set()
   const internal = internalCanvas(graph)
   for (const node of kept) {

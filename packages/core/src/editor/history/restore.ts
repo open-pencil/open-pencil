@@ -24,6 +24,7 @@ import {
   type SelectionChange,
   type StoredLayer
 } from './document-change'
+import { bringBackKeptMain, isKept, keepNeededLayers, neverWent } from './kept-mains'
 import { writeRecord, type RecordChange, type Side } from './records'
 import { carryChildren, keepLiveOrder, renamesTo } from './renamed-layers'
 
@@ -294,11 +295,14 @@ function keepOthersLayers(graph: SceneGraph, removed: readonly StoredLayer[]): v
  */
 export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, side: Side): void {
   const restored = side === 'before' ? change.deleted : change.created
-  const removed = side === 'before' ? change.created : change.deleted
+  const leaving = side === 'before' ? change.created : change.deleted
+  const broughtBack = new Set(restored.map(({ id }) => id))
   // A layer the step brings back whose id another layer took meanwhile cannot come back without
   // replacing that one, so nothing changes.
   for (const { id } of restored) {
-    if (graph.getNode(id)) throw new Error(`Layer id collision ${id}: the step cannot be replayed`)
+    if (graph.getNode(id) && !neverWent(graph, id, broughtBack)) {
+      throw new Error(`Layer id collision ${id}: the step cannot be replayed`)
+    }
   }
   if (change.settings) restoreSettings(graph, change.settings, side)
   restoreRecordChanges(graph.variableCollections, change.collections, side, (id) =>
@@ -312,19 +316,27 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
       graph.willChangeCollection(id)
     )
   }
-  graph.preserveSourceMetadataDuring(() => {
+  const renames = renamesTo(change.renames, side)
+  const carried = graph.preserveSourceMetadataDuring(() => {
     for (const node of restored) {
+      if (graph.getNode(node.id)) {
+        bringBackKeptMain(graph, node)
+        continue
+      }
       const { parentId, childIds: _childIds, ...fields } = structuredClone(node)
       if (!parentId || !graph.getNode(parentId)) continue
       graph.createNode(node.type, parentId, { ...fields, childIds: [] })
     }
     // Parents come first, so a layer never moves under one of its own descendants.
-    const broughtBack = new Set(restored.map(({ id }) => id))
-    const renames = renamesTo(change.renames, side)
-    const carried = carryChildren(graph, removed, restored, renames)
+    const carriedOver = carryChildren(graph, leaving, restored, renames)
     for (const list of change.children[side]) {
       restoreChildList(graph, list, broughtBack)
     }
+    return carriedOver
+  })
+  const needed = keepNeededLayers(graph, leaving, change.updated)
+  const removed = leaving.filter(({ id }) => !needed.has(id))
+  graph.preserveSourceMetadataDuring(() => {
     // Layers that survive have moved out of the removed ones by now, except untouched ones not
     // carried over, such as a collaborator's put into an agent's frame: those move out here.
     keepOthersLayers(graph, removed)
@@ -452,7 +464,8 @@ export function restoreDocumentChange(
   if (subtrees.length > 0) reconcileVariableLayouts(ctx.graph, { subtrees })
   if (pageIds.has(ctx.state.currentPageId)) {
     const selected = selectedAfterReplay(ctx, selection, side)
-    ctx.setSelectedIds(new Set([...selected].filter((id) => ctx.graph.getNode(id))))
+    const isShown = (id: string) => ctx.graph.getNode(id) !== undefined && !isKept(ctx.graph, id)
+    ctx.setSelectedIds(new Set([...selected].filter(isShown)))
     ctx.state.hoveredNodeId = null
   }
   ctx.requestRender()
