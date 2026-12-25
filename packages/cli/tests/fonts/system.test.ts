@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { copyFile, mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { copyFile, mkdir, symlink, writeFile } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 
 import { fontFaceName, UnsupportedFontFormatError } from '@open-pencil/core/text'
 import { FONT_FIXTURES, fontCollection } from '@open-pencil/test-support/fonts/files'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 import {
   FONT_DIRS_ENV,
@@ -19,7 +19,7 @@ import {
  * font packages link theirs, whose own link back to the folder must not loop.
  */
 async function fontFolder(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'open-pencil-system-fonts-'))
+  const root = await temporaryFolder('system-fonts')
   const folder = join(root, 'fonts')
   const linked = join(root, 'package')
   await mkdir(folder)

@@ -36,6 +36,7 @@
     "./scaling": "./src/scaling.ts",
     "./scene": "./src/scene.ts",
     "./sketch/archive": "./src/sketch/archive.ts",
+    "./temporary-folder": "./src/temporary-folder.ts",
     "./traversal": "./src/traversal.ts",
     "./undo": "./src/undo.ts",
     "./vue/renderer": "./src/vue/renderer.ts",

@@ -7,7 +7,7 @@ import {
   setDefaultTimeout,
   test
 } from 'bun:test'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -37,6 +37,7 @@ type Request = v.InferOutput<typeof requestSchema>
 const requests: Request[] = []
 const responses = new Map<string, unknown>()
 let server: Server
+let discoveryDir: string
 let discoveryPath: string
 
 beforeAll(async () => {
@@ -57,13 +58,13 @@ beforeAll(async () => {
   await new Promise<void>((done) => {
     server.listen(0, '127.0.0.1', done)
   })
-  const dir = await mkdtemp(join(tmpdir(), 'open-pencil-cli-app-'))
-  discoveryPath = join(dir, 'discovery.json')
+  discoveryDir = await mkdtemp(join(tmpdir(), 'open-pencil-cli-app-'))
+  discoveryPath = join(discoveryDir, 'discovery.json')
   await writeFile(
     discoveryPath,
     JSON.stringify({
       pid: process.pid,
-      socketPath: join(dir, 'missing.sock'),
+      socketPath: join(discoveryDir, 'missing.sock'),
       httpPort: (server.address() as AddressInfo).port,
       authRequired: true,
       authToken: TOKEN,
@@ -73,8 +74,9 @@ beforeAll(async () => {
   )
 })
 
-afterAll(() => {
+afterAll(async () => {
   server.close()
+  await rm(discoveryDir, { recursive: true, force: true })
 })
 
 beforeEach(() => {

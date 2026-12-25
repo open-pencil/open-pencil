@@ -1,26 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  chmod,
-  lstat,
-  mkdtemp,
-  readdir,
-  readFile,
-  stat,
-  symlink,
-  writeFile
-} from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { chmod, lstat, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { writeFileAtomic } from '@open-pencil/core/node/fs'
-
-async function scratch() {
-  return mkdtemp(join(tmpdir(), 'open-pencil-atomic-'))
-}
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 describe('writeFileAtomic', () => {
   test('replaces a file, keeping its mode and leaving nothing beside it', async () => {
-    const dir = await scratch()
+    const dir = await temporaryFolder('atomic')
     const path = join(dir, 'doc.json')
     await writeFile(path, 'old')
     await chmod(path, 0o640)
@@ -33,7 +20,7 @@ describe('writeFileAtomic', () => {
   })
 
   test('gives a new file the mode it is asked for', async () => {
-    const dir = await scratch()
+    const dir = await temporaryFolder('atomic')
     const path = join(dir, 'token.json')
 
     await writeFileAtomic(path, new TextEncoder().encode('{}'), { mode: 0o600 })
@@ -43,7 +30,7 @@ describe('writeFileAtomic', () => {
   })
 
   test('writes a document through a symlink to the file it points at when asked', async () => {
-    const dir = await scratch()
+    const dir = await temporaryFolder('atomic')
     const target = join(dir, 'real.fig')
     const link = join(dir, 'link.fig')
     await writeFile(target, 'old')
@@ -56,7 +43,7 @@ describe('writeFileAtomic', () => {
   })
 
   test('replaces a symlink by default, leaving the file it pointed at', async () => {
-    const dir = await scratch()
+    const dir = await temporaryFolder('atomic')
     const target = join(dir, 'elsewhere')
     const link = join(dir, 'discovery.json')
     await writeFile(target, 'untouched')
@@ -70,7 +57,7 @@ describe('writeFileAtomic', () => {
   })
 
   test('keeps the old file when the check before replacing it throws', async () => {
-    const dir = await scratch()
+    const dir = await temporaryFolder('atomic')
     const path = join(dir, 'doc.fig')
     await writeFile(path, 'old')
     const beforeReplace = async () => {
@@ -86,7 +73,7 @@ describe('writeFileAtomic', () => {
   })
 
   test('writes an existing file in place where its directory takes no new files', async () => {
-    const dir = await scratch()
+    const dir = await temporaryFolder('atomic')
     const path = join(dir, 'doc.fig')
     await writeFile(path, 'old')
     await chmod(dir, 0o500)
