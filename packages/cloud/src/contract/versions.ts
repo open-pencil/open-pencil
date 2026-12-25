@@ -81,13 +81,3 @@ export const restoredDocumentSchema = v.object({
   document: documentSummarySchema,
   version: documentVersionSchema
 })
-
-export function parseSaveDocumentVersion(input: unknown): SaveDocumentVersionInput {
-  return v.parse(saveDocumentVersionSchema, input)
-}
-export function parseUpdateDocumentVersion(input: unknown): UpdateDocumentVersionInput {
-  return v.parse(updateDocumentVersionSchema, input)
-}
-export function parseDuplicateDocumentVersion(input: unknown): DuplicateDocumentVersionInput {
-  return v.parse(duplicateDocumentVersionSchema, input)
-}

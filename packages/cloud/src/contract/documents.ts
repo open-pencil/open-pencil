@@ -374,27 +374,3 @@ export const commitImageUploadsSchema = v.object({
 export type CommitImageUploadsInput = v.InferOutput<typeof commitImageUploadsSchema>
 /** A commit as a client sends it, which may leave out the images a whole file holds itself. */
 export type CommitUploadRequest = v.InferInput<typeof commitUploadSchema>
-
-export function parseCreateDocument(input: unknown): CreateDocumentInput {
-  return v.parse(createDocumentSchema, input)
-}
-
-export function parseCreateUpload(input: unknown): CreateUploadInput {
-  return v.parse(createUploadSchema, input)
-}
-
-export function parseRequestImageUploads(input: unknown): RequestImageUploadsInput {
-  return v.parse(requestImageUploadsSchema, input)
-}
-
-export function parseCommitImageUploads(input: unknown): CommitImageUploadsInput {
-  return v.parse(commitImageUploadsSchema, input)
-}
-
-export function parseRequestImageLinks(input: unknown): RequestImageLinksInput {
-  return v.parse(requestImageLinksSchema, input)
-}
-
-export function parseCommitUpload(input: unknown): CommitUploadInput {
-  return v.parse(commitUploadSchema, input)
-}

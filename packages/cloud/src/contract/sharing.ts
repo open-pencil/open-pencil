@@ -47,10 +47,6 @@ export const requestSharedImageLinksSchema = v.object({
 })
 export type RequestSharedImageLinksInput = v.InferOutput<typeof requestSharedImageLinksSchema>
 
-export function parseRequestSharedImageLinks(input: unknown): RequestSharedImageLinksInput {
-  return v.parse(requestSharedImageLinksSchema, input)
-}
-
 export const resolvedDocumentShareSchema = v.object({
   documentId: v.pipe(v.string(), v.uuid()),
   /** What this person may do; a guest on an edit link may only view where guests may not edit. */
@@ -153,33 +149,3 @@ export const documentInvitationSchema = v.object({
   acceptedAt: v.nullable(v.string())
 })
 export type DocumentInvitation = v.InferOutput<typeof documentInvitationSchema>
-
-export function parseCreateInvitationContinuation(
-  input: unknown
-): CreateInvitationContinuationInput {
-  return v.parse(createInvitationContinuationSchema, input)
-}
-
-export function parseCreateDocumentShare(input: unknown): CreateDocumentShareInput {
-  return v.parse(createDocumentShareSchema, input)
-}
-
-export function parseUpdateDocumentShare(input: unknown): UpdateDocumentShareInput {
-  return v.parse(updateDocumentShareSchema, input)
-}
-
-export function parseResolveDocumentShare(input: unknown): ResolveDocumentShareInput {
-  return v.parse(resolveDocumentShareSchema, input)
-}
-
-export function parsePutDocumentGrant(input: unknown): PutDocumentGrantInput {
-  return v.parse(putDocumentGrantSchema, input)
-}
-
-export function parseCreateDocumentInvitation(input: unknown): CreateDocumentInvitationInput {
-  return v.parse(createDocumentInvitationSchema, input)
-}
-
-export function parseAcceptDocumentInvitation(input: unknown): AcceptDocumentInvitationInput {
-  return v.parse(acceptDocumentInvitationSchema, input)
-}
