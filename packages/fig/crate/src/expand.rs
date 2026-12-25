@@ -11,6 +11,8 @@
     reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
 )]
 
+use std::collections::HashMap;
+
 use typed_index_collections::TiVec;
 
 use crate::index::{
@@ -272,6 +274,8 @@ pub struct Expansion<'a> {
     /// The entries whose `componentPropAssignments` make up an instance's assignment list, in
     /// order: `Source::Record` or `Source::Override`.
     pub assignment_lists: Vec<Vec<Source>>,
+    /// The content frame each occurrence flagged as a slot shows.
+    pub slots: HashMap<OccurrenceId, RecordId>,
     pub unresolved: Unresolved,
     entered: Vec<Entered>,
     fits: Vec<PendingFit>,
@@ -328,6 +332,7 @@ impl<'a> Expansion<'a> {
             steps: Vec::new(),
             bound: Vec::new(),
             assignment_lists: Vec::new(),
+            slots: HashMap::new(),
             unresolved: Unresolved::default(),
             entered: Vec::new(),
             fits: Vec::new(),
@@ -660,6 +665,7 @@ impl<'a> Expansion<'a> {
         } else if slot != NO_GUID {
             self.occurrences[me].flags |= OccurrenceFlags::SLOT;
             if let Some(content) = index.find(slot) {
+                self.slots.insert(me, content);
                 self.expand_children(content, &[], descendant, rank, me);
             }
         } else if r.ty == ids.symbol {

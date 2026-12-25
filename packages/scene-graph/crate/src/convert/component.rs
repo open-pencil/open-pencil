@@ -3,7 +3,7 @@
 
 use open_pencil_fig::model::{
     ComponentPropAssignment, ComponentPropDef, ComponentPropNodeField, ComponentPropType,
-    ComponentPropValue, NodeChange, SlotPropConfig,
+    ComponentPropValue, NodeChange, SlotPropConfig, VariableAnyValue,
 };
 use serde::Serialize;
 use serde_with::skip_serializing_none;
@@ -137,24 +137,30 @@ fn assigned_text(assignment: &ComponentPropAssignment) -> String {
     else {
         return String::new();
     };
-    if let Some(guid) = value
-        .symbol_id_value
-        .as_ref()
-        .and_then(|symbol| symbol.guid.as_ref())
-    {
-        return id_of(guid);
+    variable_text(value)
+        .or_else(|| value.text_data_value.as_ref()?.characters.clone())
+        .unwrap_or_default()
+}
+
+/// The value a property's variable data holds, as `value_text` reads the older form.
+fn variable_text(value: &VariableAnyValue) -> Option<String> {
+    let symbol = value.symbol_id_value.as_ref();
+    if let Some(guid) = symbol.and_then(|symbol| symbol.guid.as_ref()) {
+        return Some(id_of(guid));
     }
     if let Some(flag) = value.bool_value {
-        return flag.to_string();
+        return Some(flag.to_string());
     }
-    if let Some(text) = &value.text_value {
-        return text.clone();
+    value.text_value.clone()
+}
+
+/// A definition's default, or the one Figma writes as variable data instead
+/// (`normalizeDefaults` in `packages/fig/src/document/property-records.ts`).
+fn default_text(saved: &ComponentPropDef) -> Option<String> {
+    if saved.initial_value.is_some() {
+        return value_text(saved.initial_value.as_deref());
     }
-    value
-        .text_data_value
-        .as_ref()
-        .and_then(|text| text.characters.clone())
-        .unwrap_or_default()
+    variable_text(saved.var_value.as_deref()?.value.as_deref()?)
 }
 
 fn slot_settings(config: &SlotPropConfig) -> SlotSettings {
@@ -208,7 +214,7 @@ fn definition(record: &NodeChange, saved: &ComponentPropDef) -> Option<PropertyD
         id,
         name,
         r#type: ty,
-        default_value: value_text(saved.initial_value.as_deref()).unwrap_or_default(),
+        default_value: default_text(saved).unwrap_or_default(),
         variant_options,
         preferred_values,
         description: saved.description.clone().filter(|text| !text.is_empty()),

@@ -67,6 +67,13 @@ pub fn nested(node: &mut NodeChange) -> impl Iterator<Item = &mut NodeChange> {
         .flatten()
 }
 
+/// Whether a definition holds its default as variable data, which Figma writes beside or instead
+/// of `initialValue`.
+fn has_typed_default(definition: &ComponentPropDef) -> bool {
+    let data = definition.var_value.as_deref();
+    data.is_some_and(|data| data.value.is_some())
+}
+
 /// Completes a record's definitions that name a parent definition with the fields of the one
 /// they copy, taken from the nearest of `ancestors`' definitions (`inheritFromAncestors`).
 /// `ancestors` run outward, each already completed.
@@ -86,6 +93,10 @@ pub fn inherit(definitions: &mut [ComponentPropDef], ancestors: &[Vec<ComponentP
                 (Some(_), Some(_)) => break,
             };
             let mut completed = found.clone();
+            // Its own default, in either field, stands over the one it copies.
+            if definition.initial_value.is_none() && has_typed_default(definition) {
+                completed.initial_value = None;
+            }
             completed.overlay(core::mem::take(definition));
             *definition = completed;
             break;

@@ -513,9 +513,10 @@ becomes a conflict to resolve. Independent saves from two windows on one device 
 whichever of them uploaded first; nothing is lost, and the other asks how to resolve it. Windows
 share one queue, so any window's engine may upload or park another's save; what each engine does to
 a document, a failure included, reaches the other windows of the origin over a BroadcastChannel,
-where the browser has one; without it, other windows hear of it only when they next read the
-document's state. The engines take turns under one Web Lock, a whole pass each, upload included,
-so no two send or record the same save at once; saves and conflict choices never wait on it.
+where the browser has one, so a room's saver hears of its own saves wherever they ran; without it,
+other windows hear of it only when they next read the document's state. The engines take turns
+under one Web Lock, a whole pass each, upload included, so no two send or record the same save at
+once; saves and conflict choices never wait on it.
 
 Going back to an older build on the same storage is not supported for queued work. The older build
 opens the same outbox and copies, so it can drop a queued save that a newer build held aside for
@@ -524,12 +525,15 @@ with no choice offered; returning to the newer build does not restore a dropped 
 databases keep their versions, since a build that asked for a newer one would wait for every open
 tab of the older build to close.
 
-Opening a Cloud document also joins its room on the relay. An empty
-room takes the first editor's document once the relay has answered; a tab that opened the stored
+Opening a Cloud document also joins its room on the relay. An empty room takes the first editor's
+document once the relay has answered; a tab that opened the stored
 file takes the room's copy when the room already has one, because each read of a `.fig` gives the
 layers new IDs. One signed-in editor, the one with the lowest presence client, saves for the room;
-the others drop their queued uploads and count their edits as saved. Guests who open a link join
-the room with the link's permission and never save.
+the others count their edits as saved, and a tab that stops saving drops the saves it made for the
+room, once those still being written have landed. Guests who open a link join
+the room with the link's permission and never save. The saver replaces a revision its own save
+conflicts with, since the room holds every edit in it; a save made outside the room on the same
+device keeps its conflict for the person, and the room's saves wait behind it until they choose.
 
 The room says what is unsaved, not the tab. Each peer counts its own edits to the room's document
 under its Yjs client in the `edits` map, and the saver copies the counts its upload held into

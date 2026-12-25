@@ -5,8 +5,9 @@
 
 use std::collections::HashMap;
 
-use open_pencil_fig::index::{NO_GUID, guid_string};
-use open_pencil_fig::model::NodeChange;
+use indexmap::IndexMap;
+use open_pencil_fig::index::NO_GUID;
+use open_pencil_fig::model::{GUID, NodeChange};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -14,11 +15,11 @@ use super::{LayerId, Source, Tree};
 use crate::convert::{
     BoundFields, Component, Kind, OwnContent, PropertyDefinition, PropertyField, PropertyReference,
 };
-use crate::records::Entries;
+use crate::records::{Entries, id_of};
 use crate::variables::Id;
 
 /// What a layer says about component properties.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Links {
     /// What kind of layer it is, or `None` for a record that makes none.
@@ -27,6 +28,16 @@ pub struct Links {
     pub component_property_references: Vec<PropertyReference>,
     pub component_property_assignments: Entries,
     pub component_property_values: Entries,
+    /// A variant's copies of its set's properties, in its record's order.
+    #[serde(skip)]
+    pub property_copies: Vec<PropertyCopy>,
+}
+
+/// A variant's copy of one of its set's properties, by the ids the file gives both.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PropertyCopy {
+    pub id: GUID,
+    pub property: GUID,
 }
 
 /// A layer's fields as its record alone gives them.
@@ -69,8 +80,8 @@ fn content_digest(content: &str) -> String {
         .collect()
 }
 
-/// A variant's copies of its set's properties, each by its own id to the property's.
-type PropertyCopies = HashMap<Id, Id>;
+/// A variant's copies of its set's properties, each by its own id.
+type PropertyCopies = IndexMap<Id, PropertyCopy>;
 
 struct Linker<'t, 'd> {
     tree: &'t Tree<'d>,
@@ -96,59 +107,30 @@ pub(super) fn links(tree: &Tree<'_>) -> open_pencil_fig::Result<Vec<Links>> {
 }
 
 fn own_fields(tree: &Tree<'_>) -> open_pencil_fig::Result<Vec<Own>> {
-    let nothing = tree.document.expand_nothing();
-    let records = tree.document.properties(&nothing)?;
-    let of = |record: &NodeChange| {
+    let without_record = tree.layers().iter().map(|layer| Own {
+        kind: match layer.source {
+            Source::Generated(_, generated) => Some(generated.kind()),
+            _ => None,
+        },
+        component: None,
+        content: Content::default(),
+    });
+    let mut own: Vec<Own> = without_record.collect();
+    tree.each_record(|layer, record| {
         let kind = Kind::of(record);
         let component = kind.map(|kind| Component::of(record, kind));
         let binds = component
             .as_ref()
             .is_some_and(|component| !component.component_property_references.is_empty());
-        Own {
+        own[layer.0] = Own {
             kind,
             component,
             content: kind
                 .filter(|_| binds)
                 .map_or_else(Content::default, |kind| Content::of(record, kind)),
-        }
-    };
-    let mut own: Vec<Option<Own>> = Vec::new();
-    own.resize_with(tree.layers().len(), || None);
-    for (part, expanded) in tree.parts.iter().enumerate() {
-        let properties = tree.document.properties(&expanded.expansion)?;
-        for (at, layer) in expanded.layers.iter().enumerate() {
-            let Some(layer) = *layer else { continue };
-            // A layer two expansions place is converted from the one that made it.
-            if let Source::Placed(place) = tree[layer].source
-                && place.part == part
-                && usize::from(place.occurrence) == at
-            {
-                own[layer.0] = Some(of(&*properties.of(place.occurrence)?));
-            }
-        }
-    }
-    tree.ids()
-        .zip(own)
-        .map(|(layer, own)| match (own, tree[layer].source) {
-            (Some(own), _) => Ok(own),
-            (None, Source::Generated(_, generated)) => Ok(Own {
-                kind: Some(generated.kind()),
-                component: None,
-                content: Content::default(),
-            }),
-            (None, source) => {
-                let record = records.completed(tree.record_of(source))?;
-                Ok(record.map_or(
-                    Own {
-                        kind: None,
-                        component: None,
-                        content: Content::default(),
-                    },
-                    |record| of(&record),
-                ))
-            }
-        })
-        .collect()
+        };
+    })?;
+    Ok(own)
 }
 
 impl Linker<'_, '_> {
@@ -175,8 +157,15 @@ impl Linker<'_, '_> {
         index.definitions[index.records[record].definitions.range()]
             .iter()
             .filter(|definition| definition.id != NO_GUID && definition.parent != NO_GUID)
-            .map(|definition| (guid_string(definition.id), guid_string(definition.parent)))
-            .filter(|(_, property)| properties.iter().any(|found| found.id == *property))
+            .map(|definition| PropertyCopy {
+                id: GUID::unpacked(definition.id),
+                property: GUID::unpacked(definition.parent),
+            })
+            .filter(|copy| {
+                let property = id_of(&copy.property);
+                properties.iter().any(|found| found.id == property)
+            })
+            .map(|copy| (id_of(&copy.id), copy))
             .collect()
     }
 
@@ -242,6 +231,7 @@ impl Linker<'_, '_> {
                 component_property_references: Vec::new(),
                 component_property_assignments: Entries::new(),
                 component_property_values: Entries::new(),
+                property_copies: Vec::new(),
             };
         };
         let mut definitions = component.component_property_definitions.clone();
@@ -255,8 +245,8 @@ impl Linker<'_, '_> {
                 .and_then(|variant| self.copies.get(&variant))
         {
             for reference in &mut references {
-                if let Some(property) = copies.get(&reference.property_id) {
-                    reference.property_id.clone_from(property);
+                if let Some(copy) = copies.get(&reference.property_id) {
+                    reference.property_id = id_of(&copy.property);
                     reference.own_content = self.own_content(layer, reference);
                 }
             }
@@ -271,7 +261,9 @@ impl Linker<'_, '_> {
             assignments = assignments
                 .into_iter()
                 .map(|(property, value)| {
-                    let property = copies.get(&property).cloned().unwrap_or(property);
+                    let property = copies
+                        .get(&property)
+                        .map_or(property, |copy| id_of(&copy.property));
                     (property, value)
                 })
                 .collect();
@@ -284,6 +276,11 @@ impl Linker<'_, '_> {
             component_property_definitions: definitions,
             component_property_references: references,
             component_property_assignments: assignments,
+            property_copies: self
+                .copies
+                .get(&layer)
+                .map(|copies| copies.values().cloned().collect())
+                .unwrap_or_default(),
         }
     }
 

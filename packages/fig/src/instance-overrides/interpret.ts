@@ -50,9 +50,10 @@ import {
   recordTree,
   resolvesInSourceComponent,
   terminalComponent,
+  tooDeepLayers,
   type InterpreterIndex
 } from './source-index'
-import { assignedSlotContent, uniformScaleOf } from './types'
+import { assignedSlotContent, MAX_LAYER_DEPTH, uniformScaleOf } from './types'
 
 /**
  * Figma's instance model reduces to three things: an instance expands its component's
@@ -465,6 +466,12 @@ function interpretRoot(
     }
   }
 
+  /** Expand a record one level down; instances whose components nest past the limit fail. */
+  const expandNested = (...args: Parameters<typeof expand>): InstanceOccurrence | null => {
+    if (args[3] > MAX_LAYER_DEPTH) throw tooDeepLayers()
+    return expand(...args)
+  }
+
   /**
    * The component expansion receives the assignments as its own root layers and the
    * descendant layers unchanged: both address the same subtree.
@@ -498,7 +505,8 @@ function interpretRoot(
         path: [],
         assignments: group.assignments
       }))
-    const base = expand(componentId, [], [...rootLayers, ...crossing], rank + 1, modes, chosenAt)
+    const layers = [...rootLayers, ...crossing]
+    const base = expandNested(componentId, [], layers, rank + 1, modes, chosenAt)
     // An instance standing in for a component can lead back into itself; it then shows nothing.
     if (!base) return { base: null, children: [], dangling: true }
     return { base, children: base.children }
@@ -542,7 +550,7 @@ function interpretRoot(
       if (!child.guid) throw new Error('Indexed child has no GUID')
       const childId = guidToString(child.guid)
       if (handling.dropped().has(childId)) return []
-      return expand(childId, bindings, routed.get(childId) ?? [], rank + 1, modes) ?? []
+      return expandNested(childId, bindings, routed.get(childId) ?? [], rank + 1, modes) ?? []
     })
     return { base: null, children: expanded }
   }

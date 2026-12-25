@@ -6,7 +6,8 @@ import {
   documentRecords,
   LOCKED_RATIO_DOCUMENTS,
   MODES,
-  nestedInstanceRecords
+  nestedInstanceRecords,
+  PAGE
 } from '#fig-tests/helpers/bindings/locked-ratio'
 import { scaledInstanceBindingItsPadding } from '#fig-tests/helpers/bindings/scaled-instance'
 import {
@@ -132,6 +133,34 @@ test('the scene graph crate keeps a layer an outer instance hides hidden, as the
       },
       { visible: false }
     )
+  ]
+  await expectCrateBindsAsReader(records)
+})
+
+test('the scene graph crate binds a layer to the first of two variables sharing its library key', async () => {
+  const published = { key: 'width', version: '1' }
+  const records = [
+    ...documentRecords({ 7: [30, 40], 8: [50, 60] }).map((record) =>
+      record.type === 'VARIABLE' ? { ...record, ...published } : record
+    ),
+    {
+      guid: guid(20),
+      type: 'RECTANGLE' as const,
+      parentIndex: { guid: PAGE, position: '!' },
+      size: { x: 10, y: 10 },
+      variableConsumptionMap: {
+        entries: [
+          {
+            variableField: 'WIDTH' as const,
+            variableData: {
+              dataType: 'ALIAS' as const,
+              resolvedDataType: 'FLOAT' as const,
+              value: { alias: { assetRef: published } }
+            }
+          }
+        ]
+      }
+    }
   ]
   await expectCrateBindsAsReader(records)
 })

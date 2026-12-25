@@ -94,3 +94,31 @@ describe('a room’s saver catching up with the server', () => {
     await until(() => !room.session.saves.unsaved())
   })
 })
+
+describe('a room’s checkpoint set aside by another window’s save', () => {
+  test('tells the room its edits are saved once it uploads, while the other save conflicts', async () => {
+    const inRoom = await openWindow()
+    const outside = await openWindow()
+    const room = openRoom(await startRelay(), inRoom, {
+      documentId: binding.documentId,
+      name: 'Grace'
+    })
+    await until(() => room.session.roomHasDocument() && inRoom.state.autosaveEnabled)
+    setOnline(false)
+    editRoom(inRoom, 'Room')
+    await until(() => room.session.saves.unsaved())
+    expect(await inRoom.saveFigFile()).toBe(true)
+    // Another window's save, made from other content, takes the copy and sets the room's aside.
+    editRoom(outside, 'Outside')
+    expect(await outside.saveFigFile()).toBe(true)
+
+    // The room's checkpoint uploads, and the other window's save then conflicts with it.
+    setOnline(true)
+    await drain()
+    expect(await readStorageConflict(binding.documentId)).toMatchObject({
+      revision: outside.getStorageSaveBase()?.localRevision
+    })
+
+    await until(() => !room.session.saves.unsaved())
+  })
+})
