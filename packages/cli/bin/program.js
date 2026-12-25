@@ -44,15 +44,27 @@ function hasAVX(platform = process.platform) {
   return true
 }
 
-/** The compiled programs installed for this system, best first; none where the CLI runs as JavaScript. */
+/** A package's version from its manifest. */
+function versionOf(manifest) {
+  return JSON.parse(readFileSync(manifest, 'utf8')).version
+}
+
+/**
+ * The compiled programs installed for this system, best first; none where the CLI runs as
+ * JavaScript. A program counts only at this CLI's own version, as each is the whole CLI: a
+ * dependency tree may resolve another version of its package.
+ */
 export function installedPrograms() {
   if (process.env[CLI_ENV] === 'js') return []
   if (process.arch === 'x64' && !hasAVX()) return []
+  const version = versionOf(new URL('../package.json', import.meta.url))
   const file = process.platform === 'win32' ? 'dist/openpencil.exe' : 'dist/openpencil'
   return programCandidates().flatMap((name) => {
     try {
-      const path = fileURLToPath(import.meta.resolve(`@open-pencil/cli-${name}/${file}`))
-      return existsSync(path) ? [path] : []
+      const resolve = (path) =>
+        fileURLToPath(import.meta.resolve(`@open-pencil/cli-${name}/${path}`))
+      const path = resolve(file)
+      return existsSync(path) && versionOf(resolve('package.json')) === version ? [path] : []
     } catch {
       return []
     }

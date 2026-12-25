@@ -82,6 +82,12 @@ export async function smokeCLI({ program, image }: SmokeOptions): Promise<void> 
   }
 }
 
+/** A platform's npm tarballs in `directory`: npm packs `@open-pencil/cli-<name>` as `open-pencil-cli-<name>-<version>.tgz`. */
+async function platformTarballs(platform: CLIPlatform, directory: string): Promise<string[]> {
+  const name = new RegExp(`^open-pencil-cli-${platform.name}-\\d`)
+  return (await readdir(directory)).filter((file) => name.test(file))
+}
+
 /**
  * Unpacks a platform's npm tarball from `directory`, as `pack` names it, and returns its program,
  * so a release runs the bytes it publishes. Fails when the tarball lacks the program or its
@@ -93,9 +99,7 @@ export async function unpackProgram(
   directory: string,
   into: string
 ): Promise<string> {
-  // npm packs `@open-pencil/cli-<name>` as `open-pencil-cli-<name>-<version>.tgz`.
-  const name = new RegExp(`^open-pencil-cli-${platform.name}-\\d`)
-  const tarballs = (await readdir(directory)).filter((file) => name.test(file))
+  const tarballs = await platformTarballs(platform, directory)
   if (tarballs.length !== 1) {
     throw new Error(
       `Expected one ${platform.name} tarball in ${directory}; found ${tarballs.length}`
@@ -124,11 +128,21 @@ if (import.meta.main) {
       platforms: { type: 'string', default: 'all' },
       // A folder of packed npm tarballs to run the programs from, instead of `outdir`; empty for none.
       tarballs: { type: 'string' },
-      // Prints the platforms, each with its runner, for a workflow's matrix, and runs nothing.
+      // Prints the platforms, each with its runner, for a workflow's matrix, and runs nothing. With
+      // `tarballs`, only those packed: a rebuilt tag from before the platform packages has none,
+      // and `pack` refuses a package it declares without its program.
       matrix: { type: 'boolean', default: false }
     }
   })
-  const platforms = selectPlatforms(values.platforms)
+  const selected = selectPlatforms(values.platforms)
+  const packed = await Promise.all(
+    selected.map(async (platform) =>
+      values.tarballs
+        ? (await platformTarballs(platform, resolve(values.tarballs))).length > 0
+        : true
+    )
+  )
+  const platforms = selected.filter((_, index) => packed[index])
   if (values.matrix) {
     console.log(JSON.stringify(platforms.map(({ name, runner }) => ({ name, runner }))))
     process.exit(0)

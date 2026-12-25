@@ -37,8 +37,13 @@ test('every command is named as it is typed', async () => {
   }
 })
 
-test("a command's usage names the command, not the script", async () => {
-  const { stdout, exitCode } = await runCLI(['eval', '--help'])
-  expect(exitCode).toBe(0)
-  expect(stdout).toContain('openpencil eval [OPTIONS]')
+test("a command's usage names it with every command above it, not the script", async () => {
+  for (const [args, usage] of [
+    [['eval', '--help'], 'openpencil eval [OPTIONS]'],
+    [['diff', 'apply', '--help'], 'openpencil diff apply [OPTIONS]']
+  ] as const) {
+    const { stdout, exitCode } = await runCLI([...args])
+    expect(exitCode).toBe(0)
+    expect(stdout).toContain(usage)
+  }
 })
