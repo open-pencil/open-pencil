@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
+
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
 import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { drawDerivedText } from '#core/canvas/text/derived'
 import { getCanvasKit } from '#core/canvaskit'
 
@@ -21,7 +21,7 @@ test('decodes each saved glyph once, however often its text is recorded', async 
       { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 20, y: 10, fontSize: 10, firstCharacter: 1 }
     ]
   })
-  const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
+  const renderer = testRenderer(ck)
   const recorder = new ck.PictureRecorder()
   try {
     const record = () => {
@@ -36,6 +36,5 @@ test('decodes each saved glyph once, however often its text is recorded', async 
     expect([...renderer.textCaches.derivedGlyphPaths.values()]).toEqual(decoded)
   } finally {
     recorder.delete()
-    renderer.destroy()
   }
 })

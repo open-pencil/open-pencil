@@ -1,8 +1,8 @@
-import { afterAll, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { animatedLayersAt, type MotionPreset } from '@open-pencil/scene-graph/motion'
@@ -12,10 +12,8 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 const WIDTH = 160
 const HEIGHT = 160
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(WIDTH, HEIGHT), 'surface'))
+const renderer = testRenderer(ck, WIDTH, HEIGHT)
 await renderer.loadFonts()
-afterAll(() => renderer.destroy())
-
 /** Two black H's 60 px apart, at y 50, staggered in from 40 px above, linearly, over 0.5 s. */
 interface SceneOptions {
   masked?: boolean

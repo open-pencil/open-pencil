@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels, type Pixels } from '#core-tests/helpers/pixels'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -8,7 +9,6 @@ import { maxOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { solid } from '@open-pencil/test-support/paints'
 
-import { SkiaRenderer } from '#core/canvas'
 import { recordRenderChunk, RenderChunkIndex } from '#core/canvas/renderer/chunks'
 import { getCanvasKit } from '#core/canvaskit'
 
@@ -16,13 +16,8 @@ const WIDTH = 240
 const HEIGHT = 160
 
 const ck = await getCanvasKit()
-const direct = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(WIDTH, HEIGHT), 'direct surface'))
-const chunked = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(WIDTH, HEIGHT), 'chunk surface'))
-
-afterAll(() => {
-  direct.destroy()
-  chunked.destroy()
-})
+const direct = testRenderer(ck, WIDTH, HEIGHT)
+const chunked = testRenderer(ck, WIDTH, HEIGHT)
 
 function emptyPage() {
   const graph = new SceneGraph()

@@ -1,8 +1,8 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -12,9 +12,7 @@ import { makeLineStrokeOutline } from '#core/canvas/strokes/line'
 const SIZE = 400
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SIZE, SIZE)
 /** Draws a 300 px line at (50, 200) with a 6 px black stroke and returns its pixels' alpha. */
 function drawLine(props: Partial<SceneNode> = {}, stroke: Partial<Stroke> = {}): Uint8Array {
   const graph = new SceneGraph()

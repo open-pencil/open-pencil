@@ -1,15 +1,12 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { exportedPixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 const zero = { x: 0, y: 0 }
 
 /** The alpha at a point of a 100px frame holding an unfilled L-shaped path, stroked 20 wide. */

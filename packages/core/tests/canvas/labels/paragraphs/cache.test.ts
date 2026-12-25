@@ -1,9 +1,9 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { expectDefined } from '@open-pencil/test-support/assert'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 import {
@@ -13,9 +13,7 @@ import {
 } from '#core/canvas/labels/paragraphs'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(8, 8), 'surface'))
-
-afterAll(() => renderer.destroy())
+const renderer = testRenderer(ck, 8, 8)
 
 test('a label is measured once per font and text', () => {
   const font = new ck.Font(null, 11)

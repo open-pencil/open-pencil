@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { loadInterRegular } from '#core-tests/helpers/flatten'
 import { patternOf } from '#core-tests/helpers/patterns'
 import { surfacePixels, decodePNG, type Pixels } from '#core-tests/helpers/pixels'
@@ -18,10 +19,8 @@ import { sampleScenePixels } from '#core/editor/eyedropper'
 
 const ck = await getCanvasKit()
 await loadInterRegular()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
+const renderer = testRenderer(ck)
 await renderer.loadFonts()
-afterAll(() => renderer.destroy())
-
 const WIDTH = 400
 const HEIGHT = 400
 const GROUND = 30

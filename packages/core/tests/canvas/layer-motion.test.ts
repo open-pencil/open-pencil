@@ -1,8 +1,8 @@
-import { afterAll, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { LayerFrame } from '@open-pencil/scene-graph/slides'
@@ -14,9 +14,7 @@ import { createDefaultEditorState } from '#core/editor'
 
 const SIZE = 96
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SIZE, SIZE)
 const graph = new SceneGraph()
 const page = expectDefined(graph.getPages()[0], 'page')
 const { id } = graph.createNode('RECTANGLE', page.id, {

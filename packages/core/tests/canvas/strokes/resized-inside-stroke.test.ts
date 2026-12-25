@@ -1,8 +1,8 @@
-import { afterAll, afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { exportedPixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { computeAllLayouts, setTextMeasurer } from '@open-pencil/core/layout'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -10,8 +10,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { contoursBlob } from '@open-pencil/test-support/geometry'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
+const renderer = testRenderer(ck)
 afterEach(() => setTextMeasurer(null))
 
 const WEIGHT = 8

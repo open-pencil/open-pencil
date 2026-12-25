@@ -1,8 +1,8 @@
-import { afterAll, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -13,12 +13,10 @@ import { createDefaultEditorState } from '#core/editor'
 
 const SIZE = 96
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
+const renderer = testRenderer(ck, SIZE, SIZE)
 // The pill is drawn whatever the typeface, so the default one stands in for the loaded font.
 renderer.chromeFonts.label = new ck.Font(null, 11)
 renderer.chromeFonts.size = new ck.Font(null, 11)
-afterAll(() => renderer.destroy())
-
 const GREEN_THEME = { color: { r: 0, g: 1, b: 0, a: 1 }, foreground: BLACK }
 const LAYER = { x: 24, y: 16, width: 48, height: 32 }
 

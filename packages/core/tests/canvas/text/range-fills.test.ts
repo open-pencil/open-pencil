@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -8,7 +9,6 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { solid } from '@open-pencil/test-support/paints'
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { fontManager } from '#core/text/font/manager'
 
 const FONT_FAMILY = 'Range fills fixture'
@@ -20,15 +20,13 @@ const RANGE = { start: 3, length: 2 }
 const CHANNEL_TOLERANCE = 2
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(WIDTH, HEIGHT), 'surface'))
+const renderer = testRenderer(ck, WIDTH, HEIGHT)
 
 beforeAll(async () => {
   const data = await Bun.file(repoPath('packages/core/assets/InterVariable.ttf')).arrayBuffer()
   await fontManager.markLoaded(FONT_FAMILY, 'Regular', data)
   await renderer.loadFonts()
 })
-afterAll(() => renderer.destroy())
-
 const black = solid(0, 0, 0)
 const green = solid(0, 0.8, 0)
 

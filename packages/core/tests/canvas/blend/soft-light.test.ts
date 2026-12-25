@@ -1,11 +1,10 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels, type Pixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type BlendMode, type Effect, type Fill } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
 
 type RGB = [number, number, number]
 
@@ -20,12 +19,7 @@ const SURFACE_WIDTH = CELL * 16
 const SURFACE_HEIGHT = 32
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(
-  ck,
-  expectDefined(ck.MakeSurface(SURFACE_WIDTH, SURFACE_HEIGHT), 'surface')
-)
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SURFACE_WIDTH, SURFACE_HEIGHT)
 function solid([r, g, b]: RGB, blendMode: BlendMode = 'NORMAL'): Fill {
   return {
     type: 'SOLID',

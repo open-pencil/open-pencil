@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -7,7 +8,6 @@ import { SceneGraph, type TextCase } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { fontFeaturesSync } from '#core/text/font/features'
 import { fontManager } from '#core/text/font/manager'
 
@@ -18,15 +18,13 @@ const SIZE = 120
 const FONT_SIZE = 100
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE * 4, SIZE), 'surface'))
+const renderer = testRenderer(ck, SIZE * 4, SIZE)
 
 beforeAll(async () => {
   const data = await Bun.file(repoPath('tests/fixtures/fonts/SmallCapsTest.ttf')).arrayBuffer()
   await fontManager.markLoaded(FAMILY, 'Regular', data)
   await renderer.loadFonts()
 })
-afterAll(() => renderer.destroy())
-
 /** How tall the ink of `text` in `textCase` is, in pixels. */
 function inkHeight(text: string, textCase: TextCase): number {
   const graph = new SceneGraph()

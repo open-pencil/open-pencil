@@ -1,8 +1,8 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { exportedPixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { texture } from '@open-pencil/design-jsx'
 import { SceneGraph, type ColorProfile, type Fill } from '@open-pencil/scene-graph'
@@ -11,9 +11,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { withLeafTexture } from '#core/canvas/texture/render'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 /**
  * The red channel of a 120 px blue square inside a 160 px white frame, with `clipToShape` set as
  * given, exported from a document in `space`: 0 where the square shows and 255 where it does not.
@@ -98,13 +96,10 @@ describe('texture effects', () => {
       fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
     })
     // A fresh renderer, so nothing a previous render cached hides the mask pass.
-    const cold = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-    try {
-      const pixels = exportedPixels(ck, cold, graph, page, [frame.id]).at(50, 50)
-      expect([...pixels]).toEqual([255, 0, 0, 255])
-    } finally {
-      cold.destroy()
-    }
+    const cold = testRenderer(ck)
+
+    const pixels = exportedPixels(ck, cold, graph, page, [frame.id]).at(50, 50)
+    expect([...pixels]).toEqual([255, 0, 0, 255])
   })
 
   test('restore the canvas when drawing through a texture throws', () => {

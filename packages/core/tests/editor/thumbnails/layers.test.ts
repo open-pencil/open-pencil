@@ -1,5 +1,6 @@
-import { afterAll, afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { addOutlineSource, BLACK, patternOf, TILE } from '#core-tests/helpers/patterns'
 import { noop } from 'es-toolkit'
 
@@ -9,7 +10,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { paint } from '@open-pencil/test-support/paints'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
   createEditor,
   LayerThumbnails,
@@ -19,9 +20,7 @@ import {
 } from '#core/editor'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 let editor: Editor
 let thumbnails: LayerThumbnails
 

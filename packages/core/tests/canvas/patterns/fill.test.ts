@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import {
   BLACK,
   RED,
@@ -17,7 +18,6 @@ import {
 import { surfacePixels, type Pixels } from '#core-tests/helpers/pixels'
 
 import { createDefaultEditorState } from '@open-pencil/core'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -27,9 +27,7 @@ import { paint } from '@open-pencil/test-support/paints'
 const SURFACE = 100
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SURFACE, SURFACE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SURFACE, SURFACE)
 function exported(graph: SceneGraph, page: string, layer: SceneNode): Uint8Array {
   return exportLayer(ck, renderer, graph, page, layer)
 }

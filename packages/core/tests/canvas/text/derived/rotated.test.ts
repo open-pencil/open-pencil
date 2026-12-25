@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { derivedGlyphRenderer } from '#core-tests/canvas/text/derived/helpers'
 import { exportedPixels } from '#core-tests/helpers/pixels'
 
@@ -9,7 +10,6 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 import { solid } from '@open-pencil/test-support/paints'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { hasRotatedDerivedGlyphs } from '#core/canvas/text/derived'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
@@ -44,18 +44,15 @@ describe('rotated derived glyphs (text-on-path)', () => {
         }
       ]
     })
-    const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
-    try {
-      await renderer.loadFonts()
-      expect(renderer.nodeFontReadiness(text)).toBe('ready')
-      const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id])
-      const alphaAt = (x: number, y: number) => pixels[(y * width + x) * 4 + 3]
-      // Font-space Y inversion and the stored rotation place the square at [50, 70]².
-      expect(alphaAt(60, 60)).toBe(255)
-      expect(alphaAt(10, 10)).toBe(0)
-    } finally {
-      renderer.destroy()
-    }
+    const renderer = testRenderer(ck)
+
+    await renderer.loadFonts()
+    expect(renderer.nodeFontReadiness(text)).toBe('ready')
+    const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id])
+    const alphaAt = (x: number, y: number) => pixels[(y * width + x) * 4 + 3]
+    // Font-space Y inversion and the stored rotation place the square at [50, 70]².
+    expect(alphaAt(60, 60)).toBe(255)
+    expect(alphaAt(10, 10)).toBe(0)
   })
 
   test('hasRotatedDerivedGlyphs detects non-zero rotation', () => {

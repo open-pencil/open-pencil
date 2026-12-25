@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import type { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import {
   type DerivedTextGlyph,
@@ -36,8 +37,8 @@ const ARABIC_WORD = '\u0628\u062C'
 const SHORT_LINE = { value: 50, unit: 'PERCENT' as const }
 
 const ck = await getCanvasKit()
-const loading = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
-const loaded = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
+const loading = testRenderer(ck, SIZE, SIZE)
+const loaded = testRenderer(ck, SIZE, SIZE)
 await loaded.loadFonts()
 await fontManager.markLoaded(
   ARABIC_FAMILY,
@@ -52,8 +53,6 @@ afterAll(() => {
   fontManager.setOnlineFontProviders(
     Object.fromEntries(providers.map((provider) => [provider, true]))
   )
-  loading.destroy()
-  loaded.destroy()
 })
 
 function savedGlyph(placement: Partial<DerivedTextGlyph> = {}): DerivedTextGlyph {

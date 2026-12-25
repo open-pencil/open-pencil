@@ -1,14 +1,13 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { exportedPixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { FigmaAPI, type FigmaFrameNode } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { blurReach } from '@open-pencil/scene-graph/blur'
 import { maxOf } from '@open-pencil/std/arrays'
-import { expectDefined } from '@open-pencil/test-support/assert'
 
 import {
   blurLevels,
@@ -18,9 +17,7 @@ import {
 } from '#core/canvas/blur/progressive'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 /**
  * Red channel read from Figma 126 exports of a 256 px frame, through the plugin API's
  * `exportAsync`. A 200 px square at (28, 28) blurs the backdrop progressively from 0 to radius 32:

@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import {
   BLACK,
   TARGET,
@@ -15,7 +16,6 @@ import {
 } from '#core-tests/helpers/patterns'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type Effect, type SceneNode } from '@open-pencil/scene-graph'
@@ -26,9 +26,7 @@ import { patternTilesOf } from '#core/canvas/patterns/tiles'
 import { createGraphEventSubscription } from '#core/editor/graph-events'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(TARGET, TARGET), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, TARGET, TARGET)
 const SHADOW: Effect = {
   type: 'DROP_SHADOW',
   color: { r: 0, g: 0, b: 1, a: 1 },

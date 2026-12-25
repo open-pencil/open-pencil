@@ -1,6 +1,7 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
@@ -14,9 +15,7 @@ import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 import { groupFitOptions } from '#core/canvas/boolean'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 const box = (rect: Rect) =>
   [rect.x, rect.y, rect.width, rect.height].map((value) => Math.round(value * 1000) / 1000)
 

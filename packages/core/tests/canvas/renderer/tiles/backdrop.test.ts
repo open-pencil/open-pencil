@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, mock, test } from 'bun:test'
 
-import { asDouble } from '#core-tests/canvas/helpers'
+import { asDouble, testRenderer } from '#core-tests/canvas/helpers'
 import { imagePixels } from '#core-tests/helpers/pixels'
 
 import type { Image as CKImage } from '@open-pencil/canvaskit'
@@ -9,7 +9,6 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { solid } from '@open-pencil/test-support/paints'
 
-import { SkiaRenderer } from '#core/canvas'
 import { RenderChunkIndex, RenderChunkPictureCache } from '#core/canvas/renderer/chunks'
 import {
   deleteRenderedTile,
@@ -75,8 +74,8 @@ describe('tiles under glass', () => {
 
   test('glass across a tile edge bends what lies in the next tile, as drawn directly', () => {
     const { graph, page } = stripesUnderGlass()
-    const direct = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1024, 256), 'direct'))
-    const tiled = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1024, 256), 'tiled'))
+    const direct = testRenderer(ck, 1024, 256)
+    const tiled = testRenderer(ck, 1024, 256)
     const { index } = RenderChunkIndex.build(graph, page.id)
     const pictureCache = new RenderChunkPictureCache()
     const surfacePool = new TileSurfacePool()
@@ -110,8 +109,6 @@ describe('tiles under glass', () => {
       surfacePool.clear()
       pictureCache.clear()
       index.dispose()
-      direct.destroy()
-      tiled.destroy()
     }
   })
 

@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { decodePNG } from '#core-tests/helpers/pixels'
 
 import { createEditor } from '@open-pencil/core'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { materializeDocument } from '@open-pencil/fig'
@@ -113,41 +113,38 @@ for (const edit of [
     }
 
     const ck = await getCanvasKit()
-    const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
-    try {
-      const png = expectDefined(
-        renderNodesToImage(ck, renderer, graph, graph.getPages()[0].id, [rootId], {
-          scale: 8,
-          format: 'PNG',
-          trimTransparent: false
-        }),
-        'rendered PNG'
-      )
-      const expectedBytes = new Uint8Array(
-        await Bun.file(
-          resolve(
-            FIXTURES,
-            {
-              direct: 'nested-layout-scale-figma.png',
-              variable: 'nested-layout-scale-figma.png',
-              declared: 'nested-binding-ownership-figma.png',
-              authored: 'nested-binding-authoring-figma.png',
-              component: 'nested-component-scale-figma.png',
-              expression: 'nested-binding-expression-figma.png',
-              rescale: 'nested-owner-rescale-figma.png',
-              definition: 'nested-definition-rescale-figma.png'
-            }[edit]
-          )
-        ).arrayBuffer()
-      )
-      const pixels = (bytes: Uint8Array) => {
-        const image = decodePNG(ck, bytes)
-        expect([image.width, image.height]).toEqual([width, height])
-        return image.data
-      }
-      expect(pixels(png)).toEqual(pixels(expectedBytes))
-    } finally {
-      renderer.destroy()
+    const renderer = testRenderer(ck)
+
+    const png = expectDefined(
+      renderNodesToImage(ck, renderer, graph, graph.getPages()[0].id, [rootId], {
+        scale: 8,
+        format: 'PNG',
+        trimTransparent: false
+      }),
+      'rendered PNG'
+    )
+    const expectedBytes = new Uint8Array(
+      await Bun.file(
+        resolve(
+          FIXTURES,
+          {
+            direct: 'nested-layout-scale-figma.png',
+            variable: 'nested-layout-scale-figma.png',
+            declared: 'nested-binding-ownership-figma.png',
+            authored: 'nested-binding-authoring-figma.png',
+            component: 'nested-component-scale-figma.png',
+            expression: 'nested-binding-expression-figma.png',
+            rescale: 'nested-owner-rescale-figma.png',
+            definition: 'nested-definition-rescale-figma.png'
+          }[edit]
+        )
+      ).arrayBuffer()
+    )
+    const pixels = (bytes: Uint8Array) => {
+      const image = decodePNG(ck, bytes)
+      expect([image.width, image.height]).toEqual([width, height])
+      return image.data
     }
+    expect(pixels(png)).toEqual(pixels(expectedBytes))
   })
 }

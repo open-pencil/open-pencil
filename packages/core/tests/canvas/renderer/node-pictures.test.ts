@@ -1,21 +1,18 @@
-import { afterAll, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { drawShapeThroughNodePicture } from '#core/canvas/renderer/node-pictures'
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
 
 const SIZE = 100
 
 const ck = await getCanvasKit()
-const surface = expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface')
-const renderer = new SkiaRenderer(ck, surface)
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SIZE, SIZE)
+const { surface } = renderer
 // Figma 126 lets a bottom-aligned text's lines run up past its box, with their shadow.
 test('a node picture keeps the lines above a text box that lies off the canvas', () => {
   const graph = new SceneGraph()

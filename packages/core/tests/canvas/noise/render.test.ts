@@ -1,8 +1,9 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { exportedPixels, surfacePixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import type { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { noise } from '@open-pencil/design-jsx'
@@ -18,9 +19,7 @@ import { withNoiseEffects } from '#core/canvas/noise/render'
 import { noiseUniforms } from '#core/canvas/noise/shader'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 const SIZE = 128
 
 /** The red channel of a 128 px white square with `effect`, exported at 1× from a `space` document. */
@@ -206,11 +205,8 @@ describe('noise effects drawn as Figma draws them', () => {
     const exported = (with_: SkiaRenderer, scale: number) =>
       expectDefined(renderNodesToImage(ck, with_, graph, page, [node.id], { scale, format: 'PNG' }))
     exported(renderer, 1)
-    const fresh = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-    try {
-      expect(exported(renderer, 2)).toEqual(exported(fresh, 2))
-    } finally {
-      fresh.destroy()
-    }
+    const fresh = testRenderer(ck)
+
+    expect(exported(renderer, 2)).toEqual(exported(fresh, 2))
   })
 })

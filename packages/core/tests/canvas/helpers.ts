@@ -1,9 +1,10 @@
-import { onTestFinished } from 'bun:test'
+import { afterAll, onTestFinished } from 'bun:test'
 
 import type { Canvas, CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
-import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { fontManager } from '#core/text/font/manager'
 export { asDouble }
 
@@ -17,6 +18,17 @@ export function asCanvasKit(double: object): CanvasKit {
 
 export function asRenderer(double: object): SkiaRenderer {
   return asDouble<SkiaRenderer>(double)
+}
+
+/**
+ * A renderer over a raster surface of its own, both destroyed when what made it is done: the file
+ * for one made at its top level, the describe block, or the test. Never make one in `beforeAll` or
+ * `beforeEach`: it would be destroyed as soon as the hook returns.
+ */
+export function testRenderer(ck: CanvasKit, width = 1, height = 1): SkiaRenderer {
+  const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(width, height), 'surface'))
+  afterAll(() => renderer.destroy())
+  return renderer
 }
 
 /**

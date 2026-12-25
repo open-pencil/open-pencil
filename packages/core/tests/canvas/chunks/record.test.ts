@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, mock, test } from 'bun:test'
 
-import { asRenderer } from '#core-tests/canvas/helpers'
+import { asRenderer, testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -142,19 +142,15 @@ describe('recorded render chunks', () => {
     for (let index = 0; index < 40; index++) {
       graph.createNode('RECTANGLE', group.id, { width: 10, height: 10 })
     }
-    const surface = expectDefined(ck.MakeSurface(320, 240), 'atomic surface')
-    const renderer = new SkiaRenderer(ck, surface)
-    try {
-      const { index } = RenderChunkIndex.build(graph, page.id)
-      const chunk = index.getChunksForNode(group.id)[0]
-      if (!chunk) throw new Error('Expected atomic chunk')
-      const recorded = recordRenderChunk(renderer, graph, chunk)
-      expect(recorded.picture).toBeDefined()
-      recorded.picture.delete()
-      index.dispose()
-    } finally {
-      renderer.destroy()
-    }
+    const renderer = testRenderer(ck, 320, 240)
+
+    const { index } = RenderChunkIndex.build(graph, page.id)
+    const chunk = index.getChunksForNode(group.id)[0]
+    if (!chunk) throw new Error('Expected atomic chunk')
+    const recorded = recordRenderChunk(renderer, graph, chunk)
+    expect(recorded.picture).toBeDefined()
+    recorded.picture.delete()
+    index.dispose()
   })
 
   test('match direct rendering for atomic opacity and blend isolation', () => {

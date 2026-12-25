@@ -1,5 +1,6 @@
-import { afterAll, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { exportedPixels } from '#core-tests/helpers/pixels'
 
 import { SceneGraph, type StrokeCap } from '@open-pencil/scene-graph'
@@ -7,14 +8,11 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
 import { renderNodesToSVG } from '#core/io/formats/svg'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 const WEIGHT = 20
 /** Room around the line on every side of the white frame it is drawn in. */
 const ROOM = 20

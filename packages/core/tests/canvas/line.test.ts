@@ -1,11 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { exportedPixels } from '#core-tests/helpers/pixels'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -39,18 +38,13 @@ describe('line rendering', () => {
       ]
     })
 
-    const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck)
 
-    try {
-      const image = exportedPixels(ck, renderer, graph, page.id, [frame.id])
-      const alphaAt = (x: number, y: number) => image.at(x, y)[3]
+    const image = exportedPixels(ck, renderer, graph, page.id, [frame.id])
+    const alphaAt = (x: number, y: number) => image.at(x, y)[3]
 
-      // The image starts at the frame's corner: the line turns about its start, down x = 10.
-      expect(alphaAt(10, 20)).toBeGreaterThan(0)
-      expect(alphaAt(22, 20)).toBe(0)
-    } finally {
-      surface.delete()
-    }
+    // The image starts at the frame's corner: the line turns about its start, down x = 10.
+    expect(alphaAt(10, 20)).toBeGreaterThan(0)
+    expect(alphaAt(22, 20)).toBe(0)
   })
 })

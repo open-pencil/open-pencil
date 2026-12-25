@@ -1,15 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { RED, WHITE } from '#core-tests/helpers/patterns'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { createEditor } from '@open-pencil/core'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { MAX_LAYOUT_GUIDE_LINES } from '@open-pencil/scene-graph/layout'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
-import { expectDefined } from '@open-pencil/test-support/assert'
 import { paint } from '@open-pencil/test-support/paints'
 
 import { layoutGridShapes } from '#core/canvas/layout-grids'
@@ -26,7 +25,7 @@ const gridRects = (node: SceneNode) => layoutGridShapes(node).flatMap(({ rects }
 describe('layout grid rendering', () => {
   test('the editor draws a raw grid over the artwork in front of it, clipped by its parent', async () => {
     const ck = await getCanvasKit()
-    const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(100, 100)))
+    const renderer = testRenderer(ck, 100, 100)
     const editor = createEditor()
     try {
       const graph = editor.graph
@@ -71,7 +70,6 @@ describe('layout grid rendering', () => {
       expect(pixel(10)[3]).toBe(0)
     } finally {
       editor.dispose()
-      renderer.destroy()
     }
   })
 

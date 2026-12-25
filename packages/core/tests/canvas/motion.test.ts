@@ -1,9 +1,9 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 import { omit, pick } from 'es-toolkit/object'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { animatedLayersAt } from '@open-pencil/scene-graph/motion'
@@ -13,9 +13,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 const SIZE = 64
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SIZE, SIZE)
 const graph = new SceneGraph()
 const page = expectDefined(graph.getPages()[0], 'page')
 /** A square with a shadow, so its drawing is recorded once, that turns from black to red in 1 s. */

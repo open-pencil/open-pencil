@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { derivedGlyphRenderer } from '#core-tests/canvas/text/derived/helpers'
 import { surfacePixels, exportedPixels } from '#core-tests/helpers/pixels'
 
@@ -82,21 +83,17 @@ describe('derived text rendering', () => {
         { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 20, y: 10, fontSize: 10, firstCharacter: 3 }
       ]
     })
-    const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck)
     // Saved glyphs draw while the face is not the text's own; a loaded face lays the text out live.
     renderer.nodeFontReadiness = () => 'substituted'
-    try {
-      const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id], {
-        trimTransparent: false
-      })
-      const at = (x: number, y: number) =>
-        Array.from(pixels.slice((y * width + x) * 4, (y * width + x) * 4 + 4))
-      expect(at(5, 5)).toEqual([255, 0, 0, 128])
-      expect(at(25, 5)).toEqual([0, 0, 255, 255])
-    } finally {
-      renderer.destroy()
-    }
+
+    const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id], {
+      trimTransparent: false
+    })
+    const at = (x: number, y: number) =>
+      Array.from(pixels.slice((y * width + x) * 4, (y * width + x) * 4 + 4))
+    expect(at(5, 5)).toEqual([255, 0, 0, 128])
+    expect(at(25, 5)).toEqual([0, 0, 255, 255])
   })
 
   test('glyph silhouettes are disposed by cache clearing and renderer destruction', () => {

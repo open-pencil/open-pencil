@@ -1,12 +1,12 @@
-import { afterAll, describe, expect, test, mock } from 'bun:test'
+import { describe, expect, test, mock } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import type { Canvas } from '@open-pencil/canvaskit'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import type { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type BlendMode, type Fill, type SceneNode } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
 import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { figmaBlendModeToSkia, saveBlendedLayer } from '#core/canvas/blend/modes'
@@ -20,9 +20,7 @@ import { asCanvas, asCanvasKit, asRenderer } from '../helpers'
 const SIZE = 40
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SIZE, SIZE)
 const BACKDROP = { r: 0.6, g: 0.4, b: 0.2 }
 const SOURCE = { r: 0.2, g: 0.8, b: 0.7 }
 

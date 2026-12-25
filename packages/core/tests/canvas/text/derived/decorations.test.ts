@@ -1,12 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { exportedPixels } from '#core-tests/helpers/pixels'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
 import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 
-import { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getCanvasKit } from '#core/canvaskit'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
@@ -45,17 +44,12 @@ describe('derived text decorations', () => {
         }
       ]
     })
-    const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck)
     // The font is missing, so the saved glyphs are what draws the text.
     renderer.nodeFontReadiness = () => 'exhausted'
 
-    try {
-      const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id])
-      expect(underlineAlpha(pixels, width, 8)).toBeGreaterThan(0)
-      expect(underlineAlpha(pixels, width, 30)).toBe(0)
-    } finally {
-      surface.delete()
-    }
+    const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id])
+    expect(underlineAlpha(pixels, width, 8)).toBeGreaterThan(0)
+    expect(underlineAlpha(pixels, width, 30)).toBe(0)
   })
 })

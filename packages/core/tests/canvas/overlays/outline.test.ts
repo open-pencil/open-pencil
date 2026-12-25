@@ -1,15 +1,13 @@
-import { afterAll, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { dashEffect, withScreenStroke } from '#core/canvas/overlays/outline'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(8, 8), 'surface'))
-
-afterAll(() => renderer.destroy())
+const renderer = testRenderer(ck, 8, 8)
 
 test('a screen stroke reuses its dash across frames at one zoom and makes another per zoom', () => {
   renderer.zoom = 1

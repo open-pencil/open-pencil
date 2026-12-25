@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import {
   ALL_SEVEN,
   OPAQUE,
@@ -34,9 +35,7 @@ import { renderPagesToPDF } from '#core/io/formats/pdf/export'
 import { renderNodesToImage } from '#core/io/formats/raster/render'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 const WIDTH = 96
 const HEIGHT = 64
 const TRANSLUCENT_ALPHAS = [1, 64, 128, 200]
@@ -267,36 +266,30 @@ describe('adjusted images in exports', () => {
   })
 
   test('adjust an image larger than the image cache once per export', () => {
-    const own = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
+    const own = testRenderer(ck)
     own.images.cache = createImageCache(1)
-    try {
-      const { graph, specs } = graphWithLayers([
-        { page: 0, filters: { tint: 1 } },
-        { page: 1, filters: { tint: 1 } }
-      ])
-      const made = bakesDuring(own, () => {
-        expectDefined(renderPagesToPDF(own, graph, specs), 'PDF')
-      })
-      expect(made).toBe(1)
-    } finally {
-      own.destroy()
-    }
+
+    const { graph, specs } = graphWithLayers([
+      { page: 0, filters: { tint: 1 } },
+      { page: 1, filters: { tint: 1 } }
+    ])
+    const made = bakesDuring(own, () => {
+      expectDefined(renderPagesToPDF(own, graph, specs), 'PDF')
+    })
+    expect(made).toBe(1)
   })
 
   test('bake an image only the document holds and keep nothing after the export', () => {
-    const own = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-    try {
-      const { graph, specs } = graphWithLayers([{ page: 0, filters: { contrast: 1 } }])
-      expect(own.images.cache.get(HASH)).toBeUndefined()
-      const made = bakesDuring(own, () => {
-        expectDefined(renderPagesToPDF(own, graph, specs), 'PDF')
-      })
-      expect(made).toBe(1)
-      expect(own.images.exporting).toBeNull()
-      expect(own.images.cache.get(HASH)).toBeUndefined()
-    } finally {
-      own.destroy()
-    }
+    const own = testRenderer(ck)
+
+    const { graph, specs } = graphWithLayers([{ page: 0, filters: { contrast: 1 } }])
+    expect(own.images.cache.get(HASH)).toBeUndefined()
+    const made = bakesDuring(own, () => {
+      expectDefined(renderPagesToPDF(own, graph, specs), 'PDF')
+    })
+    expect(made).toBe(1)
+    expect(own.images.exporting).toBeNull()
+    expect(own.images.cache.get(HASH)).toBeUndefined()
   })
 
   test('adjust a layer with effects again in an export after the canvas drew it', () => {

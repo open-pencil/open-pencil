@@ -1,9 +1,9 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { surfacePixels, exportedPixels } from '#core-tests/helpers/pixels'
 
 import type { Image, Shader } from '@open-pencil/canvaskit'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import {
   SceneGraph,
@@ -25,9 +25,7 @@ import {
 import type { GlassOutline } from '#core/canvas/glass/shader'
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck)
 /**
  * Red read from Figma 126 exports at 1×, a 200px square of glass at (28, 28) in a 256px frame:
  * across row 128 from x = 24 to 100 over 16px black and white stripes (refraction 1, depth 40),

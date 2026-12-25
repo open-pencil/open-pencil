@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { exportedPixels } from '#core-tests/helpers/pixels'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -122,17 +123,12 @@ test('a translucent bottom-aligned text mask reveals what lies under its lines a
     height: 90,
     fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
   })
-  const surface = expectDefined(ck.MakeSurface(1, 1), 'surface')
-  const renderer = new SkiaRenderer(ck, surface)
+  const renderer = testRenderer(ck)
   renderer.nodeFontReadiness = () => 'exhausted'
 
-  try {
-    const image = exportedPixels(ck, renderer, graph, page.id, [frame.id])
-    const alpha = (x: number, y: number) => image.at(x, y)[3]
-    // The first line's glyph fills frame rows 5 to 25, above the text's box at rows 30 to 60.
-    expect([alpha(10, 15), alpha(10, 45)]).toEqual([128, 128])
-    expect([alpha(10, 2), alpha(30, 15), alpha(30, 45), alpha(10, 70)]).toEqual([0, 0, 0, 0])
-  } finally {
-    surface.delete()
-  }
+  const image = exportedPixels(ck, renderer, graph, page.id, [frame.id])
+  const alpha = (x: number, y: number) => image.at(x, y)[3]
+  // The first line's glyph fills frame rows 5 to 25, above the text's box at rows 30 to 60.
+  expect([alpha(10, 15), alpha(10, 45)]).toEqual([128, 128])
+  expect([alpha(10, 2), alpha(30, 15), alpha(30, 45), alpha(10, 70)]).toEqual([0, 0, 0, 0])
 })

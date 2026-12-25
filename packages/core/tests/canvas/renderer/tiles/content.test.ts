@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, mock, spyOn, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import {
   createGridScene,
   idleRenderer,
@@ -15,7 +16,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { solid } from '@open-pencil/test-support/paints'
 
-import { SkiaRenderer } from '#core/canvas'
+import type { SkiaRenderer } from '#core/canvas'
 import type { ImagePreview, ImagePreviewDecoder } from '#core/canvas/images/previews'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
@@ -63,8 +64,8 @@ describe('tile page content changes', () => {
       height: 40,
       fills: [solid(0, 0, 1)]
     })
-    const surface = expectDefined(ck.MakeSurface(320, 240), 'preview surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck, 320, 240)
+    const { surface } = renderer
     const controller = renderer.tiledScene
     renderer.pageId = page.id
     renderer.pageColor = { r: 1, g: 1, b: 1, a: 1 }
@@ -91,40 +92,37 @@ describe('tile page content changes', () => {
     renderer.images.previews.setDecoder(decoder)
     const ready: string[] = []
     renderer.images.onPreviewReady = (readyHash) => ready.push(readyHash)
-    try {
-      const canvas = surface.getCanvas()
-      canvas.clear(ck.WHITE)
-      let result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
-      expect(result.covered).toBe(true)
-      // The preview is still decoding, so the image draws nothing yet.
-      expect(surfacePixels(ck, renderer.surface).at(160, 120)).toEqual([255, 255, 255, 255])
-      expect(renderer.images.fillUsers.get(hash)).toEqual(new Set([node.id]))
 
-      expectDefined(release, 'release')()
-      await decoded
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 0)
-      })
-      expect(ready).toEqual([hash])
+    const canvas = surface.getCanvas()
+    canvas.clear(ck.WHITE)
+    let result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
+    expect(result.covered).toBe(true)
+    // The preview is still decoding, so the image draws nothing yet.
+    expect(surfacePixels(ck, renderer.surface).at(160, 120)).toEqual([255, 255, 255, 255])
+    expect(renderer.images.fillUsers.get(hash)).toEqual(new Set([node.id]))
 
-      // The next frame invalidates only that node's tiles and renders them again.
-      const invalidated = spyOn(controller, 'invalidateNode')
-      renderer.flushDecodedPreviews(graph)
-      expect(invalidated).toHaveBeenCalledWith(node.id, graph, 'refinement')
-      canvas.clear(ck.WHITE)
-      result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
-      expect(result.covered).toBe(true)
-      expect(surfacePixels(ck, renderer.surface).at(160, 120)).toEqual([255, 0, 0, 255])
-      expect(edges).toEqual([256])
+    expectDefined(release, 'release')()
+    await decoded
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0)
+    })
+    expect(ready).toEqual([hash])
 
-      // Four times closer, the tiles record the chunk again with a preview for their level.
-      renderer.zoom = 4
-      renderer.images.detailScale = 4
-      result = renderFramesWhile(controller, { renderer, graph }, 10, isPending, 1, 1)
-      expect(edges).toEqual([256, 1024])
-    } finally {
-      renderer.destroy()
-    }
+    // The next frame invalidates only that node's tiles and renders them again.
+    const invalidated = spyOn(controller, 'invalidateNode')
+    renderer.flushDecodedPreviews(graph)
+    expect(invalidated).toHaveBeenCalledWith(node.id, graph, 'refinement')
+    canvas.clear(ck.WHITE)
+    result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
+    expect(result.covered).toBe(true)
+    expect(surfacePixels(ck, renderer.surface).at(160, 120)).toEqual([255, 0, 0, 255])
+    expect(edges).toEqual([256])
+
+    // Four times closer, the tiles record the chunk again with a preview for their level.
+    renderer.zoom = 4
+    renderer.images.detailScale = 4
+    renderFramesWhile(controller, { renderer, graph }, 10, isPending, 1, 1)
+    expect(edges).toEqual([256, 1024])
   })
 
   test('a layer added to one page child keeps the tiles of the others', () => {
