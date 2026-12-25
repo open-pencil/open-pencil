@@ -118,6 +118,8 @@ function resolveAttributes(
     resolveAttribute(tagName, name.toLowerCase(), value, baseURL)
   )
   if (tagName !== 'img' || attrs.srcset || resolved.src === attrs.src) return resolved
+  // A set ends an address at its last comma, so one that ends in a comma only loads from `src`.
+  if (resolved.src.endsWith(',')) return resolved
   return { ...resolved, src: attrs.src, srcset: `${resolved.src} 1x` }
 }
 

@@ -71,6 +71,9 @@ describe('addresses in markup', () => {
     })
     const full = { src: 'https://cdn.test/s.gif' }
     expect(resolvedAttrs(element('img', full))).toEqual(full)
+    expect(resolvedAttrs(element('img', { src: 'a.png?k=b,' }))).toEqual({
+      src: 'https://example.com/blog/a.png?k=b,'
+    })
   })
 
   test('resolve the files SVG attributes name in url(), and keep references into the page', () => {
