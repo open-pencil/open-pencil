@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import { createS3StorageAdapter } from '@/app/integrations/storage/s3/adapter'
 import {
   S3HttpError,
   getObject,
@@ -55,24 +56,24 @@ describe('S3 client', () => {
     expect(request?.cache).toBe('no-store')
   })
 
-  test('uses virtual-hosted requests for Alibaba Cloud OSS endpoints', async () => {
+  test.each([
+    [undefined, 'https://storage.example.com/designs/'],
+    ['path', 'https://storage.example.com/designs/'],
+    ['virtual-hosted', 'https://designs.storage.example.com/']
+  ])('names the bucket where the saved addressing %p puts it', async (addressing, base) => {
     respond = () => new Response('fig', { status: 200, headers: { 'content-length': '3' } })
-    const ossConfig: S3CompatibleConfig = {
-      ...config,
-      endpoint: 'https://oss-cn-beijing.aliyuncs.com',
-      bucket: 'designs',
-      region: 'cn-beijing'
-    }
+    const adapter = createS3StorageAdapter({
+      preferences: {
+        endpoint: config.endpoint,
+        bucket: config.bucket,
+        ...(addressing ? { addressing } : {})
+      },
+      resolveCredential: async () => 'credential',
+      profileId: 'default'
+    })
 
-    expect(await getObject(ossConfig, 'open_pencil_storage/canvases/a b.fig')).toEqual(
-      new TextEncoder().encode('fig')
-    )
-    const [request] = requests
-    const url = new URL(request?.url ?? '')
-    expect(url.origin + url.pathname).toBe(
-      'https://designs.oss-cn-beijing.aliyuncs.com/open_pencil_storage/canvases/a%20b.fig'
-    )
-    expect(request?.headers.get('authorization')).toStartWith('AWS4-HMAC-SHA256 ')
+    await adapter.getDocument('drawing')
+    expect(requests[0]?.url).toStartWith(`${base}open_pencil_storage/`)
   })
 
   test('follows list continuation tokens', async () => {
