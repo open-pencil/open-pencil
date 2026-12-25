@@ -64,9 +64,6 @@ export interface ExportArgs {
   'design-images': boolean
   watch?: boolean
   'font-policy': string
-  thumbnail?: boolean
-  width: string
-  height: string
   'document-id'?: string
   'page-id'?: string
 }
@@ -242,11 +239,6 @@ async function exportFromFile(format: string, args: ExportArgs) {
     args['font-policy']
   )
 
-  if (args.thumbnail) {
-    printError('Thumbnail export is not supported by the shared file export path yet.')
-    process.exit(1)
-  }
-
   // `--style tailwind` keeps the JSX spelling of the Tailwind JSX format.
   const formatId =
     format === 'JSX' && args.style === 'tailwind' ? 'tailwind-jsx' : format.toLowerCase()
@@ -364,10 +356,7 @@ export default defineCommand({
       type: 'string',
       description: 'Raster/PDF font policy: warn, strict, or allow (default: warn)',
       default: 'warn'
-    },
-    thumbnail: { type: 'boolean', description: 'Export page thumbnail instead of full render' },
-    width: { type: 'string', description: 'Thumbnail width (default: 1920)', default: '1920' },
-    height: { type: 'string', description: 'Thumbnail height (default: 1080)', default: '1080' }
+    }
   },
   async run({ args }) {
     const format = args.format.toUpperCase()
