@@ -6,7 +6,7 @@
     "check": "tsc --noEmit --runExternalCode -p src/app.json && tsc --noEmit --runExternalCode -p src/vue.json && tsc --noEmit --runExternalCode -p src/vue-example.json"
   },
   "dependencies": {
-    "@vue/content-mapper": "4.0.0-alpha.16",
+    "@vue/content-mapper": "4.0.0-alpha.17",
     "typescript": "7.1.2"
   }
 }

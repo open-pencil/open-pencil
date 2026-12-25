@@ -277,6 +277,7 @@
   "settingsShowOnHome": "Mostrar no Início",
   "settingsDisconnectServer": "Desconectar servidor",
   "settingsSignOutFailed": "Não foi possível sair. Verifique a conexão e tente novamente.",
+  "settingsDisconnectSessionLeft": "Servidor desconectado, mas não foi possível sair da conta. Sua sessão nele ainda pode estar ativa.",
   "settingsDisconnectHeading": "Desconectar {host}?",
   "settingsDisconnectDescription": "Você sai da conta e os espaços de trabalho dele deixam o Início neste dispositivo. Seus documentos continuam no servidor, e você pode se conectar novamente a qualquer momento.",
   "settingsDisconnectUnsavedDescription": {

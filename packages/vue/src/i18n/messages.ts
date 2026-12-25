@@ -39,6 +39,7 @@ import { libraryPanelMessageDefaults } from '#vue/i18n/messages/panels/libraries
 import { libraryBrowserMessageDefaults } from '#vue/i18n/messages/panels/libraries/browser'
 import { motionPanelMessageDefaults } from '#vue/i18n/messages/panels/motion'
 import { pickerPanelMessageDefaults } from '#vue/i18n/messages/panels/pickers'
+import { strokePanelMessageDefaults } from '#vue/i18n/messages/panels/stroke'
 import { typographyPanelMessageDefaults } from '#vue/i18n/messages/panels/typography'
 import { permissionMessageDefaults } from '#vue/i18n/messages/permission'
 import { recoveryMessageDefaults } from '#vue/i18n/messages/recovery'
@@ -96,6 +97,7 @@ export const messageDefaults = {
   'panels/libraries': libraryPanelMessageDefaults,
   'panels/libraries/browser': libraryBrowserMessageDefaults,
   'panels/pickers': pickerPanelMessageDefaults,
+  'panels/stroke': strokePanelMessageDefaults,
   'panels/typography': typographyPanelMessageDefaults,
   permission: permissionMessageDefaults,
   recovery: recoveryMessageDefaults,

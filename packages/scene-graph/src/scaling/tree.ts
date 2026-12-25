@@ -1,3 +1,4 @@
+import { rescaledEnds } from '../connectors/ends'
 import type { SceneGraph } from '../graph'
 import { findInstanceAncestor } from '../instances'
 import type { SceneNode } from '../types'
@@ -65,16 +66,19 @@ export function rescaleTargets(
 
 /**
  * What a rescale by `scale` writes to `node`: its own lengths and those of its bound variables,
- * the scale of an instance's occurrence, and, below the root, its place in its parent.
+ * the scale of an instance's occurrence, and, below the root, its place in its parent. `scaled` has
+ * the layers the rescale changes, which a connector's pinned ends scale with.
  */
 export function rescaleNodeChanges(
   graph: SceneGraph,
   node: SceneNode,
   scale: number,
-  isRoot: boolean
+  isRoot: boolean,
+  scaled: { has(id: string): boolean }
 ): Partial<SceneNode> {
   return {
     ...scaleNodeChanges(node, scale, !isRoot),
+    ...(node.type === 'CONNECTOR' && rescaledEnds(node, scale, scaled)),
     ...scaleVariableBindingUnits(node, scale),
     componentScale: findInstanceAncestor(graph, node.id)
       ? node.componentScale * scale
@@ -89,7 +93,9 @@ export function rescaleNodeTree(graph: SceneGraph, rootId: string, scale: number
   const root = graph.getNode(rootId)
   if (!root || !RESCALABLE_NODE_TYPES.has(root.type))
     throw new Error('rescale() is not supported on this node')
-  for (const node of rescaleTargets(graph, root)) {
-    graph.updateNode(node.id, rescaleNodeChanges(graph, node, scale, node.id === rootId))
+  const targets = rescaleTargets(graph, root)
+  const scaled = new Set(targets.map((node) => node.id))
+  for (const node of targets) {
+    graph.updateNode(node.id, rescaleNodeChanges(graph, node, scale, node.id === rootId, scaled))
   }
 }

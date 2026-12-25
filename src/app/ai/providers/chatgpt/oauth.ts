@@ -1,6 +1,8 @@
 import { decode, isValid } from 'js-base64'
 import * as v from 'valibot'
 
+import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
+
 import type { FetchFunction } from '@/app/http/types'
 
 import type { PKCE } from '../sign-in/pkce'
@@ -100,15 +102,32 @@ async function oauthErrorCode(response: Response): Promise<string | undefined> {
   return typeof error === 'string' ? error : error.code
 }
 
-async function requestTokens(
+/**
+ * How long the token endpoint may take, its answer's body included. Longer than an ordinary
+ * request: a refresh token works once, so giving up on a slow answer can lose the sign-in.
+ */
+const TOKEN_DEADLINE_MS = DEADLINE_MS.slowRequest
+
+/** Bounded here, since the transport it borrows may wait minutes for a model to answer. */
+function requestTokens(
   body: Record<string, string>,
   fetchImpl: FetchFunction,
+  previous?: ChatGPTAccount
+): Promise<ChatGPTCredential> {
+  return withDeadline(TOKEN_DEADLINE_MS, (signal) => fetchTokens(body, fetchImpl, signal, previous))
+}
+
+async function fetchTokens(
+  body: Record<string, string>,
+  fetchImpl: FetchFunction,
+  signal: AbortSignal,
   previous?: ChatGPTAccount
 ): Promise<ChatGPTCredential> {
   const response = await fetchImpl(CHATGPT_TOKEN_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: CHATGPT_CLIENT_ID, ...body }).toString()
+    body: new URLSearchParams({ client_id: CHATGPT_CLIENT_ID, ...body }).toString(),
+    signal
   })
   if (!response.ok) throw new ChatGPTTokenError(response.status, await oauthErrorCode(response))
   const tokens = v.safeParse(tokenResponseSchema, await response.json())

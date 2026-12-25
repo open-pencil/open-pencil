@@ -1,7 +1,7 @@
 //! One occurrence's fields, its layers applied in order (`occurrence/create.ts` and
 //! `occurrence/claims.ts` in `packages/fig/src/instance-overrides/`).
 
-use super::{Named, Properties, cleared, maps, records, styles};
+use super::{Claim, Named, Properties, cleared, maps, records, styles};
 use crate::expand::{Bound, FieldFilter, Layer, Source};
 use crate::kiwi::Span;
 use crate::model::{NodeChange, NodeField, TextData};
@@ -34,6 +34,8 @@ pub struct Replay {
     /// The latest record layer's own text, which a bound text property writes its characters into.
     own_text: Option<TextData>,
     bound: Option<Bound>,
+    /// The claims applied so far, where they are asked for.
+    pub claims: Option<Vec<Claim>>,
 }
 
 impl Replay {
@@ -44,6 +46,7 @@ impl Replay {
             name_before: None,
             own_text: None,
             bound: None,
+            claims: None,
         }
     }
 
@@ -68,8 +71,9 @@ impl Replay {
                     .set_name(set.or_else(|| self.name_before.clone()));
             }
             Source::Assignments(list) => {
+                let sources = &properties.expansion.assignment_lists[list as usize];
                 self.props
-                    .set_component_prop_assignments(Some(properties.assignments(list)?));
+                    .set_component_prop_assignments(Some(properties.assignments(sources)?));
             }
             source => self.entry(properties, layer, source)?,
         }
@@ -173,6 +177,13 @@ impl Replay {
             if cleared::clears_a_style(&patch) {
                 let source = properties.prepared(layer.record)?.unwrap_or_default();
                 cleared::complete(&mut patch, &mut self.props, &source);
+            }
+            if let Some(claims) = &mut self.claims {
+                claims.push(Claim {
+                    owner: layer.owner,
+                    fields: patch.clone(),
+                    cleared: gone.clone(),
+                });
             }
         }
         // Variable maps merge with the ones below rather than replace them.

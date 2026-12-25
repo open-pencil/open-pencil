@@ -3,7 +3,7 @@ import { mapValues, pickBy } from 'es-toolkit/object'
 import { isEqual } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneNode, TextLength } from '@open-pencil/scene-graph'
 import {
   paragraphIndexAt,
   paragraphSpacingAt,
@@ -50,12 +50,11 @@ export const TEXT_SEGMENT_FIELDS = [
 
 export type TextSegmentField = (typeof TEXT_SEGMENT_FIELDS)[number]
 
-/** A size Figma reads as automatic or in pixels; the node keeps pixels. */
 /** Figma's lengths that may be automatic, such as `TextDecorationOffset`. */
 export type FigmaTextLength = TextDecorationOffset
 
-function pixels(value: number | null): FigmaTextLength {
-  return value === null ? { unit: 'AUTO' } : { unit: 'PIXELS', value }
+function lengthOrAuto(length: TextLength | null): FigmaTextLength {
+  return length ? { ...length } : { unit: 'AUTO' }
 }
 
 function underlined(style: CharacterStyle): boolean {
@@ -129,11 +128,11 @@ const FIELD_READERS: Record<TextSegmentField, (context: FieldContext) => unknown
   textDecoration: ({ style }) => style.textDecoration,
   textDecorationStyle: whenUnderlined((style) => style.textDecorationStyle),
   textDecorationSkipInk: whenUnderlined((style) => style.textDecorationSkipInk),
-  textDecorationOffset: whenUnderlined((style) => pixels(style.textUnderlineOffset)),
-  textDecorationThickness: whenUnderlined((style) => pixels(style.textDecorationThickness)),
+  textDecorationOffset: whenUnderlined((style) => lengthOrAuto(style.textUnderlineOffset)),
+  textDecorationThickness: whenUnderlined((style) => lengthOrAuto(style.textDecorationThickness)),
   textDecorationColor: whenUnderlined(decorationColor),
   textCase: ({ style }) => style.textCase,
-  lineHeight: ({ style }) => (style.lineHeight ? { ...style.lineHeight } : { unit: 'AUTO' }),
+  lineHeight: ({ style }) => lengthOrAuto(style.lineHeight),
   letterSpacing: ({ style }) => ({
     unit: style.letterSpacing.unit,
     value: style.letterSpacing.value

@@ -7,6 +7,7 @@ import { omit } from 'es-toolkit/object'
 import { toUint8Array } from 'js-base64'
 
 import { MAX_REMOTE_FILE_BYTES } from '@open-pencil/core/io/remote'
+import { hasErrorCode } from '@open-pencil/std/errors'
 
 import { ok } from '#mcp/result'
 import type { MCPResult } from '#mcp/result'
@@ -14,9 +15,7 @@ import type { MCPRoots } from '#mcp/root'
 
 /** Returns true for filesystem errors that indicate a missing or unresolvable path (ENOENT, ENOTDIR, ELOOP). */
 function isMissingPathError(e: unknown): boolean {
-  const code =
-    typeof e === 'object' && e !== null && 'code' in e ? (e as { code?: unknown }).code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP'
+  return hasErrorCode(e, 'ENOENT', 'ENOTDIR', 'ELOOP')
 }
 
 /**

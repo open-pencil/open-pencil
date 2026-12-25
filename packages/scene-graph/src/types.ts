@@ -534,8 +534,8 @@ export type TextBindableField = (typeof TEXT_BINDABLE_FIELDS)[number]
 export type TextBoundVariables = Record<string, string>
 
 /**
- * A line height or letter spacing as Figma keeps it: pixels, or a percent of the font size that
- * follows the size when it changes.
+ * A line height, letter spacing, or underline length as Figma keeps it: pixels, or a percent of
+ * the font size that follows the size when it changes.
  */
 export interface TextLength {
   value: number
@@ -549,10 +549,11 @@ export interface CharacterStyleOverride {
   fontStyle?: string | null
   textDecoration?: TextDecoration
   textDecorationStyle?: TextDecorationStyle
-  textDecorationThickness?: number | null
+  /** `null` is automatic, from the font, as an underline's offset is. */
+  textDecorationThickness?: TextLength | null
   textDecorationFills?: Fill[]
   textDecorationSkipInk?: boolean
-  textUnderlineOffset?: number | null
+  textUnderlineOffset?: TextLength | null
   fontSize?: number
   fontFamily?: string
   letterSpacing?: TextLength
@@ -935,10 +936,10 @@ export interface SceneNode {
   textCase: TextCase
   textDecoration: TextDecoration
   textDecorationStyle: TextDecorationStyle
-  textDecorationThickness: number | null
+  textDecorationThickness: TextLength | null
   textDecorationFills: Fill[]
   textDecorationSkipInk: boolean
-  textUnderlineOffset: number | null
+  textUnderlineOffset: TextLength | null
   leadingTrim: LeadingTrim
   /** `null` is automatic, from the font. */
   lineHeight: TextLength | null

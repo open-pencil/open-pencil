@@ -91,9 +91,8 @@ export function dashPath(
   if (total <= 0) return null
   const spans = mergeTouching(
     pieces.flatMap(([start, length]) =>
-      length > EPSILON
-        ? sideDashSpans(length, pattern).map(([s, e]): Span => [start + s, start + e])
-        : []
+      // However short a piece, Figma dashes it, and its caps still draw.
+      length > 0 ? sideDashSpans(length, pattern).map(([s, e]): Span => [start + s, start + e]) : []
     ),
     total,
     closed
@@ -110,6 +109,10 @@ export function dashPath(
       if (closed && end > total) {
         appendSegment(r.ck, line, contour.getSegment(0, end - total, true), true)
       }
+      // One dash round the whole loop closes it, so its first corner is joined as a solid one is;
+      // the slack shrinks with the loop, so a dash round half of a tiny one stays open.
+      const slack = Math.min(EPSILON, total * 1e-6)
+      if (closed && start <= slack && end >= total - slack) line.close()
       const centre = line.detachAndDelete()
       const outline = centre.makeStroked(options)
       centre.delete()

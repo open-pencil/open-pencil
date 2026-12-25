@@ -15,6 +15,7 @@ import {
   variableModeOverrideCollection,
   type InstanceOverrideField
 } from './index'
+import { swappedInMissingComponent } from './missing-swap'
 
 function isNodeField(node: SceneNode, field: InstanceOverrideField): field is keyof SceneNode {
   return Object.hasOwn(node, field)
@@ -162,7 +163,10 @@ export function takeOverrideValuesFromLayers(graph: SceneGraph, instance: SceneN
   for (const [key, fields] of instance.instanceOverrides.layers) {
     const layer = graph.getNode(instanceLayerId(instance.id, parseOverridePathKey(key)))
     if (!layer) continue
-    for (const field of fields.keys()) {
+    for (const [field, recorded] of fields) {
+      if (swappedInMissingComponent(recorded)) {
+        continue
+      }
       const value = layerOverrideValue(layer, field)
       if (value !== undefined) fields.set(field, value)
     }

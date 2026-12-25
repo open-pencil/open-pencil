@@ -1,4 +1,4 @@
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +9,6 @@ import { runCLI } from '#cli-tests/helpers/run'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import type { DocumentFontStatus } from '@open-pencil/core/text'
 import { FONT_FIXTURES } from '@open-pencil/test-support/fonts/files'
-import { heavy } from '@open-pencil/test-support/heavy'
 import { repoPath } from '@open-pencil/test-support/paths'
 import { firstPageId, makeSceneGraph } from '@open-pencil/test-support/scene'
 requireBuiltWorkspacePackages()
@@ -53,7 +52,7 @@ test('reports fonts installed in the folders OPENPENCIL_FONT_DIRS names', async 
   ])
 })
 
-heavy('fonts CLI', () => {
+describe('fonts CLI', () => {
   test('reports unavailable fonts without network access', async () => {
     const fixture = await createFontFixture('Definitely Missing Font')
     const { stdout, stderr, exitCode } = await runCLI(['fonts', fixture, '--json'])
@@ -61,8 +60,9 @@ heavy('fonts CLI', () => {
     expect(exitCode).toBe(0)
     const data: DocumentFontStatus = JSON.parse(stdout)
     expect(data.faithful).toBe(false)
-    expect(data.issues.length).toBeGreaterThan(0)
-    expect(data.issues.every((face) => face.status === 'unresolved')).toBe(true)
+    // Whether the text draws in a substitute or in saved glyphs depends on what the fixture's
+    // writer had loaded; either way the family is reported.
+    expect(data.issues.map(({ family }) => family)).toEqual(['Definitely Missing Font'])
   })
   test('uses the standard human-readable formatter', async () => {
     const { stdout, stderr, exitCode } = await runCLI(['fonts', GOLD])

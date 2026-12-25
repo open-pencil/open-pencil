@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/cli",
-  "version": "0.19.0-beta.2",
+  "version": "0.19.0",
   "license": "MIT",
   "type": "module",
   "imports": {
@@ -57,6 +57,7 @@
     "comark": "0.9.2",
     "es-toolkit": "^1.53.2",
     "js-base64": "^3.9.8",
+    "proper-lockfile": "4.1.2",
     "valibot": "^1.5.0"
   },
   "optionalDependencies": {
@@ -71,6 +72,7 @@
     "@open-pencil/fig": "workspace:*",
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "@open-pencil/test-support": "workspace:*",
-    "@types/bun": "^1.5.0"
+    "@types/bun": "^1.5.0",
+    "@types/proper-lockfile": "4.1.4"
   }
 }
