@@ -67,7 +67,7 @@ const legalStory = (template: string) => ({
 
 export const SignIn = meta.story(
   story(
-    `<PortalSignIn :host="host" mode="sign-in" :providers="['google', 'apple', 'github']" :email-password="{ signUp: true, minimumPasswordLength: 8 }" />`
+    `<PortalSignIn :host="host" mode="sign-in" :providers="['google', 'apple', 'github', 'oidc']" :email-password="{ signUp: true, minimumPasswordLength: 8 }" />`
   )
 )
 export const SignInForTheDesktopApp = meta.story(

@@ -20,10 +20,10 @@ OpenPencil checks that the address answers as an OpenPencil Cloud server before 
 
 ## Sign In
 
-The ways to sign in come from the server: Google, Apple, GitHub, or email and password.
+The ways to sign in come from the server: Google, Apple, GitHub, your organization's own sign-in, or email and password.
 
 - **Email and password** work right in the dialog, in the desktop app and at the server's own editor address.
-- **Google, Apple, and GitHub**, and accounts with [two-step sign-in](./account#turn-on-two-step-sign-in), finish in your browser. At the server's own editor address you come back to the same tab. The desktop app shows a code; check that the browser shows the same one before you approve.
+- **Google, Apple, GitHub, and your organization's sign-in**, and accounts with [two-step sign-in](./account#turn-on-two-step-sign-in), finish in your browser. At the server's own editor address you come back to the same tab. The desktop app shows a code; check that the browser shows the same one before you approve.
 
 Servers that review new accounts say so before you sign up. Until an administrator approves you, Settings shows that your account is waiting.
 

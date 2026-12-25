@@ -59,14 +59,17 @@ describe('Cloud authentication', () => {
       appleKeyId: 'apple-key',
       applePrivateKey: 'private-key-loaded-lazily',
       githubClientId: 'github-client',
-      githubClientSecret: 'github-secret'
+      githubClientSecret: 'github-secret',
+      oidcIssuer: 'https://id.example.com',
+      oidcClientId: 'oidc-client',
+      oidcClientSecret: 'oidc-secret'
     })
     // In the order the editor shows them.
-    expect(configuredSocialProviders(config)).toEqual(['google', 'apple', 'github'])
+    expect(configuredSocialProviders(config)).toEqual(['google', 'apple', 'github', 'oidc'])
   })
 
-  test('links GitHub to an existing account only by an address GitHub verified', () => {
-    // A trusted provider links whatever it says of the address; GitHub can give one it has not
+  test('links GitHub or an OpenID Connect account only by an address the provider verified', () => {
+    // A trusted provider links whatever it says of the address; these can give one they have not
     // verified, so Better Auth must check it.
     expect(TRUSTED_SOCIAL_PROVIDERS).toEqual(['google', 'apple'])
   })

@@ -1,5 +1,5 @@
 import { cloudEditorVersionSchema } from '#cloud/contract'
-import { deletedPrefixSchema } from '#cloud/server/config/schema'
+import { deletedPrefixSchema, oidcTokenEndpointAuthMethodSchema } from '#cloud/server/config/schema'
 import { staticEntitlementsTOMLSchema } from '#cloud/server/policy/schema'
 import * as v from 'valibot'
 
@@ -18,6 +18,7 @@ const DEFAULT_SECRET_NAMES = {
   googleClientSecret: 'GOOGLE_CLIENT_SECRET',
   applePrivateKey: 'APPLE_PRIVATE_KEY',
   githubClientSecret: 'GITHUB_CLIENT_SECRET',
+  oidcClientSecret: 'OIDC_CLIENT_SECRET',
   s3AccessKeyId: 'S3_ACCESS_KEY_ID',
   s3SecretAccessKey: 'S3_SECRET_ACCESS_KEY',
   s3SessionToken: 'S3_SESSION_TOKEN',
@@ -59,6 +60,15 @@ const providerSchema = v.strictObject({
     v.strictObject({
       client_id: configurableTextSchema,
       client_secret: defaultReference(DEFAULT_SECRET_NAMES.githubClientSecret)
+    })
+  ),
+  oidc: v.optional(
+    v.strictObject({
+      issuer: urlSchema,
+      name: v.optional(textSchema),
+      client_id: configurableTextSchema,
+      client_secret: defaultReference(DEFAULT_SECRET_NAMES.oidcClientSecret),
+      token_endpoint_auth_method: v.optional(oidcTokenEndpointAuthMethodSchema)
     })
   )
 })

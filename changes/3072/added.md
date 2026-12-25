@@ -1,0 +1,1 @@
+- Self-hosted OpenPencil Cloud can sign people in through your organization's OpenID Connect provider, such as Keycloak, Authentik, or Okta (#3072).

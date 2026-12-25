@@ -43,7 +43,7 @@ Your email changes once you open it. The old address gets a note saying which ad
 <GuideImage name="cloud/account/security" alt="Sign-in and security with Password, Authenticator app, and Passkeys" />
 
 - **Password**: **Change** sets a new one.
-- **Google, Apple, or GitHub**, where the server offers them, link to your account as more ways to sign in.
+- **Google, Apple, GitHub, or your organization's sign-in**, where the server offers them, link to your account as more ways to sign in.
 - **Authenticator app**: **Set up** asks for a code from an app such as 1Password or Google Authenticator after you sign in. Copy or download the recovery codes it shows before you close the dialog: they're shown once.
 - **Passkeys**: **Add passkey** lets you sign in with your device's screen lock instead of a code.
 

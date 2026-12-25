@@ -108,6 +108,16 @@ export const SignIn = meta.story({
   }
 })
 
+export const SignInWithTheServersProvider = meta.story({
+  args: {
+    step: 'sign-in',
+    kind: 'self-hosted',
+    choosing: false,
+    canGoBack: true,
+    server: { ...TEAM, methods: ['oidc'], oidcName: 'Acme' }
+  }
+})
+
 export const SignInToTeamServer = meta.story({
   args: { step: 'sign-in', kind: 'self-hosted', choosing: false, canGoBack: true, server: TEAM }
 })

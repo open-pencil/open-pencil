@@ -4,7 +4,6 @@ import { compact } from 'es-toolkit'
 import { computed, h, ref } from 'vue'
 
 import {
-  CLOUD_SOCIAL_PROVIDER_NAMES,
   CLOUD_SOCIAL_PROVIDERS,
   type CloudAdminUserFilter,
   type CloudAdminUserMethod
@@ -17,6 +16,7 @@ import {
   type PortalListRequest,
   type PortalTableFeatures
 } from '@/app/cloud-portal/list'
+import { usePortalProviderName } from '@/app/cloud-portal/providers'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import PortalIdentityCell from '../table/PortalIdentityCell.vue'
@@ -43,6 +43,7 @@ const emit = defineEmits<{
 }>()
 
 const messages = useMessages('cloud/portal')
+const providerName = usePortalProviderName()
 
 /** What an account is on the server, as badges; an ordinary account has none. */
 function standing(person: PortalPerson) {
@@ -144,7 +145,7 @@ const methods = computed(() => [
   { value: 'password' as const, label: messages.value.password },
   ...CLOUD_SOCIAL_PROVIDERS.map((provider) => ({
     value: provider,
-    label: CLOUD_SOCIAL_PROVIDER_NAMES[provider]
+    label: providerName(provider)
   }))
 ])
 
