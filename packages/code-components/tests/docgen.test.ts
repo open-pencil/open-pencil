@@ -35,8 +35,17 @@ test('each component of a file has its own props, and what is no component has n
     { name: 'text', required: true, types: ['String'] }
   ])
   expect(await reader.props(BUTTON, 'SETTINGS')).toEqual([])
-  // Two components, so the file's default export, which it has none of, is neither.
-  expect(await reader.props(BUTTON)).toEqual([])
+})
+
+test('a component is found by the name it is exported by, and by default beside others', async () => {
+  const reader = createPropsReader(ROOT)
+
+  expect(await reader.props(BUTTON, 'Caption')).toEqual([
+    { name: 'text', required: true, types: ['String'] },
+    { name: 'strong', required: false, types: ['Boolean'], default: false }
+  ])
+  expect(await reader.props(BUTTON, 'Label')).toEqual([])
+  expect(await reader.props(BUTTON)).toEqual([{ name: 'text', required: true, types: ['String'] }])
 })
 
 test('a file that is not there declares nothing', async () => {

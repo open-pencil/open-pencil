@@ -135,13 +135,13 @@ const EMPTY_PROP_VALUES: Record<string, (name: string) => unknown> = {
 }
 
 /**
- * A value for each prop among `declared` that is required: the first of the values it names,
- * else an empty one of the first type it declares.
+ * A value for each prop among `declared` that is required and has no default to render with:
+ * the first of the values it names, else an empty one of the first type it declares.
  */
 function requiredProps(declared: readonly CodeComponentProp[]): CodeComponent['props'] {
   const props: CodeComponent['props'] = {}
   for (const prop of declared) {
-    if (!prop.required) continue
+    if (!prop.required || prop.default !== undefined) continue
     const type = prop.types.at(0)
     if (prop.options !== undefined && prop.options.length > 0) props[prop.name] = prop.options[0]
     else if (type !== undefined && Object.hasOwn(EMPTY_PROP_VALUES, type)) {

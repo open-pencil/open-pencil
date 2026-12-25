@@ -59,36 +59,78 @@ function propTypes(type: PropItem['type']): Pick<ComponentProp, 'types' | 'optio
   return { types: written.endsWith('[]') ? ['Array'] : [] }
 }
 
-/** A default a document can keep: a literal the component's parameters give the prop. */
-function plainDefault(item: PropItem): Pick<ComponentProp, 'default'> {
+/**
+ * A default a document can keep: a literal the component's parameters give the prop, of a type
+ * the prop takes. Any other default is read as the text it is written with, which is no value:
+ * an array's, as `['a']`, would be edited as that text.
+ */
+function plainDefault(
+  item: PropItem,
+  { types, options }: Pick<ComponentProp, 'types' | 'options'>
+): Pick<ComponentProp, 'default'> {
   const value: unknown = (item.defaultValue as { value?: unknown } | null)?.value
-  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-    ? { default: value }
-    : {}
+  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+    return {}
+  }
+  const taken = options
+    ? options.includes(value)
+    : types.length === 1 && types[0] === CONSTRUCTOR_BY_TYPE[typeof value]
+  return taken ? { default: value } : {}
 }
 
 /** The props `doc` describes, but `children`, which a React component takes as its slot. */
 export function docProps(doc: Pick<ComponentDoc, 'props'>): ComponentProp[] {
   return Object.values(doc.props)
     .filter((item) => item.name !== 'children')
-    .map((item) => ({
-      name: item.name,
-      required: item.required,
-      ...propTypes(item.type),
-      ...plainDefault(item)
-    }))
+    .map((item) => {
+      const types = propTypes(item.type)
+      return { name: item.name, required: item.required, ...types, ...plainDefault(item, types) }
+    })
+}
+
+/** The name a module exports its default by. */
+const DEFAULT_EXPORT_NAME = 'default'
+
+/** The components of one file, and what each name the file exports stands for. */
+interface FileDocs {
+  docs: readonly ComponentDoc[]
+  /** What each export is, past any name it is exported under: `export { Label as Caption }`. */
+  exported: ReadonlyMap<string, ts.Symbol>
 }
 
 /**
- * The component among `docs`, those of one file, that the file exports by `named`: the one of
- * that name, or without a name the only one there, for the default export.
+ * The component of a file that the file exports by `named`, or by default without a name: the
+ * one read from that export, whatever the component calls itself, or the one that export
+ * stands for, since a component exported twice is read once.
  */
 export function exportedDoc(
-  docs: readonly ComponentDoc[],
+  { docs, exported }: FileDocs,
   named: string | undefined
 ): ComponentDoc | undefined {
-  if (named !== undefined) return docs.find((doc) => doc.displayName === named)
-  return docs.length === 1 ? docs[0] : undefined
+  const name = named ?? DEFAULT_EXPORT_NAME
+  const meant = exported.get(name)
+  return (
+    docs.find((doc) => doc.rootExpression?.getName() === name) ??
+    docs.find((doc) => meant !== undefined && doc.expression === meant)
+  )
+}
+
+/** What each name `file` exports stands for, as `program` resolves it. */
+function exportedSymbols(
+  typescript: typeof ts,
+  program: ts.Program,
+  file: string
+): Map<string, ts.Symbol> {
+  const checker = program.getTypeChecker()
+  const source = program.getSourceFile(file)
+  const module = source && checker.getSymbolAtLocation(source)
+  const symbols = module ? checker.getExportsOfModule(module) : []
+  return new Map(
+    symbols.map((symbol) => [
+      symbol.getName(),
+      symbol.flags & typescript.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
+    ])
+  )
 }
 
 /** The config file a Vite project type-checks its app with, before the one that only names it. */
@@ -110,7 +152,7 @@ export interface PropsReader {
  * says, a path from the root; without it, as the project's own config file does.
  */
 export function createPropsReader(root: string, tsconfig?: string): PropsReader {
-  const read = new Map<string, ComponentDoc[]>()
+  const read = new Map<string, FileDocs>()
   let program: ts.Program | undefined
   let options: ts.CompilerOptions | undefined
 
@@ -134,7 +176,7 @@ export function createPropsReader(root: string, tsconfig?: string): PropsReader 
     return options
   }
 
-  async function docs(file: string): Promise<ComponentDoc[]> {
+  async function docs(file: string): Promise<FileDocs> {
     const known = read.get(file)
     if (known) return known
     // Loaded when first asked: a project without TypeScript has neither, and lists no props.
@@ -156,13 +198,16 @@ export function createPropsReader(root: string, tsconfig?: string): PropsReader 
         // A union that may also be empty, as `'sm' | 'lg' | null`, still names its values.
         shouldExtractValuesFromUnion: true,
         shouldRemoveUndefinedFromOptional: true,
+        // Each component says which export it was read from, which is how it is asked for.
+        shouldIncludeExpression: true,
         // What an element or a library takes, as every attribute of a button, is not the
         // component's own to list.
         propFilter: (prop) => !prop.parent?.fileName.includes('node_modules')
       })
       .parseWithProgramProvider([file], () => current)
-    read.set(file, parsed)
-    return parsed
+    const found = { docs: parsed, exported: exportedSymbols(typescript, current, file) }
+    read.set(file, found)
+    return found
   }
 
   return {

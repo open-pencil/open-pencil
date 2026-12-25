@@ -20,7 +20,6 @@ import {
   hostRequestSchema,
   requestDeadline,
   type ComponentFramework,
-  type ComponentProp,
   type HostFrameMessage,
   type HostResult,
   type HostSuccess,
@@ -30,6 +29,7 @@ import {
 import {
   ComponentMountError,
   declaredProps,
+  type KnownProp,
   type ComponentProps,
   type FrameworkAdapter,
   type MountedComponent
@@ -51,7 +51,7 @@ export interface LoadedComponent {
    * The props the frame knows it takes besides what its framework reads from it: those its
    * types name, or its project lists.
    */
-  props?: ComponentProp[]
+  props?: KnownProp[]
   /** What it renders with for each prop a request leaves out, where its project says. */
   defaults?: ComponentProps
 }
@@ -84,7 +84,7 @@ interface Mount {
   /** The elements that stand in for its slot content, by `id`, while it is shown live. */
   followed: string[]
   /** The props the frame knows it takes besides what its framework reads. */
-  props: readonly ComponentProp[]
+  props: readonly KnownProp[]
   defaults: ComponentProps
 }
 

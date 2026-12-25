@@ -75,19 +75,42 @@ export function slotElement(box: SlotBox) {
   }
 }
 
+/** `value` as the plain data it holds, or nothing for a value a document cannot keep. */
+export function plainData(value: unknown): { default?: unknown } {
+  if (value === undefined) return {}
+  try {
+    const text = JSON.stringify(value)
+    return typeof text === 'string' ? { default: JSON.parse(text) as unknown } : {}
+  } catch {
+    return {}
+  }
+}
+
+/** What is known of a prop besides what its framework reads: its name, and any of the rest. */
+export type KnownProp = Pick<ComponentProp, 'name'> & Partial<ComponentProp>
+
+/**
+ * What is known of each prop: each of `under` with what `over` says of it too, then the rest of
+ * `over`. What `over` leaves unsaid of a prop stays as `under` has it.
+ */
+export function knownProps(under: readonly KnownProp[], over: readonly KnownProp[]): KnownProp[] {
+  const byName = new Map(over.map((prop) => [prop.name, prop]))
+  const names = new Set(under.map((prop) => prop.name))
+  return [
+    ...under.map((prop) => ({ ...prop, ...byName.get(prop.name) })),
+    ...over.filter((prop) => !names.has(prop.name))
+  ]
+}
+
 /**
  * The props a component declares: those its framework reads from it, each as `known` says where
  * that names it too, then the rest of `known`. What a project or its types say of a prop is said
- * on purpose, and a framework reads only what survives to run time.
+ * on purpose, and a framework reads only what survives to run time; a prop neither says the
+ * type of takes any value, and one neither requires is optional.
  */
 export function declaredProps(
   read: readonly ComponentProp[],
-  known: readonly ComponentProp[]
+  known: readonly KnownProp[]
 ): ComponentProp[] {
-  const byName = new Map(known.map((prop) => [prop.name, prop]))
-  const names = new Set(read.map((prop) => prop.name))
-  return [
-    ...read.map((prop) => ({ ...prop, ...byName.get(prop.name) })),
-    ...known.filter((prop) => !names.has(prop.name))
-  ]
+  return knownProps(read, known).map((prop) => ({ types: [], required: false, ...prop }))
 }

@@ -12,7 +12,7 @@ import { DEADLINE_MS, SECOND_MS, untilAborted } from '@open-pencil/std/timing'
 
 import { DEFAULT_EXPORT } from '../exports'
 import { serveComponentHost, type FrameworkAdapter } from '../frame'
-import { declaredProps } from '../frame/adapter'
+import { knownProps } from '../frame/adapter'
 import {
   acceptsEditorOrigin,
   HOST_ROOT_ID,
@@ -83,28 +83,29 @@ async function moduleExports(
 
 /**
  * The props the types of the component `module` exports by `named` declare, as the page's dev
- * server reads them; none when it cannot say, as for a project without types.
+ * server reads them, or nothing when the server does not answer. It is asked as something
+ * local is, which answers soon or not at all: a mount goes on without it.
  */
 async function typedProps(
   module: string,
   named: string | undefined,
   base: string
-): Promise<ComponentProp[]> {
+): Promise<ComponentProp[] | undefined> {
   try {
     const response = await fetch(joinURL(base, PROJECT_PROPS_PATH), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ module, export: named }),
-      signal: AbortSignal.timeout(DEADLINE_MS.request)
+      signal: AbortSignal.timeout(DEADLINE_MS.probe)
     })
-    if (!response.ok) return []
+    if (!response.ok) return undefined
     const props = v.safeParse(
       v.pipe(v.string(), v.parseJson(), projectPropsSchema),
       await response.text()
     )
-    return props.success ? props.output : []
+    return props.success ? props.output : undefined
   } catch {
-    return []
+    return undefined
   }
 }
 
@@ -191,6 +192,9 @@ export function startProjectHost(modules: unknown = [], setup: unknown = {}): vo
   const { editors, base } = pageConfig()
   const root = document.getElementById(HOST_ROOT_ID) ?? document.body
   const configs = componentsConfig(setup)
+  // What the server last said of each component's types, for when it does not answer: a list
+  // that came back empty then would take the props the editor already shows away.
+  const lastTyped = new Map<string, ComponentProp[]>()
   const served = serveComponentHost({
     root,
     adapters,
@@ -202,14 +206,16 @@ export function startProjectHost(modules: unknown = [], setup: unknown = {}): vo
       const { module = '', export: named } = request
       const key = componentKey(module, named)
       const config = Object.hasOwn(configs, key) ? configs[key] : undefined
-      const [component, typed] = await Promise.all([
+      const [component, read] = await Promise.all([
         importedExport(module, named ?? DEFAULT_EXPORT, base),
         typedProps(module, named, base)
       ])
+      if (read) lastTyped.set(key, read)
+      const typed = read ?? lastTyped.get(key) ?? []
       return {
         component,
         // What the project lists is said on purpose, over what its types happen to say.
-        props: declaredProps(typed, configuredProps(config)),
+        props: knownProps(typed, configuredProps(config)),
         defaults: configuredDefaults(config)
       }
     }

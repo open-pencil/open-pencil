@@ -39,12 +39,12 @@ export const vue: VueSetup = (app) => {
 
 For React, export `react`, which takes each component's element and returns it under the app's providers (`ReactSetup` from `@open-pencil/code-components/frame/react`).
 
-Both are also given what the page knows of the component: its `module`, the name the module exports it by (`export`), and whether it is shown `live` rather than rendered once to be read as layers. A page that reads the route it is on can be given that route, and animations can be held still for a read:
+Both are also given what the page knows of the component: its `module`, the name the module exports it by (`export`), and whether it is shown `live` rather than rendered once to be read as layers. A page that reads the route it is on can be given a router at that route, here TanStack Router's, and animations can be held still for a read:
 
 ```tsx
 export const react: ReactSetup = (component, { module, live }) => (
   <MotionConfig reducedMotion={live ? 'user' : 'always'}>
-    <RouterProvider router={routerAt(module)}>{component}</RouterProvider>
+    <RouterContextProvider router={routerAt(module)}>{component}</RouterContextProvider>
   </MotionConfig>
 )
 ```
