@@ -98,12 +98,7 @@ export function createAdminProcedures(services: CloudAdminServices) {
       )
     ),
     ban: routes.ban.handler(async ({ context, input }) => {
-      await services.users.ban(
-        context.request.headers,
-        context.actor.userId,
-        input.body.userId,
-        input.body.reason
-      )
+      await services.users.ban(context.actor.userId, input.body.userId, input.body.reason)
       return ok
     }),
     unban: routes.unban.handler(async ({ context, input }) => {
