@@ -5,6 +5,7 @@ import { orderKeyBetween } from '@open-pencil/scene-graph/order-keys'
 
 import { entryOf, isVariable, type RecordEntry } from './entry'
 import { patchedRecord, type FigRecordFieldPatch } from './fields'
+import { withRenamedProperties, type FigPropertyRename } from './property-names'
 
 /**
  * What an edited document changes in the archive it was opened from: the records to write, by
@@ -15,6 +16,7 @@ export interface FigRecordPatch {
   records: NodeChange[]
   /** Changed fields of records the archive holds, merged into them. */
   fields?: FigRecordFieldPatch[]
+  propertyRenames?: FigPropertyRename[]
   /** Blobs the records add; their indices continue after the archive's. */
   blobs: Uint8Array[]
   /** Dropped together with every record below them. */
@@ -116,23 +118,31 @@ function placeVariableRecords(
 }
 
 /**
- * Add the archive records whose fields the patch changes to `written`, merged, and return the
- * records removed. A record an edit moved has left a removed parent; one it left in place goes
- * with it.
+ * Add the archive records whose fields or property names the patch changes to `written`, merged,
+ * and return the records removed. A record an edit moved has left a removed parent; one it left
+ * in place goes with it.
  */
 function writeFieldPatches<Value>(
   archive: ReadonlyArray<RecordEntry<Value>>,
-  patch: Pick<FigRecordPatch, 'fields' | 'removed'>,
+  patch: Pick<FigRecordPatch, 'fields' | 'propertyRenames' | 'removed'>,
   written: Map<string, RecordEntry<NodeChange>>,
   decode: (value: Value) => NodeChange
 ): Set<string> {
   const fields = new Map((patch.fields ?? []).map((entry) => [guidToString(entry.guid), entry]))
+  const renames = new Map(
+    (patch.propertyRenames ?? []).map((entry) => [guidToString(entry.guid), entry.guidByReplacedId])
+  )
   const moved = [...fields].flatMap(([id, entry]) => ('parentIndex' in entry.set ? [id] : []))
   const removed = removedRecords(archive, patch.removed, new Set([...written.keys(), ...moved]))
   for (const entry of archive) {
     if (!entry.id || written.has(entry.id) || removed.has(entry.id)) continue
     const changed = fields.get(entry.id)
-    if (changed) written.set(entry.id, entryOf(patchedRecord(decode(entry.value), changed)))
+    const renamed = renames.get(entry.id)
+    if (!changed && !renamed) continue
+    const record = decode(entry.value)
+    const merged = changed ? patchedRecord(record, changed) : record
+    const result = renamed ? withRenamedProperties(merged, renamed) : merged
+    if (result !== record) written.set(entry.id, entryOf(result))
   }
   return removed
 }
@@ -143,7 +153,7 @@ function writeFieldPatches<Value>(
  */
 export function mergeRecords<Value>(
   archive: ReadonlyArray<RecordEntry<Value>>,
-  patch: Pick<FigRecordPatch, 'records' | 'fields' | 'removed' | 'replaceVariables'>,
+  patch: Omit<FigRecordPatch, 'blobs'>,
   decode: (value: Value) => NodeChange
 ): Array<RecordEntry<Value | NodeChange>> {
   const written = new Map<string, RecordEntry<NodeChange>>()
@@ -177,7 +187,7 @@ export function mergeRecords<Value>(
 /** Merge a patch into decoded archive records. */
 export function patchFigRecords(
   archive: readonly NodeChange[],
-  patch: Pick<FigRecordPatch, 'records' | 'fields' | 'removed' | 'replaceVariables'>
+  patch: Omit<FigRecordPatch, 'blobs'>
 ): NodeChange[] {
   return mergeRecords(archive.map(entryOf), patch, (record) => record).map((entry) => entry.value)
 }

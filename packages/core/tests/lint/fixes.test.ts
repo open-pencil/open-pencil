@@ -1,6 +1,7 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
+
 import {
   applyLintFixes,
   createLinter,
@@ -12,6 +13,8 @@ import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 const BLUE = { r: 0.23, g: 0.51, b: 0.96, a: 1 }
 const RED = { r: 0.9, g: 0.1, b: 0.1, a: 1 }
+
+afterEach(disposeEditors)
 
 function solid(color: typeof BLUE): SceneNode['fills'] {
   return [{ type: 'SOLID', visible: true, opacity: 1, color }]
@@ -161,7 +164,7 @@ describe('suggestions', () => {
 
 describe('editor.applyLintFixes', () => {
   test('applies fixes as one undo step', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     addBlueVariable(editor.graph)
     const pageId = editor.graph.getPages()[0].id
     const card = editor.graph.createNode('RECTANGLE', pageId, {
@@ -265,11 +268,23 @@ describe('structure suggestions', () => {
     expect(getNodeOrThrow(graph, icon.id).type).toBe('GROUP')
     expect(graph.getNode(copy.id)).toBeDefined()
   })
+
+  test('deleting a hidden component keeps it aside for the instances that use it', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const main = graph.createNode('COMPONENT', page, { name: 'Pebble', visible: false })
+    graph.createInstance(main.id, graph.addPage('Screens').id)
+    const messages = lint(graph, 'no-hidden-layers').filter(({ nodeId }) => nodeId === main.id)
+    expect(applyLintFixes(graphFixTarget(graph), suggestionRequests(messages))).toBe(1)
+    expect(graph.getChildren(page)).toEqual([])
+    expect(getNodeOrThrow(graph, main.id).deletedFrom).toEqual([page])
+    expect(applyLintFixes(graphFixTarget(graph), suggestionRequests(messages))).toBe(0)
+  })
 })
 
 describe('editor structure fixes', () => {
   test('convert and delete as one undo step that restores layers and selection', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const pageId = editor.graph.getPages()[0].id
     const group = editor.graph.createNode('GROUP', pageId, { width: 30, height: 30 })
     editor.graph.createNode('ELLIPSE', group.id, { width: 10, height: 10 })

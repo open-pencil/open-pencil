@@ -1,7 +1,10 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditorWithRenderer, loadInterRegular } from '#core-tests/helpers/flatten'
+import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
+
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { svgToVectorPaths } from '@open-pencil/core/vector'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
@@ -21,6 +24,8 @@ afterEach(() => {
   opened = undefined
 })
 
+afterEach(disposeEditors)
+
 /** A Button component on the first page and an instance of it on a second. */
 function buttonDocument(): { graph: SceneGraph; button: string } {
   const graph = new SceneGraph()
@@ -31,7 +36,7 @@ function buttonDocument(): { graph: SceneGraph; button: string } {
 }
 
 function deleteWithEditor(graph: SceneGraph, ids: string[]): void {
-  const editor = createEditor({ graph })
+  const editor = openEditor({ graph })
   editor.select(ids)
   editor.deleteSelected()
 }
@@ -69,6 +74,23 @@ test('a used main component deleted in OpenPencil saves as Figma keeps one', asy
   expect(labels).toEqual(['Go'])
   expect(buttonParent?.internalOnly).toBe(true)
   expect(reopened?.deletedFrom).toEqual(firstPage?.guid ? [guidToString(firstPage.guid)] : [])
+})
+
+test('a used main component vectorized into a frame still saves and reopens', async () => {
+  await initCodec()
+  const { graph, button } = buttonDocument()
+  const editor = openEditor({ graph })
+  const vectorized = svgToVectorPaths(
+    '<svg viewBox="0 0 10 10"><path d="M0 0 H10 V10 H0 Z" fill="#336699"/></svg>',
+    { width: 100, height: 100 }
+  )
+  if (!vectorized) throw new Error('Missing vector paths')
+  editor.replaceNodeWithVectorFrame(button, vectorized)
+  const records = recordsOf(await exportFigFile(graph))
+  const symbol = records.find((record) => record.type === 'SYMBOL')
+  const internal = records.find((record) => record.internalOnly)
+  expect(symbol?.parentIndex?.guid).toEqual(internal?.guid)
+  expect(reopen(await exportFigFile(graph)).labels).toEqual(['Go'])
 })
 
 test('a save leaves out a deleted main component no instance uses any more', async () => {
@@ -208,3 +230,27 @@ test('a file saves after a main component is deleted before its instances’ pag
   const { graph } = await openLazilyAndDeleteTheComponent()
   expect(reopen(await exportFigFile(graph)).labels).toEqual(['Go'])
 })
+
+test.each(['new', 'opened'] as const)(
+  'a used main component flattened in a document (%s) saves, and its instances reopen',
+  async (source) => {
+    await initCodec()
+    await loadInterRegular()
+    let { graph } = buttonDocument()
+    if (source !== 'new') {
+      const bytes = await exportFigFile(graph)
+      graph = await parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'all' })
+      opened = graph
+    }
+    const button = [...graph.getAllNodes()].find((node) => node.name === 'Button')
+    if (!button) {
+      throw new Error('Missing component')
+    }
+    const { editor } = await createEditorWithRenderer({ graph })
+    editor.select([button.id])
+    expect(editor.flattenSelected()).toBeString()
+    const { labels, buttonParent } = reopen(await exportFigFile(graph))
+    expect(labels).toEqual(['Go'])
+    expect(buttonParent?.internalOnly).toBe(true)
+  }
+)

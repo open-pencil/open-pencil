@@ -1,5 +1,6 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { copyEffects, copyStrokes } from '@open-pencil/scene-graph/copy'
+import { deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 
 import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
@@ -87,7 +88,7 @@ export function createVectorizeActions(ctx: EditorContext) {
         ctx.graph.deleteNode(frame.id)
         return null
       }
-      ctx.graph.deleteNode(node.id)
+      deleteKeepingUsedMainComponents(ctx.graph, [node.id])
       ctx.setSelectedIds(new Set([frame.id]))
       return frame.id
     })

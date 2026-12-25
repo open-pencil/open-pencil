@@ -53,6 +53,7 @@ import {
 
 import { archiveRecords, type ArchiveRecords } from './archived'
 import { keepCitedBlobs } from './blobs'
+import { propertyRenamesOfDepartedVariants } from './departed'
 import { narrowToChangedFields, type RecordWriter } from './fields'
 import { addKeptComponents, keptUsedOnUnloadedPages } from './kept'
 import { recordOwner } from './owner'
@@ -503,7 +504,9 @@ async function buildPatch(
   const content = keepCitedBlobs(narrowed, blobs.blobs.slice(info.blobCount), info.blobCount)
   if (!content) return null
   const { removed, replaceVariables } = plan
-  return { graph, images, imageNames, patch: { ...content, removed, replaceVariables } }
+  const propertyRenames = propertyRenamesOfDepartedVariants(graph, archived.byNode)
+  const patch = { ...content, propertyRenames, removed, replaceVariables }
+  return { graph, images, imageNames, patch }
 }
 
 const archiveImagesChecked = new WeakMap<FigArchiveAccess, Promise<boolean>>()

@@ -94,6 +94,19 @@ describe('slides', () => {
     expect(editor.graph.getNode(layer.id)).toMatchObject({ name: 'Box', parentId: a })
   })
 
+  test('a deleted slide keeps aside the main component another slide uses', () => {
+    const { editor, a, b } = setup()
+    const { graph } = editor
+    const main = graph.createNode('COMPONENT', a, { name: 'Pebble' })
+    const use = expectDefined(graph.createInstance(main.id, b))
+    editor.deleteSlides([a])
+    expect(graph.getNode(a)).toBeUndefined()
+    expect(graph.getNode(main.id)?.deletedFrom.at(-1)).toBe(a)
+    expect(graph.getNode(use.id)?.componentId).toBe(main.id)
+    editor.undo.undo()
+    expect(graph.getNode(main.id)).toMatchObject({ parentId: a, deletedFrom: [] })
+  })
+
   test('deleting every slide leaves a deck that takes a new one', () => {
     const { editor, a, b, c } = setup()
     editor.deleteSlides([a, b, c])

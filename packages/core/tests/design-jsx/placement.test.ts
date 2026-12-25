@@ -12,8 +12,12 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { ALL_TOOLS } from '@open-pencil/core/tools'
 import { createStreamingJSXParser } from '@open-pencil/design-jsx'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { createInstance } from '@open-pencil/scene-graph/instances'
+import { readIcon } from '@open-pencil/scene-graph/icons'
+import { createInstance, deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+
+import { buildIconData } from '#core/icons/artwork'
+
 function setupToolTest() {
   const graph = new SceneGraph()
   return { graph, figma: new FigmaAPI(graph) }
@@ -66,6 +70,17 @@ async function fixture(hug = false) {
     'left'
   )
   return { graph, figma, boardId: board.id, rowId: row.id, leftId: left.id }
+}
+
+async function usedMainFixture() {
+  const { graph, figma } = setupToolTest()
+  const [shelf] = await renderJSX(
+    graph,
+    '<Frame name="Shelf"><Component name="Pebble"><Rect name="Dot" w={10} h={10}/></Component></Frame>'
+  )
+  const [main] = graph.getChildren(shelf.id)
+  const use = expectDefined(createInstance(graph, main.id, figma.currentPageId), 'instance')
+  return { graph, figma, shelf, main, use }
 }
 
 async function compareToFinal(
@@ -186,6 +201,60 @@ describe('shared render/preview placement', () => {
     expect(getNodeOrThrow(graph, rowId).childIds.map((id) => graph.getNode(id)?.name)).toEqual([
       'Right'
     ])
+  })
+
+  it('undoes a render whose layer to replace left the canvas with its deleted main component', async () => {
+    const { graph, figma, shelf, main } = await usedMainFixture()
+    const [dot] = graph.getChildren(main.id)
+    const placement = resolveRenderPlacement(graph, { replace_id: dot.id }, figma.currentPageId)
+    const results = await renderJSX(graph, '<Rect name="New" w={20} h={20}/>', placement)
+    deleteKeepingUsedMainComponents(graph, [shelf.id])
+
+    expect(() => finishRenderPlacement(graph, results, placement)).toThrow('was deleted')
+    expect(graph.getChildren(main.id).map((node) => node.name)).toEqual(['Dot'])
+    expect(graph.getNode(results[0].id)).toBeUndefined()
+  })
+
+  it('renders into a main component deleted before the render began', async () => {
+    const { graph, figma, shelf, main, use } = await usedMainFixture()
+    deleteKeepingUsedMainComponents(graph, [shelf.id])
+    await getTool('render').execute(figma, { parent_id: main.id, jsx: '<Rect name="New"/>' })
+
+    expect(graph.getChildren(main.id).map((node) => node.name)).toEqual(['Dot', 'New'])
+    expect(graph.getNode(use.id)?.componentId).toBe(main.id)
+  })
+
+  it.each([
+    { name: 'deleted', isUsed: false },
+    { name: 'deleted but used, so off the canvas', isUsed: true }
+  ])('undoes a render waiting for an icon into a component $name', async ({ isUsed }) => {
+    const { graph, figma, shelf, main, use } = await usedMainFixture()
+    if (!isUsed) {
+      graph.deleteNode(use.id)
+    }
+    figma.icons = {
+      ...figma.icons,
+      async icons(names) {
+        deleteKeepingUsedMainComponents(graph, [shelf.id])
+        const square = buildIconData(
+          { body: '<path d="M2 2h20v20H2z"/>', width: 24, height: 24 },
+          'test',
+          'square',
+          24
+        )
+        return new Map(names.map((name) => [name, square]))
+      }
+    }
+    const rendering = getTool('render').execute(figma, {
+      parent_id: main.id,
+      jsx: '<Icon name="test:square"/>'
+    })
+
+    await expect(rendering).rejects.toThrow('The parent to render into was deleted')
+    const names = [...graph.getAllNodes()].map((node) => node.name)
+    expect(names.filter((name) => name === 'Dot')).toHaveLength(isUsed ? 2 : 0)
+    expect(graph.getChildren(use.id).map((node) => node.name)).toEqual(isUsed ? ['Dot'] : [])
+    expect([...graph.getAllNodes()].some((node) => readIcon(node))).toBe(false)
   })
 
   it('keeps the layer to replace when an edit moved it into its replacement', async () => {

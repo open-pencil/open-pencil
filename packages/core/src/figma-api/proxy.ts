@@ -4,7 +4,7 @@ import { getParentToContainerMatrix } from '@open-pencil/scene-graph/coordinate'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
 import {
   createsComponentCycle,
-  keepUsedMainComponents,
+  deleteKeepingUsedMainComponents,
   usedMainComponents,
   recordInstanceOverride
 } from '@open-pencil/scene-graph/instances'
@@ -361,8 +361,7 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
       [this[INTERNAL_ID]],
       new Set(used.map((node) => node.id))
     )
-    const kept = keepUsedMainComponents(this.#graph, [this[INTERNAL_ID]])
-    if (!kept.has(this[INTERNAL_ID])) this.#graph.deleteNode(this[INTERNAL_ID])
+    deleteKeepingUsedMainComponents(this.#graph, [this[INTERNAL_ID]])
     for (const connector of attached) this.#graph.deleteNode(connector.id)
     fitGroupsAround(this.#graph, parentId, this[INTERNAL_API].groupFitOptions)
   }

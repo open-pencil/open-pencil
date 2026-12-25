@@ -1,27 +1,31 @@
-import { bindingVariant, instanceVariant, variantSet } from '#fig/document/component/links'
-import { effectiveFigmaRawNodeFields } from '#fig/source-metadata'
+import {
+  bindingVariant,
+  instanceVariant,
+  keptPropertyCopies,
+  savedPropertyCopies,
+  variantSet
+} from '#fig/document/component/links'
 import { uniqBy } from 'es-toolkit/array'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
-import { guidToString } from '@open-pencil/kiwi/fig/guid'
+import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { ComponentPropertyDefinition, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
-import { claimNewGuid, getOrCreatePropertyGuid, type SceneNodeToKiwiContext } from './context'
+import {
+  claimNewGuid,
+  getOrCreatePropertyGuid,
+  parseGuidOrNull,
+  type SceneNodeToKiwiContext
+} from './context'
 
 /**
  * Figma reads a set's boolean, text, instance swap, and slot properties through each variant's
  * own copy of them, linked by `parentPropDefId`: the variant's layers bind to the copy, and an
  * instance of the variant assigns it. A set without the copies opens with instances that lack
  * those properties (desktop 126). OpenPencil keeps the set's properties alone, and writes the
- * copies from them, under the GUIDs the file gave them or new ones.
+ * copies from them, under the GUIDs the file gave them or new ones. A variant that left its set
+ * defines the properties itself, under those same GUIDs.
  */
-
-interface SavedCopy {
-  id?: GUID
-  parentPropDefId?: GUID
-  /** The variant the copy was read for; a duplicate of it carries the copy too. */
-  keptBy?: string
-}
 
 /** The properties each save has worked out for a set, by the map it keeps copy GUIDs in. */
 const setPropertiesByExport = new WeakMap<
@@ -80,33 +84,126 @@ function copyGuid(
   const key = `${variant.id}\0${propertyId}`
   const known = guids.get(key)
   if (known) return known
-  const property = guidToString(getOrCreatePropertyGuid(context, propertyId, localIdCounter))
-  const saved = effectiveFigmaRawNodeFields(variant).componentPropDefs
-  const kept = (Array.isArray(saved) ? (saved as SavedCopy[]) : []).find(
-    (copy) =>
-      copy.id &&
-      copy.parentPropDefId &&
-      copy.keptBy === variant.id &&
-      guidToString(copy.parentPropDefId) === property
-  )?.id
-  const guid = kept ?? claimNewGuid(1, localIdCounter, context.assignedGuidValues)
+  const kept = [...keptPropertyCopies(variant)].find(([, copied]) => copied === propertyId)?.[0]
+  const guid = kept
+    ? stringToGuid(kept)
+    : claimNewGuid(1, localIdCounter, context.assignedGuidValues)
   guids.set(key, guid)
   return guid
 }
 
+function formerSetId(graph: SceneGraph, component: SceneNode): string | undefined {
+  const id = component.deletedFrom.at(-1)
+  if (!id) {
+    return undefined
+  }
+  const former = graph.getNode(id)
+  return !former || former.type === 'COMPONENT_SET' ? id : undefined
+}
+
+const propertyHoldersByExport = new WeakMap<Map<string, GUID>, Map<string, string>>()
+
+const holderKey = (setId: string, propertyId: string) => `${setId}\0${propertyId}`
+
+function propertyHolders(context: SceneNodeToKiwiContext): Map<string, string> {
+  const known = propertyHoldersByExport.get(context.propertyCopyGuids)
+  if (known) {
+    return known
+  }
+  const holders = new Map<string, string>()
+  for (const node of context.graph.getAllNodes()) {
+    const isSet = node.type === 'COMPONENT_SET'
+    const setId = isSet ? node.id : formerSetId(context.graph, node)
+    if (!setId) {
+      continue
+    }
+    for (const { id } of node.componentPropertyDefinitions) {
+      const key = holderKey(setId, id)
+      if (isSet || !holders.has(key)) {
+        holders.set(key, node.id)
+      }
+    }
+  }
+  propertyHoldersByExport.set(context.propertyCopyGuids, holders)
+  return holders
+}
+
+function keepsCopyOf(variant: SceneNode, propertyId: string): boolean {
+  return [...keptPropertyCopies(variant).values()].includes(propertyId)
+}
+
+function keepsArchivedNames(
+  context: SceneNodeToKiwiContext,
+  component: SceneNode,
+  propertyId: string
+): boolean {
+  const writesLoneRecords = context.writeChildren === false
+  const guid = context.nodeIdToGuid?.get(component.id)
+  const isArchived = !!guid && context.recordOwners?.get(guidToString(guid)) === component.id
+  const hasFileId = parseGuidOrNull(propertyId, { wholeParts: true }) !== null
+  return writesLoneRecords && isArchived && hasFileId
+}
+
+function definesInFile(set: SceneNode, propertyId: string): boolean {
+  const saved = set.source.fig.rawNodeFields.componentPropDefs
+  return (
+    Array.isArray(saved) &&
+    saved.some(({ id }: { id?: GUID }) => !!id && guidToString(id) === propertyId)
+  )
+}
+
 /**
- * The GUIDs variants keep for the copies their file saved, which a save writes again, so the
- * counter that mints new GUIDs must start past them.
+ * Whether a variant's archive has no copy of the property and names it by the set's GUID. A save
+ * into that archive does too, as the records it leaves alone still name it so.
+ */
+function namedAsSetInArchive(
+  context: SceneNodeToKiwiContext,
+  component: SceneNode,
+  propertyId: string
+): boolean {
+  const set = variantSet(context.graph, component)
+  return (
+    keepsArchivedNames(context, component, propertyId) &&
+    !keepsCopyOf(component, propertyId) &&
+    (!set || definesInFile(set, propertyId))
+  )
+}
+
+function definedByVariantInArchive(
+  context: SceneNodeToKiwiContext,
+  variant: SceneNode,
+  propertyId: string
+): boolean {
+  return (
+    keepsArchivedNames(context, variant, propertyId) &&
+    variant.componentPropertyDefinitions.some(({ id }) => id === propertyId)
+  )
+}
+
+/** Figma never gives a variant that left its set a definition under the GUID the set's has. */
+function hasOwnGuid(
+  context: SceneNodeToKiwiContext,
+  component: SceneNode,
+  propertyId: string
+): boolean {
+  if (keepsCopyOf(component, propertyId)) {
+    return true
+  }
+  const setId = formerSetId(context.graph, component)
+  const holder = setId && propertyHolders(context).get(holderKey(setId, propertyId))
+  return !!holder && holder !== component.id && !namedAsSetInArchive(context, component, propertyId)
+}
+
+/**
+ * The GUIDs variants keep for the copies their file saved, in their set or out of it, which a
+ * save writes again, so the counter that mints new GUIDs must start past them.
  */
 export function savedPropertyCopyIds(graph: SceneGraph): string[] {
-  const ids: string[] = []
-  for (const node of graph.getAllNodes()) {
-    if (!variantSet(graph, node)) continue
-    const saved = effectiveFigmaRawNodeFields(node).componentPropDefs
-    for (const copy of Array.isArray(saved) ? (saved as SavedCopy[]) : [])
-      if (copy.id && copy.parentPropDefId) ids.push(guidToString(copy.id))
-  }
-  return ids
+  return [...graph.getAllNodes()].flatMap((node) =>
+    node.type === 'COMPONENT'
+      ? savedPropertyCopies(node).flatMap(({ id }) => (id ? [guidToString(id)] : []))
+      : []
+  )
 }
 
 /** A variant's copies of its set's properties, as its `componentPropDefs`; none elsewhere. */
@@ -118,7 +215,7 @@ export function variantPropertyCopies(
   const set = variantSet(context.graph, node)
   if (!set) return null
   return writtenSetProperties(context, set).flatMap((definition) =>
-    definition.type === 'VARIANT'
+    definition.type === 'VARIANT' || namedAsSetInArchive(context, node, definition.id)
       ? []
       : [
           {
@@ -130,14 +227,22 @@ export function variantPropertyCopies(
 }
 
 /** The GUID a property is named by in `variant`'s file context: its copy, if it has one. */
-function propertyGuidIn(
+export function propertyGuidIn(
   context: SceneNodeToKiwiContext,
   variant: SceneNode | undefined,
   propertyId: string,
   localIdCounter: { value: number }
 ): GUID {
-  const set = variant && variantSet(context.graph, variant)
-  return variant && set && copiedProperty(context, set, propertyId)
+  if (!variant) {
+    return getOrCreatePropertyGuid(context, propertyId, localIdCounter)
+  }
+  const set = variantSet(context.graph, variant)
+  const isCopied = set
+    ? copiedProperty(context, set, propertyId) &&
+      !namedAsSetInArchive(context, variant, propertyId) &&
+      !definedByVariantInArchive(context, variant, propertyId)
+    : hasOwnGuid(context, variant, propertyId)
+  return isCopied
     ? copyGuid(context, variant, propertyId, localIdCounter)
     : getOrCreatePropertyGuid(context, propertyId, localIdCounter)
 }

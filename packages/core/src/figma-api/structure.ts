@@ -11,6 +11,7 @@ import type {
 
 import type { SceneGraph, SceneNode as CoreSceneNode } from '@open-pencil/scene-graph'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
+import { deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 
 import type { SkiaRenderer } from '#core/canvas'
 import { booleanOperationPaints, createBooleanOperation } from '#core/editor/structure/boolean'
@@ -235,9 +236,7 @@ export abstract class FigmaStructureMethods extends FigmaCreateMethods {
     }
     const vector = flattenSceneNodes(graph, this.renderer, sourceNodes, parentId)
     if (index != null) graph.insertChildAt(vector.id, parentId, index)
-    for (const node of nodes) {
-      graph.deleteNode(nodeIdOf(node))
-    }
+    deleteKeepingUsedMainComponents(graph, nodes.map(nodeIdOf))
     return this.wrapNode(vector.id) as FigmaVectorNode
   }
 }

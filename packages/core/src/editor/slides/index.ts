@@ -1,4 +1,5 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { deleteKeepingUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import {
   createSlide,
   createSlideGrid,
@@ -102,9 +103,8 @@ export function createSlideActions(ctx: EditorContext, zoomToFit: () => void) {
         )
       }
     }
-    for (const id of from.flatMap(({ slides }) => slides)) {
-      if (!keep.has(id) && ctx.graph.getNode(id)) ctx.graph.deleteNode(id)
-    }
+    const removed = from.flatMap(({ slides }) => slides).filter((id) => !keep.has(id))
+    deleteKeepingUsedMainComponents(ctx.graph, removed)
     for (const { id } of from) {
       const row = ctx.graph.getNode(id)
       if (row && !keep.has(id) && row.childIds.length === 0) ctx.graph.deleteNode(id)

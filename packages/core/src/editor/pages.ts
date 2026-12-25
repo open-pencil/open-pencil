@@ -1,5 +1,8 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { instanceMainComponent, keepUsedMainComponents } from '@open-pencil/scene-graph/instances'
+import {
+  deleteKeepingUsedMainComponents,
+  instanceMainComponent
+} from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -365,8 +368,7 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     if (pages.length <= 1) return
     const idx = pages.findIndex((p) => p.id === pageId)
     // A main component that instances on other pages use moves to the internal page.
-    keepUsedMainComponents(ctx.graph, [pageId])
-    ctx.graph.deleteNode(pageId)
+    deleteKeepingUsedMainComponents(ctx.graph, [pageId])
     pageViewportStore.deletePageViewport(pageId)
     if (ctx.state.currentPageId === pageId) {
       const newIdx = Math.min(idx, pages.length - 2)
