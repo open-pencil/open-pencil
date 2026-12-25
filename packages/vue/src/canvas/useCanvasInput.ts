@@ -2,7 +2,6 @@ import { useEventListener } from '@vueuse/core'
 import { getCurrentInstance, onDeactivated, onScopeDispose, ref, watch, type Ref } from 'vue'
 
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
-import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { createAutoLayoutValueEdit } from '#vue/canvas/auto-layout/value-edit'
 import { createGuideInput } from '#vue/canvas/guides/input'
@@ -35,6 +34,7 @@ import { setupPanZoom } from '#vue/shared/input/pan/zoom'
 import { commitResizePreview } from '#vue/shared/input/resize/apply'
 import { commitSelectionResize } from '#vue/shared/input/resize/selection'
 import { updateHoverCursor } from '#vue/shared/input/select/hover'
+import type { LabelHitTest } from '#vue/shared/input/select/press'
 import { useSpaceHeld } from '#vue/shared/input/space-key'
 import type { DragState } from '#vue/shared/input/types'
 
@@ -48,9 +48,9 @@ import type { DragState } from '#vue/shared/input/types'
 export function useCanvasInput(
   canvasRef: Ref<HTMLCanvasElement | null>,
   editor: Editor,
-  hitTestSectionTitle: (cx: number, cy: number) => SceneNode | null,
-  hitTestComponentLabel: (cx: number, cy: number) => SceneNode | null,
-  hitTestFrameTitle: (cx: number, cy: number) => SceneNode | null,
+  hitTestSectionTitle: LabelHitTest,
+  hitTestComponentLabel: LabelHitTest,
+  hitTestFrameTitle: LabelHitTest,
   onCursorMove?: (cx: number, cy: number) => void,
   onActivate?: () => void,
   isEnabled: () => boolean = () => true,

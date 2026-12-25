@@ -280,16 +280,14 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
             : undefined
         if (safePath) await consent('save_document', 'write')(safePath.realPath)
         const { target } = splitAutomationTarget(args)
-        const result = await sendRPC({
-          command: 'save_document',
-          args: { ...target, path: safePath?.realPath, agent: agent(context, args) }
+        const res = await sendCommand(sendRPC, 'save_document', {
+          ...target,
+          path: safePath?.realPath,
+          agent: agent(context, args)
         })
-        const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
-        if (res.ok === false) return fail(new Error(res.error))
-        const response: { saved: true; path?: string; target?: unknown } = { saved: true }
-        if (safePath) response.path = safePath.resolved
-        if (res.target) response.target = res.target
-        return ok(response)
+        const saved: { saved: true; path?: string } = { saved: true }
+        if (safePath) saved.path = safePath.resolved
+        return ok(withTarget(saved, res))
       } catch (e) {
         return fail(e)
       }
@@ -315,16 +313,13 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           // The app reads the file, and saves to it later, so opening asks to write it too.
           await consent('open_document', 'write')(safe.realPath)
           const { target } = splitAutomationTarget(args)
-          const result = await sendRPC({
-            command: 'open_document',
-            args: { ...target, path: safe.realPath, agent: agent(context, args) }
+          const res = await sendCommand(sendRPC, 'open_document', {
+            ...target,
+            path: safe.realPath,
+            agent: agent(context, args)
           })
-          const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
-          if (res.ok === false) return fail(new Error(res.error))
           void kindTools.refresh()
-          const response: { opened: true; target?: unknown } = { opened: true }
-          if (res.target) response.target = res.target
-          return ok(response)
+          return ok(withTarget({ opened: true }, res))
         } catch (e) {
           return fail(e)
         }
@@ -382,21 +377,14 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
             args.path !== undefined ? await resolveSafePath(args.path, resolvedRoot) : undefined
           if (safePath) await consent('create_document', 'write')(safePath.realPath)
           const { target } = splitAutomationTarget(args)
-          const result = await sendRPC({
-            command: 'create_document',
-            args: {
-              ...target,
-              path: safePath?.realPath,
-              kind: args.kind,
-              agent: agent(context, args)
-            }
+          const res = await sendCommand(sendRPC, 'create_document', {
+            ...target,
+            path: safePath?.realPath,
+            kind: args.kind,
+            agent: agent(context, args)
           })
-          const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
-          if (res.ok === false) return fail(new Error(res.error))
           void kindTools.refresh()
-          const response: { created: true; target?: unknown } = { created: true }
-          if (res.target) response.target = res.target
-          return ok(response)
+          return ok(withTarget({ created: true }, res))
         } catch (e) {
           return fail(e)
         }

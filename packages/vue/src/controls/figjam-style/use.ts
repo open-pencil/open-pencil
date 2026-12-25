@@ -19,6 +19,7 @@ import { generatedFrameText } from '@open-pencil/scene-graph/generated'
 
 import { useEditor } from '#vue/editor/context'
 import { useSelectionState } from '#vue/editor/selection-state/use'
+import { styleFields } from '#vue/internal/scene-computed/fields'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
 /**
@@ -60,13 +61,14 @@ export function useFigJamStyle() {
       font: text?.fontFamily ?? null
     }
   })
-  const color = computed<FigJamColorName | null>(() => style.value?.color ?? null)
-  const lineStyle = computed<FigJamLineStyle | null>(() => style.value?.lineStyle ?? null)
-  const lineColor = computed<FigJamColorName | null>(() => style.value?.lineColor ?? null)
-  const textSize = computed<FigJamTextSize | null>(() => style.value?.textSize ?? null)
-  const typeface = computed<FigJamTypeface | null>(() => style.value?.typeface ?? null)
+  const field = styleFields(style)
+  const color = field('color')
+  const lineStyle = field('lineStyle')
+  const lineColor = field('lineColor')
+  const textSize = field('textSize')
+  const typeface = field('typeface')
   /** The text's font family, which names a face FigJam's typeface menu does not offer. */
-  const font = computed(() => style.value?.font ?? null)
+  const font = field('font')
 
   /** Paints the selected layers in a palette colour: sections in its tint, others in the colour. */
   function setColor(name: FigJamColorName) {

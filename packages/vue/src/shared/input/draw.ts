@@ -22,6 +22,18 @@ export function parentSpace(editor: Editor, parentId: string): DragDraw['toLocal
   }
 }
 
+/**
+ * Where a layer drawn from a press goes: its parent, the press in that parent's axes, and the
+ * rounding both its corners take, since Figma draws layers on whole pixels.
+ */
+export function drawOrigin(type: NodeType, cx: number, cy: number, editor: Editor) {
+  const parentId = findDrawParent(cx, cy, type, editor)
+  const toLocal = parentSpace(editor, parentId)
+  const snap = gridRounding(editor)
+  const local = toLocal(cx, cy)
+  return { parentId, toLocal, snap, start: { x: snap(local.x), y: snap(local.y) } }
+}
+
 function startDraw(
   type: NodeType,
   label: string,
@@ -31,12 +43,7 @@ function startDraw(
   setDrag: (d: DragState) => void
 ) {
   editor.undo.beginBatch(label)
-  const parentId = findDrawParent(cx, cy, type, editor)
-  const toLocal = parentSpace(editor, parentId)
-  // Figma rounds both corners of a drawn layer to whole pixels.
-  const snap = gridRounding(editor)
-  const local = toLocal(cx, cy)
-  const start = { x: snap(local.x), y: snap(local.y) }
+  const { parentId, toLocal, snap, start } = drawOrigin(type, cx, cy, editor)
   const nodeId = editor.createShape(type, start.x, start.y, 0, 0, parentId)
   if (type === 'TEXT') editor.graph.updateNode(nodeId, { text: '' })
   editor.select([nodeId])

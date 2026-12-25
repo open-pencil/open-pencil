@@ -9,11 +9,10 @@ import {
   runCommand,
   type WorkspacePackage
 } from '@open-pencil/package-artifacts-tools'
-import {
-  inspectTarball,
-  type TarballInspection
-} from '@open-pencil/package-artifacts-tools/tarball'
+import type { TarballInspection } from '@open-pencil/package-artifacts-tools/tarball'
 import { toError } from '@open-pencil/std/errors'
+
+import { inspectTarballs } from './inspect'
 
 export interface PackedPackageSet {
   inspections: TarballInspection[]
@@ -68,15 +67,7 @@ export async function packPublicPackages(
     throw new AggregateError(failures, failures.map(({ message }) => message).join('\n'))
   }
   const tarballs = outcomes.filter((outcome) => typeof outcome === 'string')
-  const inspections = await Promise.all(tarballs.map(inspectTarball))
-  const diagnostics = inspections.flatMap(({ diagnostics }) => diagnostics)
-  if (diagnostics.length > 0) {
-    throw new Error(
-      diagnostics
-        .map(({ packageName, field, message }) => `${packageName}: ${field} ${message}`)
-        .join('\n')
-    )
-  }
+  const inspections = await inspectTarballs(tarballs)
   return { inspections, packages, tarballs }
 }
 

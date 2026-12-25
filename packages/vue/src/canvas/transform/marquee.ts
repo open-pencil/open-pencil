@@ -3,6 +3,7 @@ import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { isPastPointerDragThreshold } from '#vue/shared/input/drag-threshold'
+import { marqueeRect } from '#vue/shared/input/marquee'
 import type { DragMarquee } from '#vue/shared/input/types'
 
 function intersects(a: Rect, b: Rect) {
@@ -19,12 +20,7 @@ function encloses(outer: Rect, inner: Rect) {
 }
 
 export function handleMarqueeMove(editor: Editor, d: DragMarquee, cx: number, cy: number) {
-  const marquee = {
-    x: Math.min(d.startX, cx),
-    y: Math.min(d.startY, cy),
-    width: Math.abs(cx - d.startX),
-    height: Math.abs(cy - d.startY)
-  }
+  const marquee = marqueeRect(d, cx, cy)
 
   // Layers are compared by their canvas bounds, so rotated layers and containers match what is drawn.
   const scopeId = d.containerId ?? editor.state.enteredContainerId

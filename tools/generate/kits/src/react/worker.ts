@@ -19,10 +19,11 @@ import {
   type KitMarks,
   type KitModules,
   type KitSources,
-  type RenderReply,
   type RenderRequest
 } from '../kit'
+import { loadModules } from '../served/load'
 import { kitModulesPlugin } from '../served/modules'
+import { renderReply } from '../served/reply'
 import { kitInstancesPlugin } from './instances'
 import { mountedMarkup } from './mount'
 import { markedRadixPlugin } from './radix'
@@ -116,14 +117,8 @@ async function render({ page, sources, about, instances }: RenderRequest): Promi
   try {
     // Primitives check for a document as they load, so the page loads after the globals.
     installBrowserGlobals()
-    const modules: Record<string, Record<string, unknown>> = {}
-    for (const [name, path] of Object.entries(sources.modules)) {
-      modules[name] = await server.ssrLoadModule(path)
-    }
-    const storyModules: Record<string, Record<string, unknown>> = {}
-    for (const [name, path] of Object.entries(sources.stories ?? {})) {
-      storyModules[name] = await server.ssrLoadModule(path)
-    }
+    const modules = await loadModules(server, sources.modules)
+    const storyModules = await loadModules(server, sources.stories ?? {})
     const drawn = await server.ssrLoadModule(page)
     if (!isKitPage(drawn)) throw new Error(`${page} draws no page`)
     const marks = createKitMarks(COMPONENT_ATTRIBUTES)
@@ -138,11 +133,5 @@ async function render({ page, sources, about, instances }: RenderRequest): Promi
 }
 
 self.onmessage = async (event: MessageEvent<RenderRequest>) => {
-  const reply: RenderReply = await render(event.data).then(
-    (html) => ({ html }),
-    (error: unknown) => ({
-      error: error instanceof Error ? (error.stack ?? error.message) : String(error)
-    })
-  )
-  postMessage(reply)
+  postMessage(await renderReply(render(event.data)))
 }

@@ -12,6 +12,7 @@ import { maxOf } from '@open-pencil/std/arrays'
 
 import type { CanvasLabelKind } from '#vue/canvas/labels/edit'
 import { canvasToLocalPoint } from '#vue/shared/input/geometry'
+import type { LabelHitTest } from '#vue/shared/input/select/press'
 import type { DragState } from '#vue/shared/input/types'
 
 type GetCoords = (e: MouseEvent) => { cx: number; cy: number }
@@ -22,9 +23,9 @@ type TextEditInputOptions = {
   editor: Editor
   getCoords: GetCoords
   hitTestLayer: HitTest
-  hitTestSectionTitle: (cx: number, cy: number) => SceneNode | null
-  hitTestComponentLabel: (cx: number, cy: number) => SceneNode | null
-  hitTestFrameTitle: (cx: number, cy: number) => SceneNode | null
+  hitTestSectionTitle: LabelHitTest
+  hitTestComponentLabel: LabelHitTest
+  hitTestFrameTitle: LabelHitTest
   getClickCount: () => number
   onEditCanvasLabel?: (kind: CanvasLabelKind, node: SceneNode) => void
   setDrag: SetDrag

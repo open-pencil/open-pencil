@@ -1,5 +1,5 @@
-import { boxOf, settle } from '../app.ts'
-import { picture, type Shot } from './shared.ts'
+import { settle } from '../app.ts'
+import { floatingPicture, type Shot } from './shared.ts'
 
 /** Every picture on this page, by name. */
 export const SHOTS: Record<string, Shot> = {
@@ -13,9 +13,7 @@ export const SHOTS: Record<string, Shot> = {
       await dialog.getByRole('option').nth(11).waitFor()
       await page.mouse.move(5, 5)
       await settle(page)
-      const box = await boxOf(dialog)
-      const clip = { x: box.x + 1, y: box.y + 1, width: box.width - 2, height: box.height - 2 }
-      return picture(page, clip, 14)
+      return floatingPicture(page, dialog)
     }
   }
 }

@@ -27,11 +27,14 @@ import { tryStartStickyScale } from '#vue/shared/input/sticky/scale'
 import type { DragState } from '#vue/shared/input/types'
 import { handleNodeEditDown } from '#vue/shared/input/vector'
 
+/** The layer whose drawn title or label a canvas point falls on. */
+export type LabelHitTest = (cx: number, cy: number) => SceneNode | null
+
 export interface HitTestFns {
   hitTestLayer: (cx: number, cy: number, deep: boolean) => SceneNode | null
-  hitTestSectionTitle: (cx: number, cy: number) => SceneNode | null
-  hitTestComponentLabel: (cx: number, cy: number) => SceneNode | null
-  hitTestFrameTitle: (cx: number, cy: number) => SceneNode | null
+  hitTestSectionTitle: LabelHitTest
+  hitTestComponentLabel: LabelHitTest
+  hitTestFrameTitle: LabelHitTest
 }
 
 /**

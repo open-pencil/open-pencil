@@ -47,6 +47,24 @@ const resumeOperations: ResumeOperations = {
   write: writeFile
 }
 
+/** Each version already on npm with this run's artifact for it, and whether their bytes match. */
+async function* publishedArtifacts(
+  root: string,
+  operations: Pick<ResumeOperations, 'plan' | 'artifacts' | 'published'>
+) {
+  const plan = await operations.plan(root)
+  const artifacts = await operations.artifacts(releasePaths(root).artifacts)
+  for (const { package: pkg } of plan.filter((entry) => entry.status === 'published')) {
+    const { name, version } = pkg.manifest
+    const spec = `${name}@${version}`
+    const path = artifacts.get(spec)
+    if (!path) throw new Error(`Missing release artifact for published ${spec}`)
+    const registry = await operations.published(name, version)
+    const identical = tarballIntegrity(await readFile(path)) === registry.integrity
+    yield { name, version, spec, path, identical }
+  }
+}
+
 /**
  * Resumes a release whose npm publication stopped partway. A version already on npm is kept when
  * the registry serves exactly the tarball this run built, whoever published it: identical bytes
@@ -62,17 +80,13 @@ export async function adoptPublishedReleaseArtifacts(
   source: ReleaseSource,
   operations: ResumeOperations = resumeOperations
 ): Promise<string[]> {
-  const plan = await operations.plan(root)
-  const artifacts = await operations.artifacts(releasePaths(root).artifacts)
   const adopted: string[] = []
 
-  for (const { package: pkg } of plan.filter((entry) => entry.status === 'published')) {
-    const { name, version } = pkg.manifest
-    const spec = `${name}@${version}`
-    const path = artifacts.get(spec)
-    if (!path) throw new Error(`Missing release artifact for published ${spec}`)
-    const registry = await operations.published(name, version)
-    if (tarballIntegrity(await readFile(path)) === registry.integrity) {
+  for await (const { name, version, spec, path, identical } of publishedArtifacts(
+    root,
+    operations
+  )) {
+    if (identical) {
       console.log(`${spec} on npm is the tarball this run built; keeping it`)
       adopted.push(spec)
       continue
@@ -98,16 +112,8 @@ export async function assertPublishedReleaseArtifacts(
     'plan' | 'artifacts' | 'published' | 'verify'
   > = resumeOperations
 ): Promise<void> {
-  const plan = await operations.plan(root)
-  const artifacts = await operations.artifacts(releasePaths(root).artifacts)
-
-  for (const { package: pkg } of plan.filter((entry) => entry.status === 'published')) {
-    const { name, version } = pkg.manifest
-    const spec = `${name}@${version}`
-    const path = artifacts.get(spec)
-    if (!path) throw new Error(`Missing release artifact for published ${spec}`)
-    const registry = await operations.published(name, version)
-    if (tarballIntegrity(await readFile(path)) === registry.integrity) continue
+  for await (const { name, version, spec, identical } of publishedArtifacts(root, operations)) {
+    if (identical) continue
     // Says why first when the version is not this tag's, since resume would refuse it too.
     await operations.verify(name, version, source)
     throw new Error(`${spec} is already published with other bytes; run release-packages resume`)
