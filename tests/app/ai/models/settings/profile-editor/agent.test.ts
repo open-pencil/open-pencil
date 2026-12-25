@@ -205,6 +205,46 @@ describe('the models of the agent a draft uses', () => {
       expect(selection.choices.value).toEqual(opusChoices)
     })
 
+    test('a refresh asks again about the draft model choices it only kept', async () => {
+      const staleModes = {
+        mode: {
+          name: 'Mode',
+          current: 'build',
+          values: [
+            { id: 'build', name: 'Build' },
+            { id: 'plan', name: 'Plan' }
+          ]
+        }
+      }
+      const gainedModes = {
+        mode: {
+          name: 'Mode',
+          current: 'build',
+          values: [
+            { id: 'build', name: 'Build' },
+            { id: 'plan', name: 'Plan' },
+            { id: 'orchestrator', name: 'orchestrator' }
+          ]
+        }
+      }
+      const base = remembering({ ...claudeModels, choices: { opus: staleModes } }, true)
+      const askedChoices: string[] = []
+      const source: AgentModelSource = {
+        ...base.source,
+        readChoices: async (_agent, model) => {
+          askedChoices.push(model)
+          return gainedModes
+        }
+      }
+      const { draft, selection } = selectionFor(CLAUDE, source)
+      draft.modelID = 'opus'
+      await remembered()
+      base.answers[0]?.resolve({ ...claudeModels, choices: { '': gainedModes } })
+      for (let i = 0; i < 4; i++) await nextTick()
+      expect(askedChoices).toEqual(['opus'])
+      expect(selection.choices.value).toEqual(gainedModes)
+    })
+
     test('a refresh drops the choices of a model the agent no longer lists', async () => {
       const opusChoices = {
         thought_level: {
