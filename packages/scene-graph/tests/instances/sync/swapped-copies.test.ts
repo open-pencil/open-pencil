@@ -86,6 +86,8 @@ describe('a nested copy a file records as swapped', () => {
 })
 
 const FIXED = { primaryAxisSizing: 'FIXED', counterAxisSizing: 'FIXED' } as const
+const RED = colorToFill({ r: 1, g: 0, b: 0, a: 1 })
+const BLUE = colorToFill({ r: 0, g: 0, b: 1, a: 1 })
 const HUG = { primaryAxisSizing: 'HUG', counterAxisSizing: 'FIXED' } as const
 
 function rowWithSwappedBadge({
@@ -192,6 +194,35 @@ describe('an edit of the component around a swapped copy', () => {
     editRow()
 
     expect(copy).toMatchObject(shows)
+  })
+
+  test.each<{
+    name: string
+    setByRowAuthor: Partial<SceneNode>
+    shows: Partial<SceneNode>
+  }>([
+    {
+      name: 'a stroke weight on the paint of the badge it shows',
+      setByRowAuthor: { strokeWeight: 2 },
+      shows: { strokeWeight: 2, strokes: [expect.objectContaining({ ...RED, weight: 2 })] }
+    },
+    {
+      name: 'a stroke paint at the weight of the badge it shows',
+      setByRowAuthor: { strokes: [{ ...BLUE, weight: 1, align: 'INSIDE' }] },
+      shows: { strokeWeight: 4, strokes: [expect.objectContaining({ ...BLUE, weight: 4 })] }
+    }
+  ])('keeps $name through every further edit', ({ setByRowAuthor, shows }) => {
+    const { graph, template, copy, editRow } = rowWithSwappedBadge({
+      small: { strokes: [{ ...BLUE, weight: 1, align: 'INSIDE' }] },
+      wide: { strokes: [{ ...RED, weight: 4, align: 'INSIDE' }] }
+    })
+    graph.updateNode(template.id, setByRowAuthor)
+    recordInstanceOverride(graph, template.id, Object.keys(setByRowAuthor))
+
+    for (const edit of ['first', 'second', 'third']) {
+      editRow()
+      expect(copy, `${edit} edit`).toMatchObject(shows)
+    }
   })
 
   test('follows a resize of the badge it shows, not of the one it replaced', () => {

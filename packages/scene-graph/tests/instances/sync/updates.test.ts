@@ -200,6 +200,26 @@ test.each(['fills', 'strokes'] as const)(
   }
 )
 
+test('a copy with a stroke paint of its own keeps its component’s new weight through every edit', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const card = graph.createNode('COMPONENT', page, { name: 'Card' })
+  const line = graph.createNode('RECTANGLE', card.id, {
+    strokes: [paint({ r: 0, g: 0, b: 1, a: 1 })]
+  })
+  const instance = must(graph.createInstance(card.id, page), 'instance')
+  const copy = graph.getChildren(instance.id)[0]
+  graph.updateNode(copy.id, { strokes: [paint({ r: 1, g: 0, b: 0, a: 1 })] })
+  recordInstanceOverride(graph, copy.id, ['strokes'])
+  graph.updateNode(line.id, { strokeWeight: 5 })
+
+  for (const opacity of [0.9, 0.8, 0.7]) {
+    graph.updateNode(line.id, { opacity })
+    graph.syncInstances(card.id)
+    expect(copy.strokes).toMatchObject([{ color: { r: 1, b: 0 }, weight: 5 }])
+  }
+})
+
 // Figma (desktop, 2026-11-07): a copy in an instance resized to 113.3×57.1, then synced after its
 // component's layer changes, scales by the exact ratio; one Left & right stretched past zero in a
 // 70-wide instance stays turned over.
