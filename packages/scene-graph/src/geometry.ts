@@ -4,6 +4,7 @@ import Matrix, { type Mat3 } from './matrix'
 import { isVisibleNonZeroPaint } from './paints/shows'
 import { miterRatio } from './paths/miters'
 import type { Rect, Vector } from './primitives'
+import { textLengthPixels } from './text/lengths'
 import type {
   ArcData,
   Effect,
@@ -574,7 +575,8 @@ export function textDecorationOverflow(
     return 0
   }
   const { fontSize } = node
-  const underlineOffset = node.textUnderlineOffset ?? fontSize * 0.18
-  const thickness = node.textDecorationThickness ?? Math.max(1, fontSize / 16)
+  const { textUnderlineOffset: offset, textDecorationThickness: width } = node
+  const underlineOffset = offset ? textLengthPixels(offset, fontSize) : fontSize * 0.18
+  const thickness = width ? textLengthPixels(width, fontSize) : Math.max(1, fontSize / 16)
   return underlineOffset + thickness + fontSize * 0.35
 }

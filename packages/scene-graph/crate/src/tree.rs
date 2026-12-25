@@ -8,9 +8,11 @@
 //! and a record placed again, such as slot content two instances share, takes a counter id.
 
 mod copies;
+mod generated;
 mod links;
 mod naming;
 mod order;
+mod overrides;
 mod plan;
 mod reach;
 #[cfg(test)]
@@ -27,6 +29,7 @@ use open_pencil_fig::{Document, Expansion};
 use copies::{Copies, Matcher};
 pub use links::Links;
 use order::Order;
+pub use overrides::{Fields, OverriddenField, Overrides};
 use plan::{Plan, Planned};
 use reach::{Reach, Reached};
 pub use types::Generated;
@@ -200,6 +203,15 @@ impl<'d> Tree<'d> {
         links::links(self)
     }
 
+    /// What each instance changes from its component, by the instance, given what `links` says
+    /// about every layer.
+    pub fn overrides(
+        &self,
+        links: &[Links],
+    ) -> open_pencil_fig::Result<HashMap<LayerId, Overrides>> {
+        overrides::overrides(self, links)
+    }
+
     fn load(&mut self, needed: Vec<RecordId>, order: Order) -> Result<(), Error> {
         self.reach.start(needed)?;
         let mut load = Load::default();
@@ -275,13 +287,7 @@ impl<'d> Tree<'d> {
             return layer;
         }
         let layer = self.push_record(record, parent, source);
-        let ty = self.document.index.records[record].ty;
-        for &generated in self.types.generated(ty) {
-            let id = self.counter_id();
-            let source = Source::Generated(record, generated);
-            let generated = self.push_layer(id, Some(layer), None, source);
-            self.layers[layer.0].children.push(generated);
-        }
+        self.push_generated(record, layer);
         layer
     }
 
@@ -442,13 +448,21 @@ impl<'d> Tree<'d> {
                         ..place
                     };
                     let scope = self.layer_at(scope).unwrap_or(container);
-                    self.push_copy(scope, copied.layer, parent, source)
+                    let copy = self.push_copy(scope, copied.layer, parent, source);
+                    self.copy_generated(scope, copied.layer, copy);
+                    copy
                 }
                 (Some(_), None) if !in_content => {
                     let id = self.counter_id();
-                    self.push_layer(id, parent, None, source)
+                    let layer = self.push_layer(id, parent, None, source);
+                    self.push_generated(placed.record, layer);
+                    layer
                 }
-                _ => self.push_record(placed.record, parent, source),
+                _ => {
+                    let layer = self.push_record(placed.record, parent, source);
+                    self.push_generated(placed.record, layer);
+                    layer
+                }
             };
             self.parts[place.part].layers[usize::from(place.occurrence)] = Some(layer);
             layer
@@ -464,6 +478,7 @@ impl<'d> Tree<'d> {
         for child in self.children(place) {
             children.push(self.create(building, child, Some(layer), container, content)?);
         }
+        children.extend(self.generated(layer));
         self.layers[layer.0].children = children;
         Ok(layer)
     }

@@ -1,57 +1,20 @@
 import { expect, test } from 'bun:test'
 
-import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
-  readerTrees,
-  readTreesWithCrate,
-  treeDifferences
-} from '#fig-tests/helpers/scene-graph-crate/trees'
+  expectSameTrees,
+  instanceOf,
+  INTERNAL_PAGE,
+  layersOf,
+  PAGE,
+  record
+} from '#fig-tests/helpers/scene-graph-crate/documents'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
 import { readFixtureBytes } from '@open-pencil/test-support/paths'
 
-/** Compares the two readers' trees of a file, and gives the layer ids both read. */
-async function expectCrateBuildsTheReadersTree(file: Uint8Array): Promise<string[]> {
-  const reader = readerTrees(file)
-  const { compared, differences } = treeDifferences(reader, await readTreesWithCrate(file))
-  expect(differences.slice(0, 20)).toEqual([])
-  expect(compared).toBeGreaterThan(0)
-  return reader.all.map(({ id }) => id)
-}
-
-const PAGE = guid(1)
-const INTERNAL_PAGE = guid(2)
-
-/** A record under `parent`, a page's by default. */
-const record = (
-  id: number,
-  type: string,
-  fields: Partial<NodeChange> = {},
-  parent = PAGE,
-  position = String.fromCharCode(64 + id)
-): NodeChange => ({ guid: guid(id), type, parentIndex: { guid: parent, position }, ...fields })
-
-const instanceOf = (component: number): Partial<NodeChange> => ({
-  symbolData: { symbolID: guid(component) }
-})
-
 /** The ids both readers give the layers of a document with these records on its page. */
-async function idsOf(records: NodeChange[]): Promise<string[]> {
-  const document = { sessionID: 0, localID: 0 }
-  const file = await figArchiveOf([
-    { guid: document, type: 'DOCUMENT' },
-    { guid: PAGE, type: 'CANVAS', parentIndex: { guid: document, position: '!' } },
-    {
-      guid: INTERNAL_PAGE,
-      type: 'CANVAS',
-      internalOnly: true,
-      parentIndex: { guid: document, position: '"' }
-    },
-    ...records
-  ])
-  return expectCrateBuildsTheReadersTree(new Uint8Array(file))
-}
+const idsOf = async (records: NodeChange[]) => (await layersOf(records)).map(({ id }) => id)
 
 const FIXTURES = [
   'circle-text.fig',
@@ -63,7 +26,7 @@ const FIXTURES = [
 test.each(FIXTURES)(
   'the scene graph crate opens %s as the same tree of layers as the reader',
   async (fixture) => {
-    await expectCrateBuildsTheReadersTree(readFixtureBytes(fixture))
+    await expectSameTrees(readFixtureBytes(fixture))
   }
 )
 

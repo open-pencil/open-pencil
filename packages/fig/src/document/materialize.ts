@@ -12,6 +12,7 @@ import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 import { remapStyleRunReferences } from '@open-pencil/scene-graph/text'
 
+import { createGeneratedLinks } from '../instance-overrides/generated-frames'
 import {
   reconcileLiveComponentEdits,
   syncSourceLayers
@@ -29,7 +30,7 @@ import {
   type MaterializedComponentOccurrence
 } from '../instance-overrides/source-children'
 import { nodeChangeToProps } from '../node-change'
-import { generatedFrameCodec } from '../node-change/generated/codecs'
+import { readGeneratedFrame } from '../node-change/generated/codecs'
 import {
   keyframeTracksOf,
   MOTION_RECORD_TYPES,
@@ -357,12 +358,14 @@ function assembleReader(
 ): AssemblyState {
   const { graph, sources, components, savedSizeNodes, componentIds } = state
   const layoutScales = new Map<string, number>()
+  const links = createGeneratedLinks()
   const savedPlacements = new Set<string>()
   /** The sizes Figma derived for this pass's instance layers, as materialized. */
   const derivedSizes = new Map<string, { width: number; height: number }>()
   const rememberRecords = (nodes: ReadonlyMap<InstanceOccurrence, SceneNode>): void => {
     for (const [occurrence, node] of nodes) {
       keepMissingComponent(graph, node, occurrence, blobs)
+      links.add(node, occurrence.properties)
       if (occurrence.derivedSize) {
         savedSizeNodes.add(node.id)
         derivedSizes.set(node.id, { width: node.width, height: node.height })
@@ -374,8 +377,6 @@ function assembleReader(
   /** A record's layer keeps the record's GUID, unless a layer has it already: a repeated record. */
   const recordId = ({ sourceId }: InstanceOccurrence): string | undefined =>
     graph.isEntityIdTaken(sourceId) ? undefined : sourceId
-  /** Generated frames whose records name other layers, linked once the pass has made them. */
-  const linked: Array<{ node: SceneNode; record: NodeChange }> = []
   /** Slides, whose records name the layers they animate. */
   const slides: NodeChange[] = []
   /**
@@ -413,9 +414,8 @@ function assembleReader(
     sources.set(occurrence.sourceId, node.id)
     keepMissingComponent(graph, node, occurrence, blobs)
     if (node.type === 'COMPONENT') componentIds.set(occurrence.sourceId, node.id)
-    const codec = generatedFrameCodec(node.type)
-    codec?.read(graph, node, occurrence.properties, blobs)
-    if (codec?.link) linked.push({ node, record: occurrence.properties })
+    readGeneratedFrame(graph, node, occurrence.properties, blobs)
+    links.add(node, occurrence.properties)
     if (node.type === 'SLIDE') slides.push(occurrence.properties)
     for (const child of occurrence.children) createShells(child, node.id)
   }
@@ -555,9 +555,7 @@ function assembleReader(
   // Records name other layers by GUID, so links wait until every layer of the pass exists,
   // instances and the layers inside them included.
   const layerOf = (sourceId: string) => sources.get(sourceId)
-  for (const { node, record } of linked) {
-    generatedFrameCodec(node.type)?.link?.(graph, node, record, layerOf)
-  }
+  links.link(graph, layerOf)
   for (const record of slides) linkSlideAnimations(graph, record, layerOf)
   // Layers and ranges name their styles by the styles' own IDs, which the records' GUIDs are,
   // so only links to other layers are renamed to the layers this page added.

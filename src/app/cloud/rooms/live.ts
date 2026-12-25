@@ -17,7 +17,9 @@ import {
   adoptStoredVersion,
   dropCanvasUploads,
   kickSyncEngine,
-  replaceStoredVersion
+  readStorageConflict,
+  replaceStoredVersion,
+  StorageConflictChangedError
 } from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 import { allTabs, getTabForStore, getTabsSnapshot, reloadStorageDocumentInTab } from '@/app/tabs'
@@ -82,10 +84,17 @@ export function electCloudSaver(
 async function catchUpWithServer(store: EditorStore): Promise<void> {
   const binding = store.getStorageBinding()
   if (!binding) return
+  const before = store.getStorageSaveBase()
   const documents = await createStorageAdapter(binding).listDocuments()
   const current = documents.find((document) => document.id === binding.documentId)
-  if (current?.revision) {
-    await getLocalCanvasStore().updateMeta(binding.documentId, { remoteRevision: current.revision })
+  // A save made meanwhile already builds on the room's edits, and its successors on it: its base
+  // stays, so the room can tell its upload is the tab's own.
+  if (
+    current?.revision &&
+    store.getStorageBinding() === binding &&
+    store.getStorageSaveBase() === before
+  ) {
+    store.setStorageSaveBase({ localRevision: null, remoteRevision: current.revision })
   }
 }
 
@@ -131,18 +140,27 @@ function followSaver(
     const clean = () => saving === true && !store.hasUnsavedChanges()
     if (!clean() || !session.saves.unsaved()) return
     const counts = session.saves.counts()
+    const saved = store.getStorageSaveBase()?.localRevision
     const meta = await getLocalCanvasStore().getMeta(id)
-    // An edit that arrived meanwhile is in a later save, and so is not saved yet.
-    if (meta?.syncStatus !== 'synced' || !clean() || !isEqual(counts, session.saves.counts()))
-      return
+    // The server holds the room's edits only once it holds this tab's last save: a copy that took
+    // the stored version, as in another window, reads synced too. An edit that arrived meanwhile
+    // is in a later save, and so is not saved yet.
+    const uploaded = meta?.syncStatus === 'synced' && saved != null && meta.syncedRevision === saved
+    if (!uploaded || !clean() || !isEqual(counts, session.saves.counts())) return
     session.saves.markSaved(counts)
   }
 
   async function settleConflict(id: string) {
     if (!saving) return
-    const meta = await getLocalCanvasStore().getMeta(id)
-    if (meta?.syncStatus !== 'conflict' || !(await roomIsCurrent())) return
-    await replaceStoredVersion(id)
+    const conflict = await readStorageConflict(id)
+    if (!conflict || !(await roomIsCurrent())) return
+    try {
+      await replaceStoredVersion(id, conflict)
+    } catch (error) {
+      // Resolved meanwhile, or another save conflicts now, which the next event says.
+      if (error instanceof StorageConflictChangedError) return
+      throw error
+    }
     await kickSyncEngine()
   }
 
@@ -523,7 +541,8 @@ export async function restartCloudRoom(store: EditorStore): Promise<void> {
   try {
     leaveCloudRoom(store)
     // The tab shows what it downloaded: another tab of the document may still write the local copy.
-    await reloadStorageDocumentInTab(store, await adoptStoredVersion(binding.documentId))
+    // A tab moved to another document meanwhile keeps what it shows.
+    await reloadStorageDocumentInTab(store, await adoptStoredVersion(binding.documentId), binding)
     // The restore is in the history now; the old room closed before it could say so.
     versionsChanged(store)
     await startCloudRoom(store)

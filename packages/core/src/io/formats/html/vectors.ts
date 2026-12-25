@@ -1,4 +1,9 @@
-import type { DesignElement, DesignNode, VectorElementRenderer } from '@open-pencil/dom-css/export'
+import type {
+  DesignElement,
+  DesignNode,
+  DrawingPaintValues,
+  VectorElementRenderer
+} from '@open-pencil/dom-css/export'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { colorToHex } from '@open-pencil/scene-graph/color'
 import { isIconModified, readIcon, readIconTint } from '@open-pencil/scene-graph/icons'
@@ -43,13 +48,14 @@ export const vectorElement: VectorElementRenderer = vectorElementWith()
  * that can start a renderer draws them (`withCanvasOutlines`).
  */
 export function vectorElementWith(booleanOutlines?: SVGBooleanOutlines): VectorElementRenderer {
-  return (graph, node) => vectorSVG(graph, node, booleanOutlines)
+  return (graph, node, paints) => vectorSVG(graph, node, booleanOutlines, paints)
 }
 
 function vectorSVG(
   graph: SceneGraph,
   node: SceneNode,
-  booleanOutlines: SVGBooleanOutlines | undefined
+  booleanOutlines: SVGBooleanOutlines | undefined,
+  paints: DrawingPaintValues | undefined
 ): DesignElement | null {
   const idPrefix = `${idPart(node.id)}-`
   const icon = readIcon(node)
@@ -58,6 +64,8 @@ function vectorSVG(
     colorSpace: graph.documentColorSpace,
     tint: icon ? readIconTint : undefined,
     booleanOutlines,
+    // The layer's own paint only, not that of a layer it draws inside it.
+    paints: paints && ((layer) => (layer.id === node.id ? paints : undefined)),
     centredStrokes: trimsPath(node)
   })
   const element = drawn && designNode(drawn)

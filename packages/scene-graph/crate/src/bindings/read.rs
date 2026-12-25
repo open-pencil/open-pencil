@@ -230,6 +230,11 @@ fn alias_of(data: Option<&VariableData>) -> Option<Id> {
 
 /// The variable an effect's property takes its value from, and the constant it is multiplied by.
 fn effect_variable(effect: &Effect, property: EffectProperty) -> Option<(Id, f64)> {
+    let linear = effect_linear(effect, property)?;
+    Some((linear.reference??, linear.multiplier))
+}
+
+fn effect_linear(effect: &Effect, property: EffectProperty) -> Option<Linear> {
     let data = match property {
         EffectProperty::Color => &effect.color_var,
         EffectProperty::Radius => &effect.radius_var,
@@ -237,8 +242,44 @@ fn effect_variable(effect: &Effect, property: EffectProperty) -> Option<(Id, f64
         EffectProperty::OffsetX => &effect.x_var,
         EffectProperty::OffsetY => &effect.y_var,
     };
-    let linear = linear(data.as_deref()?, 0).ok()??;
-    Some((linear.reference??, linear.multiplier))
+    linear(data.as_deref()?, 0).ok()?
+}
+
+/// What an instance's claim binds or unbinds on a layer, whichever variable it names and whether
+/// or not the file has it: the bindings its owner then keeps (`recordVariableBindingClaims`,
+/// `recordPaintBindingClaims`, and `recordEffectBindingClaims`).
+pub fn claimed_targets(claim: &NodeChange) -> Vec<Target> {
+    let entries = consumption_entries(claim).into_iter();
+    let mut targets: Vec<Target> = entries
+        .filter(|entry| entry.variable_data.is_none() || names_variable(entry))
+        .filter_map(entry_field)
+        .map(Target::Field)
+        .collect();
+    for list in PaintList::ALL {
+        for (index, paint) in list.of(claim).into_iter().flatten().enumerate() {
+            let value = paint
+                .color_var
+                .as_ref()
+                .and_then(|data| data.value.as_ref());
+            if value.is_some_and(|value| value.alias.is_some()) {
+                targets.push(Target::Paint { list, index });
+            }
+        }
+    }
+    for (index, effect) in modeled_effects(claim).enumerate() {
+        for property in EffectProperty::ALL {
+            if effect_linear(effect, property).is_some_and(|linear| linear.reference.is_some()) {
+                targets.push(Target::Effect { index, property });
+            }
+        }
+    }
+    targets
+}
+
+/// A record's effects of the kinds the scene graph has.
+fn modeled_effects(record: &NodeChange) -> impl Iterator<Item = &Effect> {
+    let effects = record.effects().into_iter().flatten();
+    effects.filter(|effect| is_modeled_effect(effect.r#type.as_ref()))
 }
 
 /// The variables a record binds its fields, paints, and effects to. A later entry for a field
@@ -267,12 +308,7 @@ pub fn bindings(record: &NodeChange) -> Bindings {
     }
     // Effects bind by their index among the effects the scene graph models; a shadow binds
     // every property, any other effect its radius (`effectBindingsFromKiwi`).
-    let modeled = record
-        .effects()
-        .into_iter()
-        .flatten()
-        .filter(|effect| is_modeled_effect(effect.r#type.as_ref()));
-    for (index, effect) in modeled.enumerate() {
+    for (index, effect) in modeled_effects(record).enumerate() {
         for property in EffectProperty::ALL {
             if property != EffectProperty::Radius && !is_shadow(effect.r#type.as_ref()) {
                 continue;

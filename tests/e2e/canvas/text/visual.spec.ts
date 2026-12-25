@@ -112,7 +112,7 @@ test('text decoration styles and OpenType features', async () => {
         y: 92,
         textDecoration: 'UNDERLINE' as const,
         textDecorationStyle: 'WAVY' as const,
-        textDecorationThickness: 2,
+        textDecorationThickness: { value: 2, unit: 'PIXELS' as const },
         textDecorationFills: [
           {
             type: 'SOLID' as const,
@@ -127,7 +127,7 @@ test('text decoration styles and OpenType features', async () => {
         y: 142,
         textDecoration: 'UNDERLINE' as const,
         textDecorationStyle: 'DOTTED' as const,
-        textDecorationThickness: 2.5,
+        textDecorationThickness: { value: 2.5, unit: 'PIXELS' as const },
         textDecorationFills: [
           {
             type: 'SOLID' as const,
@@ -184,6 +184,15 @@ test('decoration pieces take the colour of the character that ends them', async 
   // character whose descender ends it, or of the line's last character, wherever fills change.
   await textDecorationDriver(() => editor.page).showColours()
   await expectCanvas('text-decoration-colours')
+})
+
+test('underline lengths in percent follow the size of each range', async () => {
+  // Figma's rects for these lengths are in tests/fixtures/figma-oracles/text-decorations.json.
+  await textDecorationDriver(() => editor.page).showPercentLengths()
+  editor.canvas.assertNoErrors()
+  expect(await editor.canvas.screenshotCanvasRegion(400, 160)).toMatchSnapshot(
+    'percent-underline.png'
+  )
 })
 
 test("a range draws its own fills once, in place of the layer's", async () => {

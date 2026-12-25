@@ -14,6 +14,7 @@
     reason = "positions within an expansion, and a GUID's halves"
 )]
 
+mod claims;
 mod cleared;
 mod geometry;
 mod maps;
@@ -39,6 +40,7 @@ use crate::model::{
     ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, NodeValue,
     StyleId, SymbolData, VariableField, Vector,
 };
+pub use claims::Claim;
 pub use geometry::Geometry;
 use replay::Replay;
 use scale::scale;
@@ -613,11 +615,11 @@ impl<'a> Properties<'a> {
         self.prepared(record).ok().flatten()
     }
 
-    /// An instance's complete assignment list, leaving out assignments of slot content the file
-    /// no longer has, which fall back to their component's content.
-    fn assignments(&self, list: u32) -> crate::Result<Vec<ComponentPropAssignment>> {
+    /// The assignments entries hold, leaving out those of slot content the file no longer has,
+    /// which fall back to their component's content.
+    fn assignments(&self, sources: &[Source]) -> crate::Result<Vec<ComponentPropAssignment>> {
         let mut assignments = Vec::new();
-        for &source in &self.expansion.assignment_lists[list as usize] {
+        for &source in sources {
             let Some(span) = self.span(source)? else {
                 continue;
             };
@@ -710,9 +712,7 @@ impl<'a> Properties<'a> {
         Ok(fields)
     }
 
-    fn read(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
-        let expansion = self.expansion;
-        let mut replay = Replay::new();
+    fn replay(&self, occurrence: OccurrenceId, replay: &mut Replay) -> crate::Result<()> {
         for step in self.steps(occurrence)? {
             match step {
                 Step::Layer(layer) => replay.layer(self, layer)?,
@@ -720,6 +720,13 @@ impl<'a> Properties<'a> {
                 Step::Resize { .. } | Step::Fit { .. } => {}
             }
         }
+        Ok(())
+    }
+
+    fn read(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
+        let expansion = self.expansion;
+        let mut replay = Replay::new();
+        self.replay(occurrence, &mut replay)?;
         let mut props = replay.props;
 
         // Sizes and positions come from the page-wide replay.

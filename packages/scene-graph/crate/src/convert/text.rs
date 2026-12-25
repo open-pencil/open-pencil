@@ -52,10 +52,10 @@ pub struct Text {
     pub text_case: TextCase,
     pub text_decoration: TextDecoration,
     pub text_decoration_style: TextDecorationStyle,
-    pub text_decoration_thickness: Option<f64>,
+    pub text_decoration_thickness: Option<Length>,
     pub text_decoration_fills: Vec<Fill>,
     pub text_decoration_skip_ink: bool,
-    pub text_underline_offset: Option<f64>,
+    pub text_underline_offset: Option<Length>,
     pub leading_trim: LeadingTrim,
     /// `None` lines up each line at its own font's height.
     pub line_height: Option<Length>,
@@ -176,12 +176,14 @@ impl Text {
                 .text_decoration_style()
                 .cloned()
                 .unwrap_or(TextDecorationStyle::Solid),
-            text_decoration_thickness: values::decoration_length(
-                record.text_decoration_thickness(),
-            ),
+            text_decoration_thickness: record
+                .text_decoration_thickness()
+                .and_then(values::decoration_length),
             text_decoration_fills: fills(record.text_decoration_fill_paints()),
             text_decoration_skip_ink: record.text_decoration_skip_ink().unwrap_or(true),
-            text_underline_offset: values::decoration_length(record.text_underline_offset()),
+            text_underline_offset: record
+                .text_underline_offset()
+                .and_then(values::decoration_length),
             leading_trim: record.leading_trim().cloned().unwrap_or(LeadingTrim::None),
             line_height: line_height(record),
             letter_spacing: record

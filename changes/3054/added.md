@@ -1,1 +1,0 @@
-- OpenCode can run as the desktop app's design agent over ACP, reaching the canvas through the editor's MCP server, and a saved chat continues its agent session.

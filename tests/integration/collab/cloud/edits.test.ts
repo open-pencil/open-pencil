@@ -166,7 +166,7 @@ describe('Cloud document rooms, unsaved edits', () => {
     resetLocalCanvasStoreForTests(local)
     cleanups.push(() => resetLocalCanvasStoreForTests())
     const binding = { providerId: 'cloud', documentId: crypto.randomUUID() } as const
-    await local.writeCanvas({
+    const saved = await local.writeCanvas({
       id: binding.documentId,
       providerId: 'cloud',
       name: 'Poster',
@@ -185,11 +185,15 @@ describe('Cloud document rooms, unsaved edits', () => {
     })
     cleanups.push(() => read.mockRestore())
     // The tab's save landed locally, as autosave leaves it, and is still on its way.
+    ada.setStorageSaveBase({ localRevision: saved.revision, remoteRevision: null })
     ada.markDocumentSaved()
     await until(() => reads > 0)
     expect(session.saves.unsaved()).toBe(true)
 
-    await local.updateMeta(binding.documentId, { syncStatus: 'synced' })
+    await local.updateMeta(binding.documentId, {
+      syncStatus: 'synced',
+      syncedRevision: saved.revision
+    })
     emitStorageWorkspaceEvent({ ...binding, kind: 'changed' })
     await until(() => !session.saves.unsaved())
   })

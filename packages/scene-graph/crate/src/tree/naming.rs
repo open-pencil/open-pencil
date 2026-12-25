@@ -7,7 +7,7 @@ use super::{Layer, LayerId, Source, Tree};
 use crate::variables::Id;
 
 /// The separator between the steps of a copy's id.
-const SEPARATOR: char = ';';
+pub(super) const SEPARATOR: char = ';';
 
 impl Tree<'_> {
     /// A layer that is a record of its own: under its GUID, or a counter id where a layer has
@@ -46,9 +46,16 @@ impl Tree<'_> {
         self.push_layer(id, parent, Some(owner), source)
     }
 
+    /// The outermost instance a copy is in, and the steps to the copy from there.
+    pub(super) fn address(&self, copy: LayerId) -> Option<(LayerId, &str)> {
+        let owner = self[copy].owner?;
+        // A copy's id is its owner's after a prefix, then a separator and the steps.
+        Some((owner, &self[copy].id[self[owner].id.len() + 2..]))
+    }
+
     /// Adds the steps that address a component's layer from an instance of it: the instances it
     /// sits inside, outermost first, then its own id (`layerSegments`).
-    fn push_segments(&self, layer: LayerId, id: &mut String) {
+    pub(super) fn push_segments(&self, layer: LayerId, id: &mut String) {
         if let Some(owner) = self[layer].owner {
             self.push_segments(owner, id);
             // A copy's id is its owner's, after the prefix, then the steps below it.
