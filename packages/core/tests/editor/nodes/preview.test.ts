@@ -63,6 +63,27 @@ describe('owned node previews', () => {
     }
   })
 
+  test.each(['commit', 'cancel'] as const)(
+    '%s keeps the edited marks another writer added meanwhile',
+    (end) => {
+      const editor = createEditor()
+      try {
+        const node = editor.graph.createNode('FRAME', editor.state.currentPageId)
+        node.source.editedFields = []
+        const preview = editor.beginNodePreview('Opacity')
+        preview.update(node.id, { opacity: 0.5 })
+        editor.graph.runOutsideEdits(() => editor.graph.updateNode(node.id, { itemSpacing: 8 }))
+        preview[end]()
+
+        const marks = node.source.editedFields
+        expect(marks).toContain('itemSpacing')
+        expect(marks.includes('opacity')).toBe(end === 'commit')
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
   test('publishes layout children with their layout provenance and preserves one-step undo', () => {
     const editor = createEditor()
     try {
