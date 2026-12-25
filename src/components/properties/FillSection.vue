@@ -28,6 +28,7 @@ import {
 import { fillLabel } from '@/components/properties/fill-label'
 import PropertyItemRow from '@/components/properties/item-list/PropertyItemRow.vue'
 import {
+  applyCropMutation,
   applyPaintMutation,
   cancelPaintMutation,
   commitPaintMutation,
@@ -122,15 +123,6 @@ function updateDrawnPaint(
 ) {
   if (!applyPaintMutation(binding, flush, write)) write()
   activate()
-}
-
-/** A crop places the picture, which leaves the paint's colour binding alone. */
-function updateCropPaint(
-  binding: BindableValueActions<Color>,
-  flush: () => void,
-  update: () => void
-) {
-  applyPaintMutation(binding, flush, update, 'geometry')
 }
 
 function activatePaintEditing(nodeIds: readonly string[], index: number) {
@@ -266,7 +258,7 @@ function updateSolidColor(
                     )
                   "
                   @crop-update="
-                    updateCropPaint(binding.actions, flush, () => actions.update(index, $event))
+                    applyCropMutation(binding.actions, flush, () => actions.update(index, $event))
                   "
                   @open-change="onPickerOpenChange(selectedNodeIds, index, $event, binding.actions)"
                   @commit="commitPaintMutation(binding.actions)"

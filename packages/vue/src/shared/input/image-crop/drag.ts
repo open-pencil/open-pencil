@@ -1,3 +1,5 @@
+import { isEqual } from 'es-toolkit'
+
 import { editedImageCrop, editedImageCropLayout, type Editor } from '@open-pencil/core'
 import {
   createSceneGeometry,
@@ -7,7 +9,6 @@ import {
   type ImageCropHit,
   type ImageCropLayout
 } from '@open-pencil/core/geometry'
-import type { Fill } from '@open-pencil/scene-graph'
 import { layerResizes } from '@open-pencil/scene-graph/generated'
 
 import { getHitHandleByMatrix } from '#vue/shared/input/geometry'
@@ -15,6 +16,7 @@ import type { DragState } from '#vue/shared/input/types'
 
 import { createCropFrameResize } from './frame'
 import { holdImageCropDrag, isImageCroppable } from './mode'
+import { cropOf, paintsWithCrop } from './paints'
 
 /** What a point takes while cropping: the layer's own handles first, then its picture. */
 type ImageCropPress =
@@ -74,7 +76,7 @@ export function tryStartImageCropDrag(
     createSceneGeometry(editor.graph).screenToLocal(node, { x, y }, editor.state)
   const from = toLocal(sx, sy)
   if (!from) return false
-  const original: Fill = structuredClone(edited.paint)
+  const uncropped = cropOf(node[edit.paint][edit.index])
   const preview = editor.beginNodePreview('Crop image')
   setDrag(
     holdImageCropDrag(editor, edit, {
@@ -82,6 +84,11 @@ export function tryStartImageCropDrag(
         const current = editor.graph.getNode(node.id)
         const to = toLocal(screenX, screenY)
         if (!current || !to) return
+        // Back where it was pressed, the picture is as it was stored.
+        if (to.x === from.x && to.y === from.y) {
+          preview.update(node.id, paintsWithCrop(editor, edit, uncropped))
+          return
+        }
         const { width, height } = current
         const imageTransform = updateImageCropTransform(
           transform,
@@ -92,14 +99,21 @@ export function tryStartImageCropDrag(
           to,
           modifiers
         )
-        preview.update(node.id, {
-          [edit.paint]: current[edit.paint].map((paint, index) =>
-            index === edit.index ? { ...original, imageTransform } : paint
-          )
-        })
+        preview.update(
+          node.id,
+          paintsWithCrop(editor, edit, { imageScaleMode: 'CROP', imageTransform })
+        )
       },
       commit: () => preview.commit(),
-      cancel: () => preview.cancel()
+      cancel() {
+        // The preview puts back the whole list of paints, so what others changed in it meanwhile
+        // is written again.
+        const paints = paintsWithCrop(editor, edit, uncropped)
+        preview.cancel()
+        const current = editor.graph.getNode(node.id)
+        if (!current || isEqual(current[edit.paint], paints[edit.paint])) return
+        editor.graph.runOutsideEdits(() => editor.graph.updateNode(node.id, paints))
+      }
     })
   )
   return true

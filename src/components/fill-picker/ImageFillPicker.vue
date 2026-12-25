@@ -114,8 +114,8 @@ async function fillWithPhoto(photo: StockPhotoResult, service: PhotoService) {
 }
 
 /**
- * Figma keeps a crop through other modes, which ignore it, but a new crop starts over from the
- * Fill framing; without the layer's or image's size the renderer frames it as Fill does.
+ * Figma keeps a crop through other modes, which ignore it, but a new crop starts over from where
+ * the image is; without the layer's or image's size the renderer frames it as Fill does.
  */
 function cropStart(): Fill['imageTransform'] {
   const image = imageSize.value
@@ -128,6 +128,11 @@ const scaleMode = computed({
   get: (): ImageScaleMode => (cropActive ? 'CROP' : (fill.imageScaleMode ?? 'FILL')),
   set: (mode: ImageScaleMode) => {
     if (mode === scaleMode.value) return
+    // A crop that has changed nothing yet left the paint in this mode.
+    if (mode === (fill.imageScaleMode ?? 'FILL')) {
+      emit('cropEnd')
+      return
+    }
     const next: Fill = { ...fill, imageScaleMode: mode }
     if (mode === 'CROP') next.imageTransform = cropStart()
     emit('update', next)

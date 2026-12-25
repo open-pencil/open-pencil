@@ -149,7 +149,8 @@ function turnOf(node: Turn): Turn {
   return { rotation: node.rotation, skew: node.skew, flipX: node.flipX, flipY: node.flipY }
 }
 
-function changedNothing(d: DragResize, node: SceneNode | undefined): boolean {
+/** Whether the drag left the layer's box, angle, skew, and flips as it found them. */
+export function changedNothing(d: DragResize, node: SceneNode | undefined): boolean {
   return (!d.appliedRect || sameRect(d.appliedRect, d.origRect)) && !turnDuring(d, node)
 }
 

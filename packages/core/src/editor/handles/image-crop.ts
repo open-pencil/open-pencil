@@ -16,15 +16,13 @@ import {
 } from '#core/geometry'
 import { imageCropSourceMatrix } from '#core/geometry/image-crop'
 
-/** The paint as a crop: its own, or the one that shows a Fill or Fit image where it already is. */
+/** The paint as a crop: its own, or the one an image in another mode starts from. */
 function croppedPaint(
   paint: Fill,
   node: SceneNode,
   size: Size
 ): (Fill & { imageTransform: Matrix }) | null {
-  const mode = paint.imageScaleMode ?? 'FILL'
-  if (mode === 'TILE') return null
-  if (mode !== 'CROP') {
+  if (paint.imageScaleMode !== 'CROP') {
     const imageTransform = cropImageTransform(paint, node, size.width, size.height)
     return { ...paint, imageScaleMode: 'CROP', imageTransform }
   }
@@ -33,7 +31,7 @@ function croppedPaint(
 
 /**
  * The image paint being cropped and its image's size, if it is still there and its transform can
- * be inverted. A Fill or Fit image comes back as the crop it would become: cropping writes nothing
+ * be inverted. An image in another mode comes back as the crop it would become: cropping writes nothing
  * until the first change, as in Figma.
  */
 export function editedImageCrop(graph: SceneGraph, edit: ImageCropEdit | null | undefined) {
@@ -111,8 +109,10 @@ export function observeImageCropEdit(ctx: EditorContext): void {
     if (ctx.state.imageCropEdit && !valid()) clear()
   }
 
-  function clearInvalidPaintEdits() {
-    if (valid()) return
+  /** Canvas paint edits end with the right to edit layers; other restrictions leave them open. */
+  function clearRestricted() {
+    const profile = resolveEditorProfile(ctx.state)
+    if (profile.edits && profile.layerEdits === 'all') return clearInvalid()
     endPaintEdits(ctx.state)
     ctx.requestRepaint()
   }
@@ -134,5 +134,5 @@ export function observeImageCropEdit(ctx: EditorContext): void {
   ] as const) {
     ctx.onEditorEvent(event, clearInvalid)
   }
-  ctx.onEditorEvent('document:restrictions-changed', clearInvalidPaintEdits)
+  ctx.onEditorEvent('document:restrictions-changed', clearRestricted)
 }

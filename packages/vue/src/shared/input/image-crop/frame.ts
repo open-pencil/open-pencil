@@ -7,7 +7,6 @@ import {
   type HandlePosition,
   type ImageCropModifiers
 } from '@open-pencil/core/geometry'
-import type { Fill } from '@open-pencil/scene-graph'
 import {
   getWorldMatrix,
   placeInResizedFrame,
@@ -20,10 +19,13 @@ import {
   applyResize,
   applyResizedRect,
   cancelResizePreview,
+  changedNothing,
   commitResizePreview,
   scaledChanges
 } from '#vue/shared/input/resize/apply'
 import { createResizeDrag } from '#vue/shared/input/resize/start'
+
+import { cropOf, paintsWithCrop } from './paints'
 
 type EditedImageCrop = NonNullable<ReturnType<typeof editedImageCrop>>
 
@@ -44,36 +46,26 @@ export function createCropFrameResize(
   const nodeId = node.id
   const resize = createResizeDrag(node, handle, from.cx, from.cy, editor)
   resize.lockedAspectRatio = edit.aspectRatio === 'free' ? null : node.width / node.height
-  const stored = node[edit.paint][edit.index]
-  const uncropped = {
-    imageScaleMode: stored.imageScaleMode,
-    imageTransform: structuredClone(stored.imageTransform)
-  }
+  const uncropped = cropOf(node[edit.paint][edit.index])
   const size = { width: node.width, height: node.height }
   const toLayer = Matrix.invert(getWorldMatrix(node, graph))
   let moved = false
-
-  function paintsWith(crop: Pick<Fill, 'imageScaleMode' | 'imageTransform'>) {
-    const paints: Fill[] = graph.getNode(nodeId)?.[edit.paint] ?? []
-    return {
-      [edit.paint]: paints.map((paint, index) =>
-        index === edit.index ? { ...paint, ...crop } : paint
-      )
-    }
-  }
 
   function keepPicture() {
     const current = graph.getNode(nodeId)
     if (!current || !toLayer) return
     const toOriginal = Matrix.multiply(toLayer, getWorldMatrix(current, graph))
     const imageTransform = reframeImageCrop(transform, size, current, toOriginal)
-    graph.updateNodePreview(nodeId, paintsWith({ imageScaleMode: 'CROP', imageTransform }))
+    graph.updateNodePreview(
+      nodeId,
+      paintsWithCrop(editor, edit, { imageScaleMode: 'CROP', imageTransform })
+    )
     moved = true
     editor.requestRepaint()
   }
 
   function putBack() {
-    graph.updateNodePreview(nodeId, paintsWith(uncropped))
+    graph.updateNodePreview(nodeId, paintsWithCrop(editor, edit, uncropped))
   }
 
   return {
@@ -98,9 +90,8 @@ export function createCropFrameResize(
       const node = graph.getNode(nodeId)
       const cropped = node?.[edit.paint][edit.index]
       if (!moved || !cropped) return
-      const { imageScaleMode, imageTransform } = cropped
-      const { x, y, width, height } = resize.origRect
-      const kept = node.x === x && node.y === y && node.width === width && node.height === height
+      const crop = cropOf(cropped)
+      const kept = changedNothing(resize, node)
       // The resize records the layer as the drag found it, so its paint goes back first.
       putBack()
       if (kept) {
@@ -110,11 +101,7 @@ export function createCropFrameResize(
       resize.freesLock = true
       editor.undo.runBatch('Crop image', () => {
         commitResizePreview(resize, editor)
-        editor.updateNodeWithUndo(
-          nodeId,
-          paintsWith({ imageScaleMode, imageTransform }),
-          'Crop image'
-        )
+        editor.updateNodeWithUndo(nodeId, paintsWithCrop(editor, edit, crop), 'Crop image')
       })
       editor.requestRender()
     },

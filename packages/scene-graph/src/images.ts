@@ -164,8 +164,8 @@ export function coverImageTransform(
 }
 
 /**
- * Starts Crop without moving an image already rendered as rotated Fill or Fit. The unrotated
- * picker behavior stays the same centred Cover frame, as it was before Crop held a transform.
+ * The crop an image starts from, as in Figma: a Fill or Fit image stays where it is, and a tiled
+ * one is framed as Fill frames it.
  */
 export function cropImageTransform(
   fill: Fill,
@@ -173,10 +173,8 @@ export function cropImageTransform(
   imageWidth: number,
   imageHeight: number
 ): Matrix {
-  const rotation = fill.imageRotation ?? 0
-  if (rotation % 360 === 0)
-    return coverImageTransform(node.width, node.height, imageWidth, imageHeight)
-  const placed = imageFillMatrix(fill, node, imageWidth, imageHeight)
+  const imageScaleMode = fill.imageScaleMode === 'FIT' ? 'FIT' : 'FILL'
+  const placed = imageFillMatrix({ ...fill, imageScaleMode }, node, imageWidth, imageHeight)
   const inverse = MatrixMath.invert(
     MatrixMath.multiply(
       MatrixMath.scaled(1 / node.width, 1 / node.height),

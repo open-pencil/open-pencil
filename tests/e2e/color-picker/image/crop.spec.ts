@@ -406,3 +406,50 @@ test('crop rotation is one picker edit', async () => {
   await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(transform).toEqual(original)
 })
+
+test('a colour binding that cannot be read stays through leaving a crop and turning the picture', async () => {
+  await page.keyboard.press('Escape')
+  await canvas.clearCanvas()
+  await canvas.drawRect(100, 100, 160, 120)
+  await installImagePaints(1, 0)
+  const variableId = await page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    const id = store && [...store.state.selectedIds][0]
+    if (!store || !id) throw new Error('Missing crop layer')
+    const collection = store.graph.createCollection('Broken binding')
+    const variable = store.graph.createVariable('Broken color', 'COLOR', collection.id, {
+      aliasId: 'missing'
+    })
+    store.graph.bindVariable(id, 'fills/0/color', variable.id)
+    store.requestRender()
+    return variable.id
+  })
+  const layer = () =>
+    page.evaluate(() => {
+      const store = window.openPencil?.getStore?.()
+      const node = store?.graph.getNode([...store.state.selectedIds][0])
+      return {
+        mode: node?.fills[0].imageScaleMode,
+        bound: node?.boundVariables['fills/0/color'],
+        turned: Math.abs(node?.fills[0].imageTransform?.m01 ?? 0) > 0.1,
+        cropping: !!store?.state.imageCropEdit
+      }
+    })
+  const untouched = { mode: 'FILL', bound: variableId, turned: false }
+
+  await canvas.dblclick(180, 160)
+  await expect.poll(layer).toEqual({ ...untouched, cropping: true })
+  await openImagePicker(0)
+  await page.getByTestId('fill-picker-image-scale-mode').click()
+  await page.getByRole('option', { name: 'Fill', exact: true }).click()
+  await expect.poll(layer).toEqual({ ...untouched, cropping: false })
+
+  await page.keyboard.press('Escape')
+  await canvas.dblclick(180, 160)
+  await expect.poll(layer).toEqual({ ...untouched, cropping: true })
+  await openImagePicker(0)
+  await page.getByTestId('fill-picker-crop-rotate').click()
+  await expect
+    .poll(layer)
+    .toEqual({ mode: 'CROP', bound: variableId, turned: true, cropping: true })
+})

@@ -23,6 +23,7 @@ import PaintField from '@/components/inputs/PaintField.vue'
 import VariableBindingPicker from '@/components/properties/binding/VariableBindingPicker.vue'
 import PropertyItemRow from '@/components/properties/item-list/PropertyItemRow.vue'
 import {
+  applyCropMutation,
   applyPaintMutation,
   cancelPaintMutation,
   commitPaintMutation,
@@ -114,15 +115,6 @@ function updateStrokeColor(
 ) {
   if (!applyPaintMutation(binding, flush, () => patch(applySolidStrokeColor(color)))) return
   if (commit) commitPaintMutation(binding)
-}
-
-/** A crop places the picture, which leaves the paint's colour binding alone. */
-function updateCropStroke(
-  binding: BindableValueActions<Color>,
-  flush: () => void,
-  update: () => void
-) {
-  applyPaintMutation(binding, flush, update, 'geometry')
 }
 
 /** Opening the sides gives every layer its own weight per side; closing strokes all sides again. */
@@ -224,7 +216,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
                 "
                 @open-change="onPickerOpenChange(selectedNodeIds, index, $event, binding.actions)"
                 @crop-update="
-                  updateCropStroke(binding.actions, flush, () =>
+                  applyCropMutation(binding.actions, flush, () =>
                     actions.update(index, applyStrokePaint(stroke, $event))
                   )
                 "

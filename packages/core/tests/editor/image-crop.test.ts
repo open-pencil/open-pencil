@@ -129,8 +129,6 @@ describe('edited image crops', () => {
     graph.images.set('other', PNG)
     graph.updateNode(node.id, { fills: [{ ...CROP, imageHash: 'other' }] })
     expect(editedImageCrop(graph, imageEdit(node.id))).toBeNull()
-    graph.updateNode(node.id, { fills: [{ ...CROP, imageScaleMode: 'TILE' }] })
-    expect(editedImageCrop(graph, imageEdit(node.id))).toBeNull()
   })
 
   test('takes a Fill image as the crop that shows it where it is, without writing it', () => {
@@ -139,10 +137,11 @@ describe('edited image crops', () => {
     graph.updateNode(node.id, { fills: [fill] })
 
     // A square image covers the 40 × 20 layer, half its height showing.
-    expect(editedImageCrop(graph, imageEdit(node.id))).toMatchObject({
-      paint: { imageScaleMode: 'CROP' },
-      transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 0.5, m12: 0.25 }
-    })
+    const crop = editedImageCrop(graph, imageEdit(node.id))
+    expect(crop?.paint.imageScaleMode).toBe('CROP')
+    const expected = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 0.5, m12: 0.25 }
+    for (const [key, value] of Object.entries(expected))
+      expect(crop?.transform[key as keyof typeof expected]).toBeCloseTo(value, 8)
     expect(graph.getNode(node.id)?.fills).toEqual([fill])
   })
 
@@ -231,6 +230,17 @@ describe('image crop edit lifecycle', () => {
 
     expect(editor.state.imageCropEdit).toBeNull()
     expect(editor.state.gradientEdit).toBeNull()
+  })
+
+  test('a host restriction that leaves layers editable keeps an open gradient edit', () => {
+    const { editor, node } = editorWithCrop()
+    editor.state.imageCropEdit = null
+    const gradientEdit = { nodeId: node.id, paint: 'fills' as const, index: 0, stop: 0 }
+    editor.state.gradientEdit = gradientEdit
+
+    editor.setHostRestrictions({ pathEdits: 'handles' })
+
+    expect(editor.state.gradientEdit).toEqual(gradientEdit)
   })
 
   test('selection, tool, read-only, and host edits clear crop state', () => {

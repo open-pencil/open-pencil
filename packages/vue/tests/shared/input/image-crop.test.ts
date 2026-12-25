@@ -6,6 +6,7 @@ import { createEditor, type Editor } from '@open-pencil/core'
 import { imageCropCorners } from '@open-pencil/core/geometry'
 import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import { copyFills } from '@open-pencil/scene-graph/copy'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -458,5 +459,53 @@ describe('image crop lifecycle integration', () => {
 
     expect(editor.state.imageCropEdit).toBeNull()
     expect(editor.state.canvasView.id).toBe('present')
+  })
+})
+
+describe('crop drags that come to nothing', () => {
+  const FILL: Fill = { ...CROP, imageScaleMode: 'FILL', imageTransform: undefined }
+
+  test('a picture moved back to where it was pressed stays a Fill image', () => {
+    const { editor, node } = measuredCrop({ fills: [structuredClone(FILL)] })
+    const before = copyFills(node.fills)
+    const drag = startCrop(editor, 100, 60)
+    drag.update(130, 60, NO_KEYS)
+    expect(node.fills[0].imageScaleMode).toBe('CROP')
+    drag.update(100, 60, NO_KEYS)
+    drag.commit()
+
+    expect(node.fills).toEqual(before)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
+  test.each([
+    ['picture', 100, 60],
+    ['frame', 200, 60]
+  ] as const)('a %s drag keeps an image that replaced the cropped one', (_, x, y) => {
+    const { editor, node } = measuredCrop()
+    const replacement: Fill = { ...FILL, imageHash: 'other' }
+    editor.graph.images.set('other', PNG)
+    const drag = startCrop(editor, x, y)
+    drag.update(x + 20, y, NO_KEYS)
+    editor.graph.runOutsideEdits(() =>
+      editor.graph.updateNode(node.id, { fills: [structuredClone(replacement)] })
+    )
+    drag.update(x + 30, y, NO_KEYS)
+
+    expect(node.fills).toEqual([replacement])
+    expect([node.x, node.width]).toEqual([1000, 200])
+  })
+
+  test('a layer dragged through itself onto its own box comes out mirrored', () => {
+    const { editor, node } = measuredCrop()
+    const drag = startCrop(editor, 0, 60)
+    drag.update(200, 60, { ...NO_KEYS, altKey: true })
+    drag.commit()
+
+    expect([node.x, node.width]).toEqual([1000, 200])
+    expect(node.flipX || node.rotation !== 0 || node.flipY).toBe(true)
+    editor.undoAction()
+    expect([node.flipX, node.flipY, node.rotation]).toEqual([false, false, 0])
+    expect(transformOf(editor, node.id)).toEqual(MEASURED)
   })
 })

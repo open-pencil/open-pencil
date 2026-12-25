@@ -44,7 +44,12 @@ describe('coverImageTransform', () => {
 })
 
 describe('cropImageTransform', () => {
-  test.each(['FILL', 'FIT'] as const)('keeps a rotated %s image in the same place', (mode) => {
+  test.each([
+    ['FILL', 0],
+    ['FIT', 0],
+    ['FILL', 90],
+    ['FIT', 90]
+  ] as const)('keeps a %s image turned %d° in the same place', (mode, imageRotation) => {
     const fill: Fill = {
       type: 'IMAGE',
       color: { r: 0, g: 0, b: 0, a: 1 },
@@ -52,9 +57,9 @@ describe('cropImageTransform', () => {
       visible: true,
       imageHash: 'photo',
       imageScaleMode: mode,
-      imageRotation: 90
+      imageRotation
     }
-    const node = { width: 200, height: 100 }
+    const node = { width: 200, height: 200 }
     const original = imageFillMatrix(fill, node, 80, 40)
     const crop = cropImageTransform(fill, node, 80, 40)
     const converted = imageFillMatrix(
@@ -66,6 +71,23 @@ describe('cropImageTransform', () => {
 
     for (let index = 0; index < original.length; index++)
       expect(converted[index]).toBeCloseTo(original[index], 8)
+  })
+
+  test('starts a tiled image from the Fill framing, as Figma does', () => {
+    const tile: Fill = {
+      type: 'IMAGE',
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      visible: true,
+      imageHash: 'photo',
+      imageScaleMode: 'TILE',
+      scale: 0.5
+    }
+    const crop = cropImageTransform(tile, { width: 200, height: 200 }, 400, 200)
+    expect(crop.m00).toBeCloseTo(0.5, 8)
+    expect(crop.m02).toBeCloseTo(0.25, 8)
+    expect(crop.m11).toBeCloseTo(1, 8)
+    expect(crop.m12).toBeCloseTo(0, 8)
   })
 })
 
