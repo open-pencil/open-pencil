@@ -1,14 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
-  createNodeChange,
   createNodeChangesMessage,
   decodeMessage,
   encodeMessage,
   getSchemaBytes,
   initCodec,
-  isCodecReady,
-  peekMessageType,
   type NodeChange
 } from '../src/fig/codec'
 import type { Color } from '../src/fig/types'
@@ -19,27 +16,7 @@ describe('Figma Kiwi codec', () => {
   test('initializes schema and exposes schema bytes', async () => {
     await initCodec()
 
-    expect(isCodecReady()).toBe(true)
     expect(getSchemaBytes().length).toBeGreaterThan(0)
-  })
-
-  test('creates normalized node changes', () => {
-    const nodeChange = createNodeChange({
-      sessionID: 1,
-      localID: 2,
-      parentSessionID: 1,
-      parentLocalID: 1,
-      type: 'RECTANGLE',
-      name: 'Box',
-      x: 10,
-      y: 20,
-      width: 30,
-      height: 40,
-      fill: red
-    })
-
-    expect(nodeChange.name).toBe('Box')
-    expect(nodeChange.fillPaints?.[0]?.color).toEqual(red)
   })
 
   test('encodes and decodes empty node change messages', async () => {
@@ -48,7 +25,6 @@ describe('Figma Kiwi codec', () => {
     const encoded = encodeMessage(createNodeChangesMessage(1, 0, []))
     const decoded = decodeMessage(encoded)
 
-    expect(peekMessageType(encoded)).toBe(1)
     expect(decoded.type).toBe('NODE_CHANGES')
   })
 

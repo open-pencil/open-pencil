@@ -1,8 +1,11 @@
 import { unzipSync, zipSync, type Unzipped } from 'fflate'
 import * as v from 'valibot'
 
-import { isZstdCompressed } from '@open-pencil/kiwi/fig'
-import { decompressFigKiwiDataAsync, loadFigDataCompressor } from '@open-pencil/kiwi/fig/container'
+import {
+  decompressFigKiwiDataAsync,
+  isZstdCompressed,
+  loadFigDataCompressor
+} from '@open-pencil/kiwi/fig/container'
 import {
   ByteBuffer,
   compileSchemaTables,
