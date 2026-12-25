@@ -61,7 +61,7 @@ async function adjustedPhotoArchive(): Promise<Uint8Array> {
     fills: [image],
     strokes: [{ ...image, weight: 4, align: 'INSIDE' }]
   })
-  const parsed = parseFigBuffer((await exportFigFile(source)).slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer((await exportFigFile(source)).slice().buffer)
   for (const record of parsed.nodeChanges)
     for (const paint of [...(record.fillPaints ?? []), ...(record.strokePaints ?? [])])
       if (paint.type === 'IMAGE') paint.paintFilter = { ...PAINT_FILTER }
@@ -89,7 +89,7 @@ describe('roundtrip: image adjustments', () => {
 
       const saved = await exportFigFile(graph)
       const record = expectDefined(
-        parseFigBuffer(saved.slice().buffer as ArrayBuffer).nodeChanges.find(
+        parseFigBuffer(saved.slice().buffer).nodeChanges.find(
           (candidate) => candidate.name === 'Photo'
         ),
         'saved photo record'

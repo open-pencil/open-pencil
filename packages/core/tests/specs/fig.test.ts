@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { createSpecNode, readSpecMarkdown, renderSpecMarkdown } from '@open-pencil/core/specs'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
-import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { makeSceneGraph } from '@open-pencil/test-support/scene'
 
 test('a spec saves to .fig as a frame with its layers and opens again as a spec', async () => {
@@ -14,7 +13,7 @@ test('a spec saves to .fig as a frame with its layers and opens again as a spec'
   const markdown = '# Title\n\nWords with **bold**.\n\n```\ncode\n```\n'
   await renderSpecMarkdown(graph, spec.id, markdown)
 
-  const parsed = await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(graph)))
+  const parsed = await reopenFig(graph)
   const reopened = [...parsed.getAllNodes()].find((node) => node.type === 'SPEC')
   if (!reopened) throw new Error('the spec did not open as a spec')
   expect(await readSpecMarkdown(parsed, reopened)).toBe(markdown)
@@ -37,7 +36,7 @@ test("a spec's tokens save to .fig and open again bound to their variables", asy
   const markdown = 'Fill :token{name="color/primary"}, corners :token{name="radius/control"}.\n'
   await renderSpecMarkdown(graph, spec.id, markdown)
 
-  const parsed = await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(graph)))
+  const parsed = await reopenFig(graph)
   const reopened = [...parsed.getAllNodes()].find((node) => node.type === 'SPEC')
   if (!reopened) throw new Error('the spec did not open as a spec')
   expect(await readSpecMarkdown(parsed, reopened)).toBe(markdown)
@@ -50,7 +49,7 @@ test('a token naming a variable the document lacks keeps its name through .fig',
   const markdown = 'Fill :token{name="color/missing"}.\n'
   await renderSpecMarkdown(graph, spec.id, markdown)
 
-  const parsed = await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(graph)))
+  const parsed = await reopenFig(graph)
   const reopened = [...parsed.getAllNodes()].find((node) => node.type === 'SPEC')
   if (!reopened) throw new Error('the spec did not open as a spec')
   expect(await readSpecMarkdown(parsed, reopened)).toBe(markdown)

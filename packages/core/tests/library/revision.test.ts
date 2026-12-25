@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 
 import * as v from 'valibot'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { fittedLayerRenderer, headlessRenderNodes } from '@open-pencil/core/io/formats/raster'
 import {
   createLibraryRevision,
@@ -16,6 +15,7 @@ import {
 } from '@open-pencil/core/library'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { paint } from '@open-pencil/test-support/paints'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
@@ -92,9 +92,7 @@ describe('library revisions publish styles and variables', () => {
 
   test('keep the ID a style read from a file is linked by', async () => {
     await initCodec()
-    const file = await parseFigFile(
-      (await exportFigFile(designSystem().graph)).slice().buffer as ArrayBuffer
-    )
+    const file = await reopenFig(designSystem().graph)
 
     const revision = await createLibraryRevision({ libraryId: 'ds', name: 'DS', graph: file })
 

@@ -6,7 +6,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { isInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { maxOf } from '@open-pencil/std/arrays'
 import { parseFixture } from '@open-pencil/test-support/fig/fixtures'
-import { readFixtureBytes } from '@open-pencil/test-support/paths'
+import { readFixtureArrayBuffer } from '@open-pencil/test-support/paths'
 import {
   childMatching,
   childNamed,
@@ -165,7 +165,7 @@ describe('derived instance layout regressions', () => {
   })
 
   test('propagates nested component overrides with lazy first-page import', async () => {
-    const graph = await parseFigFile(readFixtureBytes('gold-preview.fig').buffer as ArrayBuffer, {
+    const graph = await parseFigFile(readFixtureArrayBuffer('gold-preview.fig'), {
       populate: 'first-page'
     })
     computeAllLayouts(graph)

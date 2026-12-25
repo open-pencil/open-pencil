@@ -3,11 +3,12 @@ import { expect, test } from 'bun:test'
 import { computed, effectScope } from 'vue'
 
 import { applySampledColor, createEditor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
+import { populateFigPage } from '@open-pencil/core/io/formats/fig'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { fontManager } from '@open-pencil/core/text'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { createDocumentChanges } from '@/app/document/io/changes'
 
@@ -123,8 +124,7 @@ test("loading a page's layers from the opened file does not dirty a document", a
   await initCodec()
   const source = new SceneGraph()
   source.createNode('RECTANGLE', source.addPage('Second').id, { name: 'Loaded later' })
-  const bytes = await exportFigFile(source)
-  const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
+  const graph = await reopenFig(source, { populate: 'first-page' })
   const editor = createEditor({ graph })
   const changes = createDocumentChanges(editor)
   try {

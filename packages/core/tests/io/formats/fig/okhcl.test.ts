@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { OpenPencilAPI } from '@open-pencil/core/openpencil-api'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -13,8 +12,8 @@ import {
   rgbaToOkHCL
 } from '@open-pencil/scene-graph/color'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { paint } from '@open-pencil/test-support/paints'
-import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
 describe('OkHCL metadata', () => {
   test('applies rgba rendering color while preserving fill metadata', () => {
     const graph = new SceneGraph()
@@ -81,8 +80,7 @@ describe('OkHCL metadata', () => {
     openpencil.setFillOkHCL(frame, { h: 210, c: 0.1, l: 0.65 })
     openpencil.setStrokeOkHCL(frame, { h: 320, c: 0.09, l: 0.55, a: 0.9 })
 
-    const bytes = await exportFigFile(graph)
-    const parsed = await parseFigFile(uint8ArrayToArrayBuffer(bytes))
+    const parsed = await reopenFig(graph)
     const parsedFrame = [...parsed.getAllNodes()].find((node) => node.name === 'OKHCL frame')
 
     const parsedOkhclFrame = expectDefined(parsedFrame, 'parsed OKHCL frame')

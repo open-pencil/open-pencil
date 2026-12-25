@@ -1,7 +1,6 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import {
   interpretInstance,
@@ -12,6 +11,7 @@ import {
 } from '@open-pencil/fig/instance-overrides'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 import { readFixtureArrayBuffer } from '@open-pencil/test-support/paths'
 beforeAll(async () => {
@@ -115,8 +115,7 @@ test('Gold Preview input resolves badge visibility and distinct avatar swaps lik
   )
   await initCodec()
   graph.updateNode(materialized.root.id, { name: 'Gold input acceptance' })
-  const exported = await exportFigFile(graph)
-  const restored = await parseFigFile(exported.buffer as ArrayBuffer)
+  const restored = await reopenFig(graph)
   const restoredInput = [...restored.getAllNodes()].find(
     (node) => node.type === 'INSTANCE' && node.name === 'Gold input acceptance'
   )

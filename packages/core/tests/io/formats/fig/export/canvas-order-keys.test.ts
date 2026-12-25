@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
+
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -49,8 +51,7 @@ test('every child of a canvas is exported with its own order key', async () => {
     graph.createVariable(`${variableName} alt`, 'FLOAT', collection.id, 16)
   }
 
-  const bytes = await exportFigFile(graph)
-  const { nodeChanges } = parseFigBuffer(bytes.buffer as ArrayBuffer)
+  const nodeChanges = await savedFigRecords(graph)
   const byParent = positionsByParent(nodeChanges)
 
   // The internal canvas is the parent all three passes write to.
@@ -67,7 +68,7 @@ test('every child of a canvas is exported with its own order key', async () => {
 /** The pages a saved file lists, in the order Figma sorts them: by their order keys. */
 function savedPageOrder(bytes: Uint8Array): string[] {
   return (
-    parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+    parseFigBuffer(bytes.slice().buffer)
       .nodeChanges.filter((change: NodeChange) => change.type === 'CANVAS' && !change.internalOnly)
       .map((change) => ({
         name: change.name ?? '',

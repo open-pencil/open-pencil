@@ -5,9 +5,9 @@ import { setRawFields } from '#core-tests/helpers/fig/raw-fields'
 import { createDefaultEditorState, createDocumentGraph, createEditor } from '@open-pencil/core'
 import { BOARD_PAGE_BACKGROUND } from '@open-pencil/core/constants'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 // Exact float32 backgroundColor from the reported finance FIG canvas 0:4.
 const navy: Color = {
@@ -69,8 +69,7 @@ describe('editor page backgrounds', () => {
   })
 
   test('imports legacy canvas color from FIG bytes without inventing background paints', async () => {
-    const bytes = await exportFigFile(importedGraph())
-    const graph = await parseFigFile(bytes.buffer as ArrayBuffer)
+    const graph = await reopenFig(importedGraph())
     const editor = createEditor({ graph })
     try {
       expect(graph.getPages()[0].source.fig.rawNodeFields.backgroundPaints).toBeUndefined()
@@ -93,8 +92,7 @@ describe('editor page backgrounds', () => {
       expect(editor.state.pageColor).toEqual({ ...red, a: 0.5 })
       const api = new FigmaAPI(editor.graph)
       expect(api.currentPage.backgrounds[0]).toMatchObject({ color: rgb(red), opacity: 0.5 })
-      const bytes = await exportFigFile(editor.graph)
-      const reloaded = await parseFigFile(bytes.buffer as ArrayBuffer)
+      const reloaded = await reopenFig(editor.graph)
       editor.replaceGraph(reloaded)
       expect(editor.state.pageColor).toEqual({ ...red, a: 0.5 })
       expect(new FigmaAPI(reloaded).currentPage.backgrounds[0]).toMatchObject({

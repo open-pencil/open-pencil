@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
   createLibraryRevision,
   importLibraryAssets,
@@ -11,6 +10,7 @@ import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { isLibraryCollection, SceneGraph } from '@open-pencil/scene-graph'
 import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { paint } from '@open-pencil/test-support/paints'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
@@ -99,7 +99,7 @@ describe('inserting library components', () => {
   test('brings the styles of a library read from a file', async () => {
     await initCodec()
     const { graph } = library()
-    const file = await parseFigFile((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+    const file = await reopenFig(graph)
     const consumer = new SceneGraph()
 
     const { componentId } = materializeLibraryAsset(consumer, await publish(file), 'button')

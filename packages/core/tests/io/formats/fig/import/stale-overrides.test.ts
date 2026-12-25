@@ -95,7 +95,7 @@ async function exportEditedDocument(): Promise<{ bytes: Uint8Array; orphanCount:
 }
 
 async function reopenedPageNames(bytes: Uint8Array): Promise<string[]> {
-  const reopened = await parseFigFile(bytes.slice().buffer as ArrayBuffer)
+  const reopened = await parseFigFile(bytes.slice().buffer)
   return reopened.getPages().map((node) => node.name)
 }
 
@@ -110,7 +110,7 @@ test.if(runsHeavyTests)(
 
     const original = summarizeRecords(readFixtureArrayBuffer('material3.fig'))
     Bun.gc(true)
-    const saved = parseFigBuffer(bytes.slice().buffer as ArrayBuffer).nodeChanges
+    const saved = parseFigBuffer(bytes.slice().buffer).nodeChanges
     const savedIds = new Set(saved.map((record) => recordId(record.guid)))
     const leftOut = new Set([...original.keys()].filter((id) => !savedIds.has(id)))
     expect([...leftOut].filter((id) => !sitsInDeleted(original, id))).toEqual([])

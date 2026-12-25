@@ -46,7 +46,7 @@ test('Gold imported binding units survive token edits and undo/redo', async () =
   editor.updateNodeWithUndo(inputId, { name: 'Live variable scale round-trip target' })
   await initCodec()
   const bytes = await exportFigFile(graph)
-  const reopened = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+  const reopened = parseFigBuffer(bytes.slice().buffer)
   const restored = materializeDocument(reopened.nodeChanges, reopened.blobs, {
     derivedBounds: true
   })

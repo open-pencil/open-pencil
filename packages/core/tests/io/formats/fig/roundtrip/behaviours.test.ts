@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import {
   emptyBehaviour,
@@ -9,6 +8,7 @@ import {
   missingBindings,
   readBehaviour
 } from '@open-pencil/scene-graph/behaviours'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 describe('.fig round trip of behaviours', () => {
   test('bindings follow the GUIDs their component properties get', async () => {
@@ -56,7 +56,7 @@ describe('.fig round trip of behaviours', () => {
       missingBindings(editor.graph, set, readBehaviour(set) ?? emptyBehaviour('button'))
     ).toEqual([])
 
-    const reopened = await parseFigFile((await exportFigFile(editor.graph)).slice().buffer)
+    const reopened = await reopenFig(editor.graph)
     const owner = [...reopened.nodes.values()].find((node) => node.name === 'Field')
     const behaviour = owner && readBehaviour(owner)
     if (!owner || !behaviour) throw new Error('Behaviour lost')
@@ -96,7 +96,7 @@ test('a transition follows its variables to the GUIDs the save gives them', asyn
     }
   })
 
-  const reopened = await parseFigFile((await exportFigFile(editor.graph)).slice().buffer)
+  const reopened = await reopenFig(editor.graph)
   const owner = [...reopened.nodes.values()].find((node) => node.name === 'Button')
   const transition = owner && readBehaviour(owner)?.transition
   const fast = [...reopened.variables.values()].find((item) => item.name === 'Duration/Fast')

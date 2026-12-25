@@ -13,6 +13,7 @@ import {
 } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
 import { hasReaderSession } from '#core/kiwi/fig/session/document-state'
@@ -91,7 +92,7 @@ test('edited export loads missing visible pages on an isolated graph', async () 
   const loaded = snapshotNodes(graph)
   await exportFigFile(graph)
   expect(new Map(graph.nodes)).toEqual(loaded)
-  const reopened = await parseFigFile(bytes.slice().buffer as ArrayBuffer)
+  const reopened = await parseFigFile(bytes.slice().buffer)
   const reopenedPages = reopened.getPages()
   expect(reopened.getChildren(reopenedPages[0].id)[0].text).toBe('Edited')
   expect(reopened.getChildren(reopenedPages[1].id)[0].text).toBe('Second')
@@ -115,7 +116,7 @@ test('later saves keep internal content they never load', async () => {
   const second = graph.getPages()[1]
   graph.updateNode(graph.getChildren(second.id)[0].id, { text: 'Edited after loading' })
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const reopened = await reopenFig(graph)
 
   const pages = reopened.getPages()
   expect(reopened.getChildren(pages[1].id)[0].text).toBe('Edited after loading')

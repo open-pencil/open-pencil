@@ -1,6 +1,13 @@
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+
+/** The records a `.fig` save of `graph` holds. */
+export async function savedFigRecords(graph: SceneGraph): Promise<NodeChange[]> {
+  return parseFigBuffer((await exportFigFile(graph)).slice().buffer).nodeChanges
+}
 
 export function savedRecord(bytes: Uint8Array, name: string): NodeChange {
   const { nodeChanges } = parseFigBuffer(bytes.slice().buffer)

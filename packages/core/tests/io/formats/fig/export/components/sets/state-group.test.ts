@@ -8,6 +8,7 @@ import {
   setRecord,
   specsOf
 } from '#core-tests/helpers/fig/component-sets'
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 
 import {
   FigmaAPI,
@@ -46,7 +47,7 @@ function addInvalid(graph: SceneGraph): void {
 
 /** Each variant's saved specs, by property name, and its name's values. */
 function savedVariants(bytes: Uint8Array) {
-  const records = parseFigBuffer(bytes.slice().buffer as ArrayBuffer).nodeChanges
+  const records = parseFigBuffer(bytes.slice().buffer).nodeChanges
   const set = setRecord(records)
   const names = new Map(
     definitionsOf(set).map((definition) => [
@@ -101,8 +102,7 @@ test('a set made in OpenPencil is written as a set Figma reads', async () => {
     return component
   })
   figma.combineAsVariants(variants, figma.currentPage)
-  const saved = await exportFigFile(graph)
-  const set = setRecord(parseFigBuffer(saved.slice().buffer as ArrayBuffer).nodeChanges)
+  const set = setRecord(await savedFigRecords(graph))
   expect(set.isStateGroup).toBe(true)
   expect(set.stateGroupPropertyValueOrders).toEqual([{ property: 'State', values: ['Off', 'On'] }])
 })
@@ -128,7 +128,7 @@ test('a full save names a property whose GUID a variable has by one new GUID', a
   const variables = new FigmaAPI(source).variables
   variables.createVariable('Size', variables.createVariableCollection('Tokens'), 'FLOAT')
   const parsed = parseFigBuffer(
-    (await exportFigFile(cloneSceneGraphForFigExport(source))).slice().buffer as ArrayBuffer
+    (await exportFigFile(cloneSceneGraphForFigExport(source))).slice().buffer
   )
   const variable = expectDefined(
     parsed.nodeChanges.find((record) => record.type === 'VARIABLE')?.guid,

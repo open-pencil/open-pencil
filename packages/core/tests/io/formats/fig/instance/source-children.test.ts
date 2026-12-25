@@ -1,7 +1,6 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
   interpretComponent,
   interpretInstance,
@@ -10,6 +9,7 @@ import {
 } from '@open-pencil/fig/instance-overrides'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { guid } from '@open-pencil/test-support/fig/guid'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 beforeAll(() => registerTestFont())
@@ -64,8 +64,7 @@ test('derives repeated nested child correspondence from materialized component o
   api.wrapNode(secondLabel.id).characters = 'Second occurrence'
   graph.updateNode(result.root.id, { name: 'Repeated instances acceptance' })
   await initCodec()
-  const bytes = await exportFigFile(graph)
-  const restored = await parseFigFile(bytes.buffer as ArrayBuffer)
+  const restored = await reopenFig(graph)
   const root = [...restored.getAllNodes()].find(
     (node) => node.name === 'Repeated instances acceptance'
   )

@@ -12,7 +12,7 @@ for (const mode of ['NONE', 'HEIGHT', 'WIDTH_AND_HEIGHT'] as const) {
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, { layoutMode: 'HORIZONTAL' })
     graph.createNode('TEXT', frame.id, { text: 'Label', textAutoResize: mode })
     const bytes = await exportFigFile(graph)
-    const parsed = parseFigBuffer(bytes.buffer as ArrayBuffer)
+    const parsed = parseFigBuffer(bytes.slice().buffer)
     expect(parsed.nodeChanges.find((node) => node.type === 'TEXT')?.textAutoResize).toBe(mode)
   })
 }

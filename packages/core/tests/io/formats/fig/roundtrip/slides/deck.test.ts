@@ -21,6 +21,7 @@ import {
   type SlideTransition
 } from '@open-pencil/scene-graph/slides'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { firstPageId } from '@open-pencil/test-support/scene'
 
 const SMART: SlideTransition = {
@@ -47,11 +48,6 @@ function deck(): SceneGraph {
   })
   graph.updateNode(second.id, { slide: { skipped: true, notes: '', transition: null } })
   return graph
-}
-
-async function reopen(graph: SceneGraph): Promise<SceneGraph> {
-  const bytes = await exportFigFile(graph)
-  return parseFigFile(bytes.slice().buffer)
 }
 
 /** Four slides in one row, the first with a transition. */
@@ -130,7 +126,7 @@ describe('Slides decks', () => {
   })
 
   test('notes, skipping, and transitions survive a save', async () => {
-    const [first, second, third] = slidesOf(await reopen(deck()))
+    const [first, second, third] = slidesOf(await reopenFig(deck()))
     expect(slideSettings(first)).toEqual({
       skipped: false,
       notes: 'First line\n\nThird line',
@@ -161,7 +157,7 @@ describe('Slides decks', () => {
     if (!last) throw new Error('The row has slides')
     graph.updateNode(last.id, { width: 1440, height: 1080 })
     expect(createSlide(graph, row.id)).toMatchObject({ width: 1440, height: 1080 })
-    const sizes = slidesOf(await reopen(graph)).map(({ width, height }) => [width, height])
+    const sizes = slidesOf(await reopenFig(graph)).map(({ width, height }) => [width, height])
     expect(sizes).toEqual([
       [1920, 1080],
       [1440, 1080],
@@ -175,16 +171,16 @@ describe('Slides decks', () => {
     const [first] = slidesOf(graph)
     const copy = graph.cloneTree(first.id, first.parentId ?? '')
     if (!copy) throw new Error('The slide was copied')
-    const reopened = slidesOf(await reopen(graph))
+    const reopened = slidesOf(await reopenFig(graph))
     expect(reopened).toHaveLength(4)
     expect(reopened.filter((slide) => slideSettings(slide)?.transition)).toHaveLength(2)
   })
 
   test('clearing a transition and notes in a reopened deck removes them', async () => {
-    const graph = await reopen(deck())
+    const graph = await reopenFig(deck())
     const [first] = slidesOf(graph)
     graph.updateNode(first.id, { slide: { skipped: false, notes: '', transition: null } })
-    expect(slideSettings(slidesOf(await reopen(graph))[0])).toEqual({
+    expect(slideSettings(slidesOf(await reopenFig(graph))[0])).toEqual({
       skipped: false,
       notes: '',
       transition: null

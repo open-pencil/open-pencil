@@ -2,12 +2,13 @@ import { beforeAll, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { buildFigmaClipboardHTML, importClipboardNodes } from '@open-pencil/core/clipboard'
-import { exportFigFile, parseFigFile, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
+import { populateAllFigPages } from '@open-pencil/core/io/formats/fig'
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { solidFill } from '@open-pencil/test-support/library'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
@@ -32,7 +33,7 @@ async function pasteTwice(html: string): Promise<{ graph: SceneGraph; layers: Sc
 }
 
 async function reopened(graph: SceneGraph): Promise<SceneGraph> {
-  const opened = await parseFigFile((await exportFigFile(graph)).slice().buffer, {
+  const opened = await reopenFig(graph, {
     populate: 'first-page'
   })
   populateAllFigPages(opened)

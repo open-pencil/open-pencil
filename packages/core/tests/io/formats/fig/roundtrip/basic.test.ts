@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
+import { populateFigPage } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { collectAllNodes, countByType } from '@open-pencil/test-support/traversal'
 
 setDefaultTimeout(60_000)
@@ -172,8 +173,7 @@ describe('roundtrip: export → re-import', () => {
       ]
     })
 
-    const figBytes = await exportFigFile(graph)
-    reImported = await parseFigFile(figBytes.buffer as ArrayBuffer)
+    reImported = await reopenFig(graph)
     reImportedNodes = collectAllNodes(reImported)
   })
 
@@ -199,7 +199,7 @@ describe('roundtrip: export → re-import', () => {
       }
     })
 
-    const restored = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const restored = await reopenFig(graph)
     const roundTripped = [...restored.getAllNodes()].find((node) => node.name === vector.name)
 
     expect(roundTripped?.textAlignHorizontal).toBe('CENTER')
@@ -223,7 +223,7 @@ describe('roundtrip: export → re-import', () => {
       }
     })
 
-    const restored = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const restored = await reopenFig(graph)
     const roundTripped = [...restored.getAllNodes()].find((node) => node.name === text.name)
 
     expect(roundTripped?.blendMode).toBe('NORMAL')
@@ -283,8 +283,7 @@ describe('roundtrip: export → re-import', () => {
       height: 40
     })
 
-    const figBytes = await exportFigFile(graph)
-    const parsed = await parseFigFile(figBytes.buffer as ArrayBuffer)
+    const parsed = await reopenFig(graph)
     const parsedSet = [...parsed.getAllNodes()].find((node) => node.name === 'Button')
 
     expect(parsedSet).toBeDefined()
@@ -323,8 +322,7 @@ describe('roundtrip: export → re-import', () => {
       ]
     })
 
-    const figBytes = await exportFigFile(graph)
-    const parsed = await parseFigFile(figBytes.buffer as ArrayBuffer)
+    const parsed = await reopenFig(graph)
     const grainy = expectDefined([...parsed.getAllNodes()].find((node) => node.name === 'Grainy'))
 
     expect(grainy.effects).toMatchObject([

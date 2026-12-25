@@ -1,11 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
+
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer, patchFigArchive, readStreamBytes } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { multipliedVariable } from '@open-pencil/test-support/fig/variable-expressions'
 import { layerNamed } from '@open-pencil/test-support/traversal'
 
@@ -55,7 +58,7 @@ beforeAll(async () => {
 describe('Figma export of effect variable bindings', () => {
   test('writes each bound property as an alias, with the value of the card’s mode', async () => {
     const { graph } = elevation()
-    const records = parseFigBuffer(Uint8Array.from(await exportFigFile(graph)).buffer).nodeChanges
+    const records = await savedFigRecords(graph)
     const guid = (name: string) =>
       expectDefined(
         records.find((record) => record.type === 'VARIABLE' && record.name === name)?.guid,
@@ -125,16 +128,14 @@ describe('Figma export of effect variable bindings', () => {
 
   test('drops an alias the document no longer binds', async () => {
     const { graph } = elevation()
-    const reopened = await parseFigFile(Uint8Array.from(await exportFigFile(graph)).buffer)
+    const reopened = await reopenFig(graph)
     const light = expectDefined(
       [...reopened.getAllNodes()].find((node) => node.name === 'Light card'),
       'reopened Light card'
     )
     reopened.unbindVariable(light.id, 'effects/0/radius')
 
-    const records = parseFigBuffer(
-      Uint8Array.from(await exportFigFile(reopened)).buffer
-    ).nodeChanges
+    const records = await savedFigRecords(reopened)
     const effect = records.find((record) => record.name === 'Light card')?.effects?.[0]
     expect(effect).not.toHaveProperty('radiusVar')
     expect(effect).toHaveProperty('yVar')
@@ -207,7 +208,7 @@ describe('Figma effect bindings written as variable × number', () => {
     const graph = await parseFigFile(await doubledElevation())
     const dark = layerNamed(graph, 'Dark card')
     graph.updateNode(dark.id, { effects: [{ ...dark.effects[0], spread: 3 }] })
-    const records = parseFigBuffer(Uint8Array.from(await exportFigFile(graph)).buffer).nodeChanges
+    const records = await savedFigRecords(graph)
     const blur = expectDefined(
       records.find((record) => record.type === 'VARIABLE' && record.name === 'Blur')?.guid,
       'Blur'

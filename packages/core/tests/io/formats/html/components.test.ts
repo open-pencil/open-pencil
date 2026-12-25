@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { bound, kit } from '#core-tests/helpers/html/kit'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { layerNamed } from '@open-pencil/test-support/traversal'
 
 describe('components a page marks', () => {
@@ -29,8 +29,7 @@ describe('components a page marks', () => {
   })
 
   test('take slots and visibility, and survive a .fig round trip', async () => {
-    const bytes = await exportFigFile(await kit())
-    const graph = await parseFigFile(bytes.slice().buffer)
+    const graph = await reopenFig(await kit())
     const card = layerNamed(graph, 'Card')
     expect(card.type).toBe('COMPONENT')
     expect(card.componentPropertyDefinitions.map(({ name, type }) => [name, type]).sort()).toEqual([

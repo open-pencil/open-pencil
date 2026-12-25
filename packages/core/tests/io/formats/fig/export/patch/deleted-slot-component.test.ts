@@ -10,6 +10,7 @@ import {
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createShaderEffect, withShaderPaints } from '@open-pencil/scene-graph/shaders'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { pageNamed } from '@open-pencil/test-support/traversal'
 
 beforeAll(initCodec)
@@ -51,7 +52,7 @@ async function slotFile(owner: SlotOwner) {
 /** Every save keeps the slot's `Icon` instance with its layers, and `Icon` off the first page. */
 async function expectSavesKeepTheSlot(graph: SceneGraph, originalPage: string, owner: SlotOwner) {
   for (let save = 0; save < 2; save++) {
-    const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer, {
+    const reopened = await reopenFig(graph, {
       populate: 'all'
     })
     const original = pageNamed(reopened, originalPage)

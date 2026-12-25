@@ -1,11 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
+
 import { computeAllLayouts } from '@open-pencil/core/layout'
-import { materializeDocument, parseFigBuffer } from '@open-pencil/fig'
+import { materializeDocument } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { guid } from '@open-pencil/test-support/fig/guid'
 import { layerNamed } from '@open-pencil/test-support/traversal'
 
@@ -50,7 +52,7 @@ function card(graph: SceneGraph, name: string, strokesIncludedInLayout: boolean)
 
 async function reopen(graph: SceneGraph): Promise<SceneGraph> {
   computeAllLayouts(graph)
-  return parseFigFile((await exportFigFile(graph)).slice().buffer)
+  return reopenFig(graph)
 }
 
 describe('strokes included in layout through a .fig archive', () => {
@@ -167,10 +169,7 @@ describe('strokes included in layout on a copy layer without auto layout', () =>
     const graph = cardWithPlainCopy('NONE')
     includeCopyStrokes(graph)
 
-    const saved = await exportFigFile(graph)
-    const body = parseFigBuffer(saved.slice().buffer).nodeChanges.find(
-      (record) => record.name === 'Body'
-    )
+    const body = (await savedFigRecords(graph)).find((record) => record.name === 'Body')
 
     expect(body).toBeDefined()
     expect(body).not.toHaveProperty('bordersTakeSpace')

@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { isIconModified, readIcon, readIconTint, withIcon } from '@open-pencil/scene-graph/icons'
@@ -10,6 +9,7 @@ import {
   computeConstrainedResizeChanges
 } from '@open-pencil/scene-graph/resize'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { buildIconData } from '#core/icons/artwork'
 import { detachIcon, iconColor, placeIcon, recolorIcon, swapIcon } from '#core/icons/render'
@@ -50,7 +50,7 @@ describe('icon glyphs', () => {
       [SAVE, 16]
     ] as const) {
       const { graph, frame } = placed(body, size)
-      const loaded = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+      const loaded = await reopenFig(graph)
       const icon = [...loaded.getAllNodes()].find(
         (node) => readIcon(node)?.name === readIcon(frame)?.name
       )
@@ -83,7 +83,7 @@ describe('icon glyphs', () => {
 
     recolorIcon(graph, frame.id, parseColor('#e11d48cc'))
     expect(modified()).toBe(false)
-    const loaded = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+    const loaded = await reopenFig(graph)
     const reopened = [...loaded.getAllNodes()].find((node) => readIcon(node))
     if (!reopened) throw new Error('Expected the icon to load')
     expect(iconColor(loaded, reopened)?.a).toBeCloseTo(0xcc / 255, 6)

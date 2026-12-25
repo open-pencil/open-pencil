@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
+
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { materializeDocument, parseFigBuffer } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -25,9 +27,7 @@ test('retained implicit layout survives import but does not override an explicit
   const id = sources.get('1:3')
   if (!id) throw new Error('Missing layout')
   const readSizing = async () => {
-    const bytes = await exportFigFile(graph)
-    return parseFigBuffer(bytes.buffer as ArrayBuffer).nodeChanges.find((n) => n.name === 'Layout')
-      ?.stackPrimarySizing
+    return (await savedFigRecords(graph)).find((n) => n.name === 'Layout')?.stackPrimarySizing
   }
   expect(await readSizing()).toBe('RESIZE_TO_FIT_WITH_IMPLICIT_SIZE')
   graph.updateNode(id, {
@@ -39,7 +39,7 @@ test('retained implicit layout survives import but does not override an explicit
     layoutDirection: 'RTL'
   })
   const bytes = await exportFigFile(graph)
-  const exported = parseFigBuffer(bytes.buffer as ArrayBuffer).nodeChanges.find(
+  const exported = parseFigBuffer(bytes.slice().buffer).nodeChanges.find(
     (node) => node.name === 'Layout'
   )
   expect(exported?.stackSpacing).toBe(0)

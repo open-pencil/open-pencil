@@ -41,7 +41,7 @@ test('scalar descendant claims survive synchronization and edited export', async
   expect(child).toMatchObject({ name: 'Custom', fontSize: 24, opacity: 0.5 })
   graph.updateNode(root.id, { x: 1 })
   await initCodec()
-  const parsed = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
   const reopened = materializeDocument(parsed.nodeChanges, parsed.blobs).graph
   const restored = [...reopened.getAllNodes()].find((node) => node.type === 'INSTANCE')
   expect(restored && reopened.getChildren(restored.id)[0]).toMatchObject({

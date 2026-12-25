@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import { createEditor, ReadOnlyDocumentError, type Editor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { SceneNode, VariableFormulaNode, VariableValue } from '@open-pencil/scene-graph'
 import { convertColor, fitsGamut, toExtendedSRGB } from '@open-pencil/scene-graph/color'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { MAX_FORMULA_DEPTH } from '@open-pencil/scene-graph/variables'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { getPageBackgrounds, pageSourceWithBackgrounds } from '#core/figma-api/page-backgrounds'
 
@@ -257,8 +257,7 @@ describe('document color profile', () => {
     source.updateNode(internal.id, { internalOnly: true })
     source.createNode('RECTANGLE', internal.id, { name: 'Hidden', fills: [paint] })
     source.createNode('RECTANGLE', source.addPage('Second').id, { name: 'Later', fills: [paint] })
-    const bytes = await exportFigFile(source)
-    const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
+    const graph = await reopenFig(source, { populate: 'first-page' })
     editor = createEditor({ graph })
     await editor.setDocumentColorSpace('srgb', 'convert')
     const blue = toExtendedSRGB(BLUE, 'display-p3')

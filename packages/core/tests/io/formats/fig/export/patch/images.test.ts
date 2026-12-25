@@ -29,7 +29,7 @@ test('an archive whose images Figma cannot read is written whole, every image by
     await exportFigFile(await open(await legacyImageArchive()))
   ]) {
     const photos = [...recordsOf(saved).values()].filter((record) => record.fillPaints?.length)
-    const parsed = parseFigBuffer(saved.slice().buffer as ArrayBuffer)
+    const parsed = parseFigBuffer(saved.slice().buffer)
     expect(photos.map((record) => paintImageName(record))).toEqual([PHOTO_NAME, PHOTO_NAME])
     expect(parsed.images.map(([name]) => name)).toEqual([PHOTO_NAME])
   }
@@ -68,7 +68,7 @@ async function legacyImageArchive(): Promise<Uint8Array> {
       ]
     })
   }
-  const parsed = parseFigBuffer((await exportFigFile(source)).slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer((await exportFigFile(source)).slice().buffer)
   for (const record of parsed.nodeChanges) {
     const image = record.fillPaints?.[0]?.image
     if (image) image.hash = Uint8Array.from(Buffer.from(LEGACY_NAME, 'hex'))

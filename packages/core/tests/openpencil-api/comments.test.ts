@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { compileScript } from '@open-pencil/core/tools'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { readComments } from '@open-pencil/scene-graph/comments'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { layerNamed } from '@open-pencil/test-support/traversal'
 
 /** A document with a Card frame holding a Title, as a script would build it. */
@@ -80,7 +80,7 @@ describe('openpencil comments', () => {
       openpencil.addComment('Gone').remove()
     `)(figma)
 
-    const reopened = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reopened = await reopenFig(graph)
     expect(readComments(reopened)).toEqual(readComments(graph))
     expect(readComments(reopened).filter((thread) => !thread.deleted)).toHaveLength(1)
   })

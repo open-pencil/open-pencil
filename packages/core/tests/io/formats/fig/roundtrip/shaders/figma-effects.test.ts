@@ -69,7 +69,7 @@ async function opened(effects: KiwiEffect[]) {
 }
 
 async function savedEffects(graph: Awaited<ReturnType<typeof opened>>['graph']) {
-  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
   const plate = expectDefined(
     saved.nodeChanges.find((change) => change.name === 'Plate'),
     'saved plate'

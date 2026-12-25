@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 import * as v from 'valibot'
 
-import { exportFigFile } from '@open-pencil/core/io/formats/fig'
-import { materializeDocument, parseFigBuffer } from '@open-pencil/fig'
+import { materializeDocument } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
@@ -18,8 +18,7 @@ beforeAll(async () => {
 })
 
 async function exported(graph: SceneGraph) {
-  const bytes = await exportFigFile(graph)
-  const changes = parseFigBuffer(bytes.buffer as ArrayBuffer).nodeChanges
+  const changes = await savedFigRecords(graph)
   return (name: string) => {
     const change = changes.find((node) => node.name === name)
     if (!change) throw new Error(`Missing ${name}`)

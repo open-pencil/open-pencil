@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { hasInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { layerNamed } from '@open-pencil/test-support/traversal'
 
 async function openRectangles() {
@@ -14,17 +14,12 @@ async function openRectangles() {
   for (const name of ['Moved', 'Other']) {
     source.createNode('RECTANGLE', page.id, { name, x: 10, y: 10, width: 40, height: 40 })
   }
-  const bytes = await exportFigFile(source)
-  const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
+  const graph = await reopenFig(source, { populate: 'first-page' })
   return {
     graph,
     editor: createEditor({ graph }),
     layer: (name: string) => layerNamed(graph, name)
   }
-}
-
-async function saveAndReopen(graph: SceneGraph) {
-  return parseFigFile((await exportFigFile(graph)).slice().buffer)
 }
 
 describe('owned node previews', () => {
@@ -295,7 +290,7 @@ describe('owned node previews', () => {
       const preview = editor.beginNodePreview('Move')
       preview.update(layer('Moved').id, { x: 300 })
       preview.commit()
-      expect(layerNamed(await saveAndReopen(graph), 'Moved').x).toBe(300)
+      expect(layerNamed(await reopenFig(graph), 'Moved').x).toBe(300)
     } finally {
       editor.dispose()
     }
@@ -308,7 +303,7 @@ describe('owned node previews', () => {
       preview.update(layer('Moved').id, { x: 300 })
       preview.commit()
       editor.updateNodeWithUndo(layer('Other').id, { name: 'Renamed' }, 'Rename')
-      const saved = await saveAndReopen(graph)
+      const saved = await reopenFig(graph)
       expect(layerNamed(saved, 'Moved').x).toBe(300)
       expect(layerNamed(saved, 'Renamed').x).toBe(10)
     } finally {
@@ -323,7 +318,7 @@ describe('owned node previews', () => {
       preview.update(layer('Moved').id, { x: 300 })
       preview.cancel()
       editor.updateNodeWithUndo(layer('Moved').id, { name: 'Renamed' }, 'Rename')
-      expect(layerNamed(await saveAndReopen(graph), 'Renamed').x).toBe(10)
+      expect(layerNamed(await reopenFig(graph), 'Renamed').x).toBe(10)
     } finally {
       editor.dispose()
     }

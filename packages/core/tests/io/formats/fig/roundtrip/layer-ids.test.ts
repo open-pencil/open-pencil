@@ -5,10 +5,7 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph } from '@open-pencil/scene-graph'
-
-async function reopen(graph: SceneGraph): Promise<SceneGraph> {
-  return parseFigFile((await exportFigFile(graph)).slice().buffer)
-}
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 function layerIds(graph: SceneGraph): string[] {
   return [...graph.getAllNodes()].map((node) => node.id).toSorted()
@@ -34,10 +31,10 @@ describe('.fig layer ids', () => {
     source.createNode('RECTANGLE', frame.id, { name: 'Background', width: 200, height: 100 })
     source.addPage('Second')
 
-    const opened = await reopen(source)
+    const opened = await reopenFig(source)
     const added = opened.createNode('ELLIPSE', opened.getPages()[0].id, { name: 'Added' })
     const before = layerIds(opened)
-    const reopened = await reopen(opened)
+    const reopened = await reopenFig(opened)
 
     expect(layerIds(reopened)).toEqual(before)
     expect(reopened.getNode(added.id)?.name).toBe('Added')

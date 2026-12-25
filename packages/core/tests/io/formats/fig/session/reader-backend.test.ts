@@ -12,7 +12,7 @@ test('replacement worker backend opens first page and populates by graph page ID
   graph.createNode('TEXT', graph.getPages()[0].id, { text: 'First' })
   graph.createNode('TEXT', graph.addPage('Second').id, { text: 'Second' })
   const bytes = await exportFigFile(graph)
-  const session = openReaderSession(bytes.buffer as ArrayBuffer, 'first-page')
+  const session = openReaderSession(bytes.slice().buffer, 'first-page')
   const pages = session.graph.getPages()
   expect(session.graph.getChildren(pages[0].id)).toHaveLength(1)
   expect(session.graph.getChildren(pages[1].id)).toHaveLength(0)

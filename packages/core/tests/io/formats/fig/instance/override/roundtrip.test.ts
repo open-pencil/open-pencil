@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { instanceLayerId } from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 describe('instance descendant fill override round trip', () => {
   test('a recolored nested instance child keeps its color after a save/reload cycle', async () => {
@@ -32,8 +32,7 @@ describe('instance descendant fill override round trip', () => {
     const { recordInstanceOverride } = await import('@open-pencil/scene-graph/instances')
     recordInstanceOverride(graph, instancePath.id, ['fills'])
 
-    const exported = await exportFigFile(graph)
-    const reloaded = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reloaded = await reopenFig(graph)
 
     const reloadedInstance = [...reloaded.getAllNodes()].find((n) => n.type === 'INSTANCE')
     expect(reloadedInstance).toBeDefined()
@@ -82,7 +81,7 @@ describe('instance descendant fill override round trip', () => {
     const { recordInstanceOverride } = await import('@open-pencil/scene-graph/instances')
     recordInstanceOverride(graph, copy.id, ['fills', 'boundVariables'])
 
-    const reloaded = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reloaded = await reopenFig(graph)
     const reloadedUse = [...reloaded.getAllNodes()].find((node) => node.name === 'Use')
     const reloadedCopy = reloadedUse ? reloaded.getChildren(reloadedUse.id)[0] : undefined
     if (!reloadedUse || !reloadedCopy) throw new Error('Missing the reloaded copy')
@@ -133,7 +132,7 @@ describe('instance descendant fill override round trip', () => {
     graph.bindVariable(copy.id, 'fills/0/color', accent.id)
     recordInstanceOverride(graph, copy.id, ['fills', 'boundVariables'])
 
-    const reloaded = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reloaded = await reopenFig(graph)
     const reloadedUse = [...reloaded.getAllNodes()].find((node) => node.name === 'Use')
     const reloadedCopy = reloadedUse ? reloaded.getChildren(reloadedUse.id)[0] : undefined
     if (!reloadedUse || !reloadedCopy) throw new Error('Missing the reloaded copy')
@@ -171,7 +170,7 @@ describe('instance descendant fill override round trip', () => {
     const shown = graph.getNode(copy.id)?.fills[0]
     expect(shown?.color).toEqual(dark)
 
-    const reloaded = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reloaded = await reopenFig(graph)
     const reloadedUse = [...reloaded.getAllNodes()].find((node) => node.name === 'Use')
     const reloadedCopy = reloadedUse ? reloaded.getChildren(reloadedUse.id)[0] : undefined
     const saved = reloadedCopy?.fills[0]

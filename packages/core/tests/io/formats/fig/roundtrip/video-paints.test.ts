@@ -7,6 +7,7 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec, type Paint } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 setDefaultTimeout(60_000)
@@ -65,7 +66,7 @@ describe('roundtrip: video paints', () => {
 
   test('a video fill and stroke read back with their clip, poster frame, and scale mode', async () => {
     await initCodec()
-    const reread = await parseFigFile((await exportFigFile(graphWithVideo())).buffer as ArrayBuffer)
+    const reread = await reopenFig(graphWithVideo())
     const node = expectDefined(
       collectAllNodes(reread).find((candidate) => candidate.name === 'Video'),
       'node'

@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 setDefaultTimeout(60_000)
@@ -30,8 +30,7 @@ describe('roundtrip: GROUP survives export → re-import', () => {
       height: 50
     })
 
-    const bytes = await exportFigFile(graph)
-    const reImported = await parseFigFile(bytes.buffer as ArrayBuffer)
+    const reImported = await reopenFig(graph)
     const nodes = collectAllNodes(reImported)
 
     const roundTripped = nodes.find((n) => n.name === 'My Group')

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { lineHeightPixels, pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { toKiwi } from './helpers'
@@ -97,8 +97,7 @@ describe('Integration: auto-layout component with all fixes', () => {
     expect(expectDefined(valueNc.fontName, 'Value fontName').family).toBe('Inter')
 
     // Roundtrip through export/parse
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const nodes = [...reimported.nodes.values()]
     const cardNode = expectDefined(

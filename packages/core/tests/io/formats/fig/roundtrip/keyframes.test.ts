@@ -20,6 +20,7 @@ import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import type { KeyframeTrack } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { layerNamed } from '@open-pencil/test-support/traversal'
 
 beforeAll(initCodec)
@@ -151,9 +152,8 @@ function keyframeExpressions(bytes: Uint8Array): number {
 
 test('a saved file names each track once, and a removed track nowhere', async () => {
   const { graph } = scene()
-  const once = await exportFigFile(graph)
   // Four tracks, each wrapping its field once, though the reopened file kept its expressions.
-  const reopened = await parseFigFile(once.slice().buffer as ArrayBuffer, { populate: 'all' })
+  const reopened = await reopenFig(graph, { populate: 'all' })
   const twice = await exportFigFile(reopened)
   expect(keyframeExpressions(twice)).toBe(4)
   const box = layerNamed(reopened, 'Box')
@@ -161,7 +161,7 @@ test('a saved file names each track once, and a removed track nowhere', async ()
   reopened.updateNode(box.id, { keyframeTracks: kept })
   const saved = await exportFigFile(reopened)
   expect(keyframeExpressions(saved)).toBe(3)
-  const again = await parseFigFile(saved.slice().buffer as ArrayBuffer, { populate: 'all' })
+  const again = await parseFigFile(saved.slice().buffer, { populate: 'all' })
   expect(Object.keys(layerNamed(again, 'Box').keyframeTracks).toSorted()).toEqual([
     'motion/translation',
     'opacity',

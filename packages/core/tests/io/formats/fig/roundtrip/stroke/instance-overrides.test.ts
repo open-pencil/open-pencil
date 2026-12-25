@@ -1,10 +1,10 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 import { createEditor, type Editor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, Stroke } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 const BLUE = { r: 0, g: 0, b: 1, a: 1 }
@@ -45,8 +45,7 @@ function instanceLayer() {
 }
 
 async function reopen(graph: SceneGraph) {
-  const bytes = await exportFigFile(graph)
-  const reopened = await parseFigFile(bytes.buffer as ArrayBuffer)
+  const reopened = await reopenFig(graph)
   const named = (type: string, name: string) =>
     expectDefined(
       collectAllNodes(reopened).find((node) => node.type === type && node.name === name),

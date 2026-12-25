@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
-import { exportFigFile, parseFigFile } from '#core/io/formats/fig'
 import { readPDFPages } from '#core/io/formats/pdf/document'
 import { planPDFPages } from '#core/io/formats/pdf/plan'
 
@@ -15,8 +15,7 @@ async function openedFig() {
   for (const name of ['Second', 'Third']) {
     source.createNode('RECTANGLE', source.addPage(name).id, { name, width: 10, height: 10 })
   }
-  const bytes = await exportFigFile(source)
-  return parseFigFile(bytes.buffer as ArrayBuffer, { populate: 'first-page' })
+  return reopenFig(source, { populate: 'first-page' })
 }
 
 test('pages not read yet are read before a pages export is planned', async () => {

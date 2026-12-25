@@ -12,7 +12,7 @@ async function sessionWithComponent() {
   const component = source.createNode('COMPONENT', source.getPages()[0].id, { name: 'Component' })
   source.createNode('RECTANGLE', component.id, { name: 'Delete me' })
   const bytes = await exportFigFile(source)
-  return openReaderSession(bytes.slice().buffer as ArrayBuffer, 'all')
+  return openReaderSession(bytes.slice().buffer, 'all')
 }
 
 test('loaded structural component edits can be checkpointed and exported', async () => {

@@ -2,12 +2,13 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { setRawFields } from '#core-tests/helpers/fig/raw-fields'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { effectiveFigmaRawNodeFields, parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 /** The codec types only the fields it writes; raw passthrough metadata is read through these. */
 interface RawLayoutGrid {
@@ -170,7 +171,7 @@ describe('fig roundtrip source metadata', () => {
       ]
     })
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
     const exportedRect = [...reimported.getAllNodes()].find((node) => node.name === rect.name)
 
     expect(exportedRect?.x).toBe(30)
@@ -215,7 +216,7 @@ describe('fig roundtrip source metadata', () => {
     expect(child.y).toBe(82)
     expect(child.source.editedFields).toEqual(['x', 'y'])
 
-    const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+    const reopened = await reopenFig(graph)
     const exportedChild = [...reopened.getAllNodes()].find((node) => node.name === child.name)
 
     expect(exportedChild?.parentId).toBe(

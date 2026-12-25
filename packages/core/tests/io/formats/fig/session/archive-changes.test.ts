@@ -1,19 +1,20 @@
 import { expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
+
 import { createEditor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { computeAllLayouts } from '@open-pencil/core/layout'
-import { parseFigBuffer } from '@open-pencil/fig'
 import { derivedSymbolDataOf, symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { archiveChanges } from '#core/kiwi/fig/session/archive/changes'
 
 async function reopen(source: SceneGraph) {
   await initCodec()
-  const graph = await parseFigFile((await exportFigFile(source)).slice().buffer as ArrayBuffer)
+  const graph = await reopenFig(source)
   const page = graph.getPages()[0]
   const layer = (name: string) => layerNamed(graph, name)
   graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph, page.id))
@@ -59,8 +60,7 @@ async function openColumn(itemSpacing: number, ys: [number, number]) {
 }
 
 async function savedRecords(graph: SceneGraph) {
-  const bytes = await exportFigFile(graph)
-  const records = parseFigBuffer(bytes.slice().buffer as ArrayBuffer).nodeChanges
+  const records = await savedFigRecords(graph)
   return (name: string): NodeChange => {
     const found = records.find((record) => record.name === name)
     if (!found) throw new Error(`Missing saved ${name}`)

@@ -46,7 +46,7 @@ async function archiveWithCrossPageAssignment() {
     componentPropertyAssignments: { '207:1': 'Assigned', '207:2': 'false', '207:3': iconB.id }
   })
   const bytes = await exportFigFile(source)
-  return { archive: bytes.buffer as ArrayBuffer, swappedTo: iconB.name }
+  return { archive: bytes.slice().buffer, swappedTo: iconB.name }
 }
 
 function childNamed(graph: SceneGraph, parent: SceneNode, name: string): SceneNode {

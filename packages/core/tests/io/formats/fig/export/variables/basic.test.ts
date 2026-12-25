@@ -1,10 +1,10 @@
 import { describe, test, expect, beforeAll } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 beforeAll(async () => {
   await initCodec()
 })
@@ -16,8 +16,7 @@ describe('COLOR variable alpha handling', () => {
     // Simulate a COLOR variable value missing the alpha field
     graph.createVariable('brand', 'COLOR', col.id, { r: 0.2, g: 0.4, b: 0.8 } as Color)
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const vars = [...reimported.variables.values()]
     const colorVar = expectDefined(
@@ -37,8 +36,7 @@ describe('COLOR variable alpha handling', () => {
     const col = graph.createCollection('Colors')
     graph.createVariable('overlay', 'COLOR', col.id, { r: 0, g: 0, b: 0, a: 0.5 })
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const vars = [...reimported.variables.values()]
     const colorVar = expectDefined(
@@ -55,8 +53,7 @@ describe('COLOR variable alpha handling', () => {
     const target = graph.createVariable('base', 'COLOR', col.id, { r: 0.1, g: 0.2, b: 0.3, a: 1 })
     graph.createVariable('alias', 'COLOR', col.id, { aliasId: target.id })
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reimported = await reopenFig(graph)
 
     const alias = expectDefined(
       [...reimported.variables.values()].find((v) => v.name === 'alias'),

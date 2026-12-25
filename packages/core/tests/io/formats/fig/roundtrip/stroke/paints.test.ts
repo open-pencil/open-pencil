@@ -1,9 +1,9 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 setDefaultTimeout(60_000)
@@ -13,11 +13,6 @@ const STOPS = [
   { color: { r: 0, g: 0, b: 1, a: 1 }, position: 1 }
 ]
 const TRANSFORM = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-
-async function reImport(graph: SceneGraph): Promise<SceneGraph> {
-  const bytes = await exportFigFile(graph)
-  return await parseFigFile(bytes.buffer as ArrayBuffer)
-}
 
 function strokeOf(graph: SceneGraph, name: string) {
   const node = collectAllNodes(graph).find((candidate) => candidate.name === name)
@@ -47,7 +42,7 @@ describe('roundtrip: stroke paints', () => {
       ]
     })
 
-    const stroke = strokeOf(await reImport(graph), 'Gradient stroke')
+    const stroke = strokeOf(await reopenFig(graph), 'Gradient stroke')
 
     expect(stroke.type).toBe('GRADIENT_LINEAR')
     expect(stroke.gradientStops?.map((stop) => stop.position)).toEqual([0, 1])
@@ -81,7 +76,7 @@ describe('roundtrip: stroke paints', () => {
       ]
     })
 
-    const stroke = strokeOf(await reImport(graph), 'Image stroke')
+    const stroke = strokeOf(await reopenFig(graph), 'Image stroke')
 
     expect(stroke.type).toBe('IMAGE')
     expect(stroke.imageHash).toBe('abc123')
@@ -108,7 +103,7 @@ describe('roundtrip: stroke paints', () => {
       ]
     })
 
-    const stroke = strokeOf(await reImport(graph), 'Solid stroke')
+    const stroke = strokeOf(await reopenFig(graph), 'Solid stroke')
 
     expect(stroke.type).toBe('SOLID')
     // The archive stores colours as float32, so compare approximately.

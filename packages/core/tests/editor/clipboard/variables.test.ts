@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
+
 import { createEditor } from '@open-pencil/core'
-import { exportFigFile } from '@open-pencil/core/io/formats/fig'
-import { parseFigBuffer } from '@open-pencil/fig'
 import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -77,7 +77,7 @@ test('a mode a pasted instance pins on a nested layer follows its collection int
 
   await createEditor({ graph: target }).pasteSnapshot(expectDefined(copy.snapshot))
 
-  const records = parseFigBuffer((await exportFigFile(target)).slice().buffer).nodeChanges
+  const records = await savedFigRecords(target)
   const outerRecord = expectDefined(records.find((node) => node.name === 'Outer'))
   const sizes = expectDefined(records.find((node) => node.type === 'VARIABLE_SET'))
   const wide = sizes.variableSetModes?.find((mode) => mode.name === 'Wide')

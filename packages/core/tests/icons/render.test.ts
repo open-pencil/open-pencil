@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test'
 
 import { withOffscreenRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { readIcon, readIconTint } from '@open-pencil/scene-graph/icons'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { buildIconData } from '#core/icons/artwork'
 import { iconColor, placeIcon, recolorIcon, swapIcon } from '#core/icons/render'
@@ -75,8 +75,7 @@ describe('placeIcon', () => {
       '<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9l6 6l6-6"/>'
     )
 
-    const bytes = await exportFigFile(graph)
-    const reopened = await parseFigFile(bytes.buffer as ArrayBuffer)
+    const reopened = await reopenFig(graph)
     const vector = expectDefined(
       [...reopened.nodes.values()].find((node) => node.type === 'VECTOR'),
       'reopened icon vector'
@@ -125,7 +124,7 @@ describe('icon identity', () => {
     expect(readIcon(frame)).toMatchObject({ name: 'test:icon' })
     expect(vectors.map(readIconTint)).toEqual([['fill'], []])
 
-    const reopened = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reopened = await reopenFig(graph)
     const icon = [...reopened.nodes.values()].find((node) => readIcon(node))
     expect(icon && readIcon(icon)).toMatchObject({ name: 'test:icon' })
   })

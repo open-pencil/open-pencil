@@ -24,7 +24,7 @@ beforeAll(async () => {
   ck = await getCanvasKit()
   await initCodec()
   const buf = readFileSync(repoPath('tests/fixtures/gold-preview.fig'))
-  graph = await parseFigFile(buf.buffer as ArrayBuffer)
+  graph = await parseFigFile(buf.slice().buffer)
   computeAllLayouts(graph)
   const preview = [...graph.getAllNodes()].find((node) => node.name === 'Preview Thumbnail')
   const input = preview

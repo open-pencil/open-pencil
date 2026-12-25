@@ -1,10 +1,10 @@
 import { beforeAll, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 beforeAll(async () => {
   await initCodec()
@@ -35,7 +35,7 @@ test('a detached instance keeps the text its component gave a nested instance', 
   const [tagCopy] = graph.getChildren(instance.id)
   expect(graph.getChildren(tagCopy.id)[0].text).toBe('Práctica guiada')
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const reopened = await reopenFig(graph)
   const frame = expectDefined(
     [...reopened.getAllNodes()].find((node) => node.type === 'FRAME' && node.name === 'Card'),
     'reopened detached card'

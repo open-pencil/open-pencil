@@ -158,7 +158,7 @@ const assign = (target: object, field: string, value: unknown) => Reflect.set(ta
 const read = (target: object, field: string): unknown => Reflect.get(target, field)
 
 async function savedPlate(graph: SceneGraph) {
-  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
   return expectDefined(
     saved.nodeChanges.find((change) => change.name === 'Plate'),
     'saved plate'

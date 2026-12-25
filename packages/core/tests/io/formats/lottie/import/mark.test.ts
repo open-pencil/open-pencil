@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { isLottieModified, readLottie } from '@open-pencil/scene-graph/lottie'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
 import { importLottie } from '#core/io/formats/lottie/import'
@@ -41,7 +41,7 @@ describe('an imported Lottie frame', () => {
       const { graph, frame } = imported(file)
       graph.updateNode(frame.id, { x: 40, y: 20, name: 'Renamed' })
       expect(isLottieModified(graph, frame)).toBe(false)
-      const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+      const reopened = await reopenFig(graph)
       const copy = expectDefined(
         reopened.getChildren(reopened.getPages()[0].id).find((node) => readLottie(node))
       )

@@ -51,8 +51,7 @@ async function fixtureBytes(): Promise<Uint8Array> {
   return exportFigFile(source)
 }
 
-const open = (bytes: Uint8Array) =>
-  parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'first-page' })
+const open = (bytes: Uint8Array) => parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
 
 function childNamed(graph: SceneGraph, parent: SceneNode, name: string): SceneNode {
   const child = graph.getChildren(parent.id).find((candidate) => candidate.name === name)

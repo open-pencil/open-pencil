@@ -60,7 +60,7 @@ for (const caller of ['editor', 'api'] as const) {
     graph.updateNode(root.id, { name: 'Authored binding' })
     await initCodec()
     const bytes = await exportFigFile(graph)
-    const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+    const parsed = parseFigBuffer(bytes.slice().buffer)
     const reopened = materializeDocument(parsed.nodeChanges, parsed.blobs, {
       derivedBounds: true
     }).graph
@@ -116,7 +116,7 @@ test('saved inherited multiplication stays live through token edits and edited e
   graph.updateNode(root.id, { name: 'Expression round-trip' })
   await initCodec()
   const bytes = await exportFigFile(graph)
-  const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer(bytes.slice().buffer)
   const reopened = materializeDocument(parsed.nodeChanges, parsed.blobs, {
     derivedBounds: true
   }).graph
