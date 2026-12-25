@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { TileScheduler, type TileJob } from '#core/canvas/renderer/tiles'
+import { emptyTileSchedulerMetrics } from '#core/canvas/renderer/tiles/scheduler'
 
 function job(x: number, priority: TileJob['priority'], options: Partial<TileJob> = {}): TileJob {
   return {
@@ -76,6 +77,28 @@ describe('tile scheduler', () => {
     // The visible job left over is still queued for the next frame.
     scheduler.runFrame(execute)
     expect(order).toEqual([0, 1, 3, 4, 2])
+  })
+
+  test('keeps the other jobs queued when a matching one throws', () => {
+    const scheduler = new TileScheduler({ budgetMs: 4, now: () => 0 })
+    scheduler.setGeneration(1, 1)
+    scheduler.enqueue([job(0, 'visible'), job(1, 'overscan')])
+    expect(() =>
+      scheduler.runMatching(
+        (item) => item.priority === 'overscan',
+        () => {
+          throw new Error('lost surface')
+        },
+        10,
+        emptyTileSchedulerMetrics()
+      )
+    ).toThrow('lost surface')
+    const order: number[] = []
+    scheduler.runFrame((item) => {
+      order.push(item.key.x)
+      return { renderMs: 0, overBudget: false }
+    })
+    expect(order[0]).toBe(0)
   })
 
   test('runs one estimated over-budget fallback refresh and keeps later work queued', () => {

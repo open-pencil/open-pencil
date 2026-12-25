@@ -471,7 +471,7 @@ export class TiledSceneController {
     // Background stages wait for idle, a moving frame having only its budget to give, and for
     // the content to have been still a while, so an edit in progress rebuilds the visible tiles
     // alone, and the page copy once edits have held it back too long.
-    const due = this.background.due(this.content.lastChangeAt, pageBackdrop?.level)
+    const due = this.background.due(this.content.lastChangeAt, this.tileCache, pageBackdrop?.level)
     const background = !this.navigationActive && due !== 'none'
     if (background) addBackgroundStages(planOptions, stages, due)
     this.tileCache.watchLevels(plannedTileLevels(level, stages))

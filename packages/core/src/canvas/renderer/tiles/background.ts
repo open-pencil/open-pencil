@@ -30,9 +30,14 @@ export class BackgroundSchedule {
   /**
    * Set when a background tile evicted one the plan needs: stages the cache cannot hold stop
    * rather than render each other out until the view changes. The page copy is a few tiles and
-   * stops only once it takes the place of tiles in use, not with the stages after it.
+   * stops only once it takes the place of tiles in use, not with the stages after it, and is
+   * tried again after the next edit: tiles holding what they showed before a change take twice
+   * the room for a while. A cache resized since may hold every stage.
    */
   private crowdedOut: CrowdedOut = 'none'
+  /** The content change and cache budget of the last frame, which `crowdedOut` was found at. */
+  private lastChangeAt = Number.NEGATIVE_INFINITY
+  private cacheBudget = 0
   private pageCopyLevel: number | undefined
   /** The last frame withheld stages for the quiet spell: frames must go on. */
   waiting = false
@@ -50,7 +55,12 @@ export class BackgroundSchedule {
   }
 
   /** What a frame may plan when the content last changed at `lastChangeAt`. */
-  due(lastChangeAt: number, pageCopyLevel: number | undefined): DueStages {
+  due(lastChangeAt: number, cache: TileImageCache, pageCopyLevel?: number): DueStages {
+    const cacheBudget = cache.budget()
+    if (cacheBudget !== this.cacheBudget) this.crowdedOut = 'none'
+    else if (lastChangeAt !== this.lastChangeAt && !this.hasRoom) this.crowdedOut = 'later-stages'
+    this.lastChangeAt = lastChangeAt
+    this.cacheBudget = cacheBudget
     this.pageCopyLevel = pageCopyLevel
     const now = this.now()
     const quiet = now - lastChangeAt >= BACKGROUND_QUIET_MS

@@ -83,11 +83,11 @@ describe('background tile stages', () => {
   })
 
   test.each([
-    { edits: 'one edit', gap: 1000 },
-    { edits: 'steady edits', gap: 100 }
+    { edits: 'pausing edits', gap: 100, pause: 300, drawnDuring: 15 },
+    { edits: 'steady edits', gap: 100, pause: 0, drawnDuring: 1 }
   ])(
     'keeps drawing the page copy after $edits once tiles of views left behind fill the cache',
-    ({ gap }) => {
+    ({ gap, pause, drawnDuring }) => {
       const { graph, renderer, pageId } = createGridScene(ck)
       renderer.zoom = 4
       renderer.fontsLoaded = true
@@ -103,14 +103,23 @@ describe('background tile stages', () => {
           renderer.panX = panX
           renderFramesWhile(controller, { renderer, graph }, 20, () => true, 1, navigation)
         }
+        const holdsPage = (at: number) => {
+          const tiles = controller.readyPageTiles(renderer, graph, pageId)
+          return tiles !== null && someLevelHoldsPage(tiles, at)
+        }
         let generation = 1
+        let drawn = 0
         for (let edit = 0; edit < 15; edit++) {
           time += gap
           generation++
           graph.updateNode(edited.id, { fills: color(edit / 15, 0, 0) })
           controller.invalidateNode(edited.id, graph)
+          renderFramesWhile(controller, { renderer, graph }, 0, () => false, generation, 3)
+          time += pause
           renderFramesWhile(controller, { renderer, graph }, 5, () => true, generation, 3)
+          if (holdsPage(generation)) drawn++
         }
+        expect(drawn).toBe(drawnDuring)
         time += 1000
         const settled = renderFramesWhile(
           controller,
@@ -121,17 +130,41 @@ describe('background tile stages', () => {
           3
         )
         expect(settled.backgroundPending).toBe(false)
-        const tiles = expectDefined(
-          controller.readyPageTiles(renderer, graph, pageId),
-          'page tiles'
-        )
-        expect(someLevelHoldsPage(tiles, generation)).toBe(true)
+        expect(holdsPage(generation)).toBe(true)
       } finally {
         controller.destroy()
         renderer.destroy()
       }
     }
   )
+
+  test('draws the page copy without a view change once the cache has room for it', () => {
+    const { graph, renderer, pageId } = createGridScene(ck)
+    renderer.zoom = 4
+    renderer.fontsLoaded = true
+    let time = 0
+    let room = 0
+    const controller = new TiledSceneController({
+      now: () => time,
+      tileCacheBudget: (viewportBytes) => viewportBytes * room
+    })
+    const holdsPage = () => {
+      const tiles = controller.readyPageTiles(renderer, graph, pageId)
+      return tiles !== null && someLevelHoldsPage(tiles, 1)
+    }
+    try {
+      room = 0.5
+      time += 1000
+      renderFramesWhile(controller, { renderer, graph }, 20, () => true)
+      expect(holdsPage()).toBe(false)
+      room = 12
+      renderFramesWhile(controller, { renderer, graph }, 20, () => true)
+      expect(holdsPage()).toBe(true)
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
 
   test('sizes the tile cache to the viewport and stops background work a smaller one cannot hold', () => {
     const { graph, surface, renderer } = createGridScene(ck)

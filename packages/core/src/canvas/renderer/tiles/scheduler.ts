@@ -149,9 +149,12 @@ export class TileScheduler {
   ): void {
     const [matching, rest] = partition(this.jobs, predicate)
     this.jobs = matching
-    this.runFrame(execute, budgetMs, Number.POSITIVE_INFINITY, metrics)
-    this.jobs = rest.concat(this.jobs)
-    metrics.remaining = this.jobs.length
+    try {
+      this.runFrame(execute, budgetMs, Number.POSITIVE_INFINITY, metrics)
+    } finally {
+      this.jobs = rest.concat(this.jobs)
+      metrics.remaining = this.jobs.length
+    }
   }
 
   /** Drops queued jobs matching `predicate` and returns how many it dropped. */
