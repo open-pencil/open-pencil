@@ -1,4 +1,4 @@
-import { string, tokenize, tokenTypes, url } from 'css-tree'
+import { ident, string, tokenize, tokenTypes, url } from 'css-tree'
 import { mapValues } from 'es-toolkit/object'
 import { trimEnd } from 'es-toolkit/string'
 
@@ -17,7 +17,12 @@ function fullAddress(address: string, baseURL: string): string {
 }
 
 /** The CSS functions whose strings are addresses; in any other, such as `format()`, they are not. */
-const ADDRESS_FUNCTIONS = new Set(['url(', 'src(', 'image-set(', '-webkit-image-set('])
+const ADDRESS_FUNCTIONS = new Set(['url', 'src', 'image-set', '-webkit-image-set'])
+
+/** A name as CSS compares it, with its escapes read: `u\72l` is `url`. */
+function cssName(text: string): string {
+  return ident.decode(text).toLowerCase()
+}
 
 /**
  * CSS, a stylesheet or a declaration's value, with every address it names in full: each `url()`,
@@ -38,8 +43,8 @@ export function resolveCSSAddresses(css: string, baseURL: string): string {
     if (type === tokenTypes.WhiteSpace || type === tokenTypes.Comment) return
     const text = css.slice(start, end)
     const importTarget = importing
-    importing = type === tokenTypes.AtKeyword && text.toLowerCase() === '@import'
-    if (type === tokenTypes.Function) open.push(text.toLowerCase())
+    importing = type === tokenTypes.AtKeyword && cssName(text.slice(1)) === 'import'
+    if (type === tokenTypes.Function) open.push(cssName(text.slice(0, -1)))
     else if (type === tokenTypes.LeftParenthesis) open.push(text)
     else if (type === tokenTypes.RightParenthesis) open.pop()
     else if (type === tokenTypes.Url) {
@@ -68,6 +73,19 @@ function resolveSrcset(srcset: string, baseURL: string): string {
 /** The elements whose `href` names a picture or shape they draw, rather than a place to go. */
 const DRAWN_REFERENCES = new Set(['image', 'use', 'feimage'])
 
+/** The SVG attributes that take a CSS value which may name a file, as `mask="url(shapes.svg#a)"`. */
+const CSS_VALUE_ATTRIBUTES = new Set([
+  'clip-path',
+  'cursor',
+  'fill',
+  'filter',
+  'marker-end',
+  'marker-mid',
+  'marker-start',
+  'mask',
+  'stroke'
+])
+
 function resolveAttribute(tagName: string, name: string, value: string, baseURL: string): string {
   switch (name) {
     case 'src':
@@ -82,17 +100,32 @@ function resolveAttribute(tagName: string, name: string, value: string, baseURL:
     case 'xlink:href':
       return DRAWN_REFERENCES.has(tagName) ? fullAddress(value, baseURL) : value
     default:
-      return value
+      return CSS_VALUE_ATTRIBUTES.has(name) ? resolveCSSAddresses(value, baseURL) : value
   }
+}
+
+/**
+ * An element's attributes with the files they load in full. A plain `<img>` keeps its `src` as
+ * written, since sheets match it (`img[src='s.gif']`), and takes the full address in `srcset`,
+ * which a browser loads instead.
+ */
+function resolveAttributes(
+  tagName: string,
+  attrs: Record<string, string>,
+  baseURL: string
+): Record<string, string> {
+  const resolved = mapValues(attrs, (value, name) =>
+    resolveAttribute(tagName, name.toLowerCase(), value, baseURL)
+  )
+  if (tagName !== 'img' || attrs.srcset || resolved.src === attrs.src) return resolved
+  return { ...resolved, src: attrs.src, srcset: `${resolved.src} 1x` }
 }
 
 function resolveElement(element: DesignElement, baseURL: string): DesignElement {
   const tagName = element.tagName.toLowerCase()
   return {
     ...element,
-    attrs: mapValues(element.attrs, (value, name) =>
-      resolveAttribute(tagName, name.toLowerCase(), value, baseURL)
-    ),
+    attrs: resolveAttributes(tagName, element.attrs, baseURL),
     inlineStyle:
       element.inlineStyle &&
       mapValues(element.inlineStyle, (value) => resolveCSSAddresses(value, baseURL)),

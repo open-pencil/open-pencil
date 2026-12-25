@@ -26,6 +26,8 @@ describe('addresses in CSS', () => {
     ['@import url("/a.css");', '@import url("https://example.com/a.css");'],
     ['a { background: url(../b.png) }', 'a { background: url(https://example.com/b.png) }'],
     ['--hero: url( "b.png" )', '--hero: url( "https://example.com/blog/b.png" )'],
+    [String.raw`u\72l("b.png")`, String.raw`u\72l("https://example.com/blog/b.png")`],
+    [String.raw`@im\70ort "a.css";`, String.raw`@im\70ort "https://example.com/blog/a.css";`],
     ['url(//cdn.test/b.png)', 'url(https://cdn.test/b.png)'],
     [
       'image-set("b.png" type("image/png") 1x)',
@@ -59,6 +61,22 @@ describe('addresses in markup', () => {
     })
     expect(resolvedAttrs(element('use', { href: '/icons.svg#star' }))).toEqual({
       href: 'https://example.com/icons.svg#star'
+    })
+  })
+
+  test('keep the src a sheet may match, and load the picture from srcset', () => {
+    expect(resolvedAttrs(element('img', { src: 's.gif' }))).toEqual({
+      src: 's.gif',
+      srcset: 'https://example.com/blog/s.gif 1x'
+    })
+    const full = { src: 'https://cdn.test/s.gif' }
+    expect(resolvedAttrs(element('img', full))).toEqual(full)
+  })
+
+  test('resolve the files SVG attributes name in url(), and keep references into the page', () => {
+    expect(resolvedAttrs(element('rect', { mask: 'url(/m.svg#a)', fill: 'url(#paint)' }))).toEqual({
+      mask: 'url(https://example.com/m.svg#a)',
+      fill: 'url(#paint)'
     })
   })
 

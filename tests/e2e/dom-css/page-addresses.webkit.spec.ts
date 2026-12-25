@@ -12,7 +12,8 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="30"></sv
 /** A page that names its files as most sites do, by addresses relative to its own. */
 const HTML = `
   <link rel="stylesheet" href="/styles/site.css">
-  <style>@import "own.css"; #embedded { background-image: url("../pictures/hero.svg") }</style>
+  <style>@import "own.css"; #embedded { background-image: url("../pictures/hero.svg") }
+    [src="../pictures/hero.svg"] { opacity: 0.5 }</style>
   <p id="linked">Linked</p>
   <p id="imported">Imported</p>
   <p id="embedded">Embedded</p>
@@ -84,5 +85,7 @@ test('a page brings its files by relative address where the policy refuses <base
   for (const id of ['embedded', 'inline']) {
     expect(elements.get(id)?.computedStyle?.['background-image']).toBe(`url("${PICTURE}")`)
   }
+  // Sheets match the address as the page writes it.
+  expect(elements.get('picture')?.computedStyle?.opacity).toBe('0.5')
   expect(elements.get('picture')?.layout?.box).toMatchObject({ width: 50, height: 30 })
 })
