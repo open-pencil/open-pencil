@@ -55,6 +55,8 @@ type DocumentSourceOptions = DocumentSourceAccess & {
   state: DocumentSourceState
   stopWatchingFile: () => void
   startWatchingFile: () => Promise<void>
+  /** Takes back the offer to reload a changed file, once the document no longer waits on it. */
+  withdrawReloadOffer: () => void
   getRenderer: () => Editor['renderer']
 }
 
@@ -63,6 +65,7 @@ export function createDocumentSourceActions({
   state,
   stopWatchingFile,
   startWatchingFile,
+  withdrawReloadOffer,
   getFileHandle,
   setFileHandle,
   getFilePath,
@@ -244,6 +247,7 @@ export function createDocumentSourceActions({
       void startWatchingFile()
     },
     onWriteSuccess: async (version) => {
+      withdrawReloadOffer()
       // Read before the next save starts, which compares it with the file's time.
       await noteSourceModified()
       recacheRecentCover(version)
@@ -338,6 +342,7 @@ export function createDocumentSourceActions({
     modified?: number | null
   ) {
     stopWatchingFile()
+    withdrawReloadOffer()
     setStorageBinding(null)
     setDocumentKeeper(null)
     const isFig = sourceFormat === 'fig'
@@ -538,6 +543,7 @@ export function createDocumentSourceActions({
   }
 
   function disposeDocumentIO() {
+    withdrawReloadOffer()
     stopFollowingFilePreference()
     changes.dispose()
     stopWatchingFile()

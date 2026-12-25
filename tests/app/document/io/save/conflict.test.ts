@@ -18,9 +18,11 @@ import * as sourceModified from '@/app/document/io/source/modified'
 import { FileChangedOnDiskError } from '@/app/document/io/source/modified'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
+import { toast } from '@/app/shell/ui'
 import * as tauriEnv from '@/app/tauri/env'
 
 import { settle } from '#tests/helpers/async'
+import { clearToasts } from '#tests/helpers/toasts'
 
 const stores: EditorStore[] = []
 
@@ -63,6 +65,7 @@ async function openEdited() {
 
 afterEach(() => {
   for (const store of stores.splice(0)) store.dispose()
+  clearToasts()
   appPreferences.value = structuredClone(DEFAULT_APP_PREFERENCES)
 })
 
@@ -167,13 +170,44 @@ describe('saving over a file another program changed', () => {
     expect(store.hasUnsavedChanges()).toBe(!saved)
   })
 
+  test('asks in place of the notice that offers to reload', async () => {
+    const { file, store } = await openEdited()
+    file.change()
+    store.reloadFromDisk()
+    expect(toast.toasts.value).toHaveLength(1)
+    const saving = saveAskingToReplace(store)
+    await until(conflictPrompt).not.toBeNull()
+    expect(toast.toasts.value).toHaveLength(0)
+    // The file changing again meanwhile is what the question is already about.
+    store.reloadFromDisk()
+    expect(toast.toasts.value).toHaveLength(0)
+    answerConflictPrompt('cancel')
+    await saving
+    store.reloadFromDisk()
+    expect(toast.toasts.value).toHaveLength(1)
+  })
+
+  test.each<[string, (store: EditorStore) => unknown]>([
+    ['is saved over', (store) => store.saveFigFile({ replaceChanged: true })],
+    ['is left for another', (store) => store.setDocumentSource('Copy.fig', 'fig')],
+    ['is closed', (store) => store.dispose()]
+  ])('takes the notice back once the file %s', async (_, leave) => {
+    const { file, store } = await openEdited()
+    file.change()
+    store.reloadFromDisk()
+    expect(toast.toasts.value).toHaveLength(1)
+    await leave(store)
+    expect(toast.toasts.value).toHaveLength(0)
+  })
+
   test('reloads the file in place of the edits when asked to', async () => {
     let reloads = 0
     const saved = await saveAskingToReplace(
       {
         state: { documentName: 'Checkout' },
         saveFigFile: () => Promise.reject(new FileChangedOnDiskError()),
-        reloadDiscardingChanges: async () => void reloads++
+        reloadDiscardingChanges: async () => void reloads++,
+        withoutReloadOffer: (ask) => ask()
       },
       async () => 'reload'
     )
@@ -186,7 +220,8 @@ describe('saving over a file another program changed', () => {
       {
         state: { documentName: 'Checkout' },
         saveFigFile: () => Promise.reject(new Error('Disk full')),
-        reloadDiscardingChanges: () => Promise.resolve()
+        reloadDiscardingChanges: () => Promise.resolve(),
+        withoutReloadOffer: (ask) => ask()
       },
       async () => {
         throw new Error('Unexpected question')

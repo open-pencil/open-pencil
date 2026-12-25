@@ -15,7 +15,7 @@ import { readFileModified } from '@/app/document/io/source/modified'
 import type { NamedDocumentState, OpenFileOptions } from '@/app/document/io/state'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
-import { toast } from '@/app/shell/ui'
+import { toast, type ToastAction } from '@/app/shell/ui'
 
 type ReloadActionsOptions = {
   editor: Editor
@@ -102,11 +102,32 @@ export function createReloadActions({
   markDocumentSaved,
   preparationController
 }: ReloadActionsOptions) {
+  let offer: { toastId: number; action: ToastAction } | null = null
+  let asking = false
+
+  function withdrawReloadOffer() {
+    if (offer) toast.removeOffer(offer.toastId, offer.action)
+    offer = null
+  }
+
+  /** Asks the person about the changed file with no offer beside the question. */
+  async function withoutReloadOffer<T>(ask: () => Promise<T>): Promise<T> {
+    withdrawReloadOffer()
+    asking = true
+    try {
+      return await ask()
+    } finally {
+      asking = false
+    }
+  }
+
   /**
    * The file changed on disk while the document holds edits: they are kept, as VS Code keeps them,
    * and the person may reload, which discards them.
    */
   function offerReload() {
+    if (asking) return
+    withdrawReloadOffer()
     const messages = notificationMessages.get()
     const path = getFilePath()
     const handle = getFileHandle()
@@ -119,9 +140,8 @@ export function createReloadActions({
         void reload()
       }
     }
-    toast.warning(messages.fileChangedOnDisk({ name: state.documentName }), action, {
-      sticky: true
-    })
+    const message = messages.fileChangedOnDisk({ name: state.documentName })
+    offer = { toastId: toast.warning(message, action, { sticky: true }), action }
   }
 
   async function reloadFromDisk() {
@@ -133,6 +153,7 @@ export function createReloadActions({
   }
 
   async function reload() {
+    withdrawReloadOffer()
     const load = preparationController.begin({
       kind: 'document-reload',
       subject: state.documentName
@@ -192,5 +213,5 @@ export function createReloadActions({
     }
   }
 
-  return { reloadFromDisk, reload }
+  return { reloadFromDisk, reload, withdrawReloadOffer, withoutReloadOffer }
 }

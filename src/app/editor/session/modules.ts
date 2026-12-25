@@ -122,6 +122,7 @@ export function createEditorStoreModules(
     startWatchingCurrentFile: documentIO.startWatchingCurrentFile,
     reloadFromDisk: documentIO.reloadFromDisk,
     reloadDiscardingChanges: documentIO.reloadDiscardingChanges,
+    withoutReloadOffer: documentIO.withoutReloadOffer,
     designCheck,
     find,
     dispose: () => {
