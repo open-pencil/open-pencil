@@ -27,18 +27,6 @@ export function applyPaintMutation(
   return true
 }
 
-/**
- * Moves the picture of a cropped paint, which leaves the paint's colour binding alone: one that
- * refuses edits, such as an unresolved one, does not stop it.
- */
-export function applyCropMutation(
-  actions: BindableValueActions<Color>,
-  flush: () => void,
-  update: () => void
-) {
-  if (!applyPaintMutation(actions, flush, update, 'geometry')) update()
-}
-
 export function commitPaintMutation(actions: BindableValueActions<Color>) {
   actions.commitMutation()
 }

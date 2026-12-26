@@ -1,7 +1,7 @@
 import { omit, pick } from 'es-toolkit'
 
-import type { Editor, ImageCropEdit } from '@open-pencil/core'
-import type { Fill } from '@open-pencil/scene-graph'
+import type { ImageCropEdit } from '@open-pencil/core'
+import type { Fill, SceneGraph } from '@open-pencil/scene-graph'
 
 type Crop = Pick<Fill, 'imageScaleMode' | 'imageTransform'>
 
@@ -14,8 +14,8 @@ export function cropOf(paint: Fill): Crop {
  * The layer's paints as they are now with the cropped one placed by `crop`. An image that replaced
  * it during a drag, such as a collaborator's, keeps its own placement.
  */
-export function paintsWithCrop(editor: Editor, edit: ImageCropEdit, crop: Crop) {
-  const paints: Fill[] = editor.graph.getNode(edit.nodeId)?.[edit.paint] ?? []
+export function paintsWithCrop(graph: SceneGraph, edit: ImageCropEdit, crop: Crop) {
+  const paints: Fill[] = graph.getNode(edit.nodeId)?.[edit.paint] ?? []
   return {
     [edit.paint]: paints.map((paint, index) =>
       index === edit.index && paint.imageHash === edit.imageHash

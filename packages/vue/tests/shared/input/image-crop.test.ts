@@ -4,7 +4,7 @@ import { toUint8Array } from 'js-base64'
 
 import { createEditor, type Editor } from '@open-pencil/core'
 import { imageCropCorners } from '@open-pencil/core/geometry'
-import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { copyFills } from '@open-pencil/scene-graph/copy'
 import Matrix from '@open-pencil/scene-graph/matrix'
@@ -494,6 +494,42 @@ describe('crop drags that come to nothing', () => {
 
     expect(node.fills).toEqual([replacement])
     expect([node.x, node.width]).toEqual([1000, 200])
+  })
+
+  test('a press that moved nothing keeps the crop another writer gave the image', () => {
+    const { editor, node } = measuredCrop()
+    const moved = { ...MEASURED, m02: 0.1 }
+    const drag = startCrop(editor, 100, 60)
+    editor.graph.runOutsideEdits(() =>
+      editor.graph.updateNode(node.id, { fills: [{ ...node.fills[0], imageTransform: moved }] })
+    )
+    drag.cancel()
+
+    expect(transformOf(editor, node.id)).toEqual(moved)
+  })
+
+  test.each([
+    ['picture', 100, 60],
+    ['frame', 200, 60]
+  ] as const)('a held %s drag writes nothing into a document that replaces its own', (_, x, y) => {
+    const { editor, node } = measuredCrop()
+    const other = { ...MEASURED, m02: 0.1 }
+    const next = new SceneGraph()
+    next.images.set('photo', WIDE_PNG)
+    const twin = next.createNode(
+      'RECTANGLE',
+      next.getPages()[0].id,
+      { width: 200, height: 120, fills: [{ ...structuredClone(CROP), imageTransform: other }] },
+      node.id
+    )
+    const drag = startCrop(editor, x, y)
+    drag.update(x + 20, y, NO_KEYS)
+    editor.replaceGraph(next)
+    drag.cancel()
+
+    expect(twin.id).toBe(node.id)
+    expect(transformOf(editor, node.id)).toEqual(other)
+    expect([twin.x, twin.width]).toEqual([0, 200])
   })
 
   test('a layer dragged through itself onto its own box comes out mirrored', () => {

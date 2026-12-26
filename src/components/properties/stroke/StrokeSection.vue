@@ -23,7 +23,6 @@ import PaintField from '@/components/inputs/PaintField.vue'
 import VariableBindingPicker from '@/components/properties/binding/VariableBindingPicker.vue'
 import PropertyItemRow from '@/components/properties/item-list/PropertyItemRow.vue'
 import {
-  applyCropMutation,
   applyPaintMutation,
   cancelPaintMutation,
   commitPaintMutation,
@@ -216,8 +215,11 @@ function onToggleSides(nodes: readonly SceneNode[]) {
                 "
                 @open-change="onPickerOpenChange(selectedNodeIds, index, $event, binding.actions)"
                 @crop-update="
-                  applyCropMutation(binding.actions, flush, () =>
-                    actions.update(index, applyStrokePaint(stroke, $event))
+                  applyPaintMutation(
+                    binding.actions,
+                    flush,
+                    () => actions.update(index, applyStrokePaint(stroke, $event)),
+                    'geometry'
                   )
                 "
                 @commit="commitPaintMutation(binding.actions)"

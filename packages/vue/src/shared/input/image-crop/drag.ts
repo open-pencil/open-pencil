@@ -70,6 +70,7 @@ export function tryStartImageCropDrag(
     return true
   }
 
+  const { graph } = editor
   const { node, transform } = edited
   const { hit } = press
   const toLocal = (x: number, y: number) =>
@@ -78,15 +79,17 @@ export function tryStartImageCropDrag(
   if (!from) return false
   const uncropped = cropOf(node[edit.paint][edit.index])
   const preview = editor.beginNodePreview('Crop image')
+  let moved = false
   setDrag(
     holdImageCropDrag(editor, edit, {
       update(screenX, screenY, modifiers) {
         const current = editor.graph.getNode(node.id)
         const to = toLocal(screenX, screenY)
         if (!current || !to) return
+        moved = true
         // Back where it was pressed, the picture is as it was stored.
         if (to.x === from.x && to.y === from.y) {
-          preview.update(node.id, paintsWithCrop(editor, edit, uncropped))
+          preview.update(node.id, paintsWithCrop(graph, edit, uncropped))
           return
         }
         const { width, height } = current
@@ -101,18 +104,19 @@ export function tryStartImageCropDrag(
         )
         preview.update(
           node.id,
-          paintsWithCrop(editor, edit, { imageScaleMode: 'CROP', imageTransform })
+          paintsWithCrop(graph, edit, { imageScaleMode: 'CROP', imageTransform })
         )
       },
       commit: () => preview.commit(),
       cancel() {
         // The preview puts back the whole list of paints, so what others changed in it meanwhile
-        // is written again.
-        const paints = paintsWithCrop(editor, edit, uncropped)
+        // is written again, unless the document the drag was in has been replaced.
+        const paints = paintsWithCrop(graph, edit, uncropped)
         preview.cancel()
-        const current = editor.graph.getNode(node.id)
-        if (!current || isEqual(current[edit.paint], paints[edit.paint])) return
-        editor.graph.runOutsideEdits(() => editor.graph.updateNode(node.id, paints))
+        const current = graph.getNode(node.id)
+        if (!moved || graph !== editor.graph || !current) return
+        if (isEqual(current[edit.paint], paints[edit.paint])) return
+        graph.runOutsideEdits(() => graph.updateNode(node.id, paints))
       }
     })
   )

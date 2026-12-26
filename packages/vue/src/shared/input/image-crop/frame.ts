@@ -58,14 +58,14 @@ export function createCropFrameResize(
     const imageTransform = reframeImageCrop(transform, size, current, toOriginal)
     graph.updateNodePreview(
       nodeId,
-      paintsWithCrop(editor, edit, { imageScaleMode: 'CROP', imageTransform })
+      paintsWithCrop(graph, edit, { imageScaleMode: 'CROP', imageTransform })
     )
     moved = true
     editor.requestRepaint()
   }
 
   function putBack() {
-    graph.updateNodePreview(nodeId, paintsWithCrop(editor, edit, uncropped))
+    graph.updateNodePreview(nodeId, paintsWithCrop(graph, edit, uncropped))
   }
 
   return {
@@ -101,12 +101,13 @@ export function createCropFrameResize(
       resize.freesLock = true
       editor.undo.runBatch('Crop image', () => {
         commitResizePreview(resize, editor)
-        editor.updateNodeWithUndo(nodeId, paintsWithCrop(editor, edit, crop), 'Crop image')
+        editor.updateNodeWithUndo(nodeId, paintsWithCrop(graph, edit, crop), 'Crop image')
       })
       editor.requestRender()
     },
     cancel() {
-      if (graph.getNode(nodeId) === undefined) return
+      // A document that replaced this one may hold a layer of the same id.
+      if (graph !== editor.graph || graph.getNode(nodeId) === undefined) return
       if (moved) putBack()
       cancelResizePreview(resize, editor)
     }

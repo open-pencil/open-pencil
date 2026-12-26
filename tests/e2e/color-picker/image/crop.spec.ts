@@ -452,4 +452,29 @@ test('a colour binding that cannot be read stays through leaving a crop and turn
   await expect
     .poll(layer)
     .toEqual({ mode: 'CROP', bound: variableId, turned: true, cropping: true })
+
+  const zoom = page.getByTestId('fill-picker-crop-zoom')
+  const transform = () =>
+    page.evaluate(() => {
+      const store = window.openPencil?.getStore?.()
+      return store?.graph.getNode([...store.state.selectedIds][0])?.fills[0].imageTransform
+    })
+  const turned = await transform()
+  await canvas.clearHistory()
+  await canvas.dragNumberField(zoom, 30)
+  await expect.poll(transform).not.toEqual(turned)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(transform).toEqual(turned)
+
+  if (!(await zoom.isVisible())) await openImagePicker(0)
+  const box = await zoom.boundingBox()
+  if (!box) throw new Error('Missing crop zoom')
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  await page.mouse.move(at.x, at.y)
+  await page.mouse.down()
+  await page.mouse.move(at.x + 30, at.y, { steps: 10 })
+  await expect.poll(transform).not.toEqual(turned)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect.poll(transform).toEqual(turned)
 })

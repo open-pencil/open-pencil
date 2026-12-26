@@ -28,7 +28,6 @@ import {
 import { fillLabel } from '@/components/properties/fill-label'
 import PropertyItemRow from '@/components/properties/item-list/PropertyItemRow.vue'
 import {
-  applyCropMutation,
   applyPaintMutation,
   cancelPaintMutation,
   commitPaintMutation,
@@ -258,7 +257,12 @@ function updateSolidColor(
                     )
                   "
                   @crop-update="
-                    applyCropMutation(binding.actions, flush, () => actions.update(index, $event))
+                    applyPaintMutation(
+                      binding.actions,
+                      flush,
+                      () => actions.update(index, $event),
+                      'geometry'
+                    )
                   "
                   @open-change="onPickerOpenChange(selectedNodeIds, index, $event, binding.actions)"
                   @commit="commitPaintMutation(binding.actions)"
