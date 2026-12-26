@@ -24,6 +24,7 @@ import { drawConnectorTarget } from '#core/canvas/overlays/connectors'
 import { drawDropTarget, drawEditingText } from '#core/canvas/overlays/feedback'
 import { drawBlurRampHandles } from '#core/canvas/overlays/handles/blur-ramp'
 import { drawGradientHandles } from '#core/canvas/overlays/handles/gradient'
+import { drawImageCropHandles } from '#core/canvas/overlays/handles/image-crop'
 import { drawMeshHandles } from '#core/canvas/overlays/handles/mesh'
 import { drawQuickAddHandles } from '#core/canvas/overlays/handles/quick-add'
 import { drawShaderHandles } from '#core/canvas/overlays/handles/shader'
@@ -42,6 +43,7 @@ import { drawTextMatches } from '#core/canvas/text-matches'
 import { RULER_SIZE } from '#core/constants'
 import { editedBlurRamp } from '#core/editor/handles/blur-ramp'
 import { editedGradient } from '#core/editor/handles/gradient'
+import { editedImageCrop } from '#core/editor/handles/image-crop'
 import { editedMesh } from '#core/editor/handles/mesh'
 import { hasShaderHandles } from '#core/editor/handles/shader'
 
@@ -85,6 +87,23 @@ function suppressedIssueIds(overlays: RenderOverlays): Set<string> {
  * The selection and its handles, or, while a gradient, a mesh gradient, or a progressive blur is
  * edited, that paint's or blur's handles in their place, as Figma shows them. A previewing canvas shows neither.
  */
+function hasImageCropHandles(
+  r: SkiaRenderer,
+  graph: SceneGraph,
+  selectedIds: Set<string>,
+  overlays: RenderOverlays
+): boolean {
+  const edit = overlays.imageCropEdit
+  return (
+    !overlays.playing &&
+    r.editHandles &&
+    !!edit &&
+    selectedIds.size === 1 &&
+    selectedIds.has(edit.nodeId) &&
+    editedImageCrop(graph, edit) !== null
+  )
+}
+
 function drawSelectionOrEditHandles(
   r: SkiaRenderer,
   canvas: Canvas,
@@ -92,6 +111,10 @@ function drawSelectionOrEditHandles(
   selectedIds: Set<string>,
   overlays: RenderOverlays
 ): void {
+  if (hasImageCropHandles(r, graph, selectedIds, overlays)) {
+    drawImageCropHandles(r, canvas, graph, overlays.imageCropEdit, overlays.rotationPreview)
+    return
+  }
   if (!overlays.playing && editedGradient(graph, overlays.gradientEdit)) {
     drawGradientHandles(r, canvas, graph, overlays.gradientEdit, overlays.rotationPreview)
     return

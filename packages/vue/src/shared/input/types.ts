@@ -369,6 +369,24 @@ export interface DragGradient {
   cancel: () => void
 }
 
+/** Dragging a handle or the viewport of the Crop image paint being edited. */
+export interface DragImageCrop {
+  type: 'image-crop'
+  /** Moves the source image to a screen point with the current crop modifiers. */
+  update: (
+    screenX: number,
+    screenY: number,
+    modifiers: {
+      altKey: boolean
+      ctrlKey: boolean
+      shiftKey: boolean
+      aspectRatio: number | 'original' | 'free'
+    }
+  ) => void
+  commit: () => void
+  cancel: () => void
+}
+
 /** Dragging a point or handle of the mesh gradient whose picker is open. */
 export interface DragMesh {
   type: 'mesh'
@@ -441,6 +459,7 @@ export type DragState =
   | DragConnectorLine
   | DragLineEnd
   | DragGradient
+  | DragImageCrop
   | DragMesh
   | DragMove
   | DragPan

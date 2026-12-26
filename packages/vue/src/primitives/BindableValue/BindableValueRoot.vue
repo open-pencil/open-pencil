@@ -148,6 +148,18 @@ function snapshotBindings() {
   }
 }
 
+function detachesBinding(
+  source: BindingMutationSource,
+  startedUnbound: boolean,
+  startedMixed: boolean
+) {
+  return (
+    source !== 'geometry' &&
+    interactionPolicy !== 'edit-variable' &&
+    (startedMixed || (!startedUnbound && interactionPolicy === 'detach-on-edit'))
+  )
+}
+
 function beginMutation(source: BindingMutationSource): boolean {
   if (retainedActivity?.value === false) return false
   if (interactionActive) return true
@@ -172,10 +184,7 @@ function beginMutation(source: BindingMutationSource): boolean {
   if (!startedUnbound) snapshotBindings()
   if (supportsInteractionBatch) beginProviderBatch(batchLabel)
 
-  if (
-    interactionPolicy !== 'edit-variable' &&
-    (startedMixed || (!startedUnbound && interactionPolicy === 'detach-on-edit'))
-  ) {
+  if (detachesBinding(source, startedUnbound, startedMixed)) {
     detachedForInteraction = true
     for (const target of targets.value) provider.unbind(target)
   }

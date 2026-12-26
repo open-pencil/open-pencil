@@ -12,6 +12,7 @@ import { maxOf } from '@open-pencil/std/arrays'
 
 import type { CanvasLabelKind } from '#vue/canvas/labels/edit'
 import { canvasToLocalPoint } from '#vue/shared/input/geometry'
+import { enterImageCrop } from '#vue/shared/input/image-crop'
 import type { DragState } from '#vue/shared/input/types'
 
 type GetCoords = (e: MouseEvent) => { cx: number; cy: number }
@@ -217,6 +218,27 @@ export function createTextEditInput(options: TextEditInputOptions) {
     return true
   }
 
+  function enterTopmostImageCrop(node: SceneNode): boolean {
+    for (const paint of ['strokes', 'fills'] as const) {
+      for (let index = node[paint].length - 1; index >= 0; index--) {
+        const candidate = node[paint][index]
+        if (candidate.type === 'IMAGE' && candidate.visible && candidate.opacity > 0) {
+          return enterImageCrop(editor, node.id, paint, index)
+        }
+      }
+    }
+    return false
+  }
+
+  function enterSelectedImageCrop(
+    hit: SceneNode | null,
+    selectedId: string | undefined,
+    readOnly: boolean
+  ): boolean {
+    if (readOnly || !hit || hit.id !== selectedId) return false
+    return enterTopmostImageCrop(hit)
+  }
+
   /**
    * The press of a run's second click or later: one level deeper, as a double-click goes in
    * Figma. The third click on, `rapid`, goes a level deeper too but stops at a text: editing it
@@ -231,12 +253,14 @@ export function createTextEditInput(options: TextEditInputOptions) {
 
     const selectedId =
       editor.state.selectedIds.size === 1 ? [...editor.state.selectedIds][0] : undefined
+    const found = hitTestLayer(cx, cy, true)
+    const hit = found ? (generatedFrameOwner(editor.graph, found) ?? found) : null
+    if (enterSelectedImageCrop(hit, selectedId, readOnly)) return
     if (handleContainerDoubleClick(selectedId, cx, cy)) return
 
-    const found = hitTestLayer(cx, cy, true)
     if (!found) return
     // A generated frame's sublayers are edited through the frame.
-    const hit = generatedFrameOwner(editor.graph, found) ?? found
+    if (!hit) return
     // A read-only document selects what a double-click would edit, as Figma does.
     if (readOnly) {
       editor.select([hit.id])

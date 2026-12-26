@@ -19,6 +19,13 @@ export { gridNudge } from './nudge'
 export { figJamColoredLayers, figJamToolbarKind, type FigJamToolbarKind } from './figjam/toolbar'
 export { createDefaultEditorSharedState } from './state/shared'
 export { editedGradient, editedGradientLayout } from './handles/gradient'
+export {
+  editedImageCrop,
+  editedImageCropLayout,
+  imageCropPaintIdentity,
+  inheritImageCropPaintIdentity
+} from './handles/image-crop'
+export { activatePaintEdit } from './state'
 export { editedMesh, editedMeshLayout } from './handles/mesh'
 export { meshPaintChanges } from './mesh/actions'
 export {
@@ -183,6 +190,7 @@ export type {
   ShapeHandleHover,
   BlurRampEdit,
   GradientEdit,
+  ImageCropEdit,
   MeshEdit,
   ShaderEdit,
   Tool

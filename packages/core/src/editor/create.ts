@@ -41,6 +41,7 @@ import { createFindActions } from './find/actions'
 import { createGraphEventSubscription } from './graph-events'
 import { createGraphReadActions } from './graph-reads'
 import { createGuideActions } from './guides'
+import { observeImageCropEdit } from './handles/image-crop'
 import { createUndoReplay, undoChangeRules, type UndoChange } from './history/step'
 import { createIconActions } from './icons'
 import { createDesignIssueActions } from './issues'
@@ -332,6 +333,8 @@ export function createEditor(options?: EditorOptions) {
   onEditorEvent('node:updated', invalidateEditedText)
   onEditorEvent('node:previewUpdated', invalidateEditedText)
 
+  const stopObservingImageCropEdit = observeImageCropEdit(ctx)
+
   function replaceGraph(newGraph: SceneGraph) {
     connectorDrawing.connectorCancel()
     nodes.cancelNodePreviews()
@@ -362,6 +365,7 @@ export function createEditor(options?: EditorOptions) {
     canvas.releaseTextMeasurer()
     nodes.cancelNodePreviews()
     signals.clearInteractiveEdits()
+    stopObservingImageCropEdit()
     stopFontResolutionEvents()
     stopFontLoadEvents()
     stopUnblockEvents()

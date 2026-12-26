@@ -33,6 +33,251 @@ async function saveAndReopen(graph: SceneGraph) {
 }
 
 describe('owned node previews', () => {
+  test.each(['cancel', 'commit', 'no-op'] as const)(
+    '%s restoration preserves an outside marker on an uncaptured field',
+    (terminal) => {
+      const editor = createEditor()
+      try {
+        const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+          x: 10,
+          opacity: 1
+        })
+        const preview = editor.beginNodePreview('Move')
+        preview.update(node.id, { x: 40 })
+        if (terminal === 'no-op') preview.update(node.id, { x: 10 })
+        editor.graph.updateNode(node.id, { opacity: 0.35 })
+
+        if (terminal === 'cancel') preview.cancel()
+        else preview.commit()
+
+        expect(node.opacity).toBe(0.35)
+        expect(node.source.editedFields).toContain('opacity')
+        if (terminal === 'commit') expect(node.source.editedFields).toContain('x')
+        else expect(node.source.editedFields).not.toContain('x')
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
+  test.each(['cancel', 'commit', 'no-op'] as const)(
+    '%s restoration preserves an outside marker on a captured field changed externally',
+    (terminal) => {
+      const editor = createEditor()
+      try {
+        const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { x: 10 })
+        const preview = editor.beginNodePreview('Move')
+        preview.update(node.id, { x: 40 })
+        if (terminal === 'no-op') preview.update(node.id, { x: 10 })
+        editor.graph.updateNode(node.id, { x: 70 })
+
+        if (terminal === 'cancel') preview.cancel()
+        else preview.commit()
+
+        expect(node.x).toBe(70)
+        expect(node.source.editedFields).toContain('x')
+        expect(editor.undo.canUndo).toBe(false)
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
+  test.each(['cancel', 'commit', 'no-op'] as const)(
+    '%s restoration preserves an outside marker when the external value equals the preview',
+    (terminal) => {
+      const editor = createEditor()
+      try {
+        const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { x: 10 })
+        const preview = editor.beginNodePreview('Move')
+        preview.update(node.id, { x: 40 })
+        if (terminal === 'no-op') {
+          preview.update(node.id, { x: 10 })
+          editor.graph.updateNode(node.id, { x: 10 })
+        } else {
+          editor.graph.updateNode(node.id, { x: 40 })
+        }
+
+        if (terminal === 'cancel') preview.cancel()
+        else preview.commit()
+
+        expect(node.source.editedFields).toContain('x')
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
+  test('cancel restores only preview-owned fields inside a replaced paint list', () => {
+    const editor = createEditor()
+    try {
+      const original = {
+        type: 'IMAGE' as const,
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        opacity: 1,
+        visible: true,
+        imageHash: 'original',
+        imageScaleMode: 'CROP' as const,
+        imageTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+      }
+      const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+        fills: [original]
+      })
+      const preview = editor.beginNodePreview('Crop image')
+      preview.update(node.id, {
+        fills: [
+          {
+            ...original,
+            imageTransform: { ...original.imageTransform, m02: 0.25 }
+          }
+        ]
+      })
+      editor.graph.updateNode(node.id, {
+        fills: [
+          {
+            ...original,
+            imageHash: 'replacement',
+            opacity: 0.4,
+            imageTransform: { ...original.imageTransform, m02: 0.25 }
+          }
+        ]
+      })
+
+      preview.cancel()
+
+      expect(node.fills[0]).toEqual({
+        ...original,
+        imageHash: 'replacement',
+        opacity: 0.4
+      })
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test('cancel restores a preview-owned paint leaf after an outside append', () => {
+    const editor = createEditor()
+    try {
+      const target = {
+        type: 'IMAGE' as const,
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        opacity: 1,
+        visible: true,
+        imageHash: 'target',
+        imageScaleMode: 'CROP' as const,
+        imageTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+      }
+      const appended = {
+        type: 'SOLID' as const,
+        color: { r: 1, g: 0, b: 0, a: 1 },
+        opacity: 0.75,
+        visible: true
+      }
+      const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+        fills: [target]
+      })
+      const preview = editor.beginNodePreview('Crop image')
+      preview.update(node.id, {
+        fills: [{ ...target, imageTransform: { ...target.imageTransform, m02: 0.25 } }]
+      })
+      editor.graph.updateNode(node.id, {
+        fills: [
+          {
+            ...target,
+            imageTransform: { ...target.imageTransform, m02: 0.25 }
+          },
+          appended
+        ]
+      })
+
+      preview.cancel()
+
+      expect(node.fills).toEqual([target, appended])
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test('cancel follows a preview-owned paint through an outside reorder', () => {
+    const editor = createEditor()
+    try {
+      const target = {
+        type: 'IMAGE' as const,
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        opacity: 1,
+        visible: true,
+        imageHash: 'target',
+        imageScaleMode: 'CROP' as const,
+        imageTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+      }
+      const other = {
+        type: 'SOLID' as const,
+        color: { r: 1, g: 0, b: 0, a: 1 },
+        opacity: 0.75,
+        visible: true
+      }
+      const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+        fills: [target, other]
+      })
+      const preview = editor.beginNodePreview('Crop image')
+      preview.update(node.id, {
+        fills: [{ ...target, imageTransform: { ...target.imageTransform, m02: 0.25 } }, other]
+      })
+      editor.graph.updateNode(node.id, {
+        fills: [
+          other,
+          {
+            ...target,
+            imageHash: 'replacement',
+            opacity: 0.4,
+            imageTransform: { ...target.imageTransform, m02: 0.25 }
+          }
+        ]
+      })
+
+      preview.cancel()
+
+      expect(node.fills).toEqual([other, { ...target, imageHash: 'replacement', opacity: 0.4 }])
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test('cancel preserves removal of the preview-owned paint', () => {
+    const editor = createEditor()
+    try {
+      const target = {
+        type: 'IMAGE' as const,
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        opacity: 1,
+        visible: true,
+        imageHash: 'target',
+        imageScaleMode: 'CROP' as const,
+        imageTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+      }
+      const other = {
+        type: 'SOLID' as const,
+        color: { r: 1, g: 0, b: 0, a: 1 },
+        opacity: 0.75,
+        visible: true
+      }
+      const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+        fills: [target, other]
+      })
+      const preview = editor.beginNodePreview('Crop image')
+      preview.update(node.id, {
+        fills: [{ ...target, imageTransform: { ...target.imageTransform, m02: 0.25 } }, other]
+      })
+      editor.graph.updateNode(node.id, { fills: [other] })
+
+      preview.cancel()
+
+      expect(node.fills).toEqual([other])
+    } finally {
+      editor.dispose()
+    }
+  })
+
   test('undo and redo drop an open preview, which then records nothing', () => {
     const editor = createEditor()
     try {

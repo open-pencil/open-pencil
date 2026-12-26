@@ -82,6 +82,79 @@ test('Escape after turning the image keeps the turn', async () => {
   editor.canvas.assertNoErrors()
 })
 
+test('crop resize to fit contains rotated and sheared affine source bounds', async () => {
+  await chooseImage()
+  await picker().getByTestId('fill-picker-image-scale-mode').click()
+  await editor.page.getByRole('option', { name: 'Crop', exact: true }).click()
+  const original = await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    const id = store && [...store.state.selectedIds][0]
+    const node = id ? store.graph.getNode(id) : null
+    const paint = node?.fills[0]
+    if (!store || !node || paint?.type !== 'IMAGE') throw new Error('Missing crop image')
+    const cosine = Math.sqrt(3) / 2
+    const sine = 0.5
+    const transform = {
+      m00: cosine - 0.2 * sine,
+      m01: 0.5 * cosine - 1.1 * sine,
+      m02: 0.2,
+      m10: sine + 0.2 * cosine,
+      m11: 0.5 * sine + 1.1 * cosine,
+      m12: 0.15
+    }
+    store.graph.updateNode(node.id, { fills: [{ ...paint, imageTransform: transform }] })
+    return transform
+  })
+
+  await picker().getByTestId('fill-picker-crop-image').click()
+  await picker().getByTestId('fill-picker-crop-fit').click()
+
+  const result = await editor.page.evaluate((before) => {
+    const store = window.openPencil?.getStore?.()
+    const id = store && [...store.state.selectedIds][0]
+    const node = id ? store.graph.getNode(id) : null
+    const paint = node?.fills[0]
+    if (!node || paint?.type !== 'IMAGE' || !paint.imageTransform)
+      throw new Error('Missing fitted crop transform')
+    const after = paint.imageTransform
+    const det = after.m00 * after.m11 - after.m01 * after.m10
+    const corners = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1]
+    ].map(([x, y]) => ({
+      x: node.width * ((after.m11 * (x - after.m02) - after.m01 * (y - after.m12)) / det),
+      y: node.height * ((-after.m10 * (x - after.m02) + after.m00 * (y - after.m12)) / det)
+    }))
+    const bounds = corners.reduce(
+      (acc, point) => ({
+        minX: Math.min(acc.minX, point.x),
+        maxX: Math.max(acc.maxX, point.x),
+        minY: Math.min(acc.minY, point.y),
+        maxY: Math.max(acc.maxY, point.y)
+      }),
+      { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
+    )
+    const basisScale = after.m00 / before.m00
+    return {
+      inside:
+        bounds.minX >= -1e-7 &&
+        bounds.maxX <= node.width + 1e-7 &&
+        bounds.minY >= -1e-7 &&
+        bounds.maxY <= node.height + 1e-7,
+      centered:
+        Math.abs((bounds.minX + bounds.maxX) / 2 - node.width / 2) < 1e-7 &&
+        Math.abs((bounds.minY + bounds.maxY) / 2 - node.height / 2) < 1e-7,
+      basisPreserved: (['m00', 'm01', 'm10', 'm11'] as const).every(
+        (field) => Math.abs(after[field] / before[field] - basisScale) < 1e-7
+      )
+    }
+  }, original)
+
+  expect(result).toEqual({ inside: true, centered: true, basisPreserved: true })
+})
+
 test('Escape after choosing an image for a stroke keeps the image stroke', async () => {
   const image = await chooseImage('strokes')
   expect(image).toMatchObject({ type: 'IMAGE' })
