@@ -3,6 +3,7 @@ import {
   mergeVariableConsumptionMaps,
   variableConsumptionEntries,
   numericVariableAssignmentScales,
+  referencesVariable,
   VARIABLE_BINDING_FIELDS_INVERSE
 } from '#fig/node-change/variable/bindings'
 import { linearVariableExpression } from '#fig/node-change/variable/expression'
@@ -48,8 +49,7 @@ export function recordVariableBindingClaims(
   patch: NodeChange
 ): void {
   for (const entry of variableConsumptionEntries(patch)) {
-    if (entry.variableData && !['ALIAS', 'EXPRESSION'].includes(entry.variableData.dataType ?? ''))
-      continue
+    if (entry.variableData && !referencesVariable(entry.variableData.dataType)) continue
     const field = entry.variableField && VARIABLE_BINDING_FIELDS_INVERSE[entry.variableField]
     if (!field) continue
     setLayerOverride(
