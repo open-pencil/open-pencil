@@ -38,7 +38,10 @@ class EditedOpeningTabError extends Error {
   }
 }
 
-function isDOMImportFile(file: File): boolean {
+// Desktop already has the archive bytes. Reading them back through a File fails above 100 MiB in WebKit.
+export type DesignFile = File | { name: string; figBytes: Uint8Array }
+
+function isDOMImportFile(file: DesignFile): boolean {
   return /\.(html?|xhtml)$/i.test(file.name)
 }
 
@@ -78,7 +81,7 @@ export interface OpenInTabOptions {
  * a web page is imported as a DOM document; any other is read as the format its name says.
  */
 export async function openFileInNewTab(
-  file: File,
+  file: DesignFile,
   options: OpenInTabOptions = {}
 ): Promise<EditorStore> {
   const { handle, path, signal, webPage } = options
@@ -107,7 +110,7 @@ export async function openFileInNewTab(
 }
 
 function decideFileOpen(
-  file: File,
+  file: DesignFile,
   identity: DocumentSourceIdentity,
   kind: 'dom-import' | 'document-open',
   { path, signal, webPage }: OpenInTabOptions
@@ -162,7 +165,7 @@ function decideFileOpen(
 type OwnedFileOpen = Extract<Awaited<ReturnType<typeof decideFileOpen>>, { kind: 'owner' }>
 
 async function finishFileOpen(
-  file: File,
+  file: DesignFile,
   kind: 'dom-import' | 'document-open',
   { handle, path, webPage, modified }: OpenInTabOptions,
   { pendingOpen, opening, load, reused, openingName }: OwnedFileOpen
@@ -179,7 +182,7 @@ async function finishFileOpen(
   }
   try {
     load.signal.throwIfAborted()
-    if (kind === 'dom-import') {
+    if (kind === 'dom-import' && !('figBytes' in file)) {
       await store.openDOMFile(file, {
         handle,
         path,
@@ -189,7 +192,7 @@ async function finishFileOpen(
         setName
       })
     } else {
-      const time = modified ?? (handle ? file.lastModified : null)
+      const time = modified ?? (handle && 'lastModified' in file ? file.lastModified : null)
       await showFileGraph(store, file, { handle, path, modified: time }, load, beforeReplace)
     }
     if (pendingOpen.cancelledByCallers) load.signal.throwIfAborted()
@@ -226,7 +229,7 @@ async function finishFileOpen(
 
 async function showFileGraph(
   store: EditorStore,
-  file: File,
+  file: DesignFile,
   {
     handle,
     path,
@@ -237,12 +240,12 @@ async function showFileGraph(
 ) {
   await untilAborted(nextFrame(), load.signal)
   load.update({ phase: 'reading', detail: file.name })
-  const isFig = isFigArchiveName(file.name)
+  const isFig = 'figBytes' in file || isFigArchiveName(file.name)
   let imported: SceneGraph
   let sourceFormat: string
   if (isFig) {
     load.update({ phase: 'decoding', detail: file.name })
-    imported = await readFigDocument(file, load.signal)
+    imported = await readFigDocument('figBytes' in file ? file.figBytes : file, load.signal)
     sourceFormat = 'fig'
   } else {
     const data = new Uint8Array(await untilAborted(file.arrayBuffer(), load.signal))
