@@ -75,6 +75,21 @@ export function createNodePreviewActions(
       marksAdded.clear()
     }
 
+    /**
+     * A change someone else makes to a previewed field, such as a collaborator's, is what the
+     * preview starts from now: cancel and undo go back to it, not past it.
+     */
+    function rebase(id: string, changes: Partial<SceneNode>) {
+      const previous = originals.get(id)
+      const node = graph.getNode(id)
+      if (!previous || !node || graph.isApplyingLayout) return
+      const keys = (Object.keys(changes) as (keyof SceneNode)[]).filter((key) =>
+        Object.hasOwn(previous, key)
+      )
+      Object.assign(previous, structuredClone(pick(node, keys)))
+      for (const key of keys) marksAdded.get(id)?.delete(key)
+    }
+
     function restoreOriginals() {
       for (const [id, previous] of originals) {
         graph.updateNodePreview(id, structuredClone(previous))
@@ -181,6 +196,7 @@ export function createNodePreviewActions(
       subscriptions.push(ctx.onEditorEvent(event, preview.cancel))
     }
     subscriptions.push(
+      ctx.onEditorEvent('node:updated', rebase),
       ctx.onEditorEvent('node:deleted', (id) => {
         if (targets.has(id) || originals.has(id)) preview.cancel()
       })

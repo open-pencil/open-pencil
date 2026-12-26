@@ -84,6 +84,33 @@ describe('owned node previews', () => {
     }
   )
 
+  test('cancel and undo go back to what another writer gave a previewed field', () => {
+    const editor = createEditor()
+    try {
+      const node = editor.graph.createNode('FRAME', editor.state.currentPageId)
+      const peerSets = (opacity: number) =>
+        editor.graph.runOutsideEdits(() => editor.graph.updateNode(node.id, { opacity }))
+
+      const cancelled = editor.beginNodePreview('Opacity')
+      cancelled.update(node.id, { opacity: 0.5 })
+      peerSets(0.8)
+      cancelled.update(node.id, { opacity: 0.4 })
+      cancelled.cancel()
+      expect(node.opacity).toBe(0.8)
+      expect(node.source.editedFields).toContain('opacity')
+
+      const committed = editor.beginNodePreview('Opacity')
+      committed.update(node.id, { opacity: 0.5 })
+      peerSets(0.7)
+      committed.update(node.id, { opacity: 0.4 })
+      committed.commit()
+      editor.undoAction()
+      expect(node.opacity).toBe(0.7)
+    } finally {
+      editor.dispose()
+    }
+  })
+
   test('publishes layout children with their layout provenance and preserves one-step undo', () => {
     const editor = createEditor()
     try {
