@@ -46,22 +46,29 @@ export function createFileGuard({
    * `replaceable`, but not once it changed again. The returned guard is called with the save's
    * file, and stays with it, as Save As may move the document to another meanwhile.
    *
-   * A document read in place of the one being saved, as by a reload, brings the time of a version
-   * the save does not hold, so the save keeps to the time it was asked at.
+   * Once another document is read in place of the one being saved, as by a reload, the file's time
+   * is of a version the save does not hold: the save then writes only the file it was asked for,
+   * as it was then.
    */
   function guardSave(replaceable?: ChangedFile): SaveGuard {
     const saved = getGraph()
-    const asked = getSourceModified()
-    const knownNow = () => (getGraph() === saved ? getSourceModified() : asked)
+    const askedFor = sourceFile()
+    const askedAt = getSourceModified()
     return () => {
       const file = sourceFile()
       const allowed = replaceable && savesTo(replaceable.file) ? replaceable.modified : null
-      let known = knownNow()
+      const sameFile = savesTo(askedFor)
+      let known = getSourceModified()
+      let superseded = getGraph() !== saved
       return async () => {
         const now = await readFileModified(file)
         // Read after the file's time, so a save that finished meanwhile compares as its own write.
-        if (savesTo(file)) known = knownNow()
-        if (known === null || now === null || now === known || now === allowed) return
+        if (savesTo(file)) {
+          known = getSourceModified()
+          superseded ||= getGraph() !== saved
+        }
+        if (now === null || now === allowed) return
+        if (superseded ? sameFile && now === askedAt : known === null || now === known) return
         throw new FileChangedOnDiskError({ file, modified: now })
       }
     }

@@ -105,16 +105,23 @@ test('a save of the document a reload replaces never writes over the version it 
   store.markDocumentChanged()
   file.modified = 5
   held = true
-  const reloading = store.reloadDiscardingChanges()
-  await vi.waitFor(() => expect(reads).toHaveLength(1))
-  const saving = store.saveFigFile().catch((error: unknown) => error)
-  // The save has taken its copy and checks the file, which waits until the reload is done.
-  await vi.waitFor(() => expect(reads).toHaveLength(2))
-  held = false
-  reads[0].resolve(undefined)
-  await reloading
-  reads[1].resolve(undefined)
-  expect(await saving).toBeInstanceOf(FileChangedOnDiskError)
-  expect(file.written).toBe(false)
-  store.dispose()
+  const outgoing = store.graph
+  try {
+    const reloading = store.reloadDiscardingChanges()
+    await vi.waitFor(() => expect(reads).toHaveLength(1))
+    const saving = store.saveFigFile().catch((error: unknown) => error)
+    // The save has taken its copy and checks the file, which waits until the reload is done.
+    await vi.waitFor(() => expect(reads).toHaveLength(2))
+    held = false
+    reads[0].resolve(undefined)
+    await reloading
+    expect(store.graph === outgoing).toBe(false)
+    reads[1].resolve(undefined)
+    expect(await saving).toBeInstanceOf(FileChangedOnDiskError)
+    expect(file.written).toBe(false)
+  } finally {
+    held = false
+    for (const read of reads) read.resolve(undefined)
+    store.dispose()
+  }
 })
