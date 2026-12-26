@@ -163,13 +163,16 @@ export async function prepareTextFonts(
     completed: scripts.length,
     total: scripts.length
   })
-  // Without a platform that draws emoji, emoji are drawn with Noto, the installed font or else a
-  // web font loaded for just these: the saved ones, and the ones the layout leaves to the emoji metrics font.
+  // Without a platform that draws emoji, emoji are drawn with Noto, loaded for just these: the
+  // saved ones, and the ones the layout leaves to the emoji metrics font. An installed Noto comes
+  // second, because it may be the bitmap build, which CanvasKit cannot draw.
   const emoji =
     requirements.nodes.map(savedEmojiCharacters).join('') +
     requirements.nodes.map(laidOutEmojiCharacters).join('')
-  if (emoji && !canDrawPlatformEmoji())
-    await fontManager.loadFont(NOTO_COLOR_EMOJI_FAMILY, 'Regular', emoji)
+  if (emoji && !canDrawPlatformEmoji()) {
+    const web = await fontManager.loadRemoteFont(NOTO_COLOR_EMOJI_FAMILY, 'Regular', emoji)
+    if (!web) await fontManager.loadLocalFont(NOTO_COLOR_EMOJI_FAMILY)
+  }
   const changed =
     fontManager.generation() !== generationBefore ||
     Object.values(fallbacks).some((families) => families.length > 0)
