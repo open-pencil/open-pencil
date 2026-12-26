@@ -45,6 +45,9 @@ const HTML_MODES = new Set(['fragment', 'standalone'])
 const HTML_ASSETS = new Set(['inline', 'external'])
 const HTML_FONTS = new Set(['assets', 'none'])
 
+/** Options `export` no longer takes, which citty would pass over and export the page anyway. */
+const REMOVED_OPTIONS = ['thumbnail', 'width', 'height']
+
 export interface ExportArgs {
   file?: string
   output?: string
@@ -359,6 +362,12 @@ export default defineCommand({
     }
   },
   async run({ args }) {
+    const removed = REMOVED_OPTIONS.find((name) => name in args)
+    if (removed) {
+      printError(`--${removed} was removed. Use --scale to size an export.`)
+      process.exit(1)
+    }
+
     const format = args.format.toUpperCase()
     if (!ALL_FORMATS.has(format)) {
       printError(`Invalid format "${args.format}". Use ${FORMAT_LIST}.`)
