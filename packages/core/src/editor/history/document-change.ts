@@ -22,7 +22,7 @@ import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 
 import { diffFields, type FieldChanges } from './diff'
 import { depthIn, lineage, pageOf, type Lookup } from './lineage'
-import { onOutlineMove } from './page-outline'
+import { onOutlineMove } from './page/outline'
 import {
   adoptChanges,
   adoptRecordChanges,
@@ -32,6 +32,7 @@ import {
   type RecordCopies,
   type Side
 } from './records'
+import { renamesTo } from './renamed-layers'
 
 /**
  * The fields an edit changed on a layer that exists on both sides. Source metadata is compared
@@ -127,10 +128,7 @@ export function followRenames(
   renames: readonly RenameBatch[],
   side: Side
 ): void {
-  const batches = side === 'after' ? renames : renames.toReversed()
-  for (const batch of batches) {
-    const pairs = side === 'after' ? batch : batch.map(([from, to]) => [to, from] as const)
-    const renamed = new Map(pairs)
+  for (const renamed of renamesTo(renames, side)) {
     renameKeptOverrides(graph, renamed)
     renameRemovedCopies(graph, renamed)
   }

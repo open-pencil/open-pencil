@@ -38,6 +38,7 @@ import { kickSyncEngine } from '@/app/storage/sync'
 import { activeTab, documentStores, prepareForReload } from '@/app/tabs'
 import CampaignPromptHost from '@/components/campaigns/CampaignPromptHost.vue'
 import { CloudHosts } from '@/components/cloud/integration'
+import FileConflictDialog from '@/components/document/FileConflictDialog.vue'
 import OpenURLDialog from '@/components/document/open-url/OpenURLDialog.vue'
 import UnsavedChangesDialog from '@/components/document/UnsavedChangesDialog.vue'
 import LibraryBrowserDialog from '@/components/libraries/browser/LibraryBrowserDialog.vue'
@@ -129,6 +130,7 @@ onMounted(() => {
   <SaveToHost />
   <CloudHosts />
   <UnsavedChangesDialog />
+  <FileConflictDialog />
   <OpenURLDialog />
   <LibraryManagerDialog v-model="libraryManagerOpen" :initial-section="libraryManagerSection" />
   <LibraryBrowserDialog />

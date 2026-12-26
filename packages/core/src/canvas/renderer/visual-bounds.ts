@@ -40,6 +40,22 @@ export function subtreeVisualBounds(
   return subtreeRenderBounds(graph, node, toFrame, { reach: 'drawn', preview }) ?? origin(toFrame)
 }
 
+/** The union of what `drawn` tells of each visible layer; null when none is visible. */
+function unionDrawn(
+  graph: SceneGraph,
+  nodeIds: readonly string[],
+  drawn: (node: SceneNode, matrix: Mat3) => VisualBounds
+): VisualBounds | null {
+  let bounds: VisualBounds | null = null
+  for (const nodeId of nodeIds) {
+    const node = graph.getNode(nodeId)
+    if (!node?.visible) continue
+    const layer = drawn(node, getWorldMatrix(node, graph))
+    if (isFiniteVisualBounds(layer)) bounds = unionVisualBounds(bounds, layer)
+  }
+  return bounds
+}
+
 /**
  * What the layers and their visible descendants draw, in page coordinates, as far as the canvas
  * draws their effects; null when none is visible.
@@ -48,16 +64,12 @@ export function computeContentBounds(
   graph: SceneGraph,
   nodeIds: readonly string[]
 ): VisualBounds | null {
-  let bounds: VisualBounds | null = null
-  for (const nodeId of nodeIds) {
-    const node = graph.getNode(nodeId)
-    if (!node?.visible) continue
-    const drawn = subtreeVisualBounds(graph, node, getWorldMatrix(node, graph))
-    if (isFiniteVisualBounds(drawn)) {
-      bounds = unionVisualBounds(bounds, drawn)
-    }
-  }
-  return bounds
+  return unionDrawn(graph, nodeIds, (node, matrix) => subtreeVisualBounds(graph, node, matrix))
+}
+
+/** Whether a matrix only moves what it maps, so a box stays as tight as what it holds. */
+export function isTranslation(matrix: Mat3): boolean {
+  return matrix[0] === 1 && matrix[1] === 0 && matrix[3] === 0 && matrix[4] === 1
 }
 
 function isAffine(matrix: Mat3): boolean {
@@ -172,6 +184,18 @@ export class RenderedBoundsCache {
       measured.set(node, own)
     }
     return own ?? NOTHING_DRAWN
+  }
+
+  /**
+   * `computeContentBounds` for callers that ask again after each edit: only layers changed since
+   * are measured. A turned layer is walked whole, as the box of its own box would be too large.
+   */
+  contentBounds(graph: SceneGraph, nodeIds: readonly string[]): VisualBounds | null {
+    return unionDrawn(graph, nodeIds, (node, matrix) =>
+      isTranslation(matrix)
+        ? mapLayerBounds(matrix, this.ownAxes(graph, node))
+        : subtreeVisualBounds(graph, node, matrix)
+    )
   }
 
   clear(): void {

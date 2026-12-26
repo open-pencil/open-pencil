@@ -49,6 +49,11 @@ export const filesMessageDefaults = {
   saveBeforeClosing: params('Save changes to “{name}”?'),
   saveBeforeClosingDescription: 'Your changes will be discarded if you close without saving.',
   discard: 'Don’t Save',
+  replaceChangedFile: params('“{name}” changed on disk. Replace it?'),
+  replaceChangedFileDescription:
+    'Another program changed this file after you opened it. Replacing it discards those changes; reloading discards yours.',
+  replaceFile: 'Replace',
+  reloadFile: 'Reload',
   clipboardImageUnavailableWeb:
     'Pasted design includes 1 image that cannot be loaded in the web app. Use the desktop app to include it.',
   clipboardImagesUnavailableWeb: params(

@@ -513,9 +513,10 @@ becomes a conflict to resolve. Independent saves from two windows on one device 
 whichever of them uploaded first; nothing is lost, and the other asks how to resolve it. Windows
 share one queue, so any window's engine may upload or park another's save; what each engine does to
 a document, a failure included, reaches the other windows of the origin over a BroadcastChannel,
-where the browser has one; without it, other windows hear of it only when they next read the
-document's state. The engines take turns under one Web Lock, a whole pass each, upload included,
-so no two send or record the same save at once; saves and conflict choices never wait on it.
+where the browser has one, so a room's saver hears of its own saves wherever they ran; without it,
+other windows hear of it only when they next read the document's state. The engines take turns
+under one Web Lock, a whole pass each, upload included, so no two send or record the same save at
+once; saves and conflict choices never wait on it.
 
 Going back to an older build on the same storage is not supported for queued work. The older build
 opens the same outbox and copies, so it can drop a queued save that a newer build held aside for
@@ -524,12 +525,15 @@ with no choice offered; returning to the newer build does not restore a dropped 
 databases keep their versions, since a build that asked for a newer one would wait for every open
 tab of the older build to close.
 
-Opening a Cloud document also joins its room on the relay. An empty
-room takes the first editor's document once the relay has answered; a tab that opened the stored
+Opening a Cloud document also joins its room on the relay. An empty room takes the first editor's
+document once the relay has answered; a tab that opened the stored
 file takes the room's copy when the room already has one, because each read of a `.fig` gives the
 layers new IDs. One signed-in editor, the one with the lowest presence client, saves for the room;
-the others drop their queued uploads and count their edits as saved. Guests who open a link join
-the room with the link's permission and never save.
+the others count their edits as saved, and a tab that stops saving drops the saves it made for the
+room, once those still being written have landed. Guests who open a link join
+the room with the link's permission and never save. The saver replaces a revision its own save
+conflicts with, since the room holds every edit in it; a save made outside the room on the same
+device keeps its conflict for the person, and the room's saves wait behind it until they choose.
 
 The room says what is unsaved, not the tab. Each peer counts its own edits to the room's document
 under its Yjs client in the `edits` map, and the saver copies the counts its upload held into
@@ -775,6 +779,14 @@ row is written in the same transaction as the change that caused it, payloads ar
 and a worker claims bounded batches with retries. The Node runtime sends through SMTP with
 Nodemailer. On Cloudflare, Email Service sends what a request queued once the request finishes, and
 a Cron Trigger retries the rest; `email.transport = "none"` disables delivery.
+
+## Webhooks
+
+A workspace's admins name endpoints that hear about its documents, versions, statuses, comments, and members (`packages/cloud/src/contract/webhooks.ts`). A domain records an event through the `WebhookRecorder` in the transaction that made the change, so one that rolls back sends nothing: the recorder writes one `webhook_delivery` row for each endpoint that subscribes, its body encrypted with a key derived from the server's secret and the endpoint. `document.changed` coalesces: the first save of a burst waits five minutes as a pending row, and later saves only replace its body, through a unique index on pending rows' coalesce key.
+
+Delivery mirrors the email outbox: a batch is claimed with `FOR UPDATE SKIP LOCKED`, each send first renews its claim and checks that the endpoint is still on and its plan still includes webhooks, each request is signed as Standard Webhooks describe (`v1` HMAC-SHA256, with every secret rotated out in the last day beside the new one), and failures back off from a minute to four hours over twelve attempts. A `410` pauses the endpoint, as do three days without a success, and its admins get an email. Runtimes own the transport: unless the server allows private addresses, both refuse any that is not public: Node resolves the host once and pins the connection to the checked addresses; a Worker resolves and checks the host, then fetches by name, since it cannot pin. Neither follows redirects or uses a response body: Node discards it as it arrives, and a Worker cancels it.
+
+Layer statuses live inside the document, which the server never decodes, so each save from the editor lists its layers with a status, and the server keeps the list with the revision and compares it with the previous revision's to tell `status.changed` (`packages/cloud/src/server/webhooks/revisions.ts`). An empty list says no layer has a status, so the ones the previous revision had are told as removed. A save that leaves `statuses` out, as an older editor's does, or one whose document has an unloaded page or more layers with a status than the contract takes (`src/app/cloud/documents/layer-statuses.ts`), says nothing about them, so neither it nor the save after it is told as changing any. Restoring a version carries its list over and is told like a save. The server takes the editor's word for the list: an event says what the person who saved reported, as anyone who may edit could have set those statuses.
 
 ## Tests
 

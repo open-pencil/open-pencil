@@ -10,15 +10,17 @@ export interface CompileOptions {
   target?: string
 }
 
+const RAW_TEXT = 'raw-text'
+
 /** Text imported as `?raw`, as workspace packages' sources, which Bun resolves to, import it. */
 const rawText: BunPlugin = {
   name: 'open-pencil:raw-text',
   setup(build) {
     build.onResolve({ filter: /\?raw$/ }, ({ path, importer }) => ({
       path: resolve(dirname(importer), path.slice(0, -'?raw'.length)),
-      namespace: 'raw-text'
+      namespace: RAW_TEXT
     }))
-    build.onLoad({ filter: /.*/, namespace: 'raw-text' }, async ({ path }) => ({
+    build.onLoad({ filter: /.*/, namespace: RAW_TEXT }, async ({ path }) => ({
       contents: await readFile(path, 'utf8'),
       loader: 'text'
     }))
@@ -46,12 +48,13 @@ function engineFiles(root: string): string[] {
 /**
  * Compiles `entrypoints` into one program, the first of them its main module. The other
  * files, and the engines' WebAssembly, are embedded under their own names beside it, where
- * `new URL('./<file>', import.meta.url)` looks once modules are bundled.
+ * `new URL('./<file>', import.meta.url)` looks once modules are bundled. Returns every file the
+ * program bundles or embeds, whose licenses it carries.
  */
 export async function compileProgram(
   entrypoints: string[],
   { root, outfile, target }: CompileOptions
-): Promise<void> {
+): Promise<string[]> {
   const result = await Bun.build({
     entrypoints: [...entrypoints, ...engineFiles(root)],
     naming: { entry: '[name].[ext]', asset: '[name].[ext]' },
@@ -61,6 +64,7 @@ export async function compileProgram(
     bytecode: true,
     minify: true,
     plugins: [rawText, selfContainedCSSTree],
+    metafile: true,
     compile: {
       outfile: resolve(outfile),
       trim: true,
@@ -69,6 +73,11 @@ export async function compileProgram(
     throw: false
   })
   if (!result.success) throw new AggregateError(result.logs, 'The program did not compile')
+  if (!result.metafile) throw new Error('The build reported no metafile')
+  // The metafile names a file a plugin loads by its namespace and path.
+  return Object.keys(result.metafile.inputs).map((input) =>
+    resolve(input.startsWith(`${RAW_TEXT}:`) ? input.slice(RAW_TEXT.length + 1) : input)
+  )
 }
 
 /** The files in `folder` matching `pattern`, as absolute paths in a stable order. */
@@ -89,9 +98,9 @@ function runtimeFiles(root: string): string[] {
 }
 
 /** Compiles the CLI, from the packages' built `dist`, with ELK's layout worker. */
-export async function compileCLI(options: CompileOptions): Promise<void> {
+export async function compileCLI(options: CompileOptions): Promise<string[]> {
   const { root } = options
-  await compileProgram(
+  return compileProgram(
     [
       join(root, 'packages/cli/bin/compiled.js'),
       join(root, 'packages/core/dist/layout/arrange/worker.js'),

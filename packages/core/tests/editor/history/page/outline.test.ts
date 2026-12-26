@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { createEditor } from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 
-import { restoredPageOutline, type PageOutline } from '#core/editor/history/page-outline'
+import { restoredPageOutline, type PageOutline } from '#core/editor/history/page/outline'
 
 const folder = (id: string, parentId: string | null = null, name = id) => ({ id, parentId, name })
 const page = (id: string, parentId: string | null = null) => ({ id, parentId })

@@ -1,0 +1,1 @@
+- `npm install -g @open-pencil/cli` also installs the CLI compiled for macOS, Windows, or Linux on x64, which starts several times faster; `OPENPENCIL_CLI=js` runs the JavaScript build instead.

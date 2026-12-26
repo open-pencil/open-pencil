@@ -7,7 +7,7 @@ import { bold, fmtList, entity } from '#cli/format'
 import { loadToolResult } from '#cli/tool-data'
 
 export default defineCommand({
-  meta: { description: 'List pages in a document' },
+  meta: { name: 'pages', description: 'List pages in a document' },
   args: documentArgs,
   async run({ args }) {
     const data = await loadToolResult<ListPagesResult>(args.file, 'list_pages', {}, args)

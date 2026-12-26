@@ -27,22 +27,25 @@ export function createDocumentIOActions(
 
   void prefetchFigmaSchema()
 
-  const { reloadFromDisk } = createReloadActions({
+  const reloadActions = createReloadActions({
     editor,
     state,
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
     hasUnsavedChanges: () => sourceActions.hasUnsavedChanges(),
+    whenSavesSettled: () => sourceActions.whenSavesSettled(),
     markDocumentSaved: (modified) => {
       sourceActions.markDocumentSaved()
       sourceActions.noteSourceRead(modified)
     },
     preparationController
   })
+  const { reloadFromDisk } = reloadActions
   const { startWatchingFile, stopWatchingFile } = createFileWatcher({
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
     getLastWriteTime: sourceState.getLastWriteTime,
+    getSourceModified: sourceState.getSourceModified,
     reloadFromDisk: () => {
       void reloadFromDisk()
     }
@@ -53,6 +56,7 @@ export function createDocumentIOActions(
     state,
     stopWatchingFile,
     startWatchingFile,
+    withdrawReloadOffer: reloadActions.withdrawReloadOffer,
     getRenderer: () => editor.renderer,
     ...sourceState
   })
@@ -84,6 +88,7 @@ export function createDocumentIOActions(
     getStorageBinding: sourceState.getStorageBinding,
     getStorageSaveBase: sourceState.getStorageSaveBase,
     setStorageSaveBase: sourceState.setStorageSaveBase,
+    setStorageSaveRoom: sourceState.setStorageSaveRoom,
     hasWritableSource: sourceState.hasWritableSource,
     getRecoveryId: sourceActions.getRecoveryId,
     adoptRecoverySnapshot: sourceActions.adoptRecoverySnapshot,
@@ -99,6 +104,9 @@ export function createDocumentIOActions(
     startWatchingCurrentFile: sourceActions.startWatchingCurrentFile,
     /** Reloads the file, or with unsaved changes offers to, as when it changed on disk. */
     reloadFromDisk: () => void reloadFromDisk(),
+    /** Reads the file again in place of the document, whatever edits it holds. */
+    reloadDiscardingChanges: reloadActions.reload,
+    askInPlaceOfOffer: reloadActions.askInPlaceOfOffer,
     disposeDocumentIO: sourceActions.disposeDocumentIO,
     openFigFile,
     openDOMFile,
@@ -114,6 +122,7 @@ export function createDocumentIOActions(
     markDocumentChanged: sourceActions.markDocumentChanged,
     adoptChanges: sourceActions.adoptChanges,
     saveFigFile: sourceActions.saveFigFile,
-    saveFigFileAs: sourceActions.saveFigFileAs
+    saveFigFileAs: sourceActions.saveFigFileAs,
+    whenSavesSettled: sourceActions.whenSavesSettled
   }
 }

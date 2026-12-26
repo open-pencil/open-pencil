@@ -6,7 +6,7 @@ import {
 } from '@open-pencil/scene-graph/plugin-data'
 import { randomHex } from '@open-pencil/std/random'
 
-import { reportOutlineMove } from '#core/editor/history/page-outline'
+import { reportOutlineMove } from '#core/editor/history/page/outline'
 
 export interface PageTreeItem {
   kind: 'page' | 'folder'

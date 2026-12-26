@@ -7,14 +7,12 @@ import type {
   SceneNode
 } from '@open-pencil/scene-graph'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
-import { keepUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import {
   OPEN_PENCIL_PLUGIN_DATA,
   readPluginData,
   withPluginData
 } from '@open-pencil/scene-graph/plugin-data'
 
-import { orderCanvases } from '#core/editor/pages/folders'
 import type { EditorContext } from '#core/editor/types'
 import { setDefaultPageBackground } from '#core/figma-api/page-backgrounds'
 import { abandonFigPageLoad } from '#core/kiwi/fig/population/client'
@@ -34,8 +32,9 @@ import {
   type SelectionChange,
   type StoredLayer
 } from './document-change'
-import { flatOutline, outlinePages, restoredPageOutline } from './page-outline'
+import { deletePagesAgain, pagesInUse, restorePageOutline } from './page/replay'
 import { writeRecord, type RecordChange, type Side } from './records'
+import { carryChildren, keepLiveOrder, renamesTo } from './renamed-layers'
 
 /** Keys of an object or a map, with its entries, so both merge the same way. */
 function entriesOf(value: unknown): Map<unknown, unknown> | null {
@@ -241,58 +240,6 @@ function restoredPluginData(states: FieldStates, side: Side): unknown {
   return [...restoredEntries(live, before, after, side, 1).values()]
 }
 
-/**
- * Merges the page outline item by item once the canvases are back, so undoing one person's folder
- * edit keeps the folders and placements others changed since, and puts the canvases in its order.
- */
-function restorePageOutline(
-  graph: SceneGraph,
-  change: DocumentChange,
-  side: Side,
-  staying: ReadonlySet<string>
-): void {
-  const field = OPEN_PENCIL_PLUGIN_DATA.pageFolders
-  const root = graph.getNode(graph.rootId)
-  if (!root) return
-  const fields = change.updated.find((update) => update.id === root.id)?.fields
-  const stored = {
-    before: readPluginData(fields?.before.pluginData, field),
-    after: readPluginData(fields?.after.pluginData, field)
-  }
-  const livePages = graph.getPages().map((page) => page.id)
-  const internal = new Set(graph.getPages(true).map((page) => page.id))
-  for (const id of livePages) internal.delete(id)
-  const canvases = (of: Side) =>
-    change.children[of]
-      .find((list) => list.id === root.id)
-      ?.childIds.filter((id) => !internal.has(id))
-  if (isEqual(stored.before, stored.after) && !canvases(side)) return
-
-  const live = readPluginData(root.pluginData, field) ?? []
-  // Without folders on any side, the canvases' own order is the whole outline.
-  if (live.length === 0 && !stored.before && !stored.after) return
-  // A side without folders has its pages in the order of its canvases, which is the other side's
-  // when the edit did not reorder them.
-  const outlineOf = (of: Side, counterpart: Side) =>
-    stored[of] ?? flatOutline(canvases(of) ?? outlinePages(stored[counterpart] ?? []))
-  const listed = new Set(live.map((item) => item.id))
-  const opposite = side === 'before' ? 'after' : 'before'
-  const outline = restoredPageOutline({
-    // Pages the outline does not list follow at the root.
-    live: [...live, ...flatOutline(livePages.filter((id) => !listed.has(id)))],
-    recorded: outlineOf(side, opposite),
-    other: outlineOf(opposite, side),
-    moved: change.movedPageItems,
-    staying
-  })
-  const folders = outline.some((item) => item.name !== undefined) ? outline : undefined
-  const pluginData = withPluginData(root.pluginData, field, folders)
-  if (!isEqual(pluginData, root.pluginData)) {
-    graph.restoreNodeProperties(root.id, { pluginData }, [])
-  }
-  orderCanvases(graph, outlinePages(outline))
-}
-
 function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void {
   const node = graph.getNode(update.id)
   if (!node) return
@@ -353,41 +300,6 @@ function keepOthersLayers(graph: SceneGraph, removed: readonly StoredLayer[]): v
       graph.insertChildAt(childId, holder.id, holder.childIds.indexOf(outermost.id))
     }
   }
-}
-
-/** Layers under `removed` ones that are not removed with them, outermost first. */
-function unrecordedChildren(graph: SceneGraph, removed: readonly StoredLayer[]): string[] {
-  const removedIds = new Set(removed.map((node) => node.id))
-  return removed.flatMap(({ id }) =>
-    (graph.getNode(id)?.childIds ?? []).filter((childId) => !removedIds.has(childId))
-  )
-}
-
-/** The pages among `created` that hold layers someone else put there since, which stay. */
-function pagesInUse(graph: SceneGraph, created: readonly StoredLayer[]): Set<string> {
-  const pages = new Set(created.flatMap((node) => (node.type === 'CANVAS' ? [node.id] : [])))
-  if (pages.size === 0) return pages
-  const used = new Set(unrecordedChildren(graph, created).map((id) => graph.pageOf(id)))
-  return new Set([...pages].filter((id) => used.has(id)))
-}
-
-/**
- * Deletes the pages a step deletes as they are now, as deleting them by hand does: with layers
- * loaded, drawn, or moved there since, and keeping main components used elsewhere. Returns the
- * recorded layers left to delete, those that were on no deleted page.
- */
-function deletePagesAgain(graph: SceneGraph, deleted: readonly StoredLayer[]): StoredLayer[] {
-  const pageIds = deleted.flatMap((node) => (node.type === 'CANVAS' ? [node.id] : []))
-  if (pageIds.length === 0) return [...deleted]
-  const inPages = new Set(pageIds)
-  // Parents come first, so a layer's page is known before the layer.
-  const elsewhere = deleted.filter(({ id, parentId }) => {
-    if (parentId && inPages.has(parentId)) inPages.add(id)
-    return !inPages.has(id)
-  })
-  keepUsedMainComponents(graph, pageIds)
-  for (const id of pageIds) graph.deleteNode(id)
-  return elsewhere
 }
 
 /**
@@ -451,17 +363,21 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
     }
     // Parents come first, so a layer never moves under one of its own descendants.
     const broughtBack = new Set(restored.map(({ id }) => id))
+    const renames = renamesTo(change.renames, side)
+    // Before pages that stay are known: those are never renamed, so nothing is carried off them.
+    const recorded = side === 'before' ? change.created : change.deleted
+    const carried = carryChildren(graph, recorded, restored, renames)
     for (const list of change.children[side]) {
       const placed = list.placed?.filter((id) => !staying.has(id))
       restoreChildList(graph, placed ? { ...list, placed } : list, broughtBack)
     }
-    if (side === 'before') for (const id of pagesInUse(graph, change.created)) staying.add(id)
+    if (side === 'before') for (const id of pagesInUse(graph, recorded)) staying.add(id)
     const removed =
       side === 'before'
-        ? change.created.filter((node) => !staying.has(node.id))
-        : deletePagesAgain(graph, change.deleted)
-    // Layers that survive have moved out of the removed ones by now, except ones the edit never
-    // touched, such as a collaborator's put into an agent's frame: those move out here.
+        ? recorded.filter((node) => !staying.has(node.id))
+        : deletePagesAgain(graph, recorded)
+    // Layers that survive have moved out of the removed ones by now, except untouched ones not
+    // carried over, such as a collaborator's put into an agent's frame: those move out here.
     keepOthersLayers(graph, removed)
     for (const node of removed) graph.deleteNode(node.id)
     for (const update of change.updated) {
@@ -473,6 +389,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
       const node = sized ? graph.getNode(update.id) : undefined
       if (node) restoredHuggedSize(node)
     }
+    keepLiveOrder(graph, carried, change.children, renames, side)
     restorePageOutline(graph, change, side, staying)
   })
   // What variant switches kept for layers the edit renamed, and the copies removed inside them,

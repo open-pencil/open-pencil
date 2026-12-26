@@ -49,6 +49,11 @@ export type StorageSaveBase = {
   localRevision: number | null
   /** The provider revision the content builds on. */
   remoteRevision: string | null
+  /**
+   * The room the save that left this base was written for, as the tab followed its document when
+   * the save's file was captured; none for a save of no room, or content that is no save.
+   */
+  roomId?: string
 }
 
 /**
