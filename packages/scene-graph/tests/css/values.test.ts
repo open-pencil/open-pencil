@@ -46,6 +46,19 @@ describe('parseCSSDeclarations', () => {
     ])
   })
 
+  test('copies a function as written, however deep it nests', () => {
+    const nested = 'x('.repeat(20_000) + ')'.repeat(20_000)
+    expect(parseCSSDeclarations(`--deep:${nested};top:0`)).toEqual([
+      ['--deep', nested],
+      ['top', '0']
+    ])
+    // An unclosed function or string holds the rest, without a closing mark of its own.
+    expect(parseCSSDeclarations('width:calc( 1px + 2px;top:0')).toEqual([
+      ['width', 'calc( 1px + 2px;top:0']
+    ])
+    expect(parseCSSDeclarations('content: "a;b')).toEqual([['content', '"a;b']])
+  })
+
   test('ignores comments', () => {
     expect(parseCSSDeclarations('/* top: 1px; */ top: /* two */ 2px')).toEqual([['top', '2px']])
   })

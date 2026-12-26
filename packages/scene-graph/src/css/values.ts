@@ -75,8 +75,9 @@ export function parseCSSDeclarations(css: string): [property: string, value: str
   const declarations = ['']
   for (const node of valueParser(css).nodes) {
     if (node.type === 'comment') continue
-    const [rest, ...next] =
-      node.type === 'word' ? node.value.split(';') : [valueParser.stringify(node)]
+    // Copied from the source, as stringifying a function recurses through what it nests.
+    const text = css.slice(node.sourceIndex, node.sourceEndIndex)
+    const [rest, ...next] = node.type === 'word' ? text.split(';') : [text]
     declarations[declarations.length - 1] += rest
     for (const part of next) declarations.push(part)
   }
