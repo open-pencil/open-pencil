@@ -10,6 +10,7 @@ mod layers;
 mod locked_ratio;
 mod passes;
 mod read;
+mod scales;
 
 pub use apply::apply;
 pub use fields::{EffectProperty, Field, PaintList, Target};
@@ -18,3 +19,4 @@ pub use read::{Binding, bindings};
 pub(crate) use read::{
     claimed_targets, consumption_entries, entry_binding, is_unit, named_variable, names_variable,
 };
+pub use scales::{OPACITY_UNIT, Scales};

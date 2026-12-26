@@ -1,7 +1,5 @@
 import { asCrateWrites, LENIENT, withoutCopiedDefaults } from '#fig-tests/helpers/fig-crate'
-import { parseFigBuffer } from '#fig/archive/index'
 import { createFigDocumentSession } from '#fig/document/session'
-import { isBlobIndexField } from '#fig/node-change/blobs'
 import { isEqual, keyBy, mapKeys, mapValues, pick, union } from 'es-toolkit'
 import * as v from 'valibot'
 
@@ -16,6 +14,7 @@ import { swappedInMissingComponent } from '@open-pencil/scene-graph/instances/ov
 import { appendAll } from '@open-pencil/std/arrays'
 import { isRecord } from '@open-pencil/std/records'
 
+import { BlobIndexes } from './blobs'
 import { difference, readWithCrate } from './crate'
 
 /** What the crate gives each layer so far: its place in the tree, its component links, what it
@@ -30,6 +29,9 @@ const FIELDS = [
   'componentPropertyAssignments',
   'componentPropertyValues'
 ] as const satisfies ReadonlyArray<keyof SceneNode>
+
+/** The layer fields these trees compare, by the names a layer has them under. */
+export const TREE_FIELDS: ReadonlySet<string> = new Set([...FIELDS, 'source', 'instanceOverrides'])
 
 const fieldsSchema = v.record(v.string(), v.unknown())
 const sourceSchema = v.looseObject({
@@ -87,38 +89,11 @@ function overrides(graph: SceneGraph, { id, instanceOverrides }: SceneNode) {
   )
 }
 
-/** A file's blobs, each by its bytes: a layer keeps a blob's bytes where the file has its index. */
-class BlobIndexes {
-  private readonly indexes = new Map<unknown, number>()
-
-  private readonly blobs: readonly Uint8Array[]
-
-  constructor(file: Uint8Array) {
-    this.blobs = parseFigBuffer(new Uint8Array(file).buffer).blobs
-    for (const [index, blob] of this.blobs.entries()) {
-      const key = Bun.hash(blob)
-      if (!this.indexes.has(key)) this.indexes.set(key, index)
-    }
-  }
-
-  /** The first blob holding these bytes, as files repeat blobs. */
-  of(bytes: Uint8Array): number | string {
-    return this.indexes.get(Bun.hash(bytes)) ?? 'not a blob of the file'
-  }
-
-  first(index: number): number | string {
-    return index in this.blobs ? this.of(this.blobs[index]) : index
-  }
-}
-
 type Source = v.InferOutput<typeof sourceSchema>
 
 /** What the crate says a layer keeps, as `keptSource` gives the reader's: repeats of one blob as one. */
 const crateSource = (source: Source, blobs: BlobIndexes): Source => {
-  const text = JSON.stringify(source, (key, inner: unknown) =>
-    isBlobIndexField(key) && typeof inner === 'number' ? blobs.first(inner) : inner
-  )
-  return v.parse(sourceSchema, withoutCopiedDefaults(JSON.parse(text) as unknown))
+  return v.parse(sourceSchema, withoutCopiedDefaults(blobs.numbered(source)))
 }
 
 /**

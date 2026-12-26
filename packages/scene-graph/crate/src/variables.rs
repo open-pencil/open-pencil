@@ -46,6 +46,12 @@ pub struct Color {
     pub a: f64,
 }
 
+impl From<Color> for open_pencil_fig::model::Color {
+    fn from(Color { r, g, b, a }: Color) -> Self {
+        Self { r, g, b, a }
+    }
+}
+
 impl Color {
     fn is_finite(&self) -> bool {
         [self.r, self.g, self.b, self.a]

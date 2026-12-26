@@ -79,7 +79,7 @@ const boundValues = (node: SceneNode) =>
  * generated frame's layers, such as a sticky's text, are built from its template rather than
  * read from records, so the crate has none for them.
  */
-function layersOf(graph: SceneGraph, page: SceneNode): SceneNode[] {
+export function layersOf(graph: SceneGraph, page: SceneNode): SceneNode[] {
   const layers = [page]
   if (isGeneratedFrame(page)) return layers
   for (const id of page.childIds) {
@@ -95,7 +95,7 @@ const ignore = () => undefined
  * How an editor load reads a file, reporting what it cannot read rather than refusing the file,
  * and applying the bounds Figma saved for instance layers, as the crate does.
  */
-const READ_AS_EDITOR = {
+export const READ_AS_EDITOR = {
   ...LENIENT,
   onUnsupportedResource: ignore,
   onUnsupportedVariableExpression: ignore,
@@ -136,8 +136,7 @@ export function readerBindings(file: Uint8Array) {
  * Where the crate's bound values differ from the layers the reader materialized, and how many
  * of the crate's values were compared. Pages pair by their GUID: the reader leaves out Figma's
  * internal page. A value the crate leaves out must be one the reader's passes leave as saved,
- * which a record keeps too. Characters' ranges are not compared: the document passes resolve a
- * layer's own bindings and its text style's, and leave its ranges as saved.
+ * which a record keeps too. Ranges of a text are compared on the finished layers (`shown.ts`).
  */
 export function bindingDifferences(
   reader: ReturnType<typeof readerBindings>,

@@ -18,7 +18,7 @@ pub struct Length {
 }
 
 impl Length {
-    pub(super) const fn pixels(value: f64) -> Self {
+    pub(in crate::convert) const fn pixels(value: f64) -> Self {
         Self {
             value,
             unit: LengthUnit::Pixels,

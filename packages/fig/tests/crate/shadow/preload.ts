@@ -14,9 +14,11 @@ import {
 } from '#fig-tests/helpers/scene-graph-crate/bindings'
 import {
   layerDifferences,
+  readBoundLayersWithCrate,
   readerLayers,
   readLayersWithCrate
 } from '#fig-tests/helpers/scene-graph-crate/layers'
+import { readerShown, shownDifferences } from '#fig-tests/helpers/scene-graph-crate/shown'
 import {
   readerTrees,
   readTreesWithCrate,
@@ -42,10 +44,10 @@ type Input = { records: NodeChange[]; blobs: Uint8Array[] } | { file: Uint8Array
 
 /**
  * A read of a page, a component, or an instance; of a document's variables; of what its layers
- * take from the variables they bind, once materialized; of the layers its records make; or of the
- * tree of layers it opens as.
+ * take from the variables they bind, once materialized; of the layers its records make; of those
+ * layers with the values their variables give them; or of the tree of layers it opens as.
  */
-type DocumentKind = 'bindings' | 'layers' | 'trees'
+type DocumentKind = 'bindings' | 'layers' | 'shown' | 'trees'
 type LayerKind = 'page' | 'component' | 'instance'
 type Kind = LayerKind | 'variables' | DocumentKind
 
@@ -183,6 +185,7 @@ spyOn(variablesModule, 'materializeVariableResources').mockImplementation(
 spyOn(materializeModule, 'materializeDocument').mockImplementation((records, blobs, options) => {
   capture(snapshot(records, blobs), 'bindings', 'document')
   capture(snapshot(records, blobs), 'layers', 'document')
+  capture(snapshot(records, blobs), 'shown', 'document')
   capture(snapshot(records, blobs), 'trees', 'document')
   return materialize.materializeDocument(records, blobs, options)
 })
@@ -190,6 +193,7 @@ spyOn(materializeModule, 'materializeFigArchive').mockImplementation((bytes, opt
   const input = () => ({ file: new Uint8Array(bytes.slice(0)) })
   capture(input, 'bindings', 'archive')
   capture(input, 'layers', 'archive')
+  capture(input, 'shown', 'archive')
   capture(input, 'trees', 'archive')
   return materialize.materializeFigArchive(bytes, options)
 })
@@ -259,7 +263,7 @@ async function compare({ kind, id, at, input }: Read): Promise<ShadowResult> {
     return result('skipped', `encoding: ${String(cause)}`)
   }
   if (kind === 'variables') return compareVariables(file, result)
-  if (kind === 'bindings' || kind === 'layers' || kind === 'trees')
+  if (kind === 'bindings' || kind === 'layers' || kind === 'shown' || kind === 'trees')
     return DOCUMENT_COMPARISONS[kind](file, result)
   let expected: InstanceOccurrence
   try {
@@ -329,6 +333,7 @@ function documentComparison<Reader, Crate>(
 const DOCUMENT_COMPARISONS = {
   bindings: documentComparison(readerBindings, readBindingsWithCrate, bindingDifferences),
   layers: documentComparison(readerLayers, readLayersWithCrate, layerDifferences),
+  shown: documentComparison(readerShown, readBoundLayersWithCrate, shownDifferences),
   trees: documentComparison(readerTrees, readTreesWithCrate, treeDifferences)
 } satisfies Record<DocumentKind, unknown>
 

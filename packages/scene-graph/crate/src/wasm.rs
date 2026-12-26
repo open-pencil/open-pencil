@@ -101,6 +101,21 @@ pub unsafe extern "C" fn read_layers(pointer: *mut u8, length: usize) -> i32 {
     }
 }
 
+/// Reads the layers the `.fig` file the host wrote at `pointer` opens as, with the values their
+/// bindings give them. Returns the length of the JSON at `result`, or -1 with `result` holding why.
+///
+/// # Safety
+/// `pointer` and `length` must come from one `alloc` call, and the host must not use them after.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn read_bound_layers(pointer: *mut u8, length: usize) -> i32 {
+    // SAFETY: the caller passes back what `alloc` gave.
+    unsafe {
+        respond(pointer, length, |document| {
+            Ok(to_string(&pages::bound_layers(document)?)?)
+        })
+    }
+}
+
 /// Reads the tree of layers the `.fig` file the host wrote at `pointer` opens as. Returns the
 /// length of the JSON at `result`, or -1 with `result` holding why.
 ///

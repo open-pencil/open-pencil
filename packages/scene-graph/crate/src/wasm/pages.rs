@@ -6,8 +6,9 @@ use open_pencil_fig::index::guid_string;
 use open_pencil_fig::{Document, Expansion, Properties};
 use serde::Serialize;
 
+use crate::bindings::bound_values;
 use crate::convert::{Layer, layer};
-use crate::variables::Id;
+use crate::variables::{Id, Variables};
 
 #[derive(Serialize)]
 pub(super) struct Pages<L> {
@@ -52,6 +53,26 @@ pub(super) fn layers(document: &Document) -> Result<Pages<Vec<Option<Layer>>>, B
         occurrences
             .map(|occurrence| Ok(layer(&*properties.of(occurrence)?, &blobs)))
             .collect()
+    })?;
+    Ok(read)
+}
+
+/// Every layer of every page as `layers` gives it, showing the values its bindings give it.
+pub(super) fn bound_layers(
+    document: &Document,
+) -> Result<Pages<Vec<Option<Layer>>>, Box<dyn Error>> {
+    let blobs = document.blobs()?;
+    let (variables, _) = Variables::read(document)?;
+    let read = pages(document, |expansion, properties| {
+        let bound = bound_values(document, expansion, properties, &variables)?;
+        let layers = bound.iter().map(|bound| {
+            let mut layer = layer(&*properties.of(bound.occurrence)?, &blobs);
+            if let Some(layer) = &mut layer {
+                layer.bind(bound);
+            }
+            Ok(layer)
+        });
+        layers.collect()
     })?;
     Ok(read)
 }
