@@ -35,7 +35,8 @@ describe('@open-pencil/data/no-hand-rolled-std-helpers', () => {
     "export const channels = (values: number[]) => values.map((c) => Math.round(c * 255).toString(16).padStart(2, '0'))",
     "export const object = (value: unknown) => typeof value === 'object' && value !== null",
     "export const fields = (value: unknown) => typeof value === 'object' && value !== null && !ArrayBuffer.isView(value)",
-    "export const pair = (a: unknown, b: unknown) => typeof a === 'object' && a !== null && !Array.isArray(b)"
+    "export const pair = (a: unknown, b: unknown) => typeof a === 'object' && a !== null && !Array.isArray(b)",
+    "export const plain = (value: unknown, lists: ArrayConstructor) => typeof value === 'object' && value !== null && !lists.isArray(value)"
   ])('accepts %s', async (source) => {
     expect(ruleDiagnostics(await lint(source, rules, path), rule)).toHaveLength(0)
   })

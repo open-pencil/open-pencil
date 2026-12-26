@@ -111,6 +111,7 @@ function rulesOutArray(node: ESTree.Expression, text: Text, value: string): bool
   return (
     call.type === 'CallExpression' &&
     isMember(call.callee, 'isArray') &&
+    text(call.callee.object) === 'Array' &&
     call.arguments.length === 1 &&
     text(call.arguments[0]) === value
   )
