@@ -1,12 +1,16 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-import type * as ComponentSetScenes from '#tests/helpers/canvas/component-sets/scene'
 import { pageScene } from '#tests/helpers/canvas/page-scene'
+import type * as AssetScenes from '#tests/helpers/components/assets/scene'
 import { documentLayerCount } from '#tests/helpers/libraries/browser/driver'
+
+function assetScene(page: Page) {
+  return pageScene<typeof AssetScenes>(() => page, '/tests/helpers/components/assets/scene.ts')
+}
 
 async function selectedNodeSnapshot(page: Page) {
   return page.evaluate(() => {
@@ -353,33 +357,62 @@ test('assets insertion accounts for entered container coordinates', async ({ pag
   canvas.assertNoErrors()
 })
 
+/** How many mounted rows hold something that leaves no room before the row under it. */
+function crowdedRows(panel: Locator) {
+  return panel.locator('[data-slot="asset-row"]').evaluateAll(
+    (rows) =>
+      rows.filter((row) => {
+        const { bottom } = row.getBoundingClientRect()
+        return [...row.children].some((child) => child.getBoundingClientRect().bottom >= bottom)
+      }).length
+  )
+}
+
 test('large asset collections mount only nearby rows in both views', async ({ page }) => {
   const canvas = new CanvasHelper(page)
   await page.goto('/?test')
   await canvas.waitForInit()
-  const scene = pageScene<typeof ComponentSetScenes>(
-    () => page,
-    '/tests/helpers/canvas/component-sets/scene.ts'
-  )
-  await scene.build('createAssetCollection', 201)
+  const count = 201
+  await assetScene(page).build('createAssetCollection', count)
   await page.getByTestId('left-panel-assets-tab').click()
   const panel = page.getByTestId('assets-panel')
   const viewport = panel.locator('[data-slot="asset-scroll"]')
+  const items = panel.getByTestId('asset-item')
   const first = panel.getByText('Asset 000', { exact: true })
   const last = panel.getByText('Asset 200', { exact: true })
   for (const view of ['Grid view', 'List view']) {
     await panel.getByRole('button', { name: view }).click()
     await expect(first).toBeInViewport()
     await expect(last).toHaveCount(0)
+    expect(await items.count()).toBeLessThan(count / 2)
+    expect(await crowdedRows(panel)).toBe(0)
     await viewport.evaluate((el) => el.scrollTo(0, el.scrollHeight))
     await expect(last).toBeInViewport()
     await expect(first).toHaveCount(0)
+    expect(await items.count()).toBeLessThan(count / 2)
   }
   await panel.getByTestId('assets-search').fill('Asset 000')
   await expect(first).toBeInViewport()
-  await expect(panel.getByTestId('asset-item')).toHaveCount(1)
+  await expect(items).toHaveCount(1)
   await page.getByTestId('left-panel-layers-tab').click()
   await expect(panel).toHaveCount(0)
+  canvas.assertNoErrors()
+})
+
+test('a jump from tall asset rows to short ones shows the rows it lands on', async ({ page }) => {
+  // Tall enough that the rows a viewport of asset rows holds fall short among page names.
+  await page.setViewportSize({ width: 1280, height: 2400 })
+  const canvas = new CanvasHelper(page)
+  await page.goto('/?test')
+  await canvas.waitForInit()
+  await assetScene(page).build('createAssetPages', 100, 30)
+  await page.getByTestId('left-panel-assets-tab').click()
+  const panel = page.getByTestId('assets-panel')
+  await expect(panel.getByText('Asset 000', { exact: true })).toBeInViewport()
+  await panel
+    .locator('[data-slot="asset-scroll"]')
+    .evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await expect(panel.getByText('Single 029', { exact: true })).toBeInViewport()
   canvas.assertNoErrors()
 })
 

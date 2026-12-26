@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { useVirtualList } from '@vueuse/core'
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal } from 'reka-ui'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
@@ -10,10 +9,11 @@ import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { instancePlacement, openLibraryBrowser, useLibraryService } from '@/app/libraries'
-import { remToPx } from '@/app/shell/root-font-size'
 import { openExternalLink } from '@/app/shell/ui'
 import AssetThumbnail from '@/components/assets-panel/AssetThumbnail.vue'
 import { findAssetPage } from '@/components/assets-panel/page'
+import { assetRows, type AssetView } from '@/components/assets-panel/rows'
+import { useAssetList } from '@/components/assets-panel/useAssetList'
 import { nodeIcon } from '@/components/icons'
 import { useLibraryEntry } from '@/components/libraries/useLibraryEntry'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -27,8 +27,6 @@ import Tip from '@/components/ui/overlay/Tip.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import type { SegmentedControlOption } from '@/components/ui/select/SegmentedControl.vue'
 import { ASSET_GRID_THUMBNAIL_SIZE, ASSET_LIST_THUMBNAIL_SIZE } from '@/constants'
-
-type AssetView = 'grid' | 'list'
 
 type LocalAsset = {
   id: string
@@ -188,45 +186,8 @@ const assetGroups = computed<AssetGroup[]>(() => {
   return [...groups.values()].sort((a, b) => a.pageName.localeCompare(b.pageName, locale.value))
 })
 
-// Each extra line is leading-3 plus mt-0.5. Short labels fit beside the size-10 thumbnail.
-function listHeight(asset: LocalAsset) {
-  const lines =
-    Number(asset.variants.length > 0) + Number(!!asset.description) + Number(asset.hasConflicts)
-  return Math.max(2.5, 1 + lines * 0.875) + 0.5
-}
-
-type AssetRow = { key: string; height: number; assets: LocalAsset[]; heading?: string }
-
-const rows = computed(() => {
-  const result: AssetRow[] = []
-  const grid = assetView.value === 'grid'
-  const columns = grid ? 2 : 1
-  const rowGap = grid ? 0.5 : 0.125
-  for (const group of assetGroups.value) {
-    result.push({
-      key: `heading:${group.pageId}`,
-      height: 1.25,
-      heading: group.pageName,
-      assets: []
-    })
-    for (let i = 0; i < group.assets.length; i += columns) {
-      const first = group.assets[i]
-      const gap = i + columns >= group.assets.length ? 0.75 : rowGap
-      // Grid: size-24 thumbnail, gap-1, leading-4 name and p-1.5.
-      const height = (grid ? 8 : listHeight(first)) + gap
-      result.push({ key: first.id, height, assets: group.assets.slice(i, i + columns) })
-    }
-  }
-  return result
-})
-
-const { list, containerProps, wrapperProps, scrollTo } = useVirtualList(rows, {
-  itemHeight: (index) => remToPx(rows.value[index].height),
-  overscan: 6
-})
-watch([query, assetView], () => {
-  if (rows.value.length) scrollTo(0)
-})
+const rows = computed(() => assetRows(assetGroups.value, assetView.value))
+const { list, containerProps, wrapperProps } = useAssetList(rows, [query, assetView])
 
 onMounted(() => {
   void libraryService.refresh(editor)
@@ -347,6 +308,7 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
         <div
           v-for="{ data: row } in list"
           :key="row.key"
+          data-slot="asset-row"
           :style="{ height: `${row.height}rem` }"
           :class="{
             'grid grid-cols-2 items-start gap-x-2':

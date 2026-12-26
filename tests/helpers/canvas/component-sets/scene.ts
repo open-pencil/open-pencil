@@ -2,15 +2,6 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { solid } from '../paints'
 
-export function createAssetCollection(graph: SceneGraph, pageId: string, count: number) {
-  for (let index = 0; index < count; index++) {
-    graph.createNode('COMPONENT', pageId, {
-      name: `Asset ${String(index).padStart(3, '0')}`,
-      symbolDescription: 'Library component'
-    })
-  }
-}
-
 /** A component set with one variant reaching 80 px past its right edge. */
 export function createClippingComponentSetScene(graph: SceneGraph, pageId: string): void {
   const set = graph.createNode('COMPONENT_SET', pageId, {
