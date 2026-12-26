@@ -83,8 +83,8 @@ export function parseCSSDeclarations(css: string): [property: string, value: str
   }
   return declarations.flatMap((declaration): [string, string][] => {
     const colon = declaration.indexOf(':')
-    const property = declaration.slice(0, colon).trim()
-    const value = declaration.slice(colon + 1).trim()
+    const property = trimCSSWhitespace(declaration.slice(0, colon))
+    const value = trimCSSWhitespace(declaration.slice(colon + 1))
     return colon > 0 && property && value ? [[property, value]] : []
   })
 }

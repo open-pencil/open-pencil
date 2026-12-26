@@ -46,6 +46,13 @@ describe('parseCSSDeclarations', () => {
     ])
   })
 
+  test('keeps the spaces CSS does not skip', () => {
+    expect(parseCSSDeclarations('--x: \u00A0 ;--y:\\ ')).toEqual([
+      ['--x', '\u00A0'],
+      ['--y', '\\ ']
+    ])
+  })
+
   test('copies a function as written, however deep it nests', () => {
     const nested = 'x('.repeat(20_000) + ')'.repeat(20_000)
     expect(parseCSSDeclarations(`--deep:${nested};top:0`)).toEqual([
