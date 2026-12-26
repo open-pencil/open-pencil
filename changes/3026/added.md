@@ -1,0 +1,1 @@
+- OpenPencil Cloud workspaces can send webhooks: admins add HTTPS endpoints in the workspace's Members dialog that hear about documents, versions, layer statuses such as Ready for dev, comments, and members, signed as Standard Webhooks describe.

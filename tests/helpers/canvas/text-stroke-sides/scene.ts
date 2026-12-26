@@ -1,4 +1,4 @@
-import type { SceneGraph, Stroke } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { polygonBlob } from '@open-pencil/test-support/geometry'
 
 import { solid } from '../paints'
@@ -98,4 +98,44 @@ export function createTextStrokeSideScene(graph: SceneGraph, pageId: string): vo
       ]
     })
   }
+}
+
+/**
+ * Text laid out in Inter, as the editor makes it, stroked on each side of its letters, with round
+ * joins, dashes, an underline, a translucent stroke, and no fill; returns the texts' IDs.
+ */
+export function createLaidOutTextStrokeScene(graph: SceneGraph, pageId: string): string[] {
+  const red = solid(0.91, 0.2, 0.14)
+  const cases: { stroke?: Partial<Stroke>; text?: Partial<SceneNode> }[] = [
+    { stroke: { align: 'OUTSIDE' } },
+    { stroke: { align: 'INSIDE', weight: 2 } },
+    { stroke: { align: 'CENTER', weight: 2 } },
+    { stroke: { join: 'ROUND' } },
+    { stroke: { align: 'CENTER', dashPattern: [6, 4] } },
+    { text: { textDecoration: 'UNDERLINE' } },
+    { stroke: { opacity: 0.5 } },
+    { text: { fills: [] } }
+  ]
+  graph.createNode('RECTANGLE', pageId, {
+    x: 20,
+    y: 20,
+    width: 480,
+    height: 340,
+    fills: [solid(0.85, 0.85, 0.85)]
+  })
+  return cases.map(
+    ({ stroke, text }, index) =>
+      graph.createNode('TEXT', pageId, {
+        x: 40 + (index % 2) * 235,
+        y: 30 + Math.floor(index / 2) * 80,
+        width: 210,
+        height: 70,
+        text: 'hellWAo!',
+        fontFamily: 'Inter',
+        fontSize: 48,
+        fills: [solid(0, 0, 0)],
+        strokes: [{ ...red, weight: 4, align: 'OUTSIDE', ...stroke }],
+        ...text
+      }).id
+  )
 }

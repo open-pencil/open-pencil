@@ -19,9 +19,7 @@ describe('@open-pencil/structure/no-sibling-domain-prefixed-files', () => {
       rule
     )
     expect(
-      found
-        .map((diagnostic) => diagnostic.filename?.split('/').at(-1) ?? '')
-        .toSorted((left, right) => left.localeCompare(right))
+      found.map((diagnostic) => diagnostic.filename?.split('/').at(-1) ?? '').toSorted()
     ).toEqual(['list-actions.test.ts', 'list-actions.ts'])
   })
 })

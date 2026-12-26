@@ -15,7 +15,7 @@ import {
 } from '#core/tools/modify'
 import { findNodes, getJSX, getNode, getSelection } from '#core/tools/read'
 import type { ToolDef } from '#core/tools/schema'
-import { stockPhoto } from '#core/tools/stock-photo'
+import { stockPhotoPlace, stockPhotoSearch } from '#core/tools/stock-photo'
 import { batchUpdate, deleteNodes, reparentNode } from '#core/tools/structure'
 import { viewportZoomToFit } from '#core/tools/vector'
 import { webSearch } from '#core/tools/web-search'
@@ -46,7 +46,8 @@ export const CORE_TOOLS: ToolDef[] = [
   reparentNode,
   batchUpdate,
   // Stock photos, generated images and drawings, and the web
-  stockPhoto,
+  stockPhotoSearch,
+  stockPhotoPlace,
   generateImage,
   generateVector,
   webSearch,

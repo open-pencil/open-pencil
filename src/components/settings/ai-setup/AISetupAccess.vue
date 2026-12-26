@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { tv } from 'tailwind-variants'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -12,6 +12,7 @@ import {
   ONBOARDING_MORE_API_PROVIDERS,
   ONBOARDING_SERVER_PROVIDER,
   ONBOARDING_SUBSCRIPTIONS,
+  isDesktopOnlyProvider,
   type OnboardingAccess
 } from '@/app/ai/models/settings/onboarding/plan'
 import ProviderLogo from '@/components/settings/provider/ProviderLogo.vue'
@@ -35,6 +36,12 @@ const {
 const access = defineModel<OnboardingAccess[]>({ required: true })
 const ai = useMessages('ai')
 const styles = tv(theme)()
+// Providers that answer no browser requests are offered where subscriptions are: the desktop app.
+const moreProviders = computed(() =>
+  ONBOARDING_MORE_API_PROVIDERS.filter(
+    (provider) => subscriptionsAvailable || !isDesktopOnlyProvider(provider)
+  )
+)
 const moreOpen = ref(
   ONBOARDING_MORE_API_PROVIDERS.some((provider) => access.value.includes(provider))
 )
@@ -111,7 +118,7 @@ function toggle(providerID: OnboardingAccess, checked: boolean): void {
     >
       <div :class="styles.moreGroup()">
         <AppCheckboxCard
-          v-for="provider in ONBOARDING_MORE_API_PROVIDERS"
+          v-for="provider in moreProviders"
           :key="provider"
           :label="modelProviderName(provider)"
           :model-value="access.includes(provider)"

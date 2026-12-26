@@ -1,1 +1,0 @@
-- Deleting a variable or collection keeps the layers bound to it, as in Figma, and saves it as deleted (#2595).

@@ -442,6 +442,31 @@ describe('paint types', () => {
     ).toThrow(failure('Required value missing at [0].gradientStops[0].color.a'))
   })
 
+  test('a pattern with no source reads with the source id Figma gives it', () => {
+    const { graph, figma } = api()
+    const page = graph.getPages()[0].id
+    const fill: Fill = {
+      type: 'PATTERN',
+      ...SCENE_PAINT,
+      sourceNodeId: '4294967295:4294967295',
+      patternTileType: 'RECTANGULAR'
+    }
+    const node = graph.createNode('RECTANGLE', page, { fills: [fill] })
+    expect(figma.getNodeById(node.id)?.fills).toEqual([
+      {
+        type: 'PATTERN',
+        visible: true,
+        opacity: 1,
+        blendMode: 'NORMAL',
+        sourceNodeId: '-1:-1',
+        tileType: 'RECTANGULAR',
+        scalingFactor: 1,
+        spacing: { x: 0, y: 0 },
+        horizontalAlignment: 'START'
+      }
+    ])
+  })
+
   test('fills refuse a pattern, and a video names its hash by SHA-1', () => {
     const rectangle = api().figma.createRectangle()
     expect(() => setFills(rectangle, [{ type: 'PATTERN' }])).toThrow(

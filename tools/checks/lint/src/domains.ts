@@ -36,6 +36,7 @@ import {
   noFlatKiwiModules,
   noTopLevelPrefixedTestFiles,
   nonComponentSourceDirectoriesKebabCase,
+  storyExports,
   storyTitles,
   vueComponentFilePascalCase
 } from '#lint/rules/structure.ts'
@@ -114,6 +115,7 @@ export const domains = {
     'no-flat-kiwi-modules': noFlatKiwiModules,
     'no-top-level-prefixed-test-files': noTopLevelPrefixedTestFiles,
     'non-component-directories-kebab-case': nonComponentSourceDirectoriesKebabCase,
+    'story-exports': storyExports,
     'story-titles': storyTitles,
     'vue-component-file-pascal-case': vueComponentFilePascalCase
   },

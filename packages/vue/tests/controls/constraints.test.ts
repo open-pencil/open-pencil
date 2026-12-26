@@ -7,6 +7,7 @@ import type { ConstraintType } from '@open-pencil/scene-graph'
 import {
   collectResizeDescendants,
   constrainedChildRect,
+  createResizeSnapshot,
   type ResizeSnapshot
 } from '@open-pencil/scene-graph/resize'
 import { firstPageId, makeSceneGraph } from '@open-pencil/test-support/scene'
@@ -21,31 +22,6 @@ import { MIXED } from '#vue/controls/node-props/use'
 import { provideEditor } from '#vue/editor/context'
 import { applyResize } from '#vue/shared/input/resize/apply'
 import type { DragResize } from '#vue/shared/input/types'
-function original(node: {
-  type: ResizeSnapshot['type']
-  x: number
-  y: number
-  width: number
-  height: number
-  vectorNetwork: ResizeSnapshot['vectorNetwork']
-}): ResizeSnapshot {
-  return {
-    type: node.type,
-    x: node.x,
-    y: node.y,
-    width: node.width,
-    height: node.height,
-    flipX: false,
-    flipY: false,
-    vectorNetwork: node.vectorNetwork,
-    fillGeometry: [],
-    strokeGeometry: [],
-    derivedTextGlyphs: null,
-    strokes: [],
-    textPathData: null,
-    textPathBox: null
-  }
-}
 
 describe('constraint control model', () => {
   test('maps edge pins and additive pin toggles', () => {
@@ -72,7 +48,8 @@ describe('constraint resize geometry', () => {
     derivedTextGlyphs: null,
     strokes: [],
     textPathData: null,
-    textPathBox: null
+    textPathBox: null,
+    keyframeTracks: {}
   }
   const expectedX: Record<ConstraintType, [number, number]> = {
     MIN: [20, 40],
@@ -129,10 +106,11 @@ describe('constraint resize geometry', () => {
       origStrokes: [],
       origTextPathData: null,
       origTextPathBox: null,
+      origKeyframeTracks: {},
       lockedAspectRatio: null,
       origChildren: new Map([
-        [nested.id, original(nested)],
-        [grandchild.id, original(grandchild)]
+        [nested.id, createResizeSnapshot(nested)],
+        [grandchild.id, createResizeSnapshot(grandchild)]
       ])
     }
 
@@ -179,6 +157,7 @@ describe('constraint resize geometry', () => {
       origStrokes: [],
       origTextPathData: null,
       origTextPathBox: null,
+      origKeyframeTracks: {},
       lockedAspectRatio: null,
       origChildren: collectResizeDescendants(graph, root.id)
     }

@@ -1,4 +1,5 @@
 import type {
+  SceneNode,
   VectorNetwork,
   VectorRegion,
   VectorSegment,
@@ -92,6 +93,13 @@ export function extractSubNetwork(network: VectorNetwork, vertexIndices: number[
   }
 
   return { vertices: newVertices, segments: newSegments, regions: newRegions }
+}
+
+/** Whether a layer is a path that does not close, whose strokes centre on it whatever their alignment. */
+export function isOpenVector(node: Pick<SceneNode, 'type' | 'vectorNetwork'>): boolean {
+  return (
+    node.type === 'VECTOR' && node.vectorNetwork !== null && isOpenVectorNetwork(node.vectorNetwork)
+  )
 }
 
 export function isOpenVectorNetwork(network: VectorNetwork): boolean {

@@ -82,12 +82,17 @@ export const EFFECT_MOTION_FIELDS = [
 ] as const
 export type EffectMotionField = (typeof EFFECT_MOTION_FIELDS)[number]
 
+/** The address of a track that changes the shape of a layer's path. */
+export const SHAPE_ADDRESS = 'shape'
+
 /**
  * What a track animates, by the address a layer keeps its tracks under: a layer field
- * (`opacity`), a motion field (`motion/translationX`), or a field of a paint or effect
- * (`fills/0/color`, `effects/1/radius`), the addresses variable bindings use.
+ * (`opacity`), a motion field (`motion/translationX`), a field of a paint or effect
+ * (`fills/0/color`, `effects/1/radius`), the addresses variable bindings use, or the shape of a
+ * vector layer's path (`shape`).
  */
 export type MotionTarget =
+  | { kind: 'shape' }
   | { kind: 'node'; field: AnimatableNodeField }
   | { kind: 'motion'; field: MotionField }
   | { kind: 'paint'; list: 'fills' | 'strokes'; index: number; field: PaintMotionField }
@@ -100,6 +105,7 @@ const ITEM_ADDRESS = /^(fills|strokes|effects)\/(\d+)\/(\w+)$/
 
 /** What a track address names, or null for an address no track can have. */
 export function motionTarget(address: string): MotionTarget | null {
+  if (address === SHAPE_ADDRESS) return { kind: 'shape' }
   if (includes(ANIMATABLE_NODE_FIELDS, address)) return { kind: 'node', field: address }
   if (address.startsWith('motion/')) {
     const field = address.slice('motion/'.length)
@@ -121,6 +127,7 @@ export function motionTarget(address: string): MotionTarget | null {
 
 /** The address a layer keeps a track for `target` under. */
 export function motionAddress(target: MotionTarget): string {
+  if (target.kind === 'shape') return SHAPE_ADDRESS
   if (target.kind === 'node') return target.field
   if (target.kind === 'motion') return `motion/${target.field}`
   if (target.kind === 'paint') return `${target.list}/${target.index}/${target.field}`

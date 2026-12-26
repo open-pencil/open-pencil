@@ -2,6 +2,7 @@
 //! the faces in them with Core, as every host does (`src/app/editor/fonts/system.ts`).
 
 mod catalog;
+mod generic;
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod watch;
@@ -55,6 +56,21 @@ pub async fn family_font_files(family: String) -> Vec<FontFile> {
             files
         },
         Vec::new(),
+    )
+    .await
+}
+
+/// The family the platform draws the CSS generic family `name` in, as Blitz picks it, such as
+/// Helvetica for `sans-serif` on macOS; none for a family's own name, and for a generic the
+/// platform names no family for.
+#[tauri::command]
+pub async fn css_generic_family(name: String) -> Option<String> {
+    blocking(
+        move || {
+            let generic = generic::css_generic(&name)?;
+            catalog::generic_family(generic).map(generic::document_family)
+        },
+        None,
     )
     .await
 }

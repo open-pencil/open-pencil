@@ -3,7 +3,14 @@ import { computed, shallowRef, watch } from 'vue'
 
 import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
 import { getLocalCanvasStore, type LocalCanvasMeta } from '@/app/storage/local-store'
-import { pendingSyncCount, syncUIState, uploadProgressByCanvas } from '@/app/storage/sync'
+import {
+  documentsWithQueuedSaves,
+  hasUnsentWork,
+  pendingSyncCount,
+  readStorageConflict,
+  syncUIState,
+  uploadProgressByCanvas
+} from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 import { cloudServerHost } from '../servers/address'
@@ -28,13 +35,14 @@ export type CloudSyncState =
 export function cloudSyncState(
   meta: Pick<LocalCanvasMeta, 'syncStatus'> | null,
   uploading: boolean,
-  online: boolean
+  online: boolean,
+  conflicted: boolean
 ): CloudSyncState {
-  if (meta?.syncStatus === 'conflict') return 'conflict'
+  if (conflicted) return 'conflict'
   if (meta?.syncStatus === 'error') return 'error'
   if (meta?.syncStatus === 'trashed') return 'trashed'
   if (uploading) return 'uploading'
-  if (meta?.syncStatus === 'pending') return online ? 'pending' : 'offline'
+  if (meta && meta.syncStatus !== 'synced') return online ? 'pending' : 'offline'
   return 'synced'
 }
 
@@ -45,28 +53,31 @@ export function isCloudBinding(binding: StorageDocumentBinding | null): boolean 
 /** Documents on this device with changes that have not reached this server yet. */
 export async function unsentCloudDocumentCount(serverId: string): Promise<number> {
   const metas = await getLocalCanvasStore().listMetas()
+  const queued = await documentsWithQueuedSaves()
   return metas.filter(
     (meta) =>
       meta.providerId === CLOUD_STORAGE_PROVIDER_ID &&
       meta.profileId === serverId &&
-      meta.syncStatus !== 'synced'
+      hasUnsentWork(meta, queued)
   ).length
 }
 
 /** The open document's Cloud status, kept current while the component using it lives. */
 export function useCloudDocumentStatus(binding: () => StorageDocumentBinding | null) {
   const meta = shallowRef<LocalCanvasMeta | null>(null)
+  const conflicted = shallowRef(false)
   const online = useOnline()
   let reading = 0
 
   async function refresh(): Promise<void> {
     const current = binding()
     const read = ++reading
-    const next =
-      isCloudBinding(current) && current
-        ? await getLocalCanvasStore().getMeta(current.documentId)
-        : null
-    if (read === reading) meta.value = next
+    const cloud = isCloudBinding(current) && current ? current : null
+    const next = cloud ? await getLocalCanvasStore().getMeta(cloud.documentId) : null
+    const conflict = cloud ? await readStorageConflict(cloud.documentId) : null
+    if (read !== reading) return
+    meta.value = next
+    conflicted.value = conflict !== null
   }
 
   watch([binding, syncUIState, pendingSyncCount], () => void refresh(), { immediate: true })
@@ -93,7 +104,8 @@ export function useCloudDocumentStatus(binding: () => StorageDocumentBinding | n
     return cloudSyncState(
       meta.value,
       uploadProgressByCanvas.value.has(current.documentId),
-      online.value
+      online.value,
+      conflicted.value
     )
   })
 

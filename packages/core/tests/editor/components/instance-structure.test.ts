@@ -4,6 +4,7 @@ import { compact } from 'es-toolkit'
 
 import { createEditor, type Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { instanceLayerSource } from '@open-pencil/scene-graph/instances'
 
 // Each case repeats a Figma desktop 126 script: the instance mirrors the component's new
 // structure, and a moved layer keeps its copy and the copy's overrides.
@@ -27,7 +28,7 @@ function setup() {
   const copyOf = (instance: SceneNode, layer: SceneNode): SceneNode => {
     const find = (id: string): SceneNode | undefined => {
       const n = editor.graph.getNode(id)
-      if (n?.componentId === layer.id) return n
+      if (n && instanceLayerSource(editor.graph, n)?.id === layer.id) return n
       return n?.childIds.map(find).find(Boolean)
     }
     const found = find(instance.id)

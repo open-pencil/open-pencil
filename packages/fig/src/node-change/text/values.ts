@@ -12,6 +12,27 @@ export function mapTextDecoration(d?: string): TextDecoration {
   }
 }
 
+/**
+ * How Figma writes a decoration thickness or underline offset set back to Auto, on a layer or a
+ * claim (desktop 126, live clipboard); a record that never set one leaves it out.
+ */
+export const FIGMA_AUTO_DECORATION_LENGTH = { value: 10, units: 'RAW' } as const
+
+/**
+ * A decoration thickness or underline offset as the scene keeps it, in pixels or a percent of the
+ * font size; null for Auto.
+ */
+export function decorationLength(length?: { value?: number; units?: string }): TextLength | null {
+  if (length?.value === undefined) return null
+  if (length.units === 'PIXELS') return pixelLength(length.value)
+  return length.units === 'PERCENT' ? percentLength(length.value) : null
+}
+
+/** A decoration thickness or underline offset as Figma writes it. */
+export function figmaDecorationLength(length: TextLength | null): { value: number; units: string } {
+  return length ? { value: length.value, units: length.unit } : { ...FIGMA_AUTO_DECORATION_LENGTH }
+}
+
 /** How Figma writes an auto line height; a percent the user set is a `RAW` multiplier. */
 export const FIGMA_AUTO_LINE_HEIGHT = { value: 100, units: 'PERCENT' } as const
 

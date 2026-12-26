@@ -5,6 +5,7 @@ import { errorMessage } from '@open-pencil/std/errors'
 
 import { loadHTMLImporter } from '@/app/document/io/importer'
 import type { EditorStore } from '@/app/editor/active-store'
+import { appliesFontTracking, genericFontFamily } from '@/app/editor/fonts'
 
 export type DOMCodeSession = {
   originalGraph: SceneGraph
@@ -55,7 +56,9 @@ export async function previewDOMCode(
   try {
     const { sceneGraphFromStyledHTML } = await loadHTMLImporter()
     const graph = await sceneGraphFromStyledHTML(await designDocument(source, styling), {
-      pageName: 'Code preview'
+      pageName: 'Code preview',
+      genericFamily: genericFontFamily,
+      fontTracking: appliesFontTracking
     })
     const pageId = graph.getPages()[0]?.id ?? graph.rootId
     session.previewGraph = graph

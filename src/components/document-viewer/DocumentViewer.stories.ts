@@ -1,19 +1,17 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { onScopeDispose, shallowRef } from 'vue'
 
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 
+import preview from '#storybook/preview'
+
 import DocumentViewer from './DocumentViewer.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Metrics/Document Viewer',
   parameters: { layout: 'fullscreen' }
-} satisfies Meta
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 /** A small document of two pages with a few framed shapes, as a reported file might be. */
 async function sampleDocumentURL(): Promise<string> {
@@ -39,7 +37,7 @@ async function sampleDocumentURL(): Promise<string> {
 }
 
 /** A document open read-only: panning, zooming, and the page menu, nothing that edits. */
-export const ReadOnly: Story = {
+export const ReadOnly = meta.story({
   render: () => ({
     components: { DocumentViewer },
     setup() {
@@ -52,4 +50,4 @@ export const ReadOnly: Story = {
     },
     template: `<DocumentViewer v-if="url" :url="url" name="Sample.fig" />`
   })
-}
+})

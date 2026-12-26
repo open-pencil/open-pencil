@@ -51,5 +51,12 @@
   "stylisticSet": "风格集 {number}",
   "characterVariants": "字符变体",
   "characterVariant": "字符变体 {number}",
-  "otherFeatures": "其他功能"
+  "otherFeatures": "其他功能",
+  "axisWeight": "字重",
+  "axisWidth": "字宽",
+  "axisSlant": "倾斜",
+  "axisItalic": "斜体",
+  "axisOpticalSize": "光学尺寸",
+  "axisFill": "填充",
+  "axisGrade": "等级"
 }

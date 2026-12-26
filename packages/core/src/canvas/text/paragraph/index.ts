@@ -27,7 +27,7 @@ import {
 } from '#core/canvas/text/paint'
 import type { TextRenderer } from '#core/canvas/text/renderer'
 import { DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE } from '#core/constants'
-import { autoWidthWrapWidth } from '#core/layout/text-measurement'
+import { autoWidthWrapWidth } from '#core/layout/text/measurement'
 import { shownTextSlice } from '#core/text/case'
 import { ELLIPSIS } from '#core/text/ellipsis'
 import { makeParagraphBuilder } from '#core/text/font/collection'
@@ -393,6 +393,8 @@ export function buildSkParagraph(
     textStyle: baseTextStyle,
     // Figma fits and sizes lines by their glyphs, and starts them at their first glyph.
     trimLetterSpacing: true,
+    // Figma moves a word too long for its line to the next line before breaking it.
+    startLongWordsOnNewLine: true,
     applyRoundingHack: false
   })
 

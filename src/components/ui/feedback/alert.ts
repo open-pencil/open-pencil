@@ -10,5 +10,7 @@ export interface AlertProps {
   heading: string
   description?: string
   tone?: VariantProps<typeof alert>['tone']
+  announce?: 'whole' | 'heading'
+  actionsPlacement?: 'end' | 'heading'
   ui?: AlertUI
 }

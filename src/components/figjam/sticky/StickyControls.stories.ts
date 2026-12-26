@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 
@@ -6,9 +5,11 @@ import type { FigJamTextSize } from '@open-pencil/scene-graph/figjam'
 import { DEFAULT_STICKY_COLOR } from '@open-pencil/scene-graph/generated'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import preview from '#storybook/preview'
+
 import StickyControls from './StickyControls.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Properties/Sticky Note',
   tags: ['autodocs'],
   parameters: {
@@ -40,13 +41,11 @@ const meta = {
         />
       </div>`
   })
-} satisfies Meta
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
-export const Default: Story = {}
+export const Default = meta.story()
 
-export const PickColor: Story = {
+export const PickColor = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('radio', { name: 'Blue' })).toHaveAttribute(
@@ -59,12 +58,12 @@ export const PickColor: Story = {
       'true'
     )
   }
-}
+})
 
-export const HideAuthor: Story = {
+export const HideAuthor = meta.story({
   play: async ({ canvasElement }) => {
     const author = within(canvasElement).getByRole('switch', { name: 'Show author' })
     await userEvent.click(author)
     await expect(author).toHaveAttribute('aria-checked', 'false')
   }
-}
+})

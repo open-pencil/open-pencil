@@ -119,6 +119,13 @@ export class CloudLibraryCatalog implements LibraryCatalog {
     return readCloudLibraryRevision(libraryId, download, objectFetch)
   }
 
+  /** The workspace's document `libraryId` is published from; null for one it lists none of. */
+  async documentOf(libraryId: string): Promise<string | null> {
+    const { client, workspaceId } = this.#target
+    const libraries = await client.listWorkspaceLibraries(workspaceId)
+    return libraries.find((library) => library.libraryId === libraryId)?.documentId ?? null
+  }
+
   /**
    * Who holds `libraryId` in the workspace and its newest revision: this catalog's document, after
    * a publish whose answer was lost too, another document, or nobody yet.

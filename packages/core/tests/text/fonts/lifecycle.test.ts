@@ -103,6 +103,23 @@ describe('font lifecycle', () => {
     expect(reports).toHaveLength(2)
   })
 
+  test('reports the nodes a first block holds back, for the font status to wait on them', () => {
+    const manager = new FontManager()
+    const graph = new SceneGraph()
+    const reports: Array<[SceneGraph, readonly string[]]> = []
+    const stop = manager.onNodesBlocked((from, nodeIds) => reports.push([from, nodeIds]))
+    manager.blockNodesUntilFontsResolve(graph, ['first', 'second'])
+    // Already held: another preparation adds a hold, not a new block.
+    manager.blockNodesUntilFontsResolve(graph, ['second', 'third'])
+    expect(reports).toEqual([
+      [graph, ['first', 'second']],
+      [graph, ['third']]
+    ])
+    stop()
+    manager.blockNodesUntilFontsResolve(graph, ['fourth'])
+    expect(reports).toHaveLength(2)
+  })
+
   test('rejects a text picture observed before the font generation changed', () => {
     const graph = new SceneGraph()
     const node = graph.createNode('TEXT', pageId(graph), {

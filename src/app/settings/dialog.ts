@@ -19,7 +19,7 @@ export type SettingsSection =
   | 'diagnostics'
 
 /** A part of a page that opening Settings scrolls to, such as the toolbar on the Editor page. */
-export type SettingsAnchor = 'toolbar'
+export type SettingsAnchor = 'toolbar' | 'frame-header'
 
 export const settingsDialogOpen = ref(false)
 export const settingsDialogSection = ref<SettingsSection>('general')

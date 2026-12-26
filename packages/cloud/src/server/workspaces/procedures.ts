@@ -14,9 +14,9 @@ import {
   WorkspaceForbiddenError,
   WorkspaceLastAdminError,
   WorkspaceNotEmptyError,
-  WorkspaceNotFoundError,
-  type WorkspaceMemberService
-} from './members'
+  WorkspaceNotFoundError
+} from './errors'
+import type { WorkspaceMemberService } from './members'
 import { WorkspaceSlugConflictError, type WorkspaceService } from './service'
 
 /** The code a workspace domain error answers with, or null for any other error. */

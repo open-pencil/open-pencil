@@ -1,16 +1,16 @@
 import { LogicalSize } from '@tauri-apps/api/dpi'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useElementSize } from '@vueuse/core'
-import { clamp } from 'es-toolkit/math'
 import { nextTick, toValue, watch, type MaybeRefOrGetter } from 'vue'
 
-/**
- * The heights the permission window keeps to: its smallest in `desktop/src/host/permission.rs`,
- * and a cap past which the page scrolls. A question stays under the cap, as its plan or input
- * scrolls inside a box of its own (`detail` in `src/theme/permission.ts`).
- */
+/** The permission window's smallest height, as `desktop/src/host/permission.rs` opens it. */
 const MIN_WINDOW_HEIGHT = 160
-const MAX_WINDOW_HEIGHT = 560
+/**
+ * The most of the window's height a question's page takes, its title bar aside. The page keeps to
+ * it as `--permission-max-height`: its plan or input shrinks and scrolls in a box of its own
+ * (`detail` in `src/theme/permission.ts`), so its answers always stay in view.
+ */
+export const MAX_PAGE_HEIGHT = 540
 
 /**
  * Keeps the permission window the height of what `target` shows, and shows the window, which the
@@ -33,7 +33,7 @@ export function usePermissionWindow(
     if (measured !== latest) return
     // On macOS the window's inner size takes in its title bar, which the page does not get.
     const chrome = Math.max(0, inner.height / scale - window.innerHeight)
-    const fitted = clamp(Math.ceil(shown + chrome), MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT)
+    const fitted = Math.max(Math.ceil(Math.min(shown, MAX_PAGE_HEIGHT) + chrome), MIN_WINDOW_HEIGHT)
     await win.setSize(new LogicalSize(window.innerWidth, fitted))
   }
 

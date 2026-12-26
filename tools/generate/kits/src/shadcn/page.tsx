@@ -10,51 +10,11 @@ import type { ReactElement, ReactNode } from 'react'
 
 import { kitComponent, type KitAbout, type KitCell, type KitMarks, type KitModules } from '../kit'
 import { RenderBoundary } from '../react/boundary'
+import { drawStory, KitHost } from '../react/host'
+import { storyPages, variantArgs, variantMarks, type StorySet } from '../stories'
 import { blockScreens } from './blocks'
-import { SETS, type UI } from './sets'
+import { SHADCN_PAGES } from './components'
 import { thumbnail } from './thumbnail'
-import { STATES } from './variants'
-
-/** The order the components' pages come in. */
-const ORDER = [
-  'button',
-  'badge',
-  'input',
-  'textarea',
-  'label',
-  'checkbox',
-  'switch',
-  'toggle',
-  'radio-group',
-  'toggle-group',
-  'slider',
-  'progress',
-  'accordion',
-  'tabs',
-  'collapsible',
-  'tooltip',
-  'popover',
-  'hover-card',
-  'dropdown-menu',
-  'select',
-  'dialog',
-  'sheet',
-  'avatar',
-  'alert',
-  'card',
-  'item',
-  'empty',
-  'field',
-  'input-group',
-  'button-group',
-  'breadcrumb',
-  'pagination',
-  'table',
-  'spinner',
-  'kbd',
-  'separator',
-  'skeleton'
-]
 
 /** What the documentation's links are called on the page. */
 const LINK_LABELS: Record<string, string> = { doc: 'Radix docs', api: 'API reference' }
@@ -144,11 +104,32 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-export default function page(marks: KitMarks, modules: KitModules, about: KitAbout): ReactElement {
-  const pages = ORDER.map((module) => {
+/** A set's variants, each its story's render with its args, hosted with its marks. */
+function variants(marks: KitMarks, set: StorySet): ReactNode[] {
+  return set.rows.flatMap((row) =>
+    set.columns.map((column) => (
+      <KitHost
+        key={`${row.label}${column.label}`}
+        marks={variantMarks(marks, set, row, column)}
+        reka={set.spec.reka}
+      >
+        {drawStory(set.drawing, variantArgs(set, row, column))}
+      </KitHost>
+    ))
+  )
+}
+
+export default function page(
+  marks: KitMarks,
+  modules: KitModules,
+  about: KitAbout,
+  stories: KitModules
+): ReactElement {
+  const sets = new Map(storyPages(stories).map((each) => [each.module, each.sets]))
+  const pages = SHADCN_PAGES.map((module) => {
     const doc = about.docs[module]
-    const ui: UI = (name, from = module) => kitComponent(modules, from, name)
-    const drawing = SETS[module](ui, marks)
+    const drawing = sets.get(module)
+    if (!drawing) throw new Error(`No stories draw ${module}`)
     const Examples = kitComponent(modules, `${module}-example`, 'default')
     return (
       <section
@@ -171,38 +152,34 @@ export default function page(marks: KitMarks, modules: KitModules, about: KitAbo
           </p>
         </header>
         <Section title="Component">
-          {[drawing].flat().map((each, _, all) => {
-            const name = each.name ?? doc.title
-            const set =
-              each.rows && each.cell ? (
-                <LabelledSet
-                  key={name}
-                  rows={each.rows}
-                  columns={each.columns ?? STATES}
-                  cell={each.cell}
-                  align={each.align}
-                >
-                  <div
-                    {...marks.set(name, {
-                      columns: (each.columns ?? STATES).length,
-                      cell: each.cell,
-                      align: each.align
-                    })}
-                  >
-                    {each.variants}
-                  </div>
-                </LabelledSet>
-              ) : (
-                <div key={name} {...marks.set(name)}>
-                  {each.variants}
+          {drawing.map((set, _, all) => {
+            // A set is named as the component's documentation names it, unless it names itself.
+            const name = set.spec.set ?? doc.title
+            const named = { ...set, name }
+            const { cell, align } = set.spec
+            const drawn = cell ? (
+              <LabelledSet
+                key={name}
+                rows={set.rows.map((row) => row.label || 'Default')}
+                columns={set.columns.map((column) => column.label)}
+                cell={cell}
+                align={align}
+              >
+                <div {...marks.set(name, { columns: set.columns.length, cell, align })}>
+                  {variants(marks, named)}
                 </div>
-              )
+              </LabelledSet>
+            ) : (
+              <div key={name} {...marks.set(name)}>
+                {variants(marks, named)}
+              </div>
+            )
             // A page of several sets, such as a group and its item, names each.
-            if (all.length === 1) return set
+            if (all.length === 1) return drawn
             return (
               <div key={name} className="flex flex-col gap-2">
                 <h3 className="text-xs text-muted-foreground">{name}</h3>
-                {set}
+                {drawn}
               </div>
             )
           })}
@@ -309,7 +286,7 @@ export default function page(marks: KitMarks, modules: KitModules, about: KitAbo
       </div>
       <p className="text-sm text-muted-foreground">
         Installed with {about.installer} ·{' '}
-        {ORDER.map((module) => about.docs[module].title).join(' · ')}
+        {SHADCN_PAGES.map((module) => about.docs[module].title).join(' · ')}
       </p>
     </section>
   )

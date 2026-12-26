@@ -29,6 +29,7 @@ import {
 import { isMarkdownElement, markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
 
 import { tokenOf, type SpecTokenWriting } from './tokens/inline'
+import { SPEC_TOKEN_REFERENCE, SPEC_TOKEN_TAG } from './tokens/reference'
 
 type Style = CharacterStyleOverride
 
@@ -167,7 +168,7 @@ function tokenLine(tokenRef: (token: string) => SpecTokenWriting) {
       appendAll(nodes, marked(text, marks))
       return
     }
-    const { name, shows } = tokenRef(token)
+    const { name, shows, reference } = tokenRef(token)
     let rest = text
     if (open?.token === token && shows.startsWith(open.seen + rest)) {
       open.seen += rest
@@ -176,7 +177,8 @@ function tokenLine(tokenRef: (token: string) => SpecTokenWriting) {
     }
     open = null
     while (rest) {
-      nodes.push(wrapped(['token', { name }], marks))
+      const attributes = reference ? { [SPEC_TOKEN_REFERENCE]: reference } : { name }
+      nodes.push(wrapped([SPEC_TOKEN_TAG, attributes], marks))
       if (shows && rest.startsWith(shows)) {
         rest = rest.slice(shows.length)
         continue

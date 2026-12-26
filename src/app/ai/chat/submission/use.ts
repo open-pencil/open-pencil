@@ -15,6 +15,7 @@ import { appendSkillContext } from '@/app/ai/chat/context'
 import { setVisibleMessageText } from '@/app/ai/chat/presentation'
 import { commandsAsText } from '@/app/ai/chat/references/command'
 import { mentionedNodes } from '@/app/ai/chat/references/nodes'
+import { createToolCallAnswers } from '@/app/ai/chat/submission/approval'
 import { reportSubmissionError, type SubmissionErrorOptions } from '@/app/ai/chat/submission/errors'
 import { prepareSubmittedImages } from '@/app/ai/chat/submission/images'
 import { chatToResend } from '@/app/ai/chat/submission/resend'
@@ -41,17 +42,11 @@ export function useChatSubmission(options: SubmissionOptions) {
   let operationVersion = 0
 
   const undone = useUndoRecords(options)
-  const { withTurn } = undone
+  const { withTurn, continueTurn } = undone
 
-  /** Redoes a reply's undone edits; Redo noticing them removes the marks. */
-  async function restore(messageId: string): Promise<void> {
-    if (!readyChat() || !restoreTurn(messageId)) return
-    await options.flush?.().catch(() => undefined)
-  }
-
-  /** Undoes a reply's edits; the history change marks them, for the chat and the next request. */
-  async function revert(messageId: string): Promise<void> {
-    if (!readyChat() || !revertTurn(messageId)) return
+  /** Undoes (`revertTurn`) or redoes (`restoreTurn`) a reply's edits; the history marks them. */
+  const turnAction = (act: (messageId: string) => boolean) => async (messageId: string) => {
+    if (!readyChat() || !act(messageId)) return
     await options.flush?.().catch(() => undefined)
   }
 
@@ -234,23 +229,30 @@ export function useChatSubmission(options: SubmissionOptions) {
     }
   }
 
+  /** Answers tool calls the last reply waits on, unless a newer operation takes over meanwhile. */
+  const toolCalls = createToolCallAnswers(options, continueTurn, {
+    latest: () => operationVersion,
+    start: () => ++operationVersion,
+    busy: () => isPreparingAttachments.value || sending.value !== null
+  })
+
   function cancel(): void {
     operationVersion += 1
     isPreparingAttachments.value = false
     sending.value = null
   }
 
-  const busy = computed(() => isPreparingAttachments.value)
-
   return {
-    busy,
+    busy: computed(() => isPreparingAttachments.value),
     sending: shallowReadonly(sending),
     cancel,
     stop: () => options.chat.value?.stop(),
     submit,
     regenerate,
     resend,
-    revert,
-    restore
+    answer: toolCalls.answer,
+    answering: toolCalls.answering,
+    revert: turnAction(revertTurn),
+    restore: turnAction(restoreTurn)
   }
 }

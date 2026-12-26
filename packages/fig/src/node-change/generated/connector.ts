@@ -199,12 +199,12 @@ function linkConnector(
   connector: SceneNode,
   record: NodeChange,
   layerOf: (sourceId: string) => string | undefined
-): void {
+): Partial<SceneNode> {
   const drawn = connectorRouteEnds(graph, connector)
-  graph.updateNode(connector.id, {
+  return {
     connectorStart: boundEndpoint(endpointOf(record.connectorStart), drawn?.start, layerOf),
     connectorEnd: boundEndpoint(endpointOf(record.connectorEnd), drawn?.end, layerOf)
-  })
+  }
 }
 
 function sublayerProps(
@@ -221,22 +221,10 @@ function sublayerProps(
   return props
 }
 
-/**
- * Gives an imported CONNECTOR its line type, caps, and sublayers: the line as Figma last routed
- * it, and its label on its plate. Its ends are linked once their layers exist; one saved without a
- * route is routed by layout, once its label is measured.
- */
-function readConnector(
-  graph: SceneGraph,
-  connector: SceneNode,
-  record: NodeChange,
-  blobs: Uint8Array[]
-): void {
-  const overrides = generationOverridesOf(record)
-  const derived = derivedFrameEntriesOf(record)
-  const { line, label, labelBackground } = CONNECTOR_SLOTS
+/** The connector's line type, caps, and the points it is routed through. */
+function connectorFields(connector: SceneNode, record: NodeChange): Partial<SceneNode> {
   const lineType = record.connectorLineStyle
-  graph.updateNode(connector.id, {
+  return {
     fills: [],
     strokes: [],
     connectorLineType:
@@ -248,7 +236,23 @@ function readConnector(
     connectorControlPoints: controlPointsOf(record.connectorControlPoints, connector),
     connectorCurveHandles: curveHandlesOf(record.connectorBezierControlPoints, connector),
     connectorLabelPosition: labelPositionOf(record.connectorTextMidpoint)
-  })
+  }
+}
+
+/**
+ * Gives an imported CONNECTOR its sublayers: the line as Figma last routed it, and its label on
+ * its plate. Its ends are linked once their layers exist; one saved without a route is routed by
+ * layout, once its label is measured.
+ */
+function buildConnector(
+  graph: SceneGraph,
+  connector: SceneNode,
+  record: NodeChange,
+  blobs: Uint8Array[]
+): void {
+  const overrides = generationOverridesOf(record)
+  const derived = derivedFrameEntriesOf(record)
+  const { line, label, labelBackground } = CONNECTOR_SLOTS
   const text = overrides.get(label)?.textData?.characters ?? ''
   const plate = sublayerProps(
     'RECTANGLE',
@@ -390,7 +394,7 @@ function writeConnector(
   }
   const lineGeometry: KiwiNodeChange = {}
   context.serializeGeometry(line, lineGeometry, context.blobs, (id) =>
-    exportedStyleReference(context, id)
+    exportedStyleReference(context, id, 'FILL')
   )
   // Figma places the label inside its plate; here they are siblings.
   labelDerived.transform = {
@@ -422,7 +426,8 @@ function writeConnector(
 }
 
 export const CONNECTOR_CODEC: GeneratedFrameCodec = {
-  read: readConnector,
+  fields: connectorFields,
+  build: buildConnector,
   link: linkConnector,
   write: writeConnector
 }

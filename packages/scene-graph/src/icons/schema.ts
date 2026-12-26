@@ -31,4 +31,19 @@ export type Icon = v.InferOutput<typeof iconSchema>
 export const ICON_PAINTS = ['fill', 'stroke'] as const
 export type IconPaint = (typeof ICON_PAINTS)[number]
 
-export const iconTintSchema = v.pipe(v.array(v.picklist(ICON_PAINTS)), v.minLength(1))
+/**
+ * A paint list the icon's color sets, with the opacity each of its paints has of its own, in
+ * order, which the color's alpha scales. A bare list is one tinted before its opacities were
+ * recorded, when the color held its alpha.
+ */
+const iconTintPaintSchema = v.union([
+  v.picklist(ICON_PAINTS),
+  v.object({
+    paint: v.picklist(ICON_PAINTS),
+    opacities: v.array(v.pipe(v.number(), v.minValue(0), v.maxValue(1)))
+  })
+])
+
+export type IconTintPaint = v.InferOutput<typeof iconTintPaintSchema>
+
+export const iconTintSchema = v.pipe(v.array(iconTintPaintSchema), v.minLength(1))

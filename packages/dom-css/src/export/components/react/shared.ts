@@ -1,5 +1,6 @@
 import { es, jsx } from '@open-pencil/emit'
 
+import type { LottiePlayer } from '../lottie'
 import type { ComponentModel, GeneratedKind } from '../model'
 
 /** `styles.thumb`, or `styles['switch-thumb']` for a class that isn't an identifier. */
@@ -27,6 +28,7 @@ export interface MarkupUses {
   /** Other generated components. */
   components: Set<string>
   icons: boolean
+  slotAlias: string | undefined
   /**
    * A layer's class as the component is styled: its CSS module class, its utilities, or its
    * Tailwind Variants slot, after the design's own classes and before the caller's.
@@ -40,6 +42,8 @@ export interface MarkupUses {
   motions: es.SyntaxNode[]
   /** Names the module declares, which a motion's constant keeps apart from. */
   taken: Set<string>
+  /** The player of the component's Lottie canvases. */
+  lottie: LottiePlayer<es.SyntaxNode>
 }
 
 export const numeric = (name: string, value: number) =>

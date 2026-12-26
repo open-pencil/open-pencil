@@ -7,31 +7,20 @@ import { pexelsKeyStatus, unsplashKeyStatus } from '@/app/settings/credentials/m
 
 export type PhotoService = 'unsplash' | 'pexels'
 
-/** The services, with where to get a key and the site the picker credits, as both ask. */
+/** The services, with where to get a key; each credits its own site (`StockPhotoProvider`). */
 export const PHOTO_SERVICES: readonly {
   id: PhotoService
   name: string
   keyURL: string
-  siteURL: string
 }[] = [
-  {
-    id: 'unsplash',
-    name: 'Unsplash',
-    keyURL: 'https://unsplash.com/oauth/applications',
-    siteURL: 'https://unsplash.com/?utm_source=openpencil&utm_medium=referral'
-  },
-  {
-    id: 'pexels',
-    name: 'Pexels',
-    keyURL: 'https://www.pexels.com/api/',
-    siteURL: 'https://www.pexels.com'
-  }
+  { id: 'unsplash', name: 'Unsplash', keyURL: 'https://unsplash.com/oauth/applications' },
+  { id: 'pexels', name: 'Pexels', keyURL: 'https://www.pexels.com/api/' }
 ]
 
 const PHOTO_SERVICE_STORAGE_KEY = 'open-pencil:photo-service'
 /** Results a page; a multiple of the picker's three columns. */
 const PHOTOS_PER_PAGE = 24
-/** The width a placed photo is downloaded at; the services' regular size. */
+/** The square a photo placed from the picker is downloaded to cover; the services' regular width. */
 export const PLACED_PHOTO_SIZE = 1080
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -98,7 +87,7 @@ export function usePhotoSearch() {
     }
     loading.value = true
     failed.value = false
-    const options = { perPage: PHOTOS_PER_PAGE, page: next, targetDim: PLACED_PHOTO_SIZE }
+    const options = { perPage: PHOTOS_PER_PAGE, page: next }
     try {
       const found = term
         ? await provider.search(term, options)

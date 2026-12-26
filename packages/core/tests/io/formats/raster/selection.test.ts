@@ -3,7 +3,10 @@ import { expect, test } from 'bun:test'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
+import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
+import { getWorldHandles } from '@open-pencil/scene-graph/coordinate'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 const ck = await getCanvasKit()
@@ -243,4 +246,42 @@ test('a clipped layer exported beside another stays clipped by its frame', () =>
   expect(pixel(10, 10)).toEqual([255, 0, 0, 255])
   expect(pixel(30, 30)).toEqual([0, 0, 0, 0])
   expect(pixel(55, 55)).toEqual([0, 0, 255, 255])
+})
+
+test('a turned layer exported out of a skewed frame keeps the shape the canvas draws', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const frame = graph.createNode('FRAME', page.id, {
+    width: 300,
+    height: 300,
+    skew: 30,
+    clipsContent: false,
+    fills: []
+  })
+  const child = graph.createNode('RECTANGLE', frame.id, {
+    x: 100,
+    y: 100,
+    width: 100,
+    height: 80,
+    rotation: 45,
+    fills: solidFill(1, 0, 0)
+  })
+  const { nw, ne, se, sw } = getWorldHandles(child, graph)
+  const corners = [nw, ne, se, sw]
+  const left = Math.min(nw.x, ne.x, se.x, sw.x)
+  const top = Math.min(nw.y, ne.y, se.y, sw.y)
+  const middle = { x: (nw.x + se.x) / 2, y: (nw.y + se.y) / 2 }
+  const pixelAt = exportedRgba(graph, page.id, child.id)
+  // Just inside each corner is painted and just outside is not.
+  const toward = (corner: Vector, share: number) =>
+    pixelAt(
+      Math.floor(middle.x + (corner.x - middle.x) * share - left),
+      Math.floor(middle.y + (corner.y - middle.y) * share - top)
+    )
+  for (const corner of corners) expect(toward(corner, 0.9)).toEqual([255, 0, 0, 255])
+  const svg = expectDefined(renderNodesToSVG(graph, page.id, [child.id]), 'svg')
+  const [, matrix] = expectDefined(/matrix\(([^)]+)\)/.exec(svg), 'matrix')
+  const [a, b, c, d] = matrix.split(' ').map(Number)
+  expect(Math.hypot(a, b) * 100).toBeCloseTo(Math.hypot(ne.x - nw.x, ne.y - nw.y), 2)
+  expect(Math.hypot(c, d) * 80).toBeCloseTo(Math.hypot(sw.x - nw.x, sw.y - nw.y), 2)
 })

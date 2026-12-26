@@ -6,7 +6,8 @@ export const fr: LandingMessages = {
     lede: 'Un éditeur de design open source qui ouvre vos fichiers Figma, tourne sur votre machine et vous laisse, vous ou votre agent AI, piloter chaque calque.',
     open: 'Faire la visite',
     download: 'Télécharger',
-    github: 'GitHub'
+    github: 'GitHub',
+    productHunt: '#4 Produit du jour sur Product Hunt'
   },
   connect: {
     title: 'Designez depuis Claude, ChatGPT ou votre agent de code',
@@ -143,7 +144,7 @@ export const fr: LandingMessages = {
         { title: 'Verre, flou progressif, bruit et texture' },
         { title: 'Réglages d’image' },
         { title: 'L’outil Échelle' },
-        { title: 'Un canevas plus rapide' },
+        { title: 'Un canevas plus rapide, même sur des pages immenses' },
         { title: 'Commentaires et appels vocaux dans les salles partagées' },
         { title: 'Composants interactifs et aperçu' },
         { title: 'Linting avec corrections en un clic' },
@@ -156,12 +157,53 @@ export const fr: LandingMessages = {
         { title: 'Bibliothèques dans Cloud et issues de la communauté' },
         { title: 'ChatGPT, Claude et Grok connectés à Cloud' },
         { title: 'L’éditeur et les documents partagés, intégrés à votre site' },
-        { title: 'Une mini-carte du canevas' }
+        { title: 'Une mini-carte du canevas' },
+        { title: 'Import et export Lottie' },
+        { title: 'Design systems en DESIGN.md' },
+        { title: 'Mode planification pour l’IA' },
+        { title: 'Images et icônes via Cloud ou votre abonnement ChatGPT' },
+        { title: 'Un navigateur de composants' },
+        { title: 'Les bibliothèques comme fichiers' },
+        { title: 'Tailles relatives et calc()' },
+        { title: 'Inclinaison' },
+        { title: 'Rechercher et remplacer' }
       ]
     },
     now: {
       label: 'En cours',
       entries: [
+        {
+          title: 'Fidélité à Figma',
+          detail:
+            'Vers une compatibilité complète : des fichiers .fig qui s’ouvrent, s’affichent et s’enregistrent comme dans Figma.'
+        },
+        {
+          title: 'Un moteur de rendu plus rapide',
+          detail: 'Écrit en Rust, pour les fichiers les plus lourds.'
+        },
+        {
+          title: 'Thèmes et allure plus moderne',
+          detail: 'Une interface repensée, avec des thèmes au choix.'
+        },
+        {
+          title: 'Des agents qui travaillent comme des designers',
+          detail:
+            'Un espace pour rassembler des références, comparer des variantes côte à côte et affiner.'
+        },
+        {
+          title: 'Webhooks',
+          detail:
+            'Les événements des espaces, documents, commentaires et versions, envoyés à vos propres services.'
+        },
+        {
+          title: 'Des références pour les agents',
+          detail: 'Références et autre contexte pour les agents, payés en crédits Cloud.'
+        },
+        {
+          title: 'Modèles de présentation',
+          detail:
+            'Modèles et thèmes pour les présentations, et présentation en direct dans un salon Cloud.'
+        },
         {
           title: 'Importer des sites web',
           detail:
@@ -174,12 +216,28 @@ export const fr: LandingMessages = {
       leads: [],
       entries: [
         {
+          title: 'Composants React et Vue',
+          detail:
+            'Importer, prévisualiser et modifier des composants directement depuis des projets React et Vue.'
+        },
+        {
+          title: 'Versions du design et Git',
+          detail:
+            'Des diffs structurés des modifications de design, avec branches et fusions dans Git.'
+        },
+        {
           title: 'Authentification unique',
-          detail: 'OIDC et SSO pour les équipes, avec comptes de service et webhooks.'
+          detail: 'OIDC et SSO pour les équipes, avec comptes de service.'
         },
         {
           title: 'Projets et dossiers',
-          detail: 'Organisez les espaces Cloud, avec modèles et recherche.'
+          detail:
+            'Organisez les gros projets, les bibliothèques de composants et les espaces Cloud, avec modèles et recherche.'
+        },
+        {
+          title: 'Une application compagnon iOS',
+          detail:
+            'Ouvrir et présenter des documents, suivre un salon, répondre aux commentaires et recevoir des notifications.'
         }
       ]
     },
@@ -187,8 +245,9 @@ export const fr: LandingMessages = {
       label: 'Plus tard',
       entries: [
         {
-          title: 'Applications iOS et Android',
-          detail: 'Une application compagnon, et l’éditeur lui-même sur téléphone et tablette.'
+          title: 'L’éditeur sur téléphone et tablette',
+          detail:
+            'L’éditeur lui-même sur Android et iPadOS, et l’application compagnon sur Android.'
         },
         {
           title: 'Design systems gouvernés',
@@ -198,6 +257,14 @@ export const fr: LandingMessages = {
           title: 'Prototypage avancé',
           detail:
             'Parcours entre écrans, état et logique, jusqu’à ce que le prototype soit votre application.'
+        },
+        {
+          title: 'Prise en charge de Svelte',
+          detail: 'Des composants Svelte, aux côtés de React et Vue.'
+        },
+        {
+          title: 'Animation 3D',
+          detail: 'Des calques qui se déplacent et pivotent en 3D sur la timeline.'
         }
       ]
     }

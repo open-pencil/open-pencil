@@ -35,6 +35,15 @@ export function layerPath(graph: SceneGraph, rootId: string, nodeId: string): st
   return segments.join('/')
 }
 
+function parseSegment(segment: string): { name: string; twin: number | undefined } {
+  const hash = segment.lastIndexOf('#')
+  if (hash === -1) {
+    return { name: segment, twin: 0 }
+  }
+  const suffix = segment.slice(hash + 1)
+  return { name: segment.slice(0, hash), twin: /^\d+$/.test(suffix) ? Number(suffix) : undefined }
+}
+
 /** The layer at `path` below a root, the inverse of `layerPath`. */
 export function findLayerByPath(
   graph: SceneGraph,
@@ -44,10 +53,9 @@ export function findLayerByPath(
   let current = graph.getNode(rootId)
   for (const segment of path ? path.split('/') : []) {
     if (!current) return undefined
-    const hash = segment.lastIndexOf('#')
-    const name = hash === -1 ? segment : segment.slice(0, hash)
+    const { name, twin } = parseSegment(segment)
     const twins = graph.getChildren(current.id).filter((child) => pathName(child.name) === name)
-    current = twins.at(hash === -1 ? 0 : Number(segment.slice(hash + 1)))
+    current = twin === undefined ? undefined : twins.at(twin)
   }
   return current
 }

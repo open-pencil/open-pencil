@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { figmaSchema as figSchema } from '@open-pencil/kiwi/fig'
 import {
+  decodeBinarySchema,
+  encodeBinarySchema,
   expectEnumValue,
   expectFieldNumber,
   validateSchema
@@ -68,6 +70,56 @@ describe('Kiwi schema runtime', () => {
     expectFieldNumber(schema, 'Item', 'name', 2)
     expectFieldNumber(schema, 'Item', 'tags', 4)
     expectEnumValue(schema, 'Kind', 'BADGE', 2)
+  })
+
+  test('binary schemas cannot redefine a native type or repeat a definition', () => {
+    const schema = parseSchema('struct Pair { byte x; byte y; } message Item { Pair pair = 1; }')
+    const pair = schema.definitions[0]
+    for (const name of ['uint', 'Item', 'ByteBuffer']) {
+      pair.name = name
+      const bytes = encodeBinarySchema(schema)
+      expect(() => decodeBinarySchema(bytes)).toThrow()
+    }
+  })
+
+  test('binary schemas reject invalid kinds, duplicate tags and prototype fields', () => {
+    // One definition named A with unknown kind 3 and no fields.
+    expect(() => decodeBinarySchema(new Uint8Array([1, 65, 0, 3, 0]))).toThrow()
+    expect(() => decodeBinarySchema(new Uint8Array([1, 65, 0]))).toThrow()
+    const schema = parseSchema('message Item { uint a = 1; uint b = 2; }')
+    const field = schema.definitions[0].fields[1]
+    for (const value of [0, 1]) {
+      field.value = value
+      expect(() => decodeBinarySchema(encodeBinarySchema(schema))).toThrow()
+    }
+    field.value = 2
+    field.name = '__proto__'
+    expect(() => decodeBinarySchema(encodeBinarySchema(schema))).toThrow()
+  })
+
+  test('text and binary schemas accept enum members that share a value', () => {
+    const schema = parseSchema(
+      'enum Kind { CARD = 1; PANEL = 1; } message Message { Kind kind = 1; }'
+    )
+    const codec = compileSchema(decodeBinarySchema(encodeBinarySchema(schema)))
+    const wire = new Uint8Array([1, 1, 0])
+    for (const kind of ['CARD', 'PANEL']) expect(codec.encodeMessage?.({ kind })).toEqual(wire)
+    expect(codec.decodeMessage?.(wire)).toEqual({ kind: 'PANEL' })
+  })
+
+  test('text and binary schemas reject recursive by-value structs but allow array nesting', () => {
+    expect(() => parseSchema('struct Row { Row child; }')).toThrow('Recursive nesting')
+    const schema = parseSchema('struct Row { Row[] children; }')
+    expect(() => decodeBinarySchema(encodeBinarySchema(schema))).not.toThrow()
+    schema.definitions[0].fields[0].isArray = false
+    expect(() => decodeBinarySchema(encodeBinarySchema(schema))).toThrow('Recursive nesting')
+  })
+
+  test('binary struct fields are positional even when all tag slots are zero', () => {
+    const schema = parseSchema('struct Pair { byte x; byte y; }')
+    for (const field of schema.definitions[0].fields) field.value = 0
+    const pair = decodeBinarySchema(encodeBinarySchema(schema)).definitions[0]
+    expect(pair.fields.map((field) => field.name)).toEqual(['x', 'y'])
   })
 
   test('compiles schemas and round-trips messages', () => {

@@ -1,11 +1,14 @@
-import { arrowCapOverflow } from './arrow-caps'
+import { arrowCapOverflow, hasTrimmedShaft, squareCapOverflow } from './arrow-caps'
 import { drawnBlurRadius, widestBlurRadius } from './blur'
 import Matrix, { type Mat3 } from './matrix'
-import { joinedSegmentPairs, leavingDirection } from './paths/network'
+import { isVisibleNonZeroPaint } from './paints/shows'
+import { miterRatio } from './paths/miters'
 import type { Rect, Vector } from './primitives'
+import { textLengthPixels } from './text/lengths'
 import type {
   ArcData,
   Effect,
+  Fill,
   SceneNode,
   Stroke,
   StrokeCap,
@@ -28,9 +31,10 @@ export const KAPPA = (4 / 3) * (Math.SQRT2 - 1)
 
 const FULL_TURN = 2 * Math.PI
 
-/** Layers whose shadows Figma never spreads: a text, boolean, star, polygon or vector. */
+/** Layers whose shadows Figma never spreads: a text, line, boolean, star, polygon or vector. */
 const UNSPREAD_TYPES: ReadonlySet<SceneNode['type']> = new Set<SceneNode['type']>([
   'TEXT',
+  'LINE',
   'BOOLEAN_OPERATION',
   'STAR',
   'POLYGON',
@@ -39,8 +43,8 @@ const UNSPREAD_TYPES: ReadonlySet<SceneNode['type']> = new Set<SceneNode['type']
 
 /**
  * Whether a layer's shadows take their spread. Figma spreads those of boxes and ellipses, arcs
- * among them, and frames, and counts it in their render bounds; a text, boolean, star, polygon or
- * vector never spreads (Figma desktop, live).
+ * among them, and frames, and counts it in their render bounds; a text, line, boolean, star,
+ * polygon or vector never spreads (Figma desktop, live).
  */
 export function shadowSpreads(node: Pick<SceneNode, 'type'>): boolean {
   return !UNSPREAD_TYPES.has(node.type)
@@ -148,6 +152,11 @@ function includePoint(bounds: BoundsAccumulator, x: number, y: number): void {
 function includeRect(bounds: BoundsAccumulator, rect: Rect): void {
   includePoint(bounds, rect.x, rect.y)
   includePoint(bounds, rect.x + rect.width, rect.y + rect.height)
+}
+
+/** `rect` as the bounds of its corners. */
+export function rectToVisualBounds(rect: Rect): VisualBounds {
+  return { minX: rect.x, minY: rect.y, maxX: rect.x + rect.width, maxY: rect.y + rect.height }
 }
 
 /** `bounds` as a rect at its top-left corner. */
@@ -277,6 +286,16 @@ export function drawsStroke(
   return stroke.visible && (stroke.weight > 0 || drawsStrokeSides(node))
 }
 
+/**
+ * Whether `stroke` is visible, above 0% opacity, and has a weight above 0. Unlike
+ * {@link drawsStroke}, a node that strokes each side by its own weight gets no exception.
+ */
+export function isVisibleNonZeroStroke(
+  stroke: Pick<Stroke, 'visible' | 'opacity' | 'weight'>
+): boolean {
+  return isVisibleNonZeroPaint(stroke) && stroke.weight > 0
+}
+
 /** The share of a stroke's weight that lies outside the shape it outlines. */
 export function strokeAlignShare(align: Stroke['align']): number {
   if (align === 'OUTSIDE') return 1
@@ -345,6 +364,42 @@ export interface StrokeShape extends Partial<SideStrokeNode> {
   type?: string
   strokeJoin?: StrokeJoin
   strokeMiterLimit?: number
+  cornerRadius?: number
+  fills?: readonly Pick<Fill, 'visible'>[]
+  strokeGeometry?: readonly unknown[]
+}
+
+/**
+ * How the canvas strokes a vector's network: a dashed stroke along its centerline; a centred stroke
+ * whose open ends carry heads the line stops short of, with no saved stroke geometry, along a copy
+ * of its region outlines and open chains pulled back from those heads; an unfilled centred stroke
+ * on a layer without corner radius along its stroke runs, which stop at junctions of three or more
+ * segments and take caps there; and any other along its region outlines and open chains, or its
+ * saved stroke geometry.
+ */
+export type VectorStrokeMode = 'dashed' | 'trimmed' | 'runs' | 'outline'
+
+export function vectorStrokeMode(
+  shape: StrokeShape,
+  network: VectorNetwork,
+  stroke: Pick<Stroke, 'align' | 'dashPattern' | 'cap'>,
+  fallbackCap: StrokeCap | undefined
+): VectorStrokeMode {
+  if (shape.type !== 'VECTOR') {
+    return 'outline'
+  }
+  if ((stroke.dashPattern?.length ?? 0) > 0) {
+    return 'dashed'
+  }
+  if (stroke.align !== 'CENTER') {
+    return 'outline'
+  }
+  const savedGeometry = (shape.strokeGeometry?.length ?? 0) > 0
+  if (!savedGeometry && hasTrimmedShaft(network, stroke.cap ?? fallbackCap ?? 'NONE')) {
+    return 'trimmed'
+  }
+  const filled = (shape.fills ?? []).some((fill) => fill.visible)
+  return (shape.cornerRadius ?? 0) === 0 && !filled ? 'runs' : 'outline'
 }
 
 /** How far past a path a stroke of `weight` reaches, before mitered corners: a line's stroke lies wholly to one side. */
@@ -377,32 +432,19 @@ export function strokeOverflow(
     const weight = strokeWeightOf(shape ?? {}, stroke)
     const extra = strokeExtent(weight, sided ? stroke.align : 'CENTER', line, open)
     const miter = network
-      ? miterRatio(network, stroke.join ?? shape?.strokeJoin, shape?.strokeMiterLimit)
+      ? miterRatio(
+          network,
+          vectorStrokeMode(shape ?? {}, network, stroke, fallbackCap) === 'runs',
+          stroke.join ?? shape?.strokeJoin,
+          shape?.strokeMiterLimit
+        )
       : 1
     overflow = Math.max(overflow, extra * miter)
   }
   // A line's heads sit on its stroke's middle, half a weight off the line.
   const heads = arrowCapOverflow(strokes, fallbackCap, network)
-  return Math.max(overflow, heads > 0 && line ? heads + overflow / 2 : heads)
-}
-
-/**
- * How far past half the stroke the sharpest mitered corner reaches, as a multiple: a corner of
- * angle θ mitres out to 1/sin(θ/2), unless that passes the miter limit and it bevels instead.
- */
-function miterRatio(network: VectorNetwork, join: StrokeJoin | undefined, limit = 4): number {
-  let ratio = 1
-  for (const [vertex, first, second] of joinedSegmentPairs(network)) {
-    if ((network.vertices[vertex].strokeJoin ?? join ?? 'MITER') !== 'MITER') continue
-    const a = leavingDirection(network, first, vertex)
-    const b = leavingDirection(network, second, vertex)
-    const lengths = Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y)
-    if (lengths === 0) continue
-    const angle = Math.acos(Math.max(-1, Math.min(1, (a.x * b.x + a.y * b.y) / lengths)))
-    const miter = 1 / Math.sin(angle / 2)
-    if (miter <= limit) ratio = Math.max(ratio, miter)
-  }
-  return ratio
+  const squares = squareCapOverflow(strokes, fallbackCap, network)
+  return Math.max(overflow, squares, heads > 0 && line ? heads + overflow / 2 : heads)
 }
 
 /**
@@ -533,7 +575,8 @@ export function textDecorationOverflow(
     return 0
   }
   const { fontSize } = node
-  const underlineOffset = node.textUnderlineOffset ?? fontSize * 0.18
-  const thickness = node.textDecorationThickness ?? Math.max(1, fontSize / 16)
+  const { textUnderlineOffset: offset, textDecorationThickness: width } = node
+  const underlineOffset = offset ? textLengthPixels(offset, fontSize) : fontSize * 0.18
+  const thickness = width ? textLengthPixels(width, fontSize) : Math.max(1, fontSize / 16)
   return underlineOffset + thickness + fontSize * 0.35
 }

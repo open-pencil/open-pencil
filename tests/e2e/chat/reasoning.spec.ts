@@ -27,40 +27,47 @@ test('expand while thinking auto-collapses but preserves manual opening', async 
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
 })
 
-test('collapsed reasoning respects reduced motion and does not scroll old content to the bottom', async ({
-  configuredChat: chat,
-  page
-}) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await chat.submit('Show reasoning')
-  const trigger = page.locator('[data-slot="chat-reasoning-trigger"]').first()
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
-  await chat.submit(Array.from({ length: 60 }, (_, i) => `Follow-up line ${i}`).join('\n'))
-  await expect(chat.assistantMessage()).toBeVisible()
-  const viewport = page.getByTestId('chat-panel').locator('[data-reka-scroll-area-viewport]')
-  await viewport.evaluate((element) => {
-    element.scrollTop = 0
+test.describe('with reduced motion', () => {
+  // From the start: switched on as the fixture's Settings dialog fades out, the fade stops short
+  // of its end and leaves the dialog's overlay over the chat.
+  test.use({ reducedMotion: 'reduce' })
+
+  test('collapsed reasoning respects reduced motion and does not scroll old content to the bottom', async ({
+    configuredChat: chat,
+    page
+  }) => {
+    await chat.submit('Show reasoning')
+    const trigger = page.locator('[data-slot="chat-reasoning-trigger"]').first()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await chat.submit(Array.from({ length: 60 }, (_, i) => `Follow-up line ${i}`).join('\n'))
+    await expect(chat.assistantMessage()).toBeVisible()
+    const viewport = page.getByTestId('chat-panel').locator('[data-reka-scroll-area-viewport]')
+    await viewport.evaluate((element) => {
+      element.scrollTop = 0
+    })
+    await trigger.click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const content = page.locator('[data-slot="chat-reasoning-content"]').first()
+    expect(await content.evaluate((element) => getComputedStyle(element).animationName)).toBe(
+      'none'
+    )
+    await expect
+      .poll(() =>
+        viewport.evaluate(
+          (element) => element.scrollHeight - element.scrollTop - element.clientHeight
+        )
+      )
+      .toBeGreaterThan(500)
+    expect(await viewport.evaluate((element) => element.scrollTop)).toBeLessThan(30)
+    await page.getByRole('button', { name: 'Jump to latest' }).click()
+    await expect
+      .poll(() =>
+        viewport.evaluate(
+          (element) => element.scrollHeight - element.scrollTop - element.clientHeight
+        )
+      )
+      .toBeLessThan(3)
   })
-  await trigger.click()
-  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
-  const content = page.locator('[data-slot="chat-reasoning-content"]').first()
-  expect(await content.evaluate((element) => getComputedStyle(element).animationName)).toBe('none')
-  await expect
-    .poll(() =>
-      viewport.evaluate(
-        (element) => element.scrollHeight - element.scrollTop - element.clientHeight
-      )
-    )
-    .toBeGreaterThan(500)
-  expect(await viewport.evaluate((element) => element.scrollTop)).toBeLessThan(30)
-  await page.getByRole('button', { name: 'Jump to latest' }).click()
-  await expect
-    .poll(() =>
-      viewport.evaluate(
-        (element) => element.scrollHeight - element.scrollTop - element.clientHeight
-      )
-    )
-    .toBeLessThan(3)
 })
 
 test('reasoning preferences use AI settings and persist across reload', async ({

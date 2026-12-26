@@ -2,7 +2,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { labelledConnector } from '@open-pencil/scene-graph/connectors'
 
 import type { EditorContext } from '#core/editor/types'
-import { measureTextForLayout } from '#core/layout/text-measurement'
+import { measureTextForLayout, measuringTextOf } from '#core/layout/text/measurement'
 
 /**
  * Sizes an empty connector label to the placeholder its canvas shows while it is typed into, as
@@ -19,7 +19,10 @@ export function fitEmptyLabelToPlaceholder(
   )?.connectorLabelPlaceholder
   if (!placeholder || node.text !== '' || !labelledConnector(ctx.graph, node)) return null
   const before = { width: node.width, height: node.height }
-  ctx.graph.updateNodePreview(node.id, measureTextForLayout({ ...node, text: placeholder }))
+  const size = measuringTextOf(ctx.graph, () =>
+    measureTextForLayout({ ...node, text: placeholder })
+  )
+  ctx.graph.updateNodePreview(node.id, size)
   return () => {
     const label = ctx.graph.getNode(node.id)
     if (label?.text === '') ctx.graph.updateNodePreview(node.id, before)

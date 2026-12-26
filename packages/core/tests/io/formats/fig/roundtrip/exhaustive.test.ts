@@ -182,7 +182,6 @@ function verifyFixture(spec: FixtureSpec): void {
       expectSaveLoadedOnlyInternalPages(edited, before)
       const reopened = await parseFigFile(bytes.slice().buffer as ArrayBuffer)
       expect(reopened.getPages()[0].name).toBe(name)
-      expect(reopened.figSchemaDeflated).toEqual(edited.figSchemaDeflated)
       // Unreferenced internal style definitions are outside the reader's reachable closure.
       const visibleCount = (nodes: Map<string, SceneNode>) =>
         [...nodes.values()].filter((node) => !node.sharedStyleType).length

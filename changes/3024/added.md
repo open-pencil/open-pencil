@@ -1,0 +1,2 @@
+- MCP connections in Settings can sign in to the server with OAuth instead of a pasted token; the AI chat keeps that sign-in current, and coding agents get the current sign-in when they start.
+- The OpenPencil Cloud client and services contract describe inspiration search, for services that offer a gallery of real pages to design from.

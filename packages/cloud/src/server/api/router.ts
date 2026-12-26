@@ -15,6 +15,7 @@ import type { DocumentReportService } from '#cloud/server/reports'
 import { createServicesRateLimits, type ServicesTokenService } from '#cloud/server/services'
 import { createSharingRateLimits } from '#cloud/server/sharing'
 import type { DocumentSharingService } from '#cloud/server/sharing'
+import type { WebhookEndpointService } from '#cloud/server/webhooks'
 import { createWorkspaceRateLimits } from '#cloud/server/workspaces'
 import type { WorkspaceMemberService, WorkspaceService } from '#cloud/server/workspaces'
 import { Hono, type Context } from 'hono'
@@ -45,6 +46,8 @@ export type CloudAPIServices = {
   billingTokens?: BillingTokenService
   workspaces: WorkspaceService
   workspaceMembers: WorkspaceMemberService
+  /** A workspace's webhook endpoints, which its admins manage. */
+  webhookEndpoints: WebhookEndpointService
 }
 
 export function createPublicCloudAPIRouter(services: CloudAPIServices) {
