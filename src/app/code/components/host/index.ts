@@ -54,16 +54,28 @@ export interface ComponentHost {
   dispose(): void
 }
 
+export interface ComponentHostOptions {
+  /** How wide the frame is while it is out of sight, in CSS pixels. */
+  width?: number
+  /**
+   * The element the frame fills, where the component is shown and used live. Without one the
+   * frame is out of sight and only reports what components render.
+   */
+  container?: HTMLElement
+}
+
 /**
  * Starts a component host: a sandboxed frame with an opaque origin and no network, which compiles
  * and mounts the components it is sent and reports what they rendered. The editor never runs
  * their code and never takes their markup into its own document.
  */
-export function createComponentHost(options: { width?: number } = {}): ComponentHost {
+export function createComponentHost(options: ComponentHostOptions = {}): ComponentHost {
   const iframe = document.createElement('iframe')
   iframe.setAttribute('sandbox', 'allow-scripts')
-  // Laid out, since a component may measure itself, and out of sight.
-  iframe.style.cssText = `position:fixed;left:-100000px;top:0;width:${options.width ?? HOST_WIDTH}px;height:800px;border:0;visibility:hidden;pointer-events:none`
+  iframe.style.cssText = options.container
+    ? 'position:absolute;inset:0;width:100%;height:100%;border:0;display:block'
+    : // Laid out, since a component may measure itself, and out of sight.
+      `position:fixed;left:-100000px;top:0;width:${options.width ?? HOST_WIDTH}px;height:800px;border:0;visibility:hidden;pointer-events:none`
   iframe.srcdoc = hostDocument(frameScript, document.baseURI)
 
   const ready = createDeferred<undefined>()
@@ -86,7 +98,7 @@ export function createComponentHost(options: { width?: number } = {}): Component
     else waiting.reject(new Error(message.error))
   }
   window.addEventListener('message', onMessage)
-  document.body.append(iframe)
+  ;(options.container ?? document.body).append(iframe)
 
   const send = (request: HostAction): Promise<HostSuccess> =>
     withDeadline(DEADLINE_MS.request, async () => {

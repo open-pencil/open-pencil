@@ -1,5 +1,5 @@
 import { omit } from 'es-toolkit'
-import { h, type VNode } from 'vue'
+import { h, type Component, type VNode } from 'vue'
 
 import {
   BUTTON_RESET,
@@ -15,8 +15,14 @@ import {
 } from '@open-pencil/dom-css/export'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { layerPath } from '@open-pencil/scene-graph/behaviours'
+import {
+  codeSlotBoxes,
+  readCodeComponent,
+  readCodeSlot
+} from '@open-pencil/scene-graph/code-components'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
+import type { CodeComponentViewProps } from './code-components'
 import { wrapRole } from './controls'
 import IslandShader from './IslandShader.vue'
 import type { IslandState } from './state'
@@ -39,6 +45,10 @@ export interface IslandRenderContext {
   hidden?: ReadonlySet<string>
   /** The timeline the layers' motion plays on, while a presentation plays one. */
   timeline?: IslandTimeline
+  /** What runs a code component live; without it the layers it last rendered are shown. */
+  codeComponentView?: Component<CodeComponentViewProps>
+  /** Changing it starts every code component again, as it starts every control again. */
+  revision?: number
 }
 
 /** What a layer the timeline plays leaves to it: its CSS animation and its own turn. */
@@ -183,6 +193,38 @@ function renderShadowCarrier(
   return h(carrier.tagName, { ...carrier.attrs, key, style, ...played })
 }
 
+/**
+ * A code component running live in its layer's box, in place of the layers it last rendered, with
+ * the layers that are its slot content drawn over it where that render placed them. Null for any
+ * other layer, and where nothing runs components.
+ */
+function renderCodeComponent(
+  context: IslandRenderContext,
+  element: DesignElement,
+  path: string
+): VNode | null {
+  const node = element.sourceSceneNode
+  const view = context.codeComponentView
+  const component = node?.type === 'COMPONENT_RENDER' ? readCodeComponent(node) : null
+  if (!node || !view || !component) return null
+  const slotLayers = element.children.filter(
+    (child) =>
+      child.type === 'element' &&
+      child.sourceSceneNode !== undefined &&
+      readCodeSlot(child.sourceSceneNode) !== null
+  )
+  return renderElement(context, element, path, {
+    children: () => [
+      h(view, {
+        key: `${path}\0live\0${context.revision ?? 0}`,
+        component,
+        slots: codeSlotBoxes(context.graph, node.id)
+      }),
+      ...slotLayers.map((child) => renderNode(context, child, path))
+    ]
+  })
+}
+
 /** Render a projected layer: as designed, or as the control it is part of. */
 export function renderNode(
   context: IslandRenderContext,
@@ -193,6 +235,8 @@ export function renderNode(
   const path = node.sourceSceneNodeId
     ? layerPath(context.graph, context.rootId, node.sourceSceneNodeId)
     : parentPath
+  const live = renderCodeComponent(context, node, path)
+  if (live) return live
   const role = context.roles.get(path)
   const base = (override?: ElementOverride) => renderElement(context, node, path, override)
   return role ? wrapRole(context, role, node, base) : base()
