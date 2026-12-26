@@ -2,6 +2,7 @@ import { materializeFigArchive } from '#fig/document/materialize'
 import { union } from 'es-toolkit'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { isRecord } from '@open-pencil/std/records'
 
 import { layersOf, READ_AS_EDITOR } from './bindings'
 import { BlobIndexes } from './blobs'
@@ -51,6 +52,19 @@ const NONE_IS_EMPTY: ReadonlySet<string> = new Set(['derivedTextGlyphs'])
 /** What a scaled outline's bytes read as, since no blob of the file holds them. */
 const SCALED_OUTLINE = 'not a blob of the file'
 
+/**
+ * The crate's outlines with the bytes of each one the reader scaled taken as the reader's, since
+ * the crate does not scale outlines yet; their number and winding rules still count.
+ */
+function withoutScaledBytes(reader: unknown, crate: unknown): unknown {
+  if (!Array.isArray(reader) || !Array.isArray(crate)) return crate
+  return crate.map((outline: unknown, at) => {
+    const mine: unknown = reader[at]
+    const scaled = isRecord(mine) && mine.commandsBlob === SCALED_OUTLINE
+    return scaled && isRecord(outline) ? { ...outline, commandsBlob: SCALED_OUTLINE } : outline
+  })
+}
+
 const defaults = new Map<SceneNode['type'], SceneNode>()
 
 /** A layer of a type as the scene graph makes one with nothing set. */
@@ -90,11 +104,14 @@ function layerDifferences(node: SceneNode, crate: Fields, blobs: BlobIndexes): s
     }
     if (node.textPathData && PATH_TEXT_BOX.has(field)) continue
     if (JOINED_LAYERS.has(field) || FROM_TEMPLATE[type]?.has(field)) continue
-    const [mine, theirs] = [reader, built].map((layer: Fields) =>
-      plain(layer[field] ?? Reflect.get(fallback, field) ?? (NONE_IS_EMPTY.has(field) ? [] : null))
-    )
+    // Only a field left out has its default: null can mean something else, such as a gap that
+    // follows another.
+    const [mine, shown] = [reader, built].map((layer: Fields) => {
+      const value = layer[field] === undefined ? Reflect.get(fallback, field) : layer[field]
+      return plain(NONE_IS_EMPTY.has(field) ? (value ?? []) : value)
+    })
+    const theirs = OUTLINES.has(field) ? withoutScaledBytes(mine, shown) : shown
     if (sameField(field, mine, theirs)) continue
-    if (OUTLINES.has(field) && JSON.stringify(mine).includes(SCALED_OUTLINE)) continue
     differences.push(difference(`${node.id} ${node.name} ${field}`, mine, theirs))
   }
   return differences
