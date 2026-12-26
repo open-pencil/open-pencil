@@ -15,7 +15,7 @@ import {
 import { saveAskingToReplace } from '@/app/document/io/save/conflict/save'
 import { isSamePath } from '@/app/document/io/source/guard'
 import * as sourceModified from '@/app/document/io/source/modified'
-import { FileChangedOnDiskError } from '@/app/document/io/source/modified'
+import { FileChangedOnDiskError, type ChangedFile } from '@/app/document/io/source/modified'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
 import { toast } from '@/app/shell/ui'
@@ -60,7 +60,9 @@ async function openEdited() {
   store.setDocumentSource('Checkout.fig', 'fig', handle)
   await settle()
   store.markDocumentChanged()
-  return { file, store }
+  /** The change as a save finds it now. */
+  const changed = () => ({ file: { path: null, handle }, modified: file.modified })
+  return { file, store, changed }
 }
 
 afterEach(() => {
@@ -170,6 +172,20 @@ describe('saving over a file another program changed', () => {
     expect(store.hasUnsavedChanges()).toBe(!saved)
   })
 
+  test('asks again when the file changes once more before the person answers', async () => {
+    const { file, store } = await openEdited()
+    file.change()
+    const saving = saveAskingToReplace(store)
+    const first = await until(conflictPrompt).not.toBeNull()
+    file.change()
+    answerConflictPrompt('replace')
+    await until(conflictPrompt).toMatch((prompt) => prompt !== null && prompt !== first)
+    expect(file.content).toBe('theirs')
+    answerConflictPrompt('replace')
+    expect(await saving).toBe(true)
+    expect(file.content).toBe('ours')
+  })
+
   test('asks in place of the notice that offers to reload', async () => {
     const { file, store } = await openEdited()
     file.change()
@@ -201,11 +217,37 @@ describe('saving over a file another program changed', () => {
     expect([file.content, elsewhere.file.content]).toEqual(['theirs', 'opened'])
   })
 
-  test('checks the file the document moved to while an allowed replacement was built', async () => {
+  test.each([
+    ['a save', false],
+    ['an allowed replacement', true]
+  ])('asks nothing about a file the document left while %s was written', async (_, replacing) => {
     const { file, store } = await openEdited()
     const elsewhere = fileOnDisk()
+    if (replacing) file.change()
+    let moved = false
+    file.onWritten = () => {
+      if (moved) return
+      moved = true
+      store.setDocumentSource('Copy.fig', 'fig', elsewhere.handle)
+      store.markDocumentChanged()
+      file.change()
+    }
+    let questions = 0
+    const saved = await saveAskingToReplace(store, async () =>
+      ++questions === 1 && replacing ? 'replace' : 'cancel'
+    )
+    expect([saved, moved, questions]).toEqual([false, true, replacing ? 1 : 0])
+    expect([file.content, elsewhere.file.content]).toEqual(['theirs', 'opened'])
+    expect(store.hasUnsavedChanges()).toBe(true)
+  })
+
+  test('checks the file the document moved to while an allowed replacement was built', async () => {
+    const { file, store, changed } = await openEdited()
+    const elsewhere = fileOnDisk()
     file.change()
-    const saving = store.saveFigFile({ replaceChanged: true })
+    const saving = store.saveFigFile({
+      replacing: changed()
+    })
     store.setDocumentSource('Copy.fig', 'fig', elsewhere.handle, undefined, elsewhere.file.modified)
     elsewhere.file.change()
     await expect(saving).rejects.toBeInstanceOf(FileChangedOnDiskError)
@@ -228,17 +270,17 @@ describe('saving over a file another program changed', () => {
     expect(toast.toasts.value).toHaveLength(1)
   })
 
-  test.each<[string, (store: EditorStore) => unknown]>([
-    ['is saved over', (store) => store.saveFigFile({ replaceChanged: true })],
+  test.each<[string, (store: EditorStore, changed: ChangedFile) => unknown]>([
+    ['is saved over', (store, changed) => store.saveFigFile({ replacing: changed })],
     ['is left for another', (store) => store.setDocumentSource('Copy.fig', 'fig')],
     ['is closed', (store) => store.dispose()]
   ])('takes the notice back once the file %s', async (_, leave) => {
-    const { file, store } = await openEdited()
+    const { file, store, changed } = await openEdited()
     file.change()
     store.reloadFromDisk()
     await settle()
     expect(toast.toasts.value).toHaveLength(1)
-    await leave(store)
+    await leave(store, changed())
     expect(toast.toasts.value).toHaveLength(0)
   })
 
@@ -247,9 +289,12 @@ describe('saving over a file another program changed', () => {
     const saved = await saveAskingToReplace(
       {
         state: { documentName: 'Checkout' },
-        saveFigFile: () => Promise.reject(new FileChangedOnDiskError()),
+        saveFigFile: () =>
+          Promise.reject(
+            new FileChangedOnDiskError({ file: { path: '/a.fig', handle: null }, modified: 2 })
+          ),
         reloadDiscardingChanges: async () => void reloads++,
-        askInPlaceOfOffer: (ask) => ask()
+        askAboutChange: (_, ask) => ask()
       },
       async () => 'reload'
     )
@@ -263,7 +308,7 @@ describe('saving over a file another program changed', () => {
         state: { documentName: 'Checkout' },
         saveFigFile: () => Promise.reject(new Error('Disk full')),
         reloadDiscardingChanges: () => Promise.resolve(),
-        askInPlaceOfOffer: (ask) => ask()
+        askAboutChange: (_, ask) => ask()
       },
       async () => {
         throw new Error('Unexpected question')

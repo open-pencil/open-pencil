@@ -25,9 +25,16 @@ export async function readFileModified({ path, handle }: SourceFile): Promise<nu
 export const AUTOSAVE_PAUSED =
   "The file changed since this document read it, or its time can't be read; automatic saving is paused."
 
+/** A file as a save found it: changed by another program, at `modified` where that can be read. */
+export interface ChangedFile {
+  file: Required<SourceFile>
+  modified: number | null
+}
+
 /** A save found its file changed by another program since the document read or wrote it, and left it. */
 export class FileChangedOnDiskError extends Error {
   constructor(
+    readonly changed: ChangedFile,
     message = 'Another program changed the file since this document read it; nothing was saved. Save to another path, or save in the app, which asks which version to keep.'
   ) {
     super(message)
