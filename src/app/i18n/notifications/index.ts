@@ -76,6 +76,7 @@ const localeLoaders = {
   pl: () => import('./locales/pl.json'),
   'pt-BR': () => import('./locales/pt-br.json'),
   ru: () => import('./locales/ru.json'),
+  tr: () => import('./locales/tr.json'),
   'zh-CN': () => import('./locales/zh-cn.json')
 } satisfies Record<TranslatedLocale, () => Promise<{ default: Record<string, string> }>>
 

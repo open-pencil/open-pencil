@@ -1,0 +1,21 @@
+{
+  "workspace": "Depolama çalışma alanı",
+  "openWorkspace": "Çalışma alanını aç",
+  "newStoredDocument": "Yeni belge",
+  "emptyStorageWorkspace": "Henüz kayıtlı belge yok.",
+  "loadingDocuments": "Belgeler yükleniyor…",
+  "notConfigured": "Bu çalışma alanını kullanmadan önce depolamayı yapılandırın.",
+  "providerS3": "S3 kovası",
+  "notAServer": "Belgeler ve kütüphaneler, araya sunucu girmeden kendi kovanızda tutulur. OpenPencil’ı bir ekip için barındırmak üzere OpenPencil Cloud çalıştırın.",
+  "providerR2": "Cloudflare R2",
+  "providerAmazonS3": "Amazon S3",
+  "providerBackblaze": "Backblaze B2",
+  "loadingWorkspace": "Depolama çalışma alanı yükleniyor…",
+  "copyCors": "CORS JSON’unu kopyala",
+  "endpoint": "Uç nokta",
+  "bucket": "Kova",
+  "region": "Bölge",
+  "accessKeyID": "Erişim anahtarı kimliği",
+  "secretAccessKey": "Gizli erişim anahtarı",
+  "providerS3Description": "AWS S3, Backblaze B2, Cloudflare R2, MinIO ve uyumlu depolar"
+}

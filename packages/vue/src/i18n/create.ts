@@ -16,6 +16,7 @@ const localeLoaders = {
   pl: () => import('#vue/i18n/locales/pl'),
   'pt-BR': () => import('#vue/i18n/locales/pt-br'),
   ru: () => import('#vue/i18n/locales/ru'),
+  tr: () => import('#vue/i18n/locales/tr'),
   'zh-CN': () => import('#vue/i18n/locales/zh-cn')
 } satisfies Record<TranslatedLocale, () => Promise<{ default: ComponentsJSON }>>
 

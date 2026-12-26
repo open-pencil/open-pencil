@@ -1,0 +1,10 @@
+{
+  "opening": "Belge açılıyor…",
+  "unavailable": "Bu belge burada gösterilemiyor.",
+  "fullScreen": "Tam ekran",
+  "exitFullScreen": "Tam ekrandan çık",
+  "copyLink": "Bağlantıyı kopyala",
+  "copied": "Kopyalandı",
+  "openInEditor": "OpenPencil’da aç",
+  "linkFailed": "Bağlantı burada açılmadı. Bunun yerine kopyalayın."
+}
