@@ -102,6 +102,7 @@ export function createDocumentSourceActions({
 
   const guard = createFileGuard({
     sourceFile,
+    getGraph: () => editor.graph,
     getSourceModified,
     pauseAutosave: () => {
       state.autosaveEnabled = false
@@ -293,7 +294,7 @@ export function createDocumentSourceActions({
     // Tracked from its check of the file on, so whoever waits for saves on their way waits for it.
     saveCurrentDocument: async (version) => {
       await saveAndTrack(() =>
-        guard.guardAutosave(() => writeDocument(version, { guard: guard.guardSave }))
+        guard.guardAutosave(() => writeDocument(version, { guard: guard.guardSave() }))
       )
     },
     onFailed: (error) => void autosaveFailed.trigger(error)
@@ -304,9 +305,7 @@ export function createDocumentSourceActions({
    * change a `FileChangedOnDiskError` names, but none made after it.
    */
   function saveInPlace({ replacing }: { replacing?: ChangedFile } = {}) {
-    return saveAndTrack(() =>
-      saveFigFile(replacing ? guard.guardReplacing(replacing) : guard.guardSave)
-    )
+    return saveAndTrack(() => saveFigFile(guard.guardSave(replacing)))
   }
 
   function markDocumentSaved() {
@@ -506,7 +505,7 @@ export function createDocumentSourceActions({
     // Only the desktop app writes paths; a browser would fall back to a download.
     if (!isTauri()) return false
     // The file it already has may hold changes the document never read; another is the caller's.
-    const saveGuard = isSamePath(path, getFilePath()) ? guard.guardSave : undefined
+    const saveGuard = isSamePath(path, getFilePath()) ? guard.guardSave() : undefined
     const saved = await saveToNewTarget(() => setPlannedFilePath(path), saveGuard)
     if (saved) {
       // An edit made while the save ran saves now, as autosave turns on.
