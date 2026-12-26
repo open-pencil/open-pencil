@@ -10,6 +10,11 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import {
   codePropControls,
+  codeSlotBoxes,
+  codeSlotPlaceholderId,
+  codeSlotRows,
+  isCodeInstanceStale,
+  withCodeSlot,
   detachCodeInstance,
   readCodeComponent,
   type CodeComponent
@@ -147,5 +152,79 @@ test('its props are edited by the types the component declared, then any it sets
     { name: 'primary', kind: 'toggle', value: true, set: true, required: false },
     { name: 'items', kind: 'json', value: undefined, set: false, required: false },
     { name: 'extra', kind: 'json', value: { nested: 1 }, set: true, required: false }
+  ])
+})
+
+/** What a card rendered with `slotLayerId`'s stand-in inside it, below its title. */
+function renderedWithSlot(slotLayerId: string): CodeComponentRender {
+  const render = rendered('Hello')
+  const graph = render.layers
+  const [card] = graph.getChildren(graph.getPages()[0].id)
+  graph.createNode('FRAME', card.id, {
+    name: codeSlotPlaceholderId(slotLayerId),
+    x: 16,
+    y: 44,
+    width: 120,
+    height: 32
+  })
+  return render
+}
+
+test('slot content is a layer of its own, which a render places and keeps', () => {
+  const graph = makeSceneGraph()
+  const page = graph.getPages()[0].id
+  const instance = createCodeInstance(graph, page, COMPONENT)
+  setCodeInstanceLayers(graph, instance.id, rendered('Hello'))
+  const badge = graph.createNode('FRAME', instance.id, { name: 'Badge', width: 120, height: 32 })
+  graph.updateNode(badge.id, { pluginData: withCodeSlot(badge, 'default') })
+  graph.createNode('TEXT', badge.id, { name: 'New', text: 'New', width: 30, height: 16 })
+
+  expect(generatedFrameOwner(graph, getNodeOrThrow(graph, badge.id))).toBeUndefined()
+  expect(codeSlotBoxes(graph, instance.id)).toEqual([
+    { id: badge.id, slot: 'default', width: 120, height: 32 }
+  ])
+  expect(isCodeInstanceStale(graph, getNodeOrThrow(graph, instance.id))).toBe(true)
+
+  setCodeInstanceLayers(graph, instance.id, renderedWithSlot(badge.id))
+  const children = graph.getChildren(instance.id)
+  // The rendered card, then the slot layer above it, where its stand-in was in the card.
+  expect(children.map((child) => child.name)).toEqual(['div', 'Badge'])
+  expect(children[1]).toMatchObject({ id: badge.id, x: 16, y: 44 })
+  expect(graph.getChildren(badge.id).map((child) => child.text)).toEqual(['New'])
+  // The stand-in stays in the card as an empty box, which holds the slot's room in its layout.
+  expect(graph.getChildren(children[0].id).map((child) => child.name)).toEqual([
+    'Hello',
+    codeSlotPlaceholderId(badge.id)
+  ])
+  expect(isCodeInstanceStale(graph, getNodeOrThrow(graph, instance.id))).toBe(false)
+
+  graph.updateNode(badge.id, { width: 160 })
+  expect(isCodeInstanceStale(graph, getNodeOrThrow(graph, instance.id))).toBe(true)
+})
+
+test('its slots are those its source declared, then any other its layers are content of', () => {
+  const graph = makeSceneGraph()
+  const page = graph.getPages()[0].id
+  const instance = createCodeInstance(graph, page, COMPONENT)
+  expect(codeSlotRows(graph, getNodeOrThrow(graph, instance.id))).toEqual([])
+
+  const extra = graph.createNode('FRAME', instance.id, { name: 'Extra', width: 10, height: 10 })
+  graph.updateNode(extra.id, { pluginData: withCodeSlot(extra, 'aside') })
+  setCodeInstanceLayers(graph, instance.id, { ...rendered('Hello'), slots: ['default', 'footer'] })
+  expect(codeSlotRows(graph, getNodeOrThrow(graph, instance.id))).toEqual([
+    { slot: 'default', layerIds: [] },
+    { slot: 'footer', layerIds: [] },
+    { slot: 'aside', layerIds: [extra.id] }
+  ])
+
+  // A React component's children are its default slot, which its source does not name.
+  const react = createCodeInstance(graph, page, {
+    framework: 'react',
+    filename: 'Card.jsx',
+    source: 'export default () => null',
+    props: {}
+  })
+  expect(codeSlotRows(graph, getNodeOrThrow(graph, react.id))).toEqual([
+    { slot: 'default', layerIds: [] }
   ])
 })
