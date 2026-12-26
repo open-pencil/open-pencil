@@ -3,7 +3,7 @@
 //! call no command without one, so the page reaches nothing of the app's. Pop-ups, downloads, and
 //! navigation away from the web are refused.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -46,22 +46,27 @@ pub enum RenderError {
     Unreadable(#[from] serde_json::Error),
 }
 
+/// How many cancellations that matched no render are kept. One that arrives before its render is
+/// spent within moments; one that arrives after it finished never is, so the oldest gives way.
+const UNMATCHED_CANCELLATIONS: usize = 32;
+
 static NEXT_RENDER: AtomicU64 = AtomicU64::new(0);
 
-/// Renders under way by the id the app gave each, with how to cancel each one, and cancellations
-/// that arrived first: Tauri runs `render_web_page` on its own task, so `cancel_web_page_render`
-/// can run before the render is registered.
+/// Renders under way by the id the app gave each, with how to cancel each one, and the latest
+/// cancellations that matched none, oldest first: Tauri runs `render_web_page` on its own task, so
+/// `cancel_web_page_render` can run before the render is registered.
 #[derive(Default)]
 struct Renders {
     under_way: HashMap<String, oneshot::Sender<()>>,
-    cancelled: HashSet<String>,
+    cancelled: VecDeque<String>,
 }
 
 impl Renders {
     /// Registers a render and returns what tells it that it was cancelled, or `None` when it
     /// already was.
     fn admit(&mut self, id: String) -> Option<oneshot::Receiver<()>> {
-        if self.cancelled.remove(&id) {
+        if let Some(at) = self.cancelled.iter().position(|cancelled| *cancelled == id) {
+            self.cancelled.remove(at);
             return None;
         }
         let (sender, cancelled) = oneshot::channel();
@@ -76,7 +81,10 @@ impl Renders {
                 let _ = sender.send(());
             }
             None => {
-                self.cancelled.insert(id);
+                if self.cancelled.len() == UNMATCHED_CANCELLATIONS {
+                    self.cancelled.pop_front();
+                }
+                self.cancelled.push_back(id);
             }
         }
     }
@@ -353,6 +361,23 @@ mod tests {
         assert!(renders().admit("early".into()).is_none());
         // The refusal is spent; the id is not refused again.
         assert!(renders().admit("early".into()).is_some());
+    }
+
+    #[test]
+    fn cancels_after_their_renders_finished_are_kept_only_up_to_a_limit() {
+        let mut renders = Renders::default();
+        for late in 0..=UNMATCHED_CANCELLATIONS {
+            assert!(renders.admit(late.to_string()).is_some());
+            renders.under_way.remove(&late.to_string());
+            renders.cancel(late.to_string());
+        }
+
+        assert_eq!(renders.cancelled.len(), UNMATCHED_CANCELLATIONS);
+        // Only the oldest gave way, and a cancel still refuses a render it arrives before.
+        assert!(renders.admit("0".into()).is_some());
+        assert!(renders.admit("1".into()).is_none());
+        renders.cancel("early".into());
+        assert!(renders.admit("early".into()).is_none());
     }
 
     #[test]
