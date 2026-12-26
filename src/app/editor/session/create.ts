@@ -7,6 +7,7 @@ import { createDeferred } from '@open-pencil/std/async'
 import { errorMessage } from '@open-pencil/std/errors'
 import { createShaderRasterizer } from '@open-pencil/vue/canvas/surface'
 
+import { drawCodeInstancesOnOpen } from '@/app/code/components/open'
 import { useCollabIdentity } from '@/app/collab/identity'
 import { recordPreparationOutcome } from '@/app/diagnostics'
 import {
@@ -131,6 +132,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
     })
     preparationLifecycle.delete(failure.id)
   })
+  drawCodeInstancesOnOpen(editor, preparationEvents)
   const preparationController = createEditorPreparationController(state, preparationEvents, {
     editor
   })

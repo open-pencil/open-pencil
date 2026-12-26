@@ -1,4 +1,5 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { detachCodeInstance } from '@open-pencil/scene-graph/code-components'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { canCreateInstance } from '@open-pencil/scene-graph/instances'
 import Matrix from '@open-pencil/scene-graph/matrix'
@@ -89,12 +90,18 @@ export function createComponentInstanceActions(ctx: EditorContext) {
   }
 
   function detachInstance(selectedNode: SceneNode | undefined) {
-    if (selectedNode?.type !== 'INSTANCE') return
+    if (selectedNode?.type !== 'INSTANCE' && selectedNode?.type !== 'COMPONENT_RENDER') return
 
     // Detaching gives the layers inside ids of their own, and detaching a nested instance
     // detaches the instances around it first, so the frame can take a new id: undo selects what
     // was selected, and redo the frame.
     recordEdit(ctx, { label: 'Detach instance', selection: 'restore' }, () => {
+      // A code instance keeps the layers its component rendered, as a plain frame with its id.
+      if (selectedNode.type === 'COMPONENT_RENDER') {
+        detachCodeInstance(ctx.graph, selectedNode.id)
+        ctx.setSelectedIds(new Set([selectedNode.id]))
+        return
+      }
       const frame = ctx.graph.detachInstance(selectedNode.id)
       ctx.setSelectedIds(new Set([frame?.id ?? selectedNode.id]))
     })

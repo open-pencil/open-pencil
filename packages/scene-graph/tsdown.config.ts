@@ -60,6 +60,7 @@ export default defineConfig(
       'shaders/index': './src/shaders/index.ts',
       'lottie/index': './src/lottie/index.ts',
       'web-page/index': './src/web-page/index.ts',
+      'code-components/index': './src/code-components/index.ts',
       'shape-with-text/index': './src/shape-with-text/index.ts',
       'shared-styles': './src/shared-styles.ts',
       'slots/index': './src/slots/index.ts',

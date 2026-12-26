@@ -1,6 +1,7 @@
 import { mapValues } from 'es-toolkit'
 import * as v from 'valibot'
 
+import { MAX_CODE_COMPONENT_SOURCE_LENGTH } from '@open-pencil/scene-graph/code-components'
 import { tryParseColor } from '@open-pencil/scene-graph/color'
 import { STICKY_COLORS } from '@open-pencil/scene-graph/generated'
 import {
@@ -339,6 +340,17 @@ const stickyColorSchema = v.pipe(
 export const specPropsSchema = v.object({
   markdown: v.optional(v.pipe(v.string(), v.maxLength(MAX_SPEC_SOURCE_LENGTH))),
   w: v.optional(v.pipe(v.number(), v.gtValue(0), v.maxValue(MAX_LAYOUT_LENGTH))),
+  ...placedOwnLayerPropsSchema.entries
+})
+
+/**
+ * `<CodeComponent>`: the component file's name and text, the props it renders with, and the props
+ * that place it; its sublayers are what the component renders.
+ */
+export const codeComponentPropsSchema = v.object({
+  file: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(255))),
+  source: v.optional(v.pipe(v.string(), v.maxLength(MAX_CODE_COMPONENT_SOURCE_LENGTH))),
+  props: v.optional(v.record(v.string(), v.unknown())),
   ...placedOwnLayerPropsSchema.entries
 })
 

@@ -3,6 +3,7 @@ import * as v from 'valibot'
 
 import { LISTING_PARTS } from '../behaviours/kinds'
 import { behaviourSchema } from '../behaviours/schema'
+import { codeComponentSchema, codeRenderSchema } from '../code-components/schema'
 import type { OkHCLPayload } from '../color/okhcl'
 import { exportColorProfileSchema } from '../color/schema'
 import { commentThreadsSchema } from '../comments/schema'
@@ -196,8 +197,12 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
    * the size alone, as fixed.
    */
   relativeSize: jsonPluginDataField('relativeSize', 'format', savedRelativeSizesSchema),
-  /** Marks a component set or a spec, which Figma would read as a plain frame. */
-  nodeType: textPluginDataField('nodeType', 'format', ['COMPONENT_SET', 'SPEC']),
+  /** Marks a component set, a spec or a code instance, which Figma would read as a plain frame. */
+  nodeType: textPluginDataField('nodeType', 'format', [
+    'COMPONENT_SET',
+    'SPEC',
+    'COMPONENT_RENDER'
+  ]),
   /** Variable bindings by field path, including those Figma cannot store natively. */
   boundVariables: jsonPluginDataField('boundVariables', 'format', boundVariablesSchema),
   /**
@@ -304,6 +309,13 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   shader: jsonPluginDataField('shader', 'content', shaderPaintSchema),
   /** One entry per paint that draws a mesh gradient, matched to its image paint by the frame's hash. */
   mesh: jsonPluginDataField('mesh', 'content', meshPaintSchema),
+  /** The component a code instance draws and the props it draws it with, on the instance. */
+  codeComponent: jsonPluginDataField('codeComponent', 'content', codeComponentSchema),
+  /**
+   * The component and props a code instance's sublayers were drawn from, as a hash; one that
+   * differs from its component's says the sublayers are out of date.
+   */
+  codeRender: jsonPluginDataField('codeRender', 'bookkeeping', codeRenderSchema),
   /** The block a spec's sublayer draws, on each sublayer of a spec. */
   specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema),
   /**

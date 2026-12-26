@@ -40,6 +40,9 @@ export function inlineScriptPlugin(): Plugin {
           publicDir: false,
           logLevel: 'warn',
           resolve: { alias: createOpenPencilAliases(REPO_ROOT) },
+          // A library build leaves `process.env.NODE_ENV` for its consumer to set, and a script
+          // has none: frameworks such as Vue and React read it to choose their build.
+          define: { 'process.env.NODE_ENV': JSON.stringify(this.environment.config.mode) },
           // An entry may itself inline another, as the sandbox frame inlines its worker.
           plugins: [inlineScriptPlugin()],
           build: {

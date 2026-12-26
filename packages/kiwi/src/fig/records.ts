@@ -222,6 +222,8 @@ export interface NodeChange {
   transform?: Matrix
   cornerRadius?: number
   fillPaints?: Paint[]
+  /** A code layer's last render: the picture Figma draws for it, as paints. */
+  codeSnapshot?: { paints?: Paint[] }
   strokePaints?: Paint[]
   backgroundPaints?: Paint[]
   strokeWeight?: number
