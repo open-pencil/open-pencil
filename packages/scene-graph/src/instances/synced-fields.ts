@@ -26,6 +26,7 @@ import {
   effectiveBoundVariables,
   type TextStyleLookup
 } from '../variables/style-bindings'
+import { VALUE_BINDING_FIELDS, valueBindingResults } from '../variables/values'
 import { remeasureChangedText, type SyncedPlacement } from './content-size'
 import { INSTANCE_SYNC_FIELDS, instanceFieldOwner } from './fields'
 import { followPathLettering } from './path-lettering'
@@ -245,7 +246,7 @@ function resolveBoundNumbersInPlace(
 }
 
 /**
- * Bound text and visibility the sync writes, or whose binding it changes, take the value they
+ * Bound text, visibility and faces the sync writes, or whose binding it changes, take the value they
  * resolve to where the copy sits, as bound numbers do, rather than the one the component holds
  * in its own mode.
  */
@@ -258,7 +259,7 @@ function resolveBoundValuesInPlace(
 ): void {
   const bound = updates.boundVariables ?? target.boundVariables
   const rebound = updates.boundVariables ? changedBindings(target.boundVariables, bound) : []
-  const synced = (['text', 'visible'] as const).filter(
+  const synced = VALUE_BINDING_FIELDS.filter(
     (field) =>
       (remoded || updates[field] !== undefined || rebound.includes(field)) &&
       bound[field] &&
@@ -267,7 +268,7 @@ function resolveBoundValuesInPlace(
   if (synced.length === 0) return
   applySyncedModes(graph, target, updates)
   const resolved = resolvedValueBindings(graph, { ...target, ...updates })
-  Object.assign(updates, pick(resolved, synced))
+  Object.assign(updates, pick(resolved, valueBindingResults(synced)))
 }
 
 /** Whether the sync sets the copy other modes, which every binding it keeps resolves in. */

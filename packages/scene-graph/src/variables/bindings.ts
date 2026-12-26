@@ -35,6 +35,7 @@ import {
 import { subtreeNodes } from './subtree'
 import { variableText, variableTruthy } from './text'
 import { variableValueReferences } from './value'
+import { boundFace, type ValueBindingField } from './values'
 export {
   EFFECT_BINDING_PROPERTIES,
   effectBindableProperties,
@@ -139,12 +140,12 @@ function resolvedNumbers(
  * The text and visibility a node's string and boolean bindings resolve to in its mode, for the
  * fields whose stored value differs. Text or visibility an instance overrides, which typing in a
  * layer or toggling its eye records, keeps its own value, as an overridden width or height does.
- * A bound font family is left as stored: changing it needs the font loaded, which resolving a
- * binding cannot do.
+ * A text's bound font family and style resolve too, to the face they name; whoever draws or
+ * measures the text loads it, as for any text whose font changed.
  */
 export function resolvedValueBindings(graph: SceneGraph, node: SceneNode): Partial<SceneNode> {
   const updates: Partial<SceneNode> = {}
-  const resolve = (field: 'text' | 'visible') => {
+  const resolve = (field: ValueBindingField) => {
     const variableId = node.boundVariables[field]
     if (!variableId || hasInstanceOverride(graph, node.id, field)) return undefined
     return graph.resolveVariableForNode(node.id, variableId)
@@ -154,15 +155,17 @@ export function resolvedValueBindings(graph: SceneGraph, node: SceneNode): Parti
   // Figma binds visibility to text too, and shows the layer when the text reads as true.
   const visible = variableTruthy(resolve('visible'))
   if (visible !== undefined && visible !== node.visible) updates.visible = visible
+  if (node.type === 'TEXT') {
+    Object.assign(updates, boundFace(node, resolve('fontFamily'), resolve('fontStyle')))
+  }
   return updates
 }
 
 type RunHolder = Pick<SceneNode, 'id' | 'styleRuns' | 'componentScale'>
 
 /**
- * The runs a text's character bindings resolve to in its mode, when a bound number or a bound
- * colour of a range's own fills differs from what its characters hold. Bound font families and
- * styles are left as stored, as the text's own.
+ * The runs a text's character bindings resolve to in its mode, when a bound number, font family
+ * or font style, or a bound colour of a range's own fills, differs from what its characters hold.
  */
 export function resolvedRunBindings(
   graph: SceneGraph,
@@ -208,6 +211,10 @@ function resolvedRuns(
       if (isEqual(style[field], next)) continue
       style = { ...style, [field]: next }
     }
+    const resolve = (variableId: string | undefined) =>
+      variableId ? graph.resolveVariableForNode(node.id, variableId) : undefined
+    const face = boundFace(style, resolve(bound.fontFamily), resolve(bound.fontStyle))
+    if (!isEmptyObject(face)) style = { ...style, ...face }
     return style === run.style ? run : { ...run, style }
   })
   const changed = styleRuns.some((run, index) => run !== node.styleRuns[index])

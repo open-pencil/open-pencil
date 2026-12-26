@@ -1,10 +1,19 @@
+import { pick } from 'es-toolkit/object'
+import { isEmptyObject } from 'es-toolkit/predicate'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { resolvedValueBindings, variableText } from '@open-pencil/scene-graph/variables'
+import {
+  resolvedRunBindings,
+  resolvedValueBindings,
+  valueBindingResults,
+  variableText
+} from '@open-pencil/scene-graph/variables'
 
 /**
  * Resolve values once occurrence hierarchy and modes exist. Visibility uses the
  * shared override-aware resolver. Text bindings supersede literal text overrides:
  * Figma saves resolved characters on a bound layer, but only the binding on an override.
+ * Fonts resolve on the text and on its ranges, which Figma saves as the component holds them.
  * Later variable and mode changes re-resolve these values through the editor.
  */
 export function applyDocumentValueBindings(
@@ -17,6 +26,13 @@ export function applyDocumentValueBindings(
       if (visible !== undefined) graph.updateNode(node.id, { visible })
     }
     if (node.type !== 'TEXT') continue
+    const face = pick(
+      resolvedValueBindings(graph, node),
+      valueBindingResults(['fontFamily', 'fontStyle'])
+    )
+    if (!isEmptyObject(face)) graph.updateNode(node.id, face)
+    const runs = resolvedRunBindings(graph, node)
+    if (runs.styleRuns) graph.updateNode(node.id, runs)
     const variableId = node.boundVariables.text
     if (!variableId) continue
     const text = variableText(graph.resolveVariableForNode(node.id, variableId))

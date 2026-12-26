@@ -35,6 +35,11 @@ export function linearVariableExpression(
   if (value.alias) return { multiplier: 1, reference: value.alias }
   if (typeof value.floatValue === 'number' && Number.isFinite(value.floatValue))
     return { multiplier: value.floatValue }
+  // Figma wraps the variable a face is bound to, by the style's name or by its weight.
+  if (value.fontStyleValue) {
+    const { asString, asFloat } = value.fontStyleValue
+    return linearVariableExpression(asString ?? asFloat, depth + 1)
+  }
   const expression = value.expressionValue
   return expression && expressionLinearValue(data, expression, depth)
 }

@@ -14,6 +14,11 @@ import {
 import { copyAppliedBoundPaints } from '../variables/paints'
 import { boundSizeChanges } from '../variables/size'
 import { createStyleBindingLookup, effectiveBoundVariables } from '../variables/style-bindings'
+import {
+  VALUE_BINDING_FIELDS,
+  valueBindingResults,
+  type ValueBindingField
+} from '../variables/values'
 import { hasLayerOverride, isSwappedAt } from './addressing'
 import { heldCopy } from './adopt'
 import { assignedFieldValues, propertyDrivenFields } from './assignments'
@@ -111,8 +116,9 @@ export function createCopy(
   const path = parseInstanceLayerId(id)?.path ?? []
   // Numbers the owner binds anew, which show what they resolve to where the copy sits.
   let rebound: (keyof SceneNode)[] = []
-  // Text and visibility the owner binds anew, and no property drives, which show their variables.
-  let reboundValues: ('text' | 'visible')[] = []
+  // Text, visibility and faces the owner binds anew, and no property drives, which show their
+  // variables.
+  let reboundValues: ValueBindingField[] = []
   // A layer its owner overrides, such as one a swap or a variant switch carried overrides to,
   // shows them from the start.
   const { layers } = context.owner.instanceOverrides
@@ -180,14 +186,11 @@ export function createCopy(
     const resolved = pick(resolvedNumericBindings(graph, copy), rebound)
     const overridden = (field: string) => hasLayerOverride(graph, copy, field)
     const sized = boundSizeChanges(graph, copy, resolved, copy.boundVariables, overridden)
-    const values = pick(resolvedValueBindings(graph, copy), reboundValues)
+    const values = pick(resolvedValueBindings(graph, copy), valueBindingResults(reboundValues))
     graph.updateNode(copy.id, { ...resolved, ...sized, ...values })
   }
   return copy
 }
-
-/** The fields whose bindings resolve to a value other than a number. */
-const VALUE_BINDING_FIELDS = ['text', 'visible'] as const
 
 /** Numeric fields `next` binds to a variable `previous` did not bind them to. */
 function newlyBoundNumbers(
