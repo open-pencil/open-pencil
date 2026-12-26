@@ -15,6 +15,8 @@ import {
 import { resolveEditorProfile } from '@open-pencil/core'
 import { JSX_REFERENCE } from '@open-pencil/design-jsx'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { readCodeComponent } from '@open-pencil/scene-graph/code-components'
+import { inspectedFrame } from '@open-pencil/scene-graph/generated'
 import { useEditorEvent } from '@open-pencil/vue/editor/events'
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -39,6 +41,7 @@ import { useSpecSource } from '@/app/code/spec/source'
 import { codeStyling, isStyling } from '@/app/code/styling'
 import { starterSourceFor, type CodeSource } from '@/app/code/templates'
 import { useEditorStore } from '@/app/editor/active-store'
+import CodeComponentSource from '@/components/code-component/CodeComponentSource.vue'
 import type { BlockLines } from '@/components/code-editor/layers/blocks'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
@@ -55,10 +58,34 @@ const { active = true, initialSource = 'design-jsx' } = defineProps<{
   initialSource?: CodeSource
 }>()
 const store = useEditorStore()
-const editorActive = computed(() => active)
 const code = useMessages('code')
 const common = useMessages('common')
 const source = ref<CodeSource>(initialSource)
+
+/**
+ * The code component the selection is or is drawn by: the component itself, or layers it
+ * rendered. Its own file is then a source of its own, shown first.
+ */
+const componentId = computed(() => {
+  const owners = store.getSelectedNodes().map((node) => {
+    if (node.type === 'COMPONENT_RENDER') return node.id
+    return inspectedFrame(store.graph, node)?.id ?? null
+  })
+  const [first] = owners
+  return first && owners.every((id) => id === first) ? first : null
+})
+/** The file's name, which the source's option is labelled with. */
+const componentFile = computed(() => {
+  void store.state.sceneVersion
+  const node = componentId.value ? store.graph.getNode(componentId.value) : undefined
+  return (node && readCodeComponent(node)?.filename) ?? null
+})
+/** Whether the person left the component's file for the code generated from its layers. */
+const generatedOverComponent = ref(false)
+const COMPONENT_SOURCE = 'component'
+const showsComponent = computed(() => componentFile.value !== null && !generatedOverComponent.value)
+/** The generated code follows the canvas while it is what the panel shows. */
+const editorActive = computed(() => active && !showsComponent.value)
 const draft = ref('')
 /** The person has written in the code since it was generated for the current selection. */
 const edited = ref(false)
@@ -148,6 +175,7 @@ async function linkSpecBlocks(markdown: string) {
 }
 
 const sourceOptions = computed(() => [
+  ...(componentFile.value ? [{ value: COMPONENT_SOURCE, label: componentFile.value }] : []),
   ...(specSource.specId.value
     ? [{ value: 'markdown' as const, label: code.value.sourceMarkdown }]
     : []),
@@ -340,6 +368,16 @@ async function regenerate(change: () => void): Promise<void> {
   error.value = ''
   status.value = 'idle'
   showCanvas(source.value)
+}
+
+function isCodeSource(value: string): value is CodeSource {
+  return sourceOptions.value.some((option) => option.value === value) && value !== COMPONENT_SOURCE
+}
+
+/** Shows the component's own file, or the code of `next` generated from the selection. */
+function pickSource(next: string): Promise<void> | undefined {
+  generatedOverComponent.value = next !== COMPONENT_SOURCE
+  return isCodeSource(next) ? changeSource(next) : undefined
 }
 
 function changeSource(next: CodeSource): Promise<void> | undefined {
@@ -535,15 +573,15 @@ watch(
   <div data-test-id="code-panel-root" class="flex min-h-0 flex-1 flex-col">
     <header class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
       <AppSelect
-        :model-value="source"
+        :model-value="showsComponent ? COMPONENT_SOURCE : source"
         :options="sourceOptions"
         :label="code.source"
         data-test-id="code-panel-source"
         :ui="{ trigger: 'h-7 min-w-0 flex-1 text-2xs' }"
-        @update:model-value="changeSource"
+        @update:model-value="pickSource"
       />
       <SegmentedControl
-        v-if="source !== 'design-jsx' && source !== 'markdown'"
+        v-if="!showsComponent && source !== 'design-jsx' && source !== 'markdown'"
         :model-value="shownStyling"
         :options="stylingOptions"
         :label="code.styling"
@@ -552,7 +590,7 @@ watch(
         @update:model-value="changeStyling"
       />
       <AppCopyButton
-        v-if="source === 'design-jsx'"
+        v-if="!showsComponent && source === 'design-jsx'"
         icon
         :value="JSX_REFERENCE"
         :label="code.copyJSXReference"
@@ -563,85 +601,93 @@ watch(
       </AppCopyButton>
     </header>
 
-    <AppPlaceholder
-      v-if="showEmptyState"
-      :label="code.noSelection"
-      :description="emptyDescription"
-      :fill="false"
-      :ui="{ root: 'pt-10' }"
-      data-test-id="code-panel-empty"
-    >
-      <template #icon>
-        <icon-lucide-code class="size-4" />
-      </template>
-      <template v-if="source === 'design-jsx'" #action>
-        <AppButton color="neutral" variant="soft" size="xs" @click="writeJSX">
-          <icon-lucide-pencil class="size-3" />
-          {{ code.writeJSX }}
-        </AppButton>
-      </template>
-    </AppPlaceholder>
+    <CodeComponentSource
+      v-if="showsComponent && componentId"
+      :instance-id="componentId"
+      :read-only="!resolveEditorProfile(store.state).edits"
+    />
 
-    <div v-else class="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <CodeEditor
-        ref="codeEditor"
-        :autofocus="composing"
-        :model-value="draft"
-        :language="source"
-        :read-only="codeReadOnly"
-        :label="editorLabel"
-        :layer-links="codeLayers.links.value"
-        :layer-issues="codeLayers.issues.value"
-        @update:model-value="updateDraft"
-        :describe-layer="source === 'design-jsx' ? codeLayers.describe : undefined"
-        :layer-snippet="source === 'design-jsx' ? codeLayers.snippet : undefined"
-        @active-layers="codeLayers.markActive"
-        :completion-names="source === 'markdown' ? specSource.names : undefined"
-        :block-links="source === 'markdown' ? specBlocks : null"
-      />
-    </div>
-
-    <div
-      v-if="error"
-      role="alert"
-      data-test-id="code-panel-error"
-      class="shrink-0 border-t border-error-border bg-error-bg px-3 py-2 text-2xs leading-snug text-error"
-    >
-      {{ error }}
-    </div>
-
-    <footer
-      v-if="!showEmptyState"
-      class="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2"
-    >
-      <span
-        data-test-id="code-panel-status"
-        class="min-w-0 truncate"
-        :data-tone="statusTone"
-        :class="statusStyles.text()"
+    <template v-else>
+      <AppPlaceholder
+        v-if="showEmptyState"
+        :label="code.noSelection"
+        :description="emptyDescription"
+        :fill="false"
+        :ui="{ root: 'pt-10' }"
+        data-test-id="code-panel-empty"
       >
-        {{ readOnly ? code.generatedReadOnly : statusText }}
-      </span>
-      <div class="flex items-center gap-1">
-        <AppButton
-          v-if="edited && !codeReadOnly && source !== 'markdown'"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          data-test-id="code-panel-reset"
-          @click="resetDraft"
-        >
-          <icon-lucide-rotate-ccw class="size-3" />
-          {{ code.reset }}
-        </AppButton>
-        <AppCopyButton
-          :value="draft"
-          :label="common.copy"
-          :copied-label="common.copied"
-          size="xs"
-          data-test-id="code-panel-copy"
+        <template #icon>
+          <icon-lucide-code class="size-4" />
+        </template>
+        <template v-if="source === 'design-jsx'" #action>
+          <AppButton color="neutral" variant="soft" size="xs" @click="writeJSX">
+            <icon-lucide-pencil class="size-3" />
+            {{ code.writeJSX }}
+          </AppButton>
+        </template>
+      </AppPlaceholder>
+
+      <div v-else class="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <CodeEditor
+          ref="codeEditor"
+          :autofocus="composing"
+          :model-value="draft"
+          :language="source"
+          :read-only="codeReadOnly"
+          :label="editorLabel"
+          :layer-links="codeLayers.links.value"
+          :layer-issues="codeLayers.issues.value"
+          @update:model-value="updateDraft"
+          :describe-layer="source === 'design-jsx' ? codeLayers.describe : undefined"
+          :layer-snippet="source === 'design-jsx' ? codeLayers.snippet : undefined"
+          @active-layers="codeLayers.markActive"
+          :completion-names="source === 'markdown' ? specSource.names : undefined"
+          :block-links="source === 'markdown' ? specBlocks : null"
         />
       </div>
-    </footer>
+
+      <div
+        v-if="error"
+        role="alert"
+        data-test-id="code-panel-error"
+        class="shrink-0 border-t border-error-border bg-error-bg px-3 py-2 text-2xs leading-snug text-error"
+      >
+        {{ error }}
+      </div>
+
+      <footer
+        v-if="!showEmptyState"
+        class="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2"
+      >
+        <span
+          data-test-id="code-panel-status"
+          class="min-w-0 truncate"
+          :data-tone="statusTone"
+          :class="statusStyles.text()"
+        >
+          {{ readOnly ? code.generatedReadOnly : statusText }}
+        </span>
+        <div class="flex items-center gap-1">
+          <AppButton
+            v-if="edited && !codeReadOnly && source !== 'markdown'"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            data-test-id="code-panel-reset"
+            @click="resetDraft"
+          >
+            <icon-lucide-rotate-ccw class="size-3" />
+            {{ code.reset }}
+          </AppButton>
+          <AppCopyButton
+            :value="draft"
+            :label="common.copy"
+            :copied-label="common.copied"
+            size="xs"
+            data-test-id="code-panel-copy"
+          />
+        </div>
+      </footer>
+    </template>
   </div>
 </template>

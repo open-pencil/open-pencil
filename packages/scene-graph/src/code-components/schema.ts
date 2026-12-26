@@ -40,6 +40,12 @@ export const codeRenderSchema = v.object({
   slots: v.optional(v.array(codeSlotSchema), [])
 })
 
+/**
+ * Where in its component's source a rendered layer's element is written: its line and column,
+ * both counted from one, as `line:column`.
+ */
+export const codeSourceSchema = v.pipe(v.string(), v.regex(/^[1-9]\d{0,6}:[1-9]\d{0,6}$/))
+
 /** The component a code instance draws, and the props it draws it with. */
 export type CodeComponent = v.InferOutput<typeof codeComponentSchema>
 export type CodeComponentFramework = CodeComponent['framework']

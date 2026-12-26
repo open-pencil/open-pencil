@@ -3,7 +3,12 @@ import * as v from 'valibot'
 
 import { LISTING_PARTS } from '../behaviours/kinds'
 import { behaviourSchema } from '../behaviours/schema'
-import { codeComponentSchema, codeRenderSchema, codeSlotSchema } from '../code-components/schema'
+import {
+  codeComponentSchema,
+  codeRenderSchema,
+  codeSlotSchema,
+  codeSourceSchema
+} from '../code-components/schema'
 import type { OkHCLPayload } from '../color/okhcl'
 import { exportColorProfileSchema } from '../color/schema'
 import { commentThreadsSchema } from '../comments/schema'
@@ -321,6 +326,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
    * layer of its own rather than one the component rendered.
    */
   codeSlot: jsonPluginDataField('codeSlot', 'content', codeSlotSchema),
+  /**
+   * Where in its component's source a layer's element is written, on each layer a code instance
+   * drew from an element that says.
+   */
+  codeSource: jsonPluginDataField('codeSource', 'bookkeeping', codeSourceSchema),
   /** The block a spec's sublayer draws, on each sublayer of a spec. */
   specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema),
   /**

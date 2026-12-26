@@ -67,6 +67,24 @@ export function generatedFrameOwner(graph: SceneGraph, node: SceneNode): SceneNo
 }
 
 /**
+ * The generated frame a layer is drawn by when the frame lets its sublayers be selected and read
+ * (`GeneratedFrameKind.inspects`): the layer is looked at, and never changed.
+ */
+export function inspectedFrame(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
+  const frame = generatedFrameOwner(graph, node)
+  return frame && generatedFrameKind(frame)?.inspects ? frame : undefined
+}
+
+/** Whether any of the layers is one a generated frame drew and lets be read. */
+export function holdsInspectedLayer(graph: SceneGraph, ids: Iterable<string>): boolean {
+  for (const id of ids) {
+    const node = graph.getNode(id)
+    if (node && inspectedFrame(graph, node)) return true
+  }
+  return false
+}
+
+/**
  * The text a generated frame edits in place: a sticky note's body, a connector's label, or the
  * block of a spec that holds `sublayer`.
  */

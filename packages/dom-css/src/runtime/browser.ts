@@ -36,7 +36,7 @@ export interface BrowserCSSRuntimeOptions {
  * Styled elements, each `<img>` with the address the frame loaded its picture from, and the
  * elements whose backgrounds show pictures.
  */
-interface CopiedStyles {
+export interface CopiedStyles {
   document: DesignDocument
   images: [DesignElement, string][]
   backgrounds: DesignElement[]
@@ -214,7 +214,7 @@ function styleToRecord(style: CSSStyleDeclaration): Record<string, string> | und
   return Object.keys(entries).length > 0 ? entries : undefined
 }
 
-function domNodeToDesignNode(node: Node): DesignNode | null {
+export function domNodeToDesignNode(node: Node): DesignNode | null {
   if (node.nodeType === 3) {
     const text = node.textContent ?? ''
     return text.length > 0 ? { type: 'text', text } : null
@@ -320,9 +320,19 @@ const LOAD_LIMIT_MS = DEADLINE_MS.request
  */
 const STYLESHEET_LIMIT_MS = DEADLINE_MS.slowRequest
 
+/**
+ * How long a frame is waited for before going on without it: a browser draws no frames for a
+ * page another origin holds out of sight, as a component host's is.
+ */
+const FRAME_LIMIT_MS = 100
+
 function nextFrame(view: Window): Promise<void> {
   return new Promise((resolve) => {
-    view.requestAnimationFrame(() => resolve())
+    const late = view.setTimeout(resolve, FRAME_LIMIT_MS)
+    view.requestAnimationFrame(() => {
+      view.clearTimeout(late)
+      resolve()
+    })
   })
 }
 
@@ -479,7 +489,7 @@ interface LayoutFrame {
   styleRoot: Node & ParentNode
 }
 
-async function copyComputedStyles(
+export async function copyComputedStyles(
   host: Window,
   designDocument: DesignDocument,
   content: Element,

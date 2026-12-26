@@ -158,4 +158,5 @@ export interface EditorProfile {
 export type EditorProfileInputs = Pick<
   EditorState,
   'documentKind' | 'canvasView' | 'hostRestrictions'
->
+> &
+  Pick<Partial<EditorState>, 'inspecting'>
