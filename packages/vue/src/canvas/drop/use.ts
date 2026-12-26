@@ -8,7 +8,7 @@ import {
   isSVGFile
 } from '@open-pencil/scene-graph/images'
 
-import { cycleSafeTarget, findMoveDropTarget } from '#vue/shared/input/drop-target'
+import { findInstanceDropTarget } from '#vue/shared/input/drop-target'
 
 const COMPONENT_MIME = 'application/x-openpencil-component'
 
@@ -26,8 +26,7 @@ function componentDropPlacement(componentId: string, cx: number, cy: number, edi
   if (component?.type !== 'COMPONENT') return null
 
   // An instance never lands inside its own component; Figma puts it in the nearest frame that can hold it.
-  const dragged = new Set([componentId])
-  const target = cycleSafeTarget(findMoveDropTarget(cx, cy, editor, dragged), [componentId], editor)
+  const target = findInstanceDropTarget(cx, cy, editor, componentId)
   const parentId = target?.id ?? editor.state.currentPageId
   const parentOffset =
     parentId === editor.state.currentPageId

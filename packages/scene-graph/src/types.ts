@@ -54,10 +54,16 @@ export interface NodeChangeObserver {
    */
   beforeRecord?: (kind: DocumentRecordKind, id: string) => void
   /**
-   * Nodes just took new ids (`SceneGraph.renameNodes`), new by old. A history that puts the old
-   * ids back hands the reverse to `renameKeptOverrides`, so what switches kept follows them.
+   * Nodes just took new ids (`SceneGraph.renameNodes`), new by old, or a failed edit's rollback
+   * gave them the old ones back. A history that puts the old ids back hands the reverse to
+   * `renameKeptOverrides`, so what switches kept follows them.
    */
   renamed?: (renames: ReadonlyMap<string, string>) => void
+  /**
+   * The first edit of a slot gave the layers it kept new ids, new by old, or undo or redo of that
+   * edit took them back or gave them again.
+   */
+  slotClaimed?: (renames: ReadonlyMap<string, string>) => void
   /**
    * The edit being observed waits on something outside it (`SceneGraph.waitOutsideEdit`): until
    * `resume`, nodes change for someone else's edit, not this one.

@@ -66,7 +66,11 @@ export {
   type LayerThumbnailRequest
 } from './thumbnails/layers'
 export { DEFAULT_VIEWPORT_CHROME, NO_INSETS, type ViewportInsets } from './viewport/actions'
-export { executeAtomicTool, type AtomicToolOptions } from './history/atomic-tool'
+export {
+  executeAtomicTool,
+  executeSlotClaimingTool,
+  type AtomicToolOptions
+} from './history/atomic-tool'
 export {
   isEmptyDocumentChange,
   type DocumentChange,

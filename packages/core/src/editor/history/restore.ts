@@ -15,7 +15,6 @@ import { reconcileVariableLayouts } from '#core/layout/variables'
 
 import type { FieldChanges } from './diff'
 import {
-  followRenames,
   markedLike,
   type ChildList,
   type DocumentChange,
@@ -25,7 +24,8 @@ import {
   type StoredLayer
 } from './document-change'
 import { writeRecord, type RecordChange, type Side } from './records'
-import { carryChildren, keepLiveOrder, renamesTo } from './renamed-layers'
+import { carryChildren, keepLiveOrder } from './renamed-layers'
+import { followRenames, idsOnSide, renamesTowards } from './renames'
 
 /** Keys of an object or a map, with its entries, so both merge the same way. */
 function entriesOf(value: unknown): Map<unknown, unknown> | null {
@@ -320,8 +320,8 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
     }
     // Parents come first, so a layer never moves under one of its own descendants.
     const broughtBack = new Set(restored.map(({ id }) => id))
-    const renames = renamesTo(change.renames, side)
-    const carried = carryChildren(graph, removed, restored, renames)
+    const ids = idsOnSide(change.renames, side)
+    const carried = carryChildren(graph, removed, restored, ids)
     for (const list of change.children[side]) {
       restoreChildList(graph, list, broughtBack)
     }
@@ -338,11 +338,14 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
       const node = sized ? graph.getNode(update.id) : undefined
       if (node) restoredHuggedSize(node)
     }
-    keepLiveOrder(graph, carried, change.children, renames, side)
+    keepLiveOrder(graph, carried, change.children, ids, side)
   })
   // What variant switches kept for layers the edit renamed, and the copies removed inside them,
   // follow them to this side's ids.
   followRenames(graph, change.renames, side)
+  for (const claimed of renamesTowards(change.slotClaims, side)) {
+    graph.reportSlotClaim(claimed)
+  }
   graph.clearAbsPosCache()
 }
 
@@ -411,11 +414,15 @@ function restoreRecordChanges<T extends object>(
 
 function selectedAfterReplay(
   ctx: EditorContext,
+  { renames }: DocumentChange,
   selection: SelectionChange,
   side: Side
 ): Iterable<string> {
   if (selection === 'clear') return []
-  if (selection === 'keep') return ctx.state.selectedIds
+  if (selection === 'keep') {
+    const ids = idsOnSide(renames, side)
+    return [...ctx.state.selectedIds].map((id) => ids.get(id) ?? id)
+  }
   return selection[side]
 }
 
@@ -451,7 +458,7 @@ export function restoreDocumentChange(
   const subtrees = rebound(change)
   if (subtrees.length > 0) reconcileVariableLayouts(ctx.graph, { subtrees })
   if (pageIds.has(ctx.state.currentPageId)) {
-    const selected = selectedAfterReplay(ctx, selection, side)
+    const selected = selectedAfterReplay(ctx, change, selection, side)
     ctx.setSelectedIds(new Set([...selected].filter((id) => ctx.graph.getNode(id))))
     ctx.state.hoveredNodeId = null
   }

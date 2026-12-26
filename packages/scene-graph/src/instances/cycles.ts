@@ -52,6 +52,21 @@ export function canCreateInstance(
   return !createsComponentCycle(graph, componentId, parentId)
 }
 
+/** `parentId`, or its nearest ancestor that `takes` layers; `parentId` when none does. */
+export function nearestParent(
+  graph: SceneGraph,
+  parentId: string,
+  takes: (candidateId: string) => boolean
+): string {
+  const found = graph.closest(
+    parentId,
+    (node) =>
+      // Climbing out of a variant passes its set, which holds only variants.
+      (node.id === parentId || node.type !== 'COMPONENT_SET') && takes(node.id)
+  )
+  return found?.id ?? parentId
+}
+
 /**
  * `parentId`, or its nearest ancestor that can hold these layers or instances of these
  * components without a component containing itself. Figma pastes an instance next to its own
@@ -62,12 +77,7 @@ export function cycleSafeParent(
   parentId: string,
   nodeIds: readonly string[]
 ): string {
-  const safe = graph.closest(
-    parentId,
-    (node) =>
-      // Climbing out of a variant passes its set, which holds only variants.
-      (node.id === parentId || node.type !== 'COMPONENT_SET') &&
-      nodeIds.every((id) => !createsComponentCycle(graph, id, node.id))
+  return nearestParent(graph, parentId, (candidateId) =>
+    nodeIds.every((id) => !createsComponentCycle(graph, id, candidateId))
   )
-  return safe?.id ?? parentId
 }

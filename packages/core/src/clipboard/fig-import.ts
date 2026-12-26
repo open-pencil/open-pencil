@@ -15,7 +15,7 @@ import { heldShaderAssets, shaderAssetKey } from '#core/shaders/figma'
 export function prepareClipboardImport(
   changes: NodeChange[],
   graph: SceneGraph,
-  parentId: string,
+  parentFor: string | ((source: SceneGraph, rootIds: readonly string[]) => string),
   blobs: Uint8Array[] = [],
   offsetX = 0,
   offsetY = 0
@@ -27,6 +27,8 @@ export function prepareClipboardImport(
     missingComponent: 'detach-empty',
     holdsShader: (asset) => held.has(shaderAssetKey(asset.key, asset.version))
   })
+  const parentId =
+    typeof parentFor === 'string' ? parentFor : parentFor(fragment.graph, fragment.rootIds)
   const plan = prepareGraphTransfer({
     source: fragment.graph,
     rootIds: fragment.rootIds,
@@ -52,6 +54,7 @@ export function prepareClipboardImport(
     sourceIds: fragment.sources,
     /** Records the paste skipped, as opening a file reports them. */
     diagnostics,
+    parentId,
     plan,
     capture: () => {
       snapshot = captureTransferredState(graph, plan)

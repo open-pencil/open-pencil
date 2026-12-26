@@ -268,6 +268,15 @@ export class SceneGraph {
     for (const observer of this.changeObservers) observer.beforeRecord?.('collection', id)
   }
 
+  reportRenames(renames: ReadonlyMap<string, string>): void {
+    for (const observer of this.changeObservers) observer.renamed?.(renames)
+  }
+
+  /** Tells `observeNodeChanges` observers which ids a slot's claim, or its undo or redo, changed. */
+  reportSlotClaim(renames: ReadonlyMap<string, string>): void {
+    for (const observer of this.changeObservers) observer.slotClaimed?.(renames)
+  }
+
   countDescendants(nodeId: string): number {
     const node = this.nodes.get(nodeId)
     if (!node) return 0
@@ -449,6 +458,17 @@ export class SceneGraph {
       current = current.parentId ? this.nodes.get(current.parentId) : undefined
     }
     return undefined
+  }
+
+  /** How many ancestors a node has. */
+  depthOf(id: string): number {
+    // `closest` visits the node itself first and stops on a parent cycle in bad data.
+    let count = -1
+    this.closest(id, () => {
+      count++
+      return false
+    })
+    return count
   }
 
   /**
@@ -991,7 +1011,7 @@ export class SceneGraph {
       this.addRenamed(plan)
       Instances.renameKeptOverrides(this, plan.sources)
       Instances.renameRemovedCopies(this, plan.sources)
-      for (const observer of this.changeObservers) observer.renamed?.(plan.sources)
+      this.reportRenames(plan.sources)
     })
   }
 
@@ -1023,17 +1043,8 @@ export class SceneGraph {
       for (const child of this.getChildren(node.id))
         if (!renamedNodes.has(child)) movedChildren.push(child)
     }
-    const depth = (node: SceneNode) => {
-      // `closest` visits the node itself first and stops on a parent cycle in bad data.
-      let count = -1
-      this.closest(node.id, () => {
-        count++
-        return false
-      })
-      return count
-    }
     const byDepth = renamed
-      .map((entry) => ({ ...entry, depth: depth(entry.node) }))
+      .map((entry) => ({ ...entry, depth: this.depthOf(entry.node.id) }))
       .toSorted((left, right) => left.depth - right.depth)
     return {
       byDepth,

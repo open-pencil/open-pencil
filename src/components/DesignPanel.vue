@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { getNodeEditCapability, resolveEditorProfile } from '@open-pencil/core'
+import { resolveEditorProfile } from '@open-pencil/core'
 import { isGeneratedFrame, layerMoves, layerResizes } from '@open-pencil/scene-graph/generated'
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import { useEditorCommands } from '@open-pencil/vue/editor/commands'
 import { useEditorEvent } from '@open-pencil/vue/editor/events'
+import { useSelectionCapabilities } from '@open-pencil/vue/editor/selection-capabilities'
 import { useSelectionState } from '@open-pencil/vue/editor/selection-state'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
@@ -78,10 +79,7 @@ const isComponentType = computed(() => {
   const type = node.value?.type
   return type ? COMPONENT_TYPES.has(type) : false
 })
-// A library's components are edited in the library, so Add variant has nothing to change here.
-const canAddVariant = computed(
-  () => !!node.value && getNodeEditCapability(store.graph, node.value.id).editable
-)
+const { canAddVariant } = useSelectionCapabilities()
 const selectedIcon = computed(() => (node.value ? sceneNodeIcon(node.value) : undefined))
 function openSelectedInstanceReview() {
   const instance = node.value

@@ -225,6 +225,36 @@ function componentInstances(graph: SceneGraph, componentId: string): SceneNode[]
   )
 }
 
+/**
+ * Unbinds the layers under `rootId` from properties of a component they no longer belong to, as a
+ * detached instance's layers. What the instances among them show follows their own components.
+ */
+export function unbindComponentProperties(
+  graph: SceneGraph,
+  rootId: string,
+  definitions: readonly ComponentPropertyDefinition[]
+): void {
+  if (definitions.length === 0) {
+    return
+  }
+  const lost = new Set(definitions.map(({ id }) => id))
+  const visit = (node: SceneNode): void => {
+    const kept = node.componentPropertyReferences.filter(({ propertyId }) => !lost.has(propertyId))
+    if (kept.length < node.componentPropertyReferences.length) {
+      graph.updateNode(node.id, { componentPropertyReferences: kept })
+    }
+    if (node.type === 'INSTANCE') {
+      return
+    }
+    for (const child of graph.getChildren(node.id)) {
+      visit(child)
+    }
+  }
+  for (const layer of graph.getChildren(rootId)) {
+    visit(layer)
+  }
+}
+
 function removePropertyFromNode(graph: SceneGraph, node: SceneNode, propertyId: string): void {
   if (node.componentPropertyReferences.some((reference) => reference.propertyId === propertyId)) {
     graph.updateNode(node.id, {

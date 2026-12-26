@@ -1,7 +1,11 @@
 import { canvasRootId, stagedSlide, type Editor } from '@open-pencil/core'
 import type { NodeType, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import { cycleSafeParent } from '@open-pencil/scene-graph/instances'
+import {
+  cycleSafeParent,
+  layerSafeParent,
+  type CurrentId
+} from '@open-pencil/scene-graph/instances'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -19,12 +23,12 @@ function acceptingTarget(target: SceneNode | null, editor: Editor): SceneNode | 
   return accepting
 }
 
-/** The frame a dragged layer lands in under the cursor; null is the page. */
-export function findMoveDropTarget(
+/** The frame under the cursor that takes layers; null is the page. */
+function findDropTarget(
   cx: number,
   cy: number,
   editor: Editor,
-  excludeIds: ReadonlySet<string> = editor.state.selectedIds
+  excludeIds: ReadonlySet<string>
 ): SceneNode | null {
   const moving = [...excludeIds].map((id) => editor.graph.getNode(id))
   const components = moving.length > 0 && moving.every((node) => node?.type === 'COMPONENT')
@@ -44,21 +48,40 @@ export function findMoveDropTarget(
   if (movingSection && dropTarget && dropTarget.type !== 'SECTION') {
     dropTarget = null
   }
-  return cycleSafeTarget(acceptingTarget(dropTarget, editor), [...excludeIds], editor)
+  return acceptingTarget(dropTarget, editor)
+}
+
+function onCanvas(parentId: string, editor: Editor): SceneNode | null {
+  const parent = editor.graph.getNode(parentId)
+  return parent && parent.type !== 'CANVAS' ? parent : null
 }
 
 /**
- * The target, or its nearest ancestor these layers can go into without a component containing
- * itself; null is the page.
+ * The frame a dragged layer lands in under the cursor, or its nearest ancestor that can hold the
+ * layer: a main component stays out of itself and out of instances. Null is the page.
  */
-export function cycleSafeTarget(
-  target: SceneNode | null,
-  ids: readonly string[],
-  editor: Editor
+export function findMoveDropTarget(
+  cx: number,
+  cy: number,
+  editor: Editor,
+  movingIds: ReadonlySet<string> = editor.state.selectedIds
 ): SceneNode | null {
-  if (!target) return null
-  const safe = editor.graph.getNode(cycleSafeParent(editor.graph, target.id, ids))
-  return safe && safe.type !== 'CANVAS' ? safe : null
+  const target = findDropTarget(cx, cy, editor, movingIds)
+  return target && onCanvas(layerSafeParent(editor.graph, target.id, [...movingIds]), editor)
+}
+
+/**
+ * The frame a new instance of a component lands in under the cursor, or its nearest ancestor that
+ * can hold it without a component containing itself; null is the page.
+ */
+export function findInstanceDropTarget(
+  cx: number,
+  cy: number,
+  editor: Editor,
+  componentId: string
+): SceneNode | null {
+  const target = findDropTarget(cx, cy, editor, new Set([componentId]))
+  return target && onCanvas(cycleSafeParent(editor.graph, target.id, [componentId]), editor)
 }
 
 function takesDrawnLayer(target: SceneNode, type: NodeType) {
@@ -132,11 +155,26 @@ function enclosingContainer(id: string, editor: Editor): string {
 }
 
 /**
- * Moves dropped layers into the frame under the cursor, or onto the page. A layer that lands in
- * the frame already holding it keeps its group.
+ * The layers a drop moves into the frame under the cursor, or onto the page. A layer that lands
+ * in the frame already holding it keeps its group.
  */
+function enteringNodes(editor: Editor, ids: readonly string[], target: string): string[] {
+  return ids.filter((id) => enclosingContainer(id, editor) !== target)
+}
+
+/** Moves dropped layers into the frame under the cursor, or onto the page. */
 export function reparentDroppedNodes(editor: Editor, ids: string[], targetId: string | null) {
   const target = targetId ?? editor.state.currentPageId
-  const moving = ids.filter((id) => enclosingContainer(id, editor) !== target)
+  const moving = enteringNodes(editor, ids, target)
   if (moving.length > 0) editor.reparentNodes(moving, target)
+}
+
+/** Readies `reparentDroppedNodes`, giving the ids the layers have for it (`prepareReparent`). */
+export function prepareDrop(
+  editor: Editor,
+  ids: readonly string[],
+  targetId: string | null
+): CurrentId | null {
+  const target = targetId ?? editor.state.currentPageId
+  return editor.prepareReparent(enteringNodes(editor, ids, target), target)
 }

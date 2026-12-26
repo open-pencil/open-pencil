@@ -43,7 +43,7 @@ export function useSelectionState() {
     for (const id of selectedIds.value) {
       if (editor.graph.getNode(id)?.type !== 'COMPONENT') return false
     }
-    return true
+    return editor.canCreateComponentFromSelection()
   })
 
   // A frame of a main component becomes a slot; other sibling layers there are wrapped in one.

@@ -2,6 +2,7 @@ import { pick } from 'es-toolkit/object'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { REPARENTED_SHAPE_FIELDS } from '@open-pencil/scene-graph/fields'
+import { trackRenames } from '@open-pencil/scene-graph/instances'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -14,7 +15,11 @@ import {
   isPastPointerDragThreshold,
   POINTER_DRAG_START_THRESHOLD_PX
 } from '#vue/shared/input/drag-threshold'
-import { findMoveDropTarget, reparentDroppedNodes } from '#vue/shared/input/drop-target'
+import {
+  findMoveDropTarget,
+  prepareDrop,
+  reparentDroppedNodes
+} from '#vue/shared/input/drop-target'
 export { duplicateAndDrag } from '#vue/shared/input/duplicate-drag'
 import type { Editor } from '@open-pencil/core'
 
@@ -98,12 +103,18 @@ function dragAlongFlows(d: DragMove, flows: FlowDrag[], dx: number, dy: number, 
 
 /** Puts each flow's block in the slot the drag reached, as one undo step. */
 function dropAlongFlows(d: DragMove, flows: FlowDrag[], editor: Editor) {
+  const reorders = flows.flatMap((flow, i) => {
+    const slot = d.flowSlots?.[i] ?? flow.start
+    return slot === flow.start
+      ? []
+      : [{ parentId: flow.parentId, order: flowOrder(flow, slot, editor) }]
+  })
   editor.undo.runBatch('Reorder', () => {
-    for (const [i, flow] of flows.entries()) {
-      const slot = d.flowSlots?.[i] ?? flow.start
-      if (slot === flow.start) continue
-      editor.setChildOrder(flow.parentId, flowOrder(flow, slot, editor))
-    }
+    trackRenames(editor.graph, (currentId) => {
+      for (const { parentId, order } of reorders) {
+        editor.setChildOrder(currentId(parentId), order.map(currentId))
+      }
+    })
   })
 }
 
@@ -329,6 +340,24 @@ function ignoreTargetAutoLayout(d: DragMove, editor: Editor) {
   }
 }
 
+/**
+ * Readies the drop before positions are written, and what the drag holds by id follows the layers
+ * that takes new ids. Returns the landings by the ids the layers have now.
+ */
+function prepareMovedNodes(d: DragMove, editor: Editor, landings: Landings): Landings {
+  const { dropTargetId } = editor.state
+  const currentId = prepareDrop(editor, [...d.originals.keys()], dropTargetId)
+  if (!currentId) return landings
+  d.originals = new Map(
+    [...d.originals].map(([id, place]) => [
+      currentId(id),
+      { ...place, parentId: currentId(place.parentId) }
+    ])
+  )
+  editor.setDropTarget(dropTargetId && currentId(dropTargetId))
+  return new Map([...landings].map(([id, landing]) => [currentId(id), landing]))
+}
+
 function dropMovedNodes(d: DragMove, editor: Editor) {
   const ids = [...d.originals.keys()]
   for (const [id, place] of d.originals) {
@@ -450,9 +479,11 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
     }
     // Claiming a slot records its own step; the batch makes it one undo with the reorder.
     editor.undo.runBatch('Reorder', () => {
-      for (const id of d.originals.keys()) {
-        editor.reorderInAutoLayout(id, indicator.parentId, indicator.index)
-      }
+      trackRenames(editor.graph, (currentId) => {
+        for (const id of d.originals.keys()) {
+          editor.reorderInAutoLayout(currentId(id), currentId(indicator.parentId), indicator.index)
+        }
+      })
     })
     editor.setDropTarget(null)
     return
@@ -488,7 +519,8 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
     if (moved) {
       ignoreTargetAutoLayout(d, editor)
       restoreOriginalPositions(d, editor)
-      applyFinalPositions(d, editor, landings)
+      const placed = d.keepParents ? landings : prepareMovedNodes(d, editor, landings)
+      applyFinalPositions(d, editor, placed)
       if (!d.keepParents) dropMovedNodes(d, editor)
       layOutOriginalParents(d, editor)
     }

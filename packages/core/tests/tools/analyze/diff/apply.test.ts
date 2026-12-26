@@ -1,6 +1,7 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import { findByName, PROPERTY_CASES } from '#core-tests/helpers/property-cases'
+import { disposeCardEditors, layerNamed, nestedSlotCard } from '#core-tests/helpers/slot-card'
 import { pick } from 'es-toolkit'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
@@ -8,6 +9,10 @@ import { ALL_TOOLS } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import { expectDefined } from '@open-pencil/test-support/assert'
+
+import { applyOperations } from '#core/tools/analyze/diff/apply'
+
+afterEach(disposeCardEditors)
 
 function tool(name: string) {
   return expectDefined(
@@ -116,4 +121,39 @@ test('apply_patch places two layers of a group as planned, though moving one mov
   expect(await tool('apply_patch').execute(figma, { patch: diff })).toMatchObject({ failed: 0 })
 
   expect([first.x, second.x, group.x, group.width]).toEqual([-50, 220, -50, 370])
+})
+
+test('a patch reorders layers whose ids an update in it changed', async () => {
+  const { graph, figma, idOf } = await nestedSlotCard()
+  const heldId = idOf('Base')
+  const results = await applyOperations(
+    figma,
+    [
+      { kind: 'update', path: '/Default', id: idOf('Default'), removed: [], added: ['x={5}'] },
+      { kind: 'move', path: '/Base', id: heldId, index: 1 }
+    ],
+    { dryRun: false, force: true }
+  )
+  expect(idOf('Base')).not.toBe(heldId)
+  expect(graph.getChildren(idOf('Panel slot')).map(({ name }) => name)).toEqual(['Second', 'Base'])
+  expect(results).toMatchObject([
+    { id: idOf('Default'), status: 'applied' },
+    { id: idOf('Base'), status: 'moved' }
+  ])
+})
+
+test('a patch updates a layer whose id an earlier update in it changed', async () => {
+  const { graph, figma, idOf } = await nestedSlotCard()
+  const heldId = idOf('Base')
+  await applyOperations(
+    figma,
+    [
+      { kind: 'update', path: '/Default', id: idOf('Default'), removed: [], added: ['x={5}'] },
+      { kind: 'update', path: '/Base', id: heldId, removed: [], added: ['x={7}'] }
+    ],
+    { dryRun: false, force: true }
+  )
+  expect(idOf('Base')).not.toBe(heldId)
+  graph.syncInstances(layerNamed(graph, 'Panel').id)
+  expect(graph.getNode(idOf('Base'))?.x).toBe(7)
 })

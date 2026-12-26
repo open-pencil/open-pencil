@@ -188,11 +188,14 @@ export function componentLayerAt(
   const source = graph.getNode(tail.length === 0 ? head : instanceLayerId(head, tail))
   if (source) return source
   // A layer of an instance's own inside the component, such as slot content its component gave
-  // it, is not a copy: its path crosses the instances holding it before naming it.
+  // it, is not a copy: its path crosses the instances holding it before naming it. A path through
+  // a component, whose copy a claimed slot turned into an instance, goes on from that component.
   for (let held = 1; held < path.length; held++) {
     const [first, ...rest] = path.slice(held)
     const candidate = graph.getNode(rest.length === 0 ? first : instanceLayerId(first, rest))
-    if (candidate && isEqual(layerSegments(graph, candidate), path)) return candidate
+    if (!candidate) continue
+    const startsInComponent = graph.getNode(path[held - 1])?.type === 'COMPONENT'
+    if (startsInComponent || isEqual(layerSegments(graph, candidate), path)) return candidate
   }
   return undefined
 }

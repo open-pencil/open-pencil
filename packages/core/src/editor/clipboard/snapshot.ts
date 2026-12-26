@@ -4,8 +4,11 @@ import { copyImages } from '@open-pencil/scene-graph/images'
 import {
   adoptedMissingComponent,
   ownOverrides,
-  parseInstanceLayerId
+  parseInstanceLayerId,
+  shownCopyOverrides,
+  shownMainComponent
 } from '@open-pencil/scene-graph/instances'
+import type { InstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import { layerDependencies } from '@open-pencil/scene-graph/transfer'
 import {
   captureAppliedBoundPaints,
@@ -17,12 +20,22 @@ import { captureClipboardVariables, type ClipboardVariables } from './variables'
 
 export type ClipboardNodeTree = SceneNode & { children?: ClipboardNodeTree[] }
 
+/** A clipboard tree's layers, the root first. */
+export function clipboardLayers(tree: ClipboardNodeTree): ClipboardNodeTree[] {
+  return [tree, ...(tree.children ?? []).flatMap(clipboardLayers)]
+}
+
 export interface ClipboardSnapshot {
   sourceRootId: string
   componentDependencies: ClipboardNodeTree[]
   styleDefinitions: SceneNode[]
   variableDependencies: ClipboardVariables
   nodes: ClipboardNodeTree[]
+  /**
+   * What an instance overrides to show each component's copy taken out of its instance as it was,
+   * by the copy's id: in its own document a paste makes one an instance of the main component.
+   */
+  shownCopies: ReadonlyMap<string, InstanceOverrideState>
   /** Where the copied layers sat on the canvas when they were copied. */
   placement: ClipboardPlacement
   images: Map<string, Uint8Array>
@@ -39,6 +52,7 @@ export function captureClipboardSnapshot(
   const selectedIds = new Set(selectedNodes.map((node) => node.id))
   const roots = selectedNodes.filter((node) => !node.parentId || !selectedIds.has(node.parentId))
   const capturedNodes: SceneNode[] = []
+  const shownCopies = new Map<string, InstanceOverrideState>()
   /**
    * `owners` are the instances whose copies the captured tree holds with them. A copy of a nested
    * instance taken without its owner pastes as an instance of its own, so it carries what its
@@ -51,6 +65,8 @@ export function captureClipboardSnapshot(
       node.type === 'INSTANCE' && address && !owners.has(address.owner)
         ? graph.getNode(address.owner)
         : undefined
+    const main = address && !owners.has(address.owner) ? shownMainComponent(graph, node) : undefined
+    if (main) shownCopies.set(node.id, structuredClone(shownCopyOverrides(graph, node, main)))
     const inside = new Set(owners).add(node.id)
     if (owner && address) inside.add(owner.id)
     const tree: ClipboardNodeTree = {
@@ -94,6 +110,7 @@ export function captureClipboardSnapshot(
     styleDefinitions: dependencies.styles.map((style) => structuredClone(style)),
     variableDependencies: captureClipboardVariables(graph, dependencies),
     nodes,
+    shownCopies,
     placement: clipboardPlacement(graph, roots),
     images,
     appliedBoundPaints: captureAppliedBoundPaints(

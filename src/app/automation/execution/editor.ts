@@ -1,6 +1,7 @@
 import type { DocumentChange, RecordEditOptions } from '@open-pencil/core'
 import { graphOf } from '@open-pencil/core/figma-api'
 import type { FigmaAPI } from '@open-pencil/core/figma-api'
+import { followRenames } from '@open-pencil/scene-graph/instances'
 
 import type { EditorStore } from '@/app/editor/active-store'
 import { ensureGraphFonts } from '@/app/editor/fonts'
@@ -58,6 +59,14 @@ interface AgentEditOptions {
   afterStep?: () => void | Promise<void>
 }
 
+/** Selects the selected layers by the ids an edit gave them, as the first edit of a slot can. */
+function followSelection(store: EditorStore, { renames }: DocumentChange): void {
+  if (renames.length === 0) return
+  const current = new Map<string, string>()
+  for (const batch of renames) followRenames(current, new Map(batch))
+  store.select([...store.state.selectedIds].map((id) => current.get(id) ?? id))
+}
+
 /**
  * Runs an agent's edit as one undo step of what it wrote and the layout that follows, with no
  * wait between them. Loading fonts for the text it changed and laying it out again come after
@@ -90,6 +99,7 @@ export async function recordAgentEdit<T>(
       return edited
     }
   )
+  if (recorded.change && store.graph === graph) followSelection(store, recorded.change)
   await afterStep?.()
   if (!recorded.change || store.graph !== graph || isLive?.() === false) return result
   const { created, updated } = recorded.change

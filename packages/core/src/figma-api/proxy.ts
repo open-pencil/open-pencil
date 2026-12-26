@@ -36,6 +36,7 @@ import { installExportAccessors } from './export/accessors'
 import type { ExportHost } from './export/render'
 import { installGeometryAccessors } from './geometry/accessors'
 import { bindGraph } from './graph'
+import { holdId, type HeldId } from './held-ids'
 import { FigmaNodeMembers } from './members'
 import { installMotionStyleProxyAccessors } from './motion/styles'
 import { installMotionNodeProxyAccessors } from './motion/tracks'
@@ -48,7 +49,7 @@ import { installPluginDataMethods } from './plugin-data'
 import { nodeProxyToJSON } from './serialization'
 import { installShapeWithTextAccessors } from './shape-with-text'
 import { installSlideNodeProxyAccessors } from './slides'
-import { installSlotAccessors, prepareSlotMove, prepareSlotRemoval } from './slots'
+import { cloneBeside, installSlotAccessors, prepareSlotMove, prepareSlotRemoval } from './slots'
 import * as TextProxy from './text'
 import { containerTransform, setContainerTransform } from './transform'
 import * as Traversal from './traversal'
@@ -113,14 +114,14 @@ function assertNoComponentCycle(
 
 export class FigmaNodeProxy extends FigmaNodeMembers {
   /** Installed by `installGeometryAccessors` on the layers Figma gives it. */
-  declare outlineStroke: () => FigmaNodeProxy | null;
-  [INTERNAL_ID]: string
+  declare outlineStroke: () => FigmaNodeProxy | null
+  readonly #id: HeldId
   readonly #graph: SceneGraph;
   [INTERNAL_API]: NodeProxyHost
 
   constructor(id: string, graph: SceneGraph, api: NodeProxyHost) {
     super()
-    this[INTERNAL_ID] = id
+    this.#id = holdId(graph, id)
     this.#graph = graph
     bindGraph(this, graph)
     this[INTERNAL_API] = api
@@ -148,6 +149,10 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
       Object.defineProperty(this, 'documentColorProfile', {
         get: () => (graph.documentColorSpace === 'display-p3' ? 'DISPLAY_P3' : 'SRGB')
       })
+  }
+
+  get [INTERNAL_ID](): string {
+    return this.#id.current
   }
 
   #update(changes: Partial<SceneNode>): void {
@@ -337,7 +342,7 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     assertNodeEditable(this.#graph, this[INTERNAL_ID])
     const n = this.#raw()
     const parentId = n.parentId ?? this[INTERNAL_API].currentPageId
-    const cloned = this.#graph.cloneTree(this[INTERNAL_ID], parentId)
+    const cloned = cloneBeside(this.#graph, n, parentId)
     if (!cloned) throw new Error(`Failed to clone node ${this[INTERNAL_ID]}`)
     // A slot's copy is a plain frame: the slot binding belongs to the original alone.
     if (slotPropertyId(cloned))

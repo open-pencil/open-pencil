@@ -1,3 +1,4 @@
+import { trackRenames, type CurrentId } from '@open-pencil/scene-graph/instances'
 import {
   claimSlotContent,
   clearSlotContent,
@@ -14,23 +15,46 @@ import { recordSubtreeEdit } from './history'
 
 type InstanceSlot = Extract<SlotScope, { kind: 'slot' }>
 
+/** Claims a slot as its own undo step. Layers selected in it stay selected under their new ids. */
+function claimSlot(ctx: EditorContext, scope: InstanceSlot): void {
+  const selected = [...ctx.state.selectedIds]
+  const holdsSelection = selected.some((id) => ctx.graph.isDescendant(id, scope.frame.id))
+  recordSubtreeEdit(
+    ctx,
+    'Edit slot',
+    scope.instance.id,
+    () => {
+      const { currentId } = trackRenames(ctx.graph, () => claimSlotContent(ctx.graph, scope))
+      if (selected.some((id) => currentId(id) !== id)) {
+        ctx.setSelectedIds(new Set(selected.map(currentId)))
+      }
+    },
+    holdsSelection ? 'restore' : 'keep'
+  )
+}
+
 /**
- * Check every parent a structural edit touches. Returns false when one is a locked part of
+ * Check every parent a structural edit touches. Returns null when one is a locked part of
  * an instance; otherwise claims each untouched slot first, so the edit lands in content the
- * instance owns. Call it before mutating, inside the edit's undo batch.
+ * instance owns. A claim can rename layers, so read every id held across this call through the
+ * function it returns. Call it before mutating, inside the edit's undo batch.
  */
-export function prepareSlotEdits(ctx: EditorContext, parentIds: Iterable<string>): boolean {
+export function prepareSlotEdits(
+  ctx: EditorContext,
+  parentIds: Iterable<string>
+): CurrentId | null {
   const slots = new Map<string, InstanceSlot>()
   for (const parentId of parentIds) {
     const scope = slotScope(ctx.graph, parentId)
-    if (scope.kind === 'locked') return false
+    if (scope.kind === 'locked') return null
     if (scope.kind === 'slot') slots.set(scope.frame.id, scope)
   }
-  for (const scope of slots.values()) {
-    if (ownsSlotContent(ctx.graph, scope.frame, scope.propertyId)) continue
-    recordSubtreeEdit(ctx, 'Edit slot', scope.instance.id, () => claimSlotContent(ctx.graph, scope))
-  }
-  return true
+  const { currentId } = trackRenames(ctx.graph, () => {
+    for (const scope of slots.values()) {
+      if (!ownsSlotContent(ctx.graph, scope.frame, scope.propertyId)) claimSlot(ctx, scope)
+    }
+  })
+  return currentId
 }
 
 /** Whether layers may be added to or removed from this parent at all. */

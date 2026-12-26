@@ -3,10 +3,10 @@ import { intersection, isEqual } from 'es-toolkit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { ownsSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 
-import type { ChildList, RenameBatch, StoredLayer } from './document-change'
+import type { ChildList, StoredLayer } from './document-change'
 import type { Side } from './records'
 
-type Renames = readonly ReadonlyMap<string, string>[]
+type RenamedIds = ReadonlyMap<string, string>
 
 export interface CarriedLayer {
   previousId: string
@@ -14,30 +14,19 @@ export interface CarriedLayer {
   liveOrder: readonly string[]
 }
 
-export function renamesTo(renames: readonly RenameBatch[], side: Side): Renames {
-  if (side === 'after') {
-    return renames.map((batch) => new Map(batch))
-  }
-  return renames.toReversed().map((batch) => new Map(batch.map(([from, to]) => [to, from])))
-}
-
-function renamedId(renames: Renames, id: string): string {
-  return renames.reduce((current, batch) => batch.get(current) ?? current, id)
-}
-
 export function carryChildren(
   graph: SceneGraph,
   removed: readonly StoredLayer[],
   restored: readonly StoredLayer[],
-  renames: Renames
+  ids: RenamedIds
 ): CarriedLayer[] {
-  if (renames.length === 0) {
+  if (ids.size === 0) {
     return []
   }
   const removedIds = new Set(removed.map(({ id }) => id))
   const restoredIds = new Set(restored.map(({ id }) => id))
   return removed.flatMap(({ id: previousId }) => {
-    const id = renamedId(renames, previousId)
+    const id = ids.get(previousId) ?? previousId
     const target = restoredIds.has(id) ? graph.getNode(id) : undefined
     const children = [...(graph.getNode(previousId)?.childIds ?? [])]
     if (!target || children.length === 0) {
@@ -46,7 +35,7 @@ export function carryChildren(
     for (const child of children.filter((childId) => !removedIds.has(childId))) {
       graph.insertChildAt(child, id, target.childIds.length)
     }
-    return [{ previousId, id, liveOrder: children.map((child) => renamedId(renames, child)) }]
+    return [{ previousId, id, liveOrder: children.map((child) => ids.get(child) ?? child) }]
   })
 }
 
@@ -91,7 +80,7 @@ export function keepLiveOrder(
   graph: SceneGraph,
   carried: readonly CarriedLayer[],
   children: Record<Side, readonly ChildList[]>,
-  renames: Renames,
+  ids: RenamedIds,
   side: Side
 ): void {
   if (carried.length === 0) {
@@ -101,7 +90,7 @@ export function keepLiveOrder(
   const previousLists = childIdsByParent(children[side === 'before' ? 'after' : 'before'])
   for (const { previousId, id, liveOrder } of carried) {
     const recorded = recordedLists.get(id) ?? []
-    const previous = (previousLists.get(previousId) ?? []).map((child) => renamedId(renames, child))
+    const previous = (previousLists.get(previousId) ?? []).map((child) => ids.get(child) ?? child)
     const stepKeptOrder = isEqual(
       intersection(recorded, previous),
       intersection(previous, recorded)
