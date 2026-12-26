@@ -1,8 +1,6 @@
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 // Only inspect known executables. Discovery never launches an agent or reads credentials;
@@ -72,12 +70,15 @@ fn run_for_output(
     search_path: &str,
     timeout: Duration,
 ) -> Option<String> {
+    // Into a file rather than a pipe: a program that prints more than a pipe holds waits for a
+    // reader, and a process it leaves running would hold the pipe open and keep that reader waiting.
+    let printed = tempfile::NamedTempFile::new().ok()?;
     let mut command = Command::new(executable);
     crate::system::env::use_host_env(&mut command)
         .args(args)
         .env("PATH", search_path)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
+        .stdout(printed.reopen().ok()?)
         .stderr(Stdio::null());
     #[cfg(windows)]
     {
@@ -86,14 +87,6 @@ fn run_for_output(
         command.creation_flags(CREATE_NO_WINDOW);
     }
     let mut child = command.spawn().ok()?;
-    // Read while it runs: a program that prints more than the pipe holds waits for a reader.
-    let mut stdout = child.stdout.take()?;
-    let (sender, printed) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut output = String::new();
-        let read = stdout.read_to_string(&mut output).ok().map(|_| output);
-        let _ = sender.send(read);
-    });
     let deadline = Instant::now() + timeout;
     while child.try_wait().ok()?.is_none() {
         if Instant::now() >= deadline {
@@ -103,9 +96,7 @@ fn run_for_output(
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    // Bounded too: a process it started may outlive it and keep the pipe open.
-    let remaining = deadline.saturating_duration_since(Instant::now());
-    printed.recv_timeout(remaining).ok()?
+    std::fs::read_to_string(printed.path()).ok()
 }
 
 /// The folder `npm install --global` writes packages into, below the prefix npm reports.
@@ -338,5 +329,18 @@ mod tests {
         let path = std::env::var("PATH").unwrap_or_default();
         let output = run_for_output(&wordy, &[], &path, VERSION_TIMEOUT);
         assert_eq!(output.map(|output| output.len()), Some(200_000));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn does_not_wait_for_what_a_companion_leaves_running() {
+        let (_dir, leaving) = script("leaving", "sleep 3 &\necho 0.15.1");
+        let path = std::env::var("PATH").unwrap_or_default();
+        let started = Instant::now();
+        assert_eq!(
+            companion_version(&leaving, &path, VERSION_TIMEOUT),
+            Some("0.15.1".to_owned())
+        );
+        assert!(started.elapsed() < Duration::from_secs(3));
     }
 }
