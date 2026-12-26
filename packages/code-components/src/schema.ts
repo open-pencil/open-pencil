@@ -16,6 +16,7 @@ export const HOST_RESULT = 'open-pencil-component-host-result'
 export const HOST_CHANGED = 'open-pencil-component-host-changed'
 export const HOST_ESCAPE = 'open-pencil-component-host-escape'
 export const HOST_WHEEL = 'open-pencil-component-host-wheel'
+export const HOST_SLOTS = 'open-pencil-component-host-slots'
 
 /** The longest address of a module a host imports a component from, in characters. */
 const MAX_MODULE_LENGTH = 2048
@@ -235,6 +236,10 @@ const hostWheelSchema = v.object({
 })
 export type HostWheel = v.InferOutput<typeof hostWheelSchema>
 
+/** Where the element that stands in for a slot layer is now, in the frame's viewport. */
+const slotPlaceSchema = v.object({ id: v.string(), x: v.number(), y: v.number() })
+export type SlotPlace = v.InferOutput<typeof slotPlaceSchema>
+
 /** A message the frame sends the editor. */
 export const hostFrameMessageSchema = v.variant('type', [
   v.object({ type: v.literal(HOST_READY) }),
@@ -243,6 +248,8 @@ export const hostFrameMessageSchema = v.variant('type', [
   /** Escape pressed in a component shown live, which the component left alone. */
   v.object({ type: v.literal(HOST_ESCAPE) }),
   v.object({ type: v.literal(HOST_WHEEL), ...hostWheelSchema.entries }),
+  /** The slot content components shown live show now; content left out is not shown. */
+  v.object({ type: v.literal(HOST_SLOTS), places: v.array(slotPlaceSchema) }),
   resultSchema
 ])
 export type HostFrameMessage = v.InferOutput<typeof hostFrameMessageSchema>

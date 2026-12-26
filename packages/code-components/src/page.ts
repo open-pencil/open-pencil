@@ -9,6 +9,7 @@ import {
   HOST_ESCAPE,
   HOST_READY,
   HOST_REQUEST,
+  HOST_SLOTS,
   HOST_WHEEL,
   hostFrameMessageSchema,
   requestDeadline,
@@ -19,7 +20,8 @@ import {
   type HostSuccess,
   type HostWheel,
   type ProjectComponent,
-  type SlotBox
+  type SlotBox,
+  type SlotPlace
 } from './schema'
 
 /** The width components lay out in until a caller gives one. */
@@ -107,6 +109,11 @@ export interface ComponentHostOptions {
    * own page neither scrolls nor zooms with it.
    */
   onWheel?: (wheel: HostWheel) => void
+  /**
+   * Called when slot content of a component shown live moves, appears or is taken away, with
+   * where each that is shown is now, by its `SlotBox.id`.
+   */
+  onSlots?: (places: SlotPlace[]) => void
   /** How wide the frame is while it is out of sight, in CSS pixels. */
   width?: number
   /**
@@ -174,6 +181,10 @@ export function createComponentHost(options: ComponentHostOptions): ComponentHos
     }
     if (message.type === HOST_WHEEL) {
       options.onWheel?.(inEditor(omit(message, ['type'])))
+      return
+    }
+    if (message.type === HOST_SLOTS) {
+      options.onSlots?.(message.places)
       return
     }
     if (message.type === HOST_READY) {
