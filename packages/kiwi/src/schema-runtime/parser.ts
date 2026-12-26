@@ -1,10 +1,6 @@
 import { Schema, Definition, Field, DefinitionKind } from './schema'
 import { error, quote } from './util'
-
-export let nativeTypes = ['bool', 'byte', 'float', 'int', 'int64', 'string', 'uint', 'uint64']
-
-// These are special names on the object returned by compileSchema()
-export let reservedNames = ['ByteBuffer', 'package']
+import { validateSchema } from './validate'
 
 let regex = /((?:-|\b)\d+\b|[=;{}]|\[\]|\[deprecated\]|\b[A-Za-z_][A-Za-z0-9_]*\b|\/\/.*|\s+)/g
 let identifier = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -184,104 +180,8 @@ function parse(tokens: Token[]): Schema {
   }
 }
 
-function verify(root: Schema): void {
-  let definedTypes = nativeTypes.slice()
-  let definitions: { [name: string]: Definition } = {}
-
-  // Define definitions
-  for (let i = 0; i < root.definitions.length; i++) {
-    let definition = root.definitions[i]
-    if (definedTypes.includes(definition.name)) {
-      error(
-        'The type ' + quote(definition.name) + ' is defined twice',
-        definition.line,
-        definition.column
-      )
-    }
-    if (reservedNames.includes(definition.name)) {
-      error(
-        'The type name ' + quote(definition.name) + ' is reserved',
-        definition.line,
-        definition.column
-      )
-    }
-    definedTypes.push(definition.name)
-    definitions[definition.name] = definition
-  }
-
-  // Check fields
-  for (let i = 0; i < root.definitions.length; i++) {
-    let definition = root.definitions[i]
-    let fields = definition.fields
-
-    if (definition.kind === 'ENUM' || fields.length === 0) {
-      continue
-    }
-
-    // Check types
-    for (let j = 0; j < fields.length; j++) {
-      let field = fields[j]
-      if (!definedTypes.includes(field.type!)) {
-        error(
-          'The type ' + quote(field.type!) + ' is not defined for field ' + quote(field.name),
-          field.line,
-          field.column
-        )
-      }
-    }
-
-    // Check values
-    let values: number[] = []
-    for (let j = 0; j < fields.length; j++) {
-      let field = fields[j]
-      if (values.includes(field.value)) {
-        error('The id for field ' + quote(field.name) + ' is used twice', field.line, field.column)
-      }
-      if (field.value <= 0) {
-        error(
-          'The id for field ' + quote(field.name) + ' must be positive',
-          field.line,
-          field.column
-        )
-      }
-      // Figma schema uses sparse field IDs (up to 435), so skip sequential check
-      values.push(field.value)
-    }
-  }
-
-  // Check that structs don't contain themselves
-  let state: { [name: string]: number } = {}
-  let check = (name: string): boolean => {
-    let definition = definitions[name]
-    if (definition && definition.kind === 'STRUCT') {
-      if (state[name] === 1) {
-        error(
-          'Recursive nesting of ' + quote(name) + ' is not allowed',
-          definition.line,
-          definition.column
-        )
-      }
-      if (state[name] !== 2 && definition) {
-        state[name] = 1
-        let fields = definition.fields
-        for (let i = 0; i < fields.length; i++) {
-          let field = fields[i]
-          if (!field.isArray) {
-            check(field.type!)
-          }
-        }
-        state[name] = 2
-      }
-    }
-    return true
-  }
-  for (let i = 0; i < root.definitions.length; i++) {
-    check(root.definitions[i].name)
-  }
-}
-
 export function parseSchema(text: string): Schema {
-  let schema = parse(tokenize(text))
-  verify(schema)
+  const schema = parse(tokenize(text))
+  validateSchema(schema)
   return schema
 }

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computedAsync } from '@vueuse/core'
-import { isEmptyObject, omit } from 'es-toolkit'
 import { tv } from 'tailwind-variants'
 import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
 
@@ -16,7 +15,6 @@ import {
   isLibraryVariable,
   TOKEN_UNITS,
   type Easing,
-  type TokenExpression,
   type Variable,
   type VariableCollection,
   type VariableScope,
@@ -87,6 +85,7 @@ const emit = defineEmits<{
   rename: [name: string]
   updateToken: [patch: Partial<VariableTokenFields>]
   updateValue: [modeId: string, value: VariableValue, coalesceKey?: string]
+  updateCSS: [modeId: string, css: string]
   alias: [modeId: string, variableId: string]
   detach: [modeId: string]
   remove: []
@@ -224,17 +223,13 @@ function commitValue(modeId: string) {
 }
 
 /**
- * An expression replaces a mode's value in CSS alone; the canvas keeps drawing the value. It
- * records a plain number, so a number edited elsewhere later shows it no longer applies.
+ * CSS written for a mode: arithmetic a formula computes becomes the mode's formula, which the
+ * canvas draws; anything else replaces the value in CSS alone while the canvas keeps the value.
  */
 function commitExpression(modeId: string, css: string) {
   addingExpression.value = null
   if (css === (variable.value.expressions?.[modeId]?.css ?? '')) return
-  const value = variable.value.valuesByMode[modeId]
-  const others = omit(variable.value.expressions ?? {}, [modeId])
-  const expression: TokenExpression = typeof value === 'number' ? { css, resolved: value } : { css }
-  const expressions = css ? { ...others, [modeId]: expression } : others
-  emit('updateToken', { expressions: isEmptyObject(expressions) ? undefined : expressions })
+  emit('updateCSS', modeId, css)
 }
 
 /** The mode whose expression field was asked for, which shows until it is committed. */

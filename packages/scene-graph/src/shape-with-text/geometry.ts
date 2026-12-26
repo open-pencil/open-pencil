@@ -1,4 +1,5 @@
 import { drawsStroke, KAPPA } from '../geometry'
+import { isVisibleNonZeroPaint } from '../paints/shows'
 import type { PolygonOutlineCommand } from '../polygon'
 import type { SceneNode } from '../types'
 import { documentOutline } from './document'
@@ -560,6 +561,7 @@ export function shapeWithTextGeometry(
 export function shapeWithTextCutsFill(
   node: Pick<SceneNode, 'type' | 'shapeWithTextType' | 'width' | 'height' | 'strokes'>
 ): boolean {
-  if (node.strokes.some((stroke) => stroke.opacity > 0 && drawsStroke(node, stroke))) return false
+  if (node.strokes.some((stroke) => isVisibleNonZeroPaint(stroke) && drawsStroke(node, stroke)))
+    return false
   return shapeWithTextGeometry(node.shapeWithTextType, node.width, node.height).details.length > 0
 }

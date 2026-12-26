@@ -57,6 +57,8 @@ export interface StateElement {
   rules: StateRule[]
   /** The shader the layer fills with at rest, as the projection keeps it. */
   shader?: DesignElement['shader']
+  /** The Lottie file the layer's canvas plays, as the projection keeps it. */
+  lottie?: string
   /** Its motion on its frame's timeline, which a component plays with the Motion library. */
   motion?: LayerMotion
   children: StateNode[]

@@ -22,7 +22,7 @@ import valueEditorTheme from '@/theme/variables/value-editor'
 
 import { formulaDialect } from './formula-field/dialects/formula'
 import type { FormulaSelection } from './formula-field/source'
-import type TokenFormulaField from './TokenFormulaField.vue'
+import TokenFormulaField from './TokenFormulaField.vue'
 
 const {
   variable,

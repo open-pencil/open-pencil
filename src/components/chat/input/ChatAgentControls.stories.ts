@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
 import type { AgentChoices, AgentModelChoices } from '@/app/ai/agents/acp/options'
@@ -10,6 +9,8 @@ import {
   type AIModelProfileId,
   type AIModelSettings
 } from '@/app/ai/models'
+
+import preview from '#storybook/preview'
 
 import ChatAgentAccess from './ChatAgentAccess.vue'
 import ChatAgentModelMenu from './ChatAgentModelMenu.vue'
@@ -152,7 +153,7 @@ interface Args {
   profileId: AIModelProfileId
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Chat/Agent Controls',
   beforeEach: (context) => {
     const { agent = 'codex', profileId, choices, name } = context.args
@@ -195,10 +196,7 @@ const meta = {
         </div>
       </div>`
   })
-} satisfies Meta<Args>
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 const planning: AgentChoices = {
   collaboration_mode: 'plan',
@@ -207,7 +205,7 @@ const planning: AgentChoices = {
 }
 
 /** Codex on its own values, where choosing Plan switches the next message to it. */
-export const Extended: Story = {
+export const Extended = meta.story({
   args: { width: '22rem', choices: {}, profileId: 'model-codex-extended' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -216,10 +214,10 @@ export const Extended: Story = {
     await userEvent.click(within(document.body).getByRole('option', { name: /^Plan/ }))
     await expect(chatAgentChoices.value.collaboration_mode).toBe('plan')
   }
-}
+})
 
 /** Plan with full access and the highest effort: access widened past Codex's own shows on the row. */
-export const ExtendedPlanning: Story = {
+export const ExtendedPlanning = meta.story({
   args: {
     width: '22rem',
     choices: planning,
@@ -228,25 +226,25 @@ export const ExtendedPlanning: Story = {
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector('[data-test-id="chat-agent-access"]')).toBeVisible()
   }
-}
+})
 
 /** A narrow composer: the model control keeps the thinking level, access its icon. */
-export const Compact: Story = {
+export const Compact = meta.story({
   args: { width: '11rem', choices: planning, profileId: 'model-codex-compact' }
-}
+})
 
 /** A long profile name on the agent's own level in a narrow composer, shortened inside the row. */
-export const CompactLongName: Story = {
+export const CompactLongName = meta.story({
   args: {
     width: '9rem',
     choices: {},
     profileId: 'model-codex-long',
     name: 'Codex for the design system'
   }
-}
+})
 
 /** Claude Code in Manual, its own mode: the mode's name beside its shield. */
-export const ClaudeManual: Story = {
+export const ClaudeManual = meta.story({
   args: {
     agent: 'claude-code',
     width: '22rem',
@@ -259,10 +257,10 @@ export const ClaudeManual: Story = {
     await userEvent.click(within(document.body).getByRole('option', { name: /^Plan/ }))
     await expect(chatAgentChoices.value.mode).toBe('plan')
   }
-}
+})
 
 /** A mode that never asks shows in the warning colour, not as a focused control. */
-export const ClaudeBypass: Story = {
+export const ClaudeBypass = meta.story({
   args: {
     agent: 'claude-code',
     width: '22rem',
@@ -275,14 +273,14 @@ export const ClaudeBypass: Story = {
     })
     await expect(trigger).toHaveAttribute('data-risky', 'true')
   }
-}
+})
 
 /** A narrow composer: the mode keeps its icon, and the model its icon. */
-export const ClaudeCompact: Story = {
+export const ClaudeCompact = meta.story({
   args: {
     agent: 'claude-code',
     width: '10rem',
     choices: { mode: 'bypassPermissions' },
     profileId: 'model-claude-compact'
   }
-}
+})

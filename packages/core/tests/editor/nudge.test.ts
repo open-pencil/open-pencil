@@ -99,6 +99,66 @@ describe('nudgeSelected', () => {
     expect(getNodeOrThrow(editor.graph, rect2.id).y).toBe(403)
   })
 
+  test('an edit made before the keys pause follows the nudge, and undo takes both back in order', () => {
+    const editor = createEditor()
+    const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 500,
+      height: 400,
+      clipsContent: true
+    })
+    const rect = editor.graph.createNode('RECTANGLE', frame.id, {
+      x: 200,
+      y: 40,
+      width: 120,
+      height: 80
+    })
+    editor.select([rect.id])
+
+    editor.nudgeSelected(0, 1)
+    editor.groupSelected()
+    const group = getNodeOrThrow(editor.graph, getNodeOrThrow(editor.graph, rect.id).parentId ?? '')
+    expect(group.type).toBe('GROUP')
+
+    editor.undoAction()
+    expect(getNodeOrThrow(editor.graph, rect.id).parentId).toBe(frame.id)
+    expect(getNodeOrThrow(editor.graph, rect.id)).toMatchObject({ x: 200, y: 41 })
+
+    editor.undoAction()
+    expect(getNodeOrThrow(editor.graph, rect.id)).toMatchObject({ x: 200, y: 40 })
+    expect(editor.undo.canUndo).toBe(false)
+    editor.dispose()
+  })
+
+  test('a run of keys that comes back to where it started records no step', () => {
+    const { editor, rect } = setup()
+    const changes: string[] = []
+    editor.onEditorEvent('history:changed', (change) => changes.push(change))
+
+    editor.nudgeSelected(1, 0)
+    editor.nudgeSelected(-1, 0)
+    editor.flushNudge()
+
+    expect(getNodeOrThrow(editor.graph, rect.id)).toMatchObject({ x: 100, y: 200 })
+    expect(editor.undo.canUndo).toBe(false)
+    expect(changes).toEqual(['record', 'drop'])
+    editor.dispose()
+  })
+
+  test('a nudge does not join a step of a history loaded from another editor', () => {
+    const first = setup()
+    first.editor.nudgeSelected(1, 0)
+    first.editor.flushNudge()
+    const { editor } = setup()
+    editor.undo.load(structuredClone(first.editor.undo.stacks))
+
+    editor.nudgeSelected(1, 0)
+    editor.flushNudge()
+
+    expect(editor.undo.stacks.undo).toHaveLength(2)
+    first.editor.dispose()
+    editor.dispose()
+  })
+
   test('separate nudge sequences create separate undo entries', () => {
     const { editor, rect } = setup()
 

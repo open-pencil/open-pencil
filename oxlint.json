@@ -194,6 +194,7 @@
     "@open-pencil/structure/non-component-directories-kebab-case": "error",
     "@open-pencil/structure/no-component-root-sibling-folder": "error",
     "@open-pencil/structure/no-flat-kiwi-modules": "error",
+    "@open-pencil/structure/story-exports": "error",
     "@open-pencil/structure/story-titles": "error",
     "@open-pencil/runtime/no-bun-globals-in-cli": "error",
     "@open-pencil/structure/no-top-level-prefixed-test-files": "error",
@@ -494,7 +495,8 @@
         "src/app/code/sandbox/frame.ts",
         "src/app/code/sandbox/worker/index.ts",
         "src/app/editor/present/link.ts",
-        "src/app/editor/present/presenter.ts"
+        "src/app/editor/present/presenter.ts",
+        "src/app/storage/workspace/events.ts"
       ],
       "rules": {
         "unicorn/require-post-message-target-origin": "off"

@@ -58,7 +58,9 @@ export function useSharedStyleBinding(kind: SharedStyleKind) {
   function bind(nextStyleId: string) {
     const styleNode = sharedStyleLayers(store.graph).get(nextStyleId) ?? null
     if (styleNode?.sharedStyleType !== sharedStyleTypeForKind(kind)) return
-    update(`Apply ${kind} style`, (node) => sharedStylePatch(kind, node, nextStyleId, styleNode))
+    update(`Apply ${kind} style`, (node) =>
+      sharedStylePatch(store.graph, kind, node, nextStyleId, styleNode)
+    )
   }
 
   /**

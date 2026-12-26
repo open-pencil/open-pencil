@@ -84,4 +84,13 @@ describe('backoffDelay', () => {
       expect(jittered).toBeLessThanOrEqual(full)
     }
   })
+
+  test('with jitter, an odd delay still waits at least half of it', () => {
+    expect(backoffDelay(0, { baseMs: 1, capMs: 1, jitter: true })).toBe(1)
+    for (let draw = 0; draw < 100; draw += 1) {
+      const jittered = backoffDelay(0, { baseMs: 3, capMs: 3, jitter: true })
+      expect(jittered).toBeGreaterThanOrEqual(2)
+      expect(jittered).toBeLessThanOrEqual(3)
+    }
+  })
 })

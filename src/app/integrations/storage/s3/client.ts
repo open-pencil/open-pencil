@@ -5,7 +5,12 @@ import {
   formatBrowserCORSHelpMessage,
   isLikelyCORSOrNetworkError
 } from '@/app/integrations/storage/s3/cors'
-import { asFetch, storageFetch } from '@/app/integrations/storage/s3/fetch'
+import {
+  asFetch,
+  STORAGE_STALL_TIMEOUT_MS,
+  storageFetch,
+  timedOut
+} from '@/app/integrations/storage/s3/fetch'
 import type * as S3SDK from '@/app/integrations/storage/s3/sdk'
 import type { S3CompatibleConfig } from '@/app/integrations/storage/s3/types'
 import type { LibraryObjectWriteOptions } from '@/app/integrations/storage/types'
@@ -54,12 +59,30 @@ function xhrFetch(onUploadProgress: (progress: UploadProgress) => void): typeof 
         xhr.setRequestHeader(key, value)
       })
       xhr.responseType = 'text'
+      // Fails once nothing moves for the stall time: no bytes go out, or the answer never comes.
+      let stall: ReturnType<typeof setTimeout> | undefined
+      const watch = () => {
+        clearTimeout(stall)
+        stall = setTimeout(() => {
+          xhr.abort()
+          reject(timedOut())
+        }, STORAGE_STALL_TIMEOUT_MS)
+      }
       xhr.upload.onprogress = (e) => {
+        watch()
         onUploadProgress({ sentBytes: e.loaded, totalBytes: e.lengthComputable ? e.total : null })
       }
-      xhr.onload = () => resolve(new Response(xhr.responseText, { status: xhr.status }))
+      xhr.upload.onload = watch
+      xhr.onload = () => {
+        clearTimeout(stall)
+        resolve(new Response(xhr.responseText, { status: xhr.status }))
+      }
       // Same shape the fetch path throws so CORS/network detection keeps working
-      xhr.onerror = () => reject(new TypeError('Failed to fetch'))
+      xhr.onerror = () => {
+        clearTimeout(stall)
+        reject(new TypeError('Failed to fetch'))
+      }
+      watch()
       xhr.send(body)
     })
   })
@@ -112,6 +135,14 @@ function headObjectOutput(config: S3CompatibleConfig, key: string) {
 
 export async function headObject(config: S3CompatibleConfig, key: string): Promise<boolean> {
   return (await headObjectOutput(config, key)) != null
+}
+
+/** The object's ETag, read without its bytes; null when there is no such object. */
+export async function headObjectETag(
+  config: S3CompatibleConfig,
+  key: string
+): Promise<string | null> {
+  return (await headObjectOutput(config, key))?.ETag ?? null
 }
 
 export async function headObjectSize(

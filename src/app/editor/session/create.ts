@@ -127,18 +127,18 @@ function buildEditorStore(initialGraph?: SceneGraph) {
   const preparationController = createEditorPreparationController(state, preparationEvents, {
     editor
   })
-  const modules = createEditorStoreModules(editor, state, io, preparationController)
-
-  // ─── Public API ───────────────────────────────────────────────
-  // Spread all core Editor methods, then override getters and add app-specific.
-
-  const panes = createCanvasPaneRegistry(state)
-
   const { switchPage, resumeDeferredPagePresentation, clearDeferredPage } = createAppPageSwitching(
     editor,
     state,
     preparationController
   )
+
+  const modules = createEditorStoreModules(editor, state, io, preparationController, switchPage)
+
+  // ─── Public API ───────────────────────────────────────────────
+  // Spread all core Editor methods, then override getters and add app-specific.
+
+  const panes = createCanvasPaneRegistry(state)
 
   const store = {
     ...editor,

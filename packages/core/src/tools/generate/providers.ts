@@ -7,11 +7,27 @@ export type AspectRatio = `${number}:${number}`
  */
 export const MAX_GENERATION_PROMPT_LENGTH = 4_000
 
-/** Where `generate_image` sends prompts, and the aspect ratios it draws in. */
+/** The most reference layers `generate_image` takes in one call, whatever the generator. */
+export const MAX_IMAGE_REFERENCES = 5
+
+export interface ImageGenerationRequest {
+  prompt: string
+  aspectRatio: AspectRatio
+  /** Layers the image should follow, as PNGs; left out when there are none. */
+  references?: readonly Uint8Array[]
+}
+
+/**
+ * Where `generate_image` sends prompts, such as OpenPencil Cloud or the person's ChatGPT plan,
+ * and what it can draw. A generator that will not draw throws `GenerationRefusedError` with the
+ * reason to pass on.
+ */
 export interface ImageGenerator {
   readonly aspectRatios: readonly AspectRatio[]
+  /** The most references one request takes; none when left out. */
+  readonly maxReferences?: number
   /** One image, as the bytes of its file. */
-  generate(request: { prompt: string; aspectRatio: AspectRatio }): Promise<Uint8Array>
+  generate(request: ImageGenerationRequest): Promise<Uint8Array>
 }
 
 /** Where `generate_vector` sends prompts, and the aspect ratios it draws in. */
@@ -58,7 +74,7 @@ export function generationFailure(error: unknown, what: string): { error: string
 export function generationUnavailable(what: string): { error: string } {
   return {
     error:
-      `Generating ${what} is not set up. It needs an OpenPencil Cloud model whose plan ` +
-      `includes it; offer stock photos, icons, or drawing it with shapes instead.`
+      `Generating ${what} is not set up for the Design model's provider. ` +
+      `Offer stock photos, icons, or drawing it with shapes instead.`
   }
 }

@@ -12,10 +12,11 @@ import type {
   DesignResourceFetch,
   DesignViewport
 } from '../types'
+import { resolveCSSAddresses, resolveDocumentAddresses } from './addresses'
 import { showFormText } from './form-text'
 import { showGeneratedContent } from './generated'
 import { recordLayout } from './layout'
-import { attachImages, backgroundImageURLs, canvasBackground, fontFaceRules } from './resources'
+import { attachImages, canvasBackground, fontFaceRules, stylesPictures } from './resources'
 
 export interface BrowserCSSRuntimeOptions {
   document?: Document
@@ -85,6 +86,10 @@ const DEFAULT_COMPUTED_PROPERTIES = [
   'color',
   'column-gap',
   'content',
+  'corner-bottom-left-shape',
+  'corner-bottom-right-shape',
+  'corner-top-left-shape',
+  'corner-top-right-shape',
   'direction',
   'display',
   'fill',
@@ -122,7 +127,12 @@ const DEFAULT_COMPUTED_PROPERTIES = [
   'margin-left',
   'margin-right',
   'margin-top',
+  'mask-clip',
   'mask-image',
+  'mask-origin',
+  'mask-position',
+  'mask-repeat',
+  'mask-size',
   'max-height',
   'max-width',
   'min-height',
@@ -435,14 +445,9 @@ async function computeStylesInFrame(
     iframeDocument.open()
     iframeDocument.write(MEASURING_FRAME_DOCUMENT)
     iframeDocument.close()
-    if (baseURL) {
-      const base = iframeDocument.createElement('base')
-      base.href = baseURL
-      iframeDocument.head.append(base)
-    }
 
     const style = iframeDocument.createElement('style')
-    style.textContent = cssText
+    style.textContent = baseURL ? resolveCSSAddresses(cssText, baseURL) : cssText
     iframeDocument.head.append(style)
     // The sheets it imports, such as a page's linked stylesheets, apply once they load.
     const { sheet } = style
@@ -451,7 +456,9 @@ async function computeStylesInFrame(
     // The document's top-level nodes go straight into the body, so `body` rules and selectors
     // such as `body > header` apply to them as they do on the page they came from.
     const content = iframeDocument.body
-    content.innerHTML = serializeHTML(designDocument)
+    content.innerHTML = serializeHTML(
+      baseURL ? resolveDocumentAddresses(designDocument, baseURL) : designDocument
+    )
 
     await settle(host, iframeDocument)
     const copied = await copyComputedStyles(host, designDocument, content, options, {
@@ -515,7 +522,7 @@ async function copyComputedStyles(
     // A video shows its poster until it plays, resolved against the page's base as `src` is.
     if (domElement instanceof view.HTMLVideoElement && domElement.poster)
       images.push([designElement, domElement.poster])
-    if (backgroundImageURLs(designElement).length > 0) backgrounds.push(designElement)
+    if (stylesPictures(designElement)) backgrounds.push(designElement)
   }
   // After the styles are copied: reading layout switches transforms off for a moment.
   if (options.layout) recordLayout(pairs, frame.origin, frame.styleRoot)

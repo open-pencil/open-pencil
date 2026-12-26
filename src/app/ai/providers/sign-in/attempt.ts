@@ -17,7 +17,8 @@ export interface SignIn<T, F extends string = never> {
 
 /** What came back to the redirect: a code for this attempt, or why there is none. */
 export type CallbackOutcome =
-  | { kind: 'code'; code: string }
+  /** `iss` names the authorization server that answered, when it says (RFC 9207). */
+  | { kind: 'code'; code: string; iss?: string }
   | { kind: 'denied' | 'mismatch' | 'expired' | 'cancelled' }
 
 /** Where the redirect returns: a popup, a deep link, or a loopback port. */
@@ -36,8 +37,10 @@ export interface SignInFlow<T, F extends string = never> {
    * can open a popup within the click that started sign-in.
    */
   callback: (state: string) => Promise<SignInCallback | { failure: F }>
-  authorizationURL: (pkce: PKCE) => string
-  exchange: (code: string, verifier: string) => Promise<T>
+  /** The provider's sign-in page, which may take discovery or registration to find. */
+  authorizationURL: (pkce: PKCE) => string | Promise<string>
+  /** Trades the code for the result; `iss` is the authorization server the redirect named. */
+  exchange: (code: string, verifier: string, iss?: string) => Promise<T>
 }
 
 const OUTCOME_FAILURES = {
@@ -47,12 +50,20 @@ const OUTCOME_FAILURES = {
   expired: 'expired'
 } as const satisfies Record<Exclude<CallbackOutcome['kind'], 'code'>, SignInFailure>
 
-/** Reads a standard redirect query, rejecting one that belongs to another attempt. */
-export function callbackOutcome(query: string, expectedState: string): CallbackOutcome {
+/**
+ * Reads a standard redirect query. Null for one that names another attempt, such as a sign-in under
+ * way in another tab, which every listener hears and which ends none but its own; a redirect that
+ * names no attempt ends this one.
+ */
+export function callbackOutcome(query: string, expectedState: string): CallbackOutcome | null {
   const params = new URLSearchParams(query)
-  if (params.get('state') !== expectedState) return { kind: 'mismatch' }
+  const state = params.get('state')
+  if (!state) return { kind: 'mismatch' }
+  if (state !== expectedState) return null
   const code = params.get('code')
-  return code ? { kind: 'code', code } : { kind: 'denied' }
+  if (!code) return { kind: 'denied' }
+  const iss = params.get('iss')
+  return iss ? { kind: 'code', code, iss } : { kind: 'code', code }
 }
 
 class SignInAbortedError extends Error {
@@ -62,7 +73,8 @@ class SignInAbortedError extends Error {
   }
 }
 
-async function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+/** `promise`, or a rejection as soon as `signal` aborts. */
+export async function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) throw new SignInAbortedError()
   const aborted = createDeferred<never>()
   const abort = () => aborted.reject(new SignInAbortedError())
@@ -91,12 +103,27 @@ export function startSignIn<T, F extends string = never>(flow: SignInFlow<T, F>)
       signal.addEventListener('abort', close, { once: true })
       const pkce = { ...secrets, challenge: await pkceChallenge(secrets.verifier) }
       if (signal.aborted) return { ok: false, reason: 'cancelled' }
-      const url = flow.authorizationURL(pkce)
+      // Read once and raced with the page's discovery too, so the redirect's lifetime also ends
+      // an attempt still finding the page.
+      const waiting = callback.wait()
+      const found = await abortable(
+        Promise.race([
+          Promise.resolve(flow.authorizationURL(pkce)).then((url) => ({ url })),
+          waiting.then((early) => ({ early }))
+        ]),
+        signal
+      )
+      if ('early' in found) {
+        // A code cannot come back for a page that never opened.
+        const { kind } = found.early
+        return { ok: false, reason: kind === 'code' ? 'failed' : OUTCOME_FAILURES[kind] }
+      }
+      const { url } = found
       reopen = () => void callback.open(url)
       await callback.open(url)
-      const outcome = await abortable(callback.wait(), signal)
+      const outcome = await abortable(waiting, signal)
       if (outcome.kind !== 'code') return { ok: false, reason: OUTCOME_FAILURES[outcome.kind] }
-      const value = await abortable(flow.exchange(outcome.code, pkce.verifier), signal)
+      const value = await abortable(flow.exchange(outcome.code, pkce.verifier, outcome.iss), signal)
       return { ok: true, value }
     } catch {
       return { ok: false, reason: signal.aborted ? 'cancelled' : 'failed' }

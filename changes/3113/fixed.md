@@ -1,0 +1,2 @@
+- Vue code keeps the line breaks, tabs, and repeated spaces in text, and the spaces between styled or animated parts of it.
+- React code keeps the tabs in text when Babel compiles it.

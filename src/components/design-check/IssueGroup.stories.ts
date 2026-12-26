@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import IconCircle from '~icons/lucide/circle'
 import IconFrame from '~icons/lucide/frame'
 import IconSquare from '~icons/lucide/square'
@@ -8,6 +7,8 @@ import type { LintFix } from '@open-pencil/core/lint'
 
 import type { IssueAction } from '@/app/editor/design-check/format'
 import type { DesignIssue } from '@/app/editor/design-check/issues'
+
+import preview from '#storybook/preview'
 
 import IssueGroup from './IssueGroup.vue'
 import type { IssueGroupView, IssueRowView } from './types'
@@ -25,8 +26,15 @@ function issue(ruleId: string, nodeId: string, severity: DesignIssue['severity']
   }
 }
 
-function row(overrides: Partial<IssueRowView> & Pick<IssueRowView, 'issue' | 'layerName'>) {
+function row(
+  overrides: Partial<IssueRowView> & { issue: DesignIssue } & Pick<IssueRowView, 'layerName'>
+) {
+  const { id, nodeId, ruleId, pageId } = overrides.issue
   return {
+    key: id,
+    target: { nodeId, ruleId },
+    pageId,
+    ignored: false,
     layerIcon: IconSquare,
     detail: null,
     swatch: null,
@@ -35,6 +43,7 @@ function row(overrides: Partial<IssueRowView> & Pick<IssueRowView, 'issue' | 'la
     missing: false,
     selected: false,
     pageLabel: null,
+    location: null,
     ...overrides
   } satisfies IssueRowView
 }
@@ -46,7 +55,7 @@ const contrast: IssueGroupView = {
   help: 'Text needs a contrast ratio of at least 4.5:1 with its background to meet WCAG AA.',
   fixes: [],
   bindsOnly: true,
-  count: 1,
+  count: 2,
   rows: [
     row({
       issue: issue('color-contrast', 'caption', 'error'),
@@ -55,6 +64,16 @@ const contrast: IssueGroupView = {
       detail: '2.8:1',
       swatch: { kind: 'contrast', foreground: '#FFFFFF', background: '#F97316' },
       selected: true
+    }),
+    row({
+      issue: issue('color-contrast', 'disabled-label', 'error'),
+      key: 'ignored:color-contrast:disabled-label',
+      ignored: true,
+      layerName: 'Disabled label',
+      layerIcon: IconType,
+      detail: '2.1:1',
+      swatch: { kind: 'contrast', foreground: '#9CA3AF', background: '#E5E7EB' },
+      location: 'In Stepper / State=Disabled'
     })
   ]
 }
@@ -134,7 +153,7 @@ interface IssueGroupStoryArgs {
   open?: boolean
 }
 
-const meta = {
+const meta = preview.type<{ args: IssueGroupStoryArgs }>().meta({
   title: 'App/Editor/Design Check/Issue Group',
   component: IssueGroup,
   args: { group: contrast },
@@ -147,15 +166,12 @@ const meta = {
       </div>
     `
   })
-} satisfies Meta<IssueGroupStoryArgs>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const ContrastError = meta.story()
 
-export const ContrastError: Story = {}
+export const FixableColors = meta.story({ args: { group: colors } })
 
-export const FixableColors: Story = { args: { group: colors } }
+export const Collapsed = meta.story({ args: { group: colors, open: false } })
 
-export const Collapsed: Story = { args: { group: colors, open: false } }
-
-export const Suggestion: Story = { args: { group: radius } }
+export const Suggestion = meta.story({ args: { group: radius } })

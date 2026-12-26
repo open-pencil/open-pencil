@@ -5,10 +5,9 @@ import { useEditor } from '@open-pencil/vue'
 import { useComponentProperties } from '@open-pencil/vue/controls/component-props'
 import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
+import ComponentPropertyControl from '@/components/component-props/ComponentPropertyControl.vue'
+import ComponentPropertyRow from '@/components/component-props/ComponentPropertyRow.vue'
 import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
-
-import ComponentPropertyControl from './ComponentPropertyControl.vue'
-import ComponentPropertyRow from './ComponentPropertyRow.vue'
 
 /** An exposed nested instance's properties, under its name, as Figma groups them. */
 const { instanceId, name } = defineProps<{ instanceId: string; name: string }>()

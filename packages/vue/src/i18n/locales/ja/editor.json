@@ -18,5 +18,15 @@
   "pausePreview": "モーションを一時停止",
   "playPreview": "モーションを再生",
   "leavePreview": "プレビューを終了 ({shortcut})",
-  "startPreview": "プレビュー ({shortcut})"
+  "startPreview": "プレビュー ({shortcut})",
+  "frameHeader": "{frame}の操作",
+  "frameName": "名前",
+  "frameStatus": "ステータス",
+  "frameSize": "サイズ",
+  "playFrame": "再生",
+  "stopFrame": "停止",
+  "restartFrame": "最初から再生",
+  "exportFrame": "PNGで書き出す",
+  "addFrameToChat": "チャットに追加",
+  "moreFrameActions": "その他の操作"
 }

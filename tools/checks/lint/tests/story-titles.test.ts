@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { lintFiles, ruleDiagnostics } from './helpers/lint.ts'
 
 const rule = '@open-pencil/structure/story-titles'
-const story = (title: string) => `export default { title: '${title}' }\n`
+const story = (title: string) => `const meta = preview.meta({ title: '${title}' })\n`
 
 test('places Design System and App stories under a listed family or area, in Title Case', async () => {
   const diagnostics = ruleDiagnostics(
@@ -17,9 +17,9 @@ test('places Design System and App stories under a listed family or area, in Tit
         'src/Leaf.stories.ts': story('App/Document Viewer'),
         'src/Unlisted.stories.ts': story('App/Save To/Dialog'),
         'src/Lowercase.stories.ts': story('Design System/Lists/Data table'),
-        // CSF metadata named and exported, as most stories do; a nested `title` is not a story's.
-        'src/Named.stories.ts': `const meta = { title: 'App/Settings', args: { title: 'App/Settings' } } satisfies object\nexport default meta\n`,
-        'src/Nested.stories.ts': `export default { title: 'App/Cloud/Portal', args: { title: 'App/Settings' } }\n`
+        // Metadata typed first, as stories with extra args do; a nested `title` is not a story's.
+        'src/Typed.stories.ts': `const meta = preview.type<{ args: object }>().meta({ title: 'App/Settings', args: { title: 'App/Settings' } })\n`,
+        'src/Nested.stories.ts': `const meta = preview.meta({ title: 'App/Cloud/Portal', args: { title: 'App/Settings' } })\n`
       },
       { [rule]: 'error' }
     ),
@@ -30,7 +30,7 @@ test('places Design System and App stories under a listed family or area, in Tit
   ).toEqual([
     "Leaf.stories.ts: 'App/Document Viewer' needs an area and a component: 'App/<Area>/<Component>'.",
     "Lowercase.stories.ts: 'Design System/Lists/Data table' must be in Title Case.",
-    "Named.stories.ts: 'App/Settings' needs an area and a component: 'App/<Area>/<Component>'.",
+    "Typed.stories.ts: 'App/Settings' needs an area and a component: 'App/<Area>/<Component>'.",
     expect.stringMatching(/^Unlisted.stories.ts: 'Save To' is not one of the App areas/)
   ])
 })

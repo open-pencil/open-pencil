@@ -9,6 +9,7 @@
     "test": "bun test tests"
   },
   "dependencies": {
+    "@open-pencil/std": "workspace:*",
     "jison": "0.4.18",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   },

@@ -1,7 +1,7 @@
 //! One occurrence's fields, its layers applied in order (`occurrence/create.ts` and
 //! `occurrence/claims.ts` in `packages/fig/src/instance-overrides/`).
 
-use super::{Named, Properties, cleared, maps, records, styles};
+use super::{Claim, Named, Properties, cleared, maps, records, styles};
 use crate::expand::{Bound, FieldFilter, Layer, Source};
 use crate::kiwi::Span;
 use crate::model::{NodeChange, NodeField, TextData};
@@ -34,6 +34,8 @@ pub struct Replay {
     /// The latest record layer's own text, which a bound text property writes its characters into.
     own_text: Option<TextData>,
     bound: Option<Bound>,
+    /// The claims applied so far, where they are asked for.
+    pub claims: Option<Vec<Claim>>,
 }
 
 impl Replay {
@@ -44,6 +46,7 @@ impl Replay {
             name_before: None,
             own_text: None,
             bound: None,
+            claims: None,
         }
     }
 
@@ -68,8 +71,9 @@ impl Replay {
                     .set_name(set.or_else(|| self.name_before.clone()));
             }
             Source::Assignments(list) => {
+                let sources = &properties.expansion.assignment_lists[list as usize];
                 self.props
-                    .set_component_prop_assignments(Some(properties.assignments(list)?));
+                    .set_component_prop_assignments(Some(properties.assignments(sources)?));
             }
             source => self.entry(properties, layer, source)?,
         }
@@ -113,9 +117,27 @@ impl Replay {
         }
         let mut gone = styles::Cleared::new();
         let mut patch = properties.layer_fields(span, &layer, &mut gone)?;
-        // An outer owner's assignment supersedes an inner owner's explicit value.
+        if let (true, Source::Record(record)) =
+            (layer.only.contains(FieldFilter::REPLACED_COPIES), source)
+            && let Some(replaced) = properties
+                .index
+                .find(properties.index.records[record].component)
+            && let Some(replaced) = properties.prepared(replaced)?
+        {
+            maps::drop_replaced_consumption(&mut patch, &replaced);
+        }
+        if layer.only.contains(FieldFilter::REPLACED_MODES) {
+            let replaced = properties
+                .index
+                .find(properties.index.records[layer.record].component)
+                .map(|replaced| properties.prepared(replaced))
+                .transpose()?
+                .flatten();
+            maps::keep_own_modes(&mut patch, replaced.as_deref(), &self.props, claim);
+        }
+        // An assignment by the same owner or an outer one supersedes the explicit value.
         if let Some(bound) = self.bound.filter(|_| claim) {
-            let superseded = |rank: Option<u32>| rank.is_some_and(|rank| rank < layer.rank);
+            let superseded = |rank: Option<u32>| rank.is_some_and(|rank| rank <= layer.rank);
             if superseded(bound.visible.map(|(_, rank)| rank)) {
                 patch.set_visible(None);
             }
@@ -155,6 +177,13 @@ impl Replay {
             if cleared::clears_a_style(&patch) {
                 let source = properties.prepared(layer.record)?.unwrap_or_default();
                 cleared::complete(&mut patch, &mut self.props, &source);
+            }
+            if let Some(claims) = &mut self.claims {
+                claims.push(Claim {
+                    owner: layer.owner,
+                    fields: patch.clone(),
+                    cleared: gone.clone(),
+                });
             }
         }
         // Variable maps merge with the ones below rather than replace them.

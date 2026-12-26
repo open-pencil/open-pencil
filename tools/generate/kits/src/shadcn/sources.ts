@@ -8,7 +8,13 @@ import { parse as parseYAML } from 'yaml'
 import { resolveWorkspaceRoot } from '@open-pencil/package-artifacts-tools/workspace'
 
 import type { KitDoc, KitSources } from '../kit'
-import { SHADCN_BLOCKS, SHADCN_CLI, SHADCN_COMPONENTS, SHADCN_DOCS } from './components'
+import {
+  SHADCN_BLOCKS,
+  SHADCN_CLI,
+  SHADCN_COMPONENTS,
+  SHADCN_DOCS,
+  SHADCN_PAGES
+} from './components'
 
 /** What the cached project was installed with, which must match for it to be used again. */
 const stampSchema = v.object({
@@ -118,6 +124,10 @@ export async function shadcnSources(): Promise<KitSources> {
   return {
     root: cache,
     stylesheet: join(src, 'index.css'),
+    // The kit's own stories, beside it, which draw each page's sets.
+    stories: Object.fromEntries(
+      SHADCN_PAGES.map((name) => [name, join(import.meta.dir, 'stories', `${name}.stories.tsx`)])
+    ),
     modules: {
       ...Object.fromEntries(
         SHADCN_COMPONENTS.flatMap((name) => [

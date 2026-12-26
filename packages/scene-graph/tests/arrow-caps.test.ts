@@ -16,6 +16,7 @@ import {
 import type { ArrowEndpoint } from '@open-pencil/scene-graph/arrow-caps'
 import { strokeOverflow } from '@open-pencil/scene-graph/geometry'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 
 // From Figma 126 stroke geometry: a 300 px line with a 6 px stroke runs its stroke along y = -3,
 // over the whole line without a cap or with an equilateral arrow, and from 3 to 297 under the
@@ -115,6 +116,35 @@ describe('collectArrowEndpoints', () => {
     expect(end.y).toBe(0)
     expect(end.angle).toBeCloseTo(0, 5)
     expect(end.cap).toBe('ARROW_EQUILATERAL')
+  })
+
+  test('points the head along the far handle of a curve without a handle at its end', () => {
+    const zero = { x: 0, y: 0 }
+    const curve = {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 }
+      ],
+      segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 50 }, tangentEnd: zero }],
+      regions: []
+    }
+    const end = endpointAt(collectArrowEndpoints(curve, 'ARROW_EQUILATERAL'), 100)
+    expect(end.angle).toBeCloseTo(Math.atan2(-50, 100), 5)
+  })
+
+  test('treats a handle shorter than 0.001 at the end as no handle', () => {
+    const curve = {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 }
+      ],
+      segments: [
+        { start: 0, end: 1, tangentStart: { x: 0, y: 50 }, tangentEnd: { x: 0, y: 0.0005 } }
+      ],
+      regions: []
+    }
+    const end = endpointAt(collectArrowEndpoints(curve, 'ARROW_EQUILATERAL'), 100)
+    expect(end.angle).toBeCloseTo(Math.atan2(-50, 100), 5)
   })
 
   test('returns nothing when the effective cap is not an arrow', () => {
@@ -343,6 +373,15 @@ describe('strokeOverflow with arrow caps', () => {
       regions: []
     }
     expect(strokeOverflow([stroke({ weight: 4 })], 'NONE', network)).toBeCloseTo(REACH, 5)
+  })
+
+  test('square caps reach past the box by their corners on a diagonal end', () => {
+    const square = (y: number) => straightNetwork({ x: 0, y: 0 }, { x: 100, y })
+    expect(strokeOverflow([stroke({ weight: 4 })], 'SQUARE', square(0))).toBeCloseTo(2, 5)
+    expect(strokeOverflow([stroke({ weight: 4 })], 'SQUARE', square(100))).toBeCloseTo(
+      2 * Math.SQRT2,
+      5
+    )
   })
 
   test('non-arrow strokes keep the align-based overflow', () => {

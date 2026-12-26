@@ -79,8 +79,7 @@ describe('storage quota reservations', () => {
             .execute()
           await quota.reserveInTransaction(transaction, {
             workspaceId: context.workspaceId,
-            uploadId,
-            bytes: 60,
+            uploads: [{ uploadId, bytes: 60 }],
             expiresAt: new Date(Date.now() + 60_000),
             maximumBytes: 0
           })
@@ -108,16 +107,14 @@ describe('storage quota reservations', () => {
       await context.upload(second)
       await quota.reserve({
         workspaceId: context.workspaceId,
-        uploadId: first,
-        bytes: 60,
+        uploads: [{ uploadId: first, bytes: 60 }],
         expiresAt: new Date(Date.now() + 60_000),
         maximumBytes: 100
       })
       await expect(
         quota.reserve({
           workspaceId: context.workspaceId,
-          uploadId: second,
-          bytes: 60,
+          uploads: [{ uploadId: second, bytes: 60 }],
           expiresAt: new Date(Date.now() + 60_000),
           maximumBytes: 100
         })
@@ -127,6 +124,32 @@ describe('storage quota reservations', () => {
         committedBytes: 60,
         reservedBytes: 0
       })
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  test('reserves the uploads of one request together or not at all', async () => {
+    const context = await seed()
+    try {
+      const quota = createStorageQuotaService(context.runtime.database)
+      const uploads = [crypto.randomUUID(), crypto.randomUUID()].map((uploadId) => ({
+        uploadId,
+        bytes: 60
+      }))
+      for (const { uploadId } of uploads) await context.upload(uploadId)
+      const request = {
+        workspaceId: context.workspaceId,
+        uploads,
+        expiresAt: new Date(Date.now() + 60_000)
+      }
+      // Either upload fits alone.
+      await expect(quota.reserve({ ...request, maximumBytes: 119 })).rejects.toBeInstanceOf(
+        StorageQuotaExceededError
+      )
+      expect((await quota.snapshot(context.workspaceId))?.reservedBytes).toBe(0)
+      await quota.reserve({ ...request, maximumBytes: 120 })
+      expect((await quota.snapshot(context.workspaceId))?.reservedBytes).toBe(120)
     } finally {
       await context.runtime.close()
     }
@@ -143,8 +166,7 @@ describe('storage quota reservations', () => {
         await context.upload(uploadId, documentId)
         await quota.reserve({
           workspaceId,
-          uploadId,
-          bytes: 60,
+          uploads: [{ uploadId, bytes: 60 }],
           expiresAt: new Date(Date.now() + 60_000),
           maximumBytes: 100
         })
@@ -191,8 +213,7 @@ describe('storage quota reservations', () => {
         await context.upload(uploadId, documentId)
         await quota.reserve({
           workspaceId,
-          uploadId,
-          bytes: 60,
+          uploads: [{ uploadId, bytes: 60 }],
           expiresAt: new Date(Date.now() + 60_000),
           maximumBytes: 100
         })

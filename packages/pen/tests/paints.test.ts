@@ -31,8 +31,12 @@ function expectPoint(actual: Vector, x: number, y: number) {
 }
 
 describe('parsePenFile — fills', () => {
-  test('keeps a hex alpha as the fill opacity', () => {
-    expect(fillsOf('#FF000080')[0]).toMatchObject({ type: 'SOLID', opacity: 128 / 255 })
+  test('keeps a hex alpha once, as the fill opacity', () => {
+    expect(fillsOf('#FF000080')[0]).toMatchObject({
+      type: 'SOLID',
+      color: { r: 1, g: 0, b: 0, a: 1 },
+      opacity: 128 / 255
+    })
   })
 
   test('hides a disabled paint and keeps its blend mode', () => {

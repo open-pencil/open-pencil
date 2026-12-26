@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { useDebounceFn, useDevicePixelRatio, useElementSize } from '@vueuse/core'
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal } from 'reka-ui'
-import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 
-import type { EditorState } from '@open-pencil/core'
+import { resolveEditorProfile, type EditorState } from '@open-pencil/core'
 import { colorToProfileCSS, readableForeground } from '@open-pencil/scene-graph/color'
 import { BLACK } from '@open-pencil/scene-graph/constants'
 import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
@@ -17,6 +17,7 @@ import {
   minimapSize,
   minimapToWorld,
   minimapWorld,
+  pagePictureSize,
   panToCenter,
   thumbnailSize,
   viewportBounds
@@ -26,6 +27,7 @@ import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
 import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
 
+import { useMinimapPage } from './useMinimapPage'
 import { useMinimapThumbnails } from './useMinimapThumbnails'
 
 const { view, area } = defineProps<{
@@ -103,11 +105,21 @@ watch(
 )
 const transform = computed(() => (world.value ? fitMinimap(world.value, size.value) : null))
 
+// A board's tiles carry its dot grid, and some pages never have a picture in the tiles, so their
+// layers are drawn one by one; any other page is one picture of the canvas's tiles.
+const isBoard = computed(() => resolveEditorProfile(view).dotGrid !== null)
+const { picture: pagePicture, unpictured } = useMinimapPage(
+  store,
+  () => view,
+  () => (isBoard.value ? null : pagePictureSize(size.value, pixelRatio.value))
+)
+const drawsLayers = computed(() => isBoard.value || unpictured.value)
+
 // Thumbnails are sized for the content fitted alone, the largest the map ever shows it, so moving
 // the view, which only widens the map, never draws them again.
 const requests = computed(() => {
   const bounds = content.value
-  if (!bounds) return []
+  if (!bounds || !drawsLayers.value) return []
   const { scale } = fitMinimap(bounds, size.value)
   return layers.value.flatMap(({ id, bounds: drawn }) => {
     const longest = Math.max(drawn.maxX - drawn.minX, drawn.maxY - drawn.minY)
@@ -115,13 +127,30 @@ const requests = computed(() => {
     return size ? [{ nodeId: id, size }] : []
   })
 })
-const { tiles, ready } = useMinimapThumbnails(store, requests)
+const { tiles, ready: layersReady } = useMinimapThumbnails(store, requests)
+const ready = computed(() => (drawsLayers.value ? layersReady.value : pagePicture.value !== null))
+
+/** What the map draws, bottom to top. */
+const pictures = computed(() =>
+  drawsLayers.value
+    ? layers.value.flatMap(({ id }) => tiles.value.get(id) ?? [])
+    : [pagePicture.value ?? []].flat()
+)
 
 // The map lies on the page, so its edge follows the page's colour rather than the interface's: a
 // dark shadow spreads into a grey halo on a light page.
 const lightPage = computed(() => readableForeground(view.pageColor) === BLACK)
 
-const shown = computed(() => ready.value && content.value !== null && transform.value !== null)
+// The map waits for every thumbnail only to first appear on a page: once it has, a layer added
+// later shows its old tile or none until its thumbnail lands, instead of hiding the whole map.
+const placed = computed(() => content.value !== null && transform.value !== null)
+const appearedOn = ref<string | null>(null)
+watchEffect(() => {
+  if (ready.value && placed.value) appearedOn.value = view.currentPageId
+})
+const shown = computed(
+  () => placed.value && (ready.value || appearedOn.value === view.currentPageId)
+)
 
 const map = useTemplateRef<HTMLCanvasElement>('map')
 let frame: number | null = null
@@ -154,15 +183,13 @@ function draw() {
   context.fillStyle = colorToProfileCSS({ ...view.pageColor, a: 1 }, space, space)
   context.fillRect(0, 0, cssWidth, cssHeight)
   context.imageSmoothingQuality = 'high'
-  for (const { id } of layers.value) {
-    const tile = tiles.value.get(id)
-    if (!tile) continue
+  for (const tile of pictures.value) {
     const { x, y, width: w, height: h } = boundsOnMinimap(placed, tile.thumbnail.bounds)
     context.drawImage(tile.canvas, x, y, w, h)
   }
 }
 
-watch([tiles, transform, layers, () => view.pageColor, pixelRatio, shown, map], scheduleDraw, {
+watch([pictures, transform, () => view.pageColor, pixelRatio, shown, map], scheduleDraw, {
   flush: 'post'
 })
 

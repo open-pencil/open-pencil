@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, ref, type Ref } from 'vue'
 import type { Editor } from '@open-pencil/core'
 import { isSVGFile } from '@open-pencil/scene-graph/images'
 import { errorMessage } from '@open-pencil/std/errors'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 import {
   createImagePreviewURL,
@@ -46,7 +47,9 @@ export function useAttachmentDrafts(options: AttachmentDraftOptions) {
    */
   async function addFiles(files: File[]): Promise<void> {
     const draft = draftGeneration
-    const limitMessage = `You can attach up to ${MAX_IMAGE_ATTACHMENTS} images.`
+    const limitMessage = messageStores['ai/attachments']
+      .get()
+      .dropImagesLimit({ count: MAX_IMAGE_ATTACHMENTS })
     if (images.value.length >= MAX_IMAGE_ATTACHMENTS) {
       options.reportError(limitMessage)
       resetImageDialog()
@@ -81,9 +84,9 @@ export function useAttachmentDrafts(options: AttachmentDraftOptions) {
     resetImageDialog()
   }
 
-  /** The selected layers as references, to insert into the message where the caret is. */
-  function selectionMentions(): string {
-    return resolveReferencedNodes(options.editor.graph, [...options.selectedIds.value])
+  /** Layers as references, to insert into the message where the caret is. */
+  function layerMentions(nodeIds: readonly string[]): string {
+    return resolveReferencedNodes(options.editor.graph, [...nodeIds])
       .map((node) => `${referenceLink({ kind: 'node', id: node.id, label: node.name })} `)
       .join('')
   }
@@ -133,7 +136,7 @@ export function useAttachmentDrafts(options: AttachmentDraftOptions) {
   return {
     images,
     canMentionSelection,
-    selectionMentions,
+    layerMentions,
     openImageDialog,
     addFiles,
     removeImage,

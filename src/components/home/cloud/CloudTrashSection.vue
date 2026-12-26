@@ -3,8 +3,9 @@ import { useAsyncState, useNow } from '@vueuse/core'
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { TrashedDocument } from '@open-pencil/cloud/contract'
+import { searchFold } from '@open-pencil/std/strings'
 import { DAY_MS } from '@open-pencil/std/timing'
-import { useMessages, useLocale } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { findCloudServer } from '@/app/cloud/servers/store'
 import { cloudAPIClient, cloudConnection } from '@/app/cloud/sessions/connection'
@@ -18,11 +19,10 @@ import type { CloudTrashRow } from './types'
 /** Trash of the server Home shows: what the person may restore, across their workspaces. */
 const { serverId, query = '' } = defineProps<{
   serverId: string
-  /** Home's search, already lowercased in the app's locale. */
+  /** Home's search, already folded with `searchFold`. */
   query?: string
 }>()
 
-const { locale } = useLocale()
 const t = useMessages('cloud/editor')
 const dates = useDateFormat()
 const now = useNow({ interval: 60_000 })
@@ -80,9 +80,7 @@ const rows = computed<CloudTrashRow[]>(() =>
   })
 )
 const matching = computed(() =>
-  query
-    ? rows.value.filter((row) => row.name.toLocaleLowerCase(locale.value).includes(query))
-    : rows.value
+  query ? rows.value.filter((row) => searchFold(row.name).includes(query)) : rows.value
 )
 
 const busy = ref<string | null>(null)

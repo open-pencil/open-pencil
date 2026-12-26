@@ -21,7 +21,7 @@ import { stickyBodyLayer, stickyProps } from '../figjam/stickies'
 import { refDeclarations } from '../refs'
 import { updatesInPlaceAs } from '../render/reconcile'
 import { specProps } from '../specs'
-import { instanceProps } from './components/instances'
+import { instanceProps, instanceSlotLayers } from './components/instances'
 
 export { instanceElementProps } from './components/instances'
 export { componentReferences, type ComponentReference } from './components/references'
@@ -309,8 +309,14 @@ function nodeToJSX(
   // An item names its component; the instance's own layers are the component's to write.
   if (ownProps?.some(([name]) => name === 'of'))
     return [jsx.element(tag, withRef(ownProps).map(propAttribute), [], depth)]
-  // An instance's layers are its component's to draw; what it changes in them is in its props.
-  if (instance) return [jsx.element(tag, withRef(instance).map(propAttribute), [], depth)]
+  // An instance's layers are its component's to draw; what it changes in them is in its props,
+  // and what it puts in its slot is between its tags.
+  if (instance) {
+    const content = (instanceSlotLayers(graph, node) ?? []).flatMap((child) =>
+      nodeToJSX(child, graph, depth + 1, scope, layerIds, reka)
+    )
+    return [jsx.element(tag, withRef(instance).map(propAttribute), content, depth)]
+  }
   const props = [...frameProps(node, graph, variables, reference), ...(ownProps ?? [])]
   const attributes = withRef(props).map(propAttribute)
   const text =
@@ -431,7 +437,13 @@ export function designJSXElement(nodeId: string, graph: SceneGraph): DesignJSXEl
       childIds: []
     }
   }
-  if (node.type === 'TEXT' || isInstance) return { tag, attributes, text: null, childIds: [] }
+  if (isInstance) {
+    const childIds = (instanceSlotLayers(graph, node) ?? [])
+      .filter((child) => elementTag(child.type))
+      .map((child) => child.id)
+    return { tag, attributes, text: null, childIds }
+  }
+  if (node.type === 'TEXT') return { tag, attributes, text: null, childIds: [] }
   if (own) {
     const { children, inline } = ownChildren(own, 0)
     return { tag, attributes, text: contentBetween(tag, children, inline), childIds: [] }

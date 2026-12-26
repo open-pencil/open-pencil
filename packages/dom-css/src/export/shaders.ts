@@ -8,8 +8,15 @@ import {
   shaderOfPaint
 } from '@open-pencil/scene-graph/shaders'
 
-import type { DesignElement, DesignNode } from '../types'
-import { boxPlacement } from './position'
+import { CORNER_PROPERTIES } from '../supports'
+import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
+import { becomeContainingBlock, boxPlacement } from './position'
+
+/** A shader layer contains what plays behind its content, beneath everything it holds. */
+export function addShaderLayerStyle(style: DesignStyleDeclaration): void {
+  becomeContainingBlock(style)
+  style.isolation = 'isolate'
+}
 
 /**
  * The shader a layer's fill draws, which the projection keeps as the shader rather than the
@@ -44,14 +51,6 @@ export function effectsAroundShaderFrame(node: SceneNode): Effect[] {
   )
 }
 
-const FRAME_CORNERS = [
-  'border-radius',
-  'border-top-left-radius',
-  'border-top-right-radius',
-  'border-bottom-right-radius',
-  'border-bottom-left-radius'
-] as const
-
 /**
  * `projected`, the layer `node` projects to, as the frame its Shader effect last drew, which
  * neither the DOM nor the `shaders` library can draw over content: an `<img>` in the layer's
@@ -69,7 +68,7 @@ export function withShaderEffectFrame(
   const projectedStyle = projected.inlineStyle ?? {}
   // The shadows and blurs around the frame stay; the projection wrote only those for this layer.
   // The corners stay too: the frame shows within the layer's shape, as Figma clips its own.
-  const around = pick(projectedStyle, ['box-shadow', 'filter', ...FRAME_CORNERS])
+  const around = pick(projectedStyle, ['box-shadow', 'filter', ...CORNER_PROPERTIES])
   return {
     type: 'element',
     tagName: 'img',

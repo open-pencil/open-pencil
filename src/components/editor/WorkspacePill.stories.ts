@@ -1,9 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import Pill from './examples/Pill.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Workspace Pill',
   component: Pill,
   parameters: {
@@ -14,14 +15,11 @@ const meta = {
       }
     }
   }
-} satisfies Meta<typeof Pill>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const States = meta.story()
 
-export const States: Story = {}
-
-export const ResetAndLeave: Story = {
+export const ResetAndLeave = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const pill = within(
@@ -31,9 +29,9 @@ export const ResetAndLeave: Story = {
     await userEvent.click(pill.getByRole('button', { name: /Leave preview/ }))
     await waitFor(() => expect(canvas.getByText('leave')).toBeVisible())
   }
-}
+})
 
-export const PauseAndPlayMotion: Story = {
+export const PauseAndPlayMotion = meta.story({
   play: async ({ canvasElement }) => {
     const pill = within(
       canvasElement.querySelector<HTMLElement>('[data-test-id="pill-with-motion"]') ?? canvasElement
@@ -41,4 +39,4 @@ export const PauseAndPlayMotion: Story = {
     await userEvent.click(pill.getByRole('button', { name: 'Pause motion' }))
     await waitFor(() => expect(pill.getByRole('button', { name: 'Play motion' })).toBeVisible())
   }
-}
+})

@@ -5,7 +5,8 @@
   "emptyStorageWorkspace": "Ainda não há documentos armazenados.",
   "loadingDocuments": "Carregando documentos…",
   "notConfigured": "Configure o armazenamento antes de usar este espaço de trabalho.",
-  "providerS3": "Armazenamento S3",
+  "providerS3": "Bucket S3",
+  "notAServer": "Documentos e bibliotecas ficam no seu bucket, sem servidor no meio. Para hospedar o OpenPencil para uma equipe, execute o OpenPencil Cloud.",
   "providerR2": "Cloudflare R2",
   "providerAmazonS3": "Amazon S3",
   "providerBackblaze": "Backblaze B2",
@@ -14,6 +15,11 @@
   "endpoint": "Endpoint",
   "bucket": "Bucket",
   "region": "Região",
+  "addressing": "Endereçamento do bucket",
+  "addressingPath": "No caminho (endpoint/bucket)",
+  "addressingVirtualHosted": "No host (bucket.endpoint)",
+  "addressingHint": "Escolha o host se o seu provedor rejeitar solicitações com o bucket no caminho, como o Alibaba Cloud OSS.",
   "accessKeyID": "ID da chave de acesso",
-  "secretAccessKey": "Chave de acesso secreta"
+  "secretAccessKey": "Chave de acesso secreta",
+  "providerS3Description": "AWS S3, Backblaze B2, Cloudflare R2, MinIO e armazenamento compatível"
 }

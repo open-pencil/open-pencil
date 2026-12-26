@@ -1,5 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import { axisLengths } from '@open-pencil/scene-graph/coordinate'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -24,6 +25,31 @@ export function labelTransform(
   }
 }
 
+/** `angle` in degrees between -180 and 180. */
+function wrapped(angle: number): number {
+  return ((((angle + 180) % 360) + 360) % 360) - 180
+}
+
+/** Edges this close to equally level count as equal, so rounding never swaps a label's edge. */
+const LEVEL_TOLERANCE = 1e-6
+
+/**
+ * The corner a layer's label starts from, counted counterclockwise from its top left, and the
+ * angle its text runs at: along the x axis, up the y axis, or back along either. An upright box
+ * turns its label at 45°; a skewed one, whose edges are not square to each other, takes the more
+ * level edge, so the text is never upside down.
+ */
+function readableCorner(world: Mat3): { corner: number; rotation: number } {
+  const across = (Math.atan2(world[3], world[0]) * 180) / Math.PI
+  const down = (Math.atan2(world[4], world[1]) * 180) / Math.PI
+  const angles = [across, down + 180, across + 180, down].map(wrapped)
+  let corner = ((Math.floor((across + 45) / 90) % 4) + 4) % 4
+  for (const [index, angle] of angles.entries()) {
+    if (Math.abs(angle) < Math.abs(angles[corner]) - LEVEL_TOLERANCE) corner = index
+  }
+  return { corner, rotation: angles[corner] }
+}
+
 /**
  * Choose the most horizontal pair of edges, with left-to-right screen text.
  * The anchor uses normalized coordinates within that readable rectangle.
@@ -39,21 +65,32 @@ export function frameLabelPlacement(
   // Placed on the layer as drawn: an open timeline's move, turn and size included.
   const node = geometry.node(source)
   const world = geometry.unreflectedWorldMatrix(source)
-  const orientation = (Math.atan2(world[3], world[0]) * 180) / Math.PI
-  const turns = Math.floor((orientation + 45) / 90)
-  const corner = ((turns % 4) + 4) % 4
-  const origin = Matrix.mapPoint(world, {
-    x: corner >= 2 ? node.width : 0,
-    y: corner === 1 || corner === 2 ? node.height : 0
-  })
-  const width = corner % 2 === 0 ? node.width : node.height
-  const height = corner % 2 === 0 ? node.height : node.width
-  const rotation = orientation - turns * 90
-  const offset = Matrix.mapPoint(Matrix.rotated((rotation * Math.PI) / 180), {
-    x: anchor.x * width,
-    y: anchor.y * height
-  })
-  return { x: origin.x + offset.x, y: origin.y + offset.y, rotation, width, height }
+  const { corner, rotation } = readableCorner(world)
+  // The edges as drawn: a skewed frame around the layer stretches them.
+  const lengths = axisLengths(world, Matrix.identity()) ?? { x: 1, y: 1 }
+  const drawn = { width: node.width * lengths.x, height: node.height * lengths.y }
+  const [width, height] =
+    corner % 2 === 1 ? [drawn.height, drawn.width] : [drawn.width, drawn.height]
+  // The anchor in the layer's own unit square, so it stays on a skewed layer's edges.
+  const own = [
+    { x: anchor.x, y: anchor.y },
+    { x: anchor.y, y: 1 - anchor.x },
+    { x: 1 - anchor.x, y: 1 - anchor.y },
+    { x: 1 - anchor.y, y: anchor.x }
+  ][corner]
+  const at = Matrix.mapPoint(world, { x: own.x * node.width, y: own.y * node.height })
+  return { ...at, rotation, width, height }
+}
+
+/** Where the title above a frame or component starts, the angle it runs at, and how wide it is. */
+export function titleTransform(
+  node: SceneNode,
+  graph: SceneGraph,
+  preview?: RotationPreview | null
+): LabelTransform & { width: number } {
+  return node.type === 'COMPONENT' || node.type === 'COMPONENT_SET'
+    ? { ...labelTransform(node, graph, preview), width: node.width }
+    : frameLabelPlacement(node, graph, preview)
 }
 
 type LabelTransform = ReturnType<typeof labelTransform>

@@ -132,6 +132,96 @@ describe('generate_image tool', () => {
     })
   })
 
+  test('sends reference layers as PNGs no larger than 768 px', async () => {
+    const { figma, placeholder, generate } = setup()
+    const reference = figma.createRectangle()
+    reference.resize(1536, 400)
+    const scales: unknown[] = []
+    figma.exportImage = async (ids, options) => {
+      scales.push([ids, options.scale])
+      return PNG
+    }
+    const asked: unknown[] = []
+    setImageGenerator({
+      aspectRatios: ['16:9'],
+      maxReferences: 2,
+      async generate(request) {
+        asked.push(request)
+        return PNG
+      }
+    })
+    expect(
+      await generate({ id: placeholder.id, prompt: 'a crane', reference_ids: [reference.id] })
+    ).toEqual({ id: placeholder.id, aspectRatio: '16:9' })
+    expect(scales).toEqual([[[reference.id], 0.5]])
+    expect(asked).toEqual([{ prompt: 'a crane', aspectRatio: '16:9', references: [PNG] }])
+  })
+
+  test('refuses references the generator does not take, or cannot export, before generating', async () => {
+    const { figma, placeholder, generate } = setup()
+    const reference = figma.createRectangle()
+    figma.exportImage = async () => PNG
+    let generated = 0
+    const generator = (maxReferences?: number) => ({
+      aspectRatios: ['1:1' as const],
+      maxReferences,
+      async generate() {
+        generated += 1
+        return PNG
+      }
+    })
+    setImageGenerator(generator())
+    expect(
+      await generate({ id: placeholder.id, prompt: 'a crane', reference_ids: [reference.id] })
+    ).toEqual({ error: expect.stringContaining('takes no references') })
+    setImageGenerator(generator(1))
+    expect(
+      await generate({
+        id: placeholder.id,
+        prompt: 'a crane',
+        reference_ids: [reference.id, reference.id]
+      })
+    ).toEqual({ error: expect.stringContaining('at most 1 reference layers') })
+    expect(
+      await generate({ id: placeholder.id, prompt: 'a crane', reference_ids: ['0:404'] })
+    ).toEqual({ error: 'Reference "0:404" not found' })
+    expect(generated).toBe(0)
+  })
+
+  test('generates nothing when the image provider changes while the references are exported', async () => {
+    const { figma, placeholder, generate } = setup()
+    const reference = figma.createRectangle()
+    const fills = placeholder.fills
+    const generated: string[] = []
+    const generatorOf = (provider: string) => ({
+      aspectRatios: ['16:9' as const],
+      maxReferences: 1,
+      async generate() {
+        generated.push(provider)
+        return PNG
+      }
+    })
+    setImageGenerator(generatorOf('the provider the call started with'))
+    figma.exportImage = async () => {
+      // The Design model moves to another provider while the reference is exported.
+      setImageGenerator(generatorOf('the provider in place now'))
+      return PNG
+    }
+
+    expect(
+      await generate({ id: placeholder.id, prompt: 'a crane', reference_ids: [reference.id] })
+    ).toEqual({ error: expect.stringContaining('changed') })
+    expect(generated).toEqual([])
+    expect(placeholder.fills).toEqual(fills)
+
+    // The next call goes to the provider in place now.
+    figma.exportImage = async () => PNG
+    expect(
+      await generate({ id: placeholder.id, prompt: 'a crane', reference_ids: [reference.id] })
+    ).toEqual({ id: placeholder.id, aspectRatio: '16:9' })
+    expect(generated).toEqual(['the provider in place now'])
+  })
+
   test('refuses an empty prompt before generating', () => {
     const { placeholder, generate } = setup()
     expect(() => generate({ id: placeholder.id, prompt: '   ' })).toThrow()

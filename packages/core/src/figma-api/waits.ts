@@ -10,6 +10,11 @@ export function cancelScriptWaits(api: object, signal: AbortSignal): void {
   scriptSignals.set(api, signal)
 }
 
+/** The signal that cancels the script `api` runs, when its host gave one. */
+export function scriptSignal(api: object): AbortSignal | undefined {
+  return scriptSignals.get(api)
+}
+
 /**
  * Runs `start`, I/O a script asked for through the plugin API `api` such as a font or image
  * download or a page load, outside the edit recording the script (`SceneGraph.waitOutsideEdit`),

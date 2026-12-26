@@ -2,13 +2,14 @@ import type { Editor } from '@open-pencil/core'
 import { DEFAULT_TEXT_HEIGHT, DEFAULT_TEXT_WIDTH } from '@open-pencil/core/constants'
 import type { NodeType, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import { generatedFrameText, SHAPE_WITH_TEXT_SIZE } from '@open-pencil/scene-graph/generated'
+import { SHAPE_WITH_TEXT_SIZE } from '@open-pencil/scene-graph/generated'
 import Matrix from '@open-pencil/scene-graph/matrix'
 
 import { findDrawParent } from '#vue/shared/input/drop-target'
 import { gridRounding } from '#vue/shared/input/snap/resolve'
 import { TOOL_TO_NODE } from '#vue/shared/input/types'
 import type { DragDraw, DragState } from '#vue/shared/input/types'
+import { startTyping } from '#vue/shared/input/typing'
 
 /** Maps canvas points into the axes of the parent a layer is drawn in. */
 export function parentSpace(editor: Editor, parentId: string): DragDraw['toLocal'] {
@@ -118,12 +119,6 @@ function settleDrawnSize(preview: ReturnType<Editor['beginNodePreview']>, node: 
     preview.update(node.id, { width: 100, height: 100 })
   }
   return clicked
-}
-
-/** A new text, or a new shape's label, takes typing at once, as in FigJam. */
-function startTyping(editor: Editor, node: SceneNode) {
-  const typed = node.type === 'TEXT' ? node : generatedFrameText(editor.graph, node)
-  if (typed) editor.startTextEditing(typed.id)
 }
 
 function createDraw(

@@ -10,7 +10,7 @@ import {
   specTokenVariables,
   type SpecBlockType
 } from '@open-pencil/core/specs'
-import { readSpecBlock } from '@open-pencil/scene-graph/specs'
+import { isDesignSystemSpec, readSpecBlock } from '@open-pencil/scene-graph/specs'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { showCodePanel } from '@/app/ai/chat/panel'
@@ -49,6 +49,13 @@ const tokens = computed(() => {
   return spec ? specTokenVariables(store.graph, spec) : []
 })
 
+/** Whether the spec is a DESIGN.md, whose front matter and the document's tokens stay in step. */
+const designSystem = computed(() => {
+  void store.state.sceneVersion
+  const spec = store.graph.getNode(nodeId)
+  return spec ? isDesignSystemSpec(spec) : false
+})
+
 const styles = tv(specControlsTheme)
 
 /** The block being typed into and its selected words' marks, read again as either changes. */
@@ -79,15 +86,34 @@ const blockType = computedAsync<SpecBlockType | null>(async () => {
       />
     </template>
     <div :class="styles().root()">
-      <AppButton
-        variant="soft"
-        class="justify-self-start"
-        data-test-id="spec-edit-markdown"
-        @click="showCodePanel"
-      >
-        <icon-lucide-pencil class="size-3.5" />
-        {{ panels.specEditMarkdown }}
-      </AppButton>
+      <div class="flex flex-wrap gap-2">
+        <AppButton variant="soft" data-test-id="spec-edit-markdown" @click="showCodePanel">
+          <icon-lucide-pencil class="size-3.5" />
+          {{ panels.specEditMarkdown }}
+        </AppButton>
+        <AppButton
+          v-if="!designSystem"
+          variant="soft"
+          data-test-id="spec-make-design-system"
+          @click="void store.setSpecDesignSystem(nodeId, true)"
+        >
+          <icon-lucide-swatch-book class="size-3.5" />
+          {{ panels.specMakeDesignSystem }}
+        </AppButton>
+      </div>
+      <PanelItemRow v-if="designSystem" data-test-id="spec-design-system">
+        <icon-lucide-refresh-cw class="size-3.5 shrink-0 text-muted" />
+        <span class="min-w-0 flex-1 truncate text-xs">{{ panels.specDesignSystemSynced }}</span>
+        <template #rail>
+          <IconButton
+            :label="panels.specStopDesignSystem"
+            data-test-id="spec-stop-design-system"
+            @click="void store.setSpecDesignSystem(nodeId, false)"
+          >
+            <icon-lucide-unlink class="size-3.5" />
+          </IconButton>
+        </template>
+      </PanelItemRow>
       <template v-if="formatting">
         <SpecControls
           :block-type="blockType"

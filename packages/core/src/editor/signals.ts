@@ -1,6 +1,7 @@
 import { createNanoEvents } from 'nanoevents'
 import type { Emitter } from 'nanoevents'
 
+import type { RenderLayer } from '#core/canvas/renderer/pipeline'
 import { emitNavigationTrace } from '#core/profiler'
 
 import type { EditorEventName, EditorEvents, EditorState, RenderVersions } from './types'
@@ -54,6 +55,11 @@ export function createEditorSignals(state: EditorState) {
     state.sceneVersion++
   }
 
+  /** A canvas drew the scene into a frame. */
+  function reportDrawn() {
+    emitEditorEvent('canvas:drawn')
+  }
+
   /** A canvas showed a frame of `versions` with nothing left to fill in. */
   function reportPresented(versions: RenderVersions) {
     emitEditorEvent('render:presented', versions)
@@ -64,7 +70,11 @@ export function createEditorSignals(state: EditorState) {
     emitEditorEvent('render:progressed', versions)
   }
 
-  function requestRepaint() {
+  function requestRepaint(layer: RenderLayer = 'full') {
+    if (layer === 'overlays') {
+      emitEditorEvent('overlays:animated')
+      return
+    }
     state.renderVersion++
     emitNavigationTrace('render:requested', {
       kind: 'repaint',
@@ -73,7 +83,8 @@ export function createEditorSignals(state: EditorState) {
     })
     emitEditorEvent('repaint:requested', {
       renderVersion: state.renderVersion,
-      sceneVersion: state.sceneVersion
+      sceneVersion: state.sceneVersion,
+      layer
     })
   }
 
@@ -147,6 +158,7 @@ export function createEditorSignals(state: EditorState) {
     requestRender,
     textSelectionChanged,
     requestRefresh,
+    reportDrawn,
     reportPresented,
     reportProgress,
     requestRepaint,

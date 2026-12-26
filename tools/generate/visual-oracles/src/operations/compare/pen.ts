@@ -42,7 +42,7 @@ import {
   headlessRenderNodes
 } from '@open-pencil/core/io/formats/raster'
 import { computeAllLayouts } from '@open-pencil/core/layout'
-import { fontManager, prepareGraphFonts } from '@open-pencil/core/text'
+import { fontManager, prepareGraphFonts, WEB_FONT_PROVIDER_IDS } from '@open-pencil/core/text'
 import {
   isDocumentAssetPath,
   parsePenDocument,
@@ -164,13 +164,14 @@ for (const set of iconSets.values()) {
     `${JSON.stringify(set, null, 2)}\n`
   )
 }
+// Each face a web font provider serves while the probes load and draw, kept to be read back as an
+// installed font when the comparison runs offline.
 const fonts = new Map<string, { data: ArrayBuffer }>()
-fontManager.setDownloadedFontCache({
-  read: () => Promise.resolve(null),
-  write(family, style, data) {
-    fonts.set(`${family}--${style}`, { data })
-    return Promise.resolve()
-  }
+const providers: readonly string[] = WEB_FONT_PROVIDER_IDS
+fontManager.onFaceLoaded((family, style) => {
+  const source = fontManager.loadedFontSource(family, style)
+  const data = fontManager.loadedData(family, style)
+  if (data && source && providers.includes(source)) fonts.set(`${family}--${style}`, { data })
 })
 
 // Google's answers for the Material Symbols the document draws, kept to be served back offline.

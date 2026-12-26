@@ -71,10 +71,13 @@ function spacingAt(props: Props, index: number): number {
   return textLengthPixels(run?.letterSpacing ?? props.letterSpacing ?? pixels(0), fontSize)
 }
 
-function casedText(props: Props): Pick<SceneNode, 'text' | 'textCase' | 'styleRuns'> {
+function casedText(
+  props: Props
+): Pick<SceneNode, 'text' | 'textCase' | 'textLanguage' | 'styleRuns'> {
   return {
     text: props.text,
     textCase: props.textCase ?? 'ORIGINAL',
+    textLanguage: props.textLanguage ?? null,
     styleRuns: props.styleRuns ?? []
   }
 }

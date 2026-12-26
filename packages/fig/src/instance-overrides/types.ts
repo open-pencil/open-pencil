@@ -110,3 +110,10 @@ export interface ComponentPropDef {
   parentPropDefId?: GUID
   type?: number
 }
+
+/**
+ * How deeply layers may nest, counting each instance's component as a level. Figma's documents
+ * nest tens of levels; reading goes one call deeper for each, so the bound keeps a damaged file
+ * from exhausting the stack.
+ */
+export const MAX_LAYER_DEPTH = 256

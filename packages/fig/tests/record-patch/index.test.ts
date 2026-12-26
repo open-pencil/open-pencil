@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { parseFigBuffer, readStreamBytes, writeFigArchive, writeFigContainer } from '#fig/index'
 import {
+  type FigRecordFieldPatch,
   figArchiveRecordInfo,
   figComponentUsePages,
   figRecordPages,
@@ -11,6 +12,7 @@ import {
 } from '#fig/record-patch/index'
 import { deflateSync } from 'fflate'
 
+import { figmaSchema } from '@open-pencil/kiwi/fig'
 import {
   createNodeChangesMessage,
   encodeMessage,
@@ -19,6 +21,12 @@ import {
   initCodec,
   type NodeChange
 } from '@open-pencil/kiwi/fig/codec'
+import {
+  ByteBuffer,
+  compileSchema,
+  type RuntimeMessage,
+  type Schema
+} from '@open-pencil/kiwi/schema-runtime'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 const record = (localID: number, parent: number | null, extra: Partial<NodeChange> = {}) =>
@@ -121,6 +129,36 @@ describe('patching archive records', () => {
 })
 
 describe('pages using components', () => {
+  test('finds a nested slot use on its visible owner page', () => {
+    const slot = (content: number) => [
+      { defID: guid(30), varValue: { value: { slotContentIdValue: { guid: guid(content) } } } }
+    ]
+    const records = [
+      record(1, 0, { type: 'CANVAS' }),
+      record(2, 0, { type: 'CANVAS' }),
+      record(3, 0, { type: 'CANVAS' }),
+      record(4, 0, { type: 'CANVAS' }),
+      record(10, 1, { type: 'SYMBOL' }),
+      record(11, 1, { type: 'SYMBOL' }),
+      record(20, 2),
+      record(21, 20),
+      record(22, 21, { type: 'INSTANCE', symbolData: { symbolID: guid(10) } }),
+      record(23, 2),
+      record(24, 23, {
+        type: 'INSTANCE',
+        symbolData: { symbolID: guid(11) },
+        componentPropAssignments: slot(20)
+      }),
+      record(25, 3, {
+        type: 'INSTANCE',
+        symbolData: { symbolID: guid(11) },
+        componentPropAssignments: slot(23)
+      }),
+      record(26, 4, { type: 'INSTANCE', symbolData: { symbolID: guid(11) } })
+    ]
+    expect(figComponentUsePages(records, ['1:10']).toSorted()).toEqual(['1:2', '1:3'])
+  })
+
   test('follows instances through the components that nest them', () => {
     const records = [
       record(1, 0, { type: 'CANVAS' }),
@@ -133,6 +171,53 @@ describe('pages using components', () => {
       record(14, 3, { type: 'FRAME' })
     ]
     expect(figComponentUsePages(records, ['1:10']).toSorted()).toEqual(['1:1', '1:2'])
+  })
+
+  /**
+   * `Icon` (10) and `Button` (11) on the first page; `Card` (12) on the second, or a set holding it
+   * as a variant, with a swap property defaulting to `defaultId`, and a nested instance of `Icon`
+   * bound to it; an instance of `Card` on the third page assigning `assigned` to the property, and
+   * a frame on the fourth.
+   */
+  const swapPropertyRecords = (defaultId: number, assigned?: number, inSet = false) => {
+    const definitions = [
+      { id: guid(30), type: 'INSTANCE_SWAP', initialValue: { guidValue: guid(defaultId) } }
+    ]
+    return [
+      record(1, 0, { type: 'CANVAS' }),
+      record(2, 0, { type: 'CANVAS' }),
+      record(3, 0, { type: 'CANVAS' }),
+      record(4, 0, { type: 'CANVAS' }),
+      record(10, 1, { type: 'SYMBOL' }),
+      record(11, 1, { type: 'SYMBOL' }),
+      ...(inSet ? [record(15, 2, { type: 'FRAME', componentPropDefs: definitions })] : []),
+      record(12, inSet ? 15 : 2, {
+        type: 'SYMBOL',
+        componentPropDefs: inSet ? [{ id: guid(31), parentPropDefId: guid(30) }] : definitions
+      }),
+      record(13, 12, { type: 'INSTANCE', symbolData: { symbolID: guid(10) } }),
+      record(14, 3, {
+        type: 'INSTANCE',
+        symbolData: { symbolID: guid(12) },
+        ...(assigned !== undefined && {
+          componentPropAssignments: [{ defID: guid(30), value: { guidValue: guid(assigned) } }]
+        })
+      }),
+      record(16, 4, { type: 'FRAME' })
+    ] as NodeChange[]
+  }
+
+  test('follows an instance that assigns a component to a swap property', () => {
+    expect(figComponentUsePages(swapPropertyRecords(10, 11), ['1:11'])).toEqual(['1:3'])
+  })
+
+  test.each([
+    ['a component', false],
+    ['a component set', true]
+  ])('follows %s whose swap property defaults to a component to its instances', (_, inSet) => {
+    expect(
+      figComponentUsePages(swapPropertyRecords(11, undefined, inSet), ['1:11']).toSorted()
+    ).toEqual(['1:2', '1:3'])
   })
 })
 
@@ -183,9 +268,7 @@ describe('splicing an encoded message', () => {
       removed: [guid(3)],
       replaceVariables: false
     }
-    const spliced = codec.decodeMessage(
-      patchFigMessage(deflateSync(getSchemaBytes()), data, patch)
-    ) as typeof message
+    const spliced = codec.decodeMessage(patchFigMessage(figmaSchema, data, patch)) as typeof message
     const merged = codec.decodeMessage(
       codec.encodeMessage({
         ...message,
@@ -202,6 +285,121 @@ describe('splicing an encoded message', () => {
       'Renamed again',
       'Added'
     ])
+  })
+})
+
+describe('text an older OpenPencil bound to a property', () => {
+  beforeAll(() => initCodec())
+
+  const PROPERTY = guid(80)
+  const propertyText = (resolvedDataType: string) => ({
+    variableField: 'TEXT_DATA',
+    variableData: {
+      value: { propRefValue: { defId: PROPERTY } },
+      dataType: 'PROP_REF',
+      resolvedDataType
+    }
+  })
+  const variableText = {
+    variableField: 'TEXT_DATA',
+    variableData: {
+      value: { alias: { guid: guid(81) } },
+      dataType: 'ALIAS',
+      resolvedDataType: 'STRING'
+    }
+  }
+  const variableSize = {
+    variableField: 'FONT_SIZE',
+    variableData: {
+      value: { alias: { guid: guid(82) } },
+      dataType: 'ALIAS',
+      resolvedDataType: 'FLOAT'
+    }
+  }
+  const text = (localID: number, entries: object[], extra: Partial<NodeChange> = {}) =>
+    record(localID, 1, {
+      type: 'TEXT',
+      name: 'Caption',
+      editInfo: { userId: 'a' },
+      parameterConsumptionMap: { entries },
+      ...extra
+    })
+  const saved = (nodeChanges: NodeChange[], fields: FigRecordFieldPatch[] = []) => {
+    const codec = getCompiledSchema()
+    const message = { type: 'NODE_CHANGES', sessionID: 0, ackID: 0 }
+    const patch = { records: [], fields, blobs: [], removed: [], replaceVariables: false }
+    const data = codec.encodeMessage({ ...message, nodeChanges })
+    return {
+      bytes: patchFigMessage(figmaSchema, data, patch),
+      encoded: (expected: NodeChange[]) =>
+        codec.encodeMessage({ ...message, nodeChanges: expected })
+    }
+  }
+  const page = [record(0, null, { type: 'DOCUMENT' }), record(1, 0, { type: 'CANVAS' })]
+
+  test.each([
+    ['text', text(2, [variableSize, propertyText('STRING')])],
+    ['text on a path', text(2, [variableSize, propertyText('STRING')], { type: 'TEXT_PATH' })]
+  ])('takes the type Figma reads in %s no edit touched, and nothing else changes', (_, old) => {
+    const { bytes, encoded } = saved([...page, old])
+    const entries = [variableSize, propertyText('TEXT_DATA')]
+    expect(bytes).toEqual(encoded([...page, { ...old, parameterConsumptionMap: { entries } }]))
+  })
+
+  test('takes it along with the fields an edit changed', () => {
+    const { bytes, encoded } = saved(
+      [...page, text(2, [propertyText('STRING')])],
+      [{ guid: guid(2), set: { name: 'Renamed' }, unset: [] }]
+    )
+    expect(bytes).toEqual(
+      encoded([...page, text(2, [propertyText('TEXT_DATA')], { name: 'Renamed' })])
+    )
+  })
+
+  const withMapField = (name: string): Schema => {
+    const schema = structuredClone(figmaSchema)
+    schema.definitions
+      .find((definition) => definition.name === 'VariableDataMap')
+      ?.fields.push({
+        name,
+        type: 'uint',
+        isArray: false,
+        isDeprecated: false,
+        value: 2,
+        line: 0,
+        column: 0
+      })
+    return schema
+  }
+
+  test('keeps what else the archive schema holds in the map', () => {
+    const schema = withMapField('revision')
+    const codec = compileSchema(schema).schema
+    const message = codec.definition('Message')
+    const old = text(2, [propertyText('STRING')])
+    const map = { ...old.parameterConsumptionMap, revision: 7 }
+    const bb = new ByteBuffer()
+    codec.encode(
+      message,
+      {
+        type: 'NODE_CHANGES',
+        nodeChanges: [...page, { ...old, parameterConsumptionMap: map }]
+      } as object as RuntimeMessage,
+      bb
+    )
+    const patch = { records: [], blobs: [], removed: [], replaceVariables: false }
+    const patched = patchFigMessage(schema, bb.toUint8Array(), patch)
+    const written = codec.decode(message, new ByteBuffer(patched)) as { nodeChanges: NodeChange[] }
+    expect<object | undefined>(written.nodeChanges[2].parameterConsumptionMap).toEqual({
+      entries: text(2, [propertyText('TEXT_DATA')]).parameterConsumptionMap?.entries,
+      revision: 7
+    })
+  })
+
+  test('leaves the bindings Figma saves as they are', () => {
+    const records = [...page, text(2, [propertyText('TEXT_DATA')]), text(3, [variableText])]
+    const { bytes, encoded } = saved(records)
+    expect(bytes).toEqual(encoded(records))
   })
 })
 

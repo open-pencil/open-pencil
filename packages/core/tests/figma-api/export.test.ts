@@ -280,6 +280,40 @@ describe('exportAsync', () => {
     await expect(rect.exportAsync({ format: 'PDF' })).rejects.toThrow(refused)
   })
 
+  test('exports a component on the hidden internal canvas as it draws, as one on a page', async () => {
+    const figma = createAPI()
+    const graph = graphOf(figma)
+    const codec = createCanvasKitRasterCodec(await getCanvasKit())
+    figma.rasterCodec = codec
+    figma.exportImage = (ids, options) =>
+      headlessRenderNodes(graph, options.pageId ?? figma.currentPageId, ids, options)
+    const internal = graph.createNode('CANVAS', graph.rootId, {
+      name: 'Internal Only Canvas',
+      internalOnly: true,
+      visible: false
+    })
+    const red = { r: 1, g: 0, b: 0, a: 1 }
+    const fills = [{ type: 'SOLID' as const, color: red, opacity: 1, visible: true }]
+    const tucked = graph.createNode('COMPONENT', internal.id, { width: 12, height: 8, fills })
+    const placed = graph.createNode('COMPONENT', figma.currentPageId, {
+      width: 12,
+      height: 8,
+      fills
+    })
+    const twice = { format: 'PNG', constraint: { type: 'SCALE', value: 2 } } as const
+    for (const component of [placed, tucked]) {
+      const png = codec.decode(await figma.wrapNode(component.id).exportAsync(twice))
+      expect([png?.width, png?.height]).toEqual([24, 16])
+      expect([...(png?.data.slice(0, 4) ?? [])]).toEqual([255, 0, 0, 255])
+    }
+    expect(figma.wrapNode(tucked.id).absoluteRenderBounds).toEqual({
+      x: 0,
+      y: 0,
+      width: 12,
+      height: 8
+    })
+  })
+
   test('lays out a script’s pending edits before exporting', async () => {
     const figma = createAPI()
     const frame = figma.createFrame()

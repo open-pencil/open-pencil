@@ -1,14 +1,38 @@
-# OpenPencil
+<p align="center">
+  <img src="https://openpencil.dev/brand/app-icon.svg" width="72" height="72" alt="">
+</p>
 
-[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![npm](https://img.shields.io/npm/v/@open-pencil/cli?label=%40open-pencil%2Fcli)](https://www.npmjs.com/package/@open-pencil/cli)
-[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/4wXc9fuZfm)
-[![GitHub Discussions](https://img.shields.io/github/discussions/open-pencil/open-pencil?logo=github&label=Discussions)](https://github.com/open-pencil/open-pencil/discussions)
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/dannote)
+<h1 align="center">OpenPencil</h1>
 
-Open-source design editor. Opens `.fig`, `.pen`, and `.sketch` design files, includes built-in AI, and ships as a programmable toolkit with a headless Vue SDK for building custom editors.
+<p align="center">
+  Open-source design editor. Opens <code>.fig</code>, <code>.pen</code>, and <code>.sketch</code> design files, includes built-in AI,<br>
+  and ships as a programmable toolkit with a headless Vue SDK for building custom editors.
+</p>
 
-**[Try it online →](https://cloud.openpencil.dev/demo)** · [Download](https://github.com/open-pencil/open-pencil/releases/latest) · [Documentation](https://openpencil.dev) · [Roadmap](https://openpencil.dev/development/roadmap) · [llms.txt](https://openpencil.dev/llms.txt)
+<p align="center">
+  <a href="https://cloud.openpencil.dev/demo"><b>Try it online →</b></a> ·
+  <a href="https://github.com/open-pencil/open-pencil/releases/latest">Download</a> ·
+  <a href="https://openpencil.dev">Documentation</a> ·
+  <a href="https://openpencil.dev/development/roadmap">Roadmap</a> ·
+  <a href="https://openpencil.dev/llms.txt">llms.txt</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="https://www.npmjs.com/package/@open-pencil/cli"><img src="https://img.shields.io/npm/v/@open-pencil/cli?label=%40open-pencil%2Fcli" alt="npm"></a>
+  <a href="https://discord.gg/4wXc9fuZfm"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://github.com/open-pencil/open-pencil/discussions"><img src="https://img.shields.io/github/discussions/open-pencil/open-pencil?logo=github&label=Discussions" alt="GitHub Discussions"></a>
+  <a href="https://ko-fi.com/dannote"><img src="https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white" alt="Ko-fi"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.producthunt.com/posts/openpencil-2"><img src="https://api.producthunt.com/widgets/embed-image/v1/top-post-badge.svg?post_id=1335159&theme=dark&period=daily" alt="OpenPencil - #4 Product of the Day on Product Hunt" width="250" height="54"></a>
+</p>
+
+<p align="center">
+  <b>OpenPencil is independent and funded by its users.</b> Donations keep development going and make it faster.<br>
+  <a href="https://ko-fi.com/dannote"><b>Support OpenPencil on Ko-fi →</b></a>
+</p>
 
 ![OpenPencil](packages/docs/public/screenshot.png)
 
@@ -30,7 +54,7 @@ Official builds send one anonymous ping a day and share usage stats only if you 
 
 - **Opens `.fig`, `.pen`, and `.sketch` files** — read and write native Figma files, open supported pen.dev and Sketch documents from the app or OS file browser, copy & paste nodes between apps, including from Sketch in the macOS app
 - **AI builds designs** — describe what you want in chat, 100+ tools create and modify nodes. Bring your own key for the major providers or any compatible endpoint
-- **Fully programmable** — headless CLI, XPath queries, Figma Plugin API plus an `openpencil` API via `eval`, MCP server for AI agents, and desktop agent integrations for Claude Code, Codex, Antigravity CLI, Gemini CLI, Cursor, Grok Build, and Pi
+- **Fully programmable** — headless CLI, XPath queries, Figma Plugin API plus an `openpencil` API via `eval`, MCP server for AI agents, and desktop agent integrations for Claude Code, Codex, Antigravity CLI, Gemini CLI, Cursor, Grok Build, OpenCode, and Pi
 - **Lint, convert, and extract tokens** — inspect documents, lint naming/layout/accessibility, convert between supported formats, analyze colors/typography/spacing/clusters, and extract design tokens
 - **Components and variants** — create reusable components, group variants into component sets, insert local assets as instances, and switch variants from the inspector
 - **Working controls** — give a component a Reka UI behaviour (switch, slider, tabs, text field, …) and preview it live over the canvas, with real inputs, focus, and keyboard
@@ -135,15 +159,15 @@ Every command supports `--json`. See the [CLI reference](https://openpencil.dev/
 
 ### Built-in chat
 
-Press <kbd>⌘</kbd><kbd>J</kbd> (<kbd>Ctrl</kbd><kbd>J</kbd> on Windows and Linux) to open the AI assistant. It has 100+ tools that can create shapes, set fills and strokes, manage auto-layout, work with components and variables, run boolean operations, analyze design tokens, and export assets. Bring your own API key for OpenRouter, Anthropic, OpenAI, Google AI, DeepSeek, Z.ai, MiniMax, or compatible endpoints. No backend, no account.
+Press <kbd>⌘</kbd><kbd>J</kbd> (<kbd>Ctrl</kbd><kbd>J</kbd> on Windows and Linux) to open the AI assistant. It has 100+ tools that can create shapes, set fills and strokes, manage auto-layout, work with components and variables, run boolean operations, analyze design tokens, and export assets. Bring your own API key for OpenRouter, Anthropic, OpenAI, Google AI, DeepSeek, Z.ai, MiniMax, OpenCode Go, or compatible endpoints. No backend, no account.
 
 Not every provider works in the browser, and not every model streams tool calls correctly. See [BYOK provider & model compatibility](https://openpencil.dev/programmable/byok-provider-compatibility) for measured results — contributions welcome.
 
 ### Coding agents (desktop)
 
-Use Claude Code, Codex, Gemini CLI, or Pi as the design agent in the chat panel. It runs with your own subscription and reaches the canvas through the editor's MCP server. Requires the desktop app.
+Use Claude Code, Codex, Gemini CLI, OpenCode, or Pi as the design agent in the chat panel. It runs with your own subscription and reaches the canvas through the editor's MCP server. Requires the desktop app.
 
-Install the agent's ACP program and `@open-pencil/mcp`, then open **Settings → Models → Run guided setup**. It checks that both are installed, signs the agent in, and confirms a session reaches OpenPencil's tools. Pi runs through the `@open-pencil/harness` companion, which guided setup installs with one click. See [Coding agents](https://openpencil.dev/programmable/coding-agents) for each agent's install command.
+Install the agent's ACP program and `@open-pencil/mcp`, then open **Settings → Models → Run guided setup**. It checks that both are installed, signs the agent in where it can, and confirms a session reaches OpenPencil's tools. Sign in to OpenCode in a terminal first, with `opencode auth login`. Pi runs through the `@open-pencil/harness` companion, which guided setup installs with one click. See [Coding agents](https://openpencil.dev/programmable/coding-agents) for each agent's install command.
 
 ### MCP server
 
@@ -214,7 +238,9 @@ See the [roadmap](https://openpencil.dev/development/roadmap) for product direct
 
 ## Support
 
-OpenPencil is free and open source. Donations help speed up its development and cover the servers and services it runs on. You can [donate on Ko-fi](https://ko-fi.com/dannote).
+OpenPencil is free and open source, built full-time without investors. Donations decide how long that can continue and how fast it moves: they pay for the AI models, API tokens, and servers it is built and run with. Monthly support helps most, because it makes the work plannable.
+
+**[Support OpenPencil on Ko-fi →](https://ko-fi.com/dannote)**
 
 ## Contributing
 

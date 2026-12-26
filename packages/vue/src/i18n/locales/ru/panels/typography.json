@@ -51,5 +51,12 @@
   "stylisticSet": "Стилистический набор {number}",
   "characterVariants": "Варианты знаков",
   "characterVariant": "Вариант знака {number}",
-  "otherFeatures": "Другие возможности"
+  "otherFeatures": "Другие возможности",
+  "axisWeight": "Насыщенность",
+  "axisWidth": "Ширина",
+  "axisSlant": "Наклон",
+  "axisItalic": "Курсив",
+  "axisOpticalSize": "Оптический размер",
+  "axisFill": "Заливка",
+  "axisGrade": "Градация"
 }

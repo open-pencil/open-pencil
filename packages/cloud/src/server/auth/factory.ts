@@ -297,7 +297,7 @@ export function createBetterAuthAdapter(
     const signed = await signedIn(headers)
     if (!signed) return null
     const { identity } = signed
-    if (config.enrollmentMode === 'approval' && !(await enrollment.isApproved(identity.email))) {
+    if (config.enrollmentMode === 'approval' && !(await enrollment.isApproved(identity.userId))) {
       return null
     }
     const confirmed = await assurance.confirmed({

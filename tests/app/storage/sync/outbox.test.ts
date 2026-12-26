@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { nextSyncWakeDelay } from '@/app/storage/sync/engine'
 import { createMemoryOutbox } from '@/app/storage/sync/outbox'
-import { supersedePutCanvasJobs, type OutboxJob } from '@/app/storage/sync/types'
+import { runnableJobs, supersedePutCanvasJobs, type OutboxJob } from '@/app/storage/sync/types'
 
 describe('supersedePutCanvasJobs', () => {
   test('drops older putCanvas jobs for same canvas', () => {
@@ -35,7 +35,7 @@ describe('supersedePutCanvasJobs', () => {
         nextAttemptAt: 3
       }
     ]
-    const next = supersedePutCanvasJobs(jobs, 'c1', 5)
+    const next = supersedePutCanvasJobs(jobs, { canvasId: 'c1', revision: 5 })
     expect(next.map((j) => j.id).sort()).toEqual(['b', 'c'])
   })
 })
@@ -64,5 +64,23 @@ describe('memory outbox', () => {
     const list = await outbox.list()
     expect(list.filter((j) => j.type === 'putCanvas')).toHaveLength(1)
     expect(list[0]?.revision).toBe(2)
+  })
+
+  test('replaces a save only with one made from it, and runs a document’s saves in order', async () => {
+    const outbox = createMemoryOutbox()
+    await outbox.enqueue({ canvasId: 'c1', type: 'putCanvas', revision: 2, parentRevision: 1 })
+    await outbox.enqueue({ canvasId: 'c1', type: 'putCanvas', revision: 3, parentRevision: 1 })
+    await outbox.enqueue({ canvasId: 'c1', type: 'putCanvas', revision: 4, parentRevision: 2 })
+    await outbox.enqueue({ canvasId: 'c2', type: 'putCanvas', revision: 1, parentRevision: null })
+    const list = await outbox.list()
+    expect(list.map((job) => [job.canvasId, job.revision])).toEqual([
+      ['c1', 3],
+      ['c1', 4],
+      ['c2', 1]
+    ])
+    expect(runnableJobs(list).map((job) => [job.canvasId, job.revision])).toEqual([
+      ['c1', 3],
+      ['c2', 1]
+    ])
   })
 })
