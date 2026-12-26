@@ -5,6 +5,7 @@ import {
   convertFigmaDerivedTextGlyphs,
   type DerivedTextBuildContext,
   FigBlobTable,
+  nodeChangeToProps,
   type ShapedText,
   type TextDecorationRecord
 } from '#fig/node-change/index'
@@ -257,6 +258,51 @@ function earlierOpenPencilData(characters: string, lineHeight: number): DerivedT
 
 describe('derived text reader', () => {
   const blobs = [new Uint8Array([0])]
+
+  test('keeps explicit native direction when saving imported Arabic glyphs', () => {
+    const characters = '\u0645\u0631\u062d\u0628\u0627'
+    const data = earlierOpenPencilData(characters, 16)
+    data.logicalIndexToCharacterOffsetMap = data.logicalIndexToCharacterOffsetMap?.slice(0, -1)
+    data.derivedLines = [{ directionality: 'LTR' }]
+    const props = nodeChangeToProps(
+      {
+        type: 'TEXT',
+        textData: { characters, lines: [{ sourceDirectionality: 'LTR' }] },
+        derivedTextData: data
+      },
+      blobs
+    )
+    const node = textNode(props)
+    expect(node.derivedTextGlyphs?.length).toBe(characters.length)
+    expect(node.textDirection).toBe('LTR')
+    const saved = expectDefined(buildNodeDerivedTextData(node, context(null)), 'derived text')
+    expect(saved.derivedLines).toEqual([{ directionality: 'LTR' }])
+    expect(saved.glyphs?.length).toBe(characters.length)
+  })
+
+  test('uses native direction only when all paragraphs agree, and prefers plugin data', () => {
+    const read = (directions: string[], pluginDirection?: string) =>
+      nodeChangeToProps(
+        {
+          type: 'TEXT',
+          textData: {
+            characters: directions.map(() => 'x').join('\n'),
+            lines: directions.map((sourceDirectionality) => ({ sourceDirectionality }))
+          },
+          pluginData: pluginDirection
+            ? [{ pluginID: 'open-pencil', key: 'textDirection', value: pluginDirection }]
+            : undefined
+        },
+        []
+      ).textDirection
+    expect(read(['RTL', 'RTL'])).toBe('RTL')
+    expect(read(['LTR', 'RTL'])).toBe('AUTO')
+    expect(read(['RTL', 'AUTO'])).toBe('AUTO')
+    expect(read(['INVALID'])).toBe('AUTO')
+    expect(read([])).toBe('AUTO')
+    expect(read(['LTR'], 'RTL')).toBe('RTL')
+    expect(read(['LTR'], 'AUTO')).toBe('AUTO')
+  })
 
   test('leaves out the glyphs Figma hides past the ellipsis of truncated text', () => {
     // Figma lays truncated text out whole and puts an ellipsis, with no character, where it is

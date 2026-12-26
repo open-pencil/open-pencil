@@ -31,6 +31,20 @@ function listTypeOf(line: TextLineData): TextListType {
   return 'NONE'
 }
 
+/** The layer can represent a native paragraph direction only when every paragraph agrees. */
+export function importTextDirection(
+  lines: readonly TextLineData[] | undefined
+): SceneNode['textDirection'] {
+  const direction = lines?.[0]?.sourceDirectionality
+  if (
+    (direction === 'LTR' || direction === 'RTL') &&
+    lines?.every((line) => line.sourceDirectionality === direction)
+  ) {
+    return direction
+  }
+  return 'AUTO'
+}
+
 /**
  * The paragraph styles a `.fig` text stores in `textData.lines`, one line per paragraph. A line's
  * `styleId` names an entry of the style override table that holds the paragraph's own spacing.

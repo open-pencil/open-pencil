@@ -39,7 +39,7 @@ import { extractSlideSettings } from './slides'
 import { extractNodeStatus } from './status'
 import { styleRefId } from './style/refs'
 import { importStyleRuns } from './style/runs'
-import { importParagraphStyles } from './text/lines'
+import { importParagraphStyles, importTextDirection } from './text/lines'
 import {
   convertLetterSpacing,
   convertLineHeight,
@@ -505,7 +505,9 @@ function convertTextProps(nc: NodeChange, blobs: Uint8Array[]): TextProps {
     opticalSizeFromFontSize: nc.detachOpticalSizeFromFontSize !== true,
     fontFeatures: convertFontFeatures(nc),
     textTruncation: (nc.textTruncation as string) === 'ENDING' ? 'ENDING' : 'DISABLED',
-    textDirection: readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.textDirection) ?? 'AUTO',
+    textDirection:
+      readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.textDirection) ??
+      importTextDirection(nc.textData?.lines),
     ...convertDerivedText(nc, blobs)
   }
 }
