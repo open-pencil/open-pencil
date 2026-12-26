@@ -275,17 +275,19 @@ export function useCanvasInput(
     return editsLayers() && tool !== 'COMMENT' && tool !== 'ZOOM'
   }
 
+  /** Another button pressed during a drag starts nothing, which would drop the drag unfinished. */
+  const takesPress = (e: MouseEvent) => isEnabled() && (!drag.value || e.button === 0)
+
   function onMouseDown(e: MouseEvent) {
     onActivate?.()
-    if (!isEnabled()) return
+    if (!takesPress(e)) return
     // A canvas that only pans, as a preview's does, leaves its controls to the islands above it.
     const panOnly = profile().pointer === 'pan'
     if (panOnly && e.button === 0 && editor.state.activeTool !== 'HAND') {
       e.preventDefault()
       return
     }
-    // Safari treats an unprevented press as the start of a text selection drag and freezes the
-    // cursor until the pointer leaves the canvas; the canvas handles its own drags.
+    // Unprevented, a press starts a text selection drag in Safari, which freezes the cursor.
     if (e.button === 0) e.preventDefault()
     editor.setMeasurementMode('off')
     const openValueEdit = valueEdit.edit.value

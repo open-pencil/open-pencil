@@ -125,6 +125,30 @@ test('a press on the dimmed picture over a checklist box moves the picture', asy
   await expect.poll(() => board.ticks(text)).toEqual([true, false])
 })
 
+test('another button pressed during a crop drag does not drop its change', async () => {
+  const scene = await crop.show('workflow', { zoom: 1, panX: 110, panY: 80 })
+  await crop.enterByDoubleClick(scene)
+  await editor.canvas.clearHistory()
+  const original = await crop.paints(scene.nodeId)
+  const from = await crop.viewportCenter()
+  const bounds = await editor.page.getByTestId('canvas-element').boundingBox()
+  if (!bounds) throw new Error('Missing canvas')
+  const { x, y } = bounds
+  const { mouse } = editor.page
+  await mouse.move(x + from.x, y + from.y)
+  await mouse.down()
+  await mouse.move(x + from.x + 10, y + from.y)
+  await mouse.down({ button: 'middle' })
+  await mouse.up({ button: 'middle' })
+  await mouse.move(x + from.x + 20, y + from.y)
+  await mouse.up()
+
+  await expect.poll(() => crop.paints(scene.nodeId)).not.toEqual(original)
+  await expect.poll(() => crop.history()).toEqual({ canUndo: true, canRedo: false })
+  await editor.page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => crop.paints(scene.nodeId)).toEqual(original)
+})
+
 test('double-click enters crop mode and a move is one undo step', async () => {
   const scene = await crop.show('workflow')
   await crop.enterByDoubleClick(scene)

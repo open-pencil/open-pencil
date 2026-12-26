@@ -12,6 +12,7 @@ import {
   placeInResizedFrame,
   selectionPlacement
 } from '@open-pencil/scene-graph/coordinate'
+import { copyStrokes } from '@open-pencil/scene-graph/copy'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
@@ -46,10 +47,18 @@ export function createCropFrameResize(
   const nodeId = node.id
   const resize = createResizeDrag(node, handle, from.cx, from.cy, editor)
   resize.lockedAspectRatio = edit.aspectRatio === 'free' ? null : node.width / node.height
-  const uncropped = cropOf(node[edit.paint][edit.index])
+  let uncropped = cropOf(node[edit.paint][edit.index])
   const size = { width: node.width, height: node.height }
   const toLayer = Matrix.invert(getWorldMatrix(node, graph))
   let moved = false
+  // What someone else gives the paints meanwhile is what the drag goes back to.
+  const stopRebasing = editor.onEditorEvent('node:updated', (id, changes) => {
+    const current = graph.getNode(nodeId)
+    if (id !== nodeId || !current || !changes[edit.paint]) return
+    const paint = current[edit.paint].at(edit.index)
+    if (paint?.imageHash === edit.imageHash) uncropped = cropOf(paint)
+    if (changes.strokes) resize.origStrokes = copyStrokes(current.strokes)
+  })
 
   function keepPicture() {
     const current = graph.getNode(nodeId)
@@ -87,6 +96,7 @@ export function createCropFrameResize(
       keepPicture()
     },
     commit() {
+      stopRebasing()
       const node = graph.getNode(nodeId)
       const cropped = node?.[edit.paint][edit.index]
       if (!moved || !cropped) return
@@ -106,6 +116,7 @@ export function createCropFrameResize(
       editor.requestRender()
     },
     cancel() {
+      stopRebasing()
       // A document that replaced this one may hold a layer of the same id.
       if (graph !== editor.graph || graph.getNode(nodeId) === undefined) return
       if (moved) putBack()
