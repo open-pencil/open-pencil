@@ -102,6 +102,8 @@ describe('crop drags that come to nothing', () => {
     drag.cancel()
 
     expect(node.strokes).toHaveLength(1)
+    expect(node.source.editedFields).toContain('strokes')
+    expect(node.source.editedFields).not.toContain('width')
   })
 
   test('a frame drag keeps a stroke image that replaced the cropped one', () => {

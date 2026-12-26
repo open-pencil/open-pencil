@@ -1,4 +1,4 @@
-import { isEqual, omit } from 'es-toolkit'
+import { difference, isEqual, omit } from 'es-toolkit'
 import { toRaw } from 'vue'
 
 import { resizedPathTextGlyphs, type Editor } from '@open-pencil/core'
@@ -410,16 +410,17 @@ function sameRect(a: Rect, b: Rect): boolean {
  */
 function markResized(d: DragResize, rect: Rect, editor: Editor) {
   const node = editor.graph.getNode(d.nodeId)
-  if (!node || d.origEditedFields || sameRect(rect, d.origRect)) return
-  d.origEditedFields = [...node.source.editedFields]
+  if (!node || d.markedFields || sameRect(rect, d.origRect)) return
+  d.markedFields = difference(['width', 'height'], node.source.editedFields)
   markSourceFieldsEdited(node, ['width', 'height'])
 }
 
-/** A drag that ends where it began, or is cancelled, leaves the layer's edits as they were. */
+/** A drag that ends where it began, or is cancelled, takes back its own marks and no one else's. */
 function restoreEditedFields(d: DragResize, editor: Editor) {
   const node = editor.graph.getNode(d.nodeId)
-  if (node && d.origEditedFields) node.source.editedFields = d.origEditedFields
-  d.origEditedFields = undefined
+  if (node && d.markedFields)
+    node.source.editedFields = difference(node.source.editedFields, d.markedFields)
+  d.markedFields = undefined
 }
 
 function restoreResizePreview(d: DragResize, editor: Editor) {

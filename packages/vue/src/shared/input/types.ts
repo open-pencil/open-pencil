@@ -194,8 +194,8 @@ export interface DragResize {
   /** Whether the latest step resizes about the middle, as Alt does while cropping. */
   fromCenter?: boolean
   appliedRect?: Rect
-  /** The layer's edited fields before the drag marked its size, to put back if it changes nothing. */
-  origEditedFields?: string[]
+  /** The fields the drag itself marked edited, to take back if it changes nothing. */
+  markedFields?: string[]
   /** The layer's sizing before the drag, taken on its first step. */
   origSizing?: LayerSizing
   /** The sizing the latest step left, which the commit keeps. */
