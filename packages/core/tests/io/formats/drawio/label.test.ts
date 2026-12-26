@@ -44,3 +44,14 @@ test('a semicolon inside a quoted value ends no declaration', () => {
   )
   expect(label.runs).toEqual([{ start: 0, length: 3, style: { fontSize: 20 } }])
 })
+
+test('an apostrophe in an unquoted font name leaves the declarations after it alone', () => {
+  const label = readLabel(
+    `<span style="font-family:O'Reilly;font-size:20px">big</span>`,
+    true,
+    BASE
+  )
+  expect(label.runs).toEqual([
+    { start: 0, length: 3, style: { fontSize: 20, fontFamily: "O'Reilly" } }
+  ])
+})

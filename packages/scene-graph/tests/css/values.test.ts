@@ -46,6 +46,17 @@ describe('parseCSSDeclarations', () => {
     ])
   })
 
+  test('reads an apostrophe inside an unquoted name as a letter', () => {
+    expect(parseCSSDeclarations("font-family:O'Reilly;font-size:20px")).toEqual([
+      ['font-family', "O'Reilly"],
+      ['font-size', '20px']
+    ])
+    expect(parseCSSDeclarations("font-family:O'Reilly, 'Arial';top:0")).toEqual([
+      ['font-family', "O'Reilly, 'Arial'"],
+      ['top', '0']
+    ])
+  })
+
   test('keeps the spaces CSS does not skip', () => {
     expect(parseCSSDeclarations('--x: \u00A0 ;--y:\\ ')).toEqual([
       ['--x', '\u00A0'],
