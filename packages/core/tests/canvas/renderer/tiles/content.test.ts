@@ -16,6 +16,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { SkiaRenderer } from '#core/canvas'
+import { materializeImagePreview } from '#core/canvas/images/materialize'
 import type { ImagePreview, ImagePreviewDecoder } from '#core/canvas/images/previews'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
@@ -72,6 +73,7 @@ describe('tile page content changes', () => {
     renderer.viewportHeight = 240
     renderer.dpr = 1
     renderer.zoom = 1
+    renderer.worldViewport = { x: 0, y: 0, w: 320, h: 240 }
     renderer.navigationPhase = 'idle'
     renderer.viewportImageRendering = true
     renderer.images.memoryGraph = graph
@@ -94,7 +96,9 @@ describe('tile page content changes', () => {
     try {
       const canvas = surface.getCanvas()
       canvas.clear(ck.WHITE)
+      renderer.beginImagePreviewDemands(0, 0)
       let result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
+      renderer.requestImagePreviews(graph)
       expect(result.covered).toBe(true)
       // The preview is still decoding, so the image draws nothing yet.
       expect(pixelAt(ck, renderer.surface, 160, 120)).toEqual([255, 255, 255, 255])
@@ -107,7 +111,8 @@ describe('tile page content changes', () => {
       })
       expect(ready).toEqual([hash])
 
-      // The next frame invalidates only that node's tiles and renders them again.
+      // Materializing under the frame budget invalidates only that node's tiles.
+      expect(materializeImagePreview(renderer, graph)).toBe(true)
       const invalidated = spyOn(controller, 'invalidateNode')
       renderer.flushDecodedPreviews(graph)
       expect(invalidated).toHaveBeenCalledWith(node.id, graph, 'refinement')
@@ -121,6 +126,10 @@ describe('tile page content changes', () => {
       renderer.zoom = 4
       renderer.images.detailScale = 4
       result = renderFramesWhile(controller, { renderer, graph }, 10, isPending, 1, 1)
+      renderer.requestImagePreviews(graph)
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0)
+      })
       expect(edges).toEqual([256, 1024])
     } finally {
       renderer.destroy()

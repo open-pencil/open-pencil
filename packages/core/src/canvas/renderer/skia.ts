@@ -2,6 +2,7 @@ import { isEqual, noop } from 'es-toolkit'
 
 import type { ColorProfile, Effect, SceneNode, SceneGraph, Fill } from '@open-pencil/scene-graph'
 import { toExtendedSRGB } from '@open-pencil/scene-graph/color'
+import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
@@ -9,7 +10,13 @@ import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import { createImageFilterCache, createMaskFilterCache } from '#core/canvas/effects'
 import { createGlassMapCache } from '#core/canvas/glass/map'
-import { createRendererImages } from '#core/canvas/images/state'
+import { materializeImagePreview } from '#core/canvas/images/materialize'
+import {
+  previewEdgeForPixels,
+  previewPixels,
+  type ImagePreviewDemand
+} from '#core/canvas/images/previews'
+import { clearPreviewMemory, createRendererImages } from '#core/canvas/images/state'
 import { LabelCache } from '#core/canvas/labels/cache'
 import * as LabelHitTest from '#core/canvas/labels/hit-test'
 import { LabelParagraphCache } from '#core/canvas/labels/paragraphs'
@@ -496,6 +503,113 @@ export class SkiaRenderer {
     const users = this.images.fillUsers.get(hash)
     if (users) users.add(nodeId)
     else this.images.fillUsers.set(hash, new Set([nodeId]))
+  }
+
+  /** Sets the camera/content/DPR snapshot whose image work the frame will request. */
+  beginImagePreviewDemands(navigationGeneration: number, sceneVersion: number): void {
+    const signature = `${navigationGeneration}:${this.pageId}:${sceneVersion}:${this.dpr}:${this.zoom}:${this.panX}:${this.panY}:${this.viewportWidth}:${this.viewportHeight}`
+    if (this.images.previewDemandSignature === signature) return
+    this.images.previewDemandSignature = signature
+    this.images.previewDowngradeSince.clear()
+    this.images.usedPreviewKeys.clear()
+  }
+
+  /**
+   * Turns the image fills recorded while drawing into demands for the current viewport. Using
+   * persistent fill users rather than draw calls matters because a cached chunk picture can be
+   * replayed without visiting `applyImageFill`; the picture still depends on the preview.
+   */
+  requestImagePreviews(graph: SceneGraph): void {
+    const signature = this.images.previewDemandSignature
+    if (signature === null || !this.viewportImageRendering) return
+    const navigating = this.navigationPhase === 'pan' || this.navigationPhase === 'zoom'
+    const merged = new Map<string, ImagePreviewDemand>()
+    for (const [hash, nodeIds] of this.images.fillUsers) {
+      for (const nodeId of nodeIds) {
+        const node = graph.getNode(nodeId)
+        if (!node) continue
+        const demand = this.imagePreviewDemand(hash, node, graph)
+        if (!demand || (navigating && demand.priority > 0)) continue
+        const key = `${hash}:${demand.edge}`
+        const existing = merged.get(key)
+        if (existing) {
+          existing.priority = Math.min(
+            existing.priority,
+            demand.priority
+          ) as ImagePreviewDemand['priority']
+          existing.area = Math.max(existing.area, demand.area)
+        } else {
+          merged.set(key, demand)
+        }
+      }
+    }
+    this.images.previews.requestDemands(graph, signature, [...merged.values()], navigating)
+    if (this.images.previews.overPressure) this.images.previews.trimUnwanted()
+    if (this.images.cache.weight >= this.images.cache.capacity * 0.9) {
+      this.images.cache.deleteWhere(
+        (_image, key) => key.includes(':preview:') && !this.images.usedPreviewKeys.has(key)
+      )
+    }
+  }
+
+  private imagePreviewDemand(
+    hash: string,
+    node: SceneNode,
+    graph: SceneGraph
+  ): ImagePreviewDemand | undefined {
+    const viewport = this.worldViewport
+    if (viewport.w <= 0 || viewport.h <= 0) return undefined
+    const bounds = getAxisAlignedWorldBounds(node, graph)
+    const marginX = Math.min(this.viewportWidth * 0.25, 256) / this.zoom
+    const marginY = Math.min(this.viewportHeight * 0.25, 256) / this.zoom
+    const visibleArea = overlapArea(bounds, viewport)
+    const guardArea = overlapArea(bounds, {
+      x: viewport.x - marginX,
+      y: viewport.y - marginY,
+      w: viewport.w + marginX * 2,
+      h: viewport.h + marginY * 2
+    })
+    if (guardArea <= 0) return undefined
+
+    const visible = visibleArea > 0
+    const neededPixels = previewPixels(node, this.images.detailScale)
+    const resident = this.images.previews.residentEdge(graph, hash)
+    let edge: number = previewEdgeForPixels(neededPixels)
+    let priority: ImagePreviewDemand['priority']
+    if (resident === undefined) {
+      // A guard image only gets its lowest level. A visible image gets a cheap base (at most
+      // 256 px) first so something can be shown before its target level is ready.
+      edge = visible ? Math.min(edge, 256) : 128
+      priority = visible ? 0 : 2
+    } else if (!visible) {
+      return undefined
+    } else if (edge > resident) {
+      this.images.previewDowngradeSince.delete(hash)
+      if (neededPixels <= resident * 1.25) return undefined
+      priority = 1
+    } else if (edge < resident && neededPixels <= resident * 0.5) {
+      if (this.navigationPhase !== 'idle') return undefined
+      const started = this.images.previewDowngradeSince.get(hash)
+      if (started === undefined) {
+        this.images.previewDowngradeSince.set(hash, monotonicNow())
+        return undefined
+      }
+      if (monotonicNow() - started < 500) return undefined
+      priority = 1
+    } else {
+      this.images.previewDowngradeSince.delete(hash)
+      return undefined
+    }
+    return { hash, edge, priority, area: visible ? visibleArea : guardArea }
+  }
+  /** Runs the frame-budgeted CanvasKit side of preview loading, then refines changed tiles. */
+  prepareImagePreviews(graph: SceneGraph): void {
+    materializeImagePreview(this, graph)
+    this.flushDecodedPreviews(graph)
+  }
+
+  clearPreviewMemory(): void {
+    clearPreviewMemory(this.images)
   }
 
   /**
@@ -1010,3 +1124,18 @@ export class SkiaRenderer {
     this.resolveFontsLoaded()
   }
 }
+
+interface ViewportArea {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+function overlapArea(a: Rect, b: ViewportArea): number {
+  const width = Math.min(a.x + a.width, b.x + b.w) - Math.max(a.x, b.x)
+  const height = Math.min(a.y + a.height, b.y + b.h) - Math.max(a.y, b.y)
+  return width > 0 && height > 0 ? width * height : 0
+}
+
+const monotonicNow = typeof performance === 'undefined' ? Date.now : () => performance.now()

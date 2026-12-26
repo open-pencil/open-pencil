@@ -107,6 +107,7 @@ function syncImageMemory(r: SkiaRenderer, state: EditorState, graph: SceneGraph)
   ) {
     r.invalidateAllPictures()
     r.images.cache.clear()
+    r.clearPreviewMemory()
     // Previews of another document hold its encoded images, which a document without
     // previews would otherwise keep alive.
     if (r.images.memoryGraph !== graph) {
@@ -381,7 +382,7 @@ export function render(
     zoom: r.zoom
   })
   r.syncFontGeneration()
-  r.flushDecodedPreviews(graph)
+  r.prepareImagePreviews(graph)
   r.nodePaths.releaseUncached()
   r.frameGeometry = null
   const page = pageKeyFor(r.pageKey, graph, r.pageId, sceneVersion)
@@ -409,6 +410,7 @@ export function render(
     h: r.viewportHeight / r.zoom
   }
   r.images.detailScale = r.zoom * r.dpr
+  if (layer !== 'overlays') r.beginImagePreviewDemands(r.navigationGeneration, page.sceneVersion)
 
   const { requiresUncachedSceneRender, canUsePicture, cacheMissReason } = getSceneRenderPolicy(
     r,
@@ -466,6 +468,7 @@ export function render(
   }
 
   if (layer !== 'scene') drawAboveScene(r, canvas, graph, selectedIds, overlays, page)
+  if (layer !== 'overlays') r.requestImagePreviews(graph)
 
   p.beginPhase('render:flush')
   const { duration: flushDuration } = measure(() => r.surface.flush())
