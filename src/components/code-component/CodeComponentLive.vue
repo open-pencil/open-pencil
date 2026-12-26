@@ -2,8 +2,12 @@
 import { onScopeDispose, ref, useTemplateRef, watch } from 'vue'
 
 import type { ComponentHost, ComponentMount } from '@open-pencil/code-components'
-import type { HostWheel } from '@open-pencil/code-components/schema'
-import { codeSlotPlaceholderId } from '@open-pencil/scene-graph/code-components'
+import type { HostWheel, SlotPlace } from '@open-pencil/code-components/schema'
+import {
+  codeComponentKey,
+  codeSlotPlaceholderId,
+  codeSlotPlaceholderLayer
+} from '@open-pencil/scene-graph/code-components'
 import { createMutex } from '@open-pencil/std/async'
 import { errorMessage } from '@open-pencil/std/errors'
 import type { CodeComponentViewProps } from '@open-pencil/vue/canvas'
@@ -14,9 +18,10 @@ import { useEditorStore } from '@/app/editor/active-store'
 /**
  * A code component running live: mounted in a sandboxed frame that fills its layer's box, so it
  * keeps its own state and answers the pointer and keyboard as it would in a page. Its slot
- * content is a box of each slot layer's size, which the island draws the layer over.
+ * content is a box of each slot layer's size, which the island draws the layer over wherever the
+ * component shows it.
  */
-const { component, slots } = defineProps<CodeComponentViewProps>()
+const { component, slots, onSlotsPlaced } = defineProps<CodeComponentViewProps>()
 
 const store = useEditorStore()
 const frame = useTemplateRef<HTMLElement>('frame')
@@ -42,6 +47,10 @@ function frameEvents(container: HTMLElement) {
     onWheel: (wheel: HostWheel) =>
       container.dispatchEvent(
         new WheelEvent('wheel', { ...wheel, bubbles: true, cancelable: true })
+      ),
+    onSlots: (places: SlotPlace[]) =>
+      onSlotsPlaced?.(
+        new Map(places.map(({ id, x, y }) => [codeSlotPlaceholderLayer(id) ?? id, { x, y }]))
       ),
     onReloaded: () => {
       mount = undefined
@@ -87,7 +96,8 @@ async function show(container: HTMLElement) {
 }
 
 watch(
-  [frame, () => component, () => slots],
+  // Its key, as the island makes both anew whenever it draws, also as slot content moves.
+  [frame, () => codeComponentKey(component, slots)],
   ([container]) => {
     if (container) void turns.run(() => show(container))
   },
@@ -96,15 +106,12 @@ watch(
 onScopeDispose(() => {
   disposed = true
   host?.frame.dispose()
+  onSlotsPlaced?.(undefined)
 })
 </script>
 
 <template>
-  <div
-    ref="frame"
-    data-code-component-live
-    style="position: absolute; inset: 0; pointer-events: auto"
-  >
+  <div ref="frame" data-code-component-live style="position: absolute; inset: 0">
     <p
       v-if="failure"
       style="

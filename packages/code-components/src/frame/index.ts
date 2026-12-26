@@ -15,6 +15,7 @@ import {
   HOST_ESCAPE,
   HOST_READY,
   HOST_RESULT,
+  HOST_SLOTS,
   HOST_WHEEL,
   hostRequestSchema,
   requestDeadline,
@@ -26,6 +27,7 @@ import {
   type ProjectComponent
 } from '../schema'
 import { ComponentMountError, type FrameworkAdapter, type MountedComponent } from './adapter'
+import { watchSlots } from './slots'
 import { snapshot } from './snapshot'
 
 export type { ComponentProps, FrameworkAdapter, MountedComponent } from './adapter'
@@ -65,6 +67,8 @@ interface Mount {
   component: MountedComponent
   /** The slots its source declares. */
   slots: string[]
+  /** The elements that stand in for its slot content, by `id`, while it is shown live. */
+  followed: string[]
 }
 
 type Answer = Pick<HostSuccess, 'snapshot' | 'props' | 'slots' | 'components'>
@@ -230,8 +234,15 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
         signal
       )
       current(signal)
-      const mount = { element, style, component, slots: loaded.slots ?? [] }
+      const mount = {
+        element,
+        style,
+        component,
+        slots: loaded.slots ?? [],
+        followed: action.reads ? [] : action.slots.map((box) => box.id)
+      }
       mounts.set(action.mount, mount)
+      slots.follow()
       const answered = await answer(mount, action.reads, signal)
       current(signal)
       return answered
@@ -262,6 +273,8 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     const mount = mounts.get(action.mount)
     if (!mount) throw new Error('The component is not mounted.')
     await mount.component.update(action.props, action.slots, signal)
+    if (!action.reads) mount.followed = action.slots.map((box) => box.id)
+    slots.follow()
     return answer(mount, action.reads, signal)
   }
 
@@ -309,6 +322,10 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
   const tell = (message: HostFrameMessage) => {
     if (editor !== undefined && !stopped) parent.postMessage(message, editor)
   }
+  const slots = watchSlots(
+    () => Array.from(mounts.values()).flatMap((mount) => mount.followed),
+    (places) => tell({ type: HOST_SLOTS, places })
+  )
   // Keys and the wheel go to the focused frame and the one under the pointer, never to the
   // editor around it: what a component shown live leaves alone goes on to the editor, which
   // leaves editing on Escape and pans or zooms on the wheel.
@@ -345,6 +362,7 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     },
     stop() {
       stopped = true
+      slots.stop()
       removeEventListener('message', onMessage)
       removeEventListener('keydown', onKeyDown)
       removeEventListener('wheel', onWheel)
