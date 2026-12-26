@@ -104,3 +104,29 @@ test('Escape stops the reply and sends what waits at once', async ({ configuredC
   await expect(page.getByTestId('chat-message-user').nth(1)).toContainText('Actually, make it red')
   await expect(page.getByTestId('chat-queued-message')).toHaveCount(0)
 })
+
+test('a message waiting in the floating chat goes once the side panels are back', async ({
+  configuredChat: chat
+}) => {
+  const { page } = chat
+  await chat.designTab.click()
+  await page.keyboard.press('ControlOrMeta+Backslash')
+  await expect(chat.designTab).toHaveCount(0)
+  await page.keyboard.press('ControlOrMeta+j')
+  await chat.submit('paused short stream')
+  await expect(chat.assistantMessage()).toContainText('Line 1')
+  await finishPausedReply(page)
+  await page.getByTestId('chat-regenerate').click()
+  await expect(page.getByTestId('chat-regenerate')).toHaveCount(0)
+  await expect(chat.assistantMessage()).toContainText('Line 1')
+  await chat.input.click()
+  await page.keyboard.type('Make it blue')
+  await page.keyboard.press('Alt+Enter')
+  await expect(page.getByTestId('chat-queued-message')).toHaveCount(1)
+
+  await page.getByTestId('editor-show-ui').click()
+  await expect(chat.designTab).toHaveAttribute('data-state', 'active')
+  await expect(page.getByTestId('chat-panel')).toBeAttached()
+  await finishPausedReply(page)
+  await expect(page.locator('html')).toHaveAttribute('data-last-chat-request', /Make it blue/)
+})

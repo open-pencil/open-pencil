@@ -1,5 +1,10 @@
 {
   "newPage": "صفحة جديدة",
+  "newFolder": "مجلد جديد",
+  "folderNameLabel": "اسم المجلد",
+  "removeFolder": "إزالة المجلد والاحتفاظ بالمحتويات",
+  "groupPages": "تجميع الصفحات المحددة",
+  "searchPages": "البحث في الصفحات",
   "rename": "إعادة تسمية",
   "delete": "حذف",
   "pageName": "الصفحة {number}",

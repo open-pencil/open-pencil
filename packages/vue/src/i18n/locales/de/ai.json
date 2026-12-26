@@ -105,6 +105,7 @@
   "restoreTurn": "Änderungen wiederherstellen",
   "regenerate": "Neu generieren",
   "revertAndRegenerate": "Zurücknehmen und neu generieren",
+  "chatLoadFailed": "Der Chat konnte nicht geladen werden. Prüfe die Verbindung und lade die Seite neu.",
   "retryRequest": "Erneut versuchen",
   "editMessage": "Nachricht bearbeiten",
   "cancelEdit": "Abbrechen",

@@ -1,5 +1,10 @@
 {
   "newPage": "新建页面",
+  "newFolder": "新建文件夹",
+  "folderNameLabel": "文件夹名称",
+  "removeFolder": "移除文件夹并保留内容",
+  "groupPages": "将所选页面分组",
+  "searchPages": "搜索页面",
   "rename": "重命名",
   "delete": "删除",
   "pageName": "页面 {number}",

@@ -156,6 +156,31 @@ export function beginFigPopulation(graph: SceneGraph) {
   const diverged: string[] = []
   const created: string[] = []
   const createdIds = new Set<string>()
+  /** Each new layer as it was added, and the page it was added on. */
+  const added = new Map<string, { node: SceneNode; pageId: string | undefined }>()
+  /**
+   * The new layers a rollback leaves: those someone moved to another page meanwhile, and those
+   * removed and brought back since, as a page someone else restored holds them.
+   */
+  const layersInUse = (): Set<string> => {
+    const kept = new Map<string, boolean>()
+    const stays = (id: string): boolean => {
+      const known = kept.get(id)
+      if (known !== undefined) return known
+      // Set first, so a parent cycle in bad data ends here.
+      kept.set(id, false)
+      const layer = added.get(id)
+      const live = graph.getNode(id)
+      if (!layer || !live) return false
+      // A layer goes with the parent it has now, which may have been added after it.
+      const parentGoes = added.has(live.parentId ?? '') && !stays(live.parentId ?? '')
+      const result = !parentGoes && (live !== layer.node || pageOf(id) !== layer.pageId)
+      kept.set(id, result)
+      return result
+    }
+    return new Set([...added.keys()].filter(stays))
+  }
+  const pageOf = (id: string) => graph.pageOf(id) ?? undefined
   return {
     /** How many new layers it has added. */
     get created(): number {
@@ -172,6 +197,9 @@ export function beginFigPopulation(graph: SceneGraph) {
           graph.createNodeWithId(node.id, node.type, node.parentId, node)
           created.push(node.id)
           createdIds.add(node.id)
+          const layer = graph.getNode(node.id)
+          const pageId = added.get(node.parentId ?? '')?.pageId ?? pageOf(node.id)
+          if (layer) added.set(node.id, { node: layer, pageId })
         }
       })
     },
@@ -216,15 +244,18 @@ export function beginFigPopulation(graph: SceneGraph) {
     /**
      * Removes the layers added so far, for a load that will not finish. A layer someone put
      * inside one of them meanwhile is not the load's: it moves out to the nearest layer that
-     * stays, keeping its place on the canvas, before the load's layer goes.
+     * stays, keeping its place on the canvas, before the load's layer goes. Returns the load's
+     * layers that stay, as someone moved or restored them (`layersInUse`).
      */
-    rollback(): void {
+    rollback(): ReadonlySet<string> {
+      const kept = layersInUse()
+      const goes = (id: string) => createdIds.has(id) && !kept.has(id)
       graph.applyImportedStateDuring(() => {
         for (const id of created.toReversed()) {
           const node = graph.getNode(id)
-          if (!node) continue
+          if (!node || kept.has(id)) continue
           const parentId = node.parentId
-          for (const childId of node.childIds.filter((childId) => !createdIds.has(childId))) {
+          for (const childId of node.childIds.filter((childId) => !goes(childId))) {
             if (parentId) graph.reparentNode(childId, parentId)
           }
           graph.deleteNode(id)
@@ -232,6 +263,8 @@ export function beginFigPopulation(graph: SceneGraph) {
       })
       created.length = 0
       createdIds.clear()
+      added.clear()
+      return kept
     }
   }
 }

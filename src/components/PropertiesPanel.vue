@@ -6,11 +6,12 @@ import { computed, watchEffect } from 'vue'
 import { resolveEditorProfile } from '@open-pencil/core'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { openDocumentChat } from '@/app/ai/chat/document'
 import { useAIChat } from '@/app/ai/chat/use'
 import { isVersionHistoryOpen } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
 import { countIssues } from '@/app/editor/design-check/issues'
-import ChatPanel from '@/components/chat/ChatPanel.vue'
+import { ChatPanel } from '@/components/chat/lazy'
 import { CloudVersionHistory } from '@/components/cloud/integration'
 import propertiesTabsTheme from '@/theme/panel/properties-tabs'
 
@@ -25,6 +26,11 @@ import AnimatePanel from './slides/animate/AnimatePanel.vue'
 const propertiesTabs = tv(propertiesTabsTheme)
 
 const { activeTab } = useAIChat()
+// Load chat on first use, then keep it mounted: the panel sends the messages waiting for a reply,
+// also one started in the floating chat while the side panels were hidden.
+const chatOpened = computed<boolean>(
+  (opened) => opened || activeTab.value === 'ai' || openDocumentChat(store) !== null
+)
 const panels = useMessages('panels')
 const checkMessages = useMessages('design-check')
 const slideMessages = useMessages('slides')
@@ -173,7 +179,7 @@ const problemCount = computed(() => {
         :force-mount="true"
         :hidden="activeTab !== 'ai'"
       >
-        <ChatPanel />
+        <ChatPanel v-if="chatOpened" />
       </TabsContent>
     </TabsRoot>
   </aside>

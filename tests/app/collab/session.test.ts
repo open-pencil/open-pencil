@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type * as Y from 'yjs'
 
-import { claimRoot } from '@open-pencil/collab'
+import { claimRoot, roomDocumentData } from '@open-pencil/collab'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { instanceLayerId } from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
@@ -54,6 +54,32 @@ function firstPageId(store: EditorStore) {
 }
 
 describe('room sessions', () => {
+  test('reordering root pages without folders updates the room outline', async () => {
+    await withRooms(async (open, settle) => {
+      const host = newStore()
+      const first = firstPageId(host)
+      const second = host.graph.addPage('Next').id
+      const documents: Y.Doc[] = []
+      const shared = open({
+        roomId: ROOM_A,
+        store: host,
+        origin: 'shared',
+        openSavedCopy: (_id, doc) => {
+          documents.push(doc)
+          return noSavedCopy()
+        }
+      })
+      shared.shareDocument()
+      await settle()
+      const { pageItems } = roomDocumentData(documents[0])
+      expect(pageItems.get(first)?.get('index')).toBe(0)
+      host.movePageItem(second, null, 0)
+      await settle()
+      expect(pageItems.get(second)?.get('index')).toBe(0)
+      expect(pageItems.get(first)?.get('index')).toBe(1)
+    })
+  })
+
   test('renames reach the saver and count as edits without echoing back', async () => {
     await withRooms(async (open, settle) => {
       const host = newStore('Checkout')
