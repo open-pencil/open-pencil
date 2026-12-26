@@ -61,6 +61,7 @@ describe('parseCSSDeclarations', () => {
 
   test('ignores comments', () => {
     expect(parseCSSDeclarations('/* top: 1px; */ top: /* two */ 2px')).toEqual([['top', '2px']])
+    expect(parseCSSDeclarations('width:1/**/2px')).toEqual([['width', '1 2px']])
   })
 })
 

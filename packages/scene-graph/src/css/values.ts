@@ -74,9 +74,9 @@ export function cssLayerNodes(nodes: readonly Node[]): Node[][] {
 export function parseCSSDeclarations(css: string): [property: string, value: string][] {
   const declarations = ['']
   for (const node of valueParser(css).nodes) {
-    if (node.type === 'comment') continue
-    // Copied from the source, as stringifying a function recurses through what it nests.
-    const text = css.slice(node.sourceIndex, node.sourceEndIndex)
+    // Copied from the source, as stringifying a function recurses through what it nests. A comment
+    // leaves a space, since what stands on either side of it are two tokens.
+    const text = node.type === 'comment' ? ' ' : css.slice(node.sourceIndex, node.sourceEndIndex)
     const [rest, ...next] = node.type === 'word' ? text.split(';') : [text]
     declarations[declarations.length - 1] += rest
     for (const part of next) declarations.push(part)
