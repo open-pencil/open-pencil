@@ -31,8 +31,8 @@ import { createToolDescriptors } from '#mcp/tool/manifest'
 import type { ToolDescriptor, ToolPolicy } from '#mcp/tool/metadata'
 import { applyToolPolicy } from '#mcp/tool/policy'
 import { registerTools, type MCPAgentSession } from '#mcp/tool/registration'
+import { MCP_VERSION } from '#mcp/version'
 
-import packageJSON from '../package.json' with { type: 'json' }
 import {
   type ListenerState,
   cleanupDiscovery,
@@ -44,7 +44,7 @@ import {
   tryWriteDiscovery
 } from './server/lifecycle'
 
-export const MCP_VERSION: string = packageJSON.version
+export { MCP_VERSION }
 
 const HEARTBEAT_INTERVAL_MS = 5_000
 const MCP_METHODS: readonly string[] = ['GET', 'POST', 'DELETE']

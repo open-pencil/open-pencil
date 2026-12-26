@@ -6,9 +6,9 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 
 import { errorMessage } from '@open-pencil/std/errors'
 
-import { MCP_VERSION } from '#mcp/server'
 import { createStdioRPCBridge } from '#mcp/stdio/bridge'
 import { parseToolScope } from '#mcp/tool/scope'
+import { MCP_VERSION } from '#mcp/version'
 
 if (process.argv.includes('--version')) {
   process.stdout.write(`${MCP_VERSION}\n`)

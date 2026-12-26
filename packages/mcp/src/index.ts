@@ -1,14 +1,7 @@
 #!/usr/bin/env node
 import { delimiter } from 'node:path'
 
-import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
-import { MAX_TIMER_MS } from '@open-pencil/std/timing'
-
-import { stdioPathConsent } from '#mcp/consent'
-import { readMCPRoots } from '#mcp/root'
-import { MCP_VERSION, startServer } from '#mcp/server'
-import { readToolPolicyFromEnv } from '#mcp/tool/policy'
-import { resolveCORSOrigins } from '#mcp/transport/origins'
+import { MCP_VERSION } from '#mcp/version'
 
 if (process.argv.includes('--version')) {
   process.stdout.write(`${MCP_VERSION}\n`)
@@ -16,6 +9,7 @@ if (process.argv.includes('--version')) {
 }
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  const { AUTOMATION_HTTP_PORT } = await import('@open-pencil/core/constants')
   process.stdout.write(
     `openpencil-mcp-http\n\n` +
       `Start the OpenPencil MCP server.\n\n` +
@@ -58,6 +52,24 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
   )
   process.exit(0)
 }
+
+const [
+  { AUTOMATION_HTTP_PORT },
+  { MAX_TIMER_MS },
+  { stdioPathConsent },
+  { readMCPRoots },
+  { startServer },
+  { readToolPolicyFromEnv },
+  { resolveCORSOrigins }
+] = await Promise.all([
+  import('@open-pencil/core/constants'),
+  import('@open-pencil/std/timing'),
+  import('#mcp/consent'),
+  import('#mcp/root'),
+  import('#mcp/server'),
+  import('#mcp/tool/policy'),
+  import('#mcp/transport/origins')
+])
 
 const rawPortText = (process.env.PORT ?? String(AUTOMATION_HTTP_PORT)).trim()
 // Reject non-digit strings (including hex like "0x50" and partially-numeric like
