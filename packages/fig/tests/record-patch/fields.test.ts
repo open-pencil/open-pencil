@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { nodeChangeToProps } from '#fig/node-change/index'
 import { patchedRecord } from '#fig/record-patch/fields'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -53,4 +54,15 @@ test("merges an instance's changed overrides by path, keeping the entries it did
     },
     derivedSymbolData: [{ guidPath: path(3), size: { x: 2, y: 2 } }]
   } as NodeChange)
+})
+
+test('a code layer whose fills were removed no longer shows the picture of its last render', () => {
+  const layer: NodeChange = {
+    guid: guid(1),
+    type: 'CODE_INSTANCE',
+    codeSnapshot: { paints: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 } }] }
+  }
+  const unfilled = patchedRecord(layer, { guid: guid(1), set: {}, unset: ['fillPaints'] })
+  expect(nodeChangeToProps(layer, []).fills).toHaveLength(1)
+  expect(nodeChangeToProps(unfilled, []).fills).toEqual([])
 })
