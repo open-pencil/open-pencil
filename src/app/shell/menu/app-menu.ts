@@ -53,6 +53,7 @@ import type {
 } from '@/app/shell/menu/schema'
 import { appMenuShortcut, appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import { useAppTheme } from '@/app/shell/theme'
+import { toggleFullscreenWindow } from '@/app/shell/title-bar/fullscreen'
 
 export interface AppMenuGroup {
   label: string
@@ -160,6 +161,7 @@ export function useAppMenu() {
     profiler: 'profiler',
     'toggle-ui': 'toggleUI',
     'toggle-preview': 'togglePreview',
+    'toggle-fullscreen': 'toggleFullScreen',
     'toggle-frame-play': 'playSelectedFrame',
     'toggle-ai': 'toggleAIChat',
     theme: 'theme',
@@ -203,6 +205,7 @@ export function useAppMenu() {
     'export-selection': () => exportSelection('png'),
     ...createSelectionMenuActions(store),
     settings: openSettingsDialog,
+    'toggle-fullscreen': toggleFullscreenWindow,
     ...createHelpMenuActions(updates),
     'export-png': () => exportSelection('png'),
     'export-svg': () => exportSelection('svg'),

@@ -172,6 +172,13 @@ export const VIEW_MENU: AppMenuGroupSchema = {
     },
     { id: 'toggle-preview', feature: 'document', label: 'Preview', shortcut: 'Mod+Alt+Enter' },
     {
+      id: 'toggle-fullscreen',
+      label: 'Full Screen',
+      shortcut: 'F11',
+      handler: 'shell',
+      palette: { keywords: ['fullscreen', 'full screen', 'expand', 'window'] }
+    },
+    {
       id: 'toggle-frame-play',
       feature: 'document',
       label: 'Play Selected Frame',

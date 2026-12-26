@@ -2,6 +2,7 @@
 import { isEqual } from 'es-toolkit'
 import { computed } from 'vue'
 
+import { formatShortcut } from '@open-pencil/vue/editor/commands'
 import { type Locale, useMessages, useLocale } from '@open-pencil/vue/i18n'
 
 import { recoveryEnabled, setRecoveryEnabled } from '@/app/document/recovery/preferences'
@@ -13,7 +14,8 @@ import {
   appPreferences,
   DEFAULT_APP_PREFERENCES,
   INTERFACE_SCALES,
-  updateAccentPreference
+  updateAccentPreference,
+  updateFullscreenShortcut
 } from '@/app/settings/preferences/store'
 import { DEFAULT_THEME } from '@/app/settings/theme'
 import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
@@ -21,6 +23,7 @@ import { interfaceScalePreference } from '@/app/shell/interface-scale'
 import { animationPreference } from '@/app/shell/motion'
 import { useAppTheme } from '@/app/shell/theme'
 import { WINDOW_FRAME_CHOOSABLE, windowFramePreference } from '@/app/shell/title-bar'
+import { FULLSCREEN_SHORTCUT } from '@/app/shell/title-bar/keys'
 import { DEFAULT_WARM_TABS } from '@/app/tabs/warm/limit'
 import { warmTabs } from '@/app/tabs/warm/preference'
 import { WARM_TABS_MAX, WARM_TABS_MIN } from '@/app/tabs/warm/schema'
@@ -79,6 +82,14 @@ const preserveUnsavedWork = computed({
 })
 const defaultInterfaceScale = DEFAULT_APP_PREFERENCES.appearance.interfaceScale
 const defaultMirror = DEFAULT_APP_PREFERENCES.appearance.mirrorInterface
+const defaultFullscreenShortcut = DEFAULT_APP_PREFERENCES.appearance.fullscreenShortcut
+const fullscreenShortcut = computed<boolean>({
+  get: () => appPreferences.value.appearance.fullscreenShortcut,
+  set: updateFullscreenShortcut
+})
+const fullscreenShortcutLabel = computed(() =>
+  settings.value.fullscreenShortcut({ shortcut: formatShortcut(FULLSCREEN_SHORTCUT) ?? '' })
+)
 const interfaceScaleOptions = computed(() => {
   const format = new Intl.NumberFormat(locale.value, { style: 'percent' })
   return INTERFACE_SCALES.map((value) => ({ value, label: format.format(value / 100) }))
@@ -193,6 +204,19 @@ const interfaceScaleOptions = computed(() => {
               { value: 'off', label: settings.animationsOff }
             ]"
             :ui="settingsSelectUI"
+          />
+        </SettingsRow>
+        <SettingsRow
+          as="label"
+          :label="fullscreenShortcutLabel"
+          :description="settings.fullscreenShortcutDescription"
+          :modified="fullscreenShortcut !== defaultFullscreenShortcut"
+          @reset="fullscreenShortcut = defaultFullscreenShortcut"
+        >
+          <AppSwitch
+            v-model="fullscreenShortcut"
+            :label="fullscreenShortcutLabel"
+            data-test-id="settings-fullscreen-shortcut"
           />
         </SettingsRow>
       </SettingsGroup>

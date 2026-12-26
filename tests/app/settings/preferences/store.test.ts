@@ -125,6 +125,27 @@ describe('parseAppPreferences', () => {
     }
   })
 
+  test('keeps wheel zoom off unless it was turned on', () => {
+    expect(parseAppPreferences({}).navigation.wheelZoom).toBe(false)
+    expect(parseAppPreferences({ navigation: { wheelZoom: true } }).navigation.wheelZoom).toBe(true)
+    for (const wheelZoom of [undefined, null, 'yes', 1]) {
+      expect(parseAppPreferences({ navigation: { wheelZoom } }).navigation.wheelZoom).toBe(false)
+    }
+  })
+
+  test('keeps the full screen key on unless it was turned off', () => {
+    expect(parseAppPreferences({}).appearance.fullscreenShortcut).toBe(true)
+    expect(
+      parseAppPreferences({ appearance: { fullscreenShortcut: false } }).appearance
+        .fullscreenShortcut
+    ).toBe(false)
+    for (const fullscreenShortcut of [undefined, null, 'off', 0]) {
+      expect(
+        parseAppPreferences({ appearance: { fullscreenShortcut } }).appearance.fullscreenShortcut
+      ).toBe(true)
+    }
+  })
+
   test('follows the installed build’s update channel unless one was chosen', () => {
     expect(parseAppPreferences({ updates: { channel: 'nightly' } }).updates.channel).toBe('nightly')
     expect(parseAppPreferences({ updates: { channel: 'stable' } }).updates.channel).toBe('stable')

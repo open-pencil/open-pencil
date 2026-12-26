@@ -54,15 +54,14 @@ export function useCanvasInput(
   onCursorMove?: (cx: number, cy: number) => void,
   onActivate?: () => void,
   isEnabled: () => boolean = () => true,
-  /** How far wheel and pinch zoom move per event; 1 is the default rate. */
-  zoomSpeed: () => number = () => 1
+  zoomSpeed: () => number = () => 1,
+  wheelZoom: () => boolean = () => false
 ) {
   const drag = ref<DragState | null>(null)
   const profile = () => resolveEditorProfile(editor.state)
   /** Whether layers may change: not in a read-only document, nor while the host keeps them. */
   const editsLayers = () => profile().layerEdits === 'all'
-  // Canvas chrome that explains layout, such as auto layout child outlines, steps aside while
-  // layers move, resize, or rotate.
+  // Canvas chrome that explains layout steps aside while layers move, resize, or rotate.
   watch(
     () => drag.value?.type,
     (type) => editor.setTransforming(type !== undefined && TRANSFORMING_DRAGS.has(type))
@@ -576,7 +575,8 @@ export function useCanvasInput(
     editor,
     drag,
     { down: onMouseDown, move: onMouseMove, up: onMouseUp, cancel: cancelPointerInteraction },
-    zoomSpeed
+    zoomSpeed,
+    wheelZoom
   )
   return {
     drag,

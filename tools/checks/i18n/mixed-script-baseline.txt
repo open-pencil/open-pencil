@@ -835,6 +835,7 @@ ja:settings.importingDescription
 ja:settings.windowFrameDescription
 zh-cn:settings.importingDescription
 zh-cn:settings.windowFrameDescription
+zh-cn:settings.wheelZoomDescription
 ja:cloud/portal.pendingHiddenEmail
 zh-cn:cloud/portal.pendingHiddenEmail
 ja:files.openURLHeading

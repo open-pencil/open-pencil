@@ -104,6 +104,7 @@
   "exportSelectionAsDrawIO": "Экспортировать выделение как draw.io",
   "exportSelectionAsFig": "Экспортировать выделение как .fig",
   "togglePreview": "Просмотр",
+  "toggleFullScreen": "Полный экран",
   "saveTo": "Сохранить в…",
   "showVersionHistory": "Показать историю версий",
   "saveToVersionHistory": "Сохранить в историю версий…",
