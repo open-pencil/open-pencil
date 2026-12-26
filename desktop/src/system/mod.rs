@@ -7,6 +7,8 @@ pub mod crash;
 pub mod env;
 pub mod frame;
 pub mod memory;
+#[cfg(target_os = "macos")]
+pub mod occlusion;
 pub mod opener;
 #[cfg(target_os = "macos")]
 pub mod refresh_rate;

@@ -31,6 +31,8 @@ const IPC_BINDING = '__playwrightTauriIPC'
 const APP_COMMAND_RESULTS: Record<string, unknown> = {
   font_files: [],
   take_pending_open: [],
+  remember_open_documents: null,
+  finish_pending_opens: null,
   take_pending_rooms: [],
   credential_status: 'missing',
   family_font_files: [],
