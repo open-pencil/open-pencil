@@ -2,7 +2,7 @@ import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 
 import type { CharacterStyleOverride, StyleRun } from '@open-pencil/scene-graph'
 import { tryParseColor } from '@open-pencil/scene-graph/color'
-import { parseCSSFontFamily } from '@open-pencil/scene-graph/css'
+import { parseCSSDeclarations, parseCSSFontFamily } from '@open-pencil/scene-graph/css'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 /** How a stretch of a label looks: the cell's style, as tags inside the label change it. */
@@ -33,13 +33,9 @@ function attribute(element: Element, name: string): string | null {
 
 /** The CSS declarations of an inline `style`, by property. */
 function declarations(css: string): Map<string, string> {
-  const result = new Map<string, string>()
-  for (const part of css.split(';')) {
-    const colon = part.indexOf(':')
-    if (colon > 0)
-      result.set(part.slice(0, colon).trim().toLowerCase(), part.slice(colon + 1).trim())
-  }
-  return result
+  return new Map(
+    parseCSSDeclarations(css).map(([property, value]) => [property.toLowerCase(), value])
+  )
 }
 
 /** A stretch's format as an HTML tag changes it: `<b>`, `<i>`, `<u>`, and `<font>`. */

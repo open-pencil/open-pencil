@@ -553,3 +553,22 @@ test('gives a pushed-behind file to a weight drawn from an equal copy of the new
     fixed.byteLength
   )
 })
+
+test.each(['cjk', 'arabic'] as const)(
+  'looks for a %s fallback again after finding none, such as while offline',
+  async (script) => {
+    const manager = offlineManager()
+    const file = await Bun.file(
+      join(FIXTURES, 'fonts', 'NotoNaskhArabic-Regular.ttf')
+    ).arrayBuffer()
+    let online = false
+    manager.setHostFontLoader(async () => (online ? file.slice(0) : null))
+    const find = async () => (await manager.ensureFallbackPack([script]))[script] ?? []
+
+    expect(await find()).toEqual([])
+    online = true
+    const found = await find()
+    expect(found).not.toEqual([])
+    expect(await find()).toEqual(found)
+  }
+)

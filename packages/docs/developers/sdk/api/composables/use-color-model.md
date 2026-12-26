@@ -33,8 +33,8 @@ model.updateAlpha(0.8)
 ```
 
 The returned `hex`, `rekaColor`, `rgb`, `hsl`, and `hsb` values are computed refs. Use
-`updateHex()` for hex input; it preserves the current alpha. RGB conversion keeps fractional
-channel precision rather than rounding through 8-bit values.
+`updateHex()` for hex input; it preserves the current alpha, and ignores text that is not a color.
+RGB conversion keeps fractional channel precision rather than rounding through 8-bit values.
 
 ## Format state
 

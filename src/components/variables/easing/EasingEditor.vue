@@ -210,7 +210,12 @@ const physicsFields = computed(() => {
       </IconButton>
     </div>
     <SegmentedControl v-model="kind" :label="text.kind" :options="kindOptions" />
-    <EasingGraph :easing="easing" @preview="preview = $event" @update="commitDrag" />
+    <EasingGraph
+      :easing="easing"
+      @preview="preview = $event"
+      @update="commitDrag"
+      @cancel="preview = null"
+    />
     <div v-if="bezier" :class="ui.row()">
       <AppInput
         v-model="bezierDraft"

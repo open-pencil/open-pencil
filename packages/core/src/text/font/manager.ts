@@ -927,9 +927,13 @@ export class FontManager {
 
   async ensureCJKFallback(): Promise<string[]> {
     if (this.cjkFallbackFamilies.length > 0) return this.cjkFallbackFamilies
-    if (this.cjkFallbackPromise) return this.cjkFallbackPromise
-
-    this.cjkFallbackPromise = this.ensureFallbackFamilies('cjk', this.cjkFallbackFamilies)
+    // Shared only while it runs: one that finds none, such as offline, is tried again.
+    this.cjkFallbackPromise ??= this.ensureFallbackFamilies(
+      'cjk',
+      this.cjkFallbackFamilies
+    ).finally(() => {
+      this.cjkFallbackPromise = null
+    })
     return this.cjkFallbackPromise
   }
 
@@ -945,9 +949,13 @@ export class FontManager {
 
   async ensureArabicFallback(): Promise<string[]> {
     if (this.arabicFallbackFamilies.length > 0) return this.arabicFallbackFamilies
-    if (this.arabicFallbackPromise) return this.arabicFallbackPromise
-
-    this.arabicFallbackPromise = this.ensureFallbackFamilies('arabic', this.arabicFallbackFamilies)
+    // Shared only while it runs: one that finds none, such as offline, is tried again.
+    this.arabicFallbackPromise ??= this.ensureFallbackFamilies(
+      'arabic',
+      this.arabicFallbackFamilies
+    ).finally(() => {
+      this.arabicFallbackPromise = null
+    })
     return this.arabicFallbackPromise
   }
 

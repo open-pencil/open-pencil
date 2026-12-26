@@ -27,6 +27,7 @@
   "preparationLayout": "Calcolo del layout",
   "preparationDrawingShaders": "Disegno degli shader",
   "preparationPreparingRender": "Preparazione della tela",
+  "preparationProgress": "{completed} di {total}",
   "importToCanvas": "Importa nell’area di lavoro",
   "openURLHeading": "Apri da URL",
   "openURLDescription": "Una pagina web si apre come livelli; un’immagine o un file di design così com’è.",

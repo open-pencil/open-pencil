@@ -19,6 +19,7 @@
   "preparationLayout": "Calculando o layout",
   "preparationDrawingShaders": "Desenhando shaders",
   "preparationPreparingRender": "Preparando a tela",
+  "preparationProgress": "{completed} de {total}",
   "importToCanvas": "Importar para a tela",
   "openURLHeading": "Abrir de URL",
   "openURLDescription": "Uma página da web abre como camadas; uma imagem ou um arquivo de design, como é.",

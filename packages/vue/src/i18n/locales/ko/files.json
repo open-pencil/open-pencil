@@ -19,6 +19,7 @@
   "preparationLayout": "레이아웃 계산 중",
   "preparationDrawingShaders": "셰이더 그리는 중",
   "preparationPreparingRender": "캔버스 준비 중",
+  "preparationProgress": "{completed} / {total}",
   "importToCanvas": "캔버스로 가져오기",
   "openURLHeading": "URL에서 열기",
   "openURLDescription": "웹 페이지는 레이어로 열리고, 이미지나 디자인 파일은 그대로 열립니다.",

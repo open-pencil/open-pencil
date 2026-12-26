@@ -8,7 +8,12 @@ import {
   type RuntimeMessage
 } from '../schema-runtime'
 import type { NodeChange } from './codec'
-import { decompressFigKiwiData, figFileKind, type FigFileKind } from './container'
+import {
+  decompressFigKiwiData,
+  figFileKind,
+  parseFigKiwiChunks,
+  type FigFileKind
+} from './container'
 import { extractFigPageManifest, type FigPageManifestEntry } from './page-manifest'
 
 /**
@@ -51,24 +56,9 @@ export function parseFigKiwiContainer(data: Uint8Array): FigKiwiPayload | null {
   const kind = figFileKind(data)
   if (!kind) return null
 
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
-  const version = view.getUint32(8, true)
-  let offset = 12
-
-  const chunks: Uint8Array[] = []
-  while (offset < data.length) {
-    if (offset + 4 > data.length) break
-    const len = view.getUint32(offset, true)
-    offset += 4
-    if (offset + len > data.length) {
-      throw new Error(
-        `Corrupted .fig file: chunk at offset ${offset - 4} declares length ${len} but only ${data.length - offset} bytes remain`
-      )
-    }
-    chunks.push(data.slice(offset, offset + len))
-    offset += len
-  }
-  if (chunks.length < 2) return null
+  const chunks = parseFigKiwiChunks(data)
+  if (!chunks) return null
+  const version = new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(8, true)
 
   return { schemaDeflated: chunks[0], dataRaw: decompressFigKiwiData(chunks[1]), version, kind }
 }

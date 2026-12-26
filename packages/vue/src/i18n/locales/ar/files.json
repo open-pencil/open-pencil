@@ -19,6 +19,7 @@
   "preparationLayout": "جارٍ حساب التخطيط",
   "preparationDrawingShaders": "جارٍ رسم المظللات",
   "preparationPreparingRender": "جارٍ تجهيز اللوحة",
+  "preparationProgress": "{completed} من {total}",
   "importToCanvas": "استيراد إلى لوحة الرسم",
   "openURLHeading": "فتح من عنوان URL",
   "openURLDescription": "تُفتح صفحة الويب كطبقات، وتُفتح الصورة أو ملف التصميم كما هو.",

@@ -67,6 +67,43 @@ export function cssLayerNodes(nodes: readonly Node[]): Node[][] {
   return layers
 }
 
+/**
+ * The top-level nodes of an inline `style`. A quote inside a word that no other closes is a letter,
+ * as in draw.io's unquoted `O'Reilly`, which `parseCSSFontFamily` reads too, not a string that
+ * takes every declaration after it. A letter stands in for it, so offsets are those of `css`.
+ */
+function declarationNodes(css: string): Node[] {
+  const nodes = valueParser(css).nodes
+  const word = nodes.at(-2)
+  const last = nodes.at(-1)
+  if (last?.type !== 'string' || !last.unclosed) return nodes
+  const quote = last.sourceIndex
+  if (word?.type !== 'word' || word.sourceEndIndex !== quote) return nodes
+  return declarationNodes(`${css.slice(0, quote)}_${css.slice(quote + 1)}`)
+}
+
+/**
+ * The declarations of an inline `style`, in order, each with its property and value as written. A
+ * semicolon inside a string or a function, such as a data URL's, ends no declaration.
+ */
+export function parseCSSDeclarations(css: string): [property: string, value: string][] {
+  const declarations = ['']
+  for (const node of declarationNodes(css)) {
+    // Copied from the source, as stringifying a function recurses through what it nests. A comment
+    // leaves a space, since what stands on either side of it are two tokens.
+    const text = node.type === 'comment' ? ' ' : css.slice(node.sourceIndex, node.sourceEndIndex)
+    const [rest, ...next] = node.type === 'word' ? text.split(';') : [text]
+    declarations[declarations.length - 1] += rest
+    for (const part of next) declarations.push(part)
+  }
+  return declarations.flatMap((declaration): [string, string][] => {
+    const colon = declaration.indexOf(':')
+    const property = trimCSSWhitespace(declaration.slice(0, colon))
+    const value = trimCSSWhitespace(declaration.slice(colon + 1))
+    return colon > 0 && property && value ? [[property, value]] : []
+  })
+}
+
 /** The layers of a comma-separated CSS list as text, each its parts joined by single spaces. */
 export function splitCSSLayers(value: string): string[] {
   return cssLayerNodes(valueParser(value).nodes).map((layer) =>

@@ -129,6 +129,10 @@ function decompressZstd(compressed: Uint8Array): Uint8Array {
   return wasmZstd.decompress(compressed)
 }
 
+/**
+ * A fig-kiwi container's chunks: its schema, its data, and any that follow. Null for other data
+ * and for a container without its first two; throws when a chunk or its length is cut short.
+ */
 export function parseFigKiwiChunks(binary: Uint8Array): Uint8Array[] | null {
   if (!figFileKind(binary)) return null
 
@@ -137,10 +141,18 @@ export function parseFigKiwiChunks(binary: Uint8Array): Uint8Array[] | null {
 
   const chunks: Uint8Array[] = []
   while (offset < binary.length) {
-    const chunkLen = view.getUint32(offset, true)
+    if (offset + 4 > binary.length) {
+      throw new Error(`Corrupted .fig file: it ends inside the length of a chunk at ${offset}`)
+    }
+    const length = view.getUint32(offset, true)
     offset += 4
-    chunks.push(binary.slice(offset, offset + chunkLen))
-    offset += chunkLen
+    if (offset + length > binary.length) {
+      throw new Error(
+        `Corrupted .fig file: chunk at offset ${offset - 4} declares length ${length} but only ${binary.length - offset} bytes remain`
+      )
+    }
+    chunks.push(binary.slice(offset, offset + length))
+    offset += length
   }
   return chunks.length >= 2 ? chunks : null
 }

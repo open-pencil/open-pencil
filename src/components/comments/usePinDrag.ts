@@ -60,6 +60,11 @@ export function usePinDrag(options: {
     options.onDrop(current.id, current.at)
   }
 
+  /** The system took the pointer, as a touch it scrolls with: the pin goes back where it was. */
+  function cancel() {
+    drag.value = null
+  }
+
   function click(threadId: string) {
     if (dropped) {
       dropped = false
@@ -79,5 +84,5 @@ export function usePinDrag(options: {
     return drag.value?.id === threadId
   }
 
-  return { start, move, end, click, draggedTo, pressed }
+  return { start, move, end, cancel, click, draggedTo, pressed }
 }

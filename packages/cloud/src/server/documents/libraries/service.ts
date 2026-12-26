@@ -238,7 +238,6 @@ export function createDocumentLibraries(
   }
 
   return {
-    /** The workspace's libraries, each at the version it was last published at. */
     /**
      * The workspace's libraries, each at the version it was last published at. One whose document
      * is in Trash or taken down is listed unavailable, since its ID is still the document's.

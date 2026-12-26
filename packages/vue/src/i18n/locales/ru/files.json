@@ -27,6 +27,7 @@
   "preparationLayout": "Расчёт раскладки",
   "preparationDrawingShaders": "Отрисовка шейдеров",
   "preparationPreparingRender": "Подготовка холста",
+  "preparationProgress": "{completed} из {total}",
   "importToCanvas": "Импортировать на холст",
   "openURLHeading": "Открыть по адресу",
   "openURLDescription": "Веб-страница откроется слоями, изображение или файл дизайна — как есть.",

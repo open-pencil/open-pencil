@@ -1,4 +1,5 @@
 import type { VectorNetwork } from '@open-pencil/scene-graph'
+import { cloneVectorNetwork } from '@open-pencil/scene-graph/copy'
 
 import type { EditorContext } from '#core/editor/types'
 import { nearestPointOnNetwork, removeVertex, splitSegmentAt } from '#core/vector'
@@ -8,31 +9,11 @@ import { editsHandlesOnly } from './limits'
 import type { NodeEditState } from './types'
 
 export function setNodeEditNetwork(es: NodeEditState, network: VectorNetwork) {
-  es.vertices = network.vertices.map((v) => ({ ...v }))
-  es.segments = network.segments.map((s) => ({
-    ...s,
-    tangentStart: { ...s.tangentStart },
-    tangentEnd: { ...s.tangentEnd }
-  }))
-  es.regions = network.regions.map((r) => ({
-    windingRule: r.windingRule,
-    loops: r.loops.map((l) => [...l])
-  }))
+  Object.assign(es, cloneVectorNetwork(network))
 }
 
 export function getLiveNetwork(es: NodeEditState): VectorNetwork {
-  return {
-    vertices: es.vertices.map((v) => ({ ...v })),
-    segments: es.segments.map((s) => ({
-      ...s,
-      tangentStart: { ...s.tangentStart },
-      tangentEnd: { ...s.tangentEnd }
-    })),
-    regions: es.regions.map((r) => ({
-      windingRule: r.windingRule,
-      loops: r.loops.map((l) => [...l])
-    }))
-  }
+  return cloneVectorNetwork({ vertices: es.vertices, segments: es.segments, regions: es.regions })
 }
 
 export function createVectorEditNetworkActions(

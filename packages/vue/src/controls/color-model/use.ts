@@ -1,6 +1,6 @@
 import { computed, ref, toValue } from 'vue'
 
-import { colorToHexRaw, okhclToRGBA, parseColor } from '@open-pencil/scene-graph/color'
+import { colorToHexRaw, okhclToRGBA, tryParseColor } from '@open-pencil/scene-graph/color'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -63,9 +63,10 @@ export function useColorModel(options: UseColorModelOptions) {
     return nextColor
   }
 
+  /** Takes a typed hex, keeping the alpha; text that is not a color leaves the color as it is. */
   function updateHex(input: string) {
-    const parsed = parseColor(input.startsWith('#') ? input : `#${input}`)
-    return emitColor({ ...parsed, a: color.value.a })
+    const parsed = tryParseColor(input.startsWith('#') ? input : `#${input}`)
+    return parsed ? emitColor({ ...parsed, a: color.value.a }) : color.value
   }
 
   function setFormat(nextFormat: ColorFieldFormat) {

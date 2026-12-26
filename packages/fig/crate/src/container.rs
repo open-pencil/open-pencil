@@ -51,15 +51,16 @@ fn parse_canvas(bytes: &[u8]) -> Result<Canvas, Error> {
     let version = word(8)?;
     let mut chunks = Vec::new();
     let mut at = 12;
-    while at < bytes.len() && chunks.len() < 2 {
+    while at < bytes.len() {
         let length = word(at)? as usize;
         at += 4;
         let end = at.checked_add(length).filter(|&end| end <= bytes.len());
         chunks.push(&bytes[at..end.ok_or(Error::Truncated)?]);
         at += length;
     }
-    // A recognized header with fewer than two chunks ends before its message.
-    let [schema, message] = chunks[..] else {
+    // A recognized header with fewer than two chunks ends before its message; any that follow, as a
+    // bare canvas's thumbnail does, are only checked to be whole.
+    let [schema, message, ..] = chunks[..] else {
         return Err(Error::Truncated);
     };
     Ok(Canvas {
@@ -170,6 +171,22 @@ mod tests {
 
     fn frame(byte: u8, length: usize) -> Vec<u8> {
         zrip_encode::compress(&vec![byte; length], 1).unwrap()
+    }
+
+    #[test]
+    fn refuses_a_canvas_cut_short_after_its_message() {
+        let mut canvas = b"fig-kiwi\x65\0\0\0".to_vec();
+        let schema = miniz_oxide::deflate::compress_to_vec(b"schema", 1);
+        for chunk in [schema, frame(b'a', 6), b"thumbnail".to_vec()] {
+            canvas.extend(u32::try_from(chunk.len()).unwrap().to_le_bytes());
+            canvas.extend(chunk);
+        }
+        assert_eq!(parse_canvas(&canvas).unwrap().message, b"aaaaaa");
+        // Cut inside its third chunk, and inside that chunk's length.
+        for cut in [1, 11] {
+            let short = &canvas[..canvas.len() - cut];
+            assert_eq!(parse_canvas(short).err(), Some(Error::Truncated));
+        }
     }
 
     #[test]

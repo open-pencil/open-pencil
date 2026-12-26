@@ -1,5 +1,7 @@
 import type { Element, Node } from '@xmldom/xmldom'
 
+import { parseCSSDeclarations } from '@open-pencil/scene-graph/css'
+
 /** SVG presentation attributes as an element inherits them, still as source strings. */
 export interface PresentationAttributes {
   /** The CSS `color` that `currentColor` paints take; empty when no element sets one. */
@@ -61,13 +63,9 @@ const IMPORTANT = /\s*!\s*important\s*$/i
 export function inlineStyles(element: Pick<Element, 'getAttribute'>): ReadonlyMap<string, string> {
   const styles = new Map<string, string>()
   const important = new Set<string>()
-  for (const declaration of (element.getAttribute('style') ?? '').split(';')) {
-    const separator = declaration.indexOf(':')
-    if (separator <= 0) continue
-    const name = declaration.slice(0, separator).trim()
-    const written = declaration.slice(separator + 1).trim()
+  for (const [name, written] of parseCSSDeclarations(element.getAttribute('style') ?? '')) {
     const value = written.replace(IMPORTANT, '')
-    if (!name || !value) continue
+    if (!value) continue
     if (value !== written) important.add(name)
     else if (important.has(name)) continue
     styles.set(name, value)

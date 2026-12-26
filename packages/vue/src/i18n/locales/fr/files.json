@@ -27,6 +27,7 @@
   "preparationLayout": "Calcul de la mise en page",
   "preparationDrawingShaders": "Dessin des shaders",
   "preparationPreparingRender": "Préparation du canevas",
+  "preparationProgress": "{completed} sur {total}",
   "importToCanvas": "Importer dans le canevas",
   "openURLHeading": "Ouvrir depuis une URL",
   "openURLDescription": "Une page web s’ouvre en calques ; une image ou un fichier de design, tel quel.",

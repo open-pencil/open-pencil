@@ -15,6 +15,7 @@ import {
   type OkHCLPayload
 } from '@open-pencil/scene-graph/color'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { assertTextFontsLoaded } from '#core/figma-api/fonts/loaded'
@@ -25,13 +26,17 @@ import { nodeOf, type NodeRef } from './behaviours'
 
 const DIRECTIONS = ['AUTO', 'LTR', 'RTL'] as const
 
-/** Writes a layer's fields as a script edit does: an instance's layer claims what changed. */
+/**
+ * Writes a layer's fields as a script edit does: a style whose fields change is left, and an
+ * instance's layer claims what changed.
+ */
 function editNode(graph: SceneGraph, node: SceneNode, changes: Partial<SceneNode>): void {
   assertNodeEditable(graph, node.id)
-  const changed = Object.keys(changes).filter(
-    (key) => !isEqual(Reflect.get(changes, key), Reflect.get(node, key))
+  const edit = styleDetachmentChanges(node, changes)
+  const changed = Object.keys(edit).filter(
+    (key) => !isEqual(Reflect.get(edit, key), Reflect.get(node, key))
   )
-  graph.updateNode(node.id, changes)
+  graph.updateNode(node.id, edit)
   recordInstanceOverride(graph, node.id, changed)
 }
 

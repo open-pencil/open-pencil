@@ -98,7 +98,6 @@ export interface CloudAuthAdapter {
     input: { provider: CloudSocialProvider; callbackURL: string }
   ): Promise<SocialLinkStart>
   unlinkAuthenticationMethod(headers: Headers, methodId: string): Promise<void>
-  banUser(headers: Headers, userId: string, reason?: string): Promise<void>
   unbanUser(headers: Headers, userId: string): Promise<void>
   revokeUserSessions(headers: Headers, userId: string): Promise<void>
   setRole(headers: Headers, userId: string, role: 'user' | 'admin'): Promise<void>

@@ -21,6 +21,7 @@ export const filesMessageDefaults = {
   preparationLayout: 'Computing layout',
   preparationDrawingShaders: 'Drawing shaders',
   preparationPreparingRender: 'Preparing canvas',
+  preparationProgress: params('{completed} of {total}'),
   importToCanvas: 'Import to canvas',
   openURLHeading: 'Open from URL',
   openURLDescription: 'A web page opens as layers; an image or a design file opens as it is.',

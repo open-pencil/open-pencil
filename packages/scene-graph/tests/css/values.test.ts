@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   parseCSSColor,
+  parseCSSDeclarations,
   parseCSSNumber,
   parseCSSURLReferences,
   parseFragmentReference,
@@ -25,6 +26,61 @@ describe('parseCSSNumber', () => {
       expect(parseCSSNumber(value)).toBeNull()
     }
   )
+})
+
+describe('parseCSSDeclarations', () => {
+  test('splits declarations at the semicolons between them', () => {
+    expect(parseCSSDeclarations(' color:red;; margin : 0 auto ;--gap:; not-one ')).toEqual([
+      ['color', 'red'],
+      ['margin', '0 auto']
+    ])
+  })
+
+  test('keeps the semicolons and colons a url, a string, or a function holds', () => {
+    const image = 'url(data:image/png;base64,iVBORw0KGgo=)'
+    const quoted = 'url("data:image/svg+xml;utf8,<svg fill=\'red\'/>"), "a;b"'
+    expect(parseCSSDeclarations(`mask: ${image};background: ${quoted};top:0`)).toEqual([
+      ['mask', image],
+      ['background', quoted],
+      ['top', '0']
+    ])
+  })
+
+  test('reads an apostrophe inside an unquoted name as a letter', () => {
+    expect(parseCSSDeclarations("font-family:O'Reilly;font-size:20px")).toEqual([
+      ['font-family', "O'Reilly"],
+      ['font-size', '20px']
+    ])
+    expect(parseCSSDeclarations("font-family:O'Reilly, 'Arial';top:0")).toEqual([
+      ['font-family', "O'Reilly, 'Arial'"],
+      ['top', '0']
+    ])
+  })
+
+  test('keeps the spaces CSS does not skip', () => {
+    expect(parseCSSDeclarations('--x: \u00A0 ;--y:\\ ')).toEqual([
+      ['--x', '\u00A0'],
+      ['--y', '\\ ']
+    ])
+  })
+
+  test('copies a function as written, however deep it nests', () => {
+    const nested = 'x('.repeat(20_000) + ')'.repeat(20_000)
+    expect(parseCSSDeclarations(`--deep:${nested};top:0`)).toEqual([
+      ['--deep', nested],
+      ['top', '0']
+    ])
+    // An unclosed function or string holds the rest, without a closing mark of its own.
+    expect(parseCSSDeclarations('width:calc( 1px + 2px;top:0')).toEqual([
+      ['width', 'calc( 1px + 2px;top:0']
+    ])
+    expect(parseCSSDeclarations('content: "a;b')).toEqual([['content', '"a;b']])
+  })
+
+  test('ignores comments', () => {
+    expect(parseCSSDeclarations('/* top: 1px; */ top: /* two */ 2px')).toEqual([['top', '2px']])
+    expect(parseCSSDeclarations('width:1/**/2px')).toEqual([['width', '1 2px']])
+  })
 })
 
 describe('parseCSSColor', () => {
