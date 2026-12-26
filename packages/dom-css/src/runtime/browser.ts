@@ -487,6 +487,8 @@ interface LayoutFrame {
   origin: Element
   /** Where the stylesheet that switches transforms off goes while boxes are read. */
   styleRoot: Node & ParentNode
+  /** The element `origin` copies, which boxes placed against the viewport are measured from. */
+  viewportOrigin?: Element
 }
 
 export async function copyComputedStyles(
@@ -535,7 +537,7 @@ export async function copyComputedStyles(
     if (stylesPictures(designElement)) backgrounds.push(designElement)
   }
   // After the styles are copied: reading layout switches transforms off for a moment.
-  if (options.layout) recordLayout(pairs, frame.origin, frame.styleRoot)
+  if (options.layout) recordLayout(pairs, frame.origin, frame.styleRoot, frame.viewportOrigin)
   showFormText(pairs, view, (style) => computedStyleToRecord(style, options))
 
   return { document: nextDocument, images, backgrounds }

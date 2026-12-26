@@ -22,7 +22,7 @@ import {
 } from '@open-pencil/scene-graph/code-components'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
-import type { CodeComponentViewProps } from './code-components'
+import type { CodeComponentViewProps, CodeSlotPlaces } from './code-components'
 import { wrapRole } from './controls'
 import IslandShader from './IslandShader.vue'
 import type { IslandState } from './state'
@@ -47,6 +47,8 @@ export interface IslandRenderContext {
   timeline?: IslandTimeline
   /** What runs a code component live; without it the layers it last rendered are shown. */
   codeComponentView?: Component<CodeComponentViewProps>
+  /** Where the code components running live show their slot layers, by the component's layer path. */
+  slotPlaces?: Map<string, CodeSlotPlaces>
   /** Changing it starts every code component again, as it starts every control again. */
   revision?: number
 }
@@ -193,34 +195,53 @@ function renderShadowCarrier(
   return h(carrier.tagName, { ...carrier.attrs, key, style, ...played })
 }
 
+/** A slot layer where its live component shows it now, or as last rendered until one says. */
+function placedSlotLayer(layer: DesignElement, places: CodeSlotPlaces | undefined): DesignElement {
+  if (!places) return layer
+  const place = places.get(layer.sourceSceneNodeId ?? '')
+  const style: DesignElement['inlineStyle'] = place
+    ? { left: `${place.x}px`, top: `${place.y}px` }
+    : { display: 'none' }
+  return { ...layer, inlineStyle: { ...layer.inlineStyle, ...style } }
+}
+
 /**
  * A code component running live in its layer's box, in place of the layers it last rendered, with
- * the layers that are its slot content drawn over it where that render placed them. Null for any
- * other layer, and where nothing runs components.
+ * the layers that are its slot content drawn over it where it shows them. Null for any other
+ * layer, and where nothing runs components.
  */
 function renderCodeComponent(
   context: IslandRenderContext,
   element: DesignElement,
-  path: string
+  path: string,
+  override?: ElementOverride
 ): VNode | null {
   const node = element.sourceSceneNode
   const view = context.codeComponentView
   const component = node?.type === 'COMPONENT_RENDER' ? readCodeComponent(node) : null
   if (!node || !view || !component) return null
   const slotLayers = element.children.filter(
-    (child) =>
+    (child): child is DesignElement =>
       child.type === 'element' &&
       child.sourceSceneNode !== undefined &&
       readCodeSlot(child.sourceSceneNode) !== null
   )
   return renderElement(context, element, path, {
+    // What its role gives the element, as an option's marker and handlers, stays on it.
+    ...override,
     children: () => [
       h(view, {
         key: `${path}\0live\0${context.revision ?? 0}`,
         component,
-        slots: codeSlotBoxes(context.graph, node.id)
+        slots: codeSlotBoxes(context.graph, node.id),
+        onSlotsPlaced: (places) => {
+          if (places) context.slotPlaces?.set(path, places)
+          else context.slotPlaces?.delete(path)
+        }
       }),
-      ...slotLayers.map((child) => renderNode(context, child, path))
+      ...slotLayers.map((child) =>
+        renderNode(context, placedSlotLayer(child, context.slotPlaces?.get(path)), path)
+      )
     ]
   })
 }
@@ -235,9 +256,10 @@ export function renderNode(
   const path = node.sourceSceneNodeId
     ? layerPath(context.graph, context.rootId, node.sourceSceneNodeId)
     : parentPath
-  const live = renderCodeComponent(context, node, path)
-  if (live) return live
   const role = context.roles.get(path)
-  const base = (override?: ElementOverride) => renderElement(context, node, path, override)
+  // A code component runs live in place of its layers, inside whatever its role wraps it in.
+  const base = (override?: ElementOverride) =>
+    renderCodeComponent(context, node, path, override) ??
+    renderElement(context, node, path, override)
   return role ? wrapRole(context, role, node, base) : base()
 }

@@ -1,11 +1,14 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
+  codeComponentKey,
   codeInstanceFields,
+  codeInstanceKey,
   codeSlotBoxes,
   codeSlotPlaceholderLayer,
   isCodeInstanceStale,
   readCodeComponent,
   readCodeSlot,
+  UNDRAWN_COMPONENT_RENDER_SIZE,
   withCodeComponent,
   withCodeRender,
   type CodeComponent,
@@ -67,11 +70,16 @@ export async function renderCodeComponent(
  * nothing can render components, which leaves it as it was.
  */
 export async function renderCodeInstance(graph: SceneGraph, id: string): Promise<boolean> {
-  const component = readCodeComponent(graph.getNode(id) ?? { pluginData: [] })
+  const node = graph.getNode(id)
+  const component = node && readCodeComponent(node)
   if (!component) throw new Error('The layer is not a code instance')
-  const rendered = await renderCodeComponent(component, codeSlotBoxes(graph, id))
-  // Deleted, or given another component, while this one rendered.
-  if (!rendered || !graph.getNode(id)) return false
+  const slots = codeSlotBoxes(graph, id)
+  const key = codeComponentKey(component, slots)
+  const rendered = await renderCodeComponent(component, slots)
+  const now = graph.getNode(id)
+  // Deleted, or given another component, props or slot content, while this one rendered: what
+  // rendered is not what it has, so it stays as it was.
+  if (!rendered || !now || codeInstanceKey(graph, now) !== key) return false
   setCodeInstanceLayers(graph, id, rendered)
   return true
 }
@@ -126,12 +134,15 @@ function slotPlaces(rendered: SceneGraph, pageId: string): Map<string, Vector> {
  * rendered, sizes the instance to them, and records the props the component declared. The layers
  * keep their places relative to each other, their top-left corner at the instance's. Its slot
  * content stays, above what was rendered, each layer where the render placed it. The instance is
- * then drawn from the component and slot content it has, so set new props before this.
+ * then drawn from the component and slot content it has, so set new props before this; or from
+ * what `drawnFrom` is the `codeComponentKey` of, where the render was asked for with other slot
+ * content than the instance has by now, which leaves it stale.
  */
 export function setCodeInstanceLayers(
   graph: SceneGraph,
   id: string,
-  render: CodeComponentRender
+  render: CodeComponentRender,
+  drawnFrom?: string
 ): void {
   const rendered = render.layers
   const instance = graph.getNode(id)
@@ -174,10 +185,14 @@ export function setCodeInstanceLayers(
     if (place) graph.updateNode(layer.id, { x: place.x - bounds.x, y: place.y - bounds.y })
     graph.insertChildAt(layer.id, id, graph.getChildren(id).length - 1)
   }
+  // One that takes no room, as a closed dialog or an empty table row, keeps enough to be
+  // seen and picked on the canvas.
+  const side = (size: number) =>
+    roots.length === 0 || size < 1 ? UNDRAWN_COMPONENT_RENDER_SIZE : size
   graph.updateNode(id, {
-    width: bounds.width,
-    height: bounds.height,
-    pluginData: withCodeRender(graph, instance, render.props, render.slots)
+    width: side(bounds.width),
+    height: side(bounds.height),
+    pluginData: withCodeRender(graph, instance, render.props, render.slots, drawnFrom)
   })
 }
 

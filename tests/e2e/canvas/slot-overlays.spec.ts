@@ -82,3 +82,23 @@ test('selected slot frame and its hovered content render in slot pink', async ()
   await editor.canvas.waitForRender()
   await expectCanvas('slot-frame-selected')
 })
+
+test('a code instance that draws nothing shows as a dashed box without being selected', async () => {
+  await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const pageId = store.state.currentPageId
+    const instance = (x: number) =>
+      store.graph.createNode('COMPONENT_RENDER', pageId, { x, y: 120, width: 200, height: 100 })
+    instance(120)
+    const drawn = instance(360)
+    store.graph.createNode('RECTANGLE', drawn.id, {
+      width: 200,
+      height: 100,
+      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, visible: true, opacity: 1 }]
+    })
+    store.requestRender()
+  })
+  await editor.canvas.waitForRender()
+  await expectCanvas('code-instance-draws-nothing')
+})

@@ -1,0 +1,10 @@
+{
+  "selectComponent": "Zaznacz {name}",
+  "placeSelected": {
+    "one": "Umieść {count} komponent",
+    "few": "Umieść {count} komponenty",
+    "many": "Umieść {count} komponentów"
+  },
+  "clearSelection": "Wyczyść zaznaczenie",
+  "placeFailed": "Nie udało się umieścić: {names}"
+}

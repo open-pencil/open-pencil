@@ -94,6 +94,31 @@ describe('code components in design JSX', () => {
     expect(staleCodeInstances(graph).map((node) => node.id)).toEqual([instance.id])
   })
 
+  test('keep a source written as a template literal as its file has it, comments included', async () => {
+    const source = '<template><!-- the card --><div>{{ label }}</div></template>'
+    const graph = new SceneGraph()
+    const [result] = await renderJSX(
+      graph,
+      `<!-- a note --><CodeComponent file="Card.vue" source={\`${source}\`} />`
+    )
+    expect(readCodeComponent(getNodeOrThrow(graph, result.id))?.source).toBe(source)
+  })
+
+  test('leave a comment between backticks in text out, as any other comment', async () => {
+    const graph = new SceneGraph()
+    const [result] = await renderJSX(
+      graph,
+      '<Frame><Text>`</Text><!-- a note --><Text>`</Text></Frame>'
+    )
+    expect(graph.getChildren(result.id).map((child) => child.text)).toEqual(['`', '`'])
+  })
+
+  test('refuse slot content whose slot name a layer cannot keep', () => {
+    uninstall = installCodeComponentRenderer(slotRenderer)
+    const jsx = WITH_SLOTS.replace('slot="footer"', 'slot=""')
+    expect(renderJSX(new SceneGraph(), jsx)).rejects.toThrow('`slot` names a slot')
+  })
+
   test('are drawn by the installed renderer, and go stale when their props change', async () => {
     uninstall = installCodeComponentRenderer(labelRenderer)
     const graph = new SceneGraph()
@@ -170,6 +195,57 @@ describe('code components in design JSX', () => {
     const graph = new SceneGraph()
     await expect(
       renderJSX(graph, '<CodeComponent file="notes.md" source="# Notes" />')
-    ).rejects.toThrow('needs `file`')
+    ).rejects.toThrow('the name of a .vue, .tsx, or .jsx file')
+  })
+
+  test("a project's module is named by src, and written back by it", async () => {
+    const rendered: CodeComponent[] = []
+    uninstall = installCodeComponentRenderer((component) => {
+      rendered.push(component)
+      return labelRenderer(component)
+    })
+    const graph = new SceneGraph()
+    const jsx = '<CodeComponent src="/src/components/Card.vue" props={{ label: "Team" }} />'
+    const [result] = await renderJSX(graph, jsx)
+
+    expect(rendered).toEqual([
+      {
+        framework: 'vue',
+        filename: 'Card.vue',
+        source: '',
+        module: '/src/components/Card.vue',
+        props: { label: 'Team' }
+      }
+    ])
+    expect(getNodeOrThrow(graph, result.id).name).toBe('Card')
+    expect(sceneNodeToJSX(result.id, graph)).toBe(jsx)
+  })
+
+  test('a component a module exports by name is named by export, and written back by it', async () => {
+    const rendered: CodeComponent[] = []
+    uninstall = installCodeComponentRenderer((component) => {
+      rendered.push(component)
+      return labelRenderer(component)
+    })
+    const graph = new SceneGraph()
+    const jsx = '<CodeComponent src="/src/components/ui/card.tsx" export="CardHeader" />'
+    const [result] = await renderJSX(graph, jsx)
+
+    expect(rendered[0]).toMatchObject({
+      module: '/src/components/ui/card.tsx',
+      export: 'CardHeader'
+    })
+    expect(getNodeOrThrow(graph, result.id).name).toBe('CardHeader')
+    expect(sceneNodeToJSX(result.id, graph)).toBe(jsx)
+  })
+
+  test('a module that is no component file, or no path of a project, is refused', async () => {
+    const graph = new SceneGraph()
+    await expect(renderJSX(graph, '<CodeComponent src="/src/styles.css" />')).rejects.toThrow(
+      'needs `src` to name'
+    )
+    await expect(
+      renderJSX(graph, '<CodeComponent src="https://elsewhere.example/Card.vue" />')
+    ).rejects.toThrow()
   })
 })

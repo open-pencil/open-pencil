@@ -20,6 +20,7 @@ export const filesMessageDefaults = {
   preparationResolvingFallbacks: 'Finalizing typography',
   preparationLayout: 'Computing layout',
   preparationDrawingShaders: 'Drawing shaders',
+  preparationDrawingComponents: 'Drawing components',
   preparationPreparingRender: 'Preparing canvas',
   importToCanvas: 'Import to canvas',
   openURLHeading: 'Open from URL',

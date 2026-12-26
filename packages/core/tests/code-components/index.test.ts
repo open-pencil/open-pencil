@@ -1,16 +1,27 @@
 import { expect, test } from 'bun:test'
 
-import { createEditor, InspectedLayerError, resolveEditorProfile } from '@open-pencil/core'
+import {
+  createDefaultEditorState,
+  createEditor,
+  InspectedLayerError,
+  resolveEditorProfile
+} from '@open-pencil/core'
 import {
   createCodeInstance,
   type CodeComponentRender,
+  installCodeComponentRenderer,
+  renderCodeInstance,
   setCodeInstanceLayers,
   withCodeInstanceProps
 } from '@open-pencil/core/code-components'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import {
+  codeComponentKey,
+  codeInstanceDrawsNothing,
   codePropControls,
+  codeComponentName,
+  projectCodeComponent,
   codeSourceLayers,
   withCodeSource,
   codeSlotBoxes,
@@ -23,6 +34,7 @@ import {
   type CodeComponent
 } from '@open-pencil/scene-graph/code-components'
 import { generatedFrameOwner, layerResizes } from '@open-pencil/scene-graph/generated'
+import { createDeferred } from '@open-pencil/std/async'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
 import { makeSceneGraph } from '@open-pencil/test-support/scene'
@@ -133,6 +145,51 @@ test('a detached code instance is a plain frame that keeps its layers', () => {
   const [card] = graph.getChildren(id)
   expect(generatedFrameOwner(graph, card)).toBeUndefined()
   expect(graph.getChildren(card.id).map((layer) => layer.text)).toEqual(['Hello'])
+})
+
+test('a code instance opened from .fig and detached stays a plain frame when saved again', async () => {
+  await initCodec()
+  const { graph } = instanceWithLayers()
+  const parsed = await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(graph)))
+  const opened = [...parsed.getAllNodes()].find((node) => node.type === 'COMPONENT_RENDER')
+  if (!opened) throw new Error('the code instance did not open as one')
+
+  detachCodeInstance(parsed, opened.id)
+  const saved = await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(parsed)))
+
+  expect([...saved.getAllNodes()].some((node) => node.type === 'COMPONENT_RENDER')).toBe(false)
+})
+
+test('a render of what an instance no longer has is dropped, and one of other slot content leaves it stale', async () => {
+  const graph = makeSceneGraph()
+  const instance = createCodeInstance(graph, graph.getPages()[0].id, COMPONENT)
+  const asked = createDeferred<CodeComponentRender>()
+  const uninstall = installCodeComponentRenderer(() => asked.promise)
+  try {
+    const drawing = renderCodeInstance(graph, instance.id)
+    graph.updateNode(instance.id, {
+      pluginData: withCodeInstanceProps(getNodeOrThrow(graph, instance.id), { label: 'Later' })
+    })
+    asked.resolve(rendered('Hello'))
+
+    expect(await drawing).toBe(false)
+    expect(graph.getChildren(instance.id)).toEqual([])
+    expect(isCodeInstanceStale(graph, getNodeOrThrow(graph, instance.id))).toBe(true)
+  } finally {
+    uninstall()
+  }
+
+  setCodeInstanceLayers(graph, instance.id, rendered('Hello'), codeComponentKey(COMPONENT))
+  expect(graph.getChildren(instance.id)).toHaveLength(1)
+  expect(isCodeInstanceStale(graph, getNodeOrThrow(graph, instance.id))).toBe(true)
+})
+
+test('a slot whose name a layer cannot keep is left out of what the component declared', () => {
+  const { graph, id } = instanceWithLayers()
+  setCodeInstanceLayers(graph, id, { ...rendered('Hello'), slots: ['footer', 'x'.repeat(65)] })
+  const instance = getNodeOrThrow(graph, id)
+  expect(codeSlotRows(graph, instance).map((row) => row.slot)).toEqual(['footer'])
+  expect(codePropControls(instance).length).toBeGreaterThan(0)
 })
 
 test('its props are edited by the types the component declared, then any it sets besides', () => {
@@ -253,6 +310,21 @@ test('a rendered layer is selected to be read, and nothing changes while it is',
   expect(() => editor.deleteSelected()).toThrow(InspectedLayerError)
   expect(getNodeOrThrow(editor.graph, text.id).x).toBe(16)
 
+  // A tool that draws lets go of the layer, so what it draws is not refused.
+  editor.setTool('HAND')
+  expect(editor.state.inspecting).toBe(true)
+  editor.setTool('FRAME')
+  expect(editor.state.selectedIds.size).toBe(0)
+  expect(() => editor.createShape('FRAME', 400, 400, 50, 50)).not.toThrow()
+  editor.setTool('SELECT')
+
+  // A tool the editor does not offer is not picked, and leaves the layer selected.
+  editor.select([text.id])
+  editor.setHostRestrictions({ tools: new Set(['SELECT', 'HAND']) })
+  editor.setTool('FRAME')
+  expect([...editor.state.selectedIds]).toEqual([text.id])
+  editor.setHostRestrictions({ tools: null })
+
   // Enter and Shift+Enter move through the render as through any layers.
   editor.select([id])
   expect(resolveEditorProfile(editor.state).layerEdits).toBe('all')
@@ -260,6 +332,18 @@ test('a rendered layer is selected to be read, and nothing changes while it is',
   expect([...editor.state.selectedIds]).toEqual([card.id])
   editor.selectParent()
   expect([...editor.state.selectedIds]).toEqual([id])
+})
+
+test('an editor given a selection that holds a rendered layer reads it from the start', () => {
+  const { editor, text } = editorWithRender()
+  const { graph } = editor
+  const state = createDefaultEditorState(graph.getPages()[0].id)
+  state.selectedIds = new Set([text.id])
+
+  const reopened = createEditor({ graph, state })
+
+  expect(resolveEditorProfile(reopened.state).layerEdits).toBe('none')
+  expect(() => reopened.updateNode(text.id, { x: 99 })).toThrow(InspectedLayerError)
 })
 
 test('the host draws a component again while one of its layers is read', () => {
@@ -274,6 +358,9 @@ test('the host draws a component again while one of its layers is read', () => {
 
   const card = editor.graph.getChildren(id)[0]
   expect(editor.graph.getChildren(card.id)[0].text).toBe('Again')
+  // The layer that was read is gone, so the document is edited again.
+  expect(editor.state.inspecting).toBe(false)
+  expect(() => editor.updateNode(id, { x: 99 })).not.toThrow()
 })
 
 test("slot content stays the document's own to change beside what was rendered", () => {
@@ -298,4 +385,56 @@ test('the layers that say where their source is are listed in layer order, witho
     { id: card.id, source: { line: 1, column: 11 } },
     { id: text.id, source: { line: 3, column: 5 } }
   ])
+})
+
+test("a project's module is a component by its file, drawn again when the module or props change", () => {
+  const button = projectCodeComponent('/src/components/Button.tsx?v=2', { label: 'Buy' })
+  expect(button).toEqual({
+    framework: 'react',
+    filename: 'Button.tsx',
+    source: '',
+    module: '/src/components/Button.tsx?v=2',
+    props: { label: 'Buy' }
+  })
+  expect(projectCodeComponent('/src/styles.css')).toBeUndefined()
+
+  const other = projectCodeComponent('/src/other/Button.tsx', { label: 'Buy' })
+  expect(button && other && codeComponentKey(button)).not.toBe(other && codeComponentKey(other))
+  expect(button && codeComponentKey(button)).not.toBe(
+    button && codeComponentKey({ ...button, props: { label: 'Sell' } })
+  )
+  // A file that stands alone hashes as before modules were kept.
+  expect(codeComponentKey(COMPONENT)).toBe(codeComponentKey({ ...COMPONENT, module: undefined }))
+})
+
+test('a component a module exports by name is called by it, and is another than its default', () => {
+  const card = projectCodeComponent('/src/components/ui/card.tsx')
+  const header = projectCodeComponent('/src/components/ui/card.tsx', {}, 'CardHeader')
+  if (!card || !header) throw new Error('The module is a component file.')
+
+  expect(header.export).toBe('CardHeader')
+  expect(card).not.toHaveProperty('export')
+  expect(codeComponentName(header)).toBe('CardHeader')
+  expect(codeComponentName(card)).toBe('card')
+  expect(codeComponentKey(header)).not.toBe(codeComponentKey(card))
+})
+
+test('an instance whose component renders nothing keeps a size to be seen and picked by', () => {
+  const graph = makeSceneGraph()
+  const { id } = createCodeInstance(graph, graph.getPages()[0].id, COMPONENT)
+  setCodeInstanceLayers(graph, id, { layers: makeSceneGraph(), props: [] })
+  const { width, height } = getNodeOrThrow(graph, id)
+  expect([width, height]).toEqual([100, 100])
+  expect(codeInstanceDrawsNothing(graph, id)).toBe(true)
+})
+
+test('an instance draws nothing until a layer in it has text or paint', () => {
+  const { graph, id } = instanceWithLayers()
+  expect(codeInstanceDrawsNothing(graph, id)).toBe(false)
+  const [card] = graph.getChildren(id)
+  const [label] = graph.getChildren(card.id)
+  graph.updateNode(card.id, { fills: [], strokes: [], effects: [] })
+  expect(codeInstanceDrawsNothing(graph, id)).toBe(false)
+  graph.updateNode(label.id, { visible: false })
+  expect(codeInstanceDrawsNothing(graph, id)).toBe(true)
 })

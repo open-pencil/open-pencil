@@ -30,5 +30,9 @@ export const codeMessageDefaults = {
   sameParentToEdit: 'Select layers with the same parent before editing code.',
   unknownProperty: params('Unknown OpenPencil property “{name}”.'),
   unknownElement: params('Unknown OpenPencil element <{name}>.'),
-  invalidSyntax: 'Invalid JSX syntax.'
+  invalidSyntax: 'Invalid JSX syntax.',
+  componentResetProps: 'Reset properties',
+  componentAddSlotFrame: 'Add a frame to the slot',
+  renderedBy: params('Rendered by {component}'),
+  renderedHint: 'Read only. To change it, change the component’s source or props.'
 } as const

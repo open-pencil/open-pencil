@@ -6,6 +6,7 @@ export function createDefaultEditorViewState(pageId: string): EditorViewState {
   return {
     currentPageId: pageId,
     selectedIds: new Set<string>(),
+    inspecting: false,
     marquee: null,
     snapGuides: [],
     snapTargets: { points: [] },

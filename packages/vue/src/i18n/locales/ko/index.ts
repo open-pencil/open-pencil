@@ -36,6 +36,7 @@ import panels from './panels.json'
 import panelsBehaviours from './panels/behaviours.json'
 import panelsLibraries from './panels/libraries.json'
 import panelsLibrariesBrowser from './panels/libraries/browser.json'
+import panelsLibrariesProjectComponents from './panels/libraries/project-components.json'
 import panelsMotion from './panels/motion.json'
 import panelsPickers from './panels/pickers.json'
 import panelsStroke from './panels/stroke.json'
@@ -91,6 +92,7 @@ export default {
   'panels/behaviours': panelsBehaviours,
   'panels/libraries': panelsLibraries,
   'panels/libraries/browser': panelsLibrariesBrowser,
+  'panels/libraries/project-components': panelsLibrariesProjectComponents,
   'panels/motion': panelsMotion,
   'panels/pickers': panelsPickers,
   'panels/stroke': panelsStroke,

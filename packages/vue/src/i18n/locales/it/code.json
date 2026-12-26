@@ -28,5 +28,9 @@
   "sameParentToEdit": "Seleziona livelli con lo stesso elemento padre prima di modificare il codice.",
   "unknownProperty": "Proprietà OpenPencil sconosciuta: “{name}”.",
   "unknownElement": "Elemento OpenPencil sconosciuto: <{name}>.",
-  "invalidSyntax": "Sintassi JSX non valida."
+  "invalidSyntax": "Sintassi JSX non valida.",
+  "componentResetProps": "Reimposta proprietà",
+  "componentAddSlotFrame": "Aggiungi un frame allo slot",
+  "renderedBy": "Renderizzato da {component}",
+  "renderedHint": "Sola lettura. Per cambiarlo, modifica il sorgente o le proprietà del componente."
 }

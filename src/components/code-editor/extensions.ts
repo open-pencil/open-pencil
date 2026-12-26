@@ -82,8 +82,8 @@ const OPEN_TAG_NODES: ReadonlySet<string> = new Set(['JSXOpenTag', 'JSXSelfClosi
 /** The name of the tag of the element that holds the element an attribute is written on. */
 function parentTagName(view: EditorView, attribute: SyntaxNode | null): string | null {
   const tag = attribute?.parent
-  // A self-closing tag is its element; an open tag is the first node of one.
-  const element = tag?.name === 'JSXSelfClosingTag' ? tag : tag?.parent
+  // A tag, self-closing or open, is the first node of its element.
+  const element = tag?.parent
   const opening = element?.parent?.firstChild
   if (!opening || !OPEN_TAG_NODES.has(opening.name)) return null
   for (let child = opening.firstChild; child; child = child.nextSibling) {

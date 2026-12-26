@@ -74,6 +74,9 @@ function patchedEntries<Entry extends PathEntry>(
 export function patchedRecord(record: NodeChange, patch: FigRecordFieldPatch): NodeChange {
   const merged: NodeChange = { ...record, ...structuredClone(patch.set) }
   for (const field of patch.unset) Reflect.deleteProperty(merged, field)
+  // A Figma code layer without fill paints shows the picture of its last render, so one whose
+  // fills were removed says that it has none.
+  if (record.type === 'CODE_INSTANCE' && patch.unset.includes('fillPaints')) merged.fillPaints = []
   const symbolData = symbolDataOf(merged)
   if (patch.symbolOverrides && symbolData) {
     const patched: SymbolData = {

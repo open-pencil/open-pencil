@@ -259,3 +259,21 @@ test('icons on the page go untitled, while frames beside them keep their names',
 
   expect(cache.getAllFrames().map(({ nodeId }) => nodeId)).toEqual([frame.id])
 })
+
+test('a code instance that draws nothing is collected until something in it shows', () => {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const instance = graph.createNode('COMPONENT_RENDER', pageId, { width: 100, height: 100 })
+  const cache = new LabelCache()
+  const everywhere = { x: -1000, y: -1000, w: 3000, h: 3000 }
+  cache.update(graph, pageId, 1)
+  expect(cache.getEmptyCodeInstances(graph, everywhere).map(({ node }) => node.id)).toEqual([
+    instance.id
+  ])
+  graph.createNode('TEXT', instance.id, {
+    text: 'Hello',
+    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+  })
+  cache.update(graph, pageId, 2)
+  expect(cache.getEmptyCodeInstances(graph, everywhere)).toEqual([])
+})
