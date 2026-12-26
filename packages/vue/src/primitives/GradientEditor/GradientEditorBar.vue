@@ -21,6 +21,7 @@ const emit = defineEmits<{
 
 const barRef = templateRef<HTMLElement>('barRef')
 const { draggingIndex, stopPointerDown } = useStopDrag(barRef, {
+  position: (index) => stops[index].position,
   select: (index) => emit('selectStop', index),
   drag: (index, position) => emit('dragStop', index, position)
 })
