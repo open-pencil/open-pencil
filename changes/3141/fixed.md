@@ -1,0 +1,1 @@
+- On macOS, the desktop app opens local `.fig`, `.jam` and `.deck` files larger than 100 MiB.
