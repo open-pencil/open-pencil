@@ -99,12 +99,18 @@ describe('taking an administrator out', () => {
   })
 
   test('demotes a suspended administrator while another is active, however its ID is spelled', async () => {
-    const { ada, grace, active } = await administrators()
+    const { ada, grace, active, database } = await administrators()
     await ada.client.ban({ body: { userId: grace.userId } })
     const demoted = ada.client.setAdmin({
       body: { userId: grace.userId.toUpperCase(), enabled: false }
     })
     expect(await outcome(demoted)).toBe('ok')
+    const user = await database
+      .selectFrom('user')
+      .select('role')
+      .where('id', '=', grace.userId)
+      .executeTakeFirstOrThrow()
+    expect(user.role).toBe('user')
     expect(await active()).toEqual([ada.userId])
   })
 
