@@ -71,12 +71,11 @@ export function bringBackKeptMain(graph: SceneGraph, stored: StoredLayer): void 
   if (!isMain || !stored.parentId || !graph.getNode(stored.parentId)) {
     return
   }
-  // Keeping a variant may hand it the properties of the set it leaves.
-  const isVariant = graph.getNode(stored.parentId)?.type === 'COMPONENT_SET'
+  const mayHoldPropertiesOfItsSet = graph.getNode(stored.parentId)?.type === 'COMPONENT_SET'
   const fields = createDefaultNode(() => stored.id, stored.type, structuredClone(stored))
   graph.insertChildAt(stored.id, stored.parentId, Infinity)
   graph.updateNode(stored.id, {
     ...pick(fields, [...TRANSFORM_FIELDS, 'deletedFrom']),
-    ...(isVariant ? pick(fields, ['componentPropertyDefinitions']) : {})
+    ...(mayHoldPropertiesOfItsSet ? pick(fields, ['componentPropertyDefinitions']) : {})
   })
 }
