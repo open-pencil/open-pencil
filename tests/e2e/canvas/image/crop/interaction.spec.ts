@@ -1,6 +1,7 @@
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { boardDriver } from '#tests/helpers/canvas/board-driver'
 import { cropSourceCenter, imageCropDriver } from '#tests/helpers/canvas/image-crop/driver'
 
 const editor = useEditorSetupWithClear('/?test&no-rulers')
@@ -8,6 +9,7 @@ const crop = imageCropDriver(
   () => editor.page,
   () => editor.canvas
 )
+const board = boardDriver(() => editor.page)
 
 test.describe.configure({ timeout: 30_000 })
 test.afterEach(() => editor.canvas.assertNoErrors())
@@ -94,6 +96,33 @@ test('the dimmed part of the picture moves it', async () => {
 
   await expect.poll(() => crop.paints(scene.nodeId)).not.toEqual(original)
   await expect.poll(() => crop.edit()).toMatchObject({ nodeId: scene.nodeId })
+})
+
+test('a press on the dimmed picture over a checklist box moves the picture', async () => {
+  const scene = await crop.show('workflow', { zoom: 1, panX: 110, panY: 80 })
+  await crop.enterByDoubleClick(scene)
+  const layout = await crop.layout()
+  if (!layout) throw new Error('Missing crop layout')
+  // Between the picture's and the layer's left edges, where the picture shows dimmed.
+  const west = await crop.handle('viewport', 'west')
+  const from = {
+    x: (west.x + (layout.image[0].x + layout.image[3].x) / 2) / 2,
+    y: west.y
+  }
+  // A hung box sits half an indent before its words, on their first line.
+  const text = await board.addChecklist(from.x - 110 + 12, from.y - 80 - 10, true)
+  await editor.canvas.waitForRender()
+
+  await editor.canvas.drag(from.x, from.y, from.x + 20, from.y)
+
+  await expect
+    .poll(async () => (await crop.layout())?.image[0].x)
+    .toBeCloseTo(layout.image[0].x + 20, 4)
+  expect(await board.ticks(text)).toEqual([false, false])
+
+  await editor.page.keyboard.press('Escape')
+  await editor.canvas.click(from.x, from.y)
+  await expect.poll(() => board.ticks(text)).toEqual([true, false])
 })
 
 test('double-click enters crop mode and a move is one undo step', async () => {

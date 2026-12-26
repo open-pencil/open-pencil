@@ -315,14 +315,12 @@ export function useCanvasInput(
     pressCanvasTool({ event: e, cx, cy, sx, sy }, toolContext)
   }
 
-  /**
-   * Whether a plain press with the Select tool lands on a checklist box, which ticks it. Typing
-   * reads its own presses, and vector editing keeps its presses for its points.
-   */
+  /** Whether a plain Select press ticks a checklist box; typing, vectors, and crops keep theirs. */
   function pressesChecklistBox(e: MouseEvent, cx: number, cy: number): boolean {
     if (e.button !== 0 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return false
-    const { activeTool, editingTextId, nodeEditState } = editor.state
-    if (activeTool !== 'SELECT' || !editsLayers() || editingTextId || nodeEditState) return false
+    const { activeTool, editingTextId, nodeEditState, imageCropEdit } = editor.state
+    if (activeTool !== 'SELECT' || !editsLayers()) return false
+    if (editingTextId || nodeEditState || imageCropEdit) return false
     return tickChecklistBoxAt(cx, cy)
   }
 
