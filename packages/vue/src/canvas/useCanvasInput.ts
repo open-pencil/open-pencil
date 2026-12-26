@@ -275,12 +275,13 @@ export function useCanvasInput(
     return editsLayers() && tool !== 'COMMENT' && tool !== 'ZOOM'
   }
 
-  /** Another button pressed during a drag starts nothing, which would drop the drag unfinished. */
-  const takesPress = (e: MouseEvent) => isEnabled() && (!drag.value || e.button === 0)
+  /** The button that started the drag; another one pressed or released during it does nothing. */
+  let heldButton = 0
 
   function onMouseDown(e: MouseEvent) {
     onActivate?.()
-    if (!takesPress(e)) return
+    if (!isEnabled() || ignoresButton(e)) return
+    heldButton = e.button
     // A canvas that only pans, as a preview's does, leaves its controls to the islands above it.
     const panOnly = profile().pointer === 'pan'
     if (panOnly && e.button === 0 && editor.state.activeTool !== 'HAND') {
@@ -349,6 +350,8 @@ export function useCanvasInput(
     if (drag.value?.type === 'pan') panNavigation.move()
     if (drag.value) moveCanvasDrag(drag.value, e, () => getCoords(e), dragMoveContext)
   }
+
+  const ignoresButton = (e: MouseEvent) => !!drag.value && e.button !== 0 && e.button !== heldButton
 
   function onMouseUp() {
     if (!drag.value) return
@@ -431,7 +434,6 @@ export function useCanvasInput(
   useEventListener(canvasRef, 'dblclick', onDblClick)
   useEventListener(canvasRef, 'mousedown', onMouseDown)
   useEventListener(canvasRef, 'mousemove', onMouseMove)
-  useEventListener(canvasRef, 'mouseup', onMouseUp)
   useEventListener(activeWindow, 'keydown', (event: KeyboardEvent) => {
     if (guideInput.deleteSelected(event)) return
     updateModifier(event.code, true, event.altKey)
@@ -500,14 +502,10 @@ export function useCanvasInput(
       hoverHandles(editor, null)
     }
   })
-  useEventListener(
-    activeWindow,
-    'mouseup',
-    () => {
-      if (drag.value) onMouseUp()
-    },
-    { capture: true }
-  )
+  function onMouseRelease(e: MouseEvent) {
+    if (drag.value && !ignoresButton(e)) onMouseUp()
+  }
+  useEventListener(activeWindow, 'mouseup', onMouseRelease, { capture: true })
 
   // A host that refused the gesture in progress (`cancelGesture`): the drag is undone as Escape
   // undoes it, its preview put back.

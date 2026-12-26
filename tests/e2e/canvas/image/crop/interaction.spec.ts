@@ -125,7 +125,7 @@ test('a press on the dimmed picture over a checklist box moves the picture', asy
   await expect.poll(() => board.ticks(text)).toEqual([true, false])
 })
 
-test('another button pressed during a crop drag does not drop its change', async () => {
+test('another button pressed during a crop drag leaves it held', async () => {
   const scene = await crop.show('workflow', { zoom: 1, panX: 110, panY: 80 })
   await crop.enterByDoubleClick(scene)
   await editor.canvas.clearHistory()
@@ -140,7 +140,9 @@ test('another button pressed during a crop drag does not drop its change', async
   await mouse.move(x + from.x + 10, y + from.y)
   await mouse.down({ button: 'middle' })
   await mouse.up({ button: 'middle' })
+  const held = await crop.paints(scene.nodeId)
   await mouse.move(x + from.x + 20, y + from.y)
+  await expect.poll(() => crop.paints(scene.nodeId)).not.toEqual(held)
   await mouse.up()
 
   await expect.poll(() => crop.paints(scene.nodeId)).not.toEqual(original)

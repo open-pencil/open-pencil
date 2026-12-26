@@ -1,12 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { toUint8Array } from 'js-base64'
-
-import { createEditor, type Editor } from '@open-pencil/core'
+import { type Editor } from '@open-pencil/core'
 import { imageCropCorners } from '@open-pencil/core/geometry'
-import { SceneGraph, type Fill, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
+import { type Fill, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import { copyFills } from '@open-pencil/scene-graph/copy'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -14,39 +11,32 @@ import { createTextEditInput } from '#vue/canvas/text-edit/input'
 import { createEditorKeyActions } from '#vue/editor/keyboard/actions'
 import { MOVE_CURSOR } from '#vue/shared/input/geometry'
 import { hoverHandles } from '#vue/shared/input/handles/hover'
-import { tryStartImageCropDrag } from '#vue/shared/input/image-crop/drag'
 import { fitImageCropFrame, setImageCropRatio } from '#vue/shared/input/image-crop/frame'
 import { enterImageCrop } from '#vue/shared/input/image-crop/mode'
 import { updateHoverCursor } from '#vue/shared/input/select/hover'
 import type { HitTestFns } from '#vue/shared/input/select/press'
-import type { DragImageCrop, DragState } from '#vue/shared/input/types'
 
-const PNG = toUint8Array(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
-)
-/** A PNG header alone, naming a 400 × 200 image, whose pixels no test reads. */
-const WIDE_PNG = new Uint8Array([...PNG.slice(0, 16), 0, 0, 1, 144, 0, 0, 0, 200, ...PNG.slice(24)])
-const TRANSFORM = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-const CROP: Fill = {
-  type: 'IMAGE',
-  color: { r: 0, g: 0, b: 0, a: 1 },
-  opacity: 1,
-  visible: true,
-  imageHash: 'photo',
-  imageScaleMode: 'CROP',
-  imageTransform: TRANSFORM
-}
+import {
+  CROP,
+  cropEditor,
+  disposeEditors,
+  MEASURED,
+  measuredCrop,
+  NO_KEYS,
+  PNG,
+  startCrop,
+  TRANSFORM,
+  transformOf
+} from './scene'
+
+afterEach(disposeEditors)
+
 const PRESS = { shiftKey: false, altKey: false, metaKey: false, ctrlKey: false } as MouseEvent
-const editors: Editor[] = []
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-})
 function editorWithImage(
   fills: Fill[] = [structuredClone(CROP)],
   strokes: Stroke[] = []
 ): { editor: Editor; node: SceneNode } {
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = cropEditor()
   editor.graph.images.set('photo', PNG)
   const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
     width: 100,
@@ -78,42 +68,6 @@ function doubleClickOn(editor: Editor, node: SceneNode) {
     setDrag: () => undefined
   })
   input.pressDeeper(PRESS)
-}
-
-const NO_KEYS = { altKey: false, ctrlKey: false, shiftKey: false }
-
-function startCrop(editor: Editor, x = 50, y = 50): DragImageCrop {
-  let drag: DragState | null = null
-  expect(tryStartImageCropDrag(editor, x, y, (next) => (drag = next))).toBe(true)
-  const started = drag as DragState | null
-  if (started?.type !== 'image-crop') throw new Error('Crop drag did not start')
-  return started
-}
-
-function transformOf(editor: Editor, nodeId: string, paint: 'fills' | 'strokes' = 'fills') {
-  return editor.graph.getNode(nodeId)?.[paint][0].imageTransform
-}
-
-/** A layer over a larger picture, as measured in Figma: 200 × 120 over 400 × 200 at (-120, -40). */
-const MEASURED = { m00: 0.5, m01: 0, m02: 0.3, m10: 0, m11: 0.6, m12: 0.2 }
-
-function measuredCrop(changes: Partial<SceneNode> = {}, transform = MEASURED) {
-  const editor = createEditor()
-  editors.push(editor)
-  editor.graph.images.set('photo', WIDE_PNG)
-  const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
-    x: 1000,
-    y: 1000,
-    width: 200,
-    height: 120,
-    fills: [{ ...structuredClone(CROP), imageTransform: transform }],
-    ...changes
-  })
-  editor.state.panX = -1000
-  editor.state.panY = -1000
-  enterImageCrop(editor, node.id, 'fills', 0)
-  editor.undo.clear()
-  return { editor, node }
 }
 
 function boxOf(editor: Editor, nodeId: string) {
@@ -431,8 +385,7 @@ describe('image crop lifecycle integration', () => {
   })
 
   test('crop mode suppresses ordinary shape-handle hover state', () => {
-    const editor = createEditor()
-    editors.push(editor)
+    const editor = cropEditor()
     editor.graph.images.set('photo', PNG)
     const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
       width: 200,
@@ -459,139 +412,5 @@ describe('image crop lifecycle integration', () => {
 
     expect(editor.state.imageCropEdit).toBeNull()
     expect(editor.state.canvasView.id).toBe('present')
-  })
-})
-
-function peerSets(editor: Editor, node: SceneNode, changes: Partial<SceneNode>) {
-  editor.graph.runOutsideEdits(() => editor.graph.updateNode(node.id, changes))
-}
-
-describe('crop drags that come to nothing', () => {
-  const FILL: Fill = { ...CROP, imageScaleMode: 'FILL', imageTransform: undefined }
-  const DRAGS = [
-    ['picture', 100, 60],
-    ['frame', 200, 60]
-  ] as const
-
-  test('a picture moved back to where it was pressed stays a Fill image', () => {
-    const { editor, node } = measuredCrop({ fills: [structuredClone(FILL)] })
-    const before = copyFills(node.fills)
-    const drag = startCrop(editor, 100, 60)
-    drag.update(130, 60, NO_KEYS)
-    expect(node.fills[0].imageScaleMode).toBe('CROP')
-    drag.update(100, 60, NO_KEYS)
-    drag.commit()
-
-    expect(node.fills).toEqual(before)
-    expect(editor.undo.canUndo).toBe(false)
-  })
-
-  const ENDS = ['moved', 'made read-only'] as const
-
-  test.each(DRAGS.flatMap(([on, x, y]) => ENDS.map((end) => [on, end, x, y] as const)))(
-    'a %s drag then %s keeps an image that replaced the cropped one',
-    (_, end, x, y) => {
-      const { editor, node } = measuredCrop()
-      const replacement: Fill = { ...FILL, imageHash: 'other' }
-      editor.graph.images.set('other', PNG)
-      const drag = startCrop(editor, x, y)
-      drag.update(x + 20, y, NO_KEYS)
-      peerSets(editor, node, { fills: [structuredClone(replacement)] })
-      if (end === 'moved') drag.update(x + 30, y, NO_KEYS)
-      else editor.setReadOnly(true)
-      drag.cancel()
-
-      expect(node.fills).toEqual([replacement])
-      expect([node.x, node.width]).toEqual([1000, 200])
-    }
-  )
-
-  test.each(DRAGS)('a cancelled %s drag keeps a newer placement of the image', (_, x, y) => {
-    const { editor, node } = measuredCrop()
-    const newer = { ...MEASURED, m02: 0.1 }
-    const drag = startCrop(editor, x, y)
-    drag.update(x + 20, y, NO_KEYS)
-    peerSets(editor, node, { fills: [{ ...node.fills[0], imageTransform: newer }] })
-    drag.update(x + 30, y, NO_KEYS)
-    drag.cancel()
-
-    expect(transformOf(editor, node.id)).toEqual(newer)
-  })
-
-  test('undo of a picture drag leaves a fill someone else added during it', () => {
-    const { editor, node } = measuredCrop()
-    const added: Fill = { type: 'SOLID', color: CROP.color, opacity: 1, visible: true }
-    const drag = startCrop(editor, 100, 60)
-    drag.update(120, 60, NO_KEYS)
-    peerSets(editor, node, {
-      fills: [{ ...structuredClone(CROP), imageTransform: MEASURED }, added]
-    })
-    drag.update(130, 60, NO_KEYS)
-    drag.commit()
-    expect(transformOf(editor, node.id)).not.toEqual(MEASURED)
-    editor.undoAction()
-
-    expect(node.fills).toHaveLength(2)
-    expect(transformOf(editor, node.id)).toEqual(MEASURED)
-  })
-
-  test('a frame drag keeps a stroke image that replaced the cropped one', () => {
-    const stroke: Stroke = { ...structuredClone(CROP), weight: 4, align: 'CENTER' }
-    const { editor, node } = measuredCrop({ fills: [], strokes: [stroke] })
-    enterImageCrop(editor, node.id, 'strokes', 0)
-    const drag = startCrop(editor, 200, 60)
-    drag.update(220, 60, NO_KEYS)
-    peerSets(editor, node, { strokes: [{ ...stroke, imageHash: 'other' }] })
-    drag.cancel()
-
-    expect(node.strokes[0].imageHash).toBe('other')
-    expect(node.width).toBe(200)
-  })
-
-  test('a press that moved nothing keeps the crop another writer gave the image', () => {
-    const { editor, node } = measuredCrop()
-    const moved = { ...MEASURED, m02: 0.1 }
-    const drag = startCrop(editor, 100, 60)
-    peerSets(editor, node, { fills: [{ ...node.fills[0], imageTransform: moved }] })
-    drag.cancel()
-
-    expect(transformOf(editor, node.id)).toEqual(moved)
-  })
-
-  test.each(DRAGS)(
-    'a held %s drag writes nothing into a document that replaces its own',
-    (_, x, y) => {
-      const { editor, node } = measuredCrop()
-      const other = { ...MEASURED, m02: 0.1 }
-      const next = new SceneGraph()
-      next.images.set('photo', WIDE_PNG)
-      const twin = next.createNode(
-        'RECTANGLE',
-        next.getPages()[0].id,
-        { width: 200, height: 120, fills: [{ ...structuredClone(CROP), imageTransform: other }] },
-        node.id
-      )
-      const drag = startCrop(editor, x, y)
-      drag.update(x + 20, y, NO_KEYS)
-      editor.replaceGraph(next)
-      drag.cancel()
-
-      expect(twin.id).toBe(node.id)
-      expect(transformOf(editor, node.id)).toEqual(other)
-      expect([twin.x, twin.width]).toEqual([0, 200])
-    }
-  )
-
-  test('a layer dragged through itself onto its own box comes out mirrored', () => {
-    const { editor, node } = measuredCrop()
-    const drag = startCrop(editor, 0, 60)
-    drag.update(200, 60, { ...NO_KEYS, altKey: true })
-    drag.commit()
-
-    expect([node.x, node.width]).toEqual([1000, 200])
-    expect(node.flipX || node.rotation !== 0 || node.flipY).toBe(true)
-    editor.undoAction()
-    expect([node.flipX, node.flipY, node.rotation]).toEqual([false, false, 0])
-    expect(transformOf(editor, node.id)).toEqual(MEASURED)
   })
 })

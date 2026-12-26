@@ -54,10 +54,10 @@ export function createCropFrameResize(
   // What someone else gives the paints meanwhile is what the drag goes back to.
   const stopRebasing = editor.onEditorEvent('node:updated', (id, changes) => {
     const current = graph.getNode(nodeId)
-    if (id !== nodeId || !current || !changes[edit.paint]) return
-    const paint = current[edit.paint].at(edit.index)
-    if (paint?.imageHash === edit.imageHash) uncropped = cropOf(paint)
+    if (id !== nodeId || !current) return
     if (changes.strokes) resize.origStrokes = copyStrokes(current.strokes)
+    const paint = changes[edit.paint] && current[edit.paint].at(edit.index)
+    if (paint?.imageHash === edit.imageHash) uncropped = cropOf(paint)
   })
 
   function keepPicture() {
