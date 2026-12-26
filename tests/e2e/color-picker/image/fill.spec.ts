@@ -1,3 +1,5 @@
+import { imageCropBounds, imageCropCorners } from '@open-pencil/core/geometry'
+
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { fillDriver } from '#tests/helpers/canvas/fill-driver'
 import { testPath } from '#tests/helpers/paths'
@@ -80,6 +82,55 @@ test('Escape after turning the image keeps the turn', async () => {
   await pressEscape()
   expect(await fill.selectedPaint()).toEqual({ ...image, imageRotation: 90 })
   editor.canvas.assertNoErrors()
+})
+
+test('Resize to fit grows the layer around a turned and sheared picture, which stays as it is', async () => {
+  await chooseImage()
+  await picker().getByTestId('fill-picker-image-scale-mode').click()
+  await editor.page.getByRole('option', { name: 'Crop', exact: true }).click()
+  const cropped = () =>
+    editor.page.evaluate(() => {
+      const store = window.openPencil?.getStore?.()
+      const id = store && [...store.state.selectedIds][0]
+      const node = id ? store.graph.getNode(id) : null
+      const transform = node?.fills[0]?.imageTransform
+      if (!node || !transform) throw new Error('Missing crop image')
+      return { x: node.x, y: node.y, width: node.width, height: node.height, transform }
+    })
+  const picture = ({ x, y, width, height, transform }: Awaited<ReturnType<typeof cropped>>) =>
+    imageCropCorners(transform, width, height).map((corner) => [x + corner.x, y + corner.y])
+  await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    const id = store && [...store.state.selectedIds][0]
+    const paint = id ? store.graph.getNode(id)?.fills[0] : null
+    if (!store || !id || !paint) throw new Error('Missing crop image')
+    const [cosine, sine] = [Math.sqrt(3) / 2, 0.5]
+    const imageTransform = {
+      m00: cosine - 0.2 * sine,
+      m01: 0.5 * cosine - 1.1 * sine,
+      m02: 0.2,
+      m10: sine + 0.2 * cosine,
+      m11: 0.5 * sine + 1.1 * cosine,
+      m12: 0.15
+    }
+    store.graph.updateNode(id, { fills: [{ ...paint, imageTransform }] })
+  })
+  const before = picture(await cropped())
+
+  await picker().getByTestId('fill-picker-crop-image').click()
+  await picker().getByTestId('fill-picker-crop-fit').click()
+
+  const layer = await cropped()
+  const after = picture(layer)
+  for (const [index, [x, y]] of before.entries()) {
+    expect(after[index][0]).toBeCloseTo(x, 6)
+    expect(after[index][1]).toBeCloseTo(y, 6)
+  }
+  const bounds = imageCropBounds(layer.transform, layer.width, layer.height)
+  expect(bounds.x).toBeCloseTo(0, 6)
+  expect(bounds.y).toBeCloseTo(0, 6)
+  expect(bounds.width).toBeCloseTo(layer.width, 6)
+  expect(bounds.height).toBeCloseTo(layer.height, 6)
 })
 
 test('Escape after choosing an image for a stroke keeps the image stroke', async () => {

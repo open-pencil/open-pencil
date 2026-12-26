@@ -15,6 +15,8 @@ import {
   type BindableValueActions
 } from '@open-pencil/vue/primitives/BindableValue'
 
+import { useGradientEditing } from '@/components/fill-picker/edit/gradient'
+import { useImageCropEditing } from '@/components/fill-picker/edit/image-crop'
 import FillPicker from '@/components/fill-picker/FillPicker.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
 import PaintField from '@/components/inputs/PaintField.vue'
@@ -27,7 +29,6 @@ import {
   paintBindingTargets
 } from '@/components/properties/paint/binding'
 import DeletedVariableMark from '@/components/properties/paint/DeletedVariableMark.vue'
-import { useGradientEditing } from '@/components/properties/paint/edit/gradient'
 import { createStrokeOkhclAdapter } from '@/components/properties/paint/okhcl'
 import PaintValue from '@/components/properties/paint/PaintValue.vue'
 import PropertyListRoot from '@/components/properties/PropertyListRoot.vue'
@@ -61,6 +62,7 @@ const alignValue = computed(() => {
 const colorProvider = useColorBindingProvider()
 const okhcl = useOkHCL()
 const gradients = useGradientEditing()
+const imageCrops = useImageCropEditing()
 
 /** Opening a paint's picker shows its gradient handles on the canvas; closing commits the edit. */
 function onPickerOpenChange(
@@ -94,9 +96,13 @@ function updateStrokePaint(
   flush: () => void,
   stroke: Stroke,
   paint: Fill,
-  update: (stroke: Stroke) => void
+  update: (stroke: Stroke) => void,
+  activate: () => void
 ) {
-  applyPaintMutation(binding, flush, () => update(applyStrokePaint(stroke, paint)))
+  applyPaintMutation(binding, flush, () => {
+    update(applyStrokePaint(stroke, paint))
+    activate()
+  })
 }
 
 function updateStrokeColor(
@@ -191,17 +197,31 @@ function onToggleSides(nodes: readonly SceneNode[]) {
                   )
                 "
                 :layer-size="selectedNodeIds.length === 1 ? activeNode : null"
+                :crop-target="imageCrops.target(selectedNodeIds, 'strokes', index)"
                 :keep-open="gradients.pressesHandle"
                 :active-stop="gradients.stop(gradients.target(selectedNodeIds, 'strokes', index))"
                 @update:active-stop="
                   gradients.setStop(gradients.target(selectedNodeIds, 'strokes', index), $event)
                 "
                 @update="
-                  updateStrokePaint(binding.actions, flush, stroke, $event, (next) =>
-                    actions.update(index, next)
+                  updateStrokePaint(
+                    binding.actions,
+                    flush,
+                    stroke,
+                    $event,
+                    (next) => actions.update(index, next),
+                    () => gradients.activate(gradients.target(selectedNodeIds, 'strokes', index))
                   )
                 "
                 @open-change="onPickerOpenChange(selectedNodeIds, index, $event, binding.actions)"
+                @crop-update="
+                  applyPaintMutation(
+                    binding.actions,
+                    flush,
+                    () => actions.update(index, applyStrokePaint(stroke, $event)),
+                    'geometry'
+                  )
+                "
                 @commit="commitPaintMutation(binding.actions)"
                 @cancel="cancelPaintMutation(binding.actions)"
               />

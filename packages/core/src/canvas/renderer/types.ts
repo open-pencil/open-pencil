@@ -13,6 +13,7 @@ import type { FramePlay } from '#core/editor/play/in-place'
 import type {
   BlurRampEdit,
   GradientEdit,
+  ImageCropEdit,
   MeshEdit,
   PencilState,
   ShaderEdit,
@@ -100,6 +101,8 @@ export interface RenderOverlays {
   shaderEdit?: ShaderEdit | null
   /** The mesh gradient whose points and handles to draw in place of the selection. */
   meshEdit?: MeshEdit | null
+  /** The Crop image whose source and viewport to draw in place of the selection. */
+  imageCropEdit?: ImageCropEdit | null
   transforming?: boolean
   measurementMode?: MeasurementMode
   editingTextId?: string | null

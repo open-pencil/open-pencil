@@ -24,6 +24,7 @@ type DragType = DragState['type']
 export const ESCAPABLE_DRAGS: ReadonlySet<DragType> = new Set<DragType>([
   'draw',
   'gradient',
+  'image-crop',
   'mesh',
   'blur-ramp',
   'shader-handle',
@@ -54,6 +55,7 @@ export const TRANSFORMING_DRAGS: ReadonlySet<DragType> = new Set<DragType>([
  */
 export const SELECTION_BOUND_DRAGS: ReadonlySet<DragType> = new Set<DragType>([
   'draw',
+  'image-crop',
   'sticky-draw',
   'rotate',
   'rotate-selection',
@@ -89,6 +91,11 @@ export function moveCanvasDrag(
   }
 
   const { sx, sy, cx, cy } = pointer()
+
+  if (d.type === 'image-crop') {
+    d.update(sx, sy, e)
+    return
+  }
 
   if (d.type === 'gradient' || d.type === 'shape-handle') {
     d.update(sx, sy, e.shiftKey)

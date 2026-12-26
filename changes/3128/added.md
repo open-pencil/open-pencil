@@ -1,0 +1,1 @@
+- Double-click an image to crop it on the canvas: the layer's handles crop, and the picture behind it moves, scales, and turns. Ratio presets and Resize to fit are in the image picker.

@@ -1,5 +1,8 @@
+/* eslint-disable max-lines -- paint conversion scenarios share the Kiwi and NodeChange policy fixtures */
 import { describe, expect, test } from 'bun:test'
 
+import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
+import { parseFigBuffer } from '#fig/index'
 import { computeExportTransform } from '#fig/node-change/basics'
 import {
   applyStyleRefsToFields,
@@ -18,6 +21,7 @@ import {
   setVariableColorResolver
 } from '#fig/node-change/index'
 import { fillToKiwiPaint } from '#fig/node-change/paint'
+import { hexToBytes } from '@noble/hashes/utils.js'
 
 import {
   getCompiledSchema,
@@ -224,6 +228,44 @@ describe('@open-pencil/fig NodeChange policy', () => {
     expect(
       convertFills([{ type: 'IMAGE', imageScaleMode: 'STRETCH' }])[0].imageTransform
     ).toBeUndefined()
+  })
+
+  test('preserves every affine field and image hash through a .fig node-change cycle', async () => {
+    await initCodec()
+    const hash = '0123456789abcdef0123456789abcdef01234567'
+    const transform = {
+      m00: -0.73,
+      m01: 0.19,
+      m02: 0.61,
+      m10: 0.14,
+      m11: 0.64,
+      m12: 0.08
+    }
+    const paint: Paint = {
+      type: 'IMAGE',
+      image: { hash: hexToBytes(hash) },
+      imageScaleMode: 'STRETCH',
+      transform
+    }
+    const change: NodeChange = {
+      type: 'RECTANGLE',
+      fillPaints: [paint],
+      strokePaints: [paint]
+    }
+
+    expect(getCompiledSchema().encodeNodeChange(change).length).toBeGreaterThan(0)
+    const decoded = parseFigBuffer(await figArchiveOf([change])).nodeChanges[0]
+    if (!decoded) throw new Error('Missing decoded crop node change')
+    const fill = convertFills(decoded.fillPaints ?? [])[0]
+    const stroke = convertStrokes(decoded.strokePaints ?? [], 9, 'OUTSIDE')[0]
+
+    expect(fill.imageHash).toBe(hash)
+    expect(fill.imageScaleMode).toBe('CROP')
+    expect(stroke.imageHash).toBe(hash)
+    for (const field of ['m00', 'm01', 'm02', 'm10', 'm11', 'm12'] as const) {
+      expect(fill.imageTransform?.[field]).toBeCloseTo(transform[field], 6)
+      expect(stroke.imageTransform?.[field]).toBeCloseTo(transform[field], 6)
+    }
   })
 
   test('reads a Figma tile by its scale and rotation, not the transform Figma keeps from a crop', () => {

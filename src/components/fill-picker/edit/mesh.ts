@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 
-import { editedMeshLayout, type MeshEdit } from '@open-pencil/core'
+import { activatePaintEdit, editedMesh, editedMeshLayout, type MeshEdit } from '@open-pencil/core'
 import { hitTestMeshHandles } from '@open-pencil/core/geometry'
 
 import { useEditorStore } from '@/app/editor/active-store'
@@ -38,9 +38,16 @@ export function useMeshEditing() {
   }
 
   function setOpen(target: MeshTarget | null, open: boolean) {
-    if (open && target) store.state.meshEdit = { ...target, point: 0, mirror: true }
-    else if (!open && editing(target)) store.state.meshEdit = null
+    if (open && target) {
+      activate(target)
+    } else if (!open && editing(target)) store.state.meshEdit = null
     store.requestRepaint()
+  }
+
+  function activate(target: MeshTarget | null) {
+    if (!target || editing(target)) return
+    const edit = { ...target, point: 0, mirror: true }
+    if (editedMesh(store.graph, edit)) activatePaintEdit(store.state, { kind: 'mesh', edit })
   }
 
   function point(target: MeshTarget | null): number | null {
@@ -86,5 +93,5 @@ export function useMeshEditing() {
     )
   }
 
-  return { target, setOpen, point, setPoint, mirror, setMirror, pressesHandle }
+  return { target, activate, setOpen, point, setPoint, mirror, setMirror, pressesHandle }
 }

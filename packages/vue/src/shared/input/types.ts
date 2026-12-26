@@ -1,5 +1,5 @@
 import type { AttachModifiers, MovePlace, NodePreview, Tool } from '@open-pencil/core'
-import type { HandlePosition } from '@open-pencil/core/geometry'
+import type { HandlePosition, ImageCropModifiers } from '@open-pencil/core/geometry'
 import type {
   DerivedTextGlyph,
   GeometryPath,
@@ -191,6 +191,8 @@ export interface DragResize {
   lockedAspectRatio: number | null
   /** Whether the latest step set the lock aside, so the commit stores the new size. */
   freesLock?: boolean
+  /** Whether the latest step resizes about the middle, as Alt does while cropping. */
+  fromCenter?: boolean
   appliedRect?: Rect
   /** The layer's edited fields before the drag marked its size, to put back if it changes nothing. */
   origEditedFields?: string[]
@@ -369,6 +371,14 @@ export interface DragGradient {
   cancel: () => void
 }
 
+/** Dragging the picture being cropped, or a handle of its layer. */
+export interface DragImageCrop {
+  type: 'image-crop'
+  update: (screenX: number, screenY: number, modifiers: ImageCropModifiers) => void
+  commit: () => void
+  cancel: () => void
+}
+
 /** Dragging a point or handle of the mesh gradient whose picker is open. */
 export interface DragMesh {
   type: 'mesh'
@@ -441,6 +451,7 @@ export type DragState =
   | DragConnectorLine
   | DragLineEnd
   | DragGradient
+  | DragImageCrop
   | DragMesh
   | DragMove
   | DragPan

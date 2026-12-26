@@ -2,17 +2,22 @@ import { describe, expect, test } from 'bun:test'
 
 import { fromUint8Array, toUint8Array } from 'js-base64'
 
+import type { Fill } from '@open-pencil/scene-graph'
 import {
+  cropImageTransform,
   computeImageHash,
   coverImageTransform,
   imageDataURL,
   imageHeader,
   imageMimeType,
   imageSize,
+  imageTransformMetrics,
+  imageFillMatrix,
   isSVGFile,
   parseDataURL,
   svgDataURL
 } from '@open-pencil/scene-graph/images'
+import Matrix from '@open-pencil/scene-graph/matrix'
 
 describe('computeImageHash', () => {
   test('names bytes by their SHA-1, as Figma names images', () => {
@@ -35,6 +40,96 @@ describe('coverImageTransform', () => {
     expect([tall.m00, tall.m02, tall.m11, tall.m12].map((v) => Math.round(v * 1000))).toEqual([
       333, 333, 1000, 0
     ])
+  })
+})
+
+describe('cropImageTransform', () => {
+  test.each([
+    ['FILL', 0],
+    ['FIT', 0],
+    ['FILL', 90],
+    ['FIT', 90]
+  ] as const)('keeps a %s image turned %d° in the same place', (mode, imageRotation) => {
+    const fill: Fill = {
+      type: 'IMAGE',
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      visible: true,
+      imageHash: 'photo',
+      imageScaleMode: mode,
+      imageRotation
+    }
+    const node = { width: 200, height: 200 }
+    const original = imageFillMatrix(fill, node, 80, 40)
+    const crop = cropImageTransform(fill, node, 80, 40)
+    const converted = imageFillMatrix(
+      { ...fill, imageScaleMode: 'CROP', imageTransform: crop },
+      node,
+      80,
+      40
+    )
+
+    for (let index = 0; index < original.length; index++)
+      expect(converted[index]).toBeCloseTo(original[index], 8)
+  })
+
+  test('starts a tiled image from the Fill framing, as Figma does', () => {
+    const tile: Fill = {
+      type: 'IMAGE',
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      visible: true,
+      imageHash: 'photo',
+      imageScaleMode: 'TILE',
+      scale: 0.5
+    }
+    const crop = cropImageTransform(tile, { width: 200, height: 200 }, 400, 200)
+    expect(crop.m00).toBeCloseTo(0.5, 8)
+    expect(crop.m02).toBeCloseTo(0.25, 8)
+    expect(crop.m11).toBeCloseTo(1, 8)
+    expect(crop.m12).toBeCloseTo(0, 8)
+  })
+})
+
+describe('imageTransformMetrics', () => {
+  test('reports zoom relative to the Cover frame', () => {
+    expect(
+      imageTransformMetrics(coverImageTransform(400, 200, 100, 100), 400, 200, 100, 100)
+    ).toEqual({ zoom: 100, rotation: 0 })
+    // Contained in the layer, a square image is half as large.
+    const contained = { m00: 2, m01: 0, m02: -0.5, m10: 0, m11: 1, m12: 0 }
+    expect(imageTransformMetrics(contained, 400, 200, 100, 100)).toEqual({ zoom: 50, rotation: 0 })
+  })
+
+  test('keeps Cover zoom and reports a 30-degree rotated cover', () => {
+    const cover = coverImageTransform(400, 200, 100, 100)
+    const radians = Math.PI / 6
+    const inverse = Matrix.invert(Matrix.fromAffine(cover))
+    if (!inverse) throw new Error('Missing cover inverse')
+    const source = Matrix.multiply(Matrix.scaled(400, 200), inverse)
+    const center = Matrix.mapPoint(source, { x: 0.5, y: 0.5 })
+    const turned = Matrix.multiply(Matrix.rotated(radians, center.x, center.y), source)
+    const crop = Matrix.invert(Matrix.multiply(Matrix.scaled(1 / 400, 1 / 200), turned))
+    if (!crop) throw new Error('Missing rotated crop matrix')
+    const rotated = Matrix.toAffine(crop)
+
+    expect(imageTransformMetrics(rotated, 400, 200, 100, 100)?.zoom).toBeCloseTo(100, 8)
+    expect(imageTransformMetrics(rotated, 400, 200, 100, 100)?.rotation).toBeCloseTo(30, 8)
+  })
+
+  test('returns null for non-finite or singular transforms', () => {
+    expect(
+      imageTransformMetrics({ m00: 0, m01: 0, m02: 0, m10: 0, m11: 0, m12: 0 }, 400, 200, 100, 100)
+    ).toBeNull()
+    expect(
+      imageTransformMetrics(
+        { m00: Infinity, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 },
+        400,
+        200,
+        100,
+        100
+      )
+    ).toBeNull()
   })
 })
 

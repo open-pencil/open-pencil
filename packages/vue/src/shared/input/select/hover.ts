@@ -1,4 +1,5 @@
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
+import type { ImageCropHit, ImageCropLayout } from '@open-pencil/core/geometry'
 import { layerResizes, layerRotates } from '@open-pencil/scene-graph/generated'
 
 import { connectorLineCursor } from '#vue/shared/input/connector/line'
@@ -6,12 +7,14 @@ import { quickAddCursor } from '#vue/shared/input/connector/quick-add'
 import {
   axisAlignedCursorAngle,
   boxRotationCursor,
+  buildRotationCursor,
   MOVE_CURSOR,
   buildResizeCursor,
   cornerRotationCursor,
   getHitHandleByMatrix,
   hitTestCornerRotationByMatrix
 } from '#vue/shared/input/geometry'
+import { imageCropPressAt } from '#vue/shared/input/image-crop/drag'
 import { lineEndAt } from '#vue/shared/input/line/end'
 import {
   selectionBox,
@@ -22,6 +25,35 @@ import { hitTestLabel } from '#vue/shared/input/select/hit'
 import { pressSelects } from '#vue/shared/input/select/move'
 import type { HitTestFns } from '#vue/shared/input/select/press'
 import { scalesByHandles } from '#vue/shared/input/sticky/scale'
+
+/** The cursor over the picture being cropped, turned with it. */
+function pictureCursor(layout: ImageCropLayout, hit: ImageCropHit): string {
+  if (hit.kind === 'move') return MOVE_CURSOR
+  if (hit.handle === 'rotate') {
+    const center = {
+      x: (layout.image[0].x + layout.image[2].x) / 2,
+      y: (layout.image[0].y + layout.image[2].y) / 2
+    }
+    const angle =
+      (Math.atan2(layout.rotation.y - center.y, layout.rotation.x - center.x) * 180) / Math.PI + 90
+    return buildRotationCursor(angle)
+  }
+  const across = {
+    x: layout.image[1].x - layout.image[0].x,
+    y: layout.image[1].y - layout.image[0].y
+  }
+  const down = {
+    x: layout.image[3].x - layout.image[0].x,
+    y: layout.image[3].y - layout.image[0].y
+  }
+  let direction = across
+  if (hit.handle === 'north' || hit.handle === 'south') direction = down
+  else if (hit.handle === 'north-west' || hit.handle === 'south-east')
+    direction = { x: across.x + down.x, y: across.y + down.y }
+  else if (hit.handle === 'north-east' || hit.handle === 'south-west')
+    direction = { x: across.x - down.x, y: across.y - down.y }
+  return buildResizeCursor((Math.atan2(direction.y, direction.x) * 180) / Math.PI)
+}
 
 function getResizeCursorForSelection(cx: number, cy: number, editor: Editor): string | null {
   if (editor.state.selectedIds.size > 1) {
@@ -103,6 +135,16 @@ export function updateHoverCursor(
   >,
   deep = false
 ): string | null {
+  if (editor.state.imageCropEdit) {
+    editor.setHoveredNode(null)
+    const { zoom, panX, panY } = editor.state
+    const press = imageCropPressAt(editor, cx * zoom + panX, cy * zoom + panY)
+    if (!press) return null
+    return press.kind === 'frame'
+      ? buildResizeCursor(press.rotation)
+      : pictureCursor(press.layout, press.hit)
+  }
+
   if (editor.getNodeEditState()) {
     editor.setHoveredNode(null)
     return null
