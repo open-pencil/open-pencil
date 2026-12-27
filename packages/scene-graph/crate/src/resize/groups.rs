@@ -2,6 +2,8 @@
 //! its place in the frame by its own, and the group then fits around them (`placeGroupedLayers`,
 //! and `packages/scene-graph/src/group-bounds.ts`).
 
+use std::collections::HashSet;
+
 use kurbo::{Affine, Point, Rect, Vec2};
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::StrokeAlign;
@@ -41,11 +43,9 @@ fn union(boxes: impl IntoIterator<Item = Rect>) -> Option<Rect> {
 fn stroke_reach(layer: &Layer) -> f64 {
     let network = layer.vector.vector_network.as_ref();
     let open = network.is_some_and(|network| {
-        let encloses = |segment| {
-            let mut loops = network.regions.iter().flat_map(|region| &region.loops);
-            loops.any(|segments| segments.iter().any(|&at| at as usize == segment))
-        };
-        (0..network.segments.len()).any(|segment| !encloses(segment))
+        let loops = network.regions.iter().flat_map(|region| &region.loops);
+        let enclosed: HashSet<usize> = loops.flatten().map(|&at| at as usize).collect();
+        (0..network.segments.len()).any(|segment| !enclosed.contains(&segment))
     });
     let sided = network.is_none_or(|network| !network.regions.is_empty());
     let shape = &layer.shape;
