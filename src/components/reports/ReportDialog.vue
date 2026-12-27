@@ -2,14 +2,17 @@
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
+import { REPORT_FILE_MAX_BYTES } from '@open-pencil/feedback/contract'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import type { ReportDocumentProblem } from '@/app/reports/build'
 import type { ReportSendFailure } from '@/app/reports/send'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
 import AppDialogCancel from '@/components/ui/dialog/AppDialogCancel.vue'
 import AppFormDialog from '@/components/ui/dialog/AppFormDialog.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
+import { formatBytes } from '@/components/ui/feedback/progress'
 import AppFormField from '@/components/ui/input/AppFormField.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import AppTextarea from '@/components/ui/input/AppTextarea.vue'
@@ -21,7 +24,7 @@ const {
   emailInvalid = false,
   hasDocument = false,
   preparingDocument = false,
-  documentFailed = false,
+  documentProblem = null,
   preview,
   canSend,
   sending = false,
@@ -32,7 +35,7 @@ const {
   /** Whether the active tab holds a document to attach. */
   hasDocument?: boolean
   preparingDocument?: boolean
-  documentFailed?: boolean
+  documentProblem?: ReportDocumentProblem | null
   /** The exact body that would be sent. */
   preview: string
   canSend: boolean
@@ -57,6 +60,12 @@ const heading = computed(() =>
 const description = computed(() =>
   kind === 'error' ? messages.value.reportErrorDescription : messages.value.reportProblemDescription
 )
+const documentProblemHeading = computed(() => {
+  if (documentProblem === 'failed') return messages.value.reportDocumentFailed
+  if (documentProblem === 'too-large')
+    return messages.value.reportDocumentTooLarge({ limit: formatBytes(REPORT_FILE_MAX_BYTES) })
+  return null
+})
 </script>
 
 <template>
@@ -114,7 +123,7 @@ const description = computed(() =>
     <AppCollapsible :label="messages.reportPreview">
       <pre :class="ui.preview()" data-test-id="report-preview">{{ preview }}</pre>
     </AppCollapsible>
-    <AppAlert v-if="documentFailed" tone="error" :heading="messages.reportDocumentFailed" />
+    <AppAlert v-if="documentProblemHeading" tone="error" :heading="documentProblemHeading" />
     <template #footer>
       <AppDialogCancel size="md" />
       <AppButton
