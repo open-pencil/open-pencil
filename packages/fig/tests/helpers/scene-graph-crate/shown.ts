@@ -150,21 +150,21 @@ export function shownDifferences(
   return { compared, differences }
 }
 
-/** Compares the layers both show, and gives the reader's by name. */
+/** Compares the layers both show, and gives the reader's, all of them and by name. */
 export async function expectSameShown(
   file: Uint8Array
-): Promise<{ named: (name: string) => SceneNode }> {
+): Promise<{ shown: SceneNode[]; named: (name: string) => SceneNode }> {
   const reader = readerShown(file)
   const { compared, differences } = shownDifferences(reader, await readBoundLayersWithCrate(file))
   expect(differences.slice(0, 20)).toEqual([])
   expect(compared).toBeGreaterThan(0)
-  const layers = reader.pages.flatMap((page) => page.layers)
+  const shown = reader.pages.flatMap((page) => page.layers)
   const named = (name: string) => {
-    const layer = layers.find((candidate) => candidate.name === name)
+    const layer = shown.find((candidate) => candidate.name === name)
     if (!layer) throw new Error(`The reader opened no layer named ${name}`)
     return layer
   }
-  return { named }
+  return { shown, named }
 }
 
 /** What binds fields to number variables, by the field Figma names. */
