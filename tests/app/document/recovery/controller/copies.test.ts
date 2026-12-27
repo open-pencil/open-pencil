@@ -357,13 +357,12 @@ describe('document recovery controller', () => {
     jest.useFakeTimers()
     const version = ref(0)
     const memory = createMemoryRecoveryStore()
-    const written: number[] = []
-    let copied = 0
+    const written: (number | undefined)[] = []
     const store: RecoveryStore = {
       ...memory,
       async write(input) {
         const meta = await memory.write(input)
-        written.push(copied)
+        written.push((await copiedBytes(memory, input.id))?.[0])
         return meta
       }
     }
@@ -386,7 +385,7 @@ describe('document recovery controller', () => {
       now: () => now,
       async buildFigFile() {
         builds++
-        copied = version.value
+        const copied = version.value
         await new Promise<void>((resolve) => {
           building = resolve
         })

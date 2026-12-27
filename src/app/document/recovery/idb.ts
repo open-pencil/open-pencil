@@ -33,6 +33,23 @@ const recoveryDatabase = defineAppDatabase<RecoveryDatabase>({
   }
 })
 
+/** Chromium reads 2 GiB less 2 MiB of a file in one call, and not 1 MiB more. */
+const WHOLE_READ_LIMIT = 2 * 1024 ** 3 - 2 * 1024 ** 2
+
+/**
+ * v0.19 reads a copy whole, and hides older ones until a restart if that fails. A copy too large
+ * for it is kept in a list, which it takes for a damaged file.
+ */
+type StoredCopy = StoredBinary | [Blob]
+
+function storedCopy(fig: StoredBinary): StoredCopy {
+  return fig instanceof Blob && fig.size > WHOLE_READ_LIMIT ? [fig] : fig
+}
+
+function copyBlob(stored: StoredCopy): Blob {
+  return Array.isArray(stored) ? stored[0] : binaryBlob(stored)
+}
+
 interface RecoveryDatabase extends DBSchema {
   meta: {
     key: string
@@ -40,7 +57,7 @@ interface RecoveryDatabase extends DBSchema {
   }
   fig: {
     key: string
-    value: StoredBinary
+    value: StoredCopy
   }
   cover: {
     key: string
@@ -66,7 +83,7 @@ export function createIdbRecoveryStore(): RecoveryStore {
       ])
       await transaction.done
       return metadata && stored
-        ? ({ ...metadata, figBytes: binaryBlob(stored) } satisfies RecoverySnapshot)
+        ? ({ ...metadata, figBytes: copyBlob(stored) } satisfies RecoverySnapshot)
         : null
     },
 
@@ -77,7 +94,7 @@ export function createIdbRecoveryStore(): RecoveryStore {
     async write(input: RecoverySnapshotInput) {
       const db = await database.open()
       const storeBinary = await binaryStorage()
-      const fig = await storedBinary(input.figBytes)
+      const fig = storedCopy(await storedBinary(input.figBytes))
       const transaction = db.transaction(['meta', 'fig', 'cover'], 'readwrite')
       const metadata = recoveryRecord(input)
       await Promise.all([
