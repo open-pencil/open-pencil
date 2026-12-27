@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { layoutSizing } from '@open-pencil/scene-graph/layout'
 import { parseVariableFormula } from '@open-pencil/scene-graph/variables'
 
 import { bindVariable } from '#core/tools/variables/bindings'
@@ -36,6 +37,54 @@ describe('bind_variable', () => {
     expect(
       await bindVariable.execute(figma, { node_id: rect.id, field, variable_id: null })
     ).toEqual({ error: `No binding found for field "${field}" on node "${rect.id}"` })
+  })
+})
+
+describe('bind_variable on a size', () => {
+  test('a hugging height becomes fixed at the bound value', async () => {
+    const { graph, figma, variable } = await setup()
+    const stack = figma.createFrame()
+    stack.layoutMode = 'VERTICAL'
+    stack.layoutSizingVertical = 'HUG'
+
+    await bindVariable.execute(figma, {
+      node_id: stack.id,
+      field: 'height',
+      variable_id: variable.id
+    })
+
+    const bound = graph.getNode(stack.id)
+    expect(bound && layoutSizing(graph, bound, 'VERTICAL')).toBe('FIXED')
+    expect(bound?.height).toBe(8)
+  })
+})
+
+describe('bind_variable on a corner or a stroke side', () => {
+  test('draws the corners apart, the others keeping the radius', async () => {
+    const { graph, figma, rect, variable } = await setup()
+    rect.cornerRadius = 4
+    const field = 'topLeftRadius'
+    await bindVariable.execute(figma, { node_id: rect.id, field, variable_id: variable.id })
+    expect(graph.getNode(rect.id)).toMatchObject({
+      independentCorners: true,
+      topLeftRadius: 8,
+      topRightRadius: 4,
+      bottomLeftRadius: 4
+    })
+  })
+
+  test('draws the stroke sides apart, the others keeping the weight', async () => {
+    const { graph, figma, rect, variable } = await setup()
+    rect.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]
+    rect.strokeWeight = 2
+    const field = 'borderTopWeight'
+    await bindVariable.execute(figma, { node_id: rect.id, field, variable_id: variable.id })
+    expect(graph.getNode(rect.id)).toMatchObject({
+      independentStrokeWeights: true,
+      borderTopWeight: 8,
+      borderRightWeight: 2,
+      borderLeftWeight: 2
+    })
   })
 })
 

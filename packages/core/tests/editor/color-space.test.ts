@@ -105,6 +105,45 @@ describe('document color profile', () => {
     expectColor(node?.textDecorationFills[0].color, blue)
   })
 
+  test('converting covers the colors keyframes reach, and keeps their other values', async () => {
+    editor = createEditor()
+    editor.graph.documentColorSpace = 'display-p3'
+    const linear = { easing: 'LINEAR' as const }
+    const layer = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+      keyframeTracks: {
+        'fills/0/color': {
+          operation: 'SET',
+          keyframes: [
+            { time: 0, value: { type: 'COLOR', value: BLUE }, easing: linear },
+            { time: 1, value: { type: 'COLOR', value: P3_RED }, easing: linear }
+          ]
+        },
+        opacity: {
+          operation: 'SET',
+          keyframes: [{ time: 0, value: { type: 'FLOAT', value: 0.5 }, easing: linear }]
+        }
+      }
+    })
+    await editor.setDocumentColorSpace('srgb', 'convert')
+    const tracks = editor.graph.getNode(layer.id)?.keyframeTracks
+    const [from, to] = tracks?.['fills/0/color'].keyframes ?? []
+    expectColor(from.value.value, toExtendedSRGB(BLUE, 'display-p3'))
+    // P3 red maps to its nearest sRGB red, as a fill's does.
+    const red = to.value.value as Color
+    expect(red.r).toBeGreaterThan(0.95)
+    expect(red.g).toBeLessThan(0.2)
+    expect(fitsGamut(red)).toBe(true)
+    expect(to.time).toBe(1)
+    expect(tracks?.opacity.keyframes[0].value).toEqual({ type: 'FLOAT', value: 0.5 })
+    editor.undo.undo()
+    expect(
+      editor.graph.getNode(layer.id)?.keyframeTracks['fills/0/color'].keyframes[1].value
+    ).toEqual({
+      type: 'COLOR',
+      value: P3_RED
+    })
+  })
+
   test('converting covers a composed color variable and any page background', async () => {
     editor = createEditor()
     editor.graph.documentColorSpace = 'display-p3'

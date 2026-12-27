@@ -11,6 +11,7 @@ import type { EditorEventName, EditorEvents } from '#core/editor/types'
 import { exportBounds, renderNodesToPixels } from '#core/io/formats/raster/render'
 import type { RasterPixels } from '#core/io/formats/raster/surface'
 import { findPageId } from '#core/io/subgraph'
+import { fontManager } from '#core/text/font/manager'
 
 /** What layer thumbnails read from the editor; an `Editor` is one. */
 export interface LayerThumbnailHost {
@@ -104,7 +105,8 @@ function patternSourcesDrawnWith(
  * Layer thumbnails drawn with the editor's renderer and kept until what they show changes. A layer
  * is drawn again only after an edit to it or to a layer inside it, once edits pause, never during
  * an interactive edit, and a few at a time between frames. Changes that reach every layer, such
- * as another document, a color space, or a font loading, draw all of them again.
+ * as another document, a color space, or a font loading, draw all of them again, and text that
+ * waited for its fonts draws the layers around it again once it shows.
  */
 export class LayerThumbnails {
   private readonly watched = new Map<string, WatchedThumbnail>()
@@ -167,7 +169,12 @@ export class LayerThumbnails {
       }),
       host.onEditorEvent('graph:replaced', all),
       host.onEditorEvent('document:color-space-changed', all),
-      host.onEditorEvent('font:loaded', all)
+      host.onEditorEvent('font:loaded', all),
+      // Text kept off the canvas while its fonts load shows once they have, which can come after
+      // the font that loaded drew every layer again without it.
+      fontManager.onNodesUnblocked((graph, nodeIds) => {
+        if (graph === host.graph) for (const id of nodeIds) this.layerChanged(id)
+      })
     ]
   }
 
@@ -209,6 +216,11 @@ export class LayerThumbnails {
     this.waiting.clear()
     const findSource = createPatternSourceLookup(this.host.graph)
     for (const key of this.due) this.drawKey(key, findSource)
+  }
+
+  /** Lets go of thumbnails drawn for layers nothing shows now; they are drawn again when asked. */
+  releaseIdle(): void {
+    this.idle.clear()
   }
 
   dispose(): void {

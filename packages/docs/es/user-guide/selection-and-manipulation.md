@@ -67,6 +67,20 @@ Para escribir un tamaño o un ángulo exactos, usa **W**, **H** y el campo del �
 
 El texto copiado de una página web se pega como una sola capa de texto. Cuando copias parte del diseño de una página, como una tarjeta, un aviso ofrece **Pegar como capas** para reconstruirla como marcos y texto.
 
+## Pegar un diagrama de flujo de Mermaid
+
+1. Copia el código del diagrama de flujo, sin los delimitadores de bloque de código de Markdown. Por ejemplo:
+
+   ```text
+   flowchart TD
+     Menu[Menú principal] --> Play[Empezar partida]
+     Menu --> Settings[Ajustes]
+   ```
+
+2. Haz clic en el lienzo fuera de cualquier texto que estés editando y pulsa <Keys mac="⌘ V" other="Ctrl V" />.
+
+OpenPencil convierte los recuadros y las flechas en capas editables, no en una imagen plana. Funciona con diagramas de flujo de Mermaid, no con otros tipos de diagramas de Mermaid, como los diagramas de secuencia.
+
 ## Copiar el aspecto de una capa
 
 <Keys mac="⌥ ⌘ C" other="Ctrl Alt C" /> copia el aspecto de una capa, y <Keys mac="⌥ ⌘ V" other="Ctrl Alt V" /> aplica ese aspecto a todas las capas seleccionadas. También funciona con capas copiadas en Figma.

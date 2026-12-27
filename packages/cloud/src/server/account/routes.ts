@@ -74,16 +74,16 @@ export function createAccountRoutes(services: AccountRouteDependencies) {
       .get('/api/account/status', async (context) => {
         const identity = await resolveIdentity(context.req.raw)
         if (!identity) return context.json({ error: { code: 'unauthorized' as const } }, 401)
-        let enrollmentStatus = await enrollment.statusForEmail(identity.email)
-        if (services.config.enrollmentMode === 'approval' && !enrollmentStatus) {
+        const approval = services.config.enrollmentMode === 'approval'
+        const found = approval ? await enrollment.statusForAccount(identity.userId) : null
+        if (approval && !found) {
           await enrollment.request({ email: identity.email, name: identity.name })
-          enrollmentStatus = 'pending'
         }
+        // An address the account never verified waits, and asks for nothing under it.
+        const enrollmentStatus = !found || found === 'unverified' ? 'pending' : found
         // Waiting or declined, from enrollment; null once the account may use the server.
         const enrollmentState =
-          services.config.enrollmentMode !== 'approval' || enrollmentStatus === 'approved'
-            ? null
-            : (enrollmentStatus ?? 'pending')
+          !approval || enrollmentStatus === 'approved' ? null : enrollmentStatus
         // The second step comes after approval, and terms after it: an account still waiting has
         // nothing to prove or accept yet.
         let state: CloudAccountStatus['state'] = enrollmentState ?? 'active'

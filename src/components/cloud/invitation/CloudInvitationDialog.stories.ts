@@ -1,5 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { fn } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import CloudInvitationDialog from './CloudInvitationDialog.vue'
 import type { CloudInvitationState, CloudInvitationSummary } from './types'
@@ -24,7 +25,7 @@ const invitation: CloudInvitationSummary = {
   host: 'cloud.openpencil.dev'
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Cloud/Invitation Dialog',
   tags: ['autodocs'],
   args: {
@@ -44,28 +45,25 @@ const meta = {
         <CloudInvitationDialog :open="true" :state="args.state" :invitation="args.invitation" :account="args.account" :offer-desktop="args.offerDesktop" @accept="args.onAccept" @sign-in="args.onSignIn" @open-in-desktop="args.onOpenInDesktop" />
       </div>`
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Ready: Story = {}
-export const Loading: Story = { args: { state: 'loading', invitation: null } }
-export const SignInFirst: Story = { args: { state: 'sign-in', account: null } }
-export const UnknownServer: Story = {
+export const Ready = meta.story()
+export const Loading = meta.story({ args: { state: 'loading', invitation: null } })
+export const SignInFirst = meta.story({ args: { state: 'sign-in', account: null } })
+export const UnknownServer = meta.story({
   args: {
     state: 'sign-in',
     account: null,
     invitation: { ...invitation, host: 'design.acme.internal', unknownServer: true }
   }
-}
-export const WrongAccount: Story = {
+})
+export const WrongAccount = meta.story({
   args: { state: 'wrong-account', account: { email: 'ben.personal@example.com' } }
-}
-export const ViewOnly: Story = {
+})
+export const ViewOnly = meta.story({
   args: { invitation: { ...invitation, kind: 'document', permission: 'view' } }
-}
-export const JoinWorkspace: Story = {
+})
+export const JoinWorkspace = meta.story({
   args: {
     invitation: {
       kind: 'workspace',
@@ -77,9 +75,9 @@ export const JoinWorkspace: Story = {
       host: 'cloud.openpencil.dev'
     }
   }
-}
-export const OfferDesktopApp: Story = { args: { offerDesktop: true } }
-export const OfferDesktopAppBeforeSignIn: Story = {
+})
+export const OfferDesktopApp = meta.story({ args: { offerDesktop: true } })
+export const OfferDesktopAppBeforeSignIn = meta.story({
   args: { state: 'sign-in', account: null, offerDesktop: true }
-}
-export const Unavailable: Story = { args: { state: 'unavailable' } }
+})
+export const Unavailable = meta.story({ args: { state: 'unavailable' } })

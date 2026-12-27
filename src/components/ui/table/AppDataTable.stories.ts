@@ -1,6 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/vue-table'
 import { expect, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import AppDataTable from './AppDataTable.vue'
 import AppTablePagination from './AppTablePagination.vue'
@@ -24,7 +25,7 @@ const layers: Layer[] = [
 ]
 const rowId = (layer: Layer) => layer.id
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Lists/Data Table',
   render: () => ({
     components: { AppDataTable, AppTablePagination },
@@ -38,20 +39,17 @@ const meta = {
         </AppDataTable>
       </div>`
   })
-} satisfies Meta
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Rows: Story = {
+export const Rows = meta.story({
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByRole('table', { name: 'Layers' })).toBeVisible()
     await expect(page.getAllByRole('row')).toHaveLength(4)
   }
-}
+})
 
-export const Loading: Story = {
+export const Loading = meta.story({
   render: () => ({
     components: { AppDataTable },
     setup: () => ({ table: useTable({ features, columns, data: [] }) }),
@@ -60,9 +58,9 @@ export const Loading: Story = {
         <AppDataTable :table="table" label="Layers" loading="first" />
       </div>`
   })
-}
+})
 
-export const Empty: Story = {
+export const Empty = meta.story({
   render: () => ({
     components: { AppDataTable },
     setup: () => ({ table: useTable({ features, columns, data: [] }) }),
@@ -73,4 +71,4 @@ export const Empty: Story = {
         </AppDataTable>
       </div>`
   })
-}
+})

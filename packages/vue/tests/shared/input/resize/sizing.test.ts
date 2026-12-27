@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
+import { SceneGraph } from '@open-pencil/scene-graph'
 
 import {
   applyResize,
   cancelResizePreview,
   commitResizePreview
 } from '#vue/shared/input/resize/apply'
+import { draggedSizing, layerSizing } from '#vue/shared/input/resize/sizing'
 import { tryStartResize } from '#vue/shared/input/resize/start'
 import type { DragResize } from '#vue/shared/input/types'
 
@@ -80,5 +82,23 @@ describe('dragging a handle of a Hug frame', () => {
     applyResize(drag, x + 60, y + 40, false, editor)
     cancelResizePreview(drag, editor)
     expect(read(editor, id)).toEqual([200, 150, 200, 100, 'HUG', 'HUG'])
+  })
+})
+
+describe('a drag that resizes text with a relative size', () => {
+  test('lets go of the share on the axis it resized and keeps the other', () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 200 })
+    const text = graph.createNode('TEXT', frame.id, {
+      width: 100,
+      height: 20,
+      textAutoResize: 'NONE',
+      relativeWidth: { percent: 25, basis: 'PARENT' },
+      relativeHeight: { percent: 10, basis: 'PARENT' }
+    })
+    const box = { x: 0, y: 0, width: 100, height: 20 }
+    const sizing = draggedSizing(graph, text, layerSizing(text), box, { ...box, width: 120 })
+    expect(sizing.relativeWidth).toBeNull()
+    expect(sizing.relativeHeight).toEqual({ percent: 10, basis: 'PARENT' })
   })
 })

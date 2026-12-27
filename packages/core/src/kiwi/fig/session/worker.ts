@@ -22,6 +22,21 @@ const PROGRESS_INTERVAL_MS = 1000
 /** New layers per piece of a page load: copying and applying one takes the main thread ~50 ms. */
 const POPULATION_CHUNK_LAYERS = 1000
 
+/**
+ * The images that are views of `archive` as the same views of `shipped`, the archive the main
+ * thread receives, so the message moves one archive rather than cloning it for its images.
+ */
+function imagesOver(
+  images: ReadonlyArray<[string, Uint8Array]>,
+  archive: ArrayBuffer,
+  shipped: ArrayBuffer
+): Array<[string, Uint8Array]> {
+  return images.map(([hash, bytes]) => [
+    hash,
+    bytes.buffer === archive ? new Uint8Array(shipped, bytes.byteOffset, bytes.byteLength) : bytes
+  ])
+}
+
 function respond(message: FigSessionResponse, transfer: Transferable[] = []): void {
   port?.postMessage(message, transfer)
 }
@@ -152,16 +167,17 @@ self.onmessage = async (event: MessageEvent<FigSessionOpenRequest>) => {
     const keepsSession =
       request.options?.populate === 'first-page' || request.options?.populate === 'none'
     session = keepsSession ? opened : undefined
-    const mainThreadArchive = keepsSession ? request.buffer.slice(0) : undefined
+    const shipped = keepsSession ? request.buffer.slice(0) : request.buffer
+    const graph = serializeSceneGraph(opened.graph)
     respond(
       {
         type: 'graph',
-        graph: serializeSceneGraph(opened.graph),
+        graph: { ...graph, images: imagesOver(graph.images, request.buffer, shipped) },
         checkpoint: opened.checkpoint(),
         archiveInfo,
-        archive: mainThreadArchive
+        archive: keepsSession ? shipped : undefined
       },
-      mainThreadArchive ? [mainThreadArchive] : []
+      [shipped]
     )
   } catch (error) {
     respond({ type: 'graph', error: errorMessage(error) })

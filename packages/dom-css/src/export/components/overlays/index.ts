@@ -1,7 +1,11 @@
 import { allElements, PLACEMENT } from '#dom-css/behaviours/states/layers'
-import { restLayerOf, stateStyles } from '#dom-css/behaviours/states/model'
+import {
+  ownerVariants,
+  restLayerOf,
+  stateStyles,
+  type StateStylesOptions
+} from '#dom-css/behaviours/states/model'
 import type { StateElement, StateNode, StateStyles } from '#dom-css/behaviours/states/types'
-import type { SceneGraphToDesignOptions } from '#dom-css/export/projection'
 import { compact } from 'es-toolkit/array'
 import { upperFirst } from 'es-toolkit/string'
 
@@ -14,6 +18,7 @@ import {
   textBinding,
   type Behaviour
 } from '@open-pencil/scene-graph/behaviours'
+import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import { freeStyles } from '../fields'
 import type { ComponentElement, ComponentNode } from '../model'
@@ -106,7 +111,7 @@ function openContent(
   set: SceneNode,
   styles: StateStyles,
   content: StateElement,
-  options: Pick<SceneGraphToDesignOptions, 'vectorElement'>
+  options: StateStylesOptions
 ): { content: StateElement; restId: string | null } {
   const open = stateStyles(graph, set, { ...options, holding: OPEN })
   const drawn = open && allElements(open.root).find((element) => element.key === content.key)
@@ -201,6 +206,31 @@ function placeholderOf(graph: SceneGraph, set: SceneNode, behaviour: Behaviour):
   return typeof definition?.defaultValue === 'string' ? definition.defaultValue : null
 }
 
+// Radix and Reka place a dialog's content as it is, and other content in a fixed, transformed
+// wrapper: a stacking context, inside which a shadow blends with nothing.
+export function wrappedContentLayers(
+  graph: SceneGraph,
+  set: SceneNode,
+  behaviour: Behaviour | null
+): Set<string> {
+  const slot =
+    behaviour && isOverlayKind(behaviour.kind) && behaviour.kind !== 'dialog'
+      ? behaviour.parts.content
+      : undefined
+  const layers = new Set<string>()
+  if (!slot) {
+    return layers
+  }
+  const visit = (node: SceneNode) => {
+    if (slotPropertyId(node) === slot) {
+      layers.add(node.id)
+    }
+    graph.getChildren(node.id).forEach(visit)
+  }
+  ownerVariants(graph, set).forEach(visit)
+  return layers
+}
+
 /**
  * Readies an overlay's markup for Reka and Radix, which render its content in a portal while
  * open and place it beside the trigger: the content drawn open, free of the frames and offsets
@@ -216,7 +246,7 @@ export function overlayModel(
     parts,
     repeated
   }: { parts: Map<StateElement, string>; repeated: Map<StateElement, RepeatedPart> },
-  options: Pick<SceneGraphToDesignOptions, 'vectorElement'>
+  options: StateStylesOptions
 ): OverlayModel | null {
   if (!behaviour || !isOverlayKind(behaviour.kind)) return null
   const drawn = [...parts].find(([, part]) => part === 'content')?.[0]

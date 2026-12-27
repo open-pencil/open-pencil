@@ -3,6 +3,7 @@ import { fromUint8Array } from 'js-base64'
 
 import { expect, test, openPage } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 // Figma desktop 126 draws a frame's name against what it sits on: a white section's frame names
 // stay dark on a dark page, and names fade more on light backgrounds than on dark ones.
@@ -67,8 +68,18 @@ async function showSections(shade: number) {
     store.clearSelection()
     store.requestRender()
   }, shade)
-  await page.mouse.move(2, 2)
-  await canvas.waitForRender()
+  await movePointerAway()
+  await waitForSettledScene(page)
+}
+
+/**
+ * Rests the pointer on an empty corner of the canvas, hovering no layer. Off the canvas it would
+ * rest on the tab bar, whose hover preview covers the canvas's top.
+ */
+async function movePointerAway() {
+  const box = await canvas.canvas.boundingBox()
+  if (!box) throw new Error('No canvas')
+  await page.mouse.move(box.x + box.width - 4, box.y + box.height - 4)
 }
 
 /** The darkest and brightest red channel in a region of the canvas, read from a screenshot. */
@@ -174,8 +185,8 @@ test('a name above a section sits on the page, and a hidden fill does not count'
     store.clearSelection()
     store.requestRender()
   })
-  await page.mouse.move(2, 2)
-  await canvas.waitForRender()
+  await movePointerAway()
+  await waitForSettledScene(page)
   // Over the dark page: light text, brighter than the page.
   expect((await regionRange(118, 40)).brightest).toBeGreaterThan(90)
   // On the hidden fill's section, whose visible fill is white: dark text.

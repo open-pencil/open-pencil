@@ -17,6 +17,7 @@ type CanvasMenuCommand =
   | 'selection.ungroupWhenAvailable'
   | 'selection.moveToPageWhenAvailable'
   | 'selection.arrangeWhenAvailable'
+  | 'selection.isometricWhenAvailable'
   | 'selection.thumbnailWhenAvailable'
 
 type CanvasMenuGroup = readonly CanvasMenuCommand[]
@@ -24,6 +25,7 @@ type CanvasMenuGroup = readonly CanvasMenuCommand[]
 type CanvasMenuTranslations = {
   moveToPage: string
   autoArrange: string
+  isometric: string
 }
 
 export type CanvasMenuOptions = {
@@ -59,7 +61,7 @@ const CANVAS_MENU_GROUPS = [
     'selection.iconActions'
   ],
   ['selection.toggleVisibility', 'selection.toggleLock'],
-  ['selection.flipHorizontal', 'selection.flipVertical'],
+  ['selection.flipHorizontal', 'selection.flipVertical', 'selection.isometricWhenAvailable'],
   ['selection.thumbnailWhenAvailable'],
   ['selection.arrangeWhenAvailable']
 ] satisfies readonly CanvasMenuGroup[]
@@ -97,6 +99,18 @@ function arrangeItem({ commandMenuItem, selection, t }: CanvasMenuOptions): Menu
     ...group.map((command) => commandMenuItem(command))
   ])
   return [{ label: t.autoArrange, sub } satisfies MenuActionNode]
+}
+
+function isometricItem({ commandMenuItem, selection, t }: CanvasMenuOptions): MenuEntry[] {
+  if (!selection.canLayIsometric.value) return []
+  const sub = [
+    commandMenuItem('selection.isometricTop'),
+    commandMenuItem('selection.isometricLeft'),
+    commandMenuItem('selection.isometricRight'),
+    separator(),
+    commandMenuItem('selection.isometricFlat')
+  ]
+  return [{ label: t.isometric, sub } satisfies MenuActionNode]
 }
 
 function componentItems({ commandMenuItem, selection }: CanvasMenuOptions): MenuEntry[] {
@@ -140,6 +154,8 @@ function conditionalCommand(command: CanvasMenuCommand, options: CanvasMenuOptio
   switch (command) {
     case 'selection.moveToPageWhenAvailable':
       return moveToPageItem(options)
+    case 'selection.isometricWhenAvailable':
+      return isometricItem(options)
     case 'selection.arrangeWhenAvailable':
       return arrangeItem(options)
     case 'selection.componentAction':

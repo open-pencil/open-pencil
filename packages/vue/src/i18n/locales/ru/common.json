@@ -46,5 +46,6 @@
   "browserSupport": "Проверить поддержку в браузерах",
   "showPassword": "Показать пароль",
   "hidePassword": "Скрыть пароль",
+  "selected": "Выбрано",
   "typeToConfirm": "Для подтверждения введите «{text}»."
 }

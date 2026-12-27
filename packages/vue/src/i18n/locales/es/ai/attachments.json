@@ -1,0 +1,12 @@
+{
+  "attachImages": "Adjuntar imágenes",
+  "removeImageAttachment": "Quitar imagen {name}",
+  "dropImagesToAttach": "Suelta imágenes para adjuntarlas",
+  "dropImagesAfterReply": "Adjunta imágenes después de la respuesta",
+  "dropImagesLimit": "Hasta {count} imágenes por mensaje",
+  "viewAttachment": "Ver adjunto {name}",
+  "attachmentPreview": "Vista previa del adjunto",
+  "closeAttachmentPreview": "Cerrar vista previa del adjunto",
+  "attachmentImageType": "Elige una imagen PNG, JPEG o WebP.",
+  "attachmentImageSize": "Las imágenes deben ocupar 20 MB como máximo."
+}

@@ -1,5 +1,3 @@
-import attributes from '@comark/vue/plugins/attributes'
-import components from '@comark/vue/plugins/components'
 import linkify from '@comark/vue/plugins/linkify'
 import security from '@comark/vue/plugins/security'
 import taskList from '@comark/vue/plugins/task-list'
@@ -43,12 +41,11 @@ export function isAllowedImageSource(src: string, origin: string): boolean {
 }
 
 /**
- * Plain Markdown with task lists and inline components such as chat references. Raw HTML stays
- * text: Comark's `html`, frontmatter, and alert defaults are left out.
+ * Plain Markdown with task lists. Raw HTML stays text, and so does Comark's own syntax, whose
+ * components and attributes would drop what a reply writes as `array[0]`, `:hover`, or `{ a: 1 }`;
+ * a renderer's own elements, such as chat references, come from links (`links.ts`).
  */
 const plugins: ComarkPlugin[] = [
-  components(),
-  attributes(),
   taskList(),
   linkify(),
   security(createMarkdownSecurityOptions(MARKDOWN_ORIGIN))
@@ -62,8 +59,7 @@ const plugins: ComarkPlugin[] = [
 function autoClose(markdown: string, streaming?: boolean): string {
   return autoCloseMarkdown(markdown, {
     linkMode: 'text-only',
-    syntax: true,
-    attributes: true,
+    syntax: false,
     dropTrailingOpeners: streaming === true
   })
 }

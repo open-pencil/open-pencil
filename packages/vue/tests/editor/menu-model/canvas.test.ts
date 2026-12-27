@@ -22,9 +22,10 @@ function menuIds(isIcon: boolean) {
       canCreateSlot: ref(false),
       canUngroup: ref(false),
       canAutoArrange: ref(false),
+      canLayIsometric: ref(false),
       thumbnailAction: ref<'set' | 'restore' | null>(null)
     } as CanvasMenuOptions['selection'],
-    t: { moveToPage: 'Move to page', autoArrange: 'Auto arrange' }
+    t: { moveToPage: 'Move to page', autoArrange: 'Auto arrange', isometric: 'Isometric' }
   })
   return menu.flatMap((item) => (item.separator ? [] : [item.id]))
 }
@@ -47,6 +48,7 @@ function selection(overrides: Partial<CanvasMenuOptions['selection']> = {}) {
     canCreateSlot: ref(false),
     canUngroup: ref(false),
     canAutoArrange: ref(false),
+    canLayIsometric: ref(false),
     thumbnailAction: ref<'set' | 'restore' | null>(null),
     ...overrides
   } as CanvasMenuOptions['selection']
@@ -60,7 +62,7 @@ function options(overrides: Partial<CanvasMenuOptions> = {}): CanvasMenuOptions 
     otherPages: [],
     moveSelectionToPage: (pageId: string) => pageId,
     selection: selection(),
-    t: { moveToPage: 'Move to page', autoArrange: 'Auto arrange' },
+    t: { moveToPage: 'Move to page', autoArrange: 'Auto arrange', isometric: 'Isometric' },
     ...overrides
   } as CanvasMenuOptions
 }
@@ -106,6 +108,22 @@ describe('buildCanvasContextMenu', () => {
       'selection.flipHorizontal',
       'selection.flipVertical'
     ])
+  })
+
+  test('offers the isometric faces only for layers that turn', () => {
+    const menu = (canLayIsometric: boolean) =>
+      buildCanvasContextMenu(
+        options({ selection: selection({ canLayIsometric: computed(() => canLayIsometric) }) })
+      )
+    const item = menu(true).find((entry) => !entry.separator && entry.label === 'Isometric')
+    expect(item && !item.separator && item.sub ? itemIds(item.sub) : []).toEqual([
+      'selection.isometricTop',
+      'selection.isometricLeft',
+      'selection.isometricRight',
+      '---',
+      'selection.isometricFlat'
+    ])
+    expect(itemIds(menu(false))).not.toContain('Isometric')
   })
 
   test('shows instance actions only for instances', () => {

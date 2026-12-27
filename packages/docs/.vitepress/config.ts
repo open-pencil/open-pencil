@@ -19,6 +19,7 @@ import { untranslatedPageRedirects, withRedirectRules } from './locales/fallback
 import { rootThemeConfig } from './root-theme.ts'
 import { securityTxt } from './security-txt.ts'
 import { BASE, LOCALE_PREFIXES, applyPageSeo, siteHead, withAlternateSitemapLinks } from './seo.ts'
+import { supportBannerHead } from './support-banner.ts'
 
 await ensureBrandAssets(['docs'])
 
@@ -65,7 +66,7 @@ export default defineConfig({
     transformItems: withAlternateSitemapLinks
   },
 
-  head: siteHead,
+  head: [...siteHead, supportBannerHead],
 
   transformPageData(pageData) {
     applyPageSeo(pageData)

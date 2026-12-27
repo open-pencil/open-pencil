@@ -3,12 +3,15 @@ import { describe, expect, test } from 'bun:test'
 import { tool } from 'ai'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { ALL_TOOLS, isToolExposed, toolsToAI } from '@open-pencil/core/tools'
+import { ALL_TOOLS, buildDebugLog, isToolExposed, toolsToAI } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, expectFills } from '@open-pencil/test-support/assert'
 type AdapterTool = { execute(args: Record<string, unknown>): Promise<unknown>; description: string }
 type SDKTool = {
-  execute(args: Record<string, unknown>, call: { toolCallId: string }): Promise<unknown>
+  execute(
+    args: Record<string, unknown>,
+    call: { toolCallId: string; abortSignal?: AbortSignal }
+  ): Promise<unknown>
   description: string
 }
 
@@ -121,6 +124,29 @@ describe('AI adapter', () => {
     const result = (await getTree.execute({})) as PageTreeToolResult
     expect(result.page).toBeTruthy()
     expect(result.children.length).toBeGreaterThan(0)
+  })
+
+  test('builds the API for each call with the signal that stops the turn', async () => {
+    const figma = new FigmaAPI(new SceneGraph())
+    const signals: (AbortSignal | undefined)[] = []
+    const getPage = ALL_TOOLS.find((candidate) => candidate.name === 'get_current_page')
+    if (!getPage) throw new Error('get_current_page tool missing')
+    const tools = toolsToAI(
+      [getPage],
+      {
+        getFigma: (signal) => {
+          signals.push(signal)
+          return figma
+        }
+      },
+      { tool }
+    )
+    const stop = new AbortController()
+    const sdkTool = tools.get_current_page as SDKTool
+
+    await sdkTool.execute({}, { toolCallId: 'page-call', abortSignal: stop.signal })
+
+    expect(signals).toEqual([stop.signal])
   })
 
   test('uses an execution wrapper when provided', async () => {
@@ -247,4 +273,19 @@ describe('AI adapter', () => {
     const result = (await getNode.execute({ id })) as { error: string }
     expect(result.error).toContain('not found')
   })
+})
+
+test('a call that failed with an empty message is not a mutation that changed nothing', () => {
+  const entry = {
+    tool: 'set_fill',
+    args: {},
+    result: { error: '' },
+    error: '',
+    timestamp: 0,
+    durationMs: 1,
+    mutates: true,
+    unchangedProps: ['fills']
+  }
+
+  expect(buildDebugLog([entry]).noopMutations).toHaveLength(0)
 })

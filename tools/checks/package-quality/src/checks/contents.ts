@@ -5,6 +5,7 @@ import {
   discoverPublicPackages,
   type PackageDiagnostic
 } from '@open-pencil/package-artifacts-tools'
+import { hasErrorCode } from '@open-pencil/std/errors'
 
 /**
  * Build output a package must not ship: another workspace package's source, which copies that
@@ -42,7 +43,7 @@ async function builtFiles(directory: string): Promise<string[]> {
       .map((entry) => join(entry.parentPath, entry.name).slice(directory.length + 1))
   } catch (error) {
     // A package not built yet has nothing to check; Publint reports the missing entries.
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
+    if (hasErrorCode(error, 'ENOENT')) return []
     throw error
   }
 }

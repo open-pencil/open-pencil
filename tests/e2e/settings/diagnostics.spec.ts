@@ -164,12 +164,12 @@ test('uncaught errors are listed with their stack and can be filtered and copied
   expect(String(runtime?.attributes.stack)).toContain('TypeError')
 })
 
-test('File › Diagnostics opens its own page, and usage history is switched on the Usage page', async ({
+test('Help › Diagnostics opens its own page, and usage history is switched on the Usage page', async ({
   page
 }) => {
   await page.goto('/?test')
   await new CanvasHelper(page).waitForInit()
-  const menu = await openAppMenu(page, 'File')
+  const menu = await openAppMenu(page, 'Help')
   await menu.getByRole('menuitem', { name: 'Diagnostics…' }).click()
   await expect(page.getByTestId('settings-section-diagnostics')).toHaveAttribute(
     'aria-selected',

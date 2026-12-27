@@ -22,7 +22,7 @@ let plan: { kind: string; tag: string; version: string; source: string; skip: bo
 if (nightly) {
   const repository = process.env.GITHUB_REPOSITORY ?? ''
   const { source, version, skip } = await planNightly(
-    checkoutSources(git, github, repository),
+    checkoutSources(git, github, repository, process.cwd()),
     new Date()
   )
   plan = { kind: 'nightly', tag: NIGHTLY_TAG, version, source, skip }

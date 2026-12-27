@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { ListboxContent, ListboxGroup, ListboxGroupLabel, ListboxItem, ListboxRoot } from 'reka-ui'
+import {
+  ListboxContent,
+  ListboxGroup,
+  ListboxGroupLabel,
+  ListboxItem,
+  ListboxRoot,
+  type AcceptableValue
+} from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, ref, useTemplateRef, type ComponentPublicInstance } from 'vue'
 
@@ -101,6 +108,11 @@ const visibleIds = computed(() => rows.value.map((row) => row.variable.id))
 /** Where a Shift-click range starts: the last token clicked without Shift. */
 const anchorId = ref<string | null>(null)
 
+function selectIds(value: AcceptableValue) {
+  if (Array.isArray(value))
+    selectedIds.value = value.filter((id): id is string => typeof id === 'string')
+}
+
 /**
  * Pointer selection the way lists work elsewhere: Cmd or Ctrl adds or removes a token, Shift
  * selects the range from the last click, and a plain click selects just one.
@@ -197,13 +209,14 @@ function dropEdge(id: string) {
 
 <template>
   <ListboxRoot
-    v-model="selectedIds"
+    :model-value="selectedIds"
     multiple
     selection-behavior="replace"
     :class="ui.root()"
     highlight-on-hover
     data-test-id="token-list"
     @keydown="onKeydown"
+    @update:model-value="selectIds"
   >
     <div :class="ui.header()" :style="columns" aria-hidden="true">
       <span>{{ labels.name }}</span>

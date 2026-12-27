@@ -3,9 +3,14 @@ import { computed, effectScope, ref, shallowRef, watch } from 'vue'
 
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { isFigPagePending } from '@open-pencil/core/io/formats/fig'
-import { createLinter, type LintConfig, type LintFixRequest } from '@open-pencil/core/lint'
+import {
+  createLinter,
+  type LintConfig,
+  type LintFixRequest,
+  type LintTarget
+} from '@open-pencil/core/lint'
 
-import type { AppEditorState } from '@/app/editor/session/types'
+import type { AppEditorState, AppSwitchPage } from '@/app/editor/session/types'
 import { appPreferences, type DesignCheckPreset } from '@/app/settings/preferences/store'
 
 import {
@@ -13,16 +18,17 @@ import {
   markersForIssues,
   mostSevereIssue,
   toDesignIssues,
-  type DesignIssue
+  toIgnoredIssues,
+  type DesignIssue,
+  type PageCheck
 } from './issues'
 import { createPageChecks, pageOf } from './pages'
 
 /** Quiet period after an edit before the page is checked again. */
 const CHECK_DELAY_MS = 180
 
-export interface DesignCheckSnapshot {
+export interface DesignCheckSnapshot extends PageCheck {
   pageId: string
-  issues: DesignIssue[]
 }
 
 function linterConfig(preset: DesignCheckPreset, disabledRules: readonly string[]): LintConfig {
@@ -38,7 +44,11 @@ function linterConfig(preset: DesignCheckPreset, disabledRules: readonly string[
  * Checks run once edits settle and wait out interactive property edits, so a burst of changes
  * costs one check. Nothing runs while both surfaces are off.
  */
-export function createDesignCheck(editor: Editor, state: AppEditorState) {
+export function createDesignCheck(
+  editor: Editor,
+  state: AppEditorState,
+  switchPage: AppSwitchPage
+) {
   const scope = effectScope(true)
   const snapshot = shallowRef<DesignCheckSnapshot | null>(null)
   const panelVisible = ref(false)
@@ -63,8 +73,9 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
     })
   )
 
-  function checkPage(pageId: string): DesignIssue[] {
-    return toDesignIssues(linter.value.lintGraph(editor.graph, [pageId]).messages, pageId)
+  function checkPage(pageId: string): PageCheck {
+    const { messages, ignored } = linter.value.lintGraph(editor.graph, [pageId])
+    return { issues: toDesignIssues(messages, pageId), ignored: toIgnoredIssues(ignored, pageId) }
   }
 
   /** Set while the Lint panel lists the whole document, which needs every page checked. */
@@ -120,7 +131,7 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
       return
     }
     const pageId = state.currentPageId
-    snapshot.value = { pageId, issues: checkPage(pageId) }
+    snapshot.value = { pageId, ...checkPage(pageId) }
   }
 
   function schedule(wait = CHECK_DELAY_MS) {
@@ -159,7 +170,7 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
       snapshot,
       (current) => {
         if (!current) return
-        pages.report(current.pageId, current.issues)
+        pages.report(current.pageId, current)
         // A focused issue the check no longer finds, such as one fixed, has no row left to show.
         const focused = focusedIssueId.value
         if (focused && !current.issues.some(({ id }) => id === focused)) focusedIssueId.value = null
@@ -174,7 +185,7 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
         focusedIssueId.value = null
         editor.setDesignIssueHighlight(null)
         const cached = enabled.value ? pages.fresh(pageId) : null
-        if (cached) snapshot.value = { pageId, issues: [...cached] }
+        if (cached) snapshot.value = { pageId, ...cached }
         publishMarkers()
         if (enabled.value) schedule()
       }
@@ -233,9 +244,34 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
     editor.revealNodes([issue.nodeId])
   }
 
+  async function openLayer(nodeId: string) {
+    const pageId = editor.graph.pageOf(nodeId)
+    if (!pageId) {
+      return
+    }
+    if (pageId === state.currentPageId) {
+      showLayer(nodeId)
+      return
+    }
+    await switchPage(pageId, { beforePresentation: () => showLayer(nodeId) })
+  }
+
+  function showLayer(nodeId: string) {
+    if (editor.graph.pageOf(nodeId) !== state.currentPageId) {
+      return
+    }
+    editor.select([nodeId])
+    editor.revealNodes([nodeId])
+  }
+
   /** Applies fixes as one undo step and re-checks right away, so fixed rows leave at once. */
   function applyFixes(requests: readonly LintFixRequest[]) {
     if (editor.applyLintFixes(requests) > 0) run()
+  }
+
+  /** Ignores findings on their layers, or stops ignoring them, and re-checks right away. */
+  function setIgnored(targets: readonly LintTarget[], ignored: boolean) {
+    if (editor.setLintIgnored(targets, ignored) > 0) run()
   }
 
   function dispose() {
@@ -257,8 +293,10 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
     highlightIssue,
     highlightMarker,
     openIssue,
+    openLayer,
     openMarker,
     applyFixes,
+    setIgnored,
     dispose
   }
 }

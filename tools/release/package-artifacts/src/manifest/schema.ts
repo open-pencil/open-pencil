@@ -38,6 +38,10 @@ export const packageManifestSchema = v.looseObject({
   devDependencies: v.optional(stringsSchema),
   peerDependencies: v.optional(stringsSchema),
   optionalDependencies: v.optional(stringsSchema),
+  /** The systems a package installs on, as npm names them; it installs everywhere without them. */
+  os: v.optional(v.array(nonemptySchema)),
+  cpu: v.optional(v.array(nonemptySchema)),
+  libc: v.optional(v.array(nonemptySchema)),
   exports: v.optional(packageTargetSchema),
   imports: v.optional(v.pipe(objectInputSchema, v.record(v.string(), packageTargetSchema))),
   publishConfig: v.optional(

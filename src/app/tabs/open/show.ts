@@ -33,6 +33,7 @@ export function reusableTabStore(): OpeningTab {
   const source = current?.store.getSourceIdentity()
   const isUntouched =
     current?.kind === 'document' &&
+    current.store.state.preparation === null &&
     current.store.state.documentName === 'Untitled' &&
     !current.store.undo.canUndo &&
     !current.store.hasUnsavedChanges() &&
@@ -55,14 +56,14 @@ export async function releaseOpeningTab(
   if (!opening.created) return
   const tab = getTabForStore(opening.store)
   if (!tab) return
-  // The tab goes even when the recovery copy stays behind, which the next start offers again;
-  // the open's own error is the one to report.
-  if (!keepRecovery) await discardFailedRecovery(tab.store)
+  // Close synchronously with the caller's edit check so recovery I/O cannot leave the failed
+  // tab available for editing just before its store is disposed.
   const wasActive = getActiveTabId() === tab.id
   removeTab(tab)
   if (wasActive && opening.from && getTabsSnapshot().includes(opening.from)) {
     switchTab(opening.from.id)
   }
+  if (!keepRecovery) await discardFailedRecovery(tab.store)
 }
 
 async function discardFailedRecovery(store: EditorStore): Promise<void> {
@@ -98,12 +99,13 @@ export async function showImportedGraph(
   store: EditorStore,
   graph: SceneGraph,
   prepare?: () => void | Promise<void>,
-  load?: DocumentLoadSession
+  load?: DocumentLoadSession,
+  beforeReplace?: () => void
 ): Promise<void> {
   load?.update({ phase: 'materializing', detail: store.state.documentName })
   // The page this tab will show is prepared by switchPage below. Preparing the first page in a
   // staging editor would load its fonts twice, and an inactive Cover page stays lazy until used.
-  await applyImportedDocument(store, graph, load, { prepare: false })
+  await applyImportedDocument(store, graph, load, { prepare: false, beforeReplace })
   void documentReplaced.trigger(store)
   load?.signal.throwIfAborted()
   await prepare?.()

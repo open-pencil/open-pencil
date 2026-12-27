@@ -1,7 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { toUint8Array } from 'js-base64'
 
 import type { AttachmentPresentation } from '@/app/ai/attachment/presentation/types'
+
+import preview from '#storybook/preview'
 
 import ChatAttachmentList from './ChatAttachmentList.vue'
 
@@ -41,7 +42,7 @@ type AttachmentListStoryArgs = {
   attachments: AttachmentPresentation[]
 }
 
-const meta = {
+const meta = preview.type<{ args: AttachmentListStoryArgs }>().meta({
   title: 'App/Chat/Attachments',
   component: ChatAttachmentList,
   parameters: { layout: 'centered' },
@@ -50,11 +51,8 @@ const meta = {
     setup: () => ({ args }),
     template: '<div class="w-96 rounded-xl bg-panel p-3"><ChatAttachmentList v-bind="args" /></div>'
   })
-} satisfies Meta<AttachmentListStoryArgs>
+})
 
-export default meta
-type Story = StoryObj<AttachmentListStoryArgs>
-
-export const Image: Story = { args: { attachments: [image] } }
-export const Node: Story = { args: { attachments: [node] } }
-export const Mixed: Story = { args: { attachments: [node, image] } }
+export const Image = meta.story({ args: { attachments: [image] } })
+export const Node = meta.story({ args: { attachments: [node] } })
+export const Mixed = meta.story({ args: { attachments: [node, image] } })

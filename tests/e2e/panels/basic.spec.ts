@@ -146,6 +146,42 @@ test('the properties panel reopens at one width on a narrow and a wide window', 
   }
 })
 
+// A width saved as a share of the window leaves the panel narrow in a small one.
+test('the zoom stays whole in a narrow properties panel', async ({ browser, baseURL }) => {
+  const context = await openContext(browser, {
+    baseURL,
+    viewport: { width: 1024, height: 700 },
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: new URL(expectDefined(baseURL, 'base URL')).origin,
+          localStorage: [{ name: 'open-pencil:editor-layout', value: '[18,64,18]' }]
+        }
+      ]
+    }
+  })
+  try {
+    const page = await context.newPage()
+    const canvas = new CanvasHelper(page)
+    await page.goto('/?test')
+    await canvas.waitForInit()
+
+    const panel = expectDefined(
+      await page.getByTestId('properties-panel').boundingBox(),
+      'properties panel bounds'
+    )
+    const zoom = expectDefined(
+      await page.getByTestId('properties-panel').getByTestId('zoom-dropdown-trigger').boundingBox(),
+      'zoom bounds'
+    )
+    expect(panel.width).toBeLessThan(190)
+    expect(zoom.x + zoom.width).toBeLessThanOrEqual(panel.x + panel.width)
+  } finally {
+    await context.close()
+  }
+})
+
 test('a keyboard resize survives a reload and hiding the panels', async () => {
   const panel = editor.page.getByTestId('layers-panel')
   const panelWidth = async () =>

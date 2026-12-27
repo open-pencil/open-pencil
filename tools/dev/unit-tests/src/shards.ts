@@ -33,7 +33,7 @@ export const UNIT_TEST_GROUPS = {
     'packages/pen/tests',
     'packages/sketch/tests'
   ],
-  fig: ['packages/fig/tests', 'packages/kiwi/tests'],
+  fig: ['packages/fig/tests', 'packages/kiwi/tests', 'packages/pixso/tests'],
   mcp: ['packages/mcp/tests'],
   render: ['packages/core/tests/canvas'],
   'scene-graph': [

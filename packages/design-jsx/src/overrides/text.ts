@@ -16,24 +16,44 @@ export const AUTO = 'auto'
 export const CURRENT_COLOR = 'currentColor'
 
 /** A percent of the font size, such as `'150%'`, which follows the size as in Figma. */
-const PERCENT_LENGTH = /^(-?\d+(?:\.\d+)?)%$/
+const PERCENT_LENGTH = /^(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)%$/i
 
-/** A line height or letter spacing a prop gives: pixels as a number, or a percent string. */
+/** A line height, letter spacing, or underline length a prop gives: pixels as a number, or a percent string. */
 export function textLengthProp(value: unknown): TextLength | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return pixelLength(clampLayoutPosition(value, MAX_TEXT_LENGTH))
   }
-  const match = typeof value === 'string' ? PERCENT_LENGTH.exec(value.trim()) : null
-  return match ? percentLength(clampLayoutPosition(Number(match[1]), MAX_TEXT_LENGTH)) : undefined
+  const percent = typeof value === 'string' ? percentNumber(value) : undefined
+  return percent === undefined
+    ? undefined
+    : percentLength(clampLayoutPosition(percent, MAX_TEXT_LENGTH))
 }
 
-/** A line height or letter spacing as a prop writes it. */
+/** The number before the sign in a percent string, unless it is too large for one. */
+function percentNumber(value: string): number | undefined {
+  const match = PERCENT_LENGTH.exec(value.trim())
+  const percent = match ? Number(match[1]) : Number.NaN
+  return Number.isFinite(percent) ? percent : undefined
+}
+
+/** A line height, letter spacing, or underline length as a prop writes it. */
 export function textLengthJSX(length: TextLength): number | `${number}%` {
   return length.unit === 'PIXELS' ? length.value : `${length.value}%`
 }
 
 const lengthSchema = v.pipe(v.number(), v.finite())
-const autoLengthSchema = v.union([lengthSchema, v.literal(AUTO)])
+/** An underline's thickness or offset: pixels, a percent of the font size, or null for auto. */
+const autoLengthSchema = v.pipe(
+  v.union([
+    lengthSchema,
+    v.literal(AUTO),
+    v.pipe(
+      v.string(),
+      v.check((value) => percentNumber(value) !== undefined, 'Expected a percent')
+    )
+  ]),
+  v.transform((value) => textLengthProp(value) ?? null)
+)
 /** An OpenType feature or axis tag: four printable ASCII characters, such as `tnum` or `wght`. */
 const openTypeTagSchema = v.pipe(
   v.string(),
@@ -68,10 +88,6 @@ const textPropsSchema = v.object({
   hangingList: v.optional(v.boolean())
 })
 
-function autoLength(value: number | typeof AUTO): number | null {
-  return value === AUTO ? null : value
-}
-
 /**
  * The decoration details, font settings, and text-wide paragraph spacing a `<Text>` or `<Span>`
  * sets. Font settings replace the ones around them as a whole, as CSS's do.
@@ -92,9 +108,8 @@ export function applyTextDetailOverrides(
         : [fillFromValue(color, profile)]
   }
   if (parsed.textDecorationThickness !== undefined)
-    o.textDecorationThickness = autoLength(parsed.textDecorationThickness)
-  if (parsed.textUnderlineOffset !== undefined)
-    o.textUnderlineOffset = autoLength(parsed.textUnderlineOffset)
+    o.textDecorationThickness = parsed.textDecorationThickness
+  if (parsed.textUnderlineOffset !== undefined) o.textUnderlineOffset = parsed.textUnderlineOffset
   if (parsed.textDecorationSkipInk !== undefined)
     o.textDecorationSkipInk = parsed.textDecorationSkipInk
   if (parsed.fontFeatures) {

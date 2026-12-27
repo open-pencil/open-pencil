@@ -83,9 +83,10 @@ test('international text is correct on its first visible paint', async ({ page }
       }
     ]
 
+    const labelIds: string[] = []
     const sampleIds = samples.map((sample, index) => {
       const y = 70 + index * 62
-      store.graph.createNode('TEXT', pageId, {
+      const label = store.graph.createNode('TEXT', pageId, {
         name: `${sample.label} label`,
         x: 88,
         y: y + 4,
@@ -99,6 +100,7 @@ test('international text is correct on its first visible paint', async ({ page }
           { type: 'SOLID', color: { r: 0.25, g: 0.32, b: 0.45, a: 1 }, visible: true, opacity: 1 }
         ]
       })
+      labelIds.push(label.id)
       return store.graph.createNode('TEXT', pageId, {
         name: `${sample.label} sample`,
         x: 330,
@@ -141,7 +143,8 @@ test('international text is correct on its first visible paint', async ({ page }
     fontManager.setCJKFallbackFamily('Noto Sans CJK SC')
     fontManager.setArabicFallbackFamily('Noto Naskh Arabic')
 
-    await store.loadFontsForNodes(sampleIds)
+    // The labels are drawn too, so their face loads with the samples'.
+    await store.loadFontsForNodes([...labelIds, ...sampleIds])
     fontManager.unblockNodes(store.graph, sampleIds)
     for (const id of sampleIds) {
       const node = store.graph.getNode(id)
@@ -385,8 +388,9 @@ test('substituted fonts still request fallbacks for CJK text', async ({ page }) 
       ]
     })
 
-    const deadline = performance.now() + 10_000
-    while (performance.now() < deadline) {
+    // Redraw once a frame until the text is substituted and the fallback has loaded; the test's
+    // own timeout ends the wait if it never does.
+    for (;;) {
       store.renderer.invalidateAllPictures()
       store.requestRender()
       store.renderer.renderFromEditorState(
@@ -404,9 +408,7 @@ test('substituted fonts still request fallbacks for CJK text', async ({ page }) 
       ) {
         break
       }
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 50)
-      })
+      await new Promise(requestAnimationFrame)
     }
 
     const image = await store.renderExportImage([node.id], 2, 'PNG')

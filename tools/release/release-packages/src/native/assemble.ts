@@ -96,11 +96,8 @@ await writeFile(
   JSON.stringify({ version, notes, pub_date: pubDate, platforms }, null, 2)
 )
 
-// Nightlies publish no npm packages.
-const packageFiles = nightly
-  ? []
-  : (await readdir(paths.packages)).filter((name) => name.endsWith('.tgz')).sort()
-if (!nightly && packageFiles.length === 0) throw new Error('Missing npm artifacts')
+const packageFiles = (await readdir(paths.packages)).filter((name) => name.endsWith('.tgz')).sort()
+if (packageFiles.length === 0) throw new Error('Missing npm artifacts')
 
 const packages = await Promise.all(
   packageFiles.map(async (name) => ({ name, ...(await digestFile(join(paths.packages, name))) }))

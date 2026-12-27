@@ -72,3 +72,42 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(dialog).toHaveScreenshot(`stroke-line-${theme}.png`)
   })
 }
+
+test('a stroke cap names itself in a tooltip on keyboard focus, as on hover', async ({ page }) => {
+  await page.goto('/?test')
+  await new CanvasHelper(page).waitForInit()
+  await page.evaluate(() => {
+    const editor = window.openPencil?.getStore?.()
+    if (!editor) throw new Error('Editor unavailable')
+    const id = editor.createShape('RECTANGLE', 100, 100, 180, 120)
+    editor.updateNode(id, {
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          weight: 2,
+          opacity: 1,
+          visible: true,
+          align: 'CENTER'
+        }
+      ]
+    })
+    editor.select([id])
+  })
+  const section = page.getByRole('region', { name: 'Stroke', exact: true })
+  await section.getByRole('button', { name: 'Stroke settings' }).click()
+  const caps = page
+    .getByRole('dialog', { name: 'Stroke settings' })
+    .locator('[data-property="stroke-cap"]')
+  const items = caps.locator('[data-slot="item"]')
+  await items.first().focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(items.nth(1)).toBeFocused()
+  const name = await items.nth(1).getAttribute('aria-label')
+  await expect(page.getByRole('tooltip')).toHaveText(name ?? '')
+
+  await items.nth(2).hover()
+  await expect(page.getByRole('tooltip')).toHaveText(
+    (await items.nth(2).getAttribute('aria-label')) ?? ''
+  )
+})

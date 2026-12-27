@@ -31,6 +31,9 @@ export function useLayout() {
     heightSizing,
     widthSizingOptions,
     heightSizingOptions,
+    widthRelative,
+    heightRelative,
+    relativeBases,
     aspectRatioLocked,
     aspectRatioLockable
   } = createLayoutSelectionState(editor, panels)
@@ -63,6 +66,9 @@ export function useLayout() {
     heightSizing,
     widthSizingOptions,
     heightSizingOptions,
+    widthRelative,
+    heightRelative,
+    relativeBases,
     aspectRatioLocked,
     aspectRatioLockable,
     alignGrid,
@@ -82,6 +88,8 @@ export function useLayout() {
     removeSizeLimit: layoutActions.removeSizeLimit,
     commitProp: layoutActions.commitProp,
     setAxisSizing: layoutActions.setAxisSizing,
+    setRelativeBasis: layoutActions.setRelativeBasis,
+    updateRelativePercent: layoutActions.updateRelativePercent,
     updateAxisSize: layoutActions.updateAxisSize,
     commitAxisSize: layoutActions.commitAxisSize,
     toggleAspectRatioLock: layoutActions.toggleAspectRatioLock,

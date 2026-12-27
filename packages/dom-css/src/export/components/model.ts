@@ -7,7 +7,7 @@ import {
 } from '#dom-css/behaviours/args'
 import { behaviourControls, booleanOf } from '#dom-css/behaviours/controls'
 import { allElements } from '#dom-css/behaviours/states/layers'
-import { ownerVariants, restLayerOf, stateStyles } from '#dom-css/behaviours/states/model'
+import { ownerVariants, restLayerOf } from '#dom-css/behaviours/states/model'
 import { layerClassNames, propAttribute } from '#dom-css/behaviours/states/names'
 import type { StateElement, StateStyles } from '#dom-css/behaviours/states/types'
 import type { LayerMotion } from '#dom-css/types'
@@ -21,7 +21,7 @@ import {
   type Behaviour
 } from '@open-pencil/scene-graph/behaviours'
 
-import type { SceneGraphToDesignOptions } from '../projection'
+import type { ProjectionServices } from '../projection'
 import { claimName, identifierName } from '../storybook/names'
 import { resetButtons } from './buttons'
 import { blockRoot, freePlacedParts, inputOf, numberInput, valueModels } from './fields'
@@ -33,7 +33,13 @@ import {
   type ItemBuilder,
   type ItemKind
 } from './groups'
-import { bindContent, overlayModel, placeTrigger, type OverlayModel } from './overlays'
+import {
+  bindContent,
+  overlayModel,
+  placeTrigger,
+  wrappedContentLayers,
+  type OverlayModel
+} from './overlays'
 import { behaviourParts, primitiveParts } from './parts'
 import {
   booleanProps,
@@ -51,7 +57,13 @@ import {
   type IconReference,
   type UsedLayer
 } from './references'
-import { activeTriggers, tabParts, type ChoiceModel, type RepeatedPart } from './repeats'
+import {
+  activeTriggers,
+  tabParts,
+  componentStyles,
+  type ChoiceModel,
+  type RepeatedPart
+} from './repeats'
 import { shaderLayers, type ShaderLayer } from './shaders'
 import type { ComponentStyling } from './styling'
 import { componentTree } from './tree'
@@ -142,6 +154,8 @@ export interface ComponentElement {
   focusable?: boolean
   /** The shader the layer fills with, which plays behind its content. */
   shader?: ShaderLayer
+  /** The Lottie file the canvas plays, which the component's player loads. */
+  lottie?: string
   /** Its motion on its frame's timeline, played by a Motion element. */
   motion?: LayerMotion
   children: ComponentNode[]
@@ -270,7 +284,7 @@ function generatedKind(kind: Behaviour['kind'], itemOf?: GroupKind): GeneratedKi
  * The component a set with a behaviour generates, or `null` when its kind is not generated
  * yet or its variants have no rest state to start from.
  */
-export interface ComponentModelOptions extends Pick<SceneGraphToDesignOptions, 'vectorElement'> {
+export interface ComponentModelOptions extends ProjectionServices {
   /**
    * The other components generated alongside, which instances of them use rather than
    * drawing their layers.
@@ -483,14 +497,18 @@ export function componentModel(
   const behaviour = readBehaviour(set)
   // A component without a behaviour is plain: its properties are its props.
   const kind = behaviour ? generatedKind(behaviour.kind, options.itemOf) : 'plain'
-  const styles = kind ? stateStyles(graph, set, options) : null
+  const projection = {
+    ...options,
+    ownStackingContexts: wrappedContentLayers(graph, set, behaviour)
+  }
+  const styles = kind ? componentStyles(graph, set, behaviour, projection) : null
   const args = behaviourArgs(graph, set) ?? { booleans: new Map() }
   if (!kind || !styles) return null
   const name = options.name ?? identifierName(set.name, 'Component')
 
   const { parts, alternates, tabs, repeated } = drawnParts(graph, set, behaviour, kind, styles)
   disableDrawnTabs(graph, styles, repeated)
-  const overlay = overlayModel(graph, set, behaviour, styles, { parts, repeated }, options)
+  const overlay = overlayModel(graph, set, behaviour, styles, { parts, repeated }, projection)
 
   // A group's items first, so its item component is used for them rather than a standalone one.
   const variantIds = [styles.restId, ...ownerVariants(graph, set).map((variant) => variant.id)]

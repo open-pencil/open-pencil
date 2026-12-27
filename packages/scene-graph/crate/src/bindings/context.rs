@@ -12,9 +12,9 @@ use open_pencil_fig::index::RecordId;
 use open_pencil_fig::model::NodeChange;
 use open_pencil_fig::properties::Properties;
 
-use super::fields::PaintList;
 use super::layers::{Layer, Overridden};
 use super::read::consumption_entries;
+use crate::records::id_of;
 use crate::records::modes_set;
 use crate::variables::{Id, Literal, Memo, Variables};
 
@@ -87,43 +87,22 @@ impl<'a> Context<'a> {
             .resolve_in(variable, &mode_for, &mut Memo::new())
     }
 
-    /// Whether the nearest instance at or above a layer overrides one of its fields.
+    /// Whether any instance at or above a layer overrides one of its fields (`hasInstanceOverride`).
     pub(super) fn overridden_in_instance(
         &self,
         occurrence: OccurrenceId,
         field: Overridden,
     ) -> bool {
+        let overrides = &self.layer(occurrence).overrides;
         self.ancestry(occurrence)
-            .find(|&at| self.layer(at).instance)
-            .is_some_and(|instance| {
-                self.layer(occurrence)
-                    .overrides
-                    .contains(&(instance, field))
-            })
+            .filter(|&at| self.layer(at).instance)
+            .any(|instance| overrides.contains(&(instance, field)))
     }
 
-    /// Whether a layer is an instance, or a layer an instance copies from its component, with
-    /// a paint list no instance at or above it overrides (`copiesComponentPaints`).
-    pub(super) fn copies_component_paints(
-        &self,
-        occurrence: OccurrenceId,
-        list: PaintList,
-    ) -> bool {
-        let mut copied = false;
-        for at in self.ancestry(occurrence) {
-            if !self.layer(at).instance {
-                continue;
-            }
-            copied = true;
-            if self
-                .layer(occurrence)
-                .overrides
-                .contains(&(at, Overridden::Paints(list)))
-            {
-                return false;
-            }
-        }
-        copied
+    /// Whether the layer is an instance or inside one, which draws it in that instance's
+    /// context (`isInInstance` in `document/bindings/paint.ts`).
+    pub(super) fn in_instance(&self, occurrence: OccurrenceId) -> bool {
+        self.ancestry(occurrence).any(|at| self.layer(at).instance)
     }
 
     /// A record whole, its library references resolved as the reader resolves them.
@@ -169,7 +148,7 @@ impl<'a> Context<'a> {
         let index = &self.document.index;
         let record = self.record(id);
         let mut variables = Vec::new();
-        variables_bound_by(self.variables, &record, &mut variables);
+        variables_bound_by(self.document, &record, &mut variables);
         let mut collections: HashSet<Id> = variables
             .iter()
             .flat_map(|variable| self.variables.collections_resolving(variable))
@@ -237,21 +216,18 @@ impl<'a> Context<'a> {
 
 /// The variables a record's consumption maps name, its text ranges' and its overrides' too
 /// (`variablesBoundBy`).
-fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Vec<Id>) {
+fn variables_bound_by(document: &Document, record: &NodeChange, found: &mut Vec<Id>) {
     fn visit(
-        variables: &Variables,
+        document: &Document,
         data: &open_pencil_fig::model::VariableData,
         found: &mut Vec<Id>,
     ) {
         let Some(value) = data.value.as_deref() else {
             return;
         };
-        if let Some(id) = value
-            .alias
-            .as_deref()
-            .and_then(|alias| variables.reference(alias))
-        {
-            found.push(id);
+        if let Some(alias) = value.alias.as_deref() {
+            let named = document.referenced(alias.guid.as_ref(), alias.asset_ref.as_deref());
+            found.extend(named.as_ref().map(id_of));
         }
         for argument in value
             .expression_value
@@ -260,12 +236,12 @@ fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Ve
             .into_iter()
             .flatten()
         {
-            visit(variables, argument, found);
+            visit(document, argument, found);
         }
     }
     for entry in consumption_entries(record) {
         if let Some(data) = entry.variable_data.as_deref() {
-            visit(variables, data, found);
+            visit(document, data, found);
         }
     }
     for range in record
@@ -274,7 +250,7 @@ fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Ve
         .into_iter()
         .flatten()
     {
-        variables_bound_by(variables, range, found);
+        variables_bound_by(document, range, found);
     }
     for entry in record
         .symbol_data()
@@ -282,6 +258,6 @@ fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Ve
         .into_iter()
         .flatten()
     {
-        variables_bound_by(variables, entry, found);
+        variables_bound_by(document, entry, found);
     }
 }

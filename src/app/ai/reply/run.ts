@@ -260,6 +260,15 @@ export function recordRunBaseline(run: Run, snapshot: PageSnapshot): void {
   if (pageId && !run.baselines.has(pageId)) run.baselines.set(pageId, snapshot)
 }
 
+/**
+ * Lets go of the page copies a finished reply kept, which its `diff_changes` reads until the next
+ * reply starts; a reply still going keeps them. For when memory is short.
+ */
+export function releaseFinishedRunCopies(store: EditorStore): void {
+  const { run } = getRunState(store)
+  if (!run.active) run.baselines.clear()
+}
+
 export function runBaseline(store: EditorStore, pageId: string): PageSnapshot | null {
   return getRunState(store).run.baselines.get(pageId) ?? null
 }

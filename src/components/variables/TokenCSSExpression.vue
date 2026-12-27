@@ -18,7 +18,7 @@ import cssExpressionTheme from '@/theme/variables/css-expression'
 
 import { cssValueDialect } from './formula-field/dialects/css'
 import type { FormulaSelection } from './formula-field/source'
-import type TokenFormulaField from './TokenFormulaField.vue'
+import TokenFormulaField from './TokenFormulaField.vue'
 
 /** A value only CSS can draw, shown where the field is empty. */
 const EXAMPLE = 'clamp(1rem, 4vw, 1.5rem)'

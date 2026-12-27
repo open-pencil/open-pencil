@@ -2,8 +2,16 @@
 
 use std::path::{Path, PathBuf};
 
+use tauri_plugin_fs::FilePath;
+
+/// The resolved path of a document the launch names. It goes through `FilePath::simplified`, as
+/// the paths Tauri's Open dialog returns do, so on Windows it drops the verbatim `\\?\` prefix
+/// unless the path needs it, and the editor finds the tab the document is already open in.
 pub fn file_association_path(path: &Path) -> Option<PathBuf> {
-    let path = path.canonicalize().ok()?;
+    let path = FilePath::Path(path.canonicalize().ok()?)
+        .simplified()
+        .into_path()
+        .ok()?;
     if !path.is_file() {
         return None;
     }
@@ -78,10 +86,38 @@ mod tests {
             url.to_string(),
         ];
 
-        let design = design.canonicalize().expect("the design exists");
+        let design = file_association_path(&design).expect("a design file");
         assert_eq!(
             open_paths_from_args(args, tree.path()),
             vec![design.clone(), design]
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn resolves_a_windows_document_without_the_verbatim_prefix() {
+        let tree = TempTree::new();
+        let design = tree.file("designs/Same Design.fig");
+
+        let path = file_association_path(&design).expect("a design file");
+
+        let canonical = design.canonicalize().expect("the design exists");
+        let ordinary = canonical
+            .to_str()
+            .and_then(|path| path.strip_prefix(r"\\?\"))
+            .expect("a verbatim disk path");
+        assert_eq!(path, PathBuf::from(ordinary));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn keeps_the_verbatim_prefix_on_a_windows_path_too_long_without_it() {
+        let tree = TempTree::new();
+        let folder = "a".repeat(200);
+        let design = tree.file(&format!("{folder}/{folder}/Long Design.fig"));
+
+        let path = file_association_path(&design).expect("a design file");
+
+        assert!(path.to_string_lossy().starts_with(r"\\?\"));
     }
 }

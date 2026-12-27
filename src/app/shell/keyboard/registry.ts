@@ -2,11 +2,14 @@ import { useEditorKeyboard, type EditorShortcut } from '@open-pencil/vue/editor/
 
 import { isCloudBinding, openVersionDialog } from '@/app/cloud/integration'
 import { useComments } from '@/app/comments/use'
+import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import {
   copySelectionProperties,
   pasteClipboardProperties
 } from '@/app/editor/clipboard/properties'
+import { openFindFromKey } from '@/app/editor/find/open'
 import { requestRenameSelection } from '@/app/editor/selection/rename-dialog'
+import { stopFollowingOnEscape } from '@/app/presence/registry'
 import { openSettingsDialog } from '@/app/settings/dialog'
 import { setSnappingPreference } from '@/app/settings/preferences/apply'
 import type { KeyboardShortcutOptions } from '@/app/shell/keyboard/types'
@@ -120,6 +123,24 @@ export function appShortcuts(options: KeyboardShortcutOptions): EditorShortcut[]
       global: true
     },
     {
+      id: 'find',
+      keys: menuKeys('find'),
+      run: () => openFindFromKey(store),
+      global: true
+    },
+    {
+      id: 'find-next',
+      keys: menuKeys('find-next'),
+      run: () => void store.find.step(1),
+      global: true
+    },
+    {
+      id: 'find-previous',
+      keys: menuKeys('find-previous'),
+      run: () => void store.find.step(-1),
+      global: true
+    },
+    {
       id: 'rename-selection',
       keys: menuKeys('selection.rename'),
       run: () => requestRenameSelection(store)
@@ -131,6 +152,15 @@ export function appShortcuts(options: KeyboardShortcutOptions): EditorShortcut[]
       global: true
     },
     { id: 'open-file', keys: menuKeys('open'), run: options.openFileDialog },
+    // Escape stops following before it clears the selection.
+    {
+      id: 'stop-following',
+      keys: 'Escape',
+      run: () => {
+        const active = getActiveEditorStoreOrNull()
+        return active ? stopFollowingOnEscape(active) : false
+      }
+    },
     // An open comment card takes Escape first; with none open the editor's Escape runs.
     { id: 'close-comment-card', keys: 'Escape', run: () => useComments().closeCard() }
   ]

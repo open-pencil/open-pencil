@@ -12,7 +12,7 @@ export function createCodeChapter(context: ChapterContext, player: Player): Prom
     heading: {
       title: 'It is code, too.',
       subtitle:
-        'Anything on the canvas reads as Vue, React, or HTML, with CSS or Tailwind. Instances are components, controls are Reka UI or Radix, variables are tokens.'
+        'Anything on the canvas reads as Vue, React, or HTML, styled with CSS, Tailwind, or Tailwind Variants. Instances are components, controls are Reka UI or Radix, variables are tokens, and timelines play as CSS keyframes or Motion.'
     },
     subject: Instance({ of: player.id }),
     tip: {

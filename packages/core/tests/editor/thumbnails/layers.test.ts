@@ -418,4 +418,19 @@ describe('layer thumbnails', () => {
 
     expect([first.drawn.length, second.drawn.length]).toEqual([2, 2])
   })
+
+  // Text kept off the canvas while its fonts load shows once they have, which can be after the
+  // font that loaded drew every layer again.
+  test('draw a layer again when text inside it shows after its fonts load', () => {
+    const { scheduler, frame, inner, other } = setUp()
+    fontManager.blockNodesUntilFontsResolve(editor.graph, [inner.id])
+    const shown = heard(frame)
+    const elsewhere = heard(other)
+    scheduler.advance()
+
+    fontManager.unblockNodes(editor.graph, [inner.id])
+    scheduler.advance()
+
+    expect([shown.drawn.length, elsewhere.drawn.length]).toEqual([2, 1])
+  })
 })

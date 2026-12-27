@@ -56,7 +56,10 @@ test.if(runsHeavyTests)(
   async () => {
     const graph = await parseFigFile(readFixtureArrayBuffer('gold-preview.fig'))
     // The file saves no size for this copy, only the text "Category" over the component's "Copy".
-    const copy = expectDefined(graph.getNode('0:1273'), 'scaled instance text')
+    const copy = expectDefined(
+      [...graph.getAllNodes()].find((node) => node.type === 'TEXT' && node.text === 'Category'),
+      'scaled instance text'
+    )
     const renderer = await headlessRenderer()
     const uninstall = installTextMeasurer((node, maxWidth) =>
       renderer.measureTextNode(node, maxWidth)
