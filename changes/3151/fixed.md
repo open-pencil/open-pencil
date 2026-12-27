@@ -1,0 +1,1 @@
+- Instances inside a slot keep what you put in their own slots after you edit the slot around them (#3151).
