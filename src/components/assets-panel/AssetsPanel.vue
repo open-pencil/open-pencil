@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal } from 'reka-ui'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
@@ -9,16 +9,17 @@ import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { instancePlacement, openLibraryBrowser, useLibraryService } from '@/app/libraries'
+import { remToPx } from '@/app/shell/root-font-size'
 import { openExternalLink } from '@/app/shell/ui'
 import AssetThumbnail from '@/components/assets-panel/AssetThumbnail.vue'
 import { findAssetPage } from '@/components/assets-panel/page'
 import { assetRows, type AssetView } from '@/components/assets-panel/rows'
-import { useAssetList } from '@/components/assets-panel/useAssetList'
 import { nodeIcon } from '@/components/icons'
 import { useLibraryEntry } from '@/components/libraries/useLibraryEntry'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import { useVirtualRows } from '@/components/ui/list/useVirtualRows'
 import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
 import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
@@ -187,7 +188,13 @@ const assetGroups = computed<AssetGroup[]>(() => {
 })
 
 const rows = computed(() => assetRows(assetGroups.value, assetView.value))
-const { list, containerProps, wrapperProps } = useAssetList(rows, [query, assetView])
+const { list, containerProps, wrapperProps, scrollTo } = useVirtualRows(rows, {
+  height: (row) => remToPx(row.height),
+  overscan: 6
+})
+watch([query, assetView], () => {
+  if (rows.value.length > 0) scrollTo(0)
+})
 
 onMounted(() => {
   void libraryService.refresh(editor)

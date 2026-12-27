@@ -23,6 +23,7 @@ import {
 } from '@open-pencil/vue/primitives/BindableValue'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { useBlurRampEditing } from '@/app/editor/paint-edits/blur-ramp'
 import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
 import PaintField from '@/components/inputs/PaintField.vue'
@@ -31,7 +32,6 @@ import {
   commitDiscretePropertyListChange,
   useBlendModeGroups
 } from '@/components/properties/blend-mode/use'
-import { useBlurRampEditing } from '@/components/properties/effects/blur-ramp'
 import NoiseSettings from '@/components/properties/effects/NoiseSettings.vue'
 import ShaderEffectRows from '@/components/properties/effects/ShaderEffectRows.vue'
 import TextureSettings from '@/components/properties/effects/TextureSettings.vue'

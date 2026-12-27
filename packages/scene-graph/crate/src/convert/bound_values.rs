@@ -1,10 +1,14 @@
 //! A layer's bound values shown on it, with what else each one changes, as the reader's document
-//! binding passes write them (`packages/fig/src/document/bindings/`). A frame that takes another
-//! size does not move the layers in it yet.
+//! binding passes write them (`packages/fig/src/document/bindings/`).
+
+use open_pencil_fig::Expansion;
 
 use super::text::Length;
 use super::{Kind, Layer, TextStyle};
-use crate::bindings::{BoundValue, EffectProperty, Field, LayerValues, PaintList, Target};
+use crate::bindings::{
+    BoundSize, BoundValue, EffectProperty, Field, LayerValues, PaintList, Target,
+};
+use crate::resize::Page;
 
 /// Gives `slot` a value, and says whether that changes it.
 fn put<T: PartialEq>(slot: &mut T, value: T) -> bool {
@@ -41,9 +45,43 @@ impl TextStyle {
     }
 }
 
+/// Shows the values `bound_values` found on the layers of the page it found them for, both by
+/// occurrence. A frame that takes another size moves the layers in it by their constraints.
+///
+/// # Panics
+/// Where either list is not one of every occurrence of `expansion`.
+pub fn bind_page(expansion: &Expansion<'_>, layers: &mut [Option<Layer>], bound: &[LayerValues]) {
+    let occurrences = expansion.occurrences.len();
+    assert_eq!((layers.len(), bound.len()), (occurrences, occurrences));
+    let mut page = Page {
+        expansion,
+        layers,
+        bound,
+    };
+    // Occurrences come parents first, so a layer is placed by its parent's size, then takes its
+    // own.
+    for (at, values) in expansion.occurrences.keys().zip(bound) {
+        for &size in &values.sizes {
+            page.resize(at, size);
+        }
+        if let Some(layer) = &mut page.layers[usize::from(at)] {
+            layer.bind(values);
+        }
+    }
+}
+
 impl Layer {
-    /// Shows the values the layer's bindings, its text style's, and its ranges' styles' give it.
-    pub fn bind(&mut self, bound: &LayerValues) {
+    pub(crate) fn bind_size(&mut self, size: BoundSize) {
+        for (field, side) in [(Field::Width, size.width), (Field::Height, size.height)] {
+            if let Some(side) = side {
+                self.bind_own_field(field, &BoundValue::Number(side));
+            }
+        }
+    }
+
+    /// Shows the values the layer's bindings, its text style's, and its ranges' styles' give it,
+    /// all but its size.
+    fn bind(&mut self, bound: &LayerValues) {
         self.bindings.scale(&bound.scales);
         self.component_scale = Some(bound.scales.layout());
         for (target, value) in &bound.values {
@@ -96,7 +134,7 @@ impl Layer {
     }
 
     /// Drops the layout Figma saved, which was for the text as it was.
-    fn forget_text_layout(&mut self) {
+    pub(crate) fn forget_text_layout(&mut self) {
         self.derived_layout = None;
         self.text.derived_text_glyphs.clear();
         self.vector.text_path_data = None;

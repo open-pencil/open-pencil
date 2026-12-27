@@ -1,6 +1,8 @@
 //! A layer's bound values written into its record, for consumers that read records rather than
 //! scene graph layers, as Figler's effective records did.
 
+use std::borrow::Cow;
+
 use open_pencil_fig::model::{self, NodeChange, Number, NumberUnits};
 
 use super::fields::{EffectProperty, Field, Target};
@@ -74,10 +76,10 @@ fn set_number(record: &mut NodeChange, field: Field, value: f64) {
 /// left to the consumer, since no record field takes it as a number.
 pub fn apply<'a>(
     record: &mut NodeChange,
-    values: impl IntoIterator<Item = (Target, &'a BoundValue)>,
+    values: impl IntoIterator<Item = (Target, Cow<'a, BoundValue>)>,
 ) {
     for (target, value) in values {
-        match (target, value) {
+        match (target, &*value) {
             (Target::Field(Field::Visible), BoundValue::Boolean(visible)) => {
                 record.set_visible(Some(*visible));
             }
@@ -153,7 +155,10 @@ mod tests {
         let mut record = NodeChange::default();
         apply(
             &mut record,
-            [(Target::Field(Field::Height), &BoundValue::Number(20.0))],
+            [(
+                Target::Field(Field::Height),
+                Cow::Owned(BoundValue::Number(20.0)),
+            )],
         );
         assert_eq!(
             record.size().map(|size| (size.x, size.y)),
@@ -203,7 +208,9 @@ mod tests {
         ];
         apply(
             &mut record,
-            values.iter().map(|(target, value)| (*target, value)),
+            values
+                .iter()
+                .map(|(target, value)| (*target, Cow::Borrowed(value))),
         );
         assert_eq!(
             record.size().map(|size| (size.x, size.y)),

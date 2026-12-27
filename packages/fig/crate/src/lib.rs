@@ -21,6 +21,7 @@
 //! ```
 
 mod blobs;
+pub mod constraints;
 pub mod container;
 pub mod expand;
 pub mod index;
