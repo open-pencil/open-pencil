@@ -258,7 +258,8 @@ pub struct Expansion<'a> {
     pub assignment_lists: Vec<Vec<Source>>,
     /// The content frame each occurrence flagged as a slot shows, in tree order.
     pub slots: BTreeMap<OccurrenceId, RecordId>,
-    /// The layers each `Step::Scale`, by its index in `steps`, leaves as they are.
+    /// The layers each `Step::Scale`, by its index in `steps`, leaves as they are: ranges apart
+    /// from each other, in tree order.
     placed: HashMap<usize, Vec<Range<OccurrenceId>>>,
     pub unresolved: Unresolved,
     entered: Vec<Entered>,
@@ -300,17 +301,25 @@ impl<'a> Expansion<'a> {
         if assigned.is_empty() {
             return Vec::new();
         }
-        let filled = self.slots.range(owner..);
-        filled
-            .filter(|(_, content)| assigned.contains(content))
-            .map(|(&slot, _)| OccurrenceId(slot.0 + 1)..self.occurrences[slot].end)
-            .collect()
+        let mut placed: Vec<Range<OccurrenceId>> = Vec::new();
+        for (&slot, content) in self.slots.range(owner..) {
+            // A slot inside another that shows assigned content is already part of it.
+            let inside = placed.last().is_some_and(|layers| slot < layers.end);
+            if !inside && assigned.contains(content) {
+                placed.push(OccurrenceId(slot.0 + 1)..self.occurrences[slot].end);
+            }
+        }
+        placed
     }
 
     /// Whether the scale at `step` applies to an occurrence inside its owner.
     pub(crate) fn scales(&self, step: usize, occurrence: OccurrenceId) -> bool {
-        let placed = self.placed.get(&step);
-        placed.is_none_or(|placed| !placed.iter().any(|layers| layers.contains(&occurrence)))
+        self.placed.get(&step).is_none_or(|placed| {
+            let next = placed.partition_point(|layers| layers.end <= occurrence);
+            placed
+                .get(next)
+                .is_none_or(|layers| occurrence < layers.start)
+        })
     }
 
     /// The components a definition's expansion enters, with the record that chose each.
