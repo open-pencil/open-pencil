@@ -189,6 +189,37 @@ test('a sync keeps the weight a copy takes from its own bound font style', () =>
   expect([copy.opacity, copy.fontStyle, copy.fontWeight]).toEqual([0.5, 'Medium', 500])
 })
 
+test('a sync gives a copy the slant of its layer beside a font style bound to a number', () => {
+  const { graph, page, component, label } = labelWithFaceVariables()
+  const sizes = graph.createCollection('Sizes')
+  const heavy = graph.createVariable('Heavy', 'FLOAT', sizes.id, 700)
+  const placed = expectDefined(graph.createInstance(component.id, page))
+  const [copy] = graph.getChildren(placed.id)
+  graph.updateNode(copy.id, { boundVariables: { fontStyle: heavy.id } })
+  recordInstanceOverride(graph, copy.id, [bindingOverrideField('fontStyle')])
+
+  graph.updateNode(label.id, { italic: true })
+  graph.syncInstances(component.id)
+  expect(copy.italic).toBe(true)
+})
+
+test('a sync gives a copy the weight of the font style its owner binds it to instead', () => {
+  const { graph, page, medium, component, label } = labelWithFaceVariables()
+  const regular = graph.createVariable('Regular', 'STRING', medium.collectionId, 'Regular')
+  const placed = expectDefined(graph.createInstance(component.id, page))
+  const [copy] = graph.getChildren(placed.id)
+  graph.updateNode(copy.id, { boundVariables: { fontStyle: medium.id } })
+  recordInstanceOverride(graph, copy.id, [bindingOverrideField('fontStyle')])
+  reconcileVariableBindings(graph)
+  expect([copy.fontStyle, copy.fontWeight]).toEqual(['Medium', 500])
+
+  const overrides = cloneInstanceOverrideState(placed.instanceOverrides)
+  setInstanceOverride(overrides, [label.id], bindingOverrideField('fontStyle'), regular.id)
+  graph.updateNode(placed.id, { instanceOverrides: overrides })
+  graph.syncInstances(component.id)
+  expect([copy.fontStyle, copy.fontWeight]).toEqual(['Regular', 400])
+})
+
 test("a text's own font binding waits while it uses a text style", () => {
   const { graph, page, family, label } = labelWithFaceVariables()
   const style = graph.createNodeWithId('style:body', 'TEXT', page, {

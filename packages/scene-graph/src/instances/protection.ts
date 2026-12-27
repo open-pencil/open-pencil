@@ -59,28 +59,15 @@ export function syncBindingFields(
   updates.variableBindingScales = scales
 }
 
-function keepsBinding(
-  node: SceneNode,
-  key: string,
-  protectedField: (field: string) => boolean
-): boolean {
-  return (
-    key in node.boundVariables &&
-    (protectedField('boundVariables') || protectedField(bindingOverrideField(key)))
-  )
-}
-
 export function isProtectedSyncField(
   node: SceneNode,
   key: string,
   protectedField: (field: string) => boolean
 ): boolean {
-  // A bound font style gives the weight and slant too.
-  const givesStyle = key === 'fontWeight' || key === 'italic'
   return (
     protectedField(key) ||
-    keepsBinding(node, key, protectedField) ||
-    (givesStyle && keepsBinding(node, 'fontStyle', protectedField))
+    (key in node.boundVariables &&
+      (protectedField('boundVariables') || protectedField(bindingOverrideField(key))))
   )
 }
 

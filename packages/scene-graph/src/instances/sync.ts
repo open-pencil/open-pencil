@@ -89,6 +89,20 @@ function recordedAt(context: CopyScope, copy: SceneNode): ReadonlyMap<string, un
     : instanceOverridesAt(context.owner.instanceOverrides, path)
 }
 
+/** The fields a font style's name gives beside itself. */
+const STYLE_RESULTS: ReadonlySet<string> = new Set(['fontWeight', 'italic'])
+
+/** Whether a copy's own binding names its font style, and with it the weight and slant. */
+function ownsStyleName(
+  graph: SceneGraph,
+  copy: SceneNode,
+  protectedField: (field: string) => boolean
+): boolean {
+  const variable = copy.boundVariables.fontStyle
+  if (!variable || !protectedField(bindingOverrideField('fontStyle'))) return false
+  return typeof graph.resolveVariableForNode(copy.id, variable) === 'string'
+}
+
 /**
  * Brings one copy's fields up to date with the layer it copies. An instance copy also takes the
  * component it shows. Returns whether its constraints placed it elsewhere than the layer.
@@ -107,11 +121,17 @@ export function syncCopy(
     const variable = overridden.get(bindingOverrideField(key))
     return typeof variable === 'string' && variable !== instChild.boundVariables[key]
   }
+  const holds = (key: string) =>
+    isProtectedSyncField(instChild, key, protectedField) && !rebound(key)
   const kept =
     driven.size === 0 && protectedField === NOTHING_PROTECTED
       ? NOTHING_PROTECTED
       : (key: string) =>
-          driven.has(key) || (isProtectedSyncField(instChild, key, protectedField) && !rebound(key))
+          driven.has(key) ||
+          holds(key) ||
+          (STYLE_RESULTS.has(key) &&
+            holds('fontStyle') &&
+            ownsStyleName(graph, instChild, protectedField))
   const componentScale =
     (compChild.componentScale * instParent.componentScale) / compParent.componentScale
   // A swapped copy shows its own component; any other takes the one its layer shows, which a
