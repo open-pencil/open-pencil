@@ -1,0 +1,1 @@
+- Arrange menus distribute selected layers by their left, right, horizontal-center, top, bottom, or vertical-center anchors.
