@@ -1,6 +1,5 @@
 export * from './aspect-ratio'
 export * from './flow'
-export * from './grid'
 export * from './guides'
 export * from './keywords'
 export * from './limits'

@@ -4,7 +4,6 @@ import type { LayoutGrid, LayoutMode, LayoutSizing, SceneNode } from '@open-penc
 import {
   aspectRatioLockEditable,
   counterAxisSpacingOf,
-  newGridTracks,
   layoutSizing,
   layoutSizingError,
   layoutSizingUpdates,
@@ -31,6 +30,7 @@ import {
 import { graphOf } from '#core/figma-api/graph'
 import { atLeast, finiteNumberSchema } from '#core/figma-api/schema'
 import { parseFigma } from '#core/figma-api/validation'
+import { newGridTracks } from '#core/layout/grid/edit'
 
 /** A guide in Figma's plugin shape, whether it was set that way or read from a file. */
 function figmaLayoutGrid(grid: LayoutGrid): Readonly<LayoutGrid> {

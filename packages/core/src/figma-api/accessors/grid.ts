@@ -8,18 +8,7 @@ import * as v from 'valibot'
 
 import type { GridTrack, NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
-import {
-  gridCellProblem,
-  gridCells,
-  gridTracks,
-  gridTrackSize,
-  MAX_GRID_TRACKS,
-  placeInGrid,
-  reorderGridTracks,
-  resizeGrid,
-  type GridAxis,
-  type GridEdit
-} from '@open-pencil/scene-graph/layout'
+import { MAX_GRID_TRACKS } from '@open-pencil/scene-graph/layout'
 import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 
 import {
@@ -39,6 +28,15 @@ import { flushPendingLayout } from '#core/figma-api/pending-layout'
 import type { FigmaNodeProxy } from '#core/figma-api/proxy'
 import { atLeast } from '#core/figma-api/schema'
 import { parseFigma } from '#core/figma-api/validation'
+import { gridCells, gridTracks, TEMPLATE, type GridAxis } from '#core/layout/grid/cells'
+import {
+  gridCellProblem,
+  placeInGrid,
+  reorderGridTracks,
+  resizeGrid,
+  type GridEdit
+} from '#core/layout/grid/edit'
+import { gridTrackSizes } from '#core/layout/grid/tree'
 
 // Grid members of Figma's `GridLayoutMixin` and `GridChildrenMixin`, as Figma desktop answers
 // them. Figma counts rows and columns from 0; the document counts them from 1, as CSS does.
@@ -68,7 +66,6 @@ const UNPLACED_TYPES: ReadonlySet<NodeType> = new Set([
 const TRACK_TYPES = { FR: 'FLEX', FIXED: 'FIXED', AUTO: 'HUG' } as const
 const SIZINGS = { FLEX: 'FR', FIXED: 'FIXED', HUG: 'AUTO' } as const
 
-const TEMPLATE = { row: 'gridTemplateRows', column: 'gridTemplateColumns' } as const
 const SIZES = { row: 'gridRowSizes', column: 'gridColumnSizes' } as const
 
 const countSchema = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_GRID_TRACKS))
@@ -154,7 +151,7 @@ function trackSize(
     const node = raw(target, internals)
     const tracks = gridTracks(graphOf(target), node, axis)
     if (index >= tracks.length) return
-    tracks[index] = storedTrack(size, () => gridTrackSize(graphOf(target), node, axis, index))
+    tracks[index] = storedTrack(size, () => gridTrackSizes(graphOf(target), node, axis)[index])
     updateNode(target, internals, { [TEMPLATE[axis]]: tracks })
   }
   return {
@@ -222,7 +219,7 @@ function sizesAccessor(internals: NodeProxyInternals, axis: GridAxis): PropertyD
         )
       if (count === 0) return
       const tracks = sizes.map((size, index) =>
-        storedTrack(size, () => gridTrackSize(graph, node, axis, index))
+        storedTrack(size, () => gridTrackSizes(graph, node, axis)[index])
       )
       updateNode(this, internals, { [TEMPLATE[axis]]: tracks })
     }
