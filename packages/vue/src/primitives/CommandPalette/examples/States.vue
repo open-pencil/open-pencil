@@ -4,7 +4,6 @@ import { ref } from 'vue'
 import CommandPaletteRoot from '#vue/primitives/CommandPalette/CommandPaletteRoot.vue'
 import type { CommandPaletteGroup } from '#vue/primitives/CommandPalette/types'
 
-const selected = ref('')
 const selectedLabels = ref<string[]>([])
 const labels = {
   searchPlaceholder: 'Search commands…',
@@ -41,7 +40,6 @@ const groups: CommandPaletteGroup[] = [
 <template>
   <div class="space-y-2">
     <CommandPaletteRoot
-      v-model="selected"
       :groups="groups"
       :labels="labels"
       :ui="{

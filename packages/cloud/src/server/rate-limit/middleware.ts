@@ -21,8 +21,11 @@ export type RateLimitPolicy = {
  */
 export type ResourceRateLimitPolicy = RateLimitPolicy & { actorLimit: number }
 
-/** A budget for what the server itself requests, with `siteLimit` capping it per address it asks. */
-export type SiteRateLimitPolicy = RateLimitPolicy & { siteLimit: number }
+/**
+ * A budget for what the server itself requests, with `siteLimit` capping it per address it asks
+ * and `requesterLimit`, where set, per client address whose request makes it ask.
+ */
+export type SiteRateLimitPolicy = RateLimitPolicy & { siteLimit: number; requesterLimit?: number }
 
 export const CLOUD_RATE_LIMITS = {
   publicCapability: { namespace: 'public-capability', windowMs: 60_000, limit: 30 },
@@ -54,14 +57,18 @@ export const CLOUD_RATE_LIMITS = {
   authenticatedMutation: { namespace: 'authenticated-mutation', windowMs: 60_000, limit: 120 },
   servicesToken: { namespace: 'services-token', windowMs: 60_000, limit: 30 },
   billingToken: { namespace: 'billing-token', windowMs: 60_000, limit: 30 },
-  // Fetches of apps' metadata documents, for everyone together and per site that serves them.
+  // Fetches of apps' metadata documents, for everyone together, per site that serves them, and per
+  // address that names them: one address making up client IDs spends its own budget, not the
+  // budget new apps everywhere connect with.
   clientMetadata: {
     namespace: 'client-metadata',
     windowMs: 60_000,
-    limit: 120,
-    siteLimit: 30
+    limit: 600,
+    siteLimit: 30,
+    requesterLimit: 10
   },
-  clientKeys: { namespace: 'client-keys', windowMs: 60_000, limit: 120, siteLimit: 30 },
+  // Each key fetch follows a metadata document, which its requester's budget already counted.
+  clientKeys: { namespace: 'client-keys', windowMs: 60_000, limit: 600, siteLimit: 30 },
   adminRead: { namespace: 'admin-read', windowMs: 60_000, limit: 300 },
   adminMutation: { namespace: 'admin-mutation', windowMs: 60_000, limit: 30 }
 } as const satisfies Record<string, RateLimitPolicy | ResourceRateLimitPolicy | SiteRateLimitPolicy>

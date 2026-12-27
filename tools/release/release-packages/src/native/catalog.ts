@@ -9,18 +9,25 @@ import * as v from 'valibot'
 export const LINUX_RELEASE_IMAGE =
   'ghcr.io/open-pencil/native-release-ci@sha256:f5a3796ee3242d7b3a0ad39002011dedd95366175e8bbc4bc69b84c966ada2e6'
 
+/**
+ * Both macOS builds run on Intel: GitHub cancels a job that waits 15 minutes for an Apple silicon
+ * runner, and it is short of them. The image has the macOS and Xcode of `macos-latest`, and each
+ * build names its own target.
+ */
+const MACOS_RUNNER = 'macos-26-intel'
+
 /** Each desktop build; `container` is the image it runs in, or empty to run on the runner itself. */
 export const desktopBuilds = [
   {
     target: 'aarch64-apple-darwin',
-    platform: 'macos-latest',
+    platform: MACOS_RUNNER,
     label: 'macos-arm64',
     saveBunCache: true,
     container: ''
   },
   {
     target: 'x86_64-apple-darwin',
-    platform: 'macos-latest',
+    platform: MACOS_RUNNER,
     label: 'macos-x64',
     saveBunCache: false,
     container: ''

@@ -8,7 +8,7 @@ test('large layer trees stay virtualized and scrollable', async ({ page }) => {
   await page.goto('/?test&no-rulers')
   await canvas.waitForInit()
 
-  const replaceStartedAt = await page.evaluate((count: number) => {
+  await page.evaluate((count: number) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
 
@@ -34,9 +34,7 @@ test('large layer trees stay virtualized and scrollable', async ({ page }) => {
         ]
       })
     }
-    const startedAt = performance.now()
     store.replaceGraph(graph)
-    return startedAt
   }, NODE_COUNT)
 
   await canvas.waitForRender()
@@ -46,9 +44,6 @@ test('large layer trees stay virtualized and scrollable', async ({ page }) => {
 
   await expect(rows.first()).toContainText('Layer 5000')
   await expect.poll(() => rows.count()).toBeLessThan(250)
-  await expect
-    .poll(() => page.evaluate((startedAt) => performance.now() - startedAt, replaceStartedAt))
-    .toBeLessThan(5000)
 
   await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()

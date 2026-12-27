@@ -1,15 +1,23 @@
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
-import { generateId, SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import {
+  generateId,
+  SceneGraph,
+  type SceneNode,
+  type VectorNetwork
+} from '@open-pencil/scene-graph'
+import { isInstanceLayerId, takeOverrideValuesFromLayers } from '@open-pencil/scene-graph/instances'
+import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 import { remapStyleRunReferences } from '@open-pencil/scene-graph/text'
 
+import { createGeneratedLinks } from '../instance-overrides/generated-frames'
 import {
   reconcileLiveComponentEdits,
   syncSourceLayers
 } from '../instance-overrides/live-component-edits'
-import { materializeInstance } from '../instance-overrides/materialize-instance'
+import { materializeInstance, recordOwnedSlots } from '../instance-overrides/materialize-instance'
 import type {
   InstanceOccurrence,
   InterpretInstanceOptions
@@ -17,13 +25,12 @@ import type {
 import { slotContentLayers } from '../instance-overrides/slot-records'
 import {
   reconcileOccurrenceStructure,
-  linkInstanceSourceChildren,
   mapMaterializedComponentNodes,
   mapInstanceSourceChildren,
   type MaterializedComponentOccurrence
 } from '../instance-overrides/source-children'
 import { nodeChangeToProps } from '../node-change'
-import { generatedFrameCodec } from '../node-change/generated/codecs'
+import { readGeneratedFrame } from '../node-change/generated/codecs'
 import {
   keyframeTracksOf,
   MOTION_RECORD_TYPES,
@@ -31,7 +38,7 @@ import {
   type KeyframeTrackLookup,
   type MotionPresetLookup
 } from '../node-change/motion'
-import { readNodeChangePluginData } from '../node-change/plugin-data'
+import { extractShapeTrack, readNodeChangePluginData } from '../node-change/plugin-data'
 import { linkSlideAnimations } from '../node-change/slides'
 import { applyDocumentEffectBindings } from './bindings/effects'
 import { applyDocumentLayoutBindings } from './bindings/layout'
@@ -40,6 +47,7 @@ import type { BindingReferenceDiagnostic } from './bindings/references'
 import { applyDocumentTextStyleBindings } from './bindings/style'
 import { applyDocumentValueBindings } from './bindings/values'
 import { foldVariantPropertyCopies, type PropertyCopies } from './component/links'
+import { keepMissingComponent, missingComponentProps } from './component/missing'
 import { linkComponentPropertyValues, resolveVariantPropertyValues } from './component/values'
 import type { ComponentConstruction } from './components'
 import { applyDocumentMetadata } from './metadata'
@@ -50,6 +58,7 @@ import {
   materializeVariableResources,
   type UnsupportedVariableExpressionDiagnostic
 } from './variables'
+import { recordMapWrites } from './writes'
 
 export interface DocumentAssemblyOptions extends InterpretInstanceOptions {
   /** Restrict scene population to these source pages plus required component ownership. */
@@ -76,7 +85,10 @@ export function materializeDocument(
   return materializeReader(createDocumentReader(changes, options.pageIds), blobs, options)
 }
 
-/** Own parsed archive records; do not create a second full source tree. */
+/**
+ * Own parsed archive records; do not create a second full source tree. The graph's images are
+ * views of `bytes`, which nothing may write to afterwards.
+ */
 export function materializeFigArchive(
   bytes: ArrayBuffer,
   options: DocumentAssemblyOptions = {}
@@ -306,40 +318,75 @@ function definitionInstances(
   })
 }
 
+/**
+ * The layers a pass creates, recorded as it creates them: telling them apart by the layers the
+ * graph held before would copy every layer id of the document for each page it loads.
+ */
+interface PassLayers {
+  /** Whether the graph held the layer before this pass, as `mergeSavedOrder` reads it. */
+  has(id: string): boolean
+  /** The layers this pass created, in the order it created them. */
+  created(): SceneNode[]
+}
+
 function materializeReaderInto(
   pages: InstanceOccurrence[],
   plan: ComponentConstruction[],
   blobs: Uint8Array[],
   state: AssemblyState,
-  { edited, onProgress, loadedPageIds }: PageLoad
+  load: PageLoad
+): AssemblyState {
+  const writes = recordMapWrites(state.graph.nodes)
+  const layers: PassLayers = {
+    has: (id) => writes.prior.get(id)?.had !== false,
+    created: () => writes.added().flatMap((id) => state.graph.getNode(id) ?? [])
+  }
+  try {
+    return assembleReader(pages, plan, blobs, state, load, layers)
+  } finally {
+    writes.stop()
+  }
+}
+
+function assembleReader(
+  pages: InstanceOccurrence[],
+  plan: ComponentConstruction[],
+  blobs: Uint8Array[],
+  state: AssemblyState,
+  { edited, onProgress, loadedPageIds }: PageLoad,
+  layers: PassLayers
 ): AssemblyState {
   const { graph, sources, components, savedSizeNodes, componentIds } = state
-  const existingNodeIds = new Set(graph.nodes.keys())
   const layoutScales = new Map<string, number>()
+  const links = createGeneratedLinks()
+  const savedPlacements = new Set<string>()
   /** The sizes Figma derived for this pass's instance layers, as materialized. */
   const derivedSizes = new Map<string, { width: number; height: number }>()
-  const rememberDerivedSizes = (nodes: ReadonlyMap<InstanceOccurrence, SceneNode>): void => {
+  const rememberRecords = (nodes: ReadonlyMap<InstanceOccurrence, SceneNode>): void => {
     for (const [occurrence, node] of nodes) {
+      keepMissingComponent(graph, node, occurrence, blobs)
+      links.add(node, occurrence.properties)
       if (occurrence.derivedSize) {
         savedSizeNodes.add(node.id)
         derivedSizes.set(node.id, { width: node.width, height: node.height })
       }
+      if (occurrence.derivedPlacement) savedPlacements.add(node.id)
       if (occurrence.layoutScale !== undefined) layoutScales.set(node.id, occurrence.layoutScale)
     }
   }
   /** A record's layer keeps the record's GUID, unless a layer has it already: a repeated record. */
   const recordId = ({ sourceId }: InstanceOccurrence): string | undefined =>
     graph.isEntityIdTaken(sourceId) ? undefined : sourceId
-  /** Generated frames whose records name other layers, linked once the pass has made them. */
-  const linked: Array<{ node: SceneNode; record: NodeChange }> = []
   /** Slides, whose records name the layers they animate. */
   const slides: NodeChange[] = []
   /**
    * The keyframe tracks and presets a layer's record names, read from the records apart from it
    * that hold them.
    */
-  const motion = (record: NodeChange): Partial<SceneNode> => {
+  const motion = (record: NodeChange, own: VectorNetwork | null): Partial<SceneNode> => {
     const keyframeTracks = keyframeTracksOf(record, state.keyframeTrack)
+    const shape = extractShapeTrack(record, own)
+    if (shape) keyframeTracks[SHAPE_ADDRESS] = shape
     const motionPresets = motionPresetsOf(record, state.motionPreset)
     return {
       ...(Object.keys(keyframeTracks).length > 0 && { keyframeTracks }),
@@ -356,7 +403,8 @@ function materializeReaderInto(
       return
     }
     const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs)
-    Object.assign(props, motion(occurrence.properties))
+    Object.assign(props, motion(occurrence.properties, props.vectorNetwork ?? null))
+    Object.assign(props, missingComponentProps(occurrence))
     if (nodeType === 'DOCUMENT' || nodeType === 'VARIABLE')
       throw new Error(`Unsupported scene type ${nodeType}`)
     const id = recordId(occurrence)
@@ -364,10 +412,10 @@ function materializeReaderInto(
       ? graph.createNodeWithId(id, nodeType, parentId, props)
       : graph.createNode(nodeType, parentId, props)
     sources.set(occurrence.sourceId, node.id)
+    keepMissingComponent(graph, node, occurrence, blobs)
     if (node.type === 'COMPONENT') componentIds.set(occurrence.sourceId, node.id)
-    const codec = generatedFrameCodec(node.type)
-    codec?.read(graph, node, occurrence.properties, blobs)
-    if (codec?.link) linked.push({ node, record: occurrence.properties })
+    readGeneratedFrame(graph, node, occurrence.properties, blobs)
+    links.add(node, occurrence.properties)
     if (node.type === 'SLIDE') slides.push(occurrence.properties)
     for (const child of occurrence.children) createShells(child, node.id)
   }
@@ -409,17 +457,25 @@ function materializeReaderInto(
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
     /** Definitions an earlier step built inside this one: they keep the layers they have. */
     const nested: Array<[InstanceOccurrence, MaterializedComponentOccurrence]> = []
-    const collectExisting = (node: InstanceOccurrence): void => {
+    /** Places built again for records no layer holds, whose new layers take those records. */
+    const missing: InstanceOccurrence[] = []
+    const collectExisting = (node: InstanceOccurrence, parent: string | undefined): void => {
       const id = sources.get(node.sourceId)
-      const existing = id ? graph.getNode(id) : undefined
+      const layer = id ? graph.getNode(id) : undefined
+      // A layer moved live to another parent stays there with its record, so its place here is
+      // built again as a new layer, like a missing layer's.
+      const existing = layer?.parentId === parent ? layer : undefined
       if (existing) existingNodes.set(node, existing)
+      else if (!layer) missing.push(node)
       // A definition deleted since it was built is built again, like any missing layer.
       const component =
         existing && node.properties.type === 'SYMBOL' ? components.get(node.sourceId) : undefined
       if (component) nested.push([node, component])
-      else if (node.mainComponentId === null) node.children.forEach(collectExisting)
+      else if (node.mainComponentId === null) {
+        for (const child of node.children) collectExisting(child, existing?.id)
+      }
     }
-    collectExisting(item.occurrence)
+    collectExisting(item.occurrence, parentId)
     const built = materializeInstance(graph, parentId, item.occurrence, componentIds, {
       blobs,
       motion,
@@ -427,7 +483,11 @@ function materializeReaderInto(
       existingNodes,
       recordId
     })
-    rememberDerivedSizes(built.nodes)
+    rememberRecords(built.nodes)
+    for (const node of missing) {
+      const layer = built.nodes.get(node)
+      if (layer) sources.set(node.sourceId, layer.id)
+    }
     if (deleted && formerParentId) built.root.deletedFrom = layerPath(graph, formerParentId)
     if (edited) {
       reconcileLiveComponentEdits(graph, built)
@@ -442,7 +502,6 @@ function materializeReaderInto(
     }
     const materialized = { root: built.root, nodes }
     keepSlotContentRecords(item.occurrence, built.nodes)
-    linkInstanceSourceChildren(item.occurrence, materialized, components)
     components.set(item.sourceId, { occurrence: item.occurrence, materialized })
     componentIds.set(item.sourceId, materialized.root.id)
     sources.set(item.sourceId, materialized.root.id)
@@ -467,9 +526,8 @@ function materializeReaderInto(
           sourceChildren: mapInstanceSourceChildren(child, components),
           recordId
         })
-        rememberDerivedSizes(materialized.nodes)
+        rememberRecords(materialized.nodes)
         keepSlotContentRecords(child, materialized.nodes)
-        linkInstanceSourceChildren(child, materialized, components)
         if (edited) {
           reconcileLiveComponentEdits(graph, materialized)
           if (materialized.root.componentId) resync.add(materialized.root.id)
@@ -483,30 +541,26 @@ function materializeReaderInto(
       if (graph.getNode(id)?.parentId === parentId) ordered.push(id)
     }
     const parent = graph.getNode(parentId)
-    if (parent) parent.childIds = mergeSavedOrder(graph, parent.childIds, ordered, existingNodeIds)
+    if (parent) parent.childIds = mergeSavedOrder(graph, parent.childIds, ordered, layers)
   }
   for (const page of pages) populateInstances(page)
   // Before instances sync, so they bind and assign the set properties their variants' copies
   // stand for.
   const componentSources = new Map([...componentIds].map(([source, node]) => [node, source]))
-  foldVariantPropertyCopies(
-    graph,
-    [...graph.nodes.values()].filter((node) => !existingNodeIds.has(node.id)),
-    (variant) => state.propertyCopies(componentSources.get(variant.id) ?? variant.id)
+  foldVariantPropertyCopies(graph, layers.created(), (variant) =>
+    state.propertyCopies(componentSources.get(variant.id) ?? variant.id)
   )
   for (const instanceId of resync) graph.syncInstance(instanceId)
   if (resync.size > 0) restoreDerivedSizes(graph, derivedSizes)
   // Records name other layers by GUID, so links wait until every layer of the pass exists,
   // instances and the layers inside them included.
   const layerOf = (sourceId: string) => sources.get(sourceId)
-  for (const { node, record } of linked) {
-    generatedFrameCodec(node.type)?.link?.(graph, node, record, layerOf)
-  }
+  links.link(graph, layerOf)
   for (const record of slides) linkSlideAnimations(graph, record, layerOf)
   // Layers and ranges name their styles by the styles' own IDs, which the records' GUIDs are,
   // so only links to other layers are renamed to the layers this page added.
-  for (const node of graph.getAllNodes()) {
-    if (existingNodeIds.has(node.id) || node.styleRuns.length === 0) continue
+  for (const node of layers.created()) {
+    if (node.styleRuns.length === 0) continue
     node.styleRuns = remapStyleRunReferences(node.styleRuns, {
       variable: (id) => id,
       style: (id) => id,
@@ -514,17 +568,30 @@ function materializeReaderInto(
     })
   }
   // These passes apply to the nodes this page added, not to the whole graph.
-  const materialized = [...graph.nodes.values()].filter((node) => !existingNodeIds.has(node.id))
+  const materialized = layers.created()
   state.definitionTypes ??= seedDefinitionTypes(graph)
   linkComponentPropertyValues(graph, sources, materialized, state.definitionTypes)
+  // Once assignments are linked, nested copies' slots that show content of their own are told
+  // apart from those showing their component's.
+  recordOwnedSlots(graph, materialized)
   graph.preserveSourceMetadataDuring(() => {
     resolveVariantPropertyValues(graph, materialized)
-    applyDocumentLayoutBindings(graph, savedSizeNodes, materialized, layoutScales)
+    applyDocumentLayoutBindings(
+      graph,
+      { sizes: savedSizeNodes, placements: savedPlacements },
+      materialized,
+      layoutScales
+    )
     applyDocumentTextStyleBindings(graph, materialized)
     applyDocumentPaintBindings(graph, materialized)
     applyDocumentEffectBindings(graph, materialized)
     applyDocumentValueBindings(graph, materialized)
     restoreBakedShaderEffects(graph, materialized)
   })
+  // Overrides are recorded while the copies are built; the values they hold are what the layers
+  // show once the passes above resolve their styles and bindings.
+  for (const node of materialized)
+    if (node.type === 'INSTANCE' && !isInstanceLayerId(node.id))
+      takeOverrideValuesFromLayers(graph, node)
   return state
 }

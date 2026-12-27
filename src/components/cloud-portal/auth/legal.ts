@@ -13,7 +13,7 @@ export function legalLinks(messages: CloudPortalMessages, legal: CloudLegalDisco
   }
 }
 
-/** Placeholders kept as written, for `PortalLinkedText` to turn into links. */
+/** Placeholders kept as written, for `LinkedText` to turn into links. */
 const PLACEHOLDERS = { terms: '{terms}', privacy: '{privacy}' }
 
 /** What continuing agrees to, for the documents this server names, or null when it names none. */

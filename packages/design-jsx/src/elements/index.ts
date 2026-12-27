@@ -3,12 +3,14 @@ import { difference } from 'es-toolkit'
 import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { shapeWithTextLabel } from '@open-pencil/scene-graph/generated'
 
-import { REKA_ELEMENTS, rekaRole } from '../behaviours'
+import { BEHAVIOUR_PROPS, REKA_ELEMENTS, rekaRole } from '../behaviours'
 import {
   DESIGN_JSX_PARAGRAPH_PROPERTY_NAMES,
+  DESIGN_JSX_SHAPE_ARTWORK_PROPERTY_NAMES,
   DESIGN_JSX_SPAN_PROPERTY_NAMES,
   DESIGN_JSX_SUPPORTED_PROPERTY_NAMES,
-  DESIGN_JSX_TEXT_PARAGRAPH_PROPERTY_NAMES
+  DESIGN_JSX_TEXT_PARAGRAPH_PROPERTY_NAMES,
+  DESIGN_JSX_TEXT_PROPERTY_NAMES
 } from '../definitions'
 import {
   connectorBindingTarget,
@@ -61,6 +63,11 @@ export type DesignJSXElementDefinition = {
   ownLayer?: OwnLayerRenderer
   /** The layers export writes as this element. */
   writes?: readonly NodeType[]
+  /**
+   * The string prop a streaming preview shows while it is still being written, such as a spec's
+   * Markdown; any other element waits for its opening tag to end.
+   */
+  streamedProp?: string
 }
 
 function rekaDescription(namespace: string, part: string): string {
@@ -82,6 +89,17 @@ function rekaElementDefinitions(): DesignJSXElementDefinition[] {
     })
   )
 }
+
+/**
+ * Props `<Instance>` takes itself. Text, shape, artwork, and control-definition props are left
+ * out so component properties of those names — such as `size`, `step`, or `label` — work on an
+ * instance instead of being shadowed.
+ */
+const INSTANCE_PROPS: readonly string[] = difference(DESIGN_JSX_SUPPORTED_PROPERTY_NAMES, [
+  ...DESIGN_JSX_TEXT_PROPERTY_NAMES,
+  ...DESIGN_JSX_SHAPE_ARTWORK_PROPERTY_NAMES,
+  ...BEHAVIOUR_PROPS
+])
 
 export const DESIGN_JSX_ELEMENTS: DesignJSXElementDefinition[] = [
   {
@@ -184,6 +202,7 @@ export const DESIGN_JSX_ELEMENTS: DesignJSXElementDefinition[] = [
     name: 'Instance',
     runtimeType: 'instance',
     description: 'An instance of a component.',
+    props: INSTANCE_PROPS,
     writes: ['INSTANCE']
   },
   { name: 'View', runtimeType: 'frame', description: 'An alias for Frame.', nodeType: 'FRAME' },
@@ -238,6 +257,7 @@ export const DESIGN_JSX_ELEMENTS: DesignJSXElementDefinition[] = [
     description:
       'A Markdown document on the canvas, one layer per block; `markdown` is its Comark source.',
     schema: specPropsSchema,
+    streamedProp: 'markdown',
     ownLayer: {
       layer: placedOwnLayerPropsSchema,
       render: renderSpecNode,

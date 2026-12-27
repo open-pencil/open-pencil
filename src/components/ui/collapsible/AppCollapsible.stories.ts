@@ -1,13 +1,18 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 
+import preview from '#storybook/preview'
+import { useArgModel } from '#storybook/stories'
+
 import AppCollapsible from './AppCollapsible.vue'
 
-const meta = {
+const meta = preview.type<{ args: { label: string } }>().meta({
   title: 'Design System/Layout/Collapsible',
+  parameters: {
+    docs: { description: { component: 'A section that opens to show what it holds.' } }
+  },
   args: { label: 'Advanced settings' },
   render: (args) => ({
     components: { AppCollapsible, AppButton },
@@ -19,13 +24,10 @@ const meta = {
         </AppCollapsible>
       </div>`
   })
-} satisfies Meta<{ label: string }>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Collapsed: Story = {}
-export const OpenByDefault: Story = {
+export const Collapsed = meta.story()
+export const OpenByDefault = meta.story({
   render: (args) => ({
     components: { AppCollapsible },
     setup: () => ({ args, open: ref(true) }),
@@ -36,8 +38,8 @@ export const OpenByDefault: Story = {
         </AppCollapsible>
       </div>`
   })
-}
-export const WithActions: Story = {
+})
+export const WithActions = meta.story({
   render: (args) => ({
     components: { AppCollapsible, AppButton },
     setup: () => ({ args, open: ref(false) }),
@@ -49,8 +51,8 @@ export const WithActions: Story = {
         </AppCollapsible>
       </div>`
   })
-}
-export const Toggles: Story = {
+})
+export const Toggles = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const trigger = canvas.getByRole('button', { name: 'Advanced settings' })
@@ -59,4 +61,29 @@ export const Toggles: Story = {
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
     await expect(canvas.getByText('Content inside the animated height wrapper.')).toBeVisible()
   }
-}
+})
+
+/**
+ * A section closed and open, as OpenPencil's own UI kit draws it, which behaves as a Reka
+ * collapsible (`parameters.openpencil`).
+ */
+export const Variants = meta.type<{ args: { open: boolean } }>().story({
+  args: { label: 'Layout', open: false },
+  parameters: {
+    openpencil: {
+      variants: { open: 'Open' },
+      behaviour: { values: { open: { property: 'Open', on: 'On', off: 'Off' } } },
+      reka: 'Collapsible',
+      cell: { width: 280, height: 120 }
+    }
+  },
+  render: (args) => ({
+    components: { AppCollapsible },
+    setup: () => ({ args, open: useArgModel(() => args.open) }),
+    template: `
+      <AppCollapsible v-model:open="open" :label="args.label" class="w-64">
+        <template #label>{{ args.label }}</template>
+        <p class="p-2 text-xs text-muted">Auto layout, gap 8</p>
+      </AppCollapsible>`
+  })
+})

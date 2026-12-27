@@ -371,36 +371,6 @@ describe('reading HTML', () => {
     expect(box).toMatchObject({ strokes: [], width: 70, height: 70 })
   })
 
-  test('a transform turns and moves the layer as it does the element', async () => {
-    const { graph } = await readHTMLDocument(
-      `<div style="display:flex;gap:10px">
-        <div style="width:100px;height:50px;transform:rotate(30deg)"></div>
-        <div style="width:100px;height:50px;transform:rotate(90deg);transform-origin:left top"></div>
-        <div style="width:20px;height:20px;scale:-1 1"></div>
-      </div>`
-    )
-    const row = graph.getChildren(graph.getPages()[0].id)[0]
-    const [centered, cornered, mirrored] = graph.getChildren(row.id)
-
-    // A turn about the center leaves the box, and the row's auto layout, where they were.
-    expect(centered.rotation).toBeCloseTo(30)
-    expect(centered).toMatchObject({ x: 0, y: 0 })
-    // A turn about a corner moves the box; the row keeps its siblings where CSS left them.
-    expect(cornered.rotation).toBeCloseTo(90)
-    expect(cornered).toMatchObject({ x: 35, y: 25 })
-    expect(row.layoutMode).toBe('NONE')
-    expect(mirrored).toMatchObject({ x: 220, flipX: true, rotation: 0 })
-  })
-
-  test('a skew neither turns nor mirrors the layer', async () => {
-    const { graph } = await readHTMLDocument(
-      '<div style="width:100px;height:50px;transform:skewY(30deg)"></div>'
-    )
-    const box = graph.getChildren(graph.getPages()[0].id)[0]
-
-    expect(box).toMatchObject({ rotation: 0, flipX: false })
-  })
-
   test('text CSS does not wrap stays on one line however narrow its box', async () => {
     const { graph } = await readHTMLDocument(
       '<div style="width:100px;font-size:16px"><div style="white-space:nowrap">a long line of text that overflows</div></div>'

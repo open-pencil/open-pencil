@@ -15,7 +15,7 @@ export function createClipboardFontActions(ctx: EditorContext) {
       })
       computeAllLayouts(ctx.graph, ctx.state.currentPageId)
       return status.issues
-        .filter((issue) => issue.status === 'unresolved')
+        .filter((issue) => issue.substituteFamily === null)
         .map((issue) => [issue.family, issue.style] as [string, string])
     } finally {
       ctx.getRenderer()?.invalidateAllPictures()

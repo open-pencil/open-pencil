@@ -43,16 +43,27 @@ export function tileWorldBounds(key: TileKey): TileWorldBounds {
   return { minX, minY, maxX: minX + size, maxY: minY + size }
 }
 
+function tileIndexRange(level: number, bounds: TileWorldBounds): TileWorldBounds {
+  const size = tileWorldSize(level)
+  return {
+    minX: Math.floor(bounds.minX / size),
+    minY: Math.floor(bounds.minY / size),
+    maxX: Math.ceil(bounds.maxX / size) - 1,
+    maxY: Math.ceil(bounds.maxY / size) - 1
+  }
+}
+
+export function tileCountForWorldBounds(level: number, bounds: TileWorldBounds): number {
+  const { minX, minY, maxX, maxY } = tileIndexRange(level, bounds)
+  return Math.max(0, maxX - minX + 1) * Math.max(0, maxY - minY + 1)
+}
+
 export function tileKeysForWorldBounds(
   pageId: string,
   level: number,
   bounds: TileWorldBounds
 ): TileKey[] {
-  const size = tileWorldSize(level)
-  const minX = Math.floor(bounds.minX / size)
-  const minY = Math.floor(bounds.minY / size)
-  const maxX = Math.ceil(bounds.maxX / size) - 1
-  const maxY = Math.ceil(bounds.maxY / size) - 1
+  const { minX, minY, maxX, maxY } = tileIndexRange(level, bounds)
   const keys: TileKey[] = []
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) keys.push({ pageId, level, x, y })
@@ -75,4 +86,19 @@ const EXACT_LEVEL_BITS = 20
 export function exactTileLevel(scale: number): number {
   const clamped = Math.min(MAX_TILE_LEVEL, Math.max(MIN_TILE_LEVEL, scale))
   return 2 ** (Math.round(Math.log2(clamped) * 2 ** EXACT_LEVEL_BITS) / 2 ** EXACT_LEVEL_BITS)
+}
+
+/** Whether any of `bounds` lies on the tile; an edge they share does not count. */
+export function tileTouches(key: TileKey, bounds: TileWorldBounds): boolean {
+  const tile = tileWorldBounds(key)
+  return (
+    tile.minX < bounds.maxX &&
+    tile.minY < bounds.maxY &&
+    tile.maxX > bounds.minX &&
+    tile.maxY > bounds.minY
+  )
+}
+
+export function isSameTile(a: TileKey, b: TileKey): boolean {
+  return a.x === b.x && a.y === b.y && a.level === b.level && a.pageId === b.pageId
 }

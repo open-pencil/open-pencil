@@ -108,7 +108,8 @@ describe('rich text import', () => {
           length: 6,
           style: {
             textDecoration: 'UNDERLINE',
-            textUnderlineOffset: 6,
+            textUnderlineOffset: pixelLength(6),
+            textDecorationThickness: percentLength(12.5),
             textDecorationSkipInk: false
           }
         },
@@ -184,6 +185,33 @@ describe('rich text import', () => {
     )
     expect(text?.textCase).toBe('UPPER')
     expect(text?.styleRuns).toEqual([{ start: 5, length: 5, style: { textCase: 'ORIGINAL' } }])
+  })
+
+  test('reads transparent text as a paint of no opacity, which draws nothing', async () => {
+    const [text] = await texts(
+      '<p style="color: #000">Get it on <a href="#" style="color: transparent">Google Play</a></p>'
+    )
+
+    expect(text?.styleRuns).toEqual([
+      expect.objectContaining({
+        start: 10,
+        length: 11,
+        style: expect.objectContaining({
+          fills: [expect.objectContaining({ type: 'SOLID', opacity: 0, visible: true })]
+        })
+      })
+    ])
+  })
+
+  test('gives text beside an element its box’s font width, as CSS inherits it', async () => {
+    const all = await texts(
+      '<h1 style="font: 800 40px Inter; font-stretch: 75%">Bun is <span style="display: inline-block">fast</span></h1>'
+    )
+
+    expect(all.map((text) => text.fontVariations)).toEqual([
+      expect.arrayContaining([{ axis: 'wdth', value: 75 }]),
+      expect.arrayContaining([{ axis: 'wdth', value: 75 }])
+    ])
   })
 
   test('reads the first font family without its single or double quotes', async () => {

@@ -2,6 +2,8 @@
 import { defineCommand, runMain } from 'citty'
 
 import { COMMANDS } from './commands'
+import { reportingFailures } from './failures'
+import { showUsage, withCommandPaths } from './usage'
 
 const { version } = await import('../package.json')
 
@@ -15,4 +17,4 @@ const main = defineCommand({
   subCommands: COMMANDS
 })
 
-void runMain(main)
+void runMain(withCommandPaths(reportingFailures(main)), { showUsage })

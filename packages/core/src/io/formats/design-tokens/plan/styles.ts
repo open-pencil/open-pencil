@@ -10,6 +10,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import { colorProfileSchema } from '@open-pencil/scene-graph/color'
 import { mapEffectColors } from '@open-pencil/scene-graph/copy'
+import { parseCSSLetterSpacing } from '@open-pencil/scene-graph/css'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
 import { percentLength, pixelLength, textLengthSchema } from '@open-pencil/scene-graph/text'
@@ -34,6 +35,7 @@ import {
   typographyValue
 } from '#core/io/formats/design-tokens/styles'
 import { OPENPENCIL_EXTENSION } from '#core/io/formats/design-tokens/types'
+import { trimNumber } from '#core/io/formats/design-tokens/values'
 
 import type { AliasTarget, ImportSkip, ResolvedReference } from './'
 
@@ -147,7 +149,7 @@ function textFields(token: ReadToken, resolve: Resolve): Partial<SceneNode> | nu
 
 /** A token's line height: a multiple of the font size follows it as a percent, pixels stay. */
 function tokenLineHeight(multiplier: number | null, pixels: number | null): TextLength | null {
-  if (multiplier !== null) return percentLength(multiplier * 100)
+  if (multiplier !== null) return percentLength(trimNumber(multiplier * 100))
   return pixels === null ? null : pixelLength(pixels)
 }
 
@@ -167,8 +169,19 @@ function decodedTextFields(token: ReadToken, resolve: Resolve): Partial<SceneNod
     fontWeight: fieldValue(value.fontWeight, resolve, decodeFontWeight) ?? 400,
     // A unitless line height is a multiple of the font size, which follows the size as a percent.
     lineHeight: tokenLineHeight(multiplier, lineHeightPx),
-    letterSpacing: pixelLength(fieldValue(value.letterSpacing, resolve, pixels) ?? 0)
+    letterSpacing: fieldValue(value.letterSpacing, resolve, letterSpacing) ?? pixelLength(0)
   }
+}
+
+/**
+ * A letter spacing in pixels, or, written as CSS in `em` as DESIGN.md writes it, a share of the
+ * font size, which follows the size as a percent.
+ */
+function letterSpacing(raw: unknown): TextLength | null {
+  const css = typeof raw === 'string' ? parseCSSLetterSpacing(raw) : undefined
+  if (css) return css.unit === 'PERCENT' ? percentLength(trimNumber(css.value)) : css
+  const px = pixels(raw)
+  return px === null ? null : pixelLength(px)
 }
 
 /** A typography token as text style fields and the fields its references bind. */

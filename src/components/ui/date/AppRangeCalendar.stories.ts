@@ -1,11 +1,12 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
+
+import preview from '#storybook/preview'
 
 import AppRangeCalendar from './AppRangeCalendar.vue'
 import type { DayRange } from './range'
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Inputs/Range Calendar',
   render: () => ({
     components: { AppRangeCalendar },
@@ -13,18 +14,15 @@ const meta = {
     template: `
       <div class="w-72 bg-panel p-3 text-surface">
         <AppRangeCalendar v-model="range" label="Days" min="2026-09-22" max="2026-10-20" />
-        <p dir="ltr" class="mt-2 text-xs text-muted" data-testid="range">{{ range?.start }} – {{ range?.end }}</p>
+        <p dir="ltr" class="mt-2 text-xs text-muted" data-test-id="range">{{ range?.start }} – {{ range?.end }}</p>
       </div>`
   })
-} satisfies Meta
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Selected: Story = {}
+export const Selected = meta.story()
 
 /** A span is picked with two clicks; the model changes only once both ends are chosen. */
-export const PickASpan: Story = {
+export const PickASpan = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('button', { name: /October 15, 2026/u }))
@@ -32,4 +30,4 @@ export const PickASpan: Story = {
     await userEvent.click(canvas.getByRole('button', { name: /October 17, 2026/u }))
     await expect(canvas.getByTestId('range')).toHaveTextContent('2026-10-15 – 2026-10-17')
   }
-}
+})

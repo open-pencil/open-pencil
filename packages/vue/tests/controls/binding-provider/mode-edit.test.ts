@@ -147,3 +147,27 @@ test('binding resolution uses node modes and reports mixed resolved values', () 
   expect(provider.getBindingId(targets[0] ?? target)).toBe(variable.id)
   expect(provider.getBindingId(target)).toBe(other.id)
 })
+
+test('a deleted variable stays bound but offers no edit of its value', () => {
+  const editor = createEditor()
+  const page = editor.graph.getPages()[0]
+  if (!page) {
+    throw new Error('No page')
+  }
+  const collection = editor.graph.createCollection('Spacing')
+  const variable = editor.graph.createVariable('Gap', 'FLOAT', collection.id, 8)
+  const node = editor.graph.createNode('FRAME', page.id, {})
+  const target = { nodeId: node.id, path: 'width' }
+  const provider = createOpenPencilBindingProvider(editor, {
+    types: ['FLOAT'],
+    resolve: (e, id, bound) =>
+      bound ? e.graph.resolveNumberVariableForNode(bound.nodeId, id) : e.resolveNumberVariable(id),
+    prepareEdit: (e, id, bound) =>
+      prepareModeEdit(e, id, bound, () => e.graph.resolveNumberVariableForNode(bound.nodeId, id))
+  })
+  provider.bind(target, variable.id)
+  editor.removeVariable(variable.id)
+  expect(provider.getBound(target)?.id).toBe(variable.id)
+  expect(provider.resolve(variable.id, target)).toBe(8)
+  expect(prepareBindingEdits(provider, [target])).toBeUndefined()
+})

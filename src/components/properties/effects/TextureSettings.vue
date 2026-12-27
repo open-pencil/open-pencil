@@ -24,6 +24,7 @@ const { effect, index, nodeIds } = defineProps<{
 const emit = defineEmits<{
   scrub: [changes: EffectChange]
   commit: [changes: EffectChange]
+  cancel: []
 }>()
 
 const panels = useMessages('panels')
@@ -47,6 +48,7 @@ function radiusChange(radius: number): Partial<Effect> {
       data-property="texture-size"
       @update:model-value="emit('scrub', grainSizeChange($event))"
       @commit="emit('commit', grainSizeChange($event))"
+      @cancel="emit('cancel')"
     />
     <!-- As in Figma, the grain stays square: the vertical size follows the horizontal one. -->
     <NumberField
@@ -69,6 +71,7 @@ function radiusChange(radius: number): Partial<Effect> {
       data-property="texture-radius"
       @update:model-value="emit('scrub', radiusChange($event))"
       @commit="emit('commit', radiusChange($event))"
+      @cancel="emit('cancel')"
     >
       <template #icon><icon-lucide-sun class="size-3" /></template>
     </VariableNumberField>

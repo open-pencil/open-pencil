@@ -174,15 +174,26 @@ describe('figma.viewport in the app', () => {
     expect(viewOf(tab)).toEqual(before)
   })
 
-  test('a document in a background tab keeps its view', () => {
+  // An agent working in a background tab framed its result for when the person comes back.
+  test('a document in a background tab moves its own view, not the one in front', () => {
     const background = shownDocument()
-    shownDocument()
-    const before = viewOf(background)
+    const front = shownDocument()
+    const frame = background.store.graph.createNode('FRAME', background.store.state.currentPageId, {
+      x: 3000,
+      y: 2000,
+      width: 400,
+      height: 300
+    })
+    const frontView = viewOf(front)
     const figma = makeFigmaFromStore(background.store)
 
-    expect(() => {
-      figma.viewport.zoom = 2
-    }).toThrow()
-    expect(viewOf(background)).toEqual(before)
+    figma.viewport.scrollAndZoomIntoView([figma.wrapNode(frame.id)])
+
+    const { panX, panY, zoom } = background.store.state
+    expect(frame.x * zoom + panX).toBeGreaterThanOrEqual(0)
+    expect((frame.x + frame.width) * zoom + panX).toBeLessThanOrEqual(1000)
+    expect(frame.y * zoom + panY).toBeGreaterThanOrEqual(0)
+    expect((frame.y + frame.height) * zoom + panY).toBeLessThanOrEqual(600)
+    expect(viewOf(front)).toEqual(frontView)
   })
 })

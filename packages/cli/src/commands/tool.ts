@@ -11,7 +11,7 @@ import {
 
 import { pageOptions } from '#cli/app/target'
 import { bold, dim, entity, fmtList, kv, printError, warn } from '#cli/format'
-import { documentWriteOptions, writeFigDocument } from '#cli/headless'
+import { documentWriteOptions, editDocumentFile } from '#cli/headless'
 import { readTextSource } from '#cli/input'
 import { runToolData } from '#cli/tool-data'
 
@@ -37,7 +37,7 @@ function summaryOf(def: ToolDef): string {
 }
 
 const list = defineCommand({
-  meta: { description: 'List the tools available to `tool call`' },
+  meta: { name: 'list', description: 'List the tools available to `tool call`' },
   args: { json },
   run({ args }) {
     if (args.json) {
@@ -66,7 +66,10 @@ const list = defineCommand({
 })
 
 const describe = defineCommand({
-  meta: { description: "Show a tool's description and JSON Schema for its arguments" },
+  meta: {
+    name: 'describe',
+    description: "Show a tool's description and JSON Schema for its arguments"
+  },
   args: {
     name: { type: 'positional', description: 'Tool name', required: true },
     json
@@ -120,6 +123,7 @@ function printResult(result: unknown): void {
 
 const call = defineCommand({
   meta: {
+    name: 'call',
     description: 'Run one tool against the running app, or headlessly against a document file'
   },
   args: {
@@ -147,18 +151,21 @@ const call = defineCommand({
       }
       const def = findTool(args.name)
       const toolArgs = await readToolArgs(args)
-      const { result, graph } = await runToolData(args.file, def.name, toolArgs, args)
-      if (args.json) console.log(JSON.stringify(result, null, 2))
-      else printResult(result)
-
       const outPath = args.output || (args.write ? args.file : undefined)
-      if (!graph || !toolChangesDocument(def)) return
-      if (outPath) {
-        await writeFigDocument(graph, outPath)
-        if (!args.json) console.error(dim(`Written to ${outPath}`))
-      } else if (!args.json) {
-        console.error(warn('Changes were not saved; pass --write or --output'))
-      }
+      const savedPath = toolChangesDocument(def) ? outPath : undefined
+      await editDocumentFile(args.file, savedPath, async (save) => {
+        const { result, graph } = await runToolData(args.file, def.name, toolArgs, args)
+        if (args.json) console.log(JSON.stringify(result, null, 2))
+        else printResult(result)
+
+        if (!graph || !toolChangesDocument(def)) return
+        if (outPath) {
+          await save(graph)
+          if (!args.json) console.error(dim(`Written to ${outPath}`))
+        } else if (!args.json) {
+          console.error(warn('Changes were not saved; pass --write or --output'))
+        }
+      })
     } catch (error) {
       printError(error)
       process.exit(1)
@@ -167,6 +174,9 @@ const call = defineCommand({
 })
 
 export default defineCommand({
-  meta: { description: 'List, describe, and call editor tools (the same set MCP exposes)' },
+  meta: {
+    name: 'tool',
+    description: 'List, describe, and call editor tools (the same set MCP exposes)'
+  },
   subCommands: { list, describe, call }
 })

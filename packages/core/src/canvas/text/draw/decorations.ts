@@ -1,4 +1,4 @@
-import type { Canvas, CanvasKit, Paint } from '@open-pencil/canvaskit'
+import type { Canvas, CanvasKit, Paint, Path, PathBuilder } from '@open-pencil/canvaskit'
 import type { ColorProfile, Fill, SceneNode, StyleRun } from '@open-pencil/scene-graph'
 import { normalizeColor, toExtendedSRGB } from '@open-pencil/scene-graph/color'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
@@ -40,16 +40,22 @@ function solidColor(fills: Fill[]): Fill | undefined {
   return fills.find((fill) => fill.visible && fill.type === 'SOLID')
 }
 
-/** Dots one diameter apart, drawn as one run of round points so a line is one call. */
-function drawDots(ck: CanvasKit, canvas: Canvas, rect: TextDecorationRect, paint: Paint) {
+/** The centre of each dot of a dotted line along it, one diameter apart. */
+function dotCentres(rect: TextDecorationRect): number[] {
   // A line of no thickness has no dots; stepping by it would never end.
-  if (!hasDots(rect)) return
+  if (!hasDots(rect)) return []
   const radius = rect.height / 2
-  const y = rect.y + radius
-  const points: number[] = []
+  const centres: number[] = []
   for (let x = rect.x + radius; x <= rect.x + rect.width - radius; x += rect.height * 2) {
-    points.push(x, y)
+    centres.push(x)
   }
+  return centres
+}
+
+/** Dots drawn as one run of round points so a line is one call. */
+function drawDots(ck: CanvasKit, canvas: Canvas, rect: TextDecorationRect, paint: Paint) {
+  const y = rect.y + rect.height / 2
+  const points = dotCentres(rect).flatMap((x) => [x, y])
   if (points.length === 0) return
   paint.setStyle(ck.PaintStyle.Stroke)
   paint.setStrokeCap(ck.StrokeCap.Round)
@@ -81,7 +87,7 @@ export function decorationInk(rect: TextDecorationRect): VisualBounds | null {
   }
 }
 
-function drawWave(ck: CanvasKit, canvas: Canvas, rect: TextDecorationRect, paint: Paint) {
+function wavePath(ck: CanvasKit, rect: TextDecorationRect): Path {
   // A cosine through the rect's middle that starts in a trough, as Figma draws it.
   const amplitude = rect.height / 2
   const period = rect.height * 3.5
@@ -94,11 +100,38 @@ function drawWave(ck: CanvasKit, canvas: Canvas, rect: TextDecorationRect, paint
   }
   const end = rect.x + rect.width
   path.lineTo(end, y + amplitude * Math.cos(((end - rect.x) / period) * Math.PI * 2))
-  const wave = path.detachAndDelete()
+  return path.detachAndDelete()
+}
+
+function drawWave(ck: CanvasKit, canvas: Canvas, rect: TextDecorationRect, paint: Paint) {
+  const wave = wavePath(ck, rect)
   paint.setStyle(ck.PaintStyle.Stroke)
   paint.setStrokeWidth(rect.height * WAVE_STROKE)
   canvas.drawPath(wave, paint)
   wave.delete()
+}
+
+/** Adds the outline of what one decoration fills: its rect, its dots, or its wave's stroke. */
+export function addDecorationOutline(
+  ck: CanvasKit,
+  outline: PathBuilder,
+  rect: TextDecorationRect
+): void {
+  if (rect.style === 'DOTTED') {
+    const radius = rect.height / 2
+    for (const x of dotCentres(rect)) outline.addCircle(x, rect.y + radius, radius)
+    return
+  }
+  if (rect.style !== 'WAVY') {
+    outline.addRect(ck.XYWHRect(rect.x, rect.y, rect.width, rect.height))
+    return
+  }
+  const wave = wavePath(ck, rect)
+  const stroked = wave.makeStroked({ width: rect.height * WAVE_STROKE })
+  wave.delete()
+  if (!stroked) return
+  outline.addPath(stroked)
+  stroked.delete()
 }
 
 /** Draws one decoration in `paint`, or in `colour` in its place; `paint` is left as it was. */

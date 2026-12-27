@@ -119,7 +119,7 @@ function languageExtensions(language: CodeEditorLanguage): Extension {
   if (language === 'html-css' || language === 'vue') return html()
   return [
     javascript({ jsx: true, typescript: true }),
-    ...(language === 'design-jsx' ? designJSXExtensions() : [])
+    ...(language === 'design-jsx' ? designJSXExtensions(code.value) : [])
   ]
 }
 

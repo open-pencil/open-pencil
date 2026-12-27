@@ -116,7 +116,9 @@ Der Tab **Local MCP** legt die Werkzeuge für [Coding-Agenten und andere MCP-Cli
 
 ## Andere Werkzeuge verbinden {#external-mcp-connections}
 
-In der Desktop-App können Coding-Agenten auch andere [MCP](https://modelcontextprotocol.io/)-Server verwenden, etwa deinen Issue-Tracker. Füge unter **Einstellungen → MCP** bei **MCP-Verbindungen** die Adresse des Servers und, falls er eines braucht, sein Token hinzu und schalte die Verbindung ein: Agenten bekommen keine ausgeschalteten Verbindungen. Füge nur Server hinzu, denen du vertraust: Ihre Werkzeuge handeln mit dem Zugriff, den du ihnen gibst.
+Die KI kann auch andere [MCP](https://modelcontextprotocol.io/)-Server verwenden, etwa deinen Issue-Tracker. Füge unter **Einstellungen → MCP** bei **MCP-Verbindungen** die Adresse des Servers und, falls er eines braucht, sein Token hinzu und schalte die Verbindung ein: Die KI bekommt keine ausgeschalteten Verbindungen. Füge nur Server hinzu, denen du vertraust: Ihre Werkzeuge handeln mit dem Zugriff, den du ihnen gibst.
+
+Mit einem API-Modell fragt der Chat vor jedem Aufruf der Werkzeuge eines anderen Servers: Prüfe, was er senden würde, und klicke auf **Erlauben** oder **Ablehnen**. Wartet die Antwort auf mehrere Aufrufe, geht sie weiter, sobald du jeden beantwortet hast. Coding-Agenten fragen über ihre eigenen Berechtigungsabfragen. Im Browser muss ein Server Anfragen von der Seite erlauben; die Desktop-App hat diese Einschränkung nicht.
 
 ## Benachrichtigt werden
 

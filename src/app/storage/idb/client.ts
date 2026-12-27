@@ -17,6 +17,8 @@ export function defineAppDatabase<Database extends DBSchema>(
 export interface AppDatabase<Database extends DBSchema> {
   /** An open connection: the one in use while it still takes transactions, or a new one. */
   open(): Promise<IDBPDatabase<Database>>
+  /** Closes the connection in use, if any; the next `open` connects again. */
+  close(): Promise<void>
 }
 
 /**
@@ -68,6 +70,12 @@ export function connectAppDatabase<Database extends DBSchema>(
       if (takesTransactions(database)) return database
       drop(current)
       return connection ?? connect()
+    },
+    async close() {
+      const current = connection
+      connection = undefined
+      const database = await current?.catch(() => null)
+      database?.close()
     }
   }
 }

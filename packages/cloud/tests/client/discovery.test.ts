@@ -16,6 +16,7 @@ const discovery = {
     emailPassword: {
       signIn: true,
       signUp: true,
+      listed: true,
       minimumPasswordLength: 15,
       captcha: {
         provider: 'cloudflare-turnstile' as const,

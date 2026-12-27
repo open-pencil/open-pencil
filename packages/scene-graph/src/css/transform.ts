@@ -241,16 +241,12 @@ const ORIGIN_KEYWORDS: Partial<Record<string, { axis: 'x' | 'y' | 'either'; frac
 }
 
 /**
- * Where a CSS `transform-origin` puts the point an element transforms about, from its border
- * box's top left corner. Its center when it is unset or cannot be read.
+ * Where a CSS position of one or two parts is in `box`, from its top left corner: keywords,
+ * percentages, and lengths, the horizontal part first unless a keyword says otherwise, as
+ * `top left` does. Null for anything else.
  */
-export function parseCSSTransformOrigin(value: string | undefined, box: CSSTransformBox): Vector {
-  const center = { x: box.width / 2, y: box.height / 2 }
-  const tokens = splitCSSValue(value?.trim() ?? '')
-  // A third value is the depth, which must be a length; anything past it is not an origin.
-  const depthOk = tokens.length < 3 || (tokens.length === 3 && depth(tokens[2]))
-  if (tokens.length === 0 || !depthOk) return center
-  const parts = tokens.slice(0, 2)
+export function parseCSSPosition(parts: readonly string[], box: CSSTransformBox): Vector | null {
+  if (parts.length === 0 || parts.length > 2) return null
   // A vertical keyword first, as in `top left`, names the y offset.
   const [first = 'center', second = 'center'] = parts.map((part) => part.toLowerCase())
   const swapped = ORIGIN_KEYWORDS[first]?.axis === 'y' || ORIGIN_KEYWORDS[second]?.axis === 'x'
@@ -262,5 +258,18 @@ export function parseCSSTransformOrigin(value: string | undefined, box: CSSTrans
   }
   const ox = resolve(x, box.width, 'x')
   const oy = resolve(y, box.height, 'y')
-  return ox === null || oy === null ? center : { x: ox, y: oy }
+  return ox === null || oy === null ? null : { x: ox, y: oy }
+}
+
+/**
+ * Where a CSS `transform-origin` puts the point an element transforms about, from its border
+ * box's top left corner. Its center when it is unset or cannot be read.
+ */
+export function parseCSSTransformOrigin(value: string | undefined, box: CSSTransformBox): Vector {
+  const center = { x: box.width / 2, y: box.height / 2 }
+  const tokens = splitCSSValue(value?.trim() ?? '')
+  // A third value is the depth, which must be a length; anything past it is not an origin.
+  const depthOk = tokens.length < 3 || (tokens.length === 3 && depth(tokens[2]))
+  if (tokens.length === 0 || !depthOk) return center
+  return parseCSSPosition(tokens.slice(0, 2), box) ?? center
 }

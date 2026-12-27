@@ -8,7 +8,7 @@ import {
   patternSourceDependencies,
   slotContentDependencies
 } from './component/dependencies'
-import { createResourceResolver } from './resource-reference'
+import { createResourceResolver, type ResourceResolver } from './resource-reference'
 import { shaderDependencies } from './shaders/definitions'
 import { styleDependencies } from './style-dependencies'
 
@@ -24,6 +24,31 @@ export interface SceneDependencyClosure {
   /** Slot content frames instance assignments name that the archive does not contain. */
   missingSlotContentIds: ReadonlySet<string>
   externalPreferredKeys: ReadonlySet<string>
+}
+
+/**
+ * What a dependency closure reads that does not change with the pages selected, made once per
+ * document: every page load walks from it, and building it reads every record.
+ */
+export interface SceneDocument {
+  readonly index: SourceIndex
+  readonly resolveReference: ResourceResolver
+  /** Every record's ID. */
+  readonly ids: ReadonlySet<string>
+  /** The pages' records, in record order. */
+  readonly pages: readonly NodeChange[]
+}
+
+export function createSceneDocument(
+  changes: readonly NodeChange[],
+  index: SourceIndex
+): SceneDocument {
+  return {
+    index,
+    resolveReference: createResourceResolver(changes),
+    ids: new Set(index.sources.keys()),
+    pages: changes.filter((node) => node.type === 'CANVAS')
+  }
 }
 
 function validatePageSelection(
@@ -68,17 +93,15 @@ export function isDeletedStyle(record: NodeChange): boolean {
 
 /** Plan reachability without deleting records or expanding unrelated internal siblings. */
 export function collectSceneDependencies(
-  changes: readonly NodeChange[],
+  document: SceneDocument,
   pageIds: ReadonlySet<string> | undefined,
-  index: SourceIndex,
-  /** The whole record for one of `changes`, when they are headers that leave fields out. */
+  /** The whole record for one of the document's, when they are headers that leave fields out. */
   whole: (record: NodeChange) => NodeChange = (record) => record,
   /** Records read with what they depend on besides the pages, such as a variant built on demand. */
   rootIds: readonly string[] = []
 ): SceneDependencyClosure {
-  const resolveReference = createResourceResolver(changes)
-  const { sources, children } = index
-  const availableIds = new Set(sources.keys())
+  const { resolveReference, ids: availableIds } = document
+  const { sources, children } = document.index
   const contentIds = new Set<string>()
   const ancestorIds = new Set<string>()
   const externalPreferredKeys = new Set<string>()
@@ -115,12 +138,8 @@ export function collectSceneDependencies(
       sibling.type === 'SYMBOL' ? (idOf(sibling) ?? []) : []
     )
   }
-  const pending = changes
-    .filter(
-      (node) =>
-        node.type === 'CANVAS' &&
-        (pageIds ? pageIds.has(idOf(node) ?? '') : node.internalOnly !== true)
-    )
+  const pending = document.pages
+    .filter((node) => (pageIds ? pageIds.has(idOf(node) ?? '') : node.internalOnly !== true))
     .flatMap((node) => idOf(node) ?? [])
   appendAll(pending, rootIds)
   while (pending.length) {

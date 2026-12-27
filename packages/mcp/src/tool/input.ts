@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises'
 import { fromUint8Array } from 'js-base64'
 import * as v from 'valibot'
 
+import type { MCPRoots } from '#mcp/root'
 import { readInsideRoot, resolveSafePath } from '#mcp/tool/output'
 
 interface FileInput {
@@ -28,6 +29,11 @@ const FILE_INPUTS: Partial<Record<string, FileInput>> = {
   }
 }
 
+/** Whether a tool also takes a file to read in place of inline data. */
+export function readsFileInput(toolName: string): boolean {
+  return FILE_INPUTS[toolName] !== undefined
+}
+
 /** A tool's input with its file argument beside the data it replaces, both then optional. */
 export function withFileInput(toolName: string, entries: v.ObjectEntries): v.ObjectEntries {
   const input = FILE_INPUTS[toolName]
@@ -44,7 +50,7 @@ export function withFileInput(toolName: string, entries: v.ObjectEntries): v.Obj
 export async function readFileInput(
   toolName: string,
   args: Record<string, unknown>,
-  root: string,
+  root: MCPRoots,
   /** Asked before the file is read, with its canonical path. */
   consent?: (path: string) => Promise<void>
 ): Promise<Record<string, unknown>> {

@@ -25,12 +25,24 @@ describe('minimap geometry', () => {
     })
   })
 
-  test('the world stays on the content while the view is over it, even past its edge', () => {
+  test('the world stays on the content while the view is inside it', () => {
     const content = { minX: 0, minY: 0, maxX: 1000, maxY: 500 }
-    const overEdge = { minX: -300, minY: -100, maxX: 200, maxY: 300 }
+    const inside = { minX: 100, minY: 100, maxX: 500, maxY: 400 }
 
-    expect(minimapWorld(content, overEdge, null, true)).toEqual(content)
-    expect(minimapWorld(content, overEdge, content, false)).toEqual(content)
+    expect(minimapWorld(content, inside, null, true)).toEqual(content)
+  })
+
+  test('the world widens with a view past the content’s edge, and settling there keeps it', () => {
+    const content = { minX: 0, minY: 0, maxX: 1000, maxY: 500 }
+    const overEdge = { minX: 100, minY: -100, maxX: 500, maxY: 200 }
+    const further = { minX: 100, minY: -300, maxX: 500, maxY: 0 }
+    const widened = { minX: 0, minY: -300, maxX: 1000, maxY: 500 }
+
+    expect(minimapWorld(content, overEdge, null, true)).toEqual({ ...content, minY: -100 })
+    // Scrolling up off the content and pausing on the way never zooms the map back in.
+    const moving = minimapWorld(content, further, content, false)
+    expect(moving).toEqual(widened)
+    expect(minimapWorld(content, further, moving, true)).toEqual(widened)
   })
 
   test('the world takes in a view off the content, and grows only while the view moves', () => {

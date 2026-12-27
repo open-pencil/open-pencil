@@ -1,7 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
 import type { Compaction } from '@/app/ai/chat/compaction/marker'
+
+import preview from '#storybook/preview'
 
 import ChatCompactionDivider from './ChatCompactionDivider.vue'
 
@@ -10,7 +11,7 @@ type DividerStoryArgs = {
   tokensAfter?: number | null
 }
 
-const meta = {
+const meta = preview.type<{ args: DividerStoryArgs }>().meta({
   title: 'App/Chat/Compaction Divider',
   component: ChatCompactionDivider,
   parameters: { layout: 'centered' },
@@ -20,12 +21,9 @@ const meta = {
     template:
       '<div class="w-96 rounded-xl bg-panel p-4 text-surface"><ChatCompactionDivider v-bind="args" /></div>'
   })
-} satisfies Meta<DividerStoryArgs>
+})
 
-export default meta
-type Story = StoryObj<DividerStoryArgs>
-
-export const Summary: Story = {
+export const Summary = meta.story({
   args: {
     compaction: {
       summary:
@@ -40,11 +38,11 @@ export const Summary: Story = {
     await userEvent.click(canvas.getByRole('button', { name: /Conversation compacted/ }))
     await expect(canvas.getByText('45.1K → 33.9K tokens')).toBeVisible()
   }
-}
+})
 
 /** An agent such as Pi compacted its own context and reported no summary. */
-export const Agent: Story = {
+export const Agent = meta.story({
   args: {
     compaction: { summary: '', trigger: 'manual', tokensBefore: null, agent: true }
   }
-}
+})

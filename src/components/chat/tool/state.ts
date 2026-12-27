@@ -2,7 +2,8 @@ import { getToolName } from 'ai'
 
 import type { ToolCallPart } from '@/app/ai/chat/tool-calls/display'
 
-export type ToolDisplayState = 'pending' | 'done' | 'error'
+/** `approval`: the call waits for the person to allow it; `denied`: they did not. */
+export type ToolDisplayState = 'pending' | 'approval' | 'denied' | 'done' | 'error'
 
 export type ToolStateInput = {
   toolName: string
@@ -42,6 +43,8 @@ export function classifyToolState({ toolName, state, output }: ToolStateInput): 
   }
 
   if (state === 'output-available') return 'done'
+  if (state === 'approval-requested') return 'approval'
+  if (state === 'output-denied') return 'denied'
   return 'pending'
 }
 

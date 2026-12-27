@@ -83,7 +83,7 @@ export function drawBlock(
   }
 }
 
-/** Draws a checklist item's box in its list's color, its left edge at `x` on the baseline `y`. */
+/** Draws a checklist item's box in its paint or its list's color, its left edge at `x` on the baseline `y`. */
 function drawCheckbox(
   ck: CanvasKit,
   canvas: Canvas,
@@ -96,6 +96,11 @@ function drawCheckbox(
     appendOutlineCommand(builder, command, x, y)
   }
   const path = builder.detachAndDelete()
+  if (marker.paint) {
+    canvas.drawPath(path, marker.paint)
+    path.delete()
+    return
+  }
   const paint = new ck.Paint()
   try {
     paint.setAntiAlias(true)

@@ -140,7 +140,7 @@ const states: Array<{
   { label: 'Locked', node: node('Locked', { locked: true }), selected: false, chrome: chrome() },
   {
     label: 'Slot',
-    node: node('Slot', { type: 'FRAME', layoutMode: 'VERTICAL', slot: true }),
+    node: node('Slot', { type: 'FRAME', layoutMode: 'VERTICAL', role: 'slot' }),
     selected: false,
     chrome: chrome()
   },

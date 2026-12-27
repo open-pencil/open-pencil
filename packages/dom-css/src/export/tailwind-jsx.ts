@@ -7,10 +7,9 @@ import { reactAttribute } from './attributes'
 import { shaderEffectAttributes } from './components/shaders'
 import { SHADER_UTILITIES } from './components/styling'
 import { mergeClassNames, serializeTailwindClasses } from './html'
-import { sceneNodeToDesignDocument, type SceneGraphToDesignOptions } from './projection'
+import { sceneNodeToDesignDocument, type ProjectionServices } from './projection'
 
 /** Engine services the projection takes, such as drawing vector layers as SVG. */
-type ProjectionServices = Pick<SceneGraphToDesignOptions, 'vectorElement'>
 
 /**
  * Scene text layers become paragraphs, whose margins Tailwind's preflight removes; text laid
@@ -129,14 +128,14 @@ function collectLayerIds(node: DesignNode, layerIds: Array<string | null>): void
 export function sceneNodesToTailwindJSXWithLayers(
   graph: SceneGraph,
   nodeIds: string[],
-  { vectorElement }: ProjectionServices = {}
+  services: ProjectionServices = {}
 ): TailwindJSXWithLayers {
   const layerIds: Array<string | null> = []
   const blocks: string[] = []
   for (const id of nodeIds) {
     const document = sceneNodeToDesignDocument(graph, id, {
       includeSourceIds: false,
-      vectorElement
+      ...services
     })
     const code = designDocumentToTailwindJSX(document)
     if (!code) continue

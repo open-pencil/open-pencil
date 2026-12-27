@@ -6,7 +6,7 @@ import {
   type GroupFitOptions
 } from '@open-pencil/scene-graph/group-bounds'
 
-import { canMakeBooleanSourceNode, groupFitOptions } from '#core/canvas/boolean'
+import { canMakeBooleanSourceNode } from '#core/canvas/boolean'
 import { recordEdit } from '#core/editor/history/edit'
 import { newLayerDefaults } from '#core/editor/shapes/defaults'
 import type { EditorContext } from '#core/editor/types'
@@ -74,8 +74,7 @@ export function booleanOperationSelected(
       parentId,
       operation,
       index,
-      booleanOperationPaints(operation, operands, 'canvas'),
-      groupFitOptions(ctx.getRenderer(), ctx.graph)
+      booleanOperationPaints(operation, operands, 'canvas')
     )
     ctx.setSelectedIds(new Set([node.id]))
     return node.id

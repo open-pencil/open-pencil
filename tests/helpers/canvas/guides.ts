@@ -24,4 +24,16 @@ export class CanvasGuideDriver {
 
     return { x: canvas.x + x, y: canvas.y + y }
   }
+
+  /** The selected guide, and the open page's guides. */
+  state() {
+    return this.page.evaluate(() => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      return {
+        selected: store.state.guides.selected,
+        guides: store.graph.getNode(store.state.currentPageId)?.guides
+      }
+    })
+  }
 }

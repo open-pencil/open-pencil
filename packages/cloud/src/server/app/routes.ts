@@ -140,6 +140,7 @@ export function createAppRouters(
     reports: app.reports,
     workspaces: app.workspaces,
     workspaceMembers: app.workspaceMembers,
+    webhookEndpoints: app.webhookEndpoints,
     resolveSession
   }
   const cloudAPI = createCloudAPIRouter({
