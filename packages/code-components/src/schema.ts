@@ -6,6 +6,7 @@ import * as v from 'valibot'
 
 import {
   codeComponentPropSchema,
+  codePropOptionSchema,
   type CodeComponentProp
 } from '@open-pencil/scene-graph/code-components'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
@@ -293,7 +294,7 @@ const propConfigSchema = v.object({
   /** The kind of value it takes, which says how the editor's panel edits it. */
   type: v.optional(v.picklist(PROP_TYPES)),
   /** The values it is picked from, such as the sizes a button comes in. */
-  options: v.optional(v.array(v.union([v.string(), v.number(), v.boolean()]))),
+  options: v.optional(v.array(codePropOptionSchema)),
   /** Whether the component renders nothing sensible without it. */
   required: v.optional(v.boolean()),
   /** What the component renders with on the canvas until the prop is set there. */

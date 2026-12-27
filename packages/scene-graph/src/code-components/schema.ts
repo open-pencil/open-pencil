@@ -43,7 +43,7 @@ export const codeComponentSchema = v.object({
 export const codeSlotSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(64))
 
 /** A value a prop is picked from: a literal its type names. */
-const codePropOptionSchema = v.union([v.string(), v.number(), v.boolean()])
+export const codePropOptionSchema = v.union([v.string(), v.number(), v.boolean()])
 
 /** A prop as a component declares it where it runs; a framework that declares none gives none. */
 export const codeComponentPropSchema = v.object({

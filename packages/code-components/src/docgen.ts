@@ -8,6 +8,9 @@ import { resolve } from 'node:path'
 import { uniq } from 'es-toolkit'
 import type { ComponentDoc, PropItem } from 'react-docgen-typescript'
 import type ts from 'typescript'
+import * as v from 'valibot'
+
+import { codePropOptionSchema, type CodePropOption } from '@open-pencil/scene-graph/code-components'
 
 import type { ComponentProp } from './schema'
 
@@ -18,17 +21,18 @@ const CONSTRUCTOR_BY_TYPE: Partial<Record<string, string>> = {
   boolean: 'Boolean'
 }
 
+const literalSchema = v.pipe(v.string(), v.parseJson(), codePropOptionSchema)
+
+/** The types a union names, as the parser lists them, which it types as anything. */
+const unionMembersSchema = v.array(v.object({ value: v.string() }))
+
+/** A default the parser read as a value of its own. */
+const literalDefaultSchema = v.object({ value: codePropOptionSchema })
+
 /** A literal as a type writes it, such as `"sm"` or `2`, as its value; nothing for any other. */
-function literal(text: string): string | number | boolean | undefined {
-  let value: unknown
-  try {
-    value = JSON.parse(text)
-  } catch {
-    return undefined
-  }
-  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-    ? value
-    : undefined
+function literal(text: string): CodePropOption | undefined {
+  const read = v.safeParse(literalSchema, text)
+  return read.success ? read.output : undefined
 }
 
 /** How a type writes that a prop may also be left empty, which is no value to pick. */
@@ -36,10 +40,9 @@ const EMPTY_VALUES: ReadonlySet<string> = new Set(['null', 'undefined'])
 
 /** Each type a union names, as it is written, or the one type of any other. */
 function writtenMembers(type: PropItem['type']): string[] {
-  if (type.name !== 'enum' || !Array.isArray(type.value)) return [type.name]
-  return (type.value as { value: string }[])
-    .map((each) => each.value)
-    .filter((value) => !EMPTY_VALUES.has(value))
+  const members = v.safeParse(unionMembersSchema, type.value)
+  if (type.name !== 'enum' || !members.success) return [type.name]
+  return members.output.map((each) => each.value).filter((value) => !EMPTY_VALUES.has(value))
 }
 
 /** The constructor of a primitive type's values, or of a literal; nothing for any other type. */
@@ -78,10 +81,9 @@ function plainDefault(
   item: PropItem,
   { types, options }: Pick<ComponentProp, 'types' | 'options'>
 ): Pick<ComponentProp, 'default'> {
-  const value: unknown = (item.defaultValue as { value?: unknown } | null)?.value
-  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
-    return {}
-  }
+  const read = v.safeParse(literalDefaultSchema, item.defaultValue)
+  if (!read.success) return {}
+  const { value } = read.output
   const taken = options
     ? options.includes(value)
     : types.some((type) => type === CONSTRUCTOR_BY_TYPE[typeof value])
