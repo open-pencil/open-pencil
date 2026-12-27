@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { createPropsReader } from '#code-components/docgen'
 
@@ -62,7 +65,16 @@ test('a default export that wraps a component exported by name has its props', a
   const reader = createPropsReader(ROOT)
   const props = await reader.props(WRAPPED, 'Wrapped')
 
-  expect(props.map((prop) => prop.name)).toEqual(['open', 'closed', 'size', 'width', 'tags'])
+  expect(props.map((prop) => prop.name)).toEqual([
+    'open',
+    'closed',
+    'size',
+    'width',
+    'tags',
+    'owner',
+    'rows',
+    'box'
+  ])
   expect(await reader.props(WRAPPED)).toEqual(props)
   expect(await reader.props(FORWARDED)).toEqual(await reader.props(FORWARDED, 'Forwarded'))
   expect((await reader.props(FORWARDED))[0]).toEqual({
@@ -72,7 +84,7 @@ test('a default export that wraps a component exported by name has its props', a
   })
 })
 
-test('a prop of one boolean value is picked, and one of several primitives keeps its default', async () => {
+test('a prop is read by the one value, the primitives, or the object its type names', async () => {
   const reader = createPropsReader(ROOT)
 
   expect(await reader.props(WRAPPED)).toEqual([
@@ -81,6 +93,37 @@ test('a prop of one boolean value is picked, and one of several primitives keeps
     { name: 'size', required: false, types: ['String', 'Number'], default: 'md' },
     { name: 'width', required: false, types: ['Number', 'String'], default: 2 },
     // An array's default is read as its text, which is no value of the prop.
-    { name: 'tags', required: false, types: ['Array'] }
+    { name: 'tags', required: false, types: ['Array'] },
+    { name: 'owner', required: true, types: ['Object'] },
+    { name: 'rows', required: false, types: ['Array'] },
+    { name: 'box', required: false, types: ['Object'] }
   ])
+})
+
+test("a change to the project's config changes the types its components are read with", async () => {
+  const root = mkdtempSync(join(tmpdir(), 'code-components-config-'))
+  const config = (folder: string) =>
+    writeFileSync(
+      join(root, 'tsconfig.json'),
+      JSON.stringify({ compilerOptions: { strict: true, paths: { '#kinds': [`./${folder}.ts`] } } })
+    )
+  try {
+    writeFileSync(join(root, 'old.ts'), "export type Kind = 'a' | 'b'")
+    writeFileSync(join(root, 'new.ts'), "export type Kind = 'c' | 'd'")
+    const file = join(root, 'Tag.tsx')
+    writeFileSync(
+      file,
+      `import type { Kind } from '#kinds'
+      export function Tag({ kind }: { kind: Kind }) { return <b>{kind}</b> }`
+    )
+    config('old')
+    const reader = createPropsReader(root)
+    expect((await reader.props(file, 'Tag'))[0]?.options).toEqual(['a', 'b'])
+
+    config('new')
+    reader.changed()
+    expect((await reader.props(file, 'Tag'))[0]?.options).toEqual(['c', 'd'])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

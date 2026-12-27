@@ -56,6 +56,11 @@ test('a default no document can keep is rendered with and not listed', () => {
   // It has something to render with, so placing the component makes up no value for it.
   expect(configuredProps(pressed)).toEqual([{ name: 'onPress', required: false }])
   expect(configuredDefaults(pressed)).toEqual({ onPress })
+  // The default the component declares is not the one it renders with.
+  const declared = { name: 'onPress', types: ['Object'], required: true, default: { old: true } }
+  expect(declaredProps([declared], configuredProps(pressed))).toEqual([
+    { name: 'onPress', types: ['Object'], required: false }
+  ])
 })
 
 test('a config that names a kind of value the editor does not edit is not read', () => {

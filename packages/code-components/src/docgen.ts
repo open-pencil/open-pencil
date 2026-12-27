@@ -60,7 +60,11 @@ function propTypes(type: PropItem['type']): Pick<ComponentProp, 'types' | 'optio
     return toggled ? { types } : { types, options }
   }
   // A union is named by how it is written, which says what it is where its values do not.
-  const written = typeof type.raw === 'string' ? type.raw : type.name
+  const raw = typeof type.raw === 'string' ? type.raw : type.name
+  const written = members.length === 1 ? members[0] : raw
+  if (members.length === 1 && written.startsWith('{') && written.endsWith('}')) {
+    return { types: ['Object'] }
+  }
   if (written.includes('=>')) return { types: ['Function'] }
   return { types: written.endsWith('[]') ? ['Array'] : [] }
 }
@@ -195,7 +199,7 @@ export function createPropsReader(root: string, tsconfig?: string): PropsReader 
   let program: ts.Program | undefined
   let options: ts.CompilerOptions | undefined
 
-  /** The project's compiler options, read once: a change to them takes a new server. */
+  /** The project's compiler options, read again once a file of the project changed. */
   function compilerOptions(typescript: typeof ts): ts.CompilerOptions {
     if (options) return options
     const names = tsconfig === undefined ? TSCONFIG_NAMES : [tsconfig]
@@ -260,6 +264,8 @@ export function createPropsReader(root: string, tsconfig?: string): PropsReader 
     },
     changed() {
       read.clear()
+      // The file may be the config, or one it extends, whatever that is named.
+      options = undefined
     }
   }
 }
