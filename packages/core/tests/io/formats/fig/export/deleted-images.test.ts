@@ -100,12 +100,16 @@ test('an image another layer still shows stays in the file', async () => {
 test('undoing a delete after a save writes the image again', async () => {
   const graph = await open(await exportFigFile(await photos()))
   const editor = createEditor({ graph })
-  editor.select([layerNamed(graph, 'Old').id])
-  editor.deleteSelected()
-  expect(imagesIn(await exportFigFile(editor.graph))).toEqual(kept)
+  try {
+    editor.select([layerNamed(graph, 'Old').id])
+    editor.deleteSelected()
+    expect(imagesIn(await exportFigFile(editor.graph))).toEqual(kept)
 
-  editor.undoAction()
-  const reopened = await open(await exportFigFile(editor.graph))
-  const [fill] = layerNamed(reopened, 'Old').fills
-  expect(reopened.images.get(expectDefined(fill.imageHash))).toEqual(DELETED)
+    editor.undoAction()
+    const reopened = await open(await exportFigFile(editor.graph))
+    const [fill] = layerNamed(reopened, 'Old').fills
+    expect(reopened.images.get(expectDefined(fill.imageHash))).toEqual(DELETED)
+  } finally {
+    editor.dispose()
+  }
 })
