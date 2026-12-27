@@ -147,6 +147,7 @@ export function updateSyncedProps(
   const synced = syncedBindings(graph, target, updates)
   resolveBoundNumbersInPlace(graph, target, updates, kept, synced)
   resolveBoundValuesInPlace(graph, target, updates, kept, synced)
+  keepBoundStyleWhole(graph, target, updates, kept, synced)
   if (updates.fills || updates.strokes || updates.boundVariables) {
     applySyncedModes(graph, target, updates)
     keepCopyBoundPaints(graph, target, updates)
@@ -284,6 +285,27 @@ function resolveBoundValuesInPlace(
   Object.assign(updates, pick(resolved, valueBindingResults(synced)))
 }
 
+/**
+ * A copy that keeps a font style bound to a variable takes the component's weight and slant from
+ * the sync, though the style's name gives them: they go back to what the binding in effect names.
+ * A binding that names no style, such as one of a weight, leaves them as the component has them.
+ */
+function keepBoundStyleWhole(
+  graph: SceneGraph,
+  target: SceneNode,
+  updates: Partial<SceneNode>,
+  kept: (field: string) => boolean,
+  { styles, bound }: SyncedBindings
+): void {
+  if (!bound.fontStyle || !kept('fontStyle')) return
+  const taken = (['fontWeight', 'italic'] as const).filter((field) => updates[field] !== undefined)
+  if (taken.length === 0) return
+  applySyncedModes(graph, target, updates)
+  // Without the name it holds, the style resolves whole even when its name stays the same.
+  const unnamed = { ...target, ...updates, fontStyle: '' }
+  Object.assign(updates, pick(resolvedValueBindings(graph, unnamed, styles), taken))
+}
+
 /** Whether the sync sets the copy other modes, which every binding it keeps resolves in. */
 function changesModes(target: SceneNode, updates: Partial<SceneNode>): boolean {
   return (
@@ -330,7 +352,7 @@ export function withSyncedStyleBindings(graph: SceneGraph, sync: () => void): vo
   }
 }
 
-function styleBindingsOf(graph: SceneGraph): TextStyleLookup {
+export function styleBindingsOf(graph: SceneGraph): TextStyleLookup {
   return styleBindingsDuringSync.get(graph) ?? createStyleBindingLookup(graph)
 }
 

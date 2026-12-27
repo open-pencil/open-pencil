@@ -220,6 +220,68 @@ test('a sync gives a copy the weight of the font style its owner binds it to ins
   expect([copy.fontStyle, copy.fontWeight]).toEqual(['Regular', 400])
 })
 
+/** A copy whose own binding gives it the style Medium, and the ways a test changes it. */
+function mediumCopy() {
+  const made = labelWithFaceVariables()
+  const { graph, page, medium, component, label } = made
+  const placed = expectDefined(graph.createInstance(component.id, page))
+  const [copy] = graph.getChildren(placed.id)
+  graph.updateNode(copy.id, { boundVariables: { fontStyle: medium.id } })
+  recordInstanceOverride(graph, copy.id, [bindingOverrideField('fontStyle')])
+  reconcileVariableBindings(graph)
+  expect([copy.fontStyle, copy.fontWeight]).toEqual(['Medium', 500])
+  const record = (binding: string | null) => {
+    const overrides = cloneInstanceOverrideState(placed.instanceOverrides)
+    setInstanceOverride(overrides, [label.id], bindingOverrideField('fontStyle'), binding)
+    graph.updateNode(placed.id, { instanceOverrides: overrides })
+  }
+  return { ...made, copy, record }
+}
+
+test('a copy takes the weight and slant of its layer while a text style decides its font', () => {
+  const { graph, page, component, label, copy } = mediumCopy()
+  const style = graph.createNodeWithId('style:body', 'TEXT', page, {
+    sharedStyleType: 'TEXT',
+    internalOnly: true,
+    fontFamily: 'Inter',
+    source: { ...createDefaultSourceMetadata(), id: 'style:body' }
+  })
+  graph.updateNode(label.id, {
+    textStyleId: style.id,
+    fontStyle: 'Bold Italic',
+    fontWeight: 700,
+    italic: true
+  })
+  graph.syncInstances(component.id)
+  expect(copy.textStyleId).toBe(style.id)
+  expect([copy.fontStyle, copy.fontWeight, copy.italic]).toEqual(['Bold Italic', 700, true])
+})
+
+test('a copy takes the weight of its layer when its font style variable is empty', () => {
+  const { graph, medium, component, label, copy } = mediumCopy()
+  for (const mode of Object.keys(medium.valuesByMode)) medium.valuesByMode[mode] = ''
+  graph.updateNode(label.id, { fontWeight: 700 })
+  graph.syncInstances(component.id)
+  expect(copy.fontWeight).toBe(700)
+})
+
+test('a copy with a weight of its own keeps it and takes the slant of its layer, not of its variable', () => {
+  const { graph, component, label, copy } = mediumCopy()
+  graph.updateNode(copy.id, { fontWeight: 650 })
+  recordInstanceOverride(graph, copy.id, ['fontWeight'])
+  graph.updateNode(label.id, { italic: true })
+  graph.syncInstances(component.id)
+  expect([copy.fontStyle, copy.fontWeight, copy.italic]).toEqual(['Medium', 650, true])
+})
+
+test('a copy whose binding its owner removes shows the font of its layer at once', () => {
+  const { graph, component, copy, record } = mediumCopy()
+  record(null)
+  graph.syncInstances(component.id)
+  expect(copy.boundVariables.fontStyle).toBeUndefined()
+  expect([copy.fontStyle, copy.fontWeight]).toEqual(['Regular', 400])
+})
+
 test("a text's own font binding waits while it uses a text style", () => {
   const { graph, page, family, label } = labelWithFaceVariables()
   const style = graph.createNodeWithId('style:body', 'TEXT', page, {
