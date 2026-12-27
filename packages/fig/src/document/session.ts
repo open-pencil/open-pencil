@@ -15,7 +15,7 @@ import type { SceneDependencyClosure } from './dependency-closure'
 import { keepContainerOrder, loadPageTransaction } from './load-transaction'
 import {
   materializeReader,
-  withArchiveImages,
+  withArchiveMedia,
   type AssemblyState,
   type DocumentAssemblyOptions
 } from './materialize'
@@ -119,14 +119,14 @@ function restoreAssemblyState(
   }
 }
 
-/** The graph's images are views of `bytes`, which nothing may write to once the session has it. */
+/** The graph's images and videos are views of `bytes`, which nothing may write to afterwards. */
 export function createFigDocumentSession(
   bytes: ArrayBuffer,
   options: DocumentAssemblyOptions = {},
   resume?: FigSessionResume
 ) {
   const archive = createArchiveDocumentReader(bytes, new Set())
-  const sessionOptions = withArchiveImages(options, archive.images)
+  const sessionOptions = withArchiveMedia(options, archive)
   const state: AssemblyState = resume
     ? restoreAssemblyState(resume, archive.reader, sessionOptions)
     : materializeReader(archive.reader, archive.blobs, sessionOptions)
