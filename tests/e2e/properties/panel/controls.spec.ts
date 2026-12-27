@@ -135,6 +135,21 @@ test('NumberField drag changes X position', async () => {
   editor.canvas.assertNoErrors()
 })
 
+test('alignment actions distribute left edges', async () => {
+  await editor.canvas.clearCanvas()
+  await editor.canvas.drawRect(50, 200, 60, 60)
+  await editor.canvas.drawRect(250, 200, 80, 60)
+  await editor.canvas.drawRect(500, 200, 40, 60)
+  await editor.page.keyboard.press('Control+a')
+
+  await editor.page.getByTestId('alignment-more-actions').click()
+  await editor.page.getByTestId('alignment-action-distributeLeft').click()
+
+  const children = await getPageChildren(editor.page)
+  expect(children.map(({ x }) => x)).toEqual([50, 275, 500])
+  editor.canvas.assertNoErrors()
+})
+
 test('corner radius uniform sets cornerRadius', async () => {
   await editor.canvas.clearCanvas()
   await editor.canvas.drawRect(200, 200, 80, 80)

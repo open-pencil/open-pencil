@@ -32,6 +32,26 @@ type Alignment =
   | 'tidyUp'
   | 'distributeHorizontal'
   | 'distributeVertical'
+  | 'distributeLeft'
+  | 'distributeHorizontalCenters'
+  | 'distributeRight'
+  | 'distributeTop'
+  | 'distributeVerticalCenters'
+  | 'distributeBottom'
+
+const ALIGNMENT_COMMANDS = [
+  'tidyUp',
+  'distributeHorizontal',
+  'distributeVertical',
+  'distributeLeft',
+  'distributeHorizontalCenters',
+  'distributeRight',
+  'distributeTop',
+  'distributeVerticalCenters',
+  'distributeBottom'
+] as const
+
+type AlignmentCommand = (typeof ALIGNMENT_COMMANDS)[number]
 
 const ALIGNMENTS = {
   left: ['horizontal', 'min'],
@@ -49,14 +69,18 @@ const options = computed<ToolbarOption<Alignment>[]>(() => [
   { value: 'top', label: panels.value.alignTop, icon: IconAlignStartHorizontal },
   { value: 'centerY', label: panels.value.alignCenterVertically, icon: IconAlignCenterHorizontal },
   { value: 'bottom', label: panels.value.alignBottom, icon: IconAlignEndHorizontal },
-  ...(['tidyUp', 'distributeHorizontal', 'distributeVertical'] as const).flatMap((id) => {
+  ...ALIGNMENT_COMMANDS.flatMap((id) => {
     const command = getCommand(`selection.${id}`)
-    return command.enabled ? [{ value: id, label: command.label }] : []
+    return command.enabled.value ? [{ value: id, label: command.label }] : []
   })
 ])
 
+function isAlignmentCommand(value: Alignment): value is AlignmentCommand {
+  return ALIGNMENT_COMMANDS.some((command) => command === value)
+}
+
 function align(value: Alignment) {
-  if (value === 'tidyUp' || value === 'distributeHorizontal' || value === 'distributeVertical') {
+  if (isAlignmentCommand(value)) {
     runCommand(`selection.${value}`)
     return
   }

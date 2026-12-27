@@ -32,7 +32,17 @@ const { open: popupOpen, portalActive } = useRetainedPopup()
 
 // Figma's alignment row offers the first group; Pack and Auto Arrange follow it.
 const groups = [
-  ['selection.tidyUp', 'selection.distributeVertical', 'selection.distributeHorizontal'],
+  [
+    'selection.tidyUp',
+    'selection.distributeVertical',
+    'selection.distributeHorizontal',
+    'selection.distributeLeft',
+    'selection.distributeHorizontalCenters',
+    'selection.distributeRight',
+    'selection.distributeTop',
+    'selection.distributeVerticalCenters',
+    'selection.distributeBottom'
+  ],
   ['selection.packHorizontal', 'selection.packVertical']
 ] satisfies EditorCommandId[][]
 
