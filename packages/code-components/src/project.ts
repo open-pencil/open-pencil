@@ -1,5 +1,6 @@
 import { joinURL } from 'ufo'
 
+import { isLoopbackHostname } from '@open-pencil/std/hosts'
 import { isRecord } from '@open-pencil/std/records'
 
 /** Where a project's dev server serves its component host page, under the server's address. */
@@ -68,8 +69,6 @@ export const DEFAULT_EDITOR_ORIGINS: readonly string[] = [
   'https://tauri.localhost'
 ]
 
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]'])
-
 /**
  * Whether a page at `origin` may ask a project's host page for its components: one of `editors`,
  * or any page this computer serves to itself, as a dev server or the desktop app does. A page
@@ -80,5 +79,5 @@ export function acceptsEditorOrigin(origin: string, editors: readonly string[]):
   if (!URL.canParse(origin)) return false
   const { protocol, hostname } = new URL(origin)
   if (protocol !== 'http:' && protocol !== 'https:') return false
-  return LOOPBACK_HOSTS.has(hostname) || hostname.endsWith('.localhost')
+  return isLoopbackHostname(hostname) || hostname.endsWith('.localhost')
 }
