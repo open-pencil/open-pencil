@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import satisfies from 'spdx-satisfies'
@@ -97,13 +97,14 @@ export function workspaceNotices(directory: string): string | null {
 /**
  * The texts of the entries in `directory` whose names match `pattern`, in name order, so the result
  * does not depend on the order the file system lists them in. A matching folder, such as the
- * `LICENSES` some packages keep beside their `LICENSE`, gives the files inside it.
+ * `LICENSES` some packages keep beside their `LICENSE`, gives the files inside it. Links are
+ * skipped, so no text comes from outside the package.
  */
 function matchingTexts(directory: string, pattern: RegExp): string | null {
   const files = (folder: string, names: string[]) =>
     names.toSorted().flatMap((name): string[] => {
       const path = join(folder, name)
-      const stats = statSync(path)
+      const stats = lstatSync(path)
       if (stats.isFile()) return [path]
       return stats.isDirectory() && folder === directory ? files(path, readdirSync(path)) : []
     })

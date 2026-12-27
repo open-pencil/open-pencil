@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -24,5 +24,16 @@ describe('installed package notices', () => {
       licenseText: 'MIT License\n\nApache License',
       noticeText: 'Notice'
     })
+  })
+
+  test('skip links, so no text comes from outside the package', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'notices-outside-'))
+    await writeFile(join(outside, 'secret'), 'Outside\n')
+    const directory = await mkdtemp(join(tmpdir(), 'notices-npm-'))
+    await writeFile(join(directory, 'package.json'), JSON.stringify({ name: 'linked' }))
+    await symlink(join(outside, 'secret'), join(directory, 'LICENSE'))
+    await symlink(outside, join(directory, 'LICENSES'))
+
+    expect(installedPackageEntry(directory).licenseText).toBeNull()
   })
 })
