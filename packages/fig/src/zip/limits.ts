@@ -8,6 +8,7 @@ const DATA_DESCRIPTOR_BYTES = 16
 const MAX_ZIP_BYTES = 0xffffffff - 1
 const MAX_ZIP_ENTRIES = 0xffff - 1
 
+/** What fflate 0.8.3 allows for in its own output buffer: 5 bytes for each block of 7,000. */
 const DEFLATE_BLOCK_OVERHEAD_BYTES = 5
 const MIN_DEFLATE_BLOCK_BYTES = 7000
 
