@@ -120,7 +120,7 @@ function distributeAnchoredNodes(
   })
   const first = sorted[0]
   const last = sorted.at(-1)
-  if (!first || !last) return
+  if (!last) return
 
   const firstBounds = bounds.get(first.id)
   const lastBounds = bounds.get(last.id)
