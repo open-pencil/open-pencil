@@ -22,7 +22,7 @@ for page in 0..document.index.pages.len() {
     let properties = document.properties(&expansion)?;
     for layer in bindings::bound_values(&document, &expansion, &properties, &variables)? {
         let mut fields = (*properties.of(layer.occurrence)?).clone();
-        bindings::apply(&mut fields, &layer.values);
+        bindings::apply(&mut fields, layer.shown());
         println!("{:?}", fields.name());
     }
 }
