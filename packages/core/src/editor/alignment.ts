@@ -88,14 +88,71 @@ function parentLocalDelta(ctx: EditorContext, node: SceneNode, worldDelta: Vecto
   return { x: target.x - origin.x, y: target.y - origin.y }
 }
 
+export type DistributionMode = 'spacing' | 'start' | 'center' | 'end'
+
 function distributeMultipleNodes(
   ctx: EditorContext,
   nodes: SceneNode[],
-  axis: 'horizontal' | 'vertical'
+  axis: 'horizontal' | 'vertical',
+  mode: DistributionMode
 ) {
   const bounds = new Map(nodes.map((node) => [node.id, getAbsolutePositionFull(node, ctx.graph)]))
   const coordinate = axis === 'horizontal' ? 'boundX' : 'boundY'
   const size = axis === 'horizontal' ? 'width' : 'height'
+
+  if (mode !== 'spacing') {
+    const sorted = [...nodes].sort((a, b) => {
+      const aBounds = bounds.get(a.id)
+      const bBounds = bounds.get(b.id)
+      const aCoordinate = aBounds?.[coordinate] ?? 0
+      const bCoordinate = bBounds?.[coordinate] ?? 0
+      const aSize = aBounds?.[size] ?? 0
+      const bSize = bBounds?.[size] ?? 0
+      const aAnchor =
+        mode === 'start'
+          ? aCoordinate
+          : mode === 'center'
+            ? aCoordinate + aSize / 2
+            : aCoordinate + aSize
+      const bAnchor =
+        mode === 'start'
+          ? bCoordinate
+          : mode === 'center'
+            ? bCoordinate + bSize / 2
+            : bCoordinate + bSize
+      return aAnchor - bAnchor || compareCodeUnits(a.id, b.id)
+    })
+    const first = sorted[0]
+    const last = sorted.at(-1)
+    if (!first || !last) return
+
+    const anchorFor = (node: SceneNode) => {
+      const nodeBounds = bounds.get(node.id)
+      const nodeCoordinate = nodeBounds?.[coordinate] ?? 0
+      const nodeSize = nodeBounds?.[size] ?? 0
+      if (mode === 'start') return nodeCoordinate
+      if (mode === 'center') return nodeCoordinate + nodeSize / 2
+      return nodeCoordinate + nodeSize
+    }
+    const start = anchorFor(first)
+    const end = anchorFor(last)
+    const step = (end - start) / (sorted.length - 1)
+
+    for (const [index, node] of sorted.entries()) {
+      if (index === 0 || index === sorted.length - 1) continue
+      const target = start + step * index
+      const distance = target - anchorFor(node)
+      const localDelta = parentLocalDelta(
+        ctx,
+        node,
+        axis === 'horizontal' ? { x: distance, y: 0 } : { x: 0, y: distance }
+      )
+      if (!localDelta) continue
+      ctx.graph.updateNode(node.id, { x: node.x + localDelta.x, y: node.y + localDelta.y })
+    }
+    return
+  }
+
   const sorted = [...nodes].sort((a, b) => {
     const delta = (bounds.get(a.id)?.[coordinate] ?? 0) - (bounds.get(b.id)?.[coordinate] ?? 0)
     return delta || compareCodeUnits(a.id, b.id)
@@ -262,7 +319,11 @@ export function createAlignmentActions(ctx: EditorContext) {
     ctx.requestRender()
   }
 
-  function distributeNodes(nodeIds: string[], axis: 'horizontal' | 'vertical') {
+  function distributeNodes(
+    nodeIds: string[],
+    axis: 'horizontal' | 'vertical',
+    mode: DistributionMode = 'spacing'
+  ) {
     const nodes = nodeIds
       .map((id) => ctx.graph.getNode(id))
       .filter((node): node is SceneNode => node != null)
@@ -272,7 +333,7 @@ export function createAlignmentActions(ctx: EditorContext) {
       ctx,
       nodes.map((node) => node.id)
     )
-    distributeMultipleNodes(ctx, nodes, axis)
+    distributeMultipleNodes(ctx, nodes, axis, mode)
     commitPositionChange(ctx, 'Distribute', originals)
     ctx.requestRender()
   }
