@@ -145,6 +145,10 @@ function placeCropFrame(editor: Editor, boxIn: (picture: Rect, crop: EditedImage
 /** Resizes the cropped layer to show the whole picture, as Figma's Resize to fit does. */
 export function fitImageCropFrame(editor: Editor): void {
   placeCropFrame(editor, (picture) => picture)
+  // The layer has left the ratio it was given for the picture's own.
+  const edit = editor.state.imageCropEdit
+  if (edit && edit.aspectRatio !== 'free')
+    editor.state.imageCropEdit = { ...edit, aspectRatio: 'original' }
 }
 
 /**

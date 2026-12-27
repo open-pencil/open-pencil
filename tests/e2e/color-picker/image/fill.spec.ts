@@ -117,7 +117,6 @@ test('Resize to fit grows the layer around a turned and sheared picture, which s
   })
   const before = picture(await cropped())
 
-  await picker().getByTestId('fill-picker-crop-image').click()
   await picker().getByTestId('fill-picker-crop-fit').click()
 
   const layer = await cropped()

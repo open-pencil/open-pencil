@@ -188,7 +188,7 @@ export function cropImageTransform(
 
 /**
  * Crop zoom and rotation as panel-facing metrics. Zoom is relative to the centred
- * Cover frame and uses determinant area, while rotation is read from the physical
+ * Cover frame, of the picture on its side when it is turned so, and uses determinant area, while rotation is read from the physical
  * first source axis only when the two source axes remain orthogonal.
  */
 export function imageTransformMetrics(
@@ -230,7 +230,12 @@ function imageTransformZoom(
 ): number | null {
   const determinant = transform.m00 * transform.m11 - transform.m01 * transform.m10
   if (!Number.isFinite(determinant) || Math.abs(determinant) <= 1e-12) return null
-  const cover = coverImageTransform(layerWidth, layerHeight, imageWidth, imageHeight)
+  const inverse = MatrixMath.invert(MatrixMath.fromAffine(transform))
+  if (!inverse) return null
+  const onItsSide = Math.abs(inverse[3]) * layerHeight > Math.abs(inverse[0]) * layerWidth
+  const cover = onItsSide
+    ? coverImageTransform(layerWidth, layerHeight, imageHeight, imageWidth)
+    : coverImageTransform(layerWidth, layerHeight, imageWidth, imageHeight)
   const coverValues = [cover.m00, cover.m01, cover.m02, cover.m10, cover.m11, cover.m12]
   if (!coverValues.every(Number.isFinite)) return null
   const coverDeterminant = cover.m00 * cover.m11 - cover.m01 * cover.m10

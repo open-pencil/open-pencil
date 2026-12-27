@@ -117,6 +117,12 @@ describe('imageTransformMetrics', () => {
     expect(imageTransformMetrics(rotated, 400, 200, 100, 100)?.rotation).toBeCloseTo(30, 8)
   })
 
+  test('measures a picture on its side against the cover of its turned sides', () => {
+    // An 80 × 40 picture turned a quarter fills a 40 × 80 layer exactly.
+    const turned = { m00: 0, m01: 1, m02: 0, m10: -1, m11: 0, m12: 1 }
+    expect(imageTransformMetrics(turned, 40, 80, 80, 40)?.zoom).toBeCloseTo(100, 8)
+  })
+
   test('returns null for non-finite or singular transforms', () => {
     expect(
       imageTransformMetrics({ m00: 0, m01: 0, m02: 0, m10: 0, m11: 0, m12: 0 }, 400, 200, 100, 100)

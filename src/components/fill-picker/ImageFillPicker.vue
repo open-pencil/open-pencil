@@ -161,6 +161,8 @@ const cropAspectRatios = computed<{ value: number | 'original' | 'free'; label: 
   { value: 9 / 16, label: '9:16' }
 ])
 
+/** The crop is open on the canvas, so its settings show in place of the button that opens it. */
+const cropEditable = computed(() => cropActive && cropTarget !== null && cropZoom !== null)
 const cropZoomEditing = ref(false)
 
 function setCropZoom(zoom: number) {
@@ -194,9 +196,18 @@ function commitCropZoom(zoom: number) {
           @commit="setTileScale"
         />
       </div>
-      <!-- A crop holds its own turn in its transform, so only the other modes turn the image. -->
+      <!-- A crop holds its own turn in its transform, so it turns the picture, not the image. -->
       <IconButton
-        v-if="scaleMode !== 'CROP'"
+        v-if="cropEditable"
+        class="ms-auto"
+        :label="pickerMessages.cropRotate"
+        data-test-id="fill-picker-crop-rotate"
+        @click="emit('cropRotate')"
+      >
+        <icon-lucide-rotate-cw class="size-3.5" />
+      </IconButton>
+      <IconButton
+        v-else-if="scaleMode !== 'CROP'"
         class="ms-auto"
         :label="panels.rotate90"
         data-test-id="fill-picker-rotate-image"
@@ -206,7 +217,7 @@ function commitCropZoom(zoom: number) {
       </IconButton>
       <AppButton
         v-else-if="cropTarget"
-        size="sm"
+        size="xs"
         variant="outline"
         class="ms-auto shrink-0"
         data-test-id="fill-picker-crop-image"
@@ -215,15 +226,11 @@ function commitCropZoom(zoom: number) {
         {{ pickerMessages.cropImage }}
       </AppButton>
     </div>
-    <div
-      v-if="cropActive && cropTarget && cropZoom !== null"
-      class="space-y-2"
-      data-test-id="fill-picker-crop-controls"
-    >
+    <div v-if="cropEditable" class="space-y-2" data-test-id="fill-picker-crop-controls">
       <div class="flex items-center gap-1.5">
         <NumberField
           class="w-16 flex-none"
-          :model-value="Math.round(cropZoom)"
+          :model-value="Math.round(cropZoom ?? 100)"
           :min="1"
           :max="10000"
           suffix="%"
@@ -244,13 +251,6 @@ function commitCropZoom(zoom: number) {
             emit('update:cropAspectRatio', $event as number | 'original' | 'free')
           "
         />
-        <IconButton
-          :label="pickerMessages.cropRotate"
-          data-test-id="fill-picker-crop-rotate"
-          @click="emit('cropRotate')"
-        >
-          <icon-lucide-rotate-cw class="size-3.5" />
-        </IconButton>
       </div>
       <AppButton
         size="sm"

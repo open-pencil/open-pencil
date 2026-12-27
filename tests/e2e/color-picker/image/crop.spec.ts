@@ -135,7 +135,7 @@ test('crop mode targets one exact image fill and survives closing its picker', a
   await openImagePicker(1)
   await page.getByTestId('fill-picker-crop-aspect-ratio').click()
   await page.getByRole('option', { name: '1:1', exact: true }).click()
-  await page.getByTestId('fill-picker-crop-image').click()
+  await expect(page.getByTestId('fill-picker-crop-image')).toHaveCount(0)
   await expect(page.getByTestId('fill-picker-crop-controls')).toBeVisible()
   await expect
     .poll(() => page.evaluate(() => window.openPencil?.getStore?.().state.imageCropEdit))
@@ -246,7 +246,6 @@ test('crop controls batch zoom and fit as picker edits', async () => {
   await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(transform).toEqual(original)
 
-  await page.getByTestId('fill-picker-crop-image').click()
   await expect(controls).toBeVisible()
   await canvas.clearHistory()
   const zoomInput = page.getByRole('spinbutton', { name: 'Crop zoom', exact: true })
@@ -258,7 +257,6 @@ test('crop controls batch zoom and fit as picker edits', async () => {
   await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(transform).toEqual(original)
 
-  await page.getByTestId('fill-picker-crop-image').click()
   await expect(controls).toBeVisible()
   await canvas.clearHistory()
   const layer = () =>

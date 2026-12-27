@@ -187,6 +187,16 @@ describe('image crop frame', () => {
     expect(boxOf(editor, node.id)).toEqual({ x: 1000, y: 1000, width: 200, height: 120 })
   })
 
+  test('Resize to fit leaves a chosen ratio for the picture’s own', () => {
+    const { editor } = measuredCrop()
+    fitImageCropFrame(editor)
+    expect(editor.state.imageCropEdit?.aspectRatio).toBe('free')
+
+    setImageCropRatio(editor, 1)
+    fitImageCropFrame(editor)
+    expect(editor.state.imageCropEdit?.aspectRatio).toBe('original')
+  })
+
   test('an image stroke is cropped by its layer’s handles as a fill is', () => {
     const { editor, node } = measuredCrop({
       fills: [],
