@@ -3,11 +3,10 @@
  * editor sends and mounts them with their framework. The frame has an opaque origin and no
  * network, so a component here has no dependencies but its framework.
  */
+import { HOST_ROOT_ID } from '@open-pencil/code-components'
 import { serveComponentHost } from '@open-pencil/code-components/frame'
 import { reactAdapter } from '@open-pencil/code-components/frame/react'
 import { vueAdapter } from '@open-pencil/code-components/frame/vue'
-
-import { HOST_ROOT_ID } from '@/app/code/components/host/document'
 
 import { compileComponent, evaluateComponent } from './compile'
 
