@@ -73,21 +73,22 @@ function decorationElement(rect: TextDecorationRect, paint: SVGAttrs): SVGNode {
 
 /**
  * A text as the outlines its document saved, for where its font is missing or cannot be loaded:
- * each fill over the last, with its decorations and emoji. Each glyph is a path of its own, so
- * translucent ones that overlap darken each other as on the canvas.
+ * with its decorations and emoji. Glyphs that overlap paint as on the canvas: each is a path of its
+ * own, in the order the text saved them, and the layer's fills go one over another across the
+ * glyphs that take them, while a glyph its style run colours takes its fills in its own turn.
  */
 export function savedGlyphElements(node: SceneNode, ctx: SVGExportContext): SVGNode[] {
-  const outlines = new Map<readonly Fill[], string[]>()
+  const outlines: { fills: readonly Fill[]; parts: string[] }[] = []
   for (const { glyph, y, run } of styledSavedGlyphs(node)) {
-    const fills = run?.style.fills ?? node.fills
-    const parts = outlines.get(fills) ?? []
-    parts.push(geometryBlobToSVGPath(glyph.commandsBlob, 2, glyphLayerMatrix(glyph, y)))
-    outlines.set(fills, parts)
+    const outline = geometryBlobToSVGPath(glyph.commandsBlob, 2, glyphLayerMatrix(glyph, y))
+    const last = outlines.at(-1)
+    if (!run?.style.fills && last?.fills === node.fills) last.parts.push(outline)
+    else outlines.push({ fills: run?.style.fills ?? node.fills, parts: [outline] })
   }
   const painted = (fills: readonly Fill[], draw: (paint: SVGAttrs) => SVGNode) =>
     fills.filter(isDrawnPaint).map((fill) => draw(rangeFillAttrs([fill], node, ctx, undefined)))
 
-  const glyphs = [...outlines].flatMap(([fills, parts]) => {
+  const glyphs = outlines.flatMap(({ fills, parts }) => {
     const paths = compact(parts).map((d) => svg('path', { d }))
     return paths.length > 0 ? painted(fills, (paint) => svg('g', paint, ...paths)) : []
   })

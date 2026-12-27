@@ -160,6 +160,20 @@ describe('text whose font is missing', () => {
     expect(JSON.stringify(element.children).match(/"path"/g)).toHaveLength(2)
   })
 
+  test('paints glyphs in the order of the text when a style run colours one', () => {
+    const element = savedText({
+      text: 'ABC',
+      derivedTextGlyphs: [0, 1, 2].map((index) => ({
+        ...glyph,
+        x: index * 10,
+        firstCharacter: index
+      })),
+      styleRuns: [{ start: 1, length: 1, style: { fills: [colorToFill('#0000FF')] } }]
+    })
+    const colors = JSON.stringify(element.children).match(/#[0-9A-F]{6}/g)
+    expect(colors).toEqual(['#FF0000', '#0000FF', '#FF0000'])
+  })
+
   test('turns and stretches an emoji as the glyphs around it', () => {
     const emoji = { ...glyph, emojiCodePoints: [0x1f600], firstCharacter: 0 }
     const drawn = (placement: object) =>
