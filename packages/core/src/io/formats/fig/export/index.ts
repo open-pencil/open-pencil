@@ -1,5 +1,6 @@
 import {
   bytesStream,
+  citedImages,
   figCheckpointRecords,
   readStreamBytes,
   renameFigArchive,
@@ -284,7 +285,7 @@ async function writeFigFile(
     canvasFig,
     thumbnailPNG: extras.thumbnailPNG,
     metaJSON: extras.metaJSON,
-    images: extras.images,
+    images: citedImages(extras.images, kiwiData),
     videos: graph.videos
   })
 }

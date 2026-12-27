@@ -28,6 +28,7 @@ export {
   type FigParseResult,
   type WriteFigArchiveInput
 } from './archive'
+export { citedImages } from './archive/cited-images'
 export { figWriteSchema } from './archive/kiwi-schema'
 export {
   readZipDirectory,
