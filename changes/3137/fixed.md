@@ -1,4 +1,4 @@
 - Saving an opened `.fig` after adding an animation or a Shader effect keeps its videos.
 - A `.fig` with a damaged ZIP directory opens without a video that cannot be read, instead of failing.
-- A `.fig` that would unpack to more than 1 GB is refused with a message before it fills the memory.
+- A `.fig` whose compressed entries would unpack to more than 1 GB is refused with a message before it fills the memory. Images and videos stored uncompressed, as Figma stores them, do not count.
 - Reporting a problem says when the document is too large to attach, instead of only disabling Send.
