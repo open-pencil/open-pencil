@@ -367,7 +367,12 @@ impl Properties<'_> {
                 }
                 Step::Scale { owner, factor } => {
                     let end = occurrences[owner].end;
-                    for shape in &mut geometry[owner..end] {
+                    let applies = |layer| self.expansion.scales(index, layer);
+                    let shapes = geometry[owner..end].iter_mut();
+                    for (layer, shape) in (owner.0..).map(OccurrenceId).zip(shapes) {
+                        if !applies(layer) {
+                            continue;
+                        }
                         if let Some(size) = &mut shape.size {
                             size[0] *= factor;
                             size[1] *= factor;
@@ -378,7 +383,10 @@ impl Properties<'_> {
                         }
                     }
                     // A scale changes what a waiting fit compares, as it does the layers.
-                    for fit in waiting.range_mut(owner..end).map(|(_, fit)| fit) {
+                    for (_, fit) in waiting
+                        .range_mut(owner..end)
+                        .filter(|(at, _)| applies(**at))
+                    {
                         for size in [
                             &mut fit.replacement,
                             &mut fit.laid_out,

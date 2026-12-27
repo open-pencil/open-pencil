@@ -12,6 +12,7 @@
 )]
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use typed_index_collections::TiVec;
 
@@ -257,6 +258,8 @@ pub struct Expansion<'a> {
     pub assignment_lists: Vec<Vec<Source>>,
     /// The content frame each occurrence flagged as a slot shows.
     pub slots: HashMap<OccurrenceId, RecordId>,
+    /// The layers each `Step::Scale`, by its index in `steps`, leaves as they are.
+    placed: HashMap<usize, Vec<Range<OccurrenceId>>>,
     pub unresolved: Unresolved,
     entered: Vec<Entered>,
     fits: Vec<PendingFit>,
@@ -282,6 +285,32 @@ impl<'a> Expansion<'a> {
     /// `Document::expand_record` checks.
     pub(crate) fn record(index: &'a Index, left_out: &'a GuidSet, record: RecordId) -> Self {
         Expansion::from(index, left_out, record, None, false)
+    }
+
+    /// The layers of the slot content that `assignments` name, inside `owner`. Figma saves content
+    /// an instance assigned at the size it shows, the instance's scale included, unlike the
+    /// component's own layers (`assignedContentLayers`).
+    fn assigned_content(&self, owner: OccurrenceId, assignments: Run) -> Vec<Range<OccurrenceId>> {
+        let assigned: Vec<RecordId> = self.index.assignments[assignments.range()]
+            .iter()
+            .filter_map(|assignment| assignment.value)
+            .filter(|value| value.slot != NO_GUID)
+            .filter_map(|value| self.index.find(value.slot))
+            .collect();
+        if assigned.is_empty() {
+            return Vec::new();
+        }
+        let filled = self.slots.iter();
+        filled
+            .filter(|(slot, content)| **slot >= owner && assigned.contains(content))
+            .map(|(&slot, _)| OccurrenceId(slot.0 + 1)..self.occurrences[slot].end)
+            .collect()
+    }
+
+    /// Whether the scale at `step` applies to an occurrence inside its owner.
+    pub(crate) fn scales(&self, step: usize, occurrence: OccurrenceId) -> bool {
+        let placed = self.placed.get(&step);
+        placed.is_none_or(|placed| !placed.iter().any(|layers| layers.contains(&occurrence)))
     }
 
     /// The components a definition's expansion enters, with the record that chose each.
@@ -314,6 +343,7 @@ impl<'a> Expansion<'a> {
             bound: Vec::new(),
             assignment_lists: Vec::new(),
             slots: HashMap::new(),
+            placed: HashMap::new(),
             unresolved: Unresolved::default(),
             entered: Vec::new(),
             fits: Vec::new(),
@@ -825,6 +855,10 @@ impl<'a> Expansion<'a> {
         }
         // Expansion is in component space; the record's own distances are already placed.
         if r.scale != 1.0 && r.scale.is_finite() && r.scale > 0.0 {
+            let placed = self.assigned_content(me, r.assignments);
+            if !placed.is_empty() {
+                self.placed.insert(self.steps.len(), placed);
+            }
             self.steps.push(Step::Scale {
                 owner: me,
                 factor: f64::from(r.scale),
