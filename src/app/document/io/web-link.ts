@@ -6,6 +6,8 @@
 // document's own: .pen, .fig, a board's .jam, or a deck's .deck.
 import { omit } from 'es-toolkit'
 
+import { errorMessage } from '@open-pencil/std/errors'
+
 import { clamp, searchLinkedNode } from '@/app/document/io/deep-link'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
@@ -73,10 +75,10 @@ export async function openWebLink(
   try {
     await io.open(target.file)
   } catch (error) {
-    const detail = openFailureMessage(error)
-    // Host, status text and filename all come from the link: clamp both halves.
+    // Host, status text and filename all come from the link: clamp them, not our own message.
+    const detail = openFailureMessage(error, (cause) => clamp(errorMessage(cause)))
     actions.notify(
-      messages.openFileFailed({ name: clamp(target.file.host), error: clamp(detail) }),
+      messages.openFileFailed({ name: clamp(target.file.host), error: detail }),
       'error'
     )
     return

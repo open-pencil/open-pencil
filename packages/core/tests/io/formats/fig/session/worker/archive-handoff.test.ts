@@ -4,6 +4,7 @@ import { exportFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import { FigFileTooLargeError } from '#core/io/formats/fig/file-bytes'
 import { parseFigFileInWorker, parseFigFileViaWorker } from '#core/io/formats/fig/read'
 import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
 
@@ -95,6 +96,48 @@ test('a file that cannot be read again after the worker failed says it changed w
     )
     await expect(opening).rejects.toThrow('The file changed while it was opening. Open it again.')
     await expect(opening).rejects.toMatchObject({ cause: unreadable })
+  } finally {
+    warn.mockRestore()
+  }
+}, 20000)
+
+test('a file that no longer fits in memory after the worker failed says so', async () => {
+  const buffer = (await twoPageFile()).slice().buffer
+  const tooLarge = new FigFileTooLargeError(3 * 1024 ** 3)
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+
+  try {
+    await expect(
+      parseFigFileInWorker(
+        buffer,
+        { populate: 'first-page' },
+        () => Promise.reject(tooLarge),
+        workerFailingAfterTransfer
+      )
+    ).rejects.toBe(tooLarge)
+  } finally {
+    warn.mockRestore()
+  }
+}, 20000)
+
+test('an open cancelled while the file is read again ends as cancelled', async () => {
+  const buffer = (await twoPageFile()).slice().buffer
+  const cancel = new AbortController()
+  const readAgain = async (): Promise<ArrayBuffer> => {
+    cancel.abort()
+    throw new DOMException('The file was modified', 'NotReadableError')
+  }
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+
+  try {
+    await expect(
+      parseFigFileInWorker(
+        buffer,
+        { populate: 'first-page', signal: cancel.signal },
+        readAgain,
+        workerFailingAfterTransfer
+      )
+    ).rejects.toMatchObject({ name: 'AbortError' })
   } finally {
     warn.mockRestore()
   }

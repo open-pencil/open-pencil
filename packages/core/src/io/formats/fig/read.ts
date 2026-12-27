@@ -23,7 +23,7 @@ import type { FigSessionOpenRequest, FigSessionResponse } from '#core/kiwi/fig/s
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
 import { makeDuplicateResourcesLocal } from './duplicate-resources'
-import { readFileBytes } from './file-bytes'
+import { FigFileTooLargeError, readFileBytes } from './file-bytes'
 
 export interface ParseFigFileOptions {
   populate?: 'all' | 'first-page' | 'none'
@@ -150,16 +150,24 @@ export async function parseFigFileInWorker(
       throw error
     }
     console.warn('Worker parsing failed, falling back to main thread:', error)
-    const archive = buffer.byteLength > 0 ? buffer : await readArchiveAgain(readAgain)
+    const archive =
+      buffer.byteLength > 0 ? buffer : await readArchiveAgain(readAgain, options.signal)
     options.signal?.throwIfAborted()
     return parseFigFileSync(archive, options)
   }
 }
 
-async function readArchiveAgain(readAgain: () => Promise<ArrayBuffer>): Promise<ArrayBuffer> {
+async function readArchiveAgain(
+  readAgain: () => Promise<ArrayBuffer>,
+  signal?: AbortSignal
+): Promise<ArrayBuffer> {
   try {
     return await readAgain()
   } catch (cause) {
+    signal?.throwIfAborted()
+    if (cause instanceof FigFileTooLargeError) {
+      throw cause
+    }
     throw new Error('The file changed while it was opening. Open it again.', { cause })
   }
 }
