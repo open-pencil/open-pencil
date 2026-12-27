@@ -1,9 +1,14 @@
+import { compact } from 'es-toolkit/array'
+
 import type { Fill, SceneNode } from '@open-pencil/scene-graph'
+import { svgMatrix } from '@open-pencil/scene-graph/css'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 
 import {
   glyphLayerMatrix,
+  glyphPenMatrix,
   hasRotatedDerivedGlyphs,
+  savedGlyphBaselines,
   styledSavedGlyphs
 } from '#core/canvas/text/derived'
 import { dotCentres, WAVE_STROKE, wavePoints } from '#core/canvas/text/draw/decorations'
@@ -21,11 +26,15 @@ import { rangeFillAttrs, type SVGAttrs } from './export'
 
 /** Emoji among the saved glyphs, whose outlines are placeholders, as the reader's own emoji. */
 function emojiElements(node: SceneNode): SVGNode[] {
+  const baselineOf = savedGlyphBaselines(node)
   return (node.derivedTextGlyphs ?? []).flatMap((glyph) =>
     glyph.emojiCodePoints
       ? svg(
           'text',
-          { x: round(glyph.x), y: round(glyph.y), 'font-size': round(glyph.fontSize) },
+          {
+            transform: svgMatrix(glyphPenMatrix(glyph, baselineOf(glyph)), 2),
+            'font-size': round(glyph.fontSize)
+          },
           glyph.emojiCodePoints.map((code) => String.fromCodePoint(code)).join('')
         )
       : []
@@ -64,7 +73,8 @@ function decorationElement(rect: TextDecorationRect, paint: SVGAttrs): SVGNode {
 
 /**
  * A text as the outlines its document saved, for where its font is missing or cannot be loaded:
- * each fill over the last, glyphs of one style run in one path, with its decorations and emoji.
+ * each fill over the last, with its decorations and emoji. Each glyph is a path of its own, so
+ * translucent ones that overlap darken each other as on the canvas.
  */
 export function savedGlyphElements(node: SceneNode, ctx: SVGExportContext): SVGNode[] {
   const outlines = new Map<readonly Fill[], string[]>()
@@ -78,8 +88,8 @@ export function savedGlyphElements(node: SceneNode, ctx: SVGExportContext): SVGN
     fills.filter(isDrawnPaint).map((fill) => draw(rangeFillAttrs([fill], node, ctx, undefined)))
 
   const glyphs = [...outlines].flatMap(([fills, parts]) => {
-    const d = parts.join('')
-    return d ? painted(fills, (paint) => svg('path', { d, ...paint })) : []
+    const paths = compact(parts).map((d) => svg('path', { d }))
+    return paths.length > 0 ? painted(fills, (paint) => svg('g', paint, ...paths)) : []
   })
   // Decorations follow horizontal lines; path text has none.
   const decorations =

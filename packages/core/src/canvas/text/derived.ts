@@ -63,6 +63,17 @@ export function hasRotatedDerivedGlyphs(node: Pick<SceneNode, 'derivedTextGlyphs
 }
 
 /**
+ * Where a text's saved glyphs put their baselines: on a whole pixel along straight lines. On a
+ * curve, snapping would step the letters and part them from the text's saved stroke outlines.
+ */
+export function savedGlyphBaselines(
+  node: Pick<SceneNode, 'derivedTextGlyphs'>
+): (glyph: DerivedTextGlyph) => number {
+  if (hasRotatedDerivedGlyphs(node)) return (glyph) => glyph.y
+  return (glyph) => snapDerivedGlyphBaseline(glyph.y)
+}
+
+/**
  * Resize-reflowed TEXT_PATH node: glyphs were re-laid along the path and the
  * baked node-level strokeGeometry was cleared — strokes must be re-derived
  * per glyph (see drawReflowedPathTextSilhouettes).
@@ -153,12 +164,19 @@ function applyGlyphEmTransform(canvas: Canvas, glyph: DerivedTextGlyph, glyphY: 
   canvas.scale(glyph.fontSize, -glyph.fontSize)
 }
 
-/** From a saved glyph's em square, with y up, to its layer, its baseline at `glyphY`. */
-export function glyphLayerMatrix(glyph: DerivedTextGlyph, glyphY: number): Mat3 {
+/** From a saved glyph's pen position, in pixels, to its layer, as `applyGlyphTransform` moves. */
+export function glyphPenMatrix(glyph: DerivedTextGlyph, glyphY: number): Mat3 {
   return Matrix.multiply(
     Matrix.translated(glyph.x, glyphY),
     Matrix.scaled(glyph.scaleX ?? 1, glyph.scaleY ?? 1),
-    Matrix.rotated(-(glyph.rotation ?? 0)),
+    Matrix.rotated(-(glyph.rotation ?? 0))
+  )
+}
+
+/** From a saved glyph's em square, with y up, to its layer, its baseline at `glyphY`. */
+export function glyphLayerMatrix(glyph: DerivedTextGlyph, glyphY: number): Mat3 {
+  return Matrix.multiply(
+    glyphPenMatrix(glyph, glyphY),
     Matrix.scaled(glyph.fontSize, -glyph.fontSize)
   )
 }
@@ -183,11 +201,11 @@ export interface PlacedSavedGlyph {
 
 /** The saved glyphs a text draws, emoji aside, on the baselines `drawDerivedText` draws them on. */
 export function placedSavedGlyphs(r: SkiaRenderer, node: SceneNode): PlacedSavedGlyph[] {
-  const snapBaselines = !hasRotatedDerivedGlyphs(node)
+  const baselineOf = savedGlyphBaselines(node)
   const glyphs = node.derivedTextGlyphs?.filter((glyph) => !glyph.emojiCodePoints) ?? []
   return glyphs.map((glyph) => ({
     glyph,
-    y: snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y,
+    y: baselineOf(glyph),
     outline: () =>
       layerSpaceGlyphPath(r, derivedGlyphPath(r, glyph.commandsBlob), { ...glyph, x: 0 }, 0)
   }))
@@ -208,7 +226,7 @@ export function drawReflowedPathTextSilhouettes(
   const glyphs = node.derivedTextGlyphs
   if (!glyphs?.length || stroke.weight <= 0) return
 
-  const snapBaselines = !hasRotatedDerivedGlyphs(node)
+  const baselineOf = savedGlyphBaselines(node)
   const paint = new r.ck.Paint()
   paint.setAntiAlias(true)
   paint.setStyle(r.ck.PaintStyle.Fill)
@@ -219,11 +237,7 @@ export function drawReflowedPathTextSilhouettes(
       if (glyph.fontSize <= 0 || glyph.emojiCodePoints) continue
       const silhouette = getGlyphSilhouette(r, glyph, stroke)
       canvas.save()
-      applyGlyphEmTransform(
-        canvas,
-        glyph,
-        snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y
-      )
+      applyGlyphEmTransform(canvas, glyph, baselineOf(glyph))
       canvas.drawPath(silhouette.path, paint)
       canvas.restore()
       if (!silhouette.cached) silhouette.path.delete()
@@ -297,9 +311,7 @@ export interface StyledSavedGlyph {
 
 /** The outlines a text's saved glyphs draw, bottom to top. Emoji are drawn apart from them. */
 export function styledSavedGlyphs(node: SceneNode): StyledSavedGlyph[] {
-  // Pixel-snap is for horizontal Figma baselines only — on a curve it stair-steps
-  // letter positions and breaks registration with strokeGeometry.
-  const snapBaselines = !hasRotatedDerivedGlyphs(node)
+  const baselineOf = savedGlyphBaselines(node)
   const styled = savedTextEligibility(node)
   const markerCharacters = markerStyleCharacters(node)
   return (node.derivedTextGlyphs ?? []).flatMap((glyph, index) => {
@@ -308,7 +320,7 @@ export function styledSavedGlyphs(node: SceneNode): StyledSavedGlyph[] {
     const character = glyph.firstCharacter ?? markerCharacters.get(index)
     return {
       glyph,
-      y: snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y,
+      y: baselineOf(glyph),
       run: styled && character !== undefined ? styleRunAt(node.styleRuns, character) : undefined
     }
   })

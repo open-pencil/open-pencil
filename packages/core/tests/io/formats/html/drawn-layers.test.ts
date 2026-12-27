@@ -146,6 +146,29 @@ describe('text whose font is missing', () => {
     expect(underline('WAVY')).toContain('"polyline"')
   })
 
+  const glyph = { commandsBlob: squareCommandsBlob(), x: 2, y: 21.6, fontSize: 20, advance: 20 }
+
+  test('paints overlapping glyphs one over another, as the canvas does', () => {
+    const element = savedText({
+      text: 'AB',
+      derivedTextGlyphs: [
+        { ...glyph, firstCharacter: 0 },
+        { ...glyph, x: 12, firstCharacter: 1 }
+      ],
+      fills: [{ ...colorToFill('#FF0000'), opacity: 0.5 }]
+    })
+    expect(JSON.stringify(element.children).match(/"path"/g)).toHaveLength(2)
+  })
+
+  test('turns and stretches an emoji as the glyphs around it', () => {
+    const emoji = { ...glyph, emojiCodePoints: [0x1f600], firstCharacter: 0 }
+    const drawn = (placement: object) =>
+      JSON.stringify(savedText({ derivedTextGlyphs: [{ ...emoji, ...placement }] }).children)
+    expect(drawn({})).toContain('matrix(1 0 0 1 2 22)')
+    expect(drawn({ scaleX: 2 })).toContain('matrix(2 0 0 1 2 22)')
+    expect(drawn({ rotation: Math.PI / 2 })).toContain('matrix(0 -1 1 0 2 21.6)')
+  })
+
   test('stays text when it holds a link, or has no saved outlines', () => {
     const hyperlink = { type: 'URL' as const, value: 'https://example.com' }
     const link = { start: 0, length: 1, style: { hyperlink } }
