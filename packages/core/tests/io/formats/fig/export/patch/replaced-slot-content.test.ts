@@ -4,14 +4,11 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { layersUnder } from '@open-pencil/test-support/fig/traversal'
 
 import { createEditor } from '#core/editor'
 
 beforeAll(initCodec)
-
-function layersUnder(graph: SceneGraph, id: string): SceneNode[] {
-  return graph.getChildren(id).flatMap((node) => [node, ...layersUnder(graph, node.id)])
-}
 
 /** A `Panel` instance on the first page, its slot filled with a `Row` instance inside a frame. */
 async function openedPanel() {
@@ -99,16 +96,20 @@ describe('saving an opened file whose slot content was replaced', () => {
     const graph = await openedPanel()
     const before = shown(graph)
     const editor = createEditor({ graph })
-    editor.select([groupId(graph)])
-    editor.deleteSelected()
-    const deleted = shown(graph)
-    expect(deleted.layers).not.toContain('FRAME Group')
-    await expectSaved(graph)
-    editor.undoAction()
-    expect(shown(graph)).toEqual(before)
-    await expectSaved(graph)
-    editor.redoAction()
-    expect(shown(graph)).toEqual(deleted)
-    await expectSaved(graph)
+    try {
+      editor.select([groupId(graph)])
+      editor.deleteSelected()
+      const deleted = shown(graph)
+      expect(deleted.layers).not.toContain('FRAME Group')
+      await expectSaved(graph)
+      editor.undoAction()
+      expect(shown(graph)).toEqual(before)
+      await expectSaved(graph)
+      editor.redoAction()
+      expect(shown(graph)).toEqual(deleted)
+      await expectSaved(graph)
+    } finally {
+      editor.dispose()
+    }
   })
 })
