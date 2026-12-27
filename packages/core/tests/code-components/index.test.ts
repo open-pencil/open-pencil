@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import { editingWorldFixture } from '#core-tests/editor/text/helpers'
+
 import {
   createDefaultEditorState,
   createEditor,
@@ -45,6 +47,8 @@ const COMPONENT: CodeComponent = {
   source: '<template><div class="card">{{ label }}</div></template>',
   props: { label: 'Hello' }
 }
+
+const editingWorld = editingWorldFixture()
 
 /** The props the component declares where it runs. */
 const DECLARED = [
@@ -332,6 +336,21 @@ test('a rendered layer is selected to be read, and nothing changes while it is',
   expect([...editor.state.selectedIds]).toEqual([card.id])
   editor.selectParent()
   expect([...editor.state.selectedIds]).toEqual([id])
+})
+
+test('selecting a rendered layer ends a text edit first and keeps what was typed', async () => {
+  const { editor, graph, node, state } = await editingWorld()
+  const instance = createCodeInstance(graph, editor.state.currentPageId, COMPONENT, { x: 0, y: 90 })
+  setCodeInstanceLayers(graph, instance.id, rendered('Hello'))
+  state.text = 'Hello there'
+
+  const [card] = graph.getChildren(instance.id)
+  editor.select([card.id])
+
+  expect(editor.state.inspecting).toBe(true)
+  expect(editor.state.editingTextId).toBeNull()
+  expect(editor.textEditor?.isActive).toBe(false)
+  expect(node().text).toBe('Hello there')
 })
 
 test('an editor given a selection that holds a rendered layer reads it from the start', () => {

@@ -14,9 +14,14 @@ import { offeredTool } from './views'
  * The editor's event emitter and the state changes every view follows: the render, scene, and
  * canvas versions a canvas draws by, live edits, navigation, the selection, and the active tool.
  * Each change bumps its version or emits its event, so views never compare state themselves.
- * `graph` gives the document open now, which says what kind of layer a selection holds.
+ * `graph` gives the document open now, which says what kind of layer a selection holds, and
+ * `endLayerEdits` ends the edits in progress that change layers, such as a text edit.
  */
-export function createEditorSignals(state: EditorState, graph: () => SceneGraph) {
+export function createEditorSignals(
+  state: EditorState,
+  graph: () => SceneGraph,
+  endLayerEdits: () => void
+) {
   // The selection the editor was given, before any change to it.
   state.inspecting = holdsInspectedLayer(graph(), state.selectedIds)
   const events: Emitter<EditorEvents> = createNanoEvents()
@@ -130,9 +135,12 @@ export function createEditorSignals(state: EditorState, graph: () => SceneGraph)
   }
 
   function setSelectedIds(ids: Set<string>) {
+    const inspecting = holdsInspectedLayer(graph(), ids)
+    // While a rendered layer is read every edit is refused, even committing one in progress.
+    if (inspecting && !state.inspecting) endLayerEdits()
     const previous = [...state.selectedIds]
     // Noted before anything hears of the selection, since it decides what the profile allows.
-    state.inspecting = holdsInspectedLayer(graph(), ids)
+    state.inspecting = inspecting
     if (ids.size === 0) state.measurementMode = 'off'
     const selected = [...ids]
     // The same layers in the same order keep the set, so a marquee dragged across empty canvas
