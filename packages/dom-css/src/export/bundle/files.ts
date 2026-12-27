@@ -1,9 +1,10 @@
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 import { mapValues } from 'es-toolkit/object'
 
+import { replaceCSSURLs } from '@open-pencil/scene-graph/css'
 import { parseDataURL } from '@open-pencil/scene-graph/images'
 
-import { dataURLToCSS } from '../css'
+import { dataURLToCSS, quotedURL } from '../css'
 import { LOTTIE_SOURCE_ATTRIBUTE } from '../lottie'
 
 export interface ExportHTMLFile {
@@ -49,9 +50,6 @@ const FILE_ATTRIBUTES: ReadonlyMap<string, FileKind> = new Map([
   ['src', IMAGES],
   [LOTTIE_SOURCE_ATTRIBUTE, ANIMATIONS]
 ])
-
-/** A background's inline picture, in the projection's quotes or those a CSS printer gives it. */
-const INLINE_IMAGE = /url\((?:"(data:image\/[^"]+)"|'(data:image\/[^']+)')\)/g
 
 /** Pictures and animations a page inlines as data URLs, to move into files beside it. */
 export interface AssetFiles {
@@ -108,13 +106,13 @@ export function assetFiles(assetBasePath: string): AssetFiles {
   const extractStyle = (node: DesignElement): DesignStyleDeclaration | undefined =>
     node.inlineStyle &&
     mapValues(node.inlineStyle, (value, property) =>
-      value.replace(INLINE_IMAGE, (declared) => {
-        const url = declared.slice(5, -2)
+      replaceCSSURLs(value, (url) => {
+        if (!parseDataURL(url)) return undefined
         // A browser refuses a mask from a file when the page itself is opened from one.
         if (property === 'mask-image') return inlineProperty(url)
         // Only a layer the projection drew has its scene node; a parsed page's elements have none.
         const path = pathFor(url, node.sourceSceneNode ? DRAWN_IMAGES : IMAGES)
-        return path ? `url("${inStylesheet(path, assetBasePath)}")` : inlineProperty(url)
+        return path ? quotedURL(inStylesheet(path, assetBasePath)) : inlineProperty(url)
       })
     )
 
@@ -140,9 +138,9 @@ export function assetFiles(assetBasePath: string): AssetFiles {
     node.type === 'text' ? node : extractElement(node)
 
   const extractCSS = (css: string, folder?: string) =>
-    css.replace(INLINE_IMAGE, (declared, double?: string, single?: string) => {
-      const path = pathFor(double ?? single ?? '', IMAGES)
-      return path ? `url("${inStylesheet(path, folder)}")` : declared
+    replaceCSSURLs(css, (url) => {
+      const path = pathFor(url, IMAGES)
+      return path && quotedURL(inStylesheet(path, folder))
     })
 
   const inlineImages = () => {

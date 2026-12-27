@@ -438,6 +438,11 @@ export function cssFontFamily(name: string, substitute?: string): string {
   return substitute && substitute !== name ? `${quoted}, ${cssFontFamily(substitute)}` : quoted
 }
 
+/** A file's address as a CSS `url()`. */
+export function quotedURL(url: string): string {
+  return `url(${string.encode(url)})`
+}
+
 /**
  * A data URL as a CSS `url()`, in single quotes: a double quote is escaped in JSX, where Tailwind
  * reads the backslash as part of the class and never matches it.

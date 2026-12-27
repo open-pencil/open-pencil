@@ -50,6 +50,20 @@ describe('asset files', () => {
     expect(assets.files).toHaveLength(1)
   })
 
+  test('reads a `url()` however CSS writes it, and changes nothing around it', () => {
+    const src = imageDataURL(PIXEL)
+    const assets = assetFiles('page.assets')
+    const css = (url: string) =>
+      `/* url(${src}) */\n.a\\[url\\(x\\)\\] { --photo: ${url};\n  background: red ${url} , url(#b) }`
+    const expected = css('url("page.assets/images/image-1.png")').replace(
+      /^.*\n/,
+      `/* url(${src}) */\n`
+    )
+    for (const url of [`url(${src})`, `url( '${src}' )`, `URL("${src}")`])
+      expect(assets.extractCSS(css(url))).toBe(expected)
+    expect(assets.files).toHaveLength(1)
+  })
+
   test('names an AVIF file for its type', () => {
     const src =
       'data:image/avif;base64,AAAAHGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZgAAAOltZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAQ0AAAAaAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGhpcHJwAAAASWlwY28AAAAUaXNwZQAAAAAAAAAlAAAAFQAAAA5waXhpAAAAAAEIAAAADGF2MUOBABwAAAAAE2NvbHJuY2x4AAEAAgAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAIm1kYXQSAAoGGBUkowqAMg4f8P/xQOlFjYHjUiqlgA=='

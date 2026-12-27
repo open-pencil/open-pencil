@@ -36,6 +36,7 @@ export {
   parseCSSNumber,
   parseCSSURLReferences,
   parseCSSURLs,
+  replaceCSSURLs,
   parsePaintFallback,
   parseFragmentReference,
   splitCSSLayers,
