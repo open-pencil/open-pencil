@@ -1,0 +1,1 @@
+- The canvas responds one frame sooner when you pan with the wheel or trackpad, zoom with the wheel, or pinch to zoom on macOS.
