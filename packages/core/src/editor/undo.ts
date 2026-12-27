@@ -2,10 +2,12 @@ import { isEqual } from 'es-toolkit'
 import { pick } from 'es-toolkit/object'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
+import type { REPARENTED_SHAPE_FIELDS } from '@open-pencil/scene-graph/fields'
+import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { ResizeSnapshot } from '@open-pencil/scene-graph/resize'
 
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 import { assertNodeEditable } from './capabilities'
 import { type DocumentChange } from './history/document-change'
@@ -28,14 +30,24 @@ import {
 import type { EditorUndoEntry } from './history/step'
 import type { EditorContext } from './types'
 
-/** A layer's place for a move: position, parent, and slot among the parent's children. */
-export type MovePlace = { x: number; y: number; parentId: string; index?: number }
+/**
+ * A layer's place for a move: position, parent, and slot among the parent's children, with the
+ * turn and size it had when the move may put it under another parent.
+ */
+export type MovePlace = {
+  x: number
+  y: number
+  parentId: string
+  index?: number
+  shape?: Partial<Pick<SceneNode, (typeof REPARENTED_SHAPE_FIELDS)[number]>>
+}
 
 type ResizeOriginal = Rect &
   Partial<
     Pick<
       SceneNode,
       | 'vectorNetwork'
+      | 'keyframeTracks'
       | 'fillGeometry'
       | 'strokeGeometry'
       | 'derivedTextGlyphs'
@@ -105,7 +117,9 @@ export function createUndoActions(ctx: EditorContext) {
     const previous = new Map<string, SceneNode>()
     for (const [id, place] of originals) {
       const node = ctx.graph.getNode(id)
-      if (node) previous.set(id, { ...node, x: place.x, y: place.y, parentId: place.parentId })
+      if (!node) continue
+      const { x, y, parentId, shape } = place
+      previous.set(id, { ...node, ...shape, x, y, parentId })
     }
     // Each parent's children as they were: the moved layers out, then back in at the slots they
     // had, lowest slot first, so siblings keep their order.
@@ -153,9 +167,13 @@ export function createUndoActions(ctx: EditorContext) {
     for (const childId of origChildren.keys()) assertNodeEditable(ctx.graph, childId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
+    const fit = fitPlacedBooleans(ctx.graph, origChildren)
+    const fittedAround = [...(fit?.before ?? [])].filter(
+      ([id]) => id !== nodeId && !origChildren.has(id)
+    )
     recordFieldEdits(ctx, { label: 'Resize' }, [
       { id: nodeId, before: origRect },
-      ...[...origChildren].map(([id, before]) => ({ id, before }))
+      ...[...origChildren, ...fittedAround].map(([id, before]) => ({ id, before }))
     ])
   }
 
@@ -163,7 +181,7 @@ export function createUndoActions(ctx: EditorContext) {
     assertNodeEditable(ctx.graph, nodeId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
-    const restoredPrevious = { ...previous, ...textAutoResizeChanges(node, previous) }
+    const restoredPrevious = { ...previous, ...textAutoResizeChanges(ctx.graph, node, previous) }
     const current = pick(
       node,
       Object.keys(restoredPrevious) as (keyof SceneNode)[]

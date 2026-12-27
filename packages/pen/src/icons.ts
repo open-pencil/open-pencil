@@ -3,15 +3,24 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { BLACK } from '@open-pencil/scene-graph/constants'
-import { readIconTint } from '@open-pencil/scene-graph/icons'
+import { readIconTint, retintIconPath } from '@open-pencil/scene-graph/icons'
 import {
   getInstances,
   INSTANCE_SYNC_PROPS,
+  instanceLayerSource,
   instanceMainComponent,
+  overrideTarget,
+  pathStartsWith,
   populateInstanceChildren,
   recordInstanceOverride,
   swapInstanceComponent
 } from '@open-pencil/scene-graph/instances'
+import {
+  createInstanceOverrideState,
+  forEachInstanceOverride,
+  setInstanceOverride
+} from '@open-pencil/scene-graph/instances/overrides'
+import { paintColor } from '@open-pencil/scene-graph/paints'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import { iconName, iconOptions } from './assets'
@@ -22,6 +31,12 @@ import { resolveOptionalNumber, resolveString } from './variables'
 /** Space between the icon components on their page. */
 const ICON_COMPONENT_GAP = 16
 
+/** The colour an icon's glyph takes: its solid fill, translucent at the fill's opacity. */
+function iconFillColor(node: SceneNode): Color {
+  const fill = node.fills.find((paint) => paint.type === 'SOLID')
+  return fill ? paintColor(fill) : { ...BLACK }
+}
+
 /**
  * An icon draws its glyph in its fill colour, scaled to fit its box and centred, as pen.dev does;
  * an icon the host could not load is an empty frame. Its library, name, and weight may be
@@ -29,7 +44,7 @@ const ICON_COMPONENT_GAP = 16
  */
 export function drawIcon(node: SceneNode, pen: PenNode, build: Build): void {
   const { graph, ctx } = build
-  const color = node.fills.find((fill) => fill.type === 'SOLID')?.color ?? { ...BLACK }
+  const color = iconFillColor(node)
   node.fills = []
   for (const childId of node.childIds) graph.deleteNode(childId)
   const library = resolveString(pen.library, ctx)
@@ -89,19 +104,14 @@ function iconComponent(build: Build, pen: PenNode, width: number, height: number
 /** Paints an icon's glyph `color` where it takes the icon's colour, as overrides of the instance. */
 function recolorGlyph(graph: SceneGraph, instanceId: string, color: Color): void {
   for (const glyph of graph.getChildren(instanceId)) {
-    const tint = readIconTint(glyph)
-    const fills = tint.includes('fill')
-      ? glyph.fills.map((fill) => ({ ...fill, color }))
-      : glyph.fills
-    const strokes = tint.includes('stroke')
-      ? glyph.strokes.map((stroke) => ({ ...stroke, color }))
-      : glyph.strokes
+    if (readIconTint(glyph).length === 0) continue
+    const retinted = retintIconPath(glyph, color)
     const changed = [
-      ...(isEqual(fills, glyph.fills) ? [] : ['fills']),
-      ...(isEqual(strokes, glyph.strokes) ? [] : ['strokes'])
+      ...(isEqual(retinted.fills, glyph.fills) ? [] : ['fills']),
+      ...(isEqual(retinted.strokes, glyph.strokes) ? [] : ['strokes'])
     ]
     if (changed.length === 0) continue
-    graph.updateNode(glyph.id, { fills, strokes })
+    graph.updateNode(glyph.id, retinted)
     recordInstanceOverride(graph, glyph.id, changed)
   }
 }
@@ -130,18 +140,25 @@ function keepOwnFields(
  */
 function showsReplacedGlyph(graph: SceneGraph, copy: SceneNode, sourceId: string): boolean {
   const sourceChildIds = graph.getNode(sourceId)?.childIds ?? []
-  return graph
-    .getChildren(copy.id)
-    .some((glyph) => !glyph.componentId || !sourceChildIds.includes(glyph.componentId))
+  return graph.getChildren(copy.id).some((glyph) => {
+    const source = instanceLayerSource(graph, glyph)
+    return !source || !sourceChildIds.includes(source.id)
+  })
 }
 
 function removeGlyphs(graph: SceneGraph, icon: SceneNode): void {
   for (const childId of icon.childIds) {
     graph.deleteNode(childId)
   }
-  graph.updateNode(icon.id, {
-    instanceOverrides: { self: icon.instanceOverrides.self, descendants: new Map() }
+  // The glyphs' overrides go with them, wherever the icon's outermost instance records them.
+  const target = overrideTarget(graph, icon)
+  if (!target) return
+  const overrides = createInstanceOverrideState()
+  forEachInstanceOverride(target.owner.instanceOverrides, (path, field, value) => {
+    const inside = path.length > target.path.length && pathStartsWith(path, target.path)
+    if (!inside) setInstanceOverride(overrides, path, field, value)
   })
+  graph.updateNode(target.owner.id, { instanceOverrides: overrides })
 }
 
 /**
@@ -150,7 +167,7 @@ function removeGlyphs(graph: SceneGraph, icon: SceneNode): void {
  */
 export function useIconComponent(node: SceneNode, pen: PenNode, build: Build): void {
   const { graph } = build
-  const color = node.fills.find((fill) => fill.type === 'SOLID')?.color ?? { ...BLACK }
+  const color = iconFillColor(node)
   node.fills = []
   const own = structuredClone(pick(node, INSTANCE_SYNC_PROPS))
   const componentId = iconComponent(build, pen, node.width, node.height)

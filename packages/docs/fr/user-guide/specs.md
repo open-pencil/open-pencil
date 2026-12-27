@@ -99,3 +99,15 @@ Les blocs copiés depuis une Spec Figma se collent sur le canevas sous forme de 
 Un commentaire épinglé à une spécification reste sur le bloc où il a été laissé quand les blocs au-dessus changent, et sur la spécification si ce bloc est supprimé.
 
 Les agents placent, lisent et modifient les spécifications de la même façon, avec les outils `create_spec`, `get_spec`, `edit_spec` et `set_spec`. Voir [Serveur MCP](/developers/mcp-server#specs).
+
+## Tenir un design system dans DESIGN.md
+
+Un [DESIGN.md](https://github.com/google-labs-code/design.md) décrit un design system pour les agents de code : ses tokens se trouvent dans le front matter en haut du fichier, suivis d’un texte sur leur usage. Une spécification qui est un DESIGN.md garde ce front matter et les variables et styles de texte du document en phase.
+
+1. Ouvrez ou déposez un fichier nommé `DESIGN.md`, ou sélectionnez une spécification et choisissez **Convertir en DESIGN.md** dans la section Spec ; **Arrêter la synchronisation** la rend à du Markdown simple. Pour partir du document, choisissez **Placer une spécification DESIGN.md** dans le menu de copie de la fenêtre des variables : elle liste les couleurs, longueurs, mouvements, styles de texte et composants du document sous les sections de DESIGN.md.
+2. Modifiez une variable ou un style de texte, et le front matter affiche la nouvelle valeur.
+3. Modifiez une valeur dans le front matter, sur le canevas ou dans l’onglet Code, et la variable ou le style de texte dont elle vient change avec elle. Un nouveau token de couleur, de longueur ou de mouvement devient une variable de la collection au nom du design system, et un nouveau token de typographie un style de texte. Un easing qui n’est pas une courbe de Bézier cubique, comme `steps(4, end)`, reste seulement dans le front matter. **Annuler** reprend la modification.
+
+Pour enregistrer le fichier, ajoutez un export dans la section **Export** de la spécification et choisissez **DESIGN.md**. Un DESIGN.md n’a pas de modes : il contient le mode par défaut de chaque collection ; les variables qui n’y ont pas de place, comme les textes ou les booléens, sont laissées de côté, et retirer un token du front matter ne touche pas à sa variable.
+
+Dans le texte, une référence comme `{colors.primary}` affiche la valeur de la variable qu’elle nomme, avec une pastille pour une couleur, et la suit quand elle change. Une référence à un token de typographie reste telle qu’elle est écrite, car les styles de texte ne sont pas des variables.

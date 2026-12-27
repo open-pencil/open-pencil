@@ -2,6 +2,8 @@ import type { SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-gr
 import type { IconOptions } from '@open-pencil/scene-graph/icons'
 import type { Color, Rect, Size } from '@open-pencil/scene-graph/primitives'
 
+import type { RenderResult } from './render/roots'
+import type { RenderOptions } from './render/types'
 import type { TreeNode } from './tree'
 
 /** Inline `<svg>` content: markup, parsed shape elements, or both, with the element's props. */
@@ -53,11 +55,20 @@ export interface DesignJSXServices<Artwork> {
    */
   markdown?: MarkdownService
   /**
-   * `<Spec>`: draws `markdown` as the blocks of the spec `specId`, which rendering made. An
-   * engine without it renders everything else and refuses only `<Spec>`.
+   * `<Spec>`: draws `markdown` as the blocks of the spec `specId`, which rendering made, its
+   * instance blocks through `render`, which renders into the graph within the render in flight.
+   * An engine without it renders everything else and refuses only `<Spec>`.
    */
-  spec?(graph: SceneGraph, specId: string, markdown: string): Promise<void>
+  spec?(graph: SceneGraph, specId: string, markdown: string, render: NestedRender): Promise<void>
+  /**
+   * The `<Instance>` elements a `<Spec>`'s instance blocks render as, read before anything is
+   * drawn so the components they use that the render defines are drawn first.
+   */
+  specInstances?(markdown: string): Promise<TreeNode[]>
 }
+
+/** Renders `tree` within the render in flight on the graph, rather than after it. */
+export type NestedRender = (tree: TreeNode, options?: RenderOptions) => Promise<RenderResult>
 
 /** Reads Markdown sources, as an engine reads them asynchronously, for a reader of them. */
 export type MarkdownService = (sources: readonly string[]) => Promise<MarkdownReader>

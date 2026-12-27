@@ -23,6 +23,7 @@ import {
 import CodePanel from './CodePanel.vue'
 import CommentsPanel from './comments/CommentsPanel.vue'
 import DesignPanel from './DesignPanel.vue'
+import FindPanel from './find/FindPanel.vue'
 import LayerTree from './LayerTree/LayerTree.vue'
 import PagesPanel from './PagesPanel.vue'
 import SlidesPanel from './slides/SlidesPanel.vue'
@@ -90,6 +91,14 @@ function snapHeight(s: Snap): number {
 }
 
 const targetHeight = ref(snapHeight(snap.value))
+
+// Find opens in the drawer's Layers tab.
+watch(store.find.focusRequest, () => {
+  setDrawerTab('layers')
+  if (isOpen.value) return
+  snap.value = 'half'
+  targetHeight.value = snapHeight('half')
+})
 
 watch(headerH, () => {
   if (snap.value === 'closed') targetHeight.value = snapHeight('closed')
@@ -184,7 +193,8 @@ const drawerTransition = useMotionTransition({
 
       <div data-test-id="mobile-drawer-content" class="min-h-0 flex-1 overflow-y-auto">
         <TabsContent value="layers" class="mt-0 h-full data-[state=inactive]:hidden">
-          <div data-test-id="mobile-drawer-layers" class="flex h-full flex-col">
+          <FindPanel v-if="store.find.isOpen.value" class="h-full" />
+          <div v-else data-test-id="mobile-drawer-layers" class="flex h-full flex-col">
             <SlidesPanel v-if="filmstrip" />
             <PagesPanel v-else />
             <div class="border-t border-border" />

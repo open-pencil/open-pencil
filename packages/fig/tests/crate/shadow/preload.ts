@@ -13,6 +13,16 @@ import {
   readerBindings
 } from '#fig-tests/helpers/scene-graph-crate/bindings'
 import {
+  layerDifferences,
+  readerLayers,
+  readLayersWithCrate
+} from '#fig-tests/helpers/scene-graph-crate/layers'
+import {
+  readerTrees,
+  readTreesWithCrate,
+  treeDifferences
+} from '#fig-tests/helpers/scene-graph-crate/trees'
+import {
   readerVariables,
   readVariablesWithCrate,
   variableDifferences
@@ -28,14 +38,16 @@ import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 
 /** What a read was given: records, or a `.fig` file's bytes. */
-type Input = { records: NodeChange[] } | { file: Uint8Array }
+type Input = { records: NodeChange[]; blobs: Uint8Array[] } | { file: Uint8Array }
 
 /**
- * A read of a page, a component, or an instance; of a document's variables; or of what its
- * layers take from the variables they bind, once materialized.
+ * A read of a page, a component, or an instance; of a document's variables; of what its layers
+ * take from the variables they bind, once materialized; of the layers its records make; or of the
+ * tree of layers it opens as.
  */
-type Kind = 'page' | 'component' | 'instance' | 'variables' | 'bindings'
-type LayerKind = Exclude<Kind, 'variables' | 'bindings'>
+type DocumentKind = 'bindings' | 'layers' | 'trees'
+type LayerKind = 'page' | 'component' | 'instance'
+type Kind = LayerKind | 'variables' | DocumentKind
 
 interface Read {
   input: Input
@@ -88,9 +100,12 @@ function capture(input: () => Input, kind: Kind, id: string): void {
   }
 }
 
-const snapshot = (records: readonly NodeChange[]) => () => ({
-  records: structuredClone([...records])
-})
+const snapshot =
+  (records: readonly NodeChange[], blobs: readonly Uint8Array[] = []) =>
+  () => ({
+    records: structuredClone([...records]),
+    blobs: structuredClone([...blobs])
+  })
 
 type Interpreter = ReturnType<typeof interpret.createOccurrenceInterpreter>
 
@@ -165,12 +180,17 @@ spyOn(variablesModule, 'materializeVariableResources').mockImplementation(
   }
 )
 
-spyOn(materializeModule, 'materializeDocument').mockImplementation((records, ...rest) => {
-  capture(snapshot(records), 'bindings', 'document')
-  return materialize.materializeDocument(records, ...rest)
+spyOn(materializeModule, 'materializeDocument').mockImplementation((records, blobs, options) => {
+  capture(snapshot(records, blobs), 'bindings', 'document')
+  capture(snapshot(records, blobs), 'layers', 'document')
+  capture(snapshot(records, blobs), 'trees', 'document')
+  return materialize.materializeDocument(records, blobs, options)
 })
 spyOn(materializeModule, 'materializeFigArchive').mockImplementation((bytes, options) => {
-  capture(() => ({ file: new Uint8Array(bytes.slice(0)) }), 'bindings', 'archive')
+  const input = () => ({ file: new Uint8Array(bytes.slice(0)) })
+  capture(input, 'bindings', 'archive')
+  capture(input, 'layers', 'archive')
+  capture(input, 'trees', 'archive')
   return materialize.materializeFigArchive(bytes, options)
 })
 
@@ -231,12 +251,16 @@ async function compare({ kind, id, at, input }: Read): Promise<ShadowResult> {
   })
   let file: Uint8Array
   try {
-    file = 'file' in input ? input.file : new Uint8Array(await figArchiveOf(asSaved(input.records)))
+    file =
+      'file' in input
+        ? input.file
+        : new Uint8Array(await figArchiveOf(asSaved(input.records), input.blobs))
   } catch (cause) {
     return result('skipped', `encoding: ${String(cause)}`)
   }
   if (kind === 'variables') return compareVariables(file, result)
-  if (kind === 'bindings') return compareBindings(file, result)
+  if (kind === 'bindings' || kind === 'layers' || kind === 'trees')
+    return DOCUMENT_COMPARISONS[kind](file, result)
   let expected: InstanceOccurrence
   try {
     expected = readerRead(file, kind, id)
@@ -259,10 +283,7 @@ async function compare({ kind, id, at, input }: Read): Promise<ShadowResult> {
  * A document's variables as the TypeScript reader and the scene graph crate read them from the
  * same file, each resolved in every mode of its collection.
  */
-async function compareVariables(
-  file: Uint8Array,
-  result: (outcome: ShadowResult['outcome'], detail?: string, values?: number) => ShadowResult
-): Promise<ShadowResult> {
+async function compareVariables(file: Uint8Array, result: Result): Promise<ShadowResult> {
   let expected: ReturnType<typeof readerVariables>
   try {
     const { reader } = read.createArchiveDocumentReader(new Uint8Array(file).buffer, new Set())
@@ -280,28 +301,36 @@ async function compareVariables(
   }
 }
 
-/** What a document's layers take from their variables, as the reader and the crate give it. */
-async function compareBindings(
-  file: Uint8Array,
-  result: (outcome: ShadowResult['outcome'], detail?: string, values?: number) => ShadowResult
-): Promise<ShadowResult> {
-  let expected: ReturnType<typeof readerBindings>
-  try {
-    expected = readerBindings(file)
-  } catch (cause) {
-    return result('skipped', `reader: ${String(cause)}`)
-  }
-  try {
-    const { compared, differences } = bindingDifferences(
-      expected,
-      await readBindingsWithCrate(file)
-    )
-    if (!differences.length) return result('same', undefined, compared)
-    return result('different', differences.slice(0, REPORTED).join('\n'), compared)
-  } catch (cause) {
-    return result('different', `crate: ${String(cause)}`)
+type Result = (outcome: ShadowResult['outcome'], detail?: string, values?: number) => ShadowResult
+
+/** Compares what the reader and the crate read of a whole file; one the reader refuses is skipped. */
+function documentComparison<Reader, Crate>(
+  readWithReader: (file: Uint8Array) => Reader,
+  readWithCrate: (file: Uint8Array) => Promise<Crate>,
+  differencesOf: (reader: Reader, crate: Crate) => { compared: number; differences: string[] }
+) {
+  return async (file: Uint8Array, result: Result): Promise<ShadowResult> => {
+    let expected: Reader
+    try {
+      expected = readWithReader(file)
+    } catch (cause) {
+      return result('skipped', `reader: ${String(cause)}`)
+    }
+    try {
+      const { compared, differences } = differencesOf(expected, await readWithCrate(file))
+      if (!differences.length) return result('same', undefined, compared)
+      return result('different', differences.slice(0, REPORTED).join('\n'), compared)
+    } catch (cause) {
+      return result('different', `crate: ${String(cause)}`)
+    }
   }
 }
+
+const DOCUMENT_COMPARISONS = {
+  bindings: documentComparison(readerBindings, readBindingsWithCrate, bindingDifferences),
+  layers: documentComparison(readerLayers, readLayersWithCrate, layerDifferences),
+  trees: documentComparison(readerTrees, readTreesWithCrate, treeDifferences)
+} satisfies Record<DocumentKind, unknown>
 
 afterEach(async () => {
   for (const shadowed of pending.splice(0)) results.push(await compare(shadowed))

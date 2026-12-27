@@ -3,12 +3,14 @@ import { isEqual } from 'es-toolkit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { DECK_TYPES } from '@open-pencil/scene-graph/generated'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { randomHex } from '@open-pencil/std/random'
 
 import { recordFieldEdits, recordLayerStates } from './history/edit'
 import { fitEnclosingGroupsWithUndo } from './structure/group/bounds'
 import type { EditorContext } from './types'
 
-const NUDGE_COMMIT_DELAY = 300
+/** How long the arrow keys may pause and still move the selection in the same undo step. */
+const NUDGE_RUN_PAUSE = 300
 
 /** The step from `position` to the next multiple of `grid` in `direction` (1 or -1). */
 function toNextGridLine(position: number, direction: number, grid: number): number {
@@ -72,29 +74,17 @@ function steppedFlow(
 
 export function createNudgeActions(ctx: EditorContext) {
   /**
-   * What the nudged layers held before the run: their places, and a connector's ends, which
-   * routing carries along with it, so the run's step puts both back.
+   * The undo key of the run of arrow keys in progress, which joins each key's step to the one
+   * before, until the keys pause. Each key records its step as it is pressed, so a step recorded
+   * meanwhile, such as Group, stays after the nudge it follows and undo takes them back in order.
+   * Each run has a key of its own, so it never joins a step of a history loaded from elsewhere.
    */
-  let nudgeOriginals: Map<string, Partial<SceneNode>> | null = null
-  let reorderOriginals: Map<string, string[]> | null = null
-  let nudgeCommitTimer: ReturnType<typeof setTimeout> | null = null
-  /** Open from the first key press until the nudge records its step, which waits for a pause. */
-  let closeNudgeEdit: (() => void) | null = null
+  let runKey: string | null = null
+  let runEndTimer: ReturnType<typeof setTimeout> | null = null
 
   function applyOrder(parentId: string, order: readonly string[]) {
     order.forEach((id, index) => ctx.graph.insertChildAt(id, parentId, index))
     ctx.runLayoutForParents([parentId])
-  }
-
-  function commitReorder() {
-    if (!reorderOriginals) return
-    const originals = reorderOriginals
-    reorderOriginals = null
-    const finals = new Map(
-      [...originals.keys()].map((id) => [id, [...(ctx.graph.getNode(id)?.childIds ?? [])]])
-    )
-    if ([...originals].every(([id, order]) => isEqual(order, finals.get(id)))) return
-    recordLayerStates(ctx, { label: 'Reorder' }, parentsWithOrders(originals))
   }
 
   /** The parents as they were, holding the orders `orders` gives them. */
@@ -107,39 +97,13 @@ export function createNudgeActions(ctx: EditorContext) {
     return parents
   }
 
-  function commitNudge() {
-    nudgeCommitTimer = null
-    const before = ctx.undo.peekUndo()
-    try {
-      commitReorder()
-      commitMove()
-    } finally {
-      closeNudgeEdit?.()
-      closeNudgeEdit = null
-      if (ctx.undo.peekUndo() === before) ctx.undo.discardEdit()
-    }
-  }
-
-  function commitMove() {
-    if (!nudgeOriginals) return
-    const originals = nudgeOriginals
-    nudgeOriginals = null
-
-    const parentIds = [...originals.keys()].flatMap((id) => ctx.graph.getNode(id)?.parentId ?? [])
-    // Groups and booleans fit their nudged children, in the same undo step.
-    ctx.undo.runBatch('Nudge', () => {
-      recordFieldEdits(
-        ctx,
-        { label: 'Nudge' },
-        [...originals].map(([id, before]) => ({ id, before }))
-      )
-      fitEnclosingGroupsWithUndo(ctx, parentIds)
-    })
-    ctx.requestRender()
-  }
-
   /** Moves the selected layers in auto layout flows one slot; returns the layers it handled. */
-  function reorderInFlows(movable: readonly string[], dx: number, dy: number): Set<string> {
+  function reorderInFlows(
+    movable: readonly string[],
+    dx: number,
+    dy: number,
+    originals: Map<string, string[]>
+  ): Set<string> {
     const byParent = new Map<string, Set<string>>()
     for (const id of movable) {
       const node = ctx.graph.getNode(id)
@@ -161,8 +125,7 @@ export function createNudgeActions(ctx: EditorContext) {
         .map((c) => c.id)
       const moved = steppedFlow(flowIds, selected, step)
       if (isEqual(moved, flowIds)) continue
-      reorderOriginals ??= new Map()
-      if (!reorderOriginals.has(parentId)) reorderOriginals.set(parentId, [...parent.childIds])
+      originals.set(parentId, [...parent.childIds])
       // Layers that ignore the layout keep their places in the stack.
       let next = 0
       const order = children.map((child) =>
@@ -171,6 +134,21 @@ export function createNudgeActions(ctx: EditorContext) {
       applyOrder(parentId, order)
     }
     return handled
+  }
+
+  /**
+   * What the nudged layers hold before a key moves them: their places, and a connector's ends,
+   * which routing carries along with it, so the step puts both back.
+   */
+  function positionsOf(ids: readonly string[]) {
+    return ids.flatMap((id) => {
+      const node = ctx.graph.getNode(id)
+      if (!node) return []
+      const { x, y, connectorStart, connectorEnd } = structuredClone(node)
+      const before: Partial<SceneNode> =
+        node.type === 'CONNECTOR' ? { x, y, connectorStart, connectorEnd } : { x, y }
+      return [{ id, before }]
+    })
   }
 
   function nudgeSelected(dx: number, dy: number) {
@@ -185,41 +163,54 @@ export function createNudgeActions(ctx: EditorContext) {
     }
     if (movable.length === 0) return
 
-    closeNudgeEdit ??= ctx.undo.openEdit()
-    const reordered = reorderInFlows(movable, dx, dy)
-    const nudged = movable.filter((id) => !reordered.has(id))
-
-    if (nudged.length > 0 && !nudgeOriginals) {
-      nudgeOriginals = new Map()
-      for (const id of nudged) {
-        const node = ctx.graph.getNode(id)
-        if (!node) continue
-        const { x, y, connectorStart, connectorEnd } = structuredClone(node)
-        nudgeOriginals.set(
-          id,
-          node.type === 'CONNECTOR' ? { x, y, connectorStart, connectorEnd } : { x, y }
+    const coalesceKey = (runKey ??= `nudge:${randomHex(8)}`)
+    const close = ctx.undo.openEdit()
+    const before = ctx.undo.peekUndo()
+    try {
+      const orders = new Map<string, string[]>()
+      const reordered = reorderInFlows(movable, dx, dy, orders)
+      if (orders.size > 0) {
+        recordLayerStates(ctx, { label: 'Reorder', coalesceKey }, parentsWithOrders(orders))
+      }
+      const nudged = movable.filter((id) => !reordered.has(id))
+      if (nudged.length > 0) {
+        const edits = positionsOf(nudged)
+        for (const id of nudged) {
+          const node = ctx.graph.getNode(id)
+          if (!node) continue
+          ctx.graph.updateNode(id, ctx.constrainMove(node, { x: node.x + dx, y: node.y + dy }))
+          ctx.runLayoutForNode(id)
+        }
+        const parentIds = nudged.flatMap((id) => ctx.graph.getNode(id)?.parentId ?? [])
+        // Groups and booleans fit their nudged children, in the same undo step.
+        ctx.undo.runBatch(
+          'Nudge',
+          () => {
+            recordFieldEdits(ctx, { label: 'Nudge' }, edits)
+            fitEnclosingGroupsWithUndo(ctx, parentIds)
+          },
+          coalesceKey
         )
       }
+    } finally {
+      close()
+      if (ctx.undo.peekUndo() === before) ctx.undo.discardEdit()
     }
 
-    for (const id of nudged) {
-      const node = ctx.graph.getNode(id)
-      if (!node) continue
-      ctx.graph.updateNode(id, ctx.constrainMove(node, { x: node.x + dx, y: node.y + dy }))
-      ctx.runLayoutForNode(id)
-    }
-
-    if (nudgeCommitTimer) clearTimeout(nudgeCommitTimer)
-    nudgeCommitTimer = setTimeout(commitNudge, NUDGE_COMMIT_DELAY)
-
+    if (runEndTimer) clearTimeout(runEndTimer)
+    runEndTimer = setTimeout(endRun, NUDGE_RUN_PAUSE)
     ctx.requestRender()
   }
 
+  function endRun() {
+    if (runEndTimer) clearTimeout(runEndTimer)
+    runEndTimer = null
+    runKey = null
+  }
+
+  /** Ends the run of arrow keys, so the next key records a step of its own. */
   function flushNudge() {
-    if (nudgeCommitTimer) {
-      clearTimeout(nudgeCommitTimer)
-      commitNudge()
-    }
+    endRun()
   }
 
   return { nudgeSelected, flushNudge }

@@ -1,3 +1,5 @@
+import { expect } from 'bun:test'
+
 import { createArchiveDocumentReader } from '#fig/document/read'
 import type {
   InstanceOccurrence,
@@ -136,7 +138,9 @@ export async function openWithCrate(file: Uint8Array): Promise<CrateDocument> {
 type Tree = ReadonlyArray<{ sourceId: string; depth: number }>
 
 /** The TypeScript reader's page in the crate's order, depth first. */
-function flatten(page: InstanceOccurrence): Array<{ layer: InstanceOccurrence; depth: number }> {
+export function flatten(
+  page: InstanceOccurrence
+): Array<{ layer: InstanceOccurrence; depth: number }> {
   const layers: Array<{ layer: InstanceOccurrence; depth: number }> = []
   const walk = (layer: InstanceOccurrence, depth: number): void => {
     layers.push({ layer, depth })
@@ -222,10 +226,15 @@ function exactIntegers(_: string, value: unknown, context?: { source?: string })
 
 /**
  * A reader's value as the crate writes it: bytes as numbers, and 64-bit integers as numbers, or
- * as their decimal digits past what a number holds exactly.
+ * as their decimal digits past what a number holds exactly. `replaced` gives a value's stand-in
+ * first, if it has one.
  */
-function asCrateWrites(value: unknown): unknown {
-  const text = JSON.stringify(value, (_, inner: unknown) => {
+export function asCrateWrites(
+  value: unknown,
+  replaced: (value: unknown) => unknown = (inner) => inner
+): unknown {
+  const text = JSON.stringify(value, (_, held: unknown) => {
+    const inner = replaced(held)
     if (typeof inner === 'bigint') {
       const number = Number(inner)
       return Number.isSafeInteger(number) ? number : String(inner)
@@ -241,7 +250,7 @@ function asCrateWrites(value: unknown): unknown {
  * typed `varValue` for its own use (`normalizeDefaults`), which the crate's typed definitions do
  * not hold where the two kinds differ. Both sides leave out an `initialValue` equal to that copy.
  */
-function withoutCopiedDefaults(value: unknown): unknown {
+export function withoutCopiedDefaults(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutCopiedDefaults)
   if (!isPlainObject(value)) return value
   const result: Record<string, unknown> = {}
@@ -313,4 +322,10 @@ export async function readFieldsWithBoth(file: Uint8Array, limit = 5): Promise<F
     const { values, differences } = compareLayers(read, crate, page, limit)
     return { id, values, differences }
   })
+}
+
+export function expectSameFields(pages: Awaited<ReturnType<typeof readFieldsWithBoth>>): void {
+  for (const { id, differences } of pages)
+    expect({ id, differences }).toEqual({ id, differences: [] })
+  expect(pages.reduce((sum, page) => sum + page.values, 0)).toBeGreaterThan(0)
 }

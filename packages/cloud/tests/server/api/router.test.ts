@@ -178,6 +178,16 @@ function services() {
       delete: notUsed,
       preview: async () => null,
       accept: async () => null
+    },
+    webhookEndpoints: {
+      list: notUsed,
+      create: notUsed,
+      update: notUsed,
+      remove: notUsed,
+      rotateSecret: notUsed,
+      test: notUsed,
+      deliveries: notUsed,
+      redeliver: notUsed
     }
   }
 }

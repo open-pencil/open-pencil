@@ -1,14 +1,24 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import IconSearch from '~icons/lucide/search'
 import IconX from '~icons/lucide/x'
+
+import { inputTheme } from '@open-pencil/theme'
+
+import preview from '#storybook/preview'
 
 import AppButton from '../button/AppButton.vue'
 import IconButton from '../button/IconButton.vue'
 import AppInput from './AppInput.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Inputs/Input',
+  parameters: {
+    docs: {
+      description: {
+        component: 'A text field, empty with its placeholder or filled, in each size.'
+      }
+    }
+  },
   render: () => ({
     components: { AppInput, AppButton, IconButton, IconSearch, IconX },
     setup: () => {
@@ -38,9 +48,8 @@ const meta = {
       <AppInput v-model="text" aria-label="Disabled input" disabled><template #leading><IconSearch class="size-4" /></template></AppInput>
     </div>`
   })
-} satisfies Meta
-export default meta
-export const ConditionalTrailing: StoryObj<typeof meta> = {
+})
+export const ConditionalTrailing = meta.story({
   render: () => ({
     components: { AppInput, IconButton, IconX },
     setup: () => ({ value: ref('') }),
@@ -48,6 +57,40 @@ export const ConditionalTrailing: StoryObj<typeof meta> = {
       <template v-if="value" #trailing><IconButton label="Clear" @click="value = ''"><IconX class="size-4" /></IconButton></template>
     </AppInput>`
   })
-}
+})
 
-export const Default: StoryObj<typeof meta> = {}
+export const Default = meta.story()
+
+/**
+ * One field in each size, empty and filled, as OpenPencil's own UI kit draws it: a set with every
+ * interaction state that behaves as a text field, its text one Value property drawn as the
+ * placeholder while empty (`parameters.openpencil`).
+ */
+export const Variants = meta
+  .type<{
+    args: { size: keyof typeof inputTheme.variants.size; filled: boolean; disabled: boolean }
+  }>()
+  .story({
+    args: { size: 'sm', filled: true, disabled: false },
+    argTypes: { size: { control: 'select', options: Object.keys(inputTheme.variants.size) } },
+    parameters: {
+      openpencil: {
+        variants: { size: 'Size', filled: 'Filled' },
+        states: true,
+        behaviour: {
+          values: { value: 'Value', filled: { property: 'Filled', on: 'On', off: 'Off' } },
+          states: 'State'
+        },
+        element: 'TextField.Root',
+        text: { Value: 'input' },
+        cell: { width: 216, height: 52 }
+      }
+    },
+    render: (args) => ({
+      components: { AppInput },
+      // A drawn field shows its value as written; the page never edits it.
+      setup: () => ({ args, value: computed(() => (args.filled ? 'Frame 1' : '')) }),
+      template: `<AppInput :model-value="value" :size="args.size" :disabled="args.disabled"
+        placeholder="Frame 1" aria-label="Layer name" readonly class="w-48" />`
+    })
+  })

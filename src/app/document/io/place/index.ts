@@ -8,6 +8,7 @@ import { filterCanvasFiles } from '@open-pencil/vue/canvas/drop'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import { pastePoint } from '@/app/editor/clipboard/paste/content'
 import { pasteHTMLAsLayers } from '@/app/editor/clipboard/paste/web'
+import { isDesignMarkdownFileName } from '@/app/editor/tokens/design-tokens'
 import {
   DOM_DOCUMENT_EXTENSIONS,
   isDOMDocumentFile,
@@ -22,9 +23,9 @@ import { reportPlacementFailure } from './notify'
 const PLACED_SPEC_GAP = 40
 
 /**
- * Places files on the current page at `point`: images and SVG as the canvas places them, HTML
- * pages as their layers, laid out as HTML import lays them out, as pasting HTML does, and
- * Markdown as a spec. Other files are left out.
+ * Places files on the current page at `point`: images, SVG, and Lottie animations as the canvas
+ * places them, HTML pages as their layers, laid out as HTML import lays them out, as pasting HTML
+ * does, and Markdown as a spec. Other files are left out.
  */
 export async function placeFiles(
   editor: Editor,
@@ -58,7 +59,11 @@ export async function placeFiles(
     try {
       const name = file.name.replace(/\.(md|markdown)$/i, '')
       const at = { x, y: point.y }
-      const spec = await editor.placeSpecMarkdown(specDestination, at, await file.text(), name)
+      // A DESIGN.md keeps its front matter and the document's tokens in step.
+      const spec = await editor.placeSpecMarkdown(specDestination, at, await file.text(), {
+        name,
+        designSystem: isDesignMarkdownFileName(file.name)
+      })
       x += spec.width + PLACED_SPEC_GAP
     } catch (error) {
       reportPlacementFailure(file.name, error)
@@ -66,10 +71,15 @@ export async function placeFiles(
   }
 }
 
-/** What File → Place… offers: the images and SVG the canvas places, HTML pages, and Markdown. */
+/**
+ * What File → Place… offers: the images, SVG, and Lottie animations the canvas places, HTML
+ * pages, and Markdown.
+ */
 const PLACEABLE = [
   ...IMPORTABLE_RASTER_TYPES,
   '.svg',
+  '.json',
+  '.lottie',
   ...[...DOM_DOCUMENT_EXTENSIONS, ...MARKDOWN_EXTENSIONS].map((extension) => `.${extension}`)
 ].join(',')
 
@@ -81,7 +91,10 @@ placeDialog.onChange((files) => {
   void placeFiles(editor, Array.from(files), pastePoint(editor))
 })
 
-/** File → Place…: picks images, SVG, HTML pages, or Markdown and places them in the view. */
+/**
+ * File → Place…: picks images, SVG, Lottie animations, HTML pages, or Markdown and places them in
+ * the view.
+ */
 export function createPlaceMenuActions() {
   return {
     place: () => {

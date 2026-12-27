@@ -11,13 +11,17 @@ import {
 
 const AUTH_SECRET = 'relay-integration-secret-at-least-32-characters'
 
-/** A Cloud relay on a loopback port, keeping room state in memory; `close` stops it. */
-export async function startTestRelay() {
-  /** Each room's snapshot and the updates logged after it, by document and epoch. */
-  const rooms = new Map<
-    string,
-    { snapshot: Uint8Array | null; updates: Uint8Array[]; sequence: number }
-  >()
+/** Each room's snapshot and the updates logged after it, by document and epoch. */
+type SavedRooms = Map<
+  string,
+  { snapshot: Uint8Array | null; updates: Uint8Array[]; sequence: number }
+>
+
+/**
+ * A Cloud relay on a loopback port, keeping room state in memory; `close` stops it. Given another
+ * relay's `rooms`, it carries on from them, as a server back after an outage does.
+ */
+export async function startTestRelay(rooms: SavedRooms = new Map()) {
   const saved = (room: { documentId: string; roomEpoch: number }) => {
     const key = `${room.documentId}:${room.roomEpoch}`
     const entry = rooms.get(key) ?? { snapshot: null, updates: [], sequence: 0 }

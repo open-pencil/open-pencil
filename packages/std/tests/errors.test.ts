@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { errorMessage, isAbortError, toError } from '@open-pencil/std/errors'
+import { errorMessage, hasErrorCode, isAbortError, toError } from '@open-pencil/std/errors'
 
 describe('errors', () => {
   test('errorMessage reads an Error’s message and turns anything else into text', () => {
@@ -16,6 +16,15 @@ describe('errors', () => {
     const wrapped = toError('text')
     expect(wrapped).toBeInstanceOf(Error)
     expect(wrapped.message).toBe('text')
+  })
+
+  test('hasErrorCode matches any of the codes an Error carries', () => {
+    const missing = Object.assign(new Error('gone'), { code: 'ENOENT' })
+    expect(hasErrorCode(missing, 'ENOENT')).toBe(true)
+    expect(hasErrorCode(missing, 'EACCES', 'ENOENT')).toBe(true)
+    expect(hasErrorCode(missing, 'EACCES')).toBe(false)
+    expect(hasErrorCode(new Error('ENOENT'), 'ENOENT')).toBe(false)
+    expect(hasErrorCode({ code: 'ENOENT' }, 'ENOENT')).toBe(false)
   })
 
   test('isAbortError recognises aborts and cancelled pickers', () => {

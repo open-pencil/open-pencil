@@ -7,7 +7,7 @@ import { slideRows } from '@open-pencil/scene-graph/slides'
 import type { InterfaceTheme } from '#core/constants'
 import { layerTheme, newLayerDefaults } from '#core/editor/shapes/defaults'
 import { createSVGNodes } from '#core/io/formats/svg'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 import { graphOf } from './graph'
 import type {
@@ -75,7 +75,7 @@ export abstract class FigmaCreateMethods extends FigmaStyleMethods {
     const graph = graphOf(this)
     const node = graph.getNode(text.id)
     const defaults = { fontSize: 12, textAutoResize: 'WIDTH_AND_HEIGHT' as const, width: 0 }
-    graph.updateNode(text.id, { ...defaults, ...textAutoResizeChanges(node, defaults) })
+    graph.updateNode(text.id, { ...defaults, ...textAutoResizeChanges(graph, node, defaults) })
     return text
   }
 

@@ -1,5 +1,6 @@
 import type { SnappingPreferences } from '@open-pencil/core'
 
+import { titleLayoutOf, type FrameHeaderLayout } from '@/app/editor/frame-header/layout'
 import { getTabsSnapshot } from '@/app/tabs'
 
 import {
@@ -12,6 +13,7 @@ import {
   appPreferences,
   updateCommentPreferences,
   updateDesignCheckPreferences,
+  updateFrameHeader,
   updateNavigationPreferences,
   updateSnappingPreferences,
   type DesignCheckPreset
@@ -34,6 +36,16 @@ export function applySnappingPreferences(changes: Partial<SnappingPreferences>):
   void syncNativeSnappingMenu(snapping).catch((error: unknown) => {
     console.error('[Settings] Failed to synchronize native snapping preferences:', error)
   })
+}
+
+/** Stores what frame titles show and pushes it to every open editor. */
+export function applyFrameHeader(layout: FrameHeaderLayout): void {
+  updateFrameHeader(layout)
+  const titleLayout = titleLayoutOf(layout)
+  for (const tab of getTabsSnapshot()) {
+    tab.store.state.titleLayout = titleLayout
+    tab.store.requestRepaint()
+  }
 }
 
 export function setDesignIssuesOnCanvas(showOnCanvas: boolean): void {

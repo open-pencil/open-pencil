@@ -1,5 +1,10 @@
 import type { ConnectorEndpoint } from '@open-pencil/scene-graph'
-import { createConnector, layoutConnector } from '@open-pencil/scene-graph/connectors'
+import {
+  boundEndpoint,
+  createConnector,
+  layoutConnector,
+  type ConnectorSide
+} from '@open-pencil/scene-graph/connectors'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -7,15 +12,22 @@ import {
   type AttachModifiers,
   type ConnectorTarget
 } from '#core/editor/connectors/attach'
+import { quickAddConnectedShape, quickAddDirection } from '#core/editor/connectors/quick-add'
 import type { NodePreview } from '#core/editor/nodes/preview'
 import type { EditorContext } from '#core/editor/types'
 import { pushCreatedSubtreesUndo } from '#core/editor/undo'
+import { resolveEditorProfile } from '#core/editor/views/profile'
+import { canQuickAddShape } from '#core/geometry/connectors'
+import { createSceneGeometry } from '#core/geometry/scene'
 
 /** A connector being drawn: where it started, and the layer made once the pointer moved. */
 interface ConnectorDraft {
   start: ConnectorEndpoint
+  pageId: string
   connectorId: string | null
   previousSelection: Set<string>
+  quickAddSide?: ConnectorSide
+  closeEdit?: () => void
   /** Set once a click placed the start: the line then follows the pointer to the next click. */
   clicked: boolean
 }
@@ -48,79 +60,144 @@ export function createConnectorDrawActions(ctx: EditorContext) {
     else setTarget(attach({ x, y }, modifiers).target)
   }
 
-  /** Starts a connector at `point`, or ends the one a click started. */
-  function connectorBegin(x: number, y: number, modifiers: AttachModifiers = {}) {
-    if (draft) return
+  function begin(start: ConnectorEndpoint, quickAddSide?: ConnectorSide) {
     draft = {
-      start: attach({ x, y }, modifiers).endpoint,
+      start,
+      pageId: ctx.state.currentPageId,
+      quickAddSide,
       connectorId: null,
       previousSelection: new Set(ctx.state.selectedIds),
       clicked: false
     }
   }
 
+  /** A second press finishes the connector a click started. */
+  function connectorBegin(x: number, y: number, modifiers: AttachModifiers = {}) {
+    if (!draft) begin(attach({ x, y }, modifiers).endpoint)
+  }
+
+  /** A handle belongs to its selected shape even when another layer covers its edge. */
+  function connectorBeginFromShape(nodeId: string, side: ConnectorSide) {
+    const node = ctx.graph.getNode(nodeId)
+    if (draft || !node || !canQuickAddShape(ctx.graph, node, ctx.state.currentPageId)) return false
+    const { start } = quickAddDirection(createSceneGeometry(ctx.graph), node, side)
+    begin(boundEndpoint(nodeId, start), side)
+    return true
+  }
+
   function connectorDrag(x: number, y: number, modifiers: AttachModifiers = {}) {
     if (!draft) return
-    const { endpoint, target } = attach({ x, y }, modifiers, draft.connectorId ?? undefined)
-    setTarget(target)
+    try {
+      const { endpoint, target } = attach({ x, y }, modifiers, draft.connectorId ?? undefined)
+      setTarget(target)
+      drawTo(draft, endpoint)
+      ctx.requestRender()
+    } catch (error) {
+      connectorCancel()
+      throw error
+    }
+  }
+
+  function drawTo(current: ConnectorDraft, endpoint: ConnectorEndpoint) {
     const graph = ctx.graph
-    if (!draft.connectorId) {
+    if (!current.connectorId) {
+      // Pointer moves span tasks. Keep the draft's changes in history until release or cancellation.
+      current.closeEdit = ctx.undo.openDraft()
       const connector = createConnector(graph, ctx.state.currentPageId, {
-        start: draft.start,
+        start: current.start,
         end: endpoint,
         startCap: 'NONE',
         endCap: 'ARROW_LINES'
       })
-      draft.connectorId = connector.id
+      current.connectorId = connector.id
       // Lays out the label, which loads its font, as a placed sticky note's text does.
       ctx.runLayoutForNode(connector.id)
       ctx.setSelectedIds(new Set())
     } else {
-      graph.updateNode(draft.connectorId, { connectorEnd: endpoint })
-      const connector = graph.getNode(draft.connectorId)
+      graph.updateNode(current.connectorId, { connectorEnd: endpoint })
+      const connector = graph.getNode(current.connectorId)
       if (connector) layoutConnector(graph, connector)
     }
-    ctx.requestRender()
   }
 
   /**
    * Ends the connector at `point`. A release where the press was, with nothing drawn yet, leaves
    * the start waiting for a second click.
    */
-  function connectorRelease(x: number, y: number, moved: boolean, modifiers: AttachModifiers = {}) {
-    if (!draft) return
+  function connectorRelease(
+    x: number,
+    y: number,
+    moved: boolean,
+    modifiers: AttachModifiers = {}
+  ): string | null {
+    if (!draft) return null
     if (!draft.connectorId && !moved && !draft.clicked) {
+      const {
+        start: { nodeId },
+        quickAddSide
+      } = draft
+      if (quickAddSide && nodeId) {
+        draft = null
+        return quickAddConnectedShape(ctx, nodeId, quickAddSide)
+      }
       draft.clicked = true
-      return
+      return null
     }
     connectorDrag(x, y, modifiers)
-    const { connectorId, previousSelection } = draft
+    const { connectorId, previousSelection, closeEdit } = draft
     draft = null
     setTarget(null)
-    if (!connectorId || !ctx.graph.getNode(connectorId)) return
-    pushCreatedSubtreesUndo(ctx, 'Create connector', [connectorId], previousSelection)
+    if (!connectorId || !ctx.graph.getNode(connectorId)) {
+      closeEdit?.()
+      ctx.undo.discardEdit()
+      return null
+    }
+    try {
+      pushCreatedSubtreesUndo(ctx, 'Create connector', [connectorId], previousSelection)
+    } finally {
+      closeEdit?.()
+    }
     ctx.setSelectedIds(new Set())
     ctx.requestRender()
+    return null
   }
 
   function connectorCancel() {
     const current = draft
+    if (!current && !ctx.state.connectorTarget) return
     draft = null
     setTarget(null)
-    if (current?.connectorId) {
-      ctx.graph.deleteNode(current.connectorId)
-      // Drawing cleared the selection; giving it up gives the selection back.
-      ctx.setSelectedIds(new Set(current.previousSelection))
+    if (current?.closeEdit) {
+      try {
+        if (current.connectorId) ctx.graph.deleteNode(current.connectorId)
+        if (current.pageId === ctx.state.currentPageId)
+          ctx.setSelectedIds(current.previousSelection)
+      } finally {
+        current.closeEdit()
+        ctx.undo.discardEdit()
+      }
     }
     ctx.requestRender()
   }
 
   // Another tool leaves a connector a click started unfinished.
-  ctx.onEditorEvent('tool:changed', () => {
-    if (draft) connectorCancel()
+  ctx.onEditorEvent('tool:changed', connectorCancel)
+  ctx.onEditorEvent('page:changed', connectorCancel)
+  // A host that takes the connector tool away takes a handle's connector with it.
+  ctx.onEditorEvent('document:restrictions-changed', () => {
+    if (draft?.quickAddSide && !resolveEditorProfile(ctx.state).quickAddHandles) connectorCancel()
   })
 
-  return { connectorHover, connectorBegin, connectorDrag, connectorRelease, connectorCancel }
+  return {
+    connectorHover,
+    connectorBegin,
+    connectorBeginFromShape,
+    connectorDrag,
+    connectorRelease,
+    connectorCancel,
+    quickAddConnectedShape: (nodeId: string, side: ConnectorSide) =>
+      quickAddConnectedShape(ctx, nodeId, side)
+  }
 }
 
 type BeginNodePreview = (label?: string) => NodePreview

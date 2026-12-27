@@ -1,10 +1,12 @@
+import { isEqual } from 'es-toolkit'
+
 import type { UndoEntry, UndoManager, UndoSide, UndoStep } from '@open-pencil/scene-graph/undo'
 
 import type { EditorContext, EditorState, Tool } from '#core/editor/types'
 import type { ShownHandles } from '#core/vector/handle-selection'
 
 import { replayAtomicChange } from './atomic-layout'
-import { type DocumentChange, type SelectionChange } from './document-change'
+import { isEmptyDocumentChange, type DocumentChange, type SelectionChange } from './document-change'
 import { mergeDocumentChanges } from './merge'
 import { restoreDocumentChange } from './restore'
 
@@ -148,6 +150,20 @@ export function mergeUndoChanges(previous: UndoChange, next: UndoChange): UndoCh
   const change = mergeDocumentChanges(previous.change, next.change)
   return change && { ...next, change, selection }
 }
+
+/**
+ * Whether a change leaves the document and selection as it found them, as a run of nudges that
+ * came back does once merged.
+ */
+export function isEmptyUndoChange(change: UndoChange): boolean {
+  if (change.kind !== 'document') return false
+  const { selection } = change
+  if (typeof selection !== 'string' && !isEqual(selection.before, selection.after)) return false
+  return isEmptyDocumentChange(change.change)
+}
+
+/** How the editor's history joins a run's changes and tells which of them change nothing. */
+export const undoChangeRules = { merge: mergeUndoChanges, isEmpty: isEmptyUndoChange }
 
 function mergeSelections(previous: SelectionChange, next: SelectionChange): SelectionChange | null {
   if (typeof previous === 'string' || typeof next === 'string') {

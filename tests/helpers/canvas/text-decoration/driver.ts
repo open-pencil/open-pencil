@@ -12,6 +12,9 @@ export function textDecorationDriver(page: () => Page) {
   return {
     async showColours() {
       await loadSceneFonts(page(), await scenes.build('createDecorationColourScene'))
+    },
+    async showPercentLengths() {
+      await loadSceneFonts(page(), await scenes.build('createPercentUnderlineScene'))
     }
   }
 }

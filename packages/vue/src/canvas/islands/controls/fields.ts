@@ -1,3 +1,4 @@
+import { compact } from 'es-toolkit/array'
 import {
   NumberFieldDecrement,
   NumberFieldIncrement,
@@ -12,13 +13,29 @@ import {
   type ControlModel,
   type ControlRole
 } from '@open-pencil/dom-css/export'
-import { numberSettings } from '@open-pencil/scene-graph/behaviours'
+import type { SceneGraph } from '@open-pencil/scene-graph'
+import { findLayerByPath, numberSettings } from '@open-pencil/scene-graph/behaviours'
 
 import type { ElementOverride, IslandRenderContext } from '#vue/canvas/islands/render'
+import { TEXT_INPUTS } from '#vue/canvas/islands/state'
 
 import { disabled, interaction, stateOf } from './shared'
 
 type Base = (override?: ElementOverride) => VNode
+
+/** Layers fields draw as inputs, which paint no element they hold, such as a shadow carrier. */
+export function fieldInputLayers(
+  graph: SceneGraph,
+  rootId: string,
+  roles: ReadonlyMap<string, ControlRole>
+): Set<string> {
+  const inputs = [...roles].map(([path, role]) =>
+    role.type === 'text' && TEXT_INPUTS.has(role.control.kind)
+      ? findLayerByPath(graph, rootId, path)?.id
+      : undefined
+  )
+  return new Set(compact(inputs))
+}
 
 /** A text field, textarea, or number field: its root shows focus and drives its look. */
 export function fieldRoot(island: IslandRenderContext, control: ControlModel, base: Base): VNode {

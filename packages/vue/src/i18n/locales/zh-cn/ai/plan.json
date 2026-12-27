@@ -1,0 +1,11 @@
+{
+  "mode": "模式",
+  "modeBuild": "构建",
+  "modeBuildHint": "按你的要求进行修改",
+  "modePlan": "计划",
+  "modePlanHint": "在画布上以规格文档写出计划，不做其他修改",
+  "cardTitle": "计划",
+  "build": "构建",
+  "buildRequest": "按 {plan} 中的计划构建。",
+  "specMissing": "计划的规格文档已被删除。"
+}

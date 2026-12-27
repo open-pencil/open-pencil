@@ -2,7 +2,7 @@ import { isEqual } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-import { readSpecBlock } from '@open-pencil/scene-graph/specs'
+import { isDesignSystemSpec, readSpecBlock, withDesignSystem } from '@open-pencil/scene-graph/specs'
 
 import {
   assertPlacementDestination,
@@ -14,6 +14,7 @@ import { layerEditRefusal } from '#core/editor/read-only'
 import type { EditorContext } from '#core/editor/types'
 import { pushCreatedSubtreesUndo } from '#core/editor/undo'
 import { resolveEditorProfile } from '#core/editor/views'
+import { designSpecMarkdown } from '#core/io/formats/design-md/live'
 import {
   appendSpecBlock,
   assertSpecMarkdownLength,
@@ -21,6 +22,7 @@ import {
   createSpecNode,
   parseSpecBlocks,
   queueSpecBlocks,
+  readSpecMarkdown,
   recordBlockMarkdown,
   redrawSpecBlock,
   rebaseEdit,
@@ -153,7 +155,17 @@ export function createSpecMarkdownRecorder(ctx: EditorContext) {
 }
 
 /** Spec commands: placing a new spec and replacing its Markdown. */
-export function createSpecActions(ctx: EditorContext) {
+/** How a spec placed from Markdown is named and kept. */
+export interface PlacedSpec {
+  name?: string
+  /** A DESIGN.md: its front matter and the document's variables and text styles kept in step. */
+  designSystem?: boolean
+}
+
+export function createSpecActions(
+  ctx: EditorContext,
+  sync: { syncSpecTokens: (specId: string) => void }
+) {
   /**
    * Places a spec with its top-left at `position`, in `parentId`'s coordinates, starting with
    * a heading, and selects it. Returns the spec and its heading, which a caller types into.
@@ -213,23 +225,12 @@ export function createSpecActions(ctx: EditorContext) {
     ctx.requestRender()
   }
 
-  /**
-   * Places a spec of `markdown` with its top-left at `position`, in `parentId`'s coordinates,
-   * named `name`, as one undo step, and selects it: what dropping a Markdown file does.
-   */
-  async function placeSpecMarkdown(
-    parent: string | PlacementDestination,
-    position: Vector,
-    markdown: string,
-    name?: string
-  ): Promise<SceneNode> {
-    // Comark reads the Markdown before the edit opens, so nothing the person does meanwhile
-    // joins its step.
-    const graph = ctx.graph
-    const destination = typeof parent === 'string' ? undefined : parent
-    const parentId = typeof parent === 'string' ? parent : parent.parentId
-    assertSpecMarkdownLength(markdown)
-    const blocks = await parseSpecBlocks(markdown)
+  /** Validate the captured placement and remember the selection before drawing any blocks. */
+  function startSpecPlacement(
+    graph: SceneGraph,
+    parentId: string,
+    destination?: PlacementDestination
+  ) {
     assertStillEditable(graph)
     if (destination) assertPlacementDestination(ctx, destination)
     // The frame may have been deleted while Comark read the Markdown.
@@ -240,6 +241,30 @@ export function createSpecActions(ctx: EditorContext) {
         ? destination.selection
         : ctx.state.selectedIds
     )
+    return { pageId, previousSelection }
+  }
+
+  /**
+   * Places a spec of `markdown` with its top-left at `position`, in `parentId`'s coordinates,
+   * named `name`, as one undo step, and selects it: what dropping a Markdown file does.
+   */
+  async function placeSpecMarkdown(
+    parent: string | PlacementDestination,
+    position: Vector,
+    markdown: string,
+    { name, designSystem = false }: PlacedSpec = {}
+  ): Promise<SceneNode> {
+    // Comark reads the Markdown before the edit opens, so nothing the person does meanwhile
+    // joins its step.
+    const graph = ctx.graph
+    const destination = typeof parent === 'string' ? undefined : parent
+    const parentId = typeof parent === 'string' ? parent : parent.parentId
+    assertSpecMarkdownLength(markdown)
+    // A DESIGN.md spec keeps its tokens in its front matter.
+    const blocks = await parseSpecBlocks(
+      designSystem ? await designSpecMarkdown(graph, markdown, name ?? 'Design') : markdown
+    )
+    const { pageId, previousSelection } = startSpecPlacement(graph, parentId, destination)
     // Blocks can await fonts. Record and roll back only this subtree so a frame moved in the
     // meantime keeps its new location and the move keeps its own undo step.
     const close = ctx.undo.openEdit()
@@ -251,6 +276,7 @@ export function createSpecActions(ctx: EditorContext) {
         y: Math.round(position.y),
         ...(name ? { name } : {})
       })
+      if (designSystem) graph.updateNode(spec.id, { pluginData: withDesignSystem(spec, true) })
       await queueSpecBlocks(graph, spec.id, blocks)
       assertStillEditable(graph)
       if (destination) assertPlacementDestination(ctx, destination)
@@ -283,5 +309,35 @@ export function createSpecActions(ctx: EditorContext) {
     }
   }
 
-  return { createSpec, setSpecMarkdown, placeSpecMarkdown }
+  /**
+   * Makes the spec `id` a DESIGN.md, or a spec like any other, as one undo step. Made one, its
+   * Markdown is kept as `designSpecMarkdown` keeps it; turned off, its front matter stays as it is
+   * and no longer follows the tokens.
+   */
+  async function setSpecDesignSystem(id: string, on: boolean): Promise<void> {
+    const graph = ctx.graph
+    const spec = graph.getNode(id)
+    if (spec?.type !== 'SPEC' || isDesignSystemSpec(spec) === on) return
+    // Made a DESIGN.md, the spec keeps its tokens in its front matter, which follows the document.
+    const markdown = await readSpecMarkdown(graph, spec)
+    const designed = on ? await designSpecMarkdown(graph, markdown, spec.name) : markdown
+    const blocks = designed === markdown ? null : await parseSpecBlocks(designed)
+    assertStillEditable(graph)
+    await recordEditAsync(
+      ctx,
+      { label: on ? 'Make DESIGN.md' : 'Stop DESIGN.md', selection: 'keep' },
+      async () => {
+        const current = graph.getNode(id)
+        if (!current) return
+        graph.updateNode(id, { pluginData: withDesignSystem(current, on) })
+        if (blocks) await queueSpecBlocks(graph, id, blocks)
+        assertStillEditable(graph)
+        ctx.runLayoutForNode(id)
+      }
+    )
+    if (on) sync.syncSpecTokens(id)
+    ctx.requestRender()
+  }
+
+  return { createSpec, setSpecMarkdown, placeSpecMarkdown, setSpecDesignSystem }
 }

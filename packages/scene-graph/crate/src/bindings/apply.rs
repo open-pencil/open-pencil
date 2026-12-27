@@ -5,7 +5,7 @@ use open_pencil_fig::model::{self, NodeChange, Number, NumberUnits};
 
 use super::fields::{EffectProperty, Field, Target};
 use super::passes::BoundValue;
-use crate::records::is_modeled_effect;
+use crate::records::{UNSIZED_LAYER_SIDE, is_modeled_effect};
 use crate::variables::Color;
 
 fn kiwi_color(color: Color) -> model::Color {
@@ -30,13 +30,16 @@ fn set_number(record: &mut NodeChange, field: Field, value: f64) {
     match field {
         Field::Opacity => record.set_opacity(Some(value)),
         Field::Width | Field::Height => {
-            if let Some(size) = record.size_mut() {
-                if field == Field::Width {
-                    size.x = value;
-                } else {
-                    size.y = value;
-                }
+            let mut size = record.size().cloned().unwrap_or(model::Vector {
+                x: UNSIZED_LAYER_SIDE,
+                y: UNSIZED_LAYER_SIDE,
+            });
+            if field == Field::Width {
+                size.x = value;
+            } else {
+                size.y = value;
             }
+            record.set_size(Some(size));
         }
         // A position is the matrix's translation only where the layer is not rotated.
         Field::X | Field::Y => {
@@ -150,6 +153,19 @@ pub fn apply(record: &mut NodeChange, values: &[(Target, BoundValue)]) {
 mod tests {
     use super::*;
     use crate::bindings::PaintList;
+
+    #[test]
+    fn sizes_an_unsized_record_from_the_side_the_reader_counts_it_as() {
+        let mut record = NodeChange::default();
+        apply(
+            &mut record,
+            &[(Target::Field(Field::Height), BoundValue::Number(20.0))],
+        );
+        assert_eq!(
+            record.size().map(|size| (size.x, size.y)),
+            Some((UNSIZED_LAYER_SIDE, 20.0))
+        );
+    }
 
     #[test]
     fn writes_fields_paints_and_text_into_the_record() {

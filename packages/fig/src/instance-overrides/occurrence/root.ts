@@ -38,6 +38,11 @@ function bindingHistory(
   )
 }
 
+/** OpenPencil 0.18 saved this around a nested instance whose component the file lacks. */
+function swapsMissingComponentForItself(raw: NodeChange, swap: GUID): boolean {
+  return raw.type === 'INSTANCE' && !raw.symbolData?.symbolID && sameGuid(raw.guid, swap)
+}
+
 /**
  * Root layers select the effective component and the complete assignment list, in
  * inner-to-outer order so later entries win. Everything else addresses a descendant.
@@ -67,8 +72,16 @@ export function resolveRoot(
   const descendant: StructuralLayer[] = []
   let swappedBy: Owner | undefined
   const swapRoot = (swap: GUID, owner: Owner): void => {
-    if (!effective) throw new Error('Swap target is not an instance')
-    if (!sameGuid(effective, swap)) replaced.push(effective)
+    if (swapsMissingComponentForItself(raw, swap)) {
+      return
+    }
+    // A full save once dropped a missing component from its instance but kept the swaps over it.
+    if (!effective && raw.type !== 'INSTANCE') {
+      throw new Error('Swap target is not an instance')
+    }
+    if (effective && !sameGuid(effective, swap)) {
+      replaced.push(effective)
+    }
     effective = swap
     swappedBy = owner
     // Later layers may address the root through the replacement's identity.

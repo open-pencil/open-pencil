@@ -1,8 +1,14 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { textOverflowDriver } from '#tests/helpers/canvas/text-overflow-driver'
+import { loadPageFont } from '#tests/helpers/fonts/load'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const texts = textOverflowDriver(() => editor.page)
+
+// The editor measures the lines when the size changes, in Inter once it has loaded.
+test.beforeEach(async () => {
+  await loadPageFont(editor.page, 'Inter')
+})
 
 // Figma 126 never clips a text layer to its box: a fixed-size box grown past by its text draws
 // the rest below it, and only a frame that clips its content cuts the text off.

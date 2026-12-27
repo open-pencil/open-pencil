@@ -5,7 +5,8 @@
   "emptyStorageWorkspace": "لا توجد مستندات مخزّنة بعد.",
   "loadingDocuments": "جارٍ تحميل المستندات…",
   "notConfigured": "اضبط التخزين قبل استخدام مساحة العمل هذه.",
-  "providerS3": "تخزين S3",
+  "providerS3": "حاوية S3",
+  "notAServer": "تُحفظ المستندات والمكتبات في حاويتك، دون خادم بينكما. لاستضافة OpenPencil لفريق، شغّل OpenPencil Cloud.",
   "providerR2": "Cloudflare R2",
   "providerAmazonS3": "Amazon S3",
   "providerBackblaze": "Backblaze B2",
@@ -14,6 +15,11 @@
   "endpoint": "نقطة النهاية",
   "bucket": "الحاوية (Bucket)",
   "region": "المنطقة",
+  "addressing": "عنونة الحاوية",
+  "addressingPath": "في المسار (endpoint/bucket)",
+  "addressingVirtualHosted": "في اسم المضيف (bucket.endpoint)",
+  "addressingHint": "اختر العنونة في اسم المضيف إذا كان المزوّد يرفض الطلبات التي تضع الحاوية في المسار، مثل Alibaba Cloud OSS.",
   "accessKeyID": "معرّف مفتاح الوصول",
-  "secretAccessKey": "مفتاح الوصول السري"
+  "secretAccessKey": "مفتاح الوصول السري",
+  "providerS3Description": "AWS S3 وBackblaze B2 وCloudflare R2 وMinIO ووحدات التخزين المتوافقة"
 }

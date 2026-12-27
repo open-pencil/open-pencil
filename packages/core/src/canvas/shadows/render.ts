@@ -1,10 +1,19 @@
 import type { Canvas, ImageFilter } from '@open-pencil/canvaskit'
 import type { BlendMode, Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { blurSigma, drawnBlurRadius, blurReach } from '@open-pencil/scene-graph/blur'
-import { shadowSpreadOf } from '@open-pencil/scene-graph/geometry'
+import {
+  computeAccurateBounds,
+  rectToVisualBounds,
+  shadowSpreadOf,
+  unionVisualBounds,
+  visualBoundsToRect,
+  type VisualBounds
+} from '@open-pencil/scene-graph/geometry'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { regionFills } from '@open-pencil/scene-graph/vector-network'
+import { maxOf } from '@open-pencil/std/arrays'
 
 import {
   needsIsolatedBlendLayer,
@@ -13,11 +22,18 @@ import {
   setPaintBlendMode
 } from '#core/canvas/blend/modes'
 import { makeBooleanOperationPath } from '#core/canvas/boolean'
+import { dithers, makeDropShadow } from '#core/canvas/dither/render'
 import { renderGlassLight, renderGlassRefraction } from '#core/canvas/glass/render'
 import { resetEffectLayerPaint } from '#core/canvas/renderer/paints'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { nodeOrientationMatrix } from '#core/geometry'
-import { fillsCastShadow, shadowSpread } from '#core/geometry/shadows'
+import { localPaintBounds } from '#core/geometry/render-bounds'
+import {
+  fillsCastShadow,
+  fillsShowBackgroundBlur,
+  shadowSpread,
+  showsBackgroundBlur
+} from '#core/geometry/shadows'
 
 import {
   castsFromOwnShape,
@@ -52,14 +68,34 @@ function shadowLayerBounds(
   spread: number,
   includeChildren: boolean
 ): Float32Array {
-  const box = silhouetteBounds(graph, node, includeChildren) ?? {
-    x: 0,
-    y: 0,
-    width: node.width,
-    height: node.height
+  const box = silhouetteBounds(graph, node, includeChildren) ?? nodeBox(node)
+  return castShadowBounds(r, box, effect, Math.abs(spread))
+}
+
+function nodeBox(node: SceneNode): Rect {
+  return { x: 0, y: 0, width: node.width, height: node.height }
+}
+
+function networkBounds(node: SceneNode): VisualBounds | null {
+  if (!node.vectorNetwork) {
+    return null
   }
+  return rectToVisualBounds(computeAccurateBounds(node.vectorNetwork))
+}
+
+function paintedBox(node: SceneNode): Rect {
+  const painted = unionVisualBounds(localPaintBounds(node, false), networkBounds(node))
+  return painted ? visualBoundsToRect(painted) : nodeBox(node)
+}
+
+function castShadowBounds(
+  r: SkiaRenderer,
+  box: Rect,
+  effect: Effect,
+  growth: number
+): Float32Array {
   const offset = effect.offset
-  const padding = drawnBlurRadius(effect.radius) * 2 + Math.abs(spread)
+  const padding = drawnBlurRadius(effect.radius) * 2 + growth
   return r.ck.LTRBRect(
     box.x + Math.min(0, offset.x) - padding,
     box.y + Math.min(0, offset.y) - padding,
@@ -75,6 +111,20 @@ function spreadFilter(r: SkiaRenderer, spread: number): ImageFilter | null {
   return null
 }
 
+function clipGrainToCastShadow(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  node: SceneNode,
+  effect: Effect,
+  growth: number
+): void {
+  if (!dithers(r)) {
+    return
+  }
+  const bounds = castShadowBounds(r, paintedBox(node), effect, growth)
+  canvas.clipRect(bounds, r.ck.ClipOp.Intersect, false)
+}
+
 /** Draws a shadow cast by whatever `draw` paints: its alpha is the outline, offset and blurred. */
 function drawSilhouetteDropShadow(
   r: SkiaRenderer,
@@ -86,20 +136,12 @@ function drawSilhouetteDropShadow(
   draw: () => void
 ): void {
   const ck = r.ck
-  const shadow = r.renderColor(effect.color)
-  const color = ck.Color4f(shadow.r, shadow.g, shadow.b, shadow.a)
+  const color = r.renderColor(effect.color)
   const sigma = blurSigma(effect.radius)
   const morphology = spreadFilter(r, spread)
   const filter = morphology
-    ? ck.ImageFilter.MakeDropShadowOnly(
-        effect.offset.x,
-        effect.offset.y,
-        sigma,
-        sigma,
-        color,
-        morphology
-      )
-    : r.getCachedDropShadow(effect.offset.x, effect.offset.y, sigma, color)
+    ? makeDropShadow(r, effect.offset, sigma, color, morphology)
+    : r.getCachedDropShadow(effect.offset, sigma, color)
   // The layer copies the paint, so the shared one is reset at once for whatever draws inside.
   const paint = r.effectLayerPaint
   paint.setImageFilter(filter)
@@ -145,8 +187,10 @@ function drawOwnShapeDropShadow(
   const outline = regularStrokeOutline(node, spread)
   if (!outline && !castsFromOwnShape(node)) return false
   const castsFill = fillsCastShadow(node)
+  const strokeReach = outline ? maxOf(outline.outset) : 0
   canvas.save()
   try {
+    clipGrainToCastShadow(r, canvas, node, effect, strokeReach + Math.abs(spread))
     if (knockout) clipOutShapeKnockout(r, canvas, node, outline)
     if (castsFill && outline && strokeGrowsOutline(outline)) {
       drawOutlineDropShadow(r, canvas, node, effect, outline, spread, blendMode)
@@ -195,7 +239,12 @@ function withChildCoordinates<T>(
   }
 }
 
-function renderDropShadow(
+/**
+ * Draws one drop or inner shadow of `node`. The layer's own rule decides whether it spreads at all:
+ * Figma draws no spread on an unclipped or unfilled frame, or a group, even where a child takes
+ * the shadow (live).
+ */
+function renderShadow(
   r: SkiaRenderer,
   canvas: Canvas,
   graph: SceneGraph,
@@ -205,6 +254,20 @@ function renderDropShadow(
 ): void {
   if (!includeChildren && !paintsCastShadow(node)) return
   const spread = shadowSpread(node, effect)
+  if (effect.type === 'DROP_SHADOW')
+    renderDropShadow(r, canvas, graph, node, effect, spread, includeChildren)
+  else renderInnerShadow(r, canvas, graph, node, effect, spread, includeChildren)
+}
+
+function renderDropShadow(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  graph: SceneGraph,
+  node: SceneNode,
+  effect: Effect,
+  spread: number,
+  includeChildren: boolean
+): void {
   const blendMode = effect.blendMode
   const knockout =
     effect.showShadowBehindNode === false && !paintsOverKnockout(graph, node, includeChildren)
@@ -259,6 +322,7 @@ function drawSilhouetteInnerShadow(
   r: SkiaRenderer,
   canvas: Canvas,
   effect: Effect,
+  spread: number,
   bounds: Float32Array,
   draw: () => void
 ): void {
@@ -268,6 +332,8 @@ function drawSilhouetteInnerShadow(
   let restoreCount = 0
   let tintFilter: ReturnType<typeof ck.ColorFilter.MakeBlend> | null = null
   let solidBlackFilter: ReturnType<typeof ck.ColorFilter.MakeBlend> | null = null
+  // The hole the silhouette cuts shrinks by the spread, as a shape's own inner shadow does.
+  const morphology = spreadFilter(r, -spread)
 
   try {
     saveBlendedLayer(r, canvas, r.effectLayerPaint, effect.blendMode, bounds)
@@ -305,7 +371,9 @@ function drawSilhouetteInnerShadow(
     r.effectLayerPaint.setBlendMode(ck.BlendMode.DstOut)
     solidBlackFilter = ck.ColorFilter.MakeBlend(ck.Color4f(0, 0, 0, 1), ck.BlendMode.SrcIn)
     r.effectLayerPaint.setColorFilter(solidBlackFilter)
+    r.effectLayerPaint.setImageFilter(morphology)
     canvas.saveLayer(r.effectLayerPaint, bounds)
+    r.effectLayerPaint.setImageFilter(null)
     restoreCount++
     draw()
   } finally {
@@ -315,6 +383,7 @@ function drawSilhouetteInnerShadow(
     }
     r.effectLayerPaint.setColorFilter(null)
     if (solidBlackFilter) solidBlackFilter.delete()
+    morphology?.delete()
     if (tintFilter) tintFilter.delete()
     resetEffectLayerPaint(r)
   }
@@ -326,27 +395,26 @@ function renderInnerShadow(
   graph: SceneGraph,
   node: SceneNode,
   effect: Effect,
+  spread: number,
   includeChildren: boolean
 ): void {
-  if (!includeChildren && !paintsCastShadow(node)) return
   const children = includeChildren
     ? separateShadowChildren(graph, node, shadowGap(effect, 0))
     : null
   if (children?.every(castsFromOwnShape)) {
     for (const child of children) {
       withChildCoordinates(canvas, child, effect, (local) =>
-        drawShapeInnerShadow(r, canvas, child, local, shadowSpreadOf(child, local))
+        drawShapeInnerShadow(r, canvas, child, local, shadowSpreadOf(child, { spread }))
       )
     }
     return
   }
   if (!includeChildren && castsFromOwnShape(node)) {
-    const spread = shadowSpreadOf(node, effect)
     drawShapeInnerShadow(r, canvas, node, effect, spread, isolatesInnerShadows(node))
     return
   }
   const bounds = shadowLayerBounds(r, graph, node, effect, 0, includeChildren)
-  drawSilhouetteInnerShadow(r, canvas, effect, bounds, () =>
+  drawSilhouetteInnerShadow(r, canvas, effect, spread, bounds, () =>
     drawSilhouette(r, canvas, graph, node, 'cast', includeChildren)
   )
 }
@@ -372,6 +440,30 @@ export function isolatesInnerShadows(node: SceneNode): boolean {
 }
 
 /**
+ * Blurs what lies behind the layer where its fills paint, as Figma does: a filled shape over its
+ * whole outline, text under its glyphs, and an unfilled frame or group under its children's fills,
+ * within its own outline.
+ */
+function renderBackgroundBlur(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  graph: SceneGraph,
+  node: SceneNode,
+  effect: Effect
+): void {
+  if (!showsBackgroundBlur(graph, node)) return
+  if (node.type === 'TEXT' || !fillsShowBackgroundBlur(node)) {
+    r.applyClippedBlur(canvas, node, effect, null, () =>
+      drawSilhouette(r, canvas, graph, node, 'backdrop', true)
+    )
+    return
+  }
+  const shape = node.type === 'BOOLEAN_OPERATION' ? makeBooleanOperationPath(r, node, graph) : null
+  r.applyClippedBlur(canvas, node, effect, shape)
+  shape?.delete()
+}
+
+/**
  * Draws a shape's own effects. Frames, groups, and other containers take their shadows from
  * `renderLayerShadows` instead, because Figma casts them from the children as well.
  */
@@ -387,14 +479,11 @@ export function renderEffects(
     if (!effect.visible) continue
 
     if (pass === 'behind' && effect.type === 'DROP_SHADOW' && ownShadows) {
-      renderDropShadow(r, canvas, graph, node, effect, false)
+      renderShadow(r, canvas, graph, node, effect, false)
     }
 
     if (pass === 'behind' && effect.type === 'BACKGROUND_BLUR') {
-      const shape =
-        node.type === 'BOOLEAN_OPERATION' ? makeBooleanOperationPath(r, node, graph) : null
-      r.applyClippedBlur(canvas, node, effect, shape)
-      shape?.delete()
+      renderBackgroundBlur(r, canvas, graph, node, effect)
     }
 
     if (effect.type === 'GLASS') {
@@ -406,7 +495,7 @@ export function renderEffects(
     }
 
     if (pass === 'inner' && effect.type === 'INNER_SHADOW' && ownShadows) {
-      renderInnerShadow(r, canvas, graph, node, effect, false)
+      renderShadow(r, canvas, graph, node, effect, false)
     }
   }
 }
@@ -427,8 +516,5 @@ export function renderLayerShadows(
   const effects = node.effects.filter((effect) => effect.visible && effect.type === type)
   if (effects.length === 0) return
   const includeChildren = shadowIncludesChildren(graph, node)
-  for (const effect of effects) {
-    if (pass === 'behind') renderDropShadow(r, canvas, graph, node, effect, includeChildren)
-    else renderInnerShadow(r, canvas, graph, node, effect, includeChildren)
-  }
+  for (const effect of effects) renderShadow(r, canvas, graph, node, effect, includeChildren)
 }

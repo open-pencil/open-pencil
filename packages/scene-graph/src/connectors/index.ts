@@ -21,7 +21,15 @@ export {
   layoutConnector,
   type ConnectorRoute
 } from './layout'
-export { connectorEndGap } from './gaps'
+export {
+  connectorEndId,
+  connectorEndIds,
+  endOnCopy,
+  movedFreeEnds,
+  resolvedEnd,
+  resolvedEnds
+} from './ends'
+export { connectorEndGap, connectorOutline } from './gaps'
 export { connectorNetwork, type ConnectorPiece } from './pieces'
 export { routeConnector, type ConnectorRouteControls } from './route'
 export { connectorSides, type ConnectorRouteEnd, type ConnectorSide } from './sides'

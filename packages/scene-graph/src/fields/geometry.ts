@@ -5,7 +5,24 @@ export const TRANSFORM_FIELDS = [
   'x',
   'y',
   'rotation',
+  'skew',
   'flipX',
   'flipY'
 ] as const satisfies readonly (keyof SceneNode)[]
 export const SIZE_FIELDS = ['width', 'height'] as const satisfies readonly (keyof SceneNode)[]
+
+/**
+ * What `reparentNode` may change, besides the position, to keep a layer as it is drawn. A
+ * connector's free ends change too, which the editor records as it carries them.
+ */
+export const REPARENTED_SHAPE_FIELDS = [
+  'rotation',
+  'skew',
+  'flipX',
+  'flipY',
+  ...SIZE_FIELDS,
+  'vectorNetwork',
+  'fillGeometry',
+  'strokeGeometry',
+  'keyframeTracks'
+] as const satisfies readonly (keyof SceneNode)[]

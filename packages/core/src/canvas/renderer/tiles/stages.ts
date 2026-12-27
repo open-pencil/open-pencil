@@ -1,3 +1,4 @@
+import type { DueStages } from './background'
 import { tileLevel, type TileWorldBounds } from './geometry'
 import { pageBackdropPlan, type TilePlanOptions } from './planner'
 
@@ -35,17 +36,15 @@ export function plannedTileLevels(level: number, stages: TileStageLevels): Set<n
   return watched
 }
 
-/** Adds the backdrop, the page copy, and the pyramid to the plan. */
-export function addBackgroundStages(options: TilePlanOptions, stages: TileStageLevels): void {
-  options.backdrop = { level: stages.backdrop, overscanTiles: BACKDROP_OVERSCAN }
+/** Adds the page copy to the plan and, when every stage is due, the backdrop and the pyramid. */
+export function addBackgroundStages(
+  options: TilePlanOptions,
+  stages: TileStageLevels,
+  due: DueStages
+): void {
   options.pageBackdrop = stages.pageBackdrop
+  options.pageBackdropLate = due === 'late-page-copy'
+  if (due !== 'all') return
+  options.backdrop = { level: stages.backdrop, overscanTiles: BACKDROP_OVERSCAN }
   options.pyramid = { levels: PYRAMID_LEVELS }
-}
-
-/** Leaves the plan the visible tiles alone: no overscan ring and no background stages. */
-export function dropBackgroundStages(options: TilePlanOptions): void {
-  options.overscanTiles = 0
-  delete options.backdrop
-  delete options.pageBackdrop
-  delete options.pyramid
 }

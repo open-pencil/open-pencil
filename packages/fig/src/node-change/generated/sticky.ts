@@ -62,12 +62,26 @@ function sublayerProps(
   return { ...props, ...STICKY_SUBLAYER_LAYOUT }
 }
 
+/** The scale a note was made at, which its author line was set in. */
+function savedScale(author: GeneratedEntry | undefined): number {
+  if (!author) return 1
+  return stickyScale({ fontSize: sublayerProps(author, undefined, []).fontSize ?? 0 })
+}
+
 /**
- * Gives an imported STICKY the sublayers its record describes. The note's colour is its
- * background's fill, which the note itself carries here; its layout comes from the template at
- * the scale its author line was set in.
+ * The note's colour is its background's fill, which the note itself carries here; its layout
+ * comes from the template at the note's scale.
  */
-function readSticky(
+function stickyFields(_sticky: SceneNode, record: NodeChange): Partial<SceneNode> {
+  const overrides = generationOverridesOf(record)
+  return {
+    fills: convertFills(overrides.get(STICKY_SLOTS.background)?.fillPaints),
+    ...stickyFrameFields(savedScale(overrides.get(STICKY_SLOTS.author)))
+  }
+}
+
+/** Gives an imported STICKY the sublayers its record describes. */
+function buildSticky(
   graph: SceneGraph,
   sticky: SceneNode,
   record: NodeChange,
@@ -75,14 +89,10 @@ function readSticky(
 ): void {
   const overrides = generationOverridesOf(record)
   const derived = derivedFrameEntriesOf(record)
-  const { background, body, author } = STICKY_SLOTS
+  const { body, author } = STICKY_SLOTS
   const bodyProps = sublayerProps(overrides.get(body), derived.get(body), blobs)
   const authorProps = sublayerProps(overrides.get(author), derived.get(author), blobs)
-  const scale = overrides.has(author) ? stickyScale({ fontSize: authorProps.fontSize ?? 0 }) : 1
-  graph.updateNode(sticky.id, {
-    fills: convertFills(overrides.get(background)?.fillPaints),
-    ...stickyFrameFields(scale)
-  })
+  const scale = savedScale(overrides.get(author))
   buildStickySublayers(graph, sticky, { scale }, { body: bodyProps, author: authorProps })
 }
 
@@ -126,4 +136,8 @@ function writeSticky(
 }
 
 /** A sticky note: its colour on a background slot, and its body and author as text slots. */
-export const STICKY_CODEC: GeneratedFrameCodec = { read: readSticky, write: writeSticky }
+export const STICKY_CODEC: GeneratedFrameCodec = {
+  fields: stickyFields,
+  build: buildSticky,
+  write: writeSticky
+}

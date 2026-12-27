@@ -9,8 +9,10 @@ import {
 } from '@/app/document/io/save/feedback'
 import { toast } from '@/app/shell/ui'
 
+import { clearToasts } from '#tests/helpers/toasts'
+
 afterEach(() => {
-  for (const entry of toast.toasts.value) toast.remove(entry.id)
+  clearToasts()
 })
 
 describe('save feedback', () => {

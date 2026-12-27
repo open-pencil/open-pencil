@@ -56,8 +56,15 @@ function createEditor() {
 
   return {
     editor: editor as Editor,
-    emit(event: EditorEventName) {
-      for (const handler of handlers.get(event) ?? []) handler()
+    emit(
+      event: EditorEventName,
+      versions: Parameters<EditorEvents['repaint:requested']>[0] = {
+        renderVersion: 1,
+        sceneVersion: 0,
+        layer: 'full'
+      }
+    ) {
+      for (const handler of handlers.get(event) ?? []) handler(versions as never)
     }
   }
 }
@@ -148,6 +155,40 @@ describe('canvas render loop', () => {
       expect(scheduler.pendingCount).toBe(1)
       scheduler.flush()
       expect(renders).toBe(1)
+    } finally {
+      scheduler.restore()
+    }
+  })
+
+  test('an overlay animation frame draws the overlays and leaves the scene idle', () => {
+    const scheduler = createFrameScheduler()
+    try {
+      const { editor, emit } = createEditor()
+      let sceneRenders = 0
+      let overlayRenders = 0
+      createCanvasRenderLoop(
+        editor,
+        () => {
+          sceneRenders++
+        },
+        { layer: 'scene' }
+      )
+      const overlays = createCanvasRenderLoop(
+        editor,
+        () => {
+          overlayRenders++
+        },
+        { layer: 'overlays' }
+      )
+
+      emit('overlays:animated')
+      scheduler.flush()
+      // Nothing the canvas tracks changed since this frame; the next step is drawn all the same.
+      overlays.markRendered()
+      emit('overlays:animated')
+      scheduler.flush()
+      expect(overlayRenders).toBe(2)
+      expect(sceneRenders).toBe(0)
     } finally {
       scheduler.restore()
     }
@@ -307,4 +348,46 @@ describe('canvas render loop', () => {
       scheduler.restore()
     }
   })
+})
+
+test('preview ticks repaint the scene without clearing an unchanged overlay', () => {
+  const scheduler = createFrameScheduler()
+  try {
+    const { editor, emit } = createEditor()
+    const painted: string[] = []
+    for (const layer of ['scene', 'overlays', 'full'] as const) {
+      createCanvasRenderLoop(editor, () => painted.push(layer), { layer })
+    }
+    emit('repaint:requested', { renderVersion: 1, sceneVersion: 0, layer: 'scene' })
+    scheduler.flush()
+    expect(painted).toEqual(['scene', 'full'])
+    painted.length = 0
+    emit('repaint:requested', { renderVersion: 2, sceneVersion: 0, layer: 'full' })
+    scheduler.flush()
+    expect(painted).toEqual(['scene', 'overlays', 'full'])
+  } finally {
+    scheduler.restore()
+  }
+})
+
+test('preview ticks refresh the profiler overlay only while its HUD is visible', () => {
+  const scheduler = createFrameScheduler()
+  try {
+    const { editor, emit } = createEditor()
+    let visible = true
+    let draws = 0
+    createCanvasRenderLoop(editor, () => draws++, {
+      layer: 'overlays',
+      isProfilerVisible: () => visible
+    })
+    emit('repaint:requested', { renderVersion: 1, sceneVersion: 0, layer: 'scene' })
+    scheduler.flush()
+    expect(draws).toBe(1)
+    visible = false
+    emit('repaint:requested', { renderVersion: 2, sceneVersion: 0, layer: 'scene' })
+    scheduler.flush()
+    expect(draws).toBe(1)
+  } finally {
+    scheduler.restore()
+  }
 })

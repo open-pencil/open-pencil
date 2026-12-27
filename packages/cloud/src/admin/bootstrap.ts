@@ -18,10 +18,13 @@ export async function approveEnrollmentByEmail(
 ): Promise<string> {
   const normalized = normalizeEnrollmentEmail(email)
   await database.transaction().execute(async (transaction) => {
+    // Only an account that verified the address takes the approval now; one that merely claims
+    // it is left out, and its owner's account takes it when they verify.
     const user = await transaction
       .selectFrom('user')
       .select('id')
       .where('email', '=', normalized)
+      .where('emailVerified', '=', true)
       .executeTakeFirst()
     const review = {
       status: 'approved',
@@ -53,7 +56,8 @@ export async function approveEnrollmentByEmail(
 
 /**
  * Makes an existing account a deployment administrator from the admin command, recorded in the
- * audit trail as the console records a grant. The account exists once its person has signed in.
+ * audit trail as the console records a grant. The account exists once its person has signed in,
+ * and must have verified the address, so an account that only claims it never becomes one.
  */
 export async function grantDeploymentAdminByEmail(
   database: Kysely<CloudDatabase>,
@@ -65,10 +69,13 @@ export async function grantDeploymentAdminByEmail(
       .updateTable('user')
       .set({ role: 'admin' })
       .where('email', '=', normalized)
+      .where('emailVerified', '=', true)
       .returning('id')
       .executeTakeFirst()
     if (!user) {
-      throw new Error(`No account uses ${normalized}; that person signs in once first`)
+      throw new Error(
+        `No account has verified ${normalized}; that person signs in once and verifies it first`
+      )
     }
     await transaction
       .insertInto('adminAuditEvent')

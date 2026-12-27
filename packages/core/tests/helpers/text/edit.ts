@@ -8,7 +8,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { UndoManager } from '@open-pencil/scene-graph/undo'
 
 import { createDefaultEditorState } from '#core/editor'
-import { createUndoReplay, mergeUndoChanges, type UndoChange } from '#core/editor/history/step'
+import { createUndoReplay, undoChangeRules, type UndoChange } from '#core/editor/history/step'
 
 /**
  * Text actions over a bare editor context with one 100 × 20 text layer, "Hello", on the page,
@@ -18,7 +18,7 @@ export function setupTextEdit() {
   const graph = new SceneGraph()
   const pageId = graph.getPages()[0].id
   const replay = createUndoReplay(() => ctx)
-  const undo = new UndoManager<UndoChange>({ apply: replay.apply, merge: mergeUndoChanges })
+  const undo = new UndoManager<UndoChange>({ apply: replay.apply, ...undoChangeRules })
   const textEditor = new TextEditor({} as CanvasKit)
 
   const state = createDefaultEditorState(pageId)

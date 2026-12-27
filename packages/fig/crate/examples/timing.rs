@@ -64,7 +64,7 @@ fn main() {
             let at = Instant::now();
             for o in exp.occurrences.keys() {
                 let p = props.of(o).unwrap();
-                bytes += std::mem::size_of_val(&p);
+                bytes += size_of_val(&p);
                 std::hint::black_box(p);
             }
             fields += at.elapsed().as_secs_f64();

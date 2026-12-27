@@ -75,13 +75,6 @@ export function mapVAlign(a: SceneNode['textAlignVertical']): 'top' | 'middle' |
   return 'top'
 }
 
-export function applyTextCase(text: string, textCase: SceneNode['textCase']): string {
-  if (textCase === 'UPPER') return text.toUpperCase()
-  if (textCase === 'LOWER') return text.toLowerCase()
-  if (textCase === 'TITLE') return text.replace(/\b\w/g, (c) => c.toUpperCase())
-  return text
-}
-
 export function hex(color: Color): string {
   return colorToHex(color).replace('#', '').slice(0, 6)
 }

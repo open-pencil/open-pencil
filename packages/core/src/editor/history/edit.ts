@@ -76,7 +76,11 @@ function begin(ctx: EditorContext, options: RecordEditOptions) {
   const selectedBefore =
     typeof requested === 'string' ? [...ctx.state.selectedIds] : [...requested.before]
   const graph = ctx.graph
-  const finish = captureDocumentChange(graph, pageId)
+  // Set when layers the edit names are renamed while it waits, as by another edit's switch.
+  let untracked = false
+  const finish = captureDocumentChange(graph, pageId, () => {
+    untracked = true
+  })
   const selection = (): SelectionChange => {
     if (policy !== 'restore') return policy
     const explicit = typeof requested === 'object' ? requested : undefined
@@ -96,6 +100,18 @@ function begin(ctx: EditorContext, options: RecordEditOptions) {
       if (failed && !isEmptyDocumentChange(change)) applyDocumentChange(graph, change, 'before')
       options.onRecorded?.(emptyDocumentChange(pageId))
       return true
+    }
+    // An edit whose layers were renamed while it waited names them by ids others hold now: no
+    // step of it enters the history, and a failure is not rolled back onto those layers.
+    if (untracked) {
+      // Layers it renamed itself keep ids that no step records, so the steps before, which name
+      // them by the ids they had, would undo onto whichever layer holds those ids by then.
+      if (change.renames.length > 0) ctx.undo.clear()
+      options.onRecorded?.(emptyDocumentChange(pageId))
+      // What it changed stays, outside the history, rather than being undone as a discard's is.
+      // The change cannot tell: it lost the layers renamed away from it.
+      ctx.emitEditorEvent('edit:unrecorded')
+      return false
     }
     // A response whose step has moved on would change a document that is no longer the one it
     // answered, so it goes back as a failed edit does.

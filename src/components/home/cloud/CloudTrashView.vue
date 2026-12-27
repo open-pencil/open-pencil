@@ -59,7 +59,12 @@ const files = useMessages('files')
       </template>
     </AppAlert>
 
-    <div v-if="state === 'loading'" :class="ui.list()" :aria-label="t.homeLoadingFiles">
+    <div
+      v-if="state === 'loading'"
+      :class="ui.list()"
+      role="status"
+      :aria-label="t.homeLoadingFiles"
+    >
       <div v-for="index in 3" :key="index" :class="ui.skeleton()" />
     </div>
 

@@ -32,6 +32,18 @@ export interface StructuralLayer {
   readonly assignments: readonly ComponentPropAssignment[]
   /** Set when an outer decision replaced a component this layer was written against. */
   readonly boundary?: ReplacedBoundary
+  /**
+   * Set while the layer looks for its next segment in slot content: it goes to every slot frame
+   * that might hold it, and only the one whose content does takes it.
+   */
+  readonly slotSearch?: SlotSearch
+}
+
+/** The slot frames one layer was sent to, shared by them: once none holds it, it is unresolved. */
+export interface SlotSearch {
+  /** Slot frames that have not looked for the layer yet. */
+  open: number
+  found: boolean
 }
 
 export interface PropertyLayer {
@@ -61,6 +73,14 @@ export function ownerAssignedProperties(
     .flatMap((assignment) => (assignment.defID ? [guidToString(assignment.defID)] : []))
 }
 
+export function ownModeClaims(placed: NodeChange): PropertyLayer[] {
+  const component = placed.symbolData?.symbolID
+  if (placed.type !== 'INSTANCE' || !component || !placed.variableModeBySetMap) {
+    return []
+  }
+  return [{ path: [component], props: { variableModeBySetMap: placed.variableModeBySetMap } }]
+}
+
 /** Split an owner's saved overrides into structural layers and property claims. */
 export function ownLayers(
   source: NodeChange,
@@ -68,14 +88,6 @@ export function ownLayers(
 ): { structural: StructuralLayer[]; claims: PropertyLayer[] } {
   const structural: StructuralLayer[] = []
   const claims: PropertyLayer[] = []
-  // A mode on the placed record belongs to this instance, even when it is not repeated
-  // in symbolOverrides. Record that ownership before later component synchronization.
-  if (source.type === 'INSTANCE' && source.symbolData?.symbolID && source.variableModeBySetMap) {
-    claims.push({
-      path: [source.symbolData.symbolID],
-      props: { variableModeBySetMap: source.variableModeBySetMap }
-    })
-  }
   for (const override of symbolOverridesOf(source)) {
     const { guidPath, overriddenSymbolID: swap, componentPropAssignments, ...props } = override
     const path = guidPath?.guids ?? []

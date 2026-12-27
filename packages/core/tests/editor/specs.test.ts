@@ -46,7 +46,7 @@ test('a placed spec fails when another edit removes its destination as blocks ar
   })
   try {
     await expect(
-      editor.placeSpecMarkdown(destination, { x: 0, y: 0 }, '# Title', 'Placed spec')
+      editor.placeSpecMarkdown(destination, { x: 0, y: 0 }, '# Title', { name: 'Placed spec' })
     ).rejects.toBeInstanceOf(PlacementDestinationError)
     expect(graph.getNode(frame.id)).toBeUndefined()
     expect(editor.undo.canUndo).toBe(false)
@@ -75,7 +75,7 @@ test.each([false, true])(
     })
     try {
       await expect(
-        editor.placeSpecMarkdown(destination, { x: 0, y: 0 }, '# Title', 'Placed spec')
+        editor.placeSpecMarkdown(destination, { x: 0, y: 0 }, '# Title', { name: 'Placed spec' })
       ).rejects.toBeInstanceOf(PlacementDestinationError)
       expect(graph.getNode(frame.id)?.parentId).toBe(second)
       expect(graph.getChildren(frame.id)).toEqual([])

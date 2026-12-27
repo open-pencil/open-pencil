@@ -239,6 +239,11 @@ export type CloudConnectionRefresh = {
    * comes from a check that started after the call, as a refresh button promises.
    */
   fresh?: boolean
+  /**
+   * Keeps the last answer shown while the server is asked, then publishes the new one, even that
+   * the server is out of reach.
+   */
+  quiet?: boolean
 }
 
 /** Asks the server where this app stands and publishes the answer. */
@@ -255,7 +260,7 @@ export function refreshCloudConnection(
   }
   const generation = (generations.get(server.id) ?? 0) + 1
   generations.set(server.id, generation)
-  const check = askServer(server, generation, options.background ?? false)
+  const check = askServer(server, generation, options)
   checks.set(server.id, check)
   void check.finally(() => {
     if (checks.get(server.id) === check) checks.delete(server.id)
@@ -280,21 +285,22 @@ export function checkedCloudConnection(server: CloudServer): Promise<CloudConnec
 /**
  * Where this app stands with a server now: signed in as last checked, or else the answer of the
  * check under way or of a new one, since a server out of reach or a session that ended may have
- * come back since the last answer.
+ * come back since the last answer. The last answer stays shown meanwhile: Home hides its files
+ * while a server reads `checking`, and their previews ask here, so they would ask forever.
  */
 export function recheckedCloudConnection(server: CloudServer): Promise<CloudConnection> {
   const connection = cloudConnection(server.id)
   if (connection.state === 'signed-in') return Promise.resolve(connection)
-  return checks.get(server.id) ?? refreshCloudConnection(server)
+  return checks.get(server.id) ?? refreshCloudConnection(server, { quiet: true })
 }
 
 async function askServer(
   server: CloudServer,
   generation: number,
-  background: boolean
+  { background = false, quiet = background }: CloudConnectionRefresh
 ): Promise<CloudConnection> {
   const previous = cloudConnection(server.id)
-  if (!background) publish(server.id, { ...previous, state: 'checking', failure: null })
+  if (!quiet) publish(server.id, { ...previous, state: 'checking', failure: null })
   let next: CloudConnection
   try {
     const discovery = await discoverCloudServer(server.url)
@@ -317,9 +323,9 @@ async function askServer(
       failure: error instanceof CloudClientError ? error.reason : 'unreachable'
     }
   }
-  // A background check that found nothing new leaves the connection as it is, so nothing that
+  // A quiet check that found nothing new leaves the connection as it is, so nothing that
   // shows it re-renders.
-  if (generations.get(server.id) === generation && !(background && isEqual(previous, next))) {
+  if (generations.get(server.id) === generation && !(quiet && isEqual(previous, next))) {
     publish(server.id, next)
     // Once the answer is out, so a language picked while the check ran is the one it reports.
     tellCloudConnectionLocale(server)

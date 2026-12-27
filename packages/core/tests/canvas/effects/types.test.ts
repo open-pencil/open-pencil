@@ -100,12 +100,12 @@ describe('Renderer handles all effect types (Behavioral)', () => {
     expect(canvas.drawPath).toHaveBeenCalled()
   })
 
-  test('handles BACKGROUND_BLUR', () => {
+  test('handles BACKGROUND_BLUR on a filled shape', () => {
     const r = createMockRenderer()
     const canvas = createMockCanvas()
     const node = effectNode({
       type: 'RECTANGLE',
-      fills: [],
+      fills: [OPAQUE_FILL],
       childIds: [],
       effects: [
         {

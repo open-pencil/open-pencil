@@ -62,6 +62,8 @@ export const cloudPortalMessageDefaults = {
   failureUnavailable: 'Something went wrong on the server. Try again in a moment.',
   failureCancelled: 'Sign-in was cancelled.',
   failureEnrollmentClosed: 'This server isn’t taking new accounts.',
+  failureEmailUnverified:
+    'Your provider hasn’t verified this email address. Verify it there, then sign in again.',
 
   checkEmailTitle: 'Check your email',
   checkEmailDescription: params(

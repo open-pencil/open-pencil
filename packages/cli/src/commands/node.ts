@@ -49,7 +49,7 @@ function boundVariables(data: GetNodeResult): Record<string, string> {
 }
 
 export default defineCommand({
-  meta: { description: 'Show detailed node properties by ID' },
+  meta: { name: 'node', description: 'Show detailed node properties by ID' },
   args: {
     file: {
       type: 'positional',

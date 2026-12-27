@@ -33,16 +33,18 @@
   "deepLinkNodeNotFound": "Le calque « {node} » est introuvable dans « {file} ».",
   "openQueuedFilesFailed": "Impossible d’ouvrir les fichiers transmis à OpenPencil : {error}",
   "tokensLeftOut": "Non inclus dans la feuille de style : {names}.",
+  "exportLeftOut": "Non inclus dans {file} : des parties de {layers}.",
   "designTokensLeftOut": "Exclus des design tokens : {names}.",
   "designTokensAmbiguous": "Ces styles renvoient à une variable dont une autre collection a aussi le chemin ; d’autres outils risquent de lire la mauvaise : {names}.",
   "designTokensImported": "{count} design tokens importés.",
   "unsupportedVariableExpressions": "OpenPencil ne sait pas encore évaluer ces variables ; les calques gardent les valeurs enregistrées dans le fichier : {names}.",
   "savingDocument": "Enregistrement du document…",
   "saveFailedRetry": "Réessayer l’enregistrement",
-  "fileChangedOnDisk": "« {name} » a été modifié sur le disque. Vos modifications non enregistrées sont conservées ; l’enregistrement remplacera le fichier.",
+  "fileChangedOnDisk": "« {name} » a été modifié sur le disque. Vos modifications non enregistrées sont conservées ; l’enregistrement demandera confirmation avant de remplacer le fichier.",
   "reloadDiscardingChanges": "Recharger",
   "autosaveFailed": "Impossible d’enregistrer « {name} » : {error}",
   "saveFailedTitle": "Impossible d’enregistrer « {name} »",
   "notifySaveFailed": "Échecs d’enregistrement",
-  "notifySaveFailedHint": "Un document ouvert n’a pas pu être enregistré automatiquement."
+  "notifySaveFailedHint": "Un document ouvert n’a pas pu être enregistré automatiquement.",
+  "unexpectedError": "Une erreur inattendue s’est produite"
 }

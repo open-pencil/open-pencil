@@ -116,7 +116,9 @@ La pestaña **Local MCP** define las herramientas para los [agentes de programac
 
 ## Conectar otras herramientas {#external-mcp-connections}
 
-En la app de escritorio, los agentes de programación también pueden usar otros servidores [MCP](https://modelcontextprotocol.io/), como tu gestor de incidencias. En **Ajustes → MCP**, en **Conexiones MCP**, añade la dirección del servidor y, si lo necesita, su token, y activa la conexión: los agentes no reciben las conexiones desactivadas. Añade solo servidores de confianza: sus herramientas actúan con el acceso que les des.
+La IA también puede usar otros servidores [MCP](https://modelcontextprotocol.io/), como tu gestor de incidencias. En **Ajustes → MCP**, en **Conexiones MCP**, añade la dirección del servidor y, si lo necesita, su token, y activa la conexión: la IA no recibe las conexiones desactivadas. Añade solo servidores de confianza: sus herramientas actúan con el acceso que les des.
+
+Con un modelo de API, el chat pregunta antes de cada llamada a las herramientas de otro servidor: revisa lo que enviaría y haz clic en **Permitir** o **Denegar**. Si la respuesta espera varias llamadas, continúa cuando hayas respondido a cada una. Los agentes de programación preguntan con sus propias solicitudes de permiso. En el navegador, el servidor debe permitir solicitudes desde la página; la app de escritorio no tiene ese límite.
 
 ## Recibir notificaciones
 

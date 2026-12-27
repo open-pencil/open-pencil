@@ -9,13 +9,14 @@ import {
 } from '@open-pencil/scene-graph/components'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 
-import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '../definitions'
+import { elementProps } from '../elements'
 import { isLayerRef, type LayerRef } from '../refs'
 import { parseScriptInput } from '../schema'
-import { hasVariantValues, type ComponentLookup } from './properties'
+import { isTreeNode } from '../tree'
+import { hasVariantValues, isComponentProperty, type ComponentLookup } from './properties'
 
 /** The one property with this name; a name several properties share is an error. */
-function namedDefinition(
+export function namedDefinition(
   definitions: readonly ComponentPropertyDefinition[],
   name: string
 ): ComponentPropertyDefinition | undefined {
@@ -25,6 +26,11 @@ function namedDefinition(
       `Component property name ${name} is ambiguous; use one of the IDs: ${matches.map((item) => item.id).join(', ')}`
     )
   return matches[0]
+}
+
+/** The error for a slot given a value that is not layers. */
+function slotTakesLayers(key: string): Error {
+  return new Error(`${key} is a slot: fill it with layers, as ${key}={<Text>…</Text>}`)
 }
 
 /** A value as an assignment takes it: a swap's `ref()` as it is, anything else as text. */
@@ -51,6 +57,7 @@ function assignValue(
   }
   if (definition.type === 'VARIANT')
     throw new Error('Select a component-set variant when creating the instance')
+  if (definition.type === 'SLOT') throw slotTakesLayers(key)
   if (definition.type === 'BOOLEAN' && value !== 'true' && value !== 'false')
     throw new Error(`Expected true or false for component property: ${key}`)
   // A swap names its component as `of` does: by ID or by name.
@@ -139,17 +146,24 @@ export function assignNamedProperties(
   props: Record<string, unknown>,
   componentId: ComponentLookup
 ): void {
+  const ownProps = elementProps('instance')
   const definitions = componentPropertyDefinitions(graph, instance).filter(
     (definition) => definition.type !== 'VARIANT'
   )
   for (const [key, value] of Object.entries(props)) {
-    if (DESIGN_JSX_SUPPORTED_PROPERTIES.has(key)) continue
-    if (isPlainObject(value) && exposedInstanceNamed(graph, instance, key)) {
+    if (ownProps.has(key)) continue
+    // An element is a slot's content, even where an exposed instance shares the slot's name.
+    if (isPlainObject(value) && !isTreeNode(value) && exposedInstanceNamed(graph, instance, key)) {
       assignExposedInstance(graph, instance, key, value, componentId)
       continue
     }
     const definition = namedDefinition(definitions, key)
     if (!definition) continue
+    // A slot's content is layers, which the render puts in the slot (`instanceSlotFills`).
+    if (definition.type === 'SLOT') {
+      if (value !== undefined && !isTreeNode(value)) throw slotTakesLayers(key)
+      continue
+    }
     if (
       typeof value !== 'string' &&
       typeof value !== 'boolean' &&
@@ -159,6 +173,33 @@ export function assignNamedProperties(
       throw new Error(`Expected a string, boolean, or ref() for component property: ${key}`)
     assignValue(graph, instance, definition, key, assignable(value), componentId)
   }
+}
+
+/** The props that say which component an instance is of, what it is called, and its values. */
+const INSTANCE_IDENTITY_PROPS = new Set(['name', 'of', 'component', 'componentId', 'properties'])
+
+/**
+ * A warning for each prop that sets the instance's own layer while its component has a property
+ * of the same name, which only `properties` can set.
+ */
+export function propertyCollisionWarnings(
+  graph: SceneGraph,
+  instance: SceneNode,
+  props: Record<string, unknown>,
+  element: string
+): string[] {
+  const ownProps = elementProps('instance')
+  const assigned = isPlainObject(props.properties) ? props.properties : {}
+  return componentPropertyDefinitions(graph, instance).flatMap(({ id, name, type }) => {
+    // A variant's collision is reported as its set's variant is picked, and a slot takes layers.
+    if (type === 'VARIANT' || type === 'SLOT') return []
+    if (!ownProps.has(name) || INSTANCE_IDENTITY_PROPS.has(name)) return []
+    if (props[name] === undefined || isComponentProperty(props[name])) return []
+    if (Object.hasOwn(assigned, name) || Object.hasOwn(assigned, id)) return []
+    return [
+      `Prop "${name}" on <${element}> is a layer prop and does not set the component property ${name}; set it with properties={{ ${name}: … }}.`
+    ]
+  })
 }
 
 /**

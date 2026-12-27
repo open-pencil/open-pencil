@@ -3,7 +3,7 @@ import { sumBy } from 'es-toolkit'
 import type { MetricsUsage } from '@open-pencil/feedback/contract'
 import { maxOf } from '@open-pencil/std/arrays'
 
-/** Installs first seen on `cohort`, then how many opened the app again each day after. */
+/** Installs first seen on `cohort`, then how many used the app again each day after. */
 export type RetentionCohort = MetricsUsage['retention'][number]
 
 export interface RetentionPoint {
@@ -16,7 +16,9 @@ export interface RetentionPoint {
 
 /**
  * Every first day pooled into one curve: on day N, the share of installs that came back, counted
- * only over first days at least N days old, so young cohorts don't pull the curve down.
+ * only over first days watched for at least N days, so young cohorts don't pull the curve down.
+ * The API gives each cohort an entry for every day it has been watched, zeros included, so its
+ * length is its age rather than its last return.
  */
 export function pooledRetention(cohorts: RetentionCohort[]): RetentionPoint[] {
   const longest = maxOf([0, ...cohorts.map((cohort) => cohort.values.length)])

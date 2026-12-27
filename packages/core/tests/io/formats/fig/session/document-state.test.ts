@@ -6,7 +6,9 @@ import { createEditor } from '@open-pencil/core'
 import { exportFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { parseFigFileViaWorker } from '#core/io/formats/fig/read'
 import { serializeSceneGraph, deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import {
   createPopulationWorkerClient,
@@ -82,6 +84,7 @@ test('page preparation recovers from a failed worker without replacing the edite
     expect(first.name).toBe('Edited')
     expect(graph.getChildren(graph.getPages()[1].id)[0].name).toBe('Second node')
   } finally {
+    editor.dispose()
     releaseFigPopulationWorker(graph)
   }
   expect(() => recoverReaderPage(graph, graph.getPages()[2].id)).toThrow('No reader recovery state')
@@ -129,6 +132,43 @@ test('a page loaded on this thread stops the worker, so pages it loads later kee
     }
     expect((await exportFigFile(graph)).byteLength).toBeGreaterThan(0)
   } finally {
+    editor.dispose()
     releaseFigPopulationWorker(graph)
   }
 })
+
+test('a worker-opened document tells the layers its unloaded pages build from any other', async () => {
+  await initCodec()
+  const source = new SceneGraph()
+  const first = source.createNode('RECTANGLE', source.getPages()[0].id, { name: 'First' })
+  const second = source.addPage('Second')
+  const later = source.createNode('RECTANGLE', second.id, { name: 'Later' })
+  const component = source.createNode('COMPONENT', second.id, { name: 'Button' })
+  const label = source.createNode('TEXT', component.id, { name: 'Label', text: 'Label' })
+  const instance = expectDefined(
+    source.createInstance(component.id, second.id, { name: 'Primary' }),
+    'instance'
+  )
+  const bytes = await exportFigFile(source)
+  const graph = await parseFigFileViaWorker(bytes.slice().buffer, { populate: 'first-page' })
+  const editor = createEditor({ graph })
+  try {
+    const added = graph.createNode('RECTANGLE', graph.getPages()[0].id, { name: 'Added' })
+    graph.deleteNode(added.id)
+    expect(editor.isLayerPending(later.id)).toBe(true)
+    expect(editor.isLayerPending(first.id)).toBe(false)
+    expect(editor.isLayerPending(added.id)).toBe(false)
+    // A copy inside an instance is the file's when the instance is.
+    expect(editor.isLayerPending(`I${instance.id};${label.id}`)).toBe(true)
+    expect(editor.isLayerPending(`I${added.id};${label.id}`)).toBe(false)
+
+    await editor.loadPageNodes(graph.getPages()[1].id)
+    expect(graph.getNode(later.id)?.name).toBe('Later')
+    expect(editor.isLayerPending(later.id)).toBe(false)
+    expect(graph.getNode(instance.id)?.childIds.length).toBe(1)
+    expect(editor.isLayerPending(`I${instance.id};${label.id}`)).toBe(false)
+  } finally {
+    editor.dispose()
+    releaseFigPopulationWorker(graph)
+  }
+}, 20000)
