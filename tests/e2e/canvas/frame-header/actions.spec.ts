@@ -47,6 +47,40 @@ test('a frame plays in place from its title while the rest of the canvas is edit
   await expect.poll(() => frames.buttonsOn(frameId)).toEqual(['chat', 'more', 'play'])
 })
 
+test('a section plays its frames on their own timelines, and stays as it is drawn', async () => {
+  const { page } = editor
+  const { frameId } = await createFrames()
+  const sectionId = await frames.scene.build('sectionAround', frameId)
+  await editor.canvas.waitForRender()
+  await frames.select(sectionId)
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Play Selected Frame' }).click()
+  const playing = island(page, sectionId)
+  const opacityOf = (layer: string) =>
+    playing
+      .locator(`[data-layer="${layer}"]`)
+      .evaluate((element) => Number(getComputedStyle(element).opacity))
+  expect(await opacityOf('')).toBe(0.5)
+  // Half way is as far as the section's own 2 s would take a layer that fades in over 4 s.
+  await expect.poll(() => opacityOf('Settings/Fading')).toBeGreaterThan(0.7)
+
+  const control = playing.getByRole('switch')
+  await control.click()
+  await expect(control).toHaveAttribute('aria-checked', 'true')
+  // The section starting to move leaves its controls as they were set.
+  await page.evaluate((id) => {
+    const store = window.openPencil?.getStore?.()
+    store?.graph.updateNode(id, {
+      motionPresets: [{ kind: 'rotation', settings: {}, offset: 0 }]
+    })
+  }, sectionId)
+  await editor.canvas.waitForRender()
+  await expect(control).toHaveAttribute('aria-checked', 'true')
+
+  await control.press('Escape')
+  await expect(playing).toHaveCount(0)
+})
+
 test('a playing frame follows a drag by its name', async () => {
   const { page } = editor
   const { frameId } = await createFrames()

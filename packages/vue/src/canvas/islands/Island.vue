@@ -50,10 +50,10 @@ const roles = computed(() => controlRoles(controls.value))
 const motion = useIslandMotion()
 // A presented slide's timeline, preview's, or the one the island plays on in place, plays its
 // layers at the moment the canvas draws.
-const timeline = useIslandTimeline(() =>
+const timeline = useIslandTimeline((frameId = rootId) =>
   view
-    ? liveTimelineTime(editor.graph, view, rootId)
-    : (editor.presentationTime() ?? liveTimelineTime(editor.graph, editor.state, rootId))
+    ? liveTimelineTime(editor.graph, view, frameId)
+    : (editor.presentationTime() ?? liveTimelineTime(editor.graph, editor.state, frameId))
 )
 const transitions = computed(() =>
   motion.value ? islandTransitions(model.value.graph, rootId, controls.value.values()) : new Map()

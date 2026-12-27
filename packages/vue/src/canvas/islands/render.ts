@@ -14,7 +14,8 @@ import {
   type LayerMotion
 } from '@open-pencil/dom-css/export'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { layerPath } from '@open-pencil/scene-graph/behaviours'
+import { findLayerByPath, layerPath } from '@open-pencil/scene-graph/behaviours'
+import { timelineFrame } from '@open-pencil/scene-graph/motion'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
 import { wrapRole } from './controls'
@@ -37,7 +38,7 @@ export interface IslandRenderContext {
    * build has not brought on or has taken off: they take no pointer or focus.
    */
   hidden?: ReadonlySet<string>
-  /** The timeline the layers' motion plays on, while a presentation plays one. */
+  /** Plays the layers' motion on their frames' timelines, while something plays them. */
   timeline?: IslandTimeline
 }
 
@@ -90,6 +91,29 @@ function drawn(element: DesignElement): {
   return { style: { ...plain, ...supported }, motion: element.motion?.smoothed ?? element.motion }
 }
 
+/** The frame whose timeline the layer at `path` plays on: in a section, each frame has its own. */
+function playedFrame({ graph, rootId }: IslandRenderContext, path: string): string {
+  const node = findLayerByPath(graph, rootId, path)
+  const frame = node && timelineFrame(graph, node)
+  return frame && graph.isWithin(frame.id, rootId) ? frame.id : rootId
+}
+
+/** Gives the timeline an element of the layer at `path` while it is in the page. */
+function playedElement(
+  context: IslandRenderContext,
+  key: string,
+  path: string,
+  motion?: LayerMotion
+) {
+  const { timeline } = context
+  if (!timeline?.playing || !motion) return {}
+  const frameId = playedFrame(context, path)
+  return {
+    ref: (found: unknown) =>
+      timeline.register(key, found instanceof Element ? found : null, motion, frameId)
+  }
+}
+
 /** Render an element as the design draws it, with a role's changes applied. */
 export function renderElement(
   context: IslandRenderContext,
@@ -137,14 +161,6 @@ export function renderElement(
   ]
   const { 'data-open-pencil-node-id': _id, ...attrs } = element.attrs
   const tag = override.tag ?? element.tagName
-  // A layer with motion is handed to the timeline once it is in the page, and let go after.
-  const played =
-    timeline && motion
-      ? {
-          ref: (found: unknown) =>
-            timeline.register(path, found instanceof Element ? found : null, motion)
-        }
-      : {}
   return h(
     tag,
     {
@@ -153,7 +169,7 @@ export function renderElement(
       key: path,
       'data-layer': path,
       style,
-      ...played,
+      ...playedElement(context, path, path, motion),
       ...override.props
     },
     children()
@@ -173,14 +189,12 @@ function renderShadowCarrier(
     { ...own, ...layerTransition(context.transitions, layerPath) },
     timeline ? PLAYED_BY_TIMELINE : []
   )
-  const played =
-    timeline && motion
-      ? {
-          ref: (found: unknown) =>
-            timeline.register(key, found instanceof Element ? found : null, motion)
-        }
-      : {}
-  return h(carrier.tagName, { ...carrier.attrs, key, style, ...played })
+  return h(carrier.tagName, {
+    ...carrier.attrs,
+    key,
+    style,
+    ...playedElement(context, key, layerPath, motion)
+  })
 }
 
 /** Render a projected layer: as designed, or as the control it is part of. */

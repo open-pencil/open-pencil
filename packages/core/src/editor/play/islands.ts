@@ -1,7 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { hasBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { DECK_TYPES } from '@open-pencil/scene-graph/generated'
-import { hasMotion } from '@open-pencil/scene-graph/motion'
 
 function containsControl(graph: SceneGraph, node: SceneNode): boolean {
   if (hasBehaviour(graph, node)) return true
@@ -16,18 +15,6 @@ export function runsAsIsland(graph: SceneGraph, node: SceneNode): boolean {
     node.type !== 'COMPONENT_SET' &&
     containsControl(graph, node)
   )
-}
-
-/**
- * The live islands a layer runs as: itself, or in a section its frames, which each play their own
- * timeline. A section that moves stays one island, so what is in it moves along.
- */
-export function islandRootsIn(graph: SceneGraph, node: SceneNode): string[] {
-  if (node.type === 'SECTION' && !hasMotion(node))
-    return node.visible
-      ? graph.getChildren(node.id).flatMap((child) => islandRootsIn(graph, child))
-      : []
-  return runsAsIsland(graph, node) ? [node.id] : []
 }
 
 /**
@@ -62,6 +49,6 @@ export function playIslandRoots(graph: SceneGraph, pageId: string): string[] {
       return node.visible
         ? deckSlides(graph, node.id).flatMap((slide) => slideIslandRoots(graph, slide.id))
         : []
-    return islandRootsIn(graph, node)
+    return runsAsIsland(graph, node) ? [node.id] : []
   })
 }

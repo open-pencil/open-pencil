@@ -12,7 +12,7 @@ import {
 import { resolveEditorProfile } from '#core/editor/views/profile'
 import type { LiveRun, PreviewMotion } from '#core/editor/views/types'
 
-import { islandRootsIn } from './islands'
+import { runsAsIsland } from './islands'
 
 /**
  * How a frame plays in place: its timeline runs or is paused, `still` when nothing in it moves on
@@ -159,19 +159,21 @@ function framesInPlace({ graph, pageId, playing, edited }: InPlaceKey): LiveFram
     if ([...playing.keys()].some((other) => other !== id && graph.isWithin(id, other))) continue
     inPlace.push(id)
     for (const frame of previewFrames(graph, node)) frames.push({ ...frame, motion: run.motion })
-    for (const root of islandRootsIn(graph, node)) islands.push({ id: root, run })
+    if (runsAsIsland(graph, node)) islands.push({ id, run })
   }
   return { frames, islands, inPlace }
 }
 
 /**
- * The run a frame plays in place on: its own, or that of the section it is an island of. One that
- * does not play now, as inside another that does or while its text is edited, has none.
+ * The run a frame plays in place on: its own, or that of the section around it, whose frames play
+ * timelines of their own. One that does not play now, as inside another frame that does or while
+ * its text is edited, has none.
  */
 function runInPlace(graph: SceneGraph, state: LiveInputs, frameId: string): LiveRun | undefined {
-  const { inPlace, islands } = liveFrames(graph, state)
-  if (inPlace?.includes(frameId)) return state.playingFrames.get(frameId)
-  return islands.find(({ id }) => id === frameId)?.run
+  const { inPlace } = liveFrames(graph, state)
+  const played = graph.closest(frameId, ({ id }) => inPlace?.includes(id) ?? false)
+  if (!played || (played.id !== frameId && played.type !== 'SECTION')) return undefined
+  return state.playingFrames.get(played.id)
 }
 
 /**

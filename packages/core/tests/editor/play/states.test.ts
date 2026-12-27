@@ -8,15 +8,20 @@ import { DEFAULT_MOTION_TIMELINE } from '@open-pencil/scene-graph/motion'
 import { createSlide, createSlideGrid, createSlideRow } from '@open-pencil/scene-graph/slides'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 
+/** The editors a test opens, disposed after it whether it passes or not. */
 const opened: ReturnType<typeof createEditor>[] = []
+const open = () => {
+  const editor = createEditor()
+  opened.push(editor)
+  return editor
+}
 afterEach(() => {
   for (const editor of opened.splice(0)) editor.dispose()
 })
 
 /** A Switch set (State × Interaction) and a card frame holding an Off instance with a label. */
 function switchCard() {
-  const editor = createEditor()
-  opened.push(editor)
+  const editor = open()
   const graph = editor.graph
   const pageId = editor.state.currentPageId
   const set = graph.createNode('COMPONENT_SET', pageId, {
@@ -73,35 +78,24 @@ describe('preview islands', () => {
     expect(playIslandRoots(graph, pageId)).toEqual([card.id])
   })
 
-  test('in a section, the frames holding controls are islands, not the section', () => {
-    const { graph, pageId, card } = switchCard()
-    const section = graph.createNode('SECTION', pageId)
-    graph.reparentNode(card.id, section.id)
-    expect(playIslandRoots(graph, pageId)).toEqual([card.id])
-    graph.updateNode(section.id, { visible: false })
-    expect(playIslandRoots(graph, pageId)).toEqual([])
-  })
-
-  test('a section that moves is one island, so the frames in it move along', () => {
-    const { graph, pageId, card } = switchCard()
-    const section = graph.createNode('SECTION', pageId, {
-      motionPresets: [{ kind: 'rotation', settings: {}, offset: 0 }]
-    })
-    graph.reparentNode(card.id, section.id)
-    expect(playIslandRoots(graph, pageId)).toEqual([section.id])
-  })
-
-  test('a frame with controls in a section played in place runs on its own timeline', () => {
+  test('a section is one island, whose frames play on their own timelines', () => {
     const { editor, graph, pageId, card } = switchCard()
     const clock = spyOn(performance, 'now').mockReturnValue(100_000)
     try {
       const section = graph.createNode('SECTION', pageId)
       graph.reparentNode(card.id, section.id)
       graph.updateNode(card.id, { timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 5 } })
+      const inner = graph.createNode('FRAME', card.id)
+      expect(playIslandRoots(graph, pageId)).toEqual([section.id])
       editor.playFrame(section.id)
-      expect(liveFrames(graph, editor.state).islands.map(({ id }) => id)).toEqual([card.id])
+      expect(liveFrames(graph, editor.state).islands.map(({ id }) => id)).toEqual([section.id])
       clock.mockReturnValue(103_000)
       expect(editor.playTimelineTime(card.id)).toBeCloseTo(3)
+      editor.stopFrame(section.id)
+      expect(editor.playTimelineTime(card.id)).toBeNull()
+
+      editor.playFrame(card.id)
+      expect(editor.playTimelineTime(inner.id)).toBeNull()
     } finally {
       clock.mockRestore()
     }
@@ -162,8 +156,7 @@ describe('preview islands', () => {
   })
 
   test('a replaced document previews from its designed state', () => {
-    const editor = createEditor()
-    opened.push(editor)
+    const editor = open()
     editor.startPlay()
     editor.resetPlay()
     editor.replaceGraph(new SceneGraph())
