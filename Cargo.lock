@@ -5937,7 +5937,7 @@ dependencies = [
 [[package]]
 name = "taffy"
 version = "0.16.1"
-source = "git+https://github.com/open-pencil/taffy?rev=15f262bc037c8d91ec6b6cebdb1a736e65d68389#15f262bc037c8d91ec6b6cebdb1a736e65d68389"
+source = "git+https://github.com/open-pencil/taffy?rev=40ea5542ac3257fabed0e5c1616ca5b7dda85b56#40ea5542ac3257fabed0e5c1616ca5b7dda85b56"
 dependencies = [
  "serde",
  "slotmap",
