@@ -4,10 +4,12 @@ import { prefetchFigmaSchema } from '@open-pencil/core/clipboard'
 import { downloadBlob, fitPageToViewport } from '@/app/document/io/browser'
 import { createDOMOpenActions } from '@/app/document/io/dom'
 import { createOpenActions, createReloadActions } from '@/app/document/io/read'
+import type { ConflictChoice } from '@/app/document/io/save/conflict/prompt'
 import {
   createDocumentSourceActions,
   createDocumentSourceState
 } from '@/app/document/io/source/actions'
+import type { ChangedFile } from '@/app/document/io/source/modified'
 import { createFileWatcher } from '@/app/document/io/watch/watcher'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 
@@ -106,7 +108,12 @@ export function createDocumentIOActions(
     reloadFromDisk: () => void reloadFromDisk(),
     /** Reads the file again in place of the document, whatever edits it holds. */
     reloadDiscardingChanges: reloadActions.reload,
-    askInPlaceOfOffer: reloadActions.askInPlaceOfOffer,
+    /** Asks only about the file the document saves to: one it has left is no longer its to settle. */
+    askAboutChange: async (
+      { file }: ChangedFile,
+      ask: () => Promise<ConflictChoice>
+    ): Promise<ConflictChoice> =>
+      sourceActions.savesTo(file) ? reloadActions.askInPlaceOfOffer(ask) : 'cancel',
     disposeDocumentIO: sourceActions.disposeDocumentIO,
     openFigFile,
     openDOMFile,
