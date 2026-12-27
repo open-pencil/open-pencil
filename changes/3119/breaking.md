@@ -1,2 +1,2 @@
 - Scripts run in strict mode, and nodes and styles take only the members Figma gives them: a misspelled or read-only property, or an undeclared variable, now fails when assigned.
-- `setSharedPluginData` refuses a namespace with characters other than letters, digits, `_`, and `.`, and a page's `selection` refuses layers of another page, as in Figma.
+- Shared plugin data refuses a namespace shorter than three characters, when read as well as set, and `setSharedPluginData` one with characters other than letters, digits, `_`, and `.`; a page's `selection` refuses layers of another page, as in Figma.
