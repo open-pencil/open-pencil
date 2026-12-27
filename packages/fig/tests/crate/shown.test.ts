@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { documentRecords, PAGE } from '#fig-tests/helpers/bindings/locked-ratio'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
-import { boundTo, expectSameShown } from '#fig-tests/helpers/scene-graph-crate/shown'
+import { boundTo, expectSameShown, readerShown } from '#fig-tests/helpers/scene-graph-crate/shown'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneNode } from '@open-pencil/scene-graph'

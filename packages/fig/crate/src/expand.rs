@@ -11,7 +11,7 @@
     reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
 )]
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
 use typed_index_collections::TiVec;
@@ -256,8 +256,8 @@ pub struct Expansion<'a> {
     /// The entries whose `componentPropAssignments` make up an instance's assignment list, in
     /// order: `Source::Record` or `Source::Override`.
     pub assignment_lists: Vec<Vec<Source>>,
-    /// The content frame each occurrence flagged as a slot shows.
-    pub slots: HashMap<OccurrenceId, RecordId>,
+    /// The content frame each occurrence flagged as a slot shows, in tree order.
+    pub slots: BTreeMap<OccurrenceId, RecordId>,
     /// The layers each `Step::Scale`, by its index in `steps`, leaves as they are.
     placed: HashMap<usize, Vec<Range<OccurrenceId>>>,
     pub unresolved: Unresolved,
@@ -300,9 +300,9 @@ impl<'a> Expansion<'a> {
         if assigned.is_empty() {
             return Vec::new();
         }
-        let filled = self.slots.iter();
+        let filled = self.slots.range(owner..);
         filled
-            .filter(|(slot, content)| **slot >= owner && assigned.contains(content))
+            .filter(|(_, content)| assigned.contains(content))
             .map(|(&slot, _)| OccurrenceId(slot.0 + 1)..self.occurrences[slot].end)
             .collect()
     }
@@ -342,7 +342,7 @@ impl<'a> Expansion<'a> {
             steps: Vec::new(),
             bound: Vec::new(),
             assignment_lists: Vec::new(),
-            slots: HashMap::new(),
+            slots: BTreeMap::new(),
             placed: HashMap::new(),
             unresolved: Unresolved::default(),
             entered: Vec::new(),
