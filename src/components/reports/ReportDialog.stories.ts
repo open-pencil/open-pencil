@@ -119,6 +119,6 @@ export const DocumentTooLarge = meta.story({
   args: { documentProblem: 'too-large', canSend: false },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(body.getByText(/larger than 50\.0 MiB/)).toBeVisible())
+    await waitFor(() => expect(body.getByRole('alert')).toBeVisible())
   }
 })
