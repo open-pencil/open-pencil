@@ -50,6 +50,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/figma-shader-paints/scene.ts',
   '/tests/helpers/canvas/gradient/scene.ts',
   '/tests/helpers/canvas/image-adjustments/scene.ts',
+  '/tests/helpers/canvas/image-crop/scene.ts',
   '/tests/helpers/canvas/image-previews/scene.ts',
   '/tests/helpers/canvas/image-upscale/scene.ts',
   '/tests/helpers/canvas/instance-sizing.ts',
