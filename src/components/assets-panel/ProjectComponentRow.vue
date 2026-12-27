@@ -27,7 +27,7 @@ const messages = useMessages('panels/libraries/project-components')
 <template>
   <div
     :class="[
-      'group/component flex items-center gap-2 rounded px-1.5 text-xs text-surface hover:bg-hover',
+      'group/component flex items-center gap-2 rounded px-1.5 text-xs leading-4 text-surface hover:bg-hover',
       selected && 'bg-hover'
     ]"
   >
@@ -62,7 +62,9 @@ const messages = useMessages('panels/libraries/project-components')
       @dragstart="emit('dragstart', $event)"
     >
       <span class="min-w-0 truncate">{{ name }}</span>
-      <span class="min-w-8 flex-1 truncate text-end text-2xs text-muted">{{ detail }}</span>
+      <span class="min-w-8 flex-1 truncate text-end text-2xs leading-4 text-muted">
+        {{ detail }}
+      </span>
     </button>
   </div>
 </template>
