@@ -8,7 +8,7 @@ import {
   localTransformFromWorld,
   skewMatrix
 } from '@open-pencil/scene-graph/coordinate'
-import { CSS_BLEND_MODE } from '@open-pencil/scene-graph/css'
+import { CSS_BLEND_MODE, svgMatrix } from '@open-pencil/scene-graph/css'
 import {
   drawsStroke,
   transformedRectBounds,
@@ -61,13 +61,8 @@ import type { SVGTextLayout } from './text/lines'
 
 // --- Main recursive renderer ---
 
-/** Decimals a skewed axis keeps: two would move the far edge of a large layer by whole pixels. */
-const AXIS_DECIMALS = 6
-
-function matrixAttr([a, b, tx, c, d, ty]: Mat3): string {
-  const axes = [a, c, b, d].map((value) => round(value, AXIS_DECIMALS))
-  return `matrix(${[...axes, round(tx), round(ty)].join(' ')})`
-}
+/** A layer's matrix, its offset to the hundredth of a pixel as every other place is. */
+const layerMatrix = (matrix: Mat3) => svgMatrix(matrix, 2)
 
 function buildTransformAttr(node: SceneNode): string | undefined {
   const transforms: string[] = []
@@ -84,7 +79,7 @@ function buildTransformAttr(node: SceneNode): string | undefined {
     transforms.push(`rotate(${round(node.rotation)}, ${round(pivot.x)}, ${round(pivot.y)})`)
   }
   if (node.skew !== 0) {
-    transforms.push(matrixAttr(skewMatrix(node.skew, getNodeRotationOrigin(node))))
+    transforms.push(layerMatrix(skewMatrix(node.skew, getNodeRotationOrigin(node))))
   }
   return transforms.length > 0 ? transforms.join(' ') : undefined
 }
@@ -383,7 +378,7 @@ function renderPlaced(
   const rendered = renderNode({ ...node, ...upright }, ctx)
   const inverse = Matrix.invert(origin)
   if (!rendered || !inverse) return rendered
-  return svg('g', { transform: matrixAttr(Matrix.multiply(inverse, world)) }, rendered)
+  return svg('g', { transform: layerMatrix(Matrix.multiply(inverse, world)) }, rendered)
 }
 
 export function renderNodesToSVG(
@@ -509,7 +504,7 @@ export function renderMaskSVG(
     'svg',
     { xmlns: 'http://www.w3.org/2000/svg', width, height, viewBox: `${x} ${y} ${width} ${height}` },
     ctx.defs.length > 0 ? svgElement('defs', {}, ctx.defs) : null,
-    drawn && intoBox ? svgElement('g', { transform: matrixAttr(intoBox) }, elements) : null
+    drawn && intoBox ? svgElement('g', { transform: layerMatrix(intoBox) }, elements) : null
   )
   return { svg: renderSVGNode(root), area: { x, y, width, height } }
 }

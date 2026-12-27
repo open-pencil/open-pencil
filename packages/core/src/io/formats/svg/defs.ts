@@ -7,6 +7,7 @@ import type {
   Stroke
 } from '@open-pencil/scene-graph'
 import { colorToProfileCSS, colorToSRGBHex } from '@open-pencil/scene-graph/color'
+import { svgMatrix } from '@open-pencil/scene-graph/css'
 import { computeBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import {
   gradientPoint,
@@ -229,11 +230,6 @@ function createGradientDef(
   }
 
   return null
-}
-
-/** An SVG `matrix()` for a row-major 3 × 3 transform. */
-function svgMatrix(m: Mat3): string {
-  return `matrix(${[m[0], m[3], m[1], m[4], m[2], m[5]].map((value) => round(value, 6)).join(' ')})`
 }
 
 /**

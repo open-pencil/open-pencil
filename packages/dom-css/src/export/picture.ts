@@ -1,6 +1,7 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { svgMatrix } from '@open-pencil/scene-graph/css'
 import {
   cropPlacement,
   imageDataURL,
@@ -15,12 +16,10 @@ import type { Size } from '@open-pencil/scene-graph/primitives'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
 import type { DesignElement, DesignStyleDeclaration } from '../types'
-import { dataURLToCSS } from './css'
+import { dataURLToCSS, px } from './css'
 import { serializeNode } from './html'
-import { becomeContainingBlock } from './position'
+import { becomeContainingBlock, percent } from './position'
 
-const percent = (value: number) => `${Number((value * 100).toFixed(4))}%`
-const px = (value: number) => `${factor(value)}px`
 const factor = (value: number) => Number(value.toFixed(6))
 
 /** The layer's first fill when it is a picture, as the projection reads one fill. */
@@ -111,7 +110,6 @@ export interface BackgroundPicture {
 
 /** The picture drawn over an area of `size` by `placement`, faded as its fill is, as an SVG. */
 function pictureSVG(fill: Fill, url: string, picture: Size, size: Size, placement: Mat3): string {
-  const [a, c, x, b, d, y] = placement
   const width = factor(size.width)
   const height = factor(size.height)
   const image: DesignElement = {
@@ -123,7 +121,7 @@ function pictureSVG(fill: Fill, url: string, picture: Size, size: Size, placemen
       height: String(picture.height),
       preserveAspectRatio: 'none',
       opacity: String(fill.opacity),
-      transform: `matrix(${[a, b, c, d, x, y].map(factor).join(' ')})`
+      transform: svgMatrix(placement)
     },
     children: []
   }

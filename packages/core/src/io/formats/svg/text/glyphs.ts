@@ -1,8 +1,11 @@
-import type { DerivedTextGlyph, Fill, SceneNode } from '@open-pencil/scene-graph'
-import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import type { Fill, SceneNode } from '@open-pencil/scene-graph'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 
-import { hasRotatedDerivedGlyphs, styledSavedGlyphs } from '#core/canvas/text/derived'
+import {
+  glyphLayerMatrix,
+  hasRotatedDerivedGlyphs,
+  styledSavedGlyphs
+} from '#core/canvas/text/derived'
 import { dotCentres, WAVE_STROKE, wavePoints } from '#core/canvas/text/draw/decorations'
 import type { SVGExportContext } from '#core/io/formats/svg/defs'
 import { svg, type SVGNode } from '#core/io/formats/svg/node'
@@ -15,16 +18,6 @@ import {
 } from '#core/text/decorations'
 
 import { rangeFillAttrs, type SVGAttrs } from './export'
-
-/** From a glyph's em square, with y up, to its layer, as the canvas places it. */
-function glyphMatrix(glyph: DerivedTextGlyph, y: number): Mat3 {
-  return Matrix.multiply(
-    Matrix.translated(glyph.x, y),
-    Matrix.scaled(glyph.scaleX ?? 1, glyph.scaleY ?? 1),
-    Matrix.rotated(-(glyph.rotation ?? 0)),
-    Matrix.scaled(glyph.fontSize, -glyph.fontSize)
-  )
-}
 
 /** Emoji among the saved glyphs, whose outlines are placeholders, as the reader's own emoji. */
 function emojiElements(node: SceneNode): SVGNode[] {
@@ -78,7 +71,7 @@ export function savedGlyphElements(node: SceneNode, ctx: SVGExportContext): SVGN
   for (const { glyph, y, run } of styledSavedGlyphs(node)) {
     const fills = run?.style.fills ?? node.fills
     const parts = outlines.get(fills) ?? []
-    parts.push(geometryBlobToSVGPath(glyph.commandsBlob, 2, glyphMatrix(glyph, y)))
+    parts.push(geometryBlobToSVGPath(glyph.commandsBlob, 2, glyphLayerMatrix(glyph, y)))
     outlines.set(fills, parts)
   }
   const painted = (fills: readonly Fill[], draw: (paint: SVGAttrs) => SVGNode) =>

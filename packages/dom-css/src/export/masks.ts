@@ -3,7 +3,7 @@ import { isVisibleMask, maskRuns } from '@open-pencil/scene-graph/masks'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import type { DesignNode, DesignStyleDeclaration } from '../types'
-import { dataURLToCSS } from './css'
+import { dataURLToCSS, px } from './css'
 import type { HasBackdrop } from './shadows'
 
 /** What masks draw, as an image over the box of the layer they mask: `area` is in its pixels. */
@@ -46,8 +46,6 @@ function takesRoom(mask: SceneNode, parent: SceneNode | undefined): boolean {
     parent !== undefined && parent.layoutMode !== 'NONE' && mask.layoutPositioning !== 'ABSOLUTE'
   )
 }
-
-const px = (value: number) => `${value}px`
 
 function maskStyle({ url, area }: MaskImage): DesignStyleDeclaration {
   return {

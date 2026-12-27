@@ -10,6 +10,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import { normalizeColor, toExtendedSRGB } from '@open-pencil/scene-graph/color'
 import { isGradientFill } from '@open-pencil/scene-graph/gradient'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import {
   hasTextList,
@@ -152,8 +153,8 @@ function applyGlyphEmTransform(canvas: Canvas, glyph: DerivedTextGlyph, glyphY: 
   canvas.scale(glyph.fontSize, -glyph.fontSize)
 }
 
-function glyphLayerMatrix(r: SkiaRenderer, glyph: DerivedTextGlyph, glyphY: number): number[] {
-  const { Matrix } = r.ck
+/** From a saved glyph's em square, with y up, to its layer, its baseline at `glyphY`. */
+export function glyphLayerMatrix(glyph: DerivedTextGlyph, glyphY: number): Mat3 {
   return Matrix.multiply(
     Matrix.translated(glyph.x, glyphY),
     Matrix.scaled(glyph.scaleX ?? 1, glyph.scaleY ?? 1),
@@ -169,7 +170,7 @@ function layerSpaceGlyphPath(
   glyphY: number
 ): Path {
   const builder = new r.ck.PathBuilder()
-  builder.addPath(path, glyphLayerMatrix(r, glyph, glyphY))
+  builder.addPath(path, glyphLayerMatrix(glyph, glyphY))
   return builder.detachAndDelete()
 }
 
