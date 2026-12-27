@@ -99,10 +99,15 @@ export function createCanvasViewActions(
     setPlayingFrames(new Map(ctx.state.playingFrames).set(frameId, run))
   }
 
-  /** Takes a frame back from the Motion timeline, whose playhead would hold it at its moment. */
+  /**
+   * Takes a frame, and a section's frames, back from the Motion timeline, whose playhead would hold
+   * them at its moment.
+   */
   function releaseFromTimeline(frameId: string): void {
-    const playhead = ctx.state.motionPlayhead
-    if (playhead && ctx.graph.isWithin(frameId, playhead.frameId)) motion.clearMotionPlayhead()
+    const held = ctx.state.motionPlayhead?.frameId
+    if (held === undefined) return
+    if (ctx.graph.isWithin(frameId, held) || ctx.graph.isWithin(held, frameId))
+      motion.clearMotionPlayhead()
   }
 
   /** Stops a frame played in place; the canvas draws it as designed again. */

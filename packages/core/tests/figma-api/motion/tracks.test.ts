@@ -134,6 +134,19 @@ test('a layer in a section plays in its frame’s timeline, not the section’s'
   expect(frame.timelines).toEqual([{ id: frame.id, duration: 5 }])
 })
 
+test('a section inside a frame plays in that frame’s timeline', () => {
+  const { api, frame, box } = scene()
+  const section = api.createSection()
+  const outer = api.createFrame()
+  outer.appendChild(section)
+  section.appendChild(frame)
+  expect(box.timelines).toEqual([{ id: outer.id, duration: 2 }])
+  // Sections in sections on the page still only group frames.
+  const page = api.createSection()
+  page.appendChild(section)
+  expect(box.timelines).toEqual([{ id: frame.id, duration: 2 }])
+})
+
 test('a layer plays in its top-level frame’s timeline, 2 s long until set', () => {
   const { api, frame, box } = scene()
   expect(box.timelines).toEqual([{ id: frame.id, duration: 2 }])
