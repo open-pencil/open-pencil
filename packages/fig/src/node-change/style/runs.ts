@@ -181,11 +181,12 @@ function withTextLink(
 
 /**
  * Figma gives a style to each code point of a text, one for an emoji or other character that takes
- * two UTF-16 units; the model's runs count units.
+ * two UTF-16 units; the model's runs count units. Files OpenPencil saved before it counted code
+ * points hold one for each unit, which is more than Figma ever saves for such a text.
  */
 function styleIDsByUnit(characters: string, ids: number[]): number[] {
   const points = Array.from(characters)
-  if (points.length === characters.length) return ids
+  if (points.length === characters.length || ids.length > points.length) return ids
   return points
     .slice(0, ids.length)
     .flatMap((point, index) => Array.from({ length: point.length }, () => ids[index]))

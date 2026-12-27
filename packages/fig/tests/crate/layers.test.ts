@@ -77,3 +77,26 @@ test('the scene graph crate keeps the unit of an underline, on a text and on a r
     )
   }
 })
+
+test.each([
+  ['code point', [0, 1, 2]],
+  ['UTF-16 unit, as older OpenPencil did', [0, 1, 1, 2]]
+])(
+  'the scene graph crate counts the styles of a text with emoji saved for each %s as the reader',
+  async (_, characterStyleIDs) => {
+    const text = boundRectangle({ x: 40, y: 20 }, undefined, {})
+    const textData = {
+      characters: 'a\u{1F3C6}b',
+      characterStyleIDs,
+      styleOverrideTable: [
+        { styleID: 1, fontSize: 20 },
+        { styleID: 2, fontSize: 30 }
+      ]
+    }
+    for (const link of [{}, { hyperlink: { url: 'https://example.com' } }]) {
+      const record = { ...text, type: 'TEXT', textData, ...link } as typeof text
+      const file = new Uint8Array(await figArchiveOf([...documentRecords({}), record]))
+      await expectCrateConvertsAsReader(file)
+    }
+  }
+)
