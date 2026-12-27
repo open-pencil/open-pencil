@@ -1,0 +1,2 @@
+- Opening and closing large panels takes less time on Linux desktop.
+- The Assets panel opens and closes faster in files with large component libraries.
