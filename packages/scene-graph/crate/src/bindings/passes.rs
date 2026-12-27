@@ -4,6 +4,8 @@
 //! style binds, the colors of paints an instance copies from its component, effects, and
 //! visibility and text.
 
+use std::borrow::Cow;
+
 use open_pencil_fig::Document;
 use open_pencil_fig::expand::{Expansion, OccurrenceId};
 use open_pencil_fig::model::{GUID, NodeChange, Paint, StyleType};
@@ -13,6 +15,7 @@ use serde::Serialize;
 use super::context::Context;
 use super::fields::{EffectProperty, Field, Target};
 use super::layers::{Overridden, layers};
+use super::locked_ratio::saved_side;
 use super::read::{is_unit, text_style_bindings};
 use super::scales::{OPACITY_UNIT, Scales};
 use crate::records::id_of;
@@ -40,12 +43,52 @@ pub enum BoundValue {
     Color(Color),
 }
 
+/// How far a 32-bit size in a file may be from the number it was saved from.
+const SIZE_NOISE: f64 = 1e-3;
+
+/// Whether a side stays as it was, but for how a file saves it.
+pub(crate) fn same_size(before: f64, after: f64) -> bool {
+    (after - before).abs() < SIZE_NOISE
+}
+
+/// The size one binding gives a layer: the side it is on, and the other where a locked ratio has it
+/// follow.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct BoundSize {
+    pub width: Option<f64>,
+    pub height: Option<f64>,
+}
+
+impl BoundSize {
+    fn set(&mut self, field: Field, value: f64) {
+        if field == Field::Width {
+            self.width = Some(value);
+        } else {
+            self.height = Some(value);
+        }
+    }
+}
+
+/// What a layer keeps when the frame it is in takes another size, rather than follow its
+/// constraints. A side a binding sets is kept until that binding resizes the layer in turn, unless
+/// it gives the size the layer already has.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Kept {
+    pub width: bool,
+    pub height: bool,
+    /// Its whole place, and so everything in it, as Figma saved it.
+    pub place: bool,
+}
+
 /// What one layer takes from the variables it, its text style, and the styles of its text's ranges
 /// bind.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayerValues {
     pub occurrence: OccurrenceId,
-    /// The values its own bindings give, by target, in the order they apply.
+    /// The sizes its bindings give it, in the order they resize it.
+    pub sizes: Vec<BoundSize>,
+    pub kept: Kept,
+    /// The other values its own bindings give, by target, in the order they apply.
     pub values: Vec<(Target, BoundValue)>,
     /// The values its text style's bindings give, over its own of the same fields.
     pub text_style: Vec<(Field, BoundValue)>,
@@ -56,19 +99,33 @@ pub struct LayerValues {
 
 impl LayerValues {
     /// The values the layer itself shows, a later one of a target over an earlier one.
-    pub fn shown(&self) -> impl Iterator<Item = (Target, &BoundValue)> {
-        let own = self.values.iter().map(|(target, value)| (*target, value));
+    pub fn shown(&self) -> impl Iterator<Item = (Target, Cow<'_, BoundValue>)> {
+        let sizes = self.sizes.iter().flat_map(|size| {
+            let sides = [(Field::Width, size.width), (Field::Height, size.height)];
+            sides.into_iter().filter_map(|(field, side)| {
+                Some((Target::Field(field), Cow::Owned(BoundValue::Number(side?))))
+            })
+        });
+        let own = self.values.iter();
+        let own = own.map(|(target, value)| (*target, Cow::Borrowed(value)));
         let styled = self.text_style.iter();
-        own.chain(styled.map(|(field, value)| (Target::Field(*field), value)))
+        let styled = styled.map(|(field, value)| (Target::Field(*field), Cow::Borrowed(value)));
+        sizes.chain(own).chain(styled)
     }
 }
 
 impl Context<'_> {
     /// Bound numbers in the mode of each variable's collection, in scene units
     /// (`applyDocumentLayoutBindings`).
-    fn numbers(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
+    fn numbers(&self, occurrence: OccurrenceId, bound: &mut LayerValues) {
         let layer = self.layer(occurrence);
         let sizes_overridden = self.overridden_in_instance(occurrence, Overridden::Size);
+        let size_saved = self.saved_size(occurrence);
+        bound.kept = Kept {
+            width: size_saved,
+            height: size_saved,
+            place: layer.derived_placement,
+        };
         for binding in &layer.bindings {
             let Target::Field(field) = binding.target else {
                 continue;
@@ -76,10 +133,17 @@ impl Context<'_> {
             if !field.is_numeric() {
                 continue;
             }
-            if matches!(field, Field::Width | Field::Height)
-                && (sizes_overridden || self.saved_size(occurrence))
-            {
-                continue;
+            let kept_side = match field {
+                Field::Width => Some(&mut bound.kept.width),
+                Field::Height => Some(&mut bound.kept.height),
+                _ => None,
+            };
+            let is_size = kept_side.is_some();
+            if let Some(kept) = kept_side {
+                *kept = true;
+                if sizes_overridden || size_saved {
+                    continue;
+                }
             }
             // Each collection an alias reaches resolves in the mode the layer is in for it.
             let Some(Literal::Number(value)) = self.resolve_for(occurrence, &binding.variable)
@@ -99,12 +163,27 @@ impl Context<'_> {
                     (None, _) => scaled_through(value, &layer.scales),
                 }
             };
-            values.push((binding.target, field_value(field, value)));
-            if let Some((follower, size)) =
+            if !is_size {
+                let value = field_value(field, value);
+                bound.values.push((binding.target, value));
+                continue;
+            }
+            if same_size(saved_side(&layer.record, field), value) {
+                if field == Field::Width {
+                    bound.kept.width = false;
+                } else {
+                    bound.kept.height = false;
+                }
+                continue;
+            }
+            let mut size = BoundSize::default();
+            size.set(field, value);
+            if let Some((follower, follows)) =
                 self.size_following_locked_ratio(occurrence, field, value)
             {
-                values.push((Target::Field(follower), BoundValue::Number(size)));
+                size.set(follower, follows);
             }
+            bound.sizes.push(size);
         }
     }
 
@@ -312,12 +391,14 @@ pub fn bound_values(
     let values = occurrences.map(|occurrence| {
         let mut bound = LayerValues {
             occurrence,
+            sizes: Vec::new(),
+            kept: Kept::default(),
             values: Vec::new(),
             text_style: Vec::new(),
             range_styles: Vec::new(),
             scales: Scales::of(passes.layer(occurrence)),
         };
-        passes.numbers(occurrence, &mut bound.values);
+        passes.numbers(occurrence, &mut bound);
         passes.text_styles(occurrence, &mut bound);
         passes.paints(occurrence, &mut bound.values);
         passes.effects(occurrence, &mut bound.values);

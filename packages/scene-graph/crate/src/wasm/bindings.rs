@@ -64,7 +64,7 @@ pub(super) fn read(document: &Document) -> Result<Pages<Vec<BoundLayer>>, Box<dy
             layer.applied = AppliedSize::of(&*properties.of(bound.occurrence)?, &bound);
             layer.values = bound
                 .shown()
-                .map(|(target, value)| (target.key(), value.clone()))
+                .map(|(target, value)| (target.key(), value.into_owned()))
                 .collect();
         }
         Ok(layers)
