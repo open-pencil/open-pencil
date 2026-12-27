@@ -259,7 +259,7 @@ export class UndoManager<C = unknown> {
     // The step keeps its identity, so callers that hold it still find it in the history.
     this.append(last.changes, entry.changes)
     this.sizes.delete(last)
-    this.trimUndoStack()
+    this.trimHistory()
     this.onChange?.('join', last)
     return true
   }
@@ -429,7 +429,7 @@ export class UndoManager<C = unknown> {
     this.trimmedId = stacks.trimmedId
     this.undoStack = stacks.undo.map((step) => withId(step))
     this.redoStack = stacks.redo.map((step) => withId(step))
-    this.trimUndoStack()
+    this.trimHistory()
     this.onChange?.('load')
   }
 
@@ -476,15 +476,19 @@ export class UndoManager<C = unknown> {
       this.undoStack.push(withId(entry))
     }
     this.redoStack = []
-    this.trimUndoStack()
+    this.trimHistory()
     this.onChange?.('record', this.undoStack.at(-1))
   }
 
-  /** Forgets the oldest undo steps past either limit; the newest one stays, however large. */
-  private trimUndoStack(): void {
+  /**
+   * Forgets the oldest undo steps past either limit, then the Redo steps furthest away that still
+   * do not fit the size limit. The newest undo step, or with none the next Redo step, stays however
+   * large.
+   */
+  private trimHistory(): void {
     const overflow = Math.max(this.stepOverflow(), this.sizeOverflow())
-    if (overflow <= 0) return
-    this.trimmedId = this.undoStack.splice(0, overflow).at(-1)?.id
+    if (overflow > 0) this.trimmedId = this.undoStack.splice(0, overflow).at(-1)?.id
+    this.redoStack.splice(0, this.redoOverflow())
   }
 
   private stepOverflow(): number {
@@ -492,14 +496,31 @@ export class UndoManager<C = unknown> {
     return this.undoStack.length - this.limit
   }
 
+  private get hasSizeLimit(): boolean {
+    return this.sizeOf !== undefined && Number.isFinite(this.sizeLimit) && this.sizeLimit > 0
+  }
+
   /** How many of the oldest undo steps do not fit the size limit beside the newer ones and Redo. */
   private sizeOverflow(): number {
-    if (!this.sizeOf || !Number.isFinite(this.sizeLimit) || this.sizeLimit <= 0) return 0
+    if (!this.hasSizeLimit) return 0
     let size = 0
     for (const step of this.redoStack) size += this.stepSize(step)
     for (let index = this.undoStack.length - 1; index >= 0; index--) {
       size += this.stepSize(this.undoStack[index])
       if (size > this.sizeLimit) return Math.min(index + 1, this.undoStack.length - 1)
+    }
+    return 0
+  }
+
+  /** How many of the furthest Redo steps do not fit the size limit beside the nearer ones and undo. */
+  private redoOverflow(): number {
+    if (!this.hasSizeLimit) return 0
+    const removable = this.undoStack.length > 0 ? this.redoStack.length : this.redoStack.length - 1
+    let size = 0
+    for (const step of this.undoStack) size += this.stepSize(step)
+    for (let index = this.redoStack.length - 1; index >= 0; index--) {
+      size += this.stepSize(this.redoStack[index])
+      if (size > this.sizeLimit) return Math.min(index + 1, removable)
     }
     return 0
   }

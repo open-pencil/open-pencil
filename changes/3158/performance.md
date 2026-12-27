@@ -1,1 +1,1 @@
-- Undo history is limited by size as well as by number of steps, so repeated redraws of large screens, as agents make, no longer add hundreds of megabytes; after such edits, undo reaches back fewer steps.
+- Undo history is limited by size as well as by number of steps, so repeated redraws of large screens, as agents make, keep less memory; after such edits, undo reaches back fewer steps.

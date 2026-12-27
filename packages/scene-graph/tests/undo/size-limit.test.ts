@@ -54,6 +54,30 @@ test('a history loaded back keeps the newest steps that fit beside Redo', () => 
   expect(undo.redoLabel).toBe('d')
 })
 
+test('a change joining the newest step forgets the Redo steps furthest away once they do not fit', () => {
+  const { undo, state } = sizedHistory()
+  for (const key of ['a', 'b', 'c', 'd']) undo.push(setValue(state, key, 20))
+  undo.undo()
+  undo.undo()
+  undo.extendLastStep(setValue(state, 'e', 50))
+  expect(labels(undo)).toEqual(['b'])
+  expect(undo.stacks.redo.map(({ label }) => label)).toEqual(['c'])
+
+  undo.redo()
+  expect(state).toEqual({ a: 20, b: 20, c: 20, d: 0, e: 50 })
+  expect(undo.canRedo).toBe(false)
+})
+
+test('a step larger than the limit can still be redone in a history loaded back', () => {
+  const source = sizedHistory()
+  source.undo.push(setValue(source.state, 'huge', 500))
+  source.undo.undo()
+
+  const { undo } = sizedHistory()
+  undo.load(source.undo.stacks)
+  expect(undo.redoLabel).toBe('huge')
+})
+
 test('the current step is the newest one trimmed once every step left is undone', () => {
   const { undo, state } = sizedHistory()
   expect(undo.currentStepId).toBeUndefined()
