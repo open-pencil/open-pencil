@@ -38,13 +38,15 @@ function deckSlides(graph: SceneGraph, gridId: string): SceneNode[] {
 }
 
 /**
- * The layers a previewing canvas runs as live islands: each top-level layer of the page that
+ * The layers a previewing canvas runs as live islands: each top-level layer of a page that
  * holds an instance with a behaviour, so the controls inside it and the layout around them run
  * as real components. In a deck they are the slides' own top-level layers, so each slide keeps
- * its build and the deck is not one island. The canvas leaves them to the islands.
+ * its build and the deck is not one island, and in a section its frames, which each play their own
+ * timeline. The canvas leaves them to the islands.
  */
-export function playIslandRoots(graph: SceneGraph, pageId: string): string[] {
-  return graph.getChildren(pageId).flatMap((node) => {
+export function playIslandRoots(graph: SceneGraph, parentId: string): string[] {
+  return graph.getChildren(parentId).flatMap((node) => {
+    if (node.type === 'SECTION') return node.visible ? playIslandRoots(graph, node.id) : []
     if (DECK_TYPES.has(node.type))
       return node.visible
         ? deckSlides(graph, node.id).flatMap((slide) => slideIslandRoots(graph, slide.id))

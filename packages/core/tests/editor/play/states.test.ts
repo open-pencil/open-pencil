@@ -66,6 +66,15 @@ describe('preview islands', () => {
     expect(playIslandRoots(graph, pageId)).toEqual([card.id])
   })
 
+  test('in a section, the frames holding controls are islands, not the section', () => {
+    const { graph, pageId, card } = switchCard()
+    const section = graph.createNode('SECTION', pageId)
+    graph.reparentNode(card.id, section.id)
+    expect(playIslandRoots(graph, pageId)).toEqual([card.id])
+    graph.updateNode(section.id, { visible: false })
+    expect(playIslandRoots(graph, pageId)).toEqual([])
+  })
+
   test('a state shows the matching variant on a private copy and leaves the document alone', () => {
     const { graph, card, instance, off, on } = switchCard()
     const path = layerPath(graph, card.id, instance.id)
