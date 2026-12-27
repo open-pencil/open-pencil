@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal } from 'reka-ui'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
@@ -9,14 +9,17 @@ import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { instancePlacement, openLibraryBrowser, useLibraryService } from '@/app/libraries'
+import { remToPx } from '@/app/shell/root-font-size'
 import { openExternalLink } from '@/app/shell/ui'
 import AssetThumbnail from '@/components/assets-panel/AssetThumbnail.vue'
 import { findAssetPage } from '@/components/assets-panel/page'
+import { assetRows, type AssetView } from '@/components/assets-panel/rows'
 import { nodeIcon } from '@/components/icons'
 import { useLibraryEntry } from '@/components/libraries/useLibraryEntry'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import { useVirtualRows } from '@/components/ui/list/useVirtualRows'
 import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
 import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
@@ -25,8 +28,6 @@ import Tip from '@/components/ui/overlay/Tip.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import type { SegmentedControlOption } from '@/components/ui/select/SegmentedControl.vue'
 import { ASSET_GRID_THUMBNAIL_SIZE, ASSET_LIST_THUMBNAIL_SIZE } from '@/constants'
-
-type AssetView = 'grid' | 'list'
 
 type LocalAsset = {
   id: string
@@ -186,6 +187,15 @@ const assetGroups = computed<AssetGroup[]>(() => {
   return [...groups.values()].sort((a, b) => a.pageName.localeCompare(b.pageName, locale.value))
 })
 
+const rows = computed(() => assetRows(assetGroups.value, assetView.value))
+const { list, containerProps, wrapperProps, scrollTo } = useVirtualRows(rows, {
+  height: (row) => remToPx(row.height),
+  overscan: 6
+})
+watch([query, assetView], () => {
+  if (rows.value.length > 0) scrollTo(0)
+})
+
 onMounted(() => {
   void libraryService.refresh(editor)
 })
@@ -300,13 +310,25 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
       </SegmentedControl>
     </div>
 
-    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
-      <section v-for="group in assetGroups" :key="group.pageId" class="mb-3">
-        <h2 class="mb-1 px-1 text-2xs font-semibold text-muted">
-          {{ group.pageName }}
-        </h2>
-        <div :class="assetView === 'grid' ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-0.5'">
-          <AppContextMenuRoot v-for="asset in group.assets" :key="asset.id">
+    <div v-bind="containerProps" data-slot="asset-scroll" class="min-h-0 flex-1 px-2 pb-2">
+      <div v-bind="wrapperProps">
+        <div
+          v-for="{ data: row } in list"
+          :key="row.key"
+          data-slot="asset-row"
+          :style="{ height: `${row.height}rem` }"
+          :class="{
+            'grid grid-cols-2 items-start gap-x-2':
+              row.heading === undefined && assetView === 'grid'
+          }"
+        >
+          <h2
+            v-if="row.heading !== undefined"
+            class="truncate px-1 text-2xs leading-4 font-semibold text-muted"
+          >
+            {{ row.heading }}
+          </h2>
+          <AppContextMenuRoot v-for="asset in row.assets" :key="asset.id">
             <AppContextMenuTrigger as-child>
               <div
                 role="button"
@@ -316,7 +338,7 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
                 :draggable="!!asset.componentId"
                 :aria-busy="insertingAssetId === asset.id"
                 :class="[
-                  'group/asset rounded text-start text-xs text-surface hover:bg-hover',
+                  'group/asset rounded text-start text-xs leading-4 text-surface hover:bg-hover',
                   focusStyles.ring,
                   assetView === 'grid'
                     ? 'flex min-w-0 flex-col items-center gap-1 p-1.5'
@@ -363,7 +385,7 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
                   <span
                     v-if="assetView === 'list' && asset.variants.length > 0"
                     data-test-id="asset-variant-summary"
-                    class="mt-0.5 block truncate text-3xs text-muted"
+                    class="mt-0.5 block truncate text-3xs leading-3 text-muted"
                   >
                     {{
                       panels.assetVariantSummary({
@@ -375,14 +397,14 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
                   <span
                     v-if="assetView === 'list' && asset.description"
                     data-test-id="asset-description"
-                    class="mt-0.5 block truncate text-3xs text-muted"
+                    class="mt-0.5 block truncate text-3xs leading-3 text-muted"
                   >
                     {{ asset.description }}
                   </span>
                   <span
                     v-if="assetView === 'list' && asset.hasConflicts"
                     data-test-id="asset-variant-conflict"
-                    class="mt-0.5 block truncate text-3xs text-warning"
+                    class="mt-0.5 block truncate text-3xs leading-3 text-warning"
                   >
                     {{ panels.duplicateVariantValues }}
                   </span>
@@ -435,7 +457,7 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
             </ContextMenuPortal>
           </AppContextMenuRoot>
         </div>
-      </section>
+      </div>
 
       <AppPlaceholder
         v-if="filteredAssets.length === 0"

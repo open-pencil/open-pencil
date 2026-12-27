@@ -88,6 +88,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/zoom-tool/scene.ts',
   '/tests/helpers/chat/render-stream/browser.ts',
   '/tests/helpers/collab/agent/browser.ts',
+  '/tests/helpers/components/assets/scene.ts',
   '/tests/helpers/find/scene.ts',
   '/tests/helpers/libraries/browser/scene.ts'
 ])
