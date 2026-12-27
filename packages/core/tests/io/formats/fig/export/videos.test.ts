@@ -179,6 +179,50 @@ test('opening a file with a clip it cannot read warns once, naming the clip', as
   }
 })
 
+const END_RECORD_BYTES = 22
+const END_RECORD_ENTRY_COUNT = 10
+
+/** The archive with a directory that miscounts its entries, so its reader unpacks a copy of each. */
+function withMiscountedDirectory(bytes: Uint8Array): Uint8Array {
+  const end = new DataView(bytes.buffer, bytes.byteOffset + bytes.byteLength - END_RECORD_BYTES)
+  const count = end.getUint16(END_RECORD_ENTRY_COUNT, true)
+  // The count for this disk stays right: fflate reads entries by it, and the directory is flagged.
+  end.setUint16(END_RECORD_ENTRY_COUNT, count + 1, true)
+  return bytes
+}
+
+test('a file with a damaged directory opens without a clip it cannot read', async () => {
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+  try {
+    const graph = await open(withMiscountedDirectory(await archiveWithUnreadableClip()))
+    expect([...graph.videos]).toEqual([[unusedName, UNUSED_CLIP]])
+    expect(warn).toHaveBeenCalledTimes(1)
+  } finally {
+    warn.mockRestore()
+  }
+})
+
+const CENTRAL_ENTRY_SIZE = 24
+const CENTRAL_ENTRY_NAME = 46
+
+/** The archive with its deflated clip declared as `size` bytes unpacked. */
+async function archiveDeclaringClipOf(size: number): Promise<Uint8Array> {
+  const bytes = await archiveWith({ [videoEntry]: [CLIP, { level: 9 }] })
+  const listed = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).lastIndexOf(
+    videoEntry
+  )
+  const header = listed - CENTRAL_ENTRY_NAME
+  new DataView(bytes.buffer, bytes.byteOffset + header).setUint32(CENTRAL_ENTRY_SIZE, size, true)
+  return bytes
+}
+
+test('a file whose entries unpack to more than 1 GB is refused before unpacking them', async () => {
+  const oversized = 1024 ** 3 + 1
+  await expect(open(await archiveDeclaringClipOf(oversized))).rejects.toThrow('more than 1 GB')
+  const damaged = withMiscountedDirectory(await archiveDeclaringClipOf(oversized))
+  await expect(open(damaged)).rejects.toThrow('more than 1 GB')
+})
+
 test.each(savesOf)('a file %s survives a clip it does not hold', async (_, edit) => {
   const graph = await open(await archiveWith({}))
   edit(graph, 'First')

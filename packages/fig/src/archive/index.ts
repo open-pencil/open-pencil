@@ -1,3 +1,4 @@
+import { sumBy } from 'es-toolkit/math'
 import { attempt } from 'es-toolkit/util'
 import { unzipSync, zipSync, type Unzipped, type Zippable } from 'fflate'
 import * as v from 'valibot'
@@ -143,20 +144,29 @@ export function parseFigBuffer(
   return {
     ...decodeFigKiwiCanvas(archive.canvas(), onPages, headers),
     images: archive.images(),
-    videos: archive.videos((name, error) =>
-      console.warn(`[.fig] Video "${name}" could not be read, a save leaves it out:`, error)
-    ),
+    videos: archive.videos(warnUnreadableVideo),
     thumbnailPNG: archive.contents('thumbnail.png'),
     metaJSON: meta ? new TextDecoder().decode(meta) : null
   }
 }
 
+/** Reads an archive whose directory cannot be trusted, by unpacking a copy of every entry. */
 function unzipFigArchive(
   bytes: Uint8Array,
   onPages?: (pages: FigPageManifestEntry[]) => void,
   headers?: HeaderFields
 ): FigParseResult {
-  const archive = unzipSync(bytes)
+  const videoNames: string[] = []
+  let unpacked = 0
+  const archive = unzipSync(bytes, {
+    filter: ({ name, compression, originalSize }) => {
+      if (compression !== 0) unpacked += originalSize
+      assertUnpackedSize(unpacked)
+      if (!isVideoEntry(name)) return true
+      videoNames.push(name)
+      return false
+    }
+  })
   const canvasData = findCanvasData(archive)
   if (!canvasData) {
     throw new Error(
@@ -166,8 +176,11 @@ function unzipFigArchive(
   const metaBytes = archive['meta.json']
   return {
     ...decodeFigKiwiCanvas(canvasData, onPages, headers),
-    images: archiveFolder(archive, 'images/'),
-    videos: archiveFolder(archive, 'videos/'),
+    images: archiveImages(archive),
+    videos: readableVideos(
+      videoNames.map((name) => [name.slice(VIDEO_FOLDER.length), () => unzipEntry(bytes, name)]),
+      warnUnreadableVideo
+    ),
     thumbnailPNG: archive['thumbnail.png'] ?? null,
     metaJSON: Object.hasOwn(archive, 'meta.json') ? new TextDecoder().decode(metaBytes) : null
   }
@@ -188,13 +201,53 @@ export interface FigArchiveParts {
   metaJSON: string | null
 }
 
-function archiveFolder(
-  archive: Unzipped,
-  folder: 'images/' | 'videos/'
-): Array<[string, Uint8Array]> {
+const IMAGE_FOLDER = 'images/'
+const VIDEO_FOLDER = 'videos/'
+
+function isVideoEntry(name: string): boolean {
+  return name.startsWith(VIDEO_FOLDER) && name !== VIDEO_FOLDER
+}
+
+function archiveImages(archive: Unzipped): Array<[string, Uint8Array]> {
   return Object.entries(archive)
-    .filter(([name]) => name.startsWith(folder) && name !== folder)
-    .map(([name, data]) => [name.slice(folder.length), data])
+    .filter(([name]) => name.startsWith(IMAGE_FOLDER) && name !== IMAGE_FOLDER)
+    .map(([name, data]) => [name.slice(IMAGE_FOLDER.length), data])
+}
+
+function unzipEntry(bytes: Uint8Array, name: string): Uint8Array {
+  return unzipSync(bytes, { filter: (entry) => entry.name === name })[name]
+}
+
+type UnreadableVideo = (name: string, error: unknown) => void
+
+function warnUnreadableVideo(name: string, error: unknown): void {
+  console.warn(`[.fig] Video "${name}" could not be read, a save leaves it out:`, error)
+}
+
+/** Clips nothing here decodes, so an unreadable one is left out rather than failing the file. */
+function readableVideos(
+  clips: ReadonlyArray<readonly [name: string, read: () => Uint8Array]>,
+  onUnreadable?: UnreadableVideo
+): Array<[string, Uint8Array]> {
+  return clips.flatMap(([name, read]) => {
+    const [error, data] = attempt(read)
+    if (data) return [[name, data]]
+    onUnreadable?.(name, error)
+    return []
+  })
+}
+
+/**
+ * The most an archive's entries may take once unpacked, as every one is kept in memory. Only
+ * deflated entries count: a stored one takes no more than the bytes the archive holds for it.
+ */
+const MAX_UNPACKED_BYTES = 1024 ** 3
+
+/** Throws before anything is allocated, going by the sizes the archive's directory declares. */
+function assertUnpackedSize(size: number): void {
+  if (size > MAX_UNPACKED_BYTES) {
+    throw new Error('This .fig file unpacks to more than 1 GB and cannot be opened.')
+  }
 }
 
 function canvasParts(canvasData: Uint8Array) {
@@ -216,12 +269,13 @@ function zipArchive(bytes: Uint8Array) {
   const directory = readZipCentralDirectory(bytes)
   if (!directory) return null
   const { entries, complete } = directory
+  assertUnpackedSize(sumBy(entries, (entry) => (entry.method === 0 ? 0 : entry.size)))
   const byName = new Map(entries.map((entry) => [entry.name, entry]))
   const contents = (name: string | null) => {
     const entry = name === null ? undefined : byName.get(name)
     return entry ? zipEntryContents(bytes, entry) : null
   }
-  const folder = (prefix: 'images/' | 'videos/') =>
+  const folder = (prefix: typeof IMAGE_FOLDER | typeof VIDEO_FOLDER) =>
     entries
       .filter((entry) => entry.name.startsWith(prefix) && entry.name !== prefix)
       .map((entry) => [entry.name.slice(prefix.length), entry] as const)
@@ -236,17 +290,12 @@ function zipArchive(bytes: Uint8Array) {
       )
     },
     images: (): Array<[string, Uint8Array]> =>
-      folder('images/').map(([name, entry]) => [name, zipEntryContents(bytes, entry)]),
-    /** Clips nothing here decodes, so an unreadable one is left out rather than failing the file. */
-    videos: (onUnreadable?: (name: string, error: unknown) => void): Array<[string, Uint8Array]> =>
-      folder('videos/').flatMap(([name, entry]) => {
-        const [error, data] = attempt(() => zipEntryContents(bytes, entry))
-        if (data) {
-          return [[name, data]]
-        }
-        onUnreadable?.(name, error)
-        return []
-      })
+      folder(IMAGE_FOLDER).map(([name, entry]) => [name, zipEntryContents(bytes, entry)]),
+    videos: (onUnreadable?: UnreadableVideo): Array<[string, Uint8Array]> =>
+      readableVideos(
+        folder(VIDEO_FOLDER).map(([name, entry]) => [name, () => zipEntryContents(bytes, entry)]),
+        onUnreadable
+      )
   }
 }
 
