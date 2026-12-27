@@ -7,7 +7,7 @@ use open_pencil_fig::{Document, Expansion, Properties};
 use serde::Serialize;
 
 use crate::bindings::bound_values;
-use crate::convert::{Layer, layer};
+use crate::convert::{Layer, bind_page, layer};
 use crate::variables::{Id, Variables};
 
 #[derive(Serialize)]
@@ -65,14 +65,11 @@ pub(super) fn bound_layers(
     let (variables, _) = Variables::read(document)?;
     let read = pages(document, |expansion, properties| {
         let bound = bound_values(document, expansion, properties, &variables)?;
-        let layers = bound.iter().map(|bound| {
-            let mut layer = layer(&*properties.of(bound.occurrence)?, &blobs);
-            if let Some(layer) = &mut layer {
-                layer.bind(bound);
-            }
-            Ok(layer)
-        });
-        layers.collect()
+        let occurrences = expansion.occurrences.keys();
+        let layers = occurrences.map(|occurrence| Ok(layer(&*properties.of(occurrence)?, &blobs)));
+        let mut layers = layers.collect::<open_pencil_fig::Result<Vec<_>>>()?;
+        bind_page(expansion, &mut layers, &bound);
+        Ok(layers)
     })?;
     Ok(read)
 }

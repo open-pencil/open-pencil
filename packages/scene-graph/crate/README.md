@@ -39,8 +39,10 @@ layer binds, with instance overrides and saved sizes applied.
 
 `convert::layer` gives a record's layer fields as the editor's scene graph names them. It leaves out
 what needs the layers around it, such as an instance's recorded overrides, and does not lay out text
-on a path yet. `Layer::bind` then shows the values `bindings::bound_values` found for the layer,
-without moving the layers in a frame that takes another size.
+on a path yet. `convert::bind_page` then shows the values `bindings::bound_values` found on a page's
+layers. A frame that takes another size moves the layers in it by their constraints, and groups fit
+around theirs; a boolean whose operands change shape takes the box around them, since only a
+renderer can measure its result.
 
 `tree::Tree` opens a document's pages one at a time, each with the components it uses, and gives
 every layer its id, its parent, its children, the component it shows, and the component properties
