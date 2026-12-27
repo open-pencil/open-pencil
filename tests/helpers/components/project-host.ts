@@ -8,7 +8,7 @@ import {
 } from '@open-pencil/code-components/schema'
 
 /** Where the editor looks for a project's dev server unless the settings name another. */
-const DEV_SERVER = 'http://localhost:5173'
+export const PROJECT_DEV_SERVER = 'http://localhost:5173'
 
 /**
  * Answers at the default dev server's address with a page that offers `components` and renders
@@ -29,7 +29,7 @@ export async function serveProjectComponents(
     })
     parent.postMessage({ type: ${JSON.stringify(HOST_READY)} }, '*')
   `
-  await page.route(`${DEV_SERVER}/**`, (route) =>
+  await page.route(`${PROJECT_DEV_SERVER}/**`, (route) =>
     route.fulfill({ contentType: 'text/html', body: `<script>${script}</script>` })
   )
 }
