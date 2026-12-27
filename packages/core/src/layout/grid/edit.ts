@@ -7,6 +7,7 @@ import {
   gridTracks,
   lastTrack,
   lengthened,
+  rememberedCells,
   SHARED_TRACK,
   SPAN,
   TEMPLATE,
@@ -47,17 +48,22 @@ function isFree(cell: GridPosition, taken: ReadonlySet<string>): boolean {
 }
 
 /**
- * The first free place for a layer of the given spans, row by row. A span wider than the grid is
- * as wide as the grid, as it can sit nowhere else.
+ * The first free place for a layer of the given spans, row by row, no sooner than `from`. A span
+ * wider than the grid is as wide as the grid, as it can sit nowhere else.
  */
 function firstFree(
   { rowSpan, columnSpan: wanted }: Pick<GridPosition, 'rowSpan' | 'columnSpan'>,
   columns: number,
-  taken: ReadonlySet<string>
+  taken: ReadonlySet<string>,
+  from: Pick<GridPosition, 'row' | 'column'> = { row: 1, column: 1 }
 ): GridPosition {
   const columnSpan = Math.min(wanted, columns)
-  for (let row = 1; ; row++)
-    for (let column = 1; column <= columns - columnSpan + 1; column++) {
+  for (let row = from.row; ; row++)
+    for (
+      let column = row === from.row ? from.column : 1;
+      column <= columns - columnSpan + 1;
+      column++
+    ) {
       const cell = { row, column, rowSpan, columnSpan }
       if (isFree(cell, taken)) return cell
     }
@@ -95,6 +101,41 @@ export function placeInGrid(graph: SceneGraph, frame: SceneNode, childId: string
   cells.set(childId, cell)
   const rows = lengthened(frame.gridTemplateRows, lastTrack(cells.values(), 'row'))
   return { frame: { gridTemplateColumns, gridTemplateRows: rows }, cells }
+}
+
+/**
+ * The edit that makes room for a hidden layer that shows again, as Figma does, or null when its cell
+ * is still free. It keeps its cell, and layers in the way move to the next free ones; one that
+ * starts before it stays, and it moves instead. A cell the grid has dropped becomes the first free.
+ */
+export function showInGrid(graph: SceneGraph, frame: SceneNode, childId: string): GridEdit | null {
+  const cell = rememberedCells(graph, frame).get(childId)
+  if (!cell) return null
+  const shown = gridCells(graph, frame)
+  const rows = gridTracks(graph, frame, 'row')
+  const columns = gridTracks(graph, frame, 'column').length
+  const taken = takenPlaces(shown.values())
+  const inside = cell.row <= rows.length && cell.column <= columns
+  if (inside && isFree(cell, taken)) return null
+  const cells = new Map<string, GridPosition>()
+  if (inside) {
+    taken.clear()
+    // The layer that shows comes first, so it wins the cell from one that starts there too.
+    const inOrder = [[childId, cell] as const, ...shown].sort(
+      ([, a], [, b]) => a.row - b.row || a.column - b.column
+    )
+    for (const [id, own] of inOrder) {
+      const next = firstFree(own, columns, taken, own)
+      cells.set(id, next)
+      for (const place of places(next)) taken.add(place)
+    }
+  } else {
+    cells.set(childId, firstFree(cell, columns, taken))
+  }
+  return {
+    frame: { gridTemplateRows: lengthened(rows, lastTrack(cells.values(), 'row')) },
+    cells
+  }
 }
 
 export type GridCellProblem = 'outside' | 'occupied'
@@ -166,7 +207,7 @@ export function resizeGrid(
   for (let track = tracks.length; tracks.length - dropped.size > count; track--)
     if (!occupied.has(track)) dropped.add(track)
   const shifted = new Map(
-    [...cells].map(([id, cell]) => {
+    [...cells, ...rememberedCells(graph, frame)].map(([id, cell]) => {
       const before = [...dropped].filter((track) => track < cell[axis]).length
       return [id, { ...cell, [axis]: cell[axis] - before }]
     })
@@ -219,7 +260,7 @@ export function reorderGridTracks(
   ]
   const placeOf = new Map(order.map((from, to) => [from, to]))
   const moved = new Map(
-    [...cells].map(([id, cell]) => {
+    [...cells, ...rememberedCells(graph, frame)].map(([id, cell]) => {
       const to = placeOf.get(cell[axis] - 1) ?? cell[axis] - 1
       return [id, { ...cell, [axis]: to + 1 }]
     })

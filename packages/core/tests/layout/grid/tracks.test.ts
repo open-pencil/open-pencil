@@ -183,6 +183,12 @@ describe('grid track sizes', () => {
     ])
   })
 
+  test('a layer turned off the axes keeps its size, so its column fits it even when it would fill', () => {
+    const turned = { width: 30, cell: [1, 1], overrides: { rotation: 45, layoutGrow: 1 } } as Child
+    // Its box is (30 + 10) / √2 wide.
+    expect(laidOut([hug, fr()], [fr()], [turned]).columns).toEqual([28.3, 261.7])
+  })
+
   test('a grid without layers has sizes too', () => {
     expect(laidOut([hug, fr(), fixed(40)], [fr()], []).columns).toEqual([120, 120, 40])
   })

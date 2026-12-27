@@ -43,7 +43,7 @@ const CELL_ALIGN = {
 function fitsTracks(frame: SceneNode, child: SceneNode, axis: GridAxis): boolean {
   if (!inLayoutFlow(child)) return false
   const along = axis === 'column' ? 'HORIZONTAL' : 'VERTICAL'
-  return layoutSizingInParent(frame, child, along) !== 'FILL'
+  return layoutSizingInParent(frame, asTurnedInCell(child), along) !== 'FILL'
 }
 
 /**

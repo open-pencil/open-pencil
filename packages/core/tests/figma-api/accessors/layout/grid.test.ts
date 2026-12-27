@@ -23,7 +23,11 @@ function box(api: FigmaAPI): FigmaNodeProxy {
   return rectangle
 }
 
-function fill(api: FigmaAPI, grid: FigmaFrameNode, count: number): FigmaNodeProxy[] {
+function fill(
+  api: FigmaAPI,
+  grid: Pick<FigmaFrameNode, 'appendChild'>,
+  count: number
+): FigmaNodeProxy[] {
   return Array.from({ length: count }, () => {
     const child = box(api)
     grid.appendChild(child)
@@ -347,4 +351,94 @@ describe('grid order and flow', () => {
       instance.gridAutoTracks = 'ROWS'
     }).toThrow('This property cannot be overridden in an instance: grid-auto-tracks')
   })
+})
+
+// Measured in Figma desktop on 2026-12-27.
+describe('hidden layers in a grid', () => {
+  test('take no cell, so others can have it and nothing makes room for them', () => {
+    const api = createAPI()
+    const grid = gridFrame(api, 1, 1)
+    const [hidden] = fill(api, grid, 1)
+    hidden.visible = false
+    const [next] = fill(api, grid, 1)
+    expect([grid.gridRowCount, cell(next)]).toEqual([1, [0, 0]])
+
+    const rows = gridFrame(api, 3, 1)
+    const [, last] = fill(api, rows, 2)
+    last.visible = false
+    rows.gridAutoTracks = 'ROWS'
+    expect([rows.gridRowCount, cell(last)]).toEqual([1, [-1, 0]])
+  })
+
+  test('move with their column, and lose a cell the grid drops', () => {
+    const api = createAPI()
+    const grid = gridFrame(api, 1, 3)
+    const [hidden] = fill(api, grid, 2)
+    hidden.visible = false
+    grid.reorderColumns({ fromIndices: [0], insertionIndex: 3 })
+    expect(cell(hidden)).toEqual([0, 2])
+    grid.gridColumnCount = 2
+    expect(cell(hidden)).toEqual([0, -1])
+  })
+
+  test('take their cell back when shown, and move what is in it to the next free one', () => {
+    const api = createAPI()
+    const grid = gridFrame(api)
+    const [other, hidden] = fill(api, grid, 2)
+    hidden.visible = false
+    other.setGridChildPosition(0, 1)
+    hidden.visible = true
+    expect([cell(other), cell(hidden)]).toEqual([
+      [1, 0],
+      [0, 1]
+    ])
+  })
+
+  test('move themselves when shown under a layer that starts before them', () => {
+    const api = createAPI()
+    const grid = gridFrame(api)
+    const [wide, hidden] = fill(api, grid, 2)
+    hidden.visible = false
+    wide.gridColumnSpan = 2
+    hidden.visible = true
+    expect([cell(wide), cell(hidden)]).toEqual([
+      [0, 0],
+      [1, 0]
+    ])
+  })
+
+  test('add a row when shown in a full grid, and take the first free cell when theirs is gone', () => {
+    const api = createAPI()
+    const full = gridFrame(api, 1, 1)
+    const [hidden] = fill(api, full, 1)
+    hidden.visible = false
+    const [other] = fill(api, full, 1)
+    hidden.visible = true
+    expect([full.gridRowCount, cell(hidden), cell(other)]).toEqual([2, [0, 0], [1, 0]])
+
+    const narrowed = gridFrame(api, 1, 3)
+    const [dropped] = fill(api, narrowed, 1)
+    dropped.setGridChildPosition(0, 2)
+    dropped.visible = false
+    narrowed.gridColumnCount = 2
+    dropped.visible = true
+    expect([narrowed.gridColumnCount, cell(dropped)]).toEqual([2, [0, 0]])
+  })
+})
+
+test('a copy inside an instance leaves the instance’s own cells and tracks alone', () => {
+  const api = createAPI()
+  const component = api.createComponent()
+  component.layoutMode = 'GRID'
+  fill(api, component, 2)
+  const instance = component.createInstance()
+  const graph = graphOf(api)
+  const own = () => [
+    graph.getNode(instance.id)?.gridTemplateRows,
+    instance.children.slice(0, 2).map(({ id }) => graph.getNode(id)?.gridPosition)
+  ]
+  const before = structuredClone(own())
+  const copy = instance.children[0].clone()
+  expect(own()).toEqual(before)
+  expect(cell(copy)).toEqual([1, 0])
 })

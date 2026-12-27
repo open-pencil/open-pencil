@@ -1,5 +1,3 @@
-import { partition } from 'es-toolkit/array'
-
 import type { GridPosition, GridTrack, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { inLayoutFlow } from '@open-pencil/scene-graph/layout'
 import { computeLayout, LayoutNode } from '@open-pencil/taffy'
@@ -27,8 +25,8 @@ export function gridItem(frame: SceneNode, { gridPosition }: SceneNode): LayoutN
 
 /**
  * The cell each child of a grid sits in, counted from 1 as CSS counts lines: the one it is placed
- * in, or for a child with none the one layout flows it to. Hidden layers and empty booleans flow
- * last, as layout gives them no room. `leftOut` names a child to go without.
+ * in, or for a child with none the one layout flows it to. Hidden layers and empty booleans take no
+ * cell, as in Figma. `leftOut` names a child to go without.
  */
 export function gridCells(
   graph: SceneGraph,
@@ -37,9 +35,8 @@ export function gridCells(
 ): Map<string, GridPosition> {
   const placed = graph
     .getChildren(frame.id)
-    .filter((child) => child.layoutPositioning !== 'ABSOLUTE' && child.id !== leftOut)
+    .filter((child) => inLayoutFlow(child) && child.id !== leftOut)
   if (placed.length === 0) return new Map()
-  const [shown, roomless] = partition(placed, inLayoutFlow)
   // Where layers go depends on how many tracks there are, not on their sizes.
   const grid = new LayoutNode({
     display: 'grid',
@@ -47,7 +44,7 @@ export function gridCells(
     gridTemplateColumns: frame.gridTemplateColumns.map(() => 0)
   })
   const ids = new Map<LayoutNode, string>()
-  for (const child of [...shown, ...roomless]) {
+  for (const child of placed) {
     const item = gridItem(frame, child)
     ids.set(item, child.id)
     grid.append(item)
@@ -64,6 +61,15 @@ export function gridCells(
       columnSpan: columnEnd - columnStart
     })
   }
+  return cells
+}
+
+/** The cells hidden layers of a grid remember, which others can take meanwhile. */
+export function rememberedCells(graph: SceneGraph, frame: SceneNode): Map<string, GridPosition> {
+  const cells = new Map<string, GridPosition>()
+  for (const child of graph.getChildren(frame.id))
+    if (child.gridPosition && child.layoutPositioning !== 'ABSOLUTE' && !inLayoutFlow(child))
+      cells.set(child.id, child.gridPosition)
   return cells
 }
 

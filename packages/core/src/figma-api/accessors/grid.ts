@@ -3,12 +3,13 @@ import type {
   GridTrackReorderOptions,
   GridTrackSize
 } from '@figma/plugin-typings/plugin-api-standalone'
+import { once } from 'es-toolkit/function'
 import { isEqual } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
 import type { GridTrack, NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
-import { MAX_GRID_TRACKS } from '@open-pencil/scene-graph/layout'
+import { inLayoutFlow, MAX_GRID_TRACKS } from '@open-pencil/scene-graph/layout'
 import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 
 import {
@@ -28,12 +29,19 @@ import { flushPendingLayout } from '#core/figma-api/pending-layout'
 import type { FigmaNodeProxy } from '#core/figma-api/proxy'
 import { atLeast } from '#core/figma-api/schema'
 import { parseFigma } from '#core/figma-api/validation'
-import { gridCells, gridTracks, TEMPLATE, type GridAxis } from '#core/layout/grid/cells'
+import {
+  gridCells,
+  gridTracks,
+  rememberedCells,
+  TEMPLATE,
+  type GridAxis
+} from '#core/layout/grid/cells'
 import {
   gridCellProblem,
   placeInGrid,
   reorderGridTracks,
   resizeGrid,
+  showInGrid,
   type GridEdit
 } from '#core/layout/grid/edit'
 import { gridTrackSizes } from '#core/layout/grid/tree'
@@ -123,8 +131,32 @@ export function placeNewGridChild(
 ): void {
   const child = graph.getNode(childId)
   const frame = child?.parentId ? graph.getNode(child.parentId) : undefined
-  if (!isGrid(frame) || child?.layoutPositioning === 'ABSOLUTE') return
+  if (!child || !isGrid(frame) || child.layoutPositioning === 'ABSOLUTE') return
+  // A hidden layer takes no cell until it shows. A copy inside an instance flows to a free one, as
+  // the instance's own layers keep the cells their component gives them.
+  if (!inLayoutFlow(child) || slotScope(graph, frame.id).kind === 'locked') {
+    applyLayerChanges(graph, childId, { gridPosition: null }, options)
+    return
+  }
   writeGridEdit(graph, frame, placeInGrid(graph, frame, childId), options)
+}
+
+/** Whether a layer shows. One that shows again in a grid takes its cell back, as in Figma. */
+export function visibleAccessor(internals: NodeProxyInternals): PropertyDescriptor {
+  const field = fieldAccessor(internals, 'visible', v.boolean())
+  return {
+    ...field,
+    set(this: ProxyThis, value: unknown) {
+      const { id, visible } = raw(this, internals)
+      const frame = visible ? null : gridOf(this, internals)
+      const graph = graphOf(this)
+      const manual = frame?.gridItemsPositioning === 'MANUAL'
+      const edit = frame && manual && value === true ? showInGrid(graph, frame, id) : null
+      field.set?.call(this, value)
+      if (frame && edit && slotScope(graph, frame.id).kind !== 'locked')
+        writeGridEdit(graph, frame, edit, hostFitOptions(this, internals))
+    }
+  }
 }
 
 function storedTrack(
@@ -218,9 +250,8 @@ function sizesAccessor(internals: NodeProxyInternals, axis: GridAxis): PropertyD
           `in ${method}: Grid track sizes must be the same length as the grid ${axis} count`
         )
       if (count === 0) return
-      const tracks = sizes.map((size, index) =>
-        storedTrack(size, () => gridTrackSizes(graph, node, axis)[index])
-      )
+      const current = once(() => gridTrackSizes(graph, node, axis))
+      const tracks = sizes.map((size, index) => storedTrack(size, () => current()[index]))
       updateNode(this, internals, { [TEMPLATE[axis]]: tracks })
     }
   }
@@ -259,9 +290,15 @@ function anchorAccessor(internals: NodeProxyInternals, axis: GridAxis): Property
       const frame = gridOf(this, internals)
       if (!frame) return -1
       const node = raw(this, internals)
-      // A layer taken out of the flow remembers the cell it was in.
-      const cell = gridCells(graphOf(this), frame).get(node.id) ?? node.gridPosition
-      return cell ? cell[axis] - 1 : -1
+      const graph = graphOf(this)
+      const cell = gridCells(graph, frame).get(node.id)
+      if (cell) return cell[axis] - 1
+      // A layer out of the flow remembers the cell it was in, while the grid has it.
+      const remembered = node.gridPosition?.[axis]
+      if (remembered === undefined) return -1
+      if (node.layoutPositioning === 'ABSOLUTE') return remembered - 1
+      if (frame.gridItemsPositioning === 'ROW_AUTO_FLOW') return -1
+      return remembered > gridTracks(graph, frame, axis).length ? -1 : remembered - 1
     }
   }
 }
@@ -280,7 +317,7 @@ function spanAccessor(internals: NodeProxyInternals, axis: GridAxis): PropertyDe
       const graph = graphOf(this)
       const frame = gridOf(this, internals)
       const cells = frame && gridCells(graph, frame)
-      const cell = cells?.get(node.id)
+      const cell = cells?.get(node.id) ?? (frame && rememberedCells(graph, frame).get(node.id))
       if (!frame || !cells || !cell)
         throw new Error(`in set_${property}: Node must be a grid child to set ${axis} span`)
       const spanned = { ...cell, [field]: span }
@@ -445,7 +482,7 @@ function childMembers(internals: NodeProxyInternals): PropertyDescriptorMap {
         const { id } = raw(this, internals)
         const frame = gridOf(this, internals)
         const cells = frame && gridCells(graph, frame)
-        const current = cells?.get(id)
+        const current = cells?.get(id) ?? (frame && rememberedCells(graph, frame).get(id))
         if (frame?.gridItemsPositioning === 'ROW_AUTO_FLOW')
           throw new Error(
             `in ${method}: cannot set grid child position directly inside of a grid with automatically positioned items, use parent.insertChild() instead to change the layer index.`

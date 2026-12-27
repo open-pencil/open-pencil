@@ -28,7 +28,7 @@ openpencil eval design.fig -c "
 
 Scripts run in strict mode, and nodes take only the members Figma gives them, so a misspelled property such as `node.filles = []`, or one that cannot be set, fails instead of passing unnoticed. Declare variables with `const` or `let`: assigning an undeclared name fails too.
 
-`figma.commitUndo()` marks a point in the script and `figma.triggerUndo()` takes back what the script changed since the last one, or everything it changed when there is none.
+`figma.commitUndo()` marks a point in the script and `figma.triggerUndo()` takes back what the script changed since the last one. With nothing changed since, it takes back the step before that point, and calling it again goes further back.
 
 ## Grids
 
