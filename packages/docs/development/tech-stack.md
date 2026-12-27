@@ -20,9 +20,7 @@
 | **Testing** | Playwright + bun:test | Visual regression (E2E) + fast unit tests |
 | **Linting** | oxlint | Rust-based, orders of magnitude faster than ESLint |
 | **Formatting** | oxfmt | Rust-based formatter |
-| **Type Checking** | TypeScript 7, vue-tsc | TypeScript 7 (the native Go compiler) checks `.ts`; vue-tsc checks `.vue` on the TypeScript 6 API |
-
-vue-tsc is pinned to 3.3.11: later versions report "Cannot find name" for a `v-for` or `v-slot` variable when a component prop value in its scope contains `//` ([vuejs/language-tools#6240](https://github.com/vuejs/language-tools/issues/6240)). Lift the pin once `bun run check:vue` passes on a newer release.
+| **Type Checking** | TypeScript 7, `@vue/content-mapper` | TypeScript 7 (the native Go compiler) checks `.ts`, and `.vue` through Vue's content mapper; vue-tsc remains for the declaration builds and Cloud |
 
 ## Key Dependencies
 

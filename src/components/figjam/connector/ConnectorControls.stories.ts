@@ -1,12 +1,13 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 
 import type { ConnectorLineType, StrokeCap } from '@open-pencil/scene-graph'
 
+import preview from '#storybook/preview'
+
 import ConnectorControls from './ConnectorControls.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Properties/Connector',
   tags: ['autodocs'],
   parameters: {
@@ -37,14 +38,11 @@ const meta = {
         />
       </div>`
   })
-} satisfies Meta
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const Default = meta.story()
 
-export const Default: Story = {}
-
-export const PicksACap: Story = {
+export const PicksACap = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(canvas.getByRole('combobox', { name: 'End point' }))
@@ -53,4 +51,4 @@ export const PicksACap: Story = {
       'Circle arrow'
     )
   }
-}
+})

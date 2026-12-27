@@ -44,7 +44,7 @@ export async function accessTokenAccount(
   if (!user) return null
   const banExpires = user.banExpires ? new Date(user.banExpires).getTime() : null
   if (user.banned && (banExpires === null || banExpires > Date.now())) return null
-  if (config.enrollmentMode === 'approval' && !(await enrollment.isApproved(user.email))) {
+  if (config.enrollmentMode === 'approval' && !(await enrollment.isApproved(user.id))) {
     return null
   }
   if (!(await terms.hasAccepted(user.id))) return null

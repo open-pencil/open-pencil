@@ -25,6 +25,7 @@ export {
   isFormulaOperation,
   isFormulaReference,
   MAX_FORMULA_DEPTH,
+  MAX_FORMULA_LENGTH,
   VariableFormulaError,
   type FormulaFold
 } from './tree'

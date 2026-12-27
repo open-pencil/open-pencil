@@ -50,9 +50,13 @@ test('a prepared document that can no longer replace the live graph is released'
   const imported = new SceneGraph()
   const release = spyOn(liveEditor, 'releaseGraphResources')
   try {
-    expect(
-      await applyImportedDocument(liveEditor, imported, undefined, { canReplace: () => false })
-    ).toBe(false)
+    await expect(
+      applyImportedDocument(liveEditor, imported, undefined, {
+        beforeReplace() {
+          throw new Error('Superseded')
+        }
+      })
+    ).rejects.toThrow('Superseded')
     expect(liveEditor.graph).toBe(liveGraph)
     expect(release).toHaveBeenCalledWith(imported)
   } finally {

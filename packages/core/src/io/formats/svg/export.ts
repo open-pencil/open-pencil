@@ -1,13 +1,15 @@
 import { compact } from 'es-toolkit'
 
 import {
+  axisLengths,
   getNodeRotationOrigin,
   getWorldMatrix,
-  localTransformFromWorld
+  localTransformFromWorld,
+  skewMatrix
 } from '@open-pencil/scene-graph/coordinate'
 import { CSS_BLEND_MODE } from '@open-pencil/scene-graph/css'
 import { drawsStroke } from '@open-pencil/scene-graph/geometry'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 
 import { isPathTextWithStrokeGeometry } from '#core/canvas/strokes/dispatch'
 import { exportBounds } from '#core/io/formats/raster'
@@ -20,7 +22,8 @@ import {
   svgStrokeAttrs,
   withDrawnStrokes,
   type GradientBox,
-  type SVGExportContext
+  type SVGExportContext,
+  type SVGPaintValues
 } from './defs'
 import { layerEffects, withLayerEffects, type ExportEffectWarning } from './effects'
 import { round } from './paths'
@@ -40,11 +43,24 @@ import { svg, svgElement, renderSVGNode } from './node'
 import type { SVGNode } from './node'
 import { boxOutlineElement, nodeShapeElements, vectorShapeElements } from './shape/elements'
 import { shapeWithTextDetailElements } from './shape/with-text'
-import { alignedStroke, alignedStrokeElement, textStrokeElements } from './strokes'
+import {
+  alignedStroke,
+  alignedStrokeElement,
+  textStrokeElements,
+  type SVGTextStrokes
+} from './strokes'
 import { renderTextNode } from './text/export'
 import type { SVGTextLayout } from './text/lines'
 
 // --- Main recursive renderer ---
+
+/** Decimals a skewed axis keeps: two would move the far edge of a large layer by whole pixels. */
+const AXIS_DECIMALS = 6
+
+function matrixAttr([a, b, tx, c, d, ty]: Mat3): string {
+  const axes = [a, c, b, d].map((value) => round(value, AXIS_DECIMALS))
+  return `matrix(${[...axes, round(tx), round(ty)].join(' ')})`
+}
 
 function buildTransformAttr(node: SceneNode): string | undefined {
   const transforms: string[] = []
@@ -59,6 +75,9 @@ function buildTransformAttr(node: SceneNode): string | undefined {
   if (node.rotation !== 0) {
     const pivot = getNodeRotationOrigin(node)
     transforms.push(`rotate(${round(node.rotation)}, ${round(pivot.x)}, ${round(pivot.y)})`)
+  }
+  if (node.skew !== 0) {
+    transforms.push(matrixAttr(skewMatrix(node.skew, getNodeRotationOrigin(node))))
   }
   return transforms.length > 0 ? transforms.join(' ') : undefined
 }
@@ -96,7 +115,7 @@ function buildShapeChildren(
   node: SceneNode,
   visibleFills: Fill[],
   fillAttr: string | null,
-  fillOpacity: number | undefined,
+  fillOpacity: number | string | undefined,
   strokeAttrs: Record<string, string | number | undefined>,
   visibleStrokes: Stroke[],
   ctx: SVGExportContext
@@ -125,7 +144,7 @@ function fillAndStrokeElements(
   node: SceneNode,
   visibleFills: Fill[],
   fillAttr: string | null,
-  fillOpacity: number | undefined,
+  fillOpacity: number | string | undefined,
   strokeAttrs: Record<string, string | number | undefined>,
   visibleStrokeCount: number,
   ctx: SVGExportContext
@@ -143,14 +162,8 @@ function fillAndStrokeElements(
   // A shape painted once per fill SVG can draw; with none, it draws below as one without fills.
   const drawn = visibleFills.length > 1 ? drawnFills(visibleFills, node, ctx) : []
   if (drawn.length > 0) {
-    return drawn.flatMap(({ fill, paint }, index) =>
-      nodeShapeElements(
-        node,
-        paint,
-        paintFillOpacity(fill, ctx.colors),
-        index === drawn.length - 1 ? strokeAttrs : {},
-        ctx
-      )
+    return drawn.flatMap(({ paint, opacity }, index) =>
+      nodeShapeElements(node, paint, opacity, index === drawn.length - 1 ? strokeAttrs : {}, ctx)
     )
   }
 
@@ -217,6 +230,54 @@ function textElements(node: SceneNode, visibleStrokes: Stroke[], ctx: SVGExportC
   return isPathTextWithStrokeGeometry(node) ? [...strokes, text] : [text, ...strokes]
 }
 
+/** A layer's stroke attributes, tinted or written as the context's values for a solid paint. */
+function strokePaint(
+  attrs: Record<string, string | number | undefined>,
+  stroke: Stroke | undefined,
+  tint: readonly ('fill' | 'stroke')[],
+  paints: SVGPaintValues | undefined
+): Record<string, string | number | undefined> {
+  if (!attrs.stroke) return attrs
+  if (tint.includes('stroke')) return { ...attrs, stroke: CURRENT_COLOR }
+  if (stroke?.type !== 'SOLID' || paints?.stroke === undefined) return attrs
+  return { ...attrs, stroke: paints.stroke, 'stroke-opacity': paints['stroke-opacity'] }
+}
+
+/**
+ * A layer's own fill and its first stroke as SVG attributes: tinted to `currentColor` where the
+ * context tints them, or written as the values it gives for a solid paint (`ctx.paints`).
+ */
+function layerPaint(
+  node: SceneNode,
+  visibleFills: Fill[],
+  visibleStrokes: Stroke[],
+  ctx: SVGExportContext
+): {
+  fillAttr: string | null
+  fillOpacity: number | string | undefined
+  strokeAttrs: Record<string, string | number | undefined>
+} {
+  const tint = ctx.tint?.(node) ?? []
+  const paints = ctx.paints?.(node)
+  const ownFill = visibleFills.length > 0 && !hasPathLevelFills(node) ? visibleFills[0] : undefined
+  const fill = exportedFill(ownFill, node, ctx)
+  const ownStrokes = svgStrokeAttrs(visibleStrokes, node, ctx)
+  const strokeAttrs = strokePaint(ownStrokes, visibleStrokes[0], tint, paints)
+  if (fill.color === null || !ownFill) {
+    return { fillAttr: fill.color, fillOpacity: fill.opacity, strokeAttrs }
+  }
+  // `currentColor` has no alpha. Display P3 normally bakes solid opacity into the color, which a
+  // tint throws away, so a tinted solid keeps `fill-opacity` in every color space.
+  if (tint.includes('fill')) {
+    const fillOpacity = paintFillOpacity(ownFill, ctx.colors, true)
+    return { fillAttr: CURRENT_COLOR, fillOpacity, strokeAttrs }
+  }
+  if (ownFill.type === 'SOLID' && paints?.fill !== undefined) {
+    return { fillAttr: paints.fill, fillOpacity: paints['fill-opacity'], strokeAttrs }
+  }
+  return { fillAttr: fill.color, fillOpacity: fill.opacity, strokeAttrs }
+}
+
 function drawNode(layer: SceneNode, ctx: SVGExportContext): SVGNode | null {
   const node = withDrawnStrokes(layer, ctx.graph)
   const effects = layerEffects(node, ctx)
@@ -232,20 +293,7 @@ function drawNode(layer: SceneNode, ctx: SVGExportContext): SVGNode | null {
   }
 
   const visibleFills = node.fills.filter((f) => f.visible)
-  const tint = ctx.tint?.(node) ?? []
-  const ownFill = visibleFills.length > 0 && !hasPathLevelFills(node) ? visibleFills[0] : undefined
-  const fill = exportedFill(ownFill, node, ctx)
-  const tintedFill = fill.color !== null && tint.includes('fill')
-  const fillAttr = tintedFill ? CURRENT_COLOR : fill.color
-  // `currentColor` has no alpha. Display P3 normally bakes solid opacity into the color, which a
-  // tint throws away, so a tinted solid keeps `fill-opacity` in every color space.
-  const fillOpacity =
-    ownFill && tintedFill ? paintFillOpacity(ownFill, ctx.colors, true) : fill.opacity
-  const ownStrokes = svgStrokeAttrs(visibleStrokes, node, ctx)
-  const strokeAttrs =
-    ownStrokes.stroke && tint.includes('stroke')
-      ? { ...ownStrokes, stroke: CURRENT_COLOR }
-      : ownStrokes
+  const { fillAttr, fillOpacity, strokeAttrs } = layerPaint(node, visibleFills, visibleStrokes, ctx)
 
   const children: (SVGNode | null)[] = buildShapeChildren(
     node,
@@ -302,10 +350,31 @@ export interface SVGExportOptions {
   textLayout?: SVGTextLayout
   /** Combined shapes of boolean operations. Without them, saved fill geometry stands in. */
   booleanOutlines?: SVGBooleanOutlines
+  /** Outlines of text strokes. Without them, the stroke geometry a file saved stands in. */
+  textStrokes?: SVGTextStrokes
   /** Each layer's name as its element's `id`, as Figma's "Include id attribute" writes it. */
   layerIds?: boolean
   /** Size the drawing to the layers' boxes rather than to everything they draw. */
   useAbsoluteBounds?: boolean
+}
+
+/** A layer drawn at `world`, without the layers around it, in a drawing that starts at `origin`. */
+function renderPlaced(
+  node: SceneNode,
+  world: Mat3,
+  origin: Mat3,
+  ctx: SVGExportContext
+): SVGNode | null {
+  const lengths = axisLengths(world, origin)
+  if (!lengths || (lengths.x === 1 && lengths.y === 1)) {
+    return renderNode({ ...node, ...localTransformFromWorld(node, world, origin) }, ctx)
+  }
+  // A skewed frame around the layer stretches it, which only the whole matrix holds.
+  const upright = { x: 0, y: 0, rotation: 0, skew: 0, flipX: false, flipY: false }
+  const rendered = renderNode({ ...node, ...upright }, ctx)
+  const inverse = Matrix.invert(origin)
+  if (!rendered || !inverse) return rendered
+  return svg('g', { transform: matrixAttr(Matrix.multiply(inverse, world)) }, rendered)
 }
 
 export function renderNodesToSVG(
@@ -332,6 +401,7 @@ export function renderNodesToSVG(
     onWarning: options.onWarning,
     textLayout: options.textLayout,
     booleanOutlines: options.booleanOutlines,
+    textStrokes: options.textStrokes,
     layerIds: options.layerIds ? { names: new Map(), taken: new Set() } : undefined
   }
 
@@ -342,11 +412,7 @@ export function renderNodesToSVG(
     const node = graph.getNode(id)
     if (!node?.visible) continue
 
-    const placed = {
-      ...node,
-      ...localTransformFromWorld(node, getWorldMatrix(node, graph), drawingOrigin)
-    }
-    const rendered = renderNode(placed, ctx)
+    const rendered = renderPlaced(node, getWorldMatrix(node, graph), drawingOrigin, ctx)
     if (rendered) contentNodes.push(rendered)
   }
 
@@ -387,11 +453,11 @@ export function renderNodeSVGElement(
     colorSpace = graph.documentColorSpace,
     ...services
   }: Pick<SVGExportOptions, 'colorSpace'> &
-    Pick<SVGExportContext, 'idPrefix' | 'tint' | 'booleanOutlines' | 'centredStrokes'>
+    Pick<SVGExportContext, 'idPrefix' | 'tint' | 'paints' | 'booleanOutlines' | 'centredStrokes'>
 ): SVGNode | null {
   const colors = { from: graph.documentColorSpace, to: colorSpace }
   const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colors, ...services }
-  const drawn = renderNode({ ...node, x: 0, y: 0, rotation: 0, opacity: 1 }, ctx)
+  const drawn = renderNode({ ...node, x: 0, y: 0, rotation: 0, skew: 0, opacity: 1 }, ctx)
   if (!drawn) return null
   // A straight line has no height or width, but its stroke still needs a viewport to draw in.
   const width = Math.max(1, round(node.width))

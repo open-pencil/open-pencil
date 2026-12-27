@@ -17,6 +17,8 @@ const actions = {
   removeSizeLimit: ctx.removeSizeLimit,
   commitProp: ctx.commitProp,
   setAxisSizing: ctx.setAxisSizing,
+  setRelativeBasis: ctx.setRelativeBasis,
+  updateRelativePercent: ctx.updateRelativePercent,
   updateAxisSize: ctx.updateAxisSize,
   commitAxisSize: ctx.commitAxisSize,
   toggleAspectRatioLock: ctx.toggleAspectRatioLock,
@@ -52,6 +54,9 @@ provideLayoutControls(
     :height-sizing="ctx.heightSizing.value"
     :width-sizing-options="ctx.widthSizingOptions.value"
     :height-sizing-options="ctx.heightSizingOptions.value"
+    :width-relative="ctx.widthRelative.value"
+    :height-relative="ctx.heightRelative.value"
+    :relative-bases="ctx.relativeBases.value"
     :aspect-ratio-locked="ctx.aspectRatioLocked.value"
     :aspect-ratio-lockable="ctx.aspectRatioLockable.value"
     :align-grid="ctx.alignGrid.value"

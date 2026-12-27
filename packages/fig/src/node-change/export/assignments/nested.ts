@@ -1,8 +1,7 @@
 import { compact, isEqual, isPlainObject } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
-import { copiedComponentLayerId } from '@open-pencil/scene-graph/instances/overrides'
+import { instanceLayerSource } from '@open-pencil/scene-graph/instances'
 import { scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
 import { instanceSlotFrames, slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { effectBindingTarget } from '@open-pencil/scene-graph/variables'
@@ -127,18 +126,6 @@ function slotFrames(graph: SceneGraph, instance: SceneNode): Map<string, SceneNo
   )
 }
 
-/** The layer a nested instance copies: its component's, or the one a swap left in its owner. */
-function nestedSource(
-  graph: SceneGraph,
-  owner: SceneNode,
-  nested: SceneNode
-): SceneNode | undefined {
-  // A swap replaces the nested instance's component and keeps the one it copied in the owner.
-  const sourceOwner = (nested.parentId && findInstanceAncestor(graph, nested.parentId)) || owner
-  const sourceId = copiedComponentLayerId(sourceOwner.instanceOverrides, sourceOwner.id, nested)
-  return sourceId ? graph.getNode(sourceId) : undefined
-}
-
 /** Whether a nested instance's slot holds something other than what the instance it copies shows. */
 function slotDiffersFromSource(
   context: SceneNodeToKiwiContext,
@@ -172,11 +159,11 @@ function slotDiffersFromSource(
  */
 export function nestedPropertyAssignments(
   context: SceneNodeToKiwiContext,
-  owner: SceneNode,
   nested: SceneNode,
   localIdCounter: { value: number }
 ) {
-  const source = nestedSource(context.graph, owner, nested)
+  // A swap replaces the nested instance's component and keeps the layer it copies.
+  const source = instanceLayerSource(context.graph, nested)
   const frames = slotFrames(context.graph, nested)
   return compact(
     Object.entries(nested.componentPropertyAssignments).map(([propertyId, value]) => {

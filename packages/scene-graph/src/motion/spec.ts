@@ -3,8 +3,10 @@ import * as v from 'valibot'
 
 import { colorToHex8, parseColor } from '../color'
 import type { SceneGraph } from '../graph'
+import { parseSVGPathData } from '../parse-path'
 import type { Easing, SceneNode } from '../types'
 import { motionFromSpec, motionToSpec, type Motion } from '../variables/motion'
+import { vectorNetworkToSVGPaths } from '../vector-network'
 import { motionAddress, motionTarget, type MotionTarget } from './fields'
 import { motionPresetSettings, type MotionPreset, type MotionPresetSetting } from './presets'
 import {
@@ -49,6 +51,13 @@ function valueOfSpec(
   graph: SceneGraph,
   key: string
 ): KeyframeValue {
+  // A shape is path data and nothing else, read as a <Vector>'s is.
+  if (target.kind === 'shape') {
+    if (typeof value !== 'string') throw new Error(`"${key}" takes SVG path data`)
+    const parsed = parseSVGPathData(value, 'NONZERO', { includeOpenRegions: true })
+    if (!parsed.ok) throw new Error(`"${key}" has invalid path data: ${parsed.error}`)
+    return { type: 'PATH', value: parsed.network }
+  }
   if (typeof value === 'number') return { type: 'FLOAT', value }
   if (typeof value === 'boolean') return { type: 'BOOLEAN', value }
   if (typeof value === 'string') {
@@ -65,6 +74,7 @@ function valueOfSpec(
 function valueToSpec(value: KeyframeValue): KeyframeSpec['value'] {
   if (value.type === 'COLOR') return colorToHex8(value.value)
   if (value.type === 'VECTOR') return { x: value.value.x, y: value.value.y }
+  if (value.type === 'PATH') return vectorNetworkToSVGPaths(value.value, null).join('')
   return value.value
 }
 

@@ -56,3 +56,34 @@ test('a mode set together with another change still lays out that change', () =>
 
   expect(unbound.width).toBe(28)
 })
+
+test('auto layouts bound to a deleted variable reflow when its collection changes mode', () => {
+  const { editor, tokens, compact, card } = cardsWithBoundSpacing()
+  const gap = card.boundVariables.itemSpacing
+
+  editor.removeVariable(gap)
+  editor.setDefaultMode(tokens.id, compact)
+
+  expect(card.width).toBe(42)
+})
+
+test('auto layouts bound to a deleted variable take the values of a duplicated mode', () => {
+  const { editor, tokens, compact, card } = cardsWithBoundSpacing()
+
+  editor.removeVariable(card.boundVariables.itemSpacing)
+  const copy = editor.duplicateMode(tokens.id, compact) ?? ''
+  editor.setDefaultMode(tokens.id, copy)
+
+  expect(card.width).toBe(42)
+})
+
+test('undoing a removed mode brings back its values on a deleted variable', () => {
+  const { editor, tokens, compact, card } = cardsWithBoundSpacing()
+  const gap = card.boundVariables.itemSpacing
+
+  editor.removeVariable(gap)
+  editor.removeMode(tokens.id, compact)
+  editor.undo.undo()
+
+  expect(editor.graph.variables.get(gap)?.valuesByMode[compact]).toBe(2)
+})

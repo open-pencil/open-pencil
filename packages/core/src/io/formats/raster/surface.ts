@@ -72,17 +72,28 @@ export function renderToPixels(
 ): RasterPixels | null {
   const { width, height } = target
   const colorSpace = target.colorSpace ?? target.graph.documentColorSpace
-  return drawRaster(ck, renderer, target, (surface) => {
-    const data = surface.getCanvas().readPixels(0, 0, {
-      alphaType: ck.AlphaType.Unpremul,
-      colorType: ck.ColorType.RGBA_8888,
-      colorSpace: skColorSpace(ck, colorSpace),
-      width,
-      height
-    })
-    // RGBA_8888 always reads back as bytes.
-    return data instanceof Uint8Array ? { width, height, data, colorSpace } : null
+  return drawRaster(ck, renderer, target, (surface) =>
+    readSurfacePixels(ck, surface, width, height, colorSpace)
+  )
+}
+
+/** The pixels `surface` holds, unpremultiplied and in `colorSpace`; null when they cannot be read. */
+export function readSurfacePixels(
+  ck: CanvasKit,
+  surface: Surface,
+  width: number,
+  height: number,
+  colorSpace: ColorProfile
+): RasterPixels | null {
+  const data = surface.getCanvas().readPixels(0, 0, {
+    alphaType: ck.AlphaType.Unpremul,
+    colorType: ck.ColorType.RGBA_8888,
+    colorSpace: skColorSpace(ck, colorSpace),
+    width,
+    height
   })
+  // RGBA_8888 always reads back as bytes.
+  return data instanceof Uint8Array ? { width, height, data, colorSpace } : null
 }
 
 function supersampledOutput(canvas: Canvas, renderScale: number): SupersampledOutput {
@@ -125,6 +136,9 @@ function drawRaster<T>(
   }
 
   const drawnFor = renderer.images.supersampledOutput
+  // Skia's legacy blitters draw a faded layer back with their own rounding, darker by up to a
+  // level per nested layer; through the raster pipeline each layer rounds once.
+  ck.setForceRasterPipelineBlitter(true)
   try {
     const canvas = surface.getCanvas()
     canvas.scale(renderScale, renderScale)
@@ -172,6 +186,7 @@ function drawRaster<T>(
       ck.Free(downsamplePixels)
     }
   } finally {
+    ck.setForceRasterPipelineBlitter(false)
     renderer.images.supersampledOutput = drawnFor
     surface.dispose()
     ck.Free(pixels)

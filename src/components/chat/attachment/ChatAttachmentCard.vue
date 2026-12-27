@@ -9,7 +9,7 @@ import type { AttachmentPresentation } from '@/app/ai/attachment/presentation/ty
 import { AppDialogBody, AppDialogHeader, AppDialogRoot } from '@/components/ui/dialog'
 
 const { attachment } = defineProps<{ attachment: AttachmentPresentation }>()
-const ai = useMessages('ai')
+const messages = useMessages('ai/attachments')
 const viewerOpen = ref(false)
 const previewURL = useObjectUrl(toRef(() => attachment.preview))
 const typeLabel = computed(() => {
@@ -28,7 +28,7 @@ const dimensions = computed(
 <template>
   <button
     type="button"
-    :aria-label="ai.viewAttachment({ name: attachment.name })"
+    :aria-label="messages.viewAttachment({ name: attachment.name })"
     :class="[
       'block overflow-hidden rounded-lg border border-border bg-panel-field text-start shadow-xs transition-colors hover:border-muted',
       focusStyles.ring
@@ -50,8 +50,8 @@ const dimensions = computed(
   <AppDialogRoot v-model:open="viewerOpen" size="xl">
     <AppDialogHeader
       :heading="attachment.name"
-      :description="ai.attachmentPreview"
-      :close-label="ai.closeAttachmentPreview"
+      :description="messages.attachmentPreview"
+      :close-label="messages.closeAttachmentPreview"
     />
     <AppDialogBody class="flex min-h-0 items-center justify-center bg-canvas p-4">
       <img

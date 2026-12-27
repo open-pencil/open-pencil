@@ -7,6 +7,8 @@ import type { ColorProfile, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { isColor } from './fills'
+
 /** One entry of the `strokes` prop; enums are lowercase, as `blendMode` is. */
 export interface StrokeValue {
   color: string | Color
@@ -18,10 +20,6 @@ export interface StrokeValue {
   cap?: string
   join?: string
   visible?: boolean
-}
-
-function isColor(value: unknown): value is Color {
-  return value !== null && typeof value === 'object' && 'r' in value && 'a' in value
 }
 
 export function isStrokeValue(value: unknown): value is StrokeValue {

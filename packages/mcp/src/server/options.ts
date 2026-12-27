@@ -16,6 +16,7 @@ export interface ServerOptions extends MCPAccessOptions {
   /** What clients can reach: the whole document (default) or only the user's selection. */
   scope?: MCPToolScope
   mcpRoot?: string | null
+  mcpRoots?: readonly string[]
   /** Asked before a tool reads or writes a file its caller named; see `stdioPathConsent`. */
   pathConsent?: PathConsent
   /** The server's token, for the app and every endpoint. Auto-generated (32-hex) when omitted. Pass null explicitly to disable auth. `/mcp` also takes `mcpClientToken(authToken)`, which opens nothing else. */

@@ -1,5 +1,5 @@
 import { hitsConnectorLine } from './connectors/hit'
-import { getWorldMatrix } from './coordinate'
+import { getWorldMatrix, isTransformed } from './coordinate'
 import type { SceneGraph } from './graph'
 import { paintOrder } from './layout/stacking'
 import { asMaskShape, isVisibleMask, maskRuns, type MaskRun } from './masks'
@@ -57,10 +57,7 @@ function hasTransformedAncestor(
   if (cached !== undefined) return cached
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined
   const transformed =
-    node.rotation !== 0 ||
-    node.flipX ||
-    node.flipY ||
-    (parent ? hasTransformedAncestor(parent, graph, cache) : false)
+    isTransformed(node) || (parent ? hasTransformedAncestor(parent, graph, cache) : false)
   cache.set(node.id, transformed)
   return transformed
 }

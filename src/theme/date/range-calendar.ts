@@ -22,7 +22,7 @@ export default {
       'data-[selection-start]:rounded-s-md data-[selection-start]:bg-accent data-[selection-start]:text-on-accent',
       'data-[selection-end]:rounded-e-md data-[selection-end]:bg-accent data-[selection-end]:text-on-accent',
       'data-[highlighted-start]:rounded-s-md data-[highlighted-end]:rounded-e-md',
-      'data-[outside-view]:text-muted/50',
+      'data-[outside-view]:text-muted',
       'data-[unavailable]:cursor-default data-[unavailable]:text-muted/40 data-[unavailable]:hover:bg-transparent',
       'data-[disabled]:cursor-default data-[disabled]:text-muted/40 data-[disabled]:hover:bg-transparent'
     ]

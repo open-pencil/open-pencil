@@ -3,7 +3,8 @@ import { useAsyncState, useLocalStorage } from '@vueuse/core'
 import { computed, watch } from 'vue'
 
 import type { SharedDocument } from '@open-pencil/cloud/contract'
-import { useMessages, useLocale } from '@open-pencil/vue/i18n'
+import { searchFold } from '@open-pencil/std/strings'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { findCloudServer } from '@/app/cloud/servers/store'
 import { cloudAPIClient, cloudConnection } from '@/app/cloud/sessions/connection'
@@ -17,11 +18,10 @@ import type { CloudDocumentRow } from './types'
 /** Documents people on the server Home shows shared with this account directly. */
 const { serverId, query = '' } = defineProps<{
   serverId: string
-  /** Home's search, already lowercased in the app's locale. */
+  /** Home's search, already folded with `searchFold`. */
   query?: string
 }>()
 
-const { locale } = useLocale()
 const t = useMessages('cloud/editor')
 const dates = useDateFormat()
 const view = useLocalStorage<'grid' | 'list'>('open-pencil:home-files-view', 'grid')
@@ -69,9 +69,7 @@ const rows = computed<CloudDocumentRow[]>(() =>
 )
 
 const matching = computed(() =>
-  query
-    ? rows.value.filter((row) => row.name.toLocaleLowerCase(locale.value).includes(query))
-    : rows.value
+  query ? rows.value.filter((row) => searchFold(row.name).includes(query)) : rows.value
 )
 
 function open(row: CloudDocumentRow) {

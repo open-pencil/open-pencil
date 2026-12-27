@@ -1,4 +1,6 @@
-import type { Effect, Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import valueParser from 'postcss-value-parser'
+
+import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { PILL_RADIUS } from '@open-pencil/scene-graph/corners'
 import {
   dimension,
@@ -7,10 +9,10 @@ import {
   parseCSSShadows,
   splitCSSValue
 } from '@open-pencil/scene-graph/css'
-import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { maxOf } from '@open-pencil/std/arrays'
 
+import { figmaCorner } from '../corner-shape'
 import type { DesignElement, DesignStyleDeclaration } from '../types'
 import { anyCSSColor, colorToFillFromCSS, colorToStrokeFromCSS, pickStyle } from './css-values'
 
@@ -135,23 +137,12 @@ export function strokeWeightFromStyle(style: DesignStyleDeclaration) {
   return maxOf(sideWeights)
 }
 
-/**
- * Whether a shadow is a ring around its box, as a focus ring drawn with `box-shadow: 0 0 0 3px`
- * is: outside it, with a spread and neither an offset nor a blur.
- */
-export function isRing(effect: Effect): boolean {
-  const { type, offset, radius, spread } = effect
-  return type === 'DROP_SHADOW' && offset.x === 0 && offset.y === 0 && radius === 0 && spread > 0
-}
-
-/**
- * The shadow of a box that is only a ring, which becomes its outside stroke when the box draws no
- * border; none when it has other shadows, which an outside stroke would grow, as Figma casts a
- * shadow from the strokes too.
- */
-export function ringOf(shadows: readonly Effect[], bordered: boolean): Effect | null {
-  const [ring] = shadows
-  return shadows.length === 1 && isRing(ring) && !bordered ? ring : null
+/** Whether a box paints a background of its own: a color that shows, or an image. */
+export function paintsBackground(style: DesignStyleDeclaration): boolean {
+  return (
+    fillsFromStyle(style, 'background-color').length > 0 ||
+    (pickStyle(style, 'background-image')?.trim() ?? 'none') !== 'none'
+  )
 }
 
 /** CSS's `medium` border width, which a border with a style and no width has. */
@@ -187,27 +178,13 @@ export function drawsBorder(element: DesignElement, style: DesignStyleDeclaratio
 }
 
 /** Adds an invisible border's widths to the padding, as the room CSS gives it inside the box. */
-function padForBorder(node: SceneNode, style: DesignStyleDeclaration): void {
+export function padForBorder(node: SceneNode, style: DesignStyleDeclaration): void {
   const sides = new Set(paintedSides(style))
   const width = (side: BorderSide) => (sides.has(side) ? borderWidth(style, side) : 0)
   node.paddingTop += width('top')
   node.paddingRight += width('right')
   node.paddingBottom += width('bottom')
   node.paddingLeft += width('left')
-}
-
-/**
- * Makes the one ring around a box without a border, as a focus ring is, its outside stroke,
- * since Figma spreads a shadow only on a filled frame that clips; returns the shadows left.
- */
-export function applyRing(node: SceneNode, shadows: Effect[], bordered: boolean): Effect[] {
-  const ring = ringOf(shadows, bordered)
-  if (!ring) return shadows
-  const { color, spread: weight } = ring
-  node.strokes = [
-    { type: 'SOLID', ...solidPaintColor(color), weight, visible: true, align: 'OUTSIDE' }
-  ]
-  return shadows.filter((shadow) => shadow !== ring)
 }
 
 /** Whether a style gives a side of its box a border of a color that shows. */
@@ -220,8 +197,7 @@ function paintsBorder(style: DesignStyleDeclaration): boolean {
 /** Whether a box draws anything of its own: a background, a border, or a shadow. */
 export function paintsBox(style: DesignStyleDeclaration): boolean {
   return (
-    fillsFromStyle(style, 'background-color').length > 0 ||
-    (pickStyle(style, 'background-image')?.trim() ?? 'none') !== 'none' ||
+    paintsBackground(style) ||
     paintsBorder(style) ||
     parseCSSShadows(pickStyle(style, 'box-shadow'), 'srgb').length > 0
   )
@@ -283,12 +259,20 @@ function cornerRadiusOf(value: string | undefined, box: Size | undefined): numbe
   return radius === null ? null : Math.min(radius, PILL_RADIUS)
 }
 
-/** Corner radii, a percentage of `box`, the size the element was laid out at. */
+/**
+ * Corner radii, a percentage of `box`, the size the element was laid out at, and the smoothing a
+ * `corner-shape` gives them.
+ */
 export function applyCornerRadii(
   node: SceneNode,
   style: DesignStyleDeclaration,
   box: Size | undefined
 ): void {
+  applyRadii(node, style, box)
+  applyCornerShape(node, style)
+}
+
+function applyRadii(node: SceneNode, style: DesignStyleDeclaration, box: Size | undefined): void {
   const radius = (property: string) => cornerRadiusOf(pickStyle(style, property), box)
   const cornerRadius = radius('border-radius')
   const topLeft = radius('border-top-left-radius')
@@ -297,11 +281,11 @@ export function applyCornerRadii(
   const bottomLeft = radius('border-bottom-left-radius')
 
   const corners = [topLeft, topRight, bottomRight, bottomLeft]
-  // A runtime that reports only the longhands, as computed styles do, gives four equal corners
-  // for one radius.
-  const uniform =
-    cornerRadius ??
-    (corners.every((corner) => corner !== null && corner === topLeft) ? topLeft : null)
+  // Computed styles report the longhands alone, four equal corners for one radius. They are what
+  // the page draws, so a shorthand beside all four is the `style` attribute's, which lost.
+  const reported = corners.every((corner) => corner !== null)
+  const same = corners.every((corner) => corner === topLeft)
+  const uniform = reported ? (same ? topLeft : null) : cornerRadius
   if (uniform !== null) node.cornerRadius = uniform
   if (corners.every((corner) => corner === null)) return
 
@@ -316,6 +300,77 @@ export function applyCornerRadii(
     node.bottomRightRadius,
     node.bottomLeftRadius
   ].some((radius) => radius !== fallback)
+}
+
+/** The `superellipse()` K each `corner-shape` keyword stands for (CSS Borders 4). */
+const CORNER_SHAPE_KEYWORDS = new Map<string, number>([
+  ['round', 1],
+  ['squircle', 2],
+  ['square', Number.POSITIVE_INFINITY],
+  ['bevel', 0],
+  ['scoop', -1],
+  ['notch', Number.NEGATIVE_INFINITY]
+])
+
+/** A corner shape's K: a keyword's or a `superellipse()`'s, null for anything else. */
+function cornerShapeK(value: string): number | null {
+  const keyword = CORNER_SHAPE_KEYWORDS.get(value.toLowerCase())
+  if (keyword !== undefined) return keyword
+  const node = valueParser(value).nodes.at(0)
+  if (node?.type !== 'function' || node.value.toLowerCase() !== 'superellipse') return null
+  const argument = valueParser.stringify(node.nodes).trim().toLowerCase()
+  if (argument === 'infinity') return Number.POSITIVE_INFINITY
+  if (argument === '-infinity') return Number.NEGATIVE_INFINITY
+  return parseCSSNumber(argument)
+}
+
+const CORNER_SHAPE_LONGHANDS = [
+  'corner-top-left-shape',
+  'corner-top-right-shape',
+  'corner-bottom-right-shape',
+  'corner-bottom-left-shape'
+] as const
+
+/**
+ * Each corner's shape as a K, top left, top right, bottom right, bottom left: the shorthand, which
+ * spreads one to four values as `border-radius` does, then any longhand set beside it.
+ */
+function cornerShapes(style: DesignStyleDeclaration): (number | null)[] {
+  const values = splitCSSValue(pickStyle(style, 'corner-shape') ?? '').map(cornerShapeK)
+  const [topLeft = 1, topRight = topLeft, bottomRight = topLeft, bottomLeft = topRight] = values
+  const spread = [topLeft, topRight, bottomRight, bottomLeft]
+  return CORNER_SHAPE_LONGHANDS.map((property, index) => {
+    const longhand = pickStyle(style, property)
+    return longhand === undefined ? spread[index] : cornerShapeK(longhand)
+  })
+}
+
+/** Whether Figma's smoothing draws a shape: a finite superellipse past round; `square` is none. */
+function smooths(k: number | null): k is number {
+  return k !== null && Number.isFinite(k) && k > 1
+}
+
+const roundToHundredths = (value: number) => Math.round(value * 100) / 100
+
+/**
+ * Smoothed corners from a `corner-shape`, as the CSS export writes them (`../corner-shape.ts`):
+ * each corner's radius shrinks back by its own superellipse, and the layer takes the largest
+ * smoothing among them, since Figma only lowers it on corners its edges leave no room for. Shapes
+ * Figma cannot draw read as round corners.
+ */
+function applyCornerShape(node: SceneNode, style: DesignStyleDeclaration): void {
+  const shapes = cornerShapes(style)
+  const smoothing = maxOf(shapes.map((k) => (smooths(k) ? figmaCorner(1, k).smoothing : 0)))
+  if (!(smoothing > 0)) return
+  const unscale = (radius: number, k: number | null | undefined) =>
+    smooths(k ?? null) ? roundToHundredths(figmaCorner(radius, k ?? 1).radius) : radius
+  const [topLeft, topRight, bottomRight, bottomLeft] = shapes
+  node.cornerSmoothing = roundToHundredths(smoothing)
+  node.cornerRadius = unscale(node.cornerRadius, topLeft)
+  node.topLeftRadius = unscale(node.topLeftRadius, topLeft)
+  node.topRightRadius = unscale(node.topRightRadius, topRight)
+  node.bottomRightRadius = unscale(node.bottomRightRadius, bottomRight)
+  node.bottomLeftRadius = unscale(node.bottomLeftRadius, bottomLeft)
 }
 
 export function applyFlexGap(node: SceneNode, style: DesignStyleDeclaration): void {
@@ -384,7 +439,10 @@ export function contentInsets(style: DesignStyleDeclaration): ContentInsets {
  * What CSS adds outside an explicit size: padding and borders, unless `box-sizing: border-box`
  * puts them inside it as auto layout does.
  */
-function contentBoxExtras(style: DesignStyleDeclaration): { width: number; height: number } {
+export function contentBoxExtras(style: DesignStyleDeclaration): {
+  width: number
+  height: number
+} {
   if (pickStyle(style, 'box-sizing')?.trim() === 'border-box') return { width: 0, height: 0 }
   const insets = contentInsets(style)
   return { width: insets.left + insets.right, height: insets.top + insets.bottom }

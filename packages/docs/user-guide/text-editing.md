@@ -57,6 +57,12 @@ The buttons under **Resizing** in the Layout section choose how the box follows 
 - **Auto height**: the width stays and the text wraps, while the box grows down.
 - **Fixed size**: the box keeps its size. Set **Truncation** to **Ending ellipsis** to end the text with "…" where it no longer fits, or after a number of lines.
 
+## Find and Replace
+
+Press <Keys mac="⌘ F" other="Ctrl F" />, or choose **Edit → Find**, to search text and layer names on this page or on all pages. Every match is listed in the left panel, and matches in text are marked on the canvas; click one to go to it. <Keys mac="⇧ ⌘ F" other="Ctrl Shift F" /> and <Keys mac="⇧ ⌘ D" other="Ctrl Shift D" /> go to the next and previous match, as do <kbd>Enter</kbd> and <kbd>Shift</kbd><kbd>Enter</kbd> in the Find field. The options beside the field narrow the list to one type of layer, such as text, frames, or components, and hold **Match case** and **Whole word**. Hidden layers are skipped.
+
+Choose **Edit → Find and replace**, or turn on **Replace** in the same options, to replace the current match or all of them, in locked layers too. Replacing changes text, not the names layers were given; a frame named after its text, such as a sticky note, still follows it. Each is one undo step. New text takes the style of the text it replaces and follows its capitals, so replacing "pencil" with "pen" turns "PENCIL" into "PEN"; with **Match case** on, it goes in exactly as you typed it.
+
 ## Choose a Font
 
 Click the font name in Typography, then type to search. Each font in the list shows in its own typeface, with where it comes from.

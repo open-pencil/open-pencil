@@ -1,5 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import CloudTrashView from './CloudTrashView.vue'
 import type { CloudTrashRow } from './types'
@@ -31,37 +32,38 @@ const documents: CloudTrashRow[] = [
   }
 ]
 
-const meta = {
-  title: 'App/Home/Cloud Trash',
-  parameters: { layout: 'fullscreen' },
-  args: {
-    documents,
-    state: 'ready',
-    busy: null,
-    onRestore: fn(),
-    onPurge: fn(),
-    onRefresh: fn()
-  },
-  render: (args) => ({
-    components: { CloudTrashView },
-    setup: () => ({ args }),
-    template:
-      '<div class="min-h-screen bg-panel p-6 text-surface"><CloudTrashView v-bind="args" /></div>'
+const meta = preview
+  .type<{
+    args: {
+      documents: CloudTrashRow[]
+      state: 'loading' | 'ready' | 'error'
+      busy: string | null
+      onRestore: (document: CloudTrashRow) => void
+      onPurge: (document: CloudTrashRow) => void
+      onRefresh: () => void
+    }
+  }>()
+  .meta({
+    title: 'App/Home/Cloud Trash',
+    parameters: { layout: 'fullscreen' },
+    args: {
+      documents,
+      state: 'ready',
+      busy: null,
+      onRestore: fn(),
+      onPurge: fn(),
+      onRefresh: fn()
+    },
+    render: (args) => ({
+      components: { CloudTrashView },
+      setup: () => ({ args }),
+      template:
+        '<div class="min-h-screen bg-panel p-6 text-surface"><CloudTrashView v-bind="args" /></div>'
+    })
   })
-} satisfies Meta<{
-  documents: CloudTrashRow[]
-  state: 'loading' | 'ready' | 'error'
-  busy: string | null
-  onRestore: (document: CloudTrashRow) => void
-  onPurge: (document: CloudTrashRow) => void
-  onRefresh: () => void
-}>
-
-export default meta
-type Story = StoryObj<typeof meta>
 
 /** Restore for every file; Delete forever only where the person may, such as their own. */
-export const Ready: Story = {
+export const Ready = meta.story({
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     const rows = canvas.getAllByRole('listitem')
@@ -73,21 +75,21 @@ export const Ready: Story = {
     await expect(args.onPurge).toHaveBeenCalledWith(documents[2])
     await expect(canvas.getByText('1 day left')).toBeVisible()
   }
-}
+})
 
 /** A file being restored waits; the others stay usable. */
-export const Restoring: Story = { args: { busy: 'landing' } }
+export const Restoring = meta.story({ args: { busy: 'landing' } })
 
-export const Empty: Story = {
+export const Empty = meta.story({
   args: { documents: [] },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText('Trash is empty')).toBeVisible()
   }
-}
+})
 
-export const Loading: Story = { args: { documents: [], state: 'loading' } }
+export const Loading = meta.story({ args: { documents: [], state: 'loading' } })
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
   args: { documents: [], state: 'error' },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
@@ -95,4 +97,4 @@ export const LoadFailed: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Try again' }))
     await expect(args.onRefresh).toHaveBeenCalled()
   }
-}
+})

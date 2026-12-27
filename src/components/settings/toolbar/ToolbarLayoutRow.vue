@@ -27,30 +27,33 @@ export type ToolbarRowControl = 'grip' | 'options'
  */
 const {
   label,
+  description,
   icon,
-  shortcut,
+  shortcut = '',
   hidden,
-  pinned,
+  pinned = false,
   canMoveUp,
   canMoveDown,
   groupWith,
-  inFlyout,
-  dropTarget,
+  inFlyout = false,
+  dropTarget = false,
   focus
 } = defineProps<{
   label: string
+  /** When the entry shows, for one that does not always. */
+  description?: string
   icon: Component
-  shortcut: string
+  shortcut?: string
   hidden: boolean
   /** Always shown, so its switch stays on. */
-  pinned: boolean
+  pinned?: boolean
   canMoveUp: boolean
   canMoveDown: boolean
   /** The tool above that this row can share a flyout with. */
   groupWith?: string
-  inFlyout: boolean
+  inFlyout?: boolean
   /** Another row is about to be dropped onto this one. */
-  dropTarget: boolean
+  dropTarget?: boolean
   /** The control to focus, as after an edit put the row in another box. */
   focus: ToolbarRowControl | null
 }>()
@@ -101,7 +104,10 @@ function onGripKey(event: KeyboardEvent) {
       <icon-lucide-grip-vertical class="size-3.5" />
     </IconButton>
     <component :is="icon" :class="styles({ hidden }).icon()" aria-hidden="true" />
-    <span :class="styles({ hidden }).label()">{{ label }}</span>
+    <span :class="styles({ hidden }).label()">
+      {{ label }}
+      <span v-if="description" class="text-muted"> · {{ description }}</span>
+    </span>
     <AppShortcutText :ui="{ base: styles().shortcut() }">{{ shortcut }}</AppShortcutText>
     <AppDropdownMenuRoot :modal="false">
       <DropdownMenuTrigger as-child>
@@ -153,11 +159,14 @@ function onGripKey(event: KeyboardEvent) {
         </DropdownMenuContent>
       </DropdownMenuPortal>
     </AppDropdownMenuRoot>
-    <AppSwitch
-      :model-value="!hidden"
-      :disabled="pinned"
-      :label="settings.toolbarShow({ tool: label })"
-      @update:model-value="emit('update:shown', $event)"
-    />
+    <!-- Whether the entry shows; a list whose entries show in more ways than on and off has its own. -->
+    <slot name="control">
+      <AppSwitch
+        :model-value="!hidden"
+        :disabled="pinned"
+        :label="settings.toolbarShow({ tool: label })"
+        @update:model-value="emit('update:shown', $event)"
+      />
+    </slot>
   </div>
 </template>

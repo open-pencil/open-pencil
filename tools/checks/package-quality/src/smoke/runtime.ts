@@ -6,6 +6,7 @@ import {
   type CommandRequest,
   type PackageManifest
 } from '@open-pencil/package-artifacts-tools'
+import { packageBinTargets } from '@open-pencil/package-artifacts-tools/tarball'
 
 import { runPackageChecks } from '../checks/run'
 
@@ -89,23 +90,36 @@ export async function verifyRuntimeScenarios(
   }
 }
 
-export async function verifyPackageBinaries(consumerDirectory: string): Promise<void> {
+/**
+ * The flag each binary answers without starting. The Harness companion has no help: it answers
+ * the version check the app runs before starting it.
+ */
+const BINARY_PROBES: Readonly<Record<string, string>> = { 'openpencil-harness': '--version' }
+
+/** Every command the packages install, as npm names them. */
+export function packageBinaries(manifests: PackageManifest[]): string[] {
+  return manifests.flatMap((manifest) => Object.keys(packageBinTargets(manifest))).sort()
+}
+
+/**
+ * Runs every installed command, so a published command that cannot load fails here; `env` adds
+ * variables to a command's run by its name.
+ */
+export async function verifyPackageBinaries(
+  manifests: PackageManifest[],
+  consumerDirectory: string,
+  execute: typeof runCommand = runCommand,
+  env: Readonly<Record<string, NodeJS.ProcessEnv>> = {}
+): Promise<void> {
   const binaryDirectory = join(consumerDirectory, 'node_modules', '.bin')
-  const binaries = [
-    'openpencil',
-    'openpencil-mcp',
-    'openpencil-mcp-http',
-    'openpencil-cloud',
-    'openpencil-services'
-  ]
-  for (const runtime of RUNTIMES) {
-    for (const binary of binaries) {
-      await runCommand({
-        command: runtime,
-        args: [join(binaryDirectory, binary), '--help'],
-        cwd: consumerDirectory,
-        timeoutMs: RUNTIME_TIMEOUT_MS
-      })
-    }
-  }
+  const requests: CommandRequest[] = RUNTIMES.flatMap((runtime) =>
+    packageBinaries(manifests).map((binary) => ({
+      command: runtime,
+      args: [join(binaryDirectory, binary), BINARY_PROBES[binary] ?? '--help'],
+      cwd: consumerDirectory,
+      env: binary in env ? { ...process.env, ...env[binary] } : undefined,
+      timeoutMs: RUNTIME_TIMEOUT_MS
+    }))
+  )
+  await runPackageChecks(requests, execute, IMPORT_CONCURRENCY)
 }

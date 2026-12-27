@@ -1,0 +1,31 @@
+{
+  "title": "المكوّنات",
+  "openBrowser": "تصفّح المكوّنات",
+  "exploreComponent": "استكشاف المكوّن",
+  "browseLibrary": "تصفّح المكتبة",
+  "libraries": "المكتبات",
+  "thisFile": "هذا الملف",
+  "stage": "معاينة",
+  "playground": "ساحة التجربة",
+  "variants": "الصيغ",
+  "resetProperties": "إعادة ضبط الخصائص",
+  "noComponents": "لا مكوّنات",
+  "noMatchingComponents": "لا مكوّنات مطابقة",
+  "loadingLibrary": "جارٍ تحميل المكتبة…",
+  "componentCount": {
+    "zero": "لا مكوّنات",
+    "one": "مكوّن واحد",
+    "two": "مكوّنان",
+    "few": "{count} مكوّنات",
+    "many": "{count} مكوّنًا",
+    "other": "{count} مكوّن"
+  },
+  "variantCount": {
+    "zero": "لا صيغ",
+    "one": "صيغة واحدة",
+    "two": "صيغتان",
+    "few": "{count} صيغ",
+    "many": "{count} صيغة",
+    "other": "{count} صيغة"
+  }
+}

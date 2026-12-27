@@ -8,6 +8,8 @@ const peerStateSchema = v.object({
     documentId: v.pipe(v.string(), v.uuid()),
     roomEpoch: v.pipe(v.number(), v.integer(), v.minValue(0)),
     permission: v.picklist(['view', 'edit']),
+    /** Absent from what a relay kept before tickets named a format. */
+    treeFormat: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0)), 0),
     principal: collaborationPrincipalSchema,
     expiresAt: v.number()
   }),

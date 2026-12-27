@@ -35,7 +35,7 @@ Otwórz **Zasoby** u góry lewego panelu. Znajdziesz tam komponenty z twojego pl
 
 - Kliknij komponent, żeby go umieścić, albo przeciągnij go na płótno.
 - Wpisz nazwę w polu wyszukiwania, żeby znaleźć komponent.
-- Przyciski obok wyszukiwania przełączają między siatką a listą i otwierają [biblioteki](./component-libraries).
+- Przyciski obok wyszukiwania przełączają między siatką a listą i otwierają [biblioteki](/user-guide/component-libraries).
 
 </GuideLegend>
 
@@ -110,28 +110,8 @@ W ustawieniach slotu podajesz opis, preferowane komponenty i liczbę elementów,
 
 ## Zamiana komponentu w kontrolkę
 
-Zachowanie sprawia, że podczas podglądu projektu komponent działa jak prawdziwy przycisk, przełącznik, suwak, zakładka albo pole tekstowe. Kontrolki pochodzą z [Reka UI](https://reka-ui.com).
-
-1. Zaznacz komponent albo zestaw komponentów.
-2. Kliknij **+** obok **Zachowanie** i wybierz kontrolkę.
-3. Wypełnij wyświetlone wiersze.
-
-<GuideLegend>
-
-<GuideImage name="components/behaviour" alt="Sekcja Zachowanie dla przełącznika, oznaczona jako Gotowe, z polami Zaznaczony, Wł., Wył., Uchwyt, Stany i Przejście" />
-
-- Pierwsze wiersze określają, która właściwość przechowuje wartość, na przykład **Zaznaczony** dla przełącznika, i który slot rysuje każdą część, na przykład **Uchwyt**.
-- **Stany** to właściwość wariantu, która określa wygląd kontrolki w spoczynku, pod kursorem, po naciśnięciu, z fokusem, gdy jest wyłączona i gdy ma nieprawidłową wartość. **Dodaj warianty stanów** utworzy je za ciebie.
-- **Przejście** płynnie przeprowadza kontrolkę między stanami. Jego czas trwania i wygładzanie mogą korzystać ze [zmiennych wygładzania i czasu](./variables#zmienne-wygładzania-i-czasu).
-
-</GuideLegend>
-
-Etykieta **Gotowe** pojawia się, gdy kontrolka działa. Do tego czasu wiersz pod jej nazwą mówi, czego brakuje: kliknij go, żeby przejść we właściwe miejsce.
-
-Aby wypróbować kontrolki, naciśnij <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> albo kliknij ▶ obok **Udostępnij**. Przełączniki się przełączają, suwaki dają się przeciągać, zakładki się otwierają, a w polach tekstowych można pisać. Podgląd nie zmienia twojego pliku. **Resetuj** przywraca wszystkie kontrolki do początku, a <Keys mac="Esc" other="Esc" /> wraca do edycji.
-
-Zachowania są zapisywane w plikach `.fig`, a wyeksportowane komponenty Vue, React i Storybook je zachowują, przy czym każde przejście jest zapisane jako CSS.
+[Zachowanie](./behaviours) zamienia komponent w działający w podglądzie przycisk, przełącznik, suwak, pole tekstowe, menu, listę wyboru, okno dialogowe lub inną kontrolkę. Zaznacz komponent lub zestaw komponentów, kliknij **+** obok **Zachowanie** i wybierz kontrolkę; resztę opisuje strona [Zachowania](./behaviours).
 
 ## Udostępnianie komponentów między plikami
 
-Aby używać tych samych komponentów w kilku plikach, opublikuj je jako [bibliotekę komponentów](./component-libraries).
+Aby używać tych samych komponentów w kilku plikach, opublikuj je jako [bibliotekę komponentów](/user-guide/component-libraries).

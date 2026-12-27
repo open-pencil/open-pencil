@@ -6,6 +6,7 @@ import sharp from 'sharp'
 import * as v from 'valibot'
 
 import { appendAll } from '@open-pencil/std/arrays'
+import { hasErrorCode } from '@open-pencil/std/errors'
 
 import { targetDirectory, targetFiles } from './config.ts'
 import type { BrandTarget } from './config.ts'
@@ -81,7 +82,7 @@ export async function assertOwnedPath(root: string, path: string): Promise<void>
       if ((await lstat(current)).isSymbolicLink())
         throw new Error(`Refusing brand output symlink: ${current}`)
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error
+      if (!hasErrorCode(error, 'ENOENT')) throw error
     }
   }
 }

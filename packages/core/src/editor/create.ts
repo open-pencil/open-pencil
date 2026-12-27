@@ -37,13 +37,15 @@ import { createDocumentSettingsActions } from './document-settings'
 import { createFigCompressionActions } from './fig-compression'
 import { createFigJamColorActions } from './figjam/colors'
 import { createFigJamListActions } from './figjam/lists'
+import { createFindActions } from './find/actions'
 import { createGraphEventSubscription } from './graph-events'
 import { createGraphReadActions } from './graph-reads'
 import { createGuideActions } from './guides'
-import { createUndoReplay, mergeUndoChanges, type UndoChange } from './history/step'
+import { createUndoReplay, undoChangeRules, type UndoChange } from './history/step'
 import { createIconActions } from './icons'
 import { createDesignIssueActions } from './issues'
 import { createLineEndActions } from './line-ends'
+import { createLottieActions } from './lottie'
 import { createMeshActions } from './mesh/actions'
 import { createMeshFrames } from './mesh/frames'
 import { createMovePolicy } from './move-policy'
@@ -62,6 +64,7 @@ import { createEditorSignals } from './signals'
 import { createSlideActions } from './slides'
 import { createSpecEditing } from './specs/editing'
 import { createDefaultEditorState, endPaintEdits } from './state'
+import { clearCanvasFeedback } from './state/view'
 import { createStatusActions } from './statuses'
 import { createStickyActions } from './stickies'
 import { createStructureActions } from './structure'
@@ -103,7 +106,7 @@ export function createEditor(options?: EditorOptions) {
   const undoReplay = createUndoReplay(() => ctx)
   const undo = new UndoManager<UndoChange>({
     apply: undoReplay.apply,
-    merge: mergeUndoChanges,
+    ...undoChangeRules,
     onChange: (change, step) => emitEditorEvent('history:changed', change, step),
     onDiscard: () => emitEditorEvent('edit:discarded'),
     runReplay: (replay) => _graph.runOutsideEdits(replay)
@@ -115,8 +118,8 @@ export function createEditor(options?: EditorOptions) {
   )
   const canvas = createCanvasRenderers(
     (renderer, node, maxWidth) => pendingTextLayout.measure(renderer, node, maxWidth),
-    // A page shown before this editor had a canvas to measure its text, as one a tab opens while
-    // its canvas loads, is laid out now that one can.
+    () => _graph,
+    // A page shown before this editor's canvas could measure its text is laid out once it can.
     () => pages.layOutStaleCurrentPage()
   )
   const _renderers = canvas.renderers
@@ -141,7 +144,7 @@ export function createEditor(options?: EditorOptions) {
   )
   const pendingTextLayout = createPendingTextLayout({
     getGraph: () => _graph,
-    getRenderer: canvas.getRenderer,
+    getRenderer: canvas.getMeasuringRenderer,
     prepareFonts: (texts) => prepareTextFonts(texts, { loadFont: _loadFont }),
     runLayoutForNode,
     requestRender,
@@ -155,7 +158,8 @@ export function createEditor(options?: EditorOptions) {
     getRenderers: () => _renderers,
     scheduleComponentSync,
     requestRender,
-    emitEditorEvent
+    emitEditorEvent,
+    history: undo
   })
 
   if (!skipInitialGraphSetup) {
@@ -212,7 +216,6 @@ export function createEditor(options?: EditorOptions) {
   const shaderFrames = createShaderFrames(ctx, options)
   const meshFrames = createMeshFrames(ctx)
   const pages = createPageActions(ctx, shaderFrames)
-  const guides = createGuideActions(ctx)
   const designIssues = createDesignIssueActions(ctx)
   const structure = createStructureActions(ctx)
   const components = createComponentActions(ctx)
@@ -234,8 +237,6 @@ export function createEditor(options?: EditorOptions) {
   )
   const variables = createVariableActions(ctx)
   const designTokens = createDesignTokenActions(ctx, variables, nodes)
-  const vectorize = createVectorizeActions(ctx)
-  const icons = createIconActions(ctx)
   const stickies = createStickyActions(ctx, nodes)
   const shapesWithText = createShapeWithTextActions(ctx, nodes)
   const figJamText = createFigJamTextActions(ctx, nodes, { ...stickies, ...shapesWithText })
@@ -256,24 +257,26 @@ export function createEditor(options?: EditorOptions) {
   const lineEnds = createLineEndActions(ctx, nodes.beginNodePreview)
   const shaders = createShaderActions(ctx, nodes)
   const meshes = createMeshActions(ctx, nodes)
-  const alignment = createAlignmentActions(ctx)
   const canvasViews = createCanvasViewActions(ctx, nodes.updateNodeWithUndo)
   const presenting = createPresentActions(ctx)
   const clipboardBridge = createClipboardBridge(clipboard, selection, slides, () => ctx.graph)
   const componentBridge = createComponentBridge(components, selection, structure, pages)
   const structureBridge = createStructureBridge(structure, selection)
   const frameNavigation = createFrameNavigationBridge(ctx, selection, viewport)
-  const undoBridge = createUndoBridge(undoActions, selection, nodes.flushNudge)
+  const undoBridge = createUndoBridge(undoActions, selection, nodes)
   const lintFixBridge = createLintFixBridge(ctx, nodes, structure, clipboard)
   const textSelectionStyle = createTextSelectionStyle(ctx, text.runTextEditStep)
+  /** An undoable update; while text is edited, character styles go to its selection. */
+  const updateNodeWithUndo = (id: string, changes: Partial<SceneNode>, label = 'Update') =>
+    textSelectionStyle.updateNodeWithUndo(id, changes, (target, next) =>
+      nodes.updateNodeWithUndo(target, next, label)
+    )
   const specs = createSpecEditing(ctx, {
     ...text,
+    ...designTokens,
     textSelectionChanged: signals.textSelectionChanged,
     getTextSelectionStyle: textSelectionStyle.selectionStyle,
-    updateNodeWithUndo: (id, changes, label = 'Update') =>
-      textSelectionStyle.updateNodeWithUndo(id, changes, (target, next) =>
-        nodes.updateNodeWithUndo(target, next, label)
-      )
+    updateNodeWithUndo
   })
   const vectorEdit = createVectorEditActions(ctx, {
     updateNodeWithUndo: nodes.updateNodeWithUndo,
@@ -299,6 +302,7 @@ export function createEditor(options?: EditorOptions) {
   })
   function endLayerEdits() {
     nodes.flushNudge()
+    connectorDrawing.connectorCancel()
     nodes.cancelNodePreviews()
     if (state.editingTextId) text.commitTextEdit()
   }
@@ -329,6 +333,7 @@ export function createEditor(options?: EditorOptions) {
   onEditorEvent('node:previewUpdated', invalidateEditedText)
 
   function replaceGraph(newGraph: SceneGraph) {
+    connectorDrawing.connectorCancel()
     nodes.cancelNodePreviews()
     // A pen path belongs to the document it was drawn in.
     if (state.penState) shapes.penCancel()
@@ -342,15 +347,7 @@ export function createEditor(options?: EditorOptions) {
     const previousPageId = state.currentPageId
     state.currentPageId = _graph.getPages()[0]?.id ?? _graph.rootId
     setSelectedIds(new Set())
-    state.hoveredNodeId = null
-    state.transforming = false
-    state.measurementMode = 'off'
-    state.snapGuides = []
-    // Snap targets are points on the document's pages, which are gone.
-    state.snapTargets = { points: [] }
-    state.guides = { preview: null, hovered: null, selected: null, redline: null }
-    state.layoutInsertIndicator = null
-    state.dropTargetId = null
+    clearCanvasFeedback(state)
     pages.clearPageViewports()
     for (const renderer of _renderers) renderer.tiledScene.invalidateStructure()
     emitEditorEvent('graph:replaced', _graph)
@@ -361,6 +358,7 @@ export function createEditor(options?: EditorOptions) {
   }
 
   function dispose() {
+    connectorDrawing.connectorCancel()
     canvas.releaseTextMeasurer()
     nodes.cancelNodePreviews()
     signals.clearInteractiveEdits()
@@ -369,8 +367,7 @@ export function createEditor(options?: EditorOptions) {
     stopUnblockEvents()
     meshFrames.disposeMeshFrames()
     unsubscribeFromGraph()
-    // A presentation's, a build preview's, a playing timeline's, and a preview's frames would go
-    // on drawing.
+    // Presentations, build previews, playing timelines, and previews would go on drawing.
     presenting.stopPresenting()
     presenting.stopBuildPreview()
     canvasViews.clearMotionPlayhead()
@@ -413,6 +410,7 @@ export function createEditor(options?: EditorOptions) {
     requestRefresh,
     textSelectionChanged: signals.textSelectionChanged,
     requestRepaint,
+    reportDrawn: signals.reportDrawn,
     reportPresented: signals.reportPresented,
     reportProgress: signals.reportProgress,
     onEditorEvent,
@@ -434,8 +432,9 @@ export function createEditor(options?: EditorOptions) {
     ...viewportSize,
 
     // Canvas and frame guides
-    ...guides,
+    ...createGuideActions(ctx),
     ...designIssues,
+    ...createFindActions(ctx, nodes, flushComponentSync),
 
     // Shapes & tools
     ...shapeActions,
@@ -463,10 +462,7 @@ export function createEditor(options?: EditorOptions) {
     ...nodes,
     updateNode: (id: string, changes: Partial<SceneNode>) =>
       textSelectionStyle.updateNode(id, changes, nodes.updateNode),
-    updateNodeWithUndo: (id: string, changes: Partial<SceneNode>, label = 'Update') =>
-      textSelectionStyle.updateNodeWithUndo(id, changes, (target, next) =>
-        nodes.updateNodeWithUndo(target, next, label)
-      ),
+    updateNodeWithUndo,
     getTextSelectionStyle: textSelectionStyle.selectionStyle,
     layerChanges: textSelectionStyle.layerChanges,
     // A variable bound while text is edited binds its selected characters, as a style does.
@@ -506,15 +502,16 @@ export function createEditor(options?: EditorOptions) {
     },
 
     // Alignment (align, flip, rotate)
-    ...alignment,
+    ...createAlignmentActions(ctx),
 
     // Canvas views: editing, or a preview where instances with a behaviour respond to the pointer
     ...canvasViews,
     ...presenting,
 
     // Bitmap-to-vector replacement
-    ...vectorize,
-    ...icons,
+    ...createVectorizeActions(ctx),
+    ...createIconActions(ctx),
+    ...createLottieActions(ctx),
     ...slides,
     ...stickies,
     ...specs,

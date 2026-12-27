@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { OpenPencilAPI } from '@open-pencil/core/openpencil-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { nodeProxyToJSON } from '#core/figma-api/serialization'
@@ -168,7 +168,7 @@ describe('INSTANCE_SYNC_PROPS includes boundVariables', () => {
     const instanceChild = graph.getChildren(instance.id)[0]
 
     // Set an override to block boundVariables sync
-    setInstanceOverride(instance.instanceOverrides, instance.id, instanceChild.id, 'boundVariables')
+    setLayerOverride(graph, instanceChild, 'boundVariables')
 
     // Change component child's binding
     graph.bindVariable(child.id, 'fills/0/color', 'v2')

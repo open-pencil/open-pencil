@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { bound, KIT, kit, named, THEME, values, VARIABLES } from '#core-tests/helpers/html/kit'
 
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
-import { variableUnit } from '@open-pencil/dom-css/export'
+import { SHADOW_CARRIER_ATTRIBUTE, variableUnit } from '@open-pencil/dom-css/export'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 describe('variables from custom properties', () => {
@@ -253,6 +253,36 @@ describe('variables from custom properties', () => {
     expect(bound(graph, named(graph, 'ring'), 'strokes/0/color')).toBe('ring')
   })
 
+  test('bind a blended shadow its carrier draws, after the shadow of its own', async () => {
+    const carrier = `<div aria-hidden="true" ${SHADOW_CARRIER_ATTRIBUTE} style="position:absolute;inset:0;box-shadow:0 2px 4px var(--shade);mix-blend-mode:multiply"></div>`
+    const { graph } = await readHTMLDocument(
+      `<div id="card" style="position:relative;width:9px;height:9px;box-shadow:0 1px 2px var(--edge)">${carrier}</div>`,
+      {
+        cssText: ':root { --edge: #112233; --shade: red } .dark { --edge: white; --shade: blue }',
+        variables: VARIABLES
+      }
+    )
+    const card = named(graph, 'card')
+    expect(card.effects.map((effect) => effect.blendMode)).toEqual([undefined, 'MULTIPLY'])
+    expect(bound(graph, card, 'effects/0/color')).toBe('edge')
+    expect(bound(graph, card, 'effects/1/color')).toBe('shade')
+  })
+
+  test('leave unbound a shadow a translucent carrier fades, as its variable holds the unfaded color', async () => {
+    const carrier = `<div aria-hidden="true" ${SHADOW_CARRIER_ATTRIBUTE} style="position:absolute;inset:0;opacity:0.5;box-shadow:0 2px 4px var(--shade);mix-blend-mode:multiply"></div>`
+    const { graph } = await readHTMLDocument(
+      `<div id="card" style="position:relative;width:9px;height:9px;box-shadow:0 1px 2px var(--edge)">${carrier}</div>`,
+      {
+        cssText: ':root { --edge: #112233; --shade: red } .dark { --edge: white; --shade: blue }',
+        variables: VARIABLES
+      }
+    )
+    const card = named(graph, 'card')
+    expect(card.effects.map((effect) => effect.color.a)).toEqual([1, 0.5])
+    expect(bound(graph, card, 'effects/0/color')).toBe('edge')
+    expect(bound(graph, card, 'effects/1/color')).toBeUndefined()
+  })
+
   test('bind one radius for four equal corners, and each corner when they differ', async () => {
     const { graph } = await readHTMLDocument(
       `<div id="round" style="width:9px;height:9px;border-radius:var(--radius)"></div>
@@ -261,6 +291,29 @@ describe('variables from custom properties', () => {
     )
     expect(bound(graph, named(graph, 'round'), 'cornerRadius')).toBe('radius')
     expect(bound(graph, named(graph, 'corners'), 'topLeftRadius')).toBe('radius')
+  })
+
+  test('bind a smoothed radius to its variable, without the scale the CSS export puts on it', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div id="smooth" style="width:200px;height:200px;border-radius:calc(var(--radius) * 1.178);corner-shape:superellipse(1.29)"></div>`,
+      { cssText: ':root { --radius: 40px } .dark { --radius: 48px }', variables: VARIABLES }
+    )
+    const layer = named(graph, 'smooth')
+    expect(layer.cornerSmoothing).toBe(0.6)
+    expect(layer.cornerRadius).toBeCloseTo(40, 1)
+    expect(bound(graph, layer, 'cornerRadius')).toBe('radius')
+  })
+
+  test('bind a smoothed radius whose scale sits in the @supports rule the export writes', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>@supports (corner-shape: round){.op-corner{border-radius: calc(var(--radius) * 1.178) !important; corner-shape: superellipse(1.29) !important}}</style>
+       <div id="smooth" class="op-corner" style="width:200px;height:200px;border-radius:var(--radius)"></div>`,
+      { cssText: ':root { --radius: 40px } .dark { --radius: 48px }', variables: VARIABLES }
+    )
+    const layer = named(graph, 'smooth')
+    expect(layer.cornerSmoothing).toBe(0.6)
+    expect(layer.cornerRadius).toBeCloseTo(40, 1)
+    expect(bound(graph, layer, 'cornerRadius')).toBe('radius')
   })
 
   test('bind a calc() over number variables to one variable that computes it', async () => {
@@ -387,8 +440,10 @@ describe('variables from custom properties', () => {
   })
 
   test('keep a border transparent in one mode that another colors', async () => {
+    // With a background, a ring around the border stays a shadow: one without would take the
+    // border's place.
     const { graph } = await readHTMLDocument(
-      '<div id="box" style="width:9px;height:9px;border:1px solid var(--line);box-shadow:0 0 0 3px red"></div>',
+      '<div id="box" style="width:9px;height:9px;background:white;border:1px solid var(--line);box-shadow:0 0 0 3px red"></div>',
       { cssText: ':root { --line: transparent } .dark { --line: #112233 }', variables: VARIABLES }
     )
     const box = named(graph, 'box')

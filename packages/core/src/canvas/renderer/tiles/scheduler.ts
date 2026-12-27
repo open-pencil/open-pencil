@@ -1,3 +1,5 @@
+import { partition } from 'es-toolkit/array'
+
 import { insertAll } from '@open-pencil/std/arrays'
 
 import { rendererNow } from '#core/canvas/renderer/clock'
@@ -24,6 +26,8 @@ export interface TileJobResult {
   overBudget: boolean
   /** The job made progress but is not done; it stays first in the queue for the next frame. */
   deferred?: boolean
+  /** The tile is drawn and waits for its programs elsewhere: the job is over, but not complete. */
+  awaiting?: boolean
   allocationMs?: number
   drawMs?: number
   flushMs?: number
@@ -133,6 +137,26 @@ export class TileScheduler {
     this.jobs.sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority])
   }
 
+  /**
+   * Runs only the queued jobs matching `predicate`, on a budget of their own within the frame,
+   * adding to the `metrics` of the frame's earlier run.
+   */
+  runMatching(
+    predicate: (job: TileJob) => boolean,
+    execute: (job: TileJob, remainingMs: number) => TileJobResult,
+    budgetMs: number,
+    metrics: TileSchedulerMetrics
+  ): void {
+    const [matching, rest] = partition(this.jobs, predicate)
+    this.jobs = matching
+    try {
+      this.runFrame(execute, budgetMs, Number.POSITIVE_INFINITY, metrics)
+    } finally {
+      this.jobs = rest.concat(this.jobs)
+      metrics.remaining = this.jobs.length
+    }
+  }
+
   /** Drops queued jobs matching `predicate` and returns how many it dropped. */
   discard(predicate: (job: TileJob) => boolean): number {
     const previousCount = this.jobs.length
@@ -141,18 +165,18 @@ export class TileScheduler {
   }
 
   /**
-   * Runs queued jobs until `budgetMs` is spent. A job estimated to overrun it is skipped when a
-   * fallback exists, except that the frame's first job may overrun up to `firstJobLimitMs`: an
+   * Runs queued jobs until `budgetMs` is spent. A job estimated to overrun it is skipped unless
+   * nothing stands in for what the view shows, except that the frame's first job may overrun up to `firstJobLimitMs`: an
    * idle renderer sets no limit so it always makes progress, and a moving one sets a small one
    * so an affordable tile still fills in while the expensive ones ahead of it wait for idle.
    */
   runFrame(
     execute: (job: TileJob, remainingMs: number) => TileJobResult,
     budgetMs: number = this.budgetMs,
-    firstJobLimitMs = Number.POSITIVE_INFINITY
+    firstJobLimitMs = Number.POSITIVE_INFINITY,
+    metrics = emptyTileSchedulerMetrics()
   ): TileSchedulerMetrics {
     const frameStart = this.now()
-    const metrics = emptyTileSchedulerMetrics()
 
     let jobsExecuted = 0
     const deferred: TileJob[] = []
@@ -167,7 +191,7 @@ export class TileScheduler {
         metrics.staleJobsDiscarded++
         continue
       }
-      if (!mandatory && job.fallbackAvailable && elapsed + job.estimatedCost > budgetMs) {
+      if (!mandatory && elapsed + job.estimatedCost > budgetMs) {
         if (jobsExecuted > 0) {
           metrics.skippedWithFallback++
           break
@@ -212,6 +236,7 @@ export class TileScheduler {
       metrics.deferredJobs++
       return false
     }
+    if (result.awaiting) return true
     if (result.overBudget || result.renderMs > budgetMs) metrics.overBudgetJobs++
     if (mandatory) metrics.mandatoryCompleted++
     else metrics.interruptibleCompleted++

@@ -10,7 +10,8 @@ import { onceOnServer, shareRoomUploads, uploadStoredDocument } from '@/app/clou
 import type { EditorStore } from '@/app/editor/session'
 import { createMemoryLocalCanvasStore, type LocalCanvasStore } from '@/app/storage/local-store'
 import { resetLocalCanvasStoreForTests } from '@/app/storage/local-store/store'
-import { createMemoryOutbox, resetOutboxForTests } from '@/app/storage/sync'
+import { createMemoryOutbox, getOutbox, resetOutboxForTests } from '@/app/storage/sync'
+import { PARKED_ATTEMPT_AT } from '@/app/storage/sync/types'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 /**
  * A room of tabs whose channel delivers to everyone else, or to one tab when named; `overheard`
@@ -216,6 +217,26 @@ describe('uploading the document a tab shows', () => {
     emitStorageWorkspaceEvent({ providerId: 'cloud', documentId: 'doc', kind: 'changed' })
     expect(await asking).toBe('ticket')
     expect(calls).toBe(2)
+  })
+
+  test('a document is asked again once a first save of it landed, while a later one waits', async () => {
+    // A first save uploaded, creating the document, and a later one waits on a conflict.
+    await local.updateMeta('doc', { syncedRevision: 1, syncedRemoteRevision: 'r1' })
+    await getOutbox().enqueue({
+      canvasId: 'doc',
+      type: 'putCanvas',
+      revision: 2,
+      nextAttemptAt: PARKED_ATTEMPT_AT,
+      conflict: { remoteRevision: 'r2' }
+    })
+    const answers = [new CloudAPIError('Not found', 404)]
+    const request = async () => {
+      const answer = answers.shift()
+      if (answer) throw answer
+      return 'ticket'
+    }
+
+    expect(await onceOnServer('doc', request)).toBe('ticket')
   })
 
   test('a document its server still does not know after uploading, or another error, fails', async () => {

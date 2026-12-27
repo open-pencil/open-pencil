@@ -255,6 +255,11 @@ describe('parsePenFile — icons', () => {
     expect(graph.getChildren('icon').map((glyph) => [glyph.x, glyph.y])).toEqual([[33, 0]])
   })
 
+  test('draws the glyph translucent at a hex alpha in the fill', () => {
+    const { calls } = drawn({ fill: '#CC000066' })
+    expect(calls.map((call) => call.color)).toEqual([{ r: 0.8, g: 0, b: 0, a: 0x66 / 255 }])
+  })
+
   test('draws a Material Symbol from its set at the icon weight, 200 by default', () => {
     // A variable that holds no weight leaves the default.
     for (const [weight, expected] of [

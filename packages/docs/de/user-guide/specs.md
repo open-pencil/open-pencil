@@ -99,3 +99,15 @@ Aus einer Figma-Spec kopierte Blöcke werden auf der Arbeitsfläche als Spec aus
 Ein Kommentar, der an eine Spec geheftet ist, bleibt an dem Block, an dem er hinterlassen wurde, auch wenn sich die Blöcke darüber ändern, und an der Spec, wenn dieser Block entfernt wird.
 
 Agenten platzieren, lesen und bearbeiten Specs genauso, mit den Werkzeugen `create_spec`, `get_spec`, `edit_spec` und `set_spec`. Siehe [MCP-Server](/developers/mcp-server#specs).
+
+## Ein Designsystem in DESIGN.md pflegen
+
+Eine [DESIGN.md](https://github.com/google-labs-code/design.md) beschreibt ein Designsystem für Coding-Agenten: Ihre Tokens stehen im Front Matter am Anfang der Datei, danach folgt Text dazu, wie man sie verwendet. Eine Spec, die eine DESIGN.md ist, hält dieses Front Matter und die Variablen und Textstile des Dokuments im Gleichklang.
+
+1. Öffne eine Datei namens `DESIGN.md` oder ziehe sie hinein, oder wähle eine Spec und wähle im Abschnitt Spec **Zu DESIGN.md machen**; **Synchronisierung beenden** macht daraus wieder einfaches Markdown. Um mit dem Dokument zu beginnen, wähle im Kopieren-Menü des Variablen-Fensters **DESIGN.md-Spec platzieren**: Sie führt die Farben, Längen, Bewegungen, Textstile und Komponenten des Dokuments unter den Abschnitten von DESIGN.md auf.
+2. Ändere eine Variable oder einen Textstil, und das Front Matter zeigt den neuen Wert.
+3. Ändere einen Wert im Front Matter, auf der Leinwand oder im Code-Tab, und die Variable oder der Textstil, aus dem er stammt, ändert sich mit. Ein neuer Farb-, Längen- oder Bewegungstoken wird zu einer Variable in der Sammlung, die nach dem Designsystem benannt ist, ein neuer Typografie-Token zu einem Textstil. Eine Easing-Funktion, die keine kubische Bézierkurve ist, etwa `steps(4, end)`, bleibt nur im Front Matter. **Rückgängig** nimmt die Änderung zurück.
+
+Um die Datei zu speichern, füge im Abschnitt **Export** der Spec einen Export hinzu und wähle **DESIGN.md**. Eine DESIGN.md hat keine Modi, daher enthält sie den Standardmodus jeder Sammlung; Variablen, für die sie keinen Platz hat, etwa Text oder Booleans, werden ausgelassen, und ein aus dem Front Matter entfernter Token lässt seine Variable unberührt.
+
+Im Text zeigt ein Verweis wie `{colors.primary}` den Wert der Variable, die er nennt, bei einer Farbe mit Farbfeld, und folgt ihm, wenn er sich ändert. Ein Verweis auf einen Typografie-Token bleibt, wie er geschrieben ist, da Textstile keine Variablen sind.

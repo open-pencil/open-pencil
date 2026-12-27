@@ -1,6 +1,12 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { SLIDE_ANIMATION } from '#core-tests/helpers/lottie'
+
+import { createEditor, type Editor } from '@open-pencil/core'
+import { readLottie } from '@open-pencil/scene-graph/lottie'
+import { expectDefined } from '@open-pencil/test-support/assert'
+
+import { dotLottieArchive } from '#core/io/formats/lottie'
 
 function svgFile(name = 'mark.svg', width = 40, height = 20) {
   return new File(
@@ -60,5 +66,50 @@ describe('dropped file placement', () => {
     const frame = editor.graph.getChildren(editor.state.currentPageId)[0]
     expect(frame.name).toBe('fallback')
     expect(frame.type).toBe('FRAME')
+  })
+})
+
+describe('dropped Lottie animations', () => {
+  const editors: Editor[] = []
+  afterEach(() => {
+    for (const editor of editors.splice(0)) editor.dispose()
+  })
+  const lottieEditor = () => {
+    const editor = createEditor()
+    editors.push(editor)
+    return editor
+  }
+
+  test('a Lottie file becomes a frame of layers that Motion plays, as one undo step', async () => {
+    const editor = lottieEditor()
+    await editor.placeFiles([new File([JSON.stringify(SLIDE_ANIMATION)], 'slide.json')], 200, 100)
+    const [frame] = editor.graph.getChildren(editor.state.currentPageId)
+    expect(frame).toMatchObject({ type: 'FRAME', name: 'slide', width: 100, height: 50 })
+    expect(frame.timeline).toMatchObject({ duration: 1, loop: true })
+    const moving = editor.graph
+      .getChildren(frame.id)
+      .find((layer) => Object.keys(layer.keyframeTracks).length > 0)
+    expect(Object.keys(expectDefined(moving).keyframeTracks)).toContain('motion/translationX')
+    expect(editor.undo.undoLabel).toBe('Place files')
+    editor.undoAction()
+    expect(editor.graph.getChildren(editor.state.currentPageId)).toHaveLength(0)
+  })
+
+  test('a .lottie archive imports the animation it holds', async () => {
+    const editor = lottieEditor()
+    const archive = dotLottieArchive(SLIDE_ANIMATION)
+    await editor.placeFiles([new File([archive.slice()], 'slide.lottie')], 200, 100)
+    const [frame] = editor.graph.getChildren(editor.state.currentPageId)
+    expect(frame).toMatchObject({ type: 'FRAME', width: 100, height: 50 })
+    // The frame keeps the archive as it came.
+    const lottie = expectDefined(readLottie(frame))
+    expect(lottie.format).toBe('lottie')
+    expect(editor.graph.images.get(lottie.source)).toEqual(archive)
+  })
+
+  test('JSON that is no animation places nothing', async () => {
+    const editor = lottieEditor()
+    expect(await editor.placeFiles([new File(['{"name":"x"}'], 'data.json')], 0, 0)).toBe(false)
+    expect(editor.graph.getChildren(editor.state.currentPageId)).toHaveLength(0)
   })
 })

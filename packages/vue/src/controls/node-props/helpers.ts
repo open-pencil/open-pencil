@@ -4,6 +4,7 @@ import type { ComputedRef } from 'vue'
 import type { Editor } from '@open-pencil/core'
 import type { Effect, Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
 
+import { useNodePreview } from '#vue/controls/node-preview/use'
 import { useSelectedNodeState } from '#vue/editor/selection-state/nodes'
 
 export const MIXED = Symbol('mixed')
@@ -154,48 +155,26 @@ export function createNodePropArrayActions({
   return { targetNodes, updateArrayItem, removeArrayItem, toggleArrayVisibility }
 }
 
+/** Previews one property on every selected layer until the edit commits or cancels. */
 export function createNodePropScrubActions(store: Editor) {
-  const previousValues = new Map<string, Record<string, number | string>>()
-
-  function storePreviousValues(key: string) {
-    for (const n of store.getSelectedNodes()) {
-      let rec = previousValues.get(n.id)
-      if (!rec) {
-        rec = {}
-        previousValues.set(n.id, rec)
-      }
-      if (!(key in rec)) {
-        rec[key] = n[key as keyof SceneNode] as number | string
-      }
-    }
-  }
+  const preview = useNodePreview(store)
 
   function updateProp(key: string, value: number | string) {
-    if (store.getSelectedNodes().length > 1) {
-      storePreviousValues(key)
-      for (const n of store.getSelectedNodes()) {
-        store.updateNode(n.id, { [key]: value })
-      }
-    } else {
-      const node = store.getSelectedNode()
-      if (node) store.updateNode(node.id, { [key]: value })
-    }
+    preview.update(
+      store.getSelectedNodes().map((node) => node.id),
+      { [key]: value },
+      `Change ${key}`
+    )
   }
 
-  function commitProp(key: string, _value: number | string, previous: number | string) {
-    if (store.getSelectedNodes().length > 1) {
-      for (const n of store.getSelectedNodes()) {
-        const prev = previousValues.get(n.id)?.[key] ?? previous
-        store.commitNodeUpdate(n.id, { [key]: prev }, `Change ${key}`)
-      }
-      previousValues.clear()
-    } else {
-      const node = store.getSelectedNode()
-      if (node) {
-        store.commitNodeUpdate(node.id, { [key]: previous }, `Change ${key}`)
-      }
-    }
+  function commitProp(_key: string, _value: number | string, _previous: number | string) {
+    preview.commit()
   }
 
-  return { updateProp, commitProp }
+  /** Puts back each layer's own value, which a mixed field has no single value for. */
+  function cancelProp(_key: string) {
+    preview.cancel()
+  }
+
+  return { updateProp, commitProp, cancelProp }
 }

@@ -1,5 +1,6 @@
 import { computed, defineComponent, h, shallowRef, watch, type Component, type PropType } from 'vue'
 
+import { memoryPressure } from '@/app/shell/memory/pressure'
 import { allTabs, type Tab } from '@/app/tabs'
 import { warmTabs } from '@/app/tabs/warm/preference'
 
@@ -20,9 +21,13 @@ export function useWarmWorkspaces(shown: () => { tab: Tab; key: string } | null)
   const warm = shallowRef<readonly WarmWorkspace[]>([])
   const components = new Map<string, Component>()
 
-  /** Keeps the editors shown last: the one in front, if a document is, and `warmTabs` more. */
+  /**
+   * Keeps the editors shown last: the one in front, if a document is, and `warmTabs` more, or none
+   * more while the system is short of memory.
+   */
   function trim(entries: readonly WarmWorkspace[]): readonly WarmWorkspace[] {
-    const kept = warmTabs.value + (shown() ? 1 : 0)
+    const others = memoryPressure.value === 'normal' ? warmTabs.value : 0
+    const kept = others + (shown() ? 1 : 0)
     return entries.length > kept ? entries.slice(entries.length - kept) : entries
   }
 
@@ -36,8 +41,9 @@ export function useWarmWorkspaces(shown: () => { tab: Tab; key: string } | null)
     { immediate: true }
   )
 
-  // Fewer tabs asked for in Settings unmount the editors left longest ago at once.
-  watch(warmTabs, () => {
+  // Fewer tabs asked for in Settings, or memory running short, unmount the editors left longest
+  // ago at once; more come back as their tabs are shown again.
+  watch([warmTabs, memoryPressure], () => {
     const kept = trim(warm.value)
     if (kept !== warm.value) warm.value = kept
   })

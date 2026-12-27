@@ -104,6 +104,18 @@ describe('useChatSubmission', () => {
     expect(chat.sending.value).toBeNull()
   })
 
+  test('an answer to a tool call waits out a message on its way, which still sends', async () => {
+    const connected = Promise.withResolvers<Chat<UIMessage> | null>()
+    const ensureChat = mock(() => connected.promise)
+    const { chat } = submission(ensureChat)
+    const submitted = chat.submit(message)
+    await chat.answer('approval', true)
+    expect(ensureChat).toHaveBeenCalledTimes(1)
+    connected.resolve(fakeChat())
+    expect(await submitted).toBe(true)
+    expect(chat.sending.value).toBeNull()
+  })
+
   test('stops showing a message that never reached the chat', async () => {
     const { chat } = submission(async () => null)
     const submitted = chat.submit(message)

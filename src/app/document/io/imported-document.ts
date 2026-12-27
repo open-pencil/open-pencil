@@ -8,7 +8,7 @@ export async function applyImportedDocument(
   editor: Editor,
   imported: SceneGraph,
   load?: DocumentLoadSession,
-  { prepare = true, canReplace }: { prepare?: boolean; canReplace?: () => boolean } = {}
+  { prepare = true, beforeReplace }: { prepare?: boolean; beforeReplace?: () => void } = {}
 ) {
   const firstPage = imported.getPages()[0] as SceneNode | undefined
   const pageId = firstPage?.id ?? imported.rootId
@@ -32,13 +32,15 @@ export async function applyImportedDocument(
   } else {
     load?.signal.throwIfAborted()
   }
-  if (canReplace && !canReplace()) {
-    editor.releaseGraphResources(imported)
-    return false
-  }
 
   // The outgoing document's reader worker and archive copies go with it once it is replaced: the
   // tab never returns to that graph, and a large document does not fit in a page twice.
+  try {
+    beforeReplace?.()
+  } catch (error) {
+    editor.releaseGraphResources(imported)
+    throw error
+  }
   const outgoing = editor.graph
   try {
     editor.replaceGraph(imported)
@@ -61,5 +63,4 @@ export async function applyImportedDocument(
       .catch((error: unknown) => {
         if (!load?.signal.aborted || editor.graph !== imported) throw error
       })
-  return true
 }

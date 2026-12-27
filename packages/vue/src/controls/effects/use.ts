@@ -1,4 +1,4 @@
-import { ref, shallowRef } from 'vue'
+import { computed, ref } from 'vue'
 
 import {
   effectOptions,
@@ -11,8 +11,9 @@ import {
   isBlur,
   noiseTypeChange,
   isShadow,
-  type EffectChange,
-  type EffectEditSnapshot
+  selectionSpreadBlocker,
+  spreadBlockerLabel,
+  type EffectChange
 } from '#vue/controls/effects/helpers'
 import { useNodeProps } from '#vue/controls/node-props/use'
 import { useEditor } from '#vue/editor/context'
@@ -28,8 +29,8 @@ export function useEffectsControls() {
 
   const expandedIndex = ref<number | null>(null)
   const { nodes } = useNodeProps()
-  const effectsBeforeScrub = shallowRef<Map<string, EffectEditSnapshot> | null>(null)
-  const editActions = createEffectEditActions(editor, effectsBeforeScrub)
+  const spreadBlocker = computed(() => selectionSpreadBlocker(nodes.value))
+  const editActions = createEffectEditActions(editor)
   const controlActions = createEffectControlActions(expandedIndex)
 
   return {
@@ -42,6 +43,13 @@ export function useEffectsControls() {
     createDefaultEffect,
     isShadow,
     isBlur,
+    /**
+     * What keeps the selection's shadows from spreading: `type` for a layer that never spreads,
+     * whose field shows 0 as Figma's does, `fill` or `clip` for a frame, which keeps its value.
+     */
+    spreadBlocker,
+    /** Why the Spread field is disabled, in the current language, or null when it is not. */
+    spreadDisabledLabel: computed(() => spreadBlockerLabel(spreadBlocker.value)),
     blurKindChange,
     noiseTypeChange,
     grainSizeChange,
@@ -51,6 +59,8 @@ export function useEffectsControls() {
     /** Applies a change to one effect on every selected layer in one undo step. */
     commitEffect: (index: number, changes: EffectChange) =>
       editActions.commitEffect(nodes.value, index, changes),
+    /** Puts back what a cancelled scrub previewed on every selected layer. */
+    cancelEffect: editActions.cancelEffect,
     ...controlActions
   }
 }

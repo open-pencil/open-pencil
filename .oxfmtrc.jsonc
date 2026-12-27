@@ -14,7 +14,9 @@
     "packages/demos/.webreel/",
     "packages/scene-graph/tests/connectors/*.json",
     "packages/mermaid/src/upstream/",
-    "tools/release/release-packages/src/notices/rust.hbs"
+    "tools/release/release-packages/src/notices/rust.hbs",
+    // Third-party files kept byte for byte, as their notice says.
+    "tools/generate/demo/src/motion/assets/"
   ],
   "trailingComma": "none",
   "tabWidth": 2,
@@ -26,7 +28,16 @@
     "order": "asc",
     "ignoreCase": true,
     "newlinesBetween": true,
-    "internalPattern": ["@open-pencil/", "@/", "#core/", "#vue/", "#cli/", "#mcp/", "#tests/"],
+    "internalPattern": [
+      "@open-pencil/",
+      "@/",
+      "#core/",
+      "#vue/",
+      "#cli/",
+      "#mcp/",
+      "#storybook/",
+      "#tests/"
+    ],
     "customGroups": [
       {
         "groupName": "type-workspace",
@@ -48,12 +59,12 @@
       },
       {
         "groupName": "type-package-alias",
-        "elementNamePattern": ["#core/**", "#vue/**", "#cli/**", "#mcp/**"],
+        "elementNamePattern": ["#core/**", "#vue/**", "#cli/**", "#mcp/**", "#storybook/**"],
         "modifiers": ["type"]
       },
       {
         "groupName": "package-alias",
-        "elementNamePattern": ["#core/**", "#vue/**", "#cli/**", "#mcp/**"]
+        "elementNamePattern": ["#core/**", "#vue/**", "#cli/**", "#mcp/**", "#storybook/**"]
       },
       {
         "groupName": "type-test-alias",

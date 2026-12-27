@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 
@@ -6,6 +5,8 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppFormField from '@/components/ui/input/AppFormField.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import { useHeldContent } from '@/components/ui/overlay/held'
+
+import preview from '#storybook/preview'
 
 import AppConfirmationDialog from './AppConfirmationDialog.vue'
 import AppDialog from './AppDialog.vue'
@@ -16,16 +17,18 @@ import AppDialogHeader from './AppDialogHeader.vue'
 import AppDialogRoot from './AppDialogRoot.vue'
 import AppFormDialog from './AppFormDialog.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Overlays/Dialog',
   component: AppDialogRoot,
-  tags: ['autodocs']
-} satisfies Meta<typeof AppDialogRoot>
+  tags: ['autodocs'],
+  parameters: {
+    docs: {
+      description: { component: 'A dialog, drawn open in the kit without the backdrop around it.' }
+    }
+  }
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Standard: Story = {
+export const Standard = meta.story({
   render: () => ({
     components: { AppDialogBody, AppDialogFooter, AppDialogHeader, AppDialogRoot, AppButton },
     setup() {
@@ -49,9 +52,9 @@ export const Standard: Story = {
     await userEvent.click(body.getByRole('button', { name: 'Done' }))
     await expect(body.queryByRole('dialog')).not.toBeInTheDocument()
   }
-}
+})
 
-export const Confirmation: Story = {
+export const Confirmation = meta.story({
   render: () => ({
     components: { AppButton, AppConfirmationDialog },
     setup() {
@@ -71,9 +74,9 @@ export const Confirmation: Story = {
     await userEvent.click(body.getByRole('button', { name: 'Cancel' }))
     await expect(body.queryByRole('alertdialog')).not.toBeInTheDocument()
   }
-}
+})
 
-export const SemanticWrapper: Story = {
+export const SemanticWrapper = meta.story({
   render: () => ({
     components: { AppButton, AppDialog },
     setup() {
@@ -91,13 +94,13 @@ export const SemanticWrapper: Story = {
       </AppDialog>
     `
   })
-}
+})
 
 /**
  * A confirmation whose `open` follows a target that closing clears, as a list's remove action
  * does. The dialog keeps naming the target while it animates closed.
  */
-export const TargetedConfirmation: Story = {
+export const TargetedConfirmation = meta.story({
   render: () => ({
     components: { AppButton, AppConfirmationDialog },
     setup() {
@@ -121,13 +124,13 @@ export const TargetedConfirmation: Story = {
       />
     `
   })
-}
+})
 
 /**
  * A dialog that is one form: it opens on its field, an empty name is caught in place and takes
  * focus back, Enter submits, and a failed submit shows why under the fields. The name starts empty each time it opens.
  */
-export const Form: Story = {
+export const Form = meta.story({
   render: () => ({
     components: { AppButton, AppDialogCancel, AppFormDialog, AppFormField, AppInput },
     setup() {
@@ -187,13 +190,13 @@ export const Form: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Rename workspace' }))
     await expect(await body.findByLabelText('Name')).toHaveValue('')
   }
-}
+})
 
 /**
  * Enter in a field submits only while the submit button can be pressed: a disabled or loading
  * button blocks it, as the browser blocks a form's implicit submission.
  */
-export const FormSubmitBlocked: Story = {
+export const FormSubmitBlocked = meta.story({
   render: () => ({
     components: { AppButton, AppDialogCancel, AppFormDialog, AppFormField, AppInput },
     setup() {
@@ -233,13 +236,13 @@ export const FormSubmitBlocked: Story = {
     await userEvent.type(name, '{Enter}')
     await expect(canvas.getByText('Sent 1')).toBeVisible()
   }
-}
+})
 
 /**
  * Deleting something that can't be brought back waits for its name, typed in any letter case;
  * Enter confirms once it matches.
  */
-export const TypedConfirmation: Story = {
+export const TypedConfirmation = meta.story({
   render: () => ({
     components: { AppButton, AppConfirmationDialog },
     setup() {
@@ -275,13 +278,13 @@ export const TypedConfirmation: Story = {
     await userEvent.type(typed, ' TEAM {Enter}')
     await expect(canvas.getByText('Deleted')).toBeVisible()
   }
-}
+})
 
 /**
  * Actions sit at the end, Cancel first and the main action last; a separate action, here Delete,
  * goes in the footer's start slot. A footer's `ui` can restyle it but not move its actions.
  */
-export const FooterStartAction: Story = {
+export const FooterStartAction = meta.story({
   render: () => ({
     components: { AppButton, AppDialogBody, AppDialogFooter, AppDialogHeader, AppDialogRoot },
     setup() {
@@ -314,4 +317,30 @@ export const FooterStartAction: Story = {
     await expect(remove.right).toBeLessThan(cancel.left)
     await expect(cancel.right).toBeLessThan(save.left)
   }
-}
+})
+
+type DialogArgs = { size: 'sm' | 'md' | 'lg' }
+
+/**
+ * A dialog drawn open in each size, as OpenPencil's own UI kit draws it (`parameters.openpencil`).
+ * Open on its own, it stays off the docs page, where it would cover the other stories.
+ */
+export const Variants = meta.type<{ args: DialogArgs }>().story({
+  tags: ['!autodocs'],
+  args: { size: 'md' },
+  argTypes: { size: { control: 'select', options: ['sm', 'md', 'lg'] } },
+  parameters: { openpencil: { variants: { size: 'Size' }, cell: { width: 800, height: 240 } } },
+  render: (args: DialogArgs) => ({
+    components: { AppDialog, AppButton },
+    setup: () => ({ args, open: ref(true) }),
+    template: `
+      <AppDialog v-model:open="open" :size="args.size" heading="Publish library"
+        description="Files that use it get the update the next time they open." close-label="Close">
+        <p class="text-xs text-muted">12 components, 4 styles</p>
+        <template #footer>
+          <AppButton variant="ghost" @click="open = false">Cancel</AppButton>
+          <AppButton variant="solid" color="primary" @click="open = false">Publish</AppButton>
+        </template>
+      </AppDialog>`
+  })
+})

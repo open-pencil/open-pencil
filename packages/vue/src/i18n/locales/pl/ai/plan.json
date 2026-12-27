@@ -1,0 +1,11 @@
+{
+  "mode": "Tryb",
+  "modeBuild": "Buduj",
+  "modeBuildHint": "Wprowadza zmiany, o które prosisz",
+  "modePlan": "Planuj",
+  "modePlanHint": "Zapisuje plan jako specyfikację na płótnie i nie zmienia niczego innego",
+  "cardTitle": "Plan",
+  "build": "Buduj",
+  "buildRequest": "Zrealizuj plan z {plan}.",
+  "specMissing": "Specyfikacja planu została usunięta."
+}

@@ -1,0 +1,11 @@
+{
+  "mode": "Modus",
+  "modeBuild": "Umsetzen",
+  "modeBuildHint": "Nimmt die gewünschten Änderungen vor",
+  "modePlan": "Planen",
+  "modePlanHint": "Schreibt einen Plan als Spec auf die Leinwand und ändert sonst nichts",
+  "cardTitle": "Plan",
+  "build": "Umsetzen",
+  "buildRequest": "Setze den Plan in {plan} um.",
+  "specMissing": "Die Spec des Plans wurde gelöscht."
+}

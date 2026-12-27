@@ -1,16 +1,17 @@
 import { print } from 'esrap'
 import tsx from 'esrap/languages/tsx'
 
-import { isNode, type SyntaxNode } from './estree'
+import { withQuotedStrings, type SyntaxNode } from './estree'
 
 /**
  * JSX attribute strings end at `"`, decode `&` entities, and keep backslashes literally,
  * so the printer's escapes for backslashes and line breaks would change the value. JSX
  * text also treats braces and angle brackets as syntax and trims whitespace at line
- * edges. Anything else is written as a string literal, which the printer escapes.
+ * edges, and Babel reads a tab in it as a space. Anything else is written as a string
+ * literal, which the printer escapes.
  */
 const LITERAL_ATTRIBUTE = /^[^"&\\\r\n]*$/
-const LITERAL_TEXT = /^[^{}<>&\r\n]*$/
+const LITERAL_TEXT = /^[^{}<>&\t\r\n]*$/
 
 export const identifier = (name: string): SyntaxNode => ({ type: 'JSXIdentifier', name })
 
@@ -124,19 +125,7 @@ export function fragment(children: SyntaxNode[], depth: number): SyntaxNode {
 }
 
 export function printJSX(node: SyntaxNode): string {
-  return print(node, tsx({ quotes: 'double' }), { indent: '  ' }).code
-}
-
-/** A copy without strings' source spelling, so the printer quotes every string the same way. */
-function withoutRawStrings(node: SyntaxNode): SyntaxNode {
-  const copy: SyntaxNode = { ...node }
-  if (node.type === 'Literal' && typeof node.value === 'string') delete copy.raw
-  for (const [key, value] of Object.entries(node)) {
-    if (Array.isArray(value))
-      copy[key] = value.map((item: unknown) => (isNode(item) ? withoutRawStrings(item) : item))
-    else if (isNode(value)) copy[key] = withoutRawStrings(value)
-  }
-  return copy
+  return print(withQuotedStrings(node, 'double'), tsx({ quotes: 'double' }), { indent: '  ' }).code
 }
 
 /**
@@ -144,5 +133,6 @@ function withoutRawStrings(node: SyntaxNode): SyntaxNode {
  * parsed from a template and strings built here print with the same double quotes.
  */
 export function printModule(program: SyntaxNode): string {
-  return print(withoutRawStrings(program), tsx({ quotes: 'double' }), { indent: '  ' }).code
+  return print(withQuotedStrings(program, 'double'), tsx({ quotes: 'double' }), { indent: '  ' })
+    .code
 }

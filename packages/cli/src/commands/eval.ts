@@ -7,7 +7,7 @@ import { errorMessage } from '@open-pencil/std/errors'
 import { isAppMode, requireFile, rpc } from '#cli/app/client'
 import { appPageTargetRPCArgs, pageOptions } from '#cli/app/target'
 import { printError } from '#cli/format'
-import { documentWriteOptions, editDocument, writeFigDocument } from '#cli/headless'
+import { documentWriteOptions, editDocument, editDocumentFile } from '#cli/headless'
 import { openHeadlessFigma } from '#cli/tool-data'
 
 function printResult(value: unknown, json: boolean) {
@@ -28,7 +28,7 @@ function serializeResult(value: unknown): unknown {
 }
 
 export default defineCommand({
-  meta: { description: 'Execute JavaScript with Figma plugin API' },
+  meta: { name: 'eval', description: 'Execute JavaScript with Figma plugin API' },
   args: {
     file: {
       type: 'positional',
@@ -65,28 +65,30 @@ export default defineCommand({
     }
 
     const file = requireFile(args.file)
-    const { graph, figma } = await openHeadlessFigma(file, args)
+    const outPath = args.output || (args.write ? file : undefined)
+    await editDocumentFile(file, outPath, async (save) => {
+      const { graph, figma } = await openHeadlessFigma(file, args)
 
-    let result: unknown
-    try {
-      result = await editDocument(graph, () => compileScript(code)(figma))
-    } catch (err) {
-      printError(errorMessage(err))
-      process.exit(1)
-    }
-
-    if (!args.quiet && result !== undefined) {
-      printResult(serializeResult(result), !!args.json)
-    }
-
-    if (args.write || args.output) {
-      const outPath = args.output ? args.output : file
-      // A script's edits that nothing read yet are laid out before saving, as Figma saves them.
-      flushPendingLayout(graph)
-      await writeFigDocument(graph, outPath)
-      if (!args.quiet) {
-        console.error(`Written to ${outPath}`)
+      let result: unknown
+      try {
+        result = await editDocument(graph, () => compileScript(code)(figma))
+      } catch (err) {
+        printError(errorMessage(err))
+        process.exit(1)
       }
-    }
+
+      if (!args.quiet && result !== undefined) {
+        printResult(serializeResult(result), !!args.json)
+      }
+
+      if (outPath) {
+        // A script's edits that nothing read yet are laid out before saving, as Figma saves them.
+        flushPendingLayout(graph)
+        await save(graph)
+        if (!args.quiet) {
+          console.error(`Written to ${outPath}`)
+        }
+      }
+    })
   }
 })

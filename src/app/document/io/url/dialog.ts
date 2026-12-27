@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 
+import { parseWebAddress } from '@open-pencil/core/io/remote'
 import { errorMessage, isAbortError } from '@open-pencil/std/errors'
 import { messageStores } from '@open-pencil/vue/i18n'
 
@@ -7,7 +8,7 @@ import { notificationMessages } from '@/app/i18n/notifications'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { toast } from '@/app/shell/ui'
 
-import { fetchWebAddress, openRemoteFile, parseWebAddress, type OpenableRemoteFile } from './open'
+import { fetchWebAddress, openRemoteFile, type OpenableRemoteFile } from './open'
 import { WEB_PAGE_VIEWPORTS } from './viewport'
 
 /** Whether File → Open from URL… is showing its dialog. */

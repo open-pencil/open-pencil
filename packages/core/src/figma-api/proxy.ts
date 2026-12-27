@@ -1,5 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { attachedConnectors } from '@open-pencil/scene-graph/connectors'
+import { attachedConnectors, movedFreeEnds } from '@open-pencil/scene-graph/connectors'
+import { getParentToContainerMatrix } from '@open-pencil/scene-graph/coordinate'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
 import {
   createsComponentCycle,
@@ -7,6 +8,7 @@ import {
   usedMainComponents,
   recordInstanceOverride
 } from '@open-pencil/scene-graph/instances'
+import Matrix from '@open-pencil/scene-graph/matrix'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import type { SkiaRenderer } from '#core/canvas'
@@ -250,9 +252,10 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     const n = this.#raw()
     if (n.type !== 'INSTANCE') throw new Error('detachInstance() can only be called on instances')
     assertNodeEditable(this.#graph, this[INTERNAL_ID])
-    this.#graph.detachInstance(n.id)
+    // A nested instance is detached with the instances around it, which gives it a new id.
+    const frame = this.#graph.detachInstance(n.id)
     // The node is a frame once detached, which `wrapNode` has no way to tell.
-    return this[INTERNAL_API].wrapNode(n.id) as FigmaFrameNode
+    return this[INTERNAL_API].wrapNode(frame?.id ?? n.id) as FigmaFrameNode
   }
 
   /** Points this instance at another component, as Figma's swapComponent does. */
@@ -302,8 +305,20 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     if (!child) return
     const previousParentId = child.parentId
     const transform = containerTransform(child, scene)
+    const toContainer = getParentToContainerMatrix(child, scene)
+    const { connectorStart, connectorEnd } = child
     scene.reparentNode(childId, this[INTERNAL_ID])
     setContainerTransform(scene, child, transform)
+    if (child.type === 'CONNECTOR') {
+      // Its free ends keep their points in the container, as it keeps its place there.
+      const toParent = Matrix.invert(getParentToContainerMatrix(child, scene)) ?? Matrix.identity()
+      const change = Matrix.multiply(toParent, toContainer)
+      const ends = { connectorStart, connectorEnd }
+      scene.updateNode(
+        childId,
+        movedFreeEnds(ends, (point) => Matrix.mapPoint(change, point))
+      )
+    }
     const options = this[INTERNAL_API].groupFitOptions
     fitGroupsAround(scene, previousParentId, options)
     fitGroupsAround(scene, this[INTERNAL_ID], options)
@@ -415,7 +430,7 @@ const proxyInternals = {
   api: INTERNAL_API
 }
 
-installStrokeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
+installStrokeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals, MIXED)
 installStickyNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installSlideNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installConnectorNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)

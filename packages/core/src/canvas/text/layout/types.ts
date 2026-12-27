@@ -1,4 +1,4 @@
-import type { LineMetrics, Paragraph } from '@open-pencil/canvaskit'
+import type { LineMetrics, Paragraph, Paint } from '@open-pencil/canvaskit'
 
 import type { TextLayoutBlockLines } from '#core/canvas/text/layout/lines'
 import type { ParagraphNode } from '#core/canvas/text/paragraph/inputs'
@@ -28,6 +28,8 @@ export interface CheckboxMarker extends MarkerPlacement {
   checked: boolean
   /** The color it is drawn in: the list's first character's. */
   color: Float32Array
+  /** The paint it is drawn in instead, when the text is built in paints. */
+  paint?: Paint
 }
 
 export type TextLayoutMarker = TextMarker | CheckboxMarker

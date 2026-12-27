@@ -1,1 +1,0 @@
-- A coding agent's running tool call keeps its spinner turning as the agent starts more calls, instead of starting the turn over with each one (#2689).

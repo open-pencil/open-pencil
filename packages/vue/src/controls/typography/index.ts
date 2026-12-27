@@ -1,6 +1,7 @@
 export { useTypography } from './use'
 export type { UseTypographyOptions } from './use'
 export type { TypographyAxis } from './axes'
+export { fontAxisName } from './axis-name'
 export {
   featureEnabled,
   numberPositionChanges,

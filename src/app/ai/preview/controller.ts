@@ -1,8 +1,11 @@
 import { noop, useDebounceFn, useEventListener } from '@vueuse/core'
 
-import { createStreamingJSXParser, type JSXPreviewNode } from '@open-pencil/design-jsx'
-
-import { readPreviewInput, type RenderPreviewInput } from './input'
+import {
+  createPreviewReader,
+  type PreviewReader,
+  type PreviewRequest,
+  type PreviewTool
+} from './input'
 
 const PREVIEW_INTERVAL_MS = 120
 const MAX_INPUT_LENGTH = 256_000
@@ -19,8 +22,7 @@ interface PreviewDependencies<Target> {
   isCurrent(target: Target): boolean
   build(
     target: Target,
-    tree: JSXPreviewNode,
-    input: RenderPreviewInput,
+    request: PreviewRequest,
     signal: AbortSignal
   ): Promise<PreviewArtifact | null>
 }
@@ -28,8 +30,7 @@ interface PreviewDependencies<Target> {
 interface PreviewCall<Target> {
   target: Target
   input: string
-  jsx: string
-  parser: ReturnType<typeof createStreamingJSXParser>
+  read: PreviewReader
   revision: number
   busy: boolean
   /** Coalesces deltas into at most one preview per interval. */
@@ -40,7 +41,7 @@ interface PreviewCall<Target> {
 }
 
 /** Owns one bounded set of speculative tool calls. Never waits for rendering in a model callback. */
-export function createJSXPreviewController<Target>(deps: PreviewDependencies<Target>) {
+export function createPreviewController<Target>(deps: PreviewDependencies<Target>) {
   const calls = new Map<string, PreviewCall<Target>>()
 
   function finish(id: string): void {
@@ -67,7 +68,7 @@ export function createJSXPreviewController<Target>(deps: PreviewDependencies<Tar
     }
   }
 
-  function start(id: string, signal?: AbortSignal): void {
+  function start(id: string, tool: PreviewTool, signal?: AbortSignal): void {
     finish(id)
     if (signal?.aborted || calls.size >= MAX_PREVIEW_CALLS) return
     const target = deps.capture()
@@ -79,8 +80,7 @@ export function createJSXPreviewController<Target>(deps: PreviewDependencies<Tar
     calls.set(id, {
       target,
       input: '',
-      jsx: '',
-      parser: createStreamingJSXParser(),
+      read: createPreviewReader(tool),
       revision: 0,
       busy: false,
       schedule: () => void scheduledFlush(),
@@ -110,20 +110,12 @@ export function createJSXPreviewController<Target>(deps: PreviewDependencies<Tar
       finish(id)
       return
     }
-    const input = readPreviewInput(call.input)
-    if (!input) return
     const revision = call.revision
     call.busy = true
     try {
-      // Partial JSON decoders may revise an incomplete escape; reset only when not append-only.
-      if (!input.jsx.startsWith(call.jsx)) {
-        call.parser.reset()
-        call.jsx = ''
-      }
-      const snapshot = call.parser.append(input.jsx.slice(call.jsx.length))
-      call.jsx = input.jsx
-      if (!snapshot.tree) return
-      const artifact = await deps.build(call.target, snapshot.tree, input, call.abort.signal)
+      const request = call.read(call.input)
+      if (!request) return
+      const artifact = await deps.build(call.target, request, call.abort.signal)
       if (!artifact) return
       // A newer revision still shows this artifact; `finally` renders the newer one next.
       if (calls.get(id) !== call || call.abort.signal.aborted || !deps.isCurrent(call.target)) {

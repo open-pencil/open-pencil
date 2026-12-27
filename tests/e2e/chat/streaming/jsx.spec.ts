@@ -98,9 +98,17 @@ test('preserves a replacement target until completion and restores it on undo', 
     expect(await documentState(chat.page)).toEqual({ children: [originalId], undo: false })
     await stream.evaluate((s) => s.complete())
     await expect(chat.assistantMessage()).toContainText('Rendered.')
-    expect((await documentState(chat.page)).children).not.toContain(originalId)
+    // The replacement takes the placeholder's place and keeps its id, as replace_id promises.
+    const name = () =>
+      chat.page.evaluate(
+        (id) => window.openPencil?.getStore?.().graph.getNode(id)?.name,
+        originalId
+      )
+    expect(await documentState(chat.page)).toEqual({ children: [originalId], undo: true })
+    expect(await name()).toBe('Streaming card')
     await chat.page.evaluate(() => window.openPencil?.getStore?.().undoAction())
     expect(await documentState(chat.page)).toEqual({ children: [originalId], undo: false })
+    expect(await name()).toBe('Placeholder')
   } finally {
     await stream.evaluate((s) => s.dispose())
     await stream.dispose()

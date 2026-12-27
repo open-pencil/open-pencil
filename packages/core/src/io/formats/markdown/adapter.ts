@@ -1,0 +1,147 @@
+import { basename } from 'pathe'
+
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+
+import { writeDesignMarkdown } from '#core/io/formats/design-md'
+import { renderNodePNG } from '#core/io/formats/raster/adapter'
+import { singleExportNode } from '#core/io/targets'
+import type {
+  ExportRequest,
+  ExportResult,
+  IOFormatAdapter,
+  ReadDocumentInput
+} from '#core/io/types'
+import { createSpec } from '#core/openpencil-api/specs'
+import { readSpecMarkdown } from '#core/specs'
+import { exportSpecBundle } from '#core/specs/bundle'
+
+/** A Markdown file as a document: a spec on a page of its own, both named after the file. */
+async function readMarkdownSpec(
+  input: ReadDocumentInput,
+  { designSystem = false } = {}
+): Promise<SceneGraph> {
+  const graph = new SceneGraph()
+  const page = graph.getPages().at(0)
+  if (!page) throw new Error('A new document has no page')
+  // A command-line tool names the file by its path; only the file's own name is the title.
+  const title = input.name ? basename(input.name).replace(/\.(md|markdown)$/i, '') : undefined
+  if (title) graph.updateNode(page.id, { name: title })
+  // Drawn, its fonts prepared, and laid out, as a script's spec is.
+  const spec = await createSpec(graph, page.id, new TextDecoder().decode(input.data), {
+    designSystem
+  })
+  if (title) graph.updateNode(spec.id, { name: title })
+  return graph
+}
+
+/** The one spec an export of a spec format names; any other target is refused, naming the format. */
+function exportedSpec(request: ExportRequest, format: string): SceneNode {
+  const nodeId = singleExportNode(request.target)
+  const node = nodeId ? request.graph.getNode(nodeId) : undefined
+  if (node?.type !== 'SPEC') throw new Error(`Only a spec exports as ${format}`)
+  return node
+}
+
+export const markdownFormat: IOFormatAdapter<'md'> = {
+  id: 'md',
+  label: 'Markdown',
+  role: 'interchange-document',
+  category: 'document',
+  extensions: ['md', 'markdown'],
+  mimeTypes: ['text/markdown'],
+  support: {
+    readDocument: true,
+    exportSelection: true,
+    exportNode: true
+  },
+  laysOutOnRead: true,
+  matchesFile(fileName, mimeType) {
+    return /\.(md|markdown)$/i.test(fileName) || mimeType === 'text/markdown'
+  },
+  exportsNode: (node) => node.type === 'SPEC',
+  async readDocument(input) {
+    return { graph: await readMarkdownSpec(input), sourceFormat: 'md' }
+  },
+  async exportContent(request): Promise<ExportResult> {
+    const node = exportedSpec(request, 'Markdown')
+    return {
+      format: 'md',
+      mimeType: 'text/markdown',
+      extension: 'md',
+      data: await readSpecMarkdown(request.graph, node),
+      encoding: 'utf8'
+    }
+  }
+}
+
+/**
+ * DESIGN.md: a design system as Markdown whose front matter holds its tokens, named by its file
+ * name, as README.md is. It opens as Markdown does, as a spec whose front matter keeps its tokens
+ * and the document's variables and text styles in step; a spec exports with the document's tokens
+ * in its front matter.
+ */
+export const designMarkdownFormat: IOFormatAdapter<'design-md'> = {
+  id: 'design-md',
+  label: 'DESIGN.md',
+  role: 'interchange-document',
+  category: 'document',
+  extensions: ['md'],
+  mimeTypes: ['text/markdown'],
+  support: {
+    readDocument: true,
+    exportSelection: true,
+    exportNode: true
+  },
+  laysOutOnRead: true,
+  matchesFile: (fileName) => basename(fileName).toLowerCase() === 'design.md',
+  exportsNode: (node) => node.type === 'SPEC',
+  async readDocument(input) {
+    // Its spec is a DESIGN.md, which imports the tokens its front matter holds.
+    const graph = await readMarkdownSpec(input, { designSystem: true })
+    return { graph, sourceFormat: 'design-md' }
+  },
+  async exportContent(request): Promise<ExportResult> {
+    const node = exportedSpec(request, 'DESIGN.md')
+    const { markdown } = await writeDesignMarkdown(request.graph, {
+      markdown: await readSpecMarkdown(request.graph, node)
+    })
+    return {
+      format: 'design-md',
+      mimeType: 'text/markdown',
+      extension: 'md',
+      data: markdown,
+      encoding: 'utf8'
+    }
+  }
+}
+
+/**
+ * A spec as a bundle `@open-pencil/comark` renders outside the editor: its Markdown with the token
+ * values, token tables, and instance images only this document knows.
+ */
+export const specBundleFormat: IOFormatAdapter<'spec'> = {
+  id: 'spec',
+  label: 'Spec bundle',
+  role: 'derived-export',
+  category: 'document',
+  extensions: ['spec.json'],
+  mimeTypes: ['application/json'],
+  support: {
+    exportSelection: true,
+    exportNode: true
+  },
+  exportsNode: (node) => node.type === 'SPEC',
+  async exportContent(request, _options, context): Promise<ExportResult> {
+    const node = exportedSpec(request, 'a spec bundle')
+    const bundle = await exportSpecBundle(request.graph, node, (layerId) =>
+      renderNodePNG(request.graph, layerId, 2, context)
+    )
+    return {
+      format: 'spec',
+      mimeType: 'application/json',
+      extension: 'spec.json',
+      data: `${JSON.stringify(bundle, null, 2)}\n`,
+      encoding: 'utf8'
+    }
+  }
+}

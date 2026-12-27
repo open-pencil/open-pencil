@@ -8,10 +8,11 @@ import {
   type RequestImageUploadsInput
 } from '#cloud/contract'
 import type { CloudDatabase } from '#cloud/server/db'
+import { INSERT_BATCH } from '#cloud/server/db/batches'
 import { logCloud, loggedError } from '#cloud/server/logging'
 import type { ObjectStore } from '#cloud/server/objects'
 import type { StorageQuotaService } from '#cloud/server/quota'
-import { uniq, uniqBy } from 'es-toolkit'
+import { chunk, uniq, uniqBy } from 'es-toolkit'
 import { imageSize } from 'image-size'
 import type { Kysely, Transaction } from 'kysely'
 
@@ -113,33 +114,34 @@ export function createDocumentImages(
         })
       if (missing.length === 0) return []
       await database.transaction().execute(async (transaction) => {
-        for (const image of missing) {
+        for (const batch of chunk(missing, INSERT_BATCH)) {
           await transaction
             .insertInto('upload')
-            .values({
-              id: image.uploadId,
-              kind: 'image',
-              documentId: input.documentId,
-              baseRevisionId: null,
-              objectKey: image.objectKey,
-              checksum: image.checksum,
-              byteSize: image.byteSize,
-              contentType: IMAGE_CONTENT_TYPE,
-              multipartUploadId: null,
-              status: 'pending',
-              finalizationStartedAt: null,
-              createdBy: input.userId,
-              expiresAt: input.expiresAt
-            })
+            .values(
+              batch.map((image) => ({
+                id: image.uploadId,
+                kind: 'image' as const,
+                documentId: input.documentId,
+                baseRevisionId: null,
+                objectKey: image.objectKey,
+                checksum: image.checksum,
+                byteSize: image.byteSize,
+                contentType: IMAGE_CONTENT_TYPE,
+                multipartUploadId: null,
+                status: 'pending' as const,
+                finalizationStartedAt: null,
+                createdBy: input.userId,
+                expiresAt: input.expiresAt
+              }))
+            )
             .execute()
-          await quota.reserveInTransaction(transaction, {
-            workspaceId: input.workspaceId,
-            uploadId: image.uploadId,
-            bytes: image.byteSize,
-            expiresAt: input.expiresAt,
-            maximumBytes: input.maximumBytes
-          })
         }
+        await quota.reserveInTransaction(transaction, {
+          workspaceId: input.workspaceId,
+          uploads: missing.map(({ uploadId, byteSize }) => ({ uploadId, bytes: byteSize })),
+          expiresAt: input.expiresAt,
+          maximumBytes: input.maximumBytes
+        })
       })
       const offers: ImageUploadOffer[] = []
       try {

@@ -20,6 +20,7 @@ import { outlineHoveredNode } from './outline'
 
 /** Radius of a connector's end handles and of a layer's magnet dots, in screen pixels. */
 export const CONNECTOR_HANDLE_RADIUS = 5
+
 const MAGNET_DOT_RADIUS = 4
 
 /** A connector's line traced in screen space with `paint`. */
