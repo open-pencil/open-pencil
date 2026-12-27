@@ -84,10 +84,9 @@ describe('pictures', () => {
       'background-repeat': 'no-repeat'
     })
     expect(background({ ...PICTURE, imageScaleMode: 'FIT' })['background-size']).toBe('contain')
-    // Twice as wide as the layer and starting half a layer to its left.
     expect(background(CROP)).toMatchObject({
-      'background-size': '200% 100%',
-      'background-position': '50% 0%'
+      'background-size': '100% 100%',
+      'background-repeat': 'no-repeat'
     })
   })
 
@@ -100,8 +99,21 @@ describe('pictures', () => {
     expect(faded.image).toContain('opacity="0.5"')
     expect(faded.style).not.toHaveProperty('opacity')
     const turned = background({ imageRotation: 90, imageScaleMode: 'TILE', scale: 2 })
-    expect(turned.image).toContain('rotate(90)')
+    expect(turned.image).toContain('matrix(0 1 -1 0 20 0)')
     expect(turned.style['background-size']).toBe('40px 80px')
+  })
+
+  test('a cropped background holds the crop, turned ones too, as an SVG of the layer', () => {
+    const image = (fill: Fill) =>
+      decodeURIComponent(styleOf(projected(fill, { holds: true }))['background-image'] ?? '')
+    // Twice as wide as the layer and starting half a layer to its left.
+    expect(image(CROP)).toContain('viewBox="0 0 100 50"')
+    expect(image(CROP)).toContain('matrix(2 0 0 1 -50 0)')
+    const turned = { m00: 0, m01: 1, m02: 0, m10: -1, m11: 0, m12: 1 }
+    expect(image({ ...CROP, imageTransform: turned })).toContain('matrix(0 0.5 -2 0 100 0)')
+    // A picture shown whole needs no SVG.
+    const whole = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+    expect(image({ ...CROP, imageTransform: whole })).toStartWith("url('data:image/png")
   })
 
   test('a background carries no double quote, which JSX would escape inside a Tailwind class', () => {

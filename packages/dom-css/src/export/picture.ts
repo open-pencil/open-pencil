@@ -1,11 +1,22 @@
+import { isEqual } from 'es-toolkit/predicate'
+
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { imageDataURL, imageSize, svgDataURL } from '@open-pencil/scene-graph/images'
+import {
+  cropPlacement,
+  imageDataURL,
+  imageFillMatrix,
+  imageSize,
+  svgDataURL,
+  tileScale,
+  turnedImage
+} from '@open-pencil/scene-graph/images'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
 import type { DesignElement, DesignStyleDeclaration } from '../types'
 import { dataURLToCSS } from './css'
+import { serializeNode } from './html'
 import { becomeContainingBlock } from './position'
 
 const percent = (value: number) => `${Number((value * 100).toFixed(4))}%`
@@ -18,15 +29,11 @@ export function pictureFill(node: SceneNode): Fill | undefined {
   return fill?.type === 'IMAGE' && !shaderOfPaint(node, fill) ? fill : undefined
 }
 
-/**
- * Where a crop puts the whole picture over its layer, both taken as unit squares, or undefined
- * when the picture is not cropped or fills the layer exactly.
- */
-function cropPlacement(fill: Fill): Mat3 | undefined {
-  if (fill.imageScaleMode !== 'CROP' || !fill.imageTransform) return undefined
-  const { m00, m01, m02, m10, m11, m12 } = fill.imageTransform
-  if (m00 === 1 && m11 === 1 && !m01 && !m02 && !m10 && !m12) return undefined
-  return Matrix.invert(Matrix.fromAffine(fill.imageTransform)) ?? undefined
+/** A crop's placement (`cropPlacement`), or undefined for one that shows the picture whole. */
+function partialCrop(fill: Fill): Mat3 | undefined {
+  const placement = cropPlacement(fill)
+  if (!placement || isEqual(placement, Matrix.identity())) return undefined
+  return placement
 }
 
 /**
@@ -35,7 +42,7 @@ function cropPlacement(fill: Fill): Mat3 | undefined {
  */
 export function cropsPicture(node: SceneNode): boolean {
   const fill = pictureFill(node)
-  return node.childIds.length === 0 && fill?.visible === true && cropPlacement(fill) !== undefined
+  return node.childIds.length === 0 && fill?.visible === true && partialCrop(fill) !== undefined
 }
 
 /**
@@ -70,7 +77,7 @@ export function croppedPicture(
   hostStyle: DesignStyleDeclaration
 ): DesignElement[] {
   const fill = cropsPicture(node) ? pictureFill(node) : undefined
-  const placement = fill && cropPlacement(fill)
+  const placement = fill && partialCrop(fill)
   const bytes = fill?.imageHash ? graph.images.get(fill.imageHash) : undefined
   if (!fill || !placement || !bytes) return []
   becomeContainingBlock(hostStyle)
@@ -102,53 +109,65 @@ export interface BackgroundPicture {
   repeat: string
 }
 
-/** Where along an axis a background `share` of its box long starts `start` of the box in. */
-function backgroundOffset(start: number, share: number): string {
-  // CSS counts the percentage over the room the picture leaves, of which there is none here.
-  if (share === 1) return '0%'
-  return percent(start / (1 - share))
+/** The picture drawn over an area of `size` by `placement`, faded as its fill is, as an SVG. */
+function pictureSVG(fill: Fill, url: string, picture: Size, size: Size, placement: Mat3): string {
+  const [a, c, x, b, d, y] = placement
+  const width = factor(size.width)
+  const height = factor(size.height)
+  const image: DesignElement = {
+    type: 'element',
+    tagName: 'image',
+    attrs: {
+      href: url,
+      width: String(picture.width),
+      height: String(picture.height),
+      preserveAspectRatio: 'none',
+      opacity: String(fill.opacity),
+      transform: `matrix(${[a, b, c, d, x, y].map(factor).join(' ')})`
+    },
+    children: []
+  }
+  const root: DesignElement = {
+    type: 'element',
+    tagName: 'svg',
+    attrs: {
+      xmlns: 'http://www.w3.org/2000/svg',
+      width: String(width),
+      height: String(height),
+      viewBox: `0 0 ${width} ${height}`,
+      // A background's size stretches it with its layer, as the canvas stretches a crop.
+      preserveAspectRatio: 'none'
+    },
+    children: [image]
+  }
+  return svgDataURL(serializeNode(root))
 }
 
 /**
  * A picture as a background draws it, and its size. CSS neither fades nor turns a background, so
- * a picture whose fill does is drawn faded and turned by an SVG of the size it then takes; a crop
- * holds its own turn.
+ * a picture whose fill does is drawn faded and turned by an SVG of the size it then takes.
  */
 function backgroundArtwork(fill: Fill, bytes: Uint8Array): { url: string; size: Size | null } {
   const url = imageDataURL(bytes)
   const size = imageSize(bytes)
-  const turn = fill.imageScaleMode === 'CROP' ? 0 : (fill.imageRotation ?? 0)
-  if (!size || (turn === 0 && fill.opacity >= 1)) return { url, size }
-  const radians = (turn * Math.PI) / 180
-  const cos = Math.abs(Math.cos(radians))
-  const sin = Math.abs(Math.sin(radians))
-  const width = factor(size.width * cos + size.height * sin)
-  const height = factor(size.width * sin + size.height * cos)
-  const place = `translate(${width / 2} ${height / 2}) rotate(${turn}) translate(${-size.width / 2} ${-size.height / 2})`
-  const image = `<image href="${url}" width="${size.width}" height="${size.height}" opacity="${fill.opacity}" transform="${place}"/>`
-  // A crop stretches the picture, which an SVG otherwise fits by its proportions.
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">${image}</svg>`
-  return { url: svgDataURL(svg), size: { width, height } }
+  if (!size || (!fill.imageRotation && fill.opacity >= 1)) return { url, size }
+  const turned = turnedImage(fill, size)
+  return { url: pictureSVG(fill, url, size, turned, turned.placement), size: turned }
 }
 
-/** A crop as a background's size and position, or undefined where none can place it. */
-function croppedBackground(
-  placement: Mat3
-): Pick<BackgroundPicture, 'size' | 'position'> | undefined {
-  const [width, c, x, b, height, y] = placement
-  if (b !== 0 || c !== 0 || width <= 0 || height <= 0) return undefined
-  // An axis the picture spans exactly but starts elsewhere on has no percentage for it.
-  if ((width === 1 && x !== 0) || (height === 1 && y !== 0)) return undefined
-  return {
-    size: `${percent(width)} ${percent(height)}`,
-    position: `${backgroundOffset(x, width)} ${backgroundOffset(y, height)}`
-  }
+/**
+ * A cropped picture as a background stretched over its layer: an SVG of the layer's area, or the
+ * picture itself where it shows whole.
+ */
+function croppedBackground(node: SceneNode, fill: Fill, bytes: Uint8Array): string {
+  const url = imageDataURL(bytes)
+  if (!partialCrop(fill) && fill.opacity >= 1) return url
+  return pictureSVG(fill, url, node, node, imageFillMatrix(fill, node, node.width, node.height))
 }
 
 /**
  * A picture fill of a layer with children as a background, placed as the canvas places it: Fill,
- * Fit, a crop, or tiles at their size. None for a turned crop, which no background is, or for a
- * picture the document lacks.
+ * Fit, a crop, or tiles at their size. None for a picture the document lacks.
  */
 export function backgroundPicture(
   graph: SceneGraph,
@@ -159,20 +178,18 @@ export function backgroundPicture(
     return undefined
   const bytes = fill.imageHash ? graph.images.get(fill.imageHash) : undefined
   if (!bytes) return undefined
-  const drawn = backgroundArtwork(fill, bytes)
-  const placed = { image: dataURLToCSS(drawn.url), position: 'center', repeat: 'no-repeat' }
-  const placement = cropPlacement(fill)
-  if (placement) {
-    const crop = croppedBackground(placement)
-    return crop && { ...placed, ...crop }
+  const placed = { position: 'center', repeat: 'no-repeat' }
+  if (cropPlacement(fill)) {
+    const image = dataURLToCSS(croppedBackground(node, fill, bytes))
+    return { ...placed, image, size: '100% 100%' }
   }
-  if (fill.imageScaleMode === 'CROP') return { ...placed, size: '100% 100%' }
-  if (fill.imageScaleMode === 'FIT') return { ...placed, size: 'contain' }
-  if (fill.imageScaleMode !== 'TILE') return { ...placed, size: 'cover' }
-  const scale = fill.scale && fill.scale > 0 ? fill.scale : 1
-  const { size } = drawn
+  const { url, size } = backgroundArtwork(fill, bytes)
+  const image = dataURLToCSS(url)
+  if (fill.imageScaleMode === 'FIT') return { ...placed, image, size: 'contain' }
+  if (fill.imageScaleMode !== 'TILE') return { ...placed, image, size: 'cover' }
+  const scale = tileScale(fill)
   return {
-    ...placed,
+    image,
     size: size ? `${px(size.width * scale)} ${px(size.height * scale)}` : 'auto',
     position: '0% 0%',
     repeat: 'repeat'

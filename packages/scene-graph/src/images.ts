@@ -164,6 +164,38 @@ export function coverImageTransform(
 }
 
 /**
+ * Where a crop puts the whole image over its layer, both taken as unit squares; null when the
+ * paint is not a crop, or its transform cannot be inverted.
+ */
+export function cropPlacement(fill: Fill): Mat3 | null {
+  if (fill.imageScaleMode !== 'CROP' || !fill.imageTransform) return null
+  return MatrixMath.invert(MatrixMath.fromAffine(fill.imageTransform))
+}
+
+/** How many times its own size a tiled image is drawn at. */
+export function tileScale(fill: Fill): number {
+  return fill.scale && fill.scale > 0 ? fill.scale : 1
+}
+
+/**
+ * An image of `size` turned by its paint's `imageRotation`: the size of the box it then takes, and
+ * where the image goes in that box. Fill, Fit and Tile place the box; a crop holds its own turn.
+ */
+export function turnedImage(fill: Fill, size: Size): Size & { placement: Mat3 } {
+  const radians = ((fill.imageRotation ?? 0) * Math.PI) / 180
+  const cos = Math.abs(Math.cos(radians))
+  const sin = Math.abs(Math.sin(radians))
+  const width = size.width * cos + size.height * sin
+  const height = size.width * sin + size.height * cos
+  const placement = MatrixMath.multiply(
+    MatrixMath.translated(width / 2, height / 2),
+    MatrixMath.rotated(radians),
+    MatrixMath.translated(-size.width / 2, -size.height / 2)
+  )
+  return { width, height, placement }
+}
+
+/**
  * Maps `img`'s pixels onto `node` as `fill` places them. `size` is the image's own size when `img`
  * is a downscaled preview, so a tile keeps its size. A crop places the image by its transform;
  * Fill, Fit and Tile ignore it, as Figma does, and turn the image by `imageRotation` first.
@@ -175,37 +207,27 @@ export function imageFillMatrix(
   imgH: number,
   size: Size = { width: imgW, height: imgH }
 ): Mat3 {
-  const scaleMode = fill.imageScaleMode ?? 'FILL'
-  if (scaleMode === 'CROP' && fill.imageTransform) {
-    const t = fill.imageTransform
-    const inverse = MatrixMath.invert(MatrixMath.fromAffine(t))
-    if (inverse)
-      return MatrixMath.multiply(
-        MatrixMath.scaled(node.width, node.height),
-        inverse,
-        MatrixMath.scaled(1 / imgW, 1 / imgH)
-      )
-  }
+  const crop = cropPlacement(fill)
+  if (crop)
+    return MatrixMath.multiply(
+      MatrixMath.scaled(node.width, node.height),
+      crop,
+      MatrixMath.scaled(1 / imgW, 1 / imgH)
+    )
 
-  const radians = ((fill.imageRotation ?? 0) * Math.PI) / 180
-  const cos = Math.abs(Math.cos(radians))
-  const sin = Math.abs(Math.sin(radians))
-  const turnedW = size.width * cos + size.height * sin
-  const turnedH = size.width * sin + size.height * cos
+  const { width, height, placement } = turnedImage(fill, size)
   const turned = MatrixMath.multiply(
-    MatrixMath.translated(turnedW / 2, turnedH / 2),
-    MatrixMath.rotated(radians),
-    MatrixMath.translated(-size.width / 2, -size.height / 2),
+    placement,
     MatrixMath.scaled(size.width / imgW, size.height / imgH)
   )
-  if (scaleMode === 'TILE') {
-    const scale = fill.scale && fill.scale > 0 ? fill.scale : 1
+  if (fill.imageScaleMode === 'TILE') {
+    const scale = tileScale(fill)
     return MatrixMath.multiply(MatrixMath.scaled(scale, scale), turned)
   }
-  const fit = scaleMode === 'FIT'
-  const scale = (fit ? Math.min : Math.max)(node.width / turnedW, node.height / turnedH)
+  const fit = fill.imageScaleMode === 'FIT'
+  const scale = (fit ? Math.min : Math.max)(node.width / width, node.height / height)
   return MatrixMath.multiply(
-    MatrixMath.translated((node.width - turnedW * scale) / 2, (node.height - turnedH * scale) / 2),
+    MatrixMath.translated((node.width - width * scale) / 2, (node.height - height * scale) / 2),
     MatrixMath.scaled(scale, scale),
     turned
   )
