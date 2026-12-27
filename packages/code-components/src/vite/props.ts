@@ -10,16 +10,16 @@ import type { ComponentDoc, PropItem } from 'react-docgen-typescript'
 import type ts from 'typescript'
 import * as v from 'valibot'
 
-import { codePropOptionSchema, type CodePropOption } from '@open-pencil/scene-graph/code-components'
+import {
+  codePropOptionSchema,
+  DEFAULT_CODE_EXPORT,
+  type CodeComponentProp,
+  type CodePropOption
+} from '@open-pencil/scene-graph/code-components'
 
-import type { ComponentProp } from './schema'
+import { PROP_TYPE_CONSTRUCTORS } from '../schema'
 
-/** The constructor that makes a value of each primitive type a prop's type may name. */
-const CONSTRUCTOR_BY_TYPE: Partial<Record<string, string>> = {
-  string: 'String',
-  number: 'Number',
-  boolean: 'Boolean'
-}
+const CONSTRUCTORS: Partial<Record<string, string>> = PROP_TYPE_CONSTRUCTORS
 
 const literalSchema = v.pipe(v.string(), v.parseJson(), codePropOptionSchema)
 
@@ -45,13 +45,18 @@ function writtenMembers(type: PropItem['type']): string[] {
   return members.output.map((each) => each.value).filter((value) => !EMPTY_VALUES.has(value))
 }
 
+/** The constructor of the values of the type named `type`, such as `string`. */
+function constructorOf(type: string): string | undefined {
+  return Object.hasOwn(CONSTRUCTORS, type) ? CONSTRUCTORS[type] : undefined
+}
+
 /** The constructor of a primitive type's values, or of a literal; nothing for any other type. */
 function primitiveConstructor(written: string): string | undefined {
-  return CONSTRUCTOR_BY_TYPE[written] ?? CONSTRUCTOR_BY_TYPE[typeof literal(written)]
+  return constructorOf(written) ?? constructorOf(typeof literal(written))
 }
 
 /** How the editor reads a prop's type: the constructors of its values, and the values it names. */
-function propTypes(type: PropItem['type']): Pick<ComponentProp, 'types' | 'options'> {
+function propTypes(type: PropItem['type']): Pick<CodeComponentProp, 'types' | 'options'> {
   const members = writtenMembers(type)
   const primitives = members.map(primitiveConstructor)
   if (members.length > 0 && primitives.every((each) => each !== undefined)) {
@@ -79,19 +84,19 @@ function propTypes(type: PropItem['type']): Pick<ComponentProp, 'types' | 'optio
  */
 function plainDefault(
   item: PropItem,
-  { types, options }: Pick<ComponentProp, 'types' | 'options'>
-): Pick<ComponentProp, 'default'> {
+  { types, options }: Pick<CodeComponentProp, 'types' | 'options'>
+): Pick<CodeComponentProp, 'default'> {
   const read = v.safeParse(literalDefaultSchema, item.defaultValue)
   if (!read.success) return {}
   const { value } = read.output
   const taken = options
     ? options.includes(value)
-    : types.some((type) => type === CONSTRUCTOR_BY_TYPE[typeof value])
+    : types.some((type) => type === constructorOf(typeof value))
   return taken ? { default: value } : {}
 }
 
 /** The props `doc` describes, but `children`, which a React component takes as its slot. */
-export function docProps(doc: Pick<ComponentDoc, 'props'>): ComponentProp[] {
+export function docProps(doc: Pick<ComponentDoc, 'props'>): CodeComponentProp[] {
   return Object.values(doc.props)
     .filter((item) => item.name !== 'children')
     .map((item) => {
@@ -99,9 +104,6 @@ export function docProps(doc: Pick<ComponentDoc, 'props'>): ComponentProp[] {
       return { name: item.name, required: item.required, ...types, ...plainDefault(item, types) }
     })
 }
-
-/** The name a module exports its default by. */
-const DEFAULT_EXPORT_NAME = 'default'
 
 /** The components of one file, and what each name the file exports stands for. */
 interface FileDocs {
@@ -122,7 +124,7 @@ export function exportedDoc(
   { docs, exported }: FileDocs,
   named: string | undefined
 ): ComponentDoc | undefined {
-  const name = named ?? DEFAULT_EXPORT_NAME
+  const name = named ?? DEFAULT_CODE_EXPORT
   const read = docs.find((doc) => doc.rootExpression?.getName() === name)
   if (read) return read
   for (const meant of exported.get(name) ?? []) {
@@ -187,7 +189,7 @@ export interface PropsReader {
    * The props the component `file` exports by `named`, or by default without a name, declares;
    * none where it cannot be read.
    */
-  props(file: string, named?: string): Promise<ComponentProp[]>
+  props(file: string, named?: string): Promise<CodeComponentProp[]>
   /** Forgets what was read: a file of the project changed. */
   changed(): void
 }

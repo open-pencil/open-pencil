@@ -1,11 +1,11 @@
 import { useEventListener } from '@vueuse/core'
 
+import { isCodeComponentFile } from '@open-pencil/scene-graph/code-components'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { filterCanvasFiles } from '@open-pencil/vue/canvas/drop'
 
-import { addProjectComponents } from '@/app/code/components/add'
-import { droppedProjectComponents, hasProjectComponents } from '@/app/code/components/drag'
-import { isCodeComponentFile } from '@/app/code/components/instances'
+import { droppedProjectComponents, hasProjectComponents } from '@/app/code/components/place/drag'
+import { addProjectComponents } from '@/app/code/components/place/report'
 import { placeFiles } from '@/app/document/io/place'
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
@@ -71,9 +71,9 @@ function canvasPoint(store: EditorStore, canvas: HTMLCanvasElement, event: DragE
  * and Lottie files dropped on the canvas stay with it, which places them; HTML pages, Markdown and
  * Vue and React component files dropped on the canvas of an open document are placed there too, as
  * layers, as a spec and as code instances, a DESIGN.md as a spec whose front matter and the
- * document's tokens stay in step; design token files open the variables import of
- * the document in view; components dragged from the Assets panel are placed; any other file reports that it cannot be opened
- * instead of being ignored.
+ * document's tokens stay in step; design token files open the variables import of the document in
+ * view; components dragged from the Assets panel are placed; any other file reports that it
+ * cannot be opened instead of being ignored.
  */
 export function useDocumentDrop() {
   useEventListener(window, 'dragover', (event: DragEvent) => {

@@ -4,12 +4,11 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   codeComponentFramework,
   codeComponentName,
-  codeInstanceFields,
   codeSlotSchema,
+  createCodeInstance,
   DEFAULT_CODE_SLOT,
   projectCodeComponent,
   readCodeComponent,
-  withCodeComponent,
   withCodeSlot,
   type CodeComponent
 } from '@open-pencil/scene-graph/code-components'
@@ -20,8 +19,9 @@ import type { TreeNode } from './tree'
 
 /**
  * `<CodeComponent src="/src/Card.vue" props={{ title: 'Team' }}>`, or with `file` and `source`
- * for one file that stands alone: a Vue or React component drawn as layers. Rendering makes the instance; the engine's `codeComponent` service
- * draws what the component renders, where components can run.
+ * for one file that stands alone: a Vue or React component drawn as layers. Rendering makes the
+ * instance; the engine's `codeComponent` service draws what the component renders, where
+ * components can run.
  */
 export const CODE_COMPONENT_ELEMENT = 'code-component'
 
@@ -72,7 +72,7 @@ export async function drawCodeComponent<Artwork>(
 function elementComponent(props: v.InferOutput<typeof codeComponentPropsSchema>): CodeComponent {
   const { file, source, src } = props
   if (src !== undefined) {
-    const component = projectCodeComponent(src, props.props, props.export)
+    const component = projectCodeComponent({ module: src, export: props.export }, props.props)
     if (!component)
       throw new Error('<CodeComponent> needs `src` to name a .vue, .tsx, or .jsx module')
     return component
@@ -94,11 +94,7 @@ export function renderCodeComponentNode(
   layer: Partial<SceneNode>
 ): SceneNode {
   const component = elementComponent(readElementProps(codeComponentPropsSchema, tree.props))
-  return graph.createNode('COMPONENT_RENDER', parentId, {
-    ...codeInstanceFields(component),
-    ...layer,
-    pluginData: withCodeComponent({ pluginData: layer.pluginData ?? [] }, component)
-  })
+  return createCodeInstance(graph, parentId, component, layer)
 }
 
 /** The `export` a module's component is named by, for one that is not its default export. */

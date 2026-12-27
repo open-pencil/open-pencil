@@ -3,7 +3,7 @@ import { onScopeDispose, shallowRef, watch, type ShallowRef } from 'vue'
 import type { ProjectComponent } from '@open-pencil/code-components/schema'
 
 import { codeComponentsDevServer } from '@/app/code/components/dev-server'
-import { onProjectChanged, projectComponents } from '@/app/code/components/instances'
+import { onProjectChanged, projectComponents } from '@/app/code/components/project/follow'
 
 /**
  * The components the project at the settings' dev server offers, kept current as the project's

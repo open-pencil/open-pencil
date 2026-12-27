@@ -6,11 +6,16 @@
 import { joinURL } from 'ufo'
 import * as v from 'valibot'
 
-import { projectCodeComponent } from '@open-pencil/scene-graph/code-components'
+import {
+  codeModuleExportKey,
+  DEFAULT_CODE_EXPORT,
+  projectCodeComponent,
+  type CodeComponentFramework,
+  type CodeModuleExport
+} from '@open-pencil/scene-graph/code-components'
 import { isRecord } from '@open-pencil/std/records'
 import { DEADLINE_MS, SECOND_MS, untilAborted } from '@open-pencil/std/timing'
 
-import { DEFAULT_EXPORT } from '../exports'
 import { serveComponentHost, type FrameworkAdapter } from '../frame'
 import { knownProps } from '../frame/adapter'
 import {
@@ -29,17 +34,18 @@ import {
   projectHostConfigSchema,
   projectModulesSchema,
   projectPropsSchema,
-  type ComponentFramework,
-  type ComponentProp,
   type ProjectComponent
 } from '../schema'
-import { componentKey, configuredDefaults, configuredProps } from './config'
+import { configuredDefaults, configuredProps } from './config'
 import { createTypedProps } from './typed-props'
 
-const adapters: Partial<Record<ComponentFramework, FrameworkAdapter>> = {}
+const adapters: Partial<Record<CodeComponentFramework, FrameworkAdapter>> = {}
 
 /** Lets the page mount components of `framework`. */
-export function addProjectAdapter(framework: ComponentFramework, adapter: FrameworkAdapter): void {
+export function addProjectAdapter(
+  framework: CodeComponentFramework,
+  adapter: FrameworkAdapter
+): void {
   adapters[framework] = adapter
 }
 
@@ -64,49 +70,21 @@ function projectModule(module: string, base: string): string | undefined {
   return url.origin === location.origin ? url.href : undefined
 }
 
-/**
- * The names each of `modules` may export a component by, as the page's dev server reads them
- * from the modules as they are now.
- */
-async function moduleExports(
-  modules: readonly string[],
-  base: string
-): Promise<v.InferOutput<typeof projectExportsSchema>> {
-  const response = await fetch(joinURL(base, PROJECT_EXPORTS_PATH), {
+/** What the page's dev server answers at `address` when asked `body`, read as `schema` says. */
+async function askServer<TSchema extends v.GenericSchema>(
+  address: string,
+  body: unknown,
+  schema: TSchema,
+  deadline: number
+): Promise<v.InferOutput<TSchema>> {
+  const response = await fetch(address, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(modules),
-    signal: AbortSignal.timeout(DEADLINE_MS.request)
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(deadline)
   })
-  if (!response.ok) throw new Error('The dev server did not say what the project exports.')
-  return v.parse(v.pipe(v.string(), v.parseJson(), projectExportsSchema), await response.text())
-}
-
-/**
- * The props the types of the component `module` exports by `named` declare, as the page's dev
- * server reads them, or nothing when the server does not answer.
- */
-async function askTypedProps(
-  base: string,
-  module: string,
-  named?: string
-): Promise<ComponentProp[] | undefined> {
-  try {
-    const response = await fetch(joinURL(base, PROJECT_PROPS_PATH), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ module, export: named }),
-      signal: AbortSignal.timeout(DEADLINE_MS.slowRequest)
-    })
-    if (!response.ok) return undefined
-    const props = v.safeParse(
-      v.pipe(v.string(), v.parseJson(), projectPropsSchema),
-      await response.text()
-    )
-    return props.success ? props.output : undefined
-  } catch {
-    return undefined
-  }
+  if (!response.ok) throw new Error(`The dev server did not answer at ${address}.`)
+  return v.parse(v.pipe(v.string(), v.parseJson(), schema), await response.text())
 }
 
 /**
@@ -127,8 +105,11 @@ function componentsConfig(setup: unknown): v.InferOutput<typeof componentsConfig
  */
 const CHECK_MS = 5 * SECOND_MS
 
-/** What the module named `module` holds under `name`. */
-async function importedExport(module: string, name: string, base: string): Promise<unknown> {
+/** What a module of the project holds under the name a component is exported by. */
+async function importedExport(
+  { module, export: name = DEFAULT_CODE_EXPORT }: CodeModuleExport,
+  base: string
+): Promise<unknown> {
   const address = projectModule(module, base)
   if (!address) throw new Error('This host mounts modules of its own project only.')
   const loaded: unknown = await import(/* @vite-ignore */ address)
@@ -147,10 +128,7 @@ async function isMountable(
   signal: AbortSignal
 ): Promise<boolean> {
   try {
-    const value = await untilAborted(
-      importedExport(component.module, component.export ?? DEFAULT_EXPORT, base),
-      signal
-    )
+    const value = await untilAborted(importedExport(component, base), signal)
     return adapters[component.framework]?.mounts(value) ?? false
   } catch {
     return true
@@ -163,17 +141,19 @@ async function isMountable(
  */
 async function offered(modules: readonly string[], base: string): Promise<ProjectComponent[]> {
   const files = modules.flatMap((module) => {
-    const component = projectCodeComponent(module)
+    const component = projectCodeComponent({ module })
     if (!component || !adapters[component.framework]) return []
     return [{ module, framework: component.framework, filename: component.filename }]
   })
-  const exported = await moduleExports(
+  const exported = await askServer(
+    joinURL(base, PROJECT_EXPORTS_PATH),
     files.map((file) => file.module),
-    base
+    projectExportsSchema,
+    DEADLINE_MS.request
   )
   const named = files.flatMap((file) =>
     (Object.hasOwn(exported, file.module) ? exported[file.module] : []).map((name) =>
-      name === DEFAULT_EXPORT ? file : { ...file, export: name }
+      name === DEFAULT_CODE_EXPORT ? file : { ...file, export: name }
     )
   )
   const signal = AbortSignal.timeout(CHECK_MS)
@@ -193,7 +173,14 @@ export function startProjectHost(modules: unknown = [], setup: unknown = {}): vo
   const root = document.getElementById(HOST_ROOT_ID) ?? document.body
   const configs = componentsConfig(setup)
   const typedProps = createTypedProps(
-    (module, named) => askTypedProps(base, module, named),
+    // One that fails to answer says nothing, and the component is listed by what is known of it.
+    (component) =>
+      askServer(
+        joinURL(base, PROJECT_PROPS_PATH),
+        component,
+        projectPropsSchema,
+        DEADLINE_MS.slowRequest
+      ).catch(() => undefined),
     () => served.changed()
   )
   const served = serveComponentHost({
@@ -204,13 +191,12 @@ export function startProjectHost(modules: unknown = [], setup: unknown = {}): vo
     // Asked of the server each time: a module's exports change as its file does.
     components: () => offered(offers, base),
     async load(request) {
-      const { module = '', export: named } = request
-      const key = componentKey(module, named)
+      const { module, export: named } = request
+      if (module === undefined) throw new Error('This host mounts modules of its own project only.')
+      const asked = { module, export: named }
+      const key = codeModuleExportKey(asked)
       const config = Object.hasOwn(configs, key) ? configs[key] : undefined
-      const [component, typed] = await Promise.all([
-        importedExport(module, named ?? DEFAULT_EXPORT, base),
-        typedProps(module, named)
-      ])
+      const [component, typed] = await Promise.all([importedExport(asked, base), typedProps(asked)])
       return {
         component,
         // What the project lists is said on purpose, over what its types happen to say.

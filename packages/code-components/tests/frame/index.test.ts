@@ -103,6 +103,7 @@ const mountAction = (mount: string, reads = false): Extract<HostAction, { action
   mount,
   framework: 'vue',
   filename: 'Card.vue',
+  source: '',
   props: {},
   reads
 })
@@ -168,7 +169,7 @@ describe('what a frame knows of a component besides what its framework reads', (
     const rendered: unknown[] = []
     const { component } = counted()
     serve(
-      (_component, _element, props) => {
+      (_component, { props }) => {
         rendered.push(props)
         return Promise.resolve({
           ...component,
@@ -195,7 +196,7 @@ describe('what a frame knows of a component besides what its framework reads', (
   test('its setup is told which component it is, and whether it is shown live', async () => {
     const told: unknown[] = []
     const { component } = counted()
-    serve((_component, _element, _props, _slots, _setup, _signal, context) => {
+    serve((_component, { context }) => {
       told.push(context)
       return Promise.resolve(component)
     })
@@ -215,7 +216,7 @@ describe('the room a component is read in', () => {
   /** The style of the box a component whose element is styled `css` was read in. */
   async function readIn(css: string): Promise<string | null> {
     const { component } = counted()
-    serve((_component, element) => {
+    serve((_component, { element }) => {
       const root = document.createElement('div')
       root.style.cssText = css
       element.append(root)

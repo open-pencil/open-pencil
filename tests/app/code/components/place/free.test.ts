@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { freePlace } from '@/app/code/components/free-place'
+import { freePlace } from '@/app/code/components/place/free'
 
 const GAP = 40
 const box = { x: 0, y: 0, width: 100, height: 100 }

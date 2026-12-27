@@ -21,7 +21,7 @@ When a file of the project changes, the page tells the editor once the dev serve
 | --- | --- |
 | `frameworks` | The frameworks the project's components are written for. Without it, each of Vue and React the project's `package.json` lists among its dependencies. |
 | `editors` | Origins of editors the page answers besides the hosted web app, the desktop app, and pages this computer serves to itself, such as a self-hosted editor's. |
-| `components` | Globs, from the project's root, of the modules the editor lists as the project's components, each with the component as its default export. Without it, every `.vue` file under `/src` for Vue and every `.jsx` and `.tsx` file there for React. |
+| `components` | Globs, from the project's root, of the modules the editor lists the components of: each module's default export, and each export whose name starts with a capital. Without it, every `.vue` file under `/src` for Vue and every `.jsx` and `.tsx` file there for React. |
 | `setup` | A module of the project, such as `/src/code-components.ts`, that sets every component up as the project's own app does, and says which props the editor lists for a component. |
 | `tsconfig` | The config file, from the project's root, whose compiler options the types of React components are read with. Without it `tsconfig.app.json`, else `tsconfig.json`. |
 

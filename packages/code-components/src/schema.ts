@@ -4,11 +4,18 @@
  */
 import * as v from 'valibot'
 
+import type { DesignElement, DesignResource, DesignText } from '@open-pencil/dom-css'
 import {
+  codeComponentFrameworkSchema,
   codeComponentPropSchema,
+  codeComponentSchema,
+  codeExportSchema,
+  codeModuleExportSchema,
+  codeModuleSchema,
   codePropOptionSchema,
-  type CodeComponentProp
+  codeSlotBoxSchema
 } from '@open-pencil/scene-graph/code-components'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 export const HOST_READY = 'open-pencil-component-host-ready'
@@ -19,57 +26,23 @@ export const HOST_ESCAPE = 'open-pencil-component-host-escape'
 export const HOST_WHEEL = 'open-pencil-component-host-wheel'
 export const HOST_SLOTS = 'open-pencil-component-host-slots'
 
-/** The longest address of a module a host imports a component from, in characters. */
-const MAX_MODULE_LENGTH = 2048
-
-/** The longest name a module exports a component by, in characters. */
-const MAX_EXPORT_LENGTH = 255
-
-export const componentFrameworkSchema = v.picklist(['vue', 'react'])
-export type ComponentFramework = v.InferOutput<typeof componentFrameworkSchema>
-
-const propsSchema = v.record(v.string(), v.unknown())
-
-/** A module of a project, as its host's own server names it, such as `/src/Button.vue`. */
-const moduleSchema = v.pipe(v.string(), v.maxLength(MAX_MODULE_LENGTH))
-
-/** The name a module exports a component by. */
-const exportSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_EXPORT_LENGTH))
-
 /** A component a project offers: a module's default export, or the one it exports by a name. */
 export const projectComponentSchema = v.object({
-  module: moduleSchema,
-  export: v.optional(exportSchema),
-  framework: componentFrameworkSchema,
+  ...codeModuleExportSchema.entries,
+  framework: codeComponentFrameworkSchema,
   /** Its file's name, which it is listed by. */
   filename: v.string()
 })
 export type ProjectComponent = v.InferOutput<typeof projectComponentSchema>
 
-/**
- * A layer that is slot content: the component lays out an element of its size in its place, and
- * what it rendered says where that element went.
- */
-const slotBoxSchema = v.object({
-  /** The slot it is content of; `default` for the unnamed one. */
-  slot: v.string(),
-  /** The `id` its element takes. */
-  id: v.string(),
-  width: v.number(),
-  height: v.number()
-})
-export type SlotBox = v.InferOutput<typeof slotBoxSchema>
-const slotsSchema = v.optional(v.array(slotBoxSchema), [])
+const slotsSchema = v.optional(v.array(codeSlotBoxSchema), [])
 /**
  * Whether the frame reads what the component rendered and answers with it. A frame that shows the
  * component live answers without: reading lays a copy out beside it for a moment.
  */
 const readsSchema = v.optional(v.boolean(), true)
 
-/** A prop as the component declares it at run time; a framework that declares none gives none. */
-export type ComponentProp = CodeComponentProp
-
-const rectSchema = v.object({
+const rectSchema: v.GenericSchema<Rect> = v.object({
   x: v.number(),
   y: v.number(),
   width: v.number(),
@@ -78,7 +51,7 @@ const rectSchema = v.object({
 const styleSchema = v.record(v.string(), v.string())
 
 /** A run of text an element holds, with the boxes of its lines where the frame laid them out. */
-const snapshotTextSchema = v.object({
+const snapshotTextSchema: v.GenericSchema<DesignText> = v.object({
   type: v.literal('text'),
   text: v.string(),
   lines: v.optional(v.array(rectSchema)),
@@ -86,30 +59,31 @@ const snapshotTextSchema = v.object({
 })
 
 /** A picture an element shows, as the frame that rendered it read it. */
-const pictureSchema = v.object({
+const pictureSchema: v.GenericSchema<DesignResource> = v.object({
   url: v.string(),
   bytes: v.custom<Uint8Array>((value) => value instanceof Uint8Array),
   contentType: v.optional(v.string())
 })
-type SnapshotPicture = v.InferOutput<typeof pictureSchema>
 
 /**
  * An element as the frame read it: what a browser's styles and layout say and the pictures it
  * shows, and nothing else.
  */
-interface SnapshotElement {
-  type: 'element'
-  tagName: string
-  attrs: Record<string, string>
+interface SnapshotElement extends Pick<
+  DesignElement,
+  | 'type'
+  | 'tagName'
+  | 'attrs'
+  | 'inlineStyle'
+  | 'computedStyle'
+  | 'layout'
+  | 'image'
+  | 'backgroundImages'
+  | 'maskImage'
+> {
   children: SnapshotNode[]
-  inlineStyle?: Record<string, string>
-  computedStyle?: Record<string, string>
-  layout?: v.InferOutput<typeof layoutSchema>
-  image?: SnapshotPicture
-  backgroundImages?: SnapshotPicture[]
-  maskImage?: SnapshotPicture
 }
-type SnapshotNode = SnapshotElement | v.InferOutput<typeof snapshotTextSchema>
+type SnapshotNode = SnapshotElement | DesignText
 
 const layoutSchema = v.object({
   box: rectSchema,
@@ -149,26 +123,15 @@ const actionSchema = v.variant('action', [
     action: v.literal('mount'),
     /** The mount the later actions name. */
     mount: v.string(),
-    framework: componentFrameworkSchema,
-    /** The file's name, which says how it compiles: `.vue`, `.tsx` or `.jsx`. */
-    filename: v.string(),
-    /** The file's text, for a host that compiles what it is sent. */
-    source: v.optional(v.string()),
-    /**
-     * The module that exports the component, as the host's own server names it, such as
-     * `/src/components/Button.vue`, for a host that runs a project's modules.
-     */
-    module: v.optional(moduleSchema),
-    /** The name the module exports the component by; without it, its default export. */
-    export: v.optional(exportSchema),
-    props: propsSchema,
+    /** The component, with its file's text or its project's module, and its props. */
+    ...codeComponentSchema.entries,
     slots: slotsSchema,
     reads: readsSchema
   }),
   v.object({
     action: v.literal('update'),
     mount: v.string(),
-    props: propsSchema,
+    props: codeComponentSchema.entries.props,
     slots: slotsSchema,
     reads: readsSchema
   }),
@@ -264,35 +227,26 @@ export const projectHostConfigSchema = v.object({
 })
 
 /** The modules a project's host page offers as components, as the page's own script lists them. */
-export const projectModulesSchema = v.array(moduleSchema)
+export const projectModulesSchema = v.array(codeModuleSchema)
 
 /** The names each of a project's modules may export a component by, as its dev server reads them. */
-export const projectExportsSchema = v.record(moduleSchema, v.array(exportSchema))
-
-/** A component a project's host page asks its dev server about. */
-export const projectPropsRequestSchema = v.object({
-  module: moduleSchema,
-  export: v.optional(exportSchema)
-})
+export const projectExportsSchema = v.record(codeModuleSchema, v.array(codeExportSchema))
 
 /** The props a component's types declare, as its dev server reads them. */
 export const projectPropsSchema = v.array(codeComponentPropSchema)
 
-/** The kinds of value a project says a prop takes. */
-const PROP_TYPES = ['string', 'number', 'boolean', 'array', 'object'] as const
-
-/** The constructor that makes each kind of value, which a declared prop names its types by. */
-export const PROP_TYPE_CONSTRUCTORS: Record<(typeof PROP_TYPES)[number], string> = {
+/** The constructor of each kind of value a project says a prop takes, as a prop names its types. */
+export const PROP_TYPE_CONSTRUCTORS = {
   string: 'String',
   number: 'Number',
   boolean: 'Boolean',
   array: 'Array',
   object: 'Object'
-}
+} as const
 
 const propConfigSchema = v.object({
   /** The kind of value it takes, which says how the editor's panel edits it. */
-  type: v.optional(v.picklist(PROP_TYPES)),
+  type: v.optional(v.picklist(['string', 'number', 'boolean', 'array', 'object'])),
   /** The values it is picked from, such as the sizes a button comes in. */
   options: v.optional(v.array(codePropOptionSchema)),
   /** Whether the component renders nothing sensible without it. */

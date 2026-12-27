@@ -22,6 +22,7 @@ import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
 import { convertFontVariations } from './font/variations'
+import { GENERATED_FRAMES_WRITTEN_AS_FRAMES } from './generated/frames'
 import { shrinksPastPaddingAt } from './layout-version'
 import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
@@ -779,7 +780,7 @@ function resolveNodeType(nc: NodeChange): NodeType | 'DOCUMENT' | 'VARIABLE' {
   // frame's children.
   if (nodeType === 'FRAME') {
     const marked = readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.nodeType)
-    if (marked === 'SPEC' || marked === 'COMPONENT_RENDER') return marked
+    if (marked && GENERATED_FRAMES_WRITTEN_AS_FRAMES.has(marked)) return marked
   }
   if (isFrameStoredGroup(nc)) {
     return 'GROUP'

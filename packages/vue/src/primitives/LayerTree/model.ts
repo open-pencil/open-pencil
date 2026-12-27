@@ -2,7 +2,7 @@ import { isEmptyObject, isEqual, pick } from 'es-toolkit'
 import { toRaw } from 'vue'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { embedsLayer, generatedFrameKind } from '@open-pencil/scene-graph/generated'
+import { embedsLayer, isGeneratedFrame, showsDrawnLayers } from '@open-pencil/scene-graph/generated'
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import { readLottie } from '@open-pencil/scene-graph/lottie'
 import { isVisibleNonZeroPaint } from '@open-pencil/scene-graph/paints'
@@ -96,8 +96,7 @@ export function listsChildrenInFlow(node: Pick<SceneNode, 'layoutMode'>): boolea
  */
 function listsChild(parent: SceneNode, child: SceneNode | undefined): child is SceneNode {
   if (!child || child.internalOnly) return false
-  const kind = generatedFrameKind(parent)
-  return !kind || kind.inspects === true || embedsLayer(parent, child)
+  return !isGeneratedFrame(parent) || showsDrawnLayers(parent) || embedsLayer(parent, child)
 }
 
 export function listsChildren(graph: SceneGraph, node: SceneNode): boolean {

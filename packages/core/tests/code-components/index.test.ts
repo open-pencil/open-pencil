@@ -9,18 +9,18 @@ import {
   resolveEditorProfile
 } from '@open-pencil/core'
 import {
-  createCodeInstance,
   type CodeComponentRender,
   installCodeComponentRenderer,
   renderCodeInstance,
-  setCodeInstanceLayers,
-  withCodeInstanceProps
+  setCodeInstanceLayers
 } from '@open-pencil/core/code-components'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import {
   codeComponentKey,
   codeInstanceDrawsNothing,
+  createCodeInstance,
+  withCodeComponent,
   codePropControls,
   codeComponentName,
   projectCodeComponent,
@@ -120,7 +120,9 @@ test('new props replace the old and keep the component', () => {
   const { graph, id } = instanceWithLayers()
   const instance = graph.getNode(id)
   if (!instance) throw new Error('the instance is gone')
-  graph.updateNode(id, { pluginData: withCodeInstanceProps(instance, { label: 'Changed' }) })
+  graph.updateNode(id, {
+    pluginData: withCodeComponent(instance, { ...COMPONENT, props: { label: 'Changed' } })
+  })
   const updated = graph.getNode(id)
   expect(updated && readCodeComponent(updated)).toEqual({
     ...COMPONENT,
@@ -172,7 +174,7 @@ test('a render of what an instance no longer has is dropped, and one of other sl
   try {
     const drawing = renderCodeInstance(graph, instance.id)
     graph.updateNode(instance.id, {
-      pluginData: withCodeInstanceProps(getNodeOrThrow(graph, instance.id), { label: 'Later' })
+      pluginData: withCodeComponent(instance, { ...COMPONENT, props: { label: 'Later' } })
     })
     asked.resolve(rendered('Hello'))
 
@@ -428,7 +430,10 @@ test('the layers that say where their source is are listed in layer order, witho
 })
 
 test("a project's module is a component by its file, drawn again when the module or props change", () => {
-  const button = projectCodeComponent('/src/components/Button.tsx?v=2', { label: 'Buy' })
+  const button = projectCodeComponent(
+    { module: '/src/components/Button.tsx?v=2' },
+    { label: 'Buy' }
+  )
   expect(button).toEqual({
     framework: 'react',
     filename: 'Button.tsx',
@@ -436,9 +441,9 @@ test("a project's module is a component by its file, drawn again when the module
     module: '/src/components/Button.tsx?v=2',
     props: { label: 'Buy' }
   })
-  expect(projectCodeComponent('/src/styles.css')).toBeUndefined()
+  expect(projectCodeComponent({ module: '/src/styles.css' })).toBeUndefined()
 
-  const other = projectCodeComponent('/src/other/Button.tsx', { label: 'Buy' })
+  const other = projectCodeComponent({ module: '/src/other/Button.tsx' }, { label: 'Buy' })
   expect(button && other && codeComponentKey(button)).not.toBe(other && codeComponentKey(other))
   expect(button && codeComponentKey(button)).not.toBe(
     button && codeComponentKey({ ...button, props: { label: 'Sell' } })
@@ -448,8 +453,11 @@ test("a project's module is a component by its file, drawn again when the module
 })
 
 test('a component a module exports by name is called by it, and is another than its default', () => {
-  const card = projectCodeComponent('/src/components/ui/card.tsx')
-  const header = projectCodeComponent('/src/components/ui/card.tsx', {}, 'CardHeader')
+  const card = projectCodeComponent({ module: '/src/components/ui/card.tsx' })
+  const header = projectCodeComponent(
+    { module: '/src/components/ui/card.tsx', export: 'CardHeader' },
+    {}
+  )
   if (!card || !header) throw new Error('The module is a component file.')
 
   expect(header.export).toBe('CardHeader')

@@ -189,7 +189,8 @@ function narrower<L extends string>(levels: readonly L[], a: L, b: L): L {
 
 /**
  * The profile a canvas behaves by: what its document is for, then the view it shows, narrowed by
- * the host's restrictions and by a selection that is only read. Pass the pane's own state, since each pane shows its own view.
+ * the host's restrictions and by a selection that is only read. Pass the pane's own state, since
+ * each pane shows its own view.
  */
 export function resolveEditorProfile(state: EditorProfileInputs): EditorProfile {
   const profile = { ...DOCUMENT_BEHAVIOURS[state.documentKind], ...viewBehaviour(state.canvasView) }

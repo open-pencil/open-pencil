@@ -7,12 +7,8 @@ import { codeInstanceKey } from '@open-pencil/scene-graph/code-components'
 import { anySignal } from '@open-pencil/std/timing'
 
 import { codeComponentsDevServer } from '@/app/code/components/dev-server'
-import {
-  drawStaleCodeInstances,
-  followProject,
-  onProjectChanged,
-  type DrawStaleOptions
-} from '@/app/code/components/instances'
+import { drawStaleCodeInstances, type DrawStaleOptions } from '@/app/code/components/instances/draw'
+import { followProject, onProjectChanged } from '@/app/code/components/project/follow'
 import { opensDocument } from '@/app/editor/preparation/opened'
 import type { EditorPreparation, EditorPreparationHandle } from '@/app/editor/preparation/types'
 import { toast } from '@/app/shell/ui'

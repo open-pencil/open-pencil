@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { readCodeComponent, readCodeSource } from '@open-pencil/scene-graph/code-components'
 import { inspectedFrame } from '@open-pencil/scene-graph/generated'
 import { useMessages } from '@open-pencil/vue/i18n'
+import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { sceneNodeIcon } from '@/components/icons'
@@ -22,8 +21,7 @@ const store = useEditorStore()
 const code = useMessages('code')
 
 /** The component that rendered the layer, with the line of its file the layer's element is on. */
-const origin = computed(() => {
-  void store.state.sceneVersion
+const origin = useSceneComputed(() => {
   const frame = inspectedFrame(store.graph, node)
   const component = frame && readCodeComponent(frame)
   if (!component) return null

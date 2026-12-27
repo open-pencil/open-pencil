@@ -8,13 +8,14 @@ import {
 } from '@open-pencil/scene-graph/code-components'
 import { errorMessage } from '@open-pencil/std/errors'
 import { useMessages } from '@open-pencil/vue/i18n'
+import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
 import {
   addCodeSlotFrame,
   clearCodeSlot,
   resetCodeInstanceProps,
   setCodeInstanceProp
-} from '@/app/code/components/instances'
+} from '@/app/code/components/instances/edit'
 import { useEditorStore } from '@/app/editor/active-store'
 import { toast } from '@/app/shell/ui'
 import ComponentPropertyRow from '@/components/component-props/ComponentPropertyRow.vue'
@@ -36,21 +37,17 @@ const panels = useMessages('panels')
 const code = useMessages('code')
 const componentSectionUI = { title: 'text-component' }
 
-/** The layer is changed in place, so each reading follows the scene's version, not the layer. */
-function readNode() {
-  void store.state.sceneVersion
-  return store.graph.getNode(nodeId)
-}
-const component = computed(() => {
-  const node = readNode()
+/** The layer's component, props and slots, read again as the scene changes: it changes in place. */
+const component = useSceneComputed(() => {
+  const node = store.graph.getNode(nodeId)
   return node ? readCodeComponent(node) : null
 })
-const controls = computed(() => {
-  const node = readNode()
+const controls = useSceneComputed(() => {
+  const node = store.graph.getNode(nodeId)
   return node ? codePropControls(node) : []
 })
-const slots = computed(() => {
-  const node = readNode()
+const slots = useSceneComputed(() => {
+  const node = store.graph.getNode(nodeId)
   return node ? codeSlotRows(store.graph, node) : []
 })
 /** Whether some prop is set that the component would render without. */

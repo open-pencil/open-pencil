@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useDebounceFn } from '@vueuse/core'
-import { tv } from 'tailwind-variants'
 import { computed, defineAsyncComponent, ref, useTemplateRef, watch } from 'vue'
 
 import {
@@ -11,12 +10,13 @@ import {
 import { inspectedFrame } from '@open-pencil/scene-graph/generated'
 import { errorMessage } from '@open-pencil/std/errors'
 import { useMessages } from '@open-pencil/vue/i18n'
+import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
-import { setCodeInstanceSource } from '@/app/code/components/instances'
+import { setCodeInstanceSource } from '@/app/code/components/instances/edit'
 import { useEditorStore } from '@/app/editor/active-store'
+import CodeStatusBar from '@/components/code-editor/CodeStatusBar.vue'
 import type { BlockLines } from '@/components/code-editor/layers/blocks'
-import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
-import statusTheme from '@/theme/feedback/status'
+import type { CodeStatus } from '@/components/code-editor/status'
 
 const CodeEditor = defineAsyncComponent(() => import('@/components/code-editor/CodeEditor.vue'))
 
@@ -32,20 +32,14 @@ const { instanceId, readOnly = false } = defineProps<{ instanceId: string; readO
 
 const store = useEditorStore()
 const code = useMessages('code')
-const common = useMessages('common')
 const codeEditor = useTemplateRef<InstanceType<typeof CodeEditor>>('codeEditor')
 
-/** The layer is changed in place, so each reading follows the scene's version, not the layer. */
-function readNode() {
-  void store.state.sceneVersion
-  return store.graph.getNode(instanceId)
-}
-const component = computed(() => {
-  const node = readNode()
+const component = useSceneComputed(() => {
+  const node = store.graph.getNode(instanceId)
   return node ? readCodeComponent(node) : null
 })
 const draft = ref(component.value?.source ?? '')
-const status = ref<'idle' | 'updating' | 'updated' | 'error'>('idle')
+const status = ref<CodeStatus>('idle')
 const error = ref('')
 /** Source typed here that the document does not hold: waiting to render, or failing to. */
 let waiting = false
@@ -98,14 +92,13 @@ watch(
 )
 
 /** The line of each rendered layer, which the editor marks the layer of on the canvas from. */
-const lines = computed<BlockLines[]>(() => {
-  void store.state.sceneVersion
-  return codeSourceLayers(store.graph, instanceId).map(({ id, source }) => ({
+const lines = useSceneComputed<BlockLines[]>(() =>
+  codeSourceLayers(store.graph, instanceId).map(({ id, source }) => ({
     firstLine: source.line - 1,
     lastLine: source.line - 1,
     nodeId: id
   }))
-})
+)
 
 function markActive(nodeIds: readonly string[] | null) {
   store.setCodeFocusNode(nodeIds?.find((id) => store.graph.getNode(id)) ?? null)
@@ -122,11 +115,6 @@ watch([selectedLine, codeEditor], ([line, editor]) => {
   if (line !== null) editor?.revealLine(line)
 })
 
-const statusTone = computed(() => {
-  if (status.value === 'error') return 'error'
-  return status.value === 'updated' ? 'success' : 'neutral'
-})
-const statusStyles = computed(() => tv(statusTheme)({ tone: statusTone.value }))
 const statusText = computed(() => {
   if (status.value === 'updating') return code.value.updating
   if (status.value === 'error') return code.value.previewFailed
@@ -152,32 +140,6 @@ const statusText = computed(() => {
         @active-layers="markActive"
       />
     </div>
-    <div
-      v-if="error"
-      role="alert"
-      data-test-id="code-component-source-error"
-      class="shrink-0 border-t border-error-border bg-error-bg px-3 py-2 text-2xs leading-snug text-error"
-    >
-      {{ error }}
-    </div>
-    <footer
-      class="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2"
-    >
-      <span
-        data-test-id="code-component-source-status"
-        class="min-w-0 truncate"
-        :data-tone="statusTone"
-        :class="statusStyles.text()"
-      >
-        {{ statusText }}
-      </span>
-      <AppCopyButton
-        :value="draft"
-        :label="common.copy"
-        :copied-label="common.copied"
-        size="xs"
-        data-test-id="code-component-source-copy"
-      />
-    </footer>
+    <CodeStatusBar :status="status" :error="error" :text="statusText" :copied="draft" />
   </div>
 </template>

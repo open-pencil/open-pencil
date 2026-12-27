@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createPropsReader } from '#code-components/docgen'
+import { createPropsReader } from '#code-components/vite/props'
 
 import { repoPath } from '@open-pencil/test-support/paths'
 

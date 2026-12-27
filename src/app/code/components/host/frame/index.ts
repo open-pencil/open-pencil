@@ -18,7 +18,7 @@ serveComponentHost({
   // Only the editor that made this sandboxed frame holds it.
   accepts: () => true,
   load(request, adapter) {
-    if (request.source === undefined) throw new Error('This host compiles the source it is sent.')
+    if (request.module !== undefined) throw new Error('This host compiles the source it is sent.')
     // Unique to the mount: a Vue file's scoped styles are keyed by it.
     const { code, css, slots } = compileComponent(
       request.framework,

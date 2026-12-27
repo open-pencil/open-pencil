@@ -1,9 +1,15 @@
 import { omit } from 'es-toolkit'
 import * as v from 'valibot'
 
+import type {
+  CodeComponent,
+  CodeComponentProp,
+  CodeSlotBox
+} from '@open-pencil/scene-graph/code-components'
 import { createDeferred, type Deferred } from '@open-pencil/std/async'
 import { isDeadline, untilAborted, withDeadline } from '@open-pencil/std/timing'
 
+import { ComponentRenderError } from './error'
 import {
   HOST_CHANGED,
   HOST_ESCAPE,
@@ -13,68 +19,37 @@ import {
   HOST_WHEEL,
   hostFrameMessageSchema,
   requestDeadline,
-  type ComponentFramework,
-  type ComponentProp,
   type ComponentSnapshot,
   type HostAction,
   type HostSuccess,
   type HostWheel,
   type ProjectComponent,
-  type SlotBox,
   type SlotPlace
 } from './schema'
 
 /** The width components lay out in until a caller gives one. */
 const HOST_WIDTH = 1280
 
-/** A component for a host to mount: its file's text, or the module the host imports it from. */
-export interface ComponentSource {
-  framework: ComponentFramework
-  /** The file's name, which says how it compiles: `.vue`, `.tsx` or `.jsx`. */
-  filename: string
-  /** The file's text, for a host that compiles what it is sent. */
-  source?: string
-  /** The module as the host's server names it, for a host that runs a project's modules. */
-  module?: string
-  /** The name the module exports the component by; without it, its default export. */
-  export?: string
-}
-
 export interface RenderedComponent {
   /** What it rendered, from a host that reads it: one that shows components live does not. */
   snapshot?: ComponentSnapshot
   /** The props the component declares, where its framework knows them at run time. */
-  props: ComponentProp[]
+  props: CodeComponentProp[]
   /** The slots the component's source declares, where it names them. */
   slots: string[]
-}
-
-/** A component its host failed to mount, with the props it declares, which it may have needed. */
-export class ComponentRenderError extends Error {
-  constructor(
-    message: string,
-    readonly props: ComponentProp[]
-  ) {
-    super(message)
-    this.name = 'ComponentRenderError'
-  }
 }
 
 /** A mounted component: render it again with other props, or take it down. */
 export interface ComponentMount {
   readonly rendered: RenderedComponent
-  update(props: Record<string, unknown>, slots?: readonly SlotBox[]): Promise<RenderedComponent>
+  update(props: CodeComponent['props'], slots?: readonly CodeSlotBox[]): Promise<RenderedComponent>
   unmount(): Promise<void>
 }
 
 /** A frame that runs components apart from the editor. */
 export interface ComponentHost {
   /** Mounts a component with its props and the layers that are its slot content. */
-  mount(
-    source: ComponentSource,
-    props?: Record<string, unknown>,
-    slots?: readonly SlotBox[]
-  ): Promise<ComponentMount>
+  mount(component: CodeComponent, slots?: readonly CodeSlotBox[]): Promise<ComponentMount>
   /** The components the host offers: a project's, or none from one that compiles what it is sent. */
   list(): Promise<ProjectComponent[]>
   /** Removes the frame with everything mounted in it. */
@@ -111,7 +86,7 @@ export interface ComponentHostOptions {
   onWheel?: (wheel: HostWheel) => void
   /**
    * Called when slot content of a component shown live moves, appears or is taken away, with
-   * where each that is shown is now, by its `SlotBox.id`.
+   * where each that is shown is now, by its `CodeSlotBox.id`.
    */
   onSlots?: (places: SlotPlace[]) => void
   /** How wide the frame is while it is out of sight, in CSS pixels. */
@@ -236,11 +211,11 @@ export function createComponentHost(options: ComponentHostOptions): ComponentHos
 
   let mounts = 0
   return {
-    async mount(source, props = {}, slots = []) {
+    async mount(component, slots = []) {
       const mount = `m${++mounts}`
       let result: HostSuccess
       try {
-        result = await send({ action: 'mount', mount, ...source, props, slots: [...slots], reads })
+        result = await send({ action: 'mount', mount, ...component, slots: [...slots], reads })
       } catch (error) {
         // A frame that answers late still mounts; taking it down follows the mount in turn.
         if (isDeadline(error)) void send({ action: 'unmount', mount }).catch(() => undefined)

@@ -1,8 +1,8 @@
 import {
-  generatedFrameKind,
   generatedFrameOwner,
   inspectedFrame,
-  isGeneratedFrame
+  isGeneratedFrame,
+  showsDrawnLayers
 } from '@open-pencil/scene-graph/generated'
 
 import type { EditorContext } from '#core/editor/types'
@@ -27,8 +27,7 @@ export function createSelectionNavigationActions(ctx: EditorContext, select: Sel
   function selectChildren() {
     const nodes = selectedNodes()
     const opens = (node: (typeof nodes)[number]) =>
-      (!isGeneratedFrame(node) || generatedFrameKind(node)?.inspects === true) &&
-      node.childIds.length > 0
+      (!isGeneratedFrame(node) || showsDrawnLayers(node)) && node.childIds.length > 0
     if (!nodes.some(opens)) return
     select(nodes.flatMap((node) => (opens(node) ? node.childIds : [node.id])))
   }

@@ -496,8 +496,8 @@ function heldWithin(element: Element, origin: Element, view: DocumentView): bool
 }
 
 /**
- * Records where each element and the text it holds are laid out, relative to `origin`'s top-left. `styleRoot` receives
- * the stylesheet that switches transforms off while the boxes are read. `viewportOrigin` is the
+ * Records where each element and the text it holds are laid out, relative to `origin`'s top-left.
+ * `styleRoot` receives the stylesheet that switches transforms off while the boxes are read. `viewportOrigin` is the
  * element `origin` is a copy of, laid out elsewhere in the same page: a box placed against the
  * viewport is where it is for both, so it is measured from the original's top-left, as it shows
  * beside the rest of the original.

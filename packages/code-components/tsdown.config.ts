@@ -13,7 +13,7 @@ export default defineConfig(
       'host/vue': './src/host/vue.ts',
       'host/react': './src/host/react.ts',
       'host/start': './src/host/start.ts',
-      vite: './src/vite.ts'
+      'vite/index': './src/vite/index.ts'
     }
   })
 )

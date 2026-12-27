@@ -3,8 +3,8 @@ import * as v from 'valibot'
 /** The longest component source a layer keeps, in characters. */
 export const MAX_CODE_COMPONENT_SOURCE_LENGTH = 256_000
 
-/** The frameworks a code component may be written for. */
-export const CODE_COMPONENT_FRAMEWORKS = ['vue', 'react'] as const
+/** The framework a code component is written for. */
+export const codeComponentFrameworkSchema = v.picklist(['vue', 'react'])
 
 /** The longest address of a project's module, in characters. */
 const MAX_CODE_MODULE_LENGTH = 2048
@@ -19,8 +19,14 @@ export const codeModuleSchema = v.pipe(
 /** The name a module exports a component by, such as `CardHeader`. */
 export const codeExportSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(255))
 
+/** A component of a project: a module, and the name it exports it by when not by default. */
+export const codeModuleExportSchema = v.object({
+  module: codeModuleSchema,
+  export: v.optional(codeExportSchema)
+})
+
 export const codeComponentSchema = v.object({
-  framework: v.picklist(CODE_COMPONENT_FRAMEWORKS),
+  framework: codeComponentFrameworkSchema,
   /** The file's name, which says how it compiles: `.vue`, `.tsx` or `.jsx`. */
   filename: v.pipe(v.string(), v.minLength(1), v.maxLength(255)),
   /**
@@ -41,6 +47,15 @@ export const codeComponentSchema = v.object({
 
 /** The name of the slot a layer is content of: `default`, or one the component names. */
 export const codeSlotSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(64))
+
+/** A layer that is slot content, as its component lays it out: a box of the layer's size. */
+export const codeSlotBoxSchema = v.object({
+  /** The layer's id, or in a host's page the `id` of the element that stands in for it. */
+  id: v.string(),
+  slot: codeSlotSchema,
+  width: v.number(),
+  height: v.number()
+})
 
 /** A value a prop is picked from: a literal its type names. */
 export const codePropOptionSchema = v.union([v.string(), v.number(), v.boolean()])
@@ -76,7 +91,9 @@ export const codeSourceSchema = v.pipe(v.string(), v.regex(/^[1-9]\d{0,6}:[1-9]\
 
 /** The component a code instance draws, and the props it draws it with. */
 export type CodeComponent = v.InferOutput<typeof codeComponentSchema>
-export type CodeComponentFramework = CodeComponent['framework']
+export type CodeComponentFramework = v.InferOutput<typeof codeComponentFrameworkSchema>
+export type CodeModuleExport = v.InferOutput<typeof codeModuleExportSchema>
+export type CodeSlotBox = v.InferOutput<typeof codeSlotBoxSchema>
 export type CodeComponentProp = v.InferOutput<typeof codeComponentPropSchema>
 export type CodePropOption = v.InferOutput<typeof codePropOptionSchema>
 export type CodeRender = v.InferOutput<typeof codeRenderSchema>

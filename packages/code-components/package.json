@@ -79,10 +79,10 @@
       "default": "./dist/host/start.js"
     },
     "./vite": {
-      "types": "./dist/vite.d.ts",
-      "bun": "./src/vite.ts",
-      "import": "./dist/vite.js",
-      "default": "./dist/vite.js"
+      "types": "./dist/vite/index.d.ts",
+      "bun": "./src/vite/index.ts",
+      "import": "./dist/vite/index.js",
+      "default": "./dist/vite/index.js"
     }
   },
   "publishConfig": {

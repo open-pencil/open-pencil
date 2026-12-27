@@ -13,16 +13,6 @@ const GENERATED_FRAME_CODECS: Partial<Record<NodeType, GeneratedFrameCodec>> = {
   CONNECTOR: CONNECTOR_CODEC
 }
 
-/**
- * The generated frame types Figma has no record for, written as a frame with their sublayers as
- * its children instead of through a codec: a spec and a code instance, marked by their `nodeType`
- * plugin data.
- */
-export const GENERATED_FRAMES_WRITTEN_AS_FRAMES: ReadonlySet<NodeType> = new Set<NodeType>([
-  'SPEC',
-  'COMPONENT_RENDER'
-])
-
 export function generatedFrameCodec(type: NodeType): GeneratedFrameCodec | undefined {
   return GENERATED_FRAME_CODECS[type]
 }

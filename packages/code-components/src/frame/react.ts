@@ -5,17 +5,21 @@ import * as ReactDOM from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import * as ReactJSXRuntime from 'react/jsx-runtime'
 
-import { CODE_SOURCE_ATTRIBUTE, codeSourceText } from '@open-pencil/scene-graph/code-components'
+import {
+  CODE_SOURCE_ATTRIBUTE,
+  codeSourceText,
+  DEFAULT_CODE_SLOT,
+  type CodeSlotBox
+} from '@open-pencil/scene-graph/code-components'
 import { toError } from '@open-pencil/std/errors'
 import { isRecord } from '@open-pencil/std/records'
 
-import type { SlotBox } from '../schema'
 import {
-  DEFAULT_SLOT,
   slotElement,
   type ComponentProps,
   type FrameworkAdapter,
   type MountedComponent,
+  type MountOptions,
   type SetupContext
 } from './adapter'
 
@@ -52,13 +56,13 @@ const ReactJSXDevRuntime = {
  * A component's props with its slot content as React takes it: the default slot as `children`,
  * a named one as the prop of its name.
  */
-function reactProps(props: ComponentProps, slots: readonly SlotBox[]): ComponentProps {
+function reactProps(props: ComponentProps, slots: readonly CodeSlotBox[]): ComponentProps {
   const content = mapValues(
     groupBy(slots, (box) => box.slot),
     (boxes) => boxes.map((box) => React.createElement('div', slotElement(box)))
   )
-  const { [DEFAULT_SLOT]: children, ...named } = content
-  return Object.hasOwn(content, DEFAULT_SLOT)
+  const { [DEFAULT_CODE_SLOT]: children, ...named } = content
+  return Object.hasOwn(content, DEFAULT_CODE_SLOT)
     ? { ...props, ...named, children }
     : { ...props, ...named }
 }
@@ -70,16 +74,9 @@ function reactProps(props: ComponentProps, slots: readonly SlotBox[]): Component
  */
 export type ReactSetup = (component: React.ReactElement, context: SetupContext) => React.ReactNode
 
-/** What a setup is told of a component a frame mounts from source it was sent. */
-const NO_CONTEXT: SetupContext = { live: false }
-
 function mountNow(
   component: unknown,
-  element: Element,
-  props: ComponentProps,
-  slots: readonly SlotBox[],
-  setup?: unknown,
-  context: SetupContext = NO_CONTEXT
+  { element, props, slots, setup, context }: MountOptions
 ): MountedComponent {
   const around = typeof setup === 'function' ? (setup as ReactSetup) : undefined
   let failure: unknown
@@ -88,7 +85,7 @@ function mountNow(
       failure = error
     }
   })
-  const render = (nextProps: ComponentProps, nextSlots: readonly SlotBox[]) => {
+  const render = (nextProps: ComponentProps, nextSlots: readonly CodeSlotBox[]) => {
     const rendered = React.createElement(
       component as React.ComponentType<ComponentProps>,
       reactProps(nextProps, nextSlots)
@@ -122,10 +119,10 @@ const isComponent = (value: unknown): boolean =>
 /** React as a host frame mounts components with it. */
 export const reactAdapter: FrameworkAdapter = {
   mounts: isComponent,
-  mount: async (component, element, props, slots, setup, signal, context) => {
-    signal?.throwIfAborted()
+  mount: async (component, options) => {
+    options.signal?.throwIfAborted()
     if (!isComponent(component)) throw new Error('The export is not a React component.')
-    return mountNow(component, element, props, slots, setup, context)
+    return mountNow(component, options)
   },
   modules: {
     react: React,

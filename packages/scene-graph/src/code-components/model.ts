@@ -5,6 +5,7 @@ import { parseFilename } from 'ufo'
 import * as v from 'valibot'
 
 import type { SceneGraph } from '../graph'
+import { isVisibleNonZeroPaint } from '../paints/shows'
 import { readPluginData, withoutPluginData, withPluginData } from '../plugin-data/field'
 import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import type { SceneNode } from '../types'
@@ -14,7 +15,9 @@ import {
   type CodeComponent,
   type CodeComponentFramework,
   type CodeComponentProp,
-  type CodePropOption
+  type CodeModuleExport,
+  type CodePropOption,
+  type CodeSlotBox
 } from './schema'
 
 type WithPluginData = Pick<SceneNode, 'pluginData'>
@@ -37,15 +40,29 @@ export function codeComponentFramework(filename: string): CodeComponentFramework
     : undefined
 }
 
+/** The name a module's default export goes by among its exports. */
+export const DEFAULT_CODE_EXPORT = 'default'
+
 /**
- * The component a project's `module` exports by `named`, or by default without it, drawn with
- * `props`: its file is the module's, which says its framework; nothing for a module that is no
- * component file.
+ * What names one component of a project, as its setup module lists it: its module, and the name
+ * it is exported by after a `#`, such as `/src/ui/card.tsx#CardTitle`.
+ */
+export function codeModuleExportKey({ module, export: named }: CodeModuleExport): string {
+  return named === undefined ? module : `${module}#${named}`
+}
+
+/** Whether a file is one a code component may be, by its name. */
+export function isCodeComponentFile(filename: string): boolean {
+  return codeComponentFramework(filename) !== undefined
+}
+
+/**
+ * A project's component drawn with `props`: its file is the module's, which says its framework;
+ * nothing for a module that is no component file.
  */
 export function projectCodeComponent(
-  module: string,
-  props: CodeComponent['props'] = {},
-  named?: string
+  { module, export: named }: CodeModuleExport,
+  props: CodeComponent['props'] = {}
 ): CodeComponent | undefined {
   const filename = parseFilename(module, { strict: false })
   const framework = filename === undefined ? undefined : codeComponentFramework(filename)
@@ -66,31 +83,28 @@ export function codeComponentName(component: Pick<CodeComponent, 'filename' | 'e
 export const UNDRAWN_COMPONENT_RENDER_SIZE = 100
 
 /**
- * The fields of a new code instance for `component`, before it is drawn: named by its file, with
- * no paint of its own.
+ * A new code instance for `component`, not drawn yet: named by its file, with no paint of its
+ * own, and `props` over both.
  */
-export function codeInstanceFields(component: CodeComponent): Partial<SceneNode> {
-  return {
+export function createCodeInstance(
+  graph: SceneGraph,
+  parentId: string,
+  component: CodeComponent,
+  props: Partial<SceneNode> = {}
+): SceneNode {
+  return graph.createNode('COMPONENT_RENDER', parentId, {
     name: codeComponentName(component),
     width: UNDRAWN_COMPONENT_RENDER_SIZE,
     height: UNDRAWN_COMPONENT_RENDER_SIZE,
     fills: [],
     clipsContent: false,
-    pluginData: withCodeComponent({ pluginData: [] }, component)
-  }
+    ...props,
+    pluginData: withCodeComponent({ pluginData: props.pluginData ?? [] }, component)
+  })
 }
 
 /** The slot content goes to when it names none. */
 export const DEFAULT_CODE_SLOT = 'default'
-
-/** A layer that is slot content, as its component lays it out: a box of the layer's size. */
-export interface CodeSlotBox {
-  /** The layer's id. */
-  id: string
-  slot: string
-  width: number
-  height: number
-}
 
 /** The slot a child of a code instance is content of, or null for a layer the component rendered. */
 export function readCodeSlot(node: WithPluginData): string | null {
@@ -180,6 +194,11 @@ export function codeSlotPlaceholderId(layerId: string): string {
   return `${SLOT_PLACEHOLDER_PREFIX}${layerId}`
 }
 
+/** `boxes` as the elements that stand in for them where their component renders. */
+export function codeSlotPlaceholderBoxes(boxes: readonly CodeSlotBox[]): CodeSlotBox[] {
+  return boxes.map((box) => ({ ...box, id: codeSlotPlaceholderId(box.id) }))
+}
+
 /** The slot layer a rendered layer named `name` stands in for, or undefined for any other. */
 export function codeSlotPlaceholderLayer(name: string): string | undefined {
   return name.startsWith(SLOT_PLACEHOLDER_PREFIX)
@@ -204,6 +223,11 @@ export function codeComponentKey(
   const file =
     module === undefined ? [framework, filename, source] : [framework, module, ...exported]
   return bytesToHex(sha256(utf8ToBytes(JSON.stringify([...file, props, content]))))
+}
+
+/** A hash of the file or module a component is, whatever its props and slot content. */
+export function codeComponentFileKey(component: CodeComponent): string {
+  return codeComponentKey({ ...component, props: {} })
 }
 
 /**
@@ -347,12 +371,14 @@ export function codePropControls(node: WithPluginData): CodePropControl[] {
  * dialog does, or only boxes without paint, as a card's content before it has any.
  */
 export function codeInstanceDrawsNothing(graph: SceneGraph, id: string): boolean {
-  const shows = (paints: readonly { visible: boolean }[]) => paints.some((each) => each.visible)
   return graph.getChildren(id).every((layer) => {
     if (!layer.visible) return true
     const drawn =
       layer.type === 'TEXT' ? layer.text.trim() !== '' : layer.width > 0 && layer.height > 0
-    if (drawn && (shows(layer.fills) || shows(layer.strokes) || shows(layer.effects))) return false
+    const shows =
+      [...layer.fills, ...layer.strokes].some(isVisibleNonZeroPaint) ||
+      layer.effects.some((effect) => effect.visible)
+    if (drawn && shows) return false
     return codeInstanceDrawsNothing(graph, layer.id)
   })
 }

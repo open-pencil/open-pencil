@@ -3,18 +3,19 @@ import { groupBy, mapValues } from 'es-toolkit'
 import * as Vue from 'vue'
 import * as VueJSXRuntime from 'vue/jsx-runtime'
 
+import type { CodeComponentProp, CodeSlotBox } from '@open-pencil/scene-graph/code-components'
 import { createDeferred } from '@open-pencil/std/async'
 import { toError } from '@open-pencil/std/errors'
 import { isRecord } from '@open-pencil/std/records'
 import { untilAborted } from '@open-pencil/std/timing'
 
-import type { ComponentProp, SlotBox } from '../schema'
 import {
+  plainData,
   slotElement,
   type ComponentProps,
   type FrameworkAdapter,
-  plainData,
   type MountedComponent,
+  type MountOptions,
   type SetupContext
 } from './adapter'
 
@@ -40,7 +41,7 @@ function plainDefault(value: unknown, types: readonly string[]): { default?: unk
 }
 
 /** A Vue component's runtime props: those `defineProps` or its `props` option declare. */
-function vueProps(component: unknown): ComponentProp[] {
+function vueProps(component: unknown): CodeComponentProp[] {
   const declared = isRecord(component) ? component.props : undefined
   if (Array.isArray(declared)) {
     return declared
@@ -61,7 +62,7 @@ function vueProps(component: unknown): ComponentProp[] {
 }
 
 /** Each slot's content as Vue takes it: a function that gives the slot's elements. */
-function vueSlots(slots: readonly SlotBox[]): Record<string, () => Vue.VNode[]> {
+function vueSlots(slots: readonly CodeSlotBox[]): Record<string, () => Vue.VNode[]> {
   return mapValues(
     groupBy(slots, (box) => box.slot),
     (boxes) => () => boxes.map((box) => Vue.h('div', slotElement(box)))
@@ -77,12 +78,7 @@ export type VueSetup = (app: Vue.App, context: SetupContext) => void | Promise<v
 
 async function mount(
   component: unknown,
-  element: Element,
-  props: ComponentProps,
-  slots: readonly SlotBox[],
-  setup?: unknown,
-  signal?: AbortSignal,
-  context: SetupContext = { live: false }
+  { element, props, slots, setup, context, signal }: MountOptions
 ): Promise<MountedComponent> {
   const current = Vue.shallowRef({ props, slots })
   let failure: unknown

@@ -56,7 +56,6 @@ export interface IslandRenderContext {
 /** What a layer the timeline plays leaves to it: its CSS animation and its own turn. */
 const PLAYED_BY_TIMELINE = ['animation', 'transform', 'rotate']
 
-/** How a role's wrapper changes the element it wraps. */
 /** What a tag a part renders as styles of its own, cleared so the part keeps the design's look. */
 const TAG_RESETS: Readonly<Record<string, Record<string, string>>> = {
   button: BUTTON_RESET,
@@ -65,6 +64,7 @@ const TAG_RESETS: Readonly<Record<string, Record<string, string>>> = {
 
 const tagReset = (tag: string | undefined) => (tag ? TAG_RESETS[tag] : undefined)
 
+/** How a role's wrapper changes the element it wraps. */
 export interface ElementOverride {
   tag?: string
   style?: Record<string, string | undefined>

@@ -1,4 +1,4 @@
-import { generatedFrameKind, generatedFrameOwner } from '@open-pencil/scene-graph/generated'
+import { generatedFrameOwner, showsDrawnLayers } from '@open-pencil/scene-graph/generated'
 
 import { createSelectionContainerActions } from './selection/container'
 import { createSelectionHitTestActions } from './selection/hit-test'
@@ -30,7 +30,7 @@ export function createSelectionActions(ctx: EditorContext) {
   function selectable(id: string): string {
     const node = ctx.graph.getNode(id)
     const frame = node && generatedFrameOwner(ctx.graph, node)
-    return frame && !generatedFrameKind(frame)?.inspects ? frame.id : id
+    return frame && !showsDrawnLayers(frame) ? frame.id : id
   }
 
   /**

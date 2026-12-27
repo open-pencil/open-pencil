@@ -2,11 +2,6 @@ import type { ComponentProps } from '../frame'
 import { plainData, type KnownProp } from '../frame/adapter'
 import { PROP_TYPE_CONSTRUCTORS, type ComponentConfig } from '../schema'
 
-/** The name a project's setup lists a component by: its module, and the name it is exported by. */
-export function componentKey(module: string, named?: string): string {
-  return named === undefined ? module : `${module}#${named}`
-}
-
 /**
  * What a project's `config` says of a component's props, and no more: what it leaves unsaid of
  * a prop stays as the component declares it. A default that is no plain data, such as a

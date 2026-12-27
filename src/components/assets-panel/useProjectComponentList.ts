@@ -3,13 +3,13 @@ import { basename } from 'pathe'
 import { computed, ref } from 'vue'
 
 import type { ProjectComponent } from '@open-pencil/code-components/schema'
-import { codeComponentName } from '@open-pencil/scene-graph/code-components'
+import { codeComponentName, codeModuleExportKey } from '@open-pencil/scene-graph/code-components'
 import { useLocale } from '@open-pencil/vue/i18n'
 
-import { addProjectComponents } from '@/app/code/components/add'
 import { codeComponentsDevServer } from '@/app/code/components/dev-server'
-import { dragProjectComponents } from '@/app/code/components/drag'
-import { useProjectComponents } from '@/app/code/components/project'
+import { dragProjectComponents } from '@/app/code/components/place/drag'
+import { addProjectComponents } from '@/app/code/components/place/report'
+import { useProjectComponents } from '@/app/code/components/project/list'
 import { useEditorStore } from '@/app/editor/active-store'
 
 import { projectRows, type ProjectRowModule } from './rows'
@@ -38,7 +38,7 @@ export function useProjectComponentList(query: () => string) {
       .map((component) => ({
         ...component,
         name: codeComponentName(component),
-        key: `${component.module}\0${component.export ?? ''}`
+        key: codeModuleExportKey(component)
       }))
       .filter((component) => component.name.toLowerCase().includes(normalized))
   })

@@ -1,14 +1,16 @@
 import { useFileDialog } from '@vueuse/core'
 
 import type { Editor } from '@open-pencil/core'
-import { CODE_COMPONENT_EXTENSIONS } from '@open-pencil/scene-graph/code-components'
+import {
+  CODE_COMPONENT_EXTENSIONS,
+  isCodeComponentFile
+} from '@open-pencil/scene-graph/code-components'
 import { IMPORTABLE_RASTER_TYPES } from '@open-pencil/scene-graph/images'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { errorMessage } from '@open-pencil/std/errors'
 import { filterCanvasFiles } from '@open-pencil/vue/canvas/drop'
 
-import { isCodeComponentFile } from '@/app/code/components/instances'
-import { placeCodeComponent } from '@/app/code/components/place'
+import { placeCodeComponent } from '@/app/code/components/place/components'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import { pastePoint } from '@/app/editor/clipboard/paste/content'
 import { pasteHTMLAsLayers } from '@/app/editor/clipboard/paste/web'

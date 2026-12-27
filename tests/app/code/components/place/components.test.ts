@@ -4,7 +4,7 @@ import { installCodeComponentRenderer } from '@open-pencil/core/code-components'
 import { readCodeComponent } from '@open-pencil/scene-graph/code-components'
 import { makeSceneGraph } from '@open-pencil/test-support/scene'
 
-import { placeProjectComponents } from '@/app/code/components/place'
+import { placeProjectComponents } from '@/app/code/components/place/components'
 import { createEditorStore } from '@/app/editor/session/create'
 
 /** The size each module of the project renders at; any other fails to. */

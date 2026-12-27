@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test'
 
 import { declaredProps } from '#code-components/frame/adapter'
-import { componentKey, configuredDefaults, configuredProps } from '#code-components/host/config'
+import { configuredDefaults, configuredProps } from '#code-components/host/config'
 import { componentsConfigSchema } from '#code-components/schema'
 import * as v from 'valibot'
+
+import { codeModuleExportKey } from '@open-pencil/scene-graph/code-components'
 
 const config = v.parse(componentsConfigSchema, {
   '/src/ui/card.tsx#CardTitle': {
@@ -13,11 +15,13 @@ const config = v.parse(componentsConfigSchema, {
     }
   }
 })
-const cardTitle = config[componentKey('/src/ui/card.tsx', 'CardTitle')]
+const cardTitle = config[codeModuleExportKey({ module: '/src/ui/card.tsx', export: 'CardTitle' })]
 
 test('a project lists a component by its module, and by the name the module exports it by', () => {
-  expect(componentKey('/src/Card.vue')).toBe('/src/Card.vue')
-  expect(componentKey('/src/ui/card.tsx', 'CardTitle')).toBe('/src/ui/card.tsx#CardTitle')
+  expect(codeModuleExportKey({ module: '/src/Card.vue' })).toBe('/src/Card.vue')
+  expect(codeModuleExportKey({ module: '/src/ui/card.tsx', export: 'CardTitle' })).toBe(
+    '/src/ui/card.tsx#CardTitle'
+  )
 })
 
 test('the props a project lists are declared as a component declares its own', () => {

@@ -1,11 +1,10 @@
+export { ComponentRenderError } from './error'
 export {
-  ComponentRenderError,
   createComponentHost,
   type ComponentHost,
   type ComponentHostFrame,
   type ComponentHostOptions,
   type ComponentMount,
-  type ComponentSource,
   type RenderedComponent
 } from './page'
 export {

@@ -3,12 +3,13 @@ import { uniq } from 'es-toolkit'
 import { transform } from 'sucrase'
 import { compileScript, compileStyle, compileTemplate, parse } from 'vue/compiler-sfc'
 
-import type { ComponentFramework } from '@open-pencil/code-components/schema'
-import { CODE_SOURCE_ATTRIBUTE, codeSourceText } from '@open-pencil/scene-graph/code-components'
+import {
+  CODE_SOURCE_ATTRIBUTE,
+  codeSourceText,
+  DEFAULT_CODE_SLOT,
+  type CodeComponentFramework
+} from '@open-pencil/scene-graph/code-components'
 import { isRecord } from '@open-pencil/std/records'
-
-/** The slot content goes to when it names none. */
-const DEFAULT_SLOT = 'default'
 
 export interface CompiledComponent {
   /** A CommonJS module whose default export is the component. */
@@ -24,7 +25,7 @@ const COMPONENT = '__component'
  * TypeScript, and JSX for the framework whose runtime it calls where the file has it, to a
  * CommonJS module the frame can evaluate.
  */
-function commonJS(code: string, filename: string, jsx?: ComponentFramework): string {
+function commonJS(code: string, filename: string, jsx?: CodeComponentFramework): string {
   return transform(code, {
     transforms: jsx ? ['typescript', 'jsx', 'imports'] : ['typescript', 'imports'],
     jsxRuntime: 'automatic',
@@ -104,7 +105,7 @@ function templateSlots(root: unknown): string[] {
           (prop.type === ATTRIBUTE && prop.name === 'name') ||
           (prop.type === DIRECTIVE && prop.name === 'bind' && prop.arg?.content === 'name')
       )
-      if (!named) names.push(DEFAULT_SLOT)
+      if (!named) names.push(DEFAULT_CODE_SLOT)
       else if (named.type === ATTRIBUTE && named.value) names.push(named.value.content)
     }
     for (const child of node.children ?? []) visit(child)
@@ -175,7 +176,7 @@ function compileVue(source: string, filename: string, scope: string): CompiledCo
  * are keyed by it.
  */
 export function compileComponent(
-  framework: ComponentFramework,
+  framework: CodeComponentFramework,
   source: string,
   filename: string,
   scope: string

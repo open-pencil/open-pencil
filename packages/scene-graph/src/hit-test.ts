@@ -1,6 +1,6 @@
 import { hitsConnectorLine } from './connectors/hit'
 import { getWorldMatrix, isTransformed } from './coordinate'
-import { generatedFrameKind } from './generated'
+import { showsDrawnLayers } from './generated'
 import type { SceneGraph } from './graph'
 import { paintOrder } from './layout/stacking'
 import { asMaskShape, isVisibleMask, maskRuns, type MaskRun } from './masks'
@@ -297,7 +297,7 @@ function hitsRender(
   node: SceneNode,
   walk: HitWalk
 ): boolean {
-  if (!generatedFrameKind(node)?.inspects) return false
+  if (!showsDrawnLayers(node)) return false
   return hitTestChildren(graph, px, py, node.id, { ...walk, deep: true, locked: true }) !== null
 }
 

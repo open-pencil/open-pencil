@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { exportedNames, namesComponent } from '#code-components/exports'
+import { exportedNames, namesComponent } from '#code-components/vite/exports'
 import { parseAst } from 'vite'
 
 const names = (code: string) => exportedNames(parseAst(code))
