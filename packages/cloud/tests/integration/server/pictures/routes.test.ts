@@ -7,7 +7,6 @@ import {
   createVerifiedCredentialAccount,
   withCookie
 } from '#cloud-tests/helpers/account-authentication'
-import { pngHeader } from '#cloud-tests/helpers/pictures'
 import { responseJSON } from '#cloud-tests/helpers/response'
 import {
   accountSecurityErrorResponseSchema,
@@ -17,6 +16,8 @@ import {
 import { createUserPictures } from '#cloud/server/pictures'
 import { utf8ToBytes } from '@noble/hashes/utils.js'
 import { fromUint8Array } from 'js-base64'
+
+import { pngHeader } from '@open-pencil/test-support/png'
 
 const PASSWORD = 'a sufficiently long password'
 const GOOGLE_PICTURE = 'https://lh3.googleusercontent.com/a/picture=s96-c'

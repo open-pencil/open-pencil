@@ -1,0 +1,11 @@
+{
+  "mode": "모드",
+  "modeBuild": "만들기",
+  "modeBuildHint": "요청한 변경을 적용합니다",
+  "modePlan": "계획",
+  "modePlanHint": "캔버스에 계획을 스펙으로 작성하고 다른 것은 바꾸지 않습니다",
+  "cardTitle": "계획",
+  "build": "만들기",
+  "buildRequest": "{plan}의 계획대로 만들어 줘.",
+  "specMissing": "계획의 스펙이 삭제되었습니다."
+}

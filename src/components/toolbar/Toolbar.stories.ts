@@ -1,13 +1,14 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { ToolbarRoot } from 'reka-ui'
 import { ref } from 'vue'
 import IconMousePointer from '~icons/lucide/mouse-pointer-2'
 import IconSquare from '~icons/lucide/square'
 import IconType from '~icons/lucide/type'
 
+import preview from '#storybook/preview'
+
 import ToolButton from './ToolButton.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Toolbar',
   render: () => ({
     components: { ToolbarRoot, ToolButton },
@@ -23,6 +24,5 @@ const meta = {
       <ToolButton v-for="tool in tools" :key="tool.value" :label="tool.label" :icon="tool.icon" :active="selected === tool.value" @click="selected = tool.value" />
     </ToolbarRoot>`
   })
-} satisfies Meta
-export default meta
-export const Default: StoryObj<typeof meta> = {}
+})
+export const Default = meta.story()

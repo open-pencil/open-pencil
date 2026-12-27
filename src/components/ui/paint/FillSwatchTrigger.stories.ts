@@ -1,7 +1,8 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from 'reka-ui'
 
 import type { Fill } from '@open-pencil/scene-graph'
+
+import preview from '#storybook/preview'
 
 import FillSwatchTrigger from './FillSwatchTrigger.vue'
 
@@ -12,7 +13,7 @@ const fill: Fill = {
   visible: true
 }
 
-const meta = {
+const meta = preview.type<{ args: { fill: Fill; label: string } }>().meta({
   title: 'Design System/Paint/Fill Swatch',
   component: FillSwatchTrigger,
   args: { fill, label: 'Fill' },
@@ -27,15 +28,12 @@ const meta = {
       </div>
     `
   })
-} satisfies Meta<{ fill: Fill; label: string }>
-
-export default meta
-type Story = StoryObj<typeof meta>
-export const Default: Story = {}
-export const Transparent: Story = {
+})
+export const Default = meta.story()
+export const Transparent = meta.story({
   args: { fill: { ...fill, color: { ...fill.color, a: 0.35 } } }
-}
-export const Gradient: Story = {
+})
+export const Gradient = meta.story({
   args: {
     fill: {
       ...fill,
@@ -46,11 +44,11 @@ export const Gradient: Story = {
       ]
     }
   }
-}
-export const ImagePlaceholder: Story = {
+})
+export const ImagePlaceholder = meta.story({
   args: { fill: { ...fill, type: 'IMAGE', imageHash: 'unavailable-preview' } }
-}
-export const PopoverComposition: Story = {
+})
+export const PopoverComposition = meta.story({
   name: 'Picker Trigger',
   render: (args) => ({
     components: { FillSwatchTrigger, PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent },
@@ -64,4 +62,4 @@ export const PopoverComposition: Story = {
       </div>
     `
   })
-}
+})

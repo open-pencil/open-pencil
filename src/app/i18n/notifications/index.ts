@@ -18,6 +18,7 @@ export const notificationMessageDefaults = {
   copiedAs: params('Copied as {format}.'),
   copiedProperties: 'Copied properties.',
   tokensLeftOut: params('Left out of the stylesheet: {names}.'),
+  exportLeftOut: params('Left out of {file}: parts of {layers}.'),
   designTokensLeftOut: params('Left out of the design tokens: {names}.'),
   designTokensAmbiguous: params(
     'These styles refer to a variable whose path another collection also has, so other tools may read the wrong one: {names}.'
@@ -51,7 +52,7 @@ export const notificationMessageDefaults = {
   notifySaveFailed: 'Failed saves',
   notifySaveFailedHint: 'An open document could not be saved automatically.',
   fileChangedOnDisk: params(
-    '“{name}” changed on disk. Your unsaved changes are kept; saving replaces the file.'
+    '“{name}” changed on disk. Your unsaved changes are kept; saving asks before replacing the file.'
   ),
   reloadDiscardingChanges: 'Reload',
   storageConnected: 'Connected. Storage namespace is ready.',
@@ -60,7 +61,8 @@ export const notificationMessageDefaults = {
   deepLinkPickerDismissed: 'Link cancelled: no file was chosen.',
   deepLinkCancelled: params('Link cancelled: expected a file ending in “{file}”.'),
   deepLinkNodeNotFound: params('Node “{node}” was not found in “{file}”.'),
-  openQueuedFilesFailed: params('Could not open the files handed to OpenPencil: {error}')
+  openQueuedFilesFailed: params('Could not open the files handed to OpenPencil: {error}'),
+  unexpectedError: 'An unexpected error occurred'
 } as const
 
 const localeLoaders = {

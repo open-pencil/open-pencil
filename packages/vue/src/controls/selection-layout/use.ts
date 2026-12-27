@@ -1,10 +1,11 @@
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
 
+import type { SelectionSpacing } from '@open-pencil/core'
 import { panelNumber } from '@open-pencil/core/geometry'
 import type { LayoutMode, NodeType, SceneNode } from '@open-pencil/scene-graph'
 
+import { useNodePreview } from '#vue/controls/node-preview/use'
 import { MIXED, useNodeProps, type MixedValue } from '#vue/controls/node-props/use'
-import { useUndoBatch } from '#vue/controls/undo-batch/use'
 import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
@@ -44,7 +45,7 @@ function shared<T>(values: readonly T[]): MixedValue<T> | undefined {
 export function useSelectionLayout() {
   const editor = useEditor()
   const { nodes } = useNodeProps()
-  const batch = useUndoBatch(editor.undo, editor.beginInteractiveEdit)
+  const spacingPreview = useNodePreview(editor)
 
   const texts = computed(() => nodes.value.filter((node) => node.type === 'TEXT'))
   const containers = computed(() =>
@@ -60,9 +61,22 @@ export function useSelectionLayout() {
   const layoutMode = computed(() =>
     allContainers.value ? shared(containers.value.map((node) => node.layoutMode)) : undefined
   )
-  const rowSpacing = useSceneComputed(() =>
-    editor.selectionSpacing(nodes.value.map((node) => node.id))
-  )
+  /**
+   * The spacing being dragged or typed, from where the row stood when it began. Its field stays
+   * while the layers overlap, which is no row to read a spacing from.
+   */
+  const spacingEdit = shallowRef<{
+    selection: string
+    axis: SelectionSpacing['axis']
+    gap: number
+    place: NonNullable<ReturnType<typeof editor.selectionSpacer>>
+  } | null>(null)
+  const rowSpacing = useSceneComputed<SelectionSpacing | null>(() => {
+    const ids = nodes.value.map((node) => node.id)
+    const edit = spacingEdit.value
+    if (edit?.selection === ids.join(',')) return { axis: edit.axis, gaps: [edit.gap] }
+    return editor.selectionSpacing(ids)
+  })
   /** The axis of a row or column, or undefined when the layers are not one. */
   const spacingAxis = computed(() => rowSpacing.value?.axis)
   /** The gap between neighbours, MIXED when they differ. */
@@ -71,13 +85,31 @@ export function useSelectionLayout() {
     return shared(gaps) ?? MIXED
   })
 
-  /** Spaces the row evenly from its first layer; a scrub is one undo step. */
+  /** Previews the row spaced evenly from its first layer, until it is flushed or cancelled. */
   function setSpacing(gap: number) {
-    batch.ensure('selection-spacing', 'Change spacing')
-    editor.setSelectionSpacing(
-      nodes.value.map((node) => node.id),
-      gap
-    )
+    const ids = nodes.value.map((node) => node.id)
+    const selection = ids.join(',')
+    const edit = spacingEdit.value
+    // An edit whose selection went away under it changes nothing more.
+    if (edit && edit.selection !== selection) return
+    const axis = edit?.axis ?? rowSpacing.value?.axis
+    const place = edit?.place ?? editor.selectionSpacer(ids)
+    if (!axis || !place) return
+    spacingEdit.value = { selection, axis, gap, place }
+    const positions = place(gap)
+    spacingPreview.update(ids, (id) => positions.get(id) ?? {}, 'Change spacing')
+  }
+
+  /** Ends the spacing edit as one undo step. */
+  function flushSpacing() {
+    spacingPreview.commit()
+    spacingEdit.value = null
+  }
+
+  /** Puts each layer back where it was before the spacing edit. */
+  function cancelSpacing() {
+    spacingPreview.cancel()
+    spacingEdit.value = null
   }
 
   /** Undefined when nothing selected can clip. */
@@ -116,7 +148,8 @@ export function useSelectionLayout() {
     spacingAxis,
     spacing,
     setSpacing,
-    flushSpacing: batch.flush,
+    flushSpacing,
+    cancelSpacing,
     setTextResize,
     setLayoutMode,
     toggleClipsContent

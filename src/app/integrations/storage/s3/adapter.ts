@@ -5,9 +5,11 @@ import { LibraryRevisionConflictError } from '@open-pencil/core/library'
 import { extractFigThumbnailFromReader } from '@open-pencil/fig'
 import { appendAll } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { isTauri } from '@/app/tauri/env'
 
+import { StorageDocumentNotFoundError } from '../errors'
 import {
   NAMESPACE_MARKER_BODY,
   STORAGE_DOCUMENTS_PREFIX,
@@ -30,16 +32,18 @@ import {
   getObjectValue,
   getObjectRange,
   headObject,
+  headObjectETag,
   headObjectSize,
   listObjects,
   putObject
 } from './client'
 import { CloudCORSError, formatBrowserCORSHelpMessage, isLikelyCORSOrNetworkError } from './cors'
-import type { S3CompatibleConfig, S3ConnectionResult } from './types'
+import { S3_ADDRESSING_STYLES, type S3CompatibleConfig, type S3ConnectionResult } from './types'
 
 const ENDPOINT_FIELD = 'endpoint'
 const BUCKET_FIELD = 'bucket'
 const REGION_FIELD = 'region'
+const ADDRESSING_FIELD = 'addressing'
 const ACCESS_KEY_FIELD = 'access-key-id'
 const SECRET_KEY_FIELD = 'secret-access-key'
 
@@ -62,6 +66,9 @@ async function resolveConfig(runtime: StorageProviderRuntime): Promise<S3Compati
     bucket: requiredPreference(runtime, BUCKET_FIELD),
     accessKeyId,
     secretAccessKey,
+    addressing: S3_ADDRESSING_STYLES.find(
+      (style) => style === runtime.preferences[ADDRESSING_FIELD]
+    ),
     ...(region ? { region } : {})
   }
 }
@@ -185,7 +192,7 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
           )
         )
       }
-      return documents.sort((first, second) => second.updatedAt.localeCompare(first.updatedAt))
+      return documents.sort((first, second) => compareCodeUnits(second.updatedAt, first.updatedAt))
     },
 
     async getDocument(id, onProgress, signal) {
@@ -204,7 +211,7 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
           : undefined,
         signal
       )
-      if (!bytes) throw new Error(`Document not found: ${id}`)
+      if (!bytes) throw new StorageDocumentNotFoundError(`Document not found: ${id}`)
       // Buckets do not record which version a copy came from, so S3 documents are last-writer-wins.
       return { bytes, revision: null }
     },
@@ -245,6 +252,14 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
         updatedAt: new Date(0).toISOString()
       })
       return parsed.authoritative ? parsed.metadata : null
+    },
+
+    async getDocumentObject(id) {
+      return getObjectValue(await resolveConfig(runtime), documentFigKey(id))
+    },
+
+    async getDocumentRevision(id) {
+      return headObjectETag(await resolveConfig(runtime), documentFigKey(id))
     },
 
     async deleteDocument(id) {

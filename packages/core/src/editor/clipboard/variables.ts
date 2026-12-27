@@ -122,18 +122,14 @@ export function remapClipboardVariableBindings(
 ): void {
   const variable = (id: string) => variables.get(id) ?? id
   const collection = (id: string) => collections.get(id) ?? id
-  Object.assign(
-    node,
-    remappedResourceReferences(node, {
-      variable,
-      collection,
-      mode: (id) => modeIds.get(id) ?? id,
-      style: (id) => styleIds.get(id) ?? id
-    })
-  )
+  const mode = (id: string) => modeIds.get(id) ?? id
+  const style = (id: string) => styleIds.get(id) ?? id
+  Object.assign(node, remappedResourceReferences(node, { variable, collection, mode, style }))
   node.instanceOverrides = remapInstanceOverrideState(node.instanceOverrides, {
     node: (id) => id,
     variable,
-    collection
+    collection,
+    mode,
+    style
   })
 }

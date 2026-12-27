@@ -11,6 +11,7 @@ import {
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { captureTouchedCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 import { colorToFill } from '@open-pencil/scene-graph/color'
+import { withWebPage } from '@open-pencil/scene-graph/web-page'
 
 import type { LayerRow } from '#vue/primitives/LayerTree/context'
 import { buildLayerTreeModel, visibleLayerRows } from '#vue/primitives/LayerTree/model'
@@ -197,6 +198,18 @@ describe('layer tree rows during a page load', () => {
     await nextTask()
 
     expect(visibleIds(rows)).toEqual([frame.id, ...order])
+  })
+
+  test('patches a row when only its plugin data changes, as marking a web page does', async () => {
+    const { rows, pageId } = mountRows()
+    const frame = editor.graph.createNode('FRAME', pageId, { name: 'Pricing' })
+    await nextTask()
+    const page = { url: 'https://example.com/', viewport: { width: 1440, height: 900 } }
+
+    editor.graph.updateNode(frame.id, { pluginData: withWebPage(frame, page) })
+
+    const row = rows.visibleRows.value.find(({ node }) => node.id === frame.id)
+    expect(row?.node.role).toBe('web-page')
   })
 
   test('patches a built row in place when its layer changes', async () => {

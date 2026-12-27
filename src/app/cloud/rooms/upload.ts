@@ -57,7 +57,9 @@ export async function onceOnServer<T>(
     return await request()
   } catch (error) {
     const unknown = error instanceof CloudAPIError && error.status === 404
-    if (!unknown || (await followUpload(documentId, { signal })) !== 'uploaded') throw error
+    // The server needs only to know the document: a later save waiting on a conflict is no reason.
+    const known = unknown && (await followUpload(documentId, { signal, known: true }))
+    if (known !== 'uploaded') throw error
     return request()
   }
 }

@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import {
-  playIslandRoots,
-  resolveEditorProfile,
-  type EditorProfileInputs,
-  type EditorState
-} from '@open-pencil/core'
+import { liveFrames, type EditorState, type LiveInputs } from '@open-pencil/core'
 import type { ViewportTransform } from '@open-pencil/core/geometry'
 
 import { useEditor } from '#vue/editor/context'
@@ -15,11 +10,13 @@ import Island from './Island.vue'
 import { useIslandTokens } from './tokens'
 
 /**
- * The live islands of a previewing canvas pane, laid over the canvas at its pan and zoom. The
- * canvas leaves these layers to the islands; wheel gestures over them still pan and zoom it.
+ * The live islands of a canvas pane, laid over the canvas at its pan and zoom: every layer holding
+ * a control while the pane previews, or those of the frames played in place while it is edited.
+ * The canvas leaves these layers to the islands; wheel gestures over them still pan and zoom it.
  */
 const { view, canvas, drawn } = defineProps<{
-  view: Pick<EditorState, 'panX' | 'panY' | 'zoom' | 'currentPageId'> & EditorProfileInputs
+  /** The pane's own state: its pan, zoom, and page, and what plays on it. */
+  view: LiveInputs & Pick<EditorState, 'panX' | 'panY' | 'zoom' | 'renderVersion'>
   /** The canvas that wheel gestures over the islands are passed on to. */
   canvas: HTMLElement | null
   /**
@@ -30,20 +27,31 @@ const { view, canvas, drawn } = defineProps<{
 }>()
 
 const placement = computed(() => drawn ?? view)
-/** The run the islands belong to, or null while the canvas edits and draws every layer. */
-const live = computed(() => resolveEditorProfile(view).live)
 const editor = useEditor()
+const live = computed(() => liveFrames(editor.graph, view))
 
-const tokens = useIslandTokens(computed(() => live.value !== null))
+const tokens = useIslandTokens(computed(() => live.value.islands.length > 0))
 
 const islands = computed(() => {
   void editor.state.sceneVersion
-  if (!live.value) return []
-  return playIslandRoots(editor.graph, view.currentPageId).map((id) => ({
+  // A playing frame dragged on the canvas moves before the drag changes the document.
+  if (live.value.inPlace) void view.renderVersion
+  return live.value.islands.map(({ id, run }) => ({
     id,
+    revision: run.revision,
     position: editor.graph.getAbsolutePosition(id)
   }))
 })
+
+/** Beside an edited canvas the islands take the pointer only from Move, so every tool draws over them. */
+const interactive = computed(
+  () => live.value.inPlace === null || editor.state.activeTool === 'SELECT'
+)
+
+/** Using a frame that plays in place selects it, so its header offers to stop it. */
+function selectPlaying(id: string) {
+  if (live.value.inPlace && !editor.state.selectedIds.has(id)) editor.select([id])
+}
 
 function forwardWheel(event: WheelEvent) {
   if (!canvas) return
@@ -54,7 +62,7 @@ function forwardWheel(event: WheelEvent) {
 
 <template>
   <div
-    v-if="live"
+    v-if="islands.length > 0"
     class="pointer-events-none absolute inset-0 overflow-hidden"
     data-test-id="play-islands"
     @wheel="forwardWheel"
@@ -69,9 +77,11 @@ function forwardWheel(event: WheelEvent) {
         v-for="island in islands"
         :key="island.id"
         :root-id="island.id"
-        :revision="live.revision"
+        :view="view"
+        :revision="island.revision"
         :tokens="tokens"
-        class="pointer-events-auto absolute w-max"
+        :class="['absolute w-max', interactive ? 'pointer-events-auto' : 'pointer-events-none']"
+        @pointerdown.capture="selectPlaying(island.id)"
         :style="{ left: `${island.position.x}px`, top: `${island.position.y}px` }"
       />
     </div>

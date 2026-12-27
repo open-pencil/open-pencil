@@ -1,20 +1,21 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
-import type { SceneNode, Stroke, StrokeCap, VectorNetwork } from '@open-pencil/scene-graph'
+import type { SceneNode, Stroke, StrokeCap } from '@open-pencil/scene-graph'
 import {
   collectArrowEndpoints,
   hasTrimmedShaft,
   lineStrokeEnds,
-  trimArrowShafts
+  trimArrowShafts,
+  type ArrowEndpoint
 } from '@open-pencil/scene-graph/arrow-caps'
-import type { Color } from '@open-pencil/scene-graph/primitives'
+import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
+import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
   arrowHeadPath,
   configureStrokePaint,
-  drawArrowHeads,
-  getStrokeCapEntity,
-  normalizeDashPattern
+  dashCycle,
+  getStrokeCapEntity
 } from '#core/canvas/strokes/draw'
 
 import { sideDashSpans } from './sides'
@@ -25,12 +26,7 @@ import { sideDashSpans } from './sides'
  */
 export function lineStrokePath(node: SceneNode, weight: number, cap: StrokeCap) {
   const { start, end } = lineStrokeEnds(node.width, node.height, weight, cap)
-  const still = { x: 0, y: 0 }
-  const network: VectorNetwork = {
-    vertices: [start, end],
-    segments: [{ start: 0, end: 1, tangentStart: still, tangentEnd: still }],
-    regions: []
-  }
+  const network = straightNetwork(start, end)
   const [from, to] = (
     hasTrimmedShaft(network, cap) ? trimArrowShafts(network, cap, weight) : network
   ).vertices
@@ -51,23 +47,97 @@ export function drawLineStroke(
   const cap = stroke.cap ?? node.strokeCap
   const { network, from, to } = lineStrokePath(node, stroke.weight, cap)
   const length = Math.hypot(to.x - from.x, to.y - from.y)
-  const pattern = normalizeDashPattern(stroke.dashPattern)
+  const pattern = dashCycle(stroke.dashPattern)
   const spans = pattern.length > 0 ? sideDashSpans(length, pattern) : [[0, length]]
-
-  configureStrokePaint(r, node, stroke, color)
-  r.strokePaint.setPathEffect(null)
-  const at = (distance: number) => (length > 0 ? distance / length : 0)
-  for (const [start, end] of spans) {
-    canvas.drawLine(
-      from.x + (to.x - from.x) * at(start),
-      from.y + (to.y - from.y) * at(start),
-      from.x + (to.x - from.x) * at(end),
-      from.y + (to.y - from.y) * at(end),
-      r.strokePaint
-    )
+  const at = (distance: number) => {
+    const t = length > 0 ? distance / length : 0
+    return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }
   }
   const heads = collectArrowEndpoints(network, cap)
-  drawArrowHeads(r, canvas, heads, stroke.weight, color, stroke.opacity)
+  if (heads.length > 0) {
+    fillLineOutline(
+      r,
+      canvas,
+      lineOutline(
+        r,
+        spans.map(([s, e]) => [at(s), at(e)]),
+        heads,
+        stroke,
+        cap
+      ),
+      stroke,
+      color
+    )
+    return
+  }
+  configureStrokePaint(r, node, stroke, color)
+  r.strokePaint.setPathEffect(null)
+  for (const [start, end] of spans) {
+    const [a, b] = [at(start), at(end)]
+    canvas.drawLine(a.x, a.y, b.x, b.y, r.strokePaint)
+  }
+}
+
+/**
+ * A LINE's dashes and heads as one outline, as Figma gives it, so a translucent line is no darker
+ * where it runs into a head.
+ */
+function lineOutline(
+  r: SkiaRenderer,
+  dashes: Array<[Vector, Vector]>,
+  heads: ArrowEndpoint[],
+  stroke: Stroke,
+  cap: StrokeCap
+): Path | null {
+  // Stroked as one path, its dashes fill once however many there are.
+  const centre = new r.ck.PathBuilder()
+  for (const [a, b] of dashes) {
+    centre.moveTo(a.x, a.y)
+    centre.lineTo(b.x, b.y)
+  }
+  const line = centre.detachAndDelete()
+  const shaft = line.makeStroked({ width: stroke.weight, cap: getStrokeCapEntity(r, cap) })
+  line.delete()
+  const ends = new r.ck.PathBuilder()
+  for (const head of heads) {
+    const outline = arrowHeadPath(r, head, stroke.weight)
+    if (!outline) continue
+    ends.addPath(outline)
+    outline.delete()
+  }
+  const headsPath = ends.detachAndDelete()
+  if (!shaft) return headsPath
+  if (heads.length === 0) {
+    headsPath.delete()
+    return shaft
+  }
+  const joined = r.ck.Path.MakeFromOp(shaft, headsPath, r.ck.PathOp.Union)
+  if (joined) {
+    shaft.delete()
+    headsPath.delete()
+    return joined
+  }
+  // Without a union the pieces still draw, only darker where they overlap.
+  const both = new r.ck.PathBuilder()
+  both.addPath(shaft)
+  both.addPath(headsPath)
+  shaft.delete()
+  headsPath.delete()
+  return both.detachAndDelete()
+}
+
+function fillLineOutline(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  outline: Path | null,
+  stroke: Stroke,
+  color: Color
+): void {
+  if (!outline) return
+  r.fillPaint.setColorComponents(color.r, color.g, color.b, color.a)
+  r.fillPaint.setAlphaf(stroke.opacity)
+  canvas.drawPath(outline, r.fillPaint)
+  outline.delete()
 }
 
 /** The weight and cap a LINE is stroked with: its first visible stroke's. */

@@ -5,14 +5,18 @@ import { isValid } from 'js-base64'
 import * as v from 'valibot'
 
 import { searchResponseSchema, type SearchResult } from '@open-pencil/cloud/contract'
+import {
+  photoPlacementOutputSchema,
+  photoSearchOutputSchema,
+  type StockPhoto
+} from '@open-pencil/core/tools'
 import { isRecord } from '@open-pencil/std/records'
+
+import { toolNameWords, withoutMCPPrefix } from '@/app/integrations/mcp/names'
 
 export type ChatMessagePart = UIMessagePart<UIDataTypes, UITools>
 export type ToolCallPart = Extract<ChatMessagePart, { toolCallId: string }>
 
-// `mcp__<server>__`. The server name may hold single underscores, as Pi writes `open-pencil` as
-// `open_pencil`, so the prefix ends at the first double one.
-const MCP_PREFIX = /^mcp__.+?__/
 const SUMMARY_LENGTH = 60
 const IMAGE_MEDIA_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp'])
 
@@ -22,20 +26,12 @@ function truncate(text: string): string {
 }
 
 export function toolName(part: ToolCallPart): string {
-  return getToolName(part).replace(MCP_PREFIX, '')
+  return withoutMCPPrefix(getToolName(part))
 }
 
-/** A tool's own identifier, such as `set_image_fill`, as opposed to a title an agent wrote. */
-const TOOL_IDENTIFIER = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/
-
-/**
- * The name a call's card shows: an identifier as words (`set_image_fill` → Set Image Fill), and
- * anything else, such as the command an agent runs, exactly as it came.
- */
+/** The name a call's card shows (`toolNameWords`). */
 export function toolDisplayName(part: ToolCallPart): string {
-  const name = toolName(part)
-  if (!TOOL_IDENTIFIER.test(name)) return name
-  return name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  return toolNameWords(toolName(part))
 }
 
 /** The root element's opening tag, which may still be streaming in. */
@@ -51,7 +47,7 @@ function jsxSummary(jsx: string): string {
   return name ? `${element} “${truncate(name)}”` : element
 }
 
-const SUMMARY_FIELDS = ['name', 'query', 'text', 'question', 'path', 'id'] as const
+const SUMMARY_FIELDS = ['prompt', 'name', 'query', 'text', 'question', 'path', 'id'] as const
 
 /** A one-line description of what a call does, read from its (possibly partial) input. */
 export function toolSummary(part: ToolCallPart): string {
@@ -112,22 +108,71 @@ export function toolImage(part: ToolCallPart): string | null {
   return `data:${mimeType};base64,${base64}`
 }
 
-const searchOutputSchema = v.union([
-  searchResponseSchema,
-  // Through OpenPencil's MCP server, as an agent such as Claude Code receives it.
-  v.pipe(
-    v.object({ content: v.tuple([v.object({ type: v.literal('text'), text: v.string() })]) }),
-    v.transform((output) => output.content[0].text),
-    v.parseJson(),
-    searchResponseSchema
-  )
-])
+/**
+ * A tool's output as the editor's own chat gets it, or through OpenPencil's MCP server as JSON
+ * text, as an agent such as Claude Code receives it.
+ */
+function toolOutputSchema<const Schema extends v.GenericSchema>(schema: Schema) {
+  return v.union([
+    schema,
+    v.pipe(
+      v.object({ content: v.tuple([v.object({ type: v.literal('text'), text: v.string() })]) }),
+      v.transform((output) => output.content[0].text),
+      v.parseJson(),
+      schema
+    )
+  ])
+}
+
+const searchOutputSchema = toolOutputSchema(searchResponseSchema)
+const photoSearchSchema = toolOutputSchema(photoSearchOutputSchema)
+const photoPlacementSchema = toolOutputSchema(photoPlacementOutputSchema)
 
 /** The pages a `search_web` call found, to show as sources rather than JSON. */
 export function toolWebResults(part: ToolCallPart): SearchResult[] | null {
   if (part.state !== 'output-available' || toolName(part) !== 'search_web') return null
   const found = v.safeParse(searchOutputSchema, part.output)
   return found.success ? found.output.results : null
+}
+
+/** One row of a stock photo call's results: a photo, credited, or why there was none. */
+export interface PhotoResultRow {
+  /** Unique among the rows, though two searches can find one photo or two placements fill a layer. */
+  key: string
+  /** The layer a placement was for; searches have none. */
+  layer?: string
+  photo?: StockPhoto
+  error?: string
+}
+
+/**
+ * The photos a `search_stock_photos` call found, or a `place_stock_photos` call placed layer by
+ * layer, to show and credit as Unsplash's API terms ask of every photo shown, with why any search
+ * or layer got none; null for any other call.
+ */
+export function toolPhotoResults(part: ToolCallPart): PhotoResultRow[] | null {
+  if (part.state !== 'output-available') return null
+  const name = toolName(part)
+  if (name === 'search_stock_photos') {
+    const found = v.safeParse(photoSearchSchema, part.output)
+    if (!found.success) return null
+    return found.output.searches.flatMap(({ photos, error }, search): PhotoResultRow[] =>
+      error
+        ? [{ key: `${search}`, error }]
+        : photos.map((photo, index) => ({ key: `${search}:${index}`, photo }))
+    )
+  }
+  if (name === 'place_stock_photos') {
+    const placed = v.safeParse(photoPlacementSchema, part.output)
+    if (!placed.success) return null
+    return placed.output.results.map(({ id, photo, error }, index) => ({
+      key: `${index}`,
+      layer: id,
+      photo,
+      error
+    }))
+  }
+  return null
 }
 
 /** Output with large binary payloads elided, for display as JSON. */

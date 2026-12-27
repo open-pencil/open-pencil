@@ -9,7 +9,9 @@ export const workspaceEntitlementsSchema = v.object({
     collaboration: v.boolean(),
     revisionHistory: v.boolean(),
     // Optional so editors keep reading servers released before services.
-    cloudServices: v.optional(v.boolean(), false)
+    cloudServices: v.optional(v.boolean(), false),
+    // Optional so editors keep reading servers released before webhooks.
+    webhooks: v.optional(v.boolean(), false)
   }),
   limits: v.object({
     maximumFileBytes: v.pipe(v.number(), v.integer(), v.minValue(1)),
@@ -72,6 +74,7 @@ export const staticEntitlementsSchema = v.object({
       monthlyCreditAllowance: v.optional(planNonNegativeIntegerSchema)
     }),
     {}
-  )
+  ),
+  webhooks: v.optional(v.object({ enabled: v.optional(v.boolean()) }), {})
 })
 export type StaticEntitlements = v.InferOutput<typeof staticEntitlementsSchema>

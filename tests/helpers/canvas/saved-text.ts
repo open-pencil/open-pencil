@@ -2,8 +2,11 @@ import { readFile } from 'node:fs/promises'
 
 import type { Page } from '@playwright/test'
 
+import { loadSceneFonts } from '#tests/helpers/canvas/page-scene'
+
+/** A text that wraps onto two lines, laid out in its loaded font, as a save writes its glyphs. */
 export async function createWrappedText(page: Page, message: string) {
-  await page.evaluate((message) => {
+  const id = await page.evaluate((message) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Editor unavailable')
     const card = store.graph.createNode('FRAME', store.state.currentPageId, {
@@ -12,7 +15,7 @@ export async function createWrappedText(page: Page, message: string) {
       height: 52,
       fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, visible: true, opacity: 1 }]
     })
-    store.graph.createNode('TEXT', card.id, {
+    return store.graph.createNode('TEXT', card.id, {
       name: 'Message',
       text: message,
       x: 10,
@@ -24,8 +27,9 @@ export async function createWrappedText(page: Page, message: string) {
       lineHeight: { value: 16, unit: 'PIXELS' },
       textAutoResize: 'HEIGHT',
       fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, visible: true, opacity: 1 }]
-    })
+    }).id
   }, message)
+  await loadSceneFonts(page, [id])
 }
 
 export async function saveAsAndReopenWrappedText(page: Page) {

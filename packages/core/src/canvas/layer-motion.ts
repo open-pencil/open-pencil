@@ -14,9 +14,37 @@ export function heldBackByMotion(node: SceneNode, overlays: RenderOverlays): boo
 }
 
 /** A layer as a playing timeline draws it at the moment: with the fields its keyframes change. */
-export function animatedNode(node: SceneNode, overlays: RenderOverlays): SceneNode {
+function animatedNode(node: SceneNode, overlays: RenderOverlays): SceneNode {
   const animated = overlays.motion?.get(node.id)
   return animated ? { ...node, ...animated.fields } : node
+}
+
+/** The layers whose paths a playing timeline changed when each renderer last drew them. */
+const morphedLayers = new WeakMap<SkiaRenderer, Set<string>>()
+
+/**
+ * Readies the paths `r` keeps for a layer to draw it as `drawn`, the layer at a moment of its
+ * timeline: they are kept by layer, so a moment that changes its path builds them again, and so
+ * does the next moment that leaves it as it is.
+ */
+export function followDrawnPath(r: SkiaRenderer, node: SceneNode, drawn: SceneNode): void {
+  const morphs = drawn.vectorNetwork !== node.vectorNetwork
+  const morphed = morphedLayers.get(r)
+  if (!morphs && !morphed?.has(node.id)) return
+  r.nodePaths.invalidate(node.id)
+  if (!morphs) {
+    morphed?.delete(node.id)
+    return
+  }
+  if (morphed) morphed.add(node.id)
+  else morphedLayers.set(r, new Set([node.id]))
+}
+
+/** `animatedNode`, for drawing, its paths readied by `followDrawnPath`. */
+export function drawnNode(r: SkiaRenderer, node: SceneNode, overlays: RenderOverlays): SceneNode {
+  const drawn = animatedNode(node, overlays)
+  followDrawnPath(r, node, drawn)
+  return drawn
 }
 
 /**

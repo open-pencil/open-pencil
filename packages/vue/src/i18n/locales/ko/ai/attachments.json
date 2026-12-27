@@ -1,0 +1,12 @@
+{
+  "attachImages": "이미지 첨부",
+  "removeImageAttachment": "{name} 이미지 제거",
+  "dropImagesToAttach": "이미지를 놓아 첨부",
+  "dropImagesAfterReply": "응답 완료 후 이미지 첨부",
+  "dropImagesLimit": "메시지당 최대 {count}장의 이미지",
+  "viewAttachment": "첨부 파일 {name} 보기",
+  "attachmentPreview": "첨부 파일 미리보기",
+  "closeAttachmentPreview": "첨부 파일 미리보기 닫기",
+  "attachmentImageType": "PNG, JPEG 또는 WebP 이미지를 선택하세요.",
+  "attachmentImageSize": "이미지는 20MB 이하여야 합니다."
+}

@@ -18,5 +18,15 @@
   "resetPreview": "Redefinir",
   "pausePreview": "Pausar movimento",
   "playPreview": "Reproduzir movimento",
-  "leavePreview": "Sair da pré-visualização ({shortcut})"
+  "leavePreview": "Sair da pré-visualização ({shortcut})",
+  "frameHeader": "Ações de {frame}",
+  "frameName": "Nome",
+  "frameStatus": "Status",
+  "frameSize": "Tamanho",
+  "playFrame": "Reproduzir",
+  "stopFrame": "Parar",
+  "restartFrame": "Reiniciar",
+  "exportFrame": "Exportar como PNG",
+  "addFrameToChat": "Adicionar ao chat",
+  "moreFrameActions": "Mais ações"
 }

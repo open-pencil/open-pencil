@@ -62,6 +62,21 @@ export function useUndoRecords(options: UndoRecordOptions) {
   }
 
   /**
+   * Runs the rest of the last reply, after the person answered its tool calls, and adds the edits
+   * it makes to the reply's, which keeps what it told the model before.
+   */
+  async function continueTurn(chat: ChatInstance, send: () => Promise<void>): Promise<void> {
+    const reply = lastAssistantId(chat)
+    await send()
+    if (!reply || lastAssistantId(chat) !== reply) return
+    const undo = await recordReplyTurn(reply, options.getEditor(), { continues: true })
+    if (!undo) return
+    updateMessage(chat, reply, (message) =>
+      withUndo(message, { ...undo, reported: undo.reported ?? undoOf(message)?.reported })
+    )
+  }
+
+  /**
    * `text` with a note about the undone edits `history` has not reported, and those reports. An
    * edit undone after a compaction is noted too, since the summary still describes it as made.
    */
@@ -84,5 +99,5 @@ export function useUndoRecords(options: UndoRecordOptions) {
     }
   }
 
-  return { withTurn, note, reported }
+  return { withTurn, continueTurn, note, reported }
 }

@@ -85,3 +85,14 @@ test('publishes a beta under the next dist-tag and a stable version under latest
   expect(state.published[0]).not.toContain('--tag')
   expect(state.published[1]?.slice(-2)).toEqual(['--tag', 'next'])
 })
+
+test('publishes a nightly under the nightly dist-tag', async () => {
+  const state = fixture()
+  const [, nightly] = state.plan
+  if (!nightly) throw new Error('Missing fixture entry')
+  nightly.package.manifest.version = '1.1.0-nightly.20261214'
+  state.artifacts.delete('two@1.0.0')
+  state.artifacts.set('two@1.1.0-nightly.20261214', '/two.tgz')
+  await publishReleasePackages('/repo', state.operations)
+  expect(state.published[1]?.slice(-2)).toEqual(['--tag', 'nightly'])
+})

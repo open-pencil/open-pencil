@@ -10,7 +10,7 @@ import {
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
 
-import { isPositioned } from '../projection'
+import { isPositioned } from '../position'
 import type { ComponentElement, ComponentNode } from './model'
 
 /** A shader a layer fills with, drawn by the `shaders` library behind the layer's content. */
@@ -116,7 +116,7 @@ export function shaderCSS(tree: ComponentElement): string {
       shader
         ? [
             `.${className} { isolation: isolate;${shader.positioned ? '' : ' position: relative;'} }`,
-            `.${shader.className} { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none; }`
+            `.${shader.className} { position: absolute; inset: 0; z-index: -1; border-radius: inherit; corner-shape: inherit; overflow: hidden; pointer-events: none; }`
           ]
         : []
     )

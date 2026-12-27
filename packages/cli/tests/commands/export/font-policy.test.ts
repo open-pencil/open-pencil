@@ -1,11 +1,12 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import {
   FONT_POLICIES,
   applyExportFontPolicy,
-  exportFontRoots
+  exportFontRoots,
+  reportFontStatus
 } from '#cli/commands/export/font-policy'
 
 function graphWithMissingFont(): { graph: SceneGraph; pageId: string } {
@@ -32,4 +33,36 @@ test('font policy values stay bounded', () => {
 test('allow policy skips font preparation', async () => {
   const { graph, pageId } = graphWithMissingFont()
   await expect(applyExportFontPolicy(graph, [pageId], 'PNG', 'allow')).resolves.toBeUndefined()
+})
+
+test('strict policy passes faces that still draw from their saved glyphs', () => {
+  const exit = spyOn(process, 'exit').mockImplementation(() => {
+    throw new Error('exited')
+  })
+  const warn = spyOn(console, 'error').mockImplementation(() => undefined)
+  const face = {
+    family: 'Acme Condensed',
+    style: 'Regular',
+    name: 'Regular',
+    status: 'saved-glyphs' as const,
+    source: null,
+    substituteFamily: 'Inter',
+    reason: null,
+    nodeIds: ['1:1'],
+    nodeNames: ['Label']
+  }
+  try {
+    reportFontStatus({ faithful: false, faces: [face], issues: [face] }, 'strict')
+    reportFontStatus({ faithful: false, faces: [face], issues: [face] }, 'warn')
+    expect(exit).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
+
+    const substituted = { ...face, status: 'substituted' as const }
+    expect(() =>
+      reportFontStatus({ faithful: false, faces: [substituted], issues: [substituted] }, 'strict')
+    ).toThrow('exited')
+  } finally {
+    exit.mockRestore()
+    warn.mockRestore()
+  }
 })

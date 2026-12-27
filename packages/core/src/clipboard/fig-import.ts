@@ -8,6 +8,7 @@ import {
   prepareGraphTransfer
 } from '@open-pencil/scene-graph/transfer'
 
+import { readerSessionOptions, type FigReaderDiagnostic } from '#core/kiwi/fig/session/options'
 import { heldShaderAssets, shaderAssetKey } from '#core/shaders/figma'
 
 /** Interpret in isolation before any destination mutation. */
@@ -20,7 +21,9 @@ export function prepareClipboardImport(
   offsetY = 0
 ) {
   const held = heldShaderAssets(graph)
+  const diagnostics: FigReaderDiagnostic[] = []
   const fragment = materializeFigFragment(changes, blobs, {
+    ...readerSessionOptions(diagnostics),
     missingComponent: 'detach-empty',
     holdsShader: (asset) => held.has(shaderAssetKey(asset.key, asset.version))
   })
@@ -47,6 +50,8 @@ export function prepareClipboardImport(
   let snapshot = plan
   const operation = {
     sourceIds: fragment.sources,
+    /** Records the paste skipped, as opening a file reports them. */
+    diagnostics,
     plan,
     capture: () => {
       snapshot = captureTransferredState(graph, plan)

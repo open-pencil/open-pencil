@@ -23,6 +23,8 @@ export interface LandingMessages {
     open: string
     download: string
     github: string
+    /** The pill above the headline that links to the Product Hunt launch. */
+    productHunt: string
   }
   /** The card beside the headline, for a visitor who already has an assistant. */
   connect: {

@@ -4,9 +4,11 @@ import type {
   DerivedTextGlyph,
   Fill,
   SceneNode,
-  TextDecorationStyle
+  TextDecorationStyle,
+  TextLength
 } from '@open-pencil/scene-graph'
 import { faceStyleKey } from '@open-pencil/scene-graph/font-style'
+import { textLengthPixels } from '@open-pencil/scene-graph/text'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { characterStyles, TEXT_STYLE_KEYS, type CharacterStyle } from './character/style'
@@ -93,12 +95,14 @@ export function hasDecoration(node: SceneNode): boolean {
  * (`pieceCharacters`).
  */
 function sameDecoration(a: CharacterStyle, b: CharacterStyle): boolean {
+  // Characters no range styles share the text's own style.
+  if (a === b) return true
   return (
     a.textDecoration === b.textDecoration &&
     a.textDecorationStyle === b.textDecorationStyle &&
     a.textDecorationSkipInk === b.textDecorationSkipInk &&
-    a.textDecorationThickness === b.textDecorationThickness &&
-    a.textUnderlineOffset === b.textUnderlineOffset &&
+    isEqual(a.textDecorationThickness, b.textDecorationThickness) &&
+    isEqual(a.textUnderlineOffset, b.textUnderlineOffset) &&
     a.fontFamily === b.fontFamily &&
     a.fontWeight === b.fontWeight &&
     a.italic === b.italic &&
@@ -241,11 +245,13 @@ function decorationRects(
   const underline = style.textDecoration === 'UNDERLINE'
   // Figma measures from the baseline rounded to a whole pixel. An underline's offset and
   // thickness replace the font's; a strikethrough always takes the font's, and is solid.
+  const fixed = (length: TextLength | null, automatic: number) =>
+    length ? textLengthPixels(length, size) : automatic * size
   const top = underline
-    ? (style.textUnderlineOffset ?? metrics.underlineTop * size)
+    ? fixed(style.textUnderlineOffset, metrics.underlineTop)
     : metrics.strikethroughTop * size
   const height = underline
-    ? (style.textDecorationThickness ?? metrics.underlineThickness * size)
+    ? fixed(style.textDecorationThickness, metrics.underlineThickness)
     : metrics.strikethroughThickness * size
   const fills = decorationPaints(style)
   const skipInk = underline && style.textDecorationSkipInk

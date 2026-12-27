@@ -1,4 +1,5 @@
 import { RequestError } from '@agentclientprotocol/sdk/unstable'
+import isNetworkError from 'is-network-error'
 
 import { isAbortError } from '@open-pencil/std/errors'
 
@@ -55,8 +56,11 @@ export function mayQuoteContent(error: Error): boolean {
 /**
  * Errors the engine raises on its own bugs, such as `x.map is not a function`. Their messages
  * name code, not content, unlike the errors a tool throws on purpose, which quote its input.
+ * A failed request is a `TypeError` too, as `fetch` and the desktop's proxy throw it, but no bug.
+ * A script's failure is never one: the `eval` tool throws it as a `ScriptError`.
  */
 export function isInternalError(error: unknown): error is Error {
+  if (isNetworkError(error)) return false
   return (
     error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError
   )

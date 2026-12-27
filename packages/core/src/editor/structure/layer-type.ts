@@ -1,7 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
 
-import { groupFitOptions } from '#core/canvas/boolean'
 import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
@@ -72,7 +71,7 @@ export function createLayerTypeActions(ctx: EditorContext) {
     }
     recordEdit(ctx, { label: 'Convert to group', selection: 'keep' }, () => {
       ctx.graph.updateNode(nodeId, after)
-      fitEnclosingGroups(ctx.graph, [nodeId], groupFitOptions(ctx.getRenderer(), ctx.graph))
+      fitEnclosingGroups(ctx.graph, [nodeId])
       ctx.runLayoutForNode(nodeId)
     })
   }

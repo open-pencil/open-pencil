@@ -68,8 +68,10 @@ test('a token completes the document variables and a table its collections', asy
   await openMarkdown('# Title\n')
   await typeAtEnd('\n\nInk is :tok')
   await expect(completions()).toContainText(':token')
-  await editor.page.keyboard.press('Enter')
-  await editor.page.keyboard.type('brand')
+  // CodeMirror ignores Enter for a moment after its list opens, and an ignored Enter starts a new
+  // line, so the token is typed whole and its name completed.
+  await editor.page.keyboard.press('Escape')
+  await editor.page.keyboard.type('en{name="brand')
   await expect(completions()).toContainText('brand/ink')
   await editor.page.keyboard.press('Escape')
   await editor.page.keyboard.press('ControlOrMeta+End')

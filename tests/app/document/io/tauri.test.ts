@@ -58,6 +58,8 @@ function writer(options: Partial<Parameters<typeof createDocumentWriter>[0]> = {
     getFilePath: () => '/tmp/document.fig',
     getFileHandle: () => null,
     getStorageBinding: () => null,
+    getStorageSaveBase: () => null,
+    setStorageSaveBase: () => undefined,
     getDocumentKeeper: () => null,
     getDownloadName: () => null,
     setSavedVersion: () => undefined,
@@ -108,6 +110,7 @@ describe('Tauri document IO helpers', () => {
         args: [1, 2, 3],
         options: { headers: { path: encodeURIComponent(partial), options: '{"append":false}' } }
       },
+      { cmd: 'plugin:fs|stat', args: { path: partial }, options: undefined },
       {
         cmd: 'plugin:fs|rename',
         args: { oldPath: partial, newPath: '/tmp/document.fig' },
@@ -217,33 +220,35 @@ describe('Tauri document IO helpers', () => {
     expect(savedVersions).toEqual([17])
   })
 
-  test('chooses a Tauri save path through plugin-dialog', async () => {
+  test('suggests the name the document has in the save dialog', async () => {
     await mockSaves((cmd, args) => {
       expect(cmd).toBe('plugin:dialog|save')
       expect(args).toEqual({
         options: {
-          defaultPath: 'Untitled.fig',
+          defaultPath: 'Landing page.fig',
           filters: [{ name: 'Figma file', extensions: ['fig'] }]
         }
       })
-      return '/tmp/Untitled.fig'
+      return '/tmp/Landing page.fig'
     })
 
-    await expect(chooseTauriFigSavePath('design')).resolves.toBe('/tmp/Untitled.fig')
+    await expect(chooseTauriFigSavePath('Landing page', 'design')).resolves.toBe(
+      '/tmp/Landing page.fig'
+    )
   })
 
   test('saves slides as a Figma Slides .deck', async () => {
     await mockSaves((_cmd, args) => {
       expect(args).toEqual({
         options: {
-          defaultPath: 'Untitled.deck',
+          defaultPath: 'Pitch.deck',
           filters: [{ name: 'Figma Slides deck', extensions: ['deck'] }]
         }
       })
-      return '/tmp/Untitled.deck'
+      return '/tmp/Pitch.deck'
     })
 
-    expect(await chooseTauriFigSavePath('slides')).toBe('/tmp/Untitled.deck')
+    expect(await chooseTauriFigSavePath('Pitch', 'slides')).toBe('/tmp/Pitch.deck')
   })
 
   test('saves a board as a FigJam .jam', async () => {
@@ -251,13 +256,34 @@ describe('Tauri document IO helpers', () => {
       expect(cmd).toBe('plugin:dialog|save')
       expect(args).toEqual({
         options: {
-          defaultPath: 'Untitled.jam',
+          defaultPath: 'Retro.jam',
           filters: [{ name: 'FigJam board', extensions: ['jam'] }]
         }
       })
-      return '/tmp/Untitled.jam'
+      return '/tmp/Retro.jam'
     })
 
-    await expect(chooseTauriFigSavePath('board')).resolves.toBe('/tmp/Untitled.jam')
+    await expect(chooseTauriFigSavePath('Retro', 'board')).resolves.toBe('/tmp/Retro.jam')
+  })
+})
+
+describe('the time a desktop save leaves', () => {
+  test('is that of the file it wrote, not of one another program put there since', async () => {
+    const times = new Map<string, number>()
+    const { promise, resolve } = Promise.withResolvers<number | undefined>()
+    await mockSaves((cmd, args, options) => {
+      if (cmd === 'plugin:fs|lstat') return EMPTY_FILE_INFO
+      if (cmd === 'plugin:fs|write_file') times.set(pathOf(options), 1000)
+      if (cmd === 'plugin:fs|stat') {
+        const { path } = v.parse(v.object({ path: v.string() }), args)
+        return { ...EMPTY_FILE_INFO, mtime: times.get(path) ?? null }
+      }
+      if (cmd === 'plugin:fs|rename') times.set('/tmp/document.fig', 2000)
+      return null
+    })
+    const write = writer({ onWriteSuccess: (_version, written) => resolve(written) })
+
+    expect(await write(streamOf([1]), 1)).toBe(true)
+    expect(await promise).toBe(1000)
   })
 })

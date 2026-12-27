@@ -2,6 +2,7 @@ import { basename, dirname, join } from 'pathe'
 import { filename } from 'pathe/utils'
 
 import { DOCUMENT_EXTENSIONS } from '@open-pencil/core/io'
+import { fileName } from '@open-pencil/core/io/file-names'
 import type { DocumentKind } from '@open-pencil/scene-graph'
 
 /** Whether a file is a Figma archive: a design's `.fig`, a FigJam board's `.jam`, or a Slides `.deck`. */
@@ -12,7 +13,7 @@ export function isFigArchiveName(name: string): boolean {
 
 /** The file name a document of this kind saves under: `.fig` for a design, `.jam` for a board, `.deck` for slides. */
 export function documentFileName(name: string, kind: DocumentKind): string {
-  return `${name}.${DOCUMENT_EXTENSIONS[kind]}`
+  return fileName(name, { tail: `.${DOCUMENT_EXTENSIONS[kind]}` })
 }
 
 /** The same path with the extension a document of this kind saves under, for `notes.pen` → `notes.fig`. */

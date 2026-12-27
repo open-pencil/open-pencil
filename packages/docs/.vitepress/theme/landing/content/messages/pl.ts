@@ -6,7 +6,8 @@ export const pl: LandingMessages = {
     lede: 'Edytor graficzny open source, który otwiera pliki Figmy, działa na Twoim komputerze i pozwala Tobie lub Twojemu agentowi AI sterować każdą warstwą.',
     open: 'Rozpocznij przewodnik',
     download: 'Pobierz',
-    github: 'GitHub'
+    github: 'GitHub',
+    productHunt: '#4 Produkt dnia na Product Hunt'
   },
   connect: {
     title: 'Projektuj z Claude, ChatGPT lub swoim agentem programistycznym',
@@ -142,7 +143,7 @@ export const pl: LandingMessages = {
         { title: 'Szkło, rozmycie progresywne, szum i tekstura' },
         { title: 'Korekty obrazów' },
         { title: 'Narzędzie Skalowanie' },
-        { title: 'Szybsze płótno' },
+        { title: 'Szybsze płótno, także na ogromnych stronach' },
         { title: 'Komentarze i rozmowy głosowe we wspólnych pokojach' },
         { title: 'Interaktywne komponenty i podgląd' },
         { title: 'Linting z poprawkami jednym kliknięciem' },
@@ -155,12 +156,50 @@ export const pl: LandingMessages = {
         { title: 'Biblioteki w Cloud i od społeczności' },
         { title: 'ChatGPT, Claude i Grok połączone z Cloud' },
         { title: 'Edytor i udostępnione dokumenty osadzone na Twojej stronie' },
-        { title: 'Minimapa płótna' }
+        { title: 'Minimapa płótna' },
+        { title: 'Import i eksport Lottie' },
+        { title: 'Systemy projektowe z DESIGN.md' },
+        { title: 'Tryb planowania dla AI' },
+        { title: 'Obrazy i ikony z Cloud lub w ramach planu ChatGPT' },
+        { title: 'Przeglądarka komponentów' },
+        { title: 'Biblioteki jako pliki' },
+        { title: 'Rozmiary względne i calc()' },
+        { title: 'Pochylenie' },
+        { title: 'Znajdź i zamień' }
       ]
     },
     now: {
       label: 'Teraz',
       entries: [
+        {
+          title: 'Zgodność z Figmą',
+          detail:
+            'W stronę pełnej zgodności: pliki .fig, które otwierają się, wyglądają i zapisują jak w Figmie.'
+        },
+        {
+          title: 'Szybszy renderer',
+          detail: 'Napisany w Rust, z myślą o największych plikach.'
+        },
+        {
+          title: 'Motywy i nowocześniejszy wygląd',
+          detail: 'Odświeżony interfejs z motywami do wyboru.'
+        },
+        {
+          title: 'Agenci, którzy pracują jak projektanci',
+          detail: 'Miejsce, by zbierać inspiracje, porównywać warianty obok siebie i dopracowywać.'
+        },
+        {
+          title: 'Webhooki',
+          detail: 'Zdarzenia przestrzeni, dokumentów, komentarzy i wersji wysyłane do Twoich usług.'
+        },
+        {
+          title: 'Referencje dla agentów',
+          detail: 'Referencje i inny kontekst dla agentów, za kredyty Cloud.'
+        },
+        {
+          title: 'Szablony prezentacji',
+          detail: 'Szablony i motywy prezentacji oraz prezentowanie na żywo w pokoju Cloud.'
+        },
         {
           title: 'Import stron internetowych',
           detail: 'Strony z adresu URL bliższe przeglądarce, w kilku rozmiarach okna.'
@@ -172,12 +211,26 @@ export const pl: LandingMessages = {
       leads: [],
       entries: [
         {
+          title: 'Komponenty z React i Vue',
+          detail: 'Importuj, podglądaj i edytuj komponenty prosto z projektów React i Vue.'
+        },
+        {
+          title: 'Wersje projektu i Git',
+          detail: 'Czytelne różnice między zmianami w projekcie, z gałęziami i scalaniem w Git.'
+        },
+        {
           title: 'Logowanie jednokrotne',
-          detail: 'OIDC i SSO dla zespołów, z kontami usług i webhookami.'
+          detail: 'OIDC i SSO dla zespołów, z kontami usług.'
         },
         {
           title: 'Projekty i foldery',
-          detail: 'Porządkuj przestrzenie Cloud, z szablonami i wyszukiwaniem.'
+          detail:
+            'Porządkuj duże projekty, biblioteki komponentów i przestrzenie Cloud, z szablonami i wyszukiwaniem.'
+        },
+        {
+          title: 'Aplikacja towarzysząca na iOS',
+          detail:
+            'Otwieraj i prezentuj dokumenty, śledź pokój, odpowiadaj na komentarze i dostawaj powiadomienia.'
         }
       ]
     },
@@ -185,8 +238,8 @@ export const pl: LandingMessages = {
       label: 'Później',
       entries: [
         {
-          title: 'Aplikacje na iOS i Androida',
-          detail: 'Aplikacja towarzysząca oraz sam edytor na telefonach i tabletach.'
+          title: 'Edytor na telefonach i tabletach',
+          detail: 'Sam edytor na Androidzie i iPadOS oraz aplikacja towarzysząca na Androida.'
         },
         {
           title: 'Zarządzane systemy projektowe',
@@ -196,6 +249,14 @@ export const pl: LandingMessages = {
           title: 'Zaawansowane prototypowanie',
           detail:
             'Przepływy między ekranami, stan i logika, aż prototyp stanie się Twoją aplikacją.'
+        },
+        {
+          title: 'Obsługa Svelte',
+          detail: 'Komponenty Svelte obok React i Vue.'
+        },
+        {
+          title: 'Animacje 3D',
+          detail: 'Warstwy, które poruszają się i obracają w 3D na osi czasu.'
         }
       ]
     }

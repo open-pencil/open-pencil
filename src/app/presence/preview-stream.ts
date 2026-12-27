@@ -1,12 +1,14 @@
+import type { PreviewTool } from '@/app/ai/preview/input'
 import type { EditorStore } from '@/app/editor/active-store'
 
 /**
- * What a local agent's streamed `render` call shows before it runs, as other people in the
- * room should see it. Unlike the rest of an agent's presence it carries content: the JSX the
- * agent is about to commit to the shared document, and nothing else from its tools or prompts.
+ * What a local agent's streamed `render`, `create_spec`, or `set_spec` call shows before it runs,
+ * as other people in the room should see it. Unlike the rest of an agent's presence it carries
+ * content: the input of the tool about to commit JSX or Markdown to the shared document, and
+ * nothing else from its tools or prompts.
  */
 export type AgentPreviewEvent =
-  | { type: 'start'; agentId: string; callId: string; pageId: string }
+  | { type: 'start'; agentId: string; callId: string; tool: PreviewTool; pageId: string }
   | { type: 'delta'; agentId: string; callId: string; text: string }
   | { type: 'finish'; agentId: string; callId: string }
   /** The agent stopped previewing: its step ended, failed, or was stopped. */

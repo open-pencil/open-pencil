@@ -33,6 +33,8 @@ function createMobileHudContext() {
   const store = useEditorStore()
   const { send } = useSendLink()
   const common = useMessages('common')
+  const menu = useMessages('menu')
+  const commands = useMessages('commands')
   const collaboration = useMessages('collaboration')
   const notifications = useNotificationMessages()
   const { getCommand } = useEditorCommands()
@@ -62,16 +64,16 @@ function createMobileHudContext() {
   const activeToolIcon = computed(() => toolIcons[store.state.activeTool])
   const actionToast = computed(() => store.state.actionToast)
 
-  const menuItems: MenuAction[] = [
+  const menuItems = computed<MenuAction[]>(() => [
     {
       icon: IconFilePlus,
-      label: 'New',
+      label: menu.value.new,
       action: () => createTab()
     },
-    { icon: IconFolderOpen, label: 'Open…', action: () => void openFileDialog() },
+    { icon: IconFolderOpen, label: menu.value.open, action: () => void openFileDialog() },
     {
       icon: IconSave,
-      label: 'Save',
+      label: menu.value.save,
       action: () =>
         void saveWithFeedback(() => saveDocument(store), {
           key: store,
@@ -79,9 +81,17 @@ function createMobileHudContext() {
           hasUnsavedChanges: () => store.hasUnsavedChanges()
         })
     },
-    { icon: IconImageDown, label: 'Export…', action: () => void store.exportSelection(1, 'png') },
-    { icon: IconZoomIn, label: 'Zoom to fit', action: () => getCommand('view.zoomFit').run() }
-  ]
+    {
+      icon: IconImageDown,
+      label: menu.value.exportSelection,
+      action: () => void store.exportSelection(1, 'png')
+    },
+    {
+      icon: IconZoomIn,
+      label: commands.value.zoomToFit,
+      action: () => getCommand('view.zoomFit').run()
+    }
+  ])
 
   function undo() {
     getCommand('edit.undo').run()

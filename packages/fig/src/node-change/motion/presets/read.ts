@@ -21,6 +21,8 @@ const appliedPresetsSchema = v.looseObject({
 
 /** The preset instances a layer applies, by their GUIDs. */
 export function appliedMotionPresetIds(record: NodeChange): string[] {
+  // Most layers apply none, and a failed parse costs more than this check.
+  if (record.animationPresets === undefined) return []
   const parsed = v.safeParse(appliedPresetsSchema, record.animationPresets)
   if (!parsed.success) return []
   return parsed.output.presets.flatMap(({ animationPresetId }) =>

@@ -94,6 +94,15 @@ export function connectorDriver(page: () => Page) {
       }))
     },
 
+    /** Probe: the quick-add handle the pointer is near, and whether it is on it. */
+    quickAddHover() {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        return store.state.quickAddHover
+      })
+    },
+
     /** A point on a connector's line, midway along its first piece, in page coordinates. */
     linePoint(id: string) {
       return page().evaluate((connectorId) => {

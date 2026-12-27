@@ -50,6 +50,17 @@ export const settingsMessageDefaults = {
   toolbarAlignMiddle: 'Middle',
   toolbarAlignBottom: 'Bottom',
   customizeToolbar: 'Customize toolbar…',
+  frameHeader: 'Frame header',
+  frameHeaderDescription:
+    'What the canvas shows beside the names of frames and components. Buttons on hover show while a frame is hovered or selected; those that do not fit go in More.',
+  frameHeaderMarks: 'Details',
+  frameHeaderActions: 'Buttons',
+  frameHeaderPlayHint: 'Shown on frames with controls or motion',
+  customizeFrameHeader: 'Customize frame header…',
+  frameHeaderShowWhen: params('When to show {tool}'),
+  frameHeaderAlways: 'Always',
+  frameHeaderOnHover: 'On hover',
+  frameHeaderOff: 'Off',
   title: 'Settings',
   description: 'Manage integrations and app preferences.',
   general: 'General',
@@ -125,5 +136,14 @@ export const settingsMessageDefaults = {
   storage: 'Storage',
   cloud: 'Cloud',
   mobilePanelNavigation: 'Mobile panel navigation',
-  notifications: 'Notifications'
+  notifications: 'Notifications',
+  cache: 'Cache',
+  cacheDescription:
+    'Downloaded fonts and generated previews kept on this computer. Clearing is safe: they download or regenerate when needed.',
+  cacheFonts: 'Downloaded fonts',
+  cachePreviews: 'Recent file previews',
+  cacheOther: 'Other',
+  clearCache: 'Clear cache',
+  cacheClearFailed: 'Could not clear the cache.',
+  cacheMeasureFailed: 'Could not measure the cache.'
 } as const

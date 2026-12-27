@@ -65,6 +65,7 @@ const statusTone = computed(
       } as const
     )[mcpRuntime.status]
 )
+const devControl = import.meta.env.DEV
 const { restart, chooseRootDirectory } = useMCPSettings()
 // Typed freely, kept only once it is a port the desktop app takes.
 const portDraft = ref<string | number>(mcpPort.value)
@@ -165,7 +166,7 @@ const serverSetup = useMCPServerSetup(() =>
             @change="commitPort"
           />
         </SettingsRow>
-        <SettingsRow :label="automation.rootDirectory">
+        <SettingsRow v-if="devControl" :label="automation.rootDirectory">
           <template #description>
             <code class="mt-1 block text-2xs break-all text-surface">{{
               mcpRootDirectory || automation.rootDirectoryDefault
