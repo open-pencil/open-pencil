@@ -1,0 +1,1 @@
+- Starting a chat with a Pi harness connection no longer fails on an invalid `auth` field in the generated MCP server configuration (#3152).
