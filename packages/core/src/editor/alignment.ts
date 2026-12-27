@@ -103,6 +103,16 @@ function distributionAnchor(
   return coordinate + size
 }
 
+function nodeDepth(ctx: EditorContext, node: SceneNode): number {
+  let depth = 0
+  let parentId = node.parentId
+  while (parentId) {
+    depth++
+    parentId = ctx.graph.getNode(parentId)?.parentId ?? null
+  }
+  return depth
+}
+
 function distributeAnchoredNodes(
   ctx: EditorContext,
   nodes: SceneNode[],
@@ -129,20 +139,25 @@ function distributeAnchoredNodes(
   const start = distributionAnchor(firstBounds, axis, mode)
   const end = distributionAnchor(lastBounds, axis, mode)
   const step = (end - start) / (sorted.length - 1)
+  const targets = new Map(sorted.map((node, index) => [node.id, start + step * index] as const))
+  const depths = new Map(nodes.map((node) => [node.id, nodeDepth(ctx, node)] as const))
 
-  for (const [index, node] of sorted.entries()) {
-    if (index === 0 || index === sorted.length - 1) continue
-    const nodeBounds = bounds.get(node.id)
-    if (!nodeBounds) continue
-    const target = start + step * index
-    const distance = target - distributionAnchor(nodeBounds, axis, mode)
+  for (const node of sorted.toSorted((a, b) => (depths.get(a.id) ?? 0) - (depths.get(b.id) ?? 0))) {
+    const liveNode = ctx.graph.getNode(node.id)
+    const target = targets.get(node.id)
+    if (!liveNode || target == null) continue
+    const liveBounds = getAbsolutePositionFull(liveNode, ctx.graph)
+    const distance = target - distributionAnchor(liveBounds, axis, mode)
     const localDelta = parentLocalDelta(
       ctx,
-      node,
+      liveNode,
       axis === 'horizontal' ? { x: distance, y: 0 } : { x: 0, y: distance }
     )
     if (!localDelta) continue
-    ctx.graph.updateNode(node.id, { x: node.x + localDelta.x, y: node.y + localDelta.y })
+    ctx.graph.updateNode(node.id, {
+      x: liveNode.x + localDelta.x,
+      y: liveNode.y + localDelta.y
+    })
   }
 }
 

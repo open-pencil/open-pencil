@@ -7,6 +7,35 @@ function positions(editor: ReturnType<typeof createEditor>, ids: string[], axis:
   return ids.map((id) => editor.graph.getNode(id)?.[axis])
 }
 
+function absoluteAnchor(
+  editor: ReturnType<typeof createEditor>,
+  id: string,
+  axis: 'horizontal' | 'vertical',
+  mode: 'start' | 'center' | 'end'
+) {
+  const node = editor.graph.getNode(id)
+  if (!node) throw new Error(`Missing node ${id}`)
+  const bounds = getAbsolutePositionFull(node, editor.graph)
+  const coordinate = axis === 'horizontal' ? bounds.boundX : bounds.boundY
+  const size = axis === 'horizontal' ? bounds.width : bounds.height
+  if (mode === 'start') return coordinate
+  if (mode === 'center') return coordinate + size / 2
+  return coordinate + size
+}
+
+function absoluteCrossStarts(
+  editor: ReturnType<typeof createEditor>,
+  ids: string[],
+  axis: 'horizontal' | 'vertical'
+) {
+  return ids.map((id) => {
+    const node = editor.graph.getNode(id)
+    if (!node) throw new Error(`Missing node ${id}`)
+    const bounds = getAbsolutePositionFull(node, editor.graph)
+    return axis === 'horizontal' ? bounds.boundY : bounds.boundX
+  })
+}
+
 describe('distribute nodes', () => {
   test('distributes start, center, and end anchors on uneven layers', () => {
     const cases = [
@@ -68,6 +97,65 @@ describe('distribute nodes', () => {
       editor.distributeNodes([a.id, b.id, c.id], axis, mode)
 
       expect(positions(editor, [a.id, b.id, c.id], coordinate)).toEqual(expected)
+    }
+  })
+
+  test('preserves nested selected outer anchors', () => {
+    const cases = [
+      { axis: 'horizontal' as const, mode: 'start' as const },
+      { axis: 'horizontal' as const, mode: 'center' as const },
+      { axis: 'horizontal' as const, mode: 'end' as const },
+      { axis: 'vertical' as const, mode: 'start' as const },
+      { axis: 'vertical' as const, mode: 'center' as const },
+      { axis: 'vertical' as const, mode: 'end' as const }
+    ]
+
+    for (const { axis, mode } of cases) {
+      const editor = createEditor()
+      const pageId = editor.state.currentPageId
+      const anchorOffset = (size: number) => {
+        if (mode === 'start') return 0
+        if (mode === 'center') return size / 2
+        return size
+      }
+      const independentAxis = -anchorOffset(10)
+      const frameAxis = 50 - anchorOffset(100)
+      const childAxis = 70 - frameAxis - anchorOffset(10)
+      const independent = editor.graph.createNode('RECTANGLE', pageId, {
+        x: axis === 'horizontal' ? independentAxis : 10,
+        y: axis === 'vertical' ? independentAxis : 10,
+        width: 10,
+        height: 10
+      })
+      const frame = editor.graph.createNode('FRAME', pageId, {
+        x: axis === 'horizontal' ? frameAxis : 20,
+        y: axis === 'vertical' ? frameAxis : 20,
+        width: 100,
+        height: 100
+      })
+      const child = editor.graph.createNode('RECTANGLE', frame.id, {
+        x: axis === 'horizontal' ? childAxis : 30,
+        y: axis === 'vertical' ? childAxis : 30,
+        width: 10,
+        height: 10
+      })
+      const ids = [independent.id, frame.id, child.id]
+      const beforeCross = absoluteCrossStarts(editor, ids, axis)
+      const anchors = () => ids.map((id) => absoluteAnchor(editor, id, axis, mode))
+
+      expect(anchors()).toEqual([0, 50, 70])
+      editor.distributeNodes([child.id, independent.id, frame.id], axis, mode)
+
+      expect(anchors()).toEqual([0, 35, 70])
+      expect(absoluteCrossStarts(editor, ids, axis)).toEqual(beforeCross)
+
+      if (axis === 'horizontal' && mode === 'start') {
+        editor.undoAction()
+        expect(anchors()).toEqual([0, 50, 70])
+        expect(editor.undo.canUndo).toBe(false)
+        editor.redoAction()
+        expect(anchors()).toEqual([0, 35, 70])
+      }
     }
   })
 
