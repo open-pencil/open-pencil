@@ -48,9 +48,10 @@ const interactive = computed(
   () => live.value.inPlace === null || editor.state.activeTool === 'SELECT'
 )
 
-/** Using a frame that plays in place selects it, so its header offers to stop it. */
+/** Using what plays in place selects it, or the section it plays in, so its header offers to stop it. */
 function selectPlaying(id: string) {
-  if (live.value.inPlace && !editor.state.selectedIds.has(id)) editor.select([id])
+  const playing = live.value.inPlace?.find((played) => editor.graph.isWithin(id, played))
+  if (playing && !editor.state.selectedIds.has(playing)) editor.select([playing])
 }
 
 function forwardWheel(event: WheelEvent) {

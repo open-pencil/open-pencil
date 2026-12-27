@@ -12,7 +12,7 @@ import {
 import { resolveEditorProfile } from '#core/editor/views/profile'
 import type { LiveRun, PreviewMotion } from '#core/editor/views/types'
 
-import { runsAsIsland } from './islands'
+import { islandRootsIn } from './islands'
 
 /**
  * How a frame plays in place: its timeline runs or is paused, `still` when nothing in it moves on
@@ -159,9 +159,19 @@ function framesInPlace({ graph, pageId, playing, edited }: InPlaceKey): LiveFram
     if ([...playing.keys()].some((other) => other !== id && graph.isWithin(id, other))) continue
     inPlace.push(id)
     for (const frame of previewFrames(graph, node)) frames.push({ ...frame, motion: run.motion })
-    if (runsAsIsland(graph, node)) islands.push({ id, run })
+    for (const root of islandRootsIn(graph, node)) islands.push({ id: root, run })
   }
   return { frames, islands, inPlace }
+}
+
+/**
+ * The run a frame plays in place on: its own, or that of the section it is an island of. One that
+ * does not play now, as inside another that does or while its text is edited, has none.
+ */
+function runInPlace(graph: SceneGraph, state: LiveInputs, frameId: string): LiveRun | undefined {
+  const { inPlace, islands } = liveFrames(graph, state)
+  if (inPlace?.includes(frameId)) return state.playingFrames.get(frameId)
+  return islands.find(({ id }) => id === frameId)?.run
 }
 
 /**
@@ -174,12 +184,11 @@ export function liveTimelineTime(
   state: LiveInputs,
   frameId: string
 ): number | null {
-  const { motionPlayhead, playingFrames } = state
+  const { motionPlayhead } = state
   const preview = resolveEditorProfile(state).live
   if (preview) return previewTimelineTime(graph, frameId, preview.motion, previewSeconds())
-  const run = playingFrames.get(frameId)
-  // One that does not play now, as inside another that does or while its text is edited, has none.
-  if (!run || !liveFrames(graph, state).inPlace?.includes(frameId)) return null
+  const run = runInPlace(graph, state, frameId)
+  if (!run) return null
   return motionPlayhead && graph.isWithin(frameId, motionPlayhead.frameId)
     ? motionPlayhead.time
     : previewTimelineTime(graph, frameId, run.motion, previewSeconds())

@@ -1,6 +1,7 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { hasBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { DECK_TYPES } from '@open-pencil/scene-graph/generated'
+import { hasMotion } from '@open-pencil/scene-graph/motion'
 
 function containsControl(graph: SceneGraph, node: SceneNode): boolean {
   if (hasBehaviour(graph, node)) return true
@@ -15,6 +16,18 @@ export function runsAsIsland(graph: SceneGraph, node: SceneNode): boolean {
     node.type !== 'COMPONENT_SET' &&
     containsControl(graph, node)
   )
+}
+
+/**
+ * The live islands a layer runs as: itself, or in a section its frames, which each play their own
+ * timeline. A section that moves stays one island, so what is in it moves along.
+ */
+export function islandRootsIn(graph: SceneGraph, node: SceneNode): string[] {
+  if (node.type === 'SECTION' && !hasMotion(node))
+    return node.visible
+      ? graph.getChildren(node.id).flatMap((child) => islandRootsIn(graph, child))
+      : []
+  return runsAsIsland(graph, node) ? [node.id] : []
 }
 
 /**
@@ -38,19 +51,17 @@ function deckSlides(graph: SceneGraph, gridId: string): SceneNode[] {
 }
 
 /**
- * The layers a previewing canvas runs as live islands: each top-level layer of a page that
+ * The layers a previewing canvas runs as live islands: each top-level layer of the page that
  * holds an instance with a behaviour, so the controls inside it and the layout around them run
  * as real components. In a deck they are the slides' own top-level layers, so each slide keeps
- * its build and the deck is not one island, and in a section its frames, which each play their own
- * timeline. The canvas leaves them to the islands.
+ * its build and the deck is not one island. The canvas leaves them to the islands.
  */
-export function playIslandRoots(graph: SceneGraph, parentId: string): string[] {
-  return graph.getChildren(parentId).flatMap((node) => {
-    if (node.type === 'SECTION') return node.visible ? playIslandRoots(graph, node.id) : []
+export function playIslandRoots(graph: SceneGraph, pageId: string): string[] {
+  return graph.getChildren(pageId).flatMap((node) => {
     if (DECK_TYPES.has(node.type))
       return node.visible
         ? deckSlides(graph, node.id).flatMap((slide) => slideIslandRoots(graph, slide.id))
         : []
-    return runsAsIsland(graph, node) ? [node.id] : []
+    return islandRootsIn(graph, node)
   })
 }
