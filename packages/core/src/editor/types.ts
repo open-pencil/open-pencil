@@ -91,7 +91,7 @@ export interface ImageCropEdit {
   index: number
   /** The image the crop started on; another image in the paint's place ends the crop. */
   imageHash: string
-  /** The ratio last given to the layer, which its handles keep until it is `free`. */
+  /** The ratio last given to the layer, which its handles keep while the layer has it. */
   aspectRatio: number | 'original' | 'free'
 }
 

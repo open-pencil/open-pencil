@@ -11,7 +11,11 @@ import { createTextEditInput } from '#vue/canvas/text-edit/input'
 import { createEditorKeyActions } from '#vue/editor/keyboard/actions'
 import { MOVE_CURSOR } from '#vue/shared/input/geometry'
 import { hoverHandles } from '#vue/shared/input/handles/hover'
-import { fitImageCropFrame, setImageCropRatio } from '#vue/shared/input/image-crop/frame'
+import {
+  fitImageCropFrame,
+  imageCropRatio,
+  setImageCropRatio
+} from '#vue/shared/input/image-crop/frame'
 import { enterImageCrop } from '#vue/shared/input/image-crop/mode'
 import { updateHoverCursor } from '#vue/shared/input/select/hover'
 import type { HitTestFns } from '#vue/shared/input/select/press'
@@ -190,11 +194,38 @@ describe('image crop frame', () => {
   test('Resize to fit leaves a chosen ratio for the picture’s own', () => {
     const { editor } = measuredCrop()
     fitImageCropFrame(editor)
-    expect(editor.state.imageCropEdit?.aspectRatio).toBe('free')
+    expect(imageCropRatio(editor)).toBe('free')
 
     setImageCropRatio(editor, 1)
     fitImageCropFrame(editor)
-    expect(editor.state.imageCropEdit?.aspectRatio).toBe('original')
+    expect(imageCropRatio(editor)).toBe('original')
+  })
+
+  test.each([1, 'original'] as const)('undoing the %s ratio lets the handles go', (ratio) => {
+    const { editor, node } = measuredCrop()
+    setImageCropRatio(editor, ratio)
+    expect(imageCropRatio(editor)).toBe(ratio)
+    editor.undoAction()
+    expect(imageCropRatio(editor)).toBe('free')
+
+    const drag = startCrop(editor, 200, 60)
+    drag.update(240, 60, NO_KEYS)
+    drag.commit()
+    expect([node.width, node.height]).toEqual([240, 120])
+    editor.undoAction()
+    editor.redoAction()
+    expect([node.width, node.height]).toEqual([240, 120])
+  })
+
+  test('a layer dragged to whole pixels keeps the ratio it was given', () => {
+    const { editor, node } = measuredCrop()
+    setImageCropRatio(editor, 16 / 9)
+    // The drag's points are from where the layer first was.
+    const right = { x: node.x + node.width - 1000, y: node.y + node.height / 2 - 1000 }
+    const drag = startCrop(editor, right.x, right.y)
+    drag.update(right.x - 37, right.y, NO_KEYS)
+    drag.commit()
+    expect(imageCropRatio(editor)).toBe(16 / 9)
   })
 
   test('an image stroke is cropped by its layer’s handles as a fill is', () => {

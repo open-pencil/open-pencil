@@ -7,6 +7,7 @@ import {
   enterImageCrop,
   exitImageCrop,
   fitImageCropFrame,
+  imageCropRatio,
   imageCropPressAt,
   isImageCroppable,
   sameImageCropTarget,
@@ -109,7 +110,7 @@ export function useImageCropEditing() {
   }
 
   function aspectRatio(target: ImageCropTarget | null): CropAspectRatio {
-    return (active(target) && store.state.imageCropEdit?.aspectRatio) || 'free'
+    return active(target) ? imageCropRatio(store) : 'free'
   }
 
   function zoom(target: ImageCropTarget | null): number | null {

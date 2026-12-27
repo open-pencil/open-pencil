@@ -39,14 +39,15 @@ type EditedImageCrop = NonNullable<ReturnType<typeof editedImageCrop>>
 export function createCropFrameResize(
   editor: Editor,
   edit: ImageCropEdit,
-  { node, transform }: EditedImageCrop,
+  crop: EditedImageCrop,
   handle: HandlePosition,
   from: { cx: number; cy: number }
 ) {
   const { graph } = editor
+  const { node, transform } = crop
   const nodeId = node.id
   const resize = createResizeDrag(node, handle, from.cx, from.cy, editor)
-  resize.lockedAspectRatio = edit.aspectRatio === 'free' ? null : node.width / node.height
+  resize.lockedAspectRatio = keptRatio(edit, crop) === 'free' ? null : node.width / node.height
   let uncropped = cropOf(node[edit.paint][edit.index])
   const size = { width: node.width, height: node.height }
   const toLayer = Matrix.invert(getWorldMatrix(node, graph))
@@ -130,6 +131,24 @@ function pictureRatio({ transform, node, size }: EditedImageCrop): number {
   const [from, to] = imageCropCorners(transform, node.width, node.height)
   const onItsSide = Math.abs(to.y - from.y) > Math.abs(to.x - from.x)
   return onItsSide ? size.height / size.width : size.width / size.height
+}
+
+/**
+ * The ratio given to the layer, while the layer still has it: an undo, a typed size, or a turn of
+ * the picture leaves it. A whole-pixel size is as near a ratio as its sides' rounding lets it be.
+ */
+function keptRatio(edit: ImageCropEdit, crop: EditedImageCrop): ImageCropEdit['aspectRatio'] {
+  if (edit.aspectRatio === 'free') return 'free'
+  const ratio = edit.aspectRatio === 'original' ? pictureRatio(crop) : edit.aspectRatio
+  const { width, height } = crop.node
+  return Math.abs(width - height * ratio) <= (1 + ratio) / 2 ? edit.aspectRatio : 'free'
+}
+
+/** The ratio the cropped layer's handles keep now. */
+export function imageCropRatio(editor: Editor): ImageCropEdit['aspectRatio'] {
+  const edit = editor.state.imageCropEdit
+  const crop = editedImageCrop(editor.graph, edit)
+  return edit && crop ? keptRatio(edit, crop) : 'free'
 }
 
 function placeCropFrame(editor: Editor, boxIn: (picture: Rect, crop: EditedImageCrop) => Rect) {

@@ -1,6 +1,6 @@
 export { autoLayoutValueAnchor, type AutoLayoutValueField } from './auto-layout/hover'
 export { imageCropPressAt } from './image-crop/drag'
-export { fitImageCropFrame, setImageCropRatio } from './image-crop/frame'
+export { fitImageCropFrame, imageCropRatio, setImageCropRatio } from './image-crop/frame'
 export {
   enterImageCrop,
   exitImageCrop,

@@ -37,7 +37,7 @@ const {
   cropTarget?: ImageCropTarget | null
   /** Whether that exact paint is the active image crop. */
   cropActive?: boolean
-  /** The ratio last given to the layer, which its canvas handles keep. */
+  /** The ratio given to the layer, which its canvas handles keep. */
   cropAspectRatio?: number | 'original' | 'free'
   cropZoom?: number | null
 }>()
