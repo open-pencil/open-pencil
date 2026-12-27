@@ -162,7 +162,7 @@ export function createCopy(
       )
       rebound = newlyBoundNumbers({}, followed).filter((field) => !Object.hasOwn(recorded, field))
       reboundValues = VALUE_BINDING_FIELDS.filter(
-        (field) => !driven.has(field) && !overridden.has(field) && Object.hasOwn(bound, field)
+        (field) => !driven.has(field) && !overridden.has(field) && Object.hasOwn(followed, field)
       )
     }
     // Strokes win over line fields on creation, so recorded line fields go on the strokes too.

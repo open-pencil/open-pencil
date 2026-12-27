@@ -59,8 +59,15 @@ function boundValue(node: SceneNode, key: string): unknown {
   return Reflect.get(node, key)
 }
 
-/** The numeric text fields a text style can bind, which a styled text follows. */
-const TEXT_STYLE_NUMBERS = ['fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']
+/** The text fields a text style can bind, which a styled text follows. */
+const TEXT_STYLE_FIELDS = [
+  'fontFamily',
+  'fontStyle',
+  'fontSize',
+  'fontWeight',
+  'lineHeight',
+  'letterSpacing'
+]
 
 const SIZES = ['width', 'height']
 
@@ -70,7 +77,7 @@ const boundValues = (node: SceneNode) =>
     uniq([
       ...Object.keys(node.boundVariables),
       ...(SIZES.some((size) => size in node.boundVariables) ? SIZES : []),
-      ...(node.type === 'TEXT' && node.textStyleId ? TEXT_STYLE_NUMBERS : [])
+      ...(node.type === 'TEXT' && node.textStyleId ? TEXT_STYLE_FIELDS : [])
     ]).map((key) => [key, structuredClone(boundValue(node, key))])
   )
 
@@ -165,7 +172,12 @@ export function bindingDifferences(
         if (!isEqual(layer.after[key], value))
           differences.push(difference(`${layer.name} record ${key}`, layer.after[key], value))
       for (const key of Object.keys(layer.after))
-        if (!isEqual(layer.before[key], layer.after[key]) && !(key in theirs.values))
+        if (
+          !isEqual(layer.before[key], layer.after[key]) &&
+          !(key in theirs.values) &&
+          // A style's name gives the weight too.
+          !(key === 'fontWeight' && 'fontStyle' in theirs.values)
+        )
           differences.push(`${layer.name} ${key}: the reader changes it, the crate does not`)
     }
   }

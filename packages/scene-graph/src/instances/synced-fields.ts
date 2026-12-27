@@ -144,9 +144,9 @@ export function updateSyncedProps(
   source?: SceneNode
 ): void {
   // Read before either resolver, which gives the copy its new modes to resolve in.
-  const remoded = changesModes(target, updates)
-  resolveBoundNumbersInPlace(graph, target, updates, kept, remoded)
-  resolveBoundValuesInPlace(graph, target, updates, kept, remoded)
+  const synced = syncedBindings(graph, target, updates)
+  resolveBoundNumbersInPlace(graph, target, updates, kept, synced)
+  resolveBoundValuesInPlace(graph, target, updates, kept, synced)
   if (updates.fills || updates.strokes || updates.boundVariables) {
     applySyncedModes(graph, target, updates)
     keepCopyBoundPaints(graph, target, updates)
@@ -206,6 +206,32 @@ export function applySyncedStrokeLines(
   if (set) updates.strokes = withStrokeLines(strokes, lines)
 }
 
+interface SyncedBindings {
+  styles: TextStyleLookup
+  /** The bindings the copy follows once the sync has written its updates. */
+  bound: ReturnType<typeof effectiveBoundVariables>
+  /** Fields whose own binding the sync changes; they keep an equal value only in the same mode. */
+  rebound: string[]
+  /** Whether another text style, or other modes, can change what every binding resolves to. */
+  reresolves: boolean
+}
+
+function syncedBindings(
+  graph: SceneGraph,
+  target: SceneNode,
+  updates: Partial<SceneNode>
+): SyncedBindings {
+  const boundVariables = updates.boundVariables ?? target.boundVariables
+  const textStyleId = updates.textStyleId === undefined ? target.textStyleId : updates.textStyleId
+  const styles = styleBindingsOf(graph)
+  return {
+    styles,
+    bound: effectiveBoundVariables({ type: target.type, textStyleId, boundVariables }, styles),
+    rebound: changedBindings(target.boundVariables, boundVariables),
+    reresolves: changesModes(target, updates) || textStyleId !== target.textStyleId
+  }
+}
+
 /**
  * A bound number the sync writes takes the value it resolves to where the copy sits, not the
  * one its component holds: an instance that sets another mode, or sits in one that does, shows
@@ -217,20 +243,9 @@ function resolveBoundNumbersInPlace(
   target: SceneNode,
   updates: Partial<SceneNode>,
   kept: (field: string) => boolean,
-  remoded: boolean
+  { styles, bound, rebound, reresolves }: SyncedBindings
 ): void {
-  const own = updates.boundVariables ?? target.boundVariables
-  // The fields the sync writes, and the ones whose binding it changes, which keep an equal value
-  // only in the component's mode.
-  const rebound = updates.boundVariables ? changedBindings(target.boundVariables, own) : []
-  const styles = styleBindingsOf(graph)
-  const textStyleId = updates.textStyleId === undefined ? target.textStyleId : updates.textStyleId
-  const bound = effectiveBoundVariables(
-    { type: target.type, textStyleId, boundVariables: own },
-    styles
-  )
-  // Another text style, or other modes, can change what every binding resolves to.
-  const reresolved = textStyleId !== target.textStyleId || remoded ? Object.keys(bound) : []
+  const reresolved = reresolves ? Object.keys(bound) : []
   const synced = uniq([...Object.keys(updates), ...rebound, ...reresolved]).filter(
     (field) => resolvesToNumber(field) && bound[field] && !kept(field)
   )
@@ -255,19 +270,17 @@ function resolveBoundValuesInPlace(
   target: SceneNode,
   updates: Partial<SceneNode>,
   kept: (field: string) => boolean,
-  remoded: boolean
+  { styles, bound, rebound, reresolves }: SyncedBindings
 ): void {
-  const bound = updates.boundVariables ?? target.boundVariables
-  const rebound = updates.boundVariables ? changedBindings(target.boundVariables, bound) : []
   const synced = VALUE_BINDING_FIELDS.filter(
     (field) =>
-      (remoded || updates[field] !== undefined || rebound.includes(field)) &&
+      (reresolves || updates[field] !== undefined || rebound.includes(field)) &&
       bound[field] &&
       !kept(field)
   )
   if (synced.length === 0) return
   applySyncedModes(graph, target, updates)
-  const resolved = resolvedValueBindings(graph, { ...target, ...updates })
+  const resolved = resolvedValueBindings(graph, { ...target, ...updates }, styles)
   Object.assign(updates, pick(resolved, valueBindingResults(synced)))
 }
 

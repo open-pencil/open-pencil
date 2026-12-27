@@ -52,7 +52,7 @@ const FACE = {
 }
 
 /** A text on a page in iOS mode, whose saved font is the one the Android mode gives. */
-function open(text: Record<string, unknown>): SceneNode {
+function open(text: Record<string, unknown>, styleVariable = {}): SceneNode {
   const { graph } = materializeDocument([
     { guid: guid(0), type: 'DOCUMENT', name: 'Document' },
     {
@@ -74,7 +74,7 @@ function open(text: Record<string, unknown>): SceneNode {
       ]
     },
     variable(family, 'Roboto', 'Inter'),
-    variable(style, 'Regular', 'Bold Italic'),
+    { ...variable(style, 'Regular', 'Bold Italic'), ...styleVariable },
     {
       guid: layer,
       type: 'TEXT',
@@ -114,4 +114,28 @@ test('a range of a text is set in the face its variables give', () => {
     length: 2,
     style: { fontFamily: 'Inter', fontWeight: 700, italic: true }
   })
+})
+
+test("a face bound to a library's variable resolves, though Figma names it by key", () => {
+  const byKey = { ...alias(style), value: { alias: { assetRef: { key: 'style-key' } } } }
+  const text = open(
+    {
+      variableConsumptionMap: {
+        entries: [
+          {
+            variableField: 'FONT_STYLE',
+            variableData: {
+              dataType: 'FONT_STYLE',
+              resolvedDataType: 'FONT_STYLE',
+              value: { fontStyleValue: { asString: byKey } }
+            }
+          }
+        ]
+      }
+    },
+    { key: 'style-key' }
+  )
+
+  expect(text.boundVariables.fontStyle).toBe(guidToString(style))
+  expect(text).toMatchObject({ fontWeight: 700, italic: true })
 })

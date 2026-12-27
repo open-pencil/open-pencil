@@ -21,7 +21,7 @@ export function nodeWithResolvedBindings(
 ): SceneNode {
   const changes = {
     ...resolvedNumericBindings(graph, node, styles),
-    ...resolvedValueBindings(graph, node),
+    ...resolvedValueBindings(graph, node, styles),
     ...resolvedRunBindings(graph, node, styles),
     ...resolvedEffectBindings(graph, node)
   }

@@ -3,7 +3,8 @@ import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
-  resolvedRunBindings,
+  createStyleBindingLookup,
+  resolvedRunFaces,
   resolvedValueBindings,
   valueBindingResults,
   variableText
@@ -20,18 +21,19 @@ export function applyDocumentValueBindings(
   graph: SceneGraph,
   materialized: readonly SceneNode[]
 ): void {
+  const styles = createStyleBindingLookup(graph)
   for (const node of materialized) {
     if (node.boundVariables.visible) {
-      const { visible } = resolvedValueBindings(graph, node)
+      const { visible } = resolvedValueBindings(graph, node, styles)
       if (visible !== undefined) graph.updateNode(node.id, { visible })
     }
     if (node.type !== 'TEXT') continue
     const face = pick(
-      resolvedValueBindings(graph, node),
+      resolvedValueBindings(graph, node, styles),
       valueBindingResults(['fontFamily', 'fontStyle'])
     )
     if (!isEmptyObject(face)) graph.updateNode(node.id, face)
-    const runs = resolvedRunBindings(graph, node)
+    const runs = resolvedRunFaces(graph, node, styles)
     if (runs.styleRuns) graph.updateNode(node.id, runs)
     const variableId = node.boundVariables.text
     if (!variableId) continue

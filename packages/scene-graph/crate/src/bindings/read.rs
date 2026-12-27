@@ -3,8 +3,8 @@
 //! `packages/fig/src/node-change/`).
 
 use open_pencil_fig::model::{
-    Effect, ExpressionFunction, NodeChange, VariableData, VariableDataMapEntry, VariableField,
-    VariableResolvedDataType,
+    Effect, ExpressionFunction, NodeChange, VariableData, VariableDataMapEntry, VariableDataType,
+    VariableField, VariableResolvedDataType,
 };
 
 use super::fields::{EffectProperty, Field, PaintList, Target};
@@ -138,6 +138,11 @@ fn linear(data: &VariableData, depth: usize) -> Result<Option<Linear>, ()> {
             reference: None,
         }));
     }
+    // Figma wraps the variable a face is bound to, by the style's name or by its weight.
+    if let Some(face) = value.font_style_value.as_deref() {
+        let bound = face.as_string.as_deref().or(face.as_float.as_deref());
+        return bound.map_or(Ok(None), |bound| linear(bound, depth + 1));
+    }
     let Some(expression) = expression else {
         return Ok(None);
     };
@@ -186,10 +191,35 @@ fn linear(data: &VariableData, depth: usize) -> Result<Option<Linear>, ()> {
 
 /// Whether an entry carries a variable reference; one that does not clears what bound its field.
 pub fn names_variable(entry: &VariableDataMapEntry) -> bool {
-    entry
-        .variable_data
-        .as_deref()
-        .is_some_and(|data| matches!(data_type(data), DataType::Alias | DataType::Expression))
+    let Some(data) = entry.variable_data.as_deref() else {
+        return false;
+    };
+    if data.data_type == Some(VariableDataType::FontStyle) {
+        let face = data
+            .value
+            .as_ref()
+            .and_then(|value| value.font_style_value.as_ref());
+        return face.is_some_and(|face| {
+            [&face.as_string, &face.as_float]
+                .into_iter()
+                .flatten()
+                .any(|bound| bound.data_type == Some(VariableDataType::Alias))
+        });
+    }
+    matches!(data_type(data), DataType::Alias | DataType::Expression)
+}
+
+/// Whether a `FONT_STYLE` entry binds a weight, a number, rather than a style's name.
+pub fn binds_weight(entry: &VariableDataMapEntry) -> bool {
+    entry.variable_field == Some(VariableField::FontStyle)
+        && entry.variable_data.as_deref().is_some_and(|data| {
+            let face = data
+                .value
+                .as_ref()
+                .and_then(|value| value.font_style_value.as_ref());
+            data.resolved_data_type == Some(VariableResolvedDataType::Float)
+                || face.is_some_and(|face| face.as_float.is_some())
+        })
 }
 
 /// The variable a binding names by GUID, if it decodes to one.
@@ -333,9 +363,11 @@ pub fn text_style_bindings(style: &NodeChange) -> Bindings {
         let Some(data) = entry.variable_data.as_deref() else {
             continue;
         };
-        let weight = entry.variable_field == Some(VariableField::FontStyle)
-            && data.resolved_data_type == Some(VariableResolvedDataType::Float);
-        if let (true, Some(variable)) = (weight, named_variable(data)) {
+        if !binds_weight(entry) {
+            continue;
+        }
+        found.clear(Target::Field(Field::FontStyle));
+        if let Some(variable) = named_variable(data) {
             found.set(Binding {
                 target: Target::Field(Field::FontWeight),
                 variable,
@@ -348,6 +380,7 @@ pub fn text_style_bindings(style: &NodeChange) -> Bindings {
             binding.target,
             Target::Field(
                 Field::FontFamily
+                    | Field::FontStyle
                     | Field::FontWeight
                     | Field::FontSize
                     | Field::LineHeight

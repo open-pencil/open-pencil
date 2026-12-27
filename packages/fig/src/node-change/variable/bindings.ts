@@ -137,8 +137,10 @@ export interface VariableConsumptionSource extends Record<string, unknown> {
 const OPACITY_UNIT_PER_PERCENT = 0.01
 
 /** Only an alias, a font style wrapping one, or an expression carries a reference to resolve. */
-export function referencesVariable(dataType: string | undefined): boolean {
-  return dataType === 'ALIAS' || dataType === 'FONT_STYLE' || dataType === 'EXPRESSION'
+export function referencesVariable(data: VariableConsumptionEntry['variableData']): boolean {
+  const face = data?.dataType === 'FONT_STYLE' ? data.value?.fontStyleValue : undefined
+  if (face) return [face.asString, face.asFloat].some((bound) => bound?.dataType === 'ALIAS')
+  return data?.dataType === 'ALIAS' || data?.dataType === 'EXPRESSION'
 }
 
 /** Stands for a consumption map a record leaves out, as a cache key. */
@@ -494,7 +496,7 @@ export function exportedVariableConsumptionEntries(
   const fields = new Set(Object.keys(node.boundVariables))
   // A field the saved record binds and the layer no longer does gets an entry that clears it.
   for (const entry of variableConsumptionEntries(effectiveFigmaRawNodeFields(node))) {
-    if (!referencesVariable(entry.variableData?.dataType)) continue
+    if (!referencesVariable(entry.variableData)) continue
     for (const field of consumptionEntryFields(entry, textStyle)) fields.add(field)
   }
   const entries = [...fields].flatMap((field) => {
@@ -536,7 +538,7 @@ export function resolveVariableConsumptionEntry(
   const field = entry.variableField
     ? VARIABLE_BINDING_FIELDS_INVERSE[entry.variableField]
     : undefined
-  if (!field || (field === 'fontStyle' && bindsWeight(entry))) return undefined
+  if (!field) return undefined
   const data = staticVariableData(entry.variableData)
   const expression = linearVariableExpression(data)
   if (data?.value?.expressionValue && !expression?.reference)

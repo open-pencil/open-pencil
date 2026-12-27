@@ -1,1 +1,0 @@
-- A text's font family and style follow the variables they are bound to, in the mode in effect.

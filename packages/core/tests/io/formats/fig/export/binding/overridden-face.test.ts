@@ -108,3 +108,56 @@ test('a save keeps the font style an instance override binds', async () => {
   expect(text).toMatchObject(bound)
   expect(Object.keys(text.boundVariables).sort()).toEqual(['fontFamily', 'fontStyle'])
 })
+
+test("a save keeps the number variable a layer's weight is bound to", async () => {
+  const weight = { ...alias(STYLE), resolvedDataType: 'FLOAT' }
+  const { graph } = materializeDocument([
+    ...DOCUMENT.filter(({ guid: id }) => ![STYLE, 7].includes(id?.localID ?? 0)),
+    {
+      ...stringVariable(STYLE, ''),
+      variableResolvedType: 'FLOAT',
+      variableDataValues: {
+        entries: [
+          {
+            modeID: guid(MODE),
+            variableData: {
+              dataType: 'FLOAT',
+              resolvedDataType: 'FLOAT',
+              value: { floatValue: 500 }
+            }
+          }
+        ]
+      }
+    },
+    {
+      ...expectDefined(
+        DOCUMENT.find(({ guid: id }) => id?.localID === 7),
+        'text'
+      ),
+      variableConsumptionMap: {
+        entries: [
+          {
+            variableField: 'FONT_STYLE',
+            variableData: {
+              dataType: 'FONT_STYLE',
+              resolvedDataType: 'FONT_STYLE',
+              value: { fontStyleValue: { asFloat: weight } }
+            }
+          }
+        ]
+      }
+    }
+  ] as NodeChange[])
+
+  const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer).nodeChanges
+
+  const text = expectDefined(
+    saved.find(({ type, textData }) => type === 'TEXT' && textData?.characters === 'Goal'),
+    'text'
+  )
+  const entries = [
+    ...(text.variableConsumptionMap?.entries ?? []),
+    ...((text.parameterConsumptionMap as typeof text.variableConsumptionMap)?.entries ?? [])
+  ].filter(({ variableField }) => variableField === 'FONT_STYLE')
+  expect(entries.at(-1)?.variableData?.value?.fontStyleValue?.asFloat?.value?.alias).toBeDefined()
+})

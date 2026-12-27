@@ -7,6 +7,7 @@ import {
   cloneInstanceOverrideState,
   setInstanceOverride
 } from '@open-pencil/scene-graph/instances/overrides'
+import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -134,4 +135,59 @@ test('a sync gives a copy the bindings its owner records', () => {
 
   expect(layer.boundVariables).toEqual({ text: title.id })
   expect(layer.text).toBe('Mobile title')
+})
+
+/** A component's text beside a variable for a font family and one for a font style. */
+function labelWithFaceVariables() {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const fonts = graph.createCollection('Fonts')
+  const family = graph.createVariable('Family', 'STRING', fonts.id, 'Roboto')
+  const medium = graph.createVariable('Medium', 'STRING', fonts.id, 'Medium')
+  const component = graph.createNode('COMPONENT', page)
+  const label = graph.createNode('TEXT', component.id, {
+    text: 'A',
+    fontFamily: 'Inter',
+    fontWeight: 400,
+    fontStyle: 'Regular'
+  })
+  return { graph, page, family, medium, component, label }
+}
+
+test('a copy made with a recorded weight keeps it over a font style bound to a variable', () => {
+  const { graph, page, medium, component, label } = labelWithFaceVariables()
+  const first = expectDefined(graph.createInstance(component.id, page))
+  const [copy] = graph.getChildren(first.id)
+  graph.updateNode(copy.id, { fontWeight: 700, boundVariables: { fontStyle: medium.id } })
+  recordInstanceOverride(graph, copy.id, ['fontWeight', bindingOverrideField('fontStyle')])
+
+  const second = expectDefined(
+    graph.createInstance(component.id, page, {
+      instanceOverrides: cloneInstanceOverrideState(first.instanceOverrides)
+    })
+  )
+  const [again] = graph.getChildren(second.id)
+  expect(again.boundVariables.fontStyle).toBe(medium.id)
+  expect([again.fontWeight, again.fontStyle]).toEqual([700, 'Regular'])
+
+  graph.updateNode(label.id, { opacity: 0.5, boundVariables: { fontStyle: medium.id } })
+  graph.syncInstances(component.id)
+  expect(again.fontWeight).toBe(700)
+})
+
+test("a text's own font binding waits while it uses a text style", () => {
+  const { graph, page, family, label } = labelWithFaceVariables()
+  const style = graph.createNodeWithId('style:body', 'TEXT', page, {
+    sharedStyleType: 'TEXT',
+    internalOnly: true,
+    fontFamily: 'Inter',
+    source: { ...createDefaultSourceMetadata(), id: 'style:body' }
+  })
+  graph.updateNode(label.id, { textStyleId: style.id, boundVariables: { fontFamily: family.id } })
+  reconcileVariableBindings(graph)
+  expect(label.fontFamily).toBe('Inter')
+
+  graph.updateNode(label.id, { textStyleId: null })
+  reconcileVariableBindings(graph)
+  expect(label.fontFamily).toBe('Roboto')
 })

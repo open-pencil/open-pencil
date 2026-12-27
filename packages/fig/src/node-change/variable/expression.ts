@@ -107,10 +107,16 @@ export function visitVariableReferences(
   depth = 0
 ): void {
   if (depth > MAX_EXPRESSION_DEPTH) throw new Error('Variable expression exceeds maximum depth')
-  if (data?.value?.alias) {
-    visit(data.value.alias, data)
+  const value = data?.value
+  if (!value) return
+  if (value.alias) {
+    visit(value.alias, data)
   }
-  for (const argument of data?.value?.expressionValue?.expressionArguments ?? []) {
+  for (const argument of [
+    ...(value.expressionValue?.expressionArguments ?? []),
+    value.fontStyleValue?.asString,
+    value.fontStyleValue?.asFloat
+  ]) {
     visitVariableReferences(argument, visit, depth + 1)
   }
 }

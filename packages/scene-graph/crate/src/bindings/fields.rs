@@ -41,13 +41,15 @@ pub enum Field {
     LetterSpacing,
     LineHeight,
     FontFamily,
+    /// The name of a face's style, or on a layer its weight, which only its text style shows.
+    FontStyle,
     /// A text style's weight, which its `FONT_STYLE` entry binds to a number variable.
     FontWeight,
 }
 
 impl Field {
-    /// The field a layer's `VariableField` binds; a text style's weight binds through
-    /// `FONT_STYLE`, which a layer's table leaves out.
+    /// The field a layer's `VariableField` binds. A text style tells a weight `FONT_STYLE` binds
+    /// apart; a layer keeps it under its font style.
     pub fn from_kiwi(field: &VariableField) -> Option<Self> {
         Some(match field {
             VariableField::CornerRadius => Self::CornerRadius,
@@ -84,6 +86,7 @@ impl Field {
             VariableField::LetterSpacing => Self::LetterSpacing,
             VariableField::LineHeight => Self::LineHeight,
             VariableField::FontFamily => Self::FontFamily,
+            VariableField::FontStyle => Self::FontStyle,
             _ => return None,
         })
     }
@@ -125,6 +128,7 @@ impl Field {
             Self::LetterSpacing => "letterSpacing",
             Self::LineHeight => "lineHeight",
             Self::FontFamily => "fontFamily",
+            Self::FontStyle => "fontStyle",
             Self::FontWeight => "fontWeight",
         }
     }
@@ -164,10 +168,18 @@ impl Field {
         Self::LineHeight,
     ];
 
-    /// A field a bound number sets, a text style's weight included; text, visibility, and the font family
-    /// take other values.
+    /// A field a bound number sets, a text style's weight included; text, visibility, and the font's
+    /// family and style take other values.
     pub fn is_numeric(self) -> bool {
-        !matches!(self, Self::Text | Self::Visible | Self::FontFamily)
+        !matches!(
+            self,
+            Self::Text | Self::Visible | Self::FontFamily | Self::FontStyle
+        )
+    }
+
+    /// A part of a face that a bound name sets.
+    pub fn is_font(self) -> bool {
+        matches!(self, Self::FontFamily | Self::FontStyle)
     }
 
     /// A length a text style scales with the instance its text is in (`isTextStyleLength`).
