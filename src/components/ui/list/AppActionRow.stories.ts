@@ -1,10 +1,11 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import IconChevronRight from '~icons/lucide/chevron-right'
 import IconPlug from '~icons/lucide/plug'
 
+import preview from '#storybook/preview'
+
 import AppActionRow from './AppActionRow.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Lists/Action Row',
   component: AppActionRow,
   render: () => ({
@@ -33,7 +34,5 @@ const meta = {
       </div>
     `
   })
-} satisfies Meta<typeof AppActionRow>
-
-export default meta
-export const Default: StoryObj<typeof meta> = {}
+})
+export const Default = meta.story()

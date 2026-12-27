@@ -86,13 +86,14 @@ describe('ping', () => {
       .orderBy(['asn', 'app', 'name'])
       .execute()
     expect(networks).toEqual([
-      { day: '2026-10-12', asn: 9299, app: 'web', platform: 'macos', name: '', count: 1 },
+      { day: '2026-10-12', asn: 9299, app: 'web', platform: 'macos', name: '', step: '', count: 1 },
       {
         day: '2026-10-12',
         asn: 136907,
         app: 'desktop',
         platform: 'macos',
         name: 'Huawei Cloud Singapore Region',
+        step: '',
         count: 2
       },
       {
@@ -101,6 +102,7 @@ describe('ping', () => {
         app: 'desktop',
         platform: 'macos',
         name: 'Huawei-Cloud-SG',
+        step: '',
         count: 1
       }
     ])
@@ -138,6 +140,20 @@ describe('ping', () => {
       { day: '2026-10-12', app: 'desktop', step: '3-4', entered: 0, count: 2 },
       { day: '2026-10-12', app: 'desktop', step: '3-4', entered: 1, count: 1 },
       { day: '2026-10-12', app: 'web', step: '65+', entered: 0, count: 1 }
+    ])
+    // Networks count the same steps, so new installs show which network they come from.
+    const byNetwork = await createFeedbackDatabase(service.db)
+      .selectFrom('pingNetworks')
+      .select(['app', 'step', (eb) => eb.fn.sum<number>('count').as('count')])
+      .where('step', '!=', '')
+      .groupBy(['app', 'step'])
+      .orderBy('app')
+      .orderBy('step')
+      .execute()
+    expect(byNetwork).toEqual([
+      { app: 'desktop', step: '1', count: 1 },
+      { app: 'desktop', step: '3-4', count: 3 },
+      { app: 'web', step: '65+', count: 1 }
     ])
   })
 

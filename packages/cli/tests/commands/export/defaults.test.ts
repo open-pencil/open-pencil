@@ -331,3 +331,14 @@ test('export CLI refuses a component CSS output that is no styling, inherited na
   expect(exitCode).toBe(1)
   expect(stderr).toContain('Use inline, tailwind, tailwind-variants')
 })
+
+test('export CLI creates the folders its output path names', async () => {
+  const { dir, figPath } = await createFigFixture()
+  const output = join(dir, 'site', 'pages', 'card.svg')
+
+  const { stderr, exitCode } = await runCLI(['export', figPath, '-f', 'svg', '-o', output])
+
+  expect(stderr).toBe('')
+  expect(exitCode).toBe(0)
+  expect(await Bun.file(output).text()).toContain('<svg')
+})

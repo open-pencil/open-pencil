@@ -18,5 +18,6 @@
   "comment": "Comentario",
   "eyedropper": "Cuentagotas",
   "eyedropperSample": "Tomar un color del lienzo",
-  "scale": "Escalar"
+  "scale": "Escalar",
+  "zoom": "Zoom"
 }

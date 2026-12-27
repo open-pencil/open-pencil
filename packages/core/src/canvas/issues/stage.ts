@@ -1,18 +1,14 @@
-import type { SceneGraph } from '@open-pencil/scene-graph'
-
+import type { PageKey } from '#core/canvas/renderer/page-key'
 import type { RotationPreview } from '#core/geometry'
 
 import { stageIssueMarkers, type IssueMarkerStageOptions, type StagedIssueMarker } from './layout'
 import type { DesignIssueMarker } from './types'
 
 interface StageKey {
-  graph: SceneGraph
+  page: PageKey
   markers: readonly DesignIssueMarker[]
-  pageId: string
   suppressed: string
   preview: RotationPreview | null | undefined
-  canvasVersion: number
-  positionPreviewVersion: number
 }
 
 /**
@@ -25,23 +21,18 @@ export class IssueMarkerStage {
   private key: StageKey | null = null
 
   update(
-    graph: SceneGraph,
+    page: PageKey,
     markers: readonly DesignIssueMarker[],
-    options: IssueMarkerStageOptions,
-    canvasVersion: number,
-    positionPreviewVersion: number
+    options: IssueMarkerStageOptions
   ): readonly StagedIssueMarker[] {
     const key: StageKey = {
-      graph,
+      page,
       markers,
-      pageId: options.pageId,
       suppressed: options.suppressedIds ? [...options.suppressedIds].sort().join('\n') : '',
-      preview: options.preview,
-      canvasVersion,
-      positionPreviewVersion
+      preview: options.preview
     }
     if (!this.key || !sameKey(this.key, key)) {
-      this.staged = stageIssueMarkers(graph, markers, options)
+      this.staged = stageIssueMarkers(page.graph, markers, options)
       this.key = key
     }
     return this.staged
@@ -55,12 +46,9 @@ export class IssueMarkerStage {
 
 function sameKey(a: StageKey, b: StageKey): boolean {
   return (
-    a.graph === b.graph &&
+    a.page === b.page &&
     a.markers === b.markers &&
-    a.pageId === b.pageId &&
     a.suppressed === b.suppressed &&
-    a.preview === b.preview &&
-    a.canvasVersion === b.canvasVersion &&
-    a.positionPreviewVersion === b.positionPreviewVersion
+    a.preview === b.preview
   )
 }

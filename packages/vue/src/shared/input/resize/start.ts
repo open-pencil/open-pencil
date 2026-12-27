@@ -32,6 +32,7 @@ export function createResizeDrag(
     origStrokes: snap.strokes,
     origTextPathData: snap.textPathData,
     origTextPathBox: snap.textPathBox,
+    origKeyframeTracks: snap.keyframeTracks,
     origChildren: collectResizeDescendants(editor.graph, node.id),
     lockedAspectRatio: enforcedAspectRatio(node),
     appliedRect: { x: node.x, y: node.y, width: node.width, height: node.height },

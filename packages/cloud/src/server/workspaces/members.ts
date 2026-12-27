@@ -25,62 +25,27 @@ import {
 } from '#cloud/server/sharing/continuation'
 import { dateString } from '#cloud/server/sharing/contracts'
 import { hashCapability } from '#cloud/server/sharing/crypto'
+import { noWebhooks, type WebhookRecorder } from '#cloud/server/webhooks/record'
 import { findWorkspace, type WorkspaceDatabase } from '#cloud/server/workspaces/repository'
 import { compact, uniq } from 'es-toolkit'
 import type { Kysely, Transaction } from 'kysely'
 
 import { randomHex } from '@open-pencil/std/random'
 
-/** The workspace does not exist, or the person is not a member of it. */
-export class WorkspaceNotFoundError extends Error {
-  constructor() {
-    super('Workspace not found')
-    this.name = 'WorkspaceNotFoundError'
-  }
-}
-
-/** Only a workspace's administrators may do this. */
-export class WorkspaceForbiddenError extends Error {
-  constructor() {
-    super('Workspace administrators only')
-    this.name = 'WorkspaceForbiddenError'
-  }
-}
-
-/** The change would leave a workspace with members but no administrator. */
-export class WorkspaceLastAdminError extends Error {
-  constructor() {
-    super('A workspace needs an administrator')
-    this.name = 'WorkspaceLastAdminError'
-  }
-}
-
-/**
- * A workspace still holds documents: live ones, or deleted ones kept until cleanup removes their
- * files, which deleting the workspace now would leave behind in object storage.
- */
-export class WorkspaceNotEmptyError extends Error {
-  constructor(readonly reason: 'documents' | 'pending-cleanup') {
-    super('Workspace still holds documents')
-    this.name = 'WorkspaceNotEmptyError'
-  }
-}
-
-/** The person invited already belongs to the workspace. */
-export class WorkspaceAlreadyMemberError extends Error {
-  constructor() {
-    super('Already a member of this workspace')
-    this.name = 'WorkspaceAlreadyMemberError'
-  }
-}
-
-/** The invitation is unknown, used, withdrawn, expired, or meant for someone else. */
-export class WorkspaceInvitationInvalidError extends Error {
-  constructor() {
-    super('Workspace invitation is not valid')
-    this.name = 'WorkspaceInvitationInvalidError'
-  }
-}
+import {
+  WorkspaceAlreadyMemberError,
+  WorkspaceForbiddenError,
+  WorkspaceInvitationInvalidError,
+  WorkspaceLastAdminError,
+  WorkspaceNotEmptyError,
+  WorkspaceNotFoundError
+} from './errors'
+import {
+  recordInvited,
+  recordMemberAdded,
+  recordMemberRemoved,
+  recordRoleChanged
+} from './webhooks'
 
 export type WorkspaceMemberServiceOptions = {
   email?: TransactionalEmailService
@@ -91,6 +56,8 @@ export type WorkspaceMemberServiceOptions = {
    * across the workspaces an account owns, which billing may charge for.
    */
   onSeatsChanged?: (accountIds: readonly string[]) => void
+  /** Tells the workspace's webhooks who joined, left, changed role, or was invited. */
+  webhooks?: WebhookRecorder
 }
 
 function invitationContract(row: {
@@ -187,6 +154,8 @@ export function createWorkspaceMemberService(
   database: Kysely<CloudDatabase>,
   options: WorkspaceMemberServiceOptions
 ) {
+  const webhooks = options.webhooks ?? noWebhooks
+
   /** The workspace's owner as `database` sees it, inside the change's transaction. */
   async function ownerIn(database: WorkspaceDatabase, workspaceId: string): Promise<string | null> {
     const workspace = await database
@@ -282,6 +251,13 @@ export function createWorkspaceMemberService(
         })
         .returning(['id', 'emailNormalized', 'role', 'invitedBy', 'invitedAt', 'expiresAt'])
         .executeTakeFirstOrThrow()
+      await recordInvited(transaction, webhooks, {
+        workspaceId,
+        actorId: userId,
+        id,
+        email: input.email,
+        role: input.role
+      })
       await options.email?.enqueue(
         {
           idempotencyKey: `workspace-invitation/${id}`,
@@ -426,6 +402,13 @@ export function createWorkspaceMemberService(
           .where('workspaceId', '=', workspaceId)
           .where('userId', '=', memberId)
           .execute()
+        await recordRoleChanged(transaction, webhooks, {
+          workspaceId,
+          actorId: userId,
+          memberId,
+          role,
+          previousRole: member.role
+        })
         if (role !== 'admin') await handOverOwnership(transaction, workspaceId, memberId)
         return [before, await ownerIn(transaction, workspaceId)]
       })
@@ -476,6 +459,11 @@ export function createWorkspaceMemberService(
           .where('workspaceId', '=', workspaceId)
           .where('userId', '=', memberId)
           .execute()
+        await recordMemberRemoved(transaction, webhooks, {
+          workspaceId,
+          actorId: userId,
+          memberId
+        })
         await handOverOwnership(transaction, workspaceId, memberId)
         return [before, await ownerIn(transaction, workspaceId)]
       })
@@ -546,7 +534,7 @@ export function createWorkspaceMemberService(
         throw new WorkspaceInvitationInvalidError()
       }
       const joined = await database.transaction().execute(async (transaction) => {
-        await transaction
+        const inserted = await transaction
           .insertInto('workspaceMember')
           .values({
             workspaceId: invitation.workspaceId,
@@ -554,7 +542,16 @@ export function createWorkspaceMemberService(
             role: invitation.role
           })
           .onConflict((conflict) => conflict.columns(['workspaceId', 'userId']).doNothing())
-          .execute()
+          .executeTakeFirst()
+        // Someone already in it keeps their role and has not joined again.
+        if (inserted.numInsertedOrUpdatedRows !== 0n) {
+          await recordMemberAdded(transaction, webhooks, {
+            workspaceId: invitation.workspaceId,
+            userId: actor.userId,
+            name: actor.name,
+            role: invitation.role
+          })
+        }
         await transaction
           .updateTable('workspaceInvitation')
           .set({ acceptedAt: new Date() })

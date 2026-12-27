@@ -11,6 +11,9 @@ import { CHATGPT_ORIGINATOR, ChatGPTTokenError, refreshChatGPTCredential } from 
 
 /** The Codex backend serves the Responses API to ChatGPT accounts. */
 export const CHATGPT_CODEX_BASE_URL = 'https://chatgpt.com/backend-api/codex'
+/** The one origin the sign-in is sent to. */
+const CODEX_ORIGIN = new URL(CHATGPT_CODEX_BASE_URL).origin
+const OTHER_ORIGIN = 'A ChatGPT sign-in is only sent to chatgpt.com'
 const LITE_HEADER = 'x-openai-internal-codex-responses-lite'
 
 export class ChatGPTSignInExpiredError extends Error {
@@ -187,6 +190,12 @@ export function createCodexFetch(options: CodexFetchOptions): FetchFunction {
   }
 
   return async (input, init = {}) => {
+    // Only the Responses API takes Codex's rewrite and headers; the images endpoints
+    // take their body as sent.
+    const url = new URL(input instanceof Request ? input.url : input.toString())
+    // The sign-in is only ever sent to its own origin, whatever a caller asks for.
+    if (url.origin !== CODEX_ORIGIN) throw new Error(OTHER_ORIGIN)
+    if (!url.pathname.endsWith('/responses')) return signed(input, init, false)
     const parsed = v.safeParse(
       v.pipe(v.string(), v.parseJson(), requestBodySchema),
       typeof init.body === 'string' ? init.body : ''

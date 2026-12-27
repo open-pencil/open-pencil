@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { renderJSX } from '@open-pencil/core/design-jsx'
 import { sceneNodeToJSX } from '@open-pencil/design-jsx'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
+import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 interface LayerMotion {
   name: string
@@ -73,6 +74,29 @@ describe('motion in design JSX', () => {
     expect(code).toContain('operation: "set"')
     const [second] = await renderJSX(graph, code)
     expect(motionOf(graph, second.id)).toEqual(motionOf(graph, first.id))
+  })
+
+  test('a vector changes shape by SVG path data, and exports it back', async () => {
+    const graph = new SceneGraph()
+    const [frame] = await renderJSX(
+      graph,
+      `<Frame name="Stage" w={80} h={80} timeline={{ duration: 1 }}>
+        <Vector name="Peak" w={40} h={40} d="M0 40 L20 0 L40 40 Z" bg="#3366FF" keyframes={{
+          shape: [{ time: 0, value: "M0 40 L20 0 L40 40 Z" }, { time: 1, value: "M0 40 L20 30 L40 40 Z" }]
+        }} />
+      </Frame>`
+    )
+    const peak = getNodeOrThrow(graph, getNodeOrThrow(graph, frame.id).childIds[0] ?? '')
+    const end = peak.keyframeTracks[SHAPE_ADDRESS].keyframes[1].value
+    // The keyframes are drawn in the layer's box as its own path is.
+    expect(end.type === 'PATH' && end.value.vertices).toEqual(
+      expectDefined(peak.vectorNetwork).vertices.map((vertex, index) =>
+        expect.objectContaining({ x: vertex.x, y: index === 1 ? 30 : vertex.y })
+      )
+    )
+    const again = new SceneGraph()
+    const [copy] = await renderJSX(again, sceneNodeToJSX(frame.id, graph))
+    expect(motionOf(again, copy.id)).toEqual(motionOf(graph, frame.id))
   })
 
   test('a keyframe follows an Easing variable by name', async () => {

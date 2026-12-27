@@ -1,12 +1,15 @@
 import type { Canvas, Path, PathOp } from '@open-pencil/canvaskit'
-import type { Fill, SceneGraph, SceneNode, Stroke, WindingRule } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, Stroke, WindingRule } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import { isVisibleNonZeroStroke } from '@open-pencil/scene-graph/geometry'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
+import { isVisibleNonZeroPaint } from '@open-pencil/scene-graph/paints'
 import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import { addOpenSegmentsToPath } from '@open-pencil/scene-graph/paths'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { getTextOutlineSupport } from '#core/text/outlines'
-import { isOpenVectorNetwork } from '#core/vector/connectivity'
+import { isOpenVector } from '#core/vector/connectivity'
 
 import { renderLeafWithEffects } from './effects'
 import { paintFills } from './fills/paint'
@@ -150,24 +153,19 @@ export function nodeHasVisibleStroke(node: SceneNode): boolean {
 }
 
 /**
- * Figma shapes a boolean operand by the paints that draw, visible and above 0%: a fill gives its
- * area and each stroke its band. An operand none of whose paints draw gives its area (live-verified).
+ * Figma shapes a boolean operand by the paints that draw: a fill gives its area and each stroke its
+ * band. An operand none of whose paints draw gives its area (live-verified).
  */
-function drawsPaint(paint: Fill | Stroke): boolean {
-  return paint.visible && paint.opacity > 0
-}
-
 function drawsFill(node: SceneNode): boolean {
-  return node.fills.some(drawsPaint)
+  return node.fills.some(isVisibleNonZeroPaint)
 }
 
 function drawsStroke(node: SceneNode): boolean {
-  return node.strokes.some((stroke) => drawsPaint(stroke) && stroke.weight > 0)
+  return node.strokes.some(isVisibleNonZeroStroke)
 }
 
 function strokeSide(node: SceneNode, stroke: Stroke): Stroke['align'] {
-  const network = node.type === 'VECTOR' ? node.vectorNetwork : null
-  return network && isOpenVectorNetwork(network) ? 'CENTER' : stroke.align
+  return isOpenVector(node) ? 'CENTER' : stroke.align
 }
 
 function strokeArea(
@@ -208,7 +206,8 @@ function addVisibleStrokeOutlines(
   vectorSides: VectorStrokeSides | null
 ): void {
   for (const stroke of node.strokes) {
-    if (!drawsPaint(stroke) || stroke.weight <= 0) continue
+    // Not isVisibleNonZeroStroke: a NaN weight passes this check and is cut as before.
+    if (!isVisibleNonZeroPaint(stroke) || stroke.weight <= 0) continue
     const side = strokeSide(node, stroke)
     if (vectorSides && side !== 'CENTER') {
       addSidedVectorStroke(r, pieces, node, stroke.weight, side, vectorSides)
@@ -472,14 +471,21 @@ export function booleanResultBounds(
   r: SkiaRenderer,
   graph: SceneGraph
 ): NonNullable<GroupFitOptions['booleanBounds']> {
-  return (node) => {
-    const path = makeBooleanOperationPath(r, node, graph)
-    if (!path) return null
-    const [left, top, right, bottom] = path.computeTightBounds()
-    path.delete()
-    if (right <= left && bottom <= top) return null
-    return { x: node.x + left, y: node.y + top, width: right - left, height: bottom - top }
-  }
+  return (node) => measureBooleanResult(r, graph, node)
+}
+
+/** `booleanResultBounds` for one boolean, as an installed `BooleanMeasurer` measures it. */
+export function measureBooleanResult(
+  r: SkiaRenderer,
+  graph: SceneGraph,
+  node: SceneNode
+): Rect | null {
+  const path = makeBooleanOperationPath(r, node, graph)
+  if (!path) return null
+  const [left, top, right, bottom] = path.computeTightBounds()
+  path.delete()
+  if (right <= left && bottom <= top) return null
+  return { x: node.x + left, y: node.y + top, width: right - left, height: bottom - top }
 }
 
 /** Group refit options that size booleans to their result when a renderer can measure it. */

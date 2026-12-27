@@ -54,9 +54,11 @@ describe('drawing a radius corner by corner', () => {
     expect(changes).toMatchObject({ topRightRadius: 8, bottomLeftRadius: 8, bottomRightRadius: 8 })
   })
 
-  test('changes nothing on corners already drawn alone and bound alone', () => {
+  test('only claims corners already drawn alone and bound alone', () => {
     const { graph, node } = rectangle()
     graph.updateNode(node.id, { independentCorners: true })
-    expect(independentCornerChanges(graph.getNode(node.id) ?? node)).toEqual({})
+    expect(independentCornerChanges(graph.getNode(node.id) ?? node)).toEqual({
+      independentCorners: true
+    })
   })
 })

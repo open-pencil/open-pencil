@@ -99,3 +99,15 @@ I blocchi copiati da una Spec di Figma si incollano sulla tela come una specific
 Un commento fissato a una specifica resta sul blocco su cui è stato lasciato quando i blocchi sopra cambiano, e sulla specifica se quel blocco viene rimosso.
 
 Gli agenti inseriscono, leggono e modificano le specifiche allo stesso modo, con gli strumenti `create_spec`, `get_spec`, `edit_spec` e `set_spec`. Vedi [Server MCP](/developers/mcp-server#specs).
+
+## Tenere un design system in DESIGN.md
+
+Un [DESIGN.md](https://github.com/google-labs-code/design.md) descrive un design system per gli agenti di programmazione: i suoi token stanno nel front matter in cima al file, seguiti dal testo su come usarli. Una specifica che è un DESIGN.md mantiene allineati quel front matter e le variabili e gli stili di testo del documento.
+
+1. Apri o trascina un file chiamato `DESIGN.md`, oppure seleziona una specifica e scegli **Rendi DESIGN.md** nella sezione Spec; **Interrompi la sincronizzazione** la riporta a Markdown semplice. Per partire dal documento, scegli **Posiziona una specifica DESIGN.md** nel menu di copia della finestra delle variabili: elenca colori, lunghezze, movimenti, stili di testo e componenti del documento sotto le sezioni di DESIGN.md.
+2. Cambia una variabile o uno stile di testo, e il front matter mostra il nuovo valore.
+3. Cambia un valore nel front matter, sulla tela o nella scheda Code, e la variabile o lo stile di testo da cui proviene cambia con esso. Un nuovo token di colore, lunghezza o movimento diventa una variabile nella collezione con il nome del design system, e un nuovo token di tipografia uno stile di testo. Un easing che non è una curva di Bézier cubica, come `steps(4, end)`, resta solo nel front matter. **Annulla** ripristina la modifica.
+
+Per salvare il file, aggiungi un’esportazione nella sezione **Esporta** della specifica e scegli **DESIGN.md**. Un DESIGN.md non ha modalità, quindi contiene la modalità predefinita di ogni collezione; le variabili per cui non ha posto, come testi o booleani, vengono tralasciate, e togliere un token dal front matter lascia la sua variabile com’è.
+
+Nel testo, un riferimento come `{colors.primary}` mostra il valore della variabile che nomina, con un campione per un colore, e lo segue quando cambia. Un riferimento a un token di tipografia resta come è scritto, perché gli stili di testo non sono variabili.

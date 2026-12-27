@@ -15,11 +15,10 @@ async function openManager(page: Page) {
   return { gallery, manager, community: manager.getByRole('region', { name: 'Community' }) }
 }
 
-test('uses a community gallery library beside the chosen source, read-only', async ({ page }) => {
-  const { gallery, manager, community } = await openManager(page)
+test('uses a community gallery library beside the document’s own, read-only', async ({ page }) => {
+  const { gallery, community } = await openManager(page)
   await expect(community).toContainText('shadcn/ui')
   await expect(community).toContainText('MIT License')
-  await expect(manager.getByLabel('Local', { exact: true })).toHaveAttribute('data-state', 'on')
   await community.getByRole('button', { name: 'Enable library' }).click()
   await expect(community.getByRole('button', { name: 'Disable library' })).toBeVisible()
   await page.keyboard.press('Escape')

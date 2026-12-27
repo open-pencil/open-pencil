@@ -1,4 +1,4 @@
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +8,6 @@ import { runCLI } from '#cli-tests/helpers/run'
 
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { heavy } from '@open-pencil/test-support/heavy'
 import { repoPath } from '@open-pencil/test-support/paths'
 requireBuiltWorkspacePackages()
 
@@ -35,7 +34,7 @@ async function makeTwoPageFixture(): Promise<string> {
 
 const run = (args: string[]) => runCLI(args)
 
-heavy('analyze overlaps CLI', () => {
+describe('analyze overlaps CLI', () => {
   test('--json returns valid overlap data', async () => {
     const { stdout, exitCode } = await run(['analyze', 'overlaps', FIXTURE, '--json'])
     expect(exitCode).toBe(0)
@@ -56,7 +55,7 @@ heavy('analyze overlaps CLI', () => {
   test('invalid scope exits with error', async () => {
     const { exitCode, stderr } = await run(['analyze', 'overlaps', FIXTURE, '--scope', 'invalid'])
     expect(exitCode).not.toBe(0)
-    expect(stderr).toContain('Invalid scope')
+    expect(stderr).toContain('at scope')
   })
 
   test('invalid severity exits with error', async () => {
@@ -68,25 +67,25 @@ heavy('analyze overlaps CLI', () => {
       'invalid'
     ])
     expect(exitCode).not.toBe(0)
-    expect(stderr).toContain('Invalid severity')
+    expect(stderr).toContain('at severity')
   })
 
   test('invalid category exits with error', async () => {
     const { exitCode, stderr } = await run(['analyze', 'overlaps', FIXTURE, '--category', 'bogus'])
     expect(exitCode).not.toBe(0)
-    expect(stderr).toContain('Invalid categor')
+    expect(stderr).toContain('at category')
   })
 
   test('invalid --min-area exits with error', async () => {
     const { exitCode, stderr } = await run(['analyze', 'overlaps', FIXTURE, '--min-area', 'abc'])
     expect(exitCode).not.toBe(0)
-    expect(stderr).toContain('--min-area')
+    expect(stderr).toContain('at min_area')
   })
 
   test('invalid --limit exits with error', async () => {
     const { exitCode, stderr } = await run(['analyze', 'overlaps', FIXTURE, '--limit', '0'])
     expect(exitCode).not.toBe(0)
-    expect(stderr).toContain('--limit')
+    expect(stderr).toContain('at limit')
   })
 
   test('--category filters results', async () => {

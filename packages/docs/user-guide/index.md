@@ -38,6 +38,7 @@ Some pages show the shortcuts for your keyboard, which you can change at the end
 
 - [Auto Layout](./auto-layout) — layers that arrange and resize themselves
 - [Components](./components) — reusable parts, their instances, variants, and properties
+- [Behaviours](./behaviours) — make components work as real controls and try them in preview
 - [Component Libraries](./component-libraries) — share components, styles, and variables between files
 - [Variables](./variables) — colors, sizes, and text you set once and use everywhere, with modes such as dark and light
 
@@ -50,6 +51,7 @@ Some pages show the shortcuts for your keyboard, which you can change at the end
 ## Check and Share
 
 - [Checking Designs](./checking-designs) — find text that is hard to read, controls too small to tap, and colors that should use a variable
+- [Statuses](./statuses) — mark what is a draft, in review, or ready for dev
 - [Exporting](./exporting) — images, PDF, slides, and copying into other apps
 - [Slides](./slides) — make a deck, animate it, and present it with speaker notes
 - [Collaboration](./collaboration) — edit a file together with other people

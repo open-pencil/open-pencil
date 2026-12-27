@@ -7,6 +7,7 @@ import { homeLocation } from '@/app/home/location'
 
 import { findCloudServer, showCloudServerOnHome } from '../servers/store'
 import { cloudAPIClient, cloudConnection, refreshCloudConnection } from '../sessions/connection'
+import { closeWorkspaceWebhooks, openWorkspaceWebhooks } from './webhooks'
 
 /** Why a workspace change did not go through, in terms the dialogs explain. */
 export type WorkspaceFailure =
@@ -123,8 +124,14 @@ export async function openWorkspaceMembers(serverId: string, workspaceId: string
   lastResent.value = null
   membersOpen.value = true
   membersLoading.value = true
+  // Only admins manage webhooks, so only their dialog reads whether the plan has them.
+  const context = serverClient(serverId)
+  const admin = context !== null && membersWorkspace.value?.role === 'admin'
+  const webhooks = admin ? openWorkspaceWebhooks(context.client, workspaceId) : null
+  if (!admin) closeWorkspaceWebhooks()
   await reload()
   membersLoading.value = false
+  await webhooks
 }
 
 /** Runs one change to the workspace, then lists it again; false when it was refused. */

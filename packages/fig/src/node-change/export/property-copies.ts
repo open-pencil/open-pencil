@@ -6,7 +6,7 @@ import type { GUID } from '@open-pencil/kiwi/fig'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { ComponentPropertyDefinition, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
-import { getOrCreatePropertyGuid, type SceneNodeToKiwiContext } from './context'
+import { claimNewGuid, getOrCreatePropertyGuid, type SceneNodeToKiwiContext } from './context'
 
 /**
  * Figma reads a set's boolean, text, instance swap, and slot properties through each variant's
@@ -89,8 +89,7 @@ function copyGuid(
       copy.keptBy === variant.id &&
       guidToString(copy.parentPropDefId) === property
   )?.id
-  const guid = kept ?? { sessionID: 1, localID: localIdCounter.value++ }
-  if (!kept) context.assignedGuidValues?.add(`${guid.sessionID}:${guid.localID}`)
+  const guid = kept ?? claimNewGuid(1, localIdCounter, context.assignedGuidValues)
   guids.set(key, guid)
   return guid
 }

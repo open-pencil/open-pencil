@@ -253,7 +253,7 @@ describe('styles applied while text is edited', () => {
 
     editor.updateNodeWithUndo(
       id,
-      sharedStylePatch('text', node(), 'style:heading', heading),
+      sharedStylePatch(graph, 'text', node(), 'style:heading', heading),
       'Apply style'
     )
 

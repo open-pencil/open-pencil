@@ -533,6 +533,13 @@ mod tests {
         );
     }
 
+    /// Skipping the first definition's value reads these bytes to their end.
+    fn assert_skips_whole(schema: &Schema, bytes: &[u8]) {
+        let mut reader = Reader::new(bytes);
+        assert_eq!(reader.skip(schema, 0), Ok(()));
+        assert_eq!(reader.position, bytes.len());
+    }
+
     #[test]
     fn stops_at_messages_nested_too_deeply() {
         // message M { M inner = 1; }, then M nested past the bound.
@@ -540,10 +547,7 @@ mod tests {
         let mut message = vec![1u8; MAX_DEPTH as usize + 1];
         message.extend(vec![0u8; MAX_DEPTH as usize + 2]);
         assert_eq!(Reader::new(&message).skip(&schema, 0), Err(Malformed));
-        let shallow = [1, 1, 0, 0, 0];
-        let mut reader = Reader::new(&shallow);
-        assert_eq!(reader.skip(&schema, 0), Ok(()));
-        assert_eq!(reader.position, shallow.len());
+        assert_skips_whole(&schema, &[1, 1, 0, 0, 0]);
     }
 
     #[test]
@@ -561,10 +565,7 @@ mod tests {
         let mut nested = vec![1u8; MAX_DEPTH as usize + 1];
         nested.push(0);
         assert_eq!(Reader::new(&nested).skip(&schema, 0), Err(Malformed));
-        let shallow = [1, 1, 0];
-        let mut reader = Reader::new(&shallow);
-        assert_eq!(reader.skip(&schema, 0), Ok(()));
-        assert_eq!(reader.position, shallow.len());
+        assert_skips_whole(&schema, &[1, 1, 0]);
     }
 
     #[test]

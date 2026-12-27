@@ -29,9 +29,10 @@ import { faceStyleName } from '#core/text/font/names'
 
 import { createMarkedComponents } from './components'
 import { registerFallbackFont, registerLayerFonts, resolvePageFontFamilies } from './fonts'
-import { HTML_IMPORT_VIEWPORT, sceneGraphFromStyledHTML } from './layers'
+import { sceneGraphFromStyledHTML } from './layers'
 import { htmlImportPageName } from './naming'
 import { pageFaceFiles } from './page-fonts'
+import { HTML_IMPORT_VIEWPORT } from './viewport'
 
 export interface ReadHTMLOptions {
   /** A stylesheet applied after the document's own `<style>` blocks. */
@@ -221,7 +222,9 @@ export async function readHTMLDocument(
     matchIcon: options.matchIcon,
     theme: options.variables && theme(options.variables.collection),
     createComponents: options.components ? createMarkedComponents : undefined,
-    pageWindow: options.framed ? (options.viewport ?? HTML_IMPORT_VIEWPORT) : undefined
+    pageWindow: options.framed ? (options.viewport ?? HTML_IMPORT_VIEWPORT) : undefined,
+    // A page read from the web keeps its address; one from disk has none to keep.
+    pageURL: isWebPage(baseURL) ? baseURL : undefined
   })
   return { styled, graph }
 }

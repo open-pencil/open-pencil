@@ -150,3 +150,18 @@ export function parseCSSLetterSpacing(value: string | undefined): TextLength | u
   const pixels = parseCSSNumber(trimmed)
   return pixels === null ? undefined : pixelLength(pixels)
 }
+
+/**
+ * A CSS `text-decoration-thickness` or `text-underline-offset` as a text length: `em` and percents
+ * are of the font size, pixels stay pixels. Null for `auto` and other keywords, which leave it to
+ * the font, and for a value it cannot read.
+ */
+export function parseCSSDecorationLength(value: string | undefined): TextLength | null {
+  const trimmed = value?.trim()
+  if (!trimmed) return null
+  const parsed = dimension(trimmed)
+  if (parsed?.unit === 'em') return percentLength(parsed.number * 100)
+  if (parsed?.unit === '%') return percentLength(parsed.number)
+  const pixels = parseCSSNumber(trimmed)
+  return pixels === null ? null : pixelLength(pixels)
+}

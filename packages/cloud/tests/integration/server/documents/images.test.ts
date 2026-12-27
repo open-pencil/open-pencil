@@ -41,9 +41,16 @@ type Image = { name: string; checksum: string; byteSize: number }
 async function testApp() {
   const runtime = await createCloudTestDatabase()
   const objects = createMemoryObjectStore()
+  const queries = { count: 0 }
   const app = createCloudApp({
     config,
-    database: runtime.database,
+    database: runtime.database.withPlugin({
+      transformQuery({ node }) {
+        queries.count++
+        return node
+      },
+      transformResult: async ({ result }) => result
+    }),
     auth: createBetterAuthAdapter(config, runtime.database),
     objects: objects.store,
     // Guests reach a document through its share links.
@@ -170,6 +177,7 @@ async function testApp() {
 
   return {
     runtime,
+    queries,
     objects,
     api,
     documentId,
@@ -206,6 +214,40 @@ describe('Cloud document images', () => {
         objectCount: 3,
         documentCount: 1
       })
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  test('asks for a thousand image uploads in about as many queries as for one', async () => {
+    const context = await testApp()
+    const request = async (from: number, count: number) => {
+      const before = context.queries.count
+      const { uploads } = await context.api.documents.requestImageUploads({
+        params: { documentId: context.documentId },
+        body: {
+          images: Array.from({ length: count }, (_, index) => ({
+            checksum: `${String(from + index).padStart(43, 'A')}=`,
+            byteSize: 10
+          }))
+        }
+      })
+      expect(uploads).toHaveLength(count)
+      return context.queries.count - before
+    }
+    try {
+      const one = await request(0, 1)
+      expect((await request(1, 1000)) - one).toBeLessThan(10)
+      expect(
+        await context.runtime.database
+          .selectFrom('uploadStorageReservation')
+          .select((row) => [
+            row.fn.countAll<number>().as('uploads'),
+            row.fn.sum('bytes').as('bytes')
+          ])
+          .executeTakeFirstOrThrow()
+          .then((held) => [Number(held.uploads), Number(held.bytes)])
+      ).toEqual([1001, 10_010])
     } finally {
       await context.runtime.close()
     }

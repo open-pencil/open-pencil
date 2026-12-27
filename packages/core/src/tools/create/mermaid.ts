@@ -1,16 +1,13 @@
 import * as v from 'valibot'
 
 import { detectMermaidDiagram, parseFlowchart } from '@open-pencil/mermaid'
-import { getAxisAlignedBoundsInParent } from '@open-pencil/scene-graph/coordinate'
+import { besideContent } from '@open-pencil/scene-graph/coordinate'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import { graphOf } from '#core/figma-api/graph'
 import { prepareSlotInsertion } from '#core/figma-api/slots'
 import { addFlowchart } from '#core/io/formats/mermaid'
 import { toolNumber, defineTool } from '#core/tools/schema'
-
-/** Room left between a parent's content and a diagram placed beside it. */
-const BESIDE_GAP = 100
 
 export const importMermaid = defineTool({
   name: 'import_mermaid',
@@ -43,19 +40,8 @@ export const importMermaid = defineTool({
     const parentId = args.parent_id ?? figma.currentPage.id
     if (!graph.getNode(parentId)) return { error: `Parent ${parentId} not found` }
     prepareSlotInsertion(graph, parentId, 'import_mermaid')
-    const content = graph.getNode(parentId)?.childIds ?? []
-    const bounds =
-      content.length > 0
-        ? getAxisAlignedBoundsInParent(
-            content.flatMap((id) => graph.getNode(id) ?? []),
-            parentId,
-            graph
-          )
-        : null
-    const topLeft = {
-      x: args.x ?? (bounds ? bounds.x + bounds.width + BESIDE_GAP : 0),
-      y: args.y ?? bounds?.y ?? 0
-    }
+    const beside = besideContent(graph, parentId)
+    const topLeft = { x: args.x ?? beside.x, y: args.y ?? beside.y }
     const result = await addFlowchart(graph, parentId, chart, { topLeft })
     return {
       ids: result.ids,

@@ -27,6 +27,8 @@ export interface AutomationHealth {
   agentSessionEvents?: boolean
   /** The server's `/mcp` takes the client token, which opens nothing else. */
   clientTokens?: boolean
+  /** The server reads several folders from `OPENPENCIL_MCP_ROOT`, separated as in PATH. */
+  rootList?: boolean
 }
 
 /**
@@ -69,6 +71,7 @@ interface AutomationHealthRecord {
   tools?: unknown
   agentSessionEvents?: unknown
   clientTokens?: unknown
+  rootList?: unknown
 }
 
 function isAutomationHealthRecord(value: unknown): value is AutomationHealthRecord {
@@ -106,13 +109,15 @@ function parseAutomationHealth(value: unknown): AutomationHealth | null {
   const tools = parseToolDescriptors(value.tools)
   const agentSessionEvents = optionalBoolean(value.agentSessionEvents)
   const clientTokens = optionalBoolean(value.clientTokens)
+  const rootList = optionalBoolean(value.rootList)
   if (
     version === null ||
     authRequired === null ||
     discoveryPath === null ||
     tools === null ||
     agentSessionEvents === null ||
-    clientTokens === null
+    clientTokens === null ||
+    rootList === null
   ) {
     return null
   }
@@ -123,6 +128,7 @@ function parseAutomationHealth(value: unknown): AutomationHealth | null {
   if (tools !== undefined) health.tools = tools
   if (agentSessionEvents !== undefined) health.agentSessionEvents = agentSessionEvents
   if (clientTokens !== undefined) health.clientTokens = clientTokens
+  if (rootList !== undefined) health.rootList = rootList
   return health
 }
 
@@ -171,19 +177,30 @@ function parseMajorMinor(version: string): string | null {
 }
 
 /**
- * Fails unless the server matches this app's major.minor version and takes client tokens. The
- * error names `installCommand`, which should use the package manager that installed the server.
+ * Fails unless the server matches this app's major.minor version and takes client tokens, and,
+ * when the app gives it several folders, reads them as a list. The error names `installCommand`,
+ * which should use the package manager that installed the server.
  */
 export function assertCompatibleMCPVersion(
   health: AutomationHealth,
-  installCommand: string = MCP_INSTALL_COMMAND
+  installCommand: string = MCP_INSTALL_COMMAND,
+  folders = 1
 ): void {
   const runningMajorMinor = health.version ? parseMajorMinor(health.version) : null
   const oursMajorMinor = parseMajorMinor(APP_VERSION)
   if (!oursMajorMinor) return
   if (runningMajorMinor === oursMajorMinor) {
     // The same minor can predate client tokens; its /mcp would refuse the token agents get.
-    if (health.clientTokens) return
+    if (health.clientTokens && (folders <= 1 || health.rootList)) return
+    // The same minor can also predate the folder list, which it would read as one folder.
+    if (health.clientTokens) {
+      throw new MCPStartupError(
+        `The running MCP server (v${health.version ?? 'unknown'}) predates the folder list ` +
+          `OpenPencil desktop v${APP_VERSION} gives it. ` +
+          `Run: ${installCommand}, then restart the MCP server.`,
+        mcpFailure('outdated', health.version)
+      )
+    }
     throw new MCPStartupError(
       `The running MCP server (v${health.version ?? 'unknown'}) predates the client tokens ` +
         `OpenPencil desktop v${APP_VERSION} gives its agents. ` +

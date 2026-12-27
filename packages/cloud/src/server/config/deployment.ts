@@ -88,7 +88,11 @@ function authenticationConfig(config: CloudDeploymentConfig, environment: CloudE
 function workerConfig(config: CloudDeploymentConfig) {
   const email = config.workers?.email
   const cleanup = config.workers?.cleanup
+  const webhooks = config.workers?.webhooks
   return {
+    webhookBatchSize: webhooks?.batch_size,
+    webhookIntervalMs: webhooks?.interval_ms,
+    webhookLeaseDurationMs: webhooks?.lease_ms,
     emailBatchSize: email?.batch_size,
     emailIntervalMs: email?.interval_ms,
     emailLeaseDurationMs: email?.lease_ms,
@@ -176,6 +180,7 @@ export function parseCloudDeploymentConfig(
     enrollmentAdminNotificationEmails: config.authentication.enrollment.notification_emails,
     emailPasswordEnabled: config.authentication.email_password.enabled,
     emailPasswordSignUpEnabled: config.authentication.email_password.sign_up,
+    emailPasswordListed: config.authentication.email_password.listed,
     emailPasswordMinimumLength: config.authentication.email_password.minimum_password_length,
     emailPasswordMaximumLength: config.authentication.email_password.maximum_password_length,
     emailVerificationExpiresIn:
@@ -220,6 +225,7 @@ export function parseCloudDeploymentConfig(
     ...serviceConfig(config, environment),
     legal: legalConfig(config),
     oauthEnabled: config.oauth?.enabled ?? false,
+    webhookAllowPrivateAddresses: config.webhooks.allow_private_addresses,
     openAIAppsChallenge: config.oauth?.openai_apps_challenge,
     community: config.community
       ? { workspaceId: config.community.workspace, tourDocumentId: config.community.tour }

@@ -5,6 +5,7 @@ import { computeBounds } from '@open-pencil/scene-graph/geometry'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
 
+import { collapsibleEdges } from '../import/text/elements'
 import type { DesignElement, DesignLayout } from '../types'
 
 /** The window of the sandboxed document, whose `Text` and `Element` its nodes are instances of. */
@@ -278,8 +279,100 @@ function measureElement(
   return layout
 }
 
+/** White space that keeps spaces, so they take room as words do (`white-space-collapse`). */
+const SPACE_KEEPING = new Set(['preserve', 'break-spaces', 'preserve-spaces', 'pre', 'pre-wrap'])
+
+/** Whether text in `style` keeps its spaces, at the ends of its lines too. */
+function keepsSpaces(style: CSSStyleDeclaration): boolean {
+  const collapse = style.getPropertyValue('white-space-collapse') || style.whiteSpace
+  return SPACE_KEEPING.has(collapse.trim())
+}
+
+/** A text node's words on each line they are on, and where in its text each line's first word starts. */
+interface TextLines {
+  lines: Rect[]
+  starts: number[]
+}
+
 /**
- * Records where each element is laid out, relative to `origin`'s top-left. `styleRoot` receives
+ * The boxes of a text node's words, one on each line they are on, without the spaces at their
+ * ends unless the text keeps its spaces: each line's glyphs in the line box of the text's font, as `lineRects` boxes a run. Each
+ * line starts at the first character the browser draws on it, found by halving, as the lines
+ * only move down along the text.
+ */
+function textLines(
+  text: Text,
+  origin: DOMRectReadOnly,
+  view: DocumentView,
+  measure: LineMeasure
+): TextLines {
+  const parent = text.parentElement
+  const keeps = parent !== null && keepsSpaces(view.getComputedStyle(parent))
+  const edges = keeps ? { start: 0, end: 0 } : collapsibleEdges(text.data)
+  const start = edges.start
+  const end = text.data.length - edges.end
+  if (end <= start || !parent) return { lines: [], starts: [] }
+  const range = text.ownerDocument.createRange()
+  range.setStart(text, start)
+  range.setEnd(text, end)
+  const font = measure.metrics(parent, sampleOf(text.data))
+  const runs = Array.from(range.getClientRects())
+    .filter(hasArea)
+    .map((rect) => inlineBox(toRect(rect, origin), font))
+  const lines = groupIntoLines(runs).map((line) => computeBounds(line.map((run) => run.box)))
+  // The line each character is drawn on, which only grows along the text: every one where spaces
+  // are kept, else those that are not white space CSS collapses.
+  const characters = Array.from(
+    text.data.matchAll(keeps ? /./gsu : /[^ \t\n\r\f]/gu),
+    (match) => match.index
+  )
+  const lineOf = (offset: number) => {
+    range.setStart(text, offset)
+    range.setEnd(text, offset + 1)
+    const glyph = range.getBoundingClientRect()
+    const middle = glyph.top - origin.top + glyph.height / 2
+    return lines.findIndex((box) => middle >= box.y && middle <= box.y + box.height)
+  }
+  const starts = lines.map((_, line) => {
+    if (line === 0) return start
+    let low = 0
+    let high = characters.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (lineOf(characters[middle]) >= line) high = middle
+      else low = middle + 1
+    }
+    return characters.at(low) ?? start
+  })
+  return { lines, starts }
+}
+
+/**
+ * Gives each run of text an element holds the boxes its words were laid out in, pairing the
+ * element's text with the DOM's text nodes in order and by their text.
+ */
+function measureTexts(
+  designElement: DesignElement,
+  domElement: Element,
+  origin: DOMRectReadOnly,
+  view: DocumentView,
+  measure: LineMeasure
+): void {
+  const queue = Array.from(domElement.childNodes).filter((node) => node instanceof view.Text)
+  for (const child of designElement.children) {
+    if (child.type !== 'text') continue
+    const text = queue.find((each) => each.data === child.text)
+    if (!text) continue
+    queue.splice(0, queue.indexOf(text) + 1)
+    const { lines, starts } = textLines(text, origin, view, measure)
+    if (lines.length === 0) continue
+    child.lines = lines
+    child.lineStarts = starts
+  }
+}
+
+/**
+ * Records where each element and the text it holds are laid out, relative to `origin`'s top-left. `styleRoot` receives
  * the stylesheet that switches transforms off while the boxes are read.
  */
 export function recordLayout(
@@ -298,6 +391,7 @@ export function recordLayout(
     const originRect = origin.getBoundingClientRect()
     for (const [designElement, domElement] of pairs) {
       designElement.layout = measureElement(domElement, originRect, view, measure)
+      measureTexts(designElement, domElement, originRect, view, measure)
     }
   } finally {
     measure.remove()

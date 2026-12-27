@@ -5,7 +5,7 @@ import {
 } from '@open-pencil/scene-graph/variables'
 
 import { computeLayout, computeSubtreeLayouts } from '#core/layout'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 /**
  * Binding evaluation is derived work, not an additional history entry. The scope names what
@@ -27,7 +27,7 @@ function resizeAutoResizingText(
   updates: ReadonlyMap<string, Partial<SceneNode>>
 ): void {
   for (const [id, changes] of updates) {
-    const resized = textAutoResizeChanges(graph.getNode(id), changes)
+    const resized = textAutoResizeChanges(graph, graph.getNode(id), changes)
     if (Object.keys(resized).length > 0) {
       graph.updateNode(id, resized)
     }

@@ -25,8 +25,8 @@ function designModelID(): string {
 }
 
 /**
- * One conversation's composer choices: the thinking level, an ACP agent's effort and modes, and
- * what its open session offers. Each document's chat has its own, so a choice made in one tab, or
+ * One conversation's composer choices: the thinking level, Plan mode, an ACP agent's effort and
+ * modes, and what its open session offers. Each document's chat has its own, so a choice made in one tab, or
  * an agent leaving Plan mode there, never changes another tab's next message.
  */
 export function createChatChoices() {
@@ -145,8 +145,15 @@ export function createChatChoices() {
     return offered && pickBy(offered, (choice) => (choice?.values.length ?? 0) > 0)
   })
 
+  /**
+   * Whether the built-in chat's next message plans instead of building: the model writes a plan as
+   * a spec and changes nothing else. Coding agents offer a Plan mode of their own.
+   */
+  const planMode = shallowRef(false)
+
   return {
     chatThinkingLevel,
+    planMode,
     chatAgentChoices,
     chooseAgentOptions,
     chooseAgentOption,

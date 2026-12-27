@@ -6,6 +6,8 @@
 //! stable takes effect at the next check. The update goes into the webview's resources as the
 //! plugin's own check puts it, so the plugin's download and install commands take it from there.
 
+use std::time::Duration;
+
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_with::SerializeDisplay;
@@ -19,6 +21,10 @@ const STABLE_FEED: &str =
     "https://github.com/open-pencil/open-pencil/releases/latest/download/latest.json";
 const NIGHTLY_FEED: &str =
     "https://github.com/open-pencil/open-pencil/releases/download/nightly/latest.json";
+/// How long the feed request may take. The plugin sets no timeout of its own, so a request that
+/// connects and never answers would keep the Software Update window checking forever. Downloads
+/// are not covered: the plugin gives the update it returns no timeout.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 /// The pre-release label of nightly builds, which are versioned `X.Y.Z-nightly.YYYYMMDD`.
 const NIGHTLY_LABEL: &str = "nightly";
 
@@ -94,6 +100,7 @@ pub async fn check_for_update<R: Runtime>(
         .updater_builder()
         .endpoints(vec![feed])?
         .version_comparator(move |current, release| offers(channel, &current, &release.version))
+        .timeout(CHECK_TIMEOUT)
         .build()?;
     let Some(update) = updater.check().await? else {
         return Ok(None);

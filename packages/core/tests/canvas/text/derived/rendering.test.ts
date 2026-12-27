@@ -3,13 +3,13 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import {
   blackFills,
   derivedGlyphRenderer,
-  exportedPixels,
-  outlineCommandsBlob,
-  squareCommandsBlob
+  exportedPixels
 } from '#core-tests/canvas/text/derived/helpers'
+import { outlineCommandsBlob, squareCommandsBlob } from '#core-tests/helpers/saved-glyphs'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { colorToFill } from '@open-pencil/scene-graph/color'
 import { maxOf } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -84,9 +84,7 @@ describe('derived text rendering', () => {
           start: 0,
           length: 3,
           style: {
-            fills: [
-              { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 0.5, visible: true }
-            ]
+            fills: [colorToFill('#ff000080')]
           }
         }
       ],

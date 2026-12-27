@@ -1,7 +1,7 @@
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
-import { layerMotionAt, trackValueAt } from './evaluate'
-import { presetTracks } from './presets'
+import { keyframeEasing, trackValueAt, tracksAt } from './evaluate'
+import { layerTracks, presetTracks } from './presets'
 import type { KeyframeOperation, KeyframeTrack, KeyframeValue } from './types'
 
 /**
@@ -104,8 +104,10 @@ export function keyableValueAt(
   graph?: SceneGraph
 ): number {
   const spec = SPECS[field]
-  const track = float(layerMotionAt(node, time, graph).get(spec.address)) ?? spec.rest(node)
-  return spec.shown(node, track)
+  // Only this field's tracks: no field's value depends on another's.
+  const tracks = layerTracks(node).filter(([address]) => address === spec.address)
+  const at = tracksAt(node, tracks, time, (keyframe) => keyframeEasing(graph, node.id, keyframe))
+  return spec.shown(node, float(at.get(spec.address)) ?? spec.rest(node))
 }
 
 /**

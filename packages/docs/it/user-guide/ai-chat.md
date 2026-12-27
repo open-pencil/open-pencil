@@ -116,7 +116,9 @@ La scheda **Local MCP** imposta gli strumenti per gli [agenti di programmazione 
 
 ## Collegare altri strumenti {#external-mcp-connections}
 
-Nell’app desktop, gli agenti di programmazione possono usare anche altri server [MCP](https://modelcontextprotocol.io/), come il tuo sistema di gestione delle issue. In **Impostazioni → MCP**, in **Connessioni MCP**, aggiungi l’indirizzo del server e, se ne richiede uno, il suo token, e attiva la connessione: gli agenti non ricevono le connessioni disattivate. Aggiungi solo server di cui ti fidi: i loro strumenti agiscono con l’accesso che concedi loro.
+L’IA può usare anche altri server [MCP](https://modelcontextprotocol.io/), come il tuo sistema di gestione delle issue. In **Impostazioni → MCP**, in **Connessioni MCP**, aggiungi l’indirizzo del server e, se ne richiede uno, il suo token, e attiva la connessione: l’IA non riceve le connessioni disattivate. Aggiungi solo server di cui ti fidi: i loro strumenti agiscono con l’accesso che concedi loro.
+
+Con un modello via API, la chat chiede prima di ogni chiamata agli strumenti di un altro server: controlla cosa invierebbe, poi fai clic su **Consenti** o **Nega**. Se la risposta attende più chiamate, prosegue dopo che hai risposto a ciascuna. Gli agenti di programmazione chiedono con le proprie richieste di autorizzazione. Nel browser, il server deve accettare le richieste dalla pagina; l’app desktop non ha questo limite.
 
 ## Ricevere notifiche
 

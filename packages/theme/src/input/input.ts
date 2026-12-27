@@ -5,7 +5,9 @@ const defaultInputBase =
 
 export const inputAdornment = {
   root: 'relative flex min-w-0 shrink-0 items-center',
-  leading: 'pointer-events-none absolute inset-y-0 inset-s-3 flex items-center text-muted',
+  leading: 'pointer-events-none absolute inset-y-0 flex items-center text-muted',
+  /** Where the icon sits: in a form, or in a field of a panel's height, as in a picker's search. */
+  leadingInset: { form: 'inset-s-3', panel: 'inset-s-2' },
   trailing: 'absolute inset-y-0 inset-e-2 flex items-center gap-1 text-muted'
 }
 

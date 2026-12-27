@@ -11,6 +11,9 @@ import { continuationPath, continuationURL, portalURL } from '@/app/cloud-portal
 import { pairingPathFor, pairsAgents } from '@/app/cloud-portal/pairing'
 import PortalSignIn from '@/components/cloud-portal/auth/PortalSignIn.vue'
 
+/** The sign-in address's `method` that shows a server's unlisted password form. */
+const PASSWORD_SIGN_IN_METHOD = 'password'
+
 const portal = usePortal()
 const route = useRoute()
 const router = useRouter()
@@ -22,6 +25,8 @@ const authentication = computed(() => portal.discovery.authentication)
 const emailPassword = computed(() => {
   const credentials = authentication.value.emailPassword
   if (!credentials?.signIn) return null
+  // An unlisted form shows only when the address asks for it, as app reviewers' instructions do.
+  if (!credentials.listed && route.query.method !== PASSWORD_SIGN_IN_METHOD) return null
   return { signUp: credentials.signUp, minimumPasswordLength: credentials.minimumPasswordLength }
 })
 const returnsTo = computed(() => {

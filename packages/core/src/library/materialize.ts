@@ -1,9 +1,11 @@
 import type { LibraryAssetSource, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
+import { copyLayerTrees, isInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { remapCopiedReferences } from '@open-pencil/scene-graph/transfer'
 
 import { isLibraryComponentAsset } from './asset-keys'
 import { findLibraryDefinition } from './definitions'
+import { bindLibraryRevision } from './held'
 import { assertLibraryAssetKey, assertLibraryId, libraryAssetIdentityKey } from './identity'
 import { applyLibraryResources } from './resources'
 import type { ComponentLibraryRevision, LibraryAssetDescriptor } from './types'
@@ -56,20 +58,28 @@ export function libraryDependencyRoots(
   return [...roots.values()]
 }
 
-export function copyLibraryTree(
+/**
+ * A library layer's fields for its copy in another graph. An instance and a copy inside one keep
+ * no record of where they came from in their file, as copies an instance makes keep none.
+ */
+export function libraryLayerProps(node: SceneNode): Partial<SceneNode> {
+  return cloneNodeProps(node, node.componentId ?? (isInstanceLayerId(node.id) ? node.id : null))
+}
+
+/**
+ * Copies library layer trees into `target` under `parentId`, recording each copy's id in
+ * `mappedIds`. Trees copied together name the copies inside their instances after each other's
+ * new layers, so the components an instance uses are copied in the same call.
+ */
+export function copyLibraryTrees(
   source: SceneGraph,
   target: SceneGraph,
-  sourceId: string,
+  rootIds: readonly string[],
   parentId: string,
-  mappedIds: Map<string, string>
+  mappedIds: Map<string, string>,
+  props: (node: SceneNode) => Partial<SceneNode> = libraryLayerProps
 ): void {
-  if (mappedIds.has(sourceId)) return
-  const node = source.getNode(sourceId)
-  if (!node) return
-  const created = target.createNode(node.type, parentId, cloneNodeProps(node, node.componentId))
-  mappedIds.set(sourceId, created.id)
-  for (const childId of node.childIds)
-    copyLibraryTree(source, target, childId, created.id, mappedIds)
+  copyLayerTrees(source, target, rootIds, parentId, props, mappedIds)
 }
 
 /**
@@ -95,7 +105,8 @@ export function libraryDefinitionSource(
       revisionId: revision.manifest.revisionId
     },
     sourceNodeId: sourceId,
-    readOnly: true
+    readOnly: true,
+    ...(descriptor ? { contentHash: descriptor.contentHash } : {})
   }
 }
 
@@ -123,7 +134,7 @@ export function materializeLibraryAsset(
   const { libraryId, revisionId } = revision.manifest
   assertLibraryId(libraryId)
   assertLibraryAssetKey(assetKey)
-  consumer.enabledLibraries.set(libraryId, { libraryId, revisionId, enabled: true })
+  bindLibraryRevision(consumer, revision)
   const existing = findLibraryDefinition(consumer, libraryId, assetKey, revisionId)
   if (existing) {
     const component = assetComponent(consumer, existing)?.component
@@ -145,9 +156,13 @@ export function materializeLibraryAsset(
     )
   const page = getInternalLibraryPage(consumer)
   const mappedIds = new Map<string, string>()
-  for (const root of libraryDependencyRoots(revision, descriptor)) {
-    copyLibraryTree(revision.graph, consumer, root.id, page.id, mappedIds)
-  }
+  copyLibraryTrees(
+    revision.graph,
+    consumer,
+    libraryDependencyRoots(revision, descriptor).map((root) => root.id),
+    page.id,
+    mappedIds
+  )
   markDefinitions(consumer, revision, mappedIds)
   applyLibraryResources(
     consumer,

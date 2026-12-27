@@ -11,7 +11,6 @@ let service: TestService
 let signingKey: CryptoKey
 let strangerKey: CryptoKey
 
-const POSTHOG_QUERY = 'https://eu.posthog.com/api/projects/267806/query/'
 const NOW = new Date('2026-10-20T12:00:00.000Z')
 const TABLES = [
   'usagePings',
@@ -83,40 +82,6 @@ function steps(day: string, app: string, step: string, entered: boolean, count: 
     .execute()
 }
 
-/** PostHog answers the usage query, then the retention query. */
-function answerPostHog() {
-  service.respond(POSTHOG_QUERY, (call) => {
-    const body = String(call.init?.body)
-    if (body.includes('INNER JOIN'))
-      return Response.json({
-        results: [
-          ['2026-10-14', 0, 28],
-          ['2026-10-14', 1, 9],
-          ['2026-10-14', 3, 3],
-          ['2026-10-15', 0, 59]
-        ]
-      })
-    return Response.json({
-      results: [
-        ['installs', '2026-10-15', 68],
-        ['installs', '2026-10-14', 30],
-        ['unique', '', 216],
-        ['document_opened', 'fig', 496],
-        ['document_opened', 'pen', 19],
-        ['ai_reply_finished', 'openrouter', 22],
-        ['ai_reply_finished', 'openai-compatible', 85],
-        ['campaign_shown', 'donation prompt', 24],
-        ['campaign_dismissed', 'donation prompt', 16],
-        ['campaign_acted', 'donation prompt', 2],
-        ['campaign_shown', 'cloud-trial share', 40],
-        ['campaign_shown', 'retired nowhere', 5],
-        ['donate_clicked', 'menu', 3],
-        ['donate_clicked', 'settings', 4]
-      ]
-    })
-  })
-}
-
 beforeAll(async () => {
   service = await createTestService()
   const keys = await trustAccessKey(service)
@@ -127,7 +92,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   for (const table of TABLES) await database().deleteFrom(table).execute()
   service.setNow(NOW)
-  answerPostHog()
 })
 
 afterAll(async () => {
@@ -249,6 +213,24 @@ describe('metrics snapshot API', () => {
     ])
   })
 
+  test('step entries add up each app from the first steps through the range, replays left out', async () => {
+    await steps('2026-10-14', 'desktop', '1', true, 10)
+    await steps('2026-10-15', 'desktop', '2', true, 1006)
+    await steps('2026-10-16', 'desktop', '3-4', true, 4)
+    await steps('2026-10-15', 'web', '1', true, 8)
+
+    const { stepEntries } = await snapshot('2026-10-15', '2026-10-16')
+    // The 14th's ten new installs fall before the range but count: the installs that reached a
+    // second day are among them, so a step never holds more than the one before.
+    expect(stepEntries).toEqual({
+      since: '2026-10-14',
+      apps: [
+        { app: 'desktop', entered: [10, 10, 4, 0, 0, 0, 0, 0] },
+        { app: 'web', entered: [8, 0, 0, 0, 0, 0, 0, 0] }
+      ]
+    })
+  })
+
   test('networks rank the range by pings under their commonest name', async () => {
     const counts = [
       ['2026-10-18', 9299, 'PLDT', 'desktop', 30],
@@ -277,14 +259,50 @@ describe('metrics snapshot API', () => {
       .execute()
 
     const { networks } = await snapshot()
+    // These rows predate recorded steps, so no network has new or unchecked pings to show.
+    const none = { new: 0, unchecked: 0 }
     expect(networks).toEqual({
       total: 765,
+      stepsSince: null,
       top: [
-        { asn: 136907, name: 'Huawei Cloud Singapore Region', desktop: 500, web: 150 },
-        { asn: 9299, name: 'PLDT', desktop: 90, web: 20 },
-        { asn: 0, name: '', desktop: 5, web: 0 }
+        { asn: 136907, name: 'Huawei Cloud Singapore Region', desktop: 500, web: 150, ...none },
+        { asn: 9299, name: 'PLDT', desktop: 90, web: 20, ...none },
+        { asn: 0, name: '', desktop: 5, web: 0, ...none }
       ]
     })
+  })
+
+  test('networks count new pings and pings without steps from the day steps were recorded', async () => {
+    const counts = [
+      // Counted before networks recorded steps: in the total only.
+      ['2026-10-14', 136907, null, 'desktop', 40],
+      ['2026-10-17', 136907, '', 'desktop', 300],
+      ['2026-10-18', 136907, '', 'desktop', 280],
+      ['2026-10-18', 9299, '1', 'web', 12],
+      ['2026-10-18', 9299, '1', 'desktop', 3],
+      ['2026-10-19', 9299, '5-8', 'desktop', 30]
+    ] as const
+    await database()
+      .insertInto('pingNetworks')
+      .values(
+        counts.map(([day, asn, step, app, count]) => ({
+          day,
+          asn,
+          name: '',
+          app,
+          platform: 'macos',
+          step,
+          count
+        }))
+      )
+      .execute()
+
+    const { networks } = await snapshot()
+    expect(networks.stepsSince).toBe('2026-10-17')
+    expect(networks.top).toEqual([
+      { asn: 136907, name: '', desktop: 620, web: 0, new: 0, unchecked: 580 },
+      { asn: 9299, name: '', desktop: 33, web: 12, new: 15, unchecked: 0 }
+    ])
   })
 
   test('the network total counts the networks the ranking leaves out', async () => {
@@ -490,41 +508,6 @@ describe('metrics snapshot API', () => {
     })
   })
 
-  test('usage comes from PostHog with a read-only personal key', async () => {
-    const { usage } = await snapshot()
-    expect(usage).toEqual({
-      installs: 216,
-      daily: [
-        { day: '2026-10-14', installs: 30 },
-        { day: '2026-10-15', installs: 68 }
-      ],
-      retention: [
-        { cohort: '2026-10-14', values: [28, 9, 0, 3] },
-        { cohort: '2026-10-15', values: [59] }
-      ],
-      documents: [
-        { name: 'fig', value: 496 },
-        { name: 'pen', value: 19 }
-      ],
-      exports: [],
-      aiProviders: [
-        { name: 'openai-compatible', value: 85 },
-        { name: 'openrouter', value: 22 }
-      ],
-      // A placement this Worker does not know is left out rather than failing the page.
-      campaigns: [
-        { campaign: 'cloud-trial', placement: 'share', shown: 40, dismissed: 0, acted: 0 },
-        { campaign: 'donation', placement: 'prompt', shown: 24, dismissed: 16, acted: 2 }
-      ],
-      donations: [
-        { source: 'settings', clicks: 4 },
-        { source: 'menu', clicks: 3 }
-      ]
-    })
-    const call = service.fetchCalls.findLast((candidate) => candidate.url === POSTHOG_QUERY)
-    expect(new Headers(call?.init?.headers).get('Authorization')).toBe('Bearer phx_test')
-  })
-
   test('the answer matches the schema the dashboard parses it with', async () => {
     await ping('2026-10-15', { platform: 'macos', app: 'desktop' }, 400)
     await database()
@@ -540,12 +523,5 @@ describe('metrics snapshot API', () => {
       await response.text()
     )
     expect(parsed.issues).toBeUndefined()
-  })
-
-  test('PostHog failing leaves usage empty and the rest of the page intact', async () => {
-    service.respond(POSTHOG_QUERY, () => new Response('busy', { status: 503 }))
-    const result = await snapshot()
-    expect(result.usage).toBeNull()
-    expect(result.dailyActive).toHaveLength(7)
   })
 })

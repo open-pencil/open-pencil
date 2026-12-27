@@ -1,20 +1,24 @@
 import { expect, jest, test, vi } from 'bun:test'
 
+import { createDeferred } from '@open-pencil/std/async'
+import { asDouble } from '@open-pencil/test-support/doubles'
+
 import { createFileWatcher } from '@/app/document/io/watch/watcher'
 
 function browserHandle(getFile: () => Promise<File>): FileSystemFileHandle {
-  return { kind: 'file', name: 'design.fig', getFile } as FileSystemFileHandle
+  return asDouble<FileSystemFileHandle>({ kind: 'file', name: 'design.fig', getFile })
 }
 
 test('closing a file stops a browser watcher whose initial read is still pending', async () => {
   jest.useFakeTimers()
-  const opened = Promise.withResolvers<File>()
+  const opened = createDeferred<File>()
   const getFile = vi.fn(() => opened.promise)
   const handle = browserHandle(getFile)
   const watcher = createFileWatcher({
     getFilePath: () => null,
     getFileHandle: () => handle,
     getLastWriteTime: () => 0,
+    getSourceModified: () => null,
     reloadFromDisk: vi.fn()
   })
 
@@ -35,7 +39,7 @@ test('closing a file stops a browser watcher whose initial read is still pending
 
 test('a read from the previous browser file cannot reload its replacement', async () => {
   jest.useFakeTimers()
-  const pending = Promise.withResolvers<File>()
+  const pending = createDeferred<File>()
   const getFile = vi
     .fn<() => Promise<File>>()
     .mockResolvedValueOnce(new File([], 'design.fig', { lastModified: 1 }))
@@ -46,6 +50,7 @@ test('a read from the previous browser file cannot reload its replacement', asyn
     getFilePath: () => null,
     getFileHandle: () => activeHandle,
     getLastWriteTime: () => 0,
+    getSourceModified: () => null,
     reloadFromDisk
   })
 
@@ -66,7 +71,7 @@ test('a read from the previous browser file cannot reload its replacement', asyn
 
 test('an old watcher cannot stop the replacement when a pending read fails', async () => {
   jest.useFakeTimers()
-  const pending = Promise.withResolvers<File>()
+  const pending = createDeferred<File>()
   const oldRead = vi
     .fn<() => Promise<File>>()
     .mockResolvedValueOnce(new File([], 'design.fig'))
@@ -77,6 +82,7 @@ test('an old watcher cannot stop the replacement when a pending read fails', asy
     getFilePath: () => null,
     getFileHandle: () => activeHandle,
     getLastWriteTime: () => 0,
+    getSourceModified: () => null,
     reloadFromDisk: vi.fn()
   })
 
@@ -91,6 +97,35 @@ test('an old watcher cannot stop the replacement when a pending read fails', asy
     await pending.promise.catch(() => undefined)
     jest.advanceTimersByTime(2_000)
     expect(newRead).toHaveBeenCalledTimes(2)
+  } finally {
+    watcher.stopWatchingFile()
+    jest.useRealTimers()
+  }
+})
+
+test('a late browser watch registration cannot replace the active disposer', async () => {
+  jest.useFakeTimers()
+  const opened = createDeferred<File>()
+  const oldRead = vi.fn(() => opened.promise)
+  const newRead = vi.fn(async () => new File([], 'replacement.fig'))
+  let activeHandle = browserHandle(oldRead)
+  const watcher = createFileWatcher({
+    getFilePath: () => null,
+    getFileHandle: () => activeHandle,
+    getLastWriteTime: () => 0,
+    getSourceModified: () => null,
+    reloadFromDisk: vi.fn()
+  })
+  try {
+    const oldStart = watcher.startWatchingFile()
+    activeHandle = browserHandle(newRead)
+    await watcher.startWatchingFile()
+    opened.resolve(new File([], 'design.fig'))
+    await oldStart
+    watcher.stopWatchingFile()
+    jest.advanceTimersByTime(4_001)
+    expect(oldRead).toHaveBeenCalledTimes(1)
+    expect(newRead).toHaveBeenCalledTimes(1)
   } finally {
     watcher.stopWatchingFile()
     jest.useRealTimers()

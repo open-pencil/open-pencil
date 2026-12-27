@@ -311,3 +311,21 @@ describe('the direction of a new auto layout', () => {
       }
     })
 })
+
+test('auto layout removed from a legacy frame comes back new, and undo brings the legacy one back', () => {
+  const { editor, second } = scene()
+  try {
+    editor.graph.updateNode(second.id, { shrinksPastPadding: true })
+    const flag = () => editor.graph.getNode(second.id)?.shrinksPastPadding
+    editor.setLayoutMode(second.id, 'NONE')
+    editor.setLayoutMode(second.id, 'HORIZONTAL')
+    expect(flag()).toBe(false)
+    editor.undoAction()
+    editor.undoAction()
+    expect(flag()).toBe(true)
+    editor.redoAction()
+    expect(flag()).toBe(false)
+  } finally {
+    editor.dispose()
+  }
+})

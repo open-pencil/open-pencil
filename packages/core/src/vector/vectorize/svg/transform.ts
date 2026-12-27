@@ -50,6 +50,25 @@ function viewportTransform(transform: string | null | undefined, bounds: Size): 
   return `translate(${cx} ${cy}) ${value} translate(${-cx} ${-cy})`
 }
 
+/**
+ * A `preserveAspectRatio` value (SVG 2 §8.6): how a viewBox aligns in its viewport, or `none` to
+ * stretch it over it, and whether it scales to cover the viewport (`slice`), cropping what falls
+ * outside, or to fit inside it (`meet`).
+ */
+export interface SVGPreserveAspectRatio {
+  align: string
+  slice: boolean
+}
+
+/** A `preserveAspectRatio` value as its parts; one left out takes `xMidYMid meet`. */
+export function parseSVGPreserveAspectRatio(
+  value: string | null | undefined
+): SVGPreserveAspectRatio {
+  const tokens = compact((value ?? '').trim().split(/\s+/))
+  const align = tokens.find((token) => token === 'none' || token.startsWith('x')) ?? 'xMidYMid'
+  return { align, slice: tokens.includes('slice') }
+}
+
 /** How the viewBox `space` of an outermost `<svg>` maps into a viewport of `bounds`. */
 export function resolveSVGViewportMapping(
   space: Rect,
@@ -59,13 +78,10 @@ export function resolveSVGViewportMapping(
   const scaleX = bounds.width / space.width
   const scaleY = bounds.height / space.height
   const transform = viewportTransform(attributes.transform, bounds)
-  const tokens = compact((attributes.preserveAspectRatio ?? '').trim().split(/\s+/))
-  if (tokens.includes('none')) return { space, scaleX, scaleY, offsetX: 0, offsetY: 0, transform }
-  const align = tokens.find((token) => token.startsWith('x')) ?? 'xMidYMid'
+  const { align, slice } = parseSVGPreserveAspectRatio(attributes.preserveAspectRatio)
+  if (align === 'none') return { space, scaleX, scaleY, offsetX: 0, offsetY: 0, transform }
 
-  const uniformScale = tokens.includes('slice')
-    ? Math.max(scaleX, scaleY)
-    : Math.min(scaleX, scaleY)
+  const uniformScale = slice ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY)
   const remainingX = bounds.width - space.width * uniformScale
   const remainingY = bounds.height - space.height * uniformScale
   return {

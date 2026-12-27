@@ -143,5 +143,13 @@
   "commentSomeone": "有人",
   "openComment": "打开评论",
   "commentSettings": "你会按通知设置收到这些邮件。可在{link}中更改。",
-  "commentSettingsLink": "账户设置"
+  "commentSettingsLink": "账户设置",
+  "webhookPausedSubject": "{workspace} 中的一个 Webhook 已暂停",
+  "webhookPausedHeading": "Webhook 已暂停",
+  "webhookPausedPreview": "OpenPencil 已停止向 {url} 发送事件。",
+  "webhookPaused": "OpenPencil 暂停了工作区“{workspace}”中向 {url} 发送事件的一个 Webhook。",
+  "webhookPausedFailing": "向它的投递已连续失败三天。",
+  "webhookPausedGone": "该地址回复它已不存在，并要求不要再发送请求。",
+  "webhookPausedResume": "在管理员于 OpenPencil 中该工作区的 Webhook 设置里重新开启它之前，不会再向它发送任何内容。",
+  "webhookPausedAction": "打开 OpenPencil"
 }

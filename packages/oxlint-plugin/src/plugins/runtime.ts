@@ -1,3 +1,4 @@
+import { noImplicitLocaleRule } from '#oxlint-plugin/rules/quality/implicit-locale'
 import { noModuleMockingRule } from '#oxlint-plugin/rules/quality/module-mocking'
 import {
   noConditionalObjectSpreads,
@@ -13,6 +14,7 @@ export default definePlugin({
   meta: { name: '@open-pencil/runtime' },
   rules: {
     'no-conditional-object-spreads': noConditionalObjectSpreads,
+    'no-implicit-locale': noImplicitLocaleRule,
     'no-inline-delay': noInlineDelay,
     'no-math-random': noMathRandom,
     'no-module-mocking': noModuleMockingRule,

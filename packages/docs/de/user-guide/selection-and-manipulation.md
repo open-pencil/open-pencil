@@ -67,6 +67,20 @@ Um eine genaue Größe oder einen Winkel einzugeben, verwende **W**, **H** und d
 
 Text, den du von einer Webseite kopierst, wird als eine Textebene eingefügt. Kopierst du einen Teil des Layouts einer Seite, etwa eine Karte, bietet ein Hinweis **Als Ebenen einfügen** an, um ihn als Rahmen und Text nachzubauen.
 
+## Ein Mermaid-Flussdiagramm einfügen
+
+1. Kopiere den Quelltext des Flussdiagramms ohne die Markdown-Codeblock-Markierungen. Zum Beispiel:
+
+   ```text
+   flowchart TD
+     Menu[Hauptmenü] --> Play[Spiel starten]
+     Menu --> Settings[Einstellungen]
+   ```
+
+2. Klick auf die Arbeitsfläche außerhalb eines Textes, den du gerade bearbeitest, und drück <Keys mac="⌘ V" other="Ctrl V" />.
+
+OpenPencil macht aus den Kästen und Pfeilen bearbeitbare Ebenen, kein flaches Bild. Das funktioniert mit Mermaid-Flussdiagrammen, nicht mit anderen Mermaid-Diagrammtypen wie Sequenzdiagrammen.
+
 ## Das Aussehen einer Ebene kopieren
 
 <Keys mac="⌥ ⌘ C" other="Ctrl Alt C" /> kopiert, wie eine Ebene aussieht, und <Keys mac="⌥ ⌘ V" other="Ctrl Alt V" /> gibt dieses Aussehen jeder ausgewählten Ebene. Das funktioniert auch mit Ebenen, die du in Figma kopiert hast.

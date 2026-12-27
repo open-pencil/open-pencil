@@ -8,6 +8,8 @@ import {
   CONNECTOR_COLOR,
   CONNECTOR_NAME,
   CONNECTOR_STROKE_WEIGHT,
+  connectorEndId,
+  connectorEndIds,
   connectorRouteEnds,
   connectorStroke,
   connectorSublayers,
@@ -212,9 +214,7 @@ export function connectorExportScope(
   const refs = new Map<string, string | null>()
   if (connectors.length === 0) return { roots: new Set(rootIds), joined: new Set(), refs }
   const joined = new Set(
-    connectors.flatMap((connector) =>
-      compact([connector.connectorStart?.nodeId, connector.connectorEnd?.nodeId])
-    )
+    connectors.flatMap((connector) => compact(connectorEndIds(graph, connector)))
   )
   const named = countBy(
     layers.filter((layer) => layer.type !== 'CONNECTOR'),
@@ -241,11 +241,13 @@ type EndTarget = { layer: SceneNode; ref?: string; byId?: true } | { point: Vect
 
 function endTarget(
   graph: SceneGraph,
+  connector: SceneNode,
   endpoint: ConnectorEndpoint,
   drawn: Vector | undefined,
   scope: ConnectorExportScope | undefined
 ): EndTarget {
-  const layer = endpoint.nodeId ? graph.getNode(endpoint.nodeId) : undefined
+  const layerId = connectorEndId(graph, connector, endpoint)
+  const layer = layerId ? graph.getNode(layerId) : undefined
   if (!layer) return { point: endpoint.position }
   const exported =
     !scope || graph.closest(layer.id, (ancestor) => scope.roots.has(ancestor.id)) !== undefined
@@ -267,7 +269,7 @@ export function connectorProps(
 ): Array<[string, unknown]> {
   const drawn = connectorRouteEnds(graph, node)
   const target = (endpoint: ConnectorEndpoint | null, at: Vector | undefined) =>
-    endpoint ? endTarget(graph, endpoint, at, scope) : null
+    endpoint ? endTarget(graph, node, endpoint, at, scope) : null
   const start = target(node.connectorStart, drawn?.start)
   const end = target(node.connectorEnd, drawn?.end)
   const value = (written: EndTarget | null) => {
