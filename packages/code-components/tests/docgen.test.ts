@@ -6,6 +6,8 @@ import { repoPath } from '@open-pencil/test-support/paths'
 
 const ROOT = repoPath('packages/code-components')
 const BUTTON = repoPath('packages/code-components/tests/fixtures/Button.tsx')
+const WRAPPED = repoPath('packages/code-components/tests/fixtures/Wrapped.tsx')
+const FORWARDED = repoPath('packages/code-components/tests/fixtures/Forwarded.tsx')
 
 test('a React component declares the props its types name, and not what its element takes', async () => {
   const reader = createPropsReader(ROOT)
@@ -54,4 +56,31 @@ test('a file that is not there declares nothing', async () => {
   expect(
     await reader.props(repoPath('packages/code-components/tests/fixtures/None.tsx'), 'None')
   ).toEqual([])
+})
+
+test('a default export that wraps a component exported by name has its props', async () => {
+  const reader = createPropsReader(ROOT)
+  const props = await reader.props(WRAPPED, 'Wrapped')
+
+  expect(props.map((prop) => prop.name)).toEqual(['open', 'closed', 'size', 'width', 'tags'])
+  expect(await reader.props(WRAPPED)).toEqual(props)
+  expect(await reader.props(FORWARDED)).toEqual(await reader.props(FORWARDED, 'Forwarded'))
+  expect((await reader.props(FORWARDED))[0]).toEqual({
+    name: 'text',
+    required: true,
+    types: ['String']
+  })
+})
+
+test('a prop of one boolean value is picked, and one of several primitives keeps its default', async () => {
+  const reader = createPropsReader(ROOT)
+
+  expect(await reader.props(WRAPPED)).toEqual([
+    { name: 'open', required: false, types: ['Boolean'], options: [true] },
+    { name: 'closed', required: true, types: ['Boolean'], options: [false] },
+    { name: 'size', required: false, types: ['String', 'Number'], default: 'md' },
+    { name: 'width', required: false, types: ['Number', 'String'], default: 2 },
+    // An array's default is read as its text, which is no value of the prop.
+    { name: 'tags', required: false, types: ['Array'] }
+  ])
 })

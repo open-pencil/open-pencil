@@ -50,10 +50,11 @@ test("what is known of a prop goes over what its framework reads, in the framewo
 test('a default no document can keep is rendered with and not listed', () => {
   const onPress = () => undefined
   const pressed = v.parse(componentsConfigSchema, {
-    '/src/Button.tsx': { props: { onPress: { default: onPress } } }
+    '/src/Button.tsx': { props: { onPress: { default: onPress, required: true } } }
   })['/src/Button.tsx']
 
-  expect(configuredProps(pressed)).toEqual([{ name: 'onPress' }])
+  // It has something to render with, so placing the component makes up no value for it.
+  expect(configuredProps(pressed)).toEqual([{ name: 'onPress', required: false }])
   expect(configuredDefaults(pressed)).toEqual({ onPress })
 })
 

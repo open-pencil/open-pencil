@@ -34,27 +34,33 @@ function literal(text: string): string | number | boolean | undefined {
 /** How a type writes that a prop may also be left empty, which is no value to pick. */
 const EMPTY_VALUES: ReadonlySet<string> = new Set(['null', 'undefined'])
 
-/** The values a type that is a union of literals names; none for one that names anything else. */
-function literalOptions(type: PropItem['type']): (string | number | boolean)[] {
-  if (type.name !== 'enum' || !Array.isArray(type.value)) return []
-  const options = (type.value as { value: string }[])
-    .filter((each) => !EMPTY_VALUES.has(each.value))
-    .map((each) => literal(each.value))
-  return options.every((option) => option !== undefined) ? options : []
+/** Each type a union names, as it is written, or the one type of any other. */
+function writtenMembers(type: PropItem['type']): string[] {
+  if (type.name !== 'enum' || !Array.isArray(type.value)) return [type.name]
+  return (type.value as { value: string }[])
+    .map((each) => each.value)
+    .filter((value) => !EMPTY_VALUES.has(value))
+}
+
+/** The constructor of a primitive type's values, or of a literal; nothing for any other type. */
+function primitiveConstructor(written: string): string | undefined {
+  return CONSTRUCTOR_BY_TYPE[written] ?? CONSTRUCTOR_BY_TYPE[typeof literal(written)]
 }
 
 /** How the editor reads a prop's type: the constructors of its values, and the values it names. */
 function propTypes(type: PropItem['type']): Pick<ComponentProp, 'types' | 'options'> {
-  const options = literalOptions(type)
-  if (options.length > 0) {
-    const types = uniq(options.map((option) => CONSTRUCTOR_BY_TYPE[typeof option] ?? ''))
+  const members = writtenMembers(type)
+  const primitives = members.map(primitiveConstructor)
+  if (members.length > 0 && primitives.every((each) => each !== undefined)) {
+    const types = uniq(primitives)
+    const options = members.map(literal)
+    if (!options.every((option) => option !== undefined)) return { types }
     // A boolean is a union of its two values, and is toggled rather than picked.
-    return types.length === 1 && types[0] === 'Boolean' ? { types } : { types, options }
+    const toggled = types.length === 1 && types[0] === 'Boolean' && options.length === 2
+    return toggled ? { types } : { types, options }
   }
   // A union is named by how it is written, which says what it is where its values do not.
   const written = typeof type.raw === 'string' ? type.raw : type.name
-  const primitive = CONSTRUCTOR_BY_TYPE[written]
-  if (primitive) return { types: [primitive] }
   if (written.includes('=>')) return { types: ['Function'] }
   return { types: written.endsWith('[]') ? ['Array'] : [] }
 }
@@ -74,7 +80,7 @@ function plainDefault(
   }
   const taken = options
     ? options.includes(value)
-    : types.length === 1 && types[0] === CONSTRUCTOR_BY_TYPE[typeof value]
+    : types.some((type) => type === CONSTRUCTOR_BY_TYPE[typeof value])
   return taken ? { default: value } : {}
 }
 
@@ -94,43 +100,76 @@ const DEFAULT_EXPORT_NAME = 'default'
 /** The components of one file, and what each name the file exports stands for. */
 interface FileDocs {
   docs: readonly ComponentDoc[]
-  /** What each export is, past any name it is exported under: `export { Label as Caption }`. */
-  exported: ReadonlyMap<string, ts.Symbol>
+  /**
+   * What each export is, past any name it is exported under: `export { Label as Caption }`. Then
+   * what it wraps, outermost first: `memo(Label)`.
+   */
+  exported: ReadonlyMap<string, readonly ts.Symbol[]>
 }
 
 /**
  * The component of a file that the file exports by `named`, or by default without a name: the
  * one read from that export, whatever the component calls itself, or the one that export
- * stands for, since a component exported twice is read once.
+ * stands for or wraps, since a component exported twice is read once.
  */
 export function exportedDoc(
   { docs, exported }: FileDocs,
   named: string | undefined
 ): ComponentDoc | undefined {
   const name = named ?? DEFAULT_EXPORT_NAME
-  const meant = exported.get(name)
-  return (
-    docs.find((doc) => doc.rootExpression?.getName() === name) ??
-    docs.find((doc) => meant !== undefined && doc.expression === meant)
-  )
+  const read = docs.find((doc) => doc.rootExpression?.getName() === name)
+  if (read) return read
+  for (const meant of exported.get(name) ?? []) {
+    // The parser names what `forwardRef` makes by its type, so its export tells what it is.
+    const found = docs.find(
+      (doc) =>
+        doc.expression === meant || exported.get(doc.rootExpression?.getName() ?? '')?.[0] === meant
+    )
+    if (found) return found
+  }
+  return undefined
 }
 
-/** What each name `file` exports stands for, as `program` resolves it. */
+/** What each name `file` exports stands for and wraps, as `program` resolves it. */
 function exportedSymbols(
   typescript: typeof ts,
   program: ts.Program,
   file: string
-): Map<string, ts.Symbol> {
+): Map<string, ts.Symbol[]> {
   const checker = program.getTypeChecker()
+  const unaliased = (symbol: ts.Symbol) =>
+    symbol.flags & typescript.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
+
+  /** The component a call such as `memo(Label)` is made of, where `symbol` is one. */
+  function wrappedBy(symbol: ts.Symbol): ts.Symbol | undefined {
+    const declaration = symbol.declarations?.at(0)
+    if (declaration === undefined) return undefined
+    let made: ts.Expression | undefined
+    if (typescript.isExportAssignment(declaration)) made = declaration.expression
+    else if (typescript.isVariableDeclaration(declaration)) made = declaration.initializer
+    let wraps = false
+    while (made && typescript.isCallExpression(made)) {
+      made = made.arguments.at(0)
+      wraps = true
+    }
+    const inner = wraps && made ? checker.getSymbolAtLocation(made) : undefined
+    return inner && unaliased(inner)
+  }
+
+  function standsFor(symbol: ts.Symbol): ts.Symbol[] {
+    const chain: ts.Symbol[] = []
+    let next: ts.Symbol | undefined = unaliased(symbol)
+    while (next && !chain.includes(next)) {
+      chain.push(next)
+      next = wrappedBy(next)
+    }
+    return chain
+  }
+
   const source = program.getSourceFile(file)
   const module = source && checker.getSymbolAtLocation(source)
   const symbols = module ? checker.getExportsOfModule(module) : []
-  return new Map(
-    symbols.map((symbol) => [
-      symbol.getName(),
-      symbol.flags & typescript.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
-    ])
-  )
+  return new Map(symbols.map((symbol) => [symbol.getName(), standsFor(symbol)]))
 }
 
 /** The config file a Vite project type-checks its app with, before the one that only names it. */

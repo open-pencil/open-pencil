@@ -176,8 +176,8 @@ const ofProject = (root: string, module: string) =>
   !/[?#\0]/.test(module) &&
   resolve(root, module.slice(1)).startsWith(root + sep)
 
-/** A file whose change may change what a component's types say. */
-const TYPED_SOURCE = /\.[cm]?tsx?$/
+/** A file whose change may change what a component's types say: they can name what a JSON file holds. */
+const TYPED_SOURCE = /\.(?:[cm]?[jt]sx?|json)$/
 
 /** Whether `file` is, links followed, a file under `root` and not one a link there leads out to. */
 async function insideProject(root: string, file: string): Promise<boolean> {
