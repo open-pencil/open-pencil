@@ -30,6 +30,12 @@ struct Version {
     last: RecordId,
 }
 
+/// Whether a reference names a version; an empty one is none.
+fn is_versioned(asset: &AssetRef) -> bool {
+    let version = asset.version.as_deref();
+    version.is_some_and(|version| !version.is_empty())
+}
+
 /// The records a file publishes under a library key.
 pub struct Assets(HashMap<Box<[u8]>, Published>);
 
@@ -80,12 +86,8 @@ impl Assets {
     /// the one without a version, else the only version.
     pub fn resolve(&self, asset: &AssetRef) -> Option<RecordId> {
         let (published, exact) = self.find(asset)?;
-        let versioned = asset
-            .version
-            .as_deref()
-            .is_some_and(|version| !version.is_empty());
         let only = match published.versions.as_slice() {
-            [version] if !versioned => Some(version),
+            [version] if !is_versioned(asset) => Some(version),
             _ => None,
         };
         exact.or(only).map(|version| version.first)
@@ -95,11 +97,7 @@ impl Assets {
     /// last record with its key.
     pub fn style(&self, asset: &AssetRef) -> Option<RecordId> {
         let (published, exact) = self.find(asset)?;
-        let versioned = asset
-            .version
-            .as_deref()
-            .is_some_and(|version| !version.is_empty());
-        let exact = exact.filter(|_| versioned);
+        let exact = exact.filter(|_| is_versioned(asset));
         Some(exact.map_or(published.last, |version| version.last))
     }
 }

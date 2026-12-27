@@ -5,6 +5,8 @@ type FileWatchOptions = {
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
   getLastWriteTime: () => number
+  /** The file's time as the document last read or wrote it. */
+  getSourceModified: () => number | null
   reloadFromDisk: () => void
 }
 
@@ -12,6 +14,7 @@ export function createFileWatcher({
   getFilePath,
   getFileHandle,
   getLastWriteTime,
+  getSourceModified,
   reloadFromDisk
 }: FileWatchOptions) {
   let unwatchFile: (() => void) | null = null
@@ -29,12 +32,18 @@ export function createFileWatcher({
     const fileHandle = getFileHandle()
 
     if (filePath && IS_TAURI) {
-      unwatchFile = await watchTauriFile(filePath, getLastWriteTime, reloadFromDisk)
+      unwatchFile = await watchTauriFile(
+        filePath,
+        getLastWriteTime,
+        getSourceModified,
+        reloadFromDisk
+      )
     } else if (fileHandle) {
       unwatchFile = await watchBrowserFile(
         fileHandle,
         getFileHandle,
         getLastWriteTime,
+        getSourceModified,
         reloadFromDisk,
         stopWatchingFile
       )

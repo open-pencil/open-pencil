@@ -101,7 +101,7 @@ async function runJob(job: OutboxJob, { meta, location }: JobDocument): Promise<
   }
 
   // Uploaded already, as an attempt that failed after its upload landed: only its local work is
-  // left. The cover went in the same request as the file, so nothing is left to send.
+  // left. The cover and statuses went in the same request as the file, so nothing is left to send.
   if (meta.syncedRevision === job.revision) {
     await finishUpload(job, location, meta.syncedRemoteRevision ?? null)
     return
@@ -134,7 +134,7 @@ async function runJob(job: OutboxJob, { meta, location }: JobDocument): Promise<
       ({ transferredBytes, totalBytes }) => {
         if (totalBytes) setUploadProgress(job.canvasId, transferredBytes / totalBytes)
       },
-      { baseRevision: uploadBaseOf(job, meta), cover: save.cover }
+      { baseRevision: uploadBaseOf(job, meta), cover: save.cover, statuses: save.statuses }
     )
   } finally {
     setUploadProgress(job.canvasId, null)

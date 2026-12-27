@@ -317,14 +317,8 @@ impl<'d> Tree<'d> {
         if placing {
             load.placing.push(root);
         }
-        let end = self.occurrence(root).end;
         let mut at = root.occurrence;
-        while at < end {
-            let place = Place {
-                occurrence: at,
-                ..root
-            };
-            let placed = self.occurrence(place);
+        while let Some((place, placed)) = self.within(root, at) {
             if placed.main != RecordId::NONE || self.is_apart(placed.record) {
                 let known = self.of_record.get(&placed.record).copied();
                 self.parts[place.part].layers[usize::from(at)] = known;
@@ -402,14 +396,8 @@ impl<'d> Tree<'d> {
 
     /// Builds the instances of a tree whose other layers are made.
     fn place_instances(&mut self, root: Place) -> Result<(), Error> {
-        let end = self.occurrence(root).end;
         let mut at = root.occurrence;
-        while at < end {
-            let place = Place {
-                occurrence: at,
-                ..root
-            };
-            let placed = self.occurrence(place);
+        while let Some((place, placed)) = self.within(root, at) {
             if self.is_symbol(placed.record) || self.is_apart(placed.record) {
                 at = placed.end;
             } else if placed.main != RecordId::NONE {

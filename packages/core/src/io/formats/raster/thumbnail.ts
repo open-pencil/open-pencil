@@ -44,8 +44,16 @@ export function thumbnailFrame(
   if (!page || content.length === 0) return null
 
   const bounds = computeContentBounds(graph, content)
-  if (!bounds) return null
+  return bounds ? frameBounds(bounds, width, height, fit) : null
+}
 
+/** The frame showing all of `bounds`, or null when they have no area. */
+export function frameBounds(
+  bounds: VisualBounds,
+  width: number,
+  height: number,
+  fit: ThumbnailFit = 'contain'
+): ThumbnailFrame | null {
   const contentW = bounds.maxX - bounds.minX
   const contentH = bounds.maxY - bounds.minY
   if (contentW <= 0 || contentH <= 0) return null

@@ -24,6 +24,8 @@ import type { ObjectStore, StoredObject } from '#cloud/server/objects'
 import { storageLimitReached } from '#cloud/server/policy/storage'
 import { StorageQuotaExceededError, type StorageQuotaService } from '#cloud/server/quota'
 import { recordSave } from '#cloud/server/usage/activity'
+import { noWebhooks } from '#cloud/server/webhooks/record'
+import { recordRevisionEvents } from '#cloud/server/webhooks/revisions'
 import { isUndefined, limitAsync, omitBy, uniq, uniqBy } from 'es-toolkit'
 import type { Kysely, Transaction } from 'kysely'
 
@@ -60,10 +62,12 @@ export function createDocumentUploads(
     images: DocumentImages
     options: Pick<
       DocumentServiceOptions,
-      'policy' | 'technicalMaximumUploadBytes' | 'onVersionsChanged'
+      'policy' | 'technicalMaximumUploadBytes' | 'onVersionsChanged' | 'webhooks'
     >
   }
 ) {
+  const webhooks = options.webhooks ?? noWebhooks
+
   /**
    * Refuses to land an upload once its document's owner holds their whole storage allowance, as
    * when their plan shrank after the upload was offered; an upload already landed is not landed
@@ -91,7 +95,8 @@ export function createDocumentUploads(
       images: revisionImages,
       cover,
       name,
-      kind
+      kind,
+      statuses
     }: {
       userId: string
       uploadId: string
@@ -108,6 +113,7 @@ export function createDocumentUploads(
       cover: CommitUploadInput['cover']
       name: CommitUploadInput['name']
       kind: CommitUploadInput['kind']
+      statuses: CommitUploadInput['statuses']
     }
   ): Promise<boolean> {
     const lockedUpload = await transaction
@@ -120,7 +126,7 @@ export function createDocumentUploads(
     if (lockedUpload.status !== 'finalizing') throw new UploadInvalidError()
     const document = await transaction
       .selectFrom('document')
-      .select(['currentRevisionId'])
+      .select(['currentRevisionId', 'name', 'kind'])
       .where('id', '=', upload.documentId)
       .forUpdate()
       .executeTakeFirstOrThrow()
@@ -145,6 +151,7 @@ export function createDocumentUploads(
         parentRevisionId: upload.baseRevisionId,
         storageObjectId,
         coverChecksum: cover ?? null,
+        statuses: statuses ? JSON.stringify(statuses) : null,
         createdBy: userId
       })
       .execute()
@@ -174,6 +181,26 @@ export function createDocumentUploads(
       })
       .where('id', '=', upload.documentId)
       .execute()
+    const saved = {
+      id: upload.documentId,
+      name: name ?? document.name,
+      kind: kind ?? document.kind
+    }
+    if (saved.name !== document.name) {
+      await webhooks.record(transaction, {
+        workspaceId: upload.workspaceId,
+        type: 'document.renamed',
+        actor: { userId },
+        data: { document: webhooks.document(saved), previousName: document.name }
+      })
+    }
+    await recordRevisionEvents(webhooks, transaction, {
+      userId,
+      workspaceId: upload.workspaceId,
+      document: saved,
+      previousRevisionId: document.currentRevisionId,
+      revisionId
+    })
     const checkpointed = await recordCheckpoint(transaction, {
       documentId: upload.documentId,
       previousRevisionId: document.currentRevisionId,
@@ -318,7 +345,8 @@ export function createDocumentUploads(
                   images: input.images,
                   cover: input.cover,
                   name: input.name,
-                  kind: input.kind
+                  kind: input.kind,
+                  statuses: input.statuses
                 }),
                 // Read while the document is still locked, so the reply names this save's
                 // revision rather than one another editor lands right after it.

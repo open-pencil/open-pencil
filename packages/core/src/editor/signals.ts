@@ -55,6 +55,11 @@ export function createEditorSignals(state: EditorState) {
     state.sceneVersion++
   }
 
+  /** A canvas drew the scene into a frame. */
+  function reportDrawn() {
+    emitEditorEvent('canvas:drawn')
+  }
+
   /** A canvas showed a frame of `versions` with nothing left to fill in. */
   function reportPresented(versions: RenderVersions) {
     emitEditorEvent('render:presented', versions)
@@ -153,6 +158,7 @@ export function createEditorSignals(state: EditorState) {
     requestRender,
     textSelectionChanged,
     requestRefresh,
+    reportDrawn,
     reportPresented,
     reportProgress,
     requestRepaint,

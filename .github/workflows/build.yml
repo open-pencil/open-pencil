@@ -181,7 +181,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    timeout-minutes: 40
+    timeout-minutes: 65
     env:
       RELEASE_TAG: ${{ needs.plan.outputs.tag }}
       RELEASE_VERSION: ${{ needs.plan.outputs.version }}
@@ -245,7 +245,7 @@ jobs:
         run: node --version && node node_modules/@tauri-apps/cli/tauri.js --version
       - name: Build and sign native bundles (no release uploads)
         id: tauri
-        timeout-minutes: 30
+        timeout-minutes: 50
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

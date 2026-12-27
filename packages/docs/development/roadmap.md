@@ -15,17 +15,22 @@ OpenPencil moves fast, so parts of this page may be out of date. The [changelog]
 
 ## Current focus
 
-- Improve `.fig` import/export fidelity against real Figma files and Figma's own rendering.
+- Improve `.fig` import/export fidelity against real Figma files and Figma's own rendering, toward full compatibility.
 - Make OpenPencil Cloud dependable for teams: sync, rooms, sharing, version history, billing, and self-hosted operation that recover from interrupted writes, expired credentials, and provider failures.
-- Keep large design systems responsive in the browser and desktop app.
+- Keep large design systems responsive in the browser and desktop app, with a faster renderer written in Rust.
+- Refresh the interface with a more modern look and themes.
+- Give agents a space to brainstorm and iterate on designs: collect references, draft alternatives side by side, compare them, and refine the one you choose.
+- Send webhooks for workspace, document, membership, comment, and version events.
 - Take presentations further: templates and themes, and presenting live in a Cloud room.
-- Add design services to OpenPencil Cloud, paid from a plan's credits: image and SVG generation first, then design references and other context for agents.
+- Add design services to OpenPencil Cloud, paid from a plan's credits: image and SVG generation shipped in v0.18.0, and design references and other context for agents come next.
 - Treat the scene graph as a programmable design document: every important read, write, export, diff, and validation operation should be reachable through UI, CLI, MCP, and SDK surfaces.
 - Keep local files and local-first workflows first-class beside OpenPencil Cloud and self-hosted servers.
 
 ## Recently delivered
 
-v0.18.0-beta.1 (December 2026) shipped:
+v0.19.0 (December 2026) shipped Lottie import and export with editable keyframes, DESIGN.md design systems kept in step with the document's variables and text styles, a Plan mode for the AI chat that writes its plan as a spec on the canvas, image generation on a ChatGPT plan, a component browser with a playground for variants, properties, and slots, libraries that are simply the files that publish them, layers sized relative to their parent or the viewport, number tokens from CSS `calc()`, skew and isometric faces, find and replace, and much faster opening, saving, and panning on huge pages.
+
+v0.18.0 (December 2026) shipped:
 
 - Slide decks: Figma Slides files (`.deck`) open, edit, and save, with a filmstrip, speaker notes, slide transitions and builds, a presenter's window, and export to PDF, PowerPoint, and a standalone HTML page that presents itself.
 - Motion: Figma's keyframes, timelines, and presets, edited in a timeline under the canvas, played when presenting, and exported as CSS keyframes or Motion code in React and Vue components.
@@ -81,8 +86,9 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 
 ### Cloud and self-hosting
 
-- Enterprise identity through standard OIDC/SSO, service accounts, and documented webhooks for workspace, document, membership, comment, and version events.
-- Workspace organization with projects, folders, templates, and search, while preserving stable document identity.
+- Documented webhooks for workspace, document, membership, comment, and version events.
+- Enterprise identity through standard OIDC/SSO and service accounts.
+- More advanced ways to organize large projects and component libraries: workspace projects, folders, templates, and search, while preserving stable document identity.
 - Retention controls, audit logs, and data-residency options for Cloud and self-hosted servers.
 - Guided self-hosted upgrades, backups, and health monitoring.
 - Let documents move between device-only, OpenPencil Cloud, self-hosted, and user-owned storage without losing identity or history.
@@ -90,10 +96,10 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 
 ### Agent workflows
 
-- Work with agents the way you would with a designer: collect references, draft alternatives side by side, compare them, and keep refining the one you choose.
+- Work with agents the way you would with a designer, in a space to brainstorm and iterate: collect references, draft alternatives side by side, compare them, and keep refining the one you choose.
 - Polish the official `SKILL.md` guidance for OpenPencil so agents use the full inspect → act → render/measure → compare → iterate loop instead of relying on one-shot prompting.
 - Publish tested AI workflow recipes for common tasks: create from prompt, edit a selected design, compare against a screenshot or Figma reference, fix visual regressions, extract tokens, and batch-migrate files.
-- Make structured node-tree diffs a first-class, Git-friendly review artifact for UI, CLI, MCP, SDK, and CI edits instead of relying only on screenshot comparisons.
+- Make structured node-tree diffs a first-class, Git-friendly review artifact for UI, CLI, MCP, SDK, and CI edits instead of relying only on screenshot comparisons, as the base of advanced design versioning with branches and merges in Git.
 - Expand design lint findings with expected/actual evidence and safe autofixes; measure rule precision before enabling lint rules as blocking gates.
 - Keep MCP, CLI, and SDK operations aligned so agent skills can run the same workflow in desktop, browser, CI, or headless file mode.
 
@@ -102,19 +108,25 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 - Maintain a public tool/API reference that maps editor operations to CLI commands, MCP tools, SDK APIs, and Figma Plugin API-compatible eval usage.
 - Add coverage tests that detect when a core editor capability exists in the UI but is missing from CLI/MCP/SDK, or vice versa.
 - Make `.pen` a first-class editable save target across app, CLI, MCP, and SDK workflows rather than an import-only or automation-specific format.
+- Import, preview, and edit components directly from React and Vue projects.
 - Extend HTML, CSS, Tailwind, and JSX support toward component-aware design↔code updates that preserve intentional code structure instead of regenerating whole files.
 - Provide an adapter contract for additional design sources such as Stitch and Pixso, prioritizing formats with documented or testable semantics over brittle UI scraping.
+
+### iOS companion app
+
+- Open Cloud and local documents, view and present them, follow a room live, reply to comments and mentions, and get the notifications the desktop app sends, such as an agent waiting for permission.
 
 ### Performance and scale
 
 - Keep canvas navigation and editing responsive on the largest design systems.
+- A faster renderer written in Rust.
 - Better renderer profiling surfaces for slow nodes, effects, masks, and imported files.
 
 ## Later
 
 ### Mobile
 
-- A companion app for iOS and Android: open Cloud and local documents, view and present them, follow a room live, reply to comments and mentions, and get the notifications the desktop app sends, such as an agent waiting for permission.
+- The companion app on Android, after iOS.
 - Mirror the desktop selection or a frame on a phone, as a device preview while designing for mobile.
 - Design on phones and tablets: the editor on Android (in progress, [#1593](https://github.com/open-pencil/open-pencil/pull/1593)) and iPadOS, with touch and pencil input, panels laid out for small screens, and saving through the system's document picker.
 - Share the editor, document model, and Cloud client with the desktop and web apps through Tauri's mobile targets rather than building a separate native editor.
@@ -124,11 +136,12 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 - Expand the documented Vue SDK and core package platform with complete example applications for custom editor shells, embedded design surfaces, and automation-specific UIs.
 - Ship an official VS Code/Cursor extension ([#81](https://github.com/open-pencil/open-pencil/issues/81)) for previewing and opening `.fig`/`.pen` documents, connecting to the running editor, invoking CLI/MCP workflows, and handing selections between code and canvas.
 - Define public API stability and migration expectations across the reusable npm packages.
+- Svelte support beside React and Vue for components and code export.
 
 ### Product depth
 
 - Advanced prototyping: flows between screens with triggers, state, and logic, toward a prototype that is the working app, with AI/JSX-authorable interaction definitions, on top of the component behaviours, overlays, and transitions preview already runs.
-- Motion: your own reusable animation presets, and timelines that play from prototype interactions and drive shader inputs. Keyframes, timelines, Figma's presets, easing, playback, and export shipped in v0.18.0 ([Motion](/user-guide/motion)).
+- Motion: 3D animation, your own reusable animation presets, and timelines that play from prototype interactions and drive shader inputs. Keyframes, timelines, Figma's presets, easing, playback, and export shipped in v0.18.0 ([Motion](/user-guide/motion)).
 - Interactive shader layers: animated, pointer-reactive generative backgrounds as layers, with deterministic raster export.
 - Tables and data grids: structured rows, columns, headers, resizing, merged cells, and normal scene nodes inside cells.
 - Platform polish: Windows code signing and PWA support.

@@ -60,8 +60,8 @@ export async function readConflictPreview(
   conflict: StorageConflict
 ): Promise<Uint8Array | null> {
   const store = getLocalCanvasStore()
-  const own = await store.readCover(documentId, conflict.revision).catch(() => null)
-  if (own) return own
+  const own = await store.readRevisionExtras(documentId, conflict.revision).catch(() => null)
+  if (own?.cover) return own.cover
   const kept = await store.readKeptSave(documentId, conflict.revision).catch(() => null)
   return kept?.cover ?? null
 }
