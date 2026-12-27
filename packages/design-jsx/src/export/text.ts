@@ -106,10 +106,13 @@ function ownParagraphStyle(node: SceneNode, paragraph: number): TextParagraphSty
   return style
 }
 
+const LIST_PROPS = { ORDERED: 'ordered', UNORDERED: 'unordered', CHECKLIST: 'checklist' } as const
+
 function paragraphProps(style: TextParagraphStyle): JSXProp[] {
   const props: JSXProp[] = []
   if (style.listType !== 'NONE') {
-    props.push(['list', style.listType === 'ORDERED' ? 'ordered' : 'unordered'])
+    props.push(['list', LIST_PROPS[style.listType]])
+    if (style.listType === 'CHECKLIST' && style.checked) props.push(['checked', true])
     const level = Math.min(style.indentation, MAX_LIST_INDENTATION)
     if (level > 1) props.push(['level', level])
   }

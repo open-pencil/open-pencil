@@ -1,7 +1,12 @@
+import { mapKeys } from 'es-toolkit/object'
+
 import type { Effect, VariableType } from '../types'
 
-export const NUMERIC_FIELDS = new Set([
-  'opacity',
+/**
+ * Bindable numeric fields measured in pixels: they scale with their layer, and design-to-code
+ * writes them as CSS lengths.
+ */
+export const LENGTH_FIELDS: ReadonlySet<string> = new Set([
   'width',
   'height',
   'minWidth',
@@ -10,7 +15,6 @@ export const NUMERIC_FIELDS = new Set([
   'maxHeight',
   'x',
   'y',
-  'rotation',
   'cornerRadius',
   'topLeftRadius',
   'topRightRadius',
@@ -32,6 +36,13 @@ export const NUMERIC_FIELDS = new Set([
   'counterAxisSpacing',
   'gridRowGap',
   'gridColumnGap'
+])
+
+/** Every numeric field a variable binds: the lengths, plus unitless opacity and rotation. */
+export const NUMERIC_FIELDS: ReadonlySet<string> = new Set([
+  'opacity',
+  'rotation',
+  ...LENGTH_FIELDS
 ])
 
 export function isNumericVariableBindingField(field: string): boolean {
@@ -111,6 +122,22 @@ export function effectBindingTarget(
   const match = EFFECT_BINDING_FIELD.exec(field)
   if (!match) return null
   return { index: Number(match[1]), property: match[2] as EffectBindingProperty }
+}
+
+/**
+ * `bindings` with an effect inserted at `index`: each binding of an effect at or after it moves
+ * one place later, as its effect does.
+ */
+export function withEffectBindingsShifted(
+  bindings: Readonly<Record<string, string>>,
+  index: number
+): Record<string, string> {
+  return mapKeys(bindings, (_variable, field) => {
+    const target = effectBindingTarget(field)
+    return target && target.index >= index
+      ? effectBindingField(target.index + 1, target.property)
+      : field
+  })
 }
 
 /** The properties of an effect that bind: every shadow property, else only the radius. */

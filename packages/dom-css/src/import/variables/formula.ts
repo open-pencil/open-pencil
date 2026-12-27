@@ -5,7 +5,11 @@ import type {
   VariableFormulaOperation,
   VariableFormulaOperator
 } from '@open-pencil/scene-graph'
-import { foldFormula, isFormulaOperation } from '@open-pencil/scene-graph/variables'
+import {
+  foldFormula,
+  isFormulaOperation,
+  VariableFormulaError
+} from '@open-pencil/scene-graph/variables'
 
 const OPERATORS: Record<string, VariableFormulaOperator> = {
   '+': 'add',
@@ -69,7 +73,8 @@ class FormulaReader {
     if (!('operator' in split)) return null
     const left = this.#chain(parts.slice(0, at), operators, read)
     const right = read(parts.slice(at + 1))
-    if (!left || !right) return null
+    // A zero is an operand, as in `calc(var(--spacing) + 0px)`.
+    if (left === null || right === null) return null
     return { operator: OPERATORS[split.operator], operands: [left, right] }
   }
 
@@ -94,8 +99,8 @@ class FormulaReader {
 
 /**
  * `calc(var(--spacing) * 4)` as the formula `spacing * 4`, given the number variable each custom
- * property is; null for any other value, a `calc()` a variable cannot compute, or one that names
- * no variable.
+ * property is; null for any other value, a `calc()` a variable cannot compute, such as one nested
+ * too deeply, or one that names no variable.
  */
 export function cssFormula(
   text: string,
@@ -108,11 +113,22 @@ export function cssFormula(
   const parts = partsOf(calc.nodes)
   const formula = parts ? new FormulaReader(variableOf).sum(parts) : null
   if (!formula || !isFormulaOperation(formula)) return null
-  // `calc(4px * 2)` computes nothing from a variable.
-  const refers = foldFormula<boolean>(formula, {
-    literal: () => false,
-    reference: () => true,
-    operation: (_, operands) => operands.some(Boolean)
-  })
-  return refers ? formula : null
+  return refersToVariable(formula) ? formula : null
+}
+
+/**
+ * Whether a formula reads a variable, as `calc(4px * 2)` does not. One nested deeper than a
+ * variable's formula may be is no formula at all.
+ */
+function refersToVariable(formula: VariableFormulaOperation): boolean {
+  try {
+    return foldFormula<boolean>(formula, {
+      literal: () => false,
+      reference: () => true,
+      operation: (_, operands) => operands.some(Boolean)
+    })
+  } catch (error) {
+    if (error instanceof VariableFormulaError) return false
+    throw error
+  }
 }

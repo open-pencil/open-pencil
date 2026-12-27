@@ -137,7 +137,8 @@ function render(
       outputFromWorld: Matrix.multiply(
         Matrix.scaled(1 / SUPERSAMPLE, 1 / SUPERSAMPLE),
         canvas.getTotalMatrix()
-      )
+      ),
+      renderScale: SUPERSAMPLE
     }
     renderer.renderSceneToCanvas(canvas, graph, page)
     const image = large.makeImageSnapshot()

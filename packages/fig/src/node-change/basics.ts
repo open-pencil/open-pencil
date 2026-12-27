@@ -8,6 +8,7 @@ const FIGMA_TYPES: Readonly<Partial<Record<SceneNode['type'], string>>> = {
   GROUP: 'FRAME',
   COMPONENT: 'SYMBOL',
   COMPONENT_SET: 'FRAME',
+  SPEC: 'FRAME',
   CANVAS: 'RECTANGLE'
 }
 
@@ -19,4 +20,17 @@ export function mapToFigmaType(type: SceneNode['type']): string {
 export function computeExportTransform(node: SceneNode): Matrix {
   const [m00, m01, m02, m10, m11, m12] = getNodeLocalMatrix(node)
   return { m00, m01, m02, m10, m11, m12 }
+}
+
+/**
+ * A number a record stored as float32, as the shortest decimal that stores the same: 0.17 rather
+ * than 0.17000000178813934, as Figma's panels show it.
+ */
+export function float32Decimal(value: number): number {
+  const stored = Math.fround(value)
+  for (let digits = 1; digits < 10; digits++) {
+    const decimal = Number(stored.toPrecision(digits))
+    if (Math.fround(decimal) === stored) return decimal
+  }
+  return value
 }

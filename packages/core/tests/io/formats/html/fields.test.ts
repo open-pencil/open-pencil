@@ -62,4 +62,24 @@ describe('text fields', () => {
     expect(at('message')).toEqual({ x: 11, y: 7 })
     expect(named(graph, 'message').height).toBeGreaterThan(80)
   })
+
+  test("show a textarea's text once", async () => {
+    const { graph } = await readHTMLDocument(
+      `<textarea id="note" style="width:240px;font:14px/20px '${FAMILY}'">Hello</textarea>`
+    )
+    const texts = graph
+      .flattenTree(named(graph, 'note').id)
+      .map(({ node }) => node)
+      .filter((node) => node.type === 'TEXT')
+    expect(texts.map(({ text }) => text)).toEqual(['Hello'])
+  })
+
+  test('center the line of an input taller than it', async () => {
+    const { graph } = await readHTMLDocument(
+      `<input id="tall" value="Sam" style="width:240px;height:60px;padding:0;border:0;font:16px/20px '${FAMILY}'">`
+    )
+    const box = graph.getAbsoluteBounds(named(graph, 'tall').id)
+    const text = graph.getAbsoluteBounds(textIn(graph, 'tall').id)
+    expect(text.y - box.y).toBe(20)
+  })
 })

@@ -12,7 +12,7 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup()
 })
 
-/** A port nothing listens on, since Windows has no Unix socket for the server to use. */
+/** A port nothing listens on, for Windows, which has no Unix socket for the server to use. */
 function freePort(): number {
   const probe = Bun.serve({ port: 0, fetch: () => new Response('') })
   const { port } = probe
@@ -30,7 +30,9 @@ async function startServer(env: Record<string, string>) {
     stderr: 'pipe',
     env: {
       ...process.env,
-      PORT: String(freePort()),
+      // Socket only where there is one: a probed port can be taken by another test before the server
+      // binds it, and the server then fails to start.
+      PORT: process.platform === 'win32' ? String(freePort()) : '0',
       OPENPENCIL_MCP_SOCKET: join(directory, 'mcp.sock'),
       OPENPENCIL_MCP_AUTH_TOKEN: '',
       ...env

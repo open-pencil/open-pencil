@@ -1,4 +1,7 @@
+import type * as IdbModule from '@/app/ai/chat/history/idb'
+
 import { expect, test } from '#tests/helpers/chat/fixture'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const IMAGE = 'tests/fixtures/vectorize/pilot_avatar.png'
 
@@ -19,10 +22,9 @@ test('a conversation with an image keeps saving in a private WebKit context', as
   await chat.submit('And a caption below it')
   await expect(chat.assistantMessage()).toBeVisible()
 
+  const idbModule = await pageModule<typeof IdbModule>(chat.page, '/src/app/ai/chat/history/idb.ts')
   const storedTexts = () =>
-    chat.page.evaluate(async () => {
-      const historyPath = '/src/app/ai/chat/history/idb.ts'
-      const { createConversationStore } = await import(historyPath)
+    idbModule.evaluate(async ({ createConversationStore }) => {
       const store = createConversationStore()
       const [latest] = await store.list(undefined)
       const conversation = latest ? await store.read(latest.id) : null

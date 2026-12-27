@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
-import { sceneNodeToKiwi } from '@open-pencil/fig/node-change'
+import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { lineHeightPixels, pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
@@ -61,14 +61,13 @@ describe('Integration: auto-layout component with all fixes', () => {
     })
 
     // Verify kiwi output directly
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       getNodeOrThrow(graph, card.id),
       ROOT_GUID,
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     const cardNc = changes[0]

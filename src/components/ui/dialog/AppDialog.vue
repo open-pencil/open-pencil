@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useAttrs, useSlots } from 'vue'
+import { computed, useSlots } from 'vue'
 
 import AppDialogBody from './AppDialogBody.vue'
 import AppDialogFooter from './AppDialogFooter.vue'
@@ -26,7 +26,6 @@ const {
 }>()
 
 defineOptions({ inheritAttrs: false })
-const attrs = useAttrs()
 const open = defineModel<boolean>('open', { default: false })
 const slots = useSlots()
 const hasHeader = computed(() =>
@@ -35,7 +34,7 @@ const hasHeader = computed(() =>
 </script>
 
 <template>
-  <AppDialogRoot v-bind="attrs" v-model:open="open" :size="size" :height="height" :ui="ui">
+  <AppDialogRoot v-bind="$attrs" v-model:open="open" :size="size" :height="height" :ui="ui">
     <slot v-if="slots.header" name="header" />
     <AppDialogHeader
       v-else-if="hasHeader"

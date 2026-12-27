@@ -1,11 +1,10 @@
-import type { Page } from '@playwright/test'
-
 import { expect, test as chatTest } from '#tests/helpers/chat/fixture'
 import type { ChatHarness } from '#tests/helpers/chat/harness'
 import {
   recordNotifications,
   setWindowFocus,
-  shownNotifications
+  shownNotifications,
+  turnOnNotification
 } from '#tests/helpers/notifications'
 
 /** Chats on a page whose notifications are recorded instead of shown. */
@@ -15,13 +14,6 @@ const test = chatTest.extend({
     await use(page)
   }
 })
-
-async function turnOnInSettings(page: Page, label: string) {
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
-  await page.getByRole('tab', { name: 'Notifications' }).click()
-  await page.getByTestId('settings-notifications').getByRole('switch', { name: label }).click()
-  await page.getByTestId('app-settings-done').click()
-}
 
 async function reply(chat: ChatHarness, text: string, count: number) {
   await chat.submit(text)
@@ -37,7 +29,7 @@ test('a finished reply notifies only when turned on and away, and its click show
   await expect(chat.assistantMessage()).toContainText('mock response')
   expect(await shownNotifications(page)).toEqual([])
 
-  await turnOnInSettings(page, 'A reply finished')
+  await turnOnNotification(page, 'A reply finished')
   // Text before a reply's tool calls only announces them; the answer is its last text.
   await reply(chat, 'Answer in multiple parts', 2)
   await expect
@@ -90,7 +82,7 @@ test('a failed reply notifies when turned on, but not while its chat is in view'
   configuredChat: chat,
   page
 }) => {
-  await turnOnInSettings(page, 'A reply failed')
+  await turnOnNotification(page, 'A reply failed')
   const failure = page.locator('[data-slot="toast"]').filter({ hasText: 'invalid or expired' })
 
   await setWindowFocus(page, true)

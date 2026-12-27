@@ -4,6 +4,7 @@ import type * as Geometry from '@open-pencil/core/geometry'
 
 import type * as GradientScene from '#tests/helpers/canvas/gradient/scene'
 import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 type GradientType = Parameters<typeof GradientScene.createGradientScene>[2]
 
@@ -37,13 +38,15 @@ export function gradientDriver(page: () => Page) {
     },
 
     /** A linear gradient's start and end in the layer's own pixels. */
-    ends(nodeId: string) {
-      return page().evaluate(async (id) => {
+    async ends(nodeId: string) {
+      const gradientModule = await pageModule<typeof Geometry>(
+        page(),
+        '/packages/core/src/geometry/gradient.ts'
+      )
+      return gradientModule.evaluate(async (geometry, id) => {
         const node = window.openPencil?.getStore?.().graph.getNode(id)
         const transform = node?.fills[0]?.gradientTransform
         if (!node || !transform) return null
-        const geometryURL = '/packages/core/src/geometry/gradient.ts'
-        const geometry: typeof Geometry = await import(geometryURL)
         const { start, end } = geometry.gradientHandles(
           'GRADIENT_LINEAR',
           transform,

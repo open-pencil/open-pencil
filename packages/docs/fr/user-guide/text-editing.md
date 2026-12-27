@@ -47,7 +47,7 @@ En dessous, **Casse du texte** affiche le texte en majuscules ou en minuscules s
 
 ## Créer une liste
 
-Sous **Listes et paragraphes**, choisissez une liste à puces ou numérotée pour les lignes sélectionnées. Les champs en dessous règlent l’espace entre les éléments de liste, l’espace entre les paragraphes et le retrait de la première ligne d’un paragraphe. **Listes en retrait négatif** place les puces et les numéros en dehors du bord du texte, pour que les lignes de texte restent alignées.
+Sous **Listes et paragraphes**, choisissez une liste à puces, une liste numérotée ou une liste de cases à cocher pour les lignes sélectionnées. Cliquez sur la case d’un élément pour le cocher, et cliquez de nouveau pour la décocher. Sur un tableau, tapez `- `, `1. ` ou `[ ] ` en début de ligne pour commencer une liste à puces, numérotée ou de cases à cocher (`[x] ` commence un élément coché) ; la barre au-dessus du texte d’un tableau a aussi des boutons pour les puces et les cases à cocher. Les champs en dessous règlent l’espace entre les éléments de liste, l’espace entre les paragraphes et le retrait de la première ligne d’un paragraphe. **Listes en retrait négatif** place les puces et les numéros en dehors du bord du texte, pour que les lignes de texte restent alignées.
 
 ## Dimensionner la zone de texte
 

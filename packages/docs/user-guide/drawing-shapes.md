@@ -50,6 +50,7 @@ Click the color square under **Fill**. The buttons at the top of the picker, fro
 - **Gradient**: linear, radial, angular, or diamond. While the picker is open, the canvas shows the gradient's handles. Drag an end to move it, with <Keys mac="⇧" other="Shift" /> to turn it in steps of 15°, and drag a stop's square to slide the stop.
 - **Image**: a picture from your computer or a [stock photo](./photos). It can **Fill**, **Fit**, **Crop**, or **Tile** the shape, and the sliders adjust exposure, contrast, and more.
 - **Shader**: a moving effect, such as **Aurora**. The canvas shows a still frame, and it plays in preview: click **▷** at the top right of the window, or press <Keys mac="⌘ ⌥ Enter" other="Ctrl Alt Enter" />. Click **{ }** to paste a preset copied from shaders.com.
+- **Mesh**: colors at the points of a grid, blending smoothly between them. Choose how many columns and rows it has, and click a point's swatch to change its color. While the picker is open, the canvas shows the points: drag one to move its color, and drag a handle to bend the grid around it. Points on the edge slide along it.
 
 </GuideLegend>
 

@@ -181,33 +181,32 @@ export function springPosition(spring: Spring, seconds: number): number {
 export function springSettleTime(spring: Spring): number {
   const { natural, ratio } = springMotion(spring)
   if (!(natural > 0) || !(ratio > 0)) return MAX_SPRING_SECONDS
-  return Math.min(MAX_SPRING_SECONDS, settleBound(natural, ratio))
+  return Math.min(MAX_SPRING_SECONDS, settleSpan(ratio) / natural)
 }
 
+/** The damping ratio Figma takes a critically damped spring at, whose bound would not settle. */
+const NEARLY_CRITICAL = 0.9999
+
 /**
- * When the response's bound, its decay times the largest its oscillation or second term can add,
- * falls under `SETTLED`: the decay alone undershoots for a spring damped close to critical.
+ * How long a spring of natural frequency 1 takes to settle, by Figma's rule: until its distance
+ * from the target is bounded by a thousandth. Under damped, that distance is at most the decay
+ * times 1 + ζ / sqrt(1 - ζ²), the most its cosine and sine terms add up to; a critically damped
+ * spring is taken as one just under. Figma's keyframe springs fit this span into their segment
+ * (live, bounce 0 to 0.95 within 0.04%, 2026-12-01).
  */
-function settleBound(natural: number, ratio: number): number {
+export function settleSpan(ratio: number): number {
   const tolerance = Math.log(1 / SETTLED)
-  if (ratio < 1) {
-    // The oscillation's amplitude is 1 / sqrt(1 - ratio²) of the decay.
-    const amplitude = 1 / Math.sqrt(1 - ratio * ratio)
-    return (tolerance + Math.log(amplitude)) / (ratio * natural)
-  }
   if (ratio > 1) {
-    const spread = natural * Math.sqrt(ratio * ratio - 1)
-    const slow = -ratio * natural + spread
-    const fast = -ratio * natural - spread
+    const spread = Math.sqrt(ratio * ratio - 1)
+    const slow = -ratio + spread
+    const fast = -ratio - spread
     // Both terms decay at least as fast as the slow root; their weights add at most this much.
     const weight = (Math.abs(fast) + Math.abs(slow)) / (slow - fast)
     return (tolerance + Math.log(weight)) / -slow
   }
-  // Critically damped: 1 - x = (1 + ωt) e^(-ωt); a few fixed-point steps solve it for SETTLED.
-  let seconds = tolerance / natural
-  for (let step = 0; step < 8; step++)
-    seconds = (tolerance + Math.log(1 + natural * seconds)) / natural
-  return seconds
+  const damping = Math.min(ratio, NEARLY_CRITICAL)
+  const bound = 1 + damping / Math.sqrt(1 - damping * damping)
+  return (tolerance + Math.log(bound)) / damping
 }
 
 /** The first overshoot of a bouncing spring: when it comes, and how far past 1 it goes. */

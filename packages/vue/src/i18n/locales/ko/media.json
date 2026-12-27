@@ -1,0 +1,20 @@
+{
+  "vectorization": "이미지 벡터화",
+  "vectorizationDescription": "이미지 레이어를 Recraft, fal.ai 또는 QuiverAI로 보내 편집 가능한 벡터로 변환합니다. 서비스 제공업체 요금이 부과될 수 있습니다.",
+  "vectorizeProvider": "벡터화 서비스",
+  "stockPhotos": "스톡 사진",
+  "webSearch": "웹 검색",
+  "webSearchDescription": "직접 발급받은 Exa 키를 사용하면 AI 에이전트와 OpenPencil 도구를 쓰는 에이전트가 모든 모델로 웹을 검색할 수 있으며, Cloud 크레딧 대신 Exa에서 직접 과금됩니다.",
+  "pexelsAPIKey": "Pexels API 키(스톡 사진)",
+  "unsplashAccessKey": "Unsplash 액세스 키",
+  "stockPhotoToolOptional": "선택 사항 — search_stock_photos 도구용",
+  "pexelsAlternativeOptional": "선택 사항 — Pexels 대안",
+  "getPexelsAPIKey": "무료 Pexels API 키 받기 →",
+  "getUnsplashAccessKey": "무료 Unsplash 액세스 키 받기 →",
+  "photoKeyWorks": "{service}에서 이 키를 승인했습니다.",
+  "photoKeyRejected": "{service}에서 이 키를 거부했습니다. 전체 키를 빠짐없이 복사했는지 확인하세요.",
+  "unsplashKeyRejected": "Unsplash에서 이 키를 거부했습니다. Secret key가 아니라 앱의 Access Key를 붙여넣으세요.",
+  "photoKeyRateLimited": "이 키의 이번 시간 {service} 요청 한도를 모두 사용했습니다. 나중에 다시 시도하세요.",
+  "photoKeyUnreachable": "{service}에 연결할 수 없습니다. 네트워크 연결을 확인하세요.",
+  "photoKeyCheckFailed": "{service}에서 테스트에 응답하지 않았습니다. 나중에 다시 시도하세요."
+}

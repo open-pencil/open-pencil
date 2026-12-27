@@ -9,7 +9,8 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { figmaBlendModeToSkia, saveBlendedLayer } from '#core/canvas/blend/modes'
 import { recordPicture, recordWorldPicture } from '#core/canvas/renderer/picture'
 import { RenderedBoundsCache } from '#core/canvas/renderer/visual-bounds'
-import { renderNode, renderSection } from '#core/canvas/scene'
+import { renderNode } from '#core/canvas/scene'
+import { renderSection } from '#core/canvas/sections'
 
 import { asCanvas, asCanvasKit, asRenderer, expectRgbaPixels } from '../helpers'
 
@@ -346,12 +347,19 @@ const blendModes = {
 }
 
 function createCanvas() {
+  let saveCount = 1
   return {
-    save: mock(() => undefined),
-    restore: mock(() => undefined),
+    save: mock(() => saveCount++),
+    restore: mock(() => {
+      saveCount--
+    }),
+    getSaveCount: mock(() => saveCount),
+    restoreToCount: mock((count: number) => {
+      saveCount = Math.min(saveCount, count)
+    }),
     translate: mock(() => undefined),
     concat: mock(() => undefined),
-    saveLayer: mock(() => undefined),
+    saveLayer: mock(() => saveCount++),
     drawRRect: mock(() => undefined)
   }
 }
@@ -359,6 +367,7 @@ function createCanvas() {
 function createRenderer(overrides: Partial<SkiaRenderer> = {}) {
   return asRenderer({
     drawCounts: { nodes: 0, culled: 0 },
+    backdropFreeLayers: [],
     worldViewport: { x: -100, y: -100, w: 1000, h: 1000 },
     ck: {
       BlendMode: blendModes,

@@ -7,6 +7,8 @@ export const SUMMARY_COLUMNS = [
   'workspaceId',
   'name',
   'description',
+  'license',
+  'credits',
   'kind',
   'currentRevisionId',
   'version',
@@ -21,6 +23,7 @@ function toISOString(value: Date | string): string {
 export function documentSummary(row: DocumentSummaryRow): DocumentSummary {
   return {
     ...row,
+    credits: row.credits ?? [],
     createdAt: toISOString(row.createdAt),
     updatedAt: toISOString(row.updatedAt)
   }

@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { ChatHarness } from '#tests/helpers/chat/harness'
 import {
@@ -38,7 +39,10 @@ test.afterEach(async () => {
   for (const close of closers.splice(0)) await close()
 })
 
-/** Sets up a Design model on the signed-in Cloud server, paid for by its workspace. */
+/**
+ * Opens chat signed in to the Cloud server, which sets its AI up as the Design model, paid for by
+ * the workspace whose plan includes it.
+ */
 async function openCloudChat(
   page: Page,
   baseURL: string | undefined,
@@ -50,20 +54,20 @@ async function openCloudChat(
   await chat.open()
   await new CanvasHelper(page).waitForInit()
   await chat.chatTab.click()
-  await page.getByTestId('provider-setup-open-settings').click()
-  await page.locator('[data-model-id]').first().click()
-  await page.getByTestId('settings-model-provider').click()
-  await page.getByRole('option', { name: 'OpenPencil Cloud' }).click()
-  await expect(page.getByTestId('settings-cloud-ai-workspace')).toContainText('Studio')
-  await expect(page.getByTestId('settings-model-editor')).toContainText(CLOUD_AI_MODEL)
-  await page.getByLabel('Name').fill('Cloud')
-  await page.getByRole('button', { name: 'Save model' }).click()
-  await page.getByTestId('app-settings-done').click()
+  await expect(page.getByRole('combobox', { name: 'Select design model' })).toContainText(
+    CLOUD_AI_MODEL
+  )
   await chat.input.waitFor()
+  const credits = page.getByTestId('chat-cloud-credits')
   return {
     chat,
     cloud,
-    credits: page.getByTestId('chat-cloud-credits'),
+    credits,
+    /** Once a reply fills some context, the context meter shows it and keeps the credits inside. */
+    async creditsAfterReply() {
+      await page.getByTestId('chat-context-meter').click()
+      return page.getByTestId('chat-context-popover').getByTestId('chat-cloud-credits')
+    },
     toast: page.locator('[data-slot="toast"]')
   }
 }
@@ -72,22 +76,26 @@ test('a Cloud model answers through the AI service and its credits go down', asy
   page,
   baseURL
 }) => {
-  const { chat, cloud, credits } = await openCloudChat(page, baseURL, { allowance: 1000 })
+  const { chat, cloud, credits, creditsAfterReply } = await openCloudChat(page, baseURL, {
+    allowance: 1000
+  })
   await expect(credits).toContainText('1,000')
 
   await chat.submit('Say hello')
 
   await expect(chat.assistantMessage()).toContainText(CLOUD_AI_REPLY)
-  await expect(credits).toContainText('700')
+  await expect(await creditsAfterReply()).toContainText('700')
   expect(cloud.unexpected).toEqual([])
 })
 
 test('a self-hosted allowance that runs out offers nothing to buy', async ({ page, baseURL }) => {
-  const { chat, credits, toast } = await openCloudChat(page, baseURL, { allowance: 300 })
+  const { chat, creditsAfterReply, toast } = await openCloudChat(page, baseURL, { allowance: 300 })
   await chat.submit('Say hello')
   await expect(chat.assistantMessage()).toContainText(CLOUD_AI_REPLY)
+  const credits = await creditsAfterReply()
   await expect(credits).toHaveText(NO_CREDITS)
   await expect(credits).not.toHaveRole('button')
+  await page.keyboard.press('Escape')
 
   await chat.submit('Say hello again')
 
@@ -96,14 +104,16 @@ test('a self-hosted allowance that runs out offers nothing to buy', async ({ pag
 })
 
 test('a Cloud that bills offers its plan once the credits run out', async ({ page, baseURL }) => {
-  const { chat, credits, toast } = await openCloudChat(page, baseURL, {
+  const { chat, creditsAfterReply, toast } = await openCloudChat(page, baseURL, {
     allowance: 300,
-    billingURL: 'https://billing.example.com/portal'
+    bills: true
   })
   await chat.submit('Say hello')
   await expect(chat.assistantMessage()).toContainText(CLOUD_AI_REPLY)
+  const credits = await creditsAfterReply()
   await expect(credits).toHaveText(NO_CREDITS)
   await expect(credits).toHaveRole('button')
+  await page.keyboard.press('Escape')
 
   await chat.submit('Say hello again')
 

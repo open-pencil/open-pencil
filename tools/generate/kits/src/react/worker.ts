@@ -7,39 +7,36 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import type { ReactElement } from 'react'
-import { createServer } from 'vite'
+import { createServer, type Plugin } from 'vite'
 
 import { COMPONENT_ATTRIBUTES } from '@open-pencil/dom-css/scene-graph'
 
+import { installBrowserGlobals } from '../dom/globals'
 import {
   createKitMarks,
   type KitAbout,
   type KitInstances,
   type KitMarks,
   type KitModules,
-  type KitSources
+  type KitSources,
+  type RenderReply,
+  type RenderRequest
 } from '../kit'
+import { kitModulesPlugin } from '../served/modules'
 import { kitInstancesPlugin } from './instances'
-import { installBrowserGlobals, mountedMarkup } from './mount'
+import { mountedMarkup } from './mount'
 import { markedRadixPlugin } from './radix'
 
 /** The packages the page, the kit, and the mount must share one copy of. */
 const REACT = ['react', 'react-dom'] as const
 
-/** What the worker is asked to render: the page module, the kit's sources, and what it is. */
-export interface RenderRequest {
-  page: string
-  sources: KitSources
-  about: KitAbout
-  /** The module of the kit's `INSTANCES`, when its uses of components are to be instances. */
-  instances?: string
-}
-
-/** What the worker posts back: the page's markup, or why it could not render it. */
-export type RenderReply = { html: string } | { error: string }
-
 type KitPage = {
-  default: (marks: KitMarks, modules: KitModules, about: KitAbout) => ReactElement
+  default: (
+    marks: KitMarks,
+    modules: KitModules,
+    about: KitAbout,
+    stories: KitModules
+  ) => ReactElement
 }
 
 function isKitPage(module: Record<string, unknown>): module is KitPage {
@@ -80,6 +77,18 @@ async function instancesPlugin(instances: string | undefined, sources: KitSource
   ]
 }
 
+const STAND_IN = '\0kit-stand-in:'
+
+/** Serves each module the kit stands in for from its source, where an import names it. */
+function standInsPlugin(standIns: Record<string, string>): Plugin {
+  return {
+    name: 'open-pencil:kit-stand-ins',
+    enforce: 'pre',
+    resolveId: (id) => (Object.hasOwn(standIns, id) ? `${STAND_IN}${id}` : undefined),
+    load: (id) => (id.startsWith(STAND_IN) ? standIns[id.slice(STAND_IN.length)] : undefined)
+  }
+}
+
 function isInstancesModule(value: unknown): value is { INSTANCES: KitInstances } {
   return typeof value === 'object' && value !== null && 'INSTANCES' in value
 }
@@ -95,7 +104,12 @@ async function render({ page, sources, about, instances }: RenderRequest): Promi
     resolve: { alias: sources.aliases },
     // Kits are React; the repository's own TypeScript settings keep JSX for Vue.
     oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
-    plugins: [markedRadixPlugin(), ...(await instancesPlugin(instances, sources))],
+    plugins: [
+      markedRadixPlugin(),
+      standInsPlugin(sources.standIns),
+      kitModulesPlugin(sources.modules),
+      ...(await instancesPlugin(instances, sources))
+    ],
     // Radix is served through the plugin rather than loaded as a package of its own.
     ssr: { noExternal: ['radix-ui'] }
   })
@@ -106,10 +120,18 @@ async function render({ page, sources, about, instances }: RenderRequest): Promi
     for (const [name, path] of Object.entries(sources.modules)) {
       modules[name] = await server.ssrLoadModule(path)
     }
+    const storyModules: Record<string, Record<string, unknown>> = {}
+    for (const [name, path] of Object.entries(sources.stories ?? {})) {
+      storyModules[name] = await server.ssrLoadModule(path)
+    }
     const drawn = await server.ssrLoadModule(page)
     if (!isKitPage(drawn)) throw new Error(`${page} draws no page`)
     const marks = createKitMarks(COMPONENT_ATTRIBUTES)
-    return await mountedMarkup(drawn.default(marks, modules, about))
+    return await mountedMarkup(drawn.default(marks, modules, about, storyModules), {
+      instance: COMPONENT_ATTRIBUTES.instance,
+      variant: COMPONENT_ATTRIBUTES.variant,
+      hidden: COMPONENT_ATTRIBUTES.hidden
+    })
   } finally {
     await server.close()
   }

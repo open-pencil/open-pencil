@@ -5,6 +5,7 @@ import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { EASING_CURVES, type Easing, type EasingCurve } from '@open-pencil/scene-graph'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 
+import { float32Decimal } from '../basics'
 import type { SceneNodeToKiwiContext } from '../export/context'
 import { variableAlias } from '../variable/bindings'
 import type { variableDataSchema } from './schema'
@@ -30,19 +31,6 @@ export function variableRecord(
     resolvedDataType: variable.type,
     value: { alias: variableAlias(context.graph, variableId, context.varIdToGuid) }
   }
-}
-
-/**
- * A number a record stored as float32, as the shortest decimal that stores the same: 0.17 rather
- * than 0.17000000178813934, as Figma's panels show it.
- */
-export function float32Decimal(value: number): number {
-  const stored = Math.fround(value)
-  for (let digits = 1; digits < 10; digits++) {
-    const decimal = Number(stored.toPrecision(digits))
-    if (Math.fround(decimal) === stored) return decimal
-  }
-  return value
 }
 
 function isEasingCurve(name: string): name is EasingCurve {

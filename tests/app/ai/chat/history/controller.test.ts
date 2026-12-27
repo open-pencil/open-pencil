@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { expect, test } from 'bun:test'
 
 import type { ChatStatus, UIMessage } from 'ai'
-import { nextTick, reactive } from 'vue'
+import { nextTick, reactive, watch } from 'vue'
 
 import type { ACPAgentID } from '@open-pencil/core/constants'
 import { createDeferred } from '@open-pencil/std/async'
@@ -138,6 +138,25 @@ test('queued chat switches finish on the last requested conversation without los
   expect(await f.store.getSelected(current.documentId)).toBe(second)
   expect(await f.store.read(first)).not.toBeNull()
   expect(f.history.busy.value).toBe(false)
+})
+
+test('checks that keep the open conversation and naming it never hold the history busy', async () => {
+  const f = fixture(async () => 'Button set')
+  await f.history.ensureChat()
+  const seen: boolean[] = []
+  const stop = watch(f.history.busy, (busy) => seen.push(busy), { flush: 'sync' })
+  // A page switch mid-reply checks the document again; its conversation stays open.
+  await f.history.initialize()
+  await reply(f.chat)
+  await named(f.history)
+  stop()
+  expect(seen).toEqual([])
+
+  f.switchEditor()
+  const switching = watch(f.history.busy, (busy) => seen.push(busy), { flush: 'sync' })
+  await f.history.initialize()
+  switching()
+  expect(seen).toEqual([true, false])
 })
 
 test('opening the panel and repeatedly creating drafts does not persist empty chats', async () => {

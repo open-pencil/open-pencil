@@ -3,7 +3,7 @@ import { describe, test, expect } from 'bun:test'
 import { solidFill } from '#core-tests/helpers/figma-api'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { sceneNodeToKiwi } from '@open-pencil/fig/node-change'
+import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph, type Stroke } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
@@ -203,14 +203,13 @@ describe('Kiwi serialization', () => {
     const graph = new SceneGraph()
     const node = rectWithStroke(graph, 'R', { align: 'OUTSIDE' })
 
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       node,
       { sessionID: 1, localID: 0 },
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     expect(changes[0].strokeAlign).toBe('OUTSIDE')
@@ -220,14 +219,13 @@ describe('Kiwi serialization', () => {
     const graph = new SceneGraph()
     const node = rectWithStroke(graph, 'R')
 
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       node,
       { sessionID: 1, localID: 0 },
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     expect(changes[0].strokeAlign).toBe('CENTER')
@@ -245,14 +243,13 @@ describe('Kiwi serialization', () => {
     })
 
     const updated = getNodeOrThrow(graph, node.id)
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       updated,
       { sessionID: 1, localID: 0 },
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     expect(changes[0].borderStrokeWeightsIndependent).toBe(true)
@@ -266,14 +263,13 @@ describe('Kiwi serialization', () => {
     const graph = new SceneGraph()
     const node = rectWithStroke(graph, 'R')
 
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       node,
       { sessionID: 1, localID: 0 },
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     expect(changes[0].borderStrokeWeightsIndependent).toBeUndefined()
@@ -295,11 +291,36 @@ describe('FigmaAPI stroke properties', () => {
     expect(raw.borderTopWeight).toBe(5)
   })
 
-  test('strokeBottomWeight getter returns borderBottomWeight', () => {
+  test('strokeBottomWeight getter returns borderBottomWeight once the sides are apart', () => {
     const api = new FigmaAPI(new SceneGraph())
     const frame = api.createFrame()
-    graphOf(api).updateNode(frame.id, { borderBottomWeight: 7 })
+    graphOf(api).updateNode(frame.id, { borderBottomWeight: 7, independentStrokeWeights: true })
     expect(frame.strokeBottomWeight).toBe(7)
+  })
+
+  // Figma desktop 126: a 2px stroke reads 2 on every side until a side is set apart.
+  test('side weights read the stroke weight while the sides are not apart', () => {
+    const api = new FigmaAPI(new SceneGraph())
+    const frame = api.createFrame()
+    frame.strokes = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+    frame.strokeWeight = 2
+    const sides = [frame.strokeTopWeight, frame.strokeRightWeight, frame.strokeBottomWeight]
+    expect([...sides, frame.strokeLeftWeight]).toEqual([2, 2, 2, 2])
+  })
+
+  // Figma desktop 126: sides 1, 2, 3, 4 given a stroke weight of 5 read 5 on every side.
+  test('strokeWeight gives every side its weight once the sides are apart', () => {
+    const api = new FigmaAPI(new SceneGraph())
+    const frame = api.createFrame()
+    frame.strokes = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+    frame.strokeTopWeight = 1
+    frame.strokeRightWeight = 2
+    frame.strokeBottomWeight = 3
+    frame.strokeLeftWeight = 4
+    frame.strokeWeight = 5
+    const sides = [frame.strokeTopWeight, frame.strokeRightWeight, frame.strokeBottomWeight]
+    expect([...sides, frame.strokeLeftWeight]).toEqual([5, 5, 5, 5])
+    expect(graphOf(api).getNode(frame.id)?.independentStrokeWeights).toBe(false)
   })
 
   test('strokeAlign getter returns first stroke align', () => {

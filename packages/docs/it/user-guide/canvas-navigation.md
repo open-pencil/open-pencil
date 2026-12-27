@@ -42,6 +42,14 @@ Per far riempire la tela con ciò che hai selezionato, premi <Keys mac="⇧ 2" o
 
 Ogni pagina ricorda dove ti trovavi l’ultima volta che l’hai vista.
 
+## Vedere tutta la pagina
+
+La minimappa nell’angolo della canvas mostra tutta la pagina, e il rettangolo blu la parte che stai guardando. Per nasconderla, fai clic destro e scegli **Nascondi minimappa**; **Visualizza → Minimappa**, o **Minimappa** nel menu dello zoom, la fa ricomparire.
+
+- Fai clic su un punto della minimappa per andarci.
+- Trascina il rettangolo per spostarti.
+- Scorri sopra la minimappa per lo zoom e fai doppio clic per adattare tutto alla vista.
+
 ## Misurare le distanze
 
 1. Seleziona un livello.

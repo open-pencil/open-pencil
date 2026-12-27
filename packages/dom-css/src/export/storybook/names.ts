@@ -18,9 +18,12 @@ export function claimName(
 const NOT_IDENTIFIER_PART = /[^\p{ID_Continue}]/gu
 const IDENTIFIER_START = /^\p{ID_Start}/u
 
-/** A PascalCase JavaScript identifier for `text`, prefixed with `fallback` when it cannot start one. */
+/**
+ * A PascalCase JavaScript identifier for `text`, prefixed with `fallback` when it cannot start one.
+ * Letters and digits in a style, such as `𝐁𝐨𝐥𝐝` or `𝟐`, are written plain.
+ */
 export function identifierName(text: string, fallback: string): string {
-  const name = pascalCase(text).replace(NOT_IDENTIFIER_PART, '')
+  const name = pascalCase(text.normalize('NFKC')).replace(NOT_IDENTIFIER_PART, '')
   return IDENTIFIER_START.test(name) ? name : `${fallback}${name}`
 }
 

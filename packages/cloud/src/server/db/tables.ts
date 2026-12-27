@@ -2,7 +2,9 @@ import type { EnrollmentStatus } from '#cloud/admin/enrollment/service'
 import type {
   CloudSignInMethod,
   CommentEmailSetting,
+  DocumentCredit,
   DocumentPermission,
+  SavedLayerStatus,
   WorkspaceRole
 } from '#cloud/contract'
 import type {
@@ -14,6 +16,10 @@ import type * as OAuth from '#cloud/server/oauth/tables'
 import type { UsageTables } from '#cloud/server/usage/tables'
 import type { Account, Session } from 'better-auth'
 import type { ColumnType, Generated, Insertable, Selectable, Updateable } from 'kysely'
+
+import type { DocumentVersionTable } from './document-version'
+import type { TransactionalEmailTable } from './email'
+import type { WebhookDeliveryTable, WebhookEndpointTable } from './webhooks'
 
 export type TimestampColumn = ColumnType<Date, Date | string | undefined, Date | string | null>
 
@@ -94,10 +100,16 @@ export interface DocumentTable {
   name: string
   /** What the file is, in a few sentences, for the community gallery; see migration 020. */
   description: Generated<string | null>
-  /** A design or a board; see migration 027. */
+  /** The SPDX license it is shared under; see migration 025. */
+  license: Generated<string | null>
+  /** The works it credits; see migration 025. Written as JSON text, not a Postgres array. */
+  credits: ColumnType<DocumentCredit[] | null, string | null | undefined, string | null>
+  /** A design, a board, or slides; see migrations 004 and 021. */
   kind: Generated<'design' | 'board' | 'slides'>
   currentRevisionId: string | null
   collaborationEpoch: Generated<number>
+  /** The newest format an editor recorded the document's room in (`026_collaboration_format`). */
+  collaborationFormat: Generated<number>
   version: Generated<number>
   createdBy: string
   createdAt: TimestampColumn
@@ -214,6 +226,8 @@ export interface DocumentRevisionTable {
   storageObjectId: string
   /** The workspace image drawn as the revision's cover, or null for none; see migration 022. */
   coverChecksum: Generated<string | null>
+  /** Its layers with a status, or null when its save reported none; see migration 027. */
+  statuses: ColumnType<SavedLayerStatus[] | null, string | null | undefined, string | null>
   createdBy: string
   createdAt: TimestampColumn
 }
@@ -237,19 +251,7 @@ export interface RevisionImageTable {
 }
 
 /** A revision kept in the document's history; see migration 021. */
-export interface DocumentVersionTable {
-  id: string
-  documentId: string
-  revisionId: string
-  kind: 'checkpoint' | 'named'
-  name: string | null
-  description: string | null
-  createdBy: string
-  restoredFromVersionId: string | null
-  createdAt: TimestampColumn
-}
-
-export type UploadKind = 'revision' | 'image'
+export type UploadKind = 'revision' | 'image' | 'library'
 
 export interface UploadTable {
   id: string
@@ -315,7 +317,7 @@ export interface PasskeyTable {
   name: string | null
   publicKey: string
   userId: string
-  credentialID: string
+  credentialId: string
   counter: number
   deviceType: string
   backedUp: boolean
@@ -441,43 +443,6 @@ export interface UploadStorageReservationTable {
   createdAt: TimestampColumn
 }
 
-export type TransactionalEmailStatus = 'pending' | 'sending' | 'accepted' | 'failed' | 'suppressed'
-
-/**
- * Kinds that rows may still hold although nothing sends them now: the beta's invitation letter,
- * which approved the official deployment's waitlist. Delivered ones stay in the outbox as history.
- */
-export const RETIRED_TRANSACTIONAL_EMAIL_KINDS = ['enrollment-invited'] as const
-export type RetiredTransactionalEmailKind = (typeof RETIRED_TRANSACTIONAL_EMAIL_KINDS)[number]
-
-/** Whether a stored email is one Cloud still sends, rather than a retired kind kept as history. */
-export function isSendableEmailKind(
-  kind: TransactionalEmailKind | RetiredTransactionalEmailKind
-): kind is TransactionalEmailKind {
-  return !(RETIRED_TRANSACTIONAL_EMAIL_KINDS as readonly string[]).includes(kind)
-}
-
-export interface TransactionalEmailTable {
-  id: string
-  idempotencyKey: string
-  kind: TransactionalEmailKind | RetiredTransactionalEmailKind
-  recipientEmailNormalized: string
-  payloadEncrypted: string | null
-  /** The language the email is written in. */
-  locale: Generated<EmailLocale>
-  status: TransactionalEmailStatus
-  attemptCount: Generated<number>
-  nextAttemptAt: TimestampColumn
-  claimId: string | null
-  claimedAt: TimestampColumn | null
-  transport: string | null
-  transportMessageId: string | null
-  lastErrorCode: string | null
-  createdAt: TimestampColumn
-  updatedAt: TimestampColumn
-  acceptedAt: TimestampColumn | null
-}
-
 export type TransactionalEmailPayload = TransactionalEmailPayloadByKind[TransactionalEmailKind]
 
 export interface EnrollmentTable {
@@ -576,6 +541,8 @@ export interface CloudDatabase extends UsageTables {
   oauthAccessToken: OAuth.OAuthAccessTokenTable
   oauthRefreshToken: OAuth.OAuthRefreshTokenTable
   oauthConsent: OAuth.OAuthConsentTable
+  webhookEndpoint: WebhookEndpointTable
+  webhookDelivery: WebhookDeliveryTable
 }
 
 export type NewTransactionalEmail = Insertable<TransactionalEmailTable>
@@ -585,6 +552,7 @@ export type NewWorkspace = Insertable<WorkspaceTable>
 export type WorkspaceUpdate = Updateable<WorkspaceTable>
 export type Document = Selectable<DocumentTable>
 export type NewDocument = Insertable<DocumentTable>
+export type DocumentUpdate = Updateable<DocumentTable>
 export type DocumentRevision = Selectable<DocumentRevisionTable>
 export type DocumentVersion = Selectable<DocumentVersionTable>
 export type NewDocumentRevision = Insertable<DocumentRevisionTable>
@@ -598,3 +566,5 @@ export type StorageObject = Selectable<StorageObjectTable>
 export type NewStorageObject = Insertable<StorageObjectTable>
 export type Upload = Selectable<UploadTable>
 export type NewUpload = Insertable<UploadTable>
+
+export type { DocumentVersionTable } from './document-version'

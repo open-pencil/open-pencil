@@ -147,7 +147,8 @@ export const STICKY_KIND: GeneratedFrameKind = {
   text: (graph, frame) => stickySublayers(graph, frame)?.body,
   rotates: false,
   resizes: false,
-  namedByText: true
+  namedByText: true,
+  textSelection: 'all'
 }
 
 export interface StickyContent {

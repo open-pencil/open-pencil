@@ -4,6 +4,7 @@ import {
   color,
   createGridScene,
   isPending,
+  pixelAt,
   renderFramesWhile,
   renderUntilSettled,
   steppedClock,
@@ -11,8 +12,10 @@ import {
 } from '#core-tests/canvas/renderer/tiles/helpers'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 
-import { TiledSceneController } from '#core/canvas/renderer/tiles'
+import { TiledSceneController, type TiledSceneFrameResult } from '#core/canvas/renderer/tiles'
+import { exactTileLevel } from '#core/canvas/renderer/tiles/geometry'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -67,7 +70,9 @@ describe('tile scheduling', () => {
 
   test('zooms over the quantized step rendered mid-gesture and the exact level once it pauses', () => {
     const { graph, surface, renderer, pageId } = createGridScene(ck)
-    const controller = stillController()
+    // Time stands still within a frame, so every tile is free; the test moves it between frames.
+    let time = 0
+    const controller = new TiledSceneController({ now: () => time })
     try {
       const result = renderUntilSettled(controller, { renderer, graph })
       expect(result.covered).toBe(true)
@@ -80,13 +85,21 @@ describe('tile scheduling', () => {
       expect(moving.covered).toBe(false)
       expect(moving.metrics.interruptibleCompleted).toBeGreaterThan(0)
       expect(controller.isRendered({ pageId, level: 2 ** 0.5, x: 0, y: 0 })).toBe(true)
-      expect(controller.isRendered({ pageId, level: 1.3, x: 0, y: 0 })).toBe(false)
+      expect(controller.isRendered({ pageId, level: exactTileLevel(1.3), x: 0, y: 0 })).toBe(false)
       expect(moving.fallbackTileCount).toBeGreaterThan(0)
       expect(moving.uncoveredAreaCount).toBe(0)
 
-      // The zoom pauses at that level: the exact level renders under the moving budget.
+      // A frame between two wheel events sees the same scale: that is no pause, and the exact
+      // level, which the next event leaves, is not rendered.
+      time += 16
+      controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 1)
+      expect(controller.isRendered({ pageId, level: exactTileLevel(1.3), x: 0, y: 0 })).toBe(false)
+
+      // The zoom holds that scale: the exact level renders under the moving budget.
+      time += 100
       const paused = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 1)
       expect(paused.metrics.interruptibleCompleted).toBeGreaterThan(0)
+      expect(controller.isRendered({ pageId, level: exactTileLevel(1.3), x: 0, y: 0 })).toBe(true)
 
       renderer.navigationPhase = 'idle'
       const settled = renderFramesWhile(
@@ -140,6 +153,54 @@ describe('tile scheduling', () => {
       expect(panning.covered).toBe(false)
       expect(panning.fallbackTileCount).toBeGreaterThan(0)
       expect(panning.fallbackTileCount).toBeLessThan(visibleTiles)
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
+
+  test('shows what a view jumps to whole, as when it follows an agent there', () => {
+    const { graph, surface, renderer, pageId } = createGridScene(ck)
+    // Far right of the grid, never drawn before the view moves there: many layers, as a spec
+    // has, whose pictures take frames to record.
+    for (let index = 0; index < 8 * 5; index++) {
+      graph.createNode('RECTANGLE', pageId, {
+        x: 5000 + (index % 8) * 160,
+        y: Math.floor(index / 8) * 160,
+        width: 160,
+        height: 160,
+        fills: color(1, 0, 0)
+      })
+    }
+    const clock = steppedClock()
+    const controller = new TiledSceneController({ now: clock.now })
+    try {
+      // Only the visible tiles: no background stage has drawn a stand-in there yet.
+      renderFramesWhile(controller, { renderer, graph }, 12, isPending)
+      clock.step = 10
+      renderer.panX = -5000
+      // A point in each of the four tile columns the view spans, the partial first one too.
+      const points: [number, number][] = [
+        [60, 256],
+        [60, 656],
+        [256, 256],
+        [768, 256],
+        [1152, 256],
+        [256, 656],
+        [768, 656],
+        [1152, 656]
+      ]
+      const isRed = ([r = 0, g = 0, b = 0]: number[]) => r > 200 && g < 60 && b < 60
+      const redCount = () => points.filter(([x, y]) => isRed(pixelAt(ck, surface, x, y))).length
+      const counts: number[] = []
+      for (let frame = 0; frame < 120 && counts.at(-1) !== points.length; frame++) {
+        // The page colour under the tiles, as the renderer paints it before them.
+        surface.getCanvas().clear(ck.WHITE)
+        controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 0)
+        counts.push(redCount())
+      }
+      expect(counts.at(-1)).toBe(points.length)
+      expect(counts.filter((count) => count !== 0 && count !== points.length)).toEqual([])
     } finally {
       controller.destroy()
       renderer.destroy()
@@ -226,7 +287,7 @@ describe('tile scheduling', () => {
     }
   })
 
-  test('counts areas no level covers and keeps a moving frame within its budget', () => {
+  test('counts areas no level covers, and pans over them a tile a frame, presented as it lands', () => {
     const { graph, surface, renderer } = createGridScene(ck)
     let time = 0
     const controller = new TiledSceneController({ now: () => (time += 10) })
@@ -245,14 +306,14 @@ describe('tile scheduling', () => {
       expect(idle.metrics.interruptibleCompleted).toBe(1)
       expect(idle.uncoveredAreaCount).toBe(visibleTiles)
 
-      // Panning, a job estimated over the budget is skipped and the holes stay page colour.
+      // Panning, a tile no level stands in for is mandatory however dear, but the frame still
+      // stops after one; it presents as it lands, beside the tile the idle frame rendered.
       renderer.navigationPhase = 'pan'
       const panning = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 1)
+      expect(panning.metrics.mandatoryCompleted).toBe(1)
       expect(panning.metrics.interruptibleCompleted).toBe(0)
-      // Every queued tile is too dear, and each is tried before the frame gives up.
-      expect(panning.metrics.skippedWithFallback).toBe(visibleTiles - 1)
       expect(panning.fallbackTileCount).toBe(0)
-      expect(panning.uncoveredAreaCount).toBe(visibleTiles)
+      expect(panning.uncoveredAreaCount).toBe(visibleTiles - 2)
       expect(panning.pending).toBe(true)
 
       // Idle again, the level presents once its last tile renders.
@@ -260,9 +321,59 @@ describe('tile scheduling', () => {
       let settled = panning
       for (let frame = 0; frame < 60 && !settled.covered; frame++) {
         settled = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 1)
-        expect(settled.uncoveredAreaCount).toBe(settled.covered ? 0 : visibleTiles)
+        // The tiles the pan presented stay presented until the level is whole.
+        expect(settled.uncoveredAreaCount).toBeLessThan(visibleTiles - 1)
       }
       expect(settled.covered).toBe(true)
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
+
+  test('a pan released after its first frame, which redrew from scratch, presents as tiles land', () => {
+    const { graph, surface, renderer } = createGridScene(ck)
+    let time = 0
+    const controller = new TiledSceneController({ now: () => (time += 10) })
+    try {
+      // A fresh controller redraws from scratch on its first frame, as a page switch does.
+      renderer.navigationPhase = 'pan'
+      controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 1)
+      renderer.navigationPhase = 'settling'
+      const landed = renderFramesWhile(
+        controller,
+        { renderer, graph },
+        60,
+        (frame) => frame.metrics.mandatoryCompleted === 0,
+        1,
+        1
+      )
+      const visibleTiles = 3 * 2
+      expect(landed.covered).toBe(false)
+      expect(landed.uncoveredAreaCount).toBeLessThan(visibleTiles)
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
+
+  test('a zoom after a pan that settles without a zoom frame presents its level whole', () => {
+    const { graph, renderer } = createGridScene(ck)
+    let time = 0
+    const controller = new TiledSceneController({ now: () => (time += 10) })
+    const frames = (again: (frame: TiledSceneFrameResult) => boolean) =>
+      renderFramesWhile(controller, { renderer, graph }, 60, again, 1, 1)
+    try {
+      renderer.navigationPhase = 'pan'
+      frames((frame) => frame.metrics.mandatoryCompleted === 0)
+      // Wheel and pinch input may apply a zoom and settle before any frame sees the zoom phase.
+      renderer.zoom = 2
+      renderer.navigationPhase = 'settling'
+      const zoomed = frames((frame) => frame.metrics.mandatoryCompleted === 0)
+      const visibleTiles = 3 * 2
+      const exact = visibleTiles - zoomed.fallbackTileCount - zoomed.uncoveredAreaCount
+      expect(zoomed.covered).toBe(false)
+      expect(exact).toBe(0)
     } finally {
       controller.destroy()
       renderer.destroy()
@@ -294,6 +405,158 @@ describe('tile scheduling', () => {
       renderer.destroy()
     }
   })
+
+  test('counts each frame that records part of a visible tile as progress until it lands', () => {
+    const { graph, surface, renderer } = createGridScene(ck)
+    let time = 0
+    const controller = new TiledSceneController({ now: () => (time += 10) })
+    try {
+      const progressByFrame: number[] = []
+      let covered = false
+      while (!covered && progressByFrame.length < 300) {
+        covered = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 0).covered
+        progressByFrame.push(controller.visibleTileProgress)
+      }
+      expect(covered).toBe(true)
+      expect(progressByFrame.length).toBeGreaterThan(3)
+      expect(progressByFrame).toEqual(progressByFrame.map((_, frame) => frame + 1))
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
+
+  test.each([
+    {
+      change: 'layer edits',
+      edit: (controller: TiledSceneController, graph: SceneGraph, nodeIds: string[]) => {
+        for (const nodeId of nodeIds) {
+          controller.invalidateNode(nodeId, graph)
+        }
+      }
+    },
+    {
+      change: 'previews of the same images decoding again',
+      edit: (controller: TiledSceneController, graph: SceneGraph, nodeIds: string[]) => {
+        for (const nodeId of nodeIds) {
+          controller.invalidateNode(nodeId, graph)
+        }
+        controller.startRecordingPassForPreviews(new Set(['churned']))
+      }
+    },
+    {
+      change: 'structure changes too many to apply one subtree at a time',
+      edit: (controller: TiledSceneController, graph: SceneGraph, nodeIds: string[]) => {
+        for (const nodeId of nodeIds) {
+          controller.invalidateStructure(nodeId, graph.getNode(nodeId)?.parentId)
+        }
+      }
+    }
+  ])('does not count pictures re-recorded for $change every frame', ({ edit }) => {
+    const { graph, surface, renderer, pageId } = createGridScene(ck)
+    let time = 0
+    const controller = new TiledSceneController({ now: () => (time += 10) })
+    const nodeIds = graph.getChildren(pageId).map((node) => node.id)
+    try {
+      const progressByFrame: number[] = []
+      for (let frame = 0; frame < 100; frame++) {
+        edit(controller, graph, nodeIds)
+        const result = controller.renderFrame(renderer, surface.getCanvas(), graph, frame + 1, 0)
+        expect(result.covered).toBe(false)
+        progressByFrame.push(controller.visibleTileProgress)
+      }
+      expect(progressByFrame.at(-1)).toBe(progressByFrame[9])
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
+
+  test('keeps counting progress when new fonts make the open record its pictures again', () => {
+    const { graph, surface, renderer } = createGridScene(ck)
+    let time = 0
+    const controller = new TiledSceneController({ now: () => (time += 10) })
+    try {
+      const progressByFrame: number[] = []
+      let covered = false
+      while (!covered && progressByFrame.length < 300) {
+        if (progressByFrame.length === 2) {
+          renderer.fontGeneration++
+        }
+        covered = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 0).covered
+        progressByFrame.push(controller.visibleTileProgress)
+      }
+      expect(covered).toBe(true)
+      expect(progressByFrame).toEqual(progressByFrame.map((_, frame) => frame + 1))
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
+
+  test('keeps counting progress when decoded images make the open record its pictures again', () => {
+    const { graph, surface, renderer, pageId } = createGridScene(ck)
+    let time = 0
+    const controller = new TiledSceneController({ now: () => (time += 10) })
+    const nodeIds = graph.getChildren(pageId).map((node) => node.id)
+    try {
+      const progressByFrame: number[] = []
+      let covered = false
+      while (!covered && progressByFrame.length < 300) {
+        if (progressByFrame.length === 2) {
+          for (const nodeId of nodeIds) {
+            controller.invalidateNode(nodeId, graph)
+          }
+          controller.startRecordingPassForPreviews(new Set(['decoded']))
+        }
+        covered = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 0).covered
+        progressByFrame.push(controller.visibleTileProgress)
+      }
+      expect(covered).toBe(true)
+      expect(progressByFrame).toEqual(progressByFrame.map((_, frame) => frame + 1))
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
+
+  test.each([
+    { secondDecode: 'at another size', secondKey: 'image:preview:512', keepsCounting: true },
+    { secondDecode: 'again at the same size', secondKey: 'image:preview:128', keepsCounting: false }
+  ])(
+    'after an image decodes, its preview decoding $secondDecode keeps progress counting: $keepsCounting',
+    ({ secondKey, keepsCounting }) => {
+      const { graph, surface, renderer, pageId } = createGridScene(ck)
+      let time = 0
+      const controller = new TiledSceneController({ now: () => (time += 10) })
+      const imageUsers = graph.getChildren(pageId).map((node) => node.id)
+      const decodeAtFrame = new Map([
+        [1, 'image:preview:128'],
+        [4, secondKey]
+      ])
+      try {
+        const progressByFrame: number[] = []
+        let covered = false
+        while (!covered && progressByFrame.length < 300) {
+          const decodedKey = decodeAtFrame.get(progressByFrame.length)
+          if (decodedKey) {
+            for (const nodeId of imageUsers) {
+              controller.invalidateNode(nodeId, graph)
+            }
+            controller.startRecordingPassForPreviews(new Set([decodedKey]))
+          }
+          covered = controller.renderFrame(renderer, surface.getCanvas(), graph, 1, 0).covered
+          progressByFrame.push(controller.visibleTileProgress)
+        }
+        expect(covered).toBe(true)
+        const countedEveryFrame = progressByFrame.every((progress, frame) => progress === frame + 1)
+        expect(countedEveryFrame).toBe(keepsCounting)
+      } finally {
+        controller.destroy()
+        renderer.destroy()
+      }
+    }
+  )
 
   test('renders the tile under the viewport centre first', () => {
     const { graph, renderer, pageId } = createGridScene(ck)

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { addCloudServer, cloudServers, removeCloudServer } from '@/app/cloud/servers/store'
+import { cloudConnection } from '@/app/cloud/sessions/connection'
 import { forgetCloudAccountCopies } from '@/app/cloud/sessions/forget'
 import { signOutOfCloud } from '@/app/cloud/sessions/sign-out'
 import { CLOUD_STORAGE_PROVIDER_ID } from '@/app/cloud/sessions/token'
@@ -11,6 +12,7 @@ import {
   resetLocalCanvasStoreForTests,
   type LocalSyncStatus
 } from '@/app/storage/local-store'
+import { createMemoryOutbox, getOutbox, resetOutboxForTests } from '@/app/storage/sync'
 
 import { cloudDiscoveryFixture } from '#tests/helpers/cloud/discovery'
 
@@ -31,6 +33,7 @@ beforeEach(async () => {
   await clearRecentFiles()
 })
 afterEach(async () => {
+  resetOutboxForTests()
   for (const server of cloudServers.value) removeCloudServer(server.id)
   await clearRecentFiles()
 })
@@ -55,11 +58,15 @@ describe('forgetting a Cloud account on this device', () => {
     await keepCopy('uploaded', 'a', 'synced')
     await keepCopy('unsent', 'a', 'pending')
     await keepCopy('other-server', 'b', 'synced')
+    // Uploaded, with a save set aside for it still queued, as on a conflict.
+    await keepCopy('queued', 'a', 'synced')
+    resetOutboxForTests(createMemoryOutbox())
+    await getOutbox().enqueue({ canvasId: 'queued', type: 'putCanvas', revision: 0 })
 
     await forgetCloudAccountCopies('a')
 
     const kept = await getLocalCanvasStore().listMetas(true)
-    expect(kept.map(({ id }) => id).toSorted()).toEqual(['other-server', 'unsent'])
+    expect(kept.map(({ id }) => id).toSorted()).toEqual(['other-server', 'queued', 'unsent'])
   })
 
   test('signs out even when the copies cannot be removed', async () => {
@@ -83,6 +90,8 @@ describe('forgetting a Cloud account on this device', () => {
 
       expect(recentFiles.value).toEqual([])
       expect(cloudServers.value[0]?.account).toBeNull()
+      // Shown signed out at once, never left checking for a refresh that may not come.
+      expect(cloudConnection(server.id).state).toBe('signed-out')
     } finally {
       warn.mockRestore()
     }

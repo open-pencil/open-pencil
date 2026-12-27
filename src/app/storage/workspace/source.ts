@@ -1,4 +1,3 @@
-import type { StorageDocument, StorageLocation } from '@/app/integrations/storage'
 import {
   activeStorageProviderID,
   createStorageAdapter,
@@ -6,12 +5,14 @@ import {
   sameStorageLocation,
   storageLocationOf
 } from '@/app/integrations/storage'
+import type { StorageDocument, StorageLocation } from '@/app/integrations/storage'
 import {
   getLocalCanvasStore,
   type LocalCanvasMeta,
   type LocalCanvasStore
 } from '@/app/storage/local-store'
 import { reconcileStorageDocuments } from '@/app/storage/reconcile'
+import { documentsWithQueuedSaves } from '@/app/storage/sync'
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 export type StorageWorkspaceSnapshot = {
@@ -89,7 +90,11 @@ export function createStorageWorkspaceSource(
         if (isCurrent(requested)) onSnapshot({ documents: localDocuments, configured })
         throw error
       }
-      const reconciliation = reconcileStorageDocuments(local, remote)
+      const reconciliation = reconcileStorageDocuments(
+        local,
+        remote,
+        await documentsWithQueuedSaves()
+      )
       await purgeUnchangedCopies(localStore, local, reconciliation.localIdsToPurge)
       for (const document of reconciliation.remoteDocumentsToSeed) {
         await localStore.upsertIndexMeta({

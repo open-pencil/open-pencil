@@ -27,8 +27,10 @@ export function inLayoutFlow(child: SceneNode): boolean {
 
 /** The children an auto layout frame places in its flow, in order. */
 export function flowChildren(graph: SceneGraph, frame: SceneNode): SceneNode[] {
-  return frame.childIds.flatMap((id) => {
+  const children: SceneNode[] = []
+  for (const id of frame.childIds) {
     const child = graph.getNode(id)
-    return child && inLayoutFlow(child) ? [child] : []
-  })
+    if (child && inLayoutFlow(child)) children.push(child)
+  }
+  return children
 }

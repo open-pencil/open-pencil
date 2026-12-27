@@ -1,4 +1,5 @@
 ---
+pageClass: guide
 title: OpenPencil Cloud
 description: Keep documents on OpenPencil Cloud or your team's own server, share them, and edit them together.
 ---
@@ -12,6 +13,16 @@ import CloudActions from '../.vitepress/theme/cloud/CloudActions.vue'
 Design together in OpenPencil. Cloud keeps your files with you on every device, so you can share them with a link and edit them together live.
 
 <CloudActions />
+
+<GuideImage name="cloud/documents/home" alt="Home showing a team workspace's documents on OpenPencil Cloud" />
+
+## What You Can Do
+
+- [Save documents](./documents) to a workspace, and go back to any earlier version.
+- [Share a document](./sharing) by email or link, embed it in another site, or put your team in a workspace.
+- [Edit together](./sharing#edit-together), with everyone's cursors and edits live.
+- [Use AI](./ai) with your plan's credits, without a key of your own.
+- [Connect apps](./apps) such as ChatGPT, Claude, and Grok to one workspace.
 
 ## Hosted or Your Own Server
 

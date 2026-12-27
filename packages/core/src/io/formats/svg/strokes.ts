@@ -1,13 +1,31 @@
 import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { booleanOutlines } from './boolean/outline'
+import { nextDefId, strokeReach, svgStrokeAttrs } from './defs'
 import type { SVGExportContext } from './defs'
-import { nextDefId } from './defs'
 import { svg, svgElement, type SVGNode } from './node'
-import { boxOutlinePath, nodeOutlinePath, round, shapeWithTextOutlinePath } from './paths'
-import { outlineClips } from './regions'
+import {
+  boxOutlinePath,
+  geometryBlobToSVGPath,
+  nodeOutlinePath,
+  round,
+  shapeWithTextOutlinePath
+} from './paths'
+import { outlineClips, type FillOutline } from './regions'
 
 type Attrs = Record<string, string | number | undefined>
+
+/** The band a text's stroke fills, and the glyphs an inside or outside stroke keeps to a side of. */
+export interface SVGTextStroke {
+  band: FillOutline[]
+  /** The box around the band, in the layer's own axes. */
+  bounds: Rect
+  glyphs: FillOutline[] | null
+}
+
+/** Where the canvas draws a text's stroke, or null for one drawn from its saved geometry. */
+export type SVGTextStrokes = (node: SceneNode, stroke: Stroke) => SVGTextStroke | null
 
 /**
  * The closed outline an aligned stroke follows, as path data in the layer's box: a FigJam shape's,
@@ -48,6 +66,23 @@ export function alignedStroke(
 }
 
 /**
+ * A mask that keeps what lies in `region` outside `outlines`. Cutting by even-odd would reopen
+ * what an outline fills by nonzero winding, so a mask cuts.
+ */
+function outsideMask(id: string, region: Rect, outlines: readonly FillOutline[]): SVGNode {
+  return svgElement('mask', { id, maskUnits: 'userSpaceOnUse', ...region }, [
+    svg('rect', { ...region, fill: '#fff' }),
+    ...outlines.map(({ d, windingRule }) =>
+      svg('path', {
+        d,
+        fill: '#000',
+        'fill-rule': windingRule === 'EVENODD' ? 'evenodd' : undefined
+      })
+    )
+  ])
+}
+
+/**
  * A stroke inside or outside the layer's outline, as the canvas draws it: centred at twice its
  * weight and clipped to the outline, or to everything around it.
  */
@@ -67,28 +102,20 @@ export function alignedStrokeElement(
     ctx.defs.push(svgElement('clipPath', { id: clipId }, clips))
   } else {
     // A box wide enough for the stroke, its mitred tips included, with the outline cut out of it.
-    // The doubled stroke mitres out to its weight times the miter limit.
-    const margin = stroke.weight * Math.max(2, node.strokeMiterLimit)
+    const margin = strokeReach(stroke, node)
     const left = round(-margin)
     const top = round(-margin)
     const right = round(node.width + margin)
     const bottom = round(node.height + margin)
     const around = `M${left} ${top}H${right}V${bottom}H${left}Z`
     if (combined) {
-      // Cutting by even-odd would reopen what an outline fills by nonzero winding, so a mask cuts.
       keptBy = 'mask'
-      const region = { x: left, y: top, width: right - left, height: bottom - top }
       ctx.defs.push(
-        svgElement('mask', { id: clipId, maskUnits: 'userSpaceOnUse', ...region }, [
-          svg('path', { d: around, fill: '#fff' }),
-          ...combined.map(({ d, windingRule }) =>
-            svg('path', {
-              d,
-              fill: '#000',
-              'fill-rule': windingRule === 'EVENODD' ? 'evenodd' : undefined
-            })
-          )
-        ])
+        outsideMask(
+          clipId,
+          { x: left, y: top, width: right - left, height: bottom - top },
+          combined
+        )
       )
     } else {
       ctx.defs.push(
@@ -109,4 +136,93 @@ export function alignedStrokeElement(
       [keptBy]: `url(#${clipId})`
     })
   ]
+}
+
+export function strokeGeometryElements(
+  node: SceneNode,
+  strokeAttrs: Attrs,
+  attrs: Attrs = {}
+): SVGNode[] {
+  return node.strokeGeometry.flatMap(({ commandsBlob, windingRule }) => {
+    const d = geometryBlobToSVGPath(commandsBlob)
+    return d ? [strokeOutlineElement({ d, windingRule }, strokeAttrs, attrs)] : []
+  })
+}
+
+/** A stroke's outline, filled with the stroke's paint. */
+function strokeOutlineElement(
+  { d, windingRule }: FillOutline,
+  strokeAttrs: Attrs,
+  attrs: Attrs = {}
+): SVGNode {
+  return svg('path', {
+    d,
+    fill: strokeAttrs.stroke,
+    'fill-opacity': strokeAttrs['stroke-opacity'],
+    'fill-rule': windingRule === 'EVENODD' ? 'evenodd' : undefined,
+    stroke: 'none',
+    ...attrs
+  })
+}
+
+/** The clip or mask that keeps a text's stroke inside or outside its glyphs. */
+function keptToSide(
+  stroke: Stroke,
+  bounds: Rect,
+  glyphs: readonly FillOutline[],
+  ctx: SVGExportContext
+): Attrs {
+  if (stroke.align === 'INSIDE') {
+    const clipId = nextDefId(ctx, 'clip')
+    ctx.defs.push(svgElement('clipPath', { id: clipId }, outlineClips(glyphs)))
+    return { 'clip-path': `url(#${clipId})` }
+  }
+  const maskId = nextDefId(ctx, 'mask')
+  const x = Math.floor(bounds.x)
+  const y = Math.floor(bounds.y)
+  const width = Math.ceil(bounds.x + bounds.width) - x
+  const height = Math.ceil(bounds.y + bounds.height) - y
+  ctx.defs.push(outsideMask(maskId, { x, y, width, height }, glyphs))
+  return { mask: `url(#${maskId})` }
+}
+
+/** Each stroke of a text where the canvas draws it, or null when the canvas outlines none. */
+function outlinedTextStrokes(
+  node: SceneNode,
+  visibleStrokes: Stroke[],
+  ctx: SVGExportContext
+): SVGNode[] | null {
+  const elements: SVGNode[] = []
+  for (const stroke of visibleStrokes) {
+    const outline = ctx.textStrokes?.(node, stroke)
+    if (!outline) return null
+    const strokeAttrs = svgStrokeAttrs([stroke], node, ctx)
+    if (!strokeAttrs.stroke) continue
+    const side = outline.glyphs ? keptToSide(stroke, outline.bounds, outline.glyphs, ctx) : {}
+    for (const band of outline.band) elements.push(strokeOutlineElement(band, strokeAttrs, side))
+  }
+  return elements
+}
+
+export function textStrokeElements(
+  node: SceneNode,
+  visibleStrokes: Stroke[],
+  ctx: SVGExportContext
+): SVGNode[] {
+  const outlined = outlinedTextStrokes(node, visibleStrokes, ctx)
+  if (outlined) return outlined
+  if (node.strokeGeometry.length === 0) {
+    return []
+  }
+  const strokeAttrs = svgStrokeAttrs(visibleStrokes, node, ctx)
+  if (!strokeAttrs.stroke) {
+    return []
+  }
+  const clippedToTextBox = visibleStrokes[0].align === 'INSIDE'
+  if (!clippedToTextBox) {
+    return strokeGeometryElements(node, strokeAttrs)
+  }
+  const clipId = nextDefId(ctx, 'clip')
+  ctx.defs.push(svg('clipPath', { id: clipId }, svg('path', { d: boxOutlinePath(node) })))
+  return strokeGeometryElements(node, strokeAttrs, { 'clip-path': `url(#${clipId})` })
 }

@@ -1,15 +1,19 @@
-import type { DesignElement, DesignElementMode } from '#dom-css/types'
+import { isShadowCarrier } from '#dom-css/shadow-carrier'
+import type { DesignElement, DesignElementMode, DesignStyleDeclaration } from '#dom-css/types'
 import { isEqual } from 'es-toolkit/predicate'
+import valueParser from 'postcss-value-parser'
 
-import type { Fill, SceneGraph, SceneNode, Variable } from '@open-pencil/scene-graph'
+import type { Effect, Fill, SceneGraph, SceneNode, Variable } from '@open-pencil/scene-graph'
 import { parseCSSNumber, parseCSSShadows, splitCSSLayers } from '@open-pencil/scene-graph/css'
 import { ICON_PAINTS, type IconPaint } from '@open-pencil/scene-graph/icons'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
 import { effectBindingField } from '@open-pencil/scene-graph/variables'
 
-import { drawsBorder, firstStrokeProperty, ringOf } from '../box'
+import { drawsBorder, firstStrokeProperty } from '../box'
 import { anyCSSColor, mergedStyle } from '../css-values'
 import { maskSVG } from '../pictures'
+import { ringBecomesStroke, ringOf } from '../rings'
+import { asCarrierDraws, carrierOpacity, drawnShadowCarriersOf } from '../shadow-carriers'
 import { colorPart, referencedProperty } from './expression'
 import { cssFormula } from './formula'
 import { ThemeVariables, type HTMLTheme, type ModeColor } from './theme'
@@ -18,6 +22,14 @@ import { ThemeVariables, type HTMLTheme, type ModeColor } from './theme'
 export type LayerSources = Map<string, DesignElement>
 
 type ModeStyle = Required<DesignElementMode>
+
+function firstShadows(element: DesignElement, property: 'box-shadow' | 'text-shadow') {
+  const blended = isShadowCarrier(element) ? asCarrierDraws(element) : (effect: Effect) => effect
+  return splitCSSLayers(mergedStyle(element)[property] ?? '').map((layer) => {
+    const shadow = parseCSSShadows(layer, 'srgb').at(0)
+    return shadow && blended(shadow)
+  })
+}
 
 /** What an element computes to in each mode of the theme, or null when a mode left it out. */
 function inModes(element: DesignElement, count: number): ModeStyle[] | null {
@@ -81,6 +93,32 @@ function numberSlots(graph: SceneGraph, node: SceneNode): NumberSlot[] {
 /** Layout rounds and the engine keeps single precision. */
 const NUMBER_TOLERANCE = 0.01
 
+/**
+ * A radius as the layer holds it, when the page wrote it scaled for a smoothed corner: the CSS
+ * export writes `calc(<radius> * <scale>)` (`../../corner-shape.ts`), which binds to `<radius>`.
+ * Only a scale the layer's own radius gives counts, so a `calc()` the page wrote itself stays one.
+ */
+function unscaledRadius(
+  text: string,
+  cssRadius: number | null,
+  radius: number | null
+): { text: string; scale: number } {
+  const unscaled = { text, scale: 1 }
+  if (!cssRadius || !radius || isSameNumber(cssRadius, radius)) return unscaled
+  const calc = valueParser(text).nodes.at(0)
+  if (calc?.type !== 'function' || calc.value.toLowerCase() !== 'calc') return unscaled
+  const parts = calc.nodes.filter((node) => node.type !== 'space')
+  const times = parts.at(-2)
+  const factor = parts.at(-1)
+  const scale = parseCSSNumber(factor?.value)
+  if (times?.value !== '*' || !scale || Math.abs(scale - cssRadius / radius) > NUMBER_TOLERANCE)
+    return unscaled
+  const operand = valueParser.stringify(calc.nodes.slice(0, calc.nodes.indexOf(times))).trim()
+  return { text: operand, scale }
+}
+
+const RADIUS_FIELDS = new Set(['cornerRadius', ...CORNERS.map(([field]) => field)])
+
 /** A field's number, in pixels for a text length. */
 function numberIn(node: SceneNode, field: string): number | null {
   const value: unknown = node[field as keyof SceneNode]
@@ -92,6 +130,20 @@ function numberIn(node: SceneNode, field: string): number | null {
 
 function isSameNumber(value: number | undefined, other: number | null): boolean {
   return value !== undefined && other !== null && Math.abs(value - other) <= NUMBER_TOLERANCE
+}
+
+const SIZE_EDGES = {
+  width: ['padding-left', 'padding-right', 'border-left-width', 'border-right-width'],
+  height: ['padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width']
+} as const
+
+/**
+ * Whether a style's `width` or `height` is the size of the layer it draws: with `border-box`, or
+ * with nothing between the content and the border's outer edge on that axis.
+ */
+function sizesAsLayer(style: DesignStyleDeclaration, field: 'width' | 'height'): boolean {
+  if (style['box-sizing']?.trim() === 'border-box') return true
+  return SIZE_EDGES[field].every((property) => !parseCSSNumber(style[property]))
 }
 
 class Binder {
@@ -157,8 +209,22 @@ class Binder {
       // `var(--x)` and `var(--x, 0)` name the same variable.
       const key = (each: string | undefined) => (each && referencedProperty(each)) ?? each
       if (!text || written.some((each) => key(each) !== key(text))) continue
-      const others = modes.slice(1).map((other) => parseCSSNumber(other.computedStyle[property]))
-      const variable = this.#numberVariable(text, field, [numberIn(node, field), ...others])
+      // A content box's size leaves out its padding and border, which a mode may change.
+      if (
+        (field === 'width' || field === 'height') &&
+        !modes.every(({ computedStyle }) => sizesAsLayer(computedStyle, field))
+      )
+        continue
+      const value = numberIn(node, field)
+      const cssValue = (style: DesignStyleDeclaration) => parseCSSNumber(style[property])
+      const { text: bound, scale } = RADIUS_FIELDS.has(field)
+        ? unscaledRadius(text, modes[0] ? cssValue(modes[0].computedStyle) : null, value)
+        : { text, scale: 1 }
+      const others = modes.slice(1).map(({ computedStyle }) => {
+        const css = cssValue(computedStyle)
+        return css === null ? null : css / scale
+      })
+      const variable = this.#numberVariable(bound, field, [value, ...others])
       if (variable) this.#graph.bindVariable(node.id, field, variable.id)
     }
   }
@@ -187,31 +253,53 @@ class Binder {
 
   /**
    * Binds each shadow's color, matching the page's shadow list with the effects it became, and a
-   * ring that became the outside stroke of a box without a border with that stroke.
+   * ring that became the box's outside stroke with that stroke; says whether one did.
    */
-  #bindShadows(node: SceneNode, element: DesignElement, property: 'box-shadow' | 'text-shadow') {
-    const modes = inModes(element, this.#theme.modes.length)
-    if (!modes) return
-    const lists = modes.map((other) => ({
-      computed: splitCSSLayers(other.computedStyle[property] ?? ''),
-      written: splitCSSLayers(other.references[property] ?? '')
-    }))
-    const first = lists[0].computed.map((layer) => parseCSSShadows(layer, 'srgb').at(0))
-    const drawn = first.filter((shadow) => shadow !== undefined)
-    const bordered = drawsBorder(element, modes[0].computedStyle)
-    const ring = property === 'box-shadow' ? ringOf(drawn, bordered) : null
+  #bindShadows(
+    node: SceneNode,
+    element: DesignElement,
+    property: 'box-shadow' | 'text-shadow'
+  ): boolean {
+    const sources =
+      property === 'box-shadow' ? [element, ...drawnShadowCarriersOf(element)] : [element]
+    const drawnBy = sources.map((source) => ({ source, first: firstShadows(source, property) }))
+    const drawn = drawnBy.flatMap(({ first }) => first.filter((shadow) => shadow !== undefined))
+    const asStroke = ringBecomesStroke(element, mergedStyle(element))
+    const ring = property === 'box-shadow' ? ringOf(drawn, asStroke) : null
     let effect = 0
-    for (const [index, initial] of first.entries()) {
-      if (!initial) continue
-      const shadows = lists.map(({ computed, written }) => {
-        const shadow = parseCSSShadows(computed.at(index), 'srgb').at(0)
-        const own = written.length === computed.length ? written[index] : ''
-        return shadow && { expression: colorPart(own, this.#isColor), color: shadow.color }
-      })
-      const field = initial === ring ? 'strokes/0/color' : effectBindingField(effect++, 'color')
-      const colors = shadows.filter((shadow) => shadow !== undefined)
-      if (colors.length === shadows.length && this.#worthBinding(colors))
-        this.#bindColor(node, field, colors)
+    for (const { source, first } of drawnBy) {
+      const fadedByCarrier = isShadowCarrier(source) && carrierOpacity(source) !== 1
+      const modes = fadedByCarrier ? null : inModes(source, this.#theme.modes.length)
+      for (const [index, initial] of first.entries()) {
+        if (!initial) {
+          continue
+        }
+        const field = initial === ring ? 'strokes/0/color' : effectBindingField(effect++, 'color')
+        if (modes) {
+          this.#bindShadowColor(node, field, modes, property, index)
+        }
+      }
+    }
+    return ring !== null
+  }
+
+  #bindShadowColor(
+    node: SceneNode,
+    field: string,
+    modes: ModeStyle[],
+    property: 'box-shadow' | 'text-shadow',
+    index: number
+  ): void {
+    const shadows = modes.map(({ computedStyle, references }) => {
+      const computed = splitCSSLayers(computedStyle[property] ?? '')
+      const written = splitCSSLayers(references[property] ?? '')
+      const shadow = parseCSSShadows(computed.at(index), 'srgb').at(0)
+      const own = written.length === computed.length ? written[index] : ''
+      return shadow && { expression: colorPart(own, this.#isColor), color: shadow.color }
+    })
+    const colors = shadows.filter((shadow) => shadow !== undefined)
+    if (colors.length === shadows.length && this.#worthBinding(colors)) {
+      this.#bindColor(node, field, colors)
     }
   }
 
@@ -219,10 +307,11 @@ class Binder {
     const isText = node.type === 'TEXT'
     this.#bindPaint(node, 'fills', this.#colors(element, isText ? 'color' : 'background-color'))
     const style = mergedStyle(element)
-    // A border that draws nothing has no stroke, which a ring may have become instead.
-    const stroke = isText || !drawsBorder(element, style) ? null : firstStrokeProperty(style)
+    const ringStroke = this.#bindShadows(node, element, isText ? 'text-shadow' : 'box-shadow')
+    // A border that draws nothing has no stroke, and a ring may have become the stroke instead.
+    const stroke =
+      isText || ringStroke || !drawsBorder(element, style) ? null : firstStrokeProperty(style)
     if (stroke) this.#bindPaint(node, 'strokes', this.#colors(element, stroke))
-    this.#bindShadows(node, element, isText ? 'text-shadow' : 'box-shadow')
     this.#bindNumbers(node, element)
   }
 

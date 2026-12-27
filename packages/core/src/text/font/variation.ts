@@ -1,20 +1,23 @@
+import { compact, uniq } from 'es-toolkit'
+
 import type { FontVariation } from '@open-pencil/scene-graph'
 import {
+  namesWeight,
+  parseFontStyle,
   styleSpelling,
   styleToWeight,
   type FontFamilyStyle
 } from '@open-pencil/scene-graph/font-style'
 
-interface TableRange {
-  offset: number
-  length: number
-}
+import { tableRecords, type TableRecord } from '#core/text/font/installed/sfnt'
 
-const WINDOWS_PLATFORM = 3
+const UNICODE_PLATFORM = 0
 const MAC_PLATFORM = 1
+const WINDOWS_PLATFORM = 3
 const ENGLISH_US = 0x409
-/** Windows names are UTF-16; Mac names are read in the Roman script, the one with a decoder. */
-const WINDOWS_NAMES = new TextDecoder('utf-16be')
+const MAC_ENGLISH = 0
+/** Unicode and Windows names are UTF-16; Mac names are read in the Roman script, the one with a decoder. */
+const UTF16_NAMES = new TextDecoder('utf-16be')
 const MAC_ROMAN_NAMES = new TextDecoder('macintosh')
 const MAC_ROMAN = 0
 const NAME_HEADER_SIZE = 6
@@ -22,20 +25,10 @@ const NAME_RECORD_SIZE = 12
 const FVAR_HEADER_SIZE = 16
 const AXIS_RECORD_SIZE = 20
 
-function sfntTable(view: DataView, tag: string): TableRange | null {
-  if (view.byteLength < 12) return null
-  const numTables = view.getUint16(4)
-  for (let i = 0; i < numTables; i++) {
-    const record = 12 + i * 16
-    if (record + 16 > view.byteLength) return null
-    let recordTag = ''
-    for (let c = 0; c < 4; c++) recordTag += String.fromCharCode(view.getUint8(record + c))
-    if (recordTag !== tag) continue
-    const offset = view.getUint32(record + 8)
-    const length = view.getUint32(record + 12)
-    return offset + length <= view.byteLength ? { offset, length } : null
-  }
-  return null
+/** Where the font's `tag` table lies, or `null` when it has none or it runs past the data. */
+function sfntTable(view: DataView, tag: string): TableRecord | null {
+  const table = tableRecords(view)?.find((record) => record.tag === tag)
+  return table && table.offset + table.length <= view.byteLength ? table : null
 }
 
 /** One of the font's tables, or `null` when it has none. */
@@ -60,37 +53,75 @@ function fixed(view: DataView, offset: number): number {
   return view.getInt32(offset) / 65536
 }
 
-function fontName(view: DataView, name: TableRange, nameId: number): string | null {
+/** How a name record's platform encodes its string, or `null` for one no decoder reads. */
+function nameDecoder(platform: number, encoding: number): TextDecoder | null {
+  if (platform === UNICODE_PLATFORM || platform === WINDOWS_PLATFORM) return UTF16_NAMES
+  return platform === MAC_PLATFORM && encoding === MAC_ROMAN ? MAC_ROMAN_NAMES : null
+}
+
+/** Windows English first, then Mac English, then the other records in table order. */
+function namePriority(platform: number, language: number): number {
+  if (platform === WINDOWS_PLATFORM && language === ENGLISH_US) return 0
+  return platform === MAC_PLATFORM && language === MAC_ENGLISH ? 1 : 2
+}
+
+/**
+ * The string the name table holds for `nameId`, by `namePriority`, skipping a record that is
+ * blank or that no decoder reads. Every host reads installed fonts' names through this.
+ */
+function fontName(view: DataView, name: TableRecord, nameId: number): string | null {
+  let best: { priority: number; value: string } | null = null
+  for (const record of nameRecords(view, name, nameId)) {
+    const priority = namePriority(record.platform, record.language)
+    if (best && best.priority <= priority) continue
+    const value = record.value()
+    if (!value) continue
+    best = { priority, value }
+    if (priority === 0) break
+  }
+  return best?.value ?? null
+}
+
+/** Every string the name table holds for `nameId`, once each, in table order, but blank ones. */
+function fontNames(view: DataView, name: TableRecord, nameId: number): string[] {
+  return uniq(compact([...nameRecords(view, name, nameId)].map((record) => record.value())))
+}
+
+/**
+ * The records of the name table for `nameId` that a decoder reads and that lie in the table,
+ * each decoding its string only when asked.
+ */
+function* nameRecords(view: DataView, name: TableRecord, nameId: number) {
   const end = name.offset + name.length
-  if (name.length < NAME_HEADER_SIZE) return null
+  if (name.length < NAME_HEADER_SIZE) return
   const count = view.getUint16(name.offset + 2)
   const strings = name.offset + view.getUint16(name.offset + 4)
-  if (name.offset + NAME_HEADER_SIZE + count * NAME_RECORD_SIZE > end) return null
-  let fallback: string | null = null
+  if (name.offset + NAME_HEADER_SIZE + count * NAME_RECORD_SIZE > end) return
   for (let i = 0; i < count; i++) {
     const record = name.offset + NAME_HEADER_SIZE + i * NAME_RECORD_SIZE
     if (view.getUint16(record + 6) !== nameId) continue
     const platform = view.getUint16(record)
-    const language = view.getUint16(record + 4)
+    const decoder = nameDecoder(platform, view.getUint16(record + 2))
     const length = view.getUint16(record + 8)
     const start = strings + view.getUint16(record + 10)
-    if (start + length > end) continue
-    const bytes = new Uint8Array(view.buffer, view.byteOffset + start, length)
-    if (platform === WINDOWS_PLATFORM) {
-      const value = WINDOWS_NAMES.decode(bytes)
-      if (language === ENGLISH_US) return value
-      fallback ??= value
-    } else if (platform === MAC_PLATFORM && view.getUint16(record + 2) === MAC_ROMAN) {
-      fallback ??= MAC_ROMAN_NAMES.decode(bytes)
+    if (!decoder || start + length > end) continue
+    yield {
+      platform,
+      language: view.getUint16(record + 4),
+      value: () =>
+        decoder.decode(new Uint8Array(view.buffer, view.byteOffset + start, length)).trim()
     }
   }
-  return fallback
 }
 
 const FAMILY_NAME = 1
 const SUBFAMILY_NAME = 2
 const TYPOGRAPHIC_FAMILY_NAME = 16
 const TYPOGRAPHIC_SUBFAMILY_NAME = 17
+const POSTSCRIPT_NAME = 6
+const VARIATIONS_POSTSCRIPT_PREFIX = 25
+/** An instance record's `postScriptNameID` that names no string. */
+const NO_NAME_ID = 0xffff
 
 /**
  * The family and style a font file names itself with: its typographic names, which keep every
@@ -104,6 +135,46 @@ export function fontFaceName(data: ArrayBuffer): FontFamilyStyle | null {
   const style =
     fontName(view, name, TYPOGRAPHIC_SUBFAMILY_NAME) ?? fontName(view, name, SUBFAMILY_NAME)
   return family ? { family, style: style ?? 'Regular' } : null
+}
+
+/**
+ * Every family name a font file gives itself, typographic and legacy, on every platform and in
+ * every language: macOS names SF's system fonts by their Unicode-platform name (`.SF NS`), which
+ * their Windows English name ("System Font") is not.
+ */
+export function fontFamilyNames(data: ArrayBuffer): string[] {
+  const view = new DataView(data)
+  const name = sfntTable(view, 'name')
+  if (!name) return []
+  return uniq([
+    ...fontNames(view, name, TYPOGRAPHIC_FAMILY_NAME),
+    ...fontNames(view, name, FAMILY_NAME)
+  ])
+}
+
+/**
+ * The family and style a font file names itself with in its legacy names alone, which group at
+ * most four styles per family: Windows lists a face beyond regular, bold, and italic under such
+ * a family of its own, as "Segoe UI Semibold" with the style "Regular".
+ */
+export function fontLegacyFaceName(data: ArrayBuffer): FontFamilyStyle | null {
+  const view = new DataView(data)
+  const name = sfntTable(view, 'name')
+  const family = name && fontName(view, name, FAMILY_NAME)
+  if (!name || !family) return null
+  return { family, style: fontName(view, name, SUBFAMILY_NAME) ?? 'Regular' }
+}
+
+/** The PostScript name a font gives its face (`Inter-SemiBold`), or `null` when it gives none. */
+export function fontPostScriptName(data: ArrayBuffer): string | null {
+  const view = new DataView(data)
+  const name = sfntTable(view, 'name')
+  return name && fontName(view, name, POSTSCRIPT_NAME)
+}
+
+/** The letters and digits of a name, which is all a PostScript name keeps of it. */
+function postScriptPart(name: string): string {
+  return name.replace(/[^A-Za-z0-9]/g, '')
 }
 
 /** A variation axis of a font: its tag, its range and default, and the name the font gives it. */
@@ -120,7 +191,9 @@ interface VariationTable {
   axes: FontAxis[]
   /** Where each named instance's record starts. */
   instances: number[]
-  name: TableRange | null
+  /** Where an instance record keeps its `postScriptNameID`, past its coordinates, if it has one. */
+  postScriptNameAt: number | null
+  name: TableRecord | null
 }
 
 function variationTable(data: ArrayBuffer): VariationTable | null {
@@ -159,7 +232,8 @@ function variationTable(data: ArrayBuffer): VariationTable | null {
     { length: instanceCount },
     (_, index) => instancesOffset + index * instanceSize
   )
-  return { view, axes, instances, name }
+  const postScriptNameAt = instanceSize >= 6 + axisCount * 4 ? 4 + axisCount * 4 : null
+  return { view, axes, instances, name, postScriptNameAt }
 }
 
 /** The variation axes of a font, in its order, or `null` for a static font. */
@@ -170,6 +244,11 @@ export function fontAxes(data: ArrayBuffer): FontAxis[] | null {
 /** A named instance of a variable font, such as Inter's `SemiBold`, with every axis' value. */
 export interface NamedInstance {
   name: string
+  /**
+   * The PostScript name the instance is known by (`InterVariable-SemiBold`): the one its record
+   * names, else the one Adobe Technote 5902 derives from the font's prefix and the instance's name.
+   */
+  postscriptName: string
   variations: FontVariation[]
 }
 
@@ -184,7 +263,9 @@ export function hasNamedInstance(data: ArrayBuffer, style: string): boolean {
 export function namedInstances(data: ArrayBuffer): NamedInstance[] {
   const table = variationTable(data)
   if (!table?.name) return []
-  const { view, axes, instances, name } = table
+  const { view, axes, instances, name, postScriptNameAt } = table
+  const family = fontFaceName(data)?.family ?? ''
+  const prefix = fontName(view, name, VARIATIONS_POSTSCRIPT_PREFIX) ?? postScriptPart(family)
   return instances.flatMap((offset) => {
     const instanceName = fontName(view, name, view.getUint16(offset))
     if (instanceName === null) return []
@@ -192,7 +273,12 @@ export function namedInstances(data: ArrayBuffer): NamedInstance[] {
       axis: axis.tag,
       value: fixed(view, offset + 4 + axisIndex * 4)
     }))
-    return [{ name: instanceName, variations }]
+    const nameId =
+      postScriptNameAt === null ? NO_NAME_ID : view.getUint16(offset + postScriptNameAt)
+    const postscriptName =
+      (nameId === NO_NAME_ID ? null : fontName(view, name, nameId)) ??
+      `${prefix}-${postScriptPart(instanceName)}`
+    return [{ name: instanceName, postscriptName, variations }]
   })
 }
 
@@ -205,13 +291,16 @@ export function namedInstanceVariations(data: ArrayBuffer, style: string): FontV
   const table = variationTable(data)
   if (!table) return null
   const { view, axes, instances, name } = table
-  const requested = styleSpelling(style)
-  const instance = name
-    ? instances.find((offset) => {
+  const named = name
+    ? instances.flatMap((offset) => {
         const instanceName = fontName(view, name, view.getUint16(offset))
-        return instanceName !== null && styleSpelling(instanceName) === requested
+        return instanceName === null ? [] : [{ offset, name: instanceName }]
       })
-    : undefined
+    : []
+  const instance = (
+    named.find((candidate) => styleSpelling(candidate.name) === styleSpelling(style)) ??
+    sameWeightAndSlant(named, style)
+  )?.offset
   if (instance !== undefined) {
     return axes.map((axis, axisIndex) => ({
       axis: axis.tag,
@@ -222,6 +311,24 @@ export function namedInstanceVariations(data: ArrayBuffer, style: string): FontV
   const weight = axes.find((axis) => axis.tag === 'wght')
   if (!weight) return []
   return [{ axis: 'wght', value: Math.min(weight.max, Math.max(weight.min, styleToWeight(style))) }]
+}
+
+/**
+ * The instance named only by the weight and slant `style` names, when `style` names no more:
+ * an italic font names its regular instance "Regular Italic", which "Italic" asks for.
+ */
+function sameWeightAndSlant<Instance extends { name: string }>(
+  instances: readonly Instance[],
+  style: string
+): Instance | undefined {
+  if (!namesWeight(style)) return undefined
+  const wanted = parseFontStyle(style)
+  return instances.find((instance) => {
+    const named = parseFontStyle(instance.name)
+    return (
+      namesWeight(instance.name) && named.weight === wanted.weight && named.italic === wanted.italic
+    )
+  })
 }
 
 /** An axis value the font's STAT table names: the axes it covers, each with its range. */
@@ -249,7 +356,7 @@ function statAxisValue(
   offset: number,
   end: number,
   tags: readonly string[],
-  name: TableRange
+  name: TableRecord
 ): StatAxisValue | null {
   if (offset + 2 > end) return null
   const format = view.getUint16(offset)

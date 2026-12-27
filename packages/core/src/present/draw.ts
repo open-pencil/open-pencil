@@ -44,7 +44,12 @@ export function drawPresentation(r: SkiaRenderer, graph: SceneGraph, scene: Play
   const documentSurface = documentSurfaceFor(r)
   const canvas = documentSurface?.getCanvas() ?? screen
   canvas.clear(r.ck.BLACK)
-  const overlays = { playing: true, layerMotion: scene.layers, playIslands: scene.islands }
+  const overlays = {
+    playing: true,
+    layerMotion: scene.layers,
+    motion: scene.motion,
+    playIslands: scene.islands
+  }
   for (const { id, frame } of scene.slides) {
     const slide = graph.getNode(id)
     if (!slide || frame.opacity <= 0) continue

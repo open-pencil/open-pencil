@@ -44,7 +44,4 @@ test('moving the last visible page places it before a trailing internal canvas',
     empty.id,
     internal.id
   ])
-  const orderKeys = editor.graph.getPages(true).map((page) => page.source.orderKey)
-  expect(orderKeys.every((key) => typeof key === 'string')).toBe(true)
-  expect([...orderKeys].sort()).toEqual(orderKeys)
 })

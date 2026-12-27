@@ -109,3 +109,63 @@ test('draws list markers, indents, and spacing as Figma lays them out', async ()
   )
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('text-lists.png')
 })
+
+test('draws checklist boxes where bullets go, open or ticked, in the list’s first style', async () => {
+  await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('Missing editor')
+    const item = (indentation: number, checked = false) => ({
+      listType: 'CHECKLIST' as const,
+      indentation,
+      ...(checked ? { checked } : {})
+    })
+    const texts = [
+      {
+        x: 40,
+        text: 'Pay the total\nShip the build\nWrap the box\nTell the team',
+        textParagraphs: [item(1), item(1, true), item(2), item(1)]
+      },
+      {
+        x: 280,
+        text: 'Larger and red\nFollows the first',
+        textParagraphs: [item(1, true), item(1)],
+        styleRuns: [
+          {
+            start: 0,
+            length: 1,
+            style: {
+              fontSize: 24,
+              fills: [
+                {
+                  type: 'SOLID' as const,
+                  color: { r: 0.9, g: 0.2, b: 0.2, a: 1 },
+                  opacity: 1,
+                  visible: true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+    for (const props of texts) {
+      store.graph.createNode('TEXT', store.state.currentPageId, {
+        y: 40,
+        width: 200,
+        height: 200,
+        fontFamily: 'Inter',
+        fontSize: 16,
+        textAutoResize: 'HEIGHT',
+        ...props
+      })
+    }
+    store.requestRender()
+  })
+  await editor.page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      })
+  )
+  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('text-checklists.png')
+})

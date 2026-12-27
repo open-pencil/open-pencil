@@ -1,6 +1,8 @@
 import { useEventListener } from '@vueuse/core'
 import { shallowRef, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 
+import { useActiveWindow } from '@open-pencil/vue/lifecycle/active-window'
+
 /**
  * Takes images dropped anywhere on `target`, keeping the files `accepts` takes. A drag carrying no
  * image, such as a `.fig`, is left to the window, which opens documents; the other files of a
@@ -58,7 +60,8 @@ export function useImageDrop(
   })
   // No pointer events reach the page during a drag, so the first one means it ended, even when
   // it ended without a leave or drop reaching the target.
-  useEventListener(window, 'pointermove', () => {
+  const activeWindow = useActiveWindow()
+  useEventListener(activeWindow, 'pointermove', () => {
     if (dragging.value || depth > 0) reset()
   })
 

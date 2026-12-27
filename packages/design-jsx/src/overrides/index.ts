@@ -1,6 +1,12 @@
 import * as v from 'valibot'
 
-import type { ColorProfile, Fill, SceneNode, ArcData, NodeType } from '@open-pencil/scene-graph'
+import type {
+  ColorProfile,
+  SceneNode,
+  ArcData,
+  NodeType,
+  RelativeSize
+} from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { parseCSSGridTracks, parseCSSNumber } from '@open-pencil/scene-graph/css'
 import {
@@ -14,10 +20,10 @@ import {
   MAX_LAYOUT_SPACING,
   parseAutoLayoutDirection,
   parseCounterAxisAlign,
-  parsePrimaryAxisAlign
+  parsePrimaryAxisAlign,
+  parseRelativeSize
 } from '@open-pencil/scene-graph/layout'
-import type { Color, Size } from '@open-pencil/scene-graph/primitives'
-import { withShaderPaints, type ShaderPaint } from '@open-pencil/scene-graph/shaders'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 import type { JSONObject } from '@open-pencil/std/json'
 
 import { DESIGN_JSX_STYLE_KEYS, designJSXProp } from '../definitions'
@@ -30,7 +36,6 @@ import {
   TEXT_DECORATION,
   TEXT_DIRECTION
 } from '../enums'
-import { isShaderFill } from '../helpers/paints'
 import {
   gridLineValueSchema,
   gridSpanValueSchema,
@@ -39,7 +44,7 @@ import {
   type LayerProps
 } from '../schema'
 import { applyEffectOverrides } from './effects'
-import { fillFromValue, isColor, isFillValue } from './fills'
+import { isColor, isFillValue, setFills } from './fills'
 import { applyStateOverrides } from './state'
 import { applyStrokeOverrides } from './strokes'
 import { applyTextDetailOverrides, AUTO, textLengthProp } from './text'
@@ -135,6 +140,9 @@ export function explicitSize(props: Record<string, unknown>): Partial<Size> {
   }
 }
 
+/** What `applySizeOverrides` gives for a size written as a share, which sizes the layer itself. */
+const RELATIVE = Symbol('relative size')
+
 export function applySizeOverrides(
   props: Record<string, unknown>,
   o: Partial<SceneNode>,
@@ -148,6 +156,11 @@ export function applySizeOverrides(
 
   if (w === 'fill') Object.assign(o, fillSizingFields(parentLayout, 'HORIZONTAL'))
   if (h === 'fill') Object.assign(o, fillSizingFields(parentLayout, 'VERTICAL'))
+  // A share such as "50%" or "100vw" is a size of the layer's own, which follows its basis.
+  const relativeWidth = typeof w === 'string' ? parseRelativeSize(w, 'HORIZONTAL') : null
+  const relativeHeight = typeof h === 'string' ? parseRelativeSize(h, 'VERTICAL') : null
+  if (relativeWidth) o.relativeWidth = relativeWidth
+  if (relativeHeight) o.relativeHeight = relativeHeight
 
   const x = layoutPositionProp(props.x)
   if (x !== undefined) o.x = x
@@ -165,31 +178,13 @@ export function applySizeOverrides(
     o.layoutPositioning = 'ABSOLUTE'
   }
 
-  // A size that was dropped sizes nothing, so sizing modes treat it as never given.
-  return { w: typeof w === 'number' ? width : w, h: typeof h === 'number' ? height : h }
-}
-
-/**
- * Sets the layer's fills, moving each shader paint's preset into the layer's plugin data,
- * where a shader paint keeps it.
- */
-function setFills(
-  values: (string | Color | Fill)[],
-  o: Partial<SceneNode>,
-  profile: ColorProfile
-): void {
-  const shaders: ShaderPaint[] = []
-  const fills = values.map((value) => {
-    const fill = fillFromValue(value, profile)
-    if (!isShaderFill(fill)) return fill
-    const { shader, ...paint } = fill
-    if (paint.imageHash) shaders.push({ image: paint.imageHash, preset: shader })
-    return paint
-  })
-  if (fills.length === 0) return
-  o.fills = fills
-  if (shaders.length > 0)
-    o.pluginData = withShaderPaints({ pluginData: o.pluginData ?? [] }, fills, shaders)
+  // A size that was dropped sizes nothing, so sizing modes treat it as never given; a share is
+  // a size of the layer's own, as a number is.
+  const given = (value: unknown, size: number | undefined, relative: RelativeSize | null) => {
+    if (typeof value === 'number') return size
+    return relative ? RELATIVE : value
+  }
+  return { w: given(w, width, relativeWidth), h: given(h, height, relativeHeight) }
 }
 
 function applyFillOverride(
@@ -250,6 +245,7 @@ function applyVisualOverrides(
 function applyTransformOverrides(props: LayerProps, o: Partial<SceneNode>): void {
   const rotation = props.rotate ?? props.rotation
   if (rotation !== undefined) o.rotation = rotation
+  if (props.skew !== undefined) o.skew = props.skew
   if (props.flipX !== undefined) o.flipX = props.flipX === true
   if (props.flipY !== undefined) o.flipY = props.flipY === true
 }
@@ -371,7 +367,7 @@ function applyAutoLayoutSizing(
 ): void {
   const flex = typeof props.flex === 'string' ? props.flex : 'col'
   o.layoutMode = parseAutoLayoutDirection(flex) ?? 'HORIZONTAL'
-  const own = (dim: unknown) => (typeof dim === 'number' ? 'FIXED' : 'HUG')
+  const own = (dim: unknown) => (typeof dim === 'number' || dim === RELATIVE ? 'FIXED' : 'HUG')
   Object.assign(o, autoLayoutSizingFields(o.layoutMode, own(w), own(h)))
 }
 

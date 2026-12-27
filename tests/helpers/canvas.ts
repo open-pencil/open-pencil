@@ -2,6 +2,8 @@ import type { Page, Locator } from '@playwright/test'
 
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
+import { allowAppBoot, APP_BOOT_TIMEOUT_MS } from '#tests/e2e/fixtures'
+
 import { CanvasPointer } from './canvas/pointer'
 
 export class CanvasHelper extends CanvasPointer {
@@ -28,17 +30,25 @@ export class CanvasHelper extends CanvasPointer {
     }
   }
 
+  /** Probe whether the canvas is drawing a selection marquee. */
+  hasMarquee() {
+    return this.page.evaluate(() => Boolean(window.openPencil?.getStore?.()?.state.marquee))
+  }
+
   async waitForRender() {
     await this.page.evaluate(() => new Promise(requestAnimationFrame))
   }
 
+  /** Waits for the editor to start, within its own startup budget (`allowAppBoot`). */
   async waitForInit() {
+    allowAppBoot()
+    const timeout = APP_BOOT_TIMEOUT_MS
     await this.page
       .getByTestId('canvas-element')
       .and(this.page.locator('[data-ready="1"]'))
-      .waitFor({ timeout: 30000 })
-    await this.page.getByTestId('canvas-loading').waitFor({ state: 'hidden', timeout: 30000 })
-    await this.page.locator('#loader').waitFor({ state: 'detached', timeout: 30000 })
+      .waitFor({ timeout })
+    await this.page.getByTestId('canvas-loading').waitFor({ state: 'hidden', timeout })
+    await this.page.locator('#loader').waitFor({ state: 'detached', timeout })
     await this.useLightPage()
   }
 
@@ -124,7 +134,8 @@ export class CanvasHelper extends CanvasPointer {
     return this.canvas.screenshot()
   }
 
-  async screenshotCanvasRegion(width = 900, height = 700) {
+  /** The canvas's top-left region; `mask` covers app UI drawn over it, such as a toolbar. */
+  async screenshotCanvasRegion(width = 900, height = 700, mask: Locator[] = []) {
     const box = await this.canvas.boundingBox()
     if (!box) throw new Error('Canvas has no bounding box — is it visible?')
     const viewport = this.page.viewportSize()
@@ -135,7 +146,8 @@ export class CanvasHelper extends CanvasPointer {
         y: box.y,
         width: Math.min(width, viewport.width - box.x),
         height: Math.min(height, viewport.height - box.y)
-      }
+      },
+      mask
     })
   }
 

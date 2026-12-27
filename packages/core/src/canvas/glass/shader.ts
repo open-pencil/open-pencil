@@ -16,8 +16,8 @@
  */
 
 import type { Effect, GlassEffectParams, SceneNode } from '@open-pencil/scene-graph'
+import { blurSigma, kernelReach } from '@open-pencil/scene-graph/blur'
 import { UNSET_GLASS } from '@open-pencil/scene-graph/constants'
-import { blurSigma, kernelReach } from '@open-pencil/scene-graph/geometry'
 
 import { defineShader, type Float2, type Float4 } from '#core/canvas/sksl'
 

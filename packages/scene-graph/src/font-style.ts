@@ -8,6 +8,9 @@ export interface ParsedFontStyle {
   italic: boolean
 }
 
+/** A face by its family and style names, with the weight and slant it draws at. */
+export interface FontFaceStyle extends FontFamilyStyle, ParsedFontStyle {}
+
 /**
  * The standard weights by the names Google Fonts gives them, which most fonts and Figma's font
  * list use; a font's own names can differ ("Semi Bold", "Book", "Heavy").
@@ -100,9 +103,14 @@ export function normalizeFontFamily(family: string): string {
   return family.replace(/\s+(Variable|\d+(?:pt|px|em))$/i, '')
 }
 
+/** The name of the standard weight nearest `weight`, from Thin at 100 to Black at 900. */
+function weightName(weight: number): string {
+  const nearest = Math.min(900, Math.max(100, Math.round(weight / 100) * 100))
+  return FONT_WEIGHT_NAMES[nearest] ?? 'Regular'
+}
+
 export function faceLoadKey(weight: number, italic = false): string {
-  const rounded = Math.round(weight / 100) * 100
-  const label = FONT_WEIGHT_NAMES[rounded] ?? 'Regular'
+  const label = weightName(weight)
   return italic ? `${label} Italic` : label
 }
 
@@ -111,7 +119,7 @@ export function faceLoadKey(weight: number, italic = false): string {
  * for the regular weight), for a face whose font has not said its own.
  */
 export function standardStyleName(weight: number, italic = false): string {
-  const label = FONT_WEIGHT_NAMES[Math.round(weight / 100) * 100] ?? 'Regular'
+  const label = weightName(weight)
   if (!italic) return label
   return label === 'Regular' ? 'Italic' : `${label} Italic`
 }
@@ -143,13 +151,18 @@ export interface NamedFace {
 /**
  * The style a face loads and draws as. A name that only spells its weight and slant ("Semi Bold",
  * "Italic") loads as the weight's key, so whichever font of the family draws that weight draws
- * it; any other name ("Book", "Condensed Bold", "Retina") is a face the weight cannot pick, and
- * it loads and draws by that name.
+ * it, and so does an italic face's name that spells its weight alone, as an italic font names
+ * its instance "Bold"; any other name ("Book", "Condensed Bold", "Retina") is a face the weight
+ * cannot pick, and it loads and draws by that name.
  */
 export function faceStyleKey({ fontWeight, italic, fontStyle }: NamedFace): string {
   const key = faceLoadKey(fontWeight, italic)
   if (!fontStyle) return key
   const spelling = styleSpelling(fontStyle)
-  const weightNames = [key, standardStyleName(fontWeight, italic)].map(styleSpelling)
-  return weightNames.includes(spelling) ? key : fontStyle
+  const slants = italic ? [true, false] : [false]
+  const weightNames = slants.flatMap((slant) => [
+    faceLoadKey(fontWeight, slant),
+    standardStyleName(fontWeight, slant)
+  ])
+  return weightNames.map(styleSpelling).includes(spelling) ? key : fontStyle
 }

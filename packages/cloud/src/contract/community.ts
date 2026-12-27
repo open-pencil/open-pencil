@@ -1,6 +1,11 @@
 import * as v from 'valibot'
 
-import { documentDownloadSchema, documentKindSchema, isCloudChecksum } from './documents'
+import {
+  documentDownloadSchema,
+  documentKindSchema,
+  documentLicensingEntries,
+  isCloudChecksum
+} from './documents'
 
 /**
  * Where a community document's thumbnail is served, by its document and revision: the address
@@ -40,7 +45,8 @@ export const communityDocumentSchema = v.object({
   updatedAt: v.string(),
   revisionId: v.pipe(v.string(), v.uuid()),
   thumbnailPath: v.string(),
-  versions: v.array(communityVersionSchema)
+  versions: v.array(communityVersionSchema),
+  ...documentLicensingEntries
 })
 export type CommunityDocument = v.InferOutput<typeof communityDocumentSchema>
 

@@ -9,6 +9,18 @@ export function createViewCommands({
   messages: t
 }: EditorCommandMapOptions): Record<Extract<EditorCommandId, `view.${string}`>, EditorCommand> {
   return {
+    'view.toggleGuides': {
+      id: 'view.toggleGuides',
+      get label() {
+        return t.value.layoutGuides
+      },
+      enabled: computed(() => true),
+      run: () => {
+        editor.state.showGuides = editor.state.showGuides === false
+        if (!editor.state.showGuides) editor.setSelectedGuide(null)
+        editor.requestRepaint()
+      }
+    },
     'view.zoom100': {
       id: 'view.zoom100',
       get label() {

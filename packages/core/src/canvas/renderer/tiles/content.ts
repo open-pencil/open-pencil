@@ -9,7 +9,8 @@ import {
   type RenderChunkPictureCache
 } from '#core/canvas/renderer/chunks'
 
-import type { TileImageCache } from './cache'
+import type { AwaitingTiles } from './awaiting'
+import type { InvalidationReason, TileImageCache } from './cache'
 import {
   applyInvalidations,
   applyStructureChanges,
@@ -17,6 +18,11 @@ import {
   type PendingInvalidation,
   type PendingStructureChange
 } from './structure'
+
+interface ContentResets {
+  pageSwitched: () => void
+  tooManyStructureChanges: () => void
+}
 
 /**
  * The page the tiles show: its chunk index, the content generation the tiles were built for,
@@ -36,12 +42,17 @@ export class TilePageContent {
   constructor(
     private readonly now: () => number,
     private readonly pictureCache: RenderChunkPictureCache,
-    private readonly tileCache: TileImageCache
+    private readonly tileCache: TileImageCache,
+    private readonly awaiting: AwaitingTiles
   ) {}
 
   /** The page's chunk index, null until a frame builds it. */
   get index(): RenderChunkIndex | null {
     return this.chunkIndex
+  }
+
+  indexFor(pageId: string): RenderChunkIndex | null {
+    return this.page === pageId ? this.chunkIndex : null
   }
 
   /** The content generation the index and the tiles reflect. */
@@ -58,7 +69,7 @@ export class TilePageContent {
    * Records that `nodeId` changed, with the bounds of the chunks that drew it; a change that
    * moves it between interruptible and atomic chunks reshapes them and counts as structural.
    */
-  invalidateNode(nodeId: string, graph?: SceneGraph): void {
+  invalidateNode(nodeId: string, graph?: SceneGraph, reason: InvalidationReason = 'change'): void {
     const chunks = this.chunkIndex?.getChunksDependingOnNode(nodeId) ?? []
     const owningChunks = this.chunkIndex?.getChunksForNode(nodeId) ?? []
     const node = graph?.getNode(nodeId)
@@ -75,7 +86,8 @@ export class TilePageContent {
       nodeId,
       previousBounds:
         drawn ?? chunks.map(({ minX, minY, maxX, maxY }) => ({ minX, minY, maxX, maxY })),
-      layerOnly: drawn !== undefined
+      layerOnly: drawn !== undefined,
+      reason
     })
   }
 
@@ -110,21 +122,21 @@ export class TilePageContent {
 
   /**
    * Brings the index up to the frame: applies the recorded changes to the page it was built
-   * for, and builds it for `pageId` when there is none. `invalidate` drops every tile, as when
-   * the page changed or its structure changed too much to apply a subtree at a time.
+   * for, and builds it for `pageId` when there is none. Each reset drops every tile: when the
+   * page changed, or when its structure changed too much to apply a subtree at a time.
    */
   sync(
     graph: SceneGraph,
     pageId: string | null,
     contentGeneration: number,
-    invalidate: () => void
+    resets: ContentResets
   ): void {
     // Node changes arrive through invalidateNode() and structural ones through
     // invalidateStructure(), so a new content generation on its own is a redraw request (every
     // requestRender() bumps it) and the rendered tiles stay valid. Invalidations also arrive
     // without a new generation, as when an image preview decodes.
     if (this.chunkIndex && this.page === pageId && this.pendingStructure.length > 0) {
-      this.applyPendingStructure(graph, contentGeneration, invalidate)
+      this.applyPendingStructure(graph, contentGeneration, resets.tooManyStructureChanges)
     }
     if (
       this.chunkIndex &&
@@ -133,7 +145,7 @@ export class TilePageContent {
     ) {
       this.applyPendingInvalidations(graph, contentGeneration)
     }
-    if (this.chunkIndex && this.page !== pageId) invalidate()
+    if (this.chunkIndex && this.page !== pageId) resets.pageSwitched()
     // Without an index nothing can be shown, so a page that arrives mid-gesture builds its index
     // at once; its tiles then fill in under the moving budget rather than after the gesture.
     if (this.chunkIndex === null && pageId) {
@@ -183,7 +195,8 @@ export class TilePageContent {
       index: this.chunkIndex,
       pageId: this.page,
       pictureCache: this.pictureCache,
-      tileCache: this.tileCache
+      tileCache: this.tileCache,
+      awaiting: this.awaiting
     }
   }
 

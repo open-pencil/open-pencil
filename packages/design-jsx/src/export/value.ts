@@ -60,6 +60,35 @@ export function plainValue(value: unknown): JSXValue {
   throw new TypeError(`Cannot write a ${typeof value} value as JSX`)
 }
 
+/**
+ * The value a prop's expression evaluates to, its helper calls run through `helpers`: what an
+ * element takes at render. Undefined for a value that names a declaration, such as a variable
+ * `defineVars` declared, which only the JSX it is written in has.
+ */
+export function evaluatedValue(
+  value: JSXValue,
+  helpers: Readonly<Partial<Record<string, (...args: never[]) => unknown>>>
+): unknown {
+  if (value instanceof Reference) return undefined
+  if (value instanceof HelperCall) {
+    const args = value.args.map((arg) => evaluatedValue(arg, helpers))
+    if (args.includes(undefined)) return undefined
+    const helper = helpers[value.helper]
+    return helper ? (helper as (...args: unknown[]) => unknown)(...args) : undefined
+  }
+  if (Array.isArray(value)) {
+    const items = value.map((item) => evaluatedValue(item, helpers))
+    return items.includes(undefined) ? undefined : items
+  }
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value).flatMap(([key, item]) =>
+      item === undefined ? [] : [[key, evaluatedValue(item, helpers)] as const]
+    )
+    return entries.some(([, item]) => item === undefined) ? undefined : Object.fromEntries(entries)
+  }
+  return value
+}
+
 /** The expression for a value, printed through the emit builders. */
 export function valueSyntax(value: JSXValue): SyntaxNode {
   if (value === null) return { type: 'Literal', value: null }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { componentPropDefsOf, componentPropRefsOf } from '#fig-tests/helpers/component-props'
-import { buildComponentPropIndex, sceneNodeToKiwi } from '#fig/node-change/index'
+import { buildComponentPropIndex, sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
@@ -21,11 +21,19 @@ describe('exporting component properties', () => {
       componentPropertyAssignments: { '1:100': 'Override' }
     })
     const serialize = (definitions?: ReturnType<typeof buildComponentPropIndex>) =>
-      sceneNodeToKiwi(instance, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [], {
-        nodeIdToGuid: new Map(),
-        assignedGuidValues: new Set(),
-        componentPropertyDefinitionsById: definitions
-      })[0].componentPropAssignments
+      sceneNodeToKiwi(
+        instance,
+        { sessionID: 1, localID: 1 },
+        0,
+        { value: 2 },
+        graph,
+        new FigBlobTable(),
+        {
+          nodeIdToGuid: new Map(),
+          assignedGuidValues: new Set(),
+          componentPropertyDefinitionsById: definitions
+        }
+      )[0].componentPropAssignments
 
     const definitions = buildComponentPropIndex(graph)
     expect(definitions.get('1:100')).toBe(component.componentPropertyDefinitions[0])
@@ -53,7 +61,7 @@ describe('exporting component properties', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )
 
     expect(change.componentPropDefs).toHaveLength(1)
@@ -84,7 +92,7 @@ describe('exporting component properties', () => {
       0,
       localIdCounter,
       graph,
-      [],
+      new FigBlobTable(),
       { nodeIdToGuid, propertyIdToGuid }
     )
     const slotChange = sceneNodeToKiwi(
@@ -93,7 +101,7 @@ describe('exporting component properties', () => {
       0,
       localIdCounter,
       graph,
-      [],
+      new FigBlobTable(),
       { nodeIdToGuid, propertyIdToGuid }
     )[0]
 
@@ -124,7 +132,7 @@ describe('exporting component properties', () => {
       0,
       localIdCounter,
       graph,
-      [],
+      new FigBlobTable(),
       { nodeIdToGuid, propertyIdToGuid }
     )
     const [buttonChange] = sceneNodeToKiwi(
@@ -133,7 +141,7 @@ describe('exporting component properties', () => {
       1,
       localIdCounter,
       graph,
-      [],
+      new FigBlobTable(),
       { nodeIdToGuid, propertyIdToGuid }
     )
 
@@ -168,7 +176,7 @@ describe('exporting component properties', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )
 
     expect(componentPropDefsOf(buttonChange)?.[0].preferredValues?.instanceSwapValues).toEqual([
@@ -192,7 +200,7 @@ describe('exporting component properties', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )
 
     expect(componentPropDefsOf(change)?.[0].initialValue).toEqual({
@@ -218,7 +226,7 @@ describe('exporting component properties', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )
 
     expect(componentPropDefsOf(changes[0])?.[0].id).toEqual(

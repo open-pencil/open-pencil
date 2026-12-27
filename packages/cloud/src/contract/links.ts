@@ -113,10 +113,13 @@ export function parseCloudLinkPath(
 /** Where the server shows documents inside other sites' pages, read-only. */
 export const CLOUD_EMBED_PATH = '/embed'
 
-/** What an embed shows: a document shared by link, or one of the community gallery's. */
-export type CloudEmbedKind = 'share' | 'community'
+/**
+ * What an embed shows: a document shared by link, one of the community gallery's, or one a
+ * connected app's widget shows with a view ticket.
+ */
+export type CloudEmbedKind = 'share' | 'community' | 'view'
 
-const CLOUD_EMBED_LINK_PATH = /^\/embed\/(share|community)\/([^/]+)$/
+const CLOUD_EMBED_LINK_PATH = /^\/embed\/(share|community|view)\/([^/]+)$/
 
 /**
  * A document shared by link as another site shows it, `/embed/share/:id#secret`. The secret
@@ -124,6 +127,14 @@ const CLOUD_EMBED_LINK_PATH = /^\/embed\/(share|community)\/([^/]+)$/
  */
 export function cloudEmbedShareURL(serverURL: string, shareId: string, secret: string): string {
   return serverLink(serverURL, `${CLOUD_EMBED_PATH}/share/${encodeParam(shareId)}`, {}, secret)
+}
+
+/**
+ * A document a connected app's widget shows, `/embed/view/:id#ticket`: the view ticket, like a
+ * share's secret, stays in the fragment, which no request carries.
+ */
+export function cloudEmbedViewURL(serverURL: string, documentId: string, ticket: string): string {
+  return serverLink(serverURL, `${CLOUD_EMBED_PATH}/view/${encodeParam(documentId)}`, {}, ticket)
 }
 
 /** A community gallery document as another site shows it, `/embed/community/:id?version=…`. */
@@ -140,7 +151,7 @@ export function cloudEmbedCommunityURL(
 /** The kind and ID of an embed's path, or null for any other path, as `parseCloudLinkPath`. */
 export function parseCloudEmbedPath(pathname: string): { kind: CloudEmbedKind; id: string } | null {
   const [, kind, id] = pathname.match(CLOUD_EMBED_LINK_PATH) ?? []
-  if ((kind !== 'share' && kind !== 'community') || !id) return null
+  if ((kind !== 'share' && kind !== 'community' && kind !== 'view') || !id) return null
   try {
     return { kind, id: decodeURIComponent(id) }
   } catch {

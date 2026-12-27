@@ -3,12 +3,13 @@ import { mapValues, pickBy } from 'es-toolkit/object'
 import { isEqual } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneNode, TextLength } from '@open-pencil/scene-graph'
 import {
   paragraphIndexAt,
   paragraphSpacingAt,
   paragraphStyleAt
 } from '@open-pencil/scene-graph/text'
+import { paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
 import { readVariationSettings } from '#core/figma-api/fonts/variations'
 import { toFigmaPaint, type FigmaPaint } from '#core/figma-api/paints'
@@ -49,12 +50,11 @@ export const TEXT_SEGMENT_FIELDS = [
 
 export type TextSegmentField = (typeof TEXT_SEGMENT_FIELDS)[number]
 
-/** A size Figma reads as automatic or in pixels; the node keeps pixels. */
 /** Figma's lengths that may be automatic, such as `TextDecorationOffset`. */
 export type FigmaTextLength = TextDecorationOffset
 
-function pixels(value: number | null): FigmaTextLength {
-  return value === null ? { unit: 'AUTO' } : { unit: 'PIXELS', value }
+function lengthOrAuto(length: TextLength | null): FigmaTextLength {
+  return length ? { ...length } : { unit: 'AUTO' }
 }
 
 function underlined(style: CharacterStyle): boolean {
@@ -79,12 +79,17 @@ type FieldContext = { node: SceneNode; style: CharacterStyle; paragraph: number 
  * characters without fills of their own share, draw at their opacity alone.
  */
 function rangeFills(node: SceneNode, style: CharacterStyle): FigmaPaint[] {
-  if (style.fills === node.fills) return style.fills.map((paint) => toFigmaPaint(paint))
-  return style.fills.map((paint) =>
+  if (style.fills === node.fills) {
+    return style.fills.map((paint, index) =>
+      toFigmaPaint(paint, node.boundVariables[`fills/${index}/color`])
+    )
+  }
+  return style.fills.map((paint, index) =>
     toFigmaPaint(
       paint.type === 'SOLID'
         ? { ...paint, opacity: paint.opacity * paint.color.a, color: { ...paint.color, a: 1 } }
-        : paint
+        : paint,
+      style.boundVariables[`fills/${index}/color`]
     )
   )
 }
@@ -123,11 +128,11 @@ const FIELD_READERS: Record<TextSegmentField, (context: FieldContext) => unknown
   textDecoration: ({ style }) => style.textDecoration,
   textDecorationStyle: whenUnderlined((style) => style.textDecorationStyle),
   textDecorationSkipInk: whenUnderlined((style) => style.textDecorationSkipInk),
-  textDecorationOffset: whenUnderlined((style) => pixels(style.textUnderlineOffset)),
-  textDecorationThickness: whenUnderlined((style) => pixels(style.textDecorationThickness)),
+  textDecorationOffset: whenUnderlined((style) => lengthOrAuto(style.textUnderlineOffset)),
+  textDecorationThickness: whenUnderlined((style) => lengthOrAuto(style.textDecorationThickness)),
   textDecorationColor: whenUnderlined(decorationColor),
   textCase: ({ style }) => style.textCase,
-  lineHeight: ({ style }) => (style.lineHeight ? { ...style.lineHeight } : { unit: 'AUTO' }),
+  lineHeight: ({ style }) => lengthOrAuto(style.lineHeight),
   letterSpacing: ({ style }) => ({
     unit: style.letterSpacing.unit,
     value: style.letterSpacing.value
@@ -142,8 +147,12 @@ const FIELD_READERS: Record<TextSegmentField, (context: FieldContext) => unknown
     paragraphStyleAt(node.textParagraphs, paragraph).indentation,
   hyperlink: ({ style }) => (style.hyperlink ? { ...style.hyperlink } : null),
   openTypeFeatures: ({ style }) => fontFeatureMap(style),
+  // A range's paints carry their own colour variables, as Figma lists them on the paints.
   boundVariables: ({ style }) =>
-    mapValues(pickBy(style.boundVariables, Boolean), (id) => variableAlias(String(id))),
+    mapValues(
+      pickBy(style.boundVariables, (id, field) => Boolean(id) && !paintBindingTarget(field)),
+      (id) => variableAlias(String(id))
+    ),
   textStyleOverrides: () => [],
   paragraphSpacing: spacing('paragraphSpacing'),
   listSpacing: spacing('listSpacing'),

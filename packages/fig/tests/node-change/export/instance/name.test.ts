@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi } from '#fig/node-change/index'
+import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
@@ -19,7 +19,7 @@ function ownOverrides(graph: SceneGraph, instance: SceneNode): Override[] {
     0,
     { value: 100 },
     graph,
-    []
+    new FigBlobTable()
   )
   const symbolData = change.symbolData as { symbolOverrides?: Override[] } | undefined
   return symbolData?.symbolOverrides ?? []

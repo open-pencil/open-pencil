@@ -7,7 +7,11 @@ import { fromUint8Array } from 'js-base64'
 import { createCloudAPIClient } from '@open-pencil/cloud/client'
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { StorageRevisionConflictError } from '@/app/integrations/storage'
+import {
+  StorageDocumentInTrashError,
+  StorageDocumentNotFoundError,
+  StorageRevisionConflictError
+} from '@/app/integrations/storage'
 import { createCloudStorageAdapter } from '@/app/integrations/storage/cloud/adapter'
 
 const WORKSPACE = '0b5a4e0a-2d1c-4d6e-9f1a-6b2c3d4e5f60'
@@ -31,6 +35,8 @@ function cloudServer() {
     images?: Image[]
   }
   const documents = new Map<string, Doc>()
+  /** Ids of documents in Trash: out of the listing, and taken. */
+  const trashed = new Set<string>()
   const objects = new Map<string, Uint8Array>()
   let fullReads = 0
   let cancelledReads = 0
@@ -43,6 +49,8 @@ function cloudServer() {
   /** The workspace's images by checksum, as the object key their upload put them under. */
   const images = new Map<string, string>()
   const imageUploads: string[] = []
+  /** The `statuses` each commit carried, in order; absent when a commit left them out. */
+  const committedStatuses: unknown[] = []
   const summary = (id: string, doc: Doc) => ({
     id,
     workspaceId: WORKSPACE,
@@ -72,6 +80,7 @@ function cloudServer() {
       documentsPath,
       (_match, body) => {
         const id = String(body.id)
+        if (trashed.has(id)) return json({ error: { code: 'document_in_trash' } }, 409)
         const doc = { name: String(body.name), revision: null, version: 0 }
         documents.set(id, doc)
         return json({ document: summary(id, doc) }, 201)
@@ -149,6 +158,7 @@ function cloudServer() {
           return json({ error: { code: 'invalid_upload' } }, 422)
         }
         if (doc.revision !== upload.base) return json({ error: { code: 'revision_conflict' } }, 409)
+        committedStatuses.push(body.statuses)
         const revision = crypto.randomUUID()
         objects.set(revision, objects.get(uploadId) ?? new Uint8Array())
         Object.assign(doc, {
@@ -277,9 +287,15 @@ function cloudServer() {
     client,
     objectFetch,
     saveElsewhere,
+    /** Someone moves the document to Trash, before it was ever saved or after. */
+    moveToTrash(id: string) {
+      documents.delete(id)
+      trashed.add(id)
+    },
     objects,
     /** The checksums of every image an upload was offered for. */
     imageUploads,
+    committedStatuses,
     fullReads: () => fullReads,
     cancelledReads: () => cancelledReads,
     answerRanges(answer: typeof ranges) {
@@ -328,6 +344,17 @@ describe('Cloud storage adapter', () => {
     })
     expect(await storage.getDocumentMetadata?.(id)).toMatchObject({ name: 'Checkout' })
     expect(await storage.listDocuments()).toMatchObject([{ id, name: 'Checkout' }])
+  })
+
+  test('reads the revision a document is at with its name, so a local copy is judged by it', async () => {
+    const storage = adapter(cloudServer())
+    const id = crypto.randomUUID()
+    const bytes = new TextEncoder().encode('design')
+    const first = await storage.putDocument(id, bytes, { name: 'Kit', updatedAt: '' })
+    const next = await storage.putDocument(id, bytes, { name: 'Kit', updatedAt: '' }, undefined, {
+      baseRevision: first.revision
+    })
+    expect((await storage.getDocumentMetadata?.(id))?.revision).toBe(next.revision)
   })
 
   test('saves a name Cloud accepts, whatever the editor calls the document', async () => {
@@ -398,6 +425,24 @@ describe('Cloud storage adapter', () => {
     expect(opened['images/old name.png']).toEqual(logo)
   })
 
+  test('commits the layers with a status a save listed, and leaves them out when it listed none', async () => {
+    const server = cloudServer()
+    const storage = adapter(server)
+    const id = crypto.randomUUID()
+    const statuses = [{ id: '1:2', name: 'Card', status: { id: 'ready-for-dev', name: 'Ready' } }]
+    const first = await storage.putDocument(
+      id,
+      new Uint8Array([1]),
+      { name: 'Doc', updatedAt: '' },
+      undefined,
+      { statuses }
+    )
+    await storage.putDocument(id, new Uint8Array([2]), { name: 'Doc', updatedAt: '' }, undefined, {
+      baseRevision: first.revision
+    })
+    expect(server.committedStatuses).toEqual([statuses, undefined])
+  })
+
   test('saves on top of the revision it was edited from', async () => {
     const server = cloudServer()
     const storage = adapter(server)
@@ -431,6 +476,22 @@ describe('Cloud storage adapter', () => {
       }
     )
     await expect(stale).rejects.toBeInstanceOf(StorageRevisionConflictError)
+  })
+
+  test('waits for a restore when its file was moved to Trash before the first save', async () => {
+    const server = cloudServer()
+    const storage = adapter(server)
+    const id = crypto.randomUUID()
+    server.moveToTrash(id)
+    const save = storage.putDocument(id, new Uint8Array([1]), { name: 'Doc', updatedAt: '' })
+    await expect(save).rejects.toBeInstanceOf(StorageDocumentInTrashError)
+  })
+
+  test('says when a document it opens is no longer stored', async () => {
+    const storage = adapter(cloudServer())
+    await expect(storage.getDocument(crypto.randomUUID())).rejects.toBeInstanceOf(
+      StorageDocumentNotFoundError
+    )
   })
 
   test('rejects bytes that do not match what the server stored', async () => {

@@ -2,6 +2,8 @@ import type { Ref } from 'vue'
 
 import type { Variable } from '@open-pencil/scene-graph'
 
+import type { LibraryVariableOption } from '#vue/controls/library-assets/types'
+
 export type BindingState = 'unbound' | 'bound' | 'mixed' | 'unresolved'
 export type BoundEditPolicy = 'detach-on-edit' | 'readonly-when-bound' | 'edit-variable'
 export type BindingMutationSource = 'edit' | 'scrub' | 'step'
@@ -26,6 +28,10 @@ export interface BindingProvider<V = unknown> {
   /** The name of the collection a variable belongs to, which pickers group variables by. */
   collectionName?(variable: Variable): string | undefined
   filterVariables(term: string): Variable[]
+  /** Variables of the file's libraries it does not hold yet, which binding brings in. */
+  filterLibraryVariables?(term: string): LibraryVariableOption[]
+  /** Brings a library variable into the file: its ID there, or undefined when it is gone. */
+  importLibraryVariable?(optionId: string): string | undefined
   getBindingId(target: BindingTarget): string | undefined
   getBound(target: BindingTarget): Variable | undefined
   getState(targets: BindingTarget[]): BindingState

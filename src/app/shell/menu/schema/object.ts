@@ -59,6 +59,21 @@ export const OBJECT_MENU: AppMenuGroupSchema = {
       label: 'Flip Vertical',
       command: 'selection.flipVertical'
     },
+    {
+      id: 'isometric',
+      label: 'Isometric',
+      sub: [
+        { id: 'selection.isometricTop', label: 'Top Face', command: 'selection.isometricTop' },
+        { id: 'selection.isometricLeft', label: 'Left Face', command: 'selection.isometricLeft' },
+        {
+          id: 'selection.isometricRight',
+          label: 'Right Face',
+          command: 'selection.isometricRight'
+        },
+        { type: 'separator' },
+        { id: 'selection.isometricFlat', label: 'Lay Flat', command: 'selection.isometricFlat' }
+      ]
+    },
     { type: 'separator' },
     {
       id: 'selection.booleanUnion',

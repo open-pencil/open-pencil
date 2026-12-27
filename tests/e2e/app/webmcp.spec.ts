@@ -1,5 +1,6 @@
-import { test, expect } from '@playwright/test'
 import * as v from 'valibot'
+
+import { test, expect } from '#tests/e2e/fixtures'
 
 const pageResultSchema = v.object({
   ok: v.literal(true),

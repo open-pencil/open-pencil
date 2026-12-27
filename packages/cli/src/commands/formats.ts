@@ -1,11 +1,9 @@
 import { defineCommand } from 'citty'
 
-import { IORegistry } from '@open-pencil/core/io'
+import type { IORegistry } from '@open-pencil/core/io'
 
 import { bold, fmtList, kv } from '#cli/format'
-import { CLI_IO_FORMATS } from '#cli/headless'
-
-const io = new IORegistry(CLI_IO_FORMATS)
+import { cliIO as io } from '#cli/headless'
 
 function supportLabels(format: ReturnType<IORegistry['listFormats']>[number]): string[] {
   const labels: string[] = []
@@ -19,7 +17,7 @@ function supportLabels(format: ReturnType<IORegistry['listFormats']>[number]): s
 }
 
 export default defineCommand({
-  meta: { description: 'List supported document and export formats' },
+  meta: { name: 'formats', description: 'List supported document and export formats' },
   args: {
     json: { type: 'boolean', description: 'Output as JSON' }
   },

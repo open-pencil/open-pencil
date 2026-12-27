@@ -1,3 +1,4 @@
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import {
   generatedFrameKind,
   generatedFrameOwner,
@@ -5,26 +6,21 @@ import {
 } from '@open-pencil/scene-graph/generated'
 import { defaultNodeName } from '@open-pencil/scene-graph/node-defaults'
 
-import type { EditorContext } from '#core/editor/types'
-
 /**
  * Typing in the text a generated frame is named by, such as a sticky note's body or a shape's
  * label, renames a frame that was never renamed, as FigJam does; emptied, it takes its type's
- * name back. The caller records the text edit; this records the rename beside it.
+ * name back. The frame and the name it takes after `nodeId` holds `text`, or null when the edit
+ * renames nothing; the caller records the rename beside the text edit.
  */
-export function applyGeneratedTextNameEdit(
-  ctx: Pick<EditorContext, 'graph' | 'undo'>,
+export function generatedTextRename(
+  graph: SceneGraph,
   nodeId: string,
   text: string
-): void {
-  const node = ctx.graph.getNode(nodeId)
-  const frame = node && generatedFrameOwner(ctx.graph, node)
-  if (!frame?.autoRename || !generatedFrameKind(frame)?.namedByText) return
-  if (generatedFrameText(ctx.graph, frame)?.id !== nodeId) return
-  const before = frame.name
-  const after = text.trim() === '' ? defaultNodeName(frame.type) : text
-  if (before === after) return
-  const rename = (name: string) => () => ctx.graph.updateNode(frame.id, { name })
-  rename(after)()
-  ctx.undo.push({ label: 'Rename', forward: rename(after), inverse: rename(before) })
+): { frameId: string; name: string } | null {
+  const node = graph.getNode(nodeId)
+  const frame = node && generatedFrameOwner(graph, node)
+  if (!frame?.autoRename || !generatedFrameKind(frame)?.namedByText) return null
+  if (generatedFrameText(graph, frame)?.id !== nodeId) return null
+  const name = text.trim() === '' ? defaultNodeName(frame.type) : text
+  return frame.name === name ? null : { frameId: frame.id, name }
 }

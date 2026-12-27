@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 import {
   reconcileVariableBindings,
   resolvedEffectBindings
@@ -68,6 +68,37 @@ describe('effect bindings', () => {
       { ...SHADOW, color: { r: 0, g: 0, b: 0, a: 0.6 }, radius: 24, offset: { x: 1, y: -7 } },
       { ...BLUR, radius: 24 }
     ])
+  })
+
+  test('multiply a length by the constant a variable × number binding gives it, in each mode', () => {
+    const { graph, collection, dark, blur, lift, card } = elevation()
+    graph.updateNode(card.id, {
+      boundVariables: { 'effects/0/radius': blur.id, 'effects/0/offsetY': lift.id },
+      variableBindingScales: { 'effects/0/radius': 2, 'effects/0/offsetY': 0.5 }
+    })
+
+    reconcileVariableBindings(graph)
+    expect(graph.getNode(card.id)?.effects[0]).toMatchObject({ radius: 16, offset: { x: 1, y: 2 } })
+
+    graph.updateNode(card.id, { variableModes: { [collection.id]: dark } })
+    reconcileVariableBindings(graph)
+    expect(graph.getNode(card.id)?.effects[0]).toMatchObject({
+      radius: 48,
+      offset: { x: 1, y: -3.5 }
+    })
+  })
+
+  test('take the variable as it is once the property is bound again', () => {
+    const { graph, blur, card } = elevation()
+    graph.updateNode(card.id, {
+      boundVariables: { 'effects/0/radius': blur.id },
+      variableBindingScales: { 'effects/0/radius': 2 }
+    })
+    graph.bindVariable(card.id, 'effects/0/radius', blur.id)
+    reconcileVariableBindings(graph)
+
+    expect(graph.getNode(card.id)?.variableBindingScales).toEqual({})
+    expect(graph.getNode(card.id)?.effects[0].radius).toBe(8)
   })
 
   test('keep a negative length as the variable gives it', () => {
@@ -137,7 +168,7 @@ describe('effect bindings in instances', () => {
     if (!copy) throw new Error('No instance copy')
     // A .fig override replaces the effects without a radius alias, claiming effects alone.
     graph.updateNode(copy.id, { effects: [{ ...SHADOW, radius: 2 }], boundVariables: {} })
-    setInstanceOverride(instance.instanceOverrides, instance.id, copy.id, 'effects', [])
+    setLayerOverride(graph, copy, 'effects')
 
     graph.updateNode(shape.id, { name: 'Edited' })
     graph.syncInstances(component.id)

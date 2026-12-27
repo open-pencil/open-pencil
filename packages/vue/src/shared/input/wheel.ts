@@ -1,9 +1,11 @@
 import { useEventListener } from '@vueuse/core'
-import { onScopeDispose, type Ref } from 'vue'
+import type { Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
+import { IS_WEBKITGTK } from '@open-pencil/core/constants'
 import { emitNavigationTrace } from '@open-pencil/core/profiler'
 
+import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
 import { createRafScheduler } from '#vue/shared/input/raf-scheduler'
 
 const WHEEL_DELTA_LINE = 1
@@ -66,14 +68,7 @@ export function currentWheelPlatform(): WheelPlatform {
   if (typeof navigator === 'undefined') return 'other'
   if (/Mac|iPhone|iPad|iPod/.test(navigator.platform)) return 'mac'
   if (/Win/.test(navigator.platform)) return 'windows'
-  const { platform, userAgent } = navigator
-  if (
-    /Linux/.test(platform) &&
-    /AppleWebKit\//.test(userAgent) &&
-    !/Chrom(?:e|ium)\//.test(userAgent)
-  ) {
-    return 'webkitgtk'
-  }
+  if (IS_WEBKITGTK) return 'webkitgtk'
   return 'other'
 }
 
@@ -197,8 +192,6 @@ export function createWheelSteps(
   }
 }
 
-const NAVIGATION_SETTLE_DELAY_MS = 120
-
 /**
  * Wheel and pinch zoom on the canvas. `zoomSpeed` scales how far each event zooms: 1 keeps
  * Figma's rate, 0.5 zooms half as far.
@@ -218,17 +211,7 @@ export function setupWheelPanZoom(
   }
 
   const wheelStep = createWheelSteps(currentWheelPlatform(), zoomSpeed)
-  let settleTimer: ReturnType<typeof setTimeout> | null = null
-
-  function scheduleSettle() {
-    if (settleTimer !== null) clearTimeout(settleTimer)
-    editor.setNavigationPhase('settling')
-    settleTimer = setTimeout(() => {
-      settleTimer = null
-      editor.setNavigationPhase('idle')
-      editor.requestRepaint()
-    }, NAVIGATION_SETTLE_DELAY_MS)
-  }
+  const { navigate, scheduleSettle } = useNavigationSettle(editor)
 
   function flushWheel() {
     emitNavigationTrace('wheel:flush', {
@@ -273,7 +256,7 @@ export function setupWheelPanZoom(
     })
 
     const step = wheelStep(event)
-    editor.setNavigationPhase(step.kind, performance.now())
+    navigate(step.kind, performance.now())
 
     if (step.kind === 'zoom') {
       const rect = canvas.getBoundingClientRect()
@@ -297,8 +280,4 @@ export function setupWheelPanZoom(
     },
     { passive: false }
   )
-
-  onScopeDispose(() => {
-    if (settleTimer !== null) clearTimeout(settleTimer)
-  })
 }

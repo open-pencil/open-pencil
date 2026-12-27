@@ -98,11 +98,11 @@ openpencil tokens [file] [options]
 
 | Option | Description |
 |--------|-------------|
-| `--format` | `css` (default), `tailwind` for a Tailwind v4 `@theme` with a `@custom-variant` per mode, or `dtcg` for W3C design token files |
+| `--format` | `css` (default), `tailwind` for a Tailwind v4 `@theme` with a `@custom-variant` per mode, `design-md` for a [DESIGN.md](https://github.com/google-labs-code/design.md) of default-mode tokens and text styles, or `dtcg` for W3C design token files |
 | `--out`, `-o` | Folder the `dtcg` files are written to; required for that format |
-| `--collection` | Filter by collection name |
-| `--type` | Filter by type: `COLOR`, `FLOAT`, `STRING`, `BOOLEAN` |
-| `--json` | Output `{ css, tokenCount, issues }` as JSON |
+| `--collection` | Filter by collection name; `css` and `tailwind` only |
+| `--type` | Filter by type: `COLOR`, `FLOAT`, `STRING`, `BOOLEAN`; `css` and `tailwind` only |
+| `--json` | Output as JSON: `{ output, tokenCount, issues }`, the stylesheet or DESIGN.md in `output`, or `{ files, issues }` for `dtcg` |
 
 ## export
 
@@ -161,7 +161,7 @@ A web address is fetched with the stylesheets, fonts, and pictures its page link
 
 With `--variables`, each color, length, and number custom property the root element declares becomes a variable: one that is exactly `var(--other)` stays an alias, and `calc()` becomes its result. Paints, shadow colors, radii, spacing, and font sizes bind to the variable their winning declaration names. A color no single property gives gets a variable of its own: named after the property it fades, as `color-mix(in oklab, var(--primary) 80%, transparent)` is `primary 80%`, or after each mode's, as `background | input`, and otherwise numbered, as `Color 1`. `--modes` styles the page in each mode, with the attributes it gives the root element, such as `[{"name":"Light"},{"name":"Dark","rootAttributes":{"class":"dark"}}]`.
 
-With `--components`, `data-op-component="Card"` makes an element a main component, and `data-op-component-set="Button"` around components named by their properties, such as `data-op-component="Size=Small, State=Hover"`, a component set. Inside a component, `data-op-text`, `data-op-visible`, and `data-op-slot` name the text, boolean, or slot property an element sets. `data-op-reka` makes a component behave as a Reka UI control, using the element names Design JSX uses: a component marked `Switch.Root` is a switch, and a box inside it marked `Switch.Thumb` becomes its thumb slot. Beside the root, `data-op-behaviour` binds the control's values to the component's properties by name, in the form the `set_behaviour` tool takes without `kind`, such as `{"values":{"value":"State"}}`.
+With `--components`, `data-op-component="Card"` makes an element a main component, and `data-op-component-set="Button"` around components named by their properties, such as `data-op-component="Size=Small, State=Hover"`, a component set. Inside a component, `data-op-text`, `data-op-visible`, and `data-op-slot` name the text, boolean, or slot property an element sets. `data-op-reka` makes a component behave as a Reka UI control, using the element names Design JSX uses: a component marked `Switch.Root` is a switch, and a box inside it marked `Switch.Thumb` becomes its thumb slot. Beside the root, `data-op-behaviour` binds the control's values to the component's properties by name, in the form the `set_behaviour` tool takes without `kind`, such as `{"values":{"value":"State"}}`. `Tabs.Content` panels side by side under `Tabs.Root` become its panels slot. `data-op-hidden` hides an element's layer once the page is laid out, so it takes no room, as a closed accordion item's content or another tab's panel does until preview shows it.
 
 `data-force-state="hover focus-visible"` shows an element in states a static page cannot be in: `hover`, `active`, `focus`, and `focus-visible`.
 

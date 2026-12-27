@@ -15,6 +15,8 @@ export const CLOUD_OAUTH_SCOPES = [...CLOUD_TOKEN_SCOPES, 'offline_access'] as c
 /** Prefixes on what the server hands apps, so a leaked one is recognised as Cloud's. */
 export const CLOUD_APP_ACCESS_TOKEN_PREFIX = 'opa_'
 export const CLOUD_APP_REFRESH_TOKEN_PREFIX = 'opr_'
+/** A ticket that shows one document read-only, issued to a connected app for its widget. */
+export const CLOUD_VIEW_TICKET_PREFIX = 'opv_'
 export const CLOUD_APP_CLIENT_SECRET_PREFIX = 'ops_'
 
 /** The page that signs a person in, asks which workspace an app gets, and asks their approval. */
@@ -24,6 +26,8 @@ export const CLOUD_OAUTH_AUTHORIZE_PAGE = '/auth/authorize'
 export const CLOUD_PROTECTED_RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource'
 /** Where an app finds the authorization server (RFC 8414), with its issuer's path after it. */
 export const CLOUD_AUTHORIZATION_SERVER_METADATA_PATH = '/.well-known/oauth-authorization-server'
+/** Where OpenAI checks the server's domain for ChatGPT's app directory, as plain text. */
+export const CLOUD_OPENAI_APPS_CHALLENGE_PATH = '/.well-known/openai-apps-challenge'
 
 /** The document API as a protected resource: what apps name in `resource`, and tokens' audience. */
 export const cloudAPIResource = (publicURL: string) => new URL('/api', publicURL).href

@@ -80,3 +80,12 @@ test('renaming or reordering variables refreshes the views and leaves the canvas
   editor.updateVariableValue(size.id, collection.defaultModeId, 48)
   expect(editor.state.canvasVersion).toBeGreaterThan(canvasVersion)
 })
+
+test('a deleted variable cannot be duplicated', () => {
+  const { editor, collection, size } = drifted()
+  editor.removeVariable(size.id)
+
+  expect(editor.duplicateVariable(size.id, 'Icon/Large copy')).toBeUndefined()
+  expect(editor.graph.variables.size).toBe(1)
+  expect(collection.variableIds).toEqual([])
+})

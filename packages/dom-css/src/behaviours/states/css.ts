@@ -1,3 +1,4 @@
+import { CORNER_SHAPE_SUPPORT, splitSupported } from '#dom-css/supports'
 import type {
   DesignDocument,
   DesignElement,
@@ -5,8 +6,9 @@ import type {
   DesignStyleDeclaration
 } from '#dom-css/types'
 import cssesc from 'cssesc'
-import { compact, sortBy } from 'es-toolkit/array'
+import { compact, partition, sortBy } from 'es-toolkit/array'
 
+import { allElements, holdsLayer } from './layers'
 import { layerClassNames, propAttribute } from './names'
 import type { StateCondition, StateElement, StateNode, StateStyles } from './types'
 
@@ -38,6 +40,20 @@ export function conditionSelector(condition: StateCondition): string {
   return `${condition.state === 'hover' ? ':hover' : ':active'}:not([data-disabled])${valid}`
 }
 
+/**
+ * Where a rule tests the layer its state is on: around the styled layer, the layer itself, or
+ * inside it, which the styled layer is tested to hold, as a trigger frame its button.
+ */
+function testedLayer(
+  element: StateElement,
+  tested: StateElement | undefined,
+  parts: { on: string; when: string; own: string; pseudo: string }
+): string {
+  const { on, when, own, pseudo } = parts
+  if (tested && holdsLayer(element, tested)) return `${own}:has(.${on}${when})${pseudo}`
+  return ` .${on}${when}${tested === element ? '' : own}${pseudo}`
+}
+
 function designNode(node: StateNode, classes: Map<StateElement, string>): DesignNode {
   if (node.type === 'text') return node
   const className = compact([node.attrs.class, classes.get(node)]).join(' ')
@@ -46,7 +62,8 @@ function designNode(node: StateNode, classes: Map<StateElement, string>): Design
     tagName: node.tagName,
     attrs: { ...node.attrs, class: className },
     children: node.children.map((child) => designNode(child, classes)),
-    shader: node.shader
+    shader: node.shader,
+    ...(node.lottie !== undefined && { lottie: node.lottie })
   }
   return element
 }
@@ -59,35 +76,54 @@ function designNode(node: StateNode, classes: Map<StateElement, string>): Design
  */
 export async function stateStylesToCSS(styles: StateStyles): Promise<StateStylesheet> {
   const classes = layerClassNames(styles)
-  const rootClass = classes.get(styles.root) ?? ''
+  const portal = new Set(styles.portal ? allElements(styles.portal) : [])
   const rules: { order: number; selector: string; style: DesignStyleDeclaration }[] = []
   for (const [element, className] of classes) {
-    const own = element === styles.root ? '' : ` .${className}`
+    // A portal's layers are not inside the root, so they are selected from the portal.
+    const scope = styles.portal && portal.has(element) ? styles.portal : styles.root
+    const rootClass = classes.get(scope) ?? ''
+    const own = element === scope ? '' : ` .${className}`
     if (Object.keys(element.base).length > 0)
       rules.push({ order: 0, selector: `.${rootClass}${own}`, style: element.base })
     for (const rule of element.rules) {
-      const when = rule.conditions.map(conditionSelector).join('')
-      const on = rule.on && classes.get(rule.on)
+      const on = rule.on && rule.on !== scope && classes.get(rule.on)
+      // A layer that is tested carries the state; the root keeps carrying the variant props.
+      const [stated, rooted] = on
+        ? partition(rule.conditions, (condition) => condition.type === 'state')
+        : [rule.conditions, []]
+      const when = stated.map(conditionSelector).join('')
       const pseudo = rule.pseudo ? `::${rule.pseudo}` : ''
       const tested = on
-        ? ` .${on}${when}${rule.on === element ? '' : own}${pseudo}`
+        ? testedLayer(element, rule.on, { on, when, own, pseudo })
         : `${when}${own}${pseudo}`
       rules.push({
         order: rule.conditions.length,
-        selector: `.${rootClass}${tested}`,
+        selector: `.${rootClass}${rooted.map(conditionSelector).join('')}${tested}`,
         style: rule.style
       })
     }
   }
   const sheet = await writableStyleSheet()
+  const after = new Map<number, string>()
   for (const rule of sortBy(rules, [(item) => item.order])) {
+    const { plain, supported } = splitSupported(rule.style)
     const index = sheet.insertRule(`${rule.selector} {}`)
-    for (const [property, value] of Object.entries(rule.style))
-      sheet.setProperty(index, property, value)
+    for (const [property, value] of Object.entries(plain)) sheet.setProperty(index, property, value)
+    // Written by hand: a browser without `corner-shape`, as the desktop app's may be, drops it
+    // from its object model. The rule above has proven the selector.
+    const declarations = Object.entries(supported).map(([name, value]) => `${name}: ${value};`)
+    if (declarations.length > 0)
+      after.set(
+        index,
+        `@supports ${CORNER_SHAPE_SUPPORT} { ${rule.selector} { ${declarations.join(' ')} } }`
+      )
   }
   return {
     document: { type: 'document', children: [designNode(styles.root, classes)] },
-    css: sheet.text()
+    css: sheet
+      .rules()
+      .flatMap((rule, index) => compact([rule, after.get(index)]))
+      .join('\n')
   }
 }
 
@@ -96,7 +132,8 @@ interface WritableStyleSheet {
   /** Parses `rule` at the end, throwing on an invalid selector, and returns its index. */
   insertRule(rule: string): number
   setProperty(index: number, property: string, value: string): void
-  text(): string
+  /** Each rule as CSS writes it, in order. */
+  rules(): string[]
 }
 
 /**
@@ -113,7 +150,7 @@ async function writableStyleSheet(): Promise<WritableStyleSheet> {
         const rule = sheet.cssRules[index]
         if (rule instanceof CSSStyleRule) rule.style.setProperty(property, value)
       },
-      text: () => Array.from(sheet.cssRules, (rule) => rule.cssText).join('\n')
+      rules: () => Array.from(sheet.cssRules, (rule) => rule.cssText)
     }
   }
   const { CSSStyleSheet } = await import('@acemir/cssom')
@@ -122,6 +159,6 @@ async function writableStyleSheet(): Promise<WritableStyleSheet> {
     insertRule: (rule) => sheet.insertRule(rule, sheet.cssRules.length),
     setProperty: (index, property, value) =>
       sheet.cssRules[index]?.style.setProperty(property, value),
-    text: () => sheet.toString()
+    rules: () => Array.from(sheet.cssRules, (rule) => rule.cssText)
   }
 }

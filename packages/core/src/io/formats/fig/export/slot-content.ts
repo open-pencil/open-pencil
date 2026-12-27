@@ -1,6 +1,6 @@
 import type { FigSlotContent } from '@open-pencil/fig'
 import { slotContentAssignedBy } from '@open-pencil/fig/instance-overrides'
-import { mapBlobIndices } from '@open-pencil/fig/node-change'
+import { type FigBlobTable, mapBlobIndices } from '@open-pencil/fig/node-change'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
@@ -16,7 +16,7 @@ export function savedSlotContentFor(
   saved: FigSlotContent,
   canvas: GUID,
   position: () => string,
-  blobs: Uint8Array[]
+  blobs: FigBlobTable
 ): NodeChange[] {
   const writtenIds = new Set(
     written.flatMap((record) => (record.guid ? [guidToString(record.guid)] : []))
@@ -30,9 +30,9 @@ export function savedSlotContentFor(
   const cite = (index: number) => {
     const known = blobIndex.get(index)
     if (known !== undefined) return known
-    blobIndex.set(index, blobs.length)
-    blobs.push(saved.blobs[index] ?? new Uint8Array())
-    return blobs.length - 1
+    const added = blobs.add(saved.blobs[index] ?? new Uint8Array())
+    blobIndex.set(index, added)
+    return added
   }
   const kept = new Set<string>()
   const records: NodeChange[] = []

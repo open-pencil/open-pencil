@@ -8,6 +8,7 @@ import type {
   VectorVertex,
   WindingRule
 } from '@open-pencil/scene-graph'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import { parsePluginVectorPath } from '@open-pencil/scene-graph/parse-path'
 import {
   mergeVectorNetworks,
@@ -34,7 +35,6 @@ import {
   type FigmaPaint
 } from '#core/figma-api/paints'
 import { geometryBlobToSVGPath } from '#core/io/formats/svg/paths'
-import { computeAccurateBounds } from '#core/vector/curve-math'
 
 export interface FigmaVectorPath {
   readonly windingRule: WindingRule | 'NONE'

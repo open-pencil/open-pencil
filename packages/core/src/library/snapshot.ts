@@ -1,11 +1,15 @@
-import { omit, uniqBy } from 'es-toolkit'
+import { omit, sortBy, uniqBy } from 'es-toolkit'
 
 import { SceneGraph, type SceneNode, type VariableCollection } from '@open-pencil/scene-graph'
-import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
 import { standardStyleName } from '@open-pencil/scene-graph/font-style'
 import { copyImages } from '@open-pencil/scene-graph/images'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
-import { copiedComponentLayerId } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  findInstanceAncestor,
+  instanceLayerId,
+  instanceScope,
+  parseInstanceLayerId,
+  pathStartsWith
+} from '@open-pencil/scene-graph/instances'
 import { contentPluginData } from '@open-pencil/scene-graph/plugin-data'
 import { ownsSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 import {
@@ -16,6 +20,7 @@ import {
 } from '@open-pencil/scene-graph/transfer'
 
 import {
+  existingAssetKey,
   libraryAssetKey,
   libraryCollectionAsset,
   libraryLayerAsset,
@@ -24,6 +29,7 @@ import {
   publishableLibraryStyles
 } from './asset-keys'
 import { contentHash } from './hash'
+import { copyLibraryTrees, libraryLayerProps } from './materialize'
 import type { LibraryAssetDescriptor, PortableLibrarySnapshot } from './types'
 
 const VOLATILE_NODE_FIELDS = new Set([
@@ -42,6 +48,10 @@ const VOLATILE_NODE_FIELDS = new Set([
   'libraryLayerId'
 ])
 
+/**
+ * The layers `rootIds` hold and the components their instances use. A variant comes with its
+ * whole component set, the asset a consumer updates and switches the instance's variant within.
+ */
 function collectNodeClosure(graph: SceneGraph, rootIds: string[]): Set<string> {
   const ids = new Set<string>()
   const pending = [...rootIds]
@@ -52,19 +62,30 @@ function collectNodeClosure(graph: SceneGraph, rootIds: string[]): Set<string> {
     if (!node) continue
     ids.add(id)
     for (const childId of node.childIds) pending.push(childId)
-    if (node.componentId) pending.push(node.componentId)
+    if (!node.componentId) continue
+    const component = graph.getNode(node.componentId)
+    const parent = component?.parentId ? graph.getNode(component.parentId) : undefined
+    pending.push(parent?.type === 'COMPONENT_SET' ? parent.id : node.componentId)
   }
   return ids
 }
 
-/** The component layer `node` copies into the instance `owner`, if it is a copy. */
+/**
+ * The layer of the component `owner` shows that `node` copies into it, if it is a copy: the rest
+ * of its path below the instance, which names a layer of that component or a copy inside it.
+ */
 function copiedLayerId(source: SceneGraph, owner: SceneNode, node: SceneNode): string | undefined {
-  const scope = node.parentId ? slotScope(source, node.parentId) : undefined
+  const slot = node.parentId ? slotScope(source, node.parentId) : undefined
   // Content an instance's slot holds is the instance's own, not a copy of its component.
-  if (scope?.kind === 'slot' && ownsSlotContent(source, scope.frame, scope.propertyId))
+  if (slot?.kind === 'slot' && ownsSlotContent(source, slot.frame, slot.propertyId))
     return undefined
-  // A swapped nested instance names the component it shows; its owner records the layer it copies.
-  return copiedComponentLayerId(owner.instanceOverrides, owner.id, node)
+  const address = parseInstanceLayerId(node.id)
+  const { owner: outermost, prefix } = instanceScope(owner)
+  if (address?.owner !== outermost) return undefined
+  if (!pathStartsWith(address.path, prefix)) return undefined
+  const [first, ...rest] = address.path.slice(prefix.length)
+  if (!first) return undefined
+  return rest.length === 0 ? first : instanceLayerId(first, rest)
 }
 
 /**
@@ -92,43 +113,27 @@ function layerIdentities(source: SceneGraph, keepCarried: boolean): (node: Scene
   return identify
 }
 
-function addSnapshotNode(
-  source: SceneGraph,
-  target: SceneGraph,
-  sourceId: string,
-  targetParentId: string,
-  mappedIds: Map<string, string>,
-  identify: (node: SceneNode) => string
-): void {
-  const node = source.getNode(sourceId)
-  if (!node) return
-  const created = target.createNode(node.type, targetParentId, {
-    // A file's layers name no component as an empty one; only a link makes the layer a copy,
-    // which would drop the source a style is known by.
-    ...cloneNodeProps(node, node.componentId),
-    // A behaviour or other plugin content belongs to the asset; where it came from does not.
-    pluginData: contentPluginData(node.pluginData),
-    libraryLayerId: identify(node)
-  })
-  mappedIds.set(sourceId, created.id)
-  for (const childId of node.childIds)
-    addSnapshotNode(source, target, childId, created.id, mappedIds, identify)
-}
-
 /**
  * A revision's graph: the published components with the components they use, the published
  * styles and the styles those use, and the variables, collections, and images all of them need.
- * `assetIds` limits what is published; every publishable component, style, and collection by
- * default. Variables and collections keep their IDs, which are the source document's own.
+ * `assetIds` limits what is published, in its order; every publishable component, style, and
+ * collection by default. Variables and collections keep their IDs, which are the source
+ * document's own.
  */
 export function extractLibrarySnapshot(
   source: SceneGraph,
   assetIds?: string[],
   keepLayerIdentities = false
 ): PortableLibrarySnapshot {
-  const selected = assetIds ? new Set(assetIds) : null
+  // A revision lists its assets in the order asked for, so republishing keeps the file's order.
+  const order = assetIds ? new Map(assetIds.map((id, index) => [id, index])) : null
   const pick = <T extends { id: string }>(items: T[]): T[] =>
-    selected ? items.filter((item) => selected.has(item.id)) : items
+    order
+      ? sortBy(
+          items.filter((item) => order.has(item.id)),
+          [(item) => order.get(item.id) ?? order.size]
+        )
+      : items
   const roots = pick(publishableLibraryRoots(source))
   const publishedStyles = pick(publishableLibraryStyles(source))
   const publishedCollections = pick(publishableLibraryCollections(source))
@@ -145,15 +150,26 @@ export function extractLibrarySnapshot(
   const page = snapshot.getPages()[0]
   page.name = 'Library definitions'
   page.internalOnly = true
-  const mappedIds = new Map<string, string>()
   const closureRoots = [...closure]
     .map((id) => source.getNode(id))
     .filter((node): node is SceneNode =>
       Boolean(node && (!node.parentId || !closure.has(node.parentId)))
     )
   const identify = layerIdentities(source, keepLayerIdentities)
-  for (const root of [...closureRoots, ...styles])
-    addSnapshotNode(source, snapshot, root.id, page.id, mappedIds, identify)
+  const mappedIds = new Map<string, string>()
+  copyLibraryTrees(
+    source,
+    snapshot,
+    [...closureRoots, ...styles].map((root) => root.id),
+    page.id,
+    mappedIds,
+    (node) => ({
+      ...libraryLayerProps(node),
+      // A behaviour or other plugin content belongs to the asset; where it came from does not.
+      pluginData: contentPluginData(node.pluginData),
+      libraryLayerId: identify(node)
+    })
+  )
   for (const [sourceId, targetId] of mappedIds)
     if (sourceId === targetId) throw new Error('Snapshot IDs must be remapped')
   remapCopiedReferences(snapshot, mappedIds, { followTextLinks: true })
@@ -233,6 +249,20 @@ function normalizedLibraryField(key: string, value: unknown): unknown {
   return value
 }
 
+/**
+ * The asset an instance of `component` depends on. A variant is not published on its own: the set
+ * is the asset a library lists and a consumer updates, so a variant with no key of its own takes
+ * the set's. One that already has a key keeps it, as does every component outside a set, so a
+ * library that already published under that key keeps the same content hash.
+ */
+function instanceDependencyKey(graph: SceneGraph, component: SceneNode): string {
+  if (!existingAssetKey(component)) {
+    const parent = component.parentId ? graph.getNode(component.parentId) : undefined
+    if (parent?.type === 'COMPONENT_SET') return libraryAssetKey(parent)
+  }
+  return libraryAssetKey(component)
+}
+
 export function canonicalLibraryNode(
   graph: SceneGraph,
   node: SceneNode,
@@ -253,7 +283,7 @@ export function canonicalLibraryNode(
   const component = node.componentId ? graph.getNode(node.componentId) : undefined
   const dependencyKey =
     component?.type === 'COMPONENT' || component?.type === 'COMPONENT_SET'
-      ? libraryAssetKey(component)
+      ? instanceDependencyKey(graph, component)
       : null
   const dependency =
     component && dependencyKey && !dependencyStack.has(component.id)

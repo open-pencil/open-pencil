@@ -1,5 +1,9 @@
 import type { Page } from '@playwright/test'
 
+import type * as ThemeModule from '@/app/shell/theme'
+
+import { pageModule } from '#tests/helpers/runner/browser/handle'
+
 export class ChatHarness {
   constructor(readonly page: Page) {}
 
@@ -43,9 +47,8 @@ export class ChatHarness {
 
   async open(): Promise<void> {
     await this.page.goto('/?test')
-    await this.page.evaluate(async () => {
-      const themeModulePath = '/src/app/shell/theme.ts'
-      const themeModule = await import(themeModulePath)
+    const themeModule = await pageModule<typeof ThemeModule>(this.page, '/src/app/shell/theme.ts')
+    await themeModule.evaluate(async (themeModule) => {
       themeModule.useAppTheme().setTheme('dark')
     })
     await this.page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')

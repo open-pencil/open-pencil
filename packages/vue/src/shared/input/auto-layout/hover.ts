@@ -16,7 +16,7 @@ import {
   type PaddingSide
 } from '@open-pencil/core/layout'
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
+import { layoutIsArranged } from '@open-pencil/scene-graph/generated'
 import { flowChildren } from '@open-pencil/scene-graph/layout'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -107,8 +107,7 @@ export function resolveAutoLayoutHover(
   const nodeId = [...editor.state.selectedIds][0]
   const node = editor.graph.getNode(nodeId)
   if (!node || (node.layoutMode !== 'HORIZONTAL' && node.layoutMode !== 'VERTICAL')) return null
-  // A generated frame, such as a sticky note, lays itself out; its spacing is not the user's.
-  if (isGeneratedFrame(node)) return null
+  if (!layoutIsArranged(node)) return null
 
   const geometry = createSceneGeometry(editor.graph, editor.state.rotationPreview)
   const point = geometry.toLocal(node, { x: cx, y: cy })

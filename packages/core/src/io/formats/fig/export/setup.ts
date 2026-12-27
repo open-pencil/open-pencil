@@ -1,21 +1,23 @@
-import { deflateSync, inflateSync } from 'fflate'
+import { partition } from 'es-toolkit'
 
 import { figArchiveMetaJSON, type FigUnreadVariable } from '@open-pencil/fig'
 import {
   applyVariableModes,
   buildComponentPropIndex,
+  claimNewGuid,
   exportCanvasGuides,
+  FigBlobTable,
   figImageEntries,
   importCanvasGuides,
   parseGuidOrNull,
   type FigNodeChangeExportRuntime,
   makeCanvasNodeChange,
   makeDocumentNodeChange,
+  missingComponentIds,
   savedPropertyCopyIds
 } from '@open-pencil/fig/node-change'
-import { getCompiledSchema, getSchemaBytes, type NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
-import { decodeBinarySchema, compileSchema, ByteBuffer } from '@open-pencil/kiwi/schema-runtime'
 import type { PluginDataEntry, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   mapTransitionVariables,
@@ -23,6 +25,7 @@ import {
   renameBehaviourProperties,
   withBehaviour
 } from '@open-pencil/scene-graph/behaviours'
+import { hasMotion } from '@open-pencil/scene-graph/motion'
 import { orderKeyBetween, siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
@@ -32,7 +35,7 @@ import { CANVAS_BG_COLOR } from '#core/constants'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
 import { applyDocumentPluginData } from '#core/io/formats/fig/document-metadata'
 import { documentThumbnailSubject, figThumbnailPageId } from '#core/io/formats/fig/thumbnail-page'
-import { settleFontDigestMap } from '#core/kiwi/fig/node-change/serialize'
+import { settleFontDigestMap } from '#core/kiwi/fig/node-change/font/digests'
 
 import { renderFigThumbnail, type FigThumbnailOptions } from './thumbnail'
 import { assignVariableGuid, assignVariableGuids } from './variables'
@@ -96,10 +99,17 @@ function assignOwnLayerGuids(
 /**
  * The first local ID the counter can mint in sessions 0 and 1: past every reserved ID and every
  * ID that layers, collections, modes, variables (deleted ones too), component properties, and
- * variants' copies of their sets' properties are saved under.
+ * variants' copies of their sets' properties are saved under. Only IDs within 31 bits count: the
+ * counter mints layers' GUIDs too, which Figma drops past 31 bits, so a component property's GUID
+ * beyond them is claimed instead and the counter steps over it (`claimNewGuid`).
  */
 export function firstUnclaimedLocalId(graph: SceneGraph, reservedIds: Iterable<string>): number {
-  const ids = [...reservedIds, ...savedPropertyCopyIds(graph), ...graph.variables.keys()]
+  const ids = [
+    ...reservedIds,
+    ...savedPropertyCopyIds(graph),
+    ...missingComponentIds(graph),
+    ...graph.variables.keys()
+  ]
   for (const node of graph.nodes.values()) ids.push(node.source.id || node.id)
   for (const [collectionId, collection] of graph.variableCollections)
     appendAll(ids, [collectionId, ...collection.modes.map((mode) => mode.modeId)])
@@ -109,6 +119,30 @@ export function firstUnclaimedLocalId(graph: SceneGraph, reservedIds: Iterable<s
     if (guid && guid.sessionID <= 1) last = Math.max(last, guid.localID)
   }
   return last + 1
+}
+
+/**
+ * Gives a layer that would be written under the GUID of a component the document lacks, which its
+ * `source.id` can spell when it came from another file, a new one: instances naming the component
+ * would show the layer. A GUID an archive record holds stays that record's.
+ */
+export function renumberLayersNamedAsMissing(
+  graph: SceneGraph,
+  localIdCounter: { value: number },
+  nodeIdToGuid: Map<string, GUID>,
+  assignedGuidValues: Set<string>
+): void {
+  const missing = new Set(
+    missingComponentIds(graph).filter((id) => !graph.getNode(id) && !assignedGuidValues.has(id))
+  )
+  if (missing.size === 0) {
+    return
+  }
+  for (const node of graph.nodes.values()) {
+    if (node.source.id && missing.has(node.source.id) && !nodeIdToGuid.has(node.id)) {
+      nodeIdToGuid.set(node.id, claimNewGuid(1, localIdCounter, assignedGuidValues))
+    }
+  }
 }
 
 /** The layer that keeps each GUID as its `source.id`, by GUID. */
@@ -139,20 +173,22 @@ export function collectComponentPropertyIds(graph: SceneGraph): string[] {
 }
 
 /**
- * Writing into an archive, a property keeps the GUID it was read with, however large: the
- * records left as they were name it by that GUID. Otherwise a GUID past 31 bits, which Figma
- * drops from a paste, is replaced.
+ * A property keeps the GUID it was read with, however large: Figma gives properties GUIDs past
+ * 31 bits and reads them from a file or a paste, unlike a layer's. Records a save copies
+ * unchanged, such as a set's saved definitions, name the property by that GUID. One that spells
+ * no GUID, or that a layer or an earlier record already has, gets a new one. Both writers fill
+ * the property GUIDs before they write a layer, those past 31 bits before they mint any GUID
+ * (`partitionWholePropertyIds`), so nothing new takes a GUID a property keeps.
  */
-function assignComponentPropertyGuids(
+export function assignComponentPropertyGuids(
   propertyIds: readonly string[],
   localIdCounter: { value: number },
   propertyIdToGuid: Map<string, GUID>,
   assignedGuidValues: Set<string>,
-  nodeSourceGuidValues: Set<string>,
-  intoArchive: boolean
+  nodeSourceGuidValues: Set<string>
 ): void {
   for (const propertyId of propertyIds) {
-    const kept = intoArchive ? parseGuidOrNull(propertyId, { wholeParts: true }) : null
+    const kept = parseGuidOrNull(propertyId, { wholeParts: true })
     if (kept && !assignedGuidValues.has(propertyId) && !nodeSourceGuidValues.has(propertyId)) {
       assignedGuidValues.add(propertyId)
       propertyIdToGuid.set(propertyId, kept)
@@ -169,11 +205,23 @@ function assignComponentPropertyGuids(
 }
 
 /**
- * Behaviours bind component properties and, for a transition, variables by id, so they follow the
- * ids' new GUIDs. The renamed plugin data is written in place of the node's own; the document
- * keeps its ids.
+ * The property IDs that spell GUIDs past 31 bits, then the rest. A write assigns the first before
+ * it mints any GUID: they lie beyond where the counter starts (`firstUnclaimedLocalId`), and no
+ * canvas or variable keeps such a GUID. The rest follow variables, which keep a GUID both spell.
  */
-function renamedBehaviourPluginData(
+export function partitionWholePropertyIds(propertyIds: readonly string[]) {
+  return partition(
+    propertyIds,
+    (id) => parseGuidOrNull(id) === null && parseGuidOrNull(id, { wholeParts: true }) !== null
+  )
+}
+
+/**
+ * Behaviours bind component properties and, for a transition, variables by id, so they follow the
+ * ids' new GUIDs. The renamed plugin data is written in place of the node's own, by a save and a
+ * copy alike; the document keeps its ids.
+ */
+export function renamedBehaviourPluginData(
   graph: SceneGraph,
   propertyIdToGuid: Map<string, GUID>,
   varIdToGuid: Map<string, GUID>
@@ -204,8 +252,6 @@ function applyImportedCanvasFields(page: FigExportPage, canvasNc: KiwiNodeChange
       page.source.fig.rawNodeFields.backgroundPaints
     ) as NodeChange['backgroundPaints']
   }
-  if (!page.source.id) return
-  if (!('pageType' in page.source.fig.rawNodeFields)) delete canvasNc.pageType
   if (page.guides.length > 0) {
     const normalized = exportCanvasGuides(page.guides)
     const raw = page.source.fig.rawNodeFields.guides
@@ -214,6 +260,8 @@ function applyImportedCanvasFields(page: FigExportPage, canvasNc: KiwiNodeChange
         ? structuredClone(raw)
         : normalized
   }
+  if (!page.source.id) return
+  if (!('pageType' in page.source.fig.rawNodeFields)) delete canvasNc.pageType
   const strokeJoin = page.source.fig.rawNodeFields.strokeJoin
   if (typeof strokeJoin === 'string') canvasNc.strokeJoin = strokeJoin
   const strokeWeight = page.source.fig.rawNodeFields.strokeWeight
@@ -240,10 +288,8 @@ function buildCanvasEntries(
     const canvasGuid = (() => {
       if (!page.source.id) {
         return (
-          ownGuid(page.id, sourceOwners, assignedGuidValues) ?? {
-            sessionID: 0,
-            localID: localIdCounter.value++
-          }
+          ownGuid(page.id, sourceOwners, assignedGuidValues) ??
+          claimNewGuid(0, localIdCounter, assignedGuidValues)
         )
       }
 
@@ -252,7 +298,7 @@ function buildCanvasEntries(
 
       if (!assignedGuidValues.has(key)) return importedGuid
 
-      return { sessionID: 0, localID: localIdCounter.value++ }
+      return claimNewGuid(0, localIdCounter, assignedGuidValues)
     })()
     // Advance counter past any source.id-derived GUID to prevent collisions
     // with subsequently generated variable/collection GUIDs.
@@ -275,10 +321,14 @@ function buildCanvasEntries(
 
   const hasSharedStyles = [...graph.nodes.values()].some((node) => node.sharedStyleType !== null)
   const hasSlotContent = [...graph.nodes.values()].some((node) => ownsSlotContent(graph, node))
+  // A layer's tracks and presets are written on the internal canvas.
+  const writesMotion = [...graph.nodes.values()].some(hasMotion)
   const hasVariables = graph.variableCollections.size > 0 || keepsUnreadRecords
-  if ((hasVariables || hasSharedStyles || hasSlotContent) && internalCanvasGuid === null) {
-    internalCanvasGuid = { sessionID: 0, localID: localIdCounter.value++ }
-    assignedGuidValues.add(`${internalCanvasGuid.sessionID}:${internalCanvasGuid.localID}`)
+  if (
+    (hasVariables || hasSharedStyles || hasSlotContent || writesMotion) &&
+    internalCanvasGuid === null
+  ) {
+    internalCanvasGuid = claimNewGuid(0, localIdCounter, assignedGuidValues)
     canvasEntries.push({
       page: { id: '', name: 'Internal Only Canvas', internalOnly: true } as FigExportPage,
       canvasGuid: internalCanvasGuid,
@@ -295,26 +345,6 @@ function buildCanvasEntries(
   return { canvasEntries, internalCanvasGuid }
 }
 
-/**
- * When the document was imported from a .fig file, preserve the original kiwi schema for both
- * encoding and embedding. Figma's schema has more types and fields than ours, and encoding with
- * ours would produce field IDs that don't align with the embedded schema.
- */
-export function exportSchema(graph: SceneGraph): {
-  compiled: ReturnType<typeof getCompiledSchema>
-  schemaDeflated: Uint8Array
-} {
-  if (graph.figSchemaDeflated) {
-    const schemaBytes = inflateSync(graph.figSchemaDeflated)
-    const figSchema = decodeBinarySchema(new ByteBuffer(schemaBytes))
-    return {
-      compiled: compileSchema(figSchema) as ReturnType<typeof getCompiledSchema>,
-      schemaDeflated: graph.figSchemaDeflated
-    }
-  }
-  return { compiled: getCompiledSchema(), schemaDeflated: deflateSync(getSchemaBytes()) }
-}
-
 /** GUID maps, caches and canvases one write shares across every record it serializes. */
 export interface FigExportSetup {
   graph: SceneGraph
@@ -322,7 +352,7 @@ export interface FigExportSetup {
   docGuid: GUID
   documentNc: KiwiNodeChange
   localIdCounter: { value: number }
-  blobs: Uint8Array[]
+  blobs: FigBlobTable
   pages: FigExportPage[]
   canvasEntries: CanvasExportEntry[]
   internalCanvasGuid: GUID | null
@@ -334,8 +364,6 @@ export interface FigExportSetup {
   /** The GUID each variant's copy of a set property is written with, by variant and property. */
   propertyCopyGuids: Map<string, GUID>
   fontDigestMap: Map<string, Uint8Array>
-  glyphBlobMap: Map<string, number>
-  blobIndexByHex: Map<string, number>
   componentPropertyDefinitionsById: ReturnType<typeof buildComponentPropIndex>
   pluginDataOverrides: ReadonlyMap<string, PluginDataEntry[]>
   recordOwners?: ReadonlyMap<string, string>
@@ -346,8 +374,11 @@ export interface FigExportSetupOptions {
   archiveRecordIds?: readonly string[]
   /** The first local ID a new GUID may take, above every GUID the target archive holds. */
   nextLocalId?: number
-  /** The target archive's blobs, so the indices of new blobs follow theirs. */
-  blobs?: Uint8Array[]
+  /**
+   * The blobs the write adds to, after the target archive's so the indices of new blobs follow
+   * theirs; writes that share it give the same bytes the same index.
+   */
+  blobs?: FigBlobTable
   /**
    * The layer each archive GUID belongs to; only that layer writes the archive's record. Writing
    * into an archive preserves new layers' numeric graph IDs when unclaimed across all pages;
@@ -403,6 +434,14 @@ export async function prepareFigExport(
     firstUnclaimedLocalId(graph, [...propertyIds, ...assignedGuidValues]),
     options.nextLocalId ?? 0
   )
+  const [wholePropertyIds, laterPropertyIds] = partitionWholePropertyIds(propertyIds)
+  assignComponentPropertyGuids(
+    wholePropertyIds,
+    localIdCounter,
+    propertyIdToGuid,
+    assignedGuidValues,
+    nodeSourceGuidValues
+  )
 
   const { canvasEntries, internalCanvasGuid } = buildCanvasEntries(
     graph,
@@ -439,12 +478,11 @@ export async function prepareFigExport(
   )
 
   assignComponentPropertyGuids(
-    propertyIds,
+    laterPropertyIds,
     localIdCounter,
     propertyIdToGuid,
     assignedGuidValues,
-    nodeSourceGuidValues,
-    archived !== undefined
+    nodeSourceGuidValues
   )
   // Pages set modes as layers do, through the collection and mode GUIDs just assigned.
   for (const { page, canvasNc } of canvasEntries) {
@@ -453,6 +491,7 @@ export async function prepareFigExport(
   }
   const pluginDataOverrides = renamedBehaviourPluginData(graph, propertyIdToGuid, varIdToGuid)
   assignOwnLayerGuids(graph, sourceOwners, nodeIdToGuid, assignedGuidValues)
+  renumberLayersNamedAsMissing(graph, localIdCounter, nodeIdToGuid, assignedGuidValues)
 
   return {
     graph,
@@ -460,7 +499,7 @@ export async function prepareFigExport(
     docGuid,
     documentNc,
     localIdCounter,
-    blobs: options.blobs ?? [],
+    blobs: options.blobs ?? new FigBlobTable(),
     pages,
     canvasEntries,
     internalCanvasGuid,
@@ -471,8 +510,6 @@ export async function prepareFigExport(
     propertyIdToGuid,
     propertyCopyGuids: new Map<string, GUID>(),
     fontDigestMap,
-    glyphBlobMap: new Map(),
-    blobIndexByHex: new Map(),
     componentPropertyDefinitionsById: buildComponentPropIndex(graph),
     pluginDataOverrides,
     recordOwners: options.recordOwners
@@ -485,8 +522,6 @@ export function figExportRecordOptions(setup: FigExportSetup) {
     nodeIdToGuid: setup.nodeIdToGuid,
     fontDigestMap: setup.fontDigestMap,
     varIdToGuid: setup.varIdToGuid,
-    glyphBlobMap: setup.glyphBlobMap,
-    blobIndexByHex: setup.blobIndexByHex,
     assignedGuidValues: setup.assignedGuidValues,
     componentPropertyDefinitionsById: setup.componentPropertyDefinitionsById,
     modeIdToGuid: setup.modeIdToGuid,
@@ -504,6 +539,9 @@ export interface FigFileExtras {
   images: Array<{ name: string; data: Uint8Array }>
 }
 
+/** The `exported_at` a written `meta.json` records: 1980-01-01, as the archive's entries do. */
+const FIG_EXPORTED_AT = new Date(Date.UTC(1980, 0, 1))
+
 export interface FigFileExtrasOptions extends FigThumbnailOptions {
   /** The page the thumbnail shows; the cover page when absent. */
   pageId?: string
@@ -518,10 +556,14 @@ export interface FigFileExtrasOptions extends FigThumbnailOptions {
 
 /**
  * The thumbnail, metadata and images a written `.fig` carries besides its records, the images
- * under the names `nameImagesForFigma` gave them in those records.
+ * under the names `nameImagesForFigma` gave them in those records. `images` is the copy of the
+ * document's images those names were taken from: a still frame redrawn while the file is written
+ * replaces its bytes under the same name, so reading the document's images here could store new
+ * bytes under the SHA-1 of the old.
  */
 export async function figFileExtras(
   graph: SceneGraph,
+  images: ReadonlyMap<string, Uint8Array>,
   imageNames: ReadonlyMap<string, string>,
   options: FigFileExtrasOptions
 ): Promise<FigFileExtras> {
@@ -536,11 +578,12 @@ export async function figFileExtras(
     backgroundColor: getPageColor(subject ? graph.getNode(subject.pageId) : undefined),
     thumbnailSize: thumbnail.size,
     renderCoordinates: thumbnail.region,
-    exportedAt: new Date()
+    // A fixed time rather than the time of the write, so the same document writes the same bytes.
+    exportedAt: FIG_EXPORTED_AT
   })
   return {
     thumbnailPNG: thumbnail.png,
     metaJSON,
-    images: figImageEntries(graph.images, imageNames)
+    images: figImageEntries(images, imageNames)
   }
 }

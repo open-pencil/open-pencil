@@ -1,0 +1,10 @@
+{
+  "opening": "جارٍ فتح المستند…",
+  "unavailable": "لا يمكن عرض هذا المستند هنا.",
+  "fullScreen": "ملء الشاشة",
+  "exitFullScreen": "الخروج من ملء الشاشة",
+  "copyLink": "نسخ الرابط",
+  "copied": "تم النسخ",
+  "openInEditor": "فتح في OpenPencil",
+  "linkFailed": "لم يُفتح الرابط هنا. انسخه بدلًا من ذلك."
+}

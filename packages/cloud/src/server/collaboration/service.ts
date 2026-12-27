@@ -1,7 +1,9 @@
 import {
   RELAY_DOCUMENT_PARAM,
   type CollaborationPrincipal,
+  type CollaborationReadOnly,
   type CollaborationTicket,
+  type CollaborationTicketRequest,
   type DocumentPermission,
   type ResolveDocumentShareInput
 } from '#cloud/contract'
@@ -14,9 +16,12 @@ import type { CloudPolicy } from '#cloud/server/policy/policy'
 import { storageLimitReached } from '#cloud/server/policy/storage'
 import { workspacePolicyContext } from '#cloud/server/policy/workspace'
 import type { DocumentSharingService } from '#cloud/server/sharing'
+import { scopesAllow } from '#cloud/server/tokens'
 import { base64url, SignJWT } from 'jose'
 import type { Kysely } from 'kysely'
 import { withQuery } from 'ufo'
+
+import { TREE_FORMAT } from '@open-pencil/collab'
 
 const TICKET_LIFETIME_SECONDS = 5 * 60
 
@@ -42,8 +47,13 @@ export type CollaborationTicketClaims = {
   principal: CollaborationPrincipal
   permission: DocumentPermission
   /** Why a peer who could edit only views, which the editor explains; never part of the token. */
-  readOnly?: 'storage-limit'
+  readOnly?: CollaborationReadOnly
   roomEpoch: number
+  /**
+   * The collaboration format the editor's build records the document in, which the relay holds
+   * editors in its room to; signed into the token only.
+   */
+  treeFormat?: number
   /**
    * The relay that enforces writes; without one the ticket is for peer-to-peer rooms. The ticket's
    * URL names the document, so a runtime can route the socket to where the room lives.
@@ -59,6 +69,7 @@ export async function signCollaborationTicket({
   permission,
   readOnly,
   roomEpoch,
+  treeFormat = 0,
   relayURL
 }: CollaborationTicketClaims): Promise<CollaborationTicket> {
   const issuedAt = Math.floor(Date.now() / 1000)
@@ -73,7 +84,7 @@ export async function signCollaborationTicket({
     roomEpoch,
     serverEnforcedWrites: Boolean(relayURL)
   }
-  const token = await new SignJWT(claims)
+  const token = await new SignJWT({ ...claims, treeFormat })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setIssuedAt(issuedAt)
     .setExpirationTime(expiresAtSeconds)
@@ -107,6 +118,9 @@ export type CollaborationTicketServiceOptions = {
   deploymentMode?: 'official' | 'self-hosted'
 }
 
+/** A document's room as a ticket request found it. */
+type TicketRoom = { id: string; collaborationEpoch: number; collaborationFormat: number }
+
 export function createCollaborationTicketService({
   database,
   sharing,
@@ -115,6 +129,31 @@ export function createCollaborationTicketService({
   policy,
   deploymentMode = 'self-hosted'
 }: CollaborationTicketServiceOptions) {
+  /**
+   * The document's room, read before the access that admits someone to it. Removing access moves
+   * the document to its next room, so a ticket decided from access that is gone, or for a document
+   * restored meanwhile, names the room before, and the relay turns it away.
+   */
+  async function currentRoom(documentId: string): Promise<TicketRoom | undefined> {
+    return database
+      .selectFrom('document')
+      .select(['id', 'collaborationEpoch', 'collaborationFormat'])
+      .where('id', '=', documentId)
+      .where('deletedAt', 'is', null)
+      .where('disabledAt', 'is', null)
+      .executeTakeFirst()
+  }
+
+  /** The room of the document a link shares (`currentRoom`). */
+  async function sharedRoom(shareId: string): Promise<TicketRoom | undefined> {
+    const share = await database
+      .selectFrom('documentShare')
+      .select('documentId')
+      .where('id', '=', shareId)
+      .executeTakeFirst()
+    return share && (await currentRoom(share.documentId))
+  }
+
   /**
    * The permission a ticket carries: an owner at their storage limit leaves their documents
    * read-only, so whoever could edit them views them instead, and the ticket says why.
@@ -129,8 +168,79 @@ export function createCollaborationTicketService({
     return { permission }
   }
 
+  /**
+   * The permission a ticket carries in a room a newer build may have converted. An editor that
+   * joins a room converts the document there to how its build records it, so the room keeps the
+   * newest format such an editor's ticket named, and a build that records an older one, or does
+   * not say, views it instead: its edits would write the document back in its own format and undo
+   * what was converted. A format newer than this server's own is one no released build records,
+   * so it is not kept and its editor views: Cloud deploys before the builds that raise it.
+   *
+   * An editor that said its format and is behind the room's is told so (`editor-outdated`), so it
+   * can offer to update; one that said none is a build that reads no such reason and is not told.
+   *
+   * The room is read again, as deciding who may enter took a while. Once the document has moved
+   * to its next room the ticket is for the one before, and that next room keeps its own format.
+   */
+  async function formatPermission(
+    document: TicketRoom,
+    request: CollaborationTicketRequest | undefined,
+    permission: DocumentPermission
+  ): Promise<{
+    permission: DocumentPermission
+    treeFormat: number
+    readOnly?: CollaborationReadOnly
+  }> {
+    const format = request?.treeFormat ?? 0
+    const view = { permission: 'view' as const, treeFormat: format }
+    const room = await currentRoom(document.id)
+    if (!room) throw new DocumentNotFoundError()
+    if (permission !== 'edit' || format > TREE_FORMAT) return view
+    if (room.collaborationEpoch !== document.collaborationEpoch) {
+      return { permission, treeFormat: format }
+    }
+    if (format < room.collaborationFormat) {
+      return request?.treeFormat === undefined ? view : { ...view, readOnly: 'editor-outdated' }
+    }
+    if (format > room.collaborationFormat) {
+      const raised = await database
+        .updateTable('document')
+        .set({ collaborationFormat: format })
+        .where('id', '=', room.id)
+        .where('collaborationEpoch', '=', room.collaborationEpoch)
+        .where('collaborationFormat', '<', format)
+        .where('deletedAt', 'is', null)
+        .where('disabledAt', 'is', null)
+        .executeTakeFirst()
+      // The room changed since it was read: another ticket raised it, perhaps past this build.
+      if (raised.numUpdatedRows === 0n) return formatPermission(document, request, permission)
+    }
+    return { permission, treeFormat: format }
+  }
+
+  /**
+   * The permission and format a ticket carries. Storage is checked first, so only a ticket that
+   * still edits records its format for the document, and the storage limit is the reason it gives
+   * when both would leave it to view.
+   */
+  async function formattedPermission(
+    document: TicketRoom,
+    request: CollaborationTicketRequest | undefined,
+    permission: DocumentPermission
+  ) {
+    const stored = await ticketPermission(document.id, permission)
+    const formatted = await formatPermission(document, request, stored.permission)
+    const readOnly = stored.readOnly ?? formatted.readOnly
+    return { ...formatted, ...(readOnly && { readOnly }) }
+  }
+
   return {
-    async issueUserTicket(actor: CloudActor, documentId: string): Promise<CollaborationTicket> {
+    async issueUserTicket(
+      actor: CloudActor,
+      documentId: string,
+      request?: CollaborationTicketRequest
+    ): Promise<CollaborationTicket> {
+      const document = await currentRoom(documentId)
       const access = await resolveDocumentAccess(database, actor.userId, documentId)
       if (!access) throw new DocumentNotFoundError()
       if (policy) {
@@ -143,19 +253,17 @@ export function createCollaborationTicketService({
           throw new DocumentNotFoundError()
         }
       }
-      const document = await database
-        .selectFrom('document')
-        .select('collaborationEpoch')
-        .where('id', '=', documentId)
-        .where('deletedAt', 'is', null)
-        .where('disabledAt', 'is', null)
-        .executeTakeFirst()
       if (!document) throw new DocumentNotFoundError()
       return signCollaborationTicket({
         authSecret,
         documentId,
         principal: { kind: 'user', userId: actor.userId, name: actor.name, email: actor.email },
-        ...(await ticketPermission(documentId, access.permission)),
+        ...(await formattedPermission(
+          document,
+          request,
+          // A token that may only read, such as a view ticket, views the room whatever the account may do.
+          actor.scopes && !scopesAllow(actor.scopes, 'documents:write') ? 'view' : access.permission
+        )),
         roomEpoch: document.collaborationEpoch,
         relayURL
       })
@@ -163,9 +271,10 @@ export function createCollaborationTicketService({
 
     async issueShareTicket(
       shareId: string,
-      input: ResolveDocumentShareInput,
+      input: ResolveDocumentShareInput & CollaborationTicketRequest,
       actor?: CloudActor
     ): Promise<CollaborationTicket> {
+      const document = await sharedRoom(shareId)
       const resolved = await sharing.resolveShare(shareId, input, actor)
       if (policy) {
         const context = await workspacePolicyContext(
@@ -180,19 +289,12 @@ export function createCollaborationTicketService({
           throw new DocumentNotFoundError()
         }
       }
-      const document = await database
-        .selectFrom('document')
-        .select('collaborationEpoch')
-        .where('id', '=', resolved.documentId)
-        .where('deletedAt', 'is', null)
-        .where('disabledAt', 'is', null)
-        .executeTakeFirst()
       if (!document) throw new DocumentNotFoundError()
       return signCollaborationTicket({
         authSecret,
         documentId: resolved.documentId,
         principal: resolved.principal,
-        ...(await ticketPermission(resolved.documentId, resolved.permission)),
+        ...(await formattedPermission(document, input, resolved.permission)),
         roomEpoch: document.collaborationEpoch,
         relayURL
       })

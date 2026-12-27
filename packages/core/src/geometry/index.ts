@@ -1,3 +1,5 @@
+export { ISOMETRIC_FACES, isometricFace, takesSkew } from './isometric'
+export type { IsometricFace } from './isometric'
 export {
   figmaRotation,
   panelNumber,
@@ -34,6 +36,8 @@ export {
   hitTestGradientHandles,
   moveGradientHandle
 } from './gradient'
+export { hitTestMeshHandles, meshHandleLayout } from './mesh'
+export type { MeshHandleLayout, MeshHit } from './mesh'
 export type {
   GradientHandle,
   GradientHandleLayout,
@@ -43,6 +47,11 @@ export type {
 } from './gradient'
 export {
   CONNECTOR_SEGMENT_HANDLE,
+  QUICK_ADD_HANDLE,
+  canQuickAddShape,
+  hitTestQuickAddHandles,
+  quickAddHandles,
+  type QuickAddHover,
   connectorRouteHandles,
   connectorScreenEnds,
   connectorScreenLabel,
@@ -57,6 +66,8 @@ export {
   type LineEnd
 } from './line-ends'
 export { createSceneGeometry, nodeOrientationMatrix, projectedNode, viewportMatrix } from './scene'
+export { motionAtPlayhead, motionProjectedNode } from './motion'
+export type { HeldMotion, MotionView, PlayheadMoment } from './motion'
 export type { SceneGeometry } from './scene'
 export {
   selectionBounds,
@@ -83,3 +94,5 @@ export {
   worldXToScreen,
   worldYToScreen
 } from './viewport'
+export { shadowSpread, shadowSpreadBlocker } from './shadows'
+export type { ShadowSpreadBlocker } from './shadows'

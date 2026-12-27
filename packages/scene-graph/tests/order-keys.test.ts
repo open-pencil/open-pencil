@@ -103,6 +103,25 @@ describe('orderKeyBetween', () => {
 })
 
 describe('siblingOrderKeys', () => {
+  test('copies already ordered keys without generating a suffix', () => {
+    const imported = ['!', '&RQTOt7CO', '&RQTOt7CO O', '~']
+    const keys = siblingOrderKeys(imported, {
+      suffix: () => {
+        throw new Error('Already ordered siblings do not need new keys')
+      }
+    })
+
+    expect(keys).toEqual(imported)
+    expect(keys).not.toBe(imported)
+  })
+
+  test('re-keys siblings with a duplicate key', () => {
+    const keys = siblingOrderKeys(['!', '#', '#', '%'])
+    expectStrictlyIncreasing(keys)
+    expect(keys[0]).toBe('!')
+    expect(keys[3]).toBe('%')
+  })
+
   test('keeps index keys when no sibling has an imported key', () => {
     expect(siblingOrderKeys([undefined, undefined, undefined])).toEqual([
       fractionalPosition(0),

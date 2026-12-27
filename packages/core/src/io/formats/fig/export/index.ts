@@ -8,6 +8,7 @@ import {
 } from '@open-pencil/fig'
 import {
   nameImagesForFigma,
+  placeKeyframeTracks,
   placeSlotContent,
   type FigNodeChangeExportRuntime,
   sceneNodeToKiwi
@@ -16,6 +17,7 @@ import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { readComments } from '@open-pencil/scene-graph/comments'
+import { unusedKeptComponents } from '@open-pencil/scene-graph/instances'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -34,8 +36,8 @@ import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 import { compressFigCanvas } from './compress'
 import { archiveImagesNamedForFigma, writePatchedFigFile } from './patch'
 import { withFigExportRuntime } from './runtime'
+import { exportSchema } from './schema'
 import {
-  exportSchema,
   figExportRecordOptions,
   type FigExportSetup,
   figFileExtras,
@@ -91,8 +93,6 @@ function appendInternalResources(context: InternalResourceContext): void {
           nodeIdToGuid: context.nodeIdToGuid,
           fontDigestMap: context.fontDigestMap,
           varIdToGuid: context.varIdToGuid,
-          glyphBlobMap: context.glyphBlobMap,
-          blobIndexByHex: context.blobIndexByHex,
           assignedGuidValues: context.assignedGuidValues,
           componentPropertyDefinitionsById: context.componentPropertyDefinitionsById,
           modeIdToGuid: context.modeIdToGuid,
@@ -143,13 +143,22 @@ export async function exportFigFileStream(
       : bytesStream(originalArchive)
     if (reused) return reused
   }
+  // A layer a Shader effect draws is written with its frame standing in for it, and a patch keeps
+  // the archive's records of the frames written last time, so such a document is written whole.
+  const patches = reuseArchive && !hasShaderEffects(sourceGraph)
   return withFigExportRuntime(
     sourceGraph,
     options.ck,
     async (runtime) =>
-      (reuseArchive ? await writePatchedFigFile(sourceGraph, runtime, options) : null) ??
+      (patches ? await writePatchedFigFile(sourceGraph, runtime, options) : null) ??
       writeFigFile(sourceGraph, runtime, options)
   )
+}
+
+function hasShaderEffects(graph: SceneGraph): boolean {
+  for (const node of graph.nodes.values())
+    if (node.effects.some((effect) => effect.type === 'SHADER' && effect.shader)) return true
+  return false
 }
 
 /** `exportFigFileStream` read into one buffer, for callers that need the whole file. */
@@ -200,11 +209,16 @@ async function writeFigFile(
     ...canvasEntries.filter((entry) => !entry.page.internalOnly)
   ]
   const slotContentRecords: KiwiNodeChange[] = []
-  const recordOptions = { ...figExportRecordOptions(setup), slotContentRecords }
+  const keyframeRecords: KiwiNodeChange[] = []
+  const recordOptions = { ...figExportRecordOptions(setup), slotContentRecords, keyframeRecords }
+  const unusedComponents = unusedKeptComponents(graph)
   for (const { page, canvasGuid } of orderedCanvasEntries) {
     const children = graph
       .getChildren(page.id)
-      .filter((child) => !child.internalOnly && child.sharedStyleType === null)
+      .filter(
+        (child) =>
+          !child.internalOnly && child.sharedStyleType === null && !unusedComponents.has(child.id)
+      )
     const base = countCanvasChildren(nodeChanges, canvasGuid)
     for (let i = 0; i < children.length; i++) {
       appendAll(
@@ -234,6 +248,13 @@ async function writeFigFile(
       blobs
     )
     appendAll(nodeChanges, saved)
+    placeKeyframeTracks(
+      keyframeRecords,
+      internalCanvasGuid,
+      countCanvasChildren(nodeChanges, internalCanvasGuid),
+      fractionalPosition
+    )
+    appendAll(nodeChanges, keyframeRecords)
   }
 
   const msg: Record<string, unknown> = {
@@ -243,13 +264,14 @@ async function writeFigFile(
     nodeChanges
   }
 
-  if (blobs.length > 0) {
-    msg.blobs = blobs.map((bytes) => ({ bytes }))
+  if (blobs.blobs.length > 0) {
+    msg.blobs = blobs.blobs.map((bytes) => ({ bytes }))
   }
 
-  const imageNames = nameImagesForFigma(nodeChanges, graph.images)
+  const images = new Map(graph.images)
+  const imageNames = nameImagesForFigma(nodeChanges, images)
   const kiwiData = compiled.encodeMessage(msg)
-  const extras = await figFileExtras(graph, imageNames, options)
+  const extras = await figFileExtras(graph, images, imageNames, options)
 
   const canvasFig = await compressFigCanvas({
     schemaDeflated,

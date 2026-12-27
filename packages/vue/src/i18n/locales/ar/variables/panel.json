@@ -12,6 +12,8 @@
   "setDefaultMode": "تعيين كافتراضي",
   "copyAsCSS": "نسخ جميع المتغيّرات بصيغة CSS",
   "copyAsTailwindTheme": "نسخ جميع المتغيّرات كسمة Tailwind",
+  "copyAsDesignMarkdown": "نسخ كل الرموز المميزة بصيغة DESIGN.md",
+  "placeDesignMarkdownSpec": "وضع مواصفة DESIGN.md",
   "deleteVariable": "حذف المتغيّر",
   "modeActions": "إجراءات {mode}",
   "collectionSettings": "إعدادات المجموعة",
@@ -105,8 +107,9 @@
   "scopeFontFamily": "عائلة الخط",
   "exportDesignTokens": "تصدير كرموز تصميم",
   "importDesignTokens": "استيراد رموز التصميم",
+  "importDesignTokensFolder": "استيراد مجلد رموز التصميم",
   "libraryCollection": "المكتبة",
-  "libraryCollectionHint": "منسوخة من مكتبة. تُحفظ التعديلات في هذا الملف وتظهر في Figma.",
+  "libraryCollectionHint": "من مكتبة. غيّره في ملف المكتبة ثم انشرها مجددًا.",
   "addedToLibraryCollection": "أُضيف هنا. لا يعرض Figma المتغيّرات المضافة إلى مجموعة مكتبة.",
   "importTokensDescription": "اختر وجهة كل مجموعة ووضع. تُحدَّث المتغيّرات التي تحمل الاسم نفسه؛ ولا يُحذف شيء.",
   "importNewCollection": "مجموعة جديدة",
@@ -124,6 +127,8 @@
   "importReasonMixedTypes": "أوضاعه من أنواع مختلفة",
   "importInvalidFile": "{file} ليس ملف رموز تصميم",
   "importMissingFile": "لم يُختر {file} الذي يشير إليه {from}",
+  "importUnreadKey": "{file}: لا يوجد متغير أو نمط لـ {key}، لذا لم يُستورد",
+  "importDuplicateKey": "{file}: يتكرر {key} أكثر من مرة؛ يُقرأ الأول فقط",
   "importNothing": "لا تحتوي هذه الملفات على رموز تصميم.",
   "importAction": "استيراد",
   "formula": "الصيغة",
@@ -133,5 +138,7 @@
   "formulaIf": "شرط، ثم، وإلا",
   "formulaText": "رقم كنص",
   "formulaTruthy": "قيمة كصواب أو خطأ",
-  "unsupportedExpression": "لا يستطيع OpenPencil تقييم {name} بعد. يحتفظ الحفظ به كما هو."
+  "unsupportedExpression": "لا يستطيع OpenPencil تقييم {name} بعد. يحتفظ الحفظ به كما هو.",
+  "numberedCollection": "{name} ({number})",
+  "appliedMode": "{collection}: {mode}"
 }

@@ -2,7 +2,8 @@ import { uniq } from 'es-toolkit/array'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
-import { applyDocumentChange, type DocumentChange } from '#core/editor/history/document-change'
+import { type DocumentChange } from '#core/editor/history/document-change'
+import { applyDocumentChange } from '#core/editor/history/restore'
 import { extractPageContext } from '#core/io/subgraph'
 
 import type { PageSnapshot } from './page'

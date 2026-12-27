@@ -11,11 +11,13 @@
   "pencil": "قلم الرصاص",
   "text": "نص",
   "sticky": "ملاحظة لاصقة",
+  "spec": "مواصفة",
   "shape": "شكل",
   "connector": "موصل",
   "hand": "اليد",
   "comment": "تعليق",
   "eyedropper": "القطّارة",
   "eyedropperSample": "اختيار لون من لوحة الرسم",
-  "scale": "تحجيم"
+  "scale": "تحجيم",
+  "zoom": "تكبير"
 }

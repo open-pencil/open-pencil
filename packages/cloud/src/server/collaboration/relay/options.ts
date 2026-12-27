@@ -1,3 +1,4 @@
+import type { RoomLoadRecord } from './loads'
 import type { CollaborationStateStore } from './persistence'
 
 /**
@@ -32,6 +33,11 @@ export type CollaborationRelayOptions = {
    * room is turned away so nobody rejoins the document as it was.
    */
   currentRoomEpoch?: (documentId: string) => Promise<number | null>
+  /**
+   * The newest collaboration format an editor's ticket for the document named. A room is held to
+   * it once its document loads, so an older build's ticket issued before no longer edits.
+   */
+  currentRoomFormat?: (documentId: string) => Promise<number>
   /** How long after a change the room's document is saved. */
   persistDelayMs?: number
   /**
@@ -40,6 +46,11 @@ export type CollaborationRelayOptions = {
    */
   compactAfterUpdates?: number
   compactAfterBytes?: number
+  /**
+   * Where the runtime keeps marks of room loads that outlast a relay it ended mid-load; a room
+   * whose loads keep ending the relay is refused (`loads.ts`). Without it every load is tried.
+   */
+  loads?: RoomLoadRecord
   /** How long a room whose last save failed waits before saving again. */
   persistRetryMs?: number
   /** How long a socket may stay open without presenting a ticket. */

@@ -1,9 +1,5 @@
-import { canvasRootId, resolveEditorProfile, type Editor } from '@open-pencil/core'
-import {
-  HANDLE_HIT_RADIUS,
-  LAYER_HIT_PAD,
-  ROTATION_HANDLE_DISTANCE
-} from '@open-pencil/core/constants'
+import type { Editor } from '@open-pencil/core'
+import { HANDLE_HIT_RADIUS, ROTATION_HANDLE_DISTANCE } from '@open-pencil/core/constants'
 import {
   createSceneGeometry,
   isLineLike,
@@ -65,20 +61,7 @@ export function hitTestLayerAt(
   deep: boolean,
   editor: Editor
 ): SceneNode | null {
-  const renderer = editor.renderer
-  if (!renderer) return null
-  const pad = LAYER_HIT_PAD / renderer.zoom
-  const scope = canvasRootId(editor.graph, editor.state)
-  if (editor.state.enteredContainerId && !editor.graph.getNode(editor.state.enteredContainerId)) {
-    editor.state.enteredContainerId = null
-  }
-  return deep
-    ? editor.graph.hitTestDeep(cx, cy, scope, pad)
-    : editor.graph.hitTestSelectable(cx, cy, scope, editor.state.selectedIds, {
-        pad,
-        framesOpen: resolveEditorProfile(editor.state).framesOpen,
-        enteredId: editor.state.enteredContainerId
-      })
+  return editor.hitTestAtPoint(cx, cy, deep)
 }
 
 export function getScreenRect(
@@ -280,14 +263,21 @@ export function buildResizeCursor(angleDeg: number): string {
 
 /**
  * Whether a canvas point takes the rotation of a multi-selection's box: its top handle, drawn
- * `ROTATION_HANDLE_DISTANCE` screen pixels beyond the top edge, or the zone just outside a corner.
+ * `ROTATION_HANDLE_DISTANCE` screen pixels beyond the top edge where `topHandle` has it, or the
+ * zone just outside a corner.
  */
-export function hitTestBoxRotation(cx: number, cy: number, box: Rect, zoom: number): boolean {
+export function hitTestBoxRotation(
+  cx: number,
+  cy: number,
+  box: Rect,
+  zoom: number,
+  topHandle = true
+): boolean {
   if (!hasTransformHandles(box.width * zoom, box.height * zoom)) return false
   const dx = cx - (box.x + box.width / 2)
   const dy = cy - (box.y - ROTATION_HANDLE_DISTANCE / zoom)
   const radius = HANDLE_HIT_RADIUS / zoom
-  if (dx * dx + dy * dy <= radius * radius) return true
+  if (topHandle && dx * dx + dy * dy <= radius * radius) return true
   return transformZoneAt({ x: cx, y: cy }, box, zoom)?.kind === 'rotate'
 }
 

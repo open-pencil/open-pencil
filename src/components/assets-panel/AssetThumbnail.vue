@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { useElementVisibility, useObjectUrl } from '@vueuse/core'
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 
-import { useEditorStore } from '@/app/editor/active-store'
-import { findAssetPage } from '@/components/assets-panel/page'
+import { paintThumbnail } from '@/app/editor/thumbnails/paint'
 import { ASSET_GRID_THUMBNAIL_SIZE, ASSET_THUMBNAIL_RENDER_SCALE } from '@/constants'
+
+import { useLayerThumbnail } from './useLayerThumbnail'
 
 // A library asset arrives drawn: its revision carries a PNG, as no layer here draws it.
 const { nodeId, png, alt, size } = defineProps<{
@@ -14,48 +15,26 @@ const { nodeId, png, alt, size } = defineProps<{
   size: number
 }>()
 
-const editor = useEditorStore()
 const isGridThumbnail = computed(() => size === ASSET_GRID_THUMBNAIL_SIZE)
 const thumbnail = useTemplateRef<HTMLElement>('thumbnail')
 const isVisible = useElementVisibility(thumbnail)
-const previewBlob = shallowRef<Blob | null>(null)
-const previewURL = useObjectUrl(previewBlob)
-let requestId = 0
+const pngBlob = computed(() =>
+  png ? new Blob([new Uint8Array(png)], { type: 'image/png' }) : null
+)
+const pngURL = useObjectUrl(pngBlob)
 
-async function updatePreview() {
-  const currentRequest = ++requestId
-  if (png) {
-    previewBlob.value = new Blob([new Uint8Array(png)], { type: 'image/png' })
-    return
-  }
-  const node = nodeId ? editor.graph.getNode(nodeId) : undefined
-  if (!node) {
-    previewBlob.value = null
-    return
-  }
-
-  const maxDimension = Math.max(node.width, node.height, 1)
-  const scale = (size * ASSET_THUMBNAIL_RENDER_SCALE) / maxDimension
-  try {
-    const data = await editor.renderExportImage(
-      [node.id],
-      scale,
-      'PNG',
-      findAssetPage(node, editor.graph)?.id ?? editor.state.currentPageId
-    )
-    if (currentRequest !== requestId) return
-    previewBlob.value = data ? new Blob([data], { type: 'image/png' }) : null
-  } catch {
-    if (currentRequest === requestId) previewBlob.value = null
-  }
-}
-
+const drawn = useLayerThumbnail(
+  () => (png ? undefined : nodeId),
+  () => size * ASSET_THUMBNAIL_RENDER_SCALE,
+  isVisible
+)
+const preview = useTemplateRef<HTMLCanvasElement>('preview')
 watch(
-  () => [nodeId, png, size, editor.state.sceneVersion, isVisible.value],
-  ([, , , , visible]) => {
-    if (visible) void updatePreview()
+  [preview, drawn],
+  ([canvas, layer]) => {
+    if (canvas && layer) paintThumbnail(canvas, layer.pixels)
   },
-  { immediate: true, flush: 'post' }
+  { flush: 'post' }
 )
 </script>
 
@@ -69,12 +48,23 @@ watch(
     ]"
   >
     <img
-      v-if="previewURL"
-      :src="previewURL"
+      v-if="pngURL"
+      :src="pngURL"
       :alt="alt"
       class="max-h-full max-w-full object-contain"
       draggable="false"
     />
-    <icon-lucide-component v-else class="size-4 text-component" aria-hidden="true" />
+    <!-- A canvas keeps the color space of its first drawing, so another one takes a new canvas. -->
+    <canvas
+      v-else-if="drawn"
+      ref="preview"
+      :key="drawn.pixels.colorSpace"
+      role="img"
+      :aria-label="alt"
+      class="max-h-full max-w-full"
+    />
+    <span v-else class="contents" aria-hidden="true">
+      <slot><icon-lucide-component class="size-4 text-component" /></slot>
+    </span>
   </div>
 </template>

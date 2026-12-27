@@ -1,10 +1,12 @@
 import { promiseTimeout } from '@vueuse/core'
+import { ref } from 'vue'
 
 import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
 import { parseToolDescriptor, type ToolDescriptor } from '@open-pencil/mcp/tools'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 import { APP_VERSION } from '@/app/runtime/version'
+import { canRunHostProcesses } from '@/app/tauri/capabilities'
 
 import {
   mcpFailure,
@@ -13,6 +15,7 @@ import {
   MCPStartupError,
   type MCPFailure
 } from './failure'
+import { mcpPort } from './preferences'
 
 export interface AutomationHealth {
   status: 'ok' | 'no_app'
@@ -24,12 +27,33 @@ export interface AutomationHealth {
   agentSessionEvents?: boolean
   /** The server's `/mcp` takes the client token, which opens nothing else. */
   clientTokens?: boolean
+  /** The server reads several folders from `OPENPENCIL_MCP_ROOT`, separated as in PATH. */
+  rootList?: boolean
 }
 
-/** The automation server's HTTP origin: the development server's in development. */
-export const AUTOMATION_HTTP_URL = import.meta.env.DEV
-  ? __OPENPENCIL_LOCAL_AUTOMATION_HTTP_URL__
-  : `http://127.0.0.1:${AUTOMATION_HTTP_PORT}`
+/**
+ * The port the desktop app started the server on, which `OPENPENCIL_MCP_PORT` may have chosen
+ * over Settings; null while it runs none.
+ */
+export const runningAutomationPort = ref<number | null>(null)
+
+/**
+ * The automation server's HTTP origin: the development server's in development, else the port
+ * the server runs on or, before it does, the one Settings › MCP names. A package that starts no
+ * programs finds a server the person runs on the default port, whose discovery file is the one
+ * it may read (`discovery_for_sandbox` in `desktop/src/lib.rs`).
+ */
+export function automationHTTPURL(): string {
+  if (import.meta.env.DEV) return __OPENPENCIL_LOCAL_AUTOMATION_HTTP_URL__
+  const configured = canRunHostProcesses() ? mcpPort.value : AUTOMATION_HTTP_PORT
+  return `http://127.0.0.1:${runningAutomationPort.value ?? configured}`
+}
+
+/** Where the editor registers with the server: the development server's, else the same port. */
+export function automationWebSocketURL(): string {
+  if (import.meta.env.DEV) return __OPENPENCIL_LOCAL_AUTOMATION_URL__
+  return automationHTTPURL().replace(/^http/, 'ws')
+}
 
 let healthFailure: MCPFailure | null = null
 
@@ -47,6 +71,7 @@ interface AutomationHealthRecord {
   tools?: unknown
   agentSessionEvents?: unknown
   clientTokens?: unknown
+  rootList?: unknown
 }
 
 function isAutomationHealthRecord(value: unknown): value is AutomationHealthRecord {
@@ -84,13 +109,15 @@ function parseAutomationHealth(value: unknown): AutomationHealth | null {
   const tools = parseToolDescriptors(value.tools)
   const agentSessionEvents = optionalBoolean(value.agentSessionEvents)
   const clientTokens = optionalBoolean(value.clientTokens)
+  const rootList = optionalBoolean(value.rootList)
   if (
     version === null ||
     authRequired === null ||
     discoveryPath === null ||
     tools === null ||
     agentSessionEvents === null ||
-    clientTokens === null
+    clientTokens === null ||
+    rootList === null
   ) {
     return null
   }
@@ -101,11 +128,12 @@ function parseAutomationHealth(value: unknown): AutomationHealth | null {
   if (tools !== undefined) health.tools = tools
   if (agentSessionEvents !== undefined) health.agentSessionEvents = agentSessionEvents
   if (clientTokens !== undefined) health.clientTokens = clientTokens
+  if (rootList !== undefined) health.rootList = rootList
   return health
 }
 
 /**
- * Asks the server at `AUTOMATION_HTTP_URL` for its health with `authToken`, recording why the probe
+ * Asks the server at `automationHTTPURL()` for its health with `authToken`, recording why the probe
  * failed for `getAutomationHealthFailure()`.
  */
 export async function probeAutomationHealth(
@@ -113,7 +141,7 @@ export async function probeAutomationHealth(
 ): Promise<AutomationHealth | null> {
   try {
     const headers = authToken ? { Authorization: `Bearer ${authToken}` } : undefined
-    const res = await fetch(`${AUTOMATION_HTTP_URL}/health`, {
+    const res = await fetch(`${automationHTTPURL()}/health`, {
       headers,
       signal: AbortSignal.timeout(DEADLINE_MS.probe)
     })
@@ -134,7 +162,7 @@ export async function probeAutomationHealth(
     healthFailure = null
     return health
   } catch {
-    healthFailure = mcpFailure('unreachable', AUTOMATION_HTTP_URL)
+    healthFailure = mcpFailure('unreachable', automationHTTPURL())
     return null
   }
 }
@@ -148,17 +176,35 @@ function parseMajorMinor(version: string): string | null {
   return match ? `${match[1]}.${match[2]}` : null
 }
 
-export function assertCompatibleMCPVersion(health: AutomationHealth): void {
+/**
+ * Fails unless the server matches this app's major.minor version and takes client tokens, and,
+ * when the app gives it several folders, reads them as a list. The error names `installCommand`,
+ * which should use the package manager that installed the server.
+ */
+export function assertCompatibleMCPVersion(
+  health: AutomationHealth,
+  installCommand: string = MCP_INSTALL_COMMAND,
+  folders = 1
+): void {
   const runningMajorMinor = health.version ? parseMajorMinor(health.version) : null
   const oursMajorMinor = parseMajorMinor(APP_VERSION)
   if (!oursMajorMinor) return
   if (runningMajorMinor === oursMajorMinor) {
     // The same minor can predate client tokens; its /mcp would refuse the token agents get.
-    if (health.clientTokens) return
+    if (health.clientTokens && (folders <= 1 || health.rootList)) return
+    // The same minor can also predate the folder list, which it would read as one folder.
+    if (health.clientTokens) {
+      throw new MCPStartupError(
+        `The running MCP server (v${health.version ?? 'unknown'}) predates the folder list ` +
+          `OpenPencil desktop v${APP_VERSION} gives it. ` +
+          `Run: ${installCommand}, then restart the MCP server.`,
+        mcpFailure('outdated', health.version)
+      )
+    }
     throw new MCPStartupError(
       `The running MCP server (v${health.version ?? 'unknown'}) predates the client tokens ` +
         `OpenPencil desktop v${APP_VERSION} gives its agents. ` +
-        `Run: ${MCP_INSTALL_COMMAND}, then restart the MCP server.`,
+        `Run: ${installCommand}, then restart the MCP server.`,
       mcpFailure('outdated', health.version)
     )
   }
@@ -168,7 +214,7 @@ export function assertCompatibleMCPVersion(health: AutomationHealth): void {
   throw new MCPStartupError(
     `OpenPencil desktop v${APP_VERSION} requires ${MCP_PACKAGE_NAME} v${oursMajorMinor}.x ` +
       `(major.minor compatibility), but the running MCP server is ${runningVersion}. ` +
-      `Run: ${MCP_INSTALL_COMMAND}, then restart the MCP server.`,
+      `Run: ${installCommand}, then restart the MCP server.`,
     mcpFailure('outdated', health.version)
   )
 }

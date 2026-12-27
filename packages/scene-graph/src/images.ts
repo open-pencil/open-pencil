@@ -44,6 +44,17 @@ export const IMPORTABLE_RASTER_TYPES: ReadonlySet<string> = new Set([
   'image/avif'
 ])
 
+/**
+ * Whether a file may be a Lottie animation by its name: a `.lottie` archive, or JSON other than
+ * the design token files the W3C format names `.tokens.json` and `.resolver.json`. JSON may be
+ * anything, so its content decides.
+ */
+export function isLottieFileName(name: string): boolean {
+  return (
+    /\.lottie$/i.test(name) || (/\.json$/i.test(name) && !/\.(tokens|resolver)\.json$/i.test(name))
+  )
+}
+
 /** Whether a file is an SVG image, which some systems report without a media type. */
 export function isSVGFile(file: { name: string; type: string }): boolean {
   return (
@@ -53,11 +64,13 @@ export function isSVGFile(file: { name: string; type: string }): boolean {
 
 export interface ImageHeader extends Size {
   type: ImageMimeType
+  /** A JPEG's Exif orientation, 1–8, when it names one; the size is as stored, before it. */
+  orientation?: number
 }
 
 /**
  * The type and size of a PNG, JPEG, GIF, WebP, or AVIF, read from its header by `image-size`; null for
- * bytes it cannot read and for other formats.
+ * bytes it cannot read, for a size that is not positive, and for other formats.
  */
 export function imageHeader(data: Uint8Array): ImageHeader | null {
   let header: ReturnType<typeof readImageHeader>
@@ -67,7 +80,9 @@ export function imageHeader(data: Uint8Array): ImageHeader | null {
     return null
   }
   const type = header.type === undefined ? undefined : IMAGE_MIME_TYPES[header.type]
-  return type ? { type, width: header.width, height: header.height } : null
+  // `image-size` can read a negative AVIF size from a malformed header.
+  if (!type || !(header.width > 0 && header.height > 0)) return null
+  return { type, width: header.width, height: header.height, orientation: header.orientation }
 }
 
 /**
@@ -113,7 +128,12 @@ export function parseDataURL(url: string): DataURL | null {
 
 /** Encoded image bytes as a Base64 data URL of the type their header names. */
 export function imageDataURL(data: Uint8Array): string {
-  return `data:${imageMimeType(data)};base64,${fromUint8Array(data)}`
+  return dataURL(data, imageMimeType(data))
+}
+
+/** A file's bytes as a Base64 data URL of `mimeType`, such as an animation a page loads. */
+export function dataURL(data: Uint8Array, mimeType: string): string {
+  return `data:${mimeType};base64,${fromUint8Array(data)}`
 }
 
 /** SVG markup as a percent-encoded data URL, as CSS `url()` and `<img src>` take one. */

@@ -1,5 +1,6 @@
-import { test, expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { test, expect } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 async function stubGoogleFonts(page: Page) {

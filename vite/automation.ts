@@ -8,8 +8,12 @@ import { automationPlugin } from '../src/app/automation/bridge/vite-plugin'
 
 const devAutomationAuthToken = process.env.OPENPENCIL_DEV_TOKEN ?? randomUUID()
 
-export function localAutomationToken(command: string): string | null {
-  return command === 'serve' ? devAutomationAuthToken : null
+/**
+ * The token pages use to reach the automation server: the development server's, and the browser
+ * tests' build (`--mode e2e`), whose build and preview processes share `OPENPENCIL_DEV_TOKEN`.
+ */
+export function localAutomationToken(command: string, mode: string): string | null {
+  return command === 'serve' || mode === 'e2e' ? devAutomationAuthToken : null
 }
 
 export function automationCORSOrigin(host: string | undefined): string {
@@ -29,6 +33,10 @@ export function localAutomationRoute(host: string | undefined) {
   return { ...devAutomationRoute(process.env.PORTLESS_URL, port, origin), httpPort: port }
 }
 
-export function openPencilAutomationPlugin(command: string, host: string | undefined) {
-  return automationPlugin(localAutomationToken(command), localAutomationRoute(host))
+export function openPencilAutomationPlugin(
+  command: string,
+  mode: string,
+  host: string | undefined
+) {
+  return automationPlugin(localAutomationToken(command, mode), localAutomationRoute(host))
 }

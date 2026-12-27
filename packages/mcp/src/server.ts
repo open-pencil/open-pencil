@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto'
 import type { Server as HttpServer } from 'node:http'
-import { resolve } from 'node:path'
 
 import type { McpServer } from '@modelcontextprotocol/server'
 import { Hono } from 'hono'
@@ -9,6 +8,7 @@ import { resolveCommand } from 'package-manager-detector/commands'
 import { detect, getUserAgent } from 'package-manager-detector/detect'
 import { WebSocketServer, type WebSocket } from 'ws'
 
+import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import {
@@ -21,14 +21,16 @@ import {
 import { createBrowserRPCBridge } from '#mcp/browser-rpc'
 import { MCP_CORS_HEADERS, MCP_CORS_METHODS, MCP_EXPOSED_HEADERS } from '#mcp/http-options'
 import type { RPCJSONObject } from '#mcp/json'
+import { canonicalRoots, normalizedRoots, type MCPRoots } from '#mcp/root'
+import { HEALTH_CAPABILITIES } from '#mcp/server/capabilities'
 import { registerFileRoutes } from '#mcp/server/files'
-import { createMCPSessionManager, sessionOpener } from '#mcp/server/sessions'
+import type { ServerOptions } from '#mcp/server/options'
+import { createMCPSessionManager, checkedOpener, startsSession } from '#mcp/server/sessions'
 import { mcpClientToken } from '#mcp/tool/client-token'
 import { createToolDescriptors } from '#mcp/tool/manifest'
 import type { ToolDescriptor, ToolPolicy } from '#mcp/tool/metadata'
 import { applyToolPolicy } from '#mcp/tool/policy'
 import { registerTools, type MCPAgentSession } from '#mcp/tool/registration'
-import type { MCPToolScope } from '#mcp/tool/scope'
 
 import packageJSON from '../package.json' with { type: 'json' }
 import {
@@ -69,57 +71,17 @@ function mcpInstallCommand(): Promise<string> {
 }
 
 export { fail, ok, type MCPContent, type MCPResult } from '#mcp/result'
+export type { ServerOptions } from '#mcp/server/options'
 
 export {
   MCP_AGENT_KINDS,
   registerTools,
   type MCPAgentKind,
   type MCPAgentSession,
-  type RegisterToolsOptions,
-  type RPCSender
+  type RegisterToolsOptions
 } from '#mcp/tool/registration'
+export type { RPCSender } from '#mcp/tool/rpc'
 import { MAX_TIMER_MS } from '@open-pencil/std/timing'
-
-export interface ServerOptions {
-  /** TCP port for the HTTP + WebSocket server. Ignored when `withTcp` is false. When set to 0 with `withTcp: true`, binds to an ephemeral port. Defaults to 7600. */
-  httpPort?: number
-  /** Path to the Unix domain socket. Auto-resolved if omitted. */
-  socketPath?: string | null
-  /** Whether to also listen on TCP (in addition to the socket). API default is `false`; the CLI passes `true` by default (derived from PORT, default 7600). */
-  withTcp?: boolean
-  enableEval?: boolean
-  /** Tool names omitted from every MCP session. */
-  disabledTools?: Iterable<string>
-  /** What clients can reach: the whole document (default) or only the user's selection. */
-  scope?: MCPToolScope
-  mcpRoot?: string | null
-  /** The server's token, for the app and every endpoint. Auto-generated (32-hex) when omitted. Pass null explicitly to disable auth. `/mcp` also takes `mcpClientToken(authToken)`, which opens nothing else. */
-  authToken?: string | null
-  corsOrigin?: string | readonly string[] | null
-  /**
-   * If set, the server starts a grace-period timer while no app is attached.
-   * The timer closes the server and removes its discovery file unless an app
-   * registers before it expires. A later app disconnect starts a new grace
-   * period, which lets app-spawned servers survive brief reloads while still
-   * cleaning up after renderer or process crashes. Undefined/0 disables the
-   * watchdog — the default, since a bare CLI invocation for manual testing
-   * should not self-terminate just because nobody connected yet. The desktop
-   * app opts in when it spawns the server.
-   */
-  appAttachTimeoutMs?: number
-  /**
-   * How long an MCP session may sit without requests before it is closed.
-   * Defaults to 15 minutes; 0 disables expiration. An open GET/SSE stream
-   * does not count as activity.
-   */
-  sessionIdleTimeoutMs?: number
-  /**
-   * How long a tool call waits for the app to register before it fails with
-   * APP_NOT_CONNECTED. Defaults to 10 s so a stdio bridge started slightly
-   * before the desktop app still succeeds; tests shorten it.
-   */
-  appWaitTimeoutMs?: number
-}
 
 export interface ServerHandle {
   /** The Hono app (routes) */
@@ -139,11 +101,12 @@ function createHonoApp(options: {
   access: MCPAccess
   authRequired: boolean
   corsOrigin: string | readonly string[] | null
+  mcpRoot: MCPRoots | null
   /** The root `/files` reads and writes inside, or null to leave the route out. */
-  fileRoot: string | null
+  fileRoot: MCPRoots | null
   browserRPC: ReturnType<typeof createBrowserRPCBridge>
   mcpSessions: ReturnType<typeof createMCPSessionManager>
-  sendToBrowser: (msg: RPCJSONObject) => Promise<unknown>
+  sendToBrowser: (msg: RPCJSONObject, signal?: AbortSignal) => Promise<unknown>
   toolDescriptors: ToolDescriptor[]
 }): Hono {
   const { access, authRequired, corsOrigin, fileRoot, browserRPC, mcpSessions } = options
@@ -171,10 +134,7 @@ function createHonoApp(options: {
       version: MCP_VERSION,
       installCommand: await mcpInstallCommand(),
       authRequired,
-      // Tells the app it reports agent_session_opened, so a chat may wait for its agent.
-      agentSessionEvents: true,
-      // Tells the app `/mcp` takes the client token; a server without it predates the token.
-      clientTokens: true,
+      ...HEALTH_CAPABILITIES,
       ...(canInspectConfiguration ? { tools: toolDescriptors } : {})
     })
   })
@@ -196,7 +156,8 @@ function createHonoApp(options: {
       return c.json({ error: 'Invalid request body' }, 400)
     }
     try {
-      const result = await sendToBrowser(body as RPCJSONObject)
+      // A client that disconnects, such as a stopped CLI, must not have its edit run later.
+      const result = await sendToBrowser(body as RPCJSONObject, c.req.raw.signal)
       return c.json(result)
     } catch (e) {
       const msg = errorMessage(e)
@@ -239,9 +200,18 @@ function createHonoApp(options: {
     if (c.req.method !== 'POST') {
       return c.json({ error: 'Missing MCP session id' }, 400)
     }
+    const opener = await checkedOpener((name) => c.req.header(name), options.mcpRoot).catch(
+      () => null
+    )
+    if (!opener)
+      return c.json(
+        { error: 'Invalid MCP session restrictions or root outside the allowed roots' },
+        403
+      )
     const transport = await mcpSessions.resolveTransport(
       undefined,
-      sessionOpener((name) => c.req.header(name))
+      opener,
+      await startsSession(c.req.raw)
     )
     if ('error' in transport) {
       if (transport.error === 'closed') {
@@ -312,19 +282,22 @@ function wireConnectionHandling(
 }
 
 async function buildServerContext(options: ServerOptions) {
-  const httpPort = options.httpPort ?? 7600
+  const httpPort = options.httpPort ?? AUTOMATION_HTTP_PORT
   const toolPolicy: ToolPolicy = {
     allowEval: options.enableEval ?? false,
     disabledTools: [...new Set(options.disabledTools)],
     scope: options.scope ?? 'document'
   }
-  const mcpRoot = options.mcpRoot ?? null
+  const mcpRoot =
+    options.mcpRoots === undefined
+      ? normalizedRoots(options.mcpRoot)
+      : await canonicalRoots(options.mcpRoots)
   // Auto-generated so all transports require auth by default. Override via OPENPENCIL_MCP_AUTH_TOKEN or authToken option.
   // Pass authToken: null explicitly to disable auth entirely.
   const authToken =
     options.authToken === undefined ? randomBytes(16).toString('hex') : options.authToken
   const clientToken = authToken === null ? null : await mcpClientToken(authToken)
-  const access = createMCPAccess(authToken, clientToken)
+  const access = createMCPAccess(authToken, clientToken, options)
   const corsOrigin = options.corsOrigin ?? null
   const withTcp = options.withTcp ?? false
 
@@ -343,24 +316,38 @@ async function buildServerContext(options: ServerOptions) {
   const mcpSessions = createMCPSessionManager({
     serverVersion: MCP_VERSION,
     sessionIdleTimeoutMs: options.sessionIdleTimeoutMs,
-    registerTools: (mcpServer: McpServer, agentSession: MCPAgentSession, onToolSettled) =>
+    registerTools: (
+      mcpServer: McpServer,
+      agentSession: MCPAgentSession,
+      onToolSettled,
+      restrictions
+    ) =>
       registerTools(mcpServer, {
-        policy: toolPolicy,
-        mcpRoot,
+        policy: restrictions
+          ? {
+              allowEval: toolPolicy.allowEval && !restrictions.disableEval,
+              scope: restrictions.selection ? 'selection' : toolPolicy.scope,
+              disabledTools: [...toolPolicy.disabledTools, ...restrictions.disabledTools]
+            }
+          : toolPolicy,
+        mcpRoot: restrictions?.root && mcpRoot ? [restrictions.root] : mcpRoot,
         sendRPC: sendToBrowser,
         agentSession,
-        onToolSettled
+        onToolSettled,
+        pathConsent: options.pathConsent
       }),
     onSessionOpened: ({ id, kind, chat }) => {
-      sendToBrowser({ command: 'agent_session_opened', args: { session: id, kind, chat } }).catch(
-        () => undefined
-      )
+      sendToBrowser({
+        command: 'agent_session_opened',
+        args: { session: id, kind, chat }
+      }).catch(() => undefined)
     },
-    onSessionClosed: (sessionId) => {
+    onSessionClosed: (sessionId, evicted, resumes) => {
       // Best-effort: the app may be gone already, and then it shows no agents anyway.
-      sendToBrowser({ command: 'agent_session_closed', args: { session: sessionId } }).catch(
-        () => undefined
-      )
+      sendToBrowser({
+        command: 'agent_session_closed',
+        args: { session: sessionId, evicted, resumes }
+      }).catch(() => undefined)
     }
   })
   const browserRPC = createBrowserRPCBridge({
@@ -378,7 +365,8 @@ async function buildServerContext(options: ServerOptions) {
     authRequired: authToken !== null,
     corsOrigin,
     // A client limited to the selection reaches no files, as the file tools are left out then.
-    fileRoot: mcpRoot !== null && toolPolicy.scope !== 'selection' ? resolve(mcpRoot) : null,
+    mcpRoot,
+    fileRoot: mcpRoot !== null && toolPolicy.scope !== 'selection' ? mcpRoot : null,
     browserRPC,
     mcpSessions,
     sendToBrowser,
@@ -447,7 +435,8 @@ function buildHandle(
   resolvedSocketPath: string | null,
   actualHttpPort: number,
   authToken: string | null,
-  startedAt: string
+  startedAt: string,
+  filesPort: number
 ): ServerHandle {
   // Promise-based lock ensures idempotency even under concurrent calls:
   // the first call creates the teardown promise; subsequent calls return
@@ -463,7 +452,7 @@ function buildHandle(
         // Stop advertising this process before the slower WebSocket grace
         // period. This also makes signal-driven shutdown resilient when a
         // parent process exits before all clients finish closing.
-        await cleanupDiscovery(authToken, resolvedSocketPath, actualHttpPort, startedAt)
+        await cleanupDiscovery(authToken, resolvedSocketPath, actualHttpPort, startedAt, filesPort)
       } catch (error) {
         errors.push(error)
       }
@@ -499,9 +488,17 @@ export async function startServer(options: ServerOptions = {}): Promise<ServerHa
   wireConnectionHandling(ctx.wss, ctx.browserRPC)
 
   const state: ListenerState = { socketResult: null, tcpResult: null }
+  // A server off the default port keeps its own socket and discovery file, so it runs beside one
+  // on the default port (`getSocketPath`).
+  const filesPort = ctx.withTcp ? ctx.httpPort : 0
   let startedAt: string
   try {
-    state.socketResult = await startSocketListener(ctx.app, ctx.wss, options.socketPath ?? null)
+    state.socketResult = await startSocketListener(
+      ctx.app,
+      ctx.wss,
+      options.socketPath ?? null,
+      filesPort
+    )
     state.tcpResult = ctx.withTcp ? await tryStartTcp(ctx.app, ctx.wss, ctx.httpPort, state) : null
     const resolvedSocketPath = state.socketResult?.resolvedPath ?? null
     const actualHttpPort = state.tcpResult?.port ?? 0
@@ -520,6 +517,7 @@ export async function startServer(options: ServerOptions = {}): Promise<ServerHa
       MCP_VERSION,
       ctx.disabledTools,
       ctx.scope,
+      filesPort,
       state
     )
   } catch (err) {
@@ -541,7 +539,8 @@ export async function startServer(options: ServerOptions = {}): Promise<ServerHa
     resolvedSocketPath,
     actualHttpPort,
     ctx.authToken,
-    startedAt
+    startedAt,
+    filesPort
   )
 
   armAppAttachWatchdog(options.appAttachTimeoutMs, ctx.browserRPC, handle)

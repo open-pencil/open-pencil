@@ -3,11 +3,14 @@ import { shallowRef, type Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
 
+import { useMessages } from '#vue/i18n'
+
 import { createTextClipboardActions } from './clipboard'
 import { createCaretBlink, createTextCompositionHandlers, createTextEditActions } from './editing'
 import { createTextFormattingActions } from './formatting'
 import { createTextKeyDownHandler } from './keyboard'
 import { createTextListActions } from './paragraphs'
+import { createSpecInsertKeys } from './spec-insert'
 import { focusTextAreaOnCanvasPointerDown, useTextEditingSession } from './textarea'
 
 /**
@@ -17,6 +20,9 @@ import { focusTextAreaOnCanvasPointerDown, useTextEditingSession } from './texta
  * blinking, keyboard editing behavior, text formatting shortcuts, and syncing
  * text/style-run updates back into the scene graph.
  */
+/** The characters that close inline Markdown in a spec: emphasis, strikethrough, and code. */
+const MARK_DELIMITERS: ReadonlySet<string> = new Set(['*', '_', '~', '`'])
+
 export function useTextEdit(
   canvasRef: Ref<HTMLCanvasElement | null>,
   store: Editor,
@@ -27,6 +33,7 @@ export function useTextEdit(
   }
 ) {
   const textareaRef = shallowRef<HTMLTextAreaElement | null>(null)
+  const panels = useMessages('panels')
   const { resetBlink, stopBlink } = createCaretBlink(store)
   const {
     getEditingNode,
@@ -55,10 +62,24 @@ export function useTextEdit(
   } = createTextCompositionHandlers({
     textareaRef,
     getEditingNode,
-    insertText,
+    // A space typed after shorthand at the start of a spec paragraph turns it into its kind,
+    // and a delimiter closing inline Markdown, such as the last `*` of `**bold**`, styles it.
+    insertText: (text, node) => {
+      insertText(text, node)
+      // A board's `- ` or `[ ] ` starts a list, as in FigJam; a spec reads its own shorthand.
+      if (text === ' ') {
+        if (!store.applyListShorthand()) void store.applySpecShorthand()
+      } else if (MARK_DELIMITERS.has(text)) void store.applySpecInlineMark()
+      // A `/` starting a word opens the menu of blocks to insert.
+      else if (text === '/') store.openSpecInsertMenu()
+    },
     replaceComposedText,
     restoreComposition,
-    finishComposition,
+    // Text an input method commits opens the `/` menu as typed text does.
+    finishComposition: () => {
+      finishComposition()
+      store.openSpecInsertMenu()
+    },
     resetBlink
   })
 
@@ -78,7 +99,8 @@ export function useTextEdit(
     toggleUnderline,
     toggleListType,
     changeIndentation,
-    addLink: options?.addLink
+    addLink: options?.addLink,
+    specInsertTakes: createSpecInsertKeys(store, () => panels.value)
   })
 
   useEventListener(textareaRef, 'input', onInput)

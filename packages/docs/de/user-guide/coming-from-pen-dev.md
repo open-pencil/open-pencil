@@ -16,7 +16,7 @@ OpenPencil liest `.pen`-Dateien, schreibt sie aber nicht. Beim ersten Speichern 
 
 ## Was mitkommt
 
-- Rahmen, Formen und Pfade mit ihren Füllungen, Konturen und Effekten.
+- Rahmen, Formen und Pfade mit ihren Füllungen, Konturen und Effekten, Mesh-Verläufe eingeschlossen.
 - Text und Layout: Zeilen, Spalten, Abstände und Innenabstand.
 - Komponenten und ihre Instanzen, mit den Änderungen an jeder Instanz.
 - Themes, als Sammlungen von [Variablen](./variables). Theme-Optionen, die deine Variablen kombinieren, etwa Farbmodus und Dichte, teilen sich eine Sammlung, deren Modi ihre Kombinationen sind; eine einzelne Option bekommt eine eigene Sammlung.

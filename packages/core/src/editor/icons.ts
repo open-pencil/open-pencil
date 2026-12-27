@@ -1,6 +1,5 @@
 import { isEqual } from 'es-toolkit'
 
-import type { SceneNode } from '@open-pencil/scene-graph'
 import { BLACK } from '@open-pencil/scene-graph/constants'
 import {
   isIconModified,
@@ -10,7 +9,7 @@ import {
 } from '@open-pencil/scene-graph/icons'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { pushCreatedSubtreesUndo } from '#core/editor/undo'
 import { screenCenterInWorld } from '#core/geometry/viewport'
@@ -37,21 +36,8 @@ export function createIconActions(ctx: EditorContext) {
   /** Runs `change` on the icon `frameId`, undoably, putting back the subtree it had before. */
   function changeIcon(label: string, frameId: string, change: () => void): void {
     const frame = ctx.graph.getNode(frameId)
-    const parentId = frame?.parentId
-    if (!frame || !parentId) return
-    const index = ctx.graph.getNode(parentId)?.childIds.indexOf(frameId) ?? -1
-    const before = snapshotSubtree(ctx.graph, frameId)
-    change()
-    const after = snapshotSubtree(ctx.graph, frameId)
-    const show = (snapshot: Map<string, SceneNode>) => () => {
-      const root = snapshot.get(frameId)
-      if (!root) return
-      if (ctx.graph.getNode(frameId)) ctx.graph.deleteNode(frameId)
-      restoreSubtree(ctx.graph, root, parentId, snapshot)
-      if (index !== -1) ctx.graph.insertChildAt(frameId, parentId, index)
-      ctx.requestRender()
-    }
-    ctx.undo.push({ label, forward: show(after), inverse: show(before) })
+    if (!frame?.parentId) return
+    recordEdit(ctx, { label, selection: 'keep' }, change)
     ctx.requestRender()
   }
 
@@ -177,21 +163,12 @@ export function createIconActions(ctx: EditorContext) {
     changeIcon('Detach icon', frameId, () => detachIcon(ctx.graph, frameId))
   }
 
-  /**
-   * Sets the color of the icon `frameId`'s tinted paths. Only their paints are recorded, so a
-   * color drag batched into one step stays cheap.
-   */
+  /** Sets the color of the icon `frameId`'s tinted paths. */
   function setIconColor(frameId: string, color: Color) {
-    const paints = () =>
-      ctx.graph.getChildren(frameId).map(({ id, fills, strokes }) => ({ id, fills, strokes }))
-    const before = paints()
-    recolorIcon(ctx.graph, frameId, color)
-    const after = paints()
-    const apply = (state: typeof before) => () => {
-      for (const { id, ...rest } of state) ctx.graph.updateNode(id, rest)
-      ctx.requestRender()
-    }
-    ctx.undo.push({ label: 'Change icon color', forward: apply(after), inverse: apply(before) })
+    // Only its paths' paints change, so a color drag batched into one step stays cheap.
+    recordEdit(ctx, { label: 'Change icon color', selection: 'keep' }, () =>
+      recolorIcon(ctx.graph, frameId, color)
+    )
     ctx.requestRender()
   }
 

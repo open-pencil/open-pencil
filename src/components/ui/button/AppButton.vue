@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { compact } from 'es-toolkit/array'
-import { computed, normalizeClass, useAttrs, type HTMLAttributes } from 'vue'
+import { computed, normalizeClass, type HTMLAttributes } from 'vue'
 
 import {
   useAppButtonUI,
@@ -34,7 +34,6 @@ const {
 }>()
 
 defineOptions({ inheritAttrs: false })
-const attrs = useAttrs()
 const styles = computed(() =>
   useAppButtonUI({
     color,
@@ -49,7 +48,7 @@ const isDisabled = computed(() => disabled || loading)
 
 <template>
   <button
-    v-bind="attrs"
+    v-bind="$attrs"
     data-slot="button"
     :type="type"
     :disabled="isDisabled"

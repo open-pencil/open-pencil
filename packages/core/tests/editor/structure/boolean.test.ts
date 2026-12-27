@@ -67,7 +67,8 @@ describe('booleanOperationSelected', () => {
     expect(editor.graph.getNode(pageId)?.childIds).toEqual([first.id, second.id])
   })
 
-  test('does not wrap visible image fills', () => {
+  // Figma makes a boolean of image-filled layers: fills never decide whether a layer can be an operand.
+  test('wraps layers with visible image fills', () => {
     const editor = createEditor()
     const pageId = editor.state.currentPageId
     const first = editor.graph.createNode('RECTANGLE', pageId, {
@@ -87,8 +88,10 @@ describe('booleanOperationSelected', () => {
     editor.select([first.id, second.id])
     const result = editor.booleanOperationSelected('UNION')
 
-    expect(result).toBeNull()
-    expect(editor.graph.getNode(pageId)?.childIds).toEqual([first.id, second.id])
+    expect(result).not.toBeNull()
+    const boolean = result ? editor.graph.getNode(result) : undefined
+    expect(boolean?.type).toBe('BOOLEAN_OPERATION')
+    expect(boolean?.childIds).toEqual([first.id, second.id])
   })
 
   test('undo and redo preserve parent order and selection', () => {

@@ -16,8 +16,13 @@ import type { Color, Rect, Size } from '@open-pencil/scene-graph/primitives'
 
 import { figArchiveMetaSchema, type FigArchiveMetaJSON } from '../schema'
 import { isPNG } from '../thumbnail'
-import { readZipDirectory, zipEntryContents } from '../zip/directory'
-import { bytesStream, zipStream, type ZipStreamEntry } from '../zip/stream'
+import {
+  isZipEntryInPlace,
+  readZipCentralDirectory,
+  readZipDirectory,
+  zipEntryContents
+} from '../zip/directory'
+import { bytesStream, zipEntryMtime, zipStream, type ZipStreamEntry } from '../zip/stream'
 
 export interface FigImageEntry {
   name: string
@@ -120,6 +125,7 @@ function parseRawFigKiwi(
 /**
  * Parse a complete zipped or legacy raw `.fig` file into its protocol payload and resources.
  * Records decoded as `headers` keep only the named fields; `decodeWhole` reads one in full.
+ * Stored entries, as images are, stay views of `buffer`, so the caller must not write to it after.
  */
 export function parseFigBuffer(
   buffer: ArrayBuffer,
@@ -129,28 +135,32 @@ export function parseFigBuffer(
   const bytes = new Uint8Array(buffer)
   const raw = parseRawFigKiwi(bytes, onPages, headers)
   if (raw) return raw
-
-  const canvasArchive = unzipSync(bytes, { filter: ({ name }) => isCanonicalCanvasEntry(name) })
-  let canvasData = findCanvasData(canvasArchive)
-  let archive: Unzipped
-  let decoded: ReturnType<typeof decodeFigKiwiCanvas>
-  if (canvasData) {
-    decoded = decodeFigKiwiCanvas(canvasData, onPages, headers)
-    archive = unzipSync(bytes, { filter: ({ name }) => !isCanonicalCanvasEntry(name) })
-  } else {
-    archive = unzipSync(bytes)
-    canvasData = findCanvasData(archive)
-    if (!canvasData) {
-      throw new Error(
-        `No canvas data found in .fig file. Entries: ${Object.keys(archive).join(', ')}`
-      )
-    }
-    decoded = decodeFigKiwiCanvas(canvasData, onPages, headers)
+  const archive = zipArchive(bytes)
+  if (!archive?.readableInPlace()) return unzipFigArchive(bytes, onPages, headers)
+  const meta = archive.contents('meta.json')
+  return {
+    ...decodeFigKiwiCanvas(archive.canvas(), onPages, headers),
+    images: archive.folder('images/'),
+    thumbnailPNG: archive.contents('thumbnail.png'),
+    metaJSON: meta ? new TextDecoder().decode(meta) : null
   }
+}
 
+function unzipFigArchive(
+  bytes: Uint8Array,
+  onPages?: (pages: FigPageManifestEntry[]) => void,
+  headers?: HeaderFields
+): FigParseResult {
+  const archive = unzipSync(bytes)
+  const canvasData = findCanvasData(archive)
+  if (!canvasData) {
+    throw new Error(
+      `No canvas data found in .fig file. Entries: ${Object.keys(archive).join(', ')}`
+    )
+  }
   const metaBytes = archive['meta.json']
   return {
-    ...decoded,
+    ...decodeFigKiwiCanvas(canvasData, onPages, headers),
     images: archiveFolder(archive, 'images/'),
     thumbnailPNG: archive['thumbnail.png'] ?? null,
     metaJSON: Object.hasOwn(archive, 'meta.json') ? new TextDecoder().decode(metaBytes) : null
@@ -193,6 +203,36 @@ function canvasParts(canvasData: Uint8Array) {
 }
 
 /**
+ * An archive in memory read through its ZIP directory: stored entries, as images are, are views
+ * of `bytes` rather than copies. Null when `bytes` holds no ZIP directory.
+ */
+function zipArchive(bytes: Uint8Array) {
+  const directory = readZipCentralDirectory(bytes)
+  if (!directory) return null
+  const { entries, complete } = directory
+  const byName = new Map(entries.map((entry) => [entry.name, entry]))
+  const contents = (name: string | null) => {
+    const entry = name === null ? undefined : byName.get(name)
+    return entry ? zipEntryContents(bytes, entry) : null
+  }
+  return {
+    contents,
+    readableInPlace: () => complete && entries.every((entry) => isZipEntryInPlace(bytes, entry)),
+    canvas(): Uint8Array {
+      const canvasData = contents(canvasEntryName(entries.map((entry) => [entry.name, entry.size])))
+      if (canvasData) return canvasData
+      throw new Error(
+        `No canvas data found in .fig file. Entries: ${entries.map((entry) => entry.name).join(', ')}`
+      )
+    },
+    folder: (prefix: 'images/' | 'videos/'): Array<[string, Uint8Array]> =>
+      entries
+        .filter((entry) => entry.name.startsWith(prefix) && entry.name !== prefix)
+        .map((entry) => [entry.name.slice(prefix.length), zipEntryContents(bytes, entry)])
+  }
+}
+
+/**
  * A `.fig` file's parts, read through its ZIP directory: stored entries, as images are, stay views
  * of `buffer` rather than copies, so patching a large archive does not hold its images twice.
  */
@@ -203,29 +243,14 @@ export function readFigArchiveParts(buffer: ArrayBuffer): FigArchiveParts {
     const thumbnailPNG = chunks.slice(2).find(isPNG) ?? null
     return { ...canvasParts(bytes), images: [], videos: [], thumbnailPNG, metaJSON: null }
   }
-  const entries = readZipDirectory(bytes)
-  if (!entries) throw new Error('Not a .fig file: neither a ZIP archive nor a fig-kiwi container')
-  const byName = new Map(entries.map((entry) => [entry.name, entry]))
-  const contents = (name: string | null) => {
-    const entry = name === null ? undefined : byName.get(name)
-    return entry ? zipEntryContents(bytes, entry) : null
-  }
-  const canvasData = contents(canvasEntryName(entries.map((entry) => [entry.name, entry.size])))
-  if (!canvasData) {
-    throw new Error(
-      `No canvas data found in .fig file. Entries: ${entries.map((entry) => entry.name).join(', ')}`
-    )
-  }
-  const folder = (prefix: 'images/' | 'videos/'): Array<[string, Uint8Array]> =>
-    entries
-      .filter((entry) => entry.name.startsWith(prefix) && entry.name !== prefix)
-      .map((entry) => [entry.name.slice(prefix.length), zipEntryContents(bytes, entry)])
-  const meta = contents('meta.json')
+  const archive = zipArchive(bytes)
+  if (!archive) throw new Error('Not a .fig file: neither a ZIP archive nor a fig-kiwi container')
+  const meta = archive.contents('meta.json')
   return {
-    ...canvasParts(canvasData),
-    images: folder('images/'),
-    videos: folder('videos/'),
-    thumbnailPNG: contents('thumbnail.png'),
+    ...canvasParts(archive.canvas()),
+    images: archive.folder('images/'),
+    videos: archive.folder('videos/'),
+    thumbnailPNG: archive.contents('thumbnail.png'),
     metaJSON: meta ? new TextDecoder().decode(meta) : null
   }
 }
@@ -343,5 +368,5 @@ export function writeFigArchive(input: WriteFigArchiveInput): Uint8Array {
   for (const entry of figArchiveEntries({ ...input, canvasFig })) {
     entries[entry.name] = entry.deflate ? entry.data : [entry.data, { level: 0 }]
   }
-  return zipSync(entries)
+  return zipSync(entries, { mtime: zipEntryMtime() })
 }

@@ -34,7 +34,11 @@ describe('canvas view profiles', () => {
       lint: true,
       rulers: true,
       filmstrip: false,
-      panelsOpen: true
+      minimap: true,
+      panelsOpen: true,
+      quickAddHandles: false,
+      sizeLabels: true,
+      rotationHandle: true
     })
   })
 
@@ -45,7 +49,10 @@ describe('canvas view profiles', () => {
       pointer: 'pan',
       shortcuts: 'view',
       editChrome: false,
-      live: { revision: 0 },
+      live: {
+        revision: 0,
+        motion: { startedAt: expect.any(Number), pausedAt: null, started: false }
+      },
       panels: false,
       leaveTo: { id: 'edit' },
       presentation: null,
@@ -62,15 +69,22 @@ describe('canvas view profiles', () => {
       lint: true,
       rulers: true,
       filmstrip: false,
-      panelsOpen: true
+      minimap: true,
+      panelsOpen: true,
+      quickAddHandles: false,
+      sizeLabels: true,
+      rotationHandle: true
     })
   })
 
-  test('resetting a preview starts its live run afresh', () => {
+  test('resetting a preview starts its live run afresh, every timeline played from its start', () => {
     const editor = createEditor()
     editor.startPlay()
     editor.resetPlay()
-    expect(resolveEditorProfile(editor.state).live).toEqual({ revision: 1 })
+    expect(resolveEditorProfile(editor.state).live).toMatchObject({
+      revision: 1,
+      motion: { pausedAt: null, started: true }
+    })
   })
 
   test('leaving a preview returns to editing; an editing canvas has nothing to leave', () => {
@@ -90,22 +104,22 @@ describe('canvas view profiles', () => {
 })
 
 describe('host restrictions', () => {
-  test('a read-only document offers no edits and keeps Move and Hand in every view', () => {
+  test('a read-only document offers no edits and keeps Move, Hand, and Zoom in every view', () => {
     const editor = createEditor()
     editor.setReadOnly(true)
     const editing = resolveEditorProfile(editor.state)
     expect([editing.edits, editing.tools && [...editing.tools]]).toEqual([
       false,
-      ['SELECT', 'HAND']
+      ['SELECT', 'HAND', 'ZOOM']
     ])
     editor.startPlay()
     const previewing = resolveEditorProfile(editor.state)
-    expect([previewing.edits, previewing.pointer, previewing.live]).toEqual([
+    expect([previewing.edits, previewing.pointer, previewing.live?.revision]).toEqual([
       false,
       'pan',
-      { revision: 0 }
+      0
     ])
-    expect(previewing.tools && [...previewing.tools]).toEqual(['SELECT', 'HAND'])
+    expect(previewing.tools && [...previewing.tools]).toEqual(['SELECT', 'HAND', 'ZOOM'])
   })
 
   test('going read-only drops a tool it does not offer, and refuses picking one', () => {
@@ -135,6 +149,7 @@ describe('document kinds', () => {
     expect(profile.tools && [...profile.tools]).toEqual([
       'SELECT',
       'HAND',
+      'ZOOM',
       'STICKY',
       'SHAPE_WITH_TEXT',
       'CONNECTOR',
@@ -144,17 +159,27 @@ describe('document kinds', () => {
     ])
     expect([profile.toolKeys, profile.snapGrid]).toEqual([BOARD_TOOL_SHORTCUTS, 16])
     // FigJam draws its dots every 16 units and has no pixel grid.
-    const { dotGrid, pixelGrid, framesOpen, lint, rulers, panelsOpen } = profile
-    expect([dotGrid, pixelGrid, framesOpen, lint, rulers, panelsOpen]).toEqual([
+    const { dotGrid, pixelGrid, framesOpen, lint, rulers, panelsOpen, quickAddHandles } = profile
+    expect([dotGrid, pixelGrid, framesOpen, lint, rulers, panelsOpen, quickAddHandles]).toEqual([
       16,
       false,
       false,
       false,
       false,
-      false
+      false,
+      true
     ])
+    // FigJam shows no size under a selection, and turns layers from their corners only.
+    expect([profile.sizeLabels, profile.rotationHandle]).toEqual([false, false])
     // FigJam colours a section's title from its outline.
     expect(profile.sectionTitles).toBe('outline')
+  })
+
+  test('a deck moves slide by slide from its filmstrip, without a minimap', () => {
+    const editor = createEditor()
+    editor.setDocumentKind('slides')
+    const { filmstrip, minimap } = resolveEditorProfile(editor.state)
+    expect([filmstrip, minimap]).toEqual([true, false])
   })
 
   test('becoming a board drops a design tool, and refuses picking one', () => {
@@ -188,16 +213,17 @@ describe('document kinds', () => {
     expect(editor.state.activeTool).toBe('SELECT')
   })
 
-  test('a read-only board keeps only Move and Hand of its tools', () => {
+  test('a read-only board keeps only Move, Hand, and Zoom of its tools', () => {
     const editor = createEditor()
     editor.setDocumentKind('board')
     editor.setReadOnly(true)
     const profile = resolveEditorProfile(editor.state)
-    expect([profile.edits, profile.tools && [...profile.tools], profile.snapGrid]).toEqual([
-      false,
-      ['SELECT', 'HAND'],
-      16
-    ])
+    expect([
+      profile.edits,
+      profile.tools && [...profile.tools],
+      profile.snapGrid,
+      profile.quickAddHandles
+    ]).toEqual([false, ['SELECT', 'HAND', 'ZOOM'], 16, false])
   })
 
   test('a host that offers some tools leaves only those, and the tool in use gives way to Move', () => {
@@ -232,6 +258,7 @@ describe('document kinds', () => {
       'SELECT',
       'STICKY'
     ])
+    expect(resolveEditorProfile(editor.state).quickAddHandles).toBe(false)
     editor.setReadOnly(true)
     expect([...(resolveEditorProfile(editor.state).tools ?? [])].toSorted()).toEqual([
       'HAND',

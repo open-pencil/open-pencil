@@ -1,6 +1,7 @@
 import type { Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
+import { shadowSpreadBlocker, type ShadowSpreadBlocker } from '@open-pencil/core/geometry'
 import type {
   Effect,
   NoiseEffectParams,
@@ -15,9 +16,9 @@ import {
   UNSET_NOISE,
   UNSET_TEXTURE
 } from '@open-pencil/scene-graph/constants'
-import { copyEffects } from '@open-pencil/scene-graph/copy'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { useNodePreview } from '#vue/controls/node-preview/use'
 import { messageStores } from '#vue/i18n'
 
 type EffectType = Effect['type']
@@ -30,7 +31,8 @@ export const EFFECT_TYPES = [
   'FOREGROUND_BLUR',
   'NOISE',
   'TEXTURE',
-  'GLASS'
+  'GLASS',
+  'SHADER'
 ] as const satisfies readonly EffectType[]
 
 /** Read when asked, so the labels follow the language once its translations load. */
@@ -44,7 +46,8 @@ function effectLabels(): Record<(typeof EFFECT_TYPES)[number], string> {
     FOREGROUND_BLUR: panels.foregroundBlur,
     NOISE: panels.noise,
     TEXTURE: panels.texture,
-    GLASS: panels.glass
+    GLASS: panels.glass,
+    SHADER: panels.shader
   }
 }
 
@@ -53,8 +56,16 @@ export function effectOptions() {
   return EFFECT_TYPES.map((value) => ({ value, label: labels[value] }))
 }
 
-/** Effect types a layer holds one of at most, as in Figma. */
+/**
+ * Effect types a layer holds one of at most: glass and texture, as in Figma. A layer holds any
+ * number of Shader effects, as Figma lets it, and draws through each in turn.
+ */
 const ONE_PER_LAYER: ReadonlySet<EffectType> = new Set<EffectType>(['GLASS', 'TEXTURE'])
+
+/** Whether `effect` takes the one place its type has on a layer. */
+function takesOnly(effect: Effect): boolean {
+  return ONE_PER_LAYER.has(effect.type)
+}
 
 /**
  * The effect types the row at `index` can switch to: a layer holds one glass and one texture at
@@ -66,7 +77,7 @@ export function effectOptionsFor(effects: readonly Effect[], index: number) {
   const current = effects.at(index)?.type
   const taken = new Set(
     effects.flatMap((effect, i) =>
-      i !== index && ONE_PER_LAYER.has(effect.type) && effect.type !== current ? [effect.type] : []
+      i !== index && takesOnly(effect) && effect.type !== current ? [effect.type] : []
     )
   )
   return effectOptions().filter((option) => !taken.has(option.value))
@@ -74,6 +85,29 @@ export function effectOptionsFor(effects: readonly Effect[], index: number) {
 
 export function isShadow(type: string) {
   return type === 'DROP_SHADOW' || type === 'INNER_SHADOW'
+}
+
+/**
+ * What keeps the selection's shadows from spreading, or null when every selected layer spreads
+ * them. Figma's Spread field is disabled when any selected layer would ignore it.
+ */
+export function selectionSpreadBlocker(nodes: readonly SceneNode[]): ShadowSpreadBlocker | null {
+  for (const node of nodes) {
+    const blocker = shadowSpreadBlocker(node)
+    if (blocker) return blocker
+  }
+  return null
+}
+
+/**
+ * Why the Spread field is disabled, in Figma's words, or null when it is not.
+ */
+export function spreadBlockerLabel(blocker: ShadowSpreadBlocker | null): string | null {
+  if (!blocker) return null
+  const panels = messageStores.panels.get()
+  if (blocker === 'type') return panels.spreadUnsupportedType
+  if (blocker === 'fill') return panels.spreadNeedsFill
+  return panels.spreadNeedsClip({ clipContent: panels.clipContent })
 }
 
 /** Whether `type` is a layer or background blur, which can be uniform or progressive. */
@@ -146,65 +180,31 @@ export function createDefaultEffect(): Effect {
   }
 }
 
-export interface EffectEditSnapshot {
-  effects: Effect[]
-  effectStyleId: string | null
-}
-
-/** Effects scrubbed on every selected node, each committed from its own value before the scrub. */
-export function createEffectEditActions(
-  editor: Editor,
-  effectsBeforeScrub: Ref<Map<string, EffectEditSnapshot> | null>
-) {
-  function apply(nodes: readonly SceneNode[], index: number, changes: EffectChange) {
-    for (const node of nodes) {
-      const effects = [...node.effects]
-      const current = effects.at(index)
-      if (!current) continue
-      effects[index] = {
-        ...current,
-        ...(typeof changes === 'function' ? changes(current) : changes)
-      }
-      editor.updateNode(node.id, { effects })
-    }
-    editor.requestRender()
-  }
-
-  function snapshot(nodes: readonly SceneNode[]): Map<string, EffectEditSnapshot> {
-    return new Map(
-      nodes.map((node) => [
-        node.id,
-        { effects: copyEffects(node.effects), effectStyleId: node.effectStyleId }
-      ])
-    )
-  }
+/** Effects scrubbed on every selected layer, each committed from or put back to its own value. */
+export function createEffectEditActions(editor: Editor) {
+  const preview = useNodePreview(editor)
 
   function scrubEffect(nodes: readonly SceneNode[], index: number, changes: EffectChange) {
-    if (nodes.length === 0) return
-    effectsBeforeScrub.value ??= snapshot(nodes)
-    apply(nodes, index, changes)
+    preview.update(
+      nodes.map((node) => node.id),
+      (id) => {
+        const node = editor.graph.getNode(id)
+        const current = node?.effects.at(index)
+        if (!node || !current) return {}
+        const change = typeof changes === 'function' ? changes(current) : changes
+        return { effects: node.effects.with(index, { ...current, ...change }) }
+      },
+      'Change effect'
+    )
   }
 
   /** Commits a scrub, or a change made in one step such as a checkbox, as one undo step. */
   function commitEffect(nodes: readonly SceneNode[], index: number, changes: EffectChange) {
-    if (nodes.length === 0) return
-    const previous = effectsBeforeScrub.value ?? snapshot(nodes)
-    effectsBeforeScrub.value = null
-    apply(nodes, index, changes)
-    editor.undo.runBatch('Change effect', () => {
-      for (const node of nodes) {
-        const before = previous.get(node.id)
-        if (!before) continue
-        editor.commitNodeUpdate(
-          node.id,
-          { effects: before.effects, effectStyleId: before.effectStyleId },
-          'Change effect'
-        )
-      }
-    })
+    scrubEffect(nodes, index, changes)
+    preview.commit()
   }
 
-  return { scrubEffect, commitEffect }
+  return { scrubEffect, commitEffect, cancelEffect: preview.cancel }
 }
 
 export function createEffectControlActions(expandedIndex: Ref<number | null>) {
@@ -226,6 +226,12 @@ export function createEffectControlActions(expandedIndex: Ref<number | null>) {
     } else if (was.type === 'NOISE') changes.noise = undefined
     if (type === 'TEXTURE') changes.texture = structuredClone(DEFAULT_TEXTURE)
     else if (was.type === 'TEXTURE') changes.texture = undefined
+    if (was.type === 'SHADER') {
+      changes.shader = undefined
+      changes.customEffectId = undefined
+      changes.customEffectAssetRef = undefined
+      changes.componentPropAssignments = undefined
+    }
     // Only a blur can be progressive; a blur changed to the other kind keeps its ramp.
     if (!isBlur(type) && was.progressive) changes.progressive = undefined
     if (!isShadow(type)) {

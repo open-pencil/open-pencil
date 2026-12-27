@@ -45,3 +45,11 @@ export async function shownNotifications(page: Page) {
   const json = await page.evaluate(() => document.documentElement.dataset.notifications ?? '[]')
   return v.parse(v.pipe(v.string(), v.parseJson(), shownSchema), json)
 }
+
+/** Turns on the notification Settings names `label`, such as "A reply finished". */
+export async function turnOnNotification(page: Page, label: string): Promise<void> {
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
+  await page.getByRole('tab', { name: 'Notifications' }).click()
+  await page.getByTestId('settings-notifications').getByRole('switch', { name: label }).click()
+  await page.getByTestId('app-settings-done').click()
+}

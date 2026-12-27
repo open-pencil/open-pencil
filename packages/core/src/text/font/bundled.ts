@@ -1,3 +1,4 @@
+import { parseFontStyle, type FontFaceStyle } from '@open-pencil/scene-graph/font-style'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 import { IS_BROWSER } from '#core/constants'
@@ -26,14 +27,53 @@ const BUNDLED_FONTS: Record<string, string> = {
   'OpenPencil Emoji Metrics|Regular': '/OpenPencilEmojiMetrics-Regular.ttf'
 }
 
+/** An Inter weight's named instance in the italic file: `Italic`, `SemiBold Italic`. */
+function italicInstance(weight: string): string {
+  return weight === 'Regular' ? 'Italic' : `${weight} Italic`
+}
+
+/** A PostScript name of Inter's variable files: the default instance's is the prefix alone. */
+function interPostScriptName(prefix: string, weight: string): string {
+  return weight === 'Regular' ? prefix : `${prefix}-${weight}`
+}
+
 /**
- * Maps a bundled font's file name (`InterVariable.ttf`) to the URL a browser fetches it from.
- * Mirrors CanvasKit's `locateFile`; the default expects the host to serve
- * `@open-pencil/core/assets` at the site root.
+ * The bundled faces by the PostScript names their fonts give them, which design files name faces
+ * by, each with the family and style that loads it (`packages/core/tests/text/font/bundled.test.ts`).
+ */
+const BUNDLED_POSTSCRIPT_NAMES: ReadonlyMap<string, FontFaceStyle> = new Map([
+  ...INTER_WEIGHTS.map((weight) => bundledFace('InterVariable', weight, 'Inter', weight)),
+  ...INTER_WEIGHTS.map((weight) =>
+    bundledFace('InterVariableItalic', weight, 'Inter', italicInstance(weight))
+  ),
+  [
+    'NotoNaskhArabic-Regular',
+    { family: 'Noto Naskh Arabic', style: 'Regular', weight: 400, italic: false }
+  ]
+])
+
+/** A bundled Inter instance by its PostScript name, at the weight and slant its name gives. */
+function bundledFace(
+  prefix: string,
+  weight: string,
+  family: string,
+  style: string
+): [string, FontFaceStyle] {
+  return [interPostScriptName(prefix, weight), { family, style, ...parseFontStyle(style) }]
+}
+
+/**
+ * Maps a bundled font's file name (`InterVariable.ttf`) to the URL it loads from. Mirrors
+ * CanvasKit's `locateFile`: a browser fetches the URL, by default at the site root, where the host
+ * is expected to serve `@open-pencil/core/assets`; elsewhere it is a `file:` URL, by default beside
+ * this package, which a compiled program points at its embedded copy.
  */
 export type BundledFontLocator = (file: string) => string
 
-const defaultBundledFontLocator: BundledFontLocator = (file) => `/${file}`
+const defaultBundledFontLocator: BundledFontLocator = (file) =>
+  IS_BROWSER
+    ? `/${file}`
+    : new URL(`assets/${file}`, import.meta.resolve('@open-pencil/core/package.json')).href
 
 /** The bundled fonts: which file draws each face, and reading the files where the host put them. */
 export class BundledFonts {
@@ -48,6 +88,11 @@ export class BundledFonts {
   /** The file that draws a face, or nothing for a face not bundled. */
   file(family: string, style: string): string | undefined {
     return BUNDLED_FONTS[`${family}|${style}`]
+  }
+
+  /** The bundled face a PostScript name names, or `null` for one not bundled. */
+  postScriptFace(postscriptName: string): FontFaceStyle | null {
+    return BUNDLED_POSTSCRIPT_NAMES.get(postscriptName) ?? null
   }
 
   /** The style keys a family's bundled faces are loaded as. */
@@ -70,9 +115,9 @@ export class BundledFonts {
   }
 
   private async read(url: string): Promise<ArrayBuffer | null> {
+    const file = url.replace(/^\//, '')
+    const located = this.locate(file)
     if (IS_BROWSER) {
-      const file = url.replace(/^\//, '')
-      const located = this.locate(file)
       // A font is a real download, so it gets a transfer's time before it counts as failed.
       const response = await fetch(located, { signal: AbortSignal.timeout(DEADLINE_MS.transfer) })
       // A missing file answers with an error or fallback page, which must not be read as a font.
@@ -85,8 +130,7 @@ export class BundledFonts {
       return response.arrayBuffer()
     }
     const { readFile } = await import(/* @vite-ignore */ 'node:fs/promises')
-    const packageJSONURL = import.meta.resolve('@open-pencil/core/package.json')
-    const buf = await readFile(new URL(`assets${url}`, packageJSONURL))
+    const buf = await readFile(new URL(located))
     return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
   }
 }

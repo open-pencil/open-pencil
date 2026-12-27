@@ -1,4 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { adjustLayerForNewBinding } from '@open-pencil/scene-graph/variables'
 
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
@@ -25,6 +26,7 @@ export function bindVariable(
 ): void {
   const target = nodeOf(graph, node)
   graph.bindVariable(target.id, field, variableOf(graph, variable).id)
+  adjustLayerForNewBinding(graph, target.id, field)
   reconcileVariableLayouts(graph, { subtrees: [target.id] })
 }
 

@@ -205,6 +205,28 @@ describe('Cloud TOML deployment configuration', () => {
     })
   })
 
+  test('takes only a webhook lease that outlasts a send', () => {
+    const leased = (ms: number) =>
+      parseCloudDeploymentTOML(
+        `${minimalSource}\n[workers.webhooks]\nlease_ms = ${ms}`,
+        environment
+      )
+    expect(leased(60_000).webhookLeaseDurationMs).toBe(60_000)
+    expect(() => leased(30_000)).toThrow()
+  })
+
+  test('takes no worker interval longer than a timer can wait', () => {
+    for (const worker of ['webhooks', 'email', 'cleanup']) {
+      const every = (ms: number) => () =>
+        parseCloudDeploymentTOML(
+          `${minimalSource}\n[workers.${worker}]\ninterval_ms = ${ms}`,
+          environment
+        )
+      expect(every(2 ** 31 - 1)).not.toThrow()
+      expect(every(2 ** 31)).toThrow()
+    }
+  })
+
   test('lists the server for editors from a minimum version, and only when configured', () => {
     const unlisted = cloudDiscoveryFromConfig(parseCloudDeploymentTOML(minimalSource, environment))
     expect(unlisted.listing).toBeUndefined()
@@ -492,6 +514,33 @@ services = ${services}
     )
     expect(() => relay('https://relay.example.com')).toThrow()
     expect(parseCloudDeploymentTOML(minimalSource, environment).relayURL).toBeUndefined()
+  })
+
+  test("serves OpenAI's domain challenge only where apps may connect", () => {
+    const oauth = (table: string) =>
+      parseCloudDeploymentTOML(`${minimalSource}\n[oauth]\n${table}\n`, environment)
+    expect(oauth('enabled = true\nopenai_apps_challenge = "token"').openAIAppsChallenge).toBe(
+      'token'
+    )
+    expect(() => oauth('enabled = false\nopenai_apps_challenge = "token"')).toThrow(
+      'openai_apps_challenge takes enabled = true'
+    )
+  })
+
+  test('offers an unlisted password form in discovery as unlisted, and never unlists sign-up', () => {
+    const unlisted = (signUp: boolean) =>
+      parseCloudDeploymentTOML(
+        minimalSource.replace('sign_up = false\n', `sign_up = ${String(signUp)}\nlisted = false\n`),
+        environment
+      )
+    expect(cloudDiscoveryFromConfig(unlisted(false)).authentication.emailPassword).toMatchObject({
+      signIn: true,
+      signUp: false,
+      listed: false
+    })
+    const listed = parseCloudDeploymentTOML(minimalSource, environment)
+    expect(cloudDiscoveryFromConfig(listed).authentication.emailPassword?.listed).toBe(true)
+    expect(() => unlisted(true)).toThrow('Email and password sign-up cannot be unlisted')
   })
 
   test('refuses keys it does not know rather than leaving their settings at defaults', () => {

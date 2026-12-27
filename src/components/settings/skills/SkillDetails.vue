@@ -25,6 +25,8 @@ const messages = useSkillMessages()
 
 const skill = computed(() => entry.skill)
 const uploaded = computed(() => skill.value.source === 'openpencil')
+/** Skills read from a folder say where; uploads and built-in skills have no folder to name. */
+const located = computed(() => !uploaded.value && skill.value.source !== 'builtin')
 const useDescription = computed(() => {
   if (entry.untrusted) return ai.value.skillsFolderUntrusted
   if (!entry.sourceEnabled) return ai.value.skillsSourceOff
@@ -48,7 +50,7 @@ const useDescription = computed(() => {
               @update:model-value="emit('set-enabled', $event)"
             />
           </SettingsRow>
-          <SettingsRow v-if="!uploaded" :label="ai.skillsLocation">
+          <SettingsRow v-if="located" :label="ai.skillsLocation">
             <code class="text-2xs break-all text-muted">{{ skill.location }}</code>
           </SettingsRow>
           <SettingsRow v-if="skill.files.length" :label="ai.skillsFiles">

@@ -8,7 +8,8 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useConnectorOptions } from '@/components/figjam/connector/options'
 import FigJamPalette from '@/components/figjam/FigJamPalette.vue'
-import { CONNECTOR_LINE_TYPE_ICONS, connectorCapIcon } from '@/components/icons/connectors'
+import { CONNECTOR_LINE_TYPE_ICONS } from '@/components/icons/connectors'
+import StrokeCapSelect from '@/components/stroke-cap/StrokeCapSelect.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
@@ -46,19 +47,11 @@ const emit = defineEmits<{
 const panels = useMessages('panels')
 const styles = tv(theme)()
 
-const { lineOptions, capOptions } = useConnectorOptions()
+const { lineOptions } = useConnectorOptions()
 
 const selectedLine = computed<ConnectorLineType>({
   get: () => lineType ?? 'ELBOWED',
   set: (value) => emit('update:lineType', value)
-})
-const selectedStart = computed<StrokeCap>({
-  get: () => startCap ?? 'NONE',
-  set: (value) => emit('update:startCap', value)
-})
-const selectedEnd = computed<StrokeCap>({
-  get: () => endCap ?? 'NONE',
-  set: (value) => emit('update:endCap', value)
 })
 </script>
 
@@ -113,40 +106,22 @@ const selectedEnd = computed<StrokeCap>({
       </AppSelect>
     </PanelFieldGroup>
     <PanelFieldGroup :label="panels.connectorStart">
-      <AppSelect
-        v-model="selectedStart"
+      <StrokeCapSelect
+        side="start"
+        :cap="startCap ?? 'NONE'"
         :label="panels.connectorStart"
-        :options="capOptions"
         data-property="connector-start-cap"
-      >
-        <template #leading>
-          <component :is="connectorCapIcon(selectedStart, 'start')" :class="styles.leadingIcon()" />
-        </template>
-        <template #option="{ option }">
-          <span :class="styles.option()">
-            <component :is="connectorCapIcon(option.value, 'start')" :class="styles.optionIcon()" />
-            {{ option.label }}
-          </span>
-        </template>
-      </AppSelect>
+        @select="emit('update:startCap', $event)"
+      />
     </PanelFieldGroup>
     <PanelFieldGroup :label="panels.connectorEnd">
-      <AppSelect
-        v-model="selectedEnd"
+      <StrokeCapSelect
+        side="end"
+        :cap="endCap ?? 'NONE'"
         :label="panels.connectorEnd"
-        :options="capOptions"
         data-property="connector-end-cap"
-      >
-        <template #leading>
-          <component :is="connectorCapIcon(selectedEnd, 'end')" :class="styles.leadingIcon()" />
-        </template>
-        <template #option="{ option }">
-          <span :class="styles.option()">
-            <component :is="connectorCapIcon(option.value, 'end')" :class="styles.optionIcon()" />
-            {{ option.label }}
-          </span>
-        </template>
-      </AppSelect>
+        @select="emit('update:endCap', $event)"
+      />
     </PanelFieldGroup>
   </div>
 </template>

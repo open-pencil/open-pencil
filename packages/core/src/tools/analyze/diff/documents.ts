@@ -3,14 +3,15 @@ import { union } from 'es-toolkit'
 import { sceneNodeToJSX } from '@open-pencil/design-jsx'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
-import type { TreeArgs } from '#core/rpc'
-
 import { formatOperations } from './format'
 import { deltaOperations } from './operations'
 import { diffProjections, projectTree, type ProjectedNode } from './projection'
 
 /** `page` limits the diff to one page by name; `depth` bounds each page tree (default: unlimited). */
-export type DocumentDiffOptions = TreeArgs
+export interface DocumentDiffOptions {
+  page?: string
+  depth?: number
+}
 
 export interface DocumentDiff {
   pages: {

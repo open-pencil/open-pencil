@@ -47,7 +47,7 @@ Debajo, **Mayúsculas y minúsculas** muestra el texto en mayúsculas o en minú
 
 ## Crear una lista
 
-En **Listas y párrafos**, elige una lista con viñetas o numerada para las líneas seleccionadas. Los campos de debajo definen el espacio entre los elementos de la lista, el espacio entre párrafos y la sangría de la primera línea de un párrafo. **Listas colgantes** coloca las viñetas y los números fuera del borde del texto, para que las líneas de texto queden alineadas.
+En **Listas y párrafos**, elige una lista con viñetas, una lista numerada o una lista de verificación para las líneas seleccionadas. Haz clic en la casilla de un elemento de la lista de verificación para marcarlo, y otra vez para desmarcarlo. En un tablero, escribe `- `, `1. ` o `[ ] ` al principio de una línea para empezar una lista con viñetas, una numerada o una de verificación (`[x] ` empieza un elemento marcado); la barra sobre el texto de un tablero también tiene botones para viñetas y listas de verificación. Los campos de debajo definen el espacio entre los elementos de la lista, el espacio entre párrafos y la sangría de la primera línea de un párrafo. **Listas colgantes** coloca las viñetas y los números fuera del borde del texto, para que las líneas de texto queden alineadas.
 
 ## Ajustar el tamaño del cuadro de texto
 

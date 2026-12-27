@@ -48,41 +48,67 @@ export function queuedPullRequest(headRef: string): number | undefined {
   return match ? Number(match[1]) : undefined
 }
 
+/** A passing CI run on a pull request's current head, and the tree it tested. */
+export interface VerifiedRun {
+  runId: string
+  tree: string
+}
+
+/**
+ * The queued pull request's latest CI run that passed on its current head, by the record that run
+ * left on it: what the queue may rely on, its tested tree or what the run built.
+ */
+export async function verifiedRun(
+  access: GitHubAccess,
+  headRef: string
+): Promise<VerifiedRun | undefined> {
+  const pullRequest = queuedPullRequest(headRef)
+  if (pullRequest === undefined) return undefined
+  const head = field(field(await github(access, `/pulls/${pullRequest}`), 'head'), 'sha')
+  if (typeof head !== 'string' || !SHA.test(head)) return undefined
+  const statuses = await github(access, `/commits/${head}/statuses?per_page=100`)
+  if (!Array.isArray(statuses)) return undefined
+  // Newest first: only the latest record for this context counts.
+  const latest = statuses.find((status) => field(status, 'context') === VERIFIED_TREE_CONTEXT)
+  const tree = field(latest, 'description')
+  if (field(latest, 'state') !== 'success' || typeof tree !== 'string' || !SHA.test(tree)) {
+    return undefined
+  }
+  const runId = await vouchingRun(access, latest, head)
+  return runId === undefined ? undefined : { runId, tree }
+}
+
 /** Whether the queued pull request's own CI already passed on exactly `tree`. */
 export async function isVerifiedTree(
   access: GitHubAccess,
   headRef: string,
   tree: string
 ): Promise<boolean> {
-  const pullRequest = queuedPullRequest(headRef)
-  if (pullRequest === undefined || !SHA.test(tree)) return false
-  const head = field(field(await github(access, `/pulls/${pullRequest}`), 'head'), 'sha')
-  if (typeof head !== 'string' || !SHA.test(head)) return false
-  const statuses = await github(access, `/commits/${head}/statuses?per_page=100`)
-  if (!Array.isArray(statuses)) return false
-  // Newest first: only the latest record for this context counts.
-  const latest = statuses.find((status) => field(status, 'context') === VERIFIED_TREE_CONTEXT)
-  if (field(latest, 'state') !== 'success' || field(latest, 'description') !== tree) return false
-  return vouchedByRun(access, latest, head)
+  if (!SHA.test(tree)) return false
+  return (await verifiedRun(access, headRef))?.tree === tree
 }
 
 /**
- * A record counts only when GitHub shows it came from a passing CI run on this pull request's
+ * The run a record came from, when GitHub shows it is a passing CI run on this pull request's
  * head: Actions wrote it, and its target is that run. Anyone with write access can post a status,
  * and another pull request's CI could post one here; neither is such a run.
  */
-async function vouchedByRun(access: GitHubAccess, status: unknown, head: string): Promise<boolean> {
-  if (field(field(status, 'creator'), 'login') !== ACTIONS_BOT) return false
+async function vouchingRun(
+  access: GitHubAccess,
+  status: unknown,
+  head: string
+): Promise<string | undefined> {
+  if (field(field(status, 'creator'), 'login') !== ACTIONS_BOT) return undefined
   const target = field(status, 'target_url')
   const runId = typeof target === 'string' ? runIdFromURL(access.repository, target) : undefined
-  if (runId === undefined) return false
+  if (runId === undefined) return undefined
   const run = await github(access, `/actions/runs/${runId}`)
-  return (
+  const passed =
     field(run, 'path') === CI_WORKFLOW &&
     field(run, 'event') === 'pull_request' &&
     field(run, 'conclusion') === 'success' &&
     field(run, 'head_sha') === head
-  )
+  return passed ? runId : undefined
 }
 
 /** The run id in `https://github.com/<repository>/actions/runs/<id>`, for this repository only. */

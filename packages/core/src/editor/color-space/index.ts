@@ -2,6 +2,7 @@ import type { ColorProfile, SceneGraph } from '@open-pencil/scene-graph'
 import { convertColor } from '@open-pencil/scene-graph/color'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 /**
@@ -27,13 +28,9 @@ export function createColorSpaceActions(
   ctx: EditorContext,
   { loadPageNodes, withoutComponentSync, refusal }: ColorSpaceHost
 ) {
-  /**
-   * Gives `graph` the profile `space`. An undo step changes the document that recorded it, even
-   * after another replaced it in the editor, so its profile and colors always change together.
-   */
+  /** Gives `graph` the profile `space`; undo and redo announce the profile they restore. */
   function setProfile(graph: SceneGraph, space: ColorProfile) {
     graph.documentColorSpace = space
-    if (ctx.graph !== graph) return
     ctx.emitEditorEvent('document:color-space-changed', space)
     ctx.requestRender()
   }
@@ -52,17 +49,14 @@ export function createColorSpaceActions(
     const previous = graph.documentColorSpace
     if (previous === colorSpace) return
     if (mode === 'assign') {
-      setProfile(graph, colorSpace)
-      ctx.undo.push({
-        label: 'Assign color profile',
-        forward: () => setProfile(graph, colorSpace),
-        inverse: () => setProfile(graph, previous)
-      })
+      recordEdit(ctx, { label: 'Assign color profile', selection: 'keep' }, () =>
+        setProfile(graph, colorSpace)
+      )
       return
     }
 
     // Converting walks every stored color, which most sessions never need at startup.
-    const [{ convertColors, replayConversion }] = await Promise.all([
+    const [{ convertColors }] = await Promise.all([
       import('./convert'),
       ...graph.getPages(true).map((page) => loadPageNodes(page.id))
     ])
@@ -71,20 +65,12 @@ export function createColorSpaceActions(
     if (ctx.graph !== graph || graph.documentColorSpace !== previous) return
     const refused = refusal(colorSpace, mode)
     if (refused) throw refused
-    const conversion = withoutComponentSync(() =>
-      convertColors(graph, (color: Color) => convertColor(color, previous, colorSpace, 'map'))
-    )
-    setProfile(graph, colorSpace)
-    ctx.undo.push({
-      label: 'Convert color profile',
-      forward: () => {
-        withoutComponentSync(() => replayConversion(graph, conversion, true))
-        setProfile(graph, colorSpace)
-      },
-      inverse: () => {
-        withoutComponentSync(() => replayConversion(graph, conversion, false))
-        setProfile(graph, previous)
-      }
+    // The step records every rewritten color with the profile, so undo puts both back together.
+    recordEdit(ctx, { label: 'Convert color profile', selection: 'keep' }, () => {
+      withoutComponentSync(() =>
+        convertColors(graph, (color: Color) => convertColor(color, previous, colorSpace, 'map'))
+      )
+      setProfile(graph, colorSpace)
     })
   }
 

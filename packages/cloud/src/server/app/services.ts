@@ -1,11 +1,11 @@
 import { createEnrollmentService, type EnrollmentService } from '#cloud/admin'
 import type { AgentToolCall, AgentToolOutcome } from '#cloud/contract'
+import { enrollmentEmailOptions } from '#cloud/server/auth'
 import type {
   CloudAuthAdapter,
   CloudIdentityResolver,
   CloudSessionResolver
 } from '#cloud/server/auth'
-import { enrollmentEmailOptions } from '#cloud/server/auth'
 import { createBillingTokenService, createSeatNotifier } from '#cloud/server/billing'
 import { createCollaborationTicketService } from '#cloud/server/collaboration'
 import { createCommentService } from '#cloud/server/comments'
@@ -32,6 +32,11 @@ import {
 import { createDocumentReportService } from '#cloud/server/reports'
 import { createServicesTokenService, type ServicesSigningKey } from '#cloud/server/services'
 import { createDocumentSharingService } from '#cloud/server/sharing'
+import {
+  createWebhookEndpointService,
+  createWebhookRecorder,
+  webhooksAllowedBy
+} from '#cloud/server/webhooks'
 import { createWorkspaceMemberService, createWorkspaceService } from '#cloud/server/workspaces'
 import type { Kysely } from 'kysely'
 
@@ -83,11 +88,17 @@ export type CloudServices = {
    * (`createAgentPairingHub`); without one, the server pairs no tabs.
    */
   callPairedTool?: (pairingId: string, call: AgentToolCall) => Promise<AgentToolOutcome>
+  /** Whether this host serves the site, whose brand icons the MCP server names; unless false, it does. */
+  servesSite?: boolean
   /**
    * Keeps work a request started running after its answer, as Workers' `waitUntil` does; without
    * it the work runs on its own, as Node lets it.
    */
   runInBackground?: (task: Promise<unknown>) => void
+  /** Told when a webhook delivery is queued, so a runtime may send it once the request finishes. */
+  onWebhookQueued?: () => void
+  /** Whether webhooks can go to an address written as an IP, as they can unless told otherwise. */
+  webhookIPAddresses?: boolean
   /** Logs errors no route handled, and reports them when the deployment configures error tracking. */
   reportError?: CloudErrorReporter
   /** The request ID this runtime trusts from what stands in front of it, such as `cf-ray`. */
@@ -122,21 +133,28 @@ export function createAppServices(services: CloudServices) {
         if (services.runInBackground) services.runInBackground(task)
       }
     : undefined
-  const workspaceMembers = createWorkspaceMemberService(database, {
-    email: services.transactionalEmail,
-    publicURL: config.publicURL,
-    onSeatsChanged
-  })
-  const enrollment =
-    services.enrollment ??
-    createEnrollmentService(database, enrollmentEmailOptions(config, services.transactionalEmail))
   const policy =
     services.policy ??
     (services.entitlementSource
       ? createDefaultCloudPolicy(new EntitlementOpenFeatureProvider(services.entitlementSource))
       : createConfiguredCloudPolicy(config, database))
+  const webhooks = createWebhookRecorder({
+    encryptionSecret: config.authSecret,
+    publicURL: config.publicURL,
+    onQueued: services.onWebhookQueued
+  })
+  const workspaceMembers = createWorkspaceMemberService(database, {
+    email: services.transactionalEmail,
+    publicURL: config.publicURL,
+    onSeatsChanged,
+    webhooks
+  })
+  const enrollment =
+    services.enrollment ??
+    createEnrollmentService(database, enrollmentEmailOptions(config, services.transactionalEmail))
   const documents = createDocumentService(database, objects, {
     policy,
+    webhooks,
     technicalMaximumUploadBytes: config.technicalLimits.maximumUploadBytes,
     onVersionsChanged: services.onDocumentVersionsChanged,
     trash: {
@@ -149,6 +167,7 @@ export function createAppServices(services: CloudServices) {
   })
   const versions = createDocumentVersionService(database, objects, {
     policy,
+    webhooks,
     deploymentMode: config.deployment,
     onRestored: services.onDocumentRestored,
     onVersionsChanged: services.onDocumentVersionsChanged
@@ -198,6 +217,7 @@ export function createAppServices(services: CloudServices) {
     : undefined
   const comments = createCommentService(database, {
     sharing,
+    webhooks,
     onCommentsChanged: services.onDocumentCommentsChanged,
     notifier: services.transactionalEmail
       ? { email: services.transactionalEmail, publicURL: config.publicURL }
@@ -208,6 +228,13 @@ export function createAppServices(services: CloudServices) {
     email: services.transactionalEmail,
     adminRecipients: config.enrollmentAdminNotificationEmails,
     publicURL: config.publicURL
+  })
+  const webhookEndpoints = createWebhookEndpointService(database, {
+    encryptionSecret: config.authSecret,
+    allowPrivateAddresses: config.webhookAllowPrivateAddresses,
+    allowIPAddresses: services.webhookIPAddresses,
+    webhooksAllowed: webhooksAllowedBy(database, policy, config.deployment),
+    onQueued: services.onWebhookQueued
   })
   const documentTools = createDocumentToolService({
     database,
@@ -230,7 +257,9 @@ export function createAppServices(services: CloudServices) {
     servicesTokens,
     billingTokens,
     comments,
-    reports
+    reports,
+    webhooks,
+    webhookEndpoints
   }
 }
 

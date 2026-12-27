@@ -1,5 +1,3 @@
-import { mapValues } from 'es-toolkit/object'
-
 import type { StyleRun } from '../types'
 
 /** What a text's runs refer to outside the text: the variables they bind and the styles they use. */
@@ -22,12 +20,13 @@ export function styleRunReferences(runs: readonly StyleRun[]): StyleRunReference
 
 /**
  * Runs whose variables, styles, and linked layers are renamed, as a copy into another document
- * renames them. Layers are renamed only when given, since a link may name a layer left behind.
+ * renames them. Layers are renamed only when given, since a link may name a layer left behind; a
+ * variable renamed to `undefined` is let go, and the run keeps its own value.
  */
 export function remapStyleRunReferences(
   runs: readonly StyleRun[],
   rename: {
-    variable: (id: string) => string
+    variable: (id: string) => string | undefined
     style: (id: string) => string
     node?: (id: string) => string
   }
@@ -41,7 +40,12 @@ export function remapStyleRunReferences(
       style.hyperlink = { type: 'NODE', value: rename.node(hyperlink.value) }
     }
     if (boundVariables) {
-      style.boundVariables = mapValues(boundVariables, (id) => (id ? rename.variable(id) : id))
+      style.boundVariables = Object.fromEntries(
+        Object.entries(boundVariables).flatMap(([field, id]) => {
+          const renamed = rename.variable(id)
+          return renamed === undefined ? [] : [[field, renamed]]
+        })
+      )
     }
     if (textStyleId) style.textStyleId = rename.style(textStyleId)
     if (fillStyleId) style.fillStyleId = rename.style(fillStyleId)

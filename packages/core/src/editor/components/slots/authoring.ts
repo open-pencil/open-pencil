@@ -7,71 +7,35 @@ import {
   canCreateSlot,
   createSlotProperty,
   slotOwner,
-  slotPropertyId,
   updateSlotProperty,
   type SlotPropertyPatch
 } from '@open-pencil/scene-graph/slots'
 
+import { recordEdit } from '#core/editor/history/edit'
 import { wrapInAutoLayout } from '#core/editor/structure/auto-layout-wrap'
 import type { EditorContext } from '#core/editor/types'
 
 import { recordSubtreeEdit } from './history'
 
-type PropertyFields = Pick<
-  SceneNode,
-  'componentPropertyDefinitions' | 'componentPropertyReferences'
->
-
-function propertyFields(ctx: EditorContext, ids: readonly string[]): Map<string, PropertyFields> {
-  const fields = new Map<string, PropertyFields>()
-  for (const id of ids) {
-    const node = ctx.graph.getNode(id)
-    if (!node) continue
-    fields.set(id, {
-      componentPropertyDefinitions: structuredClone(node.componentPropertyDefinitions),
-      componentPropertyReferences: structuredClone(node.componentPropertyReferences)
-    })
-  }
-  return fields
-}
-
 /**
- * Run a change to a component's slot definitions as one undo step. The component's own
- * definitions and its frames' bindings are restored field by field; instances follow them on
- * sync, so only the instances in `instanceIds`, whose content the change drops, are recorded.
+ * Run a change to a component's slot definitions as one undo step. Instances follow the
+ * component on sync, so only the instances in `instanceIds`, whose content the change drops, are
+ * recorded whole.
  */
 function recordDefinitionEdit(
   ctx: EditorContext,
   label: string,
-  nodeIds: readonly string[],
   instanceIds: readonly string[],
   mutate: () => void
 ): void {
-  const apply = (fields: Map<string, PropertyFields>) => {
-    for (const [id, values] of fields) ctx.graph.updateNode(id, structuredClone(values))
-    ctx.requestRender()
-  }
-  ctx.undo.runBatch(label, () => {
-    const before = propertyFields(ctx, nodeIds)
-    if (instanceIds.length) recordSubtreeEdit(ctx, label, instanceIds, mutate)
-    else mutate()
-    const after = propertyFields(ctx, nodeIds)
-    ctx.requestRender()
-    ctx.undo.push({ label, forward: () => apply(after), inverse: () => apply(before) })
-  })
-}
-
-/** Frames bound to this slot property in the component that defines it. */
-function boundFrames(ctx: EditorContext, owner: SceneNode, propertyId: string): SceneNode[] {
-  const frames: SceneNode[] = []
-  const visit = (node: SceneNode): void => {
-    for (const child of ctx.graph.getChildren(node.id)) {
-      if (slotPropertyId(child) === propertyId) frames.push(child)
-      if (child.type !== 'INSTANCE') visit(child)
-    }
-  }
-  visit(owner)
-  return frames
+  if (instanceIds.length) {
+    // Those instances drop the content now rather than at the next sync, so the step holds it.
+    recordSubtreeEdit(ctx, label, instanceIds, () => {
+      mutate()
+      for (const id of instanceIds) ctx.graph.syncInstance(id)
+    })
+  } else recordEdit(ctx, { label, selection: 'keep' }, mutate)
+  ctx.requestRender()
 }
 
 export function createSlotAuthoringActions(ctx: EditorContext) {
@@ -81,7 +45,7 @@ export function createSlotAuthoringActions(ctx: EditorContext) {
     const owner = frame && canCreateSlot(ctx.graph, frame) ? slotOwner(ctx.graph, frame) : undefined
     if (!frame || !owner) return null
     const id = createComponentPropertyId()
-    recordDefinitionEdit(ctx, 'Create slot', [owner.id, frame.id], [], () => {
+    recordDefinitionEdit(ctx, 'Create slot', [], () => {
       createSlotProperty(ctx.graph, frame.id, id)
     })
     return id
@@ -106,7 +70,7 @@ export function createSlotAuthoringActions(ctx: EditorContext) {
 
   /** Change a slot property's name, description, preferred components, or limits. */
   function updateSlot(ownerId: string, propertyId: string, patch: SlotPropertyPatch): void {
-    recordDefinitionEdit(ctx, 'Edit slot', [ownerId], [], () => {
+    recordDefinitionEdit(ctx, 'Edit slot', [], () => {
       updateSlotProperty(ctx.graph, ownerId, propertyId, patch)
     })
   }
@@ -118,7 +82,6 @@ export function createSlotAuthoringActions(ctx: EditorContext) {
   function removeSlot(ownerId: string, propertyId: string): void {
     const owner = ctx.graph.getNode(ownerId)
     if (!owner) return
-    const frames = boundFrames(ctx, owner, propertyId)
     // A set's slots are its variants': their instances hold the content.
     const components = new Set([owner.id, ...owner.childIds])
     const owning = [...ctx.graph.getAllNodes()]
@@ -130,15 +93,9 @@ export function createSlotAuthoringActions(ctx: EditorContext) {
           Object.hasOwn(node.componentPropertyAssignments, propertyId)
       )
       .map((instance) => instance.id)
-    recordDefinitionEdit(
-      ctx,
-      'Remove slot',
-      [owner.id, ...frames.map((frame) => frame.id)],
-      owning,
-      () => {
-        removeComponentProperty(ctx.graph, owner.id, propertyId)
-      }
-    )
+    recordDefinitionEdit(ctx, 'Remove slot', owning, () => {
+      removeComponentProperty(ctx.graph, owner.id, propertyId)
+    })
   }
 
   return { createSlot, convertToSlot, updateSlot, removeSlot }

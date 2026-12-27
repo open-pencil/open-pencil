@@ -6,7 +6,7 @@ import IconListTree from '~icons/lucide/list-tree'
 import IconMousePointerClick from '~icons/lucide/mouse-pointer-click'
 import IconWand from '~icons/lucide/wand-sparkles'
 
-import type { TreeNodeResult, TreeResult } from '@open-pencil/core/rpc'
+import type { PageTreeResult, TreeEntry } from '@open-pencil/core/tools'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
@@ -53,7 +53,7 @@ function entity(node: { type: string; name: string; id: string }): string {
   return `[${TYPE_LABELS[node.type] ?? node.type.toLowerCase()}] "${node.name}" (${node.id})`
 }
 
-function treeLines(node: TreeNodeResult, index: number, depth: number): string[] {
+function treeLines(node: TreeEntry, index: number, depth: number): string[] {
   const lines = [`${'  '.repeat(depth)}[${index}] ${entity(node)}`]
   node.children?.forEach((child, childIndex) => {
     appendAll(lines, treeLines(child, childIndex, depth + 1))
@@ -62,10 +62,12 @@ function treeLines(node: TreeNodeResult, index: number, depth: number): string[]
 }
 
 async function printTree(store: EditorStore, depth: number): Promise<string> {
-  const page = store.graph.getNode(store.state.currentPageId)
-  const data = (await request(store, 'tree', { page: page?.name, depth })) as TreeResult
+  const data = (await request(store, 'tool', {
+    name: 'get_page_tree',
+    args: { depth }
+  })) as PageTreeResult
   return [
-    `[0] ${entity(data.page)}`,
+    `[0] ${entity({ type: 'CANVAS', name: data.page, id: data.pageId })}`,
     ...data.children.flatMap((child, index) => treeLines(child, index, 1))
   ].join('\n')
 }
@@ -135,8 +137,8 @@ export const EDITOR_COMMANDS: EditorCommand[] = [
   {
     id: 'tree',
     icon: IconListTree,
-    line: 'openpencil tree --depth 2',
-    run: (store) => printTree(store, 2)
+    line: 'openpencil tree --depth 3',
+    run: (store) => printTree(store, 3)
   },
   {
     id: 'restyle',

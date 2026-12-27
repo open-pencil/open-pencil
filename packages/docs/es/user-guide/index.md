@@ -29,14 +29,17 @@ Algunas páginas muestran los atajos de tu teclado, que puedes cambiar al final 
 - [Herramienta pluma](./pen-tool) — dibujar trazados con segmentos rectos y curvos
 - [Edición vectorial](./vector-edit) — cambiar los puntos y las curvas de un trazado, y combinar formas
 - [Edición de texto](./text-editing) — añadir texto y darle estilo
+- [Especificaciones](./specs) — documentación de diseño en Markdown en el lienzo, con componentes y variables vivos
 - [Iconos](./icons) — insertar iconos de conjuntos de código abierto y de SF Symbols, y cambiarlos o recolorearlos
 - [Fotos](./photos) — rellenar una capa con una foto de stock gratuita
+- [Movimiento](./motion) — animar las capas de un marco en una línea de tiempo y llevar la animación a Figma y al código
 
 ## Crear un sistema de diseño
 
 - [Auto-layout](./auto-layout) — capas que se colocan y cambian de tamaño solas
 - [Componentes](./components) — piezas reutilizables, sus instancias, variantes y propiedades
-- [Bibliotecas de componentes](./component-libraries) — compartir componentes, estilos y variables entre archivos
+- [Comportamientos](./behaviours) — haz que los componentes funcionen como controles reales y pruébalos en la vista previa
+- [Bibliotecas de componentes](/user-guide/component-libraries) — compartir componentes, estilos y variables entre archivos
 - [Variables](./variables) — colores, tamaños y textos que defines una vez y usas en todas partes, con modos como oscuro y claro
 
 ## Diseñar con IA
@@ -48,15 +51,17 @@ Algunas páginas muestran los atajos de tu teclado, que puedes cambiar al final 
 ## Revisar y compartir
 
 - [Revisar diseños](./checking-designs) — encuentra texto difícil de leer, controles demasiado pequeños para tocarlos y colores que deberían usar una variable
+- [Estados](./statuses) — marca lo que es un borrador, está en revisión o está listo para desarrollo
 - [Exportar](./exporting) — imágenes, PDF, diapositivas y copiar en otras apps
+- [Diapositivas](./slides) — crea una presentación, anímala y preséntala con notas del orador
 - [Colaboración](./collaboration) — edita un archivo junto con otras personas
 - [OpenPencil Cloud](/cloud/) — archivos en OpenPencil Cloud o en el servidor de tu equipo
-- [Almacenamiento en la nube](./cloud-storage) — archivos y bibliotecas en tu propio bucket compatible con S3
+- [Almacenamiento en la nube](/user-guide/cloud-storage) — archivos y bibliotecas en tu propio bucket compatible con S3
 
 ## Acerca de OpenPencil
 
 - [Características](/es/overview/features) — qué puede hacer OpenPencil
-- [Comparación](/es/overview/comparison) — cómo se compara con otras herramientas de diseño
+- [Comparación](/es/overview/comparison/) — cómo se compara con otras herramientas de diseño
 - [Privacidad](/es/overview/privacy) — qué envía OpenPencil por la red y cómo desactivarlo
 
 ## Referencia

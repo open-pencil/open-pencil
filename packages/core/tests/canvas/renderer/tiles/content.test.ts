@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, mock, test } from 'bun:test'
+import { beforeAll, describe, expect, mock, spyOn, test } from 'bun:test'
 
 import {
   color,
@@ -108,7 +108,9 @@ describe('tile page content changes', () => {
       expect(ready).toEqual([hash])
 
       // The next frame invalidates only that node's tiles and renders them again.
+      const invalidated = spyOn(controller, 'invalidateNode')
       renderer.flushDecodedPreviews(graph)
+      expect(invalidated).toHaveBeenCalledWith(node.id, graph, 'refinement')
       canvas.clear(ck.WHITE)
       result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
       expect(result.covered).toBe(true)
@@ -272,19 +274,18 @@ describe('tile page content changes', () => {
     }
   })
 
+  const dropShadow = {
+    type: 'DROP_SHADOW',
+    color: { r: 0, g: 0, b: 0, a: 0.25 },
+    offset: { x: 0, y: 4 },
+    radius: 8,
+    spread: 0,
+    visible: true
+  } as const
+
   test("a frame's shadow, cast from its layers, redraws the whole frame when one changes", () => {
-    const { graph, surface, renderer, near } = frameScene({
-      effects: [
-        {
-          type: 'DROP_SHADOW',
-          color: { r: 0, g: 0, b: 0, a: 0.25 },
-          offset: { x: 0, y: 4 },
-          radius: 8,
-          spread: 0,
-          visible: true
-        }
-      ]
-    })
+    // With no fill of its own, the frame's shadow is its layers'.
+    const { graph, surface, renderer, near } = frameScene({ fills: [], effects: [dropShadow] })
     const controller = stillController()
     try {
       renderUntilSettled(controller, { renderer, graph })
@@ -294,6 +295,26 @@ describe('tile page content changes', () => {
       const moved = controller.renderFrame(renderer, surface.getCanvas(), graph, 2, 0)
 
       expect(tilesRendered(moved)).toBe(6)
+    } finally {
+      controller.destroy()
+      renderer.destroy()
+    }
+  })
+
+  test("a frame's shadow, cast from a fill over its layers, leaves a change to one where it is", () => {
+    // A card's or a spec's fill covers its layers, so its shadow is the fill's alone.
+    const { graph, surface, renderer, near, rgbAt } = frameScene({ effects: [dropShadow] })
+    const controller = stillController()
+    try {
+      renderUntilSettled(controller, { renderer, graph })
+
+      graph.updateNode(near.id, { x: 600 })
+      controller.invalidateNode(near.id, graph)
+      const moved = controller.renderFrame(renderer, surface.getCanvas(), graph, 2, 0)
+
+      expect(tilesRendered(moved)).toBe(2)
+      expect(rgbAt(80, 80)).toEqual([255, 255, 255])
+      expect(rgbAt(640, 80)).toEqual([51, 102, 204])
     } finally {
       controller.destroy()
       renderer.destroy()

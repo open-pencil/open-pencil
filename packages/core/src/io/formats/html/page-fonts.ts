@@ -36,6 +36,33 @@ async function readableFont(bytes: Uint8Array): Promise<ArrayBuffer | null> {
 }
 
 /**
+ * Registers the files of a page's faces with the font manager as they load. The file of a face's
+ * first rule, by `order`, the rule's place in the page's CSS, is the face's own; its other files,
+ * the subsets a web font splits it into by `unicode-range`, are files it draws the characters it
+ * lacks from. Files may load in any order and the face comes out the same.
+ */
+export function pageFaceFiles() {
+  const own = new Map<string, number>()
+  const key = (family: string, style: string) => `${family.toLowerCase()}|${style}`
+  return {
+    /** Whether a file of this face has been registered. */
+    has: (family: string, style: string) => own.has(key(family, style)),
+    async register(family: string, style: string, data: ArrayBuffer, order: number) {
+      const face = key(family, style)
+      const first = own.get(face)
+      if (first !== undefined && first <= order) {
+        await fontManager.addFaceShard(family, style, data, order)
+        return
+      }
+      own.set(face, order)
+      // A file that loaded first from a later rule stays one of the face's other files.
+      if (first === undefined) await fontManager.markLoaded(family, style, data)
+      else await fontManager.markLoadedAhead(family, style, data, first)
+    }
+  }
+}
+
+/**
  * Loads the faces a page's `@font-face` rules declare for the families its text uses, with
  * `fetch`, and registers them with the font manager under the family and face each rule names, so
  * the page's text is set in its own fonts, as the browser sets it, icon fonts among them. A face the
@@ -54,17 +81,15 @@ export async function loadPageFontFaces(
   const used = familiesUsed(styled)
   const loaded = new Map<string, string>()
   const rules = (styled.fontFaces ?? []).filter((rule) => used.has(rule.family.toLowerCase()))
-  // The faces this page registered a file for, which its later subsets join.
-  const registered = new Set<string>()
-  for (const rule of rules) {
+  const faces = pageFaceFiles()
+  for (const [order, rule] of rules.entries()) {
     const style = faceStyleName(rule.family, rule.weight, rule.italic)
-    const face = `${rule.family.toLowerCase()}|${style}`
     for (const source of rule.sources) {
       signal?.throwIfAborted()
       // A source a provider serves for the family is the editor's own copy, whole, when the editor
       // has one; sources are tried in the page's order, as the browser tries them.
       if (
-        !registered.has(face) &&
+        !faces.has(rule.family, style) &&
         (await fontManager.servesFontFile(rule.family, source).catch(() => false)) &&
         (await fontManager.loadFont(rule.family, style))
       ) {
@@ -80,12 +105,9 @@ export async function loadPageFontFaces(
       // An import cancelled meanwhile registers nothing more: the font manager is shared, and a
       // face it took now could replace one a later import loaded.
       signal?.throwIfAborted()
-      // The first file of a face is its own; the face's later files, its subsets, join it. A
-      // variable file draws the family's other weights through the manager as any variable face
-      // does, unless the page names their files too.
-      if (registered.has(face)) await fontManager.addFaceShard(rule.family, style, data)
-      else await fontManager.markLoaded(rule.family, style, data)
-      registered.add(face)
+      // A variable file draws the family's other weights through the manager as any variable
+      // face does, unless the page names their files too.
+      await faces.register(rule.family, style, data, order)
       loaded.set(rule.family.toLowerCase(), rule.family)
       break
     }

@@ -62,7 +62,7 @@ Usa `--json` per un output leggibile dalle macchine; ogni messaggio include `fix
 I comandi di consultazione supportano `--json`, adatto a `jq`, CI e programmi che richiedono un output stabile e leggibile dalle macchine.
 
 ```sh
-bun open-pencil pages design.fig --json | jq '.[].name'
+bun open-pencil pages design.fig --json | jq '.pages[].name'
 ```
 
 Usa `bun open-pencil --help` o aggiungi `--help` a un sottocomando per vedere tutte le opzioni.

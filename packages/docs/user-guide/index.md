@@ -29,13 +29,16 @@ Some pages show the shortcuts for your keyboard, which you can change at the end
 - [Pen Tool](./pen-tool) — draw paths with straight and curved segments
 - [Vector Editing](./vector-edit) — change the points and curves of a path, and combine shapes
 - [Text Editing](./text-editing) — add text and style it
+- [Specs](./specs) — design documentation in Markdown on the canvas, with live components and variables
 - [Icons](./icons) — insert icons from open-source sets and SF Symbols, and swap or recolor them
 - [Photos](./photos) — fill a layer with a free stock photo
+- [Motion](./motion) — animate a frame's layers over a timeline, and take the motion to Figma and to code
 
 ## Build a Design System
 
 - [Auto Layout](./auto-layout) — layers that arrange and resize themselves
 - [Components](./components) — reusable parts, their instances, variants, and properties
+- [Behaviours](./behaviours) — make components work as real controls and try them in preview
 - [Component Libraries](./component-libraries) — share components, styles, and variables between files
 - [Variables](./variables) — colors, sizes, and text you set once and use everywhere, with modes such as dark and light
 
@@ -48,7 +51,9 @@ Some pages show the shortcuts for your keyboard, which you can change at the end
 ## Check and Share
 
 - [Checking Designs](./checking-designs) — find text that is hard to read, controls too small to tap, and colors that should use a variable
+- [Statuses](./statuses) — mark what is a draft, in review, or ready for dev
 - [Exporting](./exporting) — images, PDF, slides, and copying into other apps
+- [Slides](./slides) — make a deck, animate it, and present it with speaker notes
 - [Collaboration](./collaboration) — edit a file together with other people
 - [OpenPencil Cloud](/cloud/) — files on OpenPencil Cloud or your team's server
 - [Cloud Storage](./cloud-storage) — files and libraries in your own S3-compatible bucket
@@ -56,7 +61,7 @@ Some pages show the shortcuts for your keyboard, which you can change at the end
 ## About OpenPencil
 
 - [Features](/overview/features) — what OpenPencil can do
-- [Comparison](/overview/comparison) — how it compares with other design tools
+- [Comparison](/overview/comparison/) — how it compares with other design tools
 - [Privacy](/overview/privacy) — what OpenPencil sends over the network, and how to turn it off
 
 ## Reference

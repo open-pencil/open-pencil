@@ -103,10 +103,32 @@ describe('<Vector> paths', () => {
     ])
   })
 
+  // Icon paths as people and models write them: arcs, relative lines, and H and V. The layer
+  // takes the bounds of what they draw, and its paths keep their coordinates in them.
+  test('take any SVG path syntax in paths, as d does', async () => {
+    const rays = await render(
+      `<Vector stroke="#000" paths={[{ windingRule: 'NONE', data: 'M12 2v2M2 12h2M4 4l2 2' }]} />`
+    )
+    expect(rays).toMatchObject({ width: 10, height: 10 })
+    expect(vectorNetworkPaths(expectDefined(rays.vectorNetwork, 'network'))).toEqual([
+      { windingRule: 'NONE', data: 'M10 0L10 2M0 10L2 10M2 2L4 4' }
+    ])
+
+    const sun = await render(
+      `<Vector x={10} y={20} bg="#000" paths={[{ windingRule: 'NONZERO', data: 'M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12Z' }]} />`
+    )
+    // A circle of radius 4 around 12,12: its box starts at 8,8.
+    expect(sun).toMatchObject({ x: 18, y: 28, width: 8, height: 8 })
+    const [circle] = vectorNetworkPaths(expectDefined(sun.vectorNetwork, 'network'))
+    expect(circle.windingRule).toBe('NONZERO')
+    expect(circle.data).toStartWith('M8 4C')
+    expect(circle.data).toEndWith('Z')
+  })
+
   test('say what is wrong with a path', async () => {
     await expect(render('<Vector d="M0 0 L" />')).rejects.toThrow('Invalid <Vector> `d`')
     await expect(
-      render(`<Vector paths={[{ windingRule: 'NONZERO', data: 'M0 0 h10 v10 Z' }]} />`)
+      render(`<Vector paths={[{ windingRule: 'NONZERO', data: 'M0 0 L' }]} />`)
     ).rejects.toThrow('Invalid <Vector> paths[0]')
     await expect(render('<Vector d="M0 0 L1 1" paths={[]} />')).rejects.toThrow('not both')
   })

@@ -31,3 +31,23 @@ export function createComponentVectorScene(graph: SceneGraph, pageId: string) {
   if (!copy) throw new Error('Expected an instance copy')
   return { vector: vector.id, copy: copy.id }
 }
+
+/** A straight line from (100, 100) to (200, 100). */
+export function createLineScene(graph: SceneGraph, pageId: string) {
+  const line = graph.createNode('VECTOR', pageId, {
+    name: 'Line',
+    x: 100,
+    y: 100,
+    width: 100,
+    height: 1,
+    vectorNetwork: {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 }
+      ],
+      segments: [{ start: 0, end: 1, tangentStart: STRAIGHT, tangentEnd: STRAIGHT }],
+      regions: []
+    }
+  })
+  return { line: line.id }
+}

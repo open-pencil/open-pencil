@@ -14,8 +14,10 @@ import { LabelCache } from '#core/canvas/labels/cache'
 import * as LabelHitTest from '#core/canvas/labels/hit-test'
 import { LabelParagraphCache } from '#core/canvas/labels/paragraphs'
 import { labelHitOptions } from '#core/canvas/labels/style'
+import { createMeshCache } from '#core/canvas/mesh/fill'
 import { createDashEffectCache } from '#core/canvas/overlays/outline'
 import { NodePathCaches } from '#core/canvas/paths/cache'
+import { forgetPatternTarget, invalidatePatternTargets } from '#core/canvas/patterns/tiles'
 import * as RenderText from '#core/canvas/text'
 import { createTextCaches } from '#core/canvas/text/caches'
 import { savedTextInk } from '#core/canvas/text/ink-bounds'
@@ -37,12 +39,14 @@ import { releaseDocumentSurface, type DocumentSurface } from './document-surface
 import { createChromeFonts, createTextFontState } from './fonts'
 import * as RendererFonts from './fonts'
 import { destroyRenderer, releaseLiveImages } from './lifecycle'
+import type { PageKey } from './page-key'
 import {
   initializeRendererPaints,
   initializeRulerPaintColors,
   initializeSelectionPaintColors
 } from './paints'
 import * as RenderPipeline from './pipeline'
+import type { SamplingSlots } from './sampling-slots'
 import { createCompiledShaders } from './shaders'
 import { createFeedbackMarks, createWholeScenePicture, type NodePictureEntry } from './state'
 import * as RendererState from './state'
@@ -65,21 +69,34 @@ import type {
   TextureSource,
   TypefaceFontProvider
 } from '@open-pencil/canvaskit'
+import type { PathTrim } from '@open-pencil/scene-graph/motion'
 
+import { drawingScreen } from '#core/canvas/dither/render'
 import * as Effects from '#core/canvas/effects'
 import * as Fills from '#core/canvas/fills/paint'
 import { IssueMarkerStage } from '#core/canvas/issues/stage'
 import type { PlacedIssueMarker } from '#core/canvas/issues/types'
 import type { PlacedStatusLabel } from '#core/canvas/labels/status'
+import { emptyTitleHits } from '#core/canvas/labels/title/hits'
+import type { TitleIcons } from '#core/canvas/labels/title/types'
+import { LayoutGridOverlay } from '#core/canvas/overlays/layout-grids'
 import type { NodeEditPaints } from '#core/canvas/overlays/node-edit'
 import * as Scene from '#core/canvas/scene'
+import * as Sections from '#core/canvas/sections'
 import { type EffectPass, renderEffects as renderShadowEffects } from '#core/canvas/shadows/render'
 import * as Shapes from '#core/canvas/shapes'
 import * as Strokes from '#core/canvas/strokes/draw'
+import { TextMatchStage } from '#core/canvas/text-matches/stage'
 import * as TextRender from '#core/canvas/text/draw/text'
-import { createSceneGeometry, type RotationPreview, type SceneGeometry } from '#core/geometry'
+import type { WarmEffect } from '#core/canvas/warm-up'
+import {
+  createSceneGeometry,
+  type MotionView,
+  type RotationPreview,
+  type SceneGeometry
+} from '#core/geometry'
 
-import { TiledSceneController } from './tiles'
+import { type InvalidationReason, TiledSceneController } from './tiles'
 import type { TransientCanvasPreview } from './transient-previews'
 import type { RenderOverlays, RulerTheme, SelectionTheme } from './types'
 import { RenderedBoundsCache } from './visual-bounds'
@@ -130,6 +147,8 @@ export class SkiaRenderer {
   imageFilterCache = createImageFilterCache()
   maskFilterCache = createMaskFilterCache()
   glassMaps = createGlassMapCache()
+  /** Mesh gradients drawn and read, kept between frames. */
+  readonly meshes = createMeshCache()
   /** Dashes the overlay pass draws with, kept between frames. */
   readonly dashEffects = createDashEffectCache()
   private readonly colors = new Map<string, Float32Array>()
@@ -145,6 +164,8 @@ export class SkiaRenderer {
   viewportHeight = 0
   worldViewport = { x: 0, y: 0, w: 0, h: 0 }
   pageId: string | null = null
+  /** The page as this frame draws it, which caches built from the page compare by identity. */
+  pageKey: PageKey | null = null
   /** The slide on the stage, outside which nothing of the page is drawn; null shows the page. */
   stagedSlideId: string | null = null
   pageColor = CANVAS_BG_COLOR
@@ -173,6 +194,11 @@ export class SkiaRenderer {
   navigationPhase: EditorState['navigation']['phase'] = 'idle'
   navigationGeneration = 0
   tracksSceneSettlement = true
+  /**
+   * Where an open Motion timeline draws its layers this frame, which edit chrome follows so a
+   * selection box sits on the layer as drawn; unset outside Motion.
+   */
+  chromeMotion: MotionView | undefined = undefined
   /** Scene geometry shared by everything drawn in one frame; `pipeline` starts each frame afresh. */
   frameGeometry: {
     graph: SceneGraph
@@ -198,6 +224,8 @@ export class SkiaRenderer {
   /** Label widths by font and text, so chrome measures a label once. */
   readonly glyphWidths = new WeakMap<Font, Map<string, number>>()
   readonly labelCache = new LabelCache()
+  /** The page's layout grids, drawn over the scene only in the editor. */
+  readonly layoutGrids = new LayoutGridOverlay()
   readonly labelParagraphCache = new LabelParagraphCache(undefined, undefined, {
     onMissingGlyphs: (missing) => RendererFonts.resolveLabelFontCoverage(this, missing)
   })
@@ -205,9 +233,10 @@ export class SkiaRenderer {
   // Images and the geometry, pictures, and tiles that hold the drawn scene.
   readonly images = createRendererImages()
   viewportImageRendering = false
+  dithering = false
   nodePaths = new NodePathCaches()
   /** Each node's picture of itself with its effects, good for the font generation it was recorded at. */
-  readonly nodePictures = new Map<string, NodePictureEntry>()
+  readonly nodePictures = new Map<string, SamplingSlots<NodePictureEntry>>()
   /** What each node and its subtree put on screen, which the layers it opens are bounded by. */
   readonly renderedBounds = new RenderedBoundsCache()
   /** The one picture of the whole page a single-canvas consumer draws from. */
@@ -216,11 +245,12 @@ export class SkiaRenderer {
   tiledScenePending = false
   /** Tile work beyond the visible tiles remains; the frame loop keeps idle frames coming. */
   tiledSceneBackgroundPending = false
-  /** WebGL has built the programs of progressive blurs and glass (`warmUpEffectPrograms`). */
-  effectProgramsWarm = false
+  /** The effects whose programs WebGL has built (`warmUpEffectPrograms`). */
+  readonly warmEffects = new Set<WarmEffect>()
   recordingPictures = 0
+  readonly backdropFreeLayers: boolean[] = []
   /**
-   * The page and document version last found without effects worth warming up, so a page is
+   * The page and document version last found without effects left to warm up, so a page is
    * scanned again only once the document changes.
    */
   effectWarmUpScan: { pageId: string; sceneVersion: number } | null = null
@@ -240,6 +270,8 @@ export class SkiaRenderer {
    * null for a canvas that draws only the document, such as an export.
    */
   stickyPlaceholder: string | null = null
+  /** How much of its path the layer being drawn strokes, while a timeline trims it. */
+  strokeTrim: PathTrim | null = null
   /**
    * The text being edited on this canvas, drawn from the live layout its caret and selection
    * come from rather than from its saved glyphs, which another font build may have shaped.
@@ -249,10 +281,15 @@ export class SkiaRenderer {
   connectorLabelPlaceholder: string | null = null
   /** The marked layers staged in world space, placed anew each frame. */
   readonly issueMarkerStage = new IssueMarkerStage()
+  readonly textMatchStage = new TextMatchStage()
   /** Issue markers placed in the last overlay pass; hit testing reads the same layout. */
   issueMarkers: PlacedIssueMarker[] = []
   /** Status labels drawn in the last label pass; clicks on them open the status menu. */
   statusLabels: PlacedStatusLabel[] = []
+  /** Where the titles drawn in the last label pass put their buttons, rows and names. */
+  titleHits = emptyTitleHits()
+  /** What title buttons draw, from the host; without them the buttons are plain targets. */
+  titleIcons: TitleIcons | null = null
   /** Screen rectangles of UI floating over this canvas, which overlays such as edge pins avoid. */
   overlayObstacles: readonly Rect[] = []
   /** Layers flashing for attention and those the AI is working on or just finished. */
@@ -318,7 +355,7 @@ export class SkiaRenderer {
     if (current?.graph === graph && (preview === undefined || current.preview === preview)) {
       return current.geometry
     }
-    const geometry = createSceneGeometry(graph, preview)
+    const geometry = createSceneGeometry(graph, preview, this.chromeMotion)
     this.frameGeometry = { graph, preview: preview ?? null, geometry }
     return geometry
   }
@@ -468,9 +505,13 @@ export class SkiaRenderer {
   flushDecodedPreviews(graph: SceneGraph): void {
     if (this.images.decodedPreviewHashes.size === 0) return
     for (const hash of this.images.decodedPreviewHashes) {
-      for (const nodeId of this.images.fillUsers.get(hash) ?? []) this.redrawNode(nodeId, graph)
+      for (const nodeId of this.images.fillUsers.get(hash) ?? []) {
+        this.redrawNode(nodeId, graph, 'refinement')
+      }
     }
+    this.tiledScene.startRecordingPassForPreviews(this.images.decodedPreviewKeys)
     this.images.decodedPreviewHashes.clear()
+    this.images.decodedPreviewKeys.clear()
   }
 
   /** Redraws the text that just gained its fonts; tiles keep everything else. */
@@ -513,33 +554,50 @@ export class SkiaRenderer {
   }
 
   /**
-   * Draws `source` wherever the image `hash` is painted, until it is set to null, and redraws
-   * `nodeIds`, the layers that paint it. Frames of the same size reuse one texture. Returns
+   * Draws `source` where `nodeIds` paint the image `hash`, until it is set to null, and redraws
+   * them and the layers that showed it before. Frames of the same size reuse one texture, except
+   * while tiles wait for their programs: their draws still read it, and lose it to an update. When
+   * no second texture can be made then, the last frame stays until a later one replaces it. Returns
    * whether a live image is shown, which a browser that cannot upload `source` leaves false.
    */
-  setLiveImage(
-    hash: string,
-    source: LiveImageSource | null,
-    nodeIds: Iterable<string> = []
-  ): boolean {
+  setLiveImage(hash: string, source: LiveImageSource | null, nodeIds: Iterable<string>): boolean {
     const live = this.images.live.get(hash)
+    const playing = new Set(nodeIds)
+    const changed = new Set([...(live?.nodeIds ?? []), ...playing])
     // A texture made on a surface since replaced has no context left to update or free it in.
     const current = live?.surface === this.surface ? live.image : null
-    if (
-      source &&
-      current &&
-      current.width() === source.width &&
-      current.height() === source.height
-    ) {
+    const fits = source && current?.width() === source.width && current.height() === source.height
+    if (fits && this.tiledScene.awaiting.size() === 0) {
       this.surface.updateTextureFromSource(current, textureSource(source))
+      if (live) live.nodeIds = playing
     } else {
-      current?.delete()
-      this.images.live.delete(hash)
       const image = source && this.surface.makeImageFromTextureSource(textureSource(source))
-      if (image) this.images.live.set(hash, { image, surface: this.surface })
+      if (image || !fits) {
+        current?.delete()
+        this.images.live.delete(hash)
+      } else if (live) live.nodeIds = playing
+      if (image) this.images.live.set(hash, { image, surface: this.surface, nodeIds: playing })
     }
-    for (const id of nodeIds) this.redrawNode(id)
+    this.redrawLiveNodes(changed)
     return this.images.live.has(hash)
+  }
+
+  /**
+   * Leaves a live image to `nodeIds` alone, as when one of several layers sharing a shader stops,
+   * and redraws the layers that join or leave it without waiting for the next frame.
+   */
+  setLiveImageUsers(hash: string, nodeIds: ReadonlySet<string>): void {
+    const live = this.images.live.get(hash)
+    if (!live) return
+    const before = live.nodeIds
+    live.nodeIds = nodeIds
+    this.redrawLiveNodes([...before, ...nodeIds].filter((id) => before.has(id) !== nodeIds.has(id)))
+  }
+
+  /** Redraws layers whose live image changed, which the whole scene's picture recorded too. */
+  private redrawLiveNodes(nodeIds: Iterable<string>): void {
+    for (const id of nodeIds) this.redrawNode(id)
+    this.invalidateScenePicture()
   }
 
   /**
@@ -559,6 +617,7 @@ export class SkiaRenderer {
     this.textFonts.pending.delete(nodeId)
     this.textFonts.pictureGenerations.delete(nodeId)
     this.invalidateNodePicture(nodeId)
+    forgetPatternTarget(this, nodeId)
   }
 
   /** Drops `nodeId`'s cached drawing; `changedKeys`, when known, lets text keep its glyph coverage. */
@@ -566,10 +625,14 @@ export class SkiaRenderer {
     RendererState.invalidateNodePicture(this, nodeId, changedKeys)
   }
 
+  redrawPatternTargetsAround(nodeId: string): void {
+    invalidatePatternTargets(this, nodeId)
+  }
+
   /** Draws `nodeId` afresh next frame: its picture and the tiles that hold it are dropped. */
-  redrawNode(nodeId: string, graph?: SceneGraph): void {
+  redrawNode(nodeId: string, graph?: SceneGraph, reason?: InvalidationReason): void {
     this.invalidateNodePicture(nodeId)
-    this.tiledScene.invalidateNode(nodeId, graph)
+    this.tiledScene.invalidateNode(nodeId, graph, reason)
   }
 
   flashNode(nodeId: string): void {
@@ -588,8 +651,8 @@ export class SkiaRenderer {
     RendererState.aiFlashDone(this, nodeIds)
   }
 
-  aiClearActive(): void {
-    RendererState.aiClearActive(this)
+  aiClearActive(nodeIds?: readonly string[]): void {
+    RendererState.aiClearActive(this, nodeIds)
   }
 
   aiClearAll(): void {
@@ -657,8 +720,13 @@ export class SkiaRenderer {
     )
   }
 
-  renderSceneToCanvas(canvas: Canvas, graph: SceneGraph, pageId: string): void {
-    RenderPipeline.renderSceneToCanvas(this, canvas, graph, pageId)
+  renderSceneToCanvas(
+    canvas: Canvas,
+    graph: SceneGraph,
+    pageId: string,
+    overlays: RenderOverlays = {}
+  ): void {
+    RenderPipeline.renderSceneToCanvas(this, canvas, graph, pageId, overlays)
   }
 
   /** Runs `fn`, an export's bounds and drawing, with the text being edited taken as it is saved. */
@@ -677,17 +745,19 @@ export class SkiaRenderer {
     interactive = false
   ): void {
     const dpr = IS_BROWSER ? window.devicePixelRatio || 1 : 1
-    RenderPipeline.renderFromEditorState(
-      this,
-      state,
-      graph,
-      textEditor,
-      viewportWidth,
-      viewportHeight,
-      showRulers,
-      dpr,
-      layer,
-      interactive
+    drawingScreen(this, () =>
+      RenderPipeline.renderFromEditorState(
+        this,
+        state,
+        graph,
+        textEditor,
+        viewportWidth,
+        viewportHeight,
+        showRulers,
+        dpr,
+        layer,
+        interactive
+      )
     )
   }
 
@@ -812,11 +882,11 @@ export class SkiaRenderer {
   }
 
   renderSection(canvas: Canvas, node: SceneNode, graph: SceneGraph): void {
-    Scene.renderSection(this, canvas, node, graph)
+    Sections.renderSection(this, canvas, node, graph)
   }
 
   renderComponentSet(canvas: Canvas, node: SceneNode, graph: SceneGraph): void {
-    Scene.renderComponentSet(this, canvas, node, graph)
+    Sections.renderComponentSet(this, canvas, node, graph)
   }
 
   renderShape(canvas: Canvas, node: SceneNode, graph: SceneGraph): void {
@@ -913,13 +983,12 @@ export class SkiaRenderer {
     return Effects.getCachedDecalBlur(this, sigma)
   }
 
-  getCachedDropShadow(
-    dx: number,
-    dy: number,
-    sigma: number,
-    color: Float32Array
-  ): ImageFilter | null {
-    return Effects.getCachedDropShadow(this, dx, dy, sigma, color)
+  getCachedDropShadow(offset: Vector, sigma: number, color: Color): ImageFilter | null {
+    return Effects.getCachedDropShadow(this, offset, sigma, color)
+  }
+
+  getCachedShadowColoring(color: Color): ImageFilter | null {
+    return Effects.getCachedShadowColoring(this, color)
   }
 
   getCachedMaskBlur(sigma: number): MaskFilter | null {
@@ -930,9 +999,10 @@ export class SkiaRenderer {
     canvas: Canvas,
     node: SceneNode,
     effect: Pick<Effect, 'radius' | 'progressive'>,
-    shape?: Path | null
+    shape?: Path | null,
+    mask?: () => void
   ): void {
-    Effects.applyClippedBlur(this, canvas, node, effect, shape)
+    Effects.applyClippedBlur(this, canvas, node, effect, shape, mask)
   }
 
   destroy(): void {

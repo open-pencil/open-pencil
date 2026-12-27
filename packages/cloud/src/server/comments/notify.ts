@@ -3,11 +3,12 @@ import { userIdText, type CloudDatabase } from '#cloud/server/db'
 import { lockForTransaction } from '#cloud/server/db/expressions'
 import { resolveDocumentCommentAccess } from '#cloud/server/documents/access'
 import type { TransactionalEmailService } from '#cloud/server/email'
+import { parseMarkdown } from 'comark'
+import { textContent } from 'comark/utils'
 import { uniq } from 'es-toolkit'
 import type { Kysely, Transaction } from 'kysely'
-import { fromMarkdown } from 'mdast-util-from-markdown'
-import { toString } from 'mdast-util-to-string'
 
+import { compareCodeUnits } from '@open-pencil/std/strings'
 import { DAY_MS } from '@open-pencil/std/timing'
 
 /**
@@ -29,9 +30,9 @@ const EXCERPT_LENGTH = 280
  * The start of what a comment says, as plain text on one line: its Markdown read, so a mention
  * reads as `@Ana`, a link as its text, and each block apart from the next.
  */
-export function commentExcerpt(body: string): string {
-  const line = fromMarkdown(body)
-    .children.map((block) => toString(block))
+export async function commentExcerpt(body: string): Promise<string> {
+  const line = (await parseMarkdown(body)).nodes
+    .map((block) => textContent(block))
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -196,7 +197,7 @@ export async function notifyComment(
     ...comment.participants
       .filter((userId) => !comment.mentioned.includes(userId))
       .map((userId) => ({ userId, reason: 'reply' as const }))
-  ].toSorted((a, b) => a.userId.localeCompare(b.userId))
+  ].toSorted((a, b) => compareCodeUnits(a.userId, b.userId))
   if (recipients.length === 0) return
   const ids = recipients.map((recipient) => recipient.userId)
   const author = comment.authorId
@@ -236,7 +237,7 @@ export async function notifyComment(
           authorName: byId.get(author)?.name || null,
           documentName: document.name,
           reason: recipient.reason,
-          excerpt: commentExcerpt(comment.body),
+          excerpt: await commentExcerpt(comment.body),
           actionURL: cloudCommentURL(notifier.publicURL, comment.documentId, comment.threadId),
           settingsURL: new URL('/account/notifications', notifier.publicURL).href
         }

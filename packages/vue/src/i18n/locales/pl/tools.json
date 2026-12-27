@@ -11,11 +11,13 @@
   "pencil": "Ołówek",
   "text": "Tekst",
   "sticky": "Karteczka",
+  "spec": "Specyfikacja",
   "shape": "Kształt",
   "connector": "Łącznik",
   "hand": "Dłoń",
   "comment": "Komentarz",
   "eyedropper": "Zakraplacz",
   "eyedropperSample": "Pobierz kolor z kanwy",
-  "scale": "Skaluj"
+  "scale": "Skaluj",
+  "zoom": "Powiększenie"
 }

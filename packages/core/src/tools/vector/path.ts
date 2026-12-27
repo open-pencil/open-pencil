@@ -5,7 +5,13 @@ import { cloneVectorNetwork } from '@open-pencil/scene-graph/copy'
 
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
-import { defineTool, nodeIdInputSchema, nodeInputSchema, toolNumber } from '#core/tools/schema'
+import {
+  defineTool,
+  nodeIdInputSchema,
+  nodeInputSchema,
+  toolNumber,
+  nodeNotFound
+} from '#core/tools/schema'
 import { parseVectorNetworkJSON } from '#core/tools/vector/network'
 
 function getVectorNode(
@@ -13,7 +19,7 @@ function getVectorNode(
   id: string
 ): { node: SceneNode; vn: VectorNetwork } | { error: string } {
   const node = graphOf(figma).getNode(id)
-  if (!node) return { error: `Node "${id}" not found` }
+  if (!node) return nodeNotFound(id)
   if (!node.vectorNetwork) return { error: `Node "${id}" has no vector data` }
   return { node, vn: cloneVectorNetwork(node.vectorNetwork) }
 }
@@ -26,7 +32,7 @@ export const pathGet = defineTool({
   input: nodeInputSchema,
   execute: (figma, { id }) => {
     const raw = graphOf(figma).getNode(id)
-    if (!raw) return { error: `Node "${id}" not found` }
+    if (!raw) return nodeNotFound(id)
     const vectorNetwork = raw.vectorNetwork
     return vectorNetwork ? { id, vectorNetwork } : { error: `Node "${id}" has no vector data` }
   }
@@ -43,7 +49,7 @@ export const pathSet = defineTool({
   }),
   execute: (figma, args) => {
     const raw = graphOf(figma).getNode(args.id)
-    if (!raw) return { error: `Node "${args.id}" not found` }
+    if (!raw) return nodeNotFound(args.id)
     const parsed = parseVectorNetworkJSON(args.path)
     if ('error' in parsed) return parsed
     graphOf(figma).updateNode(args.id, { vectorNetwork: parsed.network })

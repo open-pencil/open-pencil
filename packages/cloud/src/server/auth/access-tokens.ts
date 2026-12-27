@@ -44,7 +44,7 @@ export async function accessTokenAccount(
   if (!user) return null
   const banExpires = user.banExpires ? new Date(user.banExpires).getTime() : null
   if (user.banned && (banExpires === null || banExpires > Date.now())) return null
-  if (config.enrollmentMode === 'approval' && !(await enrollment.isApproved(user.email))) {
+  if (config.enrollmentMode === 'approval' && !(await enrollment.isApproved(user.id))) {
     return null
   }
   if (!(await terms.hasAccepted(user.id))) return null
@@ -83,7 +83,7 @@ export const deploymentRole = (user: { id: string; role?: string | null }) =>
 export async function tokenActor(
   context: Parameters<typeof accessTokenAccount>[0],
   userId: string,
-  credential: 'token' | 'app',
+  credential: 'token' | 'app' | 'view',
   extra: Pick<CloudActor, 'scopes' | 'grant'>
 ): Promise<CloudActor | null> {
   const user = await accessTokenAccount(context, userId)

@@ -1,17 +1,21 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { nodeHasRadius, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
+import { paintOrder } from '@open-pencil/scene-graph/layout'
+import { readLottie } from '@open-pencil/scene-graph/lottie'
 import { isVisibleMask } from '@open-pencil/scene-graph/masks'
-import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 
 import {
   backdropReach,
   computeContentBounds,
+  isTranslation,
   worldNodeVisualBounds
 } from '#core/canvas/renderer/visual-bounds'
+import { shadowIncludesChildren } from '#core/canvas/shadows/silhouette'
 import { isFiniteVisualBounds } from '#core/geometry/render-bounds'
 
 export type RenderChunkKind = 'self' | 'subtree'
@@ -67,6 +71,12 @@ export function painterOrderOf(topIndex: number, localOrder: number): number {
   return topIndex * PAINTER_ORDER_SPAN + localOrder
 }
 
+/**
+ * Whether a layer is a Lottie frame, which may draw its file in place of everything it holds, so
+ * its layers are drawn with it, and a change to any of them can change all it draws.
+ */
+const isLottieFrame = (node: SceneNode) => node.pluginData.length > 0 && readLottie(node) !== null
+
 export function nodeRequiresAtomicChunk(graph: SceneGraph, node: SceneNode): boolean {
   const isolated =
     node.opacity < 1 ||
@@ -81,20 +91,46 @@ export function nodeRequiresAtomicChunk(graph: SceneGraph, node: SceneNode): boo
           // A texture roughens what the layer and its children draw together, and noise grains
           // only what they cover together.
           effect.type === 'TEXTURE' ||
-          effect.type === 'NOISE')
+          effect.type === 'NOISE' ||
+          // A shader's frame stands in for everything the layer and its children draw.
+          (effect.type === 'SHADER' && effect.shader !== undefined))
     )
   const hasMasks = node.childIds.some((childId) => {
     const child = graph.getNode(childId)
     return child !== undefined && isVisibleMask(child)
   })
-  return isolated || hasMasks
+  return isolated || hasMasks || isLottieFrame(node)
+}
+
+/**
+ * Whether a container's effect draws from what its children draw. A drop shadow does unless the
+ * container's own fill covers everything they draw, as a card's or a spec's does, when it is cast
+ * from the fill alone; every other effect does.
+ */
+function drawsFromChildren(graph: SceneGraph, container: SceneNode, effect: Effect): boolean {
+  return effect.type !== 'DROP_SHADOW' || shadowIncludesChildren(graph, container)
+}
+
+/**
+ * Whether what a container draws depends on more of a child than the child's own bounds: a
+ * boolean operation draws its result from its operands, a mask clips the layers above it (hidden
+ * or not, as a change may be what hid it), and effects drawn from children spread past them.
+ */
+function drawsBeyondChild(graph: SceneGraph, container: SceneNode): boolean {
+  return (
+    container.type === 'BOOLEAN_OPERATION' ||
+    container.effects.some(
+      (effect) => effect.visible && drawsFromChildren(graph, container, effect)
+    ) ||
+    container.childIds.some((childId) => graph.getNode(childId)?.isMask === true) ||
+    isLottieFrame(container)
+  )
 }
 
 /**
  * Whether a change to `node`, inside the subtree chunk rooted at `rootId`, draws only where the
- * layer itself draws. A mask clips the layers above it, hidden or not, as the change may be what
- * hid it; a boolean operation draws its result from its operands; a container's shadows and blurs are cast from what its children draw. Under none
- * of them, the rest of the chunk draws as before, so only the layer's own bounds change.
+ * layer itself draws: neither it nor any container up to the root draws beyond it. Then the rest
+ * of the chunk draws as before, so only the layer's own bounds change.
  */
 export function changeStaysWithinLayer(
   graph: SceneGraph,
@@ -106,13 +142,7 @@ export function changeStaysWithinLayer(
   let parent = node.parentId ? graph.getNode(node.parentId) : undefined
   while (parent && !seen.has(parent.id)) {
     seen.add(parent.id)
-    if (
-      parent.type === 'BOOLEAN_OPERATION' ||
-      parent.effects.some((effect) => effect.visible) ||
-      parent.childIds.some((childId) => graph.getNode(childId)?.isMask === true)
-    ) {
-      return false
-    }
+    if (drawsBeyondChild(graph, parent)) return false
     if (parent.id === rootId) return true
     parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
   }
@@ -163,8 +193,7 @@ export function chunkContext(graph: SceneGraph, node: SceneNode): RenderChunkCon
     const ancestor = chain[index]
     matrix = Matrix.multiply(matrix, getNodeLocalMatrix(ancestor))
     if (!clipsChildren(ancestor)) continue
-    const translated = matrix[0] === 1 && matrix[1] === 0 && matrix[3] === 0 && matrix[4] === 1
-    if (translated && !nodeHasRadius(ancestor) && !nodeHasSmoothCorners(ancestor)) {
+    if (isTranslation(matrix) && !nodeHasRadius(ancestor) && !nodeHasSmoothCorners(ancestor)) {
       const box = {
         minX: matrix[2],
         minY: matrix[5],
@@ -252,8 +281,9 @@ export function buildChunks(
       })
     }
     if (!split) continue
-    for (let childIndex = node.childIds.length - 1; childIndex >= 0; childIndex--) {
-      const childId = node.childIds[childIndex]
+    const order = paintOrder(node)
+    for (let childIndex = order.length - 1; childIndex >= 0; childIndex--) {
+      const childId = order[childIndex]
       if (childId) stack.push(childId)
     }
   }

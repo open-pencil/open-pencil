@@ -153,7 +153,9 @@ function modeValues(
   const values: Record<string, VariableValue> = {}
   for (const entry of entries) {
     const modeId = guidToString(entry.modeID)
-    if (!modes.includes(modeId)) throw new Error('Unknown mode')
+    // A file can hold a value for a mode its collection no longer has; Figma ignores it. The record
+    // keeps the entry; the graph has no mode to hold it.
+    if (!modes.includes(modeId)) continue
     let value: VariableValue
     try {
       value = valueOf(entry.variableData, resolve)
@@ -197,6 +199,7 @@ function modeValues(
       throw new Error(`Expression result type does not match ${resource.variableResolvedType}`)
     values[modeId] = value
   }
+  if (Object.keys(values).length === 0) throw new Error('Missing mode values')
   return values
 }
 
@@ -249,6 +252,7 @@ export function createDocumentVariables(
 ): DocumentVariables {
   const resources = records.filter(isVariableResource)
   const resolve = createResourceResolver(resources)
+  const modesOf = collectionModeIds(resources, whole)
   const variables = new Map<string, NodeChange>()
   for (const resource of resources) {
     if (resource.type === 'VARIABLE' && resource.guid) {
@@ -259,7 +263,7 @@ export function createDocumentVariables(
   const linksOf = (id: string): VariableLinks | undefined => {
     if (!links.has(id)) {
       const header = variables.get(id)
-      links.set(id, header ? variableLinks(whole(header), resolve) : undefined)
+      links.set(id, header ? variableLinks(whole(header), resolve, modesOf) : undefined)
     }
     return links.get(id)
   }
@@ -284,21 +288,58 @@ export function createDocumentVariables(
   }
 }
 
-/** The collection a variable record names: by its reference, or else as its parent. */
+/** The modes of each collection record, by collection, read when first asked for. */
+export function collectionModeIds(
+  resources: readonly NodeChange[],
+  whole: (record: NodeChange) => NodeChange = (record) => record
+): (collectionId: string) => ReadonlySet<string> | undefined {
+  const records = new Map(
+    resources.flatMap((record) =>
+      record.type === 'VARIABLE_SET' && record.guid ? [[guidToString(record.guid), record]] : []
+    )
+  )
+  const modes = new Map<string, ReadonlySet<string>>()
+  return (collectionId) => {
+    const record = records.get(collectionId)
+    if (!record) return undefined
+    let ids = modes.get(collectionId)
+    if (!ids) {
+      ids = new Set(modesInListedOrder(whole(record)).map((mode) => guidToString(mode.id)))
+      modes.set(collectionId, ids)
+    }
+    return ids
+  }
+}
+
+/**
+ * The collection a variable record names: by its reference, or else as its parent. A key that
+ * names more than one collection, as OpenPencil 0.17 saved a library collection pasted twice,
+ * names the one whose modes the variable's values are for. Remove that case in 0.19.
+ */
 export function variableCollectionId(
   variable: NodeChange,
-  resolve: ReturnType<typeof createResourceResolver>
+  resolve: ReturnType<typeof createResourceResolver>,
+  modesOf: (collectionId: string) => ReadonlySet<string> | undefined
 ): string | undefined {
-  if (variable.variableSetID) return resolve(variable.variableSetID)
+  if (variable.variableSetID) {
+    const candidates = resolve.candidates(variable.variableSetID)
+    if (candidates.length < 2) return candidates[0]
+    const mode = variable.variableDataValues?.entries?.[0]?.modeID
+    const modeId = mode ? guidToString(mode) : undefined
+    return (
+      candidates.find((id) => modeId !== undefined && modesOf(id)?.has(modeId)) ?? candidates[0]
+    )
+  }
   const parent = variable.parentIndex?.guid
   return parent ? guidToString(parent) : undefined
 }
 
 function variableLinks(
   variable: NodeChange,
-  resolve: ReturnType<typeof createResourceResolver>
+  resolve: ReturnType<typeof createResourceResolver>,
+  modesOf: (collectionId: string) => ReadonlySet<string> | undefined
 ): VariableLinks {
-  const collection = variableCollectionId(variable, resolve)
+  const collection = variableCollectionId(variable, resolve, modesOf)
   const aliases: string[] = []
   for (const entry of variable.variableDataValues?.entries ?? []) {
     visitVariableReferences(entry.variableData, (reference) => {
@@ -418,6 +459,7 @@ function addVariables(
   }
 ): void {
   const resolve = createResourceResolver(resources)
+  const modesOf = collectionModeIds(resources)
   for (const resource of resources) {
     if (resource.type !== 'VARIABLE') continue
     const type = resource.variableResolvedType
@@ -426,7 +468,7 @@ function addVariables(
       else report(resource, `unsupported type ${String(type)}`)
       continue
     }
-    const collectionId = variableCollectionId(resource, resolve)
+    const collectionId = variableCollectionId(resource, resolve, modesOf)
     const collection = collectionId && graph.variableCollections.get(collectionId)
     if (!resource.guid || !collection || !collectionId) {
       report(resource, 'unresolved collection or identity')

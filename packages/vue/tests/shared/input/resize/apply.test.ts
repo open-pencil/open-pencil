@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { hasInstanceOverride } from '@open-pencil/scene-graph/instances'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
+import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import { createResizeSnapshot } from '@open-pencil/scene-graph/resize'
 
 import {
@@ -12,6 +14,7 @@ import {
   cancelResizePreview,
   commitResizePreview
 } from '#vue/shared/input/resize/apply'
+import { createResizeDrag } from '#vue/shared/input/resize/start'
 import type { DragResize } from '#vue/shared/input/types'
 
 function drag(node: SceneNode): DragResize {
@@ -29,6 +32,7 @@ function drag(node: SceneNode): DragResize {
     origStrokes: [],
     origTextPathData: null,
     origTextPathBox: null,
+    origKeyframeTracks: {},
     lockedAspectRatio: null,
     origChildren: null
   }
@@ -166,7 +170,10 @@ test('a press on a handle that does not move keeps a layer’s imported geometry
       height: 50
     })
     editor.graph.applyImportedStateDuring(() => {
-      vector.source.fig.rawNodeFields.vectorData = { imported: true }
+      vector.source.fig.rawNodeFields = {
+        ...vector.source.fig.rawNodeFields,
+        vectorData: { imported: true }
+      }
     })
     commitResizePreview(drag(vector), editor)
     expect(vector.source.fig.rawNodeFields.vectorData).toEqual({ imported: true })
@@ -362,5 +369,76 @@ describe('resizing a turned layer', () => {
       flipY: false
     })
     editor.dispose()
+  })
+})
+
+describe('resizing a vector whose shape changes', () => {
+  const triangle = (size: number): VectorNetwork =>
+    parseSVGPath(`M0 ${size} L${size / 2} 0 L${size} ${size} Z`, 'NONZERO')
+  const expectNode = (editor: ReturnType<typeof createEditor>, id: string) => {
+    const node = editor.graph.getNode(id)
+    if (!node) throw new Error('No layer')
+    return node
+  }
+  const shapeAt = (editor: ReturnType<typeof createEditor>, id: string) => {
+    const value = editor.graph.getNode(id)?.keyframeTracks[SHAPE_ADDRESS]?.keyframes[0]?.value
+    return value?.type === 'PATH' ? value.value.vertices.map(({ x, y }) => [x, y]) : null
+  }
+
+  test('scales its shapes with its path, keeps them on commit, and puts them back on cancel', () => {
+    const editor = createEditor()
+    try {
+      const vector = editor.graph.createNode('VECTOR', editor.state.currentPageId, {
+        width: 20,
+        height: 20,
+        vectorNetwork: triangle(20),
+        keyframeTracks: {
+          [SHAPE_ADDRESS]: {
+            operation: 'SET',
+            keyframes: [
+              {
+                time: 0,
+                value: { type: 'PATH', value: triangle(20) },
+                easing: { easing: 'LINEAR' }
+              }
+            ]
+          }
+        }
+      })
+      const scaled = [
+        [0, 20],
+        [20, 0],
+        [40, 20]
+      ]
+      const cancelled = createResizeDrag(vector, 'e', 20, 10, editor)
+      applyResize(cancelled, 40, 10, false, editor)
+      expect(shapeAt(editor, vector.id)).toEqual(scaled)
+      // A collaborator's track arrives during the drag, which cancelling leaves as it is.
+      const fade = {
+        operation: 'SET' as const,
+        keyframes: [
+          {
+            time: 0,
+            value: { type: 'FLOAT' as const, value: 0.5 },
+            easing: { easing: 'LINEAR' as const }
+          }
+        ]
+      }
+      const during = expectNode(editor, vector.id)
+      editor.graph.updateNode(vector.id, {
+        keyframeTracks: { ...during.keyframeTracks, opacity: fade }
+      })
+      cancelResizePreview(cancelled, editor)
+      expect(shapeAt(editor, vector.id)).toEqual(triangle(20).vertices.map(({ x, y }) => [x, y]))
+      expect(expectNode(editor, vector.id).keyframeTracks.opacity).toEqual(fade)
+      const committed = createResizeDrag(vector, 'e', 20, 10, editor)
+      applyResize(committed, 40, 10, false, editor)
+      commitResizePreview(committed, editor)
+      expect(shapeAt(editor, vector.id)).toEqual(scaled)
+      editor.undoAction()
+      expect(shapeAt(editor, vector.id)).toEqual(triangle(20).vertices.map(({ x, y }) => [x, y]))
+    } finally {
+      editor.dispose()
+    }
   })
 })

@@ -51,3 +51,19 @@ describe('paragraph spacing', () => {
     expect(paragraphStylesWithoutSpacing(styles, 'listSpacing')).toEqual(styles)
   })
 })
+
+describe('checklist items', () => {
+  const ticked: TextParagraphStyle = { listType: 'CHECKLIST', indentation: 1, checked: true }
+
+  test('a new line after a ticked item starts an item with its box open', () => {
+    expect(paragraphStylesAfterEdit([ticked], 'Pay', 3, 3, '\n')).toEqual([
+      ticked,
+      { listType: 'CHECKLIST', indentation: 1 }
+    ])
+  })
+
+  test('keep their tick only while they are checklist items', () => {
+    expect(withListType(ticked, 'UNORDERED')).toEqual({ listType: 'UNORDERED', indentation: 1 })
+    expect(withListType(ticked, 'CHECKLIST')).toEqual(ticked)
+  })
+})

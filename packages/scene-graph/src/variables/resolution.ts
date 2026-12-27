@@ -24,6 +24,20 @@ export function getNodeVariableModeId(
   )
 }
 
+/**
+ * Whether a mode set for a collection still picks one of its modes. A layer keeps a mode its
+ * collection removed, as Figma keeps it, and resolves as if none were set (live-verified); a
+ * collection the document does not hold, such as an unloaded library's, keeps every mode.
+ */
+export function collectionHoldsMode(
+  graph: SceneGraph,
+  collectionId: string,
+  modeId: string
+): boolean {
+  const collection = graph.variableCollections.get(collectionId)
+  return !collection || collection.modes.some((mode) => mode.modeId === modeId)
+}
+
 /** The nearest mode set on a node or an ancestor for a collection, or null where none is. */
 export function getNodeExplicitVariableModeId(
   graph: SceneGraph,
@@ -33,7 +47,7 @@ export function getNodeExplicitVariableModeId(
   let node = graph.nodes.get(nodeId)
   while (node) {
     const modeId = node.variableModes[collectionId]
-    if (modeId) return modeId
+    if (modeId && collectionHoldsMode(graph, collectionId, modeId)) return modeId
     node = node.parentId ? graph.nodes.get(node.parentId) : undefined
   }
   return null

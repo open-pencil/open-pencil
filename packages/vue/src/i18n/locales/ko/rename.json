@@ -1,0 +1,14 @@
+{
+  "title": "이름 바꾸기",
+  "layers": "레이어 {count}개 이름 바꾸기",
+  "preview": "미리보기",
+  "match": "일치 항목",
+  "to": "바꿀 이름",
+  "currentName": "현재 이름",
+  "layerName": "레이어 이름",
+  "numberAscending": "번호 ↑",
+  "numberDescending": "번호 ↓",
+  "startAscendingFrom": "오름차순 시작 번호",
+  "stopDescendingAt": "내림차순 끝 번호",
+  "invalidPattern": "유효하지 않은 정규식입니다"
+}

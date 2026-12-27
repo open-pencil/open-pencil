@@ -1,4 +1,4 @@
-import { computeBounds, type VisualBounds } from './geometry'
+import { pointBounds, type VisualBounds } from './geometry'
 import type { Vector } from './primitives'
 
 /**
@@ -109,7 +109,6 @@ export function clipBoundsToPolygon(
   const polygon = clipPolygon(visualBoundsCorners(bounds), clipCorners)
   if (!polygon) return null
 
-  const box = computeBounds(polygon.map(({ x, y }) => ({ x, y, width: 0, height: 0 })))
-  if (box.width <= 0 || box.height <= 0) return null
-  return { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: box.y + box.height }
+  const box = pointBounds(polygon)
+  return box && box.maxX > box.minX && box.maxY > box.minY ? box : null
 }

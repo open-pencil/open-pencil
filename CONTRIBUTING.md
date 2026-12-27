@@ -4,7 +4,7 @@ Questions and ideas go to [GitHub Discussions](https://github.com/open-pencil/op
 
 ## Where the rules live
 
-- `CONTRIBUTING.md` (this file): setup, pull requests, validation, commits.
+- `CONTRIBUTING.md` (this file): setup, pull requests and reviewing them, validation, commits.
 - [`AGENTS.md`](./AGENTS.md): repository map, cross-cutting conventions, and a `Guide` column pointing to the `AGENTS.md` inside each package or app domain. Read the root file and every guide on the path to the folder you change; coding agents pick them up the same way.
 - [`MAINTAINING.md`](./MAINTAINING.md): work that needs write access to the repository, such as approving fork runs, the merge queue, stacked pull requests, and releases.
 - [`packages/docs/development/`](packages/docs/development/): public explanations such as [architecture](https://openpencil.dev/development/architecture), [testing](packages/docs/development/testing.md), and the [roadmap](packages/docs/development/roadmap.md).
@@ -74,6 +74,17 @@ Pull requests must be reviewable without guessing the author's intent.
 
 - CodeRabbit reviews each push to a pull request that is ready for review and skips drafts. It pauses after five reviewed commits, to save review quota, and does not come back to a pull request it skipped while rate limited; ask for a review with `@coderabbitai review` when one of those is ready for another look.
 - Answer each review thread, human or CodeRabbit, with the commit that fixes it or the reason you disagree, rather than resolving it silently; CodeRabbit resolves its own threads once it sees the fix.
+
+### Reviewing a pull request
+
+- Review codebase fit, not just the diff. Inspect the owning folder, nearby analogous implementations, shared helpers and types, public exports, callers, and tests. Prefer an existing abstraction when it fits; do not invent a parallel pattern or demand unrelated cleanup.
+- Verify findings against the current PR head and pinned dependency APIs. Give the concrete failing scenario and consequence; distinguish demonstrated bugs from hardening and preferences. State when runtime validation or dependency source was unavailable.
+- On re-review, check later commits and the discussion before repeating a finding. Green checks and resolved threads are not substitutes for reviewing the current code.
+- Request evidence appropriate to the change: engine tests for state contracts, Storybook for isolated component states, browser integration tests for workflows, canvas snapshots for rendering, native tests for platform delivery. One does not prove another.
+- Preserve intentional behavior unless a concrete regression is demonstrated; for example, preferences and native credentials cannot transact together, so documented partial-save outcomes and retryable drafts are not bugs.
+- Keep comments concise and actionable; cite the location and the repository rule or existing analogue. Independently assess automated suggestions; never bulk-apply or bulk-resolve them to make a bot green.
+- Check a change on a hot path against a `master` baseline on a realistic document (`packages/docs/development/navigation-performance.md`, Baseline comparison).
+- Check an editing change for undo, redo, and the document's edited state (`packages/core/tests/editor/history/edit.test.ts`).
 
 ### Reviewability
 

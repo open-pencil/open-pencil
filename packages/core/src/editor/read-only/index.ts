@@ -139,10 +139,10 @@ type HistoryStep = 'undo' | 'redo'
  * Returns the editor's undo history with undo and redo refused when `refusal` says so, since they
  * change the document; batches and reads pass through for the gestures that open them.
  */
-export function guardUndo(
-  undo: UndoManager,
+export function guardUndo<C>(
+  undo: UndoManager<C>,
   refusal: (step: HistoryStep) => RefusedEditError | null
-): UndoManager {
+): UndoManager<C> {
   return new Proxy(undo, {
     get(target, key) {
       const value: unknown = Reflect.get(target, key)

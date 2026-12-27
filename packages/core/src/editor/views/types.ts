@@ -40,13 +40,31 @@ export interface EditorRestrictions {
 }
 
 /**
+ * The clock preview plays its frames' timelines on, in seconds of `performance.now()`: when they
+ * started, and the moment they were paused at, if they are.
+ */
+export interface PreviewMotion {
+  startedAt: number
+  pausedAt: number | null
+  /** Whether timelines that wait to be started play too, as they do once preview restarts them. */
+  started: boolean
+}
+
+/** One run of layers as live components: a new revision starts them afresh. */
+export interface LiveRun {
+  revision: number
+  /** The clock the timelines in it play on. */
+  motion: PreviewMotion
+}
+
+/**
  * What a canvas shows: the design being edited, the design running as a preview whose controls
  * respond to the pointer, or a deck being presented, whose canvas draws what `scene` gives for the
  * moment it draws. Each pane has its own.
  */
 export type CanvasView =
   | { id: 'edit' }
-  | { id: 'play'; revision: number }
+  | ({ id: 'play' } & LiveRun)
   | { id: 'present'; scene: () => PlayerScene }
 
 /**
@@ -64,9 +82,10 @@ export interface EditorProfile {
   editChrome: boolean
   /**
    * The run of layers that hold controls as live components, and of animated shaders; a new
-   * revision starts them afresh. Null while layers draw as designed.
+   * revision starts them afresh. Its motion is the clock frames' timelines play on. Null while
+   * layers draw as designed.
    */
-  live: { revision: number } | null
+  live: LiveRun | null
   /** Whether the editor's panels stay beside a canvas shown on its own. */
   panels: boolean
   /** The view leaving this one returns to, as Escape does, or null when there is none. */
@@ -114,11 +133,25 @@ export interface EditorProfile {
   rulers: boolean
   /** Whether the document is a deck, worked on slide by slide from a filmstrip in place of pages. */
   filmstrip: boolean
+  /** Whether the canvas offers a minimap of the page; a deck moves slide by slide instead. */
+  minimap: boolean
   /**
    * Whether the side panels start open: a design's do, while a board starts on the canvas alone,
    * as FigJam shows it, with the panels a click away.
    */
   panelsOpen: boolean
+  /**
+   * Whether a selected shape shows the four quick-add handles around it, to add a connected shape
+   * on click or drag a connector from that side, as on a FigJam board.
+   */
+  quickAddHandles: boolean
+  /** Whether a selection shows its size below it; a FigJam board shows none. */
+  sizeLabels: boolean
+  /**
+   * Whether a selection has a handle above it that turns it, besides the zones outside its
+   * corners; a FigJam board has only those.
+   */
+  rotationHandle: boolean
 }
 
 /** The state a profile resolves from: the document's kind, the pane's view, and the host's limits. */

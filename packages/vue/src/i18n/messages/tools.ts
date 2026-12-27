@@ -11,11 +11,13 @@ export const toolMessageDefaults = {
   pencil: 'Pencil',
   text: 'Text',
   sticky: 'Sticky note',
+  spec: 'Spec',
   shape: 'Shape',
   connector: 'Connector',
   hand: 'Hand',
   comment: 'Comment',
   eyedropper: 'Eyedropper',
   scale: 'Scale',
+  zoom: 'Zoom',
   eyedropperSample: 'Pick a color from the canvas'
 } as const

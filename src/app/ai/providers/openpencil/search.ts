@@ -1,12 +1,11 @@
-import * as v from 'valibot'
-
 import type { CloudServicesClient } from '@open-pencil/cloud/client'
-import { serviceErrorCodeSchema, type ServiceErrorCode } from '@open-pencil/cloud/contract'
+import type { ServiceErrorCode } from '@open-pencil/cloud/contract'
 import { WebSearchRefusedError, type WebSearchProvider } from '@open-pencil/core/tools'
 
 import type { AIModelConnection } from '@/app/ai/models/types'
 import { cloudAIClient } from '@/app/cloud/integration'
 
+import { cloudServiceErrorCode } from './failure'
 import { OPENPENCIL_AI_PROVIDER } from './provider'
 
 type SearchClient = (workspaceId: string) => Pick<CloudServicesClient, 'catalog' | 'search'> | null
@@ -18,12 +17,6 @@ const REFUSALS: Partial<Record<ServiceErrorCode, string>> = {
   rate_limited: 'Too many requests at once. Try again shortly.',
   capability_unavailable: "This Cloud's services do not offer web search."
 }
-
-// Read by shape: the build without Cloud bundles none of the client, `CloudServiceError` included.
-const serviceErrorSchema = v.object({
-  name: v.literal('CloudServiceError'),
-  code: serviceErrorCodeSchema
-})
 
 /**
  * Web search on Cloud's services, charged to the workspace that pays for the Design model, when
@@ -43,8 +36,8 @@ export async function cloudWebSearch(
       try {
         return await services.search(request)
       } catch (error) {
-        const refused = v.safeParse(serviceErrorSchema, error)
-        const refusal = refused.success ? REFUSALS[refused.output.code] : undefined
+        const code = cloudServiceErrorCode(error)
+        const refusal = code ? REFUSALS[code] : undefined
         throw refusal ? new WebSearchRefusedError(refusal) : error
       }
     }

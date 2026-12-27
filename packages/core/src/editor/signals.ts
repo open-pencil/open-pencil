@@ -1,6 +1,7 @@
 import { createNanoEvents } from 'nanoevents'
 import type { Emitter } from 'nanoevents'
 
+import type { RenderLayer } from '#core/canvas/renderer/pipeline'
 import { emitNavigationTrace } from '#core/profiler'
 
 import type { EditorEventName, EditorEvents, EditorState, RenderVersions } from './types'
@@ -54,6 +55,11 @@ export function createEditorSignals(state: EditorState) {
     state.sceneVersion++
   }
 
+  /** A canvas drew the scene into a frame. */
+  function reportDrawn() {
+    emitEditorEvent('canvas:drawn')
+  }
+
   /** A canvas showed a frame of `versions` with nothing left to fill in. */
   function reportPresented(versions: RenderVersions) {
     emitEditorEvent('render:presented', versions)
@@ -64,7 +70,11 @@ export function createEditorSignals(state: EditorState) {
     emitEditorEvent('render:progressed', versions)
   }
 
-  function requestRepaint() {
+  function requestRepaint(layer: RenderLayer = 'full') {
+    if (layer === 'overlays') {
+      emitEditorEvent('overlays:animated')
+      return
+    }
     state.renderVersion++
     emitNavigationTrace('render:requested', {
       kind: 'repaint',
@@ -73,7 +83,8 @@ export function createEditorSignals(state: EditorState) {
     })
     emitEditorEvent('repaint:requested', {
       renderVersion: state.renderVersion,
-      sceneVersion: state.sceneVersion
+      sceneVersion: state.sceneVersion,
+      layer
     })
   }
 
@@ -114,15 +125,18 @@ export function createEditorSignals(state: EditorState) {
 
   function setSelectedIds(ids: Set<string>) {
     const previous = [...state.selectedIds]
-    state.selectedIds = ids
     if (ids.size === 0) state.measurementMode = 'off'
     const selected = [...ids]
+    // The same layers in the same order keep the set, so a marquee dragged across empty canvas
+    // does not rebuild everything that reads the selection on every pointer move.
     if (
-      previous.length !== selected.length ||
-      previous.some((id, index) => id !== selected[index])
+      previous.length === selected.length &&
+      previous.every((id, index) => id === selected[index])
     ) {
-      emitEditorEvent('selection:changed', selected, previous)
+      return
     }
+    state.selectedIds = ids
+    emitEditorEvent('selection:changed', selected, previous)
   }
 
   function setActiveTool(tool: EditorState['activeTool']) {
@@ -144,6 +158,7 @@ export function createEditorSignals(state: EditorState) {
     requestRender,
     textSelectionChanged,
     requestRefresh,
+    reportDrawn,
     reportPresented,
     reportProgress,
     requestRepaint,

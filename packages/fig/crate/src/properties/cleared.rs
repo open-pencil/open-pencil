@@ -1,9 +1,13 @@
 //! A claim that clears a style an intermediate component applied (`completeClearedStyleClaim` in
 //! `packages/fig/src/instance-overrides/style/cleared.ts`).
 
-use super::guid_of;
+use super::styles::reference;
 use crate::index::NO_GUID;
-use crate::model::{NodeChange, NodeField, Number, NumberUnits, StyleId, TextCase, TextDecoration};
+use crate::model::{
+    FontVariantCaps, FontVariantNumericFigure, FontVariantNumericFraction,
+    FontVariantNumericSpacing, FontVariantPosition, LeadingTrim, NodeChange, NodeField, Number,
+    NumberUnits, TextCase, TextDecoration,
+};
 
 /// The fields each style reference gives a layer (`STYLE_GOVERNED_FIELDS`).
 const GOVERNED: &[(NodeField, &[NodeField])] = &[
@@ -31,33 +35,32 @@ const GOVERNED: &[(NodeField, &[NodeField])] = &[
             NodeField::TextCase,
             NodeField::FontVariantCommonLigatures,
             NodeField::FontVariantContextualLigatures,
+            NodeField::FontVariantDiscretionaryLigatures,
+            NodeField::FontVariantHistoricalLigatures,
+            NodeField::FontVariantOrdinal,
+            NodeField::FontVariantSlashedZero,
+            NodeField::FontVariantNumericFigure,
+            NodeField::FontVariantNumericSpacing,
+            NodeField::FontVariantNumericFraction,
+            NodeField::FontVariantCaps,
+            NodeField::FontVariantPosition,
             NodeField::ToggledOnOtFeatures,
             NodeField::ToggledOffOtFeatures,
             NodeField::ParagraphSpacing,
             NodeField::ParagraphIndent,
             NodeField::ListSpacing,
+            NodeField::LeadingTrim,
         ],
     ),
     (NodeField::StyleIdForEffect, &[NodeField::Effects]),
     (NodeField::StyleIdForGrid, &[NodeField::LayoutGrids]),
 ];
 
-fn reference(node: &NodeChange, field: NodeField) -> Option<&StyleId> {
-    match field {
-        NodeField::StyleIdForFill => node.style_id_for_fill.as_deref(),
-        NodeField::StyleIdForStrokeFill => node.style_id_for_stroke_fill.as_deref(),
-        NodeField::StyleIdForText => node.style_id_for_text.as_deref(),
-        NodeField::StyleIdForEffect => node.style_id_for_effect.as_deref(),
-        NodeField::StyleIdForGrid => node.style_id_for_grid.as_deref(),
-        _ => None,
-    }
-}
-
 /// Whether a style reference is the unset GUID an instance claims to clear a style with.
 fn is_cleared(node: &NodeChange, field: NodeField) -> bool {
     reference(node, field)
         .and_then(|style| style.guid.as_ref())
-        .is_some_and(|guid| guid_of(guid) == NO_GUID)
+        .is_some_and(|guid| guid.packed() == NO_GUID)
 }
 
 /// Whether a claim clears any style.
@@ -72,16 +75,46 @@ pub fn clears_a_style(claim: &NodeChange) -> bool {
 fn set_absent(node: &mut NodeChange, field: NodeField) -> bool {
     match field {
         NodeField::LineHeight => {
-            node.line_height = Some(Number {
+            node.set_line_height(Some(Number {
                 value: 100.0,
                 units: NumberUnits::Percent,
-            });
+            }));
         }
-        NodeField::TextDecoration => node.text_decoration = Some(TextDecoration::None),
-        NodeField::TextCase => node.text_case = Some(TextCase::Original),
-        NodeField::ParagraphSpacing => node.paragraph_spacing = Some(0.0),
-        NodeField::Effects => node.effects = Some(Vec::new()),
-        NodeField::LayoutGrids => node.layout_grids = Some(Vec::new()),
+        NodeField::TextDecoration => node.set_text_decoration(Some(TextDecoration::None)),
+        NodeField::TextCase => node.set_text_case(Some(TextCase::Original)),
+        NodeField::LeadingTrim => node.set_leading_trim(Some(LeadingTrim::None)),
+        NodeField::ParagraphSpacing => node.set_paragraph_spacing(Some(0.0)),
+        NodeField::ParagraphIndent => node.set_paragraph_indent(Some(0.0)),
+        NodeField::ListSpacing => node.set_list_spacing(Some(0.0)),
+        NodeField::FontVariantCommonLigatures => node.set_font_variant_common_ligatures(Some(true)),
+        NodeField::FontVariantContextualLigatures => {
+            node.set_font_variant_contextual_ligatures(Some(true));
+        }
+        NodeField::FontVariantDiscretionaryLigatures => {
+            node.set_font_variant_discretionary_ligatures(Some(false));
+        }
+        NodeField::FontVariantHistoricalLigatures => {
+            node.set_font_variant_historical_ligatures(Some(false));
+        }
+        NodeField::FontVariantOrdinal => node.set_font_variant_ordinal(Some(false)),
+        NodeField::FontVariantSlashedZero => node.set_font_variant_slashed_zero(Some(false)),
+        NodeField::FontVariantNumericFigure => {
+            node.set_font_variant_numeric_figure(Some(FontVariantNumericFigure::Normal));
+        }
+        NodeField::FontVariantNumericSpacing => {
+            node.set_font_variant_numeric_spacing(Some(FontVariantNumericSpacing::Normal));
+        }
+        NodeField::FontVariantNumericFraction => {
+            node.set_font_variant_numeric_fraction(Some(FontVariantNumericFraction::Normal));
+        }
+        NodeField::FontVariantCaps => node.set_font_variant_caps(Some(FontVariantCaps::Normal)),
+        NodeField::FontVariantPosition => {
+            node.set_font_variant_position(Some(FontVariantPosition::Normal));
+        }
+        NodeField::ToggledOnOtFeatures => node.set_toggled_on_ot_features(Some(Vec::new())),
+        NodeField::ToggledOffOtFeatures => node.set_toggled_off_ot_features(Some(Vec::new())),
+        NodeField::Effects => node.set_effects(Some(Vec::new())),
+        NodeField::LayoutGrids => node.set_layout_grids(Some(Vec::new())),
         _ => return false,
     }
     true

@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 async function openMCPPage(page: Page) {
@@ -46,11 +47,15 @@ test('technical details stay collapsed inside the alert and can be copied', asyn
   // Collapsed content is unmounted, so the alert announces only summary copy.
   const details = page.getByRole('button', { name: 'Details', exact: true })
   await expect(details).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByTestId('settings-mcp-failure-detail')).toHaveCount(0)
+  await expect(
+    page.getByTestId('settings-mcp-failure-details').locator('[data-slot="alert-detail"]')
+  ).toHaveCount(0)
 
   await details.click()
   await expect(details).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.getByTestId('settings-mcp-failure-detail')).toBeVisible()
+  await expect(
+    page.getByTestId('settings-mcp-failure-details').locator('[data-slot="alert-detail"]')
+  ).toBeVisible()
 
   await page.getByRole('button', { name: 'Copy details' }).click()
   await expect(page.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()

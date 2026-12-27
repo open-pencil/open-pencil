@@ -75,6 +75,10 @@ openpencil eval design.fig -c "
 " --write
 ```
 
+Commands that write to one file take turns, so several scripts or agents can edit it at once without losing each other's edits. While a command holds the file, a `design.fig.lock` folder sits beside it; one left by a command that was killed stops counting after two minutes. In a folder where no new files can be made, commands cannot take turns.
+
+The app and other programs take no turns. A command that finds the file changed since it loaded it fails and saves nothing; run it again. It looks just before it saves, so a change made at that very moment can still be lost: with the file open in the app, edit it [through the app](/developers/cli/app-control) instead.
+
 Use `--output` / `-o` to write to a new file:
 
 ```sh
@@ -119,7 +123,7 @@ Use `--quiet` / `-q` to suppress output when only writing a file.
 
 Next to `figma`, scripts get `openpencil`: what OpenPencil adds to the Figma Plugin API, in the same style. The same global is available to the `eval` tool and the running app's automation.
 
-A main component or component set can [behave as a Reka UI control](/user-guide/components#make-a-component-work-like-a-control). Bind it by its own property and slot names:
+A main component or component set can [behave as a Reka UI control](/user-guide/behaviours). Bind it by its own property and slot names:
 
 ```sh
 openpencil eval design.fig -w -c '
@@ -137,18 +141,34 @@ openpencil eval design.fig -w -c '
 - A behaviour has `kind`, `spec` (by name), `missing` (required values and parts still unbound), and `states`, and `bindValue(valueId, property, { on, off })`, `bindPart(partId, slotNameOrFrame)`, `setNumber(valueId, { min, max, step, default })`, and `remove()`.
 - `openpencil.behaviourKinds` lists every kind with the values and parts it binds.
 - `openpencil.createSlot(frame)` makes a frame of a main component a slot and returns its name.
+- `openpencil.getListingRole(layer)` and `openpencil.setListingRole(layer, role)` read and set what a layer of a dropdown menu's or select's listing is: `item`, `group`, `label`, or `separator`. The layer must be a child of the slot the control lists, or of a group there, in the main component.
 
 Names the component does not have fail with an error that lists the ones it has.
 
-`openpencil.setTextMarkdown(text, markdown)` sets a text layer's text from Markdown, styled over the layer's own style as FigJam styles Markdown typed into a text: `#` and `##` headings bold at 2.5× and 1.5× its size, deeper ones bold at its size, `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` in Roboto Mono, links, lists, and quotes. Load the fonts it uses first, as for `characters`; an unloaded one fails with the font to load. Over MCP, `set_text` takes `markdown: true` for the same.
+`await openpencil.setTextMarkdown(text, markdown)` sets a text layer's text from Markdown, styled over the layer's own style as FigJam styles Markdown typed into a text: `#` and `##` headings bold at 2.5× and 1.5× its size, deeper ones bold at its size, `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` in Roboto Mono, links, lists, task boxes, and quotes. Load the fonts it uses first, as for `characters`; an unloaded one fails with the font to load. Over MCP, `set_text` takes `markdown: true` for the same.
 
 ```sh
 openpencil eval design.fig -w -c '
   const text = figma.currentPage.findOne((n) => n.type === "TEXT" && n.name === "Notes")
   await figma.loadFontAsync({ family: "Inter", style: "Bold" })
-  openpencil.setTextMarkdown(text, "## Next\n- **Ship** the beta\n- Write the post")
+  await openpencil.setTextMarkdown(text, "## Next\n- **Ship** the beta\n- Write the post")
 '
 ```
+
+Specs are Markdown documents on the canvas, drawn as one layer per block. Their Markdown is Comark: headings, paragraphs, lists, task lists, quotes, code, rules, and `::instance{…}` blocks, whose attributes are the props design JSX's `<Instance>` takes:
+
+```sh
+openpencil eval design.fig -w -c '
+  const spec = await openpencil.createSpec("# Checkout\n\nThe primary action:\n\n::instance{component=\"Button\" variant=\"Primary\"}\n::\n", { x: 0, y: -800 })
+  await openpencil.editSpecMarkdown(spec, "The primary action:", "Pay with one tap:")
+  await openpencil.getSpecMarkdown(spec)
+'
+```
+
+- `openpencil.createSpec(markdown, { parent, x, y, width })` places a spec on the current page or in `parent` and returns it.
+- `await openpencil.getSpecMarkdown(spec)` reads its Markdown: each block as it was written, or as Comark writes it from the text once someone typed into it.
+- `openpencil.setSpecMarkdown(spec, markdown)` replaces it; blocks that stay the same keep their layers.
+- `openpencil.editSpecMarkdown(spec, oldText, newText)` replaces `oldText`, which must occur exactly once, and returns the new Markdown.
 
 Comments people leave with the Comment tool are part of the document, so scripts and agents can read the feedback on a file, act on it, and answer:
 
@@ -242,6 +262,7 @@ The API is intentionally close to Figma's Plugin API, but it maps to OpenPencil'
 ### Variables
 
 - `figma.variables.getLocalVariables(type?)`, `getVariableById(id)`, `getLocalVariableCollections()`, `getVariableCollectionById(id)`, and their `…Async` forms
+- Library variables and collections the file uses report `remote: true`. As in Figma, `getLocalVariables` and `getLocalVariableCollections` leave them out; `getVariableById`, `getVariableCollectionById`, and `node.boundVariables` still reach them. A library variable reports `hiddenFromPublishing: false`. As in Figma, every edit to a library variable or collection throws: setting `name`, `description`, `scopes`, or `hiddenFromPublishing`, `setValueForMode`, the code syntax methods, `addMode`, `renameMode`, `removeMode`, `remove()`, and `createVariable` in a library collection
 - `figma.variables.createVariableCollection(name)` and `createVariable(name, collection, resolvedType)`, which starts every mode at Figma's default
 - `figma.variables.createVariableAlias(variable)`, `setBoundVariableForPaint(paint, 'color', variable)`, and `setBoundVariableForEffect(effect, field, variable)`, which binds a shadow's `color`, `radius`, `spread`, `offsetX`, or `offsetY`, or a blur's `radius`
 - `variable.setValueForMode(modeId, value)`, `valuesByMode`, `resolveForConsumer(node)`, `name`, `description`, `scopes`, `codeSyntax`, and `remove()`
@@ -278,7 +299,7 @@ Common node properties are readable/writable through the proxy, including:
 - Appearance: `fills`, `strokes` (also set with `setFillsAsync` and `setStrokesAsync`), `effects`, `opacity`, `visible`, `locked`, `blendMode`, `clipsContent`. Paints take Figma's shape here, on page `backgrounds`, text ranges, and vector regions: a solid `color` is RGB with its alpha in `opacity`, and an image names `scaleMode`, `rotation`, and `scalingFactor`; a paint Figma refuses throws Figma's message
 - Radius: `cornerRadius`, `topLeftRadius`, `topRightRadius`, `bottomRightRadius`, `bottomLeftRadius`
 - Text: `characters`, `fontSize`, `fontName` (with `variationSettings`, every axis of a variable font), `fontWeight` (a variable font's `wght`), `fills`, `letterSpacing`, `lineHeight`, and `textDecoration` with its `textDecorationStyle`, `textDecorationOffset`, `textDecorationThickness`, `textDecorationColor`, and `textDecorationSkipInk` (null without an underline), which read `figma.mixed` while characters differ and restyle every character when set, `openTypeFeatures`, `leadingTrim`, and alignment
-- Text ranges: `getStyledTextSegments(fields, start?, end?)`, and `getRange…` / `setRange…` for `FontSize`, `FontName`, `Fills`, `LetterSpacing`, `LineHeight`, `TextDecoration` with its `Style`, `Offset`, `Thickness`, `Color`, and `SkipInk`, `TextCase`, `Hyperlink` (a `{ type: 'URL' | 'NODE', value }` link, or `null`), `TextStyleId` and `FillStyleId` (set with `setRangeTextStyleIdAsync` and `setRangeFillStyleIdAsync`, which give the range the style's fields), and `getRangeBoundVariable` / `setRangeBoundVariable` for the text fields Figma binds, plus `getRangeFontWeight`, `getRangeAllFontNames`, and `getRangeOpenTypeFeatures`. Line height and letter spacing keep the unit they are set in, pixels or a percent of the font size that follows the size, as in Figma; other lengths read in pixels, and a percent given to their setters is of the font size
+- Text ranges: `getStyledTextSegments(fields, start?, end?)`, and `getRange…` / `setRange…` for `FontSize`, `FontName`, `Fills`, `LetterSpacing`, `LineHeight`, `TextDecoration` with its `Style`, `Offset`, `Thickness`, `Color`, and `SkipInk`, `TextCase`, `Hyperlink` (a `{ type: 'URL' | 'NODE', value }` link, or `null`), `TextStyleId` and `FillStyleId` (set with `setRangeTextStyleIdAsync` and `setRangeFillStyleIdAsync`, which give the range the style's fields), and `getRangeBoundVariable` / `setRangeBoundVariable` for the text fields Figma binds, plus `getRangeFontWeight`, `getRangeAllFontNames`, and `getRangeOpenTypeFeatures`. Line height, letter spacing, and underline offset and thickness keep the unit they are set in, pixels or a percent of the font size that follows the size, as in Figma
 - Text lists and paragraphs: `getRangeListOptions` / `setRangeListOptions` for bulleted (`UNORDERED`) and numbered (`ORDERED`) items, `getRangeIndentation` / `setRangeIndentation` for nesting (1–5 for list items), `listSpacing`, `paragraphSpacing`, and `paragraphIndent` for the whole text (`figma.mixed` when paragraphs differ) or per paragraph with `getRangeListSpacing` / `setRangeListSpacing`, `getRangeParagraphSpacing` / `setRangeParagraphSpacing`, and `getRangeParagraphIndent` / `setRangeParagraphIndent`, and `hangingList`
 - Auto-layout: `layoutMode`, `primaryAxisAlignItems`, `counterAxisAlignItems`, `itemSpacing`, padding (including Figma's deprecated `horizontalPadding` and `verticalPadding`), sizing, and layout positioning fields
 - Guides: `guides` on pages and frames, as `{ axis: 'X' | 'Y', offset }`
@@ -300,6 +321,7 @@ Common node properties are readable/writable through the proxy, including:
 - `figma.listAvailableFontsAsync()` lists every style of installed and bundled families, and of online families once a font of theirs is loaded; an online family not looked up yet is listed as `Regular`
 - `figma.getNodeByIdAsync(id)` and `instance.getMainComponentAsync()` resolve to the same nodes as `figma.getNodeById(id)` and `instance.mainComponent`, for scripts written for Figma's dynamic-page mode
 - `figma.setCurrentPageAsync(page)` switches pages as setting `figma.currentPage` does, and `page.loadAsync()` resolves at once because every page is already loaded, for scripts written for Figma's dynamic-page mode
+- `figma.listAvailableShaders()` lists the [`shaders`](https://shaders.com) library's components as `openpencil.<Type>`, such as `openpencil.Aurora`, each a `fill` or an `effect` with its property definitions, and `figma.importShaderById(id)` gives one; either loads the library, which applying a shader needs. `fills`, `strokes`, and `effects` take `{ type: 'SHADER', id, properties }`, with `properties` keyed by the component's prop names and holding the library's own values, positions from 0 to 1 and colours as CSS strings. `openpencil.preset` takes a whole preset, `{ components: [...] }`, as its properties, and a stack of components reads back that way. Figma's own shaders whose definitions the document holds, from `.fig` files and pasted layers, are listed too, by the `<key>/<version>` ids Figma gives them, and read and write as in Figma: `properties` keyed by property ids such as `"2849611793:731443280"`, every property read with left-out ones at their defaults, positions in percent, and `propertyMetadata` saying what each property is. OpenPencil keeps them for Figma and draws nothing for them, since it does not run Figma's shader code; a text range takes them as Figma's does
 - `figma.notify(message)` logs a warning in headless mode
 - `figma.closePlugin(message?)` and `figma.loadAllPagesAsync()` let a script written as a Figma plugin run: nothing needs closing or loading, and `closePlugin` passes its message to `figma.notify`. Figma refuses every call after `closePlugin` while a script here keeps running, so follow it with `return` as Figma's docs do
 - `instance.swapComponent(component)` points an instance at another component

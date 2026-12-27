@@ -173,3 +173,28 @@ test('outlines step aside while a layer moves', async () => {
     .poll(() => editor.page.evaluate(() => window.openPencil?.getStore?.().state.transforming))
     .toBe(false)
 })
+
+/** A spec, a generated frame whose auto layout stacks its blocks, with three blocks. */
+async function createSpec() {
+  return editor.page.evaluate(async () => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const markdown = '# Notes\n\nA paragraph of words.\n\n- one\n- two\n'
+    const spec = await store.placeSpecMarkdown(
+      store.state.currentPageId,
+      { x: 60, y: 60 },
+      markdown
+    )
+    store.graph.updateNode(spec.id, { width: 480 })
+    store.runLayoutForNode(spec.id)
+    store.clearSelection()
+    store.requestRender()
+    return { spec: spec.id }
+  })
+}
+
+test('a hovered generated frame dots none of its sublayers, which it places itself', async () => {
+  const { spec } = await createSpec()
+  await show([], spec)
+  await expectCanvas('layout-outlines-hovered-generated')
+})

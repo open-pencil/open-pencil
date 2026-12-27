@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import { setTextMeasurer } from '@open-pencil/core/layout'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { STICKY_COLORS, stickySublayers } from '@open-pencil/scene-graph/generated'
 import { lineHeightPixels, percentLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { applyGeneratedTextNameEdit } from '#core/editor/text/name'
+import { generatedTextRename } from '#core/editor/text/name'
 function setup() {
   const editor = createEditor({ getUserName: () => 'Ada Lovelace' })
   return { editor, pageId: editor.state.currentPageId }
@@ -26,6 +26,12 @@ beforeEach(() => {
   }))
 })
 afterEach(() => setTextMeasurer(null))
+
+/** Renames the frame `nodeId` names, as committing `text` typed into it does. */
+function typeInto(editor: { graph: Editor['graph'] }, nodeId: string, text: string): void {
+  const rename = generatedTextRename(editor.graph, nodeId, text)
+  if (rename) editor.graph.updateNode(rename.frameId, { name: rename.name })
+}
 
 describe('sticky notes', () => {
   test('a placed note is centred, signed by the user, selected, and one undo step', () => {
@@ -108,12 +114,12 @@ describe('sticky notes', () => {
     const { editor, pageId } = setup()
     const sticky = editor.createStickyNote(pageId, { x: 0, y: 0 })
     const { body, author } = sublayers(editor, sticky)
-    applyGeneratedTextNameEdit(editor, body.id, 'Hello')
+    typeInto(editor, body.id, 'Hello')
     expect(editor.graph.getNode(sticky.id)?.name).toBe('Hello')
-    applyGeneratedTextNameEdit(editor, author.id, 'Someone')
+    typeInto(editor, author.id, 'Someone')
     expect(editor.graph.getNode(sticky.id)?.name).toBe('Hello')
     editor.renameNode(sticky.id, 'Kept')
-    applyGeneratedTextNameEdit(editor, body.id, 'Changed')
+    typeInto(editor, body.id, 'Changed')
     expect(editor.graph.getNode(sticky.id)?.name).toBe('Kept')
     editor.undo.undo()
     expect(editor.graph.getNode(sticky.id)?.autoRename).toBe(true)

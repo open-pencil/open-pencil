@@ -1,13 +1,8 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { BlendMode, Effect, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import { blurSigma, drawnBlurRadius } from '@open-pencil/scene-graph/blur'
 import { nodeHasRadius } from '@open-pencil/scene-graph/corners'
-import {
-  blurSigma,
-  drawnBlurRadius,
-  borderWeights,
-  strokeAlignShare,
-  isWholeArc
-} from '@open-pencil/scene-graph/geometry'
+import { borderWeights, strokeAlignShare, isWholeArc } from '@open-pencil/scene-graph/geometry'
 import { paintShows } from '@open-pencil/scene-graph/paints'
 
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
@@ -147,9 +142,10 @@ function drawMaskShadow(
   draw: () => void
 ): void {
   const color = r.renderColor(effect.color)
-  r.auxFill.setColor(r.color4f(color.r, color.g, color.b, color.a))
+  const coloring = r.getCachedShadowColoring(color)
+  r.auxFill.setColor(coloring ? r.ck.WHITE : r.color4f(color.r, color.g, color.b, color.a))
+  r.auxFill.setImageFilter(coloring)
   r.auxFill.setMaskFilter(r.getCachedMaskBlur(blurSigma(effect.radius)))
-  r.auxFill.setImageFilter(null)
   setPaintBlendMode(r, r.auxFill, blendMode)
   canvas.save()
   try {
@@ -157,6 +153,7 @@ function drawMaskShadow(
     draw()
   } finally {
     canvas.restore()
+    r.auxFill.setImageFilter(null)
     r.auxFill.setMaskFilter(null)
     r.auxFill.setBlendMode(r.ck.BlendMode.SrcOver)
   }

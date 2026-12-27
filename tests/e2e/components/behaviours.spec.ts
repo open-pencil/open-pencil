@@ -3,6 +3,7 @@ import { colorToCSS } from '@open-pencil/scene-graph/color'
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import {
   addSwitchBehaviour,
+  createAccordion,
   createSwitch,
   island,
   startPreview
@@ -502,4 +503,21 @@ test('a rectangle made a Textarea gets its text layer from the panel and takes t
   await editor.page.keyboard.press('Enter')
   await editor.page.keyboard.type('second line')
   await expect(field).toHaveValue('Text typed\nsecond line')
+})
+
+test('an accordion item’s header part is the heading its trigger opens the item from', async () => {
+  const ids = await createAccordion(editor.page)
+  await editor.canvas.waitForRender()
+  await startPreview(editor.page)
+
+  const faq = island(editor.page, ids.instanceId)
+  // Each item's drawn header is its heading, holding the trigger itself.
+  const headings = faq.getByRole('heading')
+  await expect(headings).toHaveCount(2)
+  const first = headings.nth(0).getByRole('button')
+  await expect(first).toHaveAttribute('aria-expanded', 'false')
+  await first.click()
+  await expect(first).toHaveAttribute('aria-expanded', 'true')
+  await expect(headings.nth(1).getByRole('button')).toHaveAttribute('aria-expanded', 'false')
+  await editor.page.keyboard.press('Escape')
 })

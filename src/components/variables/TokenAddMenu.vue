@@ -18,8 +18,14 @@ import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import { VARIABLE_TYPE_ICONS } from '@/components/variables/type-icons'
 
-/** `labelled` spells out "Create variable" where the toolbar has room for it. */
-const { labelled = false } = defineProps<{ labelled?: boolean }>()
+/**
+ * `labelled` spells out "Create variable" where the toolbar has room for it; `disabled` where the
+ * collection is a library's, which takes no variables of the file's.
+ */
+const { labelled = false, disabled = false } = defineProps<{
+  labelled?: boolean
+  disabled?: boolean
+}>()
 const emit = defineEmits<{ add: [type: VariableType] }>()
 
 const panels = useMessages('panels')
@@ -42,8 +48,14 @@ const items = computed(() => {
 <template>
   <AppDropdownMenuRoot>
     <!-- Reka anchors the menu to the element it mounted with, so a new button needs a new trigger. -->
-    <DropdownMenuTrigger :key="String(labelled)" as-child>
-      <AppButton v-if="labelled" variant="soft" size="sm" data-test-id="variables-add-variable">
+    <DropdownMenuTrigger :key="String(labelled)" as-child :disabled="disabled">
+      <AppButton
+        v-if="labelled"
+        variant="soft"
+        size="sm"
+        :disabled="disabled"
+        data-test-id="variables-add-variable"
+      >
         <template #leading><icon-lucide-plus class="size-3.5" /></template>
         {{ panels.createVariable }}
       </AppButton>
@@ -51,6 +63,7 @@ const items = computed(() => {
         v-else
         size="sm"
         :label="panels.createVariable"
+        :disabled="disabled"
         data-test-id="variables-add-variable"
       >
         <icon-lucide-plus class="size-4" />

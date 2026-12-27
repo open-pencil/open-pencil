@@ -120,6 +120,43 @@ keeps on its own, and versions someone named (`document_version`, one per revisi
   freed file's row stays until the object store deletes it, so a failed delete is retried. With
   the `revision_history` entitlement off, a workspace keeps 30 days of versions, as on a free plan.
 
+### Libraries
+
+A workspace's libraries are its documents published as libraries; no table holds them apart. The
+editor builds a library revision's file, as it does for local and S3 libraries, and publishing on
+Cloud names a version of the document and records that file on it (`document_version.library_*`).
+
+- Publishing saves the document, names the version (Save to version history), uploads the file as
+  an upload of kind `library`, and commits it with `POST
+  /api/documents/:id/versions/:versionId/library`. The file counts in the workspace's storage like
+  a revision's. Only the document's editors publish.
+- A library's ID belongs to the first document of the workspace published under it until that
+  document is deleted forever, so restoring it from Trash never finds its ID taken; another is
+  refused with `library_taken`, and publishes of one ID take turns under an advisory lock. A
+  revision names the one it follows, and the server refuses it with `revision_conflict` unless
+  that is still the library's newest, or when the version already holds a revision. Since one
+  document holds an ID, a newer revision of the document's library on the workspace is its own,
+  from a publish whose answer was lost or from before a restored version: the editor adopts it
+  before the next publish. A copy of
+  a library's document holds the original's ID, so the editor publishes it under a new one.
+- `GET /api/workspaces/:id/libraries` lists each library at its newest published version; one
+  whose document is in Trash or taken down is listed `available: false`, since its ID is still
+  the document's, and the editor offers only available ones. `GET /api/workspaces/:id/libraries/:libraryId` downloads
+  its newest revision or the one `revisionId` names, for anyone in the workspace.
+- Pruning a workspace's history to 30 days keeps every version a library was published at, since
+  files that use the library still name them. Deleting the document frees their files with the
+  rest of its own, and storage reconciliation counts them.
+- In the editor, **Workspace** in Manage libraries follows the open document's workspace; a
+  document not on Cloud reads this browser's libraries while the choice stays for the next one.
+- The community gallery's documents publish libraries anyone may use read-only: `GET
+  /api/community/libraries` lists them at their newest revisions, without an account, and `GET
+  /api/community/libraries/:libraryId` downloads one, its newest or the one `revisionId` names.
+  Their files are read through the gallery's objects route, which answers any origin, with the
+  version that holds them. The editor lists the official server's gallery libraries under
+  **Community** in Manage libraries, beside whichever source is chosen
+  (`src/app/libraries/catalog/community.ts`); a chosen source's library keeps an ID both use, and
+  a gallery that can't be reached leaves documents reading the revisions they use from the cache.
+
 ### Comments
 
 A Cloud document's comments live on the server (`comment_thread`, `comment`), not in its file: a
@@ -264,9 +301,15 @@ collected; the relay adds whatever it holds that the copy lacks, deletions inclu
 result when it is smaller. Each ask costs a few passes over the whole room, about a second of CPU
 for a 30 MB room, so a room that only grows, as an import does, is never asked.
 A save logs what changed since the last one in PostgreSQL as a single update, a few bytes for a
-typical edit, rather than rewriting the room. Once the log reaches 500 updates, or both 4 MiB and a
-quarter of the snapshot, or a compaction shrank the room, a fresh snapshot replaces it; a closing
-room writes one only when at least a quarter of its snapshot changed. Rooms are saved as V1
+typical edit, rather than rewriting the room. Once the log reaches 500 updates, or its bytes with
+the save at hand reach both 4 MiB and a quarter of the snapshot, or a compaction shrank the room, a fresh
+snapshot replaces it, so an editor's whole document arriving in one save becomes the snapshot rather
+than a log row every load reads again; a closing room writes one only when at least a quarter of
+its snapshot changed. On Cloudflare, the relay marks each room load in its object's storage
+before reading the room and clears the mark once it handled a message or a save on the loaded
+room. An object reset mid-load, as one out of memory is, keeps the mark, and a room whose last two
+loads left theirs is refused with a final close, so a room the relay cannot open is not read again
+for every reconnect. A read that fails while the relay goes on takes its own mark back. Marks lapse an hour after the room's latest load began, so one a failing store left behind refuses a healthy room for an hour at most. Rooms are saved as V1
 updates, as they always were. Snapshots are files in the object store beside the
 documents' revisions, which a room's row names, so the database holds only the updates since the
 last one. A compaction records its file before writing it and points the room at it last, so a
@@ -286,7 +329,9 @@ The relay joins an editor's fragments up to the room's limit and holds viewers a
 admitted to one message, so only an editor can make it buffer more. A room's document may hold at
 most 256 MiB encoded, or 24 MiB on Cloudflare, where a Durable Object has 128 MB of memory; an
 editor's update that would grow it past that is refused, while one that only deletes what the room
-holds always goes through, and frees the room once it is compacted. A peer the relay turns away for good, for a
+holds always goes through, and frees the room once it is compacted. Other additions stop 64 KiB
+short of the limit in a room of at least 1 MiB, which keeps that much for the edit marks an editor
+records with a deletion: a full room still takes deletions with their marks, up to its limit. A peer the relay turns away for good, for a
 ticket, a full room, or a frame past those limits, leaves the room: the document's status says it
 is not editing live and offers to rejoin, a viewer stays read-only, and an editor saves on its own,
 since a tab that was not the room's saver had its edits counted as saved by the room.
@@ -464,12 +509,31 @@ approves a device code. Each connection tells a signed-in account from one waiti
 whose sign-in expired, and one never signed in.
 
 Saves name the revision they were edited from, so a write over someone else's newer revision
-becomes a conflict to resolve. Opening a Cloud document also joins its room on the relay. An empty
-room takes the first editor's document once the relay has answered; a tab that opened the stored
+becomes a conflict to resolve. Independent saves from two windows on one device conflict with
+whichever of them uploaded first; nothing is lost, and the other asks how to resolve it. Windows
+share one queue, so any window's engine may upload or park another's save; what each engine does to
+a document, a failure included, reaches the other windows of the origin over a BroadcastChannel,
+where the browser has one, so a room's saver hears of its own saves wherever they ran; without it,
+other windows hear of it only when they next read the document's state. The engines take turns
+under one Web Lock, a whole pass each, upload included, so no two send or record the same save at
+once; saves and conflict choices never wait on it.
+
+Going back to an older build on the same storage is not supported for queued work. The older build
+opens the same outbox and copies, so it can drop a queued save that a newer build held aside for
+another window, and it shows a conflict the newer build recorded on the parked save as pending,
+with no choice offered; returning to the newer build does not restore a dropped upload. The
+databases keep their versions, since a build that asked for a newer one would wait for every open
+tab of the older build to close.
+
+Opening a Cloud document also joins its room on the relay. An empty room takes the first editor's
+document once the relay has answered; a tab that opened the stored
 file takes the room's copy when the room already has one, because each read of a `.fig` gives the
 layers new IDs. One signed-in editor, the one with the lowest presence client, saves for the room;
-the others drop their queued uploads and count their edits as saved. Guests who open a link join
-the room with the link's permission and never save.
+the others count their edits as saved, and a tab that stops saving drops the saves it made for the
+room, once those still being written have landed. Guests who open a link join
+the room with the link's permission and never save. The saver replaces a revision its own save
+conflicts with, since the room holds every edit in it; a save made outside the room on the same
+device keeps its conflict for the person, and the room's saves wait behind it until they choose.
 
 The room says what is unsaved, not the tab. Each peer counts its own edits to the room's document
 under its Yjs client in the `edits` map, and the saver copies the counts its upload held into
@@ -490,14 +554,30 @@ token of that account.
 The tool builds each example in its manifest (`src/examples.ts`; the tour is the editor's demo
 document) and saves it as the editor does, through `saveCloudDocument` in
 `@open-pencil/cloud/client`: the document is created the first time, gets a new revision only when
-its file changed, takes the manifest's description when it differs, and, given a version, has its
-current state named after the release once. A run with the same files, descriptions, and version
-changes nothing.
+its file changed, takes the manifest's description, license, and credits when they differ, and,
+given a version, has its current state named after the release once. A run with the same files,
+descriptions, credits, and version changes nothing.
+
+An example the manifest gives a `library` ID is also a library: once its release is named, the tool
+publishes its components on that version as the editor publishes a Cloud library, with keys from
+their names and thumbnails drawn headlessly, following the library's newest revision
+(`src/library.ts`). The shadcn/ui kit (`tools/generate/kits`) is one, published as `shadcn-ui`; its
+components keep keys made from their names, so each keeps its identity from one release's build to
+the next. A version that already holds a library is left as it is, and one named at an earlier
+build than the run's is skipped with a warning, so a library always describes the version it is
+published on.
 
 A document's description says what the file is, and editors set it with `PATCH
 /api/documents/:id`; it is not a change to the file, so the document's last change stays. The
 gallery's pages show it and give it to search engines and link previews, falling back to the newest
 named version's notes, which say what changed in that release.
+
+The same request sets the license a document is shared under, as an SPDX identifier or
+expression, and its credits: the works it is made from, each with its name, author, HTTPS address,
+and license. A request changes only the fields it sends, and an empty list or null clears them.
+The gallery's pages list them under the description, its library listing gives each library its document's license for Manage libraries to show, linking each work and a single SPDX
+identifier's text on spdx.org. An example built from others' work, such as the shadcn/ui kit, takes
+both from its kit definition, whose cover credits the same works. The kit's cover page also holds a 2:1 frame of its own components chosen as the file's thumbnail (`marks.thumbnail`), which the pipeline draws as the gallery's cover and link preview.
 
 `[community] tour` names the gallery document editors open as their tour: discovery advertises it as
 `community.tourDocumentId`, and the editor and the docs landing download it with `fetchCommunityTour`
@@ -639,6 +719,40 @@ under Settings › Integrations is used instead, whatever the model, and Exa bil
 refuses browsers' cross-origin requests, so the web app has no such setting. Without either, the
 tool tells the model how to set search up.
 
+Image and vector generation are offered the same way. A catalog with `images` takes
+`POST /v1/images` and answers with the image's bytes; one with `vectors` takes `POST /v1/vectors`
+and answers with an SVG document. Each lists its models with their aspect ratios and prices. The
+editor offers `generate_image`, which fills a leaf image placeholder or closed shape with an image
+drawn in the aspect ratio closest to the layer's, and `generate_vector`, which imports a drawing as
+editable layers, as `import_svg` does but on a frame without a fill, fitted within the size the
+call names. Both use the
+catalog's default model, only when the Design model runs on the services and the catalog lists
+them; a catalog that cannot be read offers neither, since a request needs the model and aspect
+ratios it names. Neither has a key of one's own, and a WebMCP page cannot call them. A generated
+image is stored with the document like any other, and uploaded with the next save. A ChatGPT Design
+model draws `generate_image`'s images through the person's plan instead
+(`src/app/ai/providers/chatgpt/generation.ts`), with up to five reference layers.
+
+Image and vector generation are priced one of two ways, named alike for both. A `fixed` price is
+`creditsPerRequest`, as a search's is: the service holds it before generating and charges exactly
+it. A `tokens` price has the per-million input and output rates chat models have, and a
+`creditsHeld` the service holds while it generates; it then charges the tokens the provider
+measured, which may be more or less than it held, since a model's own output limit may not bound
+what it spends. `imageHold` and `vectorHold` give what a request holds, and `null` for one its model
+does not offer, which a service refuses as `invalid_request`. Both answer with a file rather than
+JSON, so the services client reads it in `generateImage` and `generateVector` rather than through
+the contract client, and usage lists each as its own kind, `image` or `vector`, under its model.
+
+A catalog with `images` lists each image model with the aspect ratios it takes and, for each
+resolution and quality it offers, its price or what it holds. `POST /v1/images` answers with the
+image's bytes, typed by `Content-Type`. An image the editor places is stored like any other: a
+Cloud document uploads it with its next save, by checksum, and a local one keeps it in the file.
+
+A catalog with `vectors` lists each vector model with the aspect ratios it takes and its pricing.
+`POST /v1/vectors` answers with the SVG document as `image/svg+xml`, which `generateVector` returns
+as text; it comes from a model, so editors import it as layers rather than put it in a page as
+markup.
+
 Services that decide entitlements, such as billing, write them through the internal API rather than
 the database: `setAccountEntitlements` in `src/server/internal`, which runtimes expose over HTTP at
 `PUT /api/internal/accounts/:userId/entitlements` with a bearer token (`[internal_api]`) or a
@@ -665,6 +779,14 @@ row is written in the same transaction as the change that caused it, payloads ar
 and a worker claims bounded batches with retries. The Node runtime sends through SMTP with
 Nodemailer. On Cloudflare, Email Service sends what a request queued once the request finishes, and
 a Cron Trigger retries the rest; `email.transport = "none"` disables delivery.
+
+## Webhooks
+
+A workspace's admins name endpoints that hear about its documents, versions, statuses, comments, and members (`packages/cloud/src/contract/webhooks.ts`). A domain records an event through the `WebhookRecorder` in the transaction that made the change, so one that rolls back sends nothing: the recorder writes one `webhook_delivery` row for each endpoint that subscribes, its body encrypted with a key derived from the server's secret and the endpoint. `document.changed` coalesces: the first save of a burst waits five minutes as a pending row, and later saves only replace its body, through a unique index on pending rows' coalesce key.
+
+Delivery mirrors the email outbox: a batch is claimed with `FOR UPDATE SKIP LOCKED`, each send first renews its claim and checks that the endpoint is still on and its plan still includes webhooks, each request is signed as Standard Webhooks describe (`v1` HMAC-SHA256, with every secret rotated out in the last day beside the new one), and failures back off from a minute to four hours over twelve attempts. A `410` pauses the endpoint, as do three days without a success, and its admins get an email. Runtimes own the transport: unless the server allows private addresses, both refuse any that is not public: Node resolves the host once and pins the connection to the checked addresses; a Worker resolves and checks the host, then fetches by name, since it cannot pin. Neither follows redirects or uses a response body: Node discards it as it arrives, and a Worker cancels it.
+
+Layer statuses live inside the document, which the server never decodes, so each save from the editor lists its layers with a status, and the server keeps the list with the revision and compares it with the previous revision's to tell `status.changed` (`packages/cloud/src/server/webhooks/revisions.ts`). An empty list says no layer has a status, so the ones the previous revision had are told as removed. A save that leaves `statuses` out, as an older editor's does, or one whose document has an unloaded page or more layers with a status than the contract takes (`src/app/cloud/documents/layer-statuses.ts`), says nothing about them, so neither it nor the save after it is told as changing any. Restoring a version carries its list over and is told like a save. The server takes the editor's word for the list: an event says what the person who saved reported, as anyone who may edit could have set those statuses.
 
 ## Tests
 

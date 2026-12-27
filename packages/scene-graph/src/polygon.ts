@@ -126,7 +126,8 @@ function rotate(direction: Vector, towards: Vector, angle: number): Vector {
   }
 }
 
-function cubic(c1: Vector, c2: Vector, to: Vector): PolygonOutlineCommand {
+/** A cubic Bézier to `to` with control points `c1` and `c2`. */
+export function cubicTo(c1: Vector, c2: Vector, to: Vector): PolygonOutlineCommand {
   return { type: 'C', x1: c1.x, y1: c1.y, x2: c2.x, y2: c2.y, x: to.x, y: to.y }
 }
 
@@ -143,15 +144,16 @@ function cornerCommands(corner: PolygonCorner, smooth: SmoothCorner): PolygonOut
   const arcTo = along(along(end, outgoing, -(a + b + c)), normalOut, d)
   const commands: PolygonOutlineCommand[] = []
   if (ease > 0)
-    commands.push(cubic(along(start, incoming, a), along(start, incoming, a + b), arcFrom))
+    commands.push(cubicTo(along(start, incoming, a), along(start, incoming, a + b), arcFrom))
   const sweep = turn - 2 * ease
   if (sweep > 0) {
     const handle = (4 / 3) * Math.tan(sweep / 4) * radius
     const leaving = rotate(incoming, outgoing, ease)
     const arriving = rotate(outgoing, incoming, ease)
-    commands.push(cubic(along(arcFrom, leaving, handle), along(arcTo, arriving, -handle), arcTo))
+    commands.push(cubicTo(along(arcFrom, leaving, handle), along(arcTo, arriving, -handle), arcTo))
   }
-  if (ease > 0) commands.push(cubic(along(end, outgoing, -(a + b)), along(end, outgoing, -a), end))
+  if (ease > 0)
+    commands.push(cubicTo(along(end, outgoing, -(a + b)), along(end, outgoing, -a), end))
   return commands
 }
 

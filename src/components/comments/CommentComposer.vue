@@ -60,7 +60,8 @@ const empty = computed(() => text.value.trim() === '')
 
 const listId = useId()
 const people = shallowRef<readonly MentionPerson[]>([])
-const picked = shallowRef<PickedMention[]>([])
+/** The people picked so far, which the owner keeps with the text while the composer is gone. */
+const picked = defineModel<PickedMention[]>('picked', { default: () => [] })
 const caret = ref(0)
 const highlighted = ref(0)
 /** Closed by Escape until the `@` it was offered for is left behind. */
@@ -136,9 +137,9 @@ function pick(person: MentionPerson) {
   })
 }
 
-function submit() {
+async function submit() {
   if (empty.value) return
-  emit('submit', linkMentions(text.value, picked.value).trim())
+  emit('submit', (await linkMentions(text.value, picked.value)).trim())
 }
 
 /** Moves through the people offered, picks one, or closes the list; false when it is closed. */
@@ -186,7 +187,7 @@ function onKeydown(event: KeyboardEvent) {
     if (event.altKey || event.metaKey || event.ctrlKey) return
     if (!event.shiftKey) {
       event.preventDefault()
-      submit()
+      void submit()
       return
     }
     const next = continueList(current)

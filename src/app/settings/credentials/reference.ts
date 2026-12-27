@@ -1,5 +1,5 @@
-import type { CredentialRef } from '@/app/settings/credentials/types'
 import { CredentialStoreError } from '@/app/settings/credentials/types'
+import type { CredentialRef } from '@/app/settings/credentials/types'
 
 const CREDENTIAL_SEGMENT_PATTERN = /^[a-z0-9._-]{1,64}$/
 const MAX_CREDENTIAL_LENGTH = 16 * 1024

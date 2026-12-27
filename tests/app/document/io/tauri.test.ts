@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
+import * as v from 'valibot'
+
 import { repoPath } from '@open-pencil/test-support/paths'
 
 import { readReloadSource } from '@/app/document/io/reload-source'
@@ -20,6 +22,20 @@ function streamOf(...chunks: number[][]): ReadableStream<Uint8Array> {
 const bytesOf = (args: unknown) => (args instanceof Uint8Array ? [...args] : args)
 
 /** The decoded path a `write_file` call names in its headers. */
+let partials = 0
+
+/**
+ * Mocks the desktop app for a save: it names each save's copy beside the file it was given, as
+ * `allow_save_partial` does, and `handler` answers everything else.
+ */
+function mockSaves(handler: Parameters<typeof mockTauriIPC>[0]) {
+  return mockTauriIPC((cmd, args, options) => {
+    if (cmd !== 'allow_save_partial') return handler(cmd, args, options)
+    const path = v.parse(v.object({ path: v.string() }), args).path
+    return `${path}.${(partials++).toString(16).padStart(8, '0')}.saving`
+  })
+}
+
 function pathOf(options: unknown): string {
   const headers = (options as { headers?: { path?: string } } | undefined)?.headers
   return decodeURIComponent(headers?.path ?? '')
@@ -42,6 +58,10 @@ function writer(options: Partial<Parameters<typeof createDocumentWriter>[0]> = {
     getFilePath: () => '/tmp/document.fig',
     getFileHandle: () => null,
     getStorageBinding: () => null,
+    getStorageSaveBase: () => null,
+    setStorageSaveBase: () => undefined,
+    getDocumentKeeper: () => null,
+    getDownloadName: () => null,
     setSavedVersion: () => undefined,
     setLastWriteTime: () => undefined,
     ...options
@@ -72,7 +92,7 @@ describe('Tauri document IO helpers', () => {
 
   test('writes beside the file in gathered raw chunks and moves the copy over it once complete', async () => {
     const calls: Array<{ cmd: string; args: unknown; options: unknown }> = []
-    await mockTauriIPC((cmd, args, options) => {
+    await mockSaves((cmd, args, options) => {
       calls.push({ cmd, args, options })
       return null
     })
@@ -82,7 +102,7 @@ describe('Tauri document IO helpers', () => {
     await write(streamOf([1, 2], [3]), 42)
 
     const partial = pathOf(calls[1]?.options)
-    expect(partial).toMatch(/^\/tmp\/document\.fig\.[0-9a-f]{16}\.saving$/)
+    expect(partial).toMatch(/^\/tmp\/document\.fig\.[0-9a-f]{8}\.saving$/)
     expect(calls.map(({ cmd, args, options }) => ({ cmd, args: bytesOf(args), options }))).toEqual([
       { cmd: 'plugin:fs|lstat', args: { path: '/tmp/document.fig' }, options: undefined },
       {
@@ -90,6 +110,7 @@ describe('Tauri document IO helpers', () => {
         args: [1, 2, 3],
         options: { headers: { path: encodeURIComponent(partial), options: '{"append":false}' } }
       },
+      { cmd: 'plugin:fs|stat', args: { path: partial }, options: undefined },
       {
         cmd: 'plugin:fs|rename',
         args: { oldPath: partial, newPath: '/tmp/document.fig' },
@@ -101,7 +122,7 @@ describe('Tauri document IO helpers', () => {
 
   test('writes a large document in bounded raw chunks', async () => {
     const sizes: Array<[number, string]> = []
-    await mockTauriIPC((cmd, args, options) => {
+    await mockSaves((cmd, args, options) => {
       if (cmd === 'plugin:fs|write_file' && args instanceof Uint8Array) {
         sizes.push([args.byteLength, (options as { headers: { options: string } }).headers.options])
       }
@@ -126,7 +147,7 @@ describe('Tauri document IO helpers', () => {
 
   test('leaves the file alone when the document fails partway through', async () => {
     const calls: string[] = []
-    await mockTauriIPC((cmd) => {
+    await mockSaves((cmd) => {
       calls.push(cmd)
       return null
     })
@@ -144,7 +165,7 @@ describe('Tauri document IO helpers', () => {
 
   test('writes through a symbolic link instead of replacing it', async () => {
     const paths: string[] = []
-    await mockTauriIPC((cmd, _args, options) => {
+    await mockSaves((cmd, _args, options) => {
       if (cmd === 'plugin:fs|lstat') return { ...EMPTY_FILE_INFO, isSymlink: true }
       paths.push(`${cmd} ${cmd === 'plugin:fs|write_file' ? pathOf(options) : ''}`)
       return null
@@ -161,7 +182,7 @@ describe('Tauri document IO helpers', () => {
     const held = new Promise<void>((resolve) => {
       release = resolve
     })
-    await mockTauriIPC((cmd, _args, options) => {
+    await mockSaves((cmd, _args, options) => {
       if (cmd === 'plugin:fs|write_file') events.push(pathOf(options))
       if (cmd === 'plugin:fs|rename') events.push('rename')
       return null
@@ -188,7 +209,7 @@ describe('Tauri document IO helpers', () => {
   })
 
   test('keeps a completed write successful when recovery cleanup fails', async () => {
-    await mockTauriIPC(() => null)
+    await mockSaves(() => null)
     const savedVersions: number[] = []
     const write = writer({
       setSavedVersion: (version) => savedVersions.push(version),
@@ -199,47 +220,70 @@ describe('Tauri document IO helpers', () => {
     expect(savedVersions).toEqual([17])
   })
 
-  test('chooses a Tauri save path through plugin-dialog', async () => {
-    await mockTauriIPC((cmd, args) => {
+  test('suggests the name the document has in the save dialog', async () => {
+    await mockSaves((cmd, args) => {
       expect(cmd).toBe('plugin:dialog|save')
       expect(args).toEqual({
         options: {
-          defaultPath: 'Untitled.fig',
+          defaultPath: 'Landing page.fig',
           filters: [{ name: 'Figma file', extensions: ['fig'] }]
         }
       })
-      return '/tmp/Untitled.fig'
+      return '/tmp/Landing page.fig'
     })
 
-    await expect(chooseTauriFigSavePath('design')).resolves.toBe('/tmp/Untitled.fig')
+    await expect(chooseTauriFigSavePath('Landing page', 'design')).resolves.toBe(
+      '/tmp/Landing page.fig'
+    )
   })
 
   test('saves slides as a Figma Slides .deck', async () => {
-    await mockTauriIPC((_cmd, args) => {
+    await mockSaves((_cmd, args) => {
       expect(args).toEqual({
         options: {
-          defaultPath: 'Untitled.deck',
+          defaultPath: 'Pitch.deck',
           filters: [{ name: 'Figma Slides deck', extensions: ['deck'] }]
         }
       })
-      return '/tmp/Untitled.deck'
+      return '/tmp/Pitch.deck'
     })
 
-    expect(await chooseTauriFigSavePath('slides')).toBe('/tmp/Untitled.deck')
+    expect(await chooseTauriFigSavePath('Pitch', 'slides')).toBe('/tmp/Pitch.deck')
   })
 
   test('saves a board as a FigJam .jam', async () => {
-    await mockTauriIPC((cmd, args) => {
+    await mockSaves((cmd, args) => {
       expect(cmd).toBe('plugin:dialog|save')
       expect(args).toEqual({
         options: {
-          defaultPath: 'Untitled.jam',
+          defaultPath: 'Retro.jam',
           filters: [{ name: 'FigJam board', extensions: ['jam'] }]
         }
       })
-      return '/tmp/Untitled.jam'
+      return '/tmp/Retro.jam'
     })
 
-    await expect(chooseTauriFigSavePath('board')).resolves.toBe('/tmp/Untitled.jam')
+    await expect(chooseTauriFigSavePath('Retro', 'board')).resolves.toBe('/tmp/Retro.jam')
+  })
+})
+
+describe('the time a desktop save leaves', () => {
+  test('is that of the file it wrote, not of one another program put there since', async () => {
+    const times = new Map<string, number>()
+    const { promise, resolve } = Promise.withResolvers<number | undefined>()
+    await mockSaves((cmd, args, options) => {
+      if (cmd === 'plugin:fs|lstat') return EMPTY_FILE_INFO
+      if (cmd === 'plugin:fs|write_file') times.set(pathOf(options), 1000)
+      if (cmd === 'plugin:fs|stat') {
+        const { path } = v.parse(v.object({ path: v.string() }), args)
+        return { ...EMPTY_FILE_INFO, mtime: times.get(path) ?? null }
+      }
+      if (cmd === 'plugin:fs|rename') times.set('/tmp/document.fig', 2000)
+      return null
+    })
+    const write = writer({ onWriteSuccess: (_version, written) => resolve(written) })
+
+    expect(await write(streamOf([1]), 1)).toBe(true)
+    expect(await promise).toBe(1000)
   })
 })

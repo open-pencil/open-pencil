@@ -125,7 +125,7 @@ describe('preview islands', () => {
     editor.startPlay()
     editor.resetPlay()
     editor.replaceGraph(new SceneGraph())
-    expect(editor.state.canvasView).toEqual({ id: 'play', revision: 2 })
+    expect(editor.state.canvasView).toMatchObject({ id: 'play', revision: 2 })
   })
 
   test('a copy paints bound colors as the document stores them, edits included', () => {

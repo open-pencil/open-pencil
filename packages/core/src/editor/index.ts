@@ -13,10 +13,14 @@ export {
 export { DEFAULT_SNAPPING_PREFERENCES } from './preferences'
 export type { SnappingPreferences } from './preferences'
 export { createDocumentGraph } from './document-settings'
+export { FIND_LAYER_KINDS, findOnPage, textSearchPattern } from './find'
+export type { FindLayerKind, FindMatch, TextReplaceOptions, TextSearchOptions } from './find'
 export { gridNudge } from './nudge'
 export { figJamColoredLayers, figJamToolbarKind, type FigJamToolbarKind } from './figjam/toolbar'
 export { createDefaultEditorSharedState } from './state/shared'
 export { editedGradient, editedGradientLayout } from './handles/gradient'
+export { editedMesh, editedMeshLayout } from './handles/mesh'
+export { meshPaintChanges } from './mesh/actions'
 export {
   blurRampHandleAt,
   BLUR_RAMP_HANDLE,
@@ -25,6 +29,19 @@ export {
   type BlurRampHandle,
   type BlurRampLayout
 } from './handles/blur-ramp'
+export {
+  editedShader,
+  hasShaderHandles,
+  SHADER_HANDLE,
+  shaderHandleAgain,
+  shaderHandleAt,
+  shaderHandleLayout,
+  shaderHandleProp,
+  shaderHandles,
+  withShaderHandleAt,
+  type PlacedShaderHandle,
+  type ShaderHandle
+} from './handles/shader'
 export type { SelectionSpacing } from './alignment'
 export type { MovePlace } from './undo'
 export type { AttachModifiers } from './connectors/attach'
@@ -40,10 +57,34 @@ export {
   pickEditorViewState
 } from './state/view'
 export { createDefaultEditorState, createEditor } from './create'
-export { DEFAULT_VIEWPORT_CHROME, type ViewportInsets } from './viewport/actions'
+export {
+  LayerThumbnails,
+  type LayerThumbnail,
+  type LayerThumbnailHost,
+  type LayerThumbnailListener,
+  type LayerThumbnailOptions,
+  type LayerThumbnailRequest
+} from './thumbnails/layers'
+export { DEFAULT_VIEWPORT_CHROME, NO_INSETS, type ViewportInsets } from './viewport/actions'
 export { executeAtomicTool, type AtomicToolOptions } from './history/atomic-tool'
-export { isEmptyDocumentChange, type DocumentChange } from './history/document-change'
-export type { RecordEditOptions } from './history/edit'
+export {
+  isEmptyDocumentChange,
+  type DocumentChange,
+  type DocumentSettings,
+  type SelectionChange
+} from './history/document-change'
+export type { RecordEditOptions, RecordMadeEditOptions } from './history/edit'
+export type {
+  DocumentUndoChange,
+  EditorUndoEntry,
+  EditorUndoStep,
+  EditorUndoManager,
+  PathSessionUndoChange,
+  PenPathUndoChange,
+  SlideViewUndoChange,
+  TextReachUndoChange,
+  UndoChange
+} from './history/step'
 export type { PageSnapshot } from './history/snapshot/page'
 export { graphFromDocumentChange, graphFromPageSnapshot } from './history/snapshot/graph'
 export type { ClipboardPayload, ClipboardSnapshot, CopyOptions } from './clipboard/copy'
@@ -51,6 +92,17 @@ export type { PastedTextLink } from './clipboard/web'
 export { pastedPropertyChanges } from './clipboard/paste/properties'
 export { resolvePasteTarget } from './clipboard/paste/target'
 export { playIslandRoots, slideIslandRoots } from './play/islands'
+export {
+  liveFrames,
+  liveTimelineTime,
+  type FramePlay,
+  type FramePlayState,
+  type LiveFrame,
+  type LiveIsland,
+  type LiveFrames,
+  type LiveInputs
+} from './play/in-place'
+export { previewMoving, previewSeconds } from './views/preview'
 export { resolvePlayState, type InstanceState } from './play/states'
 export {
   canvasRootId,
@@ -65,6 +117,7 @@ export type {
   EditorProfileInputs,
   EditorRestrictions,
   LayerEdits,
+  LiveRun,
   PathEdits
 } from './views'
 export type { ShaderRasterizer } from './shaders/types'
@@ -107,6 +160,8 @@ export {
 export type { EyedropperTarget, ScenePixels } from './eyedropper'
 export type { RenameSelectionOptions, RenameSelectionPreview } from './structure/rename'
 export type { EditorToolDef } from './tool-registry'
+export type { SpecBlockDirection } from './specs/blocks'
+export type { SpecFormatting, SpecMark } from './specs/format'
 export type {
   VariantConflict,
   VariantMutationResult,
@@ -118,6 +173,7 @@ export type {
   EditorEventName,
   EditorEvents,
   RenderVersions,
+  RepaintRequest,
   EditorOptions,
   EditorState,
   EditorSharedState,
@@ -127,5 +183,7 @@ export type {
   ShapeHandleHover,
   BlurRampEdit,
   GradientEdit,
+  MeshEdit,
+  ShaderEdit,
   Tool
 } from './types'

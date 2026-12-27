@@ -6,11 +6,14 @@
 schema_version = 2
 
 # Anyone may open the editor and shared files, and anyone may sign up: the beta is open to testers.
+# The editor works without signing in on files on the person's own device, so an agent can pair
+# with it without an account.
 [deployment]
 mode = "official"
 public_url = "https://cloud.openpencil.dev"
 indexing = "allow"
 local_editor = true
+agent_pairing = true
 # Editors from 0.17.0 on show Cloud in Settings and Home and offer sign-in; earlier ones keep the
 # waitlist they were built with.
 listing = { minimum_editor_version = "0.17.0" }
@@ -25,8 +28,13 @@ mode = "open"
 # Where reports about documents go; open sign-up sends nothing here.
 notification_emails = ["admin@openpencil.dev"]
 
+# Accounts that have a password, such as the one app directory reviewers use, sign in with it at
+# /auth/sign-in?method=password. Sign-in pages offer only Google and Apple, and nobody makes a new
+# password account.
 [authentication.email_password]
-enabled = false
+enabled = true
+sign_up = false
+listed = false
 
 # Deployment administrators confirm a second step before the admin console opens.
 [authentication.mfa]
@@ -136,8 +144,10 @@ tour = "9116c412-c106-4cf0-9821-6013cdb587ca"
 provider = "posthog"
 include_ids = true
 
-# OAuth stays off for now. When it goes on, apps can create documents through the API, and those
-# have no file until an editor saves one: editors before the first release with hosted MCP (#2330)
-# cannot open them. So turn on [oauth] together with `minimum_editor_version` under [deployment],
-# set to that release, which asks older desktop apps to update. Browser editors come from the
-# server and are always current.
+# Apps such as ChatGPT, Claude, and Grok connect to accounts through OAuth and the MCP endpoint at
+# /mcp. A document an app creates has no file until an editor saves one, and desktop editors before
+# 0.18.0, the first release with hosted MCP (#2330), cannot open it; browser editors come from the
+# server and are always current. Once 0.18.0 is released, set `minimum_editor_version = "0.18.0"`
+# under [deployment], which asks older desktop apps to update.
+[oauth]
+enabled = true

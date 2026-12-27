@@ -1,13 +1,17 @@
 import { expect, test } from 'bun:test'
 
 import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
-import { sceneNodeToKiwi } from '#fig/node-change/index'
-import { snapshotInstanceGeometry } from '#fig/node-change/instance/geometry'
+import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
+import {
+  forEachExportedOverride,
+  snapshotInstanceGeometry
+} from '#fig/node-change/instance/geometry'
 
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 function fixture() {
   const graph = new SceneGraph()
@@ -32,16 +36,6 @@ test('geometry snapshots merge retained fields without authoring claims or mutat
   expect(result).toEqual([{ fontSize: 24 }, { guidPath, fontSize: 12, size: { x: 10, y: 20 } }])
   expect(retained).toEqual(before)
   expect(owner.instanceOverrides.self.size).toBe(0)
-})
-
-test('geometry snapshots reject ambiguous occurrence addresses', () => {
-  const { graph, source, owner } = fixture()
-  graph.createNode('RECTANGLE', owner.id, { componentId: source.id })
-  expect(() =>
-    snapshotInstanceGeometry(graph, owner, stringToGuid, [], (node) => ({
-      size: { x: node.width, y: node.height }
-    }))
-  ).toThrow('Ambiguous instance geometry address')
 })
 
 // Figma saves layers that have no override key with the unset GUID, so many siblings share it.
@@ -99,10 +93,66 @@ test('layers saved with the unset override key keep distinct geometry addresses'
     1,
     { value: 10 },
     graph,
-    []
+    new FigBlobTable()
   )
   const derived = (change.derivedSymbolData ?? []) as DerivedSymbolOverride[]
   const paths = derived.map((entry) => JSON.stringify(entry.guidPath?.guids))
   expect(paths).toHaveLength(2)
   expect(new Set(paths).size).toBe(2)
+})
+
+test('an outline neither an instance layer nor its component has does not survive from the opened file', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const component = graph.createNode('COMPONENT', page.id, { width: 20, height: 20 })
+  graph.createNode('RECTANGLE', component.id, { width: 20, height: 20 })
+  const instance = expectDefined(graph.createInstance(component.id, page.id))
+  const derived = () => {
+    const [change] = sceneNodeToKiwi(
+      instance,
+      { sessionID: 0, localID: 1 },
+      1,
+      { value: 10 },
+      graph,
+      new FigBlobTable()
+    )
+    return (change.derivedSymbolData ?? []) as DerivedSymbolOverride[]
+  }
+  const [entry] = derived()
+  // The file saved an outline for the layer, which an edit has since cleared.
+  instance.source.fig.derivedSymbolData = [
+    {
+      guidPath: entry.guidPath,
+      fillGeometry: [
+        { windingRule: 'NONZERO', commandsBlob: { __openPencilFigmaBlob: new Uint8Array([0]) } }
+      ]
+    }
+  ]
+
+  expect(derived().map((saved) => 'fillGeometry' in saved)).toEqual([false])
+})
+
+test('an instance placed in owned slot content declares its own overrides', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const icon = graph.createNode('COMPONENT', page, { name: 'Icon' })
+  const panel = graph.createNode('COMPONENT', page, {
+    name: 'Panel',
+    componentPropertyDefinitions: [{ id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }]
+  })
+  graph.createNode('FRAME', panel.id, {
+    name: 'Body',
+    componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+  })
+  const instance = expectDefined(graph.createInstance(panel.id, page))
+  const slot = graph.getChildren(instance.id)[0]
+  graph.updateNode(instance.id, { componentPropertyAssignments: { body: '' } })
+  const placed = expectDefined(graph.createInstance(icon.id, slot.id))
+  graph.updateNode(placed.id, { opacity: 0.5 })
+  recordInstanceOverride(graph, placed.id, ['opacity'])
+
+  const declared: string[] = []
+  forEachExportedOverride(graph, placed, (target, field) => declared.push(`${target.id}:${field}`))
+
+  expect(declared).toEqual([`${placed.id}:opacity`])
 })

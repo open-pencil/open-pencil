@@ -43,10 +43,17 @@ export const filesMessageDefaults = {
   newTab: 'New tab',
   home: 'Home',
   closeTab: params('Close {name}'),
+  /** Under a tab's preview: "Edited 5 min. ago", "Edited yesterday", "Edited Oct 19". */
+  tabEdited: params('Edited {time}'),
   unsavedChanges: 'Unsaved changes',
   saveBeforeClosing: params('Save changes to “{name}”?'),
   saveBeforeClosingDescription: 'Your changes will be discarded if you close without saving.',
   discard: 'Don’t Save',
+  replaceChangedFile: params('“{name}” changed on disk. Replace it?'),
+  replaceChangedFileDescription:
+    'Another program changed this file after you opened it. Replacing it discards those changes; reloading discards yours.',
+  replaceFile: 'Replace',
+  reloadFile: 'Reload',
   clipboardImageUnavailableWeb:
     'Pasted design includes 1 image that cannot be loaded in the web app. Use the desktop app to include it.',
   clipboardImagesUnavailableWeb: params(
@@ -66,13 +73,13 @@ export const filesMessageDefaults = {
   recentFilesDescription: 'Continue working on a design or start a new one.',
   noRecentFiles: 'No recent files yet',
   noRecentFilesDescription: 'Files you open in the desktop app will appear here.',
+  noRecentFilesWorkspaceDescription: 'Files you open from a workspace will appear here.',
   noRecentDesigns: 'No recent designs',
   noRecentBoards: 'No recent boards',
   noRecentSlides: 'No recent slides',
   searchFiles: 'Search files…',
   searchRecentAndStorageFiles: 'Search recent and storage files…',
   newDesign: 'New design',
-  newFile: 'New file',
   createDesign: 'Design',
   createBoard: 'Board',
   createSlides: 'Slides',
@@ -89,5 +96,11 @@ export const filesMessageDefaults = {
   deleteDocumentFailed: params('Couldn’t delete “{name}”. Try again.'),
   saveAsPrompt: 'Save as:',
   browserFileAPINotSupported:
-    "Your browser doesn't support the local file API. Files will be downloaded instead of saved in place."
+    "Your browser doesn't support the local file API. Files will be downloaded instead of saved in place.",
+  preparingDocument: 'Preparing document',
+  designFileType: 'Design file',
+  libraryFileType: 'Library file',
+  figmaFileType: 'Figma file',
+  figJamFileType: 'FigJam board',
+  figmaSlidesFileType: 'Figma Slides deck'
 } as const

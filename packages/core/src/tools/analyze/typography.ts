@@ -8,6 +8,23 @@ import { defineTool } from '#core/tools/schema'
 
 import { analysisLimitInputSchema } from './schema'
 
+/** A text style the page uses: family, size, weight, and line height, with its use count. */
+export interface TypographyStyle {
+  family: string
+  size: number
+  weight: number
+  lineHeight: string
+  count: number
+}
+
+/** `analyze_typography`: the page's text styles, or their counts by one property. */
+export type AnalyzeTypographyResult = { totalTextNodes: number } & (
+  | { uniqueStyles: number; styles: TypographyStyle[] }
+  | { groups: { family: string; count: number }[] }
+  | { groups: { size: number; count: number }[] }
+  | { groups: { weight: number; count: number }[] }
+)
+
 export const analyzeTypography = defineTool({
   name: 'analyze_typography',
   description:
@@ -19,13 +36,10 @@ export const analyzeTypography = defineTool({
       v.pipe(v.picklist(['family', 'size', 'weight']), v.description('Group results by a property'))
     )
   }),
-  execute: (figma, args) => {
+  execute: (figma, args): AnalyzeTypographyResult => {
     const limit = args.limit
     const page = figma.currentPage
-    const styleMap = new Map<
-      string,
-      { family: string; size: number; weight: number; lineHeight: string; count: number }
-    >()
+    const styleMap = new Map<string, TypographyStyle>()
     let totalTextNodes = 0
 
     page.findAll((node) => {

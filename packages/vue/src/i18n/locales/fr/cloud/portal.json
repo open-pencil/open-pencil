@@ -45,6 +45,7 @@
   "failureUnavailable": "Une erreur s’est produite sur le serveur. Réessayez dans un instant.",
   "failureCancelled": "La connexion a été annulée.",
   "failureEnrollmentClosed": "Ce serveur n’accepte pas de nouveaux comptes.",
+  "failureEmailUnverified": "Votre fournisseur n’a pas vérifié cette adresse e-mail. Vérifiez-la chez lui, puis reconnectez-vous.",
   "checkEmailTitle": "Consultez vos e-mails",
   "checkEmailDescription": "Nous avons envoyé un lien à {email}. Ouvrez-le sur cet appareil pour terminer la création de votre compte.",
   "sendAgain": "Renvoyer",

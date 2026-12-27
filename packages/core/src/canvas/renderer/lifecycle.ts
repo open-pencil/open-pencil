@@ -1,4 +1,8 @@
+import { releaseTitleIcons } from '#core/canvas/labels/title/buttons/draw'
+import { releaseLottieFrames } from '#core/canvas/lottie/frames'
+import { releaseMeshCache } from '#core/canvas/mesh/fill'
 import { disposeNodeEditPaints } from '#core/canvas/overlays/node-edit'
+import { clearPatternTiles } from '#core/canvas/patterns/tiles'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { fontManager } from '#core/text/font/manager'
 
@@ -11,6 +15,7 @@ function disposePathCaches(r: SkiaRenderer): void {
   r.textCaches.glyphSilhouettes.clear()
   r.textCaches.derivedGlyphPaths.clear()
   r.textCaches.emojiImages.clear()
+  r.textCaches.strokes.clear()
 }
 
 /** Frees every live image `r`'s surface holds and forgets those an earlier surface held. */
@@ -42,6 +47,7 @@ export function destroyRenderer(r: SkiaRenderer): void {
   releaseDocumentSurface(r)
   disposePathCaches(r)
   r.renderedBounds.dispose()
+  r.layoutGrids.release()
   r.fillPaint.delete()
   releaseCompiledShaders(r.shaders)
   r.strokePaint.delete()
@@ -65,16 +71,21 @@ export function destroyRenderer(r: SkiaRenderer): void {
   r.penVertexStroke.delete()
   r.effectLayerPaint.delete()
   r.glassMaps.clear()
+  releaseMeshCache(r.meshes)
+  releaseLottieFrames(r)
+  releaseTitleIcons(r)
   r.imageFilterCache.clear()
   r.maskFilterCache.clear()
   r.dashEffects.clear()
   disposeNodeEditPaints(r.nodeEditPaints)
   clearNodePictures(r)
   r.issueMarkerStage.clear()
+  r.textMatchStage.clear()
   r.labelParagraphCache.clear()
   r.textPreparationCache.clear()
+  clearPatternTiles(r)
   r.tiledScene.destroy()
-  r.wholeScene.picture?.delete()
+  r.wholeScene.pictures.release()
   r.profiler.destroy()
   r.surface.dispose()
 }

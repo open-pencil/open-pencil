@@ -57,3 +57,13 @@ export const tokenUsageDisplay = computed({
     }
   }
 })
+
+export const promptSuggestions = computed({
+  get: () => appPreferences.value.chat.promptSuggestions,
+  set: (promptSuggestions: boolean) => {
+    appPreferences.value = {
+      ...appPreferences.value,
+      chat: { ...appPreferences.value.chat, promptSuggestions }
+    }
+  }
+})

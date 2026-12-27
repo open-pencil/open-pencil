@@ -6,6 +6,7 @@ export const FEATURE_KINDS = [
   'interactive',
   'tokens',
   'shaders',
+  'slides',
   'linting',
   'ai',
   'collab',

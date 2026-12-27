@@ -2,7 +2,7 @@ import { ref, type Ref } from 'vue'
 
 import { getActiveEditorStoreOrNull, type EditorStore } from '@/app/editor/active-store'
 
-export type PropertiesTab = 'design' | 'animate' | 'code' | 'ai' | 'lint'
+export type PropertiesTab = 'design' | 'motion' | 'animate' | 'code' | 'ai' | 'lint'
 
 /** The properties panel's tab; `ai` shows the chat. */
 export const propertiesTab = ref<PropertiesTab>('design')
@@ -24,6 +24,24 @@ export function floatingChatOpen(store: EditorStore): Ref<boolean> {
 
 export function showChatPanel(): void {
   propertiesTab.value = 'ai'
+}
+
+/**
+ * Opens the chat where this document shows it: in the properties panel, floating over the canvas
+ * while the panels are hidden, or in the drawer on a phone.
+ */
+export function openChat(store: EditorStore, mobile: boolean): void {
+  if (mobile) {
+    store.state.activeRibbonTab = 'ai'
+    if (store.state.mobileDrawerSnap === 'closed') store.state.mobileDrawerSnap = 'half'
+  } else if (!store.state.showUI) {
+    floatingChatOpen(getActiveEditorStoreOrNull() ?? store).value = true
+  } else showChatPanel()
+}
+
+/** Shows the Code tab, which edits a selected spec's Markdown live. */
+export function showCodePanel(): void {
+  propertiesTab.value = 'code'
 }
 
 /**

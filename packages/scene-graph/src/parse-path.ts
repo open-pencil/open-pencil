@@ -55,6 +55,21 @@ export function parseSVGPathData(
   return parsePath(d, windingRule, { ...options, strictCommands: false })
 }
 
+/**
+ * Parse one of a vector's paths as Figma writes them, `{ windingRule, data }` with `NONE` for an
+ * open path, but with any command SVG has, as an author writes a path: relative commands, `H`, `V`,
+ * and arcs read as the curves they draw.
+ */
+export function parseVectorPathData(
+  d: string,
+  windingRule: VectorPathWindingRule
+): SVGPathParseResult {
+  return parsePath(d, windingRule, {
+    includeOpenRegions: windingRule !== 'NONE',
+    strictCommands: false
+  })
+}
+
 /** Parse the strict absolute command subset accepted by Figma's VectorPath API. */
 export function parsePluginVectorPath(
   d: string,

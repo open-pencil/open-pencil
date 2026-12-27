@@ -109,10 +109,13 @@ export function createComponentSyncScheduler(
     // Import/materialization has already resolved component overrides. These updates
     // are not authored component edits and must not reset instances to their defaults.
     // Layout's own writes are results, not edits: it lays out the instances too, and the edit
-    // that made it run has already scheduled its sync.
+    // that made it run has already scheduled its sync. A collaborator's change arrives with its
+    // instances already synced; syncing them again here would copy new layers in twice (#2451).
     const graph = getGraph()
     if (syncPaused || isFlushingComponentSync) return
-    if (graph.isApplyingImportedState || graph.isApplyingLayout) return
+    if (graph.isApplyingImportedState || graph.isApplyingLayout || graph.isApplyingPeerChanges) {
+      return
+    }
     if (!pendingComponentSync) {
       pendingComponentSync = new Set()
       queueMicrotask(flushComponentSync)

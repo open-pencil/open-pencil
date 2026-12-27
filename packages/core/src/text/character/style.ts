@@ -18,6 +18,7 @@ import {
   styleDetachmentChanges
 } from '@open-pencil/scene-graph/shared-styles'
 import { appendStyleRun, characterOverrides } from '@open-pencil/scene-graph/text'
+import { paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
 /** A character's style: the text's own, with its run's overrides over it. */
 export type CharacterStyle = Required<
@@ -41,8 +42,8 @@ export type CharacterStyle = Required<
 > & {
   fontStyle: string | null
   lineHeight: TextLength | null
-  textDecorationThickness: number | null
-  textUnderlineOffset: number | null
+  textDecorationThickness: TextLength | null
+  textUnderlineOffset: TextLength | null
   hyperlink: HyperlinkTarget | null
   textStyleId: string | null
   fillStyleId: string | null
@@ -137,13 +138,36 @@ function definedOverrides(style: CharacterStyleOverride): Partial<CharacterStyle
   return defined as Partial<CharacterStyle>
 }
 
-/** Style runs with no override that only repeats the text's own value. */
+/** The bindings of fills' colours among `bound`, as `field=id` pairs in order. */
+function fillBindingPairs(bound: Readonly<Record<string, string>> | undefined): string[] {
+  return Object.entries(bound ?? {})
+    .filter(([field]) => field.startsWith('fills/'))
+    .map(([field, id]) => `${field}=${id}`)
+    .sort()
+}
+
+/**
+ * Whether a range's fills bind otherwise than the layer's, so that it keeps them even where
+ * they look like the layer's: bound on its own, or left unbound where the layer's are bound.
+ */
+function bindsFillsApart(node: SceneNode, style: CharacterStyleOverride): boolean {
+  return !isEqual(fillBindingPairs(style.boundVariables), fillBindingPairs(node.boundVariables))
+}
+
+/**
+ * Style runs with no override that only repeats the text's own value. Fills a range binds
+ * otherwise than the text stay its own even where they look like the text's, so a binding has its
+ * paint to colour, and an unbound range does not follow the text's variable.
+ */
 function withoutRedundantOverrides(node: SceneNode, runs: StyleRun[]): StyleRun[] {
   const base = nodeStyle(node)
   const result: StyleRun[] = []
   for (const run of runs) {
     const repeated = CHARACTER_STYLE_KEYS.filter(
-      (key) => run.style[key] !== undefined && isEqual(run.style[key], base[key])
+      (key) =>
+        run.style[key] !== undefined &&
+        isEqual(run.style[key], base[key]) &&
+        !(key === 'fills' && bindsFillsApart(node, run.style))
     )
     // A key a copy left undefined overrides nothing either.
     appendStyleRun(result, run.start, run.length, omitBy(omit(run.style, repeated), isUndefined))
@@ -152,21 +176,14 @@ function withoutRedundantOverrides(node: SceneNode, runs: StyleRun[]): StyleRun[
 }
 
 /**
- * A style for a range, or one per font size for a length given in percent of the font size,
- * which characters of each size resolve to their own length.
- */
-export type TextStylePatch = CharacterStyleOverride | ((fontSize: number) => CharacterStyleOverride)
-
-/**
  * The styles characters leave when `style` changes what a style gave them, as a text leaves its
  * own: a font size leaves the text style, and fills leave the fill style.
  */
 function detachedStyles(
   node: SceneNode,
   current: CharacterStyleOverride,
-  style: CharacterStyleOverride | undefined
+  style: CharacterStyleOverride
 ): CharacterStyleOverride {
-  if (!style) return {}
   const styled = { ...node, ...current }
   const changes = pick(style, [...TEXT_STYLE_KEYS, 'fills', 'textStyleId', 'fillStyleId'])
   const detached = styleDetachmentChanges(styled, changes)
@@ -194,7 +211,7 @@ function withoutBindingsStyleTakesOver(
   if (!own || !tookStyle) {
     return after
   }
-  const kept = omitBy(own, (_value, field) => isTextStyleField(field))
+  const kept = omit(own, Object.keys(own).filter(isTextStyleField))
   return isEmptyObject(kept) ? omit(after, ['boundVariables']) : { ...after, boundVariables: kept }
 }
 
@@ -203,7 +220,7 @@ export function styleRunsWithPatch(
   node: SceneNode,
   start: number,
   end: number,
-  patch: TextStylePatch
+  patch: CharacterStyleOverride
 ): StyleRun[] {
   return styleRunsWithPatchOver(node, [[start, end]], patch)
 }
@@ -212,21 +229,13 @@ export function styleRunsWithPatch(
 export function styleRunsWithPatchOver(
   node: SceneNode,
   ranges: ReadonlyArray<readonly [number, number]>,
-  patch: TextStylePatch
+  patch: CharacterStyleOverride
 ): StyleRun[] {
   const length = node.text.length
   const chars = characterOverrides(node.styleRuns, length)
-  const sized = typeof patch === 'function' ? patch : null
-  const patches = new Map<number, CharacterStyleOverride>()
   for (const [start, end] of ranges) {
     for (let index = start; index < end; index++) {
-      let style = sized ? undefined : (patch as CharacterStyleOverride)
-      if (sized) {
-        const fontSize = chars[index].fontSize ?? node.fontSize
-        style = patches.get(fontSize) ?? sized(fontSize)
-        patches.set(fontSize, style)
-      }
-      const restyled = { ...chars[index], ...style, ...detachedStyles(node, chars[index], style) }
+      const restyled = { ...chars[index], ...patch, ...detachedStyles(node, chars[index], patch) }
       chars[index] = withoutBindingsStyleTakesOver(node, chars[index], restyled)
     }
   }
@@ -241,13 +250,25 @@ export function styleRunsWithPatchOver(
 }
 
 /**
+ * A range's style without the variables of its own fills, which fills set on the text replace.
+ * The range keeps its binding map, even empty, so the layer's bindings it hid stay hidden.
+ */
+function withoutFillBindings(style: CharacterStyleOverride): CharacterStyleOverride {
+  if (!style.boundVariables) return style
+  const bound: TextBoundVariables = {}
+  for (const [field, variableId] of Object.entries(style.boundVariables)) {
+    if (paintBindingTarget(field)?.list !== 'fills') bound[field] = variableId
+  }
+  return { ...style, boundVariables: bound }
+}
+
+/**
  * The change that sets a style for the whole text, as Figma's node setters do: the text takes
  * the value and no range keeps one of its own.
  */
 export function textStyleChanges(
   node: SceneNode,
-  changes: Partial<Pick<SceneNode, TextStyleKey | 'textStyleId' | 'fillStyleId'>>,
-  sized?: (fontSize: number) => CharacterStyleOverride
+  changes: Partial<Pick<SceneNode, TextStyleKey | 'textStyleId' | 'fillStyleId'>>
 ): Partial<SceneNode> {
   const changed = Object.keys(changes) as (keyof CharacterStyleOverride)[]
   // A style a range keeps no longer gives it what the whole text now sets.
@@ -262,15 +283,13 @@ export function textStyleChanges(
       ? (['fontStyle'] as const)
       : [])
   ]
-  const runs = node.styleRuns.map((run) => ({ ...run, style: omit(run.style, keys) }))
-  const updated = { ...node, ...changes }
-  const styleRuns = withoutRedundantOverrides(updated, runs)
-  // A percent gives characters of another size their own length.
-  if (!sized) return { ...changes, styleRuns }
-  return {
-    ...changes,
-    styleRuns: styleRunsWithPatch({ ...updated, styleRuns }, 0, node.text.length, sized)
-  }
+  const runs = node.styleRuns.map((run) => ({
+    ...run,
+    style: changed.includes('fills')
+      ? withoutFillBindings(omit(run.style, keys))
+      : omit(run.style, keys)
+  }))
+  return { ...changes, styleRuns: withoutRedundantOverrides({ ...node, ...changes }, runs) }
 }
 
 /**
@@ -287,11 +306,16 @@ export function layerTextStyleChanges(
 }
 
 /**
- * The style a text layer shows as its own: its first character's, which a range may set; the
- * panel shows it, as it shows the first selected character's while text is edited.
+ * The style a text layer shows as its own: its first character's, with the text and fill styles it
+ * uses, which a range may set; the panel shows it, as it shows the first selected character's while
+ * text is edited.
  */
 export function shownTextStyle(node: SceneNode): Partial<SceneNode> | null {
   if (node.type !== 'TEXT' || node.styleRuns.length === 0 || node.text.length === 0) return null
   const [style] = characterStyles(node, 0, 1)
-  return pick(style, TEXT_STYLE_KEYS)
+  return {
+    ...pick(style, TEXT_STYLE_KEYS),
+    textStyleId: style.textStyleId,
+    fillStyleId: style.fillStyleId
+  }
 }

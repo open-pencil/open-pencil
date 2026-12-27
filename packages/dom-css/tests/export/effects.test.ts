@@ -28,7 +28,9 @@ function style(type: SceneNode['type'], effects: Effect[]) {
     effects
   })
   const [element] = sceneNodeToDesignDocument(graph, node.id).children
-  if (element?.type !== 'element') throw new Error('Expected an element')
+  if (element?.type !== 'element') {
+    throw new Error('Expected an element')
+  }
   return element.inlineStyle
 }
 
@@ -44,7 +46,9 @@ describe('effects in HTML export', () => {
     graph.bindVariable(node.id, 'effects/0/radius', blur.id)
     graph.bindVariable(node.id, 'effects/1/radius', soft.id)
     const [element] = sceneNodeToDesignDocument(graph, node.id).children
-    if (element?.type !== 'element') throw new Error('Expected an element')
+    if (element?.type !== 'element') {
+      throw new Error('Expected an element')
+    }
     // Each effect reads its own binding.
     expect(element.inlineStyle?.filter).toBe('blur(calc(var(--blur-md) * 0.43))')
     expect(element.inlineStyle?.['box-shadow']).toContain('calc(var(--shadow-soft) * 0.86)')

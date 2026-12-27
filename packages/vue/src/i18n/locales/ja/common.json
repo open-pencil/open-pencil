@@ -46,5 +46,6 @@
   "browserSupport": "ブラウザーの対応状況を確認",
   "showPassword": "パスワードを表示",
   "hidePassword": "パスワードを隠す",
+  "selected": "選択中",
   "typeToConfirm": "確認のため「{text}」と入力してください。"
 }

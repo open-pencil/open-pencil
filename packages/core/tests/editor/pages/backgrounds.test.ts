@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { setRawFields } from '#core-tests/helpers/fig/raw-fields'
+
 import { createDefaultEditorState, createDocumentGraph, createEditor } from '@open-pencil/core'
 import { BOARD_PAGE_BACKGROUND } from '@open-pencil/core/constants'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
@@ -22,7 +24,7 @@ const rgb = ({ r, g, b }: Color) => ({ r, g, b })
 function importedGraph() {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
-  page.source.fig.rawNodeFields.backgroundColor = { ...navy }
+  setRawFields(page, { backgroundColor: { ...navy } })
   return graph
 }
 

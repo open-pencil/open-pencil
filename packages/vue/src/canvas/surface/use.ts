@@ -1,4 +1,4 @@
-import { useElementSize } from '@vueuse/core'
+import { useElementSize, useElementVisibility } from '@vueuse/core'
 import type { Ref } from 'vue'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
@@ -9,6 +9,7 @@ import {
   useCanvasSurfaceLifecycle
 } from '#vue/canvas/surface/lifecycle'
 import { createCanvasHitTests, createRulerVisibility } from '#vue/canvas/surface/overlays'
+import { useTimelinePlayback } from '#vue/canvas/surface/playback'
 import { useShaderPlayback } from '#vue/canvas/surface/shader/playback'
 import type { UseCanvasOptions } from '#vue/canvas/surface/types'
 
@@ -56,11 +57,20 @@ export function useCanvas(
   if (options?.layer !== 'overlays') {
     // The view's size in CSS pixels, which the editor's pan and zoom map the page onto.
     const viewport = useElementSize(canvasRef)
+    // A page can hold several canvases, as the docs site's feature stages do; one scrolled away
+    // stops playing its shaders. A browser without IntersectionObserver counts it as shown.
+    const onPage = useElementVisibility(canvasRef, { initialValue: true })
+    useTimelinePlayback(
+      editor,
+      () => options?.getRenderState?.() ?? editor.state,
+      surface.markDirty
+    )
     useShaderPlayback({
       editor,
       getRenderer: surface.getRenderer,
       getView: () => options?.getRenderState?.() ?? editor.state,
       getViewport: () => ({ width: viewport.width.value, height: viewport.height.value }),
+      onPage: () => onPage.value,
       markDirty: surface.markDirty
     })
   }
@@ -70,7 +80,9 @@ export function useCanvas(
     hitTestComponentLabel,
     hitTestFrameTitle,
     hitTestIssueMarker,
-    hitTestStatusLabel
+    hitTestStatusLabel,
+    hitTestTitleButton,
+    hitTestTitleRow
   } = createCanvasHitTests(editor, surface.getRenderer)
 
   return {
@@ -81,6 +93,8 @@ export function useCanvas(
     hitTestComponentLabel,
     hitTestFrameTitle,
     hitTestIssueMarker,
-    hitTestStatusLabel
+    hitTestStatusLabel,
+    hitTestTitleButton,
+    hitTestTitleRow
   }
 }

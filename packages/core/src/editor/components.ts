@@ -10,6 +10,7 @@ import { createSlotActions } from './components/slots'
 import { createSlotAuthoringActions } from './components/slots/authoring'
 import { createVariantActions } from './components/variants'
 import { applyVariantProperties, variantSetProps } from './components/variants/set'
+import { recordEdit } from './history/edit'
 import type { EditorContext } from './types'
 
 export function createComponentActions(ctx: EditorContext) {
@@ -23,27 +24,15 @@ export function createComponentActions(ctx: EditorContext) {
   ) {
     if (selectedNodes.length === 0) return
 
-    const prevSelection = new Set(ctx.state.selectedIds)
-
     if (selectedNodes.length === 1) {
       const node = selectedNodes[0]
-      const prevType = node.type
 
       if (node.type === 'COMPONENT') return
 
       if (becomesComponent(node)) {
-        ctx.graph.updateNode(node.id, { type: 'COMPONENT' })
-        ctx.setSelectedIds(new Set([node.id]))
-        ctx.undo.push({
-          label: 'Create component',
-          forward: () => {
-            ctx.graph.updateNode(node.id, { type: 'COMPONENT' })
-            ctx.setSelectedIds(new Set([node.id]))
-          },
-          inverse: () => {
-            ctx.graph.updateNode(node.id, { type: prevType })
-            ctx.setSelectedIds(prevSelection)
-          }
+        recordEdit(ctx, { label: 'Create component', selection: 'restore' }, () => {
+          ctx.graph.updateNode(node.id, { type: 'COMPONENT' })
+          ctx.setSelectedIds(new Set([node.id]))
         })
         return
       }

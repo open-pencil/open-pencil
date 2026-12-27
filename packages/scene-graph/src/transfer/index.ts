@@ -9,7 +9,6 @@ export {
   type VariableTransferReferences
 } from './variables'
 export {
-  instanceSwapPropertyIds,
   remapCopiedReferences,
   resolvedReferences,
   type CopiedReferenceOptions,
@@ -23,3 +22,9 @@ export {
   type LayerDependencies
 } from './dependencies'
 export { remappedResourceReferences, type ResourceReferences } from './resources'
+export {
+  libraryModeOf,
+  matchLibraryResources,
+  withoutLibraryKey,
+  type LibraryReuse
+} from './library'

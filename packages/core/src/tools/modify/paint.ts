@@ -8,7 +8,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { graphOf } from '#core/figma-api/graph'
 import { storeImage } from '#core/figma-api/images'
-import { defineTool, nodeIdInputSchema, toolNumber } from '#core/tools/schema'
+import { defineTool, nodeIdInputSchema, toolNumber, nodeNotFound } from '#core/tools/schema'
 
 export const setFill = defineTool({
   name: 'set_fill',
@@ -31,7 +31,7 @@ export const setFill = defineTool({
   }),
   execute: (figma, { id, color, color_end, gradient }) => {
     const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return nodeNotFound(id)
 
     const c = parseColor(color, graphOf(figma).documentColorSpace)
 
@@ -95,7 +95,7 @@ export const setStroke = defineTool({
   }),
   execute: (figma, { id, color, weight, align }) => {
     const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return nodeNotFound(id)
 
     const c = parseColor(color, graphOf(figma).documentColorSpace)
     node.strokes = [{ type: 'SOLID', color: c }]
@@ -129,7 +129,7 @@ export const setImageFill = defineTool({
   }),
   execute: (figma, { id, image_data, scale_mode }) => {
     const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return nodeNotFound(id)
     const bytes = imageDataBytes(image_data)
     if (!bytes) return { error: 'image_data is neither valid Base64 nor a data URL' }
     const imageHash = storeImage(graphOf(figma), bytes)

@@ -1,0 +1,10 @@
+{
+  "opening": "Otwieranie dokumentu…",
+  "unavailable": "Tego dokumentu nie można tu wyświetlić.",
+  "fullScreen": "Pełny ekran",
+  "exitFullScreen": "Zamknij pełny ekran",
+  "copyLink": "Kopiuj link",
+  "copied": "Skopiowano",
+  "openInEditor": "Otwórz w OpenPencil",
+  "linkFailed": "Link nie otworzył się tutaj. Skopiuj go zamiast tego."
+}

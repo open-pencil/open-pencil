@@ -1,6 +1,5 @@
 import { normalizedFilename } from '#lint/support/context.ts'
 import type { RuleDefinition } from '#lint/support/types.ts'
-import type { VueTemplateNode } from '#lint/support/vue.ts'
 import {
   VUE_ELEMENT_NODE,
   VUE_DIRECTIVE_NODE,
@@ -10,6 +9,7 @@ import {
   vueTemplateAst,
   walkVueTemplateAst
 } from '#lint/support/vue.ts'
+import type { VueTemplateNode } from '#lint/support/vue.ts'
 import type { TSESTree } from '@typescript-eslint/utils'
 import { ElementTypes } from '@vue/compiler-core'
 

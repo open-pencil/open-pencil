@@ -1,16 +1,19 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import type * as SizingFixture from '#tests/helpers/canvas/instance-sizing'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 test.use({ viewport: { width: 900, height: 700 } })
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
 test('Fill instances wrap inside narrower parents after component synchronization', async () => {
-  await editor.page.evaluate(async () => {
+  const instanceSizingModule = await pageModule<typeof SizingFixture>(
+    editor.page,
+    '/tests/helpers/canvas/instance-sizing.ts'
+  )
+  await instanceSizingModule.evaluate(async ({ createInstanceSizingScene }) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
-    const fixtureURL = '/tests/helpers/canvas/instance-sizing.ts'
-    const { createInstanceSizingScene }: typeof SizingFixture = await import(fixtureURL)
     const { boardId, componentId } = await createInstanceSizingScene(
       store.graph,
       store.state.currentPageId

@@ -13,7 +13,8 @@ export {
 } from '#vue/controls/binding-provider/open-pencil'
 export {
   createAndBindNumberVariable,
-  useNumberBindingProvider
+  useNumberBindingProvider,
+  type NumberBindingPath
 } from '#vue/controls/binding-provider/number'
 export type {
   BindingMutationSource,

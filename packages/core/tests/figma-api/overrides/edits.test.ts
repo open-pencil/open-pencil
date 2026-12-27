@@ -5,12 +5,12 @@ import { createAPI, solidFill } from '#core-tests/helpers/figma-api'
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
-import { hasInstanceOverride } from '@open-pencil/scene-graph/instances'
-import { getInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { getLayerOverride, hasInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 
 import { graphOf } from '#core/figma-api/graph'
+import { updateNode } from '#core/tools/modify/update'
 
 beforeAll(() => registerTestFont())
 
@@ -98,6 +98,34 @@ test('a layer inside an instance can be locked and restyled, each recorded as an
   expect(instance.x).toBe(40)
 })
 
+test('an ellipse, polygon, and star inside an instance keep their own shape after a component edit', () => {
+  const graph = new SceneGraph()
+  const figma = new FigmaAPI(graph)
+  const component = figma.createComponent()
+  component.resize(300, 100)
+  const ellipse = figma.createEllipse()
+  const polygon = figma.createPolygon()
+  const star = figma.createStar()
+  for (const shape of [ellipse, polygon, star]) component.appendChild(shape)
+  const instance = component.createInstance()
+  const [ellipseCopy, polygonCopy, starCopy] = instance.children as FigmaNodeProxy[]
+  const half = { startingAngle: 0, endingAngle: Math.PI, innerRadius: 0 }
+  ellipseCopy.arcData = half
+  polygonCopy.pointCount = 7
+  starCopy.innerRadius = 0.2
+  expect(hasInstanceOverride(graph, ellipseCopy.id, 'arcData')).toBe(true)
+  expect(hasInstanceOverride(graph, polygonCopy.id, 'pointCount')).toBe(true)
+  expect(hasInstanceOverride(graph, starCopy.id, 'starInnerRadius')).toBe(true)
+
+  ellipse.arcData = { startingAngle: 0, endingAngle: Math.PI / 2, innerRadius: 0.5 }
+  polygon.pointCount = 5
+  star.innerRadius = 0.6
+
+  expect(ellipseCopy.arcData).toEqual(half)
+  expect(polygonCopy.pointCount).toBe(7)
+  expect(starCopy.innerRadius).toBeCloseTo(0.2)
+})
+
 /** A Card component whose Body slot shows a default Note layer, and an instance of it. */
 function slotSetup() {
   const graph = new SceneGraph()
@@ -167,6 +195,20 @@ test('moving default slot content claims the slot, so the component no longer mo
   expect(copy.x).toBe(40)
 })
 
+test('update_node claims default slot content only for a skew that changes', async () => {
+  const { graph, figma, card, note, slot } = slotSetup()
+  const [copy] = slot.children as FigmaNodeProxy[]
+  await updateNode.execute(figma, { id: copy.id, skew: 0 })
+  graph.updateNode(note.id, { x: 90 })
+  graph.syncInstances(card.id)
+  expect(copy.x).toBe(90)
+
+  await updateNode.execute(figma, { id: copy.id, skew: 20 })
+  graph.updateNode(note.id, { x: 30 })
+  graph.syncInstances(card.id)
+  expect(graph.getNode(copy.id)?.skew).toBe(20)
+})
+
 describe('setting fills on an instance descendant', () => {
   test('records an instance override so the change survives resync', () => {
     const api = createAPI()
@@ -178,15 +220,9 @@ describe('setting fills on an instance descendant', () => {
     const [vectorProxy] = instance.children as FigmaNodeProxy[]
     vectorProxy.fills = [solidFill({ r: 0, g: 0, b: 1, a: 1 })]
 
-    const raw = graphOf(api).getNode(instance.id)
-    expect(
-      getInstanceOverride(
-        raw?.instanceOverrides ?? { self: new Map(), descendants: new Map() },
-        instance.id,
-        vectorProxy.id,
-        'fills'
-      )
-    ).toBe(true)
+    const graph = graphOf(api)
+    const vector = expectDefined(graph.getNode(vectorProxy.id))
+    expect(getLayerOverride(graph, vector, 'fills')).toEqual(vector.fills)
   })
 
   test('preserves text edits on an instance descendant during resync', () => {
@@ -201,17 +237,10 @@ describe('setting fills on an instance descendant', () => {
     if (!instanceText) throw new Error('instance text not found')
     instanceText.characters = 'Custom'
 
-    expect(
-      getInstanceOverride(
-        graphOf(api).getNode(instance.id)?.instanceOverrides ?? {
-          self: new Map(),
-          descendants: new Map()
-        },
-        instance.id,
-        instanceText.id,
-        'text'
-      )
-    ).toBe(true)
+    const graph = graphOf(api)
+    expect(getLayerOverride(graph, expectDefined(graph.getNode(instanceText.id)), 'text')).toBe(
+      'Custom'
+    )
 
     text.characters = 'Updated default'
     graphOf(api).syncInstances(component.id)

@@ -15,6 +15,18 @@
   "closeChat": "Cerrar chat de IA",
   "previewing": "Vista previa",
   "resetPreview": "Restablecer",
+  "pausePreview": "Pausar movimiento",
+  "playPreview": "Reproducir movimiento",
   "leavePreview": "Salir de la vista previa ({shortcut})",
-  "startPreview": "Vista previa ({shortcut})"
+  "startPreview": "Vista previa ({shortcut})",
+  "frameHeader": "Acciones de {frame}",
+  "frameName": "Nombre",
+  "frameStatus": "Estado",
+  "frameSize": "Tamaño",
+  "playFrame": "Reproducir",
+  "stopFrame": "Detener",
+  "restartFrame": "Reiniciar",
+  "exportFrame": "Exportar como PNG",
+  "addFrameToChat": "Añadir al chat",
+  "moreFrameActions": "Más acciones"
 }

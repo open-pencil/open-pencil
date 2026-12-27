@@ -18,6 +18,7 @@ export const EDITOR_TOOLS: EditorToolDef[] = [
   },
   { key: 'PEN', label: 'Pen', shortcut: 'P', flyout: ['PEN', 'PENCIL'] },
   { key: 'TEXT', label: 'Text', shortcut: 'T' },
+  { key: 'SPEC', label: 'Spec', shortcut: 'D' },
   // Figma's S is Slice, and FigJam's sticky tool has no key in Figma Design.
   { key: 'STICKY', label: 'Sticky note', shortcut: '' },
   // FigJam's R; here R is the rectangle, as in Figma Design.
@@ -38,6 +39,7 @@ export const TOOL_SHORTCUTS: Partial<Record<string, Tool>> = {
   O: 'ELLIPSE',
   L: 'LINE',
   T: 'TEXT',
+  D: 'SPEC',
   P: 'PEN',
   'Shift+P': 'PENCIL',
   H: 'HAND',
@@ -51,12 +53,13 @@ export const DECK_TOOL_SHORTCUTS: Partial<Record<string, Tool>> = Object.fromEnt
 )
 
 /**
- * The tools a board offers, as FigJam's toolbar does: moving and panning, sticky notes, shapes,
- * connectors, sections, text, and comments, without Figma Design's drawing tools.
+ * The tools a board offers, as FigJam's toolbar does: moving, panning, and zooming, sticky notes,
+ * shapes, connectors, sections, text, and comments, without Figma Design's drawing tools.
  */
 export const BOARD_TOOLS: ReadonlySet<Tool> = new Set<Tool>([
   'SELECT',
   'HAND',
+  'ZOOM',
   'STICKY',
   'SHAPE_WITH_TEXT',
   'CONNECTOR',

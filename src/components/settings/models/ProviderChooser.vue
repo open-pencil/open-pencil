@@ -11,7 +11,8 @@ import {
   ONBOARDING_API_PROVIDERS,
   ONBOARDING_MORE_API_PROVIDERS,
   ONBOARDING_SERVER_PROVIDER,
-  ONBOARDING_SUBSCRIPTIONS
+  ONBOARDING_SUBSCRIPTIONS,
+  isDesktopOnlyProvider
 } from '@/app/ai/models/settings/onboarding/plan'
 import { OPENPENCIL_AI_PROVIDER } from '@/app/ai/providers/openpencil/provider'
 import { cloudAIAvailable } from '@/app/cloud/integration'
@@ -71,7 +72,9 @@ const groups = computed(() => {
     {
       key: 'api',
       title: ai.value.aiSetupAccessAPI,
-      choices: [...ONBOARDING_API_PROVIDERS, ...ONBOARDING_MORE_API_PROVIDERS].map((id) => ({ id }))
+      choices: [...ONBOARDING_API_PROVIDERS, ...ONBOARDING_MORE_API_PROVIDERS]
+        .filter((id) => IS_TAURI || !isDesktopOnlyProvider(id))
+        .map((id) => ({ id }))
     },
     {
       key: 'servers',

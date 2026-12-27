@@ -1,6 +1,6 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 
-const editor = useEditorSetupWithClear('/?test')
+const editor = useEditorSetupWithClear('/?test', { clock: true })
 
 async function rectangleCount() {
   return editor.page.evaluate(() => {
@@ -40,7 +40,8 @@ test('undo after option-drag duplicate removes the copy', async () => {
   await expect.poll(layerItems).toEqual(['Rectangle 1'])
   await expect.poll(historyState).toMatchObject({ canRedo: true, redoLabel: 'Duplicate' })
 
-  await editor.page.waitForTimeout(1500)
+  // Nothing the editor does later brings the undone state back.
+  await editor.page.clock.runFor(1500)
   await expect.poll(rectangleCount).toBe(1)
   await expect.poll(layerItems).toEqual(['Rectangle 1'])
   await expect.poll(historyState).toMatchObject({ canRedo: true, redoLabel: 'Duplicate' })
@@ -55,7 +56,8 @@ test('undo after option-drag duplicate removes the copy', async () => {
   await expect.poll(layerItems).toEqual(['Rectangle 1', 'Rectangle 1'])
   await expect.poll(historyState).toMatchObject({ canUndo: true, undoLabel: 'Duplicate' })
 
-  await editor.page.waitForTimeout(1500)
+  // Nothing the editor does later brings the undone state back.
+  await editor.page.clock.runFor(1500)
   await expect.poll(rectangleCount).toBe(2)
   await expect.poll(layerItems).toEqual(['Rectangle 1', 'Rectangle 1'])
   await expect.poll(historyState).toMatchObject({ canUndo: true, undoLabel: 'Duplicate' })

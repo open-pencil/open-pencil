@@ -7,14 +7,15 @@ import GitHubButton from './site/GitHubButton.vue'
 import OpenAppButton from './site/OpenAppButton.vue'
 import ShortcutsSetting from './site/ShortcutsSetting.vue'
 import SiteFooter from './site/SiteFooter.vue'
+import SupportBanner from './site/SupportBanner.vue'
 import ThemeButton from './site/ThemeButton.vue'
 
 const { page, site } = useData()
 
 /*
- * The language menu keeps the page and swaps its language, but some sections, such as Cloud,
- * are English only. A translated address with no page goes on to the English one rather than 404,
- * on a first load and when the menu changes pages in place.
+ * Some sections, such as Cloud, are English only. The built site redirects a translated address
+ * with no page to the English one (`locales/fallbacks.ts`); this does the same where those rules
+ * are not served, such as the dev server.
  */
 onMounted(() =>
   watch(
@@ -36,10 +37,14 @@ onMounted(() =>
 )
 </script>
 
-<!-- The default layout with the editor as the header's button, GitHub and the theme beside it,
-     and the site footer in place of VitePress's one-line footer. -->
+<!-- The default layout with the donation banner above the header, the editor as the header's
+     button, GitHub and the theme beside it, and the site footer in place of VitePress's one-line
+     footer. -->
 <template>
   <DefaultTheme.Layout>
+    <template #layout-top>
+      <SupportBanner />
+    </template>
     <template #nav-bar-content-after>
       <ThemeButton />
       <GitHubButton />

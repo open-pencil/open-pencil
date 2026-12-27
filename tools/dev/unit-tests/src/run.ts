@@ -52,7 +52,9 @@ const MODULE_BUILDS: { script: string; groups: readonly UnitTestGroup[] }[] = [
     script: 'packages/html-engine/scripts/wasm.ts',
     groups: ['all', 'core', 'dom', 'cli', 'mcp', 'app']
   },
-  { script: 'packages/fig/scripts/wasm.ts', groups: ['all', 'fig'] }
+  { script: 'packages/fig/scripts/wasm.ts', groups: ['all', 'fig'] },
+  // The fig package's crate tests compare variables with the scene graph crate.
+  { script: 'packages/scene-graph/scripts/wasm.ts', groups: ['all', 'fig'] }
 ]
 
 async function buildModules(): Promise<void> {

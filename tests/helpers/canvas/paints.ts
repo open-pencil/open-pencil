@@ -15,6 +15,17 @@ export function solid(r: number, g: number, b: number, opacity = 1): Fill {
 const LEFT_TO_RIGHT: GradientTransform = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
 
 /** A visible linear gradient through `colors`, spaced evenly, from left to right unless turned. */
+/** A black to white ramp, as luminance masks use to fade what they mask. */
+export function blackToWhite(transform = LEFT_TO_RIGHT): Fill {
+  return linearGradient(
+    [
+      { r: 0, g: 0, b: 0, a: 1 },
+      { r: 1, g: 1, b: 1, a: 1 }
+    ],
+    transform
+  )
+}
+
 export function linearGradient(colors: Color[], transform = LEFT_TO_RIGHT): Fill {
   return {
     type: 'GRADIENT_LINEAR',

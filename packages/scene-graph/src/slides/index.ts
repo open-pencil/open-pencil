@@ -123,3 +123,11 @@ export function createSlide(graph: SceneGraph, rowId: string): SceneNode {
     slide: defaultSlideSettings()
   })
 }
+
+/** The slides a deck on `pageId` presents, in order: skipped ones are passed by. */
+export function presentedSlides(graph: SceneGraph, pageId: string): string[] {
+  return slideRows(graph, pageId)
+    .flat()
+    .filter((slide) => !slideSettings(slide)?.skipped)
+    .map((slide) => slide.id)
+}

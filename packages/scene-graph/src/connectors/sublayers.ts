@@ -106,7 +106,8 @@ export const CONNECTOR_KIND: GeneratedFrameKind = {
   text: (graph, frame) => connectorSublayers(graph, frame)?.label,
   rotates: false,
   resizes: false,
-  namedByText: false
+  namedByText: false,
+  textSelection: 'all'
 }
 
 function solid(color: Color, opacity = 1): Fill {

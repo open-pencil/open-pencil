@@ -4,13 +4,7 @@
  */
 import { createElement, forwardRef, type ElementType } from 'react'
 
-import { variantName, type KitInstance } from '../kit'
-
-/** The attributes an instance is marked with: what it is an instance of, and which variant. */
-export interface InstanceAttributes {
-  instance: string
-  variant: string
-}
+import { instanceMarks, type InstanceAttributes, type KitInstance } from '../kit'
 
 /**
  * `Component`, marking each use the instance `instanceOf` its props say it is; a use that is
@@ -23,12 +17,7 @@ export function markInstance(
 ) {
   return forwardRef<unknown, Record<string, unknown>>((props, ref) => {
     const instance = instanceOf(props)
-    const marks = instance
-      ? {
-          [attributes.instance]: instance.of,
-          ...(instance.variant ? { [attributes.variant]: variantName(instance.variant) } : {})
-        }
-      : {}
+    const marks = instance ? instanceMarks(instance, attributes) : {}
     return createElement(Component, { ...props, ref, ...marks })
   })
 }

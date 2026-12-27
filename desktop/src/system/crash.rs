@@ -79,8 +79,8 @@ mod tests {
 
     #[test]
     fn a_recorded_panic_is_taken_once() {
-        let directory =
-            std::env::temp_dir().join(format!("openpencil-crash-{}", std::process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().join("crash");
         let record = PanicRecord {
             message: "index out of bounds".into(),
             location: Some("src/menu/mod.rs:12:5".into()),
@@ -90,6 +90,5 @@ mod tests {
 
         assert_eq!(take_record(&directory), Some(record));
         assert_eq!(take_record(&directory), None);
-        let _ = fs::remove_dir_all(directory);
     }
 }

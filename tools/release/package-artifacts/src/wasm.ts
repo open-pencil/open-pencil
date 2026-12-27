@@ -29,6 +29,11 @@ export interface WasmModule {
    * dependencies, are removed with the code only they reach. Every export is kept without it.
    */
   exports?: readonly string[]
+  /**
+   * Other package directories whose `crate/` this crate depends on by path, such as
+   * `packages/fig` for `packages/scene-graph`: their sources make the module stale too.
+   */
+  dependencies?: readonly string[]
 }
 
 /**
@@ -157,7 +162,7 @@ async function targetDirectory(cwd: string): Promise<string> {
  */
 async function sourcesHash(
   root: string,
-  packageDir: string,
+  packageDirs: readonly string[],
   features: readonly string[],
   exports: readonly string[] | undefined
 ): Promise<string> {
@@ -165,23 +170,24 @@ async function sourcesHash(
     join(root, 'Cargo.toml'),
     join(root, 'Cargo.lock'),
     join(root, 'rust-toolchain.toml'),
-    join(packageDir, 'crate', 'Cargo.toml'),
-    ...[...new Bun.Glob('crate/src/**/*.rs').scanSync({ cwd: packageDir })].map((file) =>
-      join(packageDir, file)
-    )
+    ...packageDirs.flatMap((packageDir) => [
+      join(packageDir, 'crate', 'Cargo.toml'),
+      ...[...new Bun.Glob('crate/src/**/*.rs').scanSync({ cwd: packageDir })].map((file) =>
+        join(packageDir, file)
+      )
+    ])
   ]
   // Paths with forward slashes, so a module built on Windows matches its stamp elsewhere.
-  const sources = files
-    .map((file) => ({ file, name: relative(root, file).replaceAll('\\', '/') }))
-    .toSorted((a, b) => a.name.localeCompare(b.name))
+  // Sorted by code unit, as a string array sorts, so the order is the same in every locale.
+  const names = files.map((file) => relative(root, file).replaceAll('\\', '/')).toSorted()
   const hasher = new Bun.CryptoHasher('sha256')
   hasher.update(`features:${features.toSorted().join(',')}\0`)
   hasher.update(`exports:${exports ? exports.toSorted().join(',') : '*'}\0`)
   hasher.update(`${await optimizer()}\0`)
-  for (const { file, name } of sources) {
+  for (const name of names) {
     hasher.update(name)
     hasher.update('\0')
-    hasher.update(await readFile(file))
+    hasher.update(await readFile(join(root, name)))
     hasher.update('\0')
   }
   return hasher.digest('hex')
@@ -201,14 +207,15 @@ async function builtHash(output: string, stamp: string): Promise<string | null> 
  * an error instead.
  */
 export async function buildWasmModule(
-  { packageDir, library, output: name, features = [], exports }: WasmModule,
+  { packageDir, library, output: name, features = [], exports, dependencies = [] }: WasmModule,
   { check = false } = {}
 ): Promise<void> {
   const output = join(packageDir, 'wasm', name)
   const stamp = `${output}.sha256`
   // The Cargo workspace shares the Bun workspace's root, with `Cargo.toml` and `Cargo.lock`.
   const root = await resolveWorkspaceRoot(packageDir)
-  const hash = await sourcesHash(root, packageDir, features, exports)
+  const packageDirs = [packageDir, ...dependencies.map((dependency) => join(root, dependency))]
+  const hash = await sourcesHash(root, packageDirs, features, exports)
   if ((await builtHash(output, stamp)) === hash) {
     process.stdout.write(`${name} is up to date\n`)
     return
@@ -222,8 +229,16 @@ export async function buildWasmModule(
         'install rustup, or build it where Rust is and bring wasm/ along'
     )
   }
+  // The crate builds as a WebAssembly module only here, so a crate depending on it gets its
+  // library alone rather than a shared library of it besides. The rlib stays beside the module:
+  // without it rustc takes about thirteen times as long to link the module.
   await cargo(packageDir, [
-    'build',
+    'rustc',
+    '--lib',
+    '--crate-type',
+    'cdylib',
+    '--crate-type',
+    'rlib',
     '--profile',
     'wasm',
     '--target',

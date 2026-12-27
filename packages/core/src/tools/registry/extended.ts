@@ -9,7 +9,12 @@ import {
   lint,
   lintFix
 } from '#core/tools/analyze'
-import { designToComponentMap, designToTokens, importDesignTokens } from '#core/tools/codegen'
+import {
+  designToComponentMap,
+  designToTokens,
+  exportCode,
+  importDesignTokens
+} from '#core/tools/codegen'
 import { addComment, getComments, replyToComment, resolveComment } from '#core/tools/comments'
 import {
   createInstance,
@@ -25,9 +30,11 @@ import {
   getBehaviour,
   importMermaid,
   importSVG,
+  importWebPage,
   insertIcon,
   searchIconsTool,
-  setBehaviour
+  setBehaviour,
+  setListingRole
 } from '#core/tools/create'
 import {
   setBlend,
@@ -42,6 +49,7 @@ import {
   diffJSX,
   getComponents,
   getCurrentPage,
+  getDocumentInfo,
   getFontStatus,
   getPageTree,
   insertLibraryComponent,
@@ -55,6 +63,7 @@ import {
 } from '#core/tools/read'
 import type { ToolDef } from '#core/tools/schema'
 import { createSlides, getDeck, moveSlides, setAnimations, setSlides } from '#core/tools/slides'
+import { createSpec, editSpec, getSpec, setSpec } from '#core/tools/specs'
 import { getStatuses, setStatus } from '#core/tools/statuses'
 import {
   arrangeNodes,
@@ -115,6 +124,11 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   addComment,
   replyToComment,
   resolveComment,
+  // Specs
+  createSpec,
+  getSpec,
+  editSpec,
+  setSpec,
   getStatuses,
   setStatus,
   // Slides
@@ -123,6 +137,7 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   moveSlides,
   setSlides,
   setAnimations,
+  getDocumentInfo,
   getFontStatus,
   listAvailableFonts,
   // Create (advanced)
@@ -136,12 +151,14 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   createSlot,
   getBehaviour,
   setBehaviour,
+  setListingRole,
   createPage,
   createVector,
   createSlice,
   createConnectorTool,
   importSVG,
   importMermaid,
+  importWebPage,
   // Modify (advanced)
   setEffects,
   setFont,
@@ -197,5 +214,6 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   // Codegen
   designToTokens,
   importDesignTokens,
-  designToComponentMap
+  designToComponentMap,
+  exportCode
 ]

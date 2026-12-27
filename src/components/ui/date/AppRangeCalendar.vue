@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { parseDate } from '@internationalized/date'
-import type { DateRange } from 'reka-ui'
 import {
   RangeCalendarCell,
   RangeCalendarCellTrigger,
@@ -15,6 +14,7 @@ import {
   RangeCalendarPrev,
   RangeCalendarRoot
 } from 'reka-ui'
+import type { DateRange } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, shallowRef, watch } from 'vue'
 

@@ -17,6 +17,7 @@ import { completeClearedStyleClaim } from '../style/cleared'
 import { yieldToInheritedTextStyle } from '../style/inherited-text'
 import { invalidateInheritedTextData } from '../text-provenance'
 import type { DerivedSymbolOverride } from '../types'
+import { markEffectsWrittenByInstance } from './create'
 import {
   findSegment,
   isRootGuid,
@@ -109,12 +110,12 @@ function applyPropertyClaim(
   target: InstanceOccurrence,
   layer: PropertyLayer
 ): void {
-  // An outer owner's assignment supersedes this owner's explicit value for the same field.
+  // An assignment by this owner or an outer one supersedes the explicit value for the same field.
   const bound = assignedFields.get(target)
   const retained = Object.fromEntries(
     Object.entries(layer.props).filter(([field]) => {
       const rank = bound?.get(field)
-      return rank === undefined || rank >= ownerRank
+      return rank === undefined || rank > ownerRank
     })
   )
   yieldToInheritedTextStyle(target, retained, index.textStyle)
@@ -132,10 +133,15 @@ function applyPropertyClaim(
   if ('name' in retained) {
     target.hasOwnName = true
   }
+  if ('effects' in retained) {
+    markEffectsWrittenByInstance(target)
+  }
+  // The claim keeps the values it read rather than a copy: claims are only read, when
+  // materializing records which fields an instance overrides.
   owner.propertyClaims.push({
     declaredBy: owner.sourceId,
     path: structuredClone(layer.path),
-    properties: structuredClone(retained)
+    properties: retained
   })
 }
 

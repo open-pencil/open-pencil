@@ -142,8 +142,14 @@ describe('node.effects', () => {
     )
   })
 
-  test('reports Figma effects OpenPencil does not model yet', () => {
-    expect(() => assign([{ type: 'SHADER' }])).toThrow('SHADER effects are not supported')
+  // Recorded on 2026-11-30 in live Figma: a shader effect needs its id and whether it shows.
+  test('a shader effect without its id or visibility is refused as in Figma', () => {
+    expect(() => assign([{ type: 'SHADER', visible: true }])).toThrow(
+      'Required value missing at [0].id'
+    )
+    expect(() => assign([{ type: 'SHADER', id: 'openpencil.Blur' }])).toThrow(
+      'Required value missing at [0].visible'
+    )
   })
 })
 

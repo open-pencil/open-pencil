@@ -124,7 +124,8 @@ export function createAppRouters(
         publicRateLimiter: limiters.agentPairingPageLimiter,
         serverMetadata: oauth.serverMetadata,
         requireActiveSession: checks.requireActiveSession,
-        authenticatedMutationLimiter: limiters.authenticatedMutationLimiter
+        authenticatedMutationLimiter: limiters.authenticatedMutationLimiter,
+        openAIAppsChallenge: config.openAIAppsChallenge
       })
     : new Hono<CloudAPIEnvironment>()
   const shared = {
@@ -139,6 +140,7 @@ export function createAppRouters(
     reports: app.reports,
     workspaces: app.workspaces,
     workspaceMembers: app.workspaceMembers,
+    webhookEndpoints: app.webhookEndpoints,
     resolveSession
   }
   const cloudAPI = createCloudAPIRouter({

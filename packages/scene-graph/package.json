@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/scene-graph",
-  "version": "0.17.0",
+  "version": "0.19.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -44,6 +44,12 @@
       "bun": "./src/behaviours/index.ts",
       "import": "./dist/behaviours/index.js",
       "default": "./dist/behaviours/index.js"
+    },
+    "./blur": {
+      "types": "./dist/blur.d.ts",
+      "bun": "./src/blur.ts",
+      "import": "./dist/blur.js",
+      "default": "./dist/blur.js"
     },
     "./checkpoint": {
       "types": "./dist/checkpoint.d.ts",
@@ -203,9 +209,15 @@
     },
     "./instances/overrides": {
       "types": "./dist/instances/overrides.d.ts",
-      "bun": "./src/instances/overrides.ts",
+      "bun": "./src/instances/overrides/index.ts",
       "import": "./dist/instances/overrides.js",
       "default": "./dist/instances/overrides.js"
+    },
+    "./libraries": {
+      "types": "./dist/libraries/index.d.ts",
+      "bun": "./src/libraries/index.ts",
+      "import": "./dist/libraries/index.js",
+      "default": "./dist/libraries/index.js"
     },
     "./layout": {
       "types": "./dist/layout/index.d.ts",
@@ -224,6 +236,18 @@
       "bun": "./src/matrix.ts",
       "import": "./dist/matrix.js",
       "default": "./dist/matrix.js"
+    },
+    "./mesh": {
+      "types": "./dist/mesh/index.d.ts",
+      "bun": "./src/mesh/index.ts",
+      "import": "./dist/mesh/index.js",
+      "default": "./dist/mesh/index.js"
+    },
+    "./motion": {
+      "types": "./dist/motion/index.d.ts",
+      "bun": "./src/motion/index.ts",
+      "import": "./dist/motion/index.js",
+      "default": "./dist/motion/index.js"
     },
     "./mutation-impact": {
       "types": "./dist/mutation-impact.d.ts",
@@ -351,11 +375,23 @@
       "import": "./dist/source-metadata.js",
       "default": "./dist/source-metadata.js"
     },
+    "./specs": {
+      "types": "./dist/specs/index.d.ts",
+      "bun": "./src/specs/index.ts",
+      "import": "./dist/specs/index.js",
+      "default": "./dist/specs/index.js"
+    },
     "./statuses": {
       "types": "./dist/statuses/index.d.ts",
       "bun": "./src/statuses/index.ts",
       "import": "./dist/statuses/index.js",
       "default": "./dist/statuses/index.js"
+    },
+    "./stretch": {
+      "types": "./dist/stretch.d.ts",
+      "bun": "./src/stretch.ts",
+      "import": "./dist/stretch.js",
+      "default": "./dist/stretch.js"
     },
     "./strokes": {
       "types": "./dist/strokes.d.ts",
@@ -422,6 +458,18 @@
       "bun": "./src/vector-network.ts",
       "import": "./dist/vector-network.js",
       "default": "./dist/vector-network.js"
+    },
+    "./lottie": {
+      "types": "./dist/lottie/index.d.ts",
+      "bun": "./src/lottie/index.ts",
+      "import": "./dist/lottie/index.js",
+      "default": "./dist/lottie/index.js"
+    },
+    "./web-page": {
+      "types": "./dist/web-page/index.d.ts",
+      "bun": "./src/web-page/index.ts",
+      "import": "./dist/web-page/index.js",
+      "default": "./dist/web-page/index.js"
     }
   },
   "publishConfig": {
@@ -430,6 +478,9 @@
   },
   "scripts": {
     "build": "bunx tsdown --config tsdown.config.ts",
+    "build:wasm": "bun scripts/wasm.ts",
+    "check:crates": "cargo deny --manifest-path crate/Cargo.toml check",
+    "check:rust": "cargo fmt --manifest-path crate/Cargo.toml --check && cargo clippy --manifest-path crate/Cargo.toml --target wasm32-unknown-unknown --profile wasm --features exports -- -D warnings && cargo clippy --manifest-path crate/Cargo.toml --profile wasm --all-targets -- -D warnings && cargo test --manifest-path crate/Cargo.toml",
     "check": "bun run typecheck && bun run test && bun run build",
     "prepack": "bun run build",
     "test": "bun test tests",
@@ -440,10 +491,10 @@
     "@open-pencil/std": "workspace:*",
     "bidi-js": "^1.1.0",
     "culori": "^4.0.2",
-    "es-toolkit": "^1.52.0",
+    "es-toolkit": "^1.53.2",
     "image-size": "^2.0.4",
-    "js-base64": "^3.9.3",
-    "nanoevents": "^9.1.0",
+    "js-base64": "^3.9.8",
+    "nanoevents": "^10.0.0",
     "postcss-value-parser": "^4.2.0",
     "svgpath": "^2.6.0",
     "ufo": "^1.6.4",
@@ -452,9 +503,9 @@
   "devDependencies": {
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "@open-pencil/test-support": "workspace:*",
-    "@types/bun": "^1.3.14",
+    "@types/bun": "^1.5.0",
     "@types/culori": "^4.0.1",
-    "tsdown": "^0.22.14",
+    "tsdown": "^0.23.8",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }

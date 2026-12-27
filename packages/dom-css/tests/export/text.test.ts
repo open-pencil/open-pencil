@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
-import { letterSpacingRoomCSS } from '#dom-css/export/css'
-import { serializeHTML } from '#dom-css/export/html'
+import { cssFontFamily, letterSpacingRoomCSS } from '#dom-css/export/css'
+import { serializeHTML, serializeTailwindClasses } from '#dom-css/export/html'
 import { sceneNodeToDesignDocument } from '#dom-css/export/projection'
 import {
   sceneNodesToTailwindJSX,
   sceneNodesToTailwindJSXWithLayers
 } from '#dom-css/export/tailwind-jsx'
+import { compileTailwindCSS } from '#dom-css/import/tailwind'
+import { generate, parse, walk } from 'css-tree'
 
 import {
   SceneGraph,
@@ -14,6 +16,8 @@ import {
   type SceneNode,
   type TextParagraphStyle
 } from '@open-pencil/scene-graph'
+import { parseCSSFontFamily } from '@open-pencil/scene-graph/css'
+import { percentLength, pixelLength } from '@open-pencil/scene-graph/text'
 
 const RED: Fill = {
   type: 'SOLID',
@@ -58,8 +62,8 @@ describe('text export', () => {
       textDecoration: 'UNDERLINE',
       textDecorationStyle: 'WAVY',
       textDecorationFills: [RED],
-      textDecorationThickness: 2,
-      textUnderlineOffset: 4,
+      textDecorationThickness: pixelLength(2),
+      textUnderlineOffset: pixelLength(4),
       textDecorationSkipInk: false
     })
     expect(html).toContain(
@@ -67,6 +71,22 @@ describe('text export', () => {
         'text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-skip-ink: none'
     )
     expect(html).not.toContain('<span style="text-decoration')
+  })
+
+  test('writes underline lengths in percent, on spans where characters differ in size', () => {
+    const lengths = {
+      textDecoration: 'UNDERLINE' as const,
+      textDecorationThickness: percentLength(6.25),
+      textUnderlineOffset: percentLength(25)
+    }
+    const css = 'text-decoration-thickness: 6.25%; text-underline-offset: 25%'
+    expect(text({ text: 'Linked', ...lengths }).html.split(css)).toHaveLength(2)
+    const { html } = text({
+      text: 'Small Large',
+      ...lengths,
+      styleRuns: [{ start: 6, length: 5, style: { fontSize: 32 } }]
+    })
+    expect(html.split(css)).toHaveLength(3)
   })
 
   test('decorates spans when decorations differ, since CSS cannot take one off a descendant', () => {
@@ -99,6 +119,18 @@ describe('text export', () => {
         '<li style="margin-bottom: 4px">Nested</li></ol></li><li style="margin-bottom: 4px">Two</li></ol>'
     )
     expect(html).toContain('list-style-type: disc"><li>Dot</li></ul>')
+  })
+
+  test('writes a checklist as a task list, each item after a checkbox ticked as it is', () => {
+    const { html } = text({
+      text: 'Pay\nShip',
+      textParagraphs: [
+        { listType: 'CHECKLIST', indentation: 1 },
+        { listType: 'CHECKLIST', indentation: 1, checked: true }
+      ]
+    })
+    expect(html).toContain('list-style-type: none"><li><input type="checkbox" disabled')
+    expect(html).toMatch(/<input type="checkbox" disabled checked[^>]*>Ship<\/li>/)
   })
 
   test('gives an empty paragraph a line break, and a first-line indent to plain paragraphs', () => {
@@ -364,4 +396,51 @@ describe('text alignment export', () => {
     expect(html).toContain('direction: ltr')
     expect(html).not.toContain('text-align')
   })
+})
+
+describe('font family names', () => {
+  test('are quoted, so CSS reads each back as the name it is', () => {
+    const names = [
+      'Inter',
+      'Open Sans',
+      '8bit Wonder',
+      'Foo; color: red',
+      'serif',
+      "O'Reilly",
+      'A\\B',
+      'Éclair'
+    ]
+    expect(names.map(cssFontFamily)).toEqual([
+      "'Inter'",
+      "'Open Sans'",
+      "'8bit Wonder'",
+      "'Foo; color: red'",
+      "'serif'",
+      '"O\'Reilly"',
+      "'A\\\\B'",
+      "'Éclair'"
+    ])
+    for (const name of names) expect(parseCSSFontFamily(cssFontFamily(name))).toBe(name)
+  })
+  test.each(['Open Sans', 'Éclair', '日本 語', "O'Reilly"])(
+    'keeps %s through the Tailwind class a layer takes',
+    async (fontFamily) => {
+      const classes = serializeTailwindClasses({
+        type: 'element',
+        tagName: 'p',
+        attrs: {},
+        inlineStyle: { 'font-family': cssFontFamily(fontFamily) },
+        children: []
+      })
+      const css = await compileTailwindCSS(classes ?? '', {
+        css: '@import "tailwindcss/utilities";'
+      })
+      const families: (string | null)[] = []
+      walk(parse(css, { parseValue: false }), (rule) => {
+        if (rule.type === 'Declaration' && rule.property === 'font-family')
+          families.push(parseCSSFontFamily(generate(rule.value)))
+      })
+      expect(families).toEqual([fontFamily])
+    }
+  )
 })

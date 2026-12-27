@@ -1,0 +1,41 @@
+import { expect, test } from 'bun:test'
+
+import { readSpecBundle, type SpecBundle } from '#comark/index'
+import { defineSpecComponent } from '#comark/vue'
+import { createSSRApp, h, Suspense } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+
+import { BUNDLE } from './bundle'
+
+async function render(bundle: SpecBundle): Promise<string> {
+  const Spec = defineSpecComponent(bundle)
+  const app = createSSRApp({
+    render: () => h(Suspense, null, { default: () => h(Spec, { value: bundle.markdown }) })
+  })
+  return renderToString(app)
+}
+
+test('renders a spec with its token values, token tables, and instance images', async () => {
+  const html = await render(BUNDLE)
+  expect(html).toContain('<h1')
+  expect(html).toContain('data-token="color/primary"')
+  expect(html).toContain('#3366FF</span>')
+  expect(html).toContain('<th>Dark</th>')
+  expect(html).toContain('<td>color/primary</td>')
+  expect(html).toContain('src="data:image/png;base64,AAAA" alt="Badge"')
+  expect(html).toContain('src="data:image/png;base64,BBBB" alt="Pill"')
+})
+
+test('shows what the Markdown names where the bundle has nothing for it', async () => {
+  const html = await render({ ...BUNDLE, tokens: {}, tables: {}, instances: {} })
+  expect(html).toContain('<code class="op-spec-missing">color/primary</code>')
+  expect(html).toContain('<code class="op-spec-missing">Colors</code>')
+  expect(html).toContain('<code class="op-spec-missing">Badge</code>')
+  expect(html).toContain('<code class="op-spec-missing">Pill</code>')
+})
+
+test('reads a bundle and refuses another format', () => {
+  expect(readSpecBundle(JSON.stringify(BUNDLE))).toEqual({ ok: true, bundle: BUNDLE })
+  const other = readSpecBundle(JSON.stringify({ ...BUNDLE, format: 'other' }))
+  expect(other.ok).toBe(false)
+})

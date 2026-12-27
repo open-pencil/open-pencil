@@ -55,7 +55,8 @@ const SOURCES_ON_BY_DEFAULT: Record<SkillSourceID, boolean> = {
   openpencil: true,
   project: true,
   agents: false,
-  claude: false
+  claude: false,
+  builtin: true
 }
 
 export function isSkillSourceEnabled(source: SkillSourceID, preferences: SkillPreferences) {

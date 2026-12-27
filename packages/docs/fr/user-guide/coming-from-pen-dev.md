@@ -16,7 +16,7 @@ OpenPencil lit les fichiers `.pen` mais ne les écrit pas. Au premier enregistre
 
 ## Ce qui est repris
 
-- Les cadres, formes et tracés, avec leurs remplissages, contours et effets.
+- Les cadres, formes et tracés, avec leurs remplissages, contours et effets, dégradés de maillage compris.
 - Le texte et la mise en page : lignes, colonnes, espacements et marges intérieures.
 - Les composants et leurs instances, avec les modifications apportées à chaque instance.
 - Les thèmes, sous forme de collections de [variables](./variables). Les options de thème que vos variables combinent, comme le mode de couleur et la densité, partagent une collection dont les modes sont leurs combinaisons ; une option isolée a sa propre collection.

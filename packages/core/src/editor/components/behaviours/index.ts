@@ -1,5 +1,14 @@
-import { readBehaviour, withBehaviour, type Behaviour } from '@open-pencil/scene-graph/behaviours'
+import {
+  listingTwins,
+  readBehaviour,
+  readListingPart,
+  withBehaviour,
+  withListingPart,
+  type Behaviour,
+  type ListingPart
+} from '@open-pencil/scene-graph/behaviours'
 
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 import { createBehaviourCompletionActions } from './complete'
@@ -19,16 +28,34 @@ export function createBehaviourActions(ctx: EditorContext, variants: VariantActi
   function setBehaviour(ownerId: string, behaviour: Behaviour | null): void {
     const owner = ctx.graph.getNode(ownerId)
     if (!owner || (owner.type !== 'COMPONENT' && owner.type !== 'COMPONENT_SET')) return
-    const before = structuredClone(owner.pluginData)
     const after = withBehaviour(owner, behaviour)
     const label = behaviourEditLabel(readBehaviour(owner), behaviour)
-    const apply = (pluginData: typeof before) => {
-      ctx.graph.updateNode(ownerId, { pluginData: structuredClone(pluginData) })
-      ctx.requestRender()
-    }
-    apply(after)
-    ctx.undo.push({ label, forward: () => apply(after), inverse: () => apply(before) })
+    recordEdit(ctx, { label, selection: 'keep' }, () =>
+      ctx.graph.updateNode(ownerId, { pluginData: after })
+    )
+    ctx.requestRender()
   }
 
-  return { setBehaviour, ...createBehaviourCompletionActions(ctx, setBehaviour, variants) }
+  /**
+   * Mark a layer of a menu's or a select's listing as a group, label, or separator, or as an
+   * item again with undefined, with the same layer in the set's other variants, as one undo step.
+   */
+  function setListingPart(nodeId: string, part: ListingPart | undefined): void {
+    const node = ctx.graph.getNode(nodeId)
+    if (!node) return
+    const changes = listingTwins(ctx.graph, node)
+      .filter((layer) => readListingPart(layer) !== part)
+      .map((layer) => ({ id: layer.id, pluginData: withListingPart(layer, part) }))
+    if (!changes.length) return
+    recordEdit(ctx, { label: 'Set listing role', selection: 'keep' }, () => {
+      for (const { id, pluginData } of changes) ctx.graph.updateNode(id, { pluginData })
+    })
+    ctx.requestRender()
+  }
+
+  return {
+    setBehaviour,
+    setListingPart,
+    ...createBehaviourCompletionActions(ctx, setBehaviour, variants)
+  }
 }

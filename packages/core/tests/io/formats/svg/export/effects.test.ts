@@ -2,14 +2,14 @@ import { describe, expect, test } from 'bun:test'
 
 import type { ExportEffectWarning } from '@open-pencil/core/io/formats/svg'
 import { noise, texture } from '@open-pencil/design-jsx'
-import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { SceneGraph as Graph } from '@open-pencil/scene-graph'
+import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { polygonBlob } from '@open-pencil/test-support/geometry'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '#core/io'
 import { noiseDensityTable } from '#core/io/formats/svg/grain'
 
-import { svgOf } from './helpers'
+import { BLACK_STROKE, svgOf } from './helpers'
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
 
@@ -80,6 +80,45 @@ describe('SVG export effects, as Figma exports them', () => {
     expect(svg).not.toContain('feGaussianBlur')
     expect(svg.indexOf('<foreignObject')).toBeLessThan(svg.indexOf('fill-opacity="0.3"'))
     expect(warnings).toEqual([])
+  })
+
+  test('omits the backdrop filter when the layer has no painted fill', () => {
+    const blur = effect('BACKGROUND_BLUR', { radius: 10 })
+    const strokes = [BLACK_STROKE]
+    expect(exported([blur], { fills: [], strokes }).svg).not.toContain('backdrop-filter')
+    for (const fill of [
+      { opacity: 0, visible: true },
+      { opacity: 1, visible: false }
+    ]) {
+      const { svg } = exported([blur], {
+        strokes,
+        fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, ...fill }]
+      })
+      expect(svg).not.toContain('backdrop-filter')
+    }
+  })
+
+  test('keeps the backdrop filter of an unfilled frame whose children fill something', () => {
+    const blur = effect('BACKGROUND_BLUR', { radius: 10 })
+    const frame = (child: Partial<SceneNode>) =>
+      svgOf((graph: SceneGraph, pageId: string) => {
+        const node = graph.createNode('FRAME', pageId, {
+          width: 100,
+          height: 100,
+          fills: [],
+          effects: [blur]
+        })
+        graph.createNode('RECTANGLE', node.id, { x: 25, y: 25, width: 50, height: 50, ...child })
+        return [node.id]
+      })
+    const fill = {
+      type: 'SOLID' as const,
+      color: { r: 1, g: 1, b: 1, a: 1 },
+      opacity: 0.3,
+      visible: true
+    }
+    expect(frame({ fills: [fill] })).toContain('backdrop-filter')
+    expect(frame({ fills: [], strokes: [BLACK_STROKE] })).not.toContain('backdrop-filter')
   })
 
   test('a background blur stays outside the filter of the layer’s shadows', () => {
@@ -324,6 +363,6 @@ describe('SVG export effects, as Figma exports them', () => {
     expect(result.warnings).toEqual([
       expect.objectContaining({ effect: 'GLASS', nodeId: node.id, nodeName: 'Lens' })
     ])
-    expect(callbackWarnings).toEqual(result.warnings ?? [])
+    expect(result.warnings ?? []).toEqual(callbackWarnings)
   })
 })

@@ -17,17 +17,38 @@ async function json(args: string[]): Promise<unknown> {
 }
 
 describe('--page and --page-id on a file', () => {
+  test('without either, read the page a file opens on, as the app opens it', async () => {
+    const { path } = await writeFourPageFig()
+    expect(await json(['find', path, '--type', 'FRAME'])).toMatchObject({
+      count: 1,
+      nodes: [{ name: 'Frame 1' }]
+    })
+    expect(await json(['tree', path, '--depth', '1'])).toMatchObject({
+      page: 'Page 1',
+      children: [{ name: 'Frame 1' }]
+    })
+  })
+
   test('pick the same page in every command that runs on one page', async () => {
     const { path, pageIds } = await writeFourPageFig()
     const byName = ['--page', 'Page 3']
     const byId = ['--page-id', pageIds[2]]
 
     for (const page of [byName, byId]) {
-      expect(await json(['tree', path, ...page])).toMatchObject([{ name: 'Frame 3' }])
-      expect(await json(['find', path, '--type', 'FRAME', ...page])).toMatchObject([
-        { name: 'Frame 3' }
-      ])
-      expect(await json(['query', path, '//FRAME', ...page])).toMatchObject([{ name: 'Frame 3' }])
+      expect(await json(['tree', path, ...page])).toMatchObject({
+        page: 'Page 3',
+        pageId: pageIds[2],
+        children: [{ name: 'Frame 3' }]
+      })
+      expect(await json(['find', path, '--type', 'FRAME', ...page])).toMatchObject({
+        nodes: [{ name: 'Frame 3' }]
+      })
+      expect(await json(['query', path, '//FRAME', ...page])).toMatchObject({
+        nodes: [{ name: 'Frame 3' }]
+      })
+      expect(await json(['analyze', 'clusters', path, ...page, '--min-count', '1'])).toMatchObject({
+        clusters: [{ examples: [{ name: 'Frame 3' }] }]
+      })
       expect(await json(['eval', path, ...page, '--code', 'return figma.currentPage.name'])).toBe(
         'Page 3'
       )
@@ -75,6 +96,7 @@ describe('--page and --page-id on a file', () => {
       ['tree', path],
       ['find', path, '--name', 'Frame'],
       ['query', path, '//FRAME'],
+      ['analyze', 'colors', path],
       ['eval', path, '--code', 'return 1']
     ]) {
       const { exitCode, stderr } = await runCLI([...command, '--page-id', '9:9'])

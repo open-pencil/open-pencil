@@ -28,7 +28,8 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The shadcn/ui kit installs its components and draws each of them before it is published.
+    timeout-minutes: 45
     # The environment only for its variables, secret, and reviewers: a deployment record here would
     # read as staging's newest deployment, which a production deploy promotes.
     environment:
@@ -41,9 +42,10 @@ jobs:
         with:
           persist-credentials: false
 
+      # Only Core and what it depends on: the tools read Cloud's client and contract from source.
       - uses: ./.github/actions/setup/workspace
         with:
-          packages: 'true'
+          packages: '@open-pencil/core'
 
       # The tour is the editor's demo document, whose shader fills draw in a headless Chromium.
       - uses: ./.github/actions/setup/playwright

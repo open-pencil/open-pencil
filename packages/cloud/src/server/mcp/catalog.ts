@@ -17,23 +17,37 @@ const designToolSchema = v.object({
 })
 export type DesignTool = v.InferOutput<typeof designToolSchema>
 
+const guideSchema = v.object({
+  name: v.string(),
+  description: v.string(),
+  /** The key the tool answers the text under, as the local MCP server does. */
+  field: v.string(),
+  text: v.string()
+})
+export type Guide = v.InferOutput<typeof guideSchema>
+
 const catalogSchema = v.object({
   /** The local MCP server's words on which design tools read, build, and change a design. */
   instructions: v.string(),
-  tools: v.array(designToolSchema)
+  tools: v.array(designToolSchema),
+  // A catalog generated before the guides were added still loads, listing none until regenerated.
+  guides: v.optional(v.array(guideSchema), [])
 })
 
 /**
  * Core's design tools as the package's build writes them (`tools/generate/mcp-catalog`): the server
  * holds no editor, so it knows them from this list.
  */
-const { instructions, tools } = v.parse(catalogSchema, catalog)
+const { instructions, tools, guides } = v.parse(catalogSchema, catalog)
 
 /** The design tools apps run on documents through an editor. */
 export const DESIGN_TOOLS: readonly DesignTool[] = tools
 
 /** Which design tools read, build, and change a design, as the local MCP server says it. */
 export const DESIGN_TOOLS_INSTRUCTIONS = instructions
+
+/** The guides an agent reads before writing JSX or code, which the server answers with no editor. */
+export const GUIDES: readonly Guide[] = guides
 
 const byName = new Map(DESIGN_TOOLS.map((tool) => [tool.name, tool]))
 

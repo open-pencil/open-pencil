@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { ListboxContent, ListboxGroup, ListboxGroupLabel, ListboxItem, ListboxRoot } from 'reka-ui'
+import {
+  ListboxContent,
+  ListboxGroup,
+  ListboxGroupLabel,
+  ListboxItem,
+  ListboxRoot,
+  type AcceptableValue
+} from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, ref, useTemplateRef, type ComponentPublicInstance } from 'vue'
 
@@ -55,6 +62,10 @@ const easingText = useMessages('variables/easing')
 const ui = tv(tableTheme)()
 /** Figma does not show a variable the file adds to a library's collection; such a row says so. */
 const libraryCollection = computed(() => isLibraryCollection(collection))
+/** A library's own variable is the library's to change, as in Figma; one the file added is its. */
+function locked(row: TokenRow): boolean {
+  return libraryCollection.value && !!row.variable.key
+}
 
 const modes = computed(() =>
   modeIds ? collection.modes.filter((mode) => modeIds.includes(mode.modeId)) : collection.modes
@@ -97,6 +108,11 @@ const visibleIds = computed(() => rows.value.map((row) => row.variable.id))
 /** Where a Shift-click range starts: the last token clicked without Shift. */
 const anchorId = ref<string | null>(null)
 
+function selectIds(value: AcceptableValue) {
+  if (Array.isArray(value))
+    selectedIds.value = value.filter((id): id is string => typeof id === 'string')
+}
+
 /**
  * Pointer selection the way lists work elsewhere: Cmd or Ctrl adds or removes a token, Shift
  * selects the range from the last click, and a plain click selects just one.
@@ -129,6 +145,8 @@ function isEditing(id: string, modeId?: string) {
 }
 
 function startRename(id: string) {
+  const row = groups.flatMap((group) => group.rows).find((item) => item.variable.id === id)
+  if (row && locked(row)) return
   editing.value = { id }
 }
 
@@ -142,6 +160,7 @@ function commitName(row: TokenRow, text: string) {
 
 /** Numbers, timings and text edit in place; other values and aliases open the inspector instead. */
 function editableValue(row: TokenRow, modeId: string) {
+  if (locked(row)) return false
   const value = row.variable.valuesByMode[modeId]
   const aliased = typeof value === 'object' && ('aliasId' in value || 'expression' in value)
   return !aliased && INLINE_TYPES.has(row.variable.type)
@@ -190,13 +209,14 @@ function dropEdge(id: string) {
 
 <template>
   <ListboxRoot
-    v-model="selectedIds"
+    :model-value="selectedIds"
     multiple
     selection-behavior="replace"
     :class="ui.root()"
     highlight-on-hover
     data-test-id="token-list"
     @keydown="onKeydown"
+    @update:model-value="selectIds"
   >
     <div :class="ui.header()" :style="columns" aria-hidden="true">
       <span>{{ labels.name }}</span>

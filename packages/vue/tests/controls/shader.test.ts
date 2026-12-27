@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   addShaderEffect,
-  loadShaderCatalog,
   moveShaderEffect,
   parseShaderPreset,
   removeShaderEffect,
@@ -45,36 +44,7 @@ describe('shader presets', () => {
   })
 })
 
-describe('shader catalog', () => {
-  test('describes each effect with controls for its props', async () => {
-    const catalog = await loadShaderCatalog()
-    const aurora = catalog.find((effect) => effect.name === 'Aurora')
-
-    expect(catalog.length).toBeGreaterThan(100)
-    expect(aurora?.props.find((prop) => prop.key === 'colorA')).toMatchObject({
-      kind: 'color',
-      label: 'Color A',
-      default: '#a533f8'
-    })
-    expect(aurora?.props.find((prop) => prop.key === 'curtainCount')).toMatchObject({
-      kind: 'range',
-      min: 1,
-      max: 4,
-      step: 1
-    })
-    expect(aurora?.props.find((prop) => prop.key === 'center')).toMatchObject({ kind: 'position' })
-  })
-})
-
 describe('shader color stops', () => {
-  test('a gradient-stops prop is edited as stops, others the library leaves to the JSON', async () => {
-    const catalog = await loadShaderCatalog()
-    const mesh = catalog.find((effect) => effect.name === 'MeshGradient')
-    expect(mesh?.props.find((prop) => prop.key === 'stops')).toMatchObject({ kind: 'stops' })
-    const glass = catalog.find((effect) => effect.name === 'Glass')
-    expect(glass?.props.find((prop) => prop.key === 'shape')).toMatchObject({ kind: 'other' })
-  })
-
   test('stops round-trip through the gradient fill the editor edits, in the editor’s order', () => {
     const stops = [
       { color: '#7c3aed', position: 0.6 },

@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test'
 
+import { CanvasHelper } from '#tests/helpers/canvas'
+import { frameHeaderDriver } from '#tests/helpers/canvas/frame-header/driver'
 import { expect, test } from '#tests/helpers/chat/fixture'
 
 const PILOT = 'tests/fixtures/vectorize/pilot_avatar.png'
@@ -11,8 +13,12 @@ test('the selection button mentions the selected layers, which history shows', a
   const nodeId = await chat.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Store not available')
+    // Drawn, so the message can preview it: a layer with nothing to draw goes without a preview.
     const node = store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      name: 'Pinned hero'
+      name: 'Pinned hero',
+      width: 120,
+      height: 80,
+      fills: [{ type: 'SOLID', color: { r: 0.2, g: 0.4, b: 0.9, a: 1 }, opacity: 1, visible: true }]
     })
     store.select([node.id])
     return node.id
@@ -31,6 +37,20 @@ test('the selection button mentions the selected layers, which history shows', a
   await expect
     .poll(() => chat.page.locator('html').getAttribute('data-last-chat-request'))
     .toContain(encodeURIComponent(nodeId))
+})
+
+test('Add to chat on a frame’s title mentions it in the message being written', async ({
+  configuredChat: chat
+}) => {
+  const { page } = chat
+  const frames = frameHeaderDriver(
+    () => page,
+    () => new CanvasHelper(page)
+  )
+  const id = await frames.scene.build('plainFrame', 'Checkout', 80, 120)
+  await frames.showTitles(['name'], ['chat'])
+  await frames.clickButton(id, 'chat')
+  await expect(chat.input.locator('[data-slot="chat-reference"]')).toHaveText('Checkout')
 })
 
 test('image drafts can be attached and removed', async ({ configuredChat: chat }) => {

@@ -11,11 +11,13 @@
   "pencil": "Matita",
   "text": "Testo",
   "sticky": "Nota adesiva",
+  "spec": "Specifica",
   "shape": "Forma",
   "connector": "Connettore",
   "hand": "Mano",
   "comment": "Commento",
   "eyedropper": "Contagocce",
   "eyedropperSample": "Preleva un colore dalla tela",
-  "scale": "Scala"
+  "scale": "Scala",
+  "zoom": "Zoom"
 }

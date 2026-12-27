@@ -1,13 +1,18 @@
 import { beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer, patchFigArchive, readStreamBytes } from '@open-pencil/fig'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { computeImageHash } from '@open-pencil/scene-graph/images'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { readFixtureArrayBuffer } from '@open-pencil/test-support/paths'
+
+import { figArchive } from '#core/kiwi/fig/session/archive/access'
 
 setDefaultTimeout(120_000)
 
@@ -91,12 +96,8 @@ async function withHiddenSlot(): Promise<ArrayBuffer> {
   return patched.slice().buffer
 }
 
-test('a whole write keeps slot content that no layer shows, and its assignment', async () => {
-  const bytes = await withHiddenSlot()
-  const graph = await parseFigFile(bytes.slice(0))
-  const filled = expectDefined(graph.getNode('14:38'))
-  expect(graph.getChildren(child(graph, filled, 'Content').id)).toEqual([])
-  // Another instance's slot frame takes the whole write.
+/** Edits another instance's slot frame, which takes the whole write. */
+function editAnotherSlotFrame(graph: SceneGraph): void {
   const modified = expectDefined(
     [...graph.nodes.values()].find((node) => node.name === 'B modified')
   )
@@ -104,8 +105,69 @@ test('a whole write keeps slot content that no layer shows, and its assignment',
     graph.getChildren(modified.id).find((node) => node.componentPropertyReferences.length > 0)
   )
   graph.updateNode(slot.id, { opacity: 0.5 })
+}
+
+test('a whole write keeps slot content that no layer shows, and its assignment', async () => {
+  const bytes = await withHiddenSlot()
+  const graph = await parseFigFile(bytes.slice(0))
+  const filled = expectDefined(graph.getNode('14:38'))
+  expect(graph.getChildren(child(graph, filled, 'Content').id)).toEqual([])
+  editAnotherSlotFrame(graph)
   const before = recordsOf(bytes)
   const after = recordsOf(await exportFigFile(graph))
   for (const id of CONTENT) expect(after.get(id)?.name).toBe(before.get(id)?.name)
   expect(slotAssignments(after)).toContain('14:38:14:0=14:42')
+})
+
+/** An image the archive stores under a name that is not the SHA-1 of its bytes. */
+const STILL = { name: 'ab'.repeat(20), data: new Uint8Array([1, 2, 3]) }
+
+/** The name of the image a record's first fill shows. */
+function imageNameOf(record: NodeChange | undefined): string | undefined {
+  const hash = record?.fillPaints?.[0]?.image?.hash
+  return typeof hash === 'string' || hash === undefined ? hash : bytesToHex(hash)
+}
+
+/** `withHiddenSlot`'s file with the hidden content frame filled with `STILL`. */
+async function withHiddenImageSlot(): Promise<ArrayBuffer> {
+  const bytes = await withHiddenSlot()
+  const content = expectDefined(recordsOf(bytes).get('14:42'))
+  const paint = {
+    type: 'IMAGE',
+    opacity: 1,
+    visible: true,
+    blendMode: 'NORMAL',
+    imageScaleMode: 'FILL',
+    image: { hash: hexToBytes(STILL.name) }
+  }
+  const patched = await readStreamBytes(
+    patchFigArchive(
+      bytes,
+      {
+        records: [{ ...content, fillPaints: [paint] } as NodeChange],
+        blobs: [],
+        removed: [],
+        replaceVariables: false
+      },
+      {
+        thumbnailPNG: new Uint8Array(),
+        metaJSON: '{}',
+        images: [{ name: `images/${STILL.name}`, data: STILL.data }]
+      }
+    )
+  )
+  return patched.slice().buffer
+}
+
+test('a whole write that renames images leaves the slot content the archive read as it was', async () => {
+  const graph = await parseFigFile((await withHiddenImageSlot()).slice(0))
+  const archive = expectDefined(figArchive(graph))
+  const before = structuredClone((await archive.info()).slotContent)
+  editAnotherSlotFrame(graph)
+  const saved = recordsOf(await exportFigFile(graph))
+  // The write names the image by its SHA-1, in the record it writes and nowhere else.
+  expect(imageNameOf(saved.get('14:42'))).toBe(computeImageHash(STILL.data))
+  expect((await archive.info()).slotContent).toEqual(before)
+  const kept = before.records.find((record) => record.guid && guidToString(record.guid) === '14:42')
+  expect(imageNameOf(kept)).toBe(STILL.name)
 })

@@ -1,6 +1,7 @@
 import { type Node, parse } from 'acorn'
 
 import type { FigmaAPI } from '#core/figma-api'
+import { loadSVGStyles } from '#core/io/formats/svg/styles/engine'
 import { OpenPencilAPI } from '#core/openpencil-api'
 
 /**
@@ -43,11 +44,16 @@ type AsyncFunctionConstructor = new (...args: string[]) => (...args: unknown[]) 
 
 /**
  * Compile a script for a document: it sees the `figma` global, the Figma Plugin API, and the
- * `openpencil` global, what OpenPencil adds to it, both over the same document.
+ * `openpencil` global, what OpenPencil adds to it, both over the same document. The engine SVG
+ * stylesheets need is loaded first, since `figma.createNodeFromSvg` returns at once, as Figma's
+ * does, with no chance to load it.
  */
 export function compileScript(code: string): (figma: FigmaAPI) => Promise<unknown> {
   const AsyncFunction = Object.getPrototypeOf(async () => undefined)
     .constructor as AsyncFunctionConstructor
   const run = new AsyncFunction('figma', 'openpencil', wrapEvalCode(code))
-  return (figma) => run(figma, new OpenPencilAPI(figma))
+  return async (figma) => {
+    await loadSVGStyles()
+    return run(figma, new OpenPencilAPI(figma))
+  }
 }

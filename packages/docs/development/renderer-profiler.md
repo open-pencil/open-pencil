@@ -50,7 +50,7 @@ Main entry points:
 - `draw-call-counter.ts` — WebGL draw-call instrumentation.
 - `phase-timer.ts` — phase timing and User Timing integration.
 - `hud-renderer.ts` — canvas HUD rendering.
-- `frame/capture.ts` and `speedscope-export.ts` — detailed capture and Speedscope export.
+- `frame/capture.ts` — detailed capture and Speedscope export.
 
 Renderer integration lives under:
 

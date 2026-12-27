@@ -5,6 +5,8 @@ import { setupTextEdit } from '#core-tests/helpers/text/edit'
 import type { StyleRun } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
+import { recordEdit } from '#core/editor/history/edit'
+
 function paragraphWithHeight(height: number) {
   return {
     getHeight: () => height,
@@ -56,15 +58,14 @@ describe('text edit undo', () => {
   })
 
   test('ends the edit when an undo takes the text away, and leaves its redo in place', () => {
-    const { graph, undo, textEditor, state, textNode, actions } = setupTextEdit()
+    const { ctx, graph, undo, textEditor, state, textNode, actions } = setupTextEdit()
     const pageId = state.currentPageId
     const snapshot = structuredClone(textNode)
     // The step that made the text, as a duplicate or a paste records one.
-    undo.push({
-      label: 'Duplicate',
-      forward: () => graph.createNodeWithId(snapshot.id, 'TEXT', pageId, snapshot),
-      inverse: () => graph.deleteNode(snapshot.id)
-    })
+    graph.deleteNode(textNode.id)
+    recordEdit(ctx, { label: 'Duplicate' }, () =>
+      graph.createNodeWithId(snapshot.id, 'TEXT', pageId, snapshot)
+    )
     actions.startTextEditing(textNode.id)
 
     actions.runTextEditStep(() => undo.undo())
@@ -79,7 +80,7 @@ describe('text edit undo', () => {
   })
 
   test('undoes a change made while editing on its own, then the typing before it', () => {
-    const { graph, undo, textEditor, textNode, actions } = setupTextEdit()
+    const { ctx, graph, undo, textEditor, textNode, actions } = setupTextEdit()
     const listed = [{ listType: 'ORDERED' as const, indentation: 1 }]
     const read = () => getNodeOrThrow(graph, textNode.id)
     actions.startTextEditing(textNode.id)
@@ -90,12 +91,9 @@ describe('text edit undo', () => {
 
     // A list shortcut while editing, recorded the way updateNodeWithUndo records it.
     actions.runTextEditStep(() => {
-      graph.updateNode(textNode.id, { textParagraphs: listed })
-      undo.push({
-        label: 'Change list style',
-        forward: () => graph.updateNode(textNode.id, { textParagraphs: listed }),
-        inverse: () => graph.updateNode(textNode.id, { textParagraphs: [] })
-      })
+      recordEdit(ctx, { label: 'Change list style', selection: 'keep' }, () =>
+        graph.updateNode(textNode.id, { textParagraphs: listed })
+      )
     })
     expect(undo.undoLabel).toBe('Change list style')
 

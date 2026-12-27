@@ -6,8 +6,8 @@ import { TestConnector, type TestYInstance } from 'yjs/testHelper'
 
 import { decodeNodeFromYjs, syncEncodedNodeToYMap } from '@open-pencil/collab'
 import { computeContentBounds } from '@open-pencil/core/io/formats/raster'
-import type { Fill, GeometryPath, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import type { Fill, GeometryPath, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
@@ -55,7 +55,7 @@ describe('collab yjs-sync', () => {
     const instance = graph.createNode('FRAME', firstPage(graph).id, { name: 'Player' })
     instance.instanceOverrides = {
       self: new Map<string, unknown>([['name', 'Night Shift']]),
-      descendants: new Map([['title', new Map<string, unknown>([['text', 'Side B']])]])
+      layers: new Map([['title', new Map<string, unknown>([['text', 'Side B']])]])
     }
     const local = new Y.Doc()
     const ynode = new Y.Map<unknown>()
@@ -79,7 +79,7 @@ describe('collab yjs-sync', () => {
     const { instanceOverrides } = decodeNodeFromYjs(ynode)
 
     expect(instanceOverrides?.self).toEqual(new Map())
-    expect(instanceOverrides?.descendants).toEqual(new Map())
+    expect(instanceOverrides?.layers).toEqual(new Map())
   })
 
   test('normalizes malformed source metadata and geometry at the remote boundary', () => {

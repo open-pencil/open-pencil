@@ -1,7 +1,7 @@
 import { sumBy } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import { transformedRectBounds, visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -24,7 +24,7 @@ import {
   type SceneGeometry,
   type ViewportTransform
 } from '#core/geometry'
-import { worldXToScreen, worldYToScreen } from '#core/geometry/viewport'
+import { worldRectToScreen } from '#core/geometry/viewport'
 
 import type { DesignIssueMarker, DesignIssueSeverity, PlacedIssueMarker } from './types'
 
@@ -91,37 +91,8 @@ function intersect(a: Rect, b: Rect): Rect | null {
 
 /** The axis-aligned world box of a layer's rotated rectangle. */
 function worldBounds(node: SceneNode, geometry: SceneGeometry): Rect {
-  const points = Matrix.mapPoints(geometry.worldMatrix(node), [
-    0,
-    0,
-    node.width,
-    0,
-    node.width,
-    node.height,
-    0,
-    node.height
-  ])
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (let index = 0; index < points.length; index += 2) {
-    minX = Math.min(minX, points[index])
-    maxX = Math.max(maxX, points[index])
-    minY = Math.min(minY, points[index + 1])
-    maxY = Math.max(maxY, points[index + 1])
-  }
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
-}
-
-/** A world box on the screen; the viewport pans and scales, so boxes stay axis-aligned. */
-function toScreen(rect: Rect, view: ViewportTransform): Rect {
-  return {
-    x: worldXToScreen(view, rect.x),
-    y: worldYToScreen(view, rect.y),
-    width: rect.width * view.zoom,
-    height: rect.height * view.zoom
-  }
+  const local = { x: 0, y: 0, width: node.width, height: node.height }
+  return visualBoundsToRect(transformedRectBounds(geometry.worldMatrix(node), local))
 }
 
 /**
@@ -129,14 +100,14 @@ function toScreen(rect: Rect, view: ViewportTransform): Rect {
  *
  * Hidden and clipped-out layers stay listed in the panel but get no marker, so a marker never
  * points at empty canvas. Clipping is by axis-aligned boxes, which the viewport keeps, so what
- * shows is settled here once and projected per frame.
+ * shows is settled here once and projected per frame. `clip` is what the clipping layers leave.
  */
-function stageTargets(
+export function stageTargets(
   graph: SceneGraph,
   node: SceneNode,
   pageId: string,
   geometry: SceneGeometry
-): Rect[] | null {
+): { targets: Rect[]; clip: Rect | null } | null {
   const chain: SceneNode[] = []
   let current: SceneNode | undefined = node
   while (current) {
@@ -161,7 +132,7 @@ function stageTargets(
     clip = clipped
   }
   if (!visible[0]) return null
-  return visible.filter((bounds): bounds is Rect => bounds !== null)
+  return { targets: visible.filter((bounds): bounds is Rect => bounds !== null), clip }
 }
 
 /**
@@ -181,8 +152,8 @@ export function stageIssueMarkers(
     if (marker.count <= 0 || suppressedIds?.has(marker.nodeId)) continue
     const node = graph.getNode(marker.nodeId)
     if (!node) continue
-    const targets = stageTargets(graph, node, pageId, geometry)
-    if (targets) staged.push({ marker, targets })
+    const place = stageTargets(graph, node, pageId, geometry)
+    if (place) staged.push({ marker, targets: place.targets })
   }
   return staged
 }
@@ -196,9 +167,9 @@ function markerTarget(targets: readonly Rect[], view: ViewportTransform): Rect {
   const last = targets[targets.length - 1]
   for (const bounds of targets) {
     if (Math.max(bounds.width, bounds.height) * view.zoom >= ISSUE_MARKER_MIN_TARGET)
-      return toScreen(bounds, view)
+      return worldRectToScreen(view, bounds)
   }
-  return toScreen(last, view)
+  return worldRectToScreen(view, last)
 }
 
 interface Candidate {

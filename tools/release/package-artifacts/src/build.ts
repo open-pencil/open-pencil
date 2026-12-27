@@ -5,7 +5,8 @@ import { CommandError, runCommand } from './process'
 import {
   discoverPublicPackages,
   groupPackagesByDependencyLevel,
-  orderPackagesByDependencies
+  orderPackagesByDependencies,
+  packagesWithDependencies
 } from './workspace/catalog'
 import { resolveWorkspaceRoot } from './workspace/root'
 
@@ -19,6 +20,8 @@ export interface BuildPublicPackagesOptions {
   log?: (message: string) => void
   output?: 'capture' | 'inherit'
   timeoutMs?: number
+  /** Builds only these packages and those they depend on, instead of every public package. */
+  only?: readonly string[]
 }
 
 /**
@@ -30,7 +33,10 @@ export async function buildPublicPackages(
   root: string,
   options: BuildPublicPackagesOptions = {}
 ): Promise<WorkspacePackage[]> {
-  const packages = await discoverPublicPackages(root)
+  const discovered = await discoverPublicPackages(root)
+  const packages = options.only?.length
+    ? packagesWithDependencies(discovered, options.only)
+    : discovered
   for (const level of groupPackagesByDependencyLevel(packages)) {
     // Every build in the level settles before a failure is reported, so none keeps writing
     // output after the caller sees the error.
@@ -74,6 +80,10 @@ export async function buildPublicPackages(
   return orderPackagesByDependencies(packages)
 }
 
+// `build.ts [name...]`: every public package, or the ones named and their dependencies.
 if (import.meta.main) {
-  await buildPublicPackages(await resolveWorkspaceRoot(process.cwd()), { log: console.log })
+  await buildPublicPackages(await resolveWorkspaceRoot(process.cwd()), {
+    log: console.log,
+    only: process.argv.slice(2)
+  })
 }

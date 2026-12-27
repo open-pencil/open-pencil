@@ -28,6 +28,7 @@ export const LANDING_POSTER_INPUTS = {
     'packages/std/src',
     'packages/collab/src',
     'packages/pen/src',
+    'packages/sketch/src',
     'packages/drawio/src',
     'packages/mermaid/src',
     'packages/html-engine/src',

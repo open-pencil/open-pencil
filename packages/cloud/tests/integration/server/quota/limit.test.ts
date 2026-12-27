@@ -7,12 +7,15 @@ import {
   createDefaultCloudPolicy,
   createDocumentService,
   createDocumentSharingService,
+  DocumentInTrashError,
   EntitlementOpenFeatureProvider,
   StaticEntitlementSource,
   staticEntitlementValues,
   StorageQuotaExceededError
 } from '#cloud/server'
 import { storageLimitReached } from '#cloud/server/policy/storage'
+
+import { TREE_FORMAT } from '@open-pencil/collab'
 
 const MAXIMUM_BYTES = 1000
 const editor = { userId: 'owner', name: 'Owner', email: 'owner@example.com' }
@@ -110,6 +113,41 @@ describe('an owner at their storage limit', () => {
     }
   })
 
+  test('records no collaboration format for a view ticket, so older builds still edit later', async () => {
+    const context = await seed(MAXIMUM_BYTES)
+    try {
+      const ticket = await context.tickets.issueUserTicket(editor, context.documentId, {
+        treeFormat: TREE_FORMAT
+      })
+      expect(ticket).toMatchObject({ permission: 'view', readOnly: 'storage-limit' })
+      const document = await context.runtime.database
+        .selectFrom('document')
+        .select('collaborationFormat')
+        .where('id', '=', context.documentId)
+        .executeTakeFirstOrThrow()
+      expect(document.collaborationFormat).toBe(0)
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  test('gives the storage limit as the reason when an older build would view anyway', async () => {
+    const context = await seed(MAXIMUM_BYTES)
+    try {
+      await context.runtime.database
+        .updateTable('document')
+        .set({ collaborationFormat: TREE_FORMAT })
+        .where('id', '=', context.documentId)
+        .execute()
+      const ticket = await context.tickets.issueUserTicket(editor, context.documentId, {
+        treeFormat: TREE_FORMAT - 1
+      })
+      expect(ticket).toMatchObject({ permission: 'view', readOnly: 'storage-limit' })
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
   test('saves nothing and makes no documents, but still deletes', async () => {
     const context = await seed(MAXIMUM_BYTES)
     try {
@@ -120,6 +158,22 @@ describe('an owner at their storage limit', () => {
         context.documents.create('owner', context.workspaceId, { name: 'New', kind: 'design' })
       ).rejects.toBeInstanceOf(StorageQuotaExceededError)
       await context.documents.remove('owner', context.documentId)
+    } finally {
+      await context.runtime.close()
+    }
+  })
+
+  test('answers a create for a document it already holds as it would under the limit', async () => {
+    const context = await seed(MAXIMUM_BYTES)
+    try {
+      const again = { id: context.documentId, name: 'Homepage', kind: 'design' as const }
+      expect(await context.documents.create('owner', context.workspaceId, again)).toMatchObject({
+        id: context.documentId
+      })
+      await context.documents.remove('owner', context.documentId)
+      await expect(
+        context.documents.create('owner', context.workspaceId, again)
+      ).rejects.toBeInstanceOf(DocumentInTrashError)
     } finally {
       await context.runtime.close()
     }

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { OpenPencilAPI } from '@open-pencil/core/openpencil-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { nodeProxyToJSON } from '#core/figma-api/serialization'
@@ -168,7 +168,7 @@ describe('INSTANCE_SYNC_PROPS includes boundVariables', () => {
     const instanceChild = graph.getChildren(instance.id)[0]
 
     // Set an override to block boundVariables sync
-    setInstanceOverride(instance.instanceOverrides, instance.id, instanceChild.id, 'boundVariables')
+    setLayerOverride(graph, instanceChild, 'boundVariables')
 
     // Change component child's binding
     graph.bindVariable(child.id, 'fills/0/color', 'v2')
@@ -427,7 +427,7 @@ describe('cleanupStaleBindings handles any indexed sub-path', () => {
     })
     const n = getNodeOrThrow(graph, node.id)
     // Bind a hypothetical non-color sub-path at index 1
-    n.boundVariables['fills/1/somethingElse'] = 'v1'
+    n.boundVariables = { ...n.boundVariables, 'fills/1/somethingElse': 'v1' }
 
     // Remove all fills — index 1 is now beyond the array (1 > 0)
     graph.updateNode(node.id, { fills: [] })
@@ -459,7 +459,7 @@ describe('cleanupStaleBindings handles any indexed sub-path', () => {
     })
     const n = getNodeOrThrow(graph, node.id)
     // Simulate a malformed binding key from legacy data — non-numeric index portion
-    n.boundVariables['fills/blendMode'] = 'v1'
+    n.boundVariables = { ...n.boundVariables, 'fills/blendMode': 'v1' }
 
     // Any fills change triggers cleanup — malformed key must be removed
     graph.updateNode(node.id, {
@@ -477,7 +477,7 @@ describe('cleanupStaleBindings handles any indexed sub-path', () => {
     })
     const n = getNodeOrThrow(graph, node.id)
     // Simulate a malformed binding key from legacy data — negative index
-    n.boundVariables['fills/-1/color'] = 'v1'
+    n.boundVariables = { ...n.boundVariables, 'fills/-1/color': 'v1' }
 
     // Any fills change triggers cleanup — negative index must be removed
     graph.updateNode(node.id, {

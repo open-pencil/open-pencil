@@ -10,6 +10,7 @@ import {
   type SlideTransition
 } from '@open-pencil/scene-graph/slides'
 
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 type Field = 'animation'
@@ -25,19 +26,12 @@ export function createSlideAnimateActions(ctx: EditorContext) {
     field: F,
     next: ReadonlyMap<string, SceneNode[F]>
   ): void {
-    const before = new Map<string, SceneNode[F]>()
-    for (const id of next.keys()) {
-      const node = ctx.graph.getNode(id)
-      if (node) before.set(id, node[field])
-    }
-    if (before.size === 0) return
-    const apply = (values: ReadonlyMap<string, SceneNode[F]>) => {
-      for (const [id, value] of values)
+    if (![...next.keys()].some((id) => ctx.graph.getNode(id))) return
+    recordEdit(ctx, { label, selection: 'keep' }, () => {
+      for (const [id, value] of next)
         if (ctx.graph.getNode(id)) ctx.graph.updateNode(id, { [field]: structuredClone(value) })
-      ctx.requestRender()
-    }
-    apply(next)
-    ctx.undo.push({ label, forward: () => apply(next), inverse: () => apply(before) })
+    })
+    ctx.requestRender()
   }
 
   function slidesOf(ids: Iterable<string>): SceneNode[] {
@@ -49,14 +43,12 @@ export function createSlideAnimateActions(ctx: EditorContext) {
 
   /**
    * Sets how the slides move on to the next one, or with null takes their transition away; a
-   * function gives each slide's own from its current one, as an edit of one setting does. Only the
-   * transition is recorded, so undo and redo leave notes or skipping someone changed meanwhile.
+   * function gives each slide's own from its current one, as an edit of one setting does.
    */
   function setSlideTransition(
     ids: Iterable<string>,
     transition: SlideTransition | null | ((current: SlideTransition) => SlideTransition)
   ): void {
-    const before = new Map<string, SlideTransition | null>()
     const after = new Map<string, SlideTransition | null>()
     for (const slide of slidesOf(ids)) {
       const current = slideSettings(slide)?.transition ?? null
@@ -64,25 +56,19 @@ export function createSlideAnimateActions(ctx: EditorContext) {
         typeof transition === 'function'
           ? transition(current ?? defaultSlideTransition())
           : transition
-      before.set(slide.id, current)
       after.set(slide.id, value && structuredClone(value))
     }
     if (after.size === 0) return
-    const apply = (values: ReadonlyMap<string, SlideTransition | null>) => {
-      for (const [id, value] of values) {
+    const label = transition === null ? 'Remove transition' : 'Set transition'
+    recordEdit(ctx, { label, selection: 'keep' }, () => {
+      for (const [id, value] of after) {
         const node = ctx.graph.getNode(id)
         const settings = node && slideSettings(node)
         if (settings)
           ctx.graph.updateNode(id, { slide: { ...settings, transition: structuredClone(value) } })
       }
-      ctx.requestRender()
-    }
-    apply(after)
-    ctx.undo.push({
-      label: transition === null ? 'Remove transition' : 'Set transition',
-      forward: () => apply(after),
-      inverse: () => apply(before)
     })
+    ctx.requestRender()
   }
 
   /** The order of a slide's last step, or -1 for a slide with none. */

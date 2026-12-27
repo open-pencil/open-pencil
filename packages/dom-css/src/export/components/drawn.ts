@@ -51,14 +51,16 @@ function childrenMatch(graph: SceneGraph, drawn: SceneNode, main: SceneNode): bo
 
 /**
  * Whether a layer of an instance draws as its main component's does, apart from what a
- * property of the component sets: the text a text property shows and what a boolean property
- * shows or hides, which the component's props pass on.
+ * property of the component sets: the text a text property shows, what a boolean property
+ * shows or hides, and the component an instance-swap property swaps in, which the component's
+ * props pass on. A swapped-in component is passed whole, as it draws, so it matches as it is.
  */
 function layerMatches(graph: SceneGraph, drawn: SceneNode, main: SceneNode): boolean {
   if (drawn.type !== main.type) return false
   if (!bound(main, 'VISIBLE') && drawn.visible !== main.visible) return false
   if (drawn.type === 'TEXT' && !bound(main, 'TEXT') && drawn.text !== main.text) return false
-  if (drawn.type === 'INSTANCE' && drawn.componentId !== main.componentId) return false
+  if (drawn.type === 'INSTANCE' && drawn.componentId !== main.componentId)
+    return bound(main, 'INSTANCE_SWAP')
   return same(drawn, main, DRAWN) && same(drawn, main, LAYOUT) && childrenMatch(graph, drawn, main)
 }
 

@@ -24,6 +24,10 @@ import * as documentDescription from './migrations/020_document_description'
 import * as slides from './migrations/021_slides'
 import * as revisionCover from './migrations/022_revision_cover'
 import * as dailyActivity from './migrations/023_daily_activity'
+import * as documentLibraries from './migrations/024_document_libraries'
+import * as documentLicensing from './migrations/025_document_licensing'
+import * as collaborationFormat from './migrations/026_collaboration_format'
+import * as webhooks from './migrations/027_webhooks'
 import type { CloudDatabase } from './tables'
 
 /**
@@ -57,7 +61,11 @@ const migrations: Record<string, CloudMigration> = {
   '020_document_description': documentDescription,
   '021_slides': slides,
   '022_revision_cover': revisionCover,
-  '023_daily_activity': dailyActivity
+  '023_daily_activity': dailyActivity,
+  '024_document_libraries': documentLibraries,
+  '025_document_licensing': documentLicensing,
+  '026_collaboration_format': collaborationFormat,
+  '027_webhooks': webhooks
 }
 
 /** Cloud's migrations, in order. */

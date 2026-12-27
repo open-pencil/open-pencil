@@ -1,6 +1,7 @@
 import { test, expect } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { pngHeader } from '@open-pencil/test-support/png'
 
 import { createImageCache } from '#core/canvas/images/cache'
 import {
@@ -60,11 +61,11 @@ test('preview decodes are deduplicated, run in parallel, preserve source bytes a
     source = new Uint8Array([1, 2, 3])
   graph.images.set('a', source)
   const pending: Array<(value: ImagePreview) => void> = []
-  let ready = 0,
-    stopped = 0,
+  const ready: string[][] = []
+  let stopped = 0,
     calls = 0
-  const cache = new ImagePreviewCache(() => {
-    ready++
+  const cache = new ImagePreviewCache((hash, key) => {
+    ready.push([hash, key])
   }, 10)
   expect(cache.enabled).toBe(false)
   cache.setDecoder({
@@ -92,13 +93,16 @@ test('preview decodes are deduplicated, run in parallel, preserve source bytes a
   expect(cache.bytes).toBe(7)
   expect(cache.get(graph, 'a', 256)?.key).toBe('a:preview:256')
   expect([...source]).toEqual([1, 2, 3])
-  expect(ready).toBe(2)
+  expect(ready).toEqual([
+    ['a', 'a:preview:128'],
+    ['a', 'a:preview:256']
+  ])
   cache.get(graph, 'a', 512)
   cache.destroy()
   expect(cache.enabled).toBe(false)
   pending.shift()?.(preview())
   await tick()
-  expect(ready).toBe(2)
+  expect(ready).toHaveLength(2)
   expect(stopped).toBe(1)
   expect(cache.bytes).toBe(0)
   expect(cache.get(graph, 'a', 128)).toBeUndefined()
@@ -231,4 +235,28 @@ test('releasing a document drops its previews and image bytes but keeps decoding
   expect(calls).toBe(2)
   expect(cache.get(after, 'b', 128)?.key).toBe('b:preview:128')
   cache.destroy()
+})
+
+function graphWith(images: Uint8Array[]): SceneGraph {
+  const graph = new SceneGraph()
+  images.forEach((bytes, n) => graph.images.set(String(n), bytes))
+  return graph
+}
+
+test('a few large images that compress well select previews by their decoded size', () => {
+  const screenshots = Array.from({ length: 40 }, () => pngHeader(4096, 2731))
+  expect(needsImagePreviews(graphWith(screenshots))).toBe(true)
+})
+
+test('many small images stay under the decoded size budget', () => {
+  const icons = Array.from({ length: 100 }, () => pngHeader(512, 512))
+  expect(needsImagePreviews(graphWith(icons))).toBe(false)
+})
+
+test('decoded size adds up across large and small images, and unreadable bytes count only by size', () => {
+  const large = Array.from({ length: 5 }, () => pngHeader(4096, 2731))
+  const small = Array.from({ length: 50 }, () => pngHeader(256, 256))
+  const unreadable = Array.from({ length: 20 }, () => new Uint8Array(64))
+  expect(needsImagePreviews(graphWith([...large, ...small, ...unreadable]))).toBe(false)
+  expect(needsImagePreviews(graphWith([...large, ...large, ...small, ...unreadable]))).toBe(true)
 })

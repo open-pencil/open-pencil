@@ -1,9 +1,9 @@
 import type { SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { pathStrokeLineStyle } from '#core/icons/path-style'
 import { isSVGPathShown } from '#core/icons/svg'
-import { computeAccurateBounds } from '#core/vector/curve-math'
 
 import type { SVGVectorizeResult, VectorizedPath } from './svg/to-vectors'
 
@@ -22,11 +22,12 @@ interface NormalizedVectorGeometry {
 }
 
 function shouldTightenToContent(
-  node: Pick<SceneNode, 'width' | 'height' | 'rotation'>,
+  node: Pick<SceneNode, 'width' | 'height' | 'rotation' | 'skew'>,
   content: Rect
 ): boolean {
   return (
     node.rotation === 0 &&
+    node.skew === 0 &&
     content.width > 0 &&
     content.height > 0 &&
     (content.x > 0 ||
@@ -37,7 +38,7 @@ function shouldTightenToContent(
 }
 
 export function resolveVectorFramePlacement(
-  node: Pick<SceneNode, 'x' | 'y' | 'width' | 'height' | 'rotation'>,
+  node: Pick<SceneNode, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'skew'>,
   content: Rect
 ): VectorFramePlacement {
   const tighten = shouldTightenToContent(node, content)

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi } from '@open-pencil/fig/node-change'
+import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { pixelLength } from '@open-pencil/scene-graph/text'
 
 describe('Figma font variation export', () => {
   test('exports base and styled-run variable font axes', () => {
@@ -12,7 +13,7 @@ describe('Figma font variation export', () => {
       fontVariations: [{ axis: 'wght', value: 650 }],
       textDecoration: 'UNDERLINE',
       textDecorationStyle: 'WAVY',
-      textDecorationThickness: 1.5,
+      textDecorationThickness: pixelLength(1.5),
       leadingTrim: 'CAP_HEIGHT',
       textDecorationFills: [
         {
@@ -47,13 +48,20 @@ describe('Figma font variation export', () => {
             ],
             textDecoration: 'UNDERLINE',
             textDecorationStyle: 'DOTTED',
-            textDecorationThickness: 2
+            textDecorationThickness: pixelLength(2)
           }
         }
       ]
     })
 
-    const changes = sceneNodeToKiwi(text, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])
+    const changes = sceneNodeToKiwi(
+      text,
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
     const nodeChange = changes[0]
 
     expect(nodeChange.fontVariations).toEqual([
@@ -110,7 +118,7 @@ describe('Figma font variation export', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )[0]
     const petiteChange = sceneNodeToKiwi(
       allPetite,
@@ -118,7 +126,7 @@ describe('Figma font variation export', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )[0]
 
     expect(smallChange.fontVariantCaps).toBe('ALL_SMALL')

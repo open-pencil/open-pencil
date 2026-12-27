@@ -55,6 +55,8 @@ export interface RoomSession {
   shareDocument(): void
   /** Whether the room holds a document yet, from any peer. */
   roomHasDocument(): boolean
+  /** Whether every edit the tab makes reaches the room's document; see `CollabRoom`. */
+  followsRoomDocument(): boolean
   /** Follow peers answering this tab's state with theirs; returns the unsubscribe. */
   onSynced(handler: (peerId: string) => void): () => void
   /** Follow peers leaving the room, the relay included; returns the unsubscribe. */
@@ -197,6 +199,10 @@ export function openRoomSession({
     const cursor = awareness.getLocalState()?.cursor as CursorState | undefined
     if (cursor) awareness.setLocalStateField('cursor', { ...cursor, zoom: viewport.zoom })
   })
+  // The tab's selection, as an agent's change made while the tab is in the back as much as yours.
+  const stopSelectionSync = store.onEditorEvent('selection:changed', (ids) =>
+    awareness.setLocalStateField('selection', ids)
+  )
   const stopAgentSync = publishLocalAgents(store, () => awareness, identity.color)
   const stopAgentPreviews = shareAgentPreviews(store, connection)
   const voice = attachRoomVoice({ awareness, peers, connection })
@@ -221,6 +227,7 @@ export function openRoomSession({
     },
     shareDocument: () => room.shareDocument(),
     roomHasDocument: () => room.roomHasDocument(),
+    followsRoomDocument: () => room.followsRoomDocument(),
     onSynced: (handler) => connection.onSynced(handler),
     onPeerLeave: (handler) => connection.onPeerLeave(handler),
     onVersionsChanged: (handler) => connection.onVersionsChanged(handler),
@@ -237,6 +244,7 @@ export function openRoomSession({
       connectionTimer.pause()
       stopNameWatch()
       stopZoomWatch()
+      stopSelectionSync()
       stopAgentSync()
       stopAgentPreviews()
       voice.dispose()

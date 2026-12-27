@@ -1,6 +1,12 @@
 import { stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
+import {
+  deleteLayerOverride,
+  hasLayerOverride,
+  instanceMainComponent,
+  setLayerOverride
+} from '@open-pencil/scene-graph/instances'
+import { assignmentOverrideField } from '@open-pencil/scene-graph/instances/overrides'
 
 /**
  * A component set's boolean, text, instance swap, and slot properties are its own, but a .fig
@@ -68,6 +74,24 @@ function keepCopyGuids(variant: SceneNode, copies: ReadonlyMap<string, string>):
 }
 
 /**
+ * Names the set's properties in what the instances around `instance` override on it, as its
+ * assignments name them.
+ */
+function foldAssignmentOverrides(
+  graph: SceneGraph,
+  instance: SceneNode,
+  copies: PropertyCopies
+): void {
+  for (const [copy, property] of copies) {
+    const recorded = assignmentOverrideField(copy)
+    if (!hasLayerOverride(graph, instance, recorded)) continue
+    deleteLayerOverride(graph, instance, recorded)
+    const value = instance.componentPropertyAssignments[property]
+    setLayerOverride(graph, instance, assignmentOverrideField(property), value)
+  }
+}
+
+/**
  * Gives the layers just read the set's properties in place of their variants' copies: a
  * variant drops its copies, a layer drawn in it, or in an instance of it, binds to the set's
  * properties, and an instance of it assigns them. `copiesOf` reads a variant's copies from its
@@ -110,12 +134,14 @@ export function foldVariantPropertyCopies(
     }
     const main = instanceVariant(graph, node)
     const assigned = main ? copies(main) : undefined
-    if (assigned?.size)
+    if (assigned?.size) {
       node.componentPropertyAssignments = Object.fromEntries(
         Object.entries(node.componentPropertyAssignments).map(([propertyId, value]) => [
           assigned.get(propertyId) ?? propertyId,
           value
         ])
       )
+      foldAssignmentOverrides(graph, node, assigned)
+    }
   }
 }

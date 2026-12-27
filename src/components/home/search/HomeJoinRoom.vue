@@ -6,12 +6,17 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useJoinRoom } from '@/app/collab/join'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 
 /** "Join room…" on Home: paste a room link or ID to open someone's shared file in a new tab. */
-const { size = 'md' } = defineProps<{ size?: 'md' | 'lg' }>()
+const { size = 'md', compact = false } = defineProps<{
+  size?: 'md' | 'lg'
+  /** Only the icon, named for assistive technology, as the phone header shows it. */
+  compact?: boolean
+}>()
 
 const messages = useMessages('collaboration')
 const joinRoomFromInput = useJoinRoom()
@@ -35,7 +40,16 @@ function join() {
 <template>
   <AppPopoverRoot v-model:open="open">
     <PopoverTrigger as-child>
-      <AppButton :size="size" variant="outline" data-test-id="home-join-room">
+      <IconButton
+        v-if="compact"
+        :label="messages.joinRoomEllipsis"
+        :size="size"
+        side="bottom"
+        data-test-id="home-join-room"
+      >
+        <icon-lucide-users class="size-4" />
+      </IconButton>
+      <AppButton v-else :size="size" variant="outline" data-test-id="home-join-room">
         <template #leading><icon-lucide-users class="size-3.5" /></template>
         {{ messages.joinRoomEllipsis }}
       </AppButton>

@@ -11,7 +11,13 @@ test('a script’s download leaves out of its undo step what the user does meanw
   const card = editor.graph.createNode('RECTANGLE', pageId, { x: 0, width: 100, height: 50 })
   const other = editor.graph.createNode('RECTANGLE', pageId, { x: 0, width: 10, height: 10 })
   const download = Promise.withResolvers<Response>()
-  const figma = new FigmaAPI(editor.graph, { fetch: () => download.promise })
+  const requested = Promise.withResolvers<null>()
+  const figma = new FigmaAPI(editor.graph, {
+    fetch: () => {
+      requested.resolve(null)
+      return download.promise
+    }
+  })
   const script = compileScript(`
     const card = figma.getNodeById(${JSON.stringify(card.id)})
     card.x = 10
@@ -22,10 +28,9 @@ test('a script’s download leaves out of its undo step what the user does meanw
   `)
 
   const edit = editor.recordEditAsync({ label: 'Agent: eval' }, () => script(figma))
-  // The script waits on the download by the time the user moves another layer.
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, 0)
-  })
+  // The script asks for the image and waits on it in the same turn, so once the fetch starts,
+  // the user's move comes while the script waits outside its edit.
+  await requested.promise
   editor.recordEdit({ label: 'Move' }, () => editor.graph.updateNode(other.id, { x: 25 }))
   download.resolve(new Response(null, { status: 404 }))
   await edit

@@ -15,7 +15,6 @@ Te publiczne API służą do bardziej wyspecjalizowanych integracji niż podstaw
 
 ## Wybór wartości, zmienne, język i stan edytora
 
-- [useColorVariableBinding](./use-color-variable-binding)
 - [useGradientStops](./use-gradient-stops)
 - [useFontPicker](./use-font-picker)
 - [useOkHCL](./use-okhcl)

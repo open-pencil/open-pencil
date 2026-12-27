@@ -3,6 +3,7 @@
   "linkCopied": "链接已复制到剪贴板。",
   "clipboardMissingDesignData": "剪贴板中没有设计数据。",
   "clipboardAccessBlocked": "当前浏览器环境阻止了剪贴板访问。",
+  "clipboardNothingToPaste": "剪贴板中没有 OpenPencil 可以粘贴的内容。",
   "copiedAs": "已复制为 {format}。",
   "copiedProperties": "已复制属性。",
   "pngClipboardUnavailable": "此浏览器不支持将 PNG 导出到剪贴板。",
@@ -31,16 +32,18 @@
   "deepLinkNodeNotFound": "在“{file}”中未找到图层“{node}”。",
   "openQueuedFilesFailed": "无法打开传递给 OpenPencil 的文件：{error}",
   "tokensLeftOut": "未写入样式表：{names}",
+  "exportLeftOut": "{file} 中未包含：{layers} 的部分内容。",
   "designTokensLeftOut": "未写入设计令牌：{names}",
   "designTokensAmbiguous": "这些样式引用的变量路径在另一个集合中也存在，其他工具可能会读取错误的变量：{names}",
   "designTokensImported": "已导入 {count} 个设计令牌。",
   "unsupportedVariableExpressions": "OpenPencil 暂不能计算这些变量，图层保留文件中保存的值：{names}",
   "savingDocument": "正在保存文档…",
   "saveFailedRetry": "重试保存",
-  "fileChangedOnDisk": "“{name}”已在磁盘上更改。未保存的更改会保留；保存将替换该文件。",
+  "fileChangedOnDisk": "“{name}”已在磁盘上更改。未保存的更改会保留；保存时会先询问，再替换该文件。",
   "reloadDiscardingChanges": "重新加载",
   "autosaveFailed": "无法保存“{name}”：{error}",
   "saveFailedTitle": "无法保存“{name}”",
   "notifySaveFailed": "保存失败",
-  "notifySaveFailedHint": "无法自动保存已打开的文档。"
+  "notifySaveFailedHint": "无法自动保存已打开的文档。",
+  "unexpectedError": "发生意外错误"
 }

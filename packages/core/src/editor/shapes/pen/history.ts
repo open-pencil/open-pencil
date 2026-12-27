@@ -44,6 +44,11 @@ export function createPenHistory(ctx: EditorContext): PenHistory {
     ctx.requestRender()
   }
 
+  ctx.handleUndoChange('pen-path', (change, side) => {
+    restore(change[side])
+    if (side === 'after' && change.tool) ctx.setActiveTool(change.tool)
+  })
+
   function settle() {
     stopSettling?.()
     stopSettling = null
@@ -52,11 +57,7 @@ export function createPenHistory(ctx: EditorContext): PenHistory {
     pending = null
     const after = snapshot()
     if (same(before, after)) return
-    ctx.undo.push({
-      label: 'Pen point',
-      forward: () => restore(after),
-      inverse: () => restore(before)
-    })
+    ctx.undo.push({ label: 'Pen point', changes: [{ kind: 'pen-path', before, after }] })
   }
 
   function begin() {
@@ -81,14 +82,7 @@ export function createPenHistory(ctx: EditorContext): PenHistory {
       run()
       // Redo leaves the tool the path ended with.
       const tool = ctx.state.activeTool
-      ctx.undo.push({
-        label,
-        forward: () => {
-          restore(null)
-          ctx.setActiveTool(tool)
-        },
-        inverse: () => restore(before)
-      })
+      ctx.undo.push({ label, changes: [{ kind: 'pen-path', before, after: null, tool }] })
     })
   }
 

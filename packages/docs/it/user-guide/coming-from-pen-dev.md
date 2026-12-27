@@ -16,7 +16,7 @@ OpenPencil legge i file `.pen` ma non li scrive. Al primo salvataggio, ti chiede
 
 ## Cosa viene importato
 
-- Cornici, forme e tracciati, con i loro riempimenti, contorni ed effetti.
+- Cornici, forme e tracciati, con i loro riempimenti, contorni ed effetti, sfumature mesh incluse.
 - Testo e layout: righe, colonne, spazi e spaziatura interna.
 - Componenti e le loro istanze, con le modifiche fatte a ogni istanza.
 - Temi, come raccolte di [variabili](./variables). Le opzioni di tema che le tue variabili combinano, come la modalità colore e la densità, condividono una raccolta le cui modalità sono le loro combinazioni; un’opzione da sola ottiene una raccolta tutta sua.

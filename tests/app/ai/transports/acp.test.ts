@@ -1,13 +1,16 @@
 import { expect, test } from 'bun:test'
 
 import type { SessionConfigOption, SessionUpdate } from '@agentclientprotocol/sdk/unstable'
-import { until } from '@vueuse/core'
+import { Chat } from '@ai-sdk/vue'
+import type { UIMessage } from 'ai'
+import { watch } from 'vue'
 
 import { ACP_AGENTS } from '@open-pencil/core/constants'
+import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import type { AgentChoices } from '@/app/ai/agents/acp/options'
-import { permissionQueue } from '@/app/ai/agents/acp/permission'
+import { CODING_AGENT_PLAN_PROMPT } from '@/app/ai/chat/plan/mode'
 import { SUBAGENT_PART, subagentTranscript } from '@/app/ai/chat/subagents'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import { restAgents, withSubagent } from '@/app/automation/agents'
@@ -37,12 +40,11 @@ test('a new session gets the instructions once and is reported once the agent an
   await chat.destroy()
 })
 
-test('the agent starts in its workspace with the PATH its lookup searched', async () => {
+test('a chat’s agent may run tools, and its session opens in the given folder', async () => {
   const agents = fakeAgents()
   const { transport: chat } = transport(agents, { cwd: '/agent-workspace' })
   await send(chat, 'first')
-  expect(agents.searchPaths).toEqual(['/lookup/bin'])
-  expect(agents.cwds).toEqual(['/agent-workspace'])
+  expect(agents.refusals).toEqual([false])
   expect(agents.created[0]?.cwd).toBe('/agent-workspace')
   await chat.destroy()
 })
@@ -82,6 +84,14 @@ test('an agent that exits continues the same session when it starts again', asyn
   expect(agents.created).toHaveLength(1)
   expect(agents.resumed.map((request) => request.sessionId)).toEqual(['session-1'])
   expect(agents.prompts[1]).toBe('second')
+  await chat.destroy()
+})
+
+test('a coding agent is told to put a plan it was given approval for on the canvas', async () => {
+  const agents = fakeAgents()
+  const { transport: chat } = transport(agents)
+  await send(chat, 'first')
+  expect(agents.prompts[0]).toContain(CODING_AGENT_PLAN_PROMPT)
   await chat.destroy()
 })
 
@@ -436,19 +446,6 @@ test('the chat hears of a mode the agent left on its own, but not of one it aske
   await chat.destroy()
 })
 
-test('stopping a reply takes the agent’s waiting permission request off the dialog', async () => {
-  const agents = fakeAgents({ asksPermission: true })
-  const { transport: chat } = transport(agents)
-  const stop = new AbortController()
-  const reply = send(chat, 'first', [], stop.signal)
-  await until(permissionQueue).toMatch((queue) => queue.length === 1)
-  stop.abort()
-  await reply
-  expect(permissionQueue.value).toEqual([])
-  expect(await agents.permissionAnswer).toBe('cancelled')
-  await chat.destroy()
-})
-
 test('an option change the reply stopped waiting for is asked again once the chat names another', async () => {
   const agents = fakeAgents({ configOptions: [EFFORT_OPTION], choicesWait: true })
   let effort = ''
@@ -496,4 +493,53 @@ test('a session reports the options its agent changed while OpenPencil’s tools
   await send(chat, 'first')
   expect(offered.map((reported) => reported?.thought_level?.current)).toEqual(['ultra'])
   await chat.destroy()
+})
+
+test('stopping a running OpenCode script leaves it in the chat with its code', async () => {
+  const call = { toolCallId: 'script', kind: 'other', title: 'execute' } as const
+  const rawInput = { code: 'return await tools["open-pencil"].render({});' }
+  const agents = fakeAgents({
+    turn: 'running',
+    updates: [
+      {
+        update: {
+          ...call,
+          sessionUpdate: 'tool_call',
+          name: 'execute',
+          status: 'pending',
+          rawInput: {}
+        }
+      },
+      {
+        update: { ...call, sessionUpdate: 'tool_call_update', status: 'in_progress', rawInput }
+      },
+      {
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Running' }
+        }
+      }
+    ]
+  })
+  const { transport: agentChat } = transport(agents)
+  const chat = new Chat<UIMessage>({ transport: agentChat })
+  const running = createDeferred<undefined>()
+  const unwatch = watch(
+    () =>
+      chat.messages.at(-1)?.parts.some((part) => part.type === 'text' && part.text === 'Running'),
+    (reached) => reached && running.resolve(undefined),
+    { flush: 'sync', deep: true }
+  )
+  const sending = chat.sendMessage({ text: 'Draw' })
+  try {
+    await running.promise
+    await chat.stop()
+    await sending
+  } finally {
+    unwatch()
+    await agentChat.destroy()
+  }
+  expect(chat.messages.at(-1)?.parts).toContainEqual(
+    expect.objectContaining({ type: 'tool-execute', state: 'input-available', input: rawInput })
+  )
 })

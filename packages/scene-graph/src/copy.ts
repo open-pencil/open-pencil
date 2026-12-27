@@ -18,10 +18,12 @@ import type {
   ConnectorEndpoint,
   Effect,
   DerivedTextGlyph,
+  FigmaShaderFields,
   Fill,
   GeometryPath,
   GradientStop,
   LayoutGrid,
+  RelativeSize,
   SceneNode,
   Stroke,
   StyleRun,
@@ -40,7 +42,14 @@ export function copyFill<T extends Fill>(f: T): T {
   if (f.filters) copy.filters = { ...f.filters }
   if (f.patternSpacing) copy.patternSpacing = { ...f.patternSpacing }
   if (f.noiseSize) copy.noiseSize = { ...f.noiseSize }
+  copyFigmaShaderFields(f, copy)
   return copy
+}
+
+function copyFigmaShaderFields(source: FigmaShaderFields, copy: FigmaShaderFields): void {
+  if (source.customEffectAssetRef) copy.customEffectAssetRef = { ...source.customEffectAssetRef }
+  if (source.componentPropAssignments)
+    copy.componentPropAssignments = structuredClone(source.componentPropAssignments)
 }
 
 export function copyStroke(s: Stroke): Stroke {
@@ -56,6 +65,8 @@ export function copyEffect(e: Effect): Effect {
   if (e.glass) copy.glass = { ...e.glass }
   if (e.noise) copy.noise = structuredClone(e.noise)
   if (e.texture) copy.texture = structuredClone(e.texture)
+  if (e.shader) copy.shader = { ...e.shader }
+  copyFigmaShaderFields(e, copy)
   if (e.progressive) {
     copy.progressive = {
       startRadius: e.progressive.startRadius,
@@ -84,6 +95,10 @@ export function copyStyleRun(r: StyleRun): StyleRun {
   if (r.style.hyperlink) copy.style.hyperlink = { ...r.style.hyperlink }
   if (r.style.lineHeight) copy.style.lineHeight = { ...r.style.lineHeight }
   if (r.style.letterSpacing) copy.style.letterSpacing = { ...r.style.letterSpacing }
+  if (r.style.textDecorationThickness)
+    copy.style.textDecorationThickness = { ...r.style.textDecorationThickness }
+  if (r.style.textUnderlineOffset)
+    copy.style.textUnderlineOffset = { ...r.style.textUnderlineOffset }
   if (r.style.boundVariables) copy.style.boundVariables = { ...r.style.boundVariables }
   return copy
 }
@@ -286,12 +301,24 @@ function copyArcData(a: ArcData): ArcData {
  */
 export type NodeCloneMode = 'deep' | 'fig-import'
 
-/** A text's line height and letter spacing, copied so a clone never shares them. */
-function copyTextLengths(src: SceneNode): Pick<SceneNode, 'lineHeight' | 'letterSpacing'> {
+/** A text's lengths with a unit, copied so a clone never shares them. */
+function copyTextLengths(
+  src: SceneNode
+): Pick<
+  SceneNode,
+  'lineHeight' | 'letterSpacing' | 'textDecorationThickness' | 'textUnderlineOffset'
+> {
   return {
     lineHeight: src.lineHeight && { ...src.lineHeight },
-    letterSpacing: { ...src.letterSpacing }
+    letterSpacing: { ...src.letterSpacing },
+    textDecorationThickness: src.textDecorationThickness && { ...src.textDecorationThickness },
+    textUnderlineOffset: src.textUnderlineOffset && { ...src.textUnderlineOffset }
   }
+}
+
+/** A relative size, copied so a clone never shares it. */
+function copyRelativeSize(size: RelativeSize | null): RelativeSize | null {
+  return size && { ...size }
 }
 
 export function cloneNodeProps(
@@ -351,6 +378,8 @@ export function cloneNodeProps(
     pluginData: copySpread(src.pluginData),
     pluginRelaunchData: copySpread(src.pluginRelaunchData),
     exportSettings: copySpread(src.exportSettings),
+    // A copy is a live layer, even of a main component kept for its instances.
+    deletedFrom: [],
     // Generated instance descendants have no status of their own.
     status: componentId === null ? src.status : null,
     componentPropertyValues: { ...src.componentPropertyValues },
@@ -365,8 +394,13 @@ export function cloneNodeProps(
     textPathBox: src.textPathBox ? { ...src.textPathBox } : null,
     gridPosition: src.gridPosition ? { ...src.gridPosition } : null,
     targetAspectRatio: src.targetAspectRatio ? { ...src.targetAspectRatio } : null,
+    relativeWidth: copyRelativeSize(src.relativeWidth),
+    relativeHeight: copyRelativeSize(src.relativeHeight),
     slide: structuredClone(src.slide),
     animation: structuredClone(src.animation),
+    keyframeTracks: structuredClone(src.keyframeTracks),
+    timeline: structuredClone(src.timeline),
+    motionPresets: structuredClone(src.motionPresets),
     connectorStart: src.connectorStart ? copyConnectorEndpoint(src.connectorStart) : null,
     connectorEnd: src.connectorEnd ? copyConnectorEndpoint(src.connectorEnd) : null,
     connectorControlPoints: structuredClone(src.connectorControlPoints),

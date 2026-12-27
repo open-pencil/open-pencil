@@ -1,22 +1,34 @@
 import type { Canvas, EmbindEnumEntity, Paint, Path } from '@open-pencil/canvaskit'
-import type { BlendMode, SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
-import type { ArrowEndpoint, ArrowWing } from '@open-pencil/scene-graph/arrow-caps'
+import type {
+  BlendMode,
+  SceneGraph,
+  SceneNode,
+  Stroke,
+  StrokeCap,
+  VectorNetwork
+} from '@open-pencil/scene-graph'
 import {
   arrowLinesSegments,
   circleCapRadius,
   diamondCapPoints,
   equilateralArrowPoints,
+  ownEndCaps,
+  squareCapPoints,
   triangleCapPoints
 } from '@open-pencil/scene-graph/arrow-caps'
+import type { ArrowEndpoint, ArrowWing, PlainEndCap } from '@open-pencil/scene-graph/arrow-caps'
 import { nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import { drawsStroke, strokeAlignShare } from '@open-pencil/scene-graph/geometry'
 import { drawnImageHash } from '@open-pencil/scene-graph/images'
+import type { PathTrim } from '@open-pencil/scene-graph/motion'
+import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
 import {
   applyGradientFill,
   applyImageFill,
+  applyPatternStroke,
   clearFillShader,
   clearStrokeShader
 } from '#core/canvas/fills/paint'
@@ -51,11 +63,42 @@ export function getStrokeJoinEntity(r: SkiaRenderer, join: string | undefined): 
   }
 }
 
+/**
+ * A stroke's dash pattern as Figma reads it: lengths of zero dropped, so `[0, 10]` dashes as
+ * `[10]`, and none when the rest are all zero, negative, or not finite, for a solid line. Skia reads
+ * lengths as 32-bit floats, in which a tiny one is zero and a huge sum is infinite. An odd number
+ * of lengths alternates dash and gap through two rounds of the cycle.
+ */
+export function dashCycle(dash: readonly number[] | undefined): number[] {
+  if (!dash) return []
+  const cycle = dash.filter((length) => length !== 0)
+  const pattern = paired(cycle)
+  const period = pattern.reduce((sum, length) => Math.fround(sum + Math.fround(length)), 0)
+  if (!Number.isFinite(period) || period <= 0 || cycle.some((length) => length < 0)) return []
+  return cycle
+}
+
+/** `cycle` with a gap for every dash, an odd one run twice. */
+function paired(cycle: number[]): number[] {
+  return cycle.length % 2 === 0 ? cycle : [...cycle, ...cycle]
+}
+
+/** A stroke's dashes as CanvasKit takes them, a pair for every dash, or none for a solid line. */
 export function normalizeDashPattern(dash: readonly number[] | undefined): number[] {
-  if (!dash || dash.length === 0) return []
-  // Figma permits odd-length alternating patterns; CanvasKit requires the
-  // on/off interval list to contain a pair for every cycle.
-  return dash.length % 2 === 0 ? [...dash] : [...dash, ...dash]
+  return paired(dashCycle(dash))
+}
+
+/**
+ * The round and square caps `stroke` puts on `network`'s ends one by one, over a line stroked
+ * flat, or null when the stroke's own cap draws them all.
+ */
+export function strokeEndCaps(
+  network: VectorNetwork,
+  stroke: Stroke,
+  layerCap: StrokeCap
+): PlainEndCap[] | null {
+  const dashed = normalizeDashPattern(stroke.dashPattern).length > 0
+  return ownEndCaps(network, stroke.cap ?? layerCap, dashed)
 }
 
 /** How far a stroke's middle lies inside the shape it outlines. */
@@ -175,6 +218,21 @@ export function arrowHeadPath(
   return polygonPath(r, POLYGON_HEADS[cap](x, y, angle, weight))
 }
 
+/** The area a round or square cap adds past the end of a line stroked flat. */
+export function endCapPath(
+  r: SkiaRenderer,
+  { x, y, angle, cap }: PlainEndCap,
+  weight: number
+): Path {
+  if (cap === 'SQUARE') return polygonPath(r, squareCapPoints(x, y, angle, weight))
+  const radius = weight / 2
+  const box = r.ck.LTRBRect(x - radius, y - radius, x + radius, y + radius)
+  const builder = new r.ck.PathBuilder()
+  builder.arcToOval(box, (angle * 180) / Math.PI - 90, 180, true)
+  builder.close()
+  return builder.detachAndDelete()
+}
+
 /**
  * Draws arrow heads at open path endpoints in the stroke's color. The shaft
  * is expected to be drawn separately; heads overlay its terminal segment.
@@ -247,12 +305,13 @@ function fillHead(
 }
 
 /**
- * A gradient or image stroke paints through a shader, the way the same paint does as a fill.
+ * A gradient, image or pattern stroke paints through a shader, the way the same paint does as a
+ * fill.
  * Both paints get it: a vector stroke's outline and an arrowhead are filled shapes drawn with
  * `fillPaint`, so the shader has to be on whichever paint the draw helper reaches for.
  * Returns whether the stroke draws: a solid one paints through the paint's color, while a gradient
- * CanvasKit cannot build, as for a transform that holds no numbers, or an image not yet decoded is
- * skipped rather than drawn in that color, the way a fill is.
+ * CanvasKit cannot build, as for a transform that holds no numbers, an image not yet decoded, or a
+ * shader paint is skipped rather than drawn in that color, the way a fill is.
  */
 export function applyStrokeShader(
   r: SkiaRenderer,
@@ -272,11 +331,14 @@ export function applyStrokeShader(
   if (drawnImageHash(stroke)) {
     let applied = true
     for (const paint of [r.strokePaint, r.fillPaint]) {
-      applied = applyImageFill(r, stroke, node, graph, paint) && applied
+      applied = applyImageFill(r, stroke, node, graph, paint, stroke) && applied
     }
     return applied
   }
-  return true
+  if (stroke.type === 'PATTERN') {
+    applyPatternStroke(r, stroke, node, graph)
+  }
+  return !isFigmaShaderPaint(stroke)
 }
 
 export function setStrokeBlendMode(r: SkiaRenderer, mode: BlendMode | undefined): void {
@@ -453,5 +515,27 @@ export function strokeNodeShape(
     canvas.drawLine(0, 0, node.width, node.height, paint)
   } else {
     withNodeOutline(r, node, (outline) => drawOutline(canvas, outline, paint))
+  }
+}
+
+/**
+ * The part of a vector's or line's path `trim` keeps, by fractions of the whole path's length:
+ * from start to end, or, with the start past the end, everything but the part between them, as
+ * Figma draws a trim that wraps round. Null when they meet and nothing is drawn.
+ */
+export function trimmedStrokePath(r: SkiaRenderer, node: SceneNode, trim: PathTrim): Path | null {
+  const start = Math.min(1, Math.max(0, trim.start))
+  const end = Math.min(1, Math.max(0, trim.end))
+  if (start === end) return null
+  const builder = new r.ck.PathBuilder()
+  if (node.type === 'LINE') builder.moveTo(0, 0).lineTo(node.width, node.height)
+  else for (const path of r.getVectorPaths(node) ?? []) builder.addPath(path)
+  const whole = builder.detachAndDelete()
+  // The whole path is kept as it is: Skia refuses to trim from 0 to 1.
+  if (start === 0 && end === 1) return whole
+  try {
+    return start < end ? whole.makeTrimmed(start, end, false) : whole.makeTrimmed(end, start, true)
+  } finally {
+    whole.delete()
   }
 }

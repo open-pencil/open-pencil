@@ -141,6 +141,9 @@ for (const [format, swatch, finePrint] of [
     await openCode(editor.page)
     await editor.page.getByTestId('code-panel-source').click()
     await editor.page.getByRole('option', { name: format, exact: true }).click()
+    // Links by readable class names, which a stylesheet beside the markup gives its layers.
+    const styling = editor.page.getByTestId('code-panel-styling')
+    await styling.getByRole('button', { name: 'CSS' }).click()
 
     // Clicks the class, which is inside the element whatever the indentation.
     await codeLine(editor.page, swatch).getByText('card__swatch').click()
@@ -148,6 +151,7 @@ for (const [format, swatch, finePrint] of [
     // Generated markup names each layer by its class, which carries the offending style.
     const warning = editor.page.locator('[data-slot="code-editor"] .cm-lintRange-warning')
     await expect(warning).toHaveText(finePrint)
+    await styling.getByRole('button', { name: 'Tailwind' }).click()
   })
 }
 

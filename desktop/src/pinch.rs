@@ -60,10 +60,19 @@ mod tests {
     #[test]
     fn maps_each_pinch_phase_to_a_gesture_event() {
         let phases = [
-            (gdk::ffi::GDK_TOUCHPAD_GESTURE_PHASE_BEGIN, Some("gesturestart")),
-            (gdk::ffi::GDK_TOUCHPAD_GESTURE_PHASE_UPDATE, Some("gesturechange")),
+            (
+                gdk::ffi::GDK_TOUCHPAD_GESTURE_PHASE_BEGIN,
+                Some("gesturestart"),
+            ),
+            (
+                gdk::ffi::GDK_TOUCHPAD_GESTURE_PHASE_UPDATE,
+                Some("gesturechange"),
+            ),
             (gdk::ffi::GDK_TOUCHPAD_GESTURE_PHASE_END, Some("gestureend")),
-            (gdk::ffi::GDK_TOUCHPAD_GESTURE_PHASE_CANCEL, Some("gestureend")),
+            (
+                gdk::ffi::GDK_TOUCHPAD_GESTURE_PHASE_CANCEL,
+                Some("gestureend"),
+            ),
             (-1, None),
         ];
         for (phase, event) in phases {

@@ -8,12 +8,13 @@ import { setTextMeasurer, sizeAutoResizingText } from '@open-pencil/core/layout'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import type { GraphEventRenderer } from '#core/editor/graph-events'
 import {
   createPendingTextLayout,
   type PendingLayoutRenderer
 } from '#core/editor/text/pending-layout'
 import { createLayoutRunner } from '#core/layout/mutations'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 import { fontManager } from '#core/text/font/manager'
 import { fontResolver } from '#core/text/resolver'
 
@@ -174,7 +175,7 @@ function edit(
   text: SceneNode,
   changes: Partial<SceneNode>
 ) {
-  graph.updateNode(text.id, { ...changes, ...textAutoResizeChanges(text, changes) })
+  graph.updateNode(text.id, { ...changes, ...textAutoResizeChanges(graph, text, changes) })
 }
 
 test('an edit applies at once, and its text takes its size once its fonts are in', async () => {
@@ -332,7 +333,7 @@ test('text that keeps the glyphs its file saved keeps the size the file gave it'
   })
   graph.applyDerivedLayoutDuring(() => runLayoutForNode(text.id))
   // Measured while it loads, as layout measures text in a flow, without changing it.
-  graph.applyDerivedLayoutDuring(() => textAutoResizeChanges(text, { text: text.text }))
+  graph.applyDerivedLayoutDuring(() => textAutoResizeChanges(graph, text, { text: text.text }))
   await settle()
   expect([text.width, text.height]).toEqual([120, 20])
 })
@@ -348,7 +349,7 @@ function editorSetup() {
     invalidateNode: noop,
     invalidateStructure: noop
   }
-  const renderer: Partial<SkiaRenderer> = {
+  const renderer: GraphEventRenderer & Partial<SkiaRenderer> = {
     tiledScene: tiledScene as SkiaRenderer['tiledScene'],
     forgetNode: noop,
     invalidateVectorPath: noop,
@@ -358,6 +359,7 @@ function editorSetup() {
     whenFontsLoaded: () => Promise.resolve(),
     syncFontGeneration: noop,
     invalidateNodePicture: noop,
+    redrawPatternTargetsAround: noop,
     redrawNode: noop
   }
   editor.setCanvasKit({} as Parameters<typeof editor.setCanvasKit>[0], renderer as SkiaRenderer)

@@ -3,6 +3,7 @@ import type { CloudDatabase } from '#cloud/server/db'
 import {
   DocumentConflictError,
   DocumentForbiddenError,
+  DocumentInTrashError,
   DocumentNotFoundError,
   DocumentPurgeFailedError,
   UploadInvalidError
@@ -32,6 +33,9 @@ export function documentDomainError(context: Context, error: unknown): Response 
   }
   if (error instanceof DocumentConflictError) {
     return context.json({ error: { code: 'revision_conflict' as const } }, 409)
+  }
+  if (error instanceof DocumentInTrashError) {
+    return context.json({ error: { code: 'document_in_trash' as const } }, 409)
   }
   if (error instanceof StorageQuotaExceededError) {
     return context.json({ error: { code: 'storage_quota_exceeded' as const } }, 409)

@@ -1,3 +1,4 @@
+import { assertPublishesOnLatest, librarySummary } from './catalog'
 import { createLibraryRevision } from './revision'
 import { deserializeLibraryRevision, serializeLibraryRevision } from './serialization'
 import type {
@@ -18,17 +19,7 @@ export class MemoryLibraryCatalog implements LibraryCatalog {
   async listLibraries(): Promise<LibrarySummary[]> {
     return [...this.#latest].flatMap(([libraryId, revisionId]) => {
       const revision = this.#revisions.get(revisionKey(libraryId, revisionId))
-      return revision
-        ? [
-            {
-              libraryId,
-              name: revision.manifest.name,
-              latestRevisionId: revisionId,
-              publishedAt: revision.manifest.publishedAt,
-              assetCount: revision.manifest.assets.length
-            }
-          ]
-        : []
+      return revision ? [librarySummary(revision.manifest)] : []
     })
   }
 
@@ -43,15 +34,10 @@ export class MemoryLibraryCatalog implements LibraryCatalog {
   }
 
   async publishRevision(input: PublishLibraryInput): Promise<ComponentLibraryRevision> {
-    const latestRevisionId = this.#latest.get(input.libraryId) ?? null
-    if ((input.previousRevisionId ?? null) !== latestRevisionId) {
-      throw new Error('Library revision conflict: latest revision has changed')
-    }
+    assertPublishesOnLatest(input.previousRevisionId, this.#latest.get(input.libraryId))
     const revision = await createLibraryRevision(input)
-    const currentLatestRevisionId = this.#latest.get(input.libraryId) ?? null
-    if ((input.previousRevisionId ?? null) !== currentLatestRevisionId) {
-      throw new Error('Library revision conflict: latest revision has changed')
-    }
+    // Another publication may have landed while this revision was built.
+    assertPublishesOnLatest(input.previousRevisionId, this.#latest.get(input.libraryId))
     const stored = deserializeLibraryRevision(serializeLibraryRevision(revision))
     this.#revisions.set(revisionKey(input.libraryId, revision.manifest.revisionId), stored)
     this.#latest.set(input.libraryId, revision.manifest.revisionId)

@@ -16,7 +16,7 @@ OpenPencil odczytuje pliki `.pen`, ale ich nie zapisuje. Przy pierwszym zapisie 
 
 ## Co się przenosi
 
-- Ramki, kształty i ścieżki z ich wypełnieniami, obrysami i efektami.
+- Ramki, kształty i ścieżki z ich wypełnieniami, obrysami i efektami, w tym gradientami siatkowymi.
 - Tekst i układ: wiersze, kolumny, odstępy i dopełnienie.
 - Komponenty i ich instancje wraz ze zmianami wprowadzonymi w każdej instancji.
 - Motywy jako kolekcje [zmiennych](./variables). Opcje motywu, które łączą się w twoich zmiennych, takie jak tryb kolorów i gęstość, trafiają do wspólnej kolekcji, której tryby są ich kombinacjami; opcja występująca samodzielnie dostaje własną kolekcję.

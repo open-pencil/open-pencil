@@ -11,6 +11,7 @@ import {
   type ImportCommentThreadsInput
 } from '@open-pencil/cloud/contract'
 import { readComments, writeComments } from '@open-pencil/scene-graph/comments'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { setCommentsKeptElsewhere } from '@/app/comments/document'
 import { mentionedAccounts, type MentionPerson } from '@/app/comments/mentions/links'
@@ -242,7 +243,7 @@ export function followCloudComments(
   function show() {
     if (stopped) return
     const threads = [...server.values()]
-      .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .toSorted((a, b) => compareCodeUnits(a.createdAt, b.createdAt))
       .map(documentThread)
     writing = true
     try {
@@ -292,7 +293,7 @@ export function followCloudComments(
           id: thread.id,
           ...threadAnchor(thread),
           body: thread.text,
-          mentions: mentionedAccounts(thread.text),
+          mentions: await mentionedAccounts(thread.text),
           agent: agentName(thread.agent)
         })
       }
@@ -305,13 +306,13 @@ export function followCloudComments(
         return cloud.reply(change.threadId, {
           id: change.reply.id,
           body: change.reply.text,
-          mentions: mentionedAccounts(change.reply.text),
+          mentions: await mentionedAccounts(change.reply.text),
           agent: agentName(change.reply.agent)
         })
       case 'edit':
         return cloud.updateComment(change.threadId, change.commentId, {
           body: change.body,
-          mentions: mentionedAccounts(change.body)
+          mentions: await mentionedAccounts(change.body)
         })
     }
     return cloud.deleteComment(change.threadId, change.commentId)

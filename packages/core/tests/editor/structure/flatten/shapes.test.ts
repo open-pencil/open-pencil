@@ -140,7 +140,8 @@ describe('flattenSelected', () => {
     expect(editor.graph.getNode(vectorId)?.name).toBe('Vector')
   })
 
-  test('does not flatten containers with unsupported descendants', async () => {
+  // Figma flattens image-filled layers and keeps the image as the region's fill.
+  test('flattens a group holding an image-filled layer, keeping the image fill', async () => {
     const { editor } = await createEditorWithRenderer()
     const pageId = editor.state.currentPageId
     const rect = editor.graph.createNode('RECTANGLE', pageId)
@@ -162,8 +163,13 @@ describe('flattenSelected', () => {
 
     const result = editor.flattenSelected()
 
-    expect(result).toBeNull()
-    expect(editor.graph.getNode(groupId)?.type).toBe('GROUP')
+    const vector = result ? editor.graph.getNode(result) : undefined
+    expect(vector?.type).toBe('VECTOR')
+    expect(editor.graph.getNode(groupId)).toBeUndefined()
+    const regionFills = vector?.vectorNetwork?.regions?.map((region) =>
+      region.fills?.map((fill) => fill.type)
+    )
+    expect(regionFills).toEqual([[], ['IMAGE']])
   })
 
   test('flattens visual descendants from groups', async () => {

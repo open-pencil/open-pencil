@@ -2,6 +2,7 @@ import type { ComponentPropertyDefinition, SceneGraph, SceneNode } from '@open-p
 import { buildVariantName } from '@open-pencil/scene-graph/variant-name'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
+import { recordFieldEdits } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
 import {
@@ -58,38 +59,17 @@ export function captureVariantSnapshot(
   }
 }
 
-export function restoreVariantSnapshot(
-  ctx: EditorContext,
-  componentSetId: string,
-  snapshot: VariantSnapshot
-): void {
-  const componentSet = getComponentSet(ctx.graph, componentSetId)
-  if (!componentSet) return
-  ctx.graph.updateNode(componentSetId, {
-    componentPropertyDefinitions: structuredClone(snapshot.definitions)
-  })
-  for (const [variantId, variantSnapshot] of snapshot.variants) {
-    if (!ctx.graph.getNode(variantId)) continue
-    ctx.graph.updateNode(variantId, {
-      componentPropertyValues: structuredClone(variantSnapshot.componentPropertyValues),
-      name: variantSnapshot.name
-    })
-  }
-  ctx.requestRender()
-}
-
+/** Records a variant edit already made, given the set and its variants as they were before it. */
 export function recordSnapshotChange(
   ctx: EditorContext,
   componentSetId: string,
   label: string,
-  before: VariantSnapshot,
-  after: VariantSnapshot
+  before: VariantSnapshot
 ): void {
-  ctx.undo.push({
-    label,
-    forward: () => restoreVariantSnapshot(ctx, componentSetId, after),
-    inverse: () => restoreVariantSnapshot(ctx, componentSetId, before)
-  })
+  recordFieldEdits(ctx, { label }, [
+    { id: componentSetId, before: { componentPropertyDefinitions: before.definitions } },
+    ...[...before.variants].map(([id, fields]) => ({ id, before: fields }))
+  ])
   ctx.requestRender()
 }
 

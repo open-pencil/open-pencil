@@ -6,7 +6,7 @@ import {
   type OutlinePiece,
   type OutlinedLayer
 } from '#core/canvas/outline-stroke'
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
+import { recordEdit } from '#core/editor/history/edit'
 import { fitEnclosingGroupsWithUndo } from '#core/editor/structure/group/bounds'
 import type { EditorContext } from '#core/editor/types'
 
@@ -14,17 +14,7 @@ import type { EditorContext } from '#core/editor/types'
 interface Outlining {
   node: SceneNode
   parentId: string
-  index: number
-  snapshot: Map<string, SceneNode>
   outlined: OutlinedLayer
-}
-
-/** Where a layer Outline stroke made sits, to put it back on redo. */
-interface Made {
-  id: string
-  parentId: string
-  index: number
-  snapshot: Map<string, SceneNode>
 }
 
 /** Creates a piece in `parentId` at `index`, with a group's glyph vectors inside it. */
@@ -33,16 +23,6 @@ function createPiece(ctx: EditorContext, piece: OutlinePiece, parentId: string, 
   for (const child of piece.children) ctx.graph.createNode('VECTOR', node.id, child)
   ctx.graph.insertChildAt(node.id, parentId, index)
   return node.id
-}
-
-/** Restores snapshots taken in one parent, lowest index first so each lands where it was. */
-function restoreAt(ctx: EditorContext, entries: readonly Made[]) {
-  for (const { id, parentId, index, snapshot } of entries.toSorted((a, b) => a.index - b.index)) {
-    const root = snapshot.get(id)
-    if (!root) continue
-    restoreSubtree(ctx.graph, root, parentId, snapshot)
-    ctx.graph.insertChildAt(id, parentId, index)
-  }
 }
 
 /**
@@ -63,82 +43,32 @@ export function outlineStrokeSelected(
     plan.push({
       node,
       parentId: parent.id,
-      index: parent.childIds.indexOf(node.id),
-      snapshot: snapshotSubtree(ctx.graph, node.id),
       outlined
     })
   }
   if (plan.length === 0) return null
 
-  const madeIds: string[] = []
-  for (const { node, parentId, outlined } of plan) {
-    const index = ctx.graph.getNode(parentId)?.childIds.indexOf(node.id) ?? 0
-    const fill = outlined.fill ? createPiece(ctx, outlined.fill, parentId, index) : null
-    const stroke = outlined.stroke
-      ? createPiece(ctx, outlined.stroke, parentId, index + (fill ? 1 : 0))
-      : null
-    ctx.graph.deleteNode(node.id)
-    if (fill) madeIds.push(fill)
-    if (stroke) madeIds.push(stroke)
-  }
-  const made: Made[] = madeIds.flatMap((id) => {
-    const parentId = ctx.graph.getNode(id)?.parentId
-    if (!parentId) return []
-    const index = ctx.graph.getNode(parentId)?.childIds.indexOf(id) ?? 0
-    return [{ id, parentId, index, snapshot: snapshotSubtree(ctx.graph, id) }]
-  })
   const parentIds = new Set(plan.map((entry) => entry.parentId))
-  const prevSelection = new Set(ctx.state.selectedIds)
-  ctx.runLayoutForParents(parentIds)
-  ctx.setSelectedIds(new Set(madeIds))
-
   // Groups around the outlines fit them, which can reach past the layers they replace, in the
   // same undo step.
-  ctx.undo.runBatch('Outline stroke', () => {
-    pushOutlineUndo(ctx, { plan, made, madeIds, parentIds, prevSelection })
+  return ctx.undo.runBatch('Outline stroke', () => {
+    const madeIds = recordEdit(ctx, { label: 'Outline stroke', selection: 'restore' }, () => {
+      const made: string[] = []
+      for (const { node, parentId, outlined } of plan) {
+        const index = ctx.graph.getNode(parentId)?.childIds.indexOf(node.id) ?? 0
+        const fill = outlined.fill ? createPiece(ctx, outlined.fill, parentId, index) : null
+        const stroke = outlined.stroke
+          ? createPiece(ctx, outlined.stroke, parentId, index + (fill ? 1 : 0))
+          : null
+        ctx.graph.deleteNode(node.id)
+        if (fill) made.push(fill)
+        if (stroke) made.push(stroke)
+      }
+      ctx.runLayoutForParents(parentIds)
+      ctx.setSelectedIds(new Set(made))
+      return made
+    })
     fitEnclosingGroupsWithUndo(ctx, parentIds)
-  })
-  return madeIds
-}
-
-/** The undo step that puts the outlined layers back, and redo that outlines them again. */
-function pushOutlineUndo(
-  ctx: EditorContext,
-  {
-    plan,
-    made,
-    madeIds,
-    parentIds,
-    prevSelection
-  }: {
-    plan: readonly Outlining[]
-    made: readonly Made[]
-    madeIds: readonly string[]
-    parentIds: ReadonlySet<string>
-    prevSelection: ReadonlySet<string>
-  }
-) {
-  ctx.undo.push({
-    label: 'Outline stroke',
-    forward: () => {
-      for (const { node } of plan) ctx.graph.deleteNode(node.id)
-      restoreAt(ctx, made)
-      ctx.runLayoutForParents(parentIds)
-      ctx.setSelectedIds(new Set(madeIds))
-    },
-    inverse: () => {
-      for (const { id } of made) ctx.graph.deleteNode(id)
-      restoreAt(
-        ctx,
-        plan.map(({ node, parentId, index, snapshot }) => ({
-          id: node.id,
-          parentId,
-          index,
-          snapshot
-        }))
-      )
-      ctx.runLayoutForParents(parentIds)
-      ctx.setSelectedIds(new Set(prevSelection))
-    }
+    return madeIds
   })
 }

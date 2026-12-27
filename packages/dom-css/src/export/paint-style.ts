@@ -1,33 +1,45 @@
-import type { ColorProfile, Fill, SceneNode } from '@open-pencil/scene-graph'
+import { compact } from 'es-toolkit/array'
+
+import type { ColorProfile, Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { CSS_BLEND_MODE } from '@open-pencil/scene-graph/css'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
 import type { DesignStyleDeclaration } from '../types'
 import {
   borderWidths,
+  effectsToCSS,
   fillToCSS,
   gradientToCSS,
+  projectedStroke,
+  SIDE_WEIGHT_FIELDS,
+  strokeIsDashed,
   strokeColorToCSS,
-  strokeDrawsAsShadows
+  strokeDrawsAsShadows,
+  strokeIsShadows
 } from './css'
+import { effectsAroundShaderFrame, shaderEffectFrameBytes } from './shaders'
 
-/** A field's CSS: its token reference where one is faithful, otherwise the literal value. */
-export type FieldCSS = (field: string, literal: string) => string
+/**
+ * A field's CSS: its token reference where one is faithful, otherwise the literal value. The
+ * field is the layer's own, or `layer`'s, one its style depends on, such as its parent's border.
+ */
+export type FieldCSS = (field: string, literal: string, layer?: SceneNode) => string
 
 const px = (value: number) => `${value}px`
 
-/** A layer's first stroke as a CSS border, its color in the document's profile. */
+/** A layer's projected stroke as a CSS border, its color in the document's profile. */
 export function addStroke(
   style: DesignStyleDeclaration,
   node: SceneNode,
   css: FieldCSS,
   profile: ColorProfile
 ): void {
-  const stroke = node.strokes.at(0)
-  const literalColor = strokeColorToCSS(stroke, profile)
-  if (!literalColor || !stroke) return
-  const color = css('strokes/0/color', literalColor)
-  const borderStyle = node.dashPattern.length > 0 ? 'dashed' : 'solid'
+  const projected = projectedStroke(node)
+  const literalColor = strokeColorToCSS(projected?.stroke, profile)
+  if (!literalColor || !projected) return
+  const { stroke, index } = projected
+  const color = css(`strokes/${index}/color`, literalColor)
+  const borderStyle = strokeIsDashed(stroke) ? 'dashed' : 'solid'
   if (!node.independentStrokeWeights) {
     style.border = `${css('strokeWeight', px(stroke.weight))} solid ${color}`
     if (borderStyle !== 'solid') style['border-style'] = borderStyle
@@ -46,7 +58,7 @@ export function addStroke(
 const INSIDE_SHARE = { INSIDE: 1, CENTER: 0.5, OUTSIDE: 0 } as const
 
 /**
- * A layer's first stroke as box shadows, as preview draws it: inside, centred on or outside the
+ * A layer's projected stroke as box shadows, as preview draws it: inside, centred on or outside the
  * edge as the canvas draws it, and taking no room. On the canvas only an inside stroke included in
  * layout takes room, and the padding gives it that. A dashed stroke has no shadow form.
  */
@@ -55,10 +67,11 @@ export function strokeShadows(
   css: FieldCSS,
   profile: ColorProfile
 ): string[] | undefined {
-  const stroke = node.strokes.at(0)
-  const literalColor = strokeColorToCSS(stroke, profile)
-  if (!literalColor || !stroke || !strokeDrawsAsShadows(node)) return undefined
-  const color = css('strokes/0/color', literalColor)
+  const projected = projectedStroke(node)
+  const literalColor = strokeColorToCSS(projected?.stroke, profile)
+  if (!literalColor || !projected || !strokeDrawsAsShadows(node)) return undefined
+  const { stroke, index } = projected
+  const color = css(`strokes/${index}/color`, literalColor)
   const inside = INSIDE_SHARE[stroke.align]
   if (!node.independentStrokeWeights) {
     const literal = px(stroke.weight)
@@ -74,9 +87,9 @@ export function strokeShadows(
   }
   // A band along each side: a shadow moved off the box by the band's width, inside or out.
   const widths = borderWidths(node)
-  return SIDE_BANDS.flatMap(({ side, field, dx, dy }) => {
+  return SIDE_BANDS.flatMap(({ side, dx, dy }) => {
     const literal = px(widths[side])
-    const weight = css(field, literal)
+    const weight = css(SIDE_WEIGHT_FIELDS[side], literal)
     // The weight times `share`, which carries the direction the shadow moves in.
     const scaled = (share: number) => {
       if (weight === literal) return px(widths[side] * share)
@@ -94,12 +107,25 @@ export function strokeShadows(
   })
 }
 
-/** Each side's weight field, and the way a shadow moves to show a band along that side. */
+/**
+ * The shadows a layer's stroke draws as, or none where it stays a border; see
+ * `strokeIsShadows`. An image covers an inset shadow, so its stroke stays a border.
+ */
+export function strokeAsShadows(
+  node: SceneNode,
+  css: FieldCSS,
+  profile: ColorProfile,
+  { preview, image }: { preview: boolean; image: boolean }
+): string[] | undefined {
+  if (image || !strokeIsShadows(node, preview)) return undefined
+  return strokeShadows(node, css, profile)
+}
+
 const SIDE_BANDS = [
-  { side: 'top', field: 'borderTopWeight', dx: 0, dy: -1 },
-  { side: 'right', field: 'borderRightWeight', dx: 1, dy: 0 },
-  { side: 'bottom', field: 'borderBottomWeight', dx: 0, dy: 1 },
-  { side: 'left', field: 'borderLeftWeight', dx: -1, dy: 0 }
+  { side: 'top', dx: 0, dy: -1 },
+  { side: 'right', dx: 1, dy: 0 },
+  { side: 'bottom', dx: 0, dy: 1 },
+  { side: 'left', dx: -1, dy: 0 }
 ] as const
 
 /**
@@ -154,4 +180,32 @@ export function addImageStyle(style: DesignStyleDeclaration, node: SceneNode): v
   if (node.width > 0 && node.height > 0) style['aspect-ratio'] = `${node.width} / ${node.height}`
   if (fill.imageScaleMode === 'FIT') style['object-fit'] = 'contain'
   if (fill.imageScaleMode === 'FILL') style['object-fit'] = 'cover'
+}
+
+/**
+ * A layer's stroke and effects. Preview draws a stroke as box shadows, except on an image, which
+ * covers an inset shadow, so its stroke stays a border. A layer drawn as its Shader effect's frame
+ * keeps only what the canvas draws around the frame, which holds its stroke and inner shadows.
+ * Returns whether the stroke was drawn as shadows.
+ */
+export function addStrokeAndEffects(
+  style: DesignStyleDeclaration,
+  graph: SceneGraph,
+  node: SceneNode,
+  css: FieldCSS,
+  profile: ColorProfile,
+  {
+    preview,
+    image,
+    withoutCarriedShadows
+  }: { preview: boolean; image: boolean; withoutCarriedShadows: boolean }
+): boolean {
+  const framed = shaderEffectFrameBytes(graph, node) !== undefined
+  const shadows = framed ? undefined : strokeAsShadows(node, css, profile, { preview, image })
+  if (!shadows) addStroke(style, node, css, profile)
+  const effects = framed ? effectsAroundShaderFrame(node) : node.effects
+  Object.assign(style, effectsToCSS(effects, css, profile, withoutCarriedShadows))
+  // The stroke paints over the layer's inner shadows, as on the canvas.
+  if (shadows?.length) style['box-shadow'] = compact([...shadows, style['box-shadow']]).join(', ')
+  return shadows !== undefined
 }

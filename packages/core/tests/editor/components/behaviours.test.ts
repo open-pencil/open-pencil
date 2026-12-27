@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
+import { behaviourControls } from '@open-pencil/dom-css/export'
 import {
   emptyBehaviour,
   missingBindings,
   readBehaviour,
+  readListingPart,
   type Behaviour
 } from '@open-pencil/scene-graph/behaviours'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -202,4 +204,79 @@ describe('completing a behaviour', () => {
       expect(slot?.componentPropertyReferences).toEqual([{ propertyId: id, field: 'SLOT_CONTENT' }])
     expect(readBehaviour(editor.graph.getNode(set.id) ?? set)?.parts.thumb).toBe(id)
   })
+})
+
+describe('setListingPart', () => {
+  /** A dropdown menu drawn open, its content listing a heading and two items, and an instance. */
+  function menu() {
+    const editor = createEditor()
+    const pageId = editor.state.currentPageId
+    const component = editor.graph.createNode('COMPONENT', pageId, { name: 'Menu' })
+    const slot = (name: string, propertyId: string) =>
+      editor.graph.createNode('FRAME', component.id, {
+        name,
+        componentPropertyReferences: [{ propertyId, field: 'SLOT_CONTENT' }]
+      })
+    slot('Trigger', 'trigger-slot')
+    const content = slot('Content', 'content-slot')
+    editor.setBehaviour(component.id, {
+      ...emptyBehaviour('dropdownMenu'),
+      parts: { trigger: 'trigger-slot', content: 'content-slot' }
+    })
+    const heading = editor.graph.createNode('TEXT', content.id, { name: 'Heading', text: 'Me' })
+    for (const text of ['Profile', 'Log out'])
+      editor.graph.createNode('TEXT', content.id, { name: text, text })
+    const card = editor.graph.createNode('FRAME', pageId, { name: 'Card' })
+    const instance = expectDefined(editor.graph.createInstance(component.id, card.id), 'instance')
+    const options = () =>
+      [...behaviourControls(editor.graph, card.id).values()][0]?.options.map(({ text }) => text)
+    return { editor, heading, instance, options }
+  }
+
+  test('marks a layer of a listing in one undo step, and preview and export follow', async () => {
+    const { editor, heading, options } = menu()
+    expect(options()).toEqual(['Me', 'Profile', 'Log out'])
+
+    editor.setListingPart(heading.id, 'label')
+    expect(editor.undo.undoLabel).toBe('Set listing role')
+    expect(readListingPart(editor.graph.getNode(heading.id) ?? heading)).toBe('label')
+    // Instances follow their component once the edit's sync runs.
+    await Promise.resolve()
+    expect(options()).toEqual(['Profile', 'Log out'])
+
+    editor.undo.undo()
+    await Promise.resolve()
+    expect(readListingPart(editor.graph.getNode(heading.id) ?? heading)).toBeUndefined()
+    expect(options()).toEqual(['Me', 'Profile', 'Log out'])
+  })
+
+  test('an item clears the mark, and setting the same role adds no step', () => {
+    const { editor, heading } = menu()
+    editor.setListingPart(heading.id, 'separator')
+    editor.setListingPart(heading.id, 'separator')
+    editor.setListingPart(heading.id, undefined)
+    expect(readListingPart(editor.graph.getNode(heading.id) ?? heading)).toBeUndefined()
+    editor.undo.undo()
+    expect(readListingPart(editor.graph.getNode(heading.id) ?? heading)).toBe('separator')
+    editor.undo.undo()
+    expect(editor.undo.undoLabel).toBe('Add behaviour')
+  })
+})
+
+test('setListingPart marks the same layer in every variant of a set, in one undo step', () => {
+  const editor = createEditor()
+  const set = editor.graph.createNode('COMPONENT_SET', editor.state.currentPageId, {
+    name: 'Menu'
+  })
+  const headings = ['Open=No', 'Open=Yes'].map((name) => {
+    const variant = editor.graph.createNode('COMPONENT', set.id, { name })
+    const content = editor.graph.createNode('FRAME', variant.id, { name: 'Content' })
+    return editor.graph.createNode('TEXT', content.id, { name: 'Heading' })
+  })
+  const parts = () =>
+    headings.map((heading) => readListingPart(editor.graph.getNode(heading.id) ?? heading))
+  editor.setListingPart(headings[1].id, 'label')
+  expect(parts()).toEqual(['label', 'label'])
+  editor.undo.undo()
+  expect(parts()).toEqual([undefined, undefined])
 })

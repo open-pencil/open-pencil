@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import type { Browser } from '@playwright/test'
 import { toUint8Array } from 'js-base64'
 
-import { expect, test } from '#tests/e2e/fixtures'
+import { expect, test, openContext } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 async function captureText(
@@ -12,7 +12,7 @@ async function captureText(
   gamut: 'srgb' | 'p3',
   tiled: boolean
 ) {
-  const context = await browser.newContext({
+  const context = await openContext(browser, {
     baseURL,
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 2

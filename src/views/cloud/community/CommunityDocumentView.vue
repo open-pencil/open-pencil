@@ -7,6 +7,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   cloudCommunityPagePath,
   CLOUD_COMMUNITY_PATH,
+  spdxLicenseURL,
   type CommunityDocument
 } from '@open-pencil/cloud/contract'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -30,8 +31,9 @@ import documentEntryTheme from '@/theme/home/document-entry'
 
 /**
  * A community file's page: its preview in the frame Home shows files in, the ways to open the
- * state picked, in this browser's editor or in the desktop app, both read-only, its link, and its
- * history as the editor's version history lists it; then more files from the gallery.
+ * state picked, in this browser's editor or in the desktop app, both read-only, its link, its
+ * license and the works it is made from, and its history as the editor's version history lists
+ * it; then more files from the gallery.
  */
 const MORE_FILES = 4
 
@@ -62,8 +64,14 @@ const kindLabel = computed(
       slides: files.value.createSlides
     })[document.value?.kind ?? 'design']
 )
+const hasCredits = computed(
+  () => Boolean(document.value?.license) || (document.value?.credits.length ?? 0) > 0
+)
 const hasDetails = computed(
-  () => Boolean(document.value?.description) || (document.value?.versions.length ?? 0) > 0
+  () =>
+    Boolean(document.value?.description) ||
+    hasCredits.value ||
+    (document.value?.versions.length ?? 0) > 0
 )
 const pageURL = computed(() =>
   document.value ? new URL(cloudCommunityPagePath(document.value.id), origin).href : ''
@@ -145,6 +153,44 @@ useHead({ title: () => document.value?.name ?? communityMessages.value.community
             <p v-if="document.description" class="max-w-2xl text-sm/relaxed text-pretty">
               {{ document.description }}
             </p>
+            <section v-if="hasCredits" class="flex flex-col gap-4">
+              <p v-if="document.license" class="text-sm">
+                <span class="font-semibold">{{ communityMessages.communityLicense }}</span>
+                <a
+                  v-if="spdxLicenseURL(document.license)"
+                  :href="spdxLicenseURL(document.license) ?? undefined"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="ms-2 hover:underline"
+                >
+                  {{ document.license }}
+                </a>
+                <span v-else class="ms-2">{{ document.license }}</span>
+              </p>
+              <div v-if="document.credits.length > 0">
+                <h2 class="mb-2 text-sm font-semibold">{{ communityMessages.communityCredits }}</h2>
+                <ul class="divide-y divide-border border-y border-border">
+                  <li
+                    v-for="credit in document.credits"
+                    :key="credit.url"
+                    class="flex items-baseline gap-2 py-3 text-sm"
+                  >
+                    <a
+                      :href="credit.url"
+                      target="_blank"
+                      rel="noreferrer"
+                      class="font-medium hover:underline"
+                    >
+                      {{ credit.name }}
+                    </a>
+                    <span class="min-w-0 flex-1 truncate text-muted">
+                      {{ communityMessages.communityCreditAuthor({ author: credit.author }) }}
+                    </span>
+                    <span class="text-xs text-muted">{{ credit.license }}</span>
+                  </li>
+                </ul>
+              </div>
+            </section>
             <section v-if="document.versions.length > 0">
               <h2 class="mb-2 text-sm font-semibold">{{ cloud.versionHistory }}</h2>
               <ul class="divide-y divide-border border-y border-border">

@@ -99,6 +99,11 @@
     @apply overflow-x-auto;
   }
 
+  /* Code and tables scroll with the keyboard; the ring sits inside, which their boxes clip. */
+  :where(pre, [data-markdown='table-scroll']):focus-visible {
+    @apply outline-hidden ring-1 ring-panel-focus ring-inset;
+  }
+
   [data-markdown='table'] {
     @apply w-full border-collapse overflow-hidden rounded-md border border-border;
   }

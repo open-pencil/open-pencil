@@ -4,12 +4,14 @@ import { TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { markFlowChanged } from '#core/layout/derived'
 
+import { clearHistoryOnUnrecordedRenames, type RenamedHistory } from './history/unrecorded-renames'
+
 type EmittedGraphEventName = keyof SceneGraphEvents
 
 /** The renderer surface graph events invalidate; tests provide a double of just this. */
 export type GraphEventRenderer = Pick<
   SkiaRenderer,
-  'invalidateVectorPath' | 'invalidateNodePicture' | 'forgetNode'
+  'invalidateVectorPath' | 'invalidateNodePicture' | 'forgetNode' | 'redrawPatternTargetsAround'
 > & {
   tiledScene: Pick<SkiaRenderer['tiledScene'], 'invalidateNode' | 'invalidateStructure'>
 }
@@ -23,6 +25,8 @@ type GraphEventOptions = {
     event: K,
     ...args: Parameters<SceneGraphEvents[K]>
   ) => void
+  /** The editor's history, cleared when layers take ids no step of it records. */
+  history?: RenamedHistory
 }
 
 // A vector's open corners are rounded by its corner radius, so its paths follow that too.
@@ -30,14 +34,19 @@ const GEOMETRY_CACHE_KEYS = new Set<keyof SceneNode>([
   'vectorNetwork',
   'cornerRadius',
   'fillGeometry',
-  'strokeGeometry'
+  'strokeGeometry',
+  'derivedTextGlyphs'
 ])
 
+// Stacking and auto layout set the order a frame's children draw in (`paintOrder`), which a split
+// frame's child chunks keep until they are built again.
 const TILED_CHUNK_TOPOLOGY_KEYS = new Set<keyof SceneNode>([
   'type',
   'visible',
   'isMask',
-  'maskType'
+  'maskType',
+  'itemReverseZIndex',
+  'layoutMode'
 ])
 
 const NODE_PICTURE_STABLE_PREVIEW_KEYS = new Set<keyof SceneNode>([...TRANSFORM_FIELDS, 'parentId'])
@@ -163,6 +172,9 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
     invalidateBooleanAncestors(graph, options.getRenderers(), parent)
     for (const renderer of options.getRenderers()) {
       renderer.invalidateNodePicture(nodeId)
+      if (parent) {
+        renderer.redrawPatternTargetsAround(parent)
+      }
       renderer.tiledScene.invalidateStructure(nodeId, parent)
     }
   }
@@ -185,7 +197,11 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
 
   function subscribeToGraph() {
     unbindGraphEvents?.()
-    unbindGraphEvents = options.getGraph().onNodeEvents({
+    const graph = options.getGraph()
+    const stopRenames = options.history
+      ? clearHistoryOnUnrecordedRenames(graph, options.history)
+      : undefined
+    const stopEvents = graph.onNodeEvents({
       updated: onNodeUpdated,
       previewUpdated: onNodePreviewUpdated,
       created: (node) => {
@@ -226,6 +242,10 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
         }
       }
     })
+    unbindGraphEvents = () => {
+      stopEvents()
+      stopRenames?.()
+    }
   }
 
   function unsubscribeFromGraph() {

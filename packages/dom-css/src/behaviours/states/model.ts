@@ -1,4 +1,5 @@
-import type { SceneGraphToDesignOptions } from '#dom-css/export/projection'
+import type { ProjectionServices, SceneGraphToDesignOptions } from '#dom-css/export/projection'
+import { drawnCorner } from '#dom-css/supports'
 import type { DesignStyleDeclaration } from '#dom-css/types'
 import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
@@ -9,6 +10,7 @@ import { behaviourTransitionCSS, transitionDeclarations } from '../transition'
 import { variantConditions } from './conditions'
 import {
   allElements,
+  elementPath,
   layersByKey,
   mergeVariant,
   projectVariant,
@@ -25,7 +27,8 @@ export function difference(
   const changed: DesignStyleDeclaration = {}
   for (const [property, value] of Object.entries(drawn))
     if (base[property] !== value) changed[property] = value
-  for (const property of Object.keys(base)) if (!(property in drawn)) changed[property] = 'unset'
+  for (const property of Object.keys(base))
+    if (!(property in drawn)) changed[property] = drawnCorner(property, drawn) ?? 'unset'
   return changed
 }
 
@@ -56,7 +59,7 @@ function drawnValue(
   const drawn = layer.element.inlineStyle ?? {}
   if (Object.hasOwn(drawn, property)) return drawn[property] ?? 'unset'
   if (property === 'display' && hiddenAtRest) return 'revert'
-  return 'unset'
+  return drawnCorner(property, drawn) ?? 'unset'
 }
 
 /**
@@ -119,6 +122,30 @@ export function ownerVariants(graph: SceneGraph, owner: SceneNode): SceneNode[] 
   return graph.getChildren(owner.id).filter((child) => child.type === 'COMPONENT')
 }
 
+export interface StateStylesOptions
+  extends
+    ProjectionServices,
+    Pick<SceneGraphToDesignOptions, 'ownStackingContexts' | 'plainShadowLayers'> {
+  /**
+   * Draws only the variants shown while this condition holds, as though it always did: an
+   * overlay's content, which shows only while open.
+   */
+  holding?: StateCondition
+}
+
+/** The conditions of the variants shown while `holding` holds, without it; null for the others. */
+function holdingConditions(
+  conditionsOf: (variant: SceneNode) => StateCondition[] | null,
+  holding: StateCondition | undefined
+): (variant: SceneNode) => StateCondition[] | null {
+  if (!holding) return conditionsOf
+  return (variant) => {
+    const conditions = conditionsOf(variant)
+    if (!conditions?.some((condition) => isEqual(condition, holding))) return null
+    return conditions.filter((condition) => !isEqual(condition, holding))
+  }
+}
+
 /**
  * A component set's variants as one markup tree with a rest style per layer and a rule per
  * variant holding only what that variant changes, under the conditions that show it. Layers
@@ -129,9 +156,9 @@ export function ownerVariants(graph: SceneGraph, owner: SceneNode): SceneNode[] 
 export function stateStyles(
   graph: SceneGraph,
   set: SceneNode,
-  options: Pick<SceneGraphToDesignOptions, 'vectorElement'> = {}
+  options: StateStylesOptions = {}
 ): StateStyles | null {
-  const conditionsOf = variantConditions(graph, set)
+  const conditionsOf = holdingConditions(variantConditions(graph, set), options.holding)
   const variants = ownerVariants(graph, set)
     .filter((variant) => variant.visible)
     .flatMap((variant) => {
@@ -179,5 +206,5 @@ export function restLayerOf(
   styles: StateStyles,
   element: StateElement
 ): string | undefined {
-  return findLayerByPath(graph, styles.restId, element.key.split('\0')[0] ?? '')?.id
+  return findLayerByPath(graph, styles.restId, elementPath(element))?.id
 }

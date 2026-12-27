@@ -4,7 +4,7 @@ import vue from 'unplugin-vue/rolldown'
 const shared = {
   format: ['esm'] as const,
   // The emails are Vue single-file components, compiled here and declared through vue-tsc.
-  dts: { vue: true },
+  dts: { tsc: { vue: true } },
   plugins: [vue()],
   sourcemap: true,
   hash: false,

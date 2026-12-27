@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuTrigger } from 'reka-ui'
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { CommentThread } from '@open-pencil/scene-graph'
 import { liveReplies } from '@open-pencil/scene-graph/comments'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import type { MentionPerson } from '@/app/comments/mentions/links'
+import type { MentionPerson, PickedMention } from '@/app/comments/mentions/links'
+import { EMPTY_COMMENT_DRAFT, type CommentDraft } from '@/app/comments/open'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
@@ -22,7 +23,8 @@ const {
   thread,
   readOnly = false,
   mentionable,
-  canDeleteReply
+  canDeleteReply,
+  draft
 } = defineProps<{
   thread: CommentThread
   /** Reading only, as a guest on a link does: no resolving, deleting, or replying. */
@@ -31,6 +33,8 @@ const {
   mentionable?: () => Promise<readonly MentionPerson[]>
   /** Whether a reply may be deleted here; every one where the document keeps its comments. */
   canDeleteReply?: (replyId: string) => boolean
+  /** The unsent reply, which the owner keeps while the card is closed or its tab is in the back. */
+  draft?: CommentDraft
 }>()
 
 const emit = defineEmits<{
@@ -38,6 +42,8 @@ const emit = defineEmits<{
   resolve: [threadId: string, resolved: boolean]
   reply: [threadId: string, text: string]
   deleteReply: [threadId: string, replyId: string]
+  /** The unsent reply changed, its text or the people it names. */
+  draft: [threadId: string, draft: CommentDraft]
 }>()
 
 defineSlots<{ menu?(): unknown }>()
@@ -46,14 +52,25 @@ const messages = useMessages('comments')
 const common = useMessages('common')
 const menuCls = useMenuUI({ content: 'min-w-40' })
 const ui = comments()
-const replyText = ref('')
+/** The reply as typed: the owner's draft when it keeps one, else the card's own. */
+const reply = shallowRef<CommentDraft>(draft ?? EMPTY_COMMENT_DRAFT)
+watch(
+  () => draft,
+  (next) => {
+    reply.value = next ?? EMPTY_COMMENT_DRAFT
+  }
+)
+function changeReply(change: Partial<CommentDraft>) {
+  reply.value = { ...reply.value, ...change }
+  emit('draft', thread.id, reply.value)
+}
 const composer = useTemplateRef<{ focus: () => void }>('composer')
 const replies = computed(() => liveReplies(thread))
 const deletable = (replyId: string) => canDeleteReply?.(replyId) ?? true
 
 function sendReply(text: string) {
   emit('reply', thread.id, text)
-  replyText.value = ''
+  changeReply(EMPTY_COMMENT_DRAFT)
 }
 
 defineExpose({ focus: () => composer.value?.focus() })
@@ -127,9 +144,14 @@ defineExpose({ focus: () => composer.value?.focus() })
     </div>
 
     <div v-if="!readOnly" :class="ui.composerSlot()">
+      <!-- One composer per thread, so another thread's picks never move into this one's reply. -->
       <CommentComposer
         ref="composer"
-        v-model="replyText"
+        :key="thread.id"
+        :model-value="reply.text"
+        :picked="reply.picked"
+        @update:model-value="(text: string) => changeReply({ text })"
+        @update:picked="(picked: PickedMention[]) => changeReply({ picked })"
         :label="messages.reply"
         :mentionable="mentionable"
         @submit="sendReply"

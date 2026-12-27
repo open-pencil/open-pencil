@@ -70,11 +70,12 @@ export function wrapNodes(
   index: number | undefined,
   props: Partial<SceneNode> = {}
 ): SceneNode {
+  const ordered = inStackOrder(graph, nodes, parentId)
   // A group spans only the layers it shows, as Figma's does; other containers span them all, and
   // a section leaves FigJam's room around them.
   const spanned =
     type === 'GROUP'
-      ? groupBounds(graph, inStackOrder(graph, nodes, parentId), parentId, { x: 0, y: 0 })
+      ? groupBounds(graph, ordered, parentId, { x: 0, y: 0 })
       : getAxisAlignedBoundsInParent(nodes, parentId, graph)
   const pad = type === 'SECTION' ? SECTION_WRAP_PADDING : 0
   const bounds = {
@@ -89,11 +90,20 @@ export function wrapNodes(
     fills: [],
     ...props
   })
-  for (const node of inStackOrder(graph, nodes, parentId)) {
+  for (const node of ordered) {
     graph.reparentNode(node.id, container.id)
   }
   if (index !== undefined) graph.insertChildAt(container.id, parentId, index)
   return container
+}
+
+/** Looks up a child's place in `childIds` without scanning the list for every layer. */
+function stackIndex(childIds: readonly string[]) {
+  const positions = new Map<string, number>()
+  for (const [index, id] of childIds.entries()) {
+    if (!positions.has(id)) positions.set(id, index)
+  }
+  return (id: string) => positions.get(id) ?? -1
 }
 
 /** Sibling layers bottom to top, whatever order they were selected in. */
@@ -102,8 +112,8 @@ export function inStackOrder(
   nodes: readonly SceneNode[],
   parentId: string
 ): SceneNode[] {
-  const order = graph.getNode(parentId)?.childIds ?? []
-  return nodes.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+  const indexOf = stackIndex(graph.getNode(parentId)?.childIds ?? [])
+  return nodes.toSorted((a, b) => indexOf(a.id) - indexOf(b.id))
 }
 
 /**
@@ -111,7 +121,8 @@ export function inStackOrder(
  * counted among the children left once they move into it.
  */
 export function canvasWrapIndex(parent: SceneNode, nodes: readonly SceneNode[]): number {
-  return maxOf(nodes.map((node) => parent.childIds.indexOf(node.id))) - (nodes.length - 1)
+  const indexOf = stackIndex(parent.childIds)
+  return maxOf(nodes.map((node) => indexOf(node.id))) - (nodes.length - 1)
 }
 
 export function wrapSelectionInContainer(
@@ -124,47 +135,21 @@ export function wrapSelectionInContainer(
   const parent = parentId ? ctx.graph.getNode(parentId) : undefined
   if (!parentId || !parent) return null
 
-  const prevSelection = new Set(ctx.state.selectedIds)
-  const origPositions = selectedNodes
-    .map((n) => ({ id: n.id, x: n.x, y: n.y, index: parent.childIds.indexOf(n.id) }))
-    .toSorted((a, b) => a.index - b.index)
   const index = canvasWrapIndex(parent, selectedNodes)
 
   // Figma numbers a group, frame, or component the canvas wraps layers in, as "Group 1".
   const name = NUMBERED_WHEN_WRAPPED.has(containerType)
     ? nextNumberedName(ctx.graph, parentId, CONTAINER_NAMES[containerType])
     : undefined
-  const containerNode = wrapNodes(ctx.graph, containerType, selectedNodes, parentId, index, {
-    ...(name ? { name } : {}),
-    ...extraProps
+  const label = `Create ${containerType.toLowerCase().replace('_', ' ')}`
+  return recordEdit(ctx, { label, selection: 'restore' }, () => {
+    const containerId = wrapNodes(ctx.graph, containerType, selectedNodes, parentId, index, {
+      ...(name ? { name } : {}),
+      ...extraProps
+    }).id
+    ctx.setSelectedIds(new Set([containerId]))
+    return containerId
   })
-  const containerId = containerNode.id
-  ctx.setSelectedIds(new Set([containerId]))
-
-  ctx.undo.push({
-    label: `Create ${containerType.toLowerCase().replace('_', ' ')}`,
-    forward: () => {
-      const nodes = origPositions.flatMap((n) => ctx.graph.getNode(n.id) ?? [])
-      wrapNodes(ctx.graph, containerType, nodes, parentId, index, {
-        ...containerNode,
-        childIds: [],
-        id: containerId
-      })
-      ctx.setSelectedIds(new Set([containerId]))
-    },
-    inverse: () => {
-      for (const orig of origPositions) {
-        ctx.graph.reparentNode(orig.id, parentId)
-        ctx.graph.updateNode(orig.id, { x: orig.x, y: orig.y })
-      }
-      ctx.graph.deleteNode(containerId)
-      // Back to their own places in the stack, lowest first so each index is still free.
-      for (const orig of origPositions) ctx.graph.insertChildAt(orig.id, parentId, orig.index)
-      ctx.setSelectedIds(prevSelection)
-    }
-  })
-
-  return containerId
 }
 
 /**
@@ -194,7 +179,7 @@ export function wrapEachParent(
   // Claiming an instance slot's content is part of the same undo step.
   return ctx.undo.runBatch(label, () => {
     if (!prepareSlotEdits(ctx, parentIds)) return []
-    return recordEdit(ctx, { label, restoresSelection: true }, () => {
+    return recordEdit(ctx, { label, selection: 'restore' }, () => {
       const ids = parentIds.flatMap((parentId) => {
         const parent = ctx.graph.getNode(parentId)
         const nodes = byParent[parentId]

@@ -14,9 +14,11 @@ import { createCommunityRequests } from './community'
 import { createCloudContractClient } from './contract'
 import { createDocumentRequests } from './documents'
 import { createImageRequests } from './images'
+import { createLibraryRequests } from './libraries'
 import { CloudAPIError } from './response'
 import { createSharingRequests } from './sharing'
 import { createVersionRequests } from './versions'
+import { createWebhookRequests } from './webhooks'
 import { createWorkspaceRequests } from './workspaces'
 
 export { CloudAPIError } from './response'
@@ -88,9 +90,11 @@ export function createCloudAPIClient(baseURL: string, options: CloudRequestOptio
       return (await contract.session.accountEntitlements()).entitlements
     },
     ...createWorkspaceRequests(contract.workspaces, contract.documents),
+    ...createWebhookRequests(contract.webhooks),
     ...createImageRequests(contract.documents, contract.publicSharing),
     ...createDocumentRequests(contract.documents, contract.sharing),
     ...createVersionRequests(contract.versions),
+    ...createLibraryRequests(contract.libraries),
     ...createCommentRequests(contract.comments),
     ...createSharedCommentRequests(contract.sharedComments),
     ...createSharingRequests(contract.sharing, contract.publicSharing),

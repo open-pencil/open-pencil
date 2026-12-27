@@ -1,12 +1,24 @@
+import type { SceneNode } from '@open-pencil/scene-graph'
+import type { AnimatedLayer } from '@open-pencil/scene-graph/motion'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { SnapGuide } from '@open-pencil/scene-graph/snap'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
+import type { TitleButtonRef, TitleLayout } from '#core/canvas/labels/title/types'
 import type { NodeEditOverlayState } from '#core/canvas/overlays/node-edit'
+import type { TextMatchOverlay } from '#core/canvas/text-matches/types'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
-import type { BlurRampEdit, GradientEdit, PencilState, ShapeHandleHover } from '#core/editor/types'
-import type { RotationPreview } from '#core/geometry'
+import type { FramePlay } from '#core/editor/play/in-place'
+import type {
+  BlurRampEdit,
+  GradientEdit,
+  MeshEdit,
+  PencilState,
+  ShaderEdit,
+  ShapeHandleHover
+} from '#core/editor/types'
+import type { QuickAddHover, RotationPreview } from '#core/geometry'
 import type { TextEditor } from '#core/text/editor'
 
 /** Selection chrome on the canvas and the text drawn on it, such as size pills and ruler badges. */
@@ -56,15 +68,38 @@ export interface RenderOverlays {
    * in their parent's coordinates and an opacity the layer's own is multiplied by.
    */
   layerMotion?: ReadonlyMap<string, LayerMotion>
+  /**
+   * Layers a playing timeline animates, by ID: the fields their keyframes change at the moment
+   * drawn, and the move, turn, and scale they have only while animating.
+   */
+  motion?: ReadonlyMap<string, AnimatedLayer>
+  /**
+   * Where each playing timeline is, in seconds, by its frame's ID: what a layer that plays a file
+   * of its own, such as a Lottie frame, seeks to. A frame not here is at its timeline's start.
+   */
+  moments?: ReadonlyMap<string, number>
   hoveredNodeId?: string | null
   /** Draw the pixel grid when zoomed in far enough. */
   showPixelGrid?: boolean
+  /** Show authored guides in the editor overlay unless explicitly hidden. */
+  showGuides?: boolean
   /** Draw the selection's size under it; drawn unless false. */
   showSizeLabels?: boolean
+  /** What the titles of frames and components show. */
+  titleLayout?: TitleLayout
+  /** Whether a layer can play, and how it plays now, for its title's Play. */
+  titlePlay?: (node: SceneNode) => FramePlay
+  /** The title button under the pointer, drawn on a tint. */
+  hoveredTitleButton?: TitleButtonRef | null
+  /** The layer whose title row the pointer is on, which shows its buttons kept for hover. */
+  hoveredTitleRow?: string | null
   /** The gradient whose handles to draw in place of the selection. */
   gradientEdit?: GradientEdit | null
   /** The progressive blur whose start and end handles to draw in place of the selection. */
   blurRampEdit?: BlurRampEdit | null
+  shaderEdit?: ShaderEdit | null
+  /** The mesh gradient whose points and handles to draw in place of the selection. */
+  meshEdit?: MeshEdit | null
   transforming?: boolean
   measurementMode?: MeasurementMode
   editingTextId?: string | null
@@ -90,6 +125,11 @@ export interface RenderOverlays {
   } | null
   /** The selected shape's handles and the label of the one in use. */
   shapeHandleHover?: ShapeHandleHover | null
+  /** The selection tool can start a connector from a shape. */
+  quickAddHandles?: boolean
+  quickAddHover?: QuickAddHover | null
+  /** False leaves out the handle above a selection that turns it, as the Scale tool and boards do. */
+  rotationHandle?: boolean
   /** The layer a connector end would attach to, outlined with its magnets. */
   connectorTarget?: ConnectorTarget | null
   penState?: {
@@ -112,7 +152,6 @@ export interface RenderOverlays {
   nodeEditState?: NodeEditOverlayState | null
   presenceCursors?: PresenceCursor[]
   designIssues?: DesignIssueOverlay | null
+  textMatches?: TextMatchOverlay | null
   codeFocusNodeId?: string | null
-  /** The Scale tool hides the rotation handle, since it only scales. */
-  scaleTool?: boolean
 }

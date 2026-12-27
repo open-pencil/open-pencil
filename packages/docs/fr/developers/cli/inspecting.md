@@ -72,7 +72,7 @@ Utilisez `--json` pour une sortie exploitable par une machine ; chaque message p
 Les commandes de consultation acceptent `--json`, adapté à `jq`, la CI et aux programmes qui nécessitent une sortie stable et exploitable par une machine.
 
 ```sh
-bun open-pencil pages design.fig --json | jq '.[].name'
+bun open-pencil pages design.fig --json | jq '.pages[].name'
 ```
 
 Utilisez `bun open-pencil --help` ou ajoutez `--help` à une sous-commande pour voir toutes les options.

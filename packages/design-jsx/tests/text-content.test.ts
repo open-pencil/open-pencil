@@ -79,12 +79,22 @@ describe('Span', () => {
     expect(node).toMatchObject({ lineHeight: null, letterSpacing: percentLength(0) })
   })
 
+  test('takes underline lengths in percent of the font size', async () => {
+    const { node } = await renderText(
+      '<Text textDecoration="underline" textDecorationThickness="6.25%" textUnderlineOffset="25%">a</Text>'
+    )
+    expect(node).toMatchObject({
+      textDecorationThickness: percentLength(6.25),
+      textUnderlineOffset: percentLength(25)
+    })
+  })
+
   test('takes decoration details, auto lengths, and no fills', async () => {
     const { node, warnings } = await renderText(
       '<Text lineHeight={20} textDecoration="underline" textDecorationColor="#EE2222" textDecorationThickness={2}>a<Span lineHeight="auto" fills={[]} textDecorationStyle="wavy" textDecorationColor="currentColor" textDecorationThickness="auto" textUnderlineOffset={4} textDecorationSkipInk={false}>b</Span></Text>'
     )
     expect(node.textDecorationFills).toEqual([colorToFill('#EE2222')])
-    expect(node.textDecorationThickness).toBe(2)
+    expect(node.textDecorationThickness).toEqual(pixelLength(2))
     expect(node.styleRuns).toEqual([
       {
         start: 1,
@@ -95,7 +105,7 @@ describe('Span', () => {
           textDecorationStyle: 'WAVY',
           textDecorationFills: [],
           textDecorationThickness: null,
-          textUnderlineOffset: 4,
+          textUnderlineOffset: pixelLength(4),
           textDecorationSkipInk: false
         }
       }
@@ -211,6 +221,19 @@ describe('Paragraph', () => {
     ])
     // The newline after a bold word is bold too, as Figma styles a newline like the character before.
     expect(node.styleRuns).toEqual([{ start: 6, length: 6, style: { fontWeight: 700 } }])
+  })
+
+  test('makes checklist items, ticked where `checked` says', async () => {
+    const { node } = await renderText(
+      '<Text><Paragraph list="checklist">Pay</Paragraph><Paragraph list="checklist" checked>Ship</Paragraph></Text>'
+    )
+    expect(node.textParagraphs).toEqual([
+      { listType: 'CHECKLIST', indentation: 1 },
+      { listType: 'CHECKLIST', indentation: 1, checked: true }
+    ])
+    await expect(
+      renderText('<Text><Paragraph list="unordered" checked>a</Paragraph></Text>')
+    ).rejects.toThrow('`checked` ticks a checklist item; set `list="checklist"` too')
   })
 
   test('leaves plain paragraphs at the end out', async () => {

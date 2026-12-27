@@ -13,6 +13,7 @@ import {
   missingBindings,
   partBinding,
   readBehaviour,
+  recommendedBindings,
   textBinding,
   type Behaviour,
   type BehaviourKind,
@@ -115,7 +116,8 @@ export function useBehaviour() {
         options: options(['VARIANT'])
       },
       transition: behaviourTransitionControl(editor.graph, current),
-      missing: missingBindings(editor.graph, target, current)
+      missing: missingBindings(editor.graph, target, current),
+      recommended: recommendedBindings(editor.graph, target, current)
     }
   })
 

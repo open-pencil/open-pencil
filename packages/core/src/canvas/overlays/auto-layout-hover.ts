@@ -28,6 +28,7 @@ import {
   paddingOf,
   paddingRect,
   paddingTick,
+  type FlowGap,
   type PaddingSide
 } from '#core/layout/spacing-marks'
 
@@ -132,7 +133,7 @@ function drawValueBeside(
 const isAcross = (side: PaddingSide) => side === 'left' || side === 'right'
 
 /** The ticks Figma shows on every padding and gap of a hovered frame. */
-function drawTicks(r: SkiaRenderer, canvas: Canvas, graph: SceneGraph, node: SceneNode) {
+function drawTicks(r: SkiaRenderer, canvas: Canvas, node: SceneNode, gaps: readonly FlowGap[]) {
   setStroke(r, AUTO_LAYOUT_HOVER_BLUE, AUTO_LAYOUT_HOVER_STROKE_WIDTH)
   for (const side of PADDING_SIDES) {
     if (paddingOf(node, side) > 0) {
@@ -141,7 +142,7 @@ function drawTicks(r: SkiaRenderer, canvas: Canvas, graph: SceneGraph, node: Sce
   }
   setStroke(r, AUTO_LAYOUT_HOVER_MAGENTA, AUTO_LAYOUT_HOVER_STROKE_WIDTH)
   const across = node.layoutMode === 'HORIZONTAL' ? 'y' : 'x'
-  for (const gap of flowGaps(node, graph)) drawTick(r, canvas, gap.tick, across)
+  for (const gap of gaps) drawTick(r, canvas, gap.tick, across)
 }
 
 export function drawAutoLayoutHover(
@@ -157,18 +158,19 @@ export function drawAutoLayoutHover(
 
   if (hover.kind === 'children') strokeLayoutChildren(r, canvas, graph, node)
   const geometry = r.sceneGeometry(graph, preview)
-  const gaps =
-    hover.kind === 'spacing' || hover.kind === 'spacing-value' ? flowGaps(node, graph) : []
+  const gaps = flowGaps(node, graph)
   const side = hover.kind === 'padding' || hover.kind === 'padding-value' ? hover.side : undefined
   inNodeSpace(r, canvas, geometry, node, () => {
-    for (const gap of gaps) {
-      drawStripedRect(
-        r,
-        canvas,
-        gap.rect,
-        AUTO_LAYOUT_HOVER_MAGENTA,
-        AUTO_LAYOUT_HOVER_MAGENTA_FILL
-      )
+    if (hover.kind === 'spacing' || hover.kind === 'spacing-value') {
+      for (const gap of gaps) {
+        drawStripedRect(
+          r,
+          canvas,
+          gap.rect,
+          AUTO_LAYOUT_HOVER_MAGENTA,
+          AUTO_LAYOUT_HOVER_MAGENTA_FILL
+        )
+      }
     }
     if (side) {
       drawStripedRect(
@@ -179,7 +181,7 @@ export function drawAutoLayoutHover(
         AUTO_LAYOUT_HOVER_BLUE_FILL
       )
     }
-    drawTicks(r, canvas, graph, node)
+    drawTicks(r, canvas, node, gaps)
   })
 
   if (hover.kind === 'spacing-value') {

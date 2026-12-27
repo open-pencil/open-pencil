@@ -28,6 +28,7 @@ export type MCPFailureCode =
   | 'outdated'
   | 'permission-denied'
   | 'exited'
+  | 'port-in-use'
   | 'timeout'
   | 'rejected'
   | 'malformed'
@@ -37,8 +38,8 @@ export type MCPFailureCode =
 export interface MCPFailure {
   code: MCPFailureCode
   /**
-   * Technical detail such as captured stderr or an HTTP status, or the running server's version
-   * for `outdated`. Never translated.
+   * Technical detail such as captured stderr or an HTTP status, the running server's version for
+   * `outdated`, or the taken port for `port-in-use`. Never translated.
    */
   detail?: string
 }
@@ -52,6 +53,7 @@ export const MCP_FAILURE_DETAIL_LIMIT = 400
  */
 const RESTART_FIXES: ReadonlySet<MCPFailureCode> = new Set([
   'exited',
+  'port-in-use',
   'timeout',
   'rejected',
   'malformed',

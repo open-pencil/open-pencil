@@ -204,7 +204,8 @@ const physicsFields = computed(() => {
           </span>
         </template>
       </AppSelect>
-      <IconButton :label="text.close" @click="emit('close')">
+      <!-- As tall as the preset select beside it. -->
+      <IconButton :label="text.close" size="sm" @click="emit('close')">
         <icon-lucide-x class="size-3.5" />
       </IconButton>
     </div>

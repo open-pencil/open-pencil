@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor } from '#core/editor/create'
 
 function themeEditor() {
   const editor = createEditor()
@@ -113,16 +113,19 @@ describe('variable token undo', () => {
     expect(editor.graph.variableCollections.get('theme')?.variableIds).toEqual(['gutter', copyId])
   })
 
-  test('reordering variables is one undo step', () => {
+  test('reordering part of a collection keeps omitted variables in order through undo and redo', () => {
     const editor = themeEditor()
     const other = editor.graph.createVariable('Other', 'FLOAT', 'theme', 4)
+    const last = editor.graph.createVariable('Last', 'FLOAT', 'theme', 8)
     const order = () => editor.graph.variableCollections.get('theme')?.variableIds
 
-    editor.setVariableOrder('theme', [other.id, 'gutter'])
-    expect(order()).toEqual([other.id, 'gutter'])
+    editor.setVariableOrder('theme', [other.id, 'missing'])
+    expect(order()).toEqual([other.id, 'gutter', last.id])
 
     editor.undo.undo()
-    expect(order()).toEqual(['gutter', other.id])
+    expect(order()).toEqual(['gutter', other.id, last.id])
+    editor.undo.redo()
+    expect(order()).toEqual([other.id, 'gutter', last.id])
   })
 
   test('undoing a delete puts the variable back in its place', () => {
@@ -193,5 +196,32 @@ describe('variable token undo', () => {
     expect(attribute()).toBe('data-scheme')
     editor.undo.undo()
     expect(attribute()).toBeUndefined()
+  })
+})
+
+describe('CSS written for a token mode', () => {
+  test('arithmetic becomes the formula in one undo step, other CSS the expression', () => {
+    const editor = themeEditor()
+    editor.graph.addVariable({
+      id: 'unit',
+      name: 'Unit',
+      type: 'FLOAT',
+      collectionId: 'theme',
+      valuesByMode: { light: 4, dark: 4 },
+      description: '',
+      hiddenFromPublishing: false
+    })
+    const gutter = () => editor.graph.variables.get('gutter')
+
+    expect(editor.setVariableCSS('gutter', 'light', 'calc(var(--unit) * 8)')).toBe('formula')
+    expect(editor.graph.resolveVariable('gutter', 'light')).toBe(32)
+    editor.undo.undo()
+    expect(gutter()?.valuesByMode.light).toBe(24)
+
+    expect(editor.setVariableCSS('gutter', 'dark', '50vw')).toBe('expression')
+    expect(gutter()?.valuesByMode.dark).toBe(24)
+    expect(gutter()?.expressions).toEqual({ dark: { css: '50vw', resolved: 24 } })
+    editor.undo.undo()
+    expect(gutter()?.expressions).toBeUndefined()
   })
 })

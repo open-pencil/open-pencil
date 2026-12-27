@@ -11,11 +11,13 @@
   "pencil": "Lápiz",
   "text": "Texto",
   "sticky": "Nota adhesiva",
+  "spec": "Especificación",
   "shape": "Forma",
   "connector": "Conector",
   "hand": "Mano",
   "comment": "Comentario",
   "eyedropper": "Cuentagotas",
   "eyedropperSample": "Tomar un color del lienzo",
-  "scale": "Escalar"
+  "scale": "Escalar",
+  "zoom": "Zoom"
 }

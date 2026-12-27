@@ -16,14 +16,14 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Layers panel (left sidebar) | ✅ | Tree view with expand/collapse, drag reorder, visibility toggle; resizable width |
 | Pages panel | ✅ | Add, delete, rename pages; per-page viewport state |
 | Properties panel (right sidebar) | ✅ | Appearance, Fill, Stroke, Effects, Typography, Layout, Layout guides, Constraints, Position, Mask, Component properties, Selection colors, Export; resizable width |
-| Zoom & pan | ✅ | <kbd>Ctrl</kbd> + scroll, pinch, <kbd>⌘</kbd><kbd>+</kbd> / <kbd>⌘</kbd><kbd>−</kbd> / <kbd>⌘</kbd><kbd>0</kbd> (100%) / <kbd>⌘</kbd><kbd>1</kbd> (fit) / <kbd>⌘</kbd><kbd>2</kbd> (selection), <kbd>Space</kbd> + drag, middle mouse, hand tool (<kbd>H</kbd>) |
+| Zoom & pan | ✅ | <kbd>Ctrl</kbd> + scroll, pinch, <kbd>⌘</kbd><kbd>+</kbd> / <kbd>⌘</kbd><kbd>−</kbd> / <kbd>⌘</kbd><kbd>0</kbd> (100%) / <kbd>⌘</kbd><kbd>1</kbd> (fit) / <kbd>⌘</kbd><kbd>2</kbd> (selection), <kbd>Space</kbd> + drag, middle mouse, hand tool (<kbd>H</kbd>), hold <kbd>Z</kbd> to zoom: click in, <kbd>⌥</kbd> click out, drag to fit an area |
 | Canvas rulers | ✅ | Top/left rulers with selection highlight bands and coordinate badges |
 | Canvas background color | ✅ | Per-page background via properties panel |
 | Canvas guides | ✅ | Drag guides from rulers onto the canvas or frames; select, move, duplicate, delete, and undo; saved in `.fig` |
 | Actions menu / command palette | ✅ | <kbd>⌘</kbd><kbd>K</kbd> opens a searchable palette of editor and app actions |
 | Context menu | ✅ | Right-click with clipboard, z-order, grouping, component, visibility, lock, move-to-page actions |
 | Keyboard shortcuts | 🟡 | Tools, editing, booleans, flatten, masks, components, align, z-order, navigation, text formatting, and the Scale tool (<kbd>K</kbd>); no Arrow or zoom tool |
-| Find and replace | 🔲 | Text search/replace across document |
+| Find and replace | ✅ | Text on a page or in the whole document, marked on the canvas |
 | Layer outlines view | 🔲 | Wireframe view of all layers |
 | Custom file thumbnails | 🔲 | Saved files preview their first page, as Figma's do without a Cover page; no thumbnail picker |
 | Nudge value settings | 🔲 | Default 1px/10px; Figma allows custom small/big nudge values |
@@ -42,7 +42,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Masks | ✅ | Use as Mask (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>); alpha, vector, and luminance mask types in the Mask section |
 | Layer types & hierarchy | ✅ | 19 node types, flat Map + parent-child tree |
 | Select layers | ✅ | Click, shift-click, marquee selection |
-| Alignment & position | ✅ | Position, rotation, dimensions in properties panel |
+| Alignment & position | ✅ | Position, rotation, dimensions in properties panel; a skew, which Figma keeps in the layer's transform but has no field for, opens, edits, and saves |
 | Copy & paste objects | ✅ | Standard clipboard + Figma Kiwi binary format; Copy as text/SVG/PNG/JSX |
 | Scale layers proportionally | ✅ | Shift-resize and the aspect ratio lock keep proportions; the Scale tool (<kbd>K</kbd>) and the panel's scale factor scale strokes, effects, and text too |
 | Lock & unlock layers | ✅ | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd> toggles lock; locked nodes can't be selected/moved from canvas |
@@ -133,7 +133,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Stroke alignment | ✅ | Inside/Center/Outside with clip-based rendering matching Figma behavior |
 | Individual stroke weights per side | ✅ | Top/Right/Bottom/Left with side selector dropdown |
 | Corner radius | ✅ | Uniform and per-corner radius with independent toggle in properties panel; canvas handles on rectangles, polygons, and stars |
-| Corner smoothing (iOS-style) | ✅ | Corner smoothing slider in Appearance; smoothed corners render, dash, and round-trip as Figma's |
+| Corner smoothing (iOS-style) | ✅ | Corner smoothing field beside the radius in Appearance; smoothed corners render, dash, and round-trip as Figma's, and export to CSS as `corner-shape: superellipse()` |
 | Multiple fills/strokes per layer | ✅ | Add, remove, hide, and blend any number of fills and strokes; strokes take gradients and images |
 
 ## Auto Layout
@@ -195,7 +195,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Save / Save As | ✅ | <kbd>⌘</kbd><kbd>S</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>S</kbd>; native dialogs (Tauri), File System Access API (Chrome/Edge), download fallback (Safari) |
 | Figma clipboard (paste) | ✅ | Decode Kiwi binary from Figma clipboard |
 | Figma clipboard (copy) | ✅ | Encode Kiwi binary that Figma can read |
-| Sketch file import | 🔲 | .sketch file parsing |
+| Sketch file import | ✅ | `.sketch` files from file format 121: symbols and overrides, library symbols, shared styles, colour variables, Smart Layout and stacks as auto layout where it places the layers as Sketch does; layers pasted from Sketch in the macOS app |
 | Image/SVG/PDF export | ✅ | PNG, JPG, WEBP, SVG, PDF with embedded fonts where their files can be embedded, PPTX, and draw.io |
 | Version history | 🟡 | OpenPencil Cloud documents (in preview): save named versions, browse, preview, restore, and duplicate; not for local files |
 | Copy assets between tools | ✅ | Figma clipboard (Kiwi binary), Copy as text/SVG/PNG/JSX |

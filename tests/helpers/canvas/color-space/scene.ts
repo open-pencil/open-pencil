@@ -1,6 +1,6 @@
 import type { BlendMode, SceneGraph } from '@open-pencil/scene-graph'
 
-import { linearGradient, solid } from '../paints'
+import { blackToWhite, linearGradient, solid } from '../paints'
 
 const BLENDS: BlendMode[] = ['MULTIPLY', 'SCREEN', 'OVERLAY', 'COLOR_DODGE', 'HUE', 'LUMINOSITY']
 
@@ -58,15 +58,7 @@ export function createWideGamutScene(graph: SceneGraph, pageId: string) {
     isMask: true,
     maskType: 'LUMINANCE',
     // Top to bottom.
-    fills: [
-      linearGradient(
-        [
-          { r: 0, g: 0, b: 0, a: 1 },
-          { r: 1, g: 1, b: 1, a: 1 }
-        ],
-        { m00: 0, m01: 1, m02: 0, m10: -1, m11: 0, m12: 1 }
-      )
-    ]
+    fills: [blackToWhite({ m00: 0, m01: 1, m02: 0, m10: -1, m11: 0, m12: 1 })]
   })
   for (const [index, fill] of [solid(1, 0, 0.5), solid(0, 1, 1)].entries()) {
     graph.createNode('RECTANGLE', masked.id, {

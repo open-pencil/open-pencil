@@ -189,12 +189,18 @@ export function drawEditingText(
     r.connectorLabelPlaceholder,
     node.id
   )
-  inNodeSpace(r, canvas, createSceneGeometry(graph, overlays.rotationPreview), node, () => {
-    if (placeholder) {
-      paintFills(r, placeholder.fills, placeholder, graph, (fill) =>
-        r.renderText(canvas, placeholder, fill)
-      )
+  inNodeSpace(
+    r,
+    canvas,
+    createSceneGeometry(graph, overlays.rotationPreview, r.chromeMotion),
+    node,
+    () => {
+      if (placeholder) {
+        paintFills(r, placeholder.fills, placeholder, graph, (fill) =>
+          r.renderText(canvas, placeholder, fill)
+        )
+      }
+      drawTextEditOverlay(r, canvas, node, editor, outset)
     }
-    drawTextEditOverlay(r, canvas, node, editor, outset)
-  })
+  )
 }

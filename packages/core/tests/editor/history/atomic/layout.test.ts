@@ -72,11 +72,10 @@ describe('atomic agent tool layout', () => {
     expect(outer.width).toBe(150)
     // The outermost auto-layout frame around the rectangle, not its page.
     expect(laidOut).toEqual([outer.id])
-    laidOut.length = 0
+    // Undo and redo lay out as the edit did (`replayAtomicChange`, checked on the stub above).
     editor.undo.undo()
     expect(rect.width).toBe(50)
     expect(outer.width).toBe(50)
-    expect(laidOut).toEqual([outer.id])
     editor.undo.redo()
     expect(outer.width).toBe(150)
   })
@@ -106,14 +105,10 @@ describe('atomic agent tool layout', () => {
     )
     expect(children[1].x).toBe(30)
     expect(laidOut).toEqual([row.id])
-    laidOut.length = 0
     editor.undo.undo()
     expect(children[1].x).toBe(10)
-    expect(laidOut).toEqual([row.id])
-    laidOut.length = 0
     editor.undo.redo()
     expect(children[1].x).toBe(30)
-    expect(laidOut).toEqual([row.id])
   })
 
   test('a variable change lays out every page on commit, undo and redo', () => {

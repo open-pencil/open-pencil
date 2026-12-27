@@ -14,4 +14,5 @@ export {
   type CollaborationStateStore,
   type SavedRoom
 } from './persistence'
+export type { RoomLoadRecord } from './loads'
 export { readRelayPeerState, type RelayPeerState } from './resume'

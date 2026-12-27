@@ -6,8 +6,8 @@ import { computed } from 'vue'
 import { useColorSpaces } from '@open-pencil/vue/controls/color-model'
 
 import { sliderTrackBackground } from '@/components/color-picker-panel/backgrounds'
-import type { ColorSliderUI } from '@/components/color-picker-panel/ui'
 import { useColorSliderUI } from '@/components/color-picker-panel/ui'
+import type { ColorSliderUI } from '@/components/color-picker-panel/ui'
 import NumberField from '@/components/inputs/NumberField.vue'
 import LeftToRight from '@/components/ui/direction/LeftToRight.vue'
 

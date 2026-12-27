@@ -3,9 +3,13 @@ import { scopesAllow } from '#cloud/server/tokens'
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server'
 import * as v from 'valibot'
 
+import { searchFold } from '@open-pencil/std/strings'
+
+import { toolAnnotations } from './annotations'
 import { answering, documentLink, type MCPCaller } from './context'
 import { errorResult, jsonResult } from './results'
 import { toolInput } from './schema'
+import { DOCUMENT_WIDGET_META } from './widget'
 
 const id = (description: string) => v.pipe(v.string(), v.uuid(), v.description(description))
 const documentIdSchema = id('The document, as list_documents names it.')
@@ -19,6 +23,10 @@ type DocumentTool = {
   name: string
   description: string
   scope: CloudTokenScope
+  /** Whether it deletes or overwrites: a reviewer counts a move to Trash, though it can be undone. */
+  destructive?: boolean
+  /** Whether the document it answers with is shown in the widget, where the app renders one. */
+  shows?: boolean
   input: v.ObjectSchema<v.ObjectEntries, undefined>
   run: (caller: MCPCaller, args: Record<string, unknown>) => Promise<CallToolResult>
 }
@@ -36,6 +44,14 @@ const NO_WORKSPACE = errorResult('Name the workspace: list_workspaces lists them
 /** What a document is, with where its person opens it. */
 function withLink(caller: MCPCaller, document: DocumentSummary) {
   return { ...document, url: documentLink(caller, document.id) }
+}
+
+/** The page of history a `list_versions` call asks for, in the API's query terms. */
+function versionPage(args: Record<string, unknown>): { before?: string; limit?: string } {
+  const page: { before?: string; limit?: string } = {}
+  if (typeof args.cursor === 'string') page.before = args.cursor
+  if (typeof args.limit === 'number') page.limit = String(args.limit)
+  return page
 }
 
 const DOCUMENT_TOOLS: DocumentTool[] = [
@@ -59,10 +75,10 @@ const DOCUMENT_TOOLS: DocumentTool[] = [
       const workspace = workspaceOf(caller, args.workspace_id)
       if (!workspace) return NO_WORKSPACE
       const { documents } = await caller.api.documents.list({ params: { workspaceId: workspace } })
-      const query = typeof args.query === 'string' ? args.query.toLocaleLowerCase() : ''
+      const query = typeof args.query === 'string' ? searchFold(args.query) : ''
       return jsonResult({
         documents: documents
-          .filter((document) => document.name.toLocaleLowerCase().includes(query))
+          .filter((document) => searchFold(document.name).includes(query))
           .map((document) => withLink(caller, document))
       })
     }
@@ -72,6 +88,7 @@ const DOCUMENT_TOOLS: DocumentTool[] = [
     description:
       'Create an empty document in a workspace. To design in it, the person opens its link in OpenPencil, and the design tools then work on it.',
     scope: 'documents:write',
+    shows: true,
     input: v.object({
       workspace_id: workspaceIdSchema,
       name: v.pipe(v.string(), v.minLength(1), v.description('The document name.')),
@@ -99,6 +116,7 @@ const DOCUMENT_TOOLS: DocumentTool[] = [
     name: 'delete_document',
     description: 'Move a document to Trash, where restore_document brings it back.',
     scope: 'documents:write',
+    destructive: true,
     input: v.object({ document_id: documentIdSchema }),
     async run(caller, args) {
       const id = idOf(args.document_id)
@@ -119,14 +137,27 @@ const DOCUMENT_TOOLS: DocumentTool[] = [
   },
   {
     name: 'list_versions',
-    description: "List a document's version history: named versions and checkpoints.",
+    description:
+      "List a document's version history: named versions and checkpoints, newest first. Pass the answer's nextCursor as cursor for the next, older page.",
     scope: 'documents:read',
-    input: v.object({ document_id: documentIdSchema }),
+    input: v.object({
+      document_id: documentIdSchema,
+      cursor: v.optional(id("The previous page's nextCursor; leave out for the newest versions.")),
+      limit: v.optional(
+        v.pipe(
+          v.number(),
+          v.integer(),
+          v.minValue(1),
+          v.maxValue(100),
+          v.description('How many versions to list, at most 100; 50 when left out.')
+        )
+      )
+    }),
     run: async (caller, args) =>
       jsonResult(
         await caller.api.versions.list({
           params: { documentId: idOf(args.document_id) },
-          query: {}
+          query: versionPage(args)
         })
       )
   },
@@ -163,10 +194,8 @@ export function registerDocumentTools(server: McpServer, caller: MCPCaller) {
       {
         description: tool.description,
         inputSchema: toolInput(tool.input),
-        annotations: {
-          readOnlyHint: tool.scope === 'documents:read',
-          openWorldHint: false
-        }
+        annotations: toolAnnotations(tool.scope === 'documents:read', tool.destructive ?? false),
+        ...(caller.viewTicket && tool.shows ? { _meta: DOCUMENT_WIDGET_META } : {})
       },
       (args) => answering(() => tool.run(caller, args))
     )

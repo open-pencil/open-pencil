@@ -26,6 +26,7 @@ export type TransactionalEmailKind =
   | 'document-report-received'
   | 'document-report-decided'
   | 'comment-notification'
+  | 'webhook-paused'
 
 const documentInvitationEmailPayloadSchema = v.object({
   /** Null when the inviter's account is gone, so the email says someone invited you. */
@@ -121,6 +122,17 @@ const commentNotificationPayloadSchema = v.object({
   settingsURL: v.string()
 })
 
+/** To a workspace's admins: the server paused one of the workspace's webhooks. */
+const webhookPausedPayloadSchema = v.object({
+  workspaceName: v.string(),
+  /** The address the webhook sent its events to. */
+  endpointURL: v.string(),
+  /** Deliveries kept failing for three days, or the address answered 410 Gone. */
+  reason: v.picklist(['failing', 'gone']),
+  /** Where the admin opens OpenPencil to turn it back on. */
+  manageURL: v.string()
+})
+
 const authenticationEmailPayloadSchema = v.object({
   name: v.string(),
   actionURL: v.optional(v.string()),
@@ -189,7 +201,8 @@ export const transactionalEmailContentSchema = v.variant('kind', [
   content('document-restored', documentRestoredPayloadSchema),
   content('document-report-received', documentReportReceivedPayloadSchema),
   content('document-report-decided', documentReportDecidedPayloadSchema),
-  content('comment-notification', commentNotificationPayloadSchema)
+  content('comment-notification', commentNotificationPayloadSchema),
+  content('webhook-paused', webhookPausedPayloadSchema)
 ])
 
 /** A transactional email's kind with the payload that kind renders. */
@@ -238,3 +251,4 @@ export type DocumentReportReceivedPayload = v.InferOutput<
 >
 export type DocumentReportDecidedPayload = v.InferOutput<typeof documentReportDecidedPayloadSchema>
 export type CommentNotificationPayload = v.InferOutput<typeof commentNotificationPayloadSchema>
+export type WebhookPausedPayload = v.InferOutput<typeof webhookPausedPayloadSchema>

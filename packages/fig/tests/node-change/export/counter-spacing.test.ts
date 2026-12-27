@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { nodeChangeToProps, sceneNodeToKiwi } from '#fig/node-change/index'
+import { nodeChangeToProps, sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -14,7 +14,14 @@ function serialize(overrides: Partial<SceneNode>) {
     itemSpacing: 8,
     ...overrides
   })
-  return sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])[0]
+  return sceneNodeToKiwi(
+    node,
+    { sessionID: 1, localID: 1 },
+    0,
+    { value: 2 },
+    graph,
+    new FigBlobTable()
+  )[0]
 }
 
 // Figma saves NaN while the space between wrapped lines follows the item spacing, and its plugin

@@ -1,11 +1,10 @@
 import type { SceneNode } from '../types'
-import { NUMERIC_FIELDS } from './fields'
+import { LENGTH_FIELDS } from './fields'
 
 export function scaleVariableBindingUnits(node: SceneNode, factor: number): Partial<SceneNode> {
   const variableBindingScales = { ...node.variableBindingScales }
   const variableAssignmentScales = { ...node.variableAssignmentScales }
-  for (const field of NUMERIC_FIELDS) {
-    if (field === 'opacity' || field === 'rotation') continue
+  for (const field of LENGTH_FIELDS) {
     if (field in node.boundVariables)
       variableBindingScales[field] = (variableBindingScales[field] ?? 1) * factor
     if (node.type === 'INSTANCE')

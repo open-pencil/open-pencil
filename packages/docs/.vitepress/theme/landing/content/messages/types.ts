@@ -23,6 +23,15 @@ export interface LandingMessages {
     open: string
     download: string
     github: string
+    /** The pill above the headline that links to the Product Hunt launch. */
+    productHunt: string
+  }
+  /** The card beside the headline, for a visitor who already has an assistant. */
+  connect: {
+    title: string
+    /** What to do with the address shown under it. */
+    detail: string
+    guide: string
   }
   /** Accessible label of the placeholder shown before the editor code arrives. */
   loading: string
@@ -67,6 +76,11 @@ export interface LandingMessages {
     /** Opens the official Cloud's community gallery. */
     community: string
     features: TitledDetail[]
+  }
+  /** Questions a visitor asks before trying it. `more` labels the link an answer ends with. */
+  faq: {
+    title: string
+    items: Array<{ question: string; answer: string; more?: string }>
   }
   closing: {
     title: string

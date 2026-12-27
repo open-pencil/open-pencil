@@ -47,7 +47,7 @@ Darunter zeigt **Groß-/Kleinschreibung** Text in Groß- oder Kleinbuchstaben an
 
 ## Eine Liste anlegen
 
-Wähle unter **Listen und Absätze** eine Aufzählung oder eine nummerierte Liste für die ausgewählten Zeilen. Die Felder darunter legen den Abstand zwischen Listeneinträgen, den Abstand zwischen Absätzen und den Einzug der ersten Zeile eines Absatzes fest. **Hängende Listen** setzt Aufzählungszeichen und Nummern außerhalb des Textrands, sodass die Textzeilen bündig bleiben.
+Wähle unter **Listen und Absätze** eine Aufzählung, eine nummerierte Liste oder eine Checkliste für die ausgewählten Zeilen. Klicke auf das Kästchen eines Checklisteneintrags, um ihn abzuhaken, und noch einmal, um den Haken zu entfernen. Auf einem Board startest du mit `- `, `1. ` oder `[ ] ` am Zeilenanfang eine Aufzählung, eine nummerierte Liste oder eine Checkliste (`[x] ` beginnt einen abgehakten Eintrag); die Leiste über dem Text eines Boards hat dafür auch Schaltflächen für Aufzählungen und Checklisten. Die Felder darunter legen den Abstand zwischen Listeneinträgen, den Abstand zwischen Absätzen und den Einzug der ersten Zeile eines Absatzes fest. **Hängende Listen** setzt Aufzählungszeichen und Nummern außerhalb des Textrands, sodass die Textzeilen bündig bleiben.
 
 ## Das Textfeld bemessen
 

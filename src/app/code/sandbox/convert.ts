@@ -13,17 +13,16 @@ import {
   type TreeNode,
   type VariableInput
 } from '@open-pencil/design-jsx'
+import { isRecord, type UnknownRecord } from '@open-pencil/std/records'
 
 import type { DesignJSXHelperDescriptor } from '@/app/code/sandbox/types'
 
 /** The helpers a run's descriptors call, as the string renderer gives them to JSX. */
 const HELPERS: Record<string, (...args: never[]) => unknown> = designJSXHelpers([])
 
-type PlainRecord = { [key: string]: unknown }
-
 type SerializedDesignJSXElement = {
   type: string
-  props: PlainRecord
+  props: UnknownRecord
   children: unknown[]
   /** The line the transform reports, when the element's source line is known. */
   source?: unknown
@@ -32,10 +31,6 @@ type SerializedDesignJSXElement = {
 function sourceLine(value: unknown, lineOffset: number | undefined): number | undefined {
   if (lineOffset === undefined || typeof value !== 'number') return undefined
   return lineOffset + value
-}
-
-function isRecord(value: unknown): value is PlainRecord {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function isSerializedElement(value: unknown): value is SerializedDesignJSXElement {
@@ -148,7 +143,7 @@ function convertTree(value: unknown, handles: Handles, lineOffset?: number): Tre
   })
   const tree: TreeNode = {
     type: value.type,
-    props: convertValue(value.props, handles) as PlainRecord,
+    props: convertValue(value.props, handles) as UnknownRecord,
     children
   }
   const line = sourceLine(value.source, lineOffset)

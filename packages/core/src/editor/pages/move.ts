@@ -1,11 +1,10 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 
 export interface MovePageOptions {
   includeInternal?: boolean
 }
 
-/** Move a page in graph order and keep its persisted order keys in sync. */
+/** Move a page in graph order. The .fig exporter derives order keys from this order. */
 export function movePageInGraph(
   graph: SceneGraph,
   pageId: string,
@@ -43,16 +42,5 @@ export function movePageInGraph(
   if (currentRootIndex === rootIndex) return nextIndex
 
   graph.insertChildAt(pageId, rootId, rootIndex)
-  persistPageOrder(graph)
   return nextIndex
-}
-
-function persistPageOrder(graph: SceneGraph): void {
-  const pages = graph.getPages(true)
-  const orderKeys = siblingOrderKeys(pages.map((page) => page.source.orderKey))
-  pages.forEach((page, index) => {
-    const orderKey = orderKeys[index]
-    if (page.source.orderKey === orderKey) return
-    graph.updateNode(page.id, { source: { ...page.source, orderKey } })
-  })
 }

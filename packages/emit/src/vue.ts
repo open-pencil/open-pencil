@@ -1,6 +1,7 @@
 import { escapeAttribute, escapeText } from 'entities'
 
-import { printExpression, printModule, type SyntaxNode } from './estree'
+import { printExpression, printModule, string, type SyntaxNode } from './estree'
+import { styleText } from './html'
 
 /**
  * Text and attribute values are escaped as HTML by `entities`. Vue also reads `{{` as an
@@ -8,6 +9,23 @@ import { printExpression, printModule, type SyntaxNode } from './estree'
  * can never become template syntax.
  */
 const templateText = (value: string) => escapeText(value).replaceAll('{', '&#123;')
+
+/**
+ * Text whose white space Vue's compiler condenses: tabs, line breaks, and runs of spaces become
+ * one space, and text that is only white space can be dropped. Writing the white space as
+ * entities would not keep it, since Vue decodes them before it condenses.
+ */
+const CONDENSED_TEXT = /[\t\n\f\r]| {2}|^ $/
+
+/**
+ * A string literal for an interpolation, where Vue reads `}}` as its end and decodes entities,
+ * and where an HTML parser, such as an editor's, reads `<` as a tag.
+ */
+const interpolatedString = (value: string) =>
+  printExpression(string(value)).replace(
+    /[&<}]/g,
+    (char) => `\\x${char.charCodeAt(0).toString(16).toUpperCase()}`
+  )
 
 export type VueAttribute =
   | { type: 'static'; name: string; value: string }
@@ -22,6 +40,8 @@ export type VueAttribute =
    * override its own of the same name, as Vue merges them in order.
    */
   | { type: 'spread'; expression: SyntaxNode }
+  /** `#name` on a `<template>`: the content it holds fills the component's slot of that name. */
+  | { type: 'slot'; name: string }
 
 export interface VueElement {
   type: 'element'
@@ -65,6 +85,8 @@ export const renderIf = (expression: SyntaxNode): VueAttribute => ({ type: 'if',
 
 export const spread = (expression: SyntaxNode): VueAttribute => ({ type: 'spread', expression })
 
+export const slotTarget = (name: string): VueAttribute => ({ type: 'slot', name })
+
 export const element = (
   tag: string,
   attributes: VueAttribute[] = [],
@@ -80,6 +102,7 @@ export const interpolation = (expression: SyntaxNode): VueInterpolation => ({
 
 function printAttribute(item: VueAttribute): string {
   if (item.type === 'static') return `${item.name}="${escapeAttribute(item.value)}"`
+  if (item.type === 'slot') return `#${item.name}`
   const value = escapeAttribute(printExpression(item.expression))
   if (item.type === 'bound') return `:${item.name}="${value}"`
   if (item.type === 'if') return `v-if="${value}"`
@@ -87,9 +110,24 @@ function printAttribute(item: VueAttribute): string {
   return `${item.argument ? `v-model:${item.argument}` : 'v-model'}="${value}"`
 }
 
+/** Joins neighbouring texts, which Vue reads as one, so white space across them is seen whole. */
+function joinTexts(nodes: readonly VueNode[]): VueNode[] {
+  const joined: VueNode[] = []
+  for (const node of nodes) {
+    const previous = joined.at(-1)
+    if (node.type === 'text' && previous?.type === 'text')
+      joined[joined.length - 1] = text(previous.value + node.value)
+    else joined.push(node)
+  }
+  return joined
+}
+
 /** Markup with nothing added around it, as text content needs. */
 function printInline(node: VueNode): string {
-  if (node.type === 'text') return templateText(node.value)
+  if (node.type === 'text')
+    return CONDENSED_TEXT.test(node.value)
+      ? `{{ ${interpolatedString(node.value)} }}`
+      : templateText(node.value)
   if (node.type === 'interpolation') {
     const expression = printExpression(node.expression)
     // The template ends an interpolation at the first `}}`, wherever it falls.
@@ -99,7 +137,7 @@ function printInline(node: VueNode): string {
   }
   const open = [node.tag, ...node.attributes.map(printAttribute)].join(' ')
   if (node.children.length === 0) return `<${open} />`
-  return `<${open}>${node.children.map(printInline).join('')}</${node.tag}>`
+  return `<${open}>${joinTexts(node.children).map(printInline).join('')}</${node.tag}>`
 }
 
 function printNode(node: VueNode, depth: number): string {
@@ -127,13 +165,9 @@ export interface VueComponent {
   style?: string
 }
 
-/**
- * A raw block's content, which ends at the first closing tag for its element. Strings in the
- * script and values in the stylesheet can come from an imported design, so a closing tag in
- * them is written `<\\/`, which JavaScript strings and CSS both read back as `</`.
- */
-const rawBlock = (tag: string, content: string) =>
-  `<${tag}>\n${content.trim().replace(/<\/(?=script|style)/gi, '<\\/')}\n</${tag.split(' ')[0]}>`
+/** A script or style block holding `content`. */
+const block = (tag: string, content: string) =>
+  `<${tag}>\n${content.trim()}\n</${tag.split(' ')[0]}>`
 
 /** Whether a component's script has anything to write, so it gets a script block. */
 const hasScript = (script: SyntaxNode) => printModule(script).trim() !== ''
@@ -164,9 +198,9 @@ export function printComponent({ script, template, style }: VueComponent): strin
   const code = printModule(script)
   // A component with nothing to import or declare has no script block.
   const blocks = [
-    ...(code.trim() ? [rawBlock('script setup lang="ts"', code)] : []),
+    ...(code.trim() ? [block('script setup lang="ts"', code)] : []),
     `<template>\n${printNode(template, 1)}\n</template>`,
-    ...(style ? [rawBlock('style scoped', style)] : [])
+    ...(style ? [block('style scoped', styleText(style))] : [])
   ]
   return `${blocks.join('\n\n')}\n`
 }

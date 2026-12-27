@@ -27,6 +27,12 @@ import {
 import { symbolOverridesOf } from '../instance-overrides/types'
 import { isComponentSetRecord } from '../node-change/convert'
 import {
+  presetBackedBy,
+  type KeyframeTrackRecords,
+  type MotionPresetRecords
+} from '../node-change/motion'
+import { copyDetachedStyles, rememberDetachedStyle } from '../node-change/style/detached'
+import {
   assetIdsByKey,
   createTextStyleLookup,
   referencedStyle,
@@ -42,7 +48,11 @@ import {
 import { indexComponentSetVariants } from './component/set-variants'
 import { planComponentConstruction } from './components'
 import { DecodedMap } from './decoded-map'
-import { collectSceneDependencies } from './dependency-closure'
+import {
+  collectSceneDependencies,
+  createSceneDocument,
+  type SceneDocument
+} from './dependency-closure'
 import {
   cyclicHierarchy,
   inheritComponentPropertyDefinitions,
@@ -76,6 +86,8 @@ export const RECORD_HEADER_FIELDS = [
   'styleType',
   'isSoftDeleted',
   'overrideKey',
+  // Tells a motion preset's definition from a shader's, so a save keeps the presets layers apply.
+  'codeObjectType',
   // A variant's copies of its set's properties are read for every variant a page links, which
   // would otherwise keep each variant's whole record decoded for the session.
   'componentPropDefs',
@@ -176,6 +188,7 @@ function detachDeletedStyles(
     // Paints and effects carry their variables in the values they copied; text fields do not.
     if (field === 'styleIdForText')
       Object.assign(record, mergeVariableConsumptionMaps(record, style))
+    rememberDetachedStyle(record, field, record[field])
     record[field] = undefined
   }
 }
@@ -353,6 +366,46 @@ interface SharedReaderState {
   /** Instances repaired out of their definitions so far, without looking for loops to find them. */
   droppedRecords: () => ReadonlySet<string>
   componentSetVariants: ReadonlyMap<string, readonly string[]>
+  /** The records indexed for page reads, which read them for every page they select. */
+  document: DocumentIndex
+}
+
+/** The document's records as every page read looks them up. */
+interface DocumentIndex {
+  scene: SceneDocument
+  resources: readonly NodeChange[]
+  /** Each record's GUID, by the record's position. */
+  recordIds: readonly (string | undefined)[]
+  pages: readonly FigDocumentPage[]
+  pageIds: ReadonlySet<string>
+}
+
+/** A page as the reader lists it, in saved order. */
+export interface FigDocumentPage {
+  id: string
+  name: string
+  position: string | null
+  internalOnly: boolean
+}
+
+function indexDocument(records: ReaderRecords): DocumentIndex {
+  const scene = createSceneDocument(records.records, records.index)
+  const pages = scene.pages.toSorted(bySavedPosition).map((page): FigDocumentPage => {
+    if (!page.guid) throw new Error('Page has no GUID')
+    return {
+      id: guidToString(page.guid),
+      name: page.name ?? '',
+      position: page.parentIndex?.position ?? null,
+      internalOnly: page.internalOnly === true
+    }
+  })
+  return {
+    scene,
+    resources: records.records.filter(isResource),
+    recordIds: records.records.map((record) => record.guid && guidToString(record.guid)),
+    pages,
+    pageIds: new Set(pages.map((page) => page.id))
+  }
 }
 
 /** OpenPencil marks its sets in plugin data, which a header leaves out, so a candidate is read whole. */
@@ -368,6 +421,7 @@ function createSharedReaderState(records: ReaderRecords): SharedReaderState {
   let componentLoops: ComponentLoops | undefined
   let sourceInterpreter: SharedReaderState['sourceInterpreter'] | undefined
   let componentSetVariants: SharedReaderState['componentSetVariants'] | undefined
+  let document: DocumentIndex | undefined
   const loops = (): ComponentLoops => {
     // A repair decodes the definitions it walks for itself, so pages nobody opened stay unread.
     componentLoops ??= createDocumentComponentLoops({
@@ -394,6 +448,10 @@ function createSharedReaderState(records: ReaderRecords): SharedReaderState {
     get componentSetVariants() {
       componentSetVariants ??= indexComponentSets(records)
       return componentSetVariants
+    },
+    get document() {
+      document ??= indexDocument(records)
+      return document
     }
   }
 }
@@ -407,20 +465,18 @@ function createScopedReader(
   const { records, index, bindingDiagnostics } = shared.records
   const changes = records
   const whole = shared.records.scope()
-  const resources = changes.filter(isResource)
-  const closure = collectSceneDependencies(changes, pageIds, index, whole, rootIds)
+  const { scene, resources, recordIds: idAt, pages, pageIds: knownPageIds } = shared.document
+  const closure = collectSceneDependencies(scene, pageIds, whole, rootIds)
   // Deleted components are interpreted per instance; broken hierarchy is not recoverable.
   if (closure.missingIds.size)
     throw new Error(`Missing reachable sources: ${[...closure.missingIds].join(', ')}`)
   const sceneChanges = changes
-    .filter(
-      (change) =>
-        !isResource(change) &&
-        (change.type === 'CANVAS' ||
-          (change.guid &&
-            (closure.contentIds.has(guidToString(change.guid)) ||
-              closure.ancestorIds.has(guidToString(change.guid)))))
-    )
+    .filter((change, position) => {
+      if (isResource(change)) return false
+      if (change.type === 'CANVAS') return true
+      const id = idAt[position]
+      return id !== undefined && (closure.contentIds.has(id) || closure.ancestorIds.has(id))
+    })
     .map(whole)
   const sourceInterpreter = shared.sourceInterpreter
   const interpreter = createIndexedOccurrenceInterpreter({
@@ -430,20 +486,8 @@ function createScopedReader(
     // The page's records lack the definitions elsewhere that decide which instance a loop loses.
     componentLoops: shared.componentLoops
   })
-  const pages = changes
-    .filter((change) => change.type === 'CANVAS')
-    .toSorted(bySavedPosition)
-    .map((page) => {
-      if (!page.guid) throw new Error('Page has no GUID')
-      return {
-        id: guidToString(page.guid),
-        name: page.name ?? '',
-        position: page.parentIndex?.position ?? null,
-        internalOnly: page.internalOnly === true
-      }
-    })
-  const knownPageIds = new Set(pages.map((page) => page.id))
   let recordIds: ReadonlySet<string> | undefined
+  let presetDefinitions: NodeChange[] | undefined
   return {
     selectPages(ids: ReadonlySet<string>) {
       return createScopedReader(shared, ids)
@@ -465,13 +509,14 @@ function createScopedReader(
       return (index.children.get(id) ?? []).flatMap((child) => idOf(child) ?? [])
     },
     get sourceRecords() {
-      return structuredClone(changes.map(whole))
+      const records = changes.map(whole)
+      const copies = structuredClone(records)
+      records.forEach((record, index) => copyDetachedStyles(record, copies[index]))
+      return copies
     },
     /** Every live record's GUID, on every page, read or not. */
     get recordIds(): ReadonlySet<string> {
-      recordIds ??= new Set(
-        changes.flatMap((change) => (change.guid ? [guidToString(change.guid)] : []))
-      )
+      recordIds ??= new Set(idAt.filter((id) => id !== undefined))
       return recordIds
     },
     get documentRecord() {
@@ -488,6 +533,24 @@ function createScopedReader(
       return structuredClone(savedSlotContent(changes, whole))
     },
     bindingDiagnostics,
+    /** A preset instance's record and the definition backing it, whole, by the instance's GUID. */
+    motionPreset(id: string): MotionPresetRecords | undefined {
+      const header = index.sources.get(id)
+      if (header?.type !== 'ANIMATION_PRESET_INSTANCE') return undefined
+      const instance = whole(header)
+      presetDefinitions ??= changes.filter(
+        (change) => change.type === 'CODE_COMPONENT' && change.codeObjectType === 'ANIMATION_PRESET'
+      )
+      const definition = presetDefinitions.find((record) => presetBackedBy(instance, whole(record)))
+      return definition ? { instance, definition: whole(definition) } : undefined
+    },
+    /** A keyframe track's record and its keyframes', whole, by the track's GUID. */
+    keyframeTrack(id: string): KeyframeTrackRecords | undefined {
+      const header = index.sources.get(id)
+      if (header?.type !== 'KEYFRAME_TRACK') return undefined
+      const keyframes = (index.children.get(id) ?? []).filter((child) => child.type === 'KEYFRAME')
+      return { track: whole(header), keyframes: keyframes.map(whole) }
+    },
     /** A record's copies of its set's properties, each by its own id to the set property's. */
     propertyCopies(id: string): Map<string, string> {
       // Headers carry the saved definitions, links included, so no whole record is decoded.

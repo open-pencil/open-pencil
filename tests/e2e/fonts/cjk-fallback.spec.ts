@@ -1,70 +1,62 @@
-import { test, expect } from '@playwright/test'
-
 import type * as AppFonts from '@/app/editor/fonts'
 
 import type { FontManager } from '#core/text/font/manager'
 
+import { test, expect } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { trackFontModuleResources } from '#tests/helpers/fonts/runtime'
-
-test.beforeEach(async ({ page }) => {
-  await trackFontModuleResources(page)
-})
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 test('tool-created CJK text requests fallback through app font loading', async ({ page }) => {
   const canvas = new CanvasHelper(page)
   await page.goto('/?test&no-chrome&no-rulers')
   await canvas.waitForInit()
 
-  const result = await page.evaluate(async () => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
+  const fontsModule = await pageModule<typeof AppFonts>(page, '/src/app/editor/fonts/index.ts')
+  const managerModule = await pageModule<{
+    fontManager: FontManager
+  }>(page, '/packages/core/src/text/font/manager.ts')
+  const result = await fontsModule.evaluate(
+    async ({ ensureGraphFonts, loadFont }, { managerModule: { fontManager } }) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
 
-    const appFontsURL = '/src/app/editor/fonts/index.ts'
-    const { ensureGraphFonts, loadFont }: typeof AppFonts = await import(appFontsURL)
-    await loadFont('Inter', 'Regular')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/font/manager.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
-    const originalEnsureFallbackPack = fontManager.ensureFallbackPack.bind(fontManager)
-    let requestedScripts: string[] = []
+      await loadFont('Inter', 'Regular')
+      const originalEnsureFallbackPack = fontManager.ensureFallbackPack.bind(fontManager)
+      let requestedScripts: string[] = []
 
-    fontManager.ensureFallbackPack = async (scripts = ['cjk', 'arabic']) => {
-      requestedScripts = [...scripts]
-      return { cjk: ['Noto Sans CJK SC'], arabic: [] }
-    }
-
-    const pageNode = store.graph.getNode(store.state.currentPageId)
-    if (!pageNode) throw new Error(`Page ${store.state.currentPageId} not found`)
-    const text = store.graph.createNode('TEXT', pageNode.id, {
-      name: 'Tool CJK Regression',
-      x: 80,
-      y: 80,
-      width: 300,
-      height: 60,
-      text: '你好世界',
-      fontSize: 32,
-      fontFamily: 'Inter',
-      textPicture: new Uint8Array([1, 2, 3]),
-      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }]
-    })
-
-    try {
-      const changed = await ensureGraphFonts(store.graph, [text.id])
-      return {
-        changed,
-        requestedScripts,
-        textPictureCleared: store.graph.getNode(text.id)?.textPicture === null
+      fontManager.ensureFallbackPack = async (scripts = ['cjk', 'arabic']) => {
+        requestedScripts = [...scripts]
+        return { cjk: ['Noto Sans CJK SC'], arabic: [] }
       }
-    } finally {
-      fontManager.ensureFallbackPack = originalEnsureFallbackPack
-    }
-  })
+
+      const pageNode = store.graph.getNode(store.state.currentPageId)
+      if (!pageNode) throw new Error(`Page ${store.state.currentPageId} not found`)
+      const text = store.graph.createNode('TEXT', pageNode.id, {
+        name: 'Tool CJK Regression',
+        x: 80,
+        y: 80,
+        width: 300,
+        height: 60,
+        text: '你好世界',
+        fontSize: 32,
+        fontFamily: 'Inter',
+        textPicture: new Uint8Array([1, 2, 3]),
+        fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }]
+      })
+
+      try {
+        const changed = await ensureGraphFonts(store.graph, [text.id])
+        return {
+          changed,
+          requestedScripts,
+          textPictureCleared: store.graph.getNode(text.id)?.textPicture === null
+        }
+      } finally {
+        fontManager.ensureFallbackPack = originalEnsureFallbackPack
+      }
+    },
+    { managerModule }
+  )
 
   expect(result).toEqual({
     changed: true,
@@ -79,20 +71,15 @@ test('CJK text waits for fallback fonts and repaints after they load', async ({ 
   await page.goto('/?test&no-chrome&no-rulers')
   await canvas.waitForInit()
 
-  const result = await page.evaluate(async () => {
+  const managerModule = await pageModule<{
+    fontManager: FontManager
+  }>(page, '/packages/core/src/text/font/manager.ts')
+  const result = await managerModule.evaluate(async ({ fontManager }) => {
     const store = window.openPencil?.getStore?.()
     if (!store?.renderer) throw new Error('OpenPencil renderer not initialized')
     const renderer = store.renderer
     const response = await fetch('/tests/fixtures/fonts/NotoSansCJK-Test.otf')
     const fallbackData = await response.arrayBuffer()
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/font/manager.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
     const cjkFallbackFamilies = fontManager.getCJKFallbackFamilies()
     const originalFamilies = [...cjkFallbackFamilies]
     const originalEnsureFallbackPack = fontManager.ensureFallbackPack.bind(fontManager)

@@ -18,7 +18,8 @@ import {
   type CanvasView,
   type EditorProfile,
   type EditorProfileInputs,
-  type EditorRestrictions
+  type EditorRestrictions,
+  type PreviewMotion
 } from './types'
 
 export const EDIT_VIEW: CanvasView = { id: 'edit' }
@@ -31,8 +32,11 @@ export const NO_HOST_RESTRICTIONS: EditorRestrictions = {
   layerEdits: 'all'
 }
 
-/** The tools a read-only document keeps, as Figma's toolbar shows while a version is viewed. */
-export const READ_ONLY_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['SELECT', 'HAND'])
+/**
+ * The tools a read-only document keeps, as Figma's toolbar shows while a version is viewed, and
+ * the zoom a held Z gives, which only moves the view.
+ */
+export const READ_ONLY_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['SELECT', 'HAND', 'ZOOM'])
 
 /** What the document's kind decides: its tools and keys, its grids, and how deep a click goes. */
 type DocumentBehaviour = Pick<
@@ -50,7 +54,11 @@ type DocumentBehaviour = Pick<
   | 'lint'
   | 'rulers'
   | 'filmstrip'
+  | 'minimap'
   | 'panelsOpen'
+  | 'quickAddHandles'
+  | 'sizeLabels'
+  | 'rotationHandle'
 >
 
 /** What the canvas's view decides: how the pointer, keys, chrome, and panels behave. */
@@ -70,13 +78,17 @@ const DESIGN_BEHAVIOUR: DocumentBehaviour = {
   lint: true,
   rulers: true,
   filmstrip: false,
-  panelsOpen: true
+  minimap: true,
+  panelsOpen: true,
+  quickAddHandles: false,
+  sizeLabels: true,
+  rotationHandle: true
 }
 
 const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
   design: DESIGN_BEHAVIOUR,
   // A slide is drawn with everything a design is.
-  slides: { ...DESIGN_BEHAVIOUR, toolKeys: DECK_TOOL_SHORTCUTS, filmstrip: true },
+  slides: { ...DESIGN_BEHAVIOUR, toolKeys: DECK_TOOL_SHORTCUTS, filmstrip: true, minimap: false },
   board: {
     edits: true,
     tools: BOARD_TOOLS,
@@ -91,7 +103,11 @@ const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
     lint: false,
     rulers: false,
     filmstrip: false,
-    panelsOpen: false
+    minimap: true,
+    panelsOpen: false,
+    quickAddHandles: true,
+    sizeLabels: false,
+    rotationHandle: false
   }
 }
 
@@ -106,12 +122,12 @@ const EDIT_BEHAVIOUR: ViewBehaviour = {
 }
 
 /** A preview runs the design: the canvas only pans, and its controls take the pointer. */
-function playBehaviour(revision: number): ViewBehaviour {
+function playBehaviour(revision: number, motion: PreviewMotion): ViewBehaviour {
   return {
     pointer: 'pan',
     shortcuts: 'view',
     editChrome: false,
-    live: { revision },
+    live: { revision, motion },
     panels: false,
     leaveTo: EDIT_VIEW,
     presentation: null
@@ -132,7 +148,7 @@ function presentBehaviour(scene: () => PlayerScene): ViewBehaviour {
 }
 
 function viewBehaviour(view: CanvasView): ViewBehaviour {
-  if (view.id === 'play') return playBehaviour(view.revision)
+  if (view.id === 'play') return playBehaviour(view.revision, view.motion)
   return view.id === 'present' ? presentBehaviour(view.scene) : EDIT_BEHAVIOUR
 }
 
@@ -161,7 +177,8 @@ function restrict(profile: EditorProfile, restrictions: EditorRestrictions): Edi
     pathEdits: narrower(PATH_EDIT_LEVELS, profile.pathEdits, restrictions.pathEdits),
     layerEdits: restrictions.readOnly
       ? 'none'
-      : narrower(LAYER_EDIT_LEVELS, profile.layerEdits, restrictions.layerEdits)
+      : narrower(LAYER_EDIT_LEVELS, profile.layerEdits, restrictions.layerEdits),
+    quickAddHandles: profile.quickAddHandles && (!tools || tools.has('CONNECTOR'))
   }
 }
 

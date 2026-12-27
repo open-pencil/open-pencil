@@ -4,7 +4,7 @@ import {
   layerAnimationDirection,
   layerAnimationStyle,
   layerAtRest,
-  layerFrame,
+  layerFrameAt,
   SLIDE_TRANSITION_STYLES,
   transitionDirection,
   transitionFrames,
@@ -15,6 +15,7 @@ import {
   bezierPosition,
   easingPosition,
   easingPreset,
+  easingSeconds,
   easingSpring,
   springPeak
 } from '@open-pencil/scene-graph/variables'
@@ -59,8 +60,29 @@ describe('slide transitions move slides as Figma does', () => {
 describe('layer animations', () => {
   test('a layer sliding in starts 300 slide pixels back and fades in', () => {
     const animation = { style: 'SLIDE_FROM_LEFT', phase: 'IN' } as const
-    expect(layerFrame(animation, 0)).toEqual({ x: -300, y: 0, opacity: 0 })
-    expect(layerFrame(animation, 1)).toEqual({ x: 0, y: 0, opacity: 1 })
+    const linear = easingPreset('LINEAR')
+    expect(layerFrameAt(animation, linear, 0, 1)).toEqual({ x: -300, y: 0, opacity: 0 })
+    expect(layerFrameAt(animation, linear, 0.5, 1)).toEqual({ x: -150, y: 0, opacity: 0.5 })
+    expect(layerFrameAt(animation, linear, 1, 1)).toEqual({ x: 0, y: 0, opacity: 1 })
+  })
+
+  test('a layer going out keeps moving the same way as it fades', () => {
+    const animation = { style: 'SLIDE_FROM_TOP', phase: 'OUT' } as const
+    const frame = layerFrameAt(animation, easingPreset('LINEAR'), 0.25, 1)
+    expect(frame).toEqual({ x: 0, y: 75, opacity: 0.75 })
+  })
+
+  test('a spring step plays at the spring’s own pace, over the time it takes to settle', () => {
+    const spring = easingPreset('GENTLE_SPRING')
+    const seconds = easingSeconds(spring, 0.6)
+    const animation = { style: 'SLIDE_FROM_RIGHT', phase: 'IN' } as const
+    for (const elapsed of [0.05, 0.15, 0.3, 0.6]) {
+      const position = easingPosition(spring, elapsed, 0.6)
+      expect(layerFrameAt(animation, spring, elapsed, seconds).x).toBeCloseTo(
+        300 * (1 - position),
+        6
+      )
+    }
   })
 
   test('an In layer is hidden until its step plays, an Out layer after it', () => {

@@ -10,6 +10,7 @@ export {
   createCloudIdentityResolver,
   createCloudSessionResolver,
   type CloudActor,
+  type CloudAppGrant,
   type CloudIdentityResolver,
   type CloudSessionResolver
 } from './session'

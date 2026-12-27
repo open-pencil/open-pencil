@@ -71,6 +71,10 @@ const variables = computed(() => {
   void provider.revision?.value
   return provider.filterVariables(searchTerm.value)
 })
+const libraryVariables = computed(() => {
+  void provider.revision?.value
+  return provider.filterLibraryVariables?.(searchTerm.value) ?? []
+})
 const stateAttrs = computed<BindableValueStateAttrs>(() => ({
   'data-unresolved': state.value === 'unresolved' ? '' : undefined,
   'data-unbound': state.value === 'unbound' ? '' : undefined,
@@ -96,6 +100,15 @@ function bind(variableId: string) {
     for (const target of targets.value) provider.bind(target, variableId)
   })
   open.value = false
+}
+
+/**
+ * Brings a library variable in and binds it. Bringing it in is no step of its own: undoing the
+ * binding leaves the library's variable in the file, as a component placed from it leaves its own.
+ */
+function bindLibrary(optionId: string) {
+  const variableId = provider.importLibraryVariable?.(optionId)
+  if (variableId) bind(variableId)
 }
 
 function unbind() {
@@ -206,6 +219,7 @@ function cancelMutation() {
 
 const actions: BindableValueActions<V> = {
   bind,
+  bindLibrary,
   unbind,
   create,
   openPicker,
@@ -227,6 +241,7 @@ const slotProps = computed<BindableValueSlotProps<V>>(() => ({
   open: open.value,
   searchTerm: searchTerm.value,
   variables: variables.value,
+  libraryVariables: libraryVariables.value,
   stateAttrs: stateAttrs.value,
   actions
 }))
@@ -242,6 +257,7 @@ const context: BindableValueContext<V> = {
   open,
   searchTerm,
   variables,
+  libraryVariables,
   stateAttrs,
   slotProps,
   actions

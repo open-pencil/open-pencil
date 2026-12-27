@@ -3,7 +3,8 @@ import { expect, test } from 'bun:test'
 import {
   EMPTY_EXPORT_RUNTIME,
   nodeChangeToProps,
-  sceneNodeToKiwi
+  sceneNodeToKiwi,
+  FigBlobTable
 } from '@open-pencil/fig/node-change'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -11,10 +12,18 @@ import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 function write(fields: Partial<SceneNode>, runtime = EMPTY_EXPORT_RUNTIME): NodeChange {
   const graph = new SceneGraph()
   const node = graph.createNode('TEXT', graph.getPages()[0].id, { text: 'Faces', ...fields })
-  return sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [], {
-    runtime,
-    fontDigestMap: new Map()
-  })[0]
+  return sceneNodeToKiwi(
+    node,
+    { sessionID: 1, localID: 1 },
+    0,
+    { value: 2 },
+    graph,
+    new FigBlobTable(),
+    {
+      runtime,
+      fontDigestMap: new Map()
+    }
+  )[0]
 }
 
 test('keeps the name a file gives a face, which its weight and slant cannot always name', () => {

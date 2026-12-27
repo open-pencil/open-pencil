@@ -12,9 +12,13 @@ export const ACCENT_PRESETS = [
 ] as const
 export type AccentPreset = (typeof ACCENT_PRESETS)[number]
 
-/** A named accent, or any color the user picked, stored as `#RRGGBB`. */
+/**
+ * A named accent, any color the user picked, stored as `#RRGGBB`, or the desktop's own accent
+ * (`src/app/shell/accent/system.ts`).
+ */
 export const accentPreferenceSchema = v.variant('kind', [
   v.object({ kind: v.literal('preset'), preset: v.picklist(ACCENT_PRESETS) }),
+  v.object({ kind: v.literal('system') }),
   v.object({
     kind: v.literal('custom'),
     color: v.pipe(v.string(), v.hexColor(), v.length(7), v.toUpperCase())

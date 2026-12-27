@@ -1,3 +1,5 @@
+import { clamp, round } from 'es-toolkit'
+
 import type { CubicBezier, Easing, Spring } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import {
@@ -63,17 +65,9 @@ export function curveValue(point: GraphPoint, frame: CurveFrame): Vector {
   return { x: clamp(x, 0, 1), y: clamp(y, lowest, highest) }
 }
 
-function clamp(value: number, low: number, high: number): number {
-  return Math.min(high, Math.max(low, value))
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100
-}
-
 function path(points: readonly GraphPoint[]): string {
   return points
-    .map((point, index) => `${index === 0 ? 'M' : 'L'}${round(point.x)} ${round(point.y)}`)
+    .map((point, index) => `${index === 0 ? 'M' : 'L'}${round(point.x, 2)} ${round(point.y, 2)}`)
     .join(' ')
 }
 
@@ -110,7 +104,7 @@ export function easingLine(easing: Easing, place: EasingPlacement): string {
   }
   const bezier = easingBezier(easing)
   if (!bezier) return path([place.curve(0, 0), place.curve(1, 0), place.curve(1, 1)])
-  const at = (point: GraphPoint) => `${round(point.x)} ${round(point.y)}`
+  const at = (point: GraphPoint) => `${round(point.x, 2)} ${round(point.y, 2)}`
   return `M${at(place.curve(0, 0))} C${at(place.curve(bezier.x1, bezier.y1))} ${at(
     place.curve(bezier.x2, bezier.y2)
   )} ${at(place.curve(1, 1))}`

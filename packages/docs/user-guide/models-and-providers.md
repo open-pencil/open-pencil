@@ -14,7 +14,7 @@ The [AI chat](./ai-chat) uses a model you connect: a [coding agent](./coding-age
 
 Add a model from **Settings → Models**, or let guided setup do it. On a fresh install, signing in to OpenPencil Cloud with a plan that includes AI sets it up by itself; a model you already set up stays as it is.
 
-Guided setup also gives each kind of work the model the provider recommends for it, unless what you have already assigned still works: **Design agent** runs the chat, **Review** critiques designs from screenshots, **Fast tasks** does quick work such as naming chats, and **Vision** reads images. Vision is set up only when you say you want to work with images. A provider whose main model reads no images, such as DeepSeek or Z.ai, reviews designs, and reads images when you ask for that, with one of its models that does, where it has one. You can change any of them under **Assignments** in **Settings → Models**.
+Guided setup also gives each kind of work the model the provider recommends for it, unless what you have already assigned still works: **Design agent** runs the chat, **Review** critiques designs from screenshots, **Fast tasks** does quick work such as naming chats, and **Vision** reads images. Vision is set up only when you say you want to work with images. A coding agent that says it reads images, such as Claude Code or Codex, reads them itself when it is the Design agent. A provider whose main model reads no images, such as DeepSeek or Z.ai, reviews designs, and reads images when you ask for that, with one of its models that does, where it has one. You can change any of them under **Assignments** in **Settings → Models**.
 
 ## Providers
 
@@ -24,11 +24,13 @@ Guided setup also gives each kind of work the model the provider recommends for 
 
 With **OpenRouter** you can also sign in instead of pasting a key.
 
-**ChatGPT** uses your ChatGPT plan instead of an API key, and its replies count toward the plan's limits. It's in the desktop app only. Signing in opens the browser and comes back to the app on `localhost:1455`, the only address OpenAI accepts, so close a running `codex login` first. The sign-in renews itself, and the list of models comes from your account.
+**ChatGPT** uses your ChatGPT plan instead of an API key, and its replies count toward the plan's limits. It's in the desktop app only. Signing in opens the browser and comes back to the app on `localhost:1455`, the only address OpenAI accepts, so close a running `codex login` first. The sign-in renews itself, and the list of models comes from your account. On a paid plan, the chat can also generate images with it, and each one counts against the plan's image limits.
+
+**OpenCode Go** uses your [OpenCode Go](https://opencode.ai/docs/console/go/) subscription with an API key from the OpenCode Console, and its replies count toward the plan's limits. It's in the desktop app only, since OpenCode answers no requests from a browser. Each chat is its own session to OpenCode, which keeps its prompt cache.
 
 ## In the Browser and in the Desktop App
 
-The desktop app can reach any provider, and keeps keys in your system's credential store. It also offers what the browser can't: coding agents and signing in with ChatGPT.
+The desktop app can reach any provider, and keeps keys in your system's credential store. It also offers what the browser can't: coding agents, signing in with ChatGPT, and OpenCode Go.
 
 The web app sends requests from the browser, so the provider has to allow that (CORS). The built-in providers do; for your own server or another service, check before relying on it.
 

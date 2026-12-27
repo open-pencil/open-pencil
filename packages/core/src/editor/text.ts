@@ -1,6 +1,5 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { copyDerivedGlyphs, copyGeometryPaths } from '@open-pencil/scene-graph/copy'
-import { faceStyleKey } from '@open-pencil/scene-graph/font-style'
+import { overrideTarget } from '@open-pencil/scene-graph/instances'
 import {
   cloneInstanceOverrideState,
   setInstanceOverride,
@@ -8,16 +7,15 @@ import {
 } from '@open-pencil/scene-graph/instances/overrides'
 
 import { isNodeFontLoaded } from '#core/canvas/text'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
-import { getTextMeasurer, withTextMeasurer } from '#core/layout/text-measurement'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
+import { getTextMeasurer, withTextMeasurer } from '#core/layout/text/measurement'
 import type { TextEditorState } from '#core/text/editor'
-import { hasGlyphOutlines } from '#core/text/font/glyphs'
 import { prepareTextFonts } from '#core/text/prepare'
 
-import { applyBoundTextEdit } from './components/authoring/text-edit'
 import { fitEmptyLabelToPlaceholder } from './connectors/label-edit'
-import { applyGeneratedTextNameEdit } from './text/name'
-import { pathTextEditChanges } from './text/path-edit'
+import { recordFieldEdits } from './history/edit'
+import { followTextChange } from './text/follow'
+import { isPathTextEditable, pathTextEditChanges } from './text/path-edit'
 import {
   createTextEditSession,
   resizeTextNodeForEdit,
@@ -28,51 +26,16 @@ import {
 import type { EditorContext } from './types'
 import { createVariableBindingActions } from './variables/bindings'
 
-/**
- * Path text is edited by re-flowing glyph OUTLINES along its path. When the font
- * is unavailable we can't produce new glyphs, so editing would corrupt the baked
- * lettering — treat it as a baked graphic and refuse to enter edit mode. Non-path
- * text still edits (system-font fallback); path text with the font available
- * edits fully (add/remove characters reflow). "Available" is deliberately broad:
- * today that means loaded locally, but a future remote provider (e.g. Google
- * Fonts) would extend hasGlyphOutlines without changing this gate.
- */
-function isPathTextEditable(node: SceneNode): boolean {
-  if (!node.textPathData) return true
-  return hasGlyphOutlines(node.fontFamily, faceStyleKey(node))
-}
-
-type PathTextEditSnapshot = Pick<
-  SceneNode,
-  'derivedTextGlyphs' | 'strokeGeometry' | 'textPathData' | 'textPathBox'
->
-
-function snapshotPathText(
-  node: SceneNode | undefined,
-  includeClearedPathState = false
-): PathTextEditSnapshot | null {
-  if (!node || (!includeClearedPathState && !node.textPathData)) return null
-  return {
-    derivedTextGlyphs: copyDerivedGlyphs(node.derivedTextGlyphs),
-    strokeGeometry: copyGeometryPaths(node.strokeGeometry),
-    textPathData: node.textPathData ? structuredClone(node.textPathData) : null,
-    textPathBox: node.textPathBox ? { ...node.textPathBox } : null
-  }
-}
-
 type InstanceOverridesSnapshot = {
   instanceId: string
   instanceOverrides: InstanceOverrideState
 }
 
-function containingInstanceIds(ctx: EditorContext, nodeId: string): string[] {
-  const ids: string[] = []
-  let current = ctx.graph.getNode(nodeId)
-  while (current?.parentId) {
-    current = ctx.graph.getNode(current.parentId)
-    if (current?.type === 'INSTANCE') ids.push(current.id)
-  }
-  return ids
+/** The instance that records overrides of `nodeId`, when it is a copy inside one. */
+function overrideOwnerIds(ctx: EditorContext, nodeId: string): string[] {
+  const node = ctx.graph.getNode(nodeId)
+  const target = node && overrideTarget(ctx.graph, node)
+  return target && target.path.length > 0 ? [target.owner.id] : []
 }
 
 function snapshotInstanceOverrides(
@@ -87,26 +50,14 @@ function snapshotInstanceOverrides(
   })
 }
 
-function restoreInstanceOverrides(ctx: EditorContext, snapshots: InstanceOverridesSnapshot[]) {
-  for (const snapshot of snapshots) {
-    ctx.graph.updateNode(snapshot.instanceId, {
-      instanceOverrides: cloneInstanceOverrideState(snapshot.instanceOverrides)
-    })
-  }
-}
-
-function applyTextInstanceOverride(
-  ctx: EditorContext,
-  instanceIds: string[],
-  nodeId: string,
-  text: string
-) {
-  for (const instanceId of instanceIds) {
-    const instance = ctx.graph.getNode(instanceId)
-    if (instance?.type !== 'INSTANCE') continue
-    setInstanceOverride(instance.instanceOverrides, instance.id, nodeId, 'text', text)
-    ctx.graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
-  }
+function applyTextInstanceOverride(ctx: EditorContext, nodeId: string, text: string) {
+  const node = ctx.graph.getNode(nodeId)
+  const target = node && overrideTarget(ctx.graph, node)
+  if (!target || target.path.length === 0) return
+  // A new state rather than an edit of the old one, which history may still hold.
+  const overrides = cloneInstanceOverrideState(target.owner.instanceOverrides)
+  setInstanceOverride(overrides, target.path, 'text', text)
+  ctx.graph.updateNode(target.owner.id, { instanceOverrides: overrides })
 }
 
 export function createTextActions(ctx: EditorContext) {
@@ -127,7 +78,7 @@ export function createTextActions(ctx: EditorContext) {
     const { width, height } = node
     measuringEditedText(nodeId, () => {
       ctx.graph.updateNode(nodeId, {
-        ...textAutoResizeChanges(node, changes),
+        ...textAutoResizeChanges(ctx.graph, node, changes),
         ...changes,
         ...pathTextEditChanges(node, changes)
       })
@@ -173,7 +124,7 @@ export function createTextActions(ctx: EditorContext) {
     if (!current) return
     if (te?.isActive && te.nodeId === nodeId) te.rebuildParagraph(current)
     measuringEditedText(nodeId, () => {
-      const sized = textAutoResizeChanges(current, { text: current.text })
+      const sized = textAutoResizeChanges(ctx.graph, current, { text: current.text })
       const { width, height } = current
       ctx.graph.updateNode(nodeId, sized)
       if (current.width !== width || current.height !== height) ctx.runLayoutForNode(nodeId)
@@ -221,7 +172,7 @@ export function createTextActions(ctx: EditorContext) {
       before.text !== after.text ? resizeTextNodeForEdit(node, textState.paragraph) : {}
     if (Object.keys(sizeChanges).length > 0) after.size = sizeChanges
     const changed = textSnapshotChanged(before, after)
-    const containingInstances = containingInstanceIds(ctx, result.nodeId)
+    const containingInstances = overrideOwnerIds(ctx, result.nodeId)
     const instanceOverridesBefore = snapshotInstanceOverrides(ctx, containingInstances)
 
     if (!changed) return
@@ -232,48 +183,33 @@ export function createTextActions(ctx: EditorContext) {
       textParagraphs: after.textParagraphs,
       ...sizeChanges
     })
-    const afterPathText = snapshotPathText(
-      ctx.graph.getNode(result.nodeId),
-      beforePathText !== null
-    )
     if (before.text !== after.text) {
-      applyTextInstanceOverride(ctx, containingInstances, result.nodeId, after.text)
+      applyTextInstanceOverride(ctx, result.nodeId, after.text)
     }
-    const instanceOverridesAfter = snapshotInstanceOverrides(ctx, containingInstances)
 
     // Text a property drives becomes the property's value too, and typing over text a variable
     // decides lets go of the variable, as in Figma, both in the same undo step.
     ctx.undo.runBatch('Edit text', () => {
-      ctx.undo.push({
-        label: 'Edit text',
-        forward: () => {
-          ctx.graph.updateNode(result.nodeId, {
-            text: after.text,
-            styleRuns: after.styleRuns,
-            textParagraphs: after.textParagraphs,
-            ...after.size,
-            ...afterPathText
-          })
-          restoreInstanceOverrides(ctx, instanceOverridesAfter)
-          ctx.runLayoutForNode(result.nodeId)
-        },
-        inverse: () => {
-          ctx.graph.updateNode(result.nodeId, {
+      // Recorded once typed: the text, its size and path as the session found them, and the
+      // overrides of the instances it is in.
+      recordFieldEdits(ctx, { label: 'Edit text' }, [
+        {
+          id: result.nodeId,
+          before: {
             text: before.text,
             styleRuns: before.styleRuns,
             textParagraphs: before.textParagraphs,
             ...before.size,
             ...beforePathText
-          })
-          restoreInstanceOverrides(ctx, instanceOverridesBefore)
-          ctx.runLayoutForNode(result.nodeId)
-        }
-      })
+          }
+        },
+        ...instanceOverridesBefore.map(({ instanceId, instanceOverrides }) => ({
+          id: instanceId,
+          before: { instanceOverrides }
+        }))
+      ])
       if (before.text !== after.text) {
-        if (node && 'text' in node.boundVariables)
-          variableBindings.unbindVariable(result.nodeId, 'text')
-        applyBoundTextEdit(ctx, result.nodeId, after.text)
-        applyGeneratedTextNameEdit(ctx, result.nodeId, after.text)
+        followTextChange(ctx, result.nodeId, after.text, variableBindings.unbindVariable)
       }
     })
   }
@@ -290,6 +226,7 @@ export function createTextActions(ctx: EditorContext) {
       if (edited) {
         redrawText(edited)
         ctx.requestRender()
+        ctx.emitEditorEvent('text:edit-ended', edited)
       }
       return
     }
@@ -301,6 +238,7 @@ export function createTextActions(ctx: EditorContext) {
     restore?.()
     if (edited) redrawText(edited)
     ctx.requestRender()
+    if (edited) ctx.emitEditorEvent('text:edit-ended', edited)
   }
 
   /**

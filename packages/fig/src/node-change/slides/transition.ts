@@ -10,18 +10,14 @@ import {
   type SlideTransitionTiming
 } from '@open-pencil/scene-graph/slides'
 
+import { float32Decimal } from '../basics'
 import {
+  claimNewGuid,
   getOrCreateNodeGuid,
   type KiwiNodeChange,
   type SceneNodeToKiwiContext
 } from '../export/context'
-import {
-  easingActionFields,
-  easingFromAction,
-  float32Decimal,
-  variableOf,
-  variableRecord
-} from './motion'
+import { easingActionFields, easingFromAction, variableOf, variableRecord } from './motion'
 import { guidSchema, variableDataSchema } from './schema'
 
 const transitionSchema = v.looseObject({
@@ -150,7 +146,7 @@ export function transitionInteractions(
   )
   const interaction = {
     ...previous?.record,
-    id: previous?.record.id ?? { sessionID: 1, localID: localIdCounter.value++ },
+    id: previous?.record.id ?? claimNewGuid(1, localIdCounter, context.assignedGuidValues),
     event: eventRecord(context, transition, previous?.record.event),
     actions: [action],
     isDeleted: false,

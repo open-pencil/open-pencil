@@ -1,0 +1,41 @@
+import type { Effect } from '@open-pencil/scene-graph'
+
+import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { shaderEffectsDriver } from '#tests/helpers/canvas/shader-effects/driver'
+import { propertySection } from '#tests/helpers/properties'
+
+const editor = useEditorSetupWithClear()
+const layer = shaderEffectsDriver(() => editor.page)
+
+const SHADOW = {
+  type: 'DROP_SHADOW',
+  color: { r: 0, g: 0, b: 0, a: 0.25 },
+  offset: { x: 0, y: 4 },
+  radius: 4,
+  spread: 0,
+  visible: true
+} satisfies Effect
+
+test('a layer’s Shader effects are rows of their own, after its other effects', async () => {
+  await layer.selectNewLayer([SHADOW, { ...SHADOW }, { ...SHADOW }])
+  const effects = propertySection(editor.page, 'Effects')
+  const shaders = editor.page.getByTestId('shader-effect-rows')
+  await expect(shaders).toHaveCount(0)
+
+  // Each row switched to Shader moves under the Shader effects heading as a row of its own.
+  for (const remaining of [2, 1]) {
+    await effects.locator('[data-property="effect-type"]').first().click()
+    await editor.page.getByRole('option', { name: 'Shader', exact: true }).click()
+    await expect(effects.locator('[data-property="effect-type"]')).toHaveCount(remaining)
+  }
+  await expect(shaders.locator('[data-shader-effect]')).toHaveCount(2)
+  expect(await layer.selectedEffectTypes()).toEqual(['SHADER', 'SHADER', 'DROP_SHADOW'])
+
+  await shaders
+    .locator('[data-effect-group]')
+    .first()
+    .getByRole('button', { name: 'Remove effect' })
+    .click()
+  await expect(shaders.locator('[data-shader-effect]')).toHaveCount(1)
+  expect(await layer.selectedEffectTypes()).toEqual(['SHADER', 'DROP_SHADOW'])
+})

@@ -172,6 +172,48 @@ describe('design token export', () => {
     })
   })
 
+  test('a shadow field bound as a variable times a number keeps its shown length', () => {
+    const graph = new SceneGraph()
+    const theme = graph.createCollection('Theme')
+    const elevation = graph.createVariable('Elevation', 'FLOAT', theme.id, 8)
+    const raised = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
+      name: 'Shadow/Raised',
+      sharedStyleType: 'EFFECT',
+      internalOnly: true,
+      effects: [
+        {
+          type: 'DROP_SHADOW',
+          color: { r: 0, g: 0, b: 0, a: 0.25 },
+          offset: { x: 0, y: 0 },
+          radius: 16,
+          spread: 0,
+          visible: true
+        }
+      ],
+      boundVariables: { 'effects/0/radius': elevation.id },
+      variableBindingScales: { 'effects/0/radius': 2 }
+    })
+    raised.source.id = 'style:raised'
+    const motion = graph.createCollection('Motion')
+    graph.createVariable('Elevation', 'FLOAT', motion.id, 3)
+
+    expect(file(graph, STYLES_FILE).Shadow).toEqual({
+      Raised: {
+        $type: 'shadow',
+        $value: {
+          color: { colorSpace: 'srgb', components: [0, 0, 0], alpha: 0.25, hex: '#000000' },
+          offsetX: { value: 0, unit: 'px' },
+          offsetY: { value: 0, unit: 'px' },
+          blur: { value: 16, unit: 'px' },
+          spread: { value: 0, unit: 'px' }
+        }
+      }
+    })
+    expect(exportDesignTokens(graph).issues).not.toContainEqual(
+      expect.objectContaining({ kind: 'ambiguous-reference' })
+    )
+  })
+
   test('a collection named like the styles set gets a name of its own in the resolver', () => {
     const graph = designSystem()
     const styles = graph.createCollection('Styles')
@@ -192,6 +234,36 @@ describe('design token export', () => {
     const content = resolver?.content as { sets?: object } | undefined
 
     expect(Object.keys(content?.sets ?? {})).toEqual(['Styles'])
+  })
+
+  test('names files so Windows and macOS can write every one of them', () => {
+    const graph = new SceneGraph()
+    const themes = graph.createCollection('Theme')
+    graph.renameMode(themes.id, themes.defaultModeId, 'Light')
+    graph.createMode(themes.id, 'light')
+    graph.createMode(themes.id, '\u1e9e')
+    graph.createMode(themes.id, '\u00df')
+    graph.createVariable('Gap', 'FLOAT', themes.id, 4)
+    const lower = graph.createCollection('theme')
+    graph.createVariable('Gap', 'FLOAT', lower.id, 4)
+    const device = graph.createCollection('CON')
+    graph.createVariable('Gap', 'FLOAT', device.id, 4)
+    const dotted = graph.createCollection('Draft?.')
+    graph.createVariable('Gap', 'FLOAT', dotted.id, 4)
+    const resolverLike = graph.createCollection('tokens.resolver.json.')
+    graph.createVariable('Gap', 'FLOAT', resolverLike.id, 4)
+
+    expect(exportDesignTokens(graph).files.map((entry) => entry.path)).toEqual([
+      'Theme/Light.tokens.json',
+      'Theme/light 2.tokens.json',
+      'Theme/\u1e9e.tokens.json',
+      'Theme/\u00df 2.tokens.json',
+      'theme 2/Mode 1.tokens.json',
+      'CON-/Mode 1.tokens.json',
+      'Draft-/Mode 1.tokens.json',
+      'tokens.resolver.json 2/Mode 1.tokens.json',
+      RESOLVER_FILE
+    ])
   })
 
   test('the resolver switches collections with several modes and layers the rest', () => {
@@ -216,6 +288,24 @@ describe('design token export', () => {
         { $ref: '#/sets/Styles' }
       ]
     })
+  })
+})
+
+describe('design token publishing flag', () => {
+  test('marks a local variable hidden from publishing, never a library copy', () => {
+    const graph = new SceneGraph()
+    const local = graph.createCollection('Local')
+    const draft = graph.createVariable('Draft', 'COLOR', local.id, blue)
+    draft.hiddenFromPublishing = true
+    const library = graph.createCollection('Library')
+    Object.assign(library, { key: 'library-collection', version: '1:1' })
+    const shared = graph.createVariable('Shared', 'COLOR', library.id, white)
+    Object.assign(shared, { key: 'library-shared', version: '1:1', hiddenFromPublishing: true })
+
+    expect(file(graph, 'Local/Mode 1.tokens.json').Draft).toMatchObject({
+      $extensions: { 'dev.openpencil': { hiddenFromPublishing: true } }
+    })
+    expect(file(graph, 'Library/Mode 1.tokens.json').Shared).not.toHaveProperty('$extensions')
   })
 })
 

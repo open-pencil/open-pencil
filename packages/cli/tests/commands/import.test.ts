@@ -15,6 +15,24 @@ setDefaultTimeout(60_000)
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
 describe('import CLI', () => {
+  test('names the page after the file, as the app and opening the .html do', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'open-pencil-import-name-'))
+    const htmlPath = join(dir, 'card.html')
+    await writeFile(htmlPath, '<div style="width:40px;height:40px;background:#f00"></div>')
+
+    const pageNames = async (figPath: string) => {
+      const { graph } = await io.readDocument({
+        name: figPath,
+        data: new Uint8Array(await readFile(figPath))
+      })
+      return graph.getPages().map((page) => page.name)
+    }
+    expect((await runCLI(['import', htmlPath, '-o', join(dir, 'imported.fig')])).exitCode).toBe(0)
+    expect((await runCLI(['convert', htmlPath, '-o', join(dir, 'converted.fig')])).exitCode).toBe(0)
+    expect(await pageNames(join(dir, 'imported.fig'))).toEqual(['card'])
+    expect(await pageNames(join(dir, 'converted.fig'))).toEqual(['card'])
+  })
+
   test('saves an imported flex column with its layout applied', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'open-pencil-import-'))
     const htmlPath = join(dir, 'column.html')
@@ -292,7 +310,8 @@ test.each(['card.fig', 'missing/nested/card.fig'])(
 
     const bytes = new Uint8Array(await Bun.file(output).arrayBuffer())
     const graph = await parseFigFile(uint8ArrayToArrayBuffer(bytes))
-    const nodes = [...graph.nodes.values()]
+    // The page is named after the file, card.html, so the card's frame is found among layers.
+    const nodes = [...graph.nodes.values()].filter((node) => node.type !== 'CANVAS')
     const card = findNode(nodes, 'card')
     const title = findNode(nodes, 'DOM/CSS card')
 

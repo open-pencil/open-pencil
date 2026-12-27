@@ -32,6 +32,8 @@ The AI uses a model for each kind of work, which you can change in the model men
 
 Type what you want and press <Keys mac="Enter" other="Enter" />. The AI sees which layers are selected, so select what you mean before asking to change it.
 
+An empty chat shows what you can ask for, in your language: starting points such as **Screens** and **Components** on a blank page, and **Review**, **Adapt**, and **Handoff** first once the page has layers. Choose a group, then a request, to put it in the message field; send it or change it first. To hide them, turn off **Settings → Models → Chat → Example requests**.
+
 <GuideImage name="ai-chat/reply" alt="The AI chat beside the canvas: a request for a trip card, the edit the AI made, its answer, and the new card on the canvas" />
 
 - Type **@** to name a layer, a page, or a skill. Named layers show as chips; click one to find the layer on the canvas. The pointer button names the selected layers.
@@ -47,10 +49,19 @@ Some things to try:
 
 With a model that reads images, the AI checks its work by looking at a picture of what it made, so it can fix what it got wrong.
 
+## Plan First
+
+To agree on the work before the AI does it, choose **Plan** in the mode menu beside the model. The AI looks at the design and writes its plan as a [spec](/user-guide/specs) on the canvas, beside the frames it's about, and changes nothing else.
+
+- Read the plan on the canvas, and edit it there like any spec if you want something different. To have the AI rework it, ask in the chat; it reads your edits first.
+- **Build** under the plan switches back to **Build** and sends the plan, as it reads now, as your next message. The spec stays on the canvas as a record of what was agreed.
+
+Coding agents have a Plan mode of their own. When you approve a plan one of them made, the agent first puts it on the canvas as a spec, where it won't be in the way of what it builds next.
+
 ## While the AI Works
 
 - Keep working: the AI stays on the page where the message started. The chat says where it's working, with **Go to page** to get back.
-- To watch it, turn on **Follow agents**, the target button at the top of the chat. Your view follows the AI, also to another page. Clicking, scrolling, or <Keys mac="Esc" other="Esc" /> stops following.
+- To watch it, turn on **Follow agents**, the target button at the top of the chat. Your view follows the AI, also to another page, and shows the frame it works on: at 100% when it fits, else fitted to its width, from its top. The view rests while the AI stays in that frame. Clicking, scrolling, or <Keys mac="Esc" other="Esc" /> stops following.
 - Type another message and press <Keys mac="Enter" other="Enter" /> to send it once the current step is done, so the AI can change course. <Keys mac="⌥ Enter" other="Alt Enter" /> waits until it's done with everything. Waiting messages show dimmed below the reply.
 - **Stop** ends the reply. An edit already being made finishes; the next message tells the AI what changed.
 
@@ -79,7 +90,7 @@ The review shows as a card, and each finding links to its layer. **Fix these** s
 
 A skill is a set of instructions for a kind of work, such as your team's brand rules, in the [Agent Skills](https://agentskills.io/specification) format: a folder with a `SKILL.md` and any files it refers to. The AI reads a skill when a request needs it. To use one yourself, type **/** and pick it.
 
-Add skills in **Settings → Skills**:
+OpenPencil comes with a **design-to-code** skill, which the AI reads when you ask it to turn a design into frontend code. Add your own in **Settings → Skills**:
 
 - **Upload** a ZIP of a skill's folder, or a single `SKILL.md`.
 - In the desktop app, skills in `.agents/skills` and `.claude/skills` folders next to the open file are found too. They stay off until you choose **Trust folder**, since a skill gives the AI instructions.
@@ -116,7 +127,14 @@ The **Local MCP** tab sets the tools for [coding agents and other MCP clients](.
 
 ## Connect Other Tools {#external-mcp-connections}
 
-In the desktop app, coding agents can use other [MCP](https://modelcontextprotocol.io/) servers too, such as your issue tracker. In **Settings → MCP**, under **MCP connections**, add the server's address and, if it needs one, its token, and turn the connection on: agents don't get connections that are off. Only add servers you trust: their tools act with the access you give them.
+The AI can use other [MCP](https://modelcontextprotocol.io/) servers too, such as your issue tracker. In **Settings → MCP**, under **MCP connections**, add the server's address, choose how it signs you in under **Authentication**, and turn the connection on: the AI doesn't get connections that are off. Only add servers you trust: their tools act with the access you give them.
+
+- **Bearer token**: paste the token the server gave you.
+- **Sign in with OAuth**: click **Sign in** and sign in on the page the server opens. OpenPencil registers itself with the server and keeps the sign-in on this device, renewing it as it runs out. When the server asks you to sign in again, **Test connection** says so; click **Sign in again**.
+
+Coding agents get the same connections, with your current sign-in, when their chat starts. A connection that needs you to sign in again is left out until you do.
+
+With an API model, the chat asks before each call to another server's tools: check what it would send, then click **Allow** or **Deny**. When the reply waits on several calls, it goes on once you've answered each. Coding agents ask through their own permission prompts. In the browser, a server must allow requests from the page; the desktop app has no such limit.
 
 ## Get Notified
 

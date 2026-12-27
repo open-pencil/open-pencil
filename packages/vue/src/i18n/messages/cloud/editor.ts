@@ -196,6 +196,7 @@ export const cloudMessageDefaults = {
   conflictYourCopyName: params('{name} (your copy)'),
   conflictYouOnThisDevice: 'You, on this device',
   conflictResolveFailed: 'Couldn’t resolve the conflict. Your changes are still on this device.',
+  conflictCopyKept: params('A copy of your version was saved as “{name}”.'),
 
   // Status
   statusViewOnlyDetail: 'You can look around and follow others; your changes won’t reach anyone.',
@@ -203,11 +204,19 @@ export const cloudMessageDefaults = {
   statusStorageFullDetail:
     'The owner of this file has used all their storage, so it’s view only until space is freed or their plan grows. It can still be opened, downloaded, and deleted.',
   statusManagePlan: 'Manage plan',
-  storageFullTitle: params('“{name}” is view only'),
+  statusEditorOutdated: 'Update to edit',
+  statusEditorOutdatedDetail:
+    'A newer version of OpenPencil opened this file to edit. Update OpenPencil to edit it; until then you can view it.',
+  statusEditorOutdatedStoreDetail:
+    'A newer version of OpenPencil opened this file to edit. Update OpenPencil from where you installed it to edit it; until then you can view it.',
+  viewOnlyTitle: params('“{name}” is view only'),
   notifyConflict: 'Cloud conflicts',
   notifyConflictHint: 'An open Cloud file was changed in two places and needs you to choose.',
   notifyStorageFull: 'Cloud storage full',
   notifyStorageFullHint: 'An open Cloud file became view only because its owner’s storage is full.',
+  notifyEditorOutdated: 'Update needed to edit',
+  notifyEditorOutdatedHint:
+    'An open Cloud file became view only because a newer version of OpenPencil edits it.',
   // Keeping a file without an account
   draftHeading: 'Keep this file',
   draftDescription: params<{ host: string }>(
@@ -235,6 +244,9 @@ export const cloudMessageDefaults = {
   statusConflict: 'Changed in two places',
   statusConflictDetail: 'Someone saved a newer version while you edited. Choose which to keep.',
   statusErrorDetail: 'Your changes are safe on this device.',
+  statusTrashed: 'In Cloud Trash',
+  statusTrashedDetail:
+    'Someone moved this file to Trash. Restore it there, then try again. Your changes are safe on this device.',
   statusResolve: 'Resolve',
   statusChooseVersion: 'Choose a version',
   statusOpenWorkspace: 'Open workspace',
@@ -327,6 +339,8 @@ export const cloudMessageDefaults = {
   settingsShowOnHome: 'Show on Home',
   settingsDisconnectServer: 'Disconnect server',
   settingsSignOutFailed: 'Couldn’t sign out. Check your connection and try again.',
+  settingsDisconnectSessionLeft:
+    'Server disconnected, but signing out there failed. Your session on it may still be active.',
   settingsDisconnectHeading: params('Disconnect {host}?'),
   settingsDisconnectDescription:
     'You’re signed out and its workspaces leave Home on this device. Your documents stay on the server, and you can connect again anytime.',
@@ -369,6 +383,9 @@ export const cloudMessageDefaults = {
   ),
   homeTrashMoveDescription:
     'It moves to Trash for everyone who can open it. You can restore it from there for a while.',
+  homeTrashLibraryDescription: params(
+    'The file goes to Trash for everyone who can open it, and its library {name} leaves the workspace. Files that use the library keep the versions they have.'
+  ),
   homeSignIn: 'Sign in…',
   homeStorage: 'Storage',
   homeStorageSettings: 'Storage settings',
@@ -400,6 +417,7 @@ export const cloudMessageDefaults = {
   homeNewDesign: 'New design',
   homeViewOnlyTip: 'You can view this file',
   homeSharedTip: 'Shared with people outside the workspace',
+  homeLibraryTip: params('Published as the library {name}'),
   homeShared: 'Shared',
   syncSynced: 'Saved to Cloud',
   syncUploading: 'Uploading changes…',
@@ -407,6 +425,7 @@ export const cloudMessageDefaults = {
   syncOffline: 'Offline — changes are saved on this device',
   syncConflict: 'Edited elsewhere too — choose which version to keep',
   syncError: 'Could not upload changes',
+  syncTrashed: 'In Cloud Trash — restore it to upload changes',
   shareLinkFailed: 'This link doesn’t open a document. Ask for a new one.',
   communityLinkFailed: 'This document isn’t in the gallery any more.',
   communityBanner: 'A community example, open read-only.',
@@ -430,6 +449,7 @@ export const cloudMessageDefaults = {
   versionHistory: 'Version history',
   closeVersionHistory: 'Close version history',
   currentVersion: 'Current version',
+  versionPublishedAsLibrary: params('Published as {name}'),
   addToVersionHistory: 'Add to version history',
   editVersionInfo: 'Edit version info',
   versionTitle: 'Title',

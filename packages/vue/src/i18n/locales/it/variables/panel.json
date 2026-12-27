@@ -12,6 +12,8 @@
   "setDefaultMode": "Imposta come predefinita",
   "copyAsCSS": "Copia tutte le variabili come CSS",
   "copyAsTailwindTheme": "Copia tutte le variabili come tema Tailwind",
+  "copyAsDesignMarkdown": "Copia tutti i token come DESIGN.md",
+  "placeDesignMarkdownSpec": "Posiziona una specifica DESIGN.md",
   "deleteVariable": "Elimina variabile",
   "modeActions": "Azioni per {mode}",
   "collectionSettings": "Impostazioni della raccolta",
@@ -105,8 +107,9 @@
   "scopeFontFamily": "Famiglia di caratteri",
   "exportDesignTokens": "Esporta come design token",
   "importDesignTokens": "Importa design token",
+  "importDesignTokensFolder": "Importa cartella di design token",
   "libraryCollection": "Libreria",
-  "libraryCollectionHint": "Copiata da una libreria. Le modifiche vengono salvate in questo file e si vedono in Figma.",
+  "libraryCollectionHint": "Da una libreria. Modificalo nel file della libreria e pubblicala di nuovo.",
   "addedToLibraryCollection": "Aggiunta qui. Figma non mostra le variabili aggiunte alla raccolta di una libreria.",
   "importTokensDescription": "Scegli dove va ogni raccolta e ogni modalità. Le variabili con lo stesso nome vengono aggiornate; nulla viene eliminato.",
   "importNewCollection": "Nuova raccolta",
@@ -124,6 +127,8 @@
   "importReasonMixedTypes": "le sue modalità hanno tipi diversi",
   "importInvalidFile": "{file} non è un file di design token",
   "importMissingFile": "{file}, a cui rimanda {from}, non è stato scelto",
+  "importUnreadKey": "{file}: {key} non ha una variabile né uno stile, quindi non è stato importato",
+  "importDuplicateKey": "{file}: {key} compare più di una volta; si legge solo la prima",
   "importNothing": "Questi file non contengono design token.",
   "importAction": "Importa",
   "formula": "Formula",
@@ -133,5 +138,7 @@
   "formulaIf": "condizione, allora, altrimenti",
   "formulaText": "numero come testo",
   "formulaTruthy": "valore come vero o falso",
-  "unsupportedExpression": "OpenPencil non sa ancora valutare {name}. Il salvataggio lo mantiene invariato."
+  "unsupportedExpression": "OpenPencil non sa ancora valutare {name}. Il salvataggio lo mantiene invariato.",
+  "numberedCollection": "{name} ({number})",
+  "appliedMode": "{collection}: {mode}"
 }

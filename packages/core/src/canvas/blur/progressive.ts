@@ -2,8 +2,9 @@ import { uniq } from 'es-toolkit'
 
 import type { CanvasKit, Image, ImageFilter, Shader, TileMode } from '@open-pencil/canvaskit'
 import type { ProgressiveBlur } from '@open-pencil/scene-graph'
+import { blurSigma } from '@open-pencil/scene-graph/blur'
 import { visualBoundsCorners } from '@open-pencil/scene-graph/clipping'
-import { blurSigma, type VisualBounds } from '@open-pencil/scene-graph/geometry'
+import { type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 

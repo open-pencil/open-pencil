@@ -4,6 +4,7 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type {
   CharacterStyleOverride,
+  Fill,
   FontVariation,
   HyperlinkTarget,
   SceneNode,
@@ -13,16 +14,19 @@ import type {
 import {
   dimension,
   parseCSSColor,
+  parseCSSDecorationLength,
   resolveCSSFontFamily,
   parseCSSLetterSpacing,
   parseCSSLineHeight,
   parseCSSNumber
 } from '@open-pencil/scene-graph/css'
+import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import { appendStyleRun } from '@open-pencil/scene-graph/text'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { colorToFillFromCSS, mergedStyle, pickStyle } from '../css-values'
-import { elementDisplay } from '../flow'
+import { anyCSSColor, colorToFillFromCSS, mergedStyle, pickStyle } from '../css-values'
+import { CHARACTER_PROPERTIES, elementDisplay } from '../flow'
+import { isWhitespace, listItemParagraph } from './elements'
 
 /** The character styles a text layer and its runs take from CSS. */
 export type CSSCharacterStyle = Pick<
@@ -75,31 +79,6 @@ function cssFontWeight(
 /** A character's style and the link it is part of. */
 type CharacterOfText = CSSCharacterStyle & { hyperlink?: HyperlinkTarget }
 
-/**
- * What characters take from the elements around them: the properties CSS inherits, and the
- * decoration, which CSS draws through descendants.
- */
-const CHARACTER_PROPERTIES = [
-  'color',
-  'font-family',
-  'font-size',
-  'font-style',
-  'font-weight',
-  'font-stretch',
-  'font-optical-sizing',
-  'letter-spacing',
-  'line-height',
-  'white-space',
-  'text-transform',
-  'font-variant-caps',
-  'text-decoration-line',
-  'text-decoration-style',
-  'text-decoration-color',
-  'text-decoration-thickness',
-  'text-underline-offset',
-  'text-decoration-skip-ink'
-]
-
 export const DECORATION_PROPERTIES = new Set(
   CHARACTER_PROPERTIES.filter((property) => /^text-(decoration|underline)-/.test(property))
 )
@@ -144,13 +123,22 @@ function textCaseFromCSS(
   return 'ORIGINAL'
 }
 
+/**
+ * The paint of a CSS text color. One that draws nothing, as `transparent` does, is a paint of no
+ * opacity, since a run with no fills draws in the layer's.
+ */
+function textFills(color: string | undefined): Fill[] {
+  const parsed = anyCSSColor(color)
+  return parsed ? [{ type: 'SOLID', ...solidPaintColor(parsed), visible: true }] : []
+}
+
 /** The character style of CSS declarations, over `base` for what they leave out. */
 export function characterStyleFromCSS(
   style: DesignStyleDeclaration,
   base: CSSCharacterStyle
 ): CSSCharacterStyle {
   const color = pickStyle(style, 'color')
-  const fills = colorToFillFromCSS(color)
+  const fills = textFills(color)
   const family = resolveCSSFontFamily(pickStyle(style, 'font-family'))
   const decorationColor = pickStyle(style, 'text-decoration-color')
   const decoration = parseCSSColor(decorationColor)
@@ -186,11 +174,11 @@ export function characterStyleFromCSS(
     textDecorationThickness:
       pickStyle(style, 'text-decoration-thickness') === undefined
         ? base.textDecorationThickness
-        : pixels(pickStyle(style, 'text-decoration-thickness')),
+        : parseCSSDecorationLength(pickStyle(style, 'text-decoration-thickness')),
     textUnderlineOffset:
       pickStyle(style, 'text-underline-offset') === undefined
         ? base.textUnderlineOffset
-        : pixels(pickStyle(style, 'text-underline-offset')),
+        : parseCSSDecorationLength(pickStyle(style, 'text-underline-offset')),
     textDecorationSkipInk:
       pickStyle(style, 'text-decoration-skip-ink') === undefined
         ? base.textDecorationSkipInk
@@ -240,10 +228,6 @@ export function isInlineContent(
   )
 }
 
-function isWhitespace(node: DesignNode): boolean {
-  return node.type === 'text' && node.text.trim() === ''
-}
-
 function isList(
   element: DesignElement,
   isListPlain: (element: DesignElement) => boolean,
@@ -262,8 +246,11 @@ function isList(
    */
   function isListItem(item: DesignElement): boolean {
     if (elementDisplay(item, mergedStyle(item)) !== 'list-item') return false
+    // A task item's checkbox is the box a checklist draws.
+    const { box } = listItemParagraph(item, { listType: 'UNORDERED', indentation: 1 })
     return item.children.every(
       (child) =>
+        child === box ||
         child.type === 'text' ||
         child.tagName.toLowerCase() === 'br' ||
         isList(child, isPlain, isPlain) ||
@@ -323,9 +310,23 @@ interface Collector {
   hangingList: boolean | undefined
 }
 
-function preservesWhitespace(style: DesignStyleDeclaration): boolean {
+/**
+ * Whether text keeps its spaces, at the ends of its lines too, so they take room as its words do,
+ * as `pre`, `pre-wrap`, and `break-spaces` keep them; `pre-line` keeps only line breaks.
+ */
+export function keepsSpaces(style: DesignStyleDeclaration): boolean {
   const whiteSpace = pickStyle(style, 'white-space')
-  return whiteSpace === 'pre' || whiteSpace === 'pre-wrap' || whiteSpace === 'pre-line'
+  return whiteSpace === 'pre' || whiteSpace === 'pre-wrap' || whiteSpace === 'break-spaces'
+}
+
+export function preservesWhitespace(style: DesignStyleDeclaration): boolean {
+  const whiteSpace = pickStyle(style, 'white-space')
+  return (
+    whiteSpace === 'pre' ||
+    whiteSpace === 'pre-wrap' ||
+    whiteSpace === 'pre-line' ||
+    whiteSpace === 'break-spaces'
+  )
 }
 
 function appendCharacters(collector: Collector, text: string, style: CharacterOfText): void {
@@ -342,6 +343,14 @@ export function elementLink(element: DesignElement): HyperlinkTarget | null {
   if (element.tagName.toLowerCase() !== 'a' || !Object.hasOwn(element.attrs, 'href')) return null
   const href = element.attrs.href.trim()
   return href ? { type: 'URL', value: href } : null
+}
+
+/** A link of text alone links all of it. */
+export function linkText(node: SceneNode, element: DesignElement): void {
+  const hyperlink = elementLink(element)
+  if (hyperlink && node.text.length > 0) {
+    node.styleRuns = [{ start: 0, length: node.text.length, style: { hyperlink } }]
+  }
 }
 
 /**
@@ -449,13 +458,15 @@ function addList(
   for (const item of list.children) {
     if (item.type !== 'element') continue
     const itemStyle = characterDeclarations(item, listStyle)
+    const { box, paragraph } = listItemParagraph(item, { listType, indentation: level })
     const inline = item.children.filter(
-      (child) => child.type === 'text' || !LIST_TAGS.has(child.tagName.toLowerCase())
+      (child) =>
+        child !== box && (child.type === 'text' || !LIST_TAGS.has(child.tagName.toLowerCase()))
     )
     collector.pending = Math.max(collector.pending, margin(item, 'top'))
     // An item holding only a nested list, as a skipped level is written, is no paragraph.
-    if (inline.some((child) => !isWhitespace(child))) {
-      addParagraph(collector, inline, itemStyle, { listType, indentation: level }, 0)
+    if (box || inline.some((child) => !isWhitespace(child))) {
+      addParagraph(collector, inline, itemStyle, paragraph, 0)
     }
     for (const child of item.children) {
       if (child.type === 'element' && LIST_TAGS.has(child.tagName.toLowerCase())) {
@@ -526,7 +537,12 @@ export function blockRichText(
 ): RichText {
   const text = collector(base, elementLink(element))
   const around = characterDeclarations(element, style)
-  const blocks = LIST_TAGS.has(element.tagName.toLowerCase()) ? [element] : element.children
+  const ownList = LIST_TAGS.has(element.tagName.toLowerCase())
+  // A list that is the text's box keeps its padding, where its markers stand outside its lines,
+  // unless they sit inside them.
+  if (ownList)
+    text.hangingList = pickStyle(mergedStyle(element), 'list-style-position') !== 'inside'
+  const blocks = ownList ? [element] : element.children
   for (const block of blocks) {
     if (block.type !== 'element') continue
     if (LIST_TAGS.has(block.tagName.toLowerCase())) {

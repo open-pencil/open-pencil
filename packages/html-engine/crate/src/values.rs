@@ -27,6 +27,7 @@ pub fn typed<'a, K>(
     root: &ComputedValues,
     values: impl Iterator<Item = (K, &'a str)>,
 ) -> Vec<(K, Value)> {
+    #[expect(clippy::expect_used, reason = "`about:blank` is a valid URL")]
     let url = UrlExtraData::from(url::Url::parse("about:blank").expect("a valid URL"));
     let parser = ParserContext::new(
         Origin::Author,

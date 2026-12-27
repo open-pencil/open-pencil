@@ -28,7 +28,7 @@ function sharedInstallId(): string | null {
   return shared ? sharingState.value.installId : null
 }
 
-/** The document in the active tab; Home and a New file tab hold none, as the File menu decides. */
+/** The document in the active tab; Home and a New tab hold none, as the File menu decides. */
 const activeDocument = computed(() =>
   showsDocument() ? (useActiveEditorStoreRef().value ?? null) : null
 )

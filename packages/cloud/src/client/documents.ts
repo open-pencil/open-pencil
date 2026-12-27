@@ -12,6 +12,8 @@ import type {
   UpdateDocumentInput
 } from '#cloud/contract'
 
+import { TREE_FORMAT } from '@open-pencil/collab'
+
 import type { CloudContractClient } from './contract'
 
 export type CloudUpload = Awaited<ReturnType<CloudContractClient['documents']['createUpload']>>
@@ -67,7 +69,12 @@ export function createDocumentRequests(
       return (await contract.access({ params: { documentId } })).access
     },
     async getCollaborationTicket(documentId: string): Promise<CollaborationTicket> {
-      return (await sharing.collaborationTicket({ params: { documentId } })).ticket
+      return (
+        await sharing.collaborationTicket({
+          params: { documentId },
+          body: { treeFormat: TREE_FORMAT }
+        })
+      ).ticket
     },
     async createUpload(documentId: string, input: CreateUploadInput): Promise<CloudUpload> {
       return contract.createUpload({ params: { documentId }, body: input })

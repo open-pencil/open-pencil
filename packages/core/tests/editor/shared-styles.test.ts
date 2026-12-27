@@ -44,7 +44,7 @@ describe('shared style model', () => {
     expect(getSharedStyles(graph, 'fill')).toEqual([
       { id: '1:20', nodeId: fillStyle.id, name: 'Brand/Primary', type: 'FILL' }
     ])
-    expect(sharedStylePatch('fill', target, '1:20', fillStyle)).toMatchObject({
+    expect(sharedStylePatch(graph, 'fill', target, '1:20', fillStyle)).toMatchObject({
       fillStyleId: '1:20',
       fills: [red]
     })
@@ -75,18 +75,18 @@ describe('shared style model', () => {
       layoutGrids: [{ pattern: 'COLUMNS', count: 12, gutterSize: 16, visible: true }]
     })
 
-    expect(sharedStylePatch('text', target, '1:21', textStyle)).toMatchObject({
+    expect(sharedStylePatch(graph, 'text', target, '1:21', textStyle)).toMatchObject({
       textStyleId: '1:21',
       fontSize: 24,
       fontWeight: 700,
       lineHeight: pixelLength(32),
       textCase: 'UPPER'
     })
-    expect(sharedStylePatch('effect', target, '1:22', effectStyle)).toMatchObject({
+    expect(sharedStylePatch(graph, 'effect', target, '1:22', effectStyle)).toMatchObject({
       effectStyleId: '1:22',
       effects: [effect]
     })
-    expect(sharedStylePatch('grid', target, '1:23', gridStyle)).toMatchObject({
+    expect(sharedStylePatch(graph, 'grid', target, '1:23', gridStyle)).toMatchObject({
       gridStyleId: '1:23',
       layoutGrids: [{ count: 12 }]
     })

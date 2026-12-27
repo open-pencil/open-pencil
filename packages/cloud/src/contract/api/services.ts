@@ -11,6 +11,8 @@ import {
 import {
   CLOUD_SERVICES_API_PATHS,
   creditWalletSchema,
+  inspirationRequestSchema,
+  inspirationResponseSchema,
   searchRequestSchema,
   searchResponseSchema,
   serviceCatalogSchema,
@@ -20,9 +22,10 @@ import {
 import { at } from './route'
 
 /**
- * Every route a service answers besides chat completions, which OpenAI-compatible clients call
- * themselves, below the service's discovered `endpoint`. Errors come as the service's own
- * `{ "error": { "code", "message" } }`, which `CloudServiceError` reads.
+ * Every route a service answers below its discovered `endpoint`, besides chat completions, which
+ * OpenAI-compatible clients call themselves, and images and vectors, which answer with files.
+ * Errors come as the service's own `{ "error": { "code", "message" } }`, which
+ * `CloudServiceError` reads.
  */
 export const servicesContract = {
   catalog: oc.meta(at('GET', CLOUD_SERVICES_API_PATHS.catalog)).output(serviceCatalogSchema),
@@ -34,7 +37,11 @@ export const servicesContract = {
   search: oc
     .meta(at('POST', CLOUD_SERVICES_API_PATHS.search))
     .input(v.object({ body: searchRequestSchema }))
-    .output(searchResponseSchema)
+    .output(searchResponseSchema),
+  inspiration: oc
+    .meta(at('POST', CLOUD_SERVICES_API_PATHS.inspiration))
+    .input(v.object({ body: inspirationRequestSchema }))
+    .output(inspirationResponseSchema)
 }
 
 /** What the billing service answers below its discovered `endpoint`, for the account's own pages. */

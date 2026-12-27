@@ -1,0 +1,26 @@
+# cargo-mutants, run on the desktop lines a branch changes by `bun run check:rust:mutants`
+# and in CI's Native app contracts job (desktop/AGENTS.md).
+
+# The desktop folders whose logic unit tests reach: the private-address guard, launch
+# arguments and deep links, and the `.fig` writer. The rest is Tauri, menu, window, and
+# OS glue that only the native app tests exercise.
+examine_globs = ["desktop/src/network/**", "desktop/src/launch/**", "desktop/src/files/**"]
+
+# Functions in those folders that only run inside Tauri or against a live HTTP stream,
+# matched against the names `--list` prints. Add one only with that reason.
+exclude_re = [
+  # Tauri commands: arguments, state, and responses come from the webview's IPC.
+  "native_test_",
+  "replace compress_fig_canvas ",
+  # File grants: the app's data folder and fs scope, which only run inside Tauri; the native
+  # fs-scope test reaches the commands.
+  "files/grants\\.rs:.*replace (grants_file|restore|granted|allow_save_partial) ",
+  "files/grants\\.rs:.* in restore\\b",
+  # The live system clipboard and the commands that read it.
+  "files/clipboard\\.rs:.*replace (copied_files|clipboard_image_files|read_clipboard_image_file) ",
+  # The HTTP proxy's streaming loop and its channel, which need a server and a webview channel.
+  "network/http\\.rs:.*replace (run|end_body) with \\(\\)",
+  "replace ProxyHttpRequests::requests ",
+  # Rendering a web page, which drives the hidden render webview.
+  "network/page\\.rs:.*replace (evaluate|render_web_page|render_in_window) ",
+]

@@ -72,6 +72,7 @@ export async function headlessRenderNodes(
     trimTransparent?: boolean
     useAbsoluteBounds?: boolean
     colorSpace?: ColorProfile
+    time?: number
   } = {}
 ): Promise<Uint8Array<ArrayBuffer> | null> {
   return withHeadlessExport(async (renderer, ck) => {
@@ -86,7 +87,8 @@ export async function headlessRenderNodes(
           quality: options.quality,
           trimTransparent: options.trimTransparent,
           useAbsoluteBounds: options.useAbsoluteBounds,
-          colorSpace: options.colorSpace
+          colorSpace: options.colorSpace,
+          time: options.time
         })
     )
   })

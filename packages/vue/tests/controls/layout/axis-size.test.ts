@@ -4,6 +4,7 @@ import { effectScope } from 'vue'
 
 import { createEditor } from '@open-pencil/core'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { MAX_LAYOUT_LENGTH } from '@open-pencil/scene-graph/layout'
 
 import { createLayoutActions } from '#vue/controls/layout/helpers'
 import { createSelectedNodeState } from '#vue/editor/selection-state/nodes'
@@ -196,6 +197,261 @@ describe('a typed width or height', () => {
       expect(bar).toMatchObject({ x: 0, width: 10, flipX: true })
     } finally {
       scope?.stop()
+      editor.dispose()
+    }
+  })
+})
+
+// A handle drag scales a vector's path with its box; the fields resize it the same way.
+describe('a typed width or height on a vector', () => {
+  const triangle = {
+    vertices: [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 }
+    ],
+    segments: [0, 1, 2].map((start) => ({
+      start,
+      end: (start + 1) % 3,
+      tangentStart: { x: 0, y: 0 },
+      tangentEnd: { x: 0, y: 0 }
+    })),
+    regions: []
+  }
+  const pathOf = (node: SceneNode) => node.vectorNetwork?.vertices.map(({ x, y }) => [x, y])
+
+  /** A 100 × 100 triangle in `parent`, or in a new component whose instance the test edits. */
+  function triangleIn(editor: ReturnType<typeof createEditor>, parent: string) {
+    return editor.graph.createNode('VECTOR', parent, {
+      width: 100,
+      height: 100,
+      vectorNetwork: structuredClone(triangle)
+    })
+  }
+
+  test('scales its path from where the edit began, and undo puts it back', () => {
+    const editor = createEditor()
+    const vector = triangleIn(editor, editor.state.currentPageId)
+    const { actions, scope } = panelActions(editor, vector.id)
+    try {
+      actions.updateAxisSize('height', 300)
+      actions.updateAxisSize('height', 150)
+      actions.commitAxisSize('height', 150, 100)
+      expect([vector.width, vector.height]).toEqual([100, 150])
+      expect(pathOf(vector)).toEqual([
+        [0, 0],
+        [100, 0],
+        [100, 150]
+      ])
+      editor.undo.undo()
+      expect(vector.height).toBe(100)
+      expect(pathOf(vector)).toEqual([
+        [0, 0],
+        [100, 0],
+        [100, 100]
+      ])
+    } finally {
+      scope.stop()
+      editor.dispose()
+    }
+  })
+
+  test('scales the path of a vector inside an instance', () => {
+    const editor = createEditor()
+    let scope: ReturnType<typeof effectScope> | undefined
+    try {
+      const page = editor.state.currentPageId
+      const card = editor.graph.createNode('COMPONENT', page, { width: 100, height: 100 })
+      triangleIn(editor, card.id)
+      const instance = editor.graph.createInstance(card.id, page)
+      const copy = instance && editor.graph.getChildren(instance.id)[0]
+      if (!copy) throw new Error('Expected the instance to copy the vector')
+      const panel = panelActions(editor, copy.id)
+      scope = panel.scope
+      panel.actions.updateAxisSize('width', 40)
+      panel.actions.commitAxisSize('width', 40, 100)
+      expect(copy.width).toBe(40)
+      expect(pathOf(copy)).toEqual([
+        [0, 0],
+        [40, 0],
+        [40, 100]
+      ])
+    } finally {
+      scope?.stop()
+      editor.dispose()
+    }
+  })
+
+  test('a text layer with saved outlines stops filling, so layout keeps the typed width', () => {
+    const editor = createEditor()
+    const page = editor.state.currentPageId
+    const row = editor.graph.createNode('FRAME', page, {
+      width: 300,
+      height: 50,
+      layoutMode: 'HORIZONTAL'
+    })
+    const label = editor.graph.createNode('TEXT', row.id, {
+      width: 300,
+      height: 20,
+      text: 'Label',
+      layoutGrow: 1,
+      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: new Uint8Array([1, 0, 0, 0, 0]) }]
+    })
+    const { actions, scope } = panelActions(editor, label.id)
+    try {
+      actions.updateAxisSize('width', 120)
+      actions.commitAxisSize('width', 120, 300)
+      editor.runLayoutForNode(row.id)
+      expect(label.layoutGrow).toBe(0)
+      expect(label.width).toBe(120)
+    } finally {
+      scope.stop()
+      editor.dispose()
+    }
+  })
+})
+
+describe('a typed share', () => {
+  test('places the layers inside by their constraints, and cancels with them', () => {
+    const editor = createEditor()
+    const page = editor.state.currentPageId
+    const parent = editor.graph.createNode('FRAME', page, { width: 400, height: 200 })
+    const frame = editor.graph.createNode('FRAME', parent.id, {
+      width: 200,
+      height: 100,
+      relativeWidth: { percent: 50, basis: 'PARENT' }
+    })
+    const pinned = editor.graph.createNode('RECTANGLE', frame.id, {
+      x: 180,
+      width: 20,
+      height: 10,
+      horizontalConstraint: 'MAX'
+    })
+    const { actions, scope } = panelActions(editor, frame.id)
+    try {
+      actions.updateRelativePercent('width', 90)
+      actions.updateRelativePercent('width', 75)
+      expect(editor.graph.getNode(frame.id)?.width).toBe(300)
+      expect(editor.graph.getNode(pinned.id)?.x).toBe(280)
+      actions.cancelPreview()
+      expect(editor.graph.getNode(frame.id)?.width).toBe(200)
+      expect(editor.graph.getNode(pinned.id)?.x).toBe(180)
+      actions.updateRelativePercent('width', 75)
+      actions.commitAxisSize('width', 75, 50)
+      editor.undo.undo()
+      expect(editor.graph.getNode(pinned.id)?.x).toBe(180)
+      expect(editor.graph.getNode(frame.id)?.relativeWidth?.percent).toBe(50)
+    } finally {
+      scope.stop()
+      editor.dispose()
+    }
+  })
+
+  test('a locked layer keeps its ratio', () => {
+    const editor = createEditor()
+    const parent = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 200,
+      height: 200
+    })
+    const locked = editor.graph.createNode('RECTANGLE', parent.id, {
+      width: 100,
+      height: 50,
+      targetAspectRatio: { x: 2, y: 1 },
+      relativeWidth: { percent: 50, basis: 'PARENT' }
+    })
+    const { actions, scope } = panelActions(editor, locked.id)
+    try {
+      actions.updateRelativePercent('width', 75)
+      actions.commitAxisSize('width', 75, 50)
+      expect(editor.graph.getNode(locked.id)).toMatchObject({ width: 150, height: 75 })
+    } finally {
+      scope.stop()
+      editor.dispose()
+    }
+  })
+
+  test('a locked layer with a share on its other side keeps that share, within bounds', () => {
+    const editor = createEditor()
+    const parent = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 200,
+      height: 100
+    })
+    const both = editor.graph.createNode('RECTANGLE', parent.id, {
+      width: 100,
+      height: 50,
+      targetAspectRatio: { x: 2, y: 1 },
+      relativeWidth: { percent: 50, basis: 'PARENT' },
+      relativeHeight: { percent: 50, basis: 'PARENT' }
+    })
+    const big = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 20_000,
+      height: 100
+    })
+    const thin = editor.graph.createNode('RECTANGLE', big.id, {
+      width: 100,
+      height: 12_800,
+      targetAspectRatio: { x: 1, y: 128 },
+      relativeWidth: { percent: 0.5, basis: 'PARENT' }
+    })
+    try {
+      const first = panelActions(editor, both.id)
+      try {
+        first.actions.updateRelativePercent('width', 75)
+        first.actions.commitAxisSize('width', 75, 50)
+        expect(editor.graph.getNode(both.id)).toMatchObject({ width: 150, height: 50 })
+      } finally {
+        first.scope.stop()
+      }
+      const second = panelActions(editor, thin.id)
+      try {
+        second.actions.updateRelativePercent('width', 10_000)
+        second.actions.commitAxisSize('width', 10_000, 0.5)
+        expect(editor.graph.getNode(thin.id)?.height).toBe(MAX_LAYOUT_LENGTH)
+      } finally {
+        second.scope.stop()
+      }
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test("scales a vector's path with it, and takes the path back on cancel and undo", () => {
+    const editor = createEditor()
+    const parent = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 200,
+      height: 100
+    })
+    const vector = editor.graph.createNode('VECTOR', parent.id, {
+      width: 100,
+      height: 50,
+      relativeWidth: { percent: 50, basis: 'PARENT' },
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 100, y: 50 }
+        ],
+        segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+        regions: []
+      }
+    })
+    const end = () => editor.graph.getNode(vector.id)?.vectorNetwork?.vertices[1]
+    const { actions, scope } = panelActions(editor, vector.id)
+    try {
+      actions.updateRelativePercent('width', 90)
+      actions.updateRelativePercent('width', 75)
+      expect(end()).toMatchObject({ x: 150, y: 50 })
+      actions.updateRelativePercent('width', 50)
+      expect(end()).toMatchObject({ x: 100, y: 50 })
+      actions.updateRelativePercent('width', 75)
+      actions.cancelPreview()
+      expect(end()).toMatchObject({ x: 100, y: 50 })
+      actions.updateRelativePercent('width', 75)
+      actions.commitAxisSize('width', 75, 50)
+      expect(end()).toMatchObject({ x: 150, y: 50 })
+      editor.undo.undo()
+      expect(end()).toMatchObject({ x: 100, y: 50 })
+    } finally {
+      scope.stop()
       editor.dispose()
     }
   })

@@ -100,8 +100,9 @@ function gapBetween(
  * middle of it (Figma desktop, live).
  */
 export function flowGaps(node: SceneNode, graph: SceneGraph): FlowGap[] {
+  if (node.itemSpacing <= 0) return []
   const children = flowChildren(graph, node)
-  if (children.length < 2 || node.itemSpacing <= 0) return []
+  if (children.length < 2) return []
   const ranges = lineRanges(node, children)
   const gaps: FlowGap[] = []
   for (let index = 0; index < children.length - 1; index++) {

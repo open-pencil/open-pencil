@@ -110,27 +110,7 @@ Slot settings take a description, the components it prefers, and how many items 
 
 ## Make a Component Work Like a Control
 
-A behaviour turns a component into a working button, switch, slider, tab, or text field when you preview your design. The controls come from [Reka UI](https://reka-ui.com).
-
-1. Select the component or component set.
-2. Click **+** beside **Behaviour** and choose a control.
-3. Fill in the rows it shows.
-
-<GuideLegend>
-
-<GuideImage name="components/behaviour" alt="The Behaviour section for a Switch, marked Ready, with Checked, On, Off, Thumb, States, and Transition" />
-
-- The first rows say which property holds the value, such as **Checked** for a switch, and which slot draws each part, such as its **Thumb**.
-- **States** is the variant property for how the control looks at rest, under the pointer, pressed, focused, disabled, and invalid. **Add state variants** makes them for you.
-- **Transition** eases the control between states. Its duration and easing can follow [timing and easing variables](./variables#easing-and-timing-variables).
-
-</GuideLegend>
-
-**Ready** shows once the control works. Until then, a line under its name says what's missing: click it to go there.
-
-To try your controls, press <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> or click ▶ next to **Share**. Switches flip, sliders drag, tabs open, and text fields take typing. Preview doesn't change your file. **Reset** puts every control back, and <Keys mac="Esc" other="Esc" /> returns to editing.
-
-Behaviours are saved in `.fig` files, and exported Vue, React, and Storybook components keep them, with each transition written as CSS.
+A [behaviour](./behaviours) turns a component into a working button, switch, slider, text field, menu, select, dialog, or another control when you preview your design. Select the component or component set, click **+** beside **Behaviour**, and choose a control; [Behaviours](./behaviours) walks through the rest.
 
 ## Share Components Between Files
 

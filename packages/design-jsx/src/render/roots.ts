@@ -4,6 +4,8 @@ import { removeComponentProperty } from '@open-pencil/scene-graph/components'
 import { CONNECTOR_ELEMENT, resolveConnectorEnds } from '../figjam/connectors'
 import { LayerRefs } from '../refs'
 import type { DesignJSXServices } from '../services'
+import { SPEC_ELEMENT } from '../specs'
+import { markdownSources } from '../text-content'
 import { FRAGMENT, isTreeNode, type TreeNode } from '../tree'
 import { applyVariableDefinitions } from '../variables/graph'
 import { renderNode, type RenderContext } from './node'
@@ -76,6 +78,22 @@ export function renderRoots<Artwork>(
   return render
 }
 
+/** The `<Instance>` elements each `<Spec>` in `tree` draws, for the render order. */
+async function specInstances<Artwork>(
+  services: DesignJSXServices<Artwork>,
+  tree: TreeNode
+): Promise<Map<TreeNode, TreeNode[]>> {
+  const instances = new Map<TreeNode, TreeNode[]>()
+  if (!services.specInstances) return instances
+  const visit = async (node: TreeNode): Promise<void> => {
+    if (node.type === SPEC_ELEMENT && typeof node.props.markdown === 'string')
+      instances.set(node, (await services.specInstances?.(node.props.markdown)) ?? [])
+    for (const child of node.children) if (isTreeNode(child)) await visit(child)
+  }
+  await visit(tree)
+  return instances
+}
+
 async function renderRootsNow<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
@@ -85,12 +103,22 @@ async function renderRootsNow<Artwork>(
   const roots = treeRoots(tree)
   if (roots.length === 0) throw new Error('JSX must return a Figma element (Frame, Text, etc)')
   const parentId = options.parentId ?? graph.getPages()[0].id
+  // Markdown reads asynchronously, so every `<Text markdown>` is read before anything is drawn.
+  const sources = markdownSources(tree)
+  const markdown =
+    sources.length > 0 && services.markdown ? await services.markdown(sources) : undefined
   const context: RenderContext = {
     refs: new LayerRefs(),
-    order: new RenderOrder(),
+    order: new RenderOrder(await specInstances(services, tree)),
     warnings: [],
     created: [],
-    properties: []
+    properties: [],
+    // Within this render: one queued after it would wait for it forever.
+    nested: async (nestedTree, nestedOptions = {}) => {
+      const [first] = await renderRootsNow(services, graph, nestedTree, nestedOptions)
+      return first
+    },
+    ...(markdown ? { markdown } : {})
   }
   // Variables apply by name, so a failed render's stay and the next render reuses them.
   applyVariableDefinitions(graph, tree)

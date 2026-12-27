@@ -11,6 +11,7 @@ import type { Color } from '@open-pencil/scene-graph/primitives'
 import { PEER_COLORS } from '@/constants'
 
 import { prepareEngine } from '../engine-assets'
+import { SCENES } from '../scenes'
 import CollabPane from './CollabPane.vue'
 import { createLocalRoom } from './local-room'
 
@@ -45,6 +46,8 @@ const { stop } = useIntersectionObserver(
     if (!entry?.isIntersecting) return
     stop()
     emit('start')
+    // The host's document downloads beside the engine, as a single stage's does.
+    SCENES.heroStill.source().catch(() => undefined)
     await prepareEngine()
     mounted.value = true
   },

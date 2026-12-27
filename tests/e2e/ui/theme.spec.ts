@@ -1,4 +1,7 @@
+import type * as ThemeModule from '@/app/shell/theme'
+
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const editor = useEditorSetup()
 
@@ -22,9 +25,8 @@ test('rulers follow the active theme', async () => {
 
   // Switch to light via the app's theme API (module state, not raw localStorage,
   // so the watcher applies it and pushes the ruler theme to the active editor).
-  await page.evaluate(async () => {
-    const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await import(themeModulePath)
+  const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+  await themeModule.evaluate(async (themeModule) => {
     themeModule.useAppTheme().setTheme('light')
   })
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
@@ -36,9 +38,7 @@ test('rulers follow the active theme', async () => {
   expect(light.storeRulerBg).not.toBeNull()
 
   // Restore dark so later specs are unaffected.
-  await page.evaluate(async () => {
-    const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await import(themeModulePath)
+  await themeModule.evaluate(async (themeModule) => {
     themeModule.useAppTheme().setTheme('dark')
   })
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')

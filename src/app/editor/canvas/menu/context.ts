@@ -1,6 +1,9 @@
+import { compact } from 'es-toolkit'
 import { computed, type Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
+import { readSpecMarkdown } from '@open-pencil/core/specs'
+import type { SceneNode } from '@open-pencil/scene-graph'
 import { formatShortcut, type useEditorCommands } from '@open-pencil/vue/editor/commands'
 import type { MenuEntry } from '@open-pencil/vue/editor/menu-model'
 
@@ -33,6 +36,7 @@ export type CanvasMenuLabels = {
   copyAsSVG: string
   copyAsPNG: string
   copyAsJSX: string
+  copyAsMarkdown: string
   copyNodeId: string
   copyXPath: string
   copyProperties: string
@@ -85,6 +89,10 @@ function copyAction(
       return runAsync(actions.copyAsPNG)
     case 'copy-as-jsx':
       return runAsync(() => actions.clipboardWrite(editor.copySelectionAsJSX(actions.ids()), 'JSX'))
+    case 'copy-as-markdown':
+      return runAsync(async () =>
+        actions.clipboardWrite(await selectedSpecsMarkdown(editor, actions.ids()), 'Markdown')
+      )
     case 'copy-node-id':
       return runAsync(actions.copyNodeId)
     case 'copy-xpath':
@@ -100,6 +108,20 @@ function copyAction(
   }
 }
 
+/** The specs among `ids`, which Copy as Markdown copies; none unless every one is a spec. */
+function selectedSpecs(editor: Editor, ids: readonly string[]): SceneNode[] {
+  const nodes = compact(ids.map((id) => editor.graph.getNode(id)))
+  return nodes.length > 0 && nodes.every((node) => node.type === 'SPEC') ? nodes : []
+}
+
+/** The Markdown of the selected specs, one after another. */
+async function selectedSpecsMarkdown(editor: Editor, ids: readonly string[]): Promise<string> {
+  const markdown = await Promise.all(
+    selectedSpecs(editor, ids).map((spec) => readSpecMarkdown(editor.graph, spec))
+  )
+  return markdown.join('\n')
+}
+
 function copyPasteAsEntry({ editor, actions, labels }: CanvasMenuSources): MenuEntry {
   const item = (meta: CanvasContextActionMeta): MenuEntry => ({
     label: labels[meta.labelKey],
@@ -110,7 +132,14 @@ function copyPasteAsEntry({ editor, actions, labels }: CanvasMenuSources): MenuE
   return {
     label: labels.copyPasteAs,
     testId: CANVAS_COPY_AS_GROUP_TEST_ID,
-    sub: [...CANVAS_COPY_AS_ACTIONS.map(item), separator, ...CANVAS_PROPERTIES_ACTIONS.map(item)]
+    sub: [
+      // Markdown is a spec's own text, so only a selection of specs offers it.
+      ...CANVAS_COPY_AS_ACTIONS.filter(
+        (meta) => meta.id !== 'copy-as-markdown' || selectedSpecs(editor, actions.ids()).length > 0
+      ).map(item),
+      separator,
+      ...CANVAS_PROPERTIES_ACTIONS.map(item)
+    ]
   }
 }
 

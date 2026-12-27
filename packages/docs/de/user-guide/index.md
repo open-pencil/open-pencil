@@ -29,14 +29,17 @@ Einige Seiten zeigen die Tastenkürzel für deine Tastatur, die du am Ende der S
 - [Stiftwerkzeug](./pen-tool) — Pfade mit geraden und gebogenen Segmenten zeichnen
 - [Vektorbearbeitung](./vector-edit) — die Punkte und Kurven eines Pfads ändern und Formen kombinieren
 - [Textbearbeitung](./text-editing) — Text hinzufügen und gestalten
+- [Specs](./specs) — Designdokumentation in Markdown auf der Arbeitsfläche, mit lebendigen Komponenten und Variablen
 - [Symbole](./icons) — Symbole aus Open-Source-Sets und SF Symbols einfügen, austauschen oder umfärben
 - [Fotos](./photos) — eine Ebene mit einem kostenlosen Stockfoto füllen
+- [Motion](./motion) — die Ebenen eines Rahmens auf einer Zeitleiste animieren und die Animation nach Figma und in Code mitnehmen
 
 ## Designsystem aufbauen
 
 - [Auto-Layout](./auto-layout) — Ebenen, die sich selbst anordnen und ihre Größe anpassen
 - [Komponenten](./components) — wiederverwendbare Teile, ihre Instanzen, Varianten und Eigenschaften
-- [Komponentenbibliotheken](./component-libraries) — Komponenten, Stile und Variablen zwischen Dateien teilen
+- [Verhalten](./behaviours) — Komponenten wie echte Bedienelemente funktionieren lassen und in der Vorschau ausprobieren
+- [Komponentenbibliotheken](/user-guide/component-libraries) — Komponenten, Stile und Variablen zwischen Dateien teilen
 - [Variablen](./variables) — Farben, Größen und Texte, die du einmal festlegst und überall verwendest, mit Modi wie Dunkel und Hell
 
 ## Mit KI gestalten
@@ -48,15 +51,17 @@ Einige Seiten zeigen die Tastenkürzel für deine Tastatur, die du am Ende der S
 ## Prüfen und teilen
 
 - [Designs prüfen](./checking-designs) — schwer lesbaren Text, zu kleine Bedienelemente und Farben finden, die eine Variable verwenden sollten
+- [Status](./statuses) — markieren, was ein Entwurf ist, im Review steckt oder bereit für die Entwicklung ist
 - [Exportieren](./exporting) — Bilder, PDF, Folien und Kopieren in andere Apps
+- [Folien](./slides) — eine Präsentation erstellen, animieren und mit Sprechernotizen vorführen
 - [Zusammenarbeit](./collaboration) — eine Datei gemeinsam mit anderen bearbeiten
 - [OpenPencil Cloud](/cloud/) — Dateien in OpenPencil Cloud oder auf dem Server deines Teams
-- [Cloud-Speicher](./cloud-storage) — Dateien und Bibliotheken in deinem eigenen S3-kompatiblen Bucket
+- [Cloud-Speicher](/user-guide/cloud-storage) — Dateien und Bibliotheken in deinem eigenen S3-kompatiblen Bucket
 
 ## Über OpenPencil
 
 - [Funktionen](/de/overview/features) — was OpenPencil kann
-- [Vergleich](/de/overview/comparison) — wie es sich mit anderen Design-Werkzeugen vergleicht
+- [Vergleich](/de/overview/comparison/) — wie es sich mit anderen Design-Werkzeugen vergleicht
 - [Datenschutz](/de/overview/privacy) — was OpenPencil über das Netzwerk sendet und wie du es ausschaltest
 
 ## Referenz

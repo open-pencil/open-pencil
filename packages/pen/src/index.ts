@@ -10,6 +10,7 @@ export {
 } from './assets'
 export { importedDocument, withImports, type PenImports } from './imports'
 export type { PenIconSource } from './nodes'
+export { penPages, type PenPage } from './pages'
 export {
   buildPenGraph,
   parsePenDocument,

@@ -10,7 +10,10 @@ import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 describe('SceneGraph + UndoManager — updateNode undo integration', () => {
   function makeSetup() {
     const graph = new SceneGraph()
-    const undo = new UndoManager()
+    type FieldChange = { id: string; before: Partial<SceneNode>; after: Partial<SceneNode> }
+    const undo = new UndoManager<FieldChange>({
+      apply: (change, side) => graph.updateNode(change.id, structuredClone(change[side]))
+    })
     const pageId = graph.getPages()[0].id
 
     function updateWithUndo(
@@ -19,15 +22,11 @@ describe('SceneGraph + UndoManager — updateNode undo integration', () => {
       label: string
     ) {
       const node = getNodeOrThrow(graph, id)
-      const previous = Object.fromEntries(
+      const before: Partial<SceneNode> = Object.fromEntries(
         (Object.keys(changes) as Array<keyof SceneNode>).map((k) => [k, node[k]])
       )
       graph.updateNode(id, changes)
-      undo.push({
-        label,
-        forward: () => graph.updateNode(id, changes),
-        inverse: () => graph.updateNode(id, previous as Parameters<SceneGraph['updateNode']>[1])
-      })
+      undo.push({ label, changes: [{ id, before, after: structuredClone(changes) }] })
     }
 
     return { graph, undo, pageId, updateWithUndo }
@@ -122,20 +121,12 @@ describe('SceneGraph + UndoManager — updateNode undo integration', () => {
   })
 
   test('batch: multiple updates undo as one', () => {
-    const { graph, undo, pageId } = makeSetup()
+    const { graph, undo, pageId, updateWithUndo } = makeSetup()
     const id = graph.createNode('RECTANGLE', pageId, { x: 0, y: 0, width: 100, height: 100 }).id
 
     undo.beginBatch('batch move')
-    undo.apply({
-      label: 'x',
-      forward: () => graph.updateNode(id, { x: 10 }),
-      inverse: () => graph.updateNode(id, { x: 0 })
-    })
-    undo.apply({
-      label: 'y',
-      forward: () => graph.updateNode(id, { y: 20 }),
-      inverse: () => graph.updateNode(id, { y: 0 })
-    })
+    updateWithUndo(id, { x: 10 }, 'x')
+    updateWithUndo(id, { y: 20 }, 'y')
     undo.commitBatch()
 
     expect(getNodeOrThrow(graph, id).x).toBe(10)

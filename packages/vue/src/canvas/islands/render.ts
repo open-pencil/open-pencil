@@ -1,11 +1,17 @@
+import { omit } from 'es-toolkit'
 import { h, type VNode } from 'vue'
 
 import {
   BUTTON_RESET,
+  CORNER_SHAPE_SUPPORT,
+  HEADING_RESET,
+  isShadowCarrier,
+  splitSupported,
   type ControlModel,
   type ControlRole,
   type DesignElement,
-  type DesignNode
+  type DesignNode,
+  type LayerMotion
 } from '@open-pencil/dom-css/export'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { layerPath } from '@open-pencil/scene-graph/behaviours'
@@ -14,6 +20,7 @@ import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 import { wrapRole } from './controls'
 import IslandShader from './IslandShader.vue'
 import type { IslandState } from './state'
+import type { IslandTimeline } from './timeline'
 import { layerTransition } from './transition'
 
 export interface IslandRenderContext {
@@ -30,9 +37,22 @@ export interface IslandRenderContext {
    * build has not brought on or has taken off: they take no pointer or focus.
    */
   hidden?: ReadonlySet<string>
+  /** The timeline the layers' motion plays on, while a presentation plays one. */
+  timeline?: IslandTimeline
 }
 
+/** What a layer the timeline plays leaves to it: its CSS animation and its own turn. */
+const PLAYED_BY_TIMELINE = ['animation', 'transform', 'rotate']
+
 /** How a role's wrapper changes the element it wraps. */
+/** What a tag a part renders as styles of its own, cleared so the part keeps the design's look. */
+const TAG_RESETS: Readonly<Record<string, Record<string, string>>> = {
+  button: BUTTON_RESET,
+  h3: HEADING_RESET
+}
+
+const tagReset = (tag: string | undefined) => (tag ? TAG_RESETS[tag] : undefined)
+
 export interface ElementOverride {
   tag?: string
   style?: Record<string, string | undefined>
@@ -56,6 +76,20 @@ function shaderImage(element: DesignElement): string | undefined {
   return node && fill ? (shaderOfPaint(node, fill)?.image ?? undefined) : undefined
 }
 
+/**
+ * A layer's style and motion as this browser draws them, smoothed corners included where it has
+ * `corner-shape`.
+ */
+function drawn(element: DesignElement): {
+  style: Record<string, string>
+  motion: LayerMotion | undefined
+} {
+  const { plain, supported } = splitSupported(element.inlineStyle)
+  const supports = typeof CSS !== 'undefined' && CSS.supports(CORNER_SHAPE_SUPPORT)
+  if (!supports) return { style: plain, motion: element.motion }
+  return { style: { ...plain, ...supported }, motion: element.motion?.smoothed ?? element.motion }
+}
+
 /** Render an element as the design draws it, with a role's changes applied. */
 export function renderElement(
   context: IslandRenderContext,
@@ -65,11 +99,13 @@ export function renderElement(
 ): VNode {
   // Omitted properties are removed, not cleared: a Reka part that renders through this element
   // sets them, and an `undefined` here would override it.
-  const omitted = new Set(override.omit)
+  const { style: own, motion } = drawn(element)
+  const timeline = motion && context.timeline?.playing ? context.timeline : undefined
+  const omitted = new Set([...(override.omit ?? []), ...(timeline ? PLAYED_BY_TIMELINE : [])])
   const style = Object.fromEntries(
     Object.entries({
-      ...(override.tag === 'button' ? BUTTON_RESET : {}),
-      ...element.inlineStyle,
+      ...tagReset(override.tag),
+      ...own,
       // A layer keeps its element through a state change, so its new look eases in.
       ...layerTransition(context.transitions, path),
       ...override.style
@@ -77,8 +113,19 @@ export function renderElement(
   )
   if (element.sourceSceneNodeId && context.hidden?.has(element.sourceSceneNodeId))
     style.visibility = 'hidden'
-  const content =
-    override.children ?? (() => element.children.map((child) => renderNode(context, child, path)))
+  const carriers = () =>
+    element.children.flatMap((child, index) =>
+      child.type === 'element' && isShadowCarrier(child)
+        ? [renderShadowCarrier(context, child, path, index)]
+        : []
+    )
+  const layers =
+    override.children ??
+    (() =>
+      element.children
+        .filter((child) => !isShadowCarrier(child))
+        .map((child) => renderNode(context, child, path)))
+  const content = () => [...carriers(), ...layers()]
   // A shader fill plays behind the content, whatever draws the content, from the canvas's own
   // player for the image its paint shows.
   const image = element.shader ? shaderImage(element) : undefined
@@ -90,11 +137,50 @@ export function renderElement(
   ]
   const { 'data-open-pencil-node-id': _id, ...attrs } = element.attrs
   const tag = override.tag ?? element.tagName
+  // A layer with motion is handed to the timeline once it is in the page, and let go after.
+  const played =
+    timeline && motion
+      ? {
+          ref: (found: unknown) =>
+            timeline.register(path, found instanceof Element ? found : null, motion)
+        }
+      : {}
   return h(
     tag,
-    { ...attrs, ...linkProps(tag), key: path, 'data-layer': path, style, ...override.props },
+    {
+      ...attrs,
+      ...linkProps(tag),
+      key: path,
+      'data-layer': path,
+      style,
+      ...played,
+      ...override.props
+    },
     children()
   )
+}
+
+function renderShadowCarrier(
+  context: IslandRenderContext,
+  carrier: DesignElement,
+  layerPath: string,
+  index: number
+): VNode {
+  const key = `${layerPath}\0shadow${index}`
+  const { style: own, motion } = drawn(carrier)
+  const timeline = motion && context.timeline?.playing ? context.timeline : undefined
+  const style = omit(
+    { ...own, ...layerTransition(context.transitions, layerPath) },
+    timeline ? PLAYED_BY_TIMELINE : []
+  )
+  const played =
+    timeline && motion
+      ? {
+          ref: (found: unknown) =>
+            timeline.register(key, found instanceof Element ? found : null, motion)
+        }
+      : {}
+  return h(carrier.tagName, { ...carrier.attrs, key, style, ...played })
 }
 
 /** Render a projected layer: as designed, or as the control it is part of. */

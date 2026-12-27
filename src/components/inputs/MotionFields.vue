@@ -21,15 +21,21 @@ import { easingThumbnail } from '@/components/variables/easing/thumbnail'
  */
 const {
   motion,
-  durationLabel,
+  durationLabel = '',
   easingLabel: easingFieldLabel,
-  name
+  name,
+  duration = true,
+  bindable = true
 } = defineProps<{
   motion: MotionControl
-  durationLabel: string
+  durationLabel?: string
   easingLabel: string
   /** Names the fields for tests: `<name>-duration` and `<name>-easing`. */
   name: string
+  /** Whether the duration shows: an easing alone, as a keyframe's, leaves it out. */
+  duration?: boolean
+  /** Whether the fields offer variables, for motions that can follow them. */
+  bindable?: boolean
 }>()
 const emit = defineEmits<{
   set: [patch: { duration?: number; easing?: Easing }]
@@ -108,6 +114,7 @@ const boundEasing = computed(() => {
   <!-- A bound duration reads like any bound number: its value, the variable named by the
        variable button's tooltip; editing it lets go of the variable. -->
   <NumberField
+    v-if="duration"
     :model-value="durationMs"
     :min="0"
     :step="10"
@@ -121,7 +128,7 @@ const boundEasing = computed(() => {
     @cancel="live = null"
   >
     <template #icon><icon-lucide-clock class="size-3.5" /></template>
-    <template #suffix><VariablePicker v-bind="durationPicker" /></template>
+    <template v-if="bindable" #suffix><VariablePicker v-bind="durationPicker" /></template>
   </NumberField>
   <PaintField v-if="motion.easingVariable" :data-test-id="`${name}-easing`">
     <template #preview>
@@ -140,6 +147,6 @@ const boundEasing = computed(() => {
     :data-test-id="`${name}-easing`"
     @update="emit('set', { easing: $event })"
   >
-    <template #binding><VariablePicker v-bind="easingPicker" /></template>
+    <template v-if="bindable" #binding><VariablePicker v-bind="easingPicker" /></template>
   </EasingField>
 </template>

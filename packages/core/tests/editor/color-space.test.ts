@@ -105,6 +105,45 @@ describe('document color profile', () => {
     expectColor(node?.textDecorationFills[0].color, blue)
   })
 
+  test('converting covers the colors keyframes reach, and keeps their other values', async () => {
+    editor = createEditor()
+    editor.graph.documentColorSpace = 'display-p3'
+    const linear = { easing: 'LINEAR' as const }
+    const layer = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+      keyframeTracks: {
+        'fills/0/color': {
+          operation: 'SET',
+          keyframes: [
+            { time: 0, value: { type: 'COLOR', value: BLUE }, easing: linear },
+            { time: 1, value: { type: 'COLOR', value: P3_RED }, easing: linear }
+          ]
+        },
+        opacity: {
+          operation: 'SET',
+          keyframes: [{ time: 0, value: { type: 'FLOAT', value: 0.5 }, easing: linear }]
+        }
+      }
+    })
+    await editor.setDocumentColorSpace('srgb', 'convert')
+    const tracks = editor.graph.getNode(layer.id)?.keyframeTracks
+    const [from, to] = tracks?.['fills/0/color'].keyframes ?? []
+    expectColor(from.value.value, toExtendedSRGB(BLUE, 'display-p3'))
+    // P3 red maps to its nearest sRGB red, as a fill's does.
+    const red = to.value.value as Color
+    expect(red.r).toBeGreaterThan(0.95)
+    expect(red.g).toBeLessThan(0.2)
+    expect(fitsGamut(red)).toBe(true)
+    expect(to.time).toBe(1)
+    expect(tracks?.opacity.keyframes[0].value).toEqual({ type: 'FLOAT', value: 0.5 })
+    editor.undo.undo()
+    expect(
+      editor.graph.getNode(layer.id)?.keyframeTracks['fills/0/color'].keyframes[1].value
+    ).toEqual({
+      type: 'COLOR',
+      value: P3_RED
+    })
+  })
+
   test('converting covers a composed color variable and any page background', async () => {
     editor = createEditor()
     editor.graph.documentColorSpace = 'display-p3'
@@ -277,7 +316,7 @@ describe('document color profile', () => {
     expect(fill()?.opacity).toBe(0.8)
   })
 
-  test('a bound paint refreshed in another mode after converting follows undo and redo', async () => {
+  test('undo puts back the color a conversion gave a bound paint, whatever mode it moved to since', async () => {
     editor = createEditor()
     editor.graph.documentColorSpace = 'display-p3'
     const collection = editor.graph.createCollection('Theme')
@@ -300,10 +339,13 @@ describe('document color profile', () => {
     const darkConverted = convertColor(P3_RED, 'display-p3', 'srgb', 'map')
     expectColor(fill()?.color, { ...darkConverted, a: 1 })
 
+    // Undo puts back what the conversion changed: the variable's values, and the paint as the
+    // conversion found it, not resolved again in the mode the layer moved to outside the history.
     editor.undo.undo()
-    expect(fill()?.color).toEqual(P3_RED)
+    expect(variable.valuesByMode[dark]).toEqual(P3_RED)
+    expect(fill()?.color).toEqual(BLUE)
     editor.undo.redo()
-    expectColor(fill()?.color, { ...darkConverted, a: 1 })
+    expectColor(variable.valuesByMode[dark] as Color, { ...darkConverted, a: 1 })
   })
 
   test('undo gives a bound paint holding a color of its own that color back', async () => {
@@ -323,7 +365,7 @@ describe('document color profile', () => {
     expect(fill()?.color).toEqual(own)
   })
 
-  test('a color set back after converting stays through undo and redo', async () => {
+  test('undo and redo of a conversion put back the colors it changed, over one set since', async () => {
     const { fill } = p3Document()
     await editor.setDocumentColorSpace('srgb', 'convert')
     const layerId = editor.graph.getChildren(editor.state.currentPageId)[0].id
@@ -334,8 +376,7 @@ describe('document color profile', () => {
     editor.undo.undo()
     expect(fill()?.color).toEqual(P3_RED)
     editor.undo.redo()
-    // Undo left it alone, so redo does too.
-    expect(fill()?.color).toEqual(P3_RED)
+    expect(fill()?.color).toEqual(current.color)
   })
 
   test('a formula too deep to convert leaves the document as it was', async () => {
@@ -378,7 +419,7 @@ describe('document color profile', () => {
     expect(fill()?.color).toEqual(P3_RED)
   })
 
-  test('undoing and redoing a conversion keep edits made since', async () => {
+  test('undoing and redoing a conversion keep edits made since to what it did not change', async () => {
     const { fill } = p3Document()
     const pageId = editor.state.currentPageId
     const paint = { type: 'SOLID' as const, color: BLUE, opacity: 1, visible: true }
@@ -416,33 +457,29 @@ describe('document color profile', () => {
       ]
     })
 
+    // Undo and redo keep the moved point, which the conversion did not touch, and put back the
+    // colors it changed: the first paint, whose color it converted, comes back on each side, and
+    // the paint added after it since stays.
     editor.undo.undo()
     expect(network()?.vertices[1]).toEqual({ x: 40, y: 0 })
     expectColor(network()?.regions[0].fills?.[0].color, BLUE)
-    // The new first paint stays; the converted one that moved is left, not guessed at.
-    expect(fills()[0].color).toEqual(GREEN)
-    expect(fills()[1]).toMatchObject({ visible: false, color: converted })
-    // The untouched layer goes back exactly.
+    expect(fills().map(({ color }) => color)).toEqual([BLUE, converted])
     expect(fill()?.color).toEqual(P3_RED)
 
     editor.undo.redo()
     expect(network()?.vertices[1]).toEqual({ x: 40, y: 0 })
     expectColor(network()?.regions[0].fills?.[0].color, toExtendedSRGB(BLUE, 'display-p3'))
-    expect(fills()[0].color).toEqual(GREEN)
+    expect(fills().map(({ color }) => color)).toEqual([converted, converted])
   })
 
-  test('undoing a conversion after the document was replaced changes only its own document', async () => {
+  test('a conversion leaves the history with its document, so undo cannot change another', async () => {
     p3Document()
-    const original = editor.graph
-    const layer = original.getChildren(editor.state.currentPageId)[0]
     await editor.setDocumentColorSpace('srgb', 'convert')
     const replacement = new SceneGraph()
     replacement.documentColorSpace = 'srgb'
     editor.replaceGraph(replacement)
-    editor.undo.undo()
+    expect(editor.undo.undo()).toBeNull()
     expect(replacement.documentColorSpace).toBe('srgb')
-    expect(original.documentColorSpace).toBe('display-p3')
-    expect(original.getNode(layer.id)?.fills[0].color).toEqual(P3_RED)
   })
 
   test('undoing a conversion puts back every value and the profile in one step', async () => {

@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { ChatTransport, UIMessage } from 'ai'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
+import { createChatQueue } from '@/app/ai/chat/queue'
 import { createChatSessionManager } from '@/app/ai/chat/session'
+import { createChatChoices } from '@/app/ai/chat/thinking'
 import { createEditorStore } from '@/app/editor/session/create'
 
 const idleTransport: ChatTransport<UIMessage> = {
@@ -20,7 +22,10 @@ describe('chat transport', () => {
       isHarnessProvider: computed(() => false),
       providerID: computed(() => 'openrouter'),
       credentialsReady: Promise.resolve(),
-      getActiveEditorStore: () => store
+      store,
+      choices: createChatChoices(),
+      queue: createChatQueue(),
+      revisions: { transport: ref(0), harness: ref(0) }
     })
     let builds = 0
     session.setOverrideTransport(() => {

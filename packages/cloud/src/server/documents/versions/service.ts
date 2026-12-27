@@ -23,6 +23,8 @@ import type { ObjectStore } from '#cloud/server/objects'
 import type { CloudPolicyContext } from '#cloud/server/policy/keys'
 import type { CloudPolicy } from '#cloud/server/policy/policy'
 import { recordSave } from '#cloud/server/usage/activity'
+import { noWebhooks, type WebhookRecorder } from '#cloud/server/webhooks/record'
+import { recordRevisionEvents } from '#cloud/server/webhooks/revisions'
 import type { Kysely, Transaction } from 'kysely'
 
 import { announceVersions, keepRevision } from './checkpoint'
@@ -41,6 +43,8 @@ type VersionRow = {
   createdBy: string
   createdByName: string | null
   restoredFromVersionId: string | null
+  libraryId: string | null
+  libraryName: string | null
 }
 
 function versionOf(row: VersionRow, currentRevisionId: string | null): DocumentVersion {
@@ -53,7 +57,9 @@ function versionOf(row: VersionRow, currentRevisionId: string | null): DocumentV
     createdAt: row.createdAt.toISOString(),
     createdBy: { id: row.createdBy, name: row.createdByName },
     restoredFromVersionId: row.restoredFromVersionId,
-    current: row.revisionId === currentRevisionId
+    current: row.revisionId === currentRevisionId,
+    library:
+      row.libraryId && row.libraryName ? { libraryId: row.libraryId, name: row.libraryName } : null
   }
 }
 
@@ -71,9 +77,12 @@ export function createDocumentVersionService(
     onRestored?: (documentId: string) => void
     /** Called once the history changes: a version named, renamed, or turned back into an autosave. */
     onVersionsChanged?: (documentId: string) => void
+    /** Tells the workspace's webhooks about versions someone saved, restored, or duplicated. */
+    webhooks?: WebhookRecorder
   } = {}
 ) {
   const deploymentMode = options.deploymentMode ?? 'self-hosted'
+  const webhooks = options.webhooks ?? noWebhooks
   function versions() {
     return database
       .selectFrom('documentVersion')
@@ -87,7 +96,9 @@ export function createDocumentVersionService(
         'documentVersion.createdAt',
         'documentVersion.createdBy',
         'user.name as createdByName',
-        'documentVersion.restoredFromVersionId'
+        'documentVersion.restoredFromVersionId',
+        'documentVersion.libraryId',
+        'documentVersion.libraryName'
       ])
   }
 
@@ -131,6 +142,7 @@ export function createDocumentVersionService(
       .select([
         'documentRevision.storageObjectId',
         'documentRevision.coverChecksum',
+        'documentRevision.statuses',
         'storageObject.objectKey',
         'storageObject.byteSize',
         'storageObject.checksum',
@@ -144,7 +156,8 @@ export function createDocumentVersionService(
 
   /**
    * Makes `revisionId` a new revision of `documentId` holding what `fromRevisionId` holds: its
-   * stored file, cover, and images, shared rather than copied, as a restore or a duplicate does.
+   * stored file, cover, statuses, and images, shared rather than copied, as a restore or a
+   * duplicate does.
    */
   async function reuseRevision(
     transaction: Transaction<CloudDatabase>,
@@ -165,6 +178,7 @@ export function createDocumentVersionService(
         parentRevisionId: input.parentRevisionId,
         storageObjectId: stored.storageObjectId,
         coverChecksum: stored.coverChecksum,
+        statuses: stored.statuses ? JSON.stringify(stored.statuses) : null,
         createdBy: input.userId
       })
       .execute()
@@ -251,24 +265,36 @@ export function createDocumentVersionService(
       const revisionId = document.currentRevisionId
       if (!revisionId) throw new DocumentNotFoundError()
       const description = input.description || null
-      await database
-        .insertInto('documentVersion')
-        .values({
-          id: crypto.randomUUID(),
-          documentId,
-          revisionId,
-          kind: 'named',
-          name: input.name,
-          description,
-          createdBy: userId,
-          restoredFromVersionId: null
+      await database.transaction().execute(async (transaction) => {
+        const saved = await transaction
+          .insertInto('documentVersion')
+          .values({
+            id: crypto.randomUUID(),
+            documentId,
+            revisionId,
+            kind: 'named',
+            name: input.name,
+            description,
+            createdBy: userId,
+            restoredFromVersionId: null
+          })
+          .onConflict((conflict) =>
+            conflict
+              .column('revisionId')
+              .doUpdateSet({ kind: 'named', name: input.name, description })
+          )
+          .returning('id')
+          .executeTakeFirstOrThrow()
+        await webhooks.record(transaction, {
+          workspaceId: document.workspaceId,
+          type: 'version.created',
+          actor: { userId },
+          data: {
+            document: webhooks.document(document),
+            version: { id: saved.id, title: input.name, description: description ?? '' }
+          }
         })
-        .onConflict((conflict) =>
-          conflict
-            .column('revisionId')
-            .doUpdateSet({ kind: 'named', name: input.name, description })
-        )
-        .execute()
+      })
       announceVersions(options.onVersionsChanged, documentId)
       const row = await versions()
         .where('documentVersion.revisionId', '=', revisionId)
@@ -361,14 +387,14 @@ export function createDocumentVersionService(
       documentId: string,
       versionId: string
     ): Promise<{ document: DocumentSummary; version: DocumentVersion }> {
-      const { start } = await openHistory(userId, documentId, true)
+      const { document: opened, start } = await openHistory(userId, documentId, true)
       const version = await findVersion(documentId, versionId, start)
       const revisionId = crypto.randomUUID()
       const now = new Date()
       await database.transaction().execute(async (transaction) => {
         const locked = await transaction
           .selectFrom('document')
-          .select(['currentRevisionId', 'deletedAt'])
+          .select(['id', 'name', 'kind', 'currentRevisionId', 'deletedAt'])
           .where('id', '=', documentId)
           .forUpdate()
           .executeTakeFirst()
@@ -421,6 +447,13 @@ export function createDocumentVersionService(
           createdAt: new Date(now.getTime() + 1),
           restoredFromVersionId: versionId
         })
+        await recordRevisionEvents(webhooks, transaction, {
+          userId,
+          workspaceId: opened.workspaceId,
+          document: { id: locked.id, name: locked.name, kind: locked.kind },
+          previousRevisionId: locked.currentRevisionId,
+          revisionId
+        })
       })
       // The restore stands whatever the hook does; a stale ticket is still turned away by its epoch.
       try {
@@ -462,12 +495,19 @@ export function createDocumentVersionService(
           .forUpdate()
           .executeTakeFirst()
         if (!source || source.deletedAt || source.cleanupClaimId) throw new DocumentNotFoundError()
-        await insertDocument(transaction, {
+        const copy = {
           id: copyId,
           workspaceId: document.workspaceId,
           name: input.name,
           kind: document.kind,
           createdBy: userId
+        }
+        await insertDocument(transaction, copy)
+        await webhooks.record(transaction, {
+          workspaceId: copy.workspaceId,
+          type: 'document.created',
+          actor: { userId },
+          data: { document: webhooks.document(copy) }
         })
         await reuseRevision(transaction, {
           fromRevisionId: version.revisionId,

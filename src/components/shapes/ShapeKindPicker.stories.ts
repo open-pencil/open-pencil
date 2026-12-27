@@ -1,4 +1,3 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 
@@ -6,9 +5,11 @@ import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text
 
 import { SHAPE_KIND_ICONS } from '@/components/icons/shapes'
 
+import preview from '#storybook/preview'
+
 import ShapeKindPicker from './ShapeKindPicker.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Shapes/Shape Kind Picker',
   tags: ['autodocs'],
   parameters: {
@@ -37,11 +38,9 @@ const meta = {
         </ShapeKindPicker>
       </div>`
   })
-} satisfies Meta
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
-export const Default: Story = {}
+export const Default = meta.story()
 
 async function openPicker(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
@@ -50,7 +49,7 @@ async function openPicker(canvasElement: HTMLElement) {
   return { canvas, page }
 }
 
-export const PickKind: Story = {
+export const PickKind = meta.story({
   play: async ({ canvasElement }) => {
     const { canvas, page } = await openPicker(canvasElement)
     await expect(await page.findByText('Basic')).toBeVisible()
@@ -58,13 +57,13 @@ export const PickKind: Story = {
     await userEvent.click(page.getByRole('option', { name: 'Cylinder' }))
     await waitFor(() => expect(canvas.getByText('ENG_DATABASE')).toBeVisible())
   }
-}
+})
 
-export const Search: Story = {
+export const Search = meta.story({
   play: async ({ canvasElement }) => {
     const { page } = await openPicker(canvasElement)
     await userEvent.keyboard('hexa')
     await waitFor(() => expect(page.queryByRole('option', { name: 'Square' })).toBeNull())
     await expect(page.getByRole('option', { name: 'Hexagon' })).toBeVisible()
   }
-}
+})

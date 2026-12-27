@@ -1,4 +1,7 @@
+import type * as ThemeModule from '@/app/shell/theme'
+
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 const editor = useEditorSetup('/?test&no-chrome&no-rulers')
 
@@ -28,9 +31,8 @@ test('shows staged and determinate document loading progress in the existing can
   await expect(loader).toContainText('7 of 12')
   await expect(loader.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '58')
   for (const appearance of ['light', 'dark'] as const) {
-    await editor.page.evaluate(async (appearance) => {
-      const path = '/src/app/shell/theme.ts'
-      const module = await import(path)
+    const themeModule = await pageModule<typeof ThemeModule>(editor.page, '/src/app/shell/theme.ts')
+    await themeModule.evaluate(async (module, appearance) => {
       module.useAppTheme().setTheme(appearance)
     }, appearance)
     const mark = loader.locator('img')

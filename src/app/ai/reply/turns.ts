@@ -45,8 +45,8 @@ function historyVersion(store: EditorStore): number {
 function undoneNow({ store, calls, undone }: TurnRecord): Set<string> {
   return new Set(
     calls
-      .filter(({ entry, toolCallId }) => {
-        const state = store.undo.stateOf(entry)
+      .filter(({ stepId, toolCallId }) => {
+        const state = store.undo.stateOf(stepId)
         return state === 'undone' || (state === null && undone.has(toolCallId))
       })
       .map(({ toolCallId }) => toolCallId)
@@ -72,10 +72,15 @@ export function onTurnUndoChanged(
   return () => undoListeners.delete(listener)
 }
 
+/**
+ * Records a reply's edits. `undone` holds those already undone, which stay so once a later edit
+ * drops them from the history.
+ */
 export function recordTurn(
   messageId: string,
   store: EditorStore,
-  calls: readonly RunUndoCall[]
+  calls: readonly RunUndoCall[],
+  undone: ReadonlySet<string> = new Set()
 ): void {
   if (calls.length === 0) {
     turns.delete(messageId)
@@ -85,7 +90,7 @@ export function recordTurn(
   const record: TurnRecord = {
     store,
     calls: [...calls],
-    undone: new Set()
+    undone
   }
   turns.set(messageId, { ...record, undone: undoneNow(record) })
 }
@@ -93,15 +98,18 @@ export function recordTurn(
 /**
  * Records a reply's turn from its run once the run's last edit landed, so an edit a stopped
  * reply's tool finishes afterwards still belongs to it. Returns what the reply's message
- * keeps: its edits, those undone already, and those the run told the model about.
+ * keeps: its edits, those undone already, and those the run told the model about. A reply that
+ * went on after the person answered its tool calls `continues` the edits its earlier runs made.
  */
 export async function recordReplyTurn(
   messageId: string,
-  store: EditorStore
+  store: EditorStore,
+  { continues = false }: { continues?: boolean } = {}
 ): Promise<ReplyUndo | null> {
   const run = currentRun(store)
   await run.settled()
-  recordTurn(messageId, store, run.undoCalls)
+  const earlier = continues ? turns.get(messageId) : undefined
+  recordTurn(messageId, store, [...(earlier?.calls ?? []), ...run.undoCalls], earlier?.undone)
   const turn = turns.get(messageId)
   if (!turn) return null
   return {
@@ -139,9 +147,11 @@ export function turnEdits(messageId: string): TurnEdits | null {
     undone: undone.length,
     revertable:
       applied.length > 0 &&
-      applied.every(({ entry }, index) => undo.peekUndo(applied.length - 1 - index) === entry),
+      applied.every(
+        ({ stepId }, index) => undo.peekUndo(applied.length - 1 - index)?.id === stepId
+      ),
     restorable:
-      undone.length > 0 && undone.every(({ entry }, index) => undo.peekRedo(index) === entry)
+      undone.length > 0 && undone.every(({ stepId }, index) => undo.peekRedo(index)?.id === stepId)
   }
 }
 

@@ -3,6 +3,7 @@ import { documentTokenRoutes } from '#cloud/server/api/tokens'
 import {
   DocumentConflictError,
   DocumentForbiddenError,
+  DocumentInTrashError,
   DocumentKindMismatchError,
   DocumentNotFoundError,
   DocumentPurgeFailedError,
@@ -19,6 +20,7 @@ function documentErrorCode(error: unknown): CloudAPIErrorCode | null {
   if (error instanceof DocumentNotFoundError) return 'not_found'
   if (error instanceof DocumentForbiddenError) return 'forbidden'
   if (error instanceof DocumentConflictError) return 'revision_conflict'
+  if (error instanceof DocumentInTrashError) return 'document_in_trash'
   if (error instanceof StorageQuotaExceededError) return 'storage_quota_exceeded'
   // Reported where cleanup failed, so the request handler doesn't report it again.
   if (error instanceof DocumentPurgeFailedError) return 'purge_failed'

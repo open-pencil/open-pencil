@@ -3,8 +3,11 @@ import {
   encodeFigmaClipboard,
   type FigmaClipboardAssetType
 } from '@open-pencil/fig/clipboard'
+import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import {
+  FigBlobTable,
   figmaLineHeight,
+  placeKeyframeTracks,
   placeSlotContent,
   relinkConnectorEnds,
   type FigNodeChangeExportRuntime,
@@ -14,31 +17,38 @@ import {
 } from '@open-pencil/fig/node-change'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import { initCodec, type NodeChange as KiwiNodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   collectionAssetKey,
   derivedAssetVersion,
   variableAssetKey
 } from '@open-pencil/scene-graph/asset-keys'
+import { MISSING_COMPONENT_FIELDS } from '@open-pencil/scene-graph/instances'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 import { appendAll } from '@open-pencil/std/arrays'
 import { randomInt } from '@open-pencil/std/random'
 
 import {
+  assignComponentPropertyGuids,
   collectComponentPropertyIds,
   firstUnclaimedLocalId,
-  layerSourceGuids
+  layerSourceGuids,
+  partitionWholePropertyIds,
+  renamedBehaviourPluginData,
+  renumberLayersNamedAsMissing
 } from '#core/io/formats/fig/export/setup'
 import {
   appendVariableNodeChanges,
   assignSharedStyleGuids,
   assignVariableGuids
 } from '#core/io/formats/fig/export/variables'
+import { shaderDefinitionFinder } from '#core/shaders/figma'
 
 import { prepareClipboardImport } from './clipboard/fig-import'
 import { withFigExportRuntime } from './io/formats/fig/export/runtime'
-import { buildFontDigestMap } from './kiwi/fig/node-change/serialize'
+import { buildFontDigestMap } from './kiwi/fig/node-change/font/digests'
 import { cloneSceneGraphForFigExport } from './kiwi/fig/parse/transfer'
 
 export async function prefetchFigmaSchema(): Promise<void> {
@@ -139,6 +149,25 @@ function keyRenumberedCopies(
   }
 }
 
+/** A paste refuses an instance of a component the copy does not bring, so one names none there. */
+function forgetUncopiedComponents(nodeChanges: KiwiNodeChange[]): void {
+  const copied = new Set(nodeChanges.flatMap(({ guid }) => (guid ? [guidToString(guid)] : [])))
+  const isUncopied = (component: GUID | undefined) =>
+    component !== undefined && !copied.has(guidToString(component))
+  for (const change of nodeChanges) {
+    if (isUncopied(change.symbolData?.symbolID)) {
+      for (const field of MISSING_COMPONENT_FIELDS) {
+        Reflect.deleteProperty(change, field)
+      }
+    }
+    for (const override of symbolOverridesOf(change)) {
+      if (isUncopied(override.overriddenSymbolID)) {
+        delete override.overriddenSymbolID
+      }
+    }
+  }
+}
+
 async function writeFigmaClipboardHTML(
   nodes: SceneNode[],
   graph: SceneGraph,
@@ -150,9 +179,8 @@ async function writeFigmaClipboardHTML(
   const docGuid = { sessionID: 0, localID: 0 }
   const canvasGuid = { sessionID: 0, localID: 1 }
   // Above every GUID the graph claims, as the document exporter starts, so no record collides.
-  const localIdCounter = {
-    value: Math.max(100, firstUnclaimedLocalId(graph, collectComponentPropertyIds(graph)))
-  }
+  const propertyIds = collectComponentPropertyIds(graph)
+  const localIdCounter = { value: Math.max(100, firstUnclaimedLocalId(graph, propertyIds)) }
 
   const nodeChanges: KiwiNodeChange[] = [
     makeDocumentNodeChange(docGuid, graph.documentColorSpace),
@@ -172,24 +200,35 @@ async function writeFigmaClipboardHTML(
   // One for every layer written, so an instance names the copy its variant's record defines.
   const propertyCopyGuids = new Map<string, GUID>()
   const assignedGuidValues = new Set<string>()
-  const blobs: Uint8Array[] = []
+  const blobs = new FigBlobTable()
   const variableIds = new Map<string, GUID>()
   const modeIds = new Map<string, GUID>()
-  assignVariableGuids(
-    graph,
-    localIdCounter,
-    variableIds,
-    modeIds,
-    assignedGuidValues,
-    layerSourceGuids(graph)
-  )
+  const sourceGuids = layerSourceGuids(graph)
+  // One for every layer written, so a component and its instances name a property alike.
+  const propertyIdToGuid = new Map<string, GUID>()
+  const assignPropertyGuids = (ids: readonly string[]) =>
+    assignComponentPropertyGuids(
+      ids,
+      localIdCounter,
+      propertyIdToGuid,
+      assignedGuidValues,
+      sourceGuids
+    )
+  const [wholePropertyIds, laterPropertyIds] = partitionWholePropertyIds(propertyIds)
+  assignPropertyGuids(wholePropertyIds)
+  assignVariableGuids(graph, localIdCounter, variableIds, modeIds, assignedGuidValues, sourceGuids)
+  assignPropertyGuids(laterPropertyIds)
+  // Behaviours name the properties and variables by the GUIDs just assigned, as a save writes them.
+  const pluginDataOverrides = renamedBehaviourPluginData(graph, propertyIdToGuid, variableIds)
   assignSharedStyleGuids(
     [...graph.nodes.values()].filter((node) => node.sharedStyleType !== null),
     localIdCounter,
     nodeIdToGuid,
     assignedGuidValues
   )
+  renumberLayersNamedAsMissing(graph, localIdCounter, nodeIdToGuid, assignedGuidValues)
   const slotContentRecords: KiwiNodeChange[] = []
+  const keyframeRecords: KiwiNodeChange[] = []
   for (let i = 0; i < nodes.length; i++) {
     collectTextNodes(nodes[i])
     appendAll(
@@ -201,7 +240,10 @@ async function writeFigmaClipboardHTML(
         assignedGuidValues,
         modeIdToGuid: modeIds,
         slotContentRecords,
+        keyframeRecords,
         propertyCopyGuids,
+        propertyIdToGuid,
+        pluginDataOverrides,
         runtime
       })
     )
@@ -220,7 +262,11 @@ async function writeFigmaClipboardHTML(
     const parent = component.parentId ? graph.getNode(component.parentId) : undefined
     return component.type === 'COMPONENT' && parent?.type === 'COMPONENT_SET' ? parent : component
   }
+  const shaderDefinitions = shaderDefinitionFinder(graph)
   const visitDependencies = (node: SceneNode): void => {
+    // Figma runs a shader paint from the shader's definition, which the copy brings beside it.
+    for (const definition of shaderDefinitions(node))
+      if (!selected.has(definition.id)) dependencies.set(definition.id, definition)
     if (node.type === 'INSTANCE' && node.componentId) {
       const component = graph.getNode(node.componentId)
       if (!component) throw new Error(`Missing clipboard component ${node.componentId}`)
@@ -240,7 +286,12 @@ async function writeFigmaClipboardHTML(
     const node = graph.getNode(id)
     return !!node && ownsSlotContent(graph, node)
   })
-  if (dependencies.size || graph.variableCollections.size || hasSlotContent)
+  if (
+    dependencies.size ||
+    graph.variableCollections.size ||
+    hasSlotContent ||
+    keyframeRecords.length > 0
+  )
     nodeChanges.push({
       ...makeCanvasNodeChange(dependencyCanvas, docGuid, '"', 'Clipboard dependencies'),
       internalOnly: true
@@ -259,7 +310,10 @@ async function writeFigmaClipboardHTML(
         assignedGuidValues,
         modeIdToGuid: modeIds,
         slotContentRecords,
+        keyframeRecords,
         propertyCopyGuids,
+        propertyIdToGuid,
+        pluginDataOverrides,
         runtime
       })
     )
@@ -274,6 +328,14 @@ async function writeFigmaClipboardHTML(
   ).length
   placeSlotContent(slotContentRecords, dependencyCanvas, written, fractionalPosition)
   appendAll(nodeChanges, slotContentRecords)
+  // Tracks are collected as their layers serialize and follow the canvas's other records.
+  placeKeyframeTracks(
+    keyframeRecords,
+    dependencyCanvas,
+    written + slotContentRecords.filter((record) => record.isSlotContent === true).length,
+    fractionalPosition
+  )
+  appendAll(nodeChanges, keyframeRecords)
   // A connector copied before a layer its end joins is joined to it now that both have GUIDs.
   relinkConnectorEnds(nodeChanges, graph, nodeIdToGuid)
   // A connector in a dependency joins the copies written beside it there, not the page's.
@@ -292,6 +354,7 @@ async function writeFigmaClipboardHTML(
     if (!source) continue
     change.lineHeight = figmaLineHeight(source.lineHeight)
   }
+  forgetUncopiedComponents(nodeChanges)
   embedClipboardImages(nodeChanges, blobs, graph.images)
-  return encodeFigmaClipboard(nodeChanges, blobs, randomInt(), assetType)
+  return encodeFigmaClipboard(nodeChanges, blobs.blobs, randomInt(), assetType)
 }

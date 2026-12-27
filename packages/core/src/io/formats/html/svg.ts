@@ -1,9 +1,14 @@
 import { XMLSerializer, type Element as XMLElement } from '@xmldom/xmldom'
-import { compact, isEmptyObject, omit } from 'es-toolkit'
+import { compact, isEqual, omit } from 'es-toolkit'
 
 import type { DesignDocument, DesignElement } from '@open-pencil/dom-css'
 import { serializeNode } from '@open-pencil/dom-css/export'
-import { elementSVG, type ElementSVG } from '@open-pencil/dom-css/scene-graph'
+import {
+  elementSVG,
+  pictureRect,
+  type BackgroundArtwork,
+  type ElementSVG
+} from '@open-pencil/dom-css/scene-graph'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { colorToCSS, tryParseColor } from '@open-pencil/scene-graph/color'
 import { BLACK } from '@open-pencil/scene-graph/constants'
@@ -12,6 +17,7 @@ import {
   parseCSSURLReferences,
   parseFragmentReference
 } from '@open-pencil/scene-graph/css'
+import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
 import {
   ICON_NAME,
   iconLayerName,
@@ -19,7 +25,9 @@ import {
   type IconPaint
 } from '@open-pencil/scene-graph/icons'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { appendAll } from '@open-pencil/std/arrays'
 
+import { absoluteRenderBounds } from '#core/geometry/render-bounds'
 import { drawIcon, parseIconName } from '#core/icons'
 import { svgIconPaths } from '#core/icons/artwork'
 import type { IconMatcher } from '#core/icons/match'
@@ -27,10 +35,22 @@ import { extractSVGContent } from '#core/icons/svg'
 import { inlineStyles } from '#core/icons/svg/presentation'
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 import { createSVGNodes } from '#core/io/formats/svg/import'
-import { parseSVGSize, parseSVGViewBox } from '#core/io/formats/svg/metadata'
-import { svgViewportAttributes } from '#core/vector/vectorize/svg/transform'
+import { parseSVGSize, parseSVGViewBox, svgPictureSize } from '#core/io/formats/svg/metadata'
+import {
+  artworkColor,
+  INITIAL_PAINT,
+  withComputedPaint
+} from '#core/io/formats/svg/styles/computed'
+import { prepareSVGStyles, withLoadedStylesheets } from '#core/io/formats/svg/styles/engine'
+import {
+  parseSVGPreserveAspectRatio,
+  svgViewportAttributes
+} from '#core/vector/vectorize/svg/transform'
 
 import { designElements } from './elements'
+
+/** The namespace SVG elements are made in. */
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
 
 /** The computed properties that can name a definition with `url(#id)`. */
 const REFERENCING_PROPERTIES = [
@@ -81,98 +101,6 @@ function outsideReferences(
     for (const next of referencedIds(target)) pending.push(next)
   }
   return [...reached.values()]
-}
-
-/** The SVG paint properties, with the computed values they start from (SVG 2 §13). */
-const INITIAL_PAINT: Readonly<Record<string, string>> = {
-  fill: 'rgb(0, 0, 0)',
-  'fill-opacity': '1',
-  'fill-rule': 'nonzero',
-  stroke: 'none',
-  'stroke-width': '1px',
-  'stroke-opacity': '1',
-  'stroke-linecap': 'butt',
-  'stroke-linejoin': 'miter',
-  'stroke-dasharray': 'none'
-}
-
-/**
- * The text properties SVG `<text>` draws with, which it inherits from the page: the root takes
- * whatever the page computed for it, since its own parent is HTML.
- */
-const TEXT_PROPERTIES = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor']
-
-const SVG_STYLE_PROPERTIES = [...Object.keys(INITIAL_PAINT), ...TEXT_PROPERTIES]
-
-/** A paint's computed value when it is the element's color, as the HTML engine reports it. */
-const CURRENT_COLOR_KEYWORD = 'currentcolor'
-
-/** The color an SVG's artwork is drawn in, and the declaration it comes from when it names one. */
-interface ArtworkColor {
-  color: string | undefined
-  reference: string | undefined
-}
-
-function artworkColor(element: DesignElement): ArtworkColor {
-  return { color: element.computedStyle?.color, reference: element.references?.color }
-}
-
-/** Whether an element takes the artwork's color, from the same declaration, so it tints it. */
-function takesArtworkColor(element: DesignElement, artwork: ArtworkColor): boolean {
-  const own = artworkColor(element)
-  return own.color === artwork.color && own.reference === artwork.reference
-}
-
-/**
- * An SVG element with the paint its page's CSS gives it written into its `style`, and its
- * children likewise. A runtime computes the CSS cascade, which may leave out presentation
- * attributes such as `fill="green"`, as the HTML engine does; so only a value that differs from
- * what the element inherits is CSS's own, and the markup draws the rest. A paint the runtime
- * computes to `currentcolor`, as the HTML engine reports it, stays `currentColor`, and an element
- * whose color is not the color the markup gives it has that color written, so only the
- * artwork's tints it. `inherited.color` is the color the markup gives, unset for the artwork's.
- */
-function withComputedPaint(
-  element: DesignElement,
-  inherited: Readonly<Partial<Record<string, string>>>,
-  artwork: ArtworkColor
-): DesignElement {
-  const style = element.computedStyle
-  const own: Partial<Record<string, string>> = {}
-  const paint: Record<string, string> = {}
-  for (const property of SVG_STYLE_PROPERTIES) {
-    const computed = style?.[property]?.trim()
-    const current = computed === CURRENT_COLOR_KEYWORD
-    const value = current ? 'currentColor' : computed
-    const parent = inherited[property]
-    own[property] = value ?? parent
-    if (value === undefined || value === parent) continue
-    paint[property] = value
-  }
-  // An element with a color of its own, even one of the same value, paints `currentColor` in it,
-  // which the markup's `color` says, so only the artwork's color tints the artwork. Inside an
-  // element the markup gives another color, the artwork's color is written too, as the markup
-  // cannot hand the artwork's back; such a paint no longer tints. `own.color` is the color the
-  // markup gives the element, unset while that is the artwork's.
-  const tints = takesArtworkColor(element, artwork) && inherited.color === undefined
-  own.color = tints ? undefined : (style?.color ?? inherited.color)
-  if (!tints && style?.color && style.color !== inherited.color) paint.color = style.color
-  return {
-    ...withStyle(element, paint),
-    children: element.children.map((child) =>
-      child.type === 'element' ? withComputedPaint(child, own, artwork) : child
-    )
-  }
-}
-
-/**
- * An element with `declarations` added to its parsed inline style, which the serializer writes
- * in place of its `style` attribute. Both runtimes parse a `style` attribute into `inlineStyle`,
- * so an element without one had no style to keep.
- */
-function withStyle(element: DesignElement, declarations: Record<string, string>): DesignElement {
-  if (isEmptyObject(declarations)) return element
-  return { ...element, inlineStyle: { ...element.inlineStyle, ...declarations } }
 }
 
 /**
@@ -298,24 +226,96 @@ function paintShapes(root: XMLElement, paint: Color): void {
 
 /**
  * The SVG an element draws, at the size of the layer it became: an image's picture, or a mask's
- * shapes in `paint`. Both scale to the element's box, so an SVG that gives only a size scales from
- * a `viewBox` of that size.
+ * shapes in `paint`. An image scales to the element's box, so an SVG that gives only a size scales
+ * from a `viewBox` of that size; a mask whose `mask-size` and `mask-position` put it elsewhere in
+ * the box is a viewport of its own there.
  */
 function elementSVGMarkup(
-  { markup, paint }: ElementSVG,
+  { markup, paint, placement }: ElementSVG,
   box: { width: number; height: number }
 ): string | null {
-  const root = parseSVGDocument(markup)?.documentElement
-  if (!root) return null
+  const svgDocument = parseSVGDocument(markup)
+  const root = svgDocument?.documentElement
+  if (!svgDocument || !root) return null
+  // A mask's picture is sized as CSS sizes it, which an image fills its box instead of.
+  const natural = placement ? svgPictureSize(markup, box) : parseSVGSize(markup, box)
   if (!root.hasAttribute('viewBox')) {
-    const { width, height } = parseSVGSize(markup, box)
-    root.setAttribute('viewBox', `0 0 ${width} ${height}`)
+    root.setAttribute('viewBox', `0 0 ${natural.width} ${natural.height}`)
   }
-  root.setAttribute('width', String(box.width))
-  root.setAttribute('height', String(box.height))
   const color = paint ? tryParseColor(paint) : null
   if (color) paintShapes(root, color)
-  return new XMLSerializer().serializeToString(root)
+  const picture = placement && pictureRect(placement.size, placement.position, box, natural)
+  // A picture of no size shows nothing, so the mask hides the whole element.
+  if (picture && (picture.width <= 0 || picture.height <= 0)) return null
+  const fills = !picture || isEqual(picture, { x: 0, y: 0, width: box.width, height: box.height })
+  if (fills) {
+    root.setAttribute('width', String(box.width))
+    root.setAttribute('height', String(box.height))
+    return new XMLSerializer().serializeToString(root)
+  }
+  // The SVG becomes a viewport of its own at the picture, in a root the size of the box: it fits
+  // its viewBox there as its `preserveAspectRatio` says, and clips only what `slice` crops.
+  const outer = svgDocument.createElementNS(SVG_NAMESPACE, 'svg')
+  for (const [name, value] of Object.entries({
+    width: box.width,
+    height: box.height,
+    viewBox: `0 0 ${box.width} ${box.height}`
+  })) {
+    outer.setAttribute(name, String(value))
+  }
+  for (const [name, value] of Object.entries(picture)) root.setAttribute(name, String(value))
+  const { align, slice } = parseSVGPreserveAspectRatio(root.getAttribute('preserveAspectRatio'))
+  if (align === 'none' || !slice) root.setAttribute('overflow', 'visible')
+  // Moved out of the document into the new root, which is serialized on its own.
+  outer.appendChild(root)
+  return new XMLSerializer().serializeToString(outer)
+}
+
+/**
+ * Deletes the layers under `parentId` that draw nothing where the frames around them clip, by
+ * what they paint, strokes and effects included, and groups left with nothing; text stays; returns the groups
+ * that kept some, to fit to what they hold.
+ */
+function pruneClipped(graph: SceneGraph, parentId: string): string[] {
+  const kept: string[] = []
+  for (const layer of graph.getChildren(parentId)) {
+    // Text measures only once its font loads, so until then it draws nothing and stays.
+    if (layer.type !== 'TEXT' && !absoluteRenderBounds(graph, layer)) {
+      graph.deleteNode(layer.id)
+      continue
+    }
+    if (layer.type !== 'GROUP') continue
+    appendAll(kept, pruneClipped(graph, layer.id))
+    if (graph.getChildren(layer.id).length === 0) graph.deleteNode(layer.id)
+    else kept.push(layer.id)
+  }
+  return kept
+}
+
+/**
+ * Draws the SVG backgrounds show into the frames placing them made, as SVG import draws a file:
+ * each picture at the size and place CSS draws it, with its own stylesheets. The frame clips it,
+ * so what lies wholly outside the frame, such as the other icons of a sprite, is left out, except
+ * in the copy a pattern repeats, which shows whole in every tile.
+ */
+export async function drawBackgroundArtwork(
+  graph: SceneGraph,
+  artwork: readonly BackgroundArtwork[]
+): Promise<void> {
+  await Promise.all(artwork.map(({ markup }) => prepareSVGStyles(markup)))
+  for (const { frameId, markup, picture, prune = true } of artwork) {
+    const frame = graph.getNode(frameId)
+    const fitted = elementSVGMarkup({ markup: withLoadedStylesheets(markup) }, picture)
+    const imported =
+      frame && fitted && createSVGNodes(graph, frameId, fitted, { keepTextWeights: true })
+    if (!frame || !imported) continue
+    // Groups hold the layers of a sprite's other pictures too, so each is pruned to what shows.
+    graph.updateNode(imported.id, { x: picture.x, y: picture.y })
+    if (prune) fitEnclosingGroups(graph, pruneClipped(graph, imported.id))
+    // Moved to the frame where they are, as reparenting keeps a layer's place.
+    for (const layer of graph.getChildren(imported.id)) graph.reparentNode(layer.id, frameId)
+    graph.deleteNode(imported.id)
+  }
 }
 
 /**
@@ -331,7 +331,11 @@ function drawArtwork(
 ) {
   const defaultColor = element.computedStyle?.color
   const onTint = (nodeId: string, tint: readonly IconPaint[]) => tinted.set(nodeId, tint)
-  const imported = createSVGNodes(graph, frameId, markup, { defaultColor, onTint })
+  const imported = createSVGNodes(graph, frameId, markup, {
+    defaultColor,
+    onTint,
+    keepTextWeights: true
+  })
   if (!imported) return
   for (const layer of graph.getChildren(imported.id)) graph.reparentNode(layer.id, frameId)
   graph.deleteNode(imported.id)
@@ -361,13 +365,21 @@ export async function drawInlineSVGs(
       element.attrs.id ? [[element.attrs.id, element] as const] : []
     )
   )
-  const drawn = [...svgs].flatMap(([frameId, element]) => {
+  const sized = [...svgs].flatMap(([frameId, element]) => {
     const frame = graph.getNode(frameId)
     if (!frame || frame.width <= 0 || frame.height <= 0) return []
     const box = { width: frame.width, height: frame.height }
-    const own = elementSVG(element)
-    const markup = own ? elementSVGMarkup(own, box) : svgMarkup(element, byId, box)
-    return markup ? [{ frameId, element, box, markup, paint: own?.paint }] : []
+    return [{ frameId, element, box, own: elementSVG(element) }]
+  })
+  // An image's SVG is drawn as a file is, with its own stylesheets, as an icon or as artwork. They
+  // apply before a mask paints its shapes, so a rule cannot take the place of the mask's paint.
+  // An inline SVG's stylesheets are the page's, which `svgMarkup` writes.
+  await Promise.all(sized.flatMap(({ own }) => (own ? [prepareSVGStyles(own.markup)] : [])))
+  const drawn = sized.flatMap(({ own, ...entry }) => {
+    const markup = own
+      ? elementSVGMarkup({ ...own, markup: withLoadedStylesheets(own.markup) }, entry.box)
+      : svgMarkup(entry.element, byId, entry.box)
+    return markup ? [{ ...entry, markup, paint: own?.paint }] : []
   })
   const unnamed = drawn.filter(({ element }) => !iconName(element))
   const matched = matchIcon ? await matchIcon(unnamed.map(({ markup }) => markup)) : []

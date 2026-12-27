@@ -20,6 +20,16 @@ export function createCommunityProcedures(community: CommunityService) {
     ),
     imageLinks: routes.imageLinks.handler(({ input }) =>
       community.imageLinks(input.params.documentId, input.body.checksums)
+    ),
+    libraries: routes.libraries.handler(async ({ errors }) => {
+      if (!community.enabled) throw errors.not_found()
+      return {
+        headers: { 'cache-control': 'public, max-age=300' },
+        body: { libraries: await community.libraries() }
+      }
+    }),
+    library: routes.library.handler(({ input }) =>
+      community.library(input.params.libraryId, input.query.revisionId)
     )
   })
 }

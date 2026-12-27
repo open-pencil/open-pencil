@@ -30,6 +30,12 @@ export interface HTMLEngineLayoutOptions {
   modes?: readonly Record<string, string>[]
 }
 
+/** What a synchronous layout takes: it fetches nothing, so every request the document makes fails. */
+export type HTMLEngineSyncLayoutOptions = Omit<
+  HTMLEngineLayoutOptions,
+  'fetch' | 'requestTimeoutMs'
+>
+
 /** A capture, with one per further mode the layout was asked for. */
 export type HTMLEngineLayout = HTMLEngineCapture & { modes: HTMLEngineCapture[] }
 
@@ -119,6 +125,8 @@ export class HTMLEngine {
   readonly #encoder = new TextEncoder()
   readonly #decoder = new TextDecoder()
   #layouts = createMutex()
+  /** Whether a layout is waiting for its requests, holding the one document the module has open. */
+  #pending = false
 
   private constructor(exports: EngineExports) {
     this.#exports = exports
@@ -224,7 +232,16 @@ export class HTMLEngine {
     return size ? [[url, resource.url], `raster ${size[0]}x${size[1]}`] : null
   }
 
-  async #layout(html: string, options: HTMLEngineLayoutOptions): Promise<HTMLEngineLayout> {
+  /**
+   * Marks the open document as being read until the caller's `finally` clears it, before it is
+   * opened, so nothing the layout calls, such as an option's getter, can open another over it.
+   */
+  #claim(): void {
+    if (this.#pending) throw new Error('The HTML engine is laying out another document')
+    this.#pending = true
+  }
+
+  #open(html: string, options: HTMLEngineSyncLayoutOptions): void {
     checkViewport(options.viewport)
     const { width, height } = options.viewport
     this.#withText(html, (htmlPointer, htmlLength) =>
@@ -233,21 +250,55 @@ export class HTMLEngine {
       )
     )
     if (options.rootAttributes) this.#restyle(options.rootAttributes)
-    // Answers can ask for more, such as a stylesheet's fonts, so pump until nothing is waiting.
-    const rasters = new Map<string, string>()
-    for (let requests = this.#pump(); requests.length > 0; requests = this.#pump()) {
-      const answers = await Promise.all(requests.map(([id, url]) => this.#answer(id, url, options)))
-      for (const [urls, kind] of answers.filter((answer) => answer !== null)) {
-        for (const key of urls) rasters.set(key, kind)
-      }
-    }
+  }
+
+  /** Captures the document, then each further mode, `restyled` running after each restyle. */
+  #captureModes(
+    options: HTMLEngineSyncLayoutOptions,
+    rasters: ReadonlyMap<string, string>,
+    restyled: () => void = () => undefined
+  ) {
     const capture = this.#capture(options)
     restoreImageKinds(capture, rasters, options.baseURL)
     const modes = (options.modes ?? []).map((attributes) => {
       this.#restyle(attributes)
+      restyled()
       return this.#capture(options)
     })
     return { ...capture, modes }
+  }
+
+  /** Fails every request the open document makes, and any those failures lead it to make. */
+  #failRequests(): void {
+    for (let requests = this.#pump(); requests.length > 0; requests = this.#pump()) {
+      for (const [id] of requests) this.#exports.fail(id)
+    }
+  }
+
+  async #layout(html: string, options: HTMLEngineLayoutOptions): Promise<HTMLEngineLayout> {
+    this.#claim()
+    try {
+      this.#open(html, options)
+      // Answers can ask for more, such as a stylesheet's fonts, so pump until nothing is waiting.
+      const rasters = new Map<string, string>()
+      for (let requests = this.#pump(); requests.length > 0; requests = this.#pump()) {
+        // Every answer settles before the layout ends, so none reaches the next document.
+        const settled = await Promise.allSettled(
+          requests.map(([id, url]) => this.#answer(id, url, options))
+        )
+        const failed = settled.find((answer) => answer.status === 'rejected')
+        if (failed) throw failed.reason
+        const answers = settled.flatMap((answer) =>
+          answer.status === 'fulfilled' && answer.value ? [answer.value] : []
+        )
+        for (const [urls, kind] of answers) {
+          for (const key of urls) rasters.set(key, kind)
+        }
+      }
+      return this.#captureModes(options, rasters)
+    } finally {
+      this.#pending = false
+    }
   }
 
   /** Gives the root element exactly these attributes and restyles the document. */
@@ -264,6 +315,24 @@ export class HTMLEngine {
     )
     if (!parsed.success) throw new Error('The HTML engine captured a document in an unknown shape')
     return parsed.output
+  }
+
+  /**
+   * Lays the document out at once, failing every resource it asks for, as a stylesheet's
+   * `@import` or a font, and captures it. The module holds one open document, which a layout
+   * waiting for its requests is still reading, so this throws while one is; a caller that needs
+   * both keeps an engine of its own for this (`createHTMLEngine`).
+   */
+  layoutSync(html: string, options: HTMLEngineSyncLayoutOptions): HTMLEngineLayout {
+    this.#claim()
+    try {
+      this.#open(html, options)
+      this.#failRequests()
+      // A mode can ask for more, as a background picture only it shows.
+      return this.#captureModes(options, new Map(), () => this.#failRequests())
+    } finally {
+      this.#pending = false
+    }
   }
 
   /** Lays the document out once every resource it asks for is answered, and captures it. */

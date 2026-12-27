@@ -1,31 +1,50 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/helpers/chat/fixture'
+import { expect, test as chatTest } from '#tests/helpers/chat/fixture'
+
+/**
+ * Shortcuts read the platform from `navigator.platform` before the user agent, as on a real
+ * machine, so a spec that plays another platform sets both; Playwright sets only the agent.
+ */
+const test = chatTest.extend<{ navigatorPlatform: string }>({
+  navigatorPlatform: ['', { option: true }],
+  page: async ({ page, navigatorPlatform }, use) => {
+    if (navigatorPlatform) {
+      await page.addInitScript((platform) => {
+        Object.defineProperty(Navigator.prototype, 'platform', { get: () => platform })
+      }, navigatorPlatform)
+    }
+    await use(page)
+  }
+})
 
 /** The mock streams two lines, then waits for this event before it finishes the reply. */
 async function finishPausedReply(page: Page) {
   await page.evaluate(() => window.dispatchEvent(new Event('mock-chat-continue')))
 }
 
-for (const { platform, userAgent, shortcut } of [
+for (const { platform, navigatorPlatform, userAgent, shortcut } of [
   {
     platform: 'macOS',
+    navigatorPlatform: 'MacIntel',
     userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
-    shortcut: '⌥Enter'
+    shortcut: '⌥↵'
   },
   {
     platform: 'Windows',
+    navigatorPlatform: 'Win32',
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
     shortcut: 'Alt+Enter'
   },
   {
     platform: 'Linux',
+    navigatorPlatform: 'Linux x86_64',
     userAgent: 'Mozilla/5.0 (X11; Linux x86_64)',
     shortcut: 'Alt+Enter'
   }
 ]) {
   test.describe(platform, () => {
-    test.use({ userAgent })
+    test.use({ userAgent, navigatorPlatform })
 
     test('a message written while the agent works waits, then goes next', async ({
       configuredChat: chat

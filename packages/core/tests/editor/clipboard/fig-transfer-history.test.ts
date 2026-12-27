@@ -63,7 +63,7 @@ for (const failObserver of [false, true]) {
       if (replaceSelection && !failObserver) {
         editor.undo.undo()
         editor.graph.createNodeWithId(placed.id, 'RECTANGLE', editor.state.currentPageId)
-        expect(() => editor.undo.redo()).toThrow('Transfer identity collision')
+        expect(() => editor.undo.redo()).toThrow('Layer id collision')
         expect(editor.graph.getNode(target.id)).toBeDefined()
       }
     })

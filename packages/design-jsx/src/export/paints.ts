@@ -1,14 +1,23 @@
 import type { Effect, Fill, GradientTransform, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import { parseColor } from '@open-pencil/scene-graph/color'
 import { UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
 import {
   gradientTransformRows,
   isIdentityGradientTransform
 } from '@open-pencil/scene-graph/gradient'
+import {
+  MESH_SIDES,
+  meshOfPaint,
+  uniformMesh,
+  type MeshGradient
+} from '@open-pencil/scene-graph/mesh'
+import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
+import { shaderOfEffect, shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { STROKE_ALIGN, STROKE_CAP, STROKE_JOIN } from '../enums'
+import type { MeshInput, MeshVector } from '../helpers/paints'
 import { formatColor, formatShadow } from './helpers'
 import { helperCall, plainValue, type HelperCall, type JSXProp, type JSXValue } from './value'
 
@@ -17,6 +26,37 @@ const GRADIENT_HELPERS: Partial<Record<Fill['type'], string>> = {
   GRADIENT_RADIAL: 'radialGradient',
   GRADIENT_ANGULAR: 'angularGradient',
   GRADIENT_DIAMOND: 'diamondGradient'
+}
+
+/** A mesh as {@link mesh} takes it: points as tuples, a uniform grid's left out. */
+function meshInput(gradient: MeshGradient): MeshInput {
+  const uniform = uniformMesh(gradient.columns, gradient.rows, () => gradient.colors[0])
+  const tuple = (vector: Vector): MeshVector => [vector.x, vector.y]
+  const isUniform = gradient.points.every(
+    (point, index) =>
+      MESH_SIDES.every((side) => point[side] === undefined) &&
+      point.position.x === uniform.points[index].position.x &&
+      point.position.y === uniform.points[index].position.y
+  )
+  return {
+    columns: gradient.columns,
+    rows: gradient.rows,
+    colors: gradient.colors.map((color) => formatColor(color, color.a)),
+    ...(isUniform
+      ? {}
+      : {
+          points: gradient.points.map((point) => {
+            const handles = MESH_SIDES.filter((side) => point[side] !== undefined)
+            if (handles.length === 0) return tuple(point.position)
+            return {
+              position: tuple(point.position),
+              ...Object.fromEntries(
+                handles.map((side) => [side, tuple(point[side] ?? { x: 0, y: 0 })])
+              )
+            }
+          })
+        })
+  }
 }
 
 function isIdentity(transform: GradientTransform | undefined): boolean {
@@ -56,13 +96,29 @@ function fillValue(fill: Fill, node: SceneNode): JSXValue {
       })
     )
   }
-  if (fill.type === 'SOLID') {
-    const color = formatColor(fill.color, fill.color.a)
-    const opacity = fill.opacity === fill.color.a ? undefined : fill.opacity
+  const mesh = meshOfPaint(node, fill)
+  if (mesh) {
+    return helperCall(
+      'mesh',
+      plainValue(meshInput(mesh.mesh)),
+      options({
+        opacity: fill.opacity === 1 ? undefined : fill.opacity,
+        visible,
+        blendMode: blendMode(fill.blendMode)
+      })
+    )
+  }
+  // A colour with an alpha of its own, which text draws times the opacity, is written as fields.
+  if (fill.type === 'SOLID' && fill.color.a === 1) {
+    const whole = solidColorString(fill)
     return helperCall(
       'solid',
-      color,
-      options({ opacity, visible, blendMode: blendMode(fill.blendMode) })
+      whole ?? formatColor(fill.color),
+      options({
+        opacity: whole === null ? fill.opacity : undefined,
+        visible,
+        blendMode: blendMode(fill.blendMode)
+      })
     )
   }
   const helper = GRADIENT_HELPERS[fill.type]
@@ -84,7 +140,7 @@ function fillValue(fill: Fill, node: SceneNode): JSXValue {
       })
     )
   }
-  // Image, pattern, and other paints have no helper; they render back from their fields.
+  // Other paints, such as images and patterns, have no helper; they render back from their fields.
   return plainValue({
     ...fill,
     gradientTransform: rows(fill.gradientTransform),
@@ -92,14 +148,22 @@ function fillValue(fill: Fill, node: SceneNode): JSXValue {
   })
 }
 
+/**
+ * The colour string that reads back as a solid fill, its alpha the fill's opacity, or `null` when
+ * the fill's colour has an alpha of its own or its opacity is not one a hex colour can hold.
+ */
+function solidColorString(fill: Fill): string | null {
+  if (fill.color.a !== 1) return null
+  const color = formatColor(fill.color, fill.opacity)
+  return parseColor(color).a === fill.opacity ? color : null
+}
+
 /** A single visible solid paint fits the `bg` or text `color` shorthand. */
 function solidShorthand(fills: Fill[]): string | null {
   if (fills.length !== 1) return null
   const [fill] = fills
   if (fill.type !== 'SOLID' || !fill.visible || blendMode(fill.blendMode)) return null
-  // The shorthand has one alpha; a fill whose opacity differs from its colour's needs `solid`.
-  if (fill.opacity !== fill.color.a) return null
-  return formatColor(fill.color, fill.color.a)
+  return solidColorString(fill)
 }
 
 /** One paint as a colour prop takes it: a colour string when it is plain, its helper otherwise. */
@@ -166,18 +230,29 @@ function fitsStrokeShorthand(node: SceneNode, stroke: StrokeValue): boolean {
   return (stroke.cap ?? nodeCap) === nodeCap && (stroke.join ?? nodeJoin) === nodeJoin
 }
 
+function exportedStroke(stroke: Stroke): JSXValue {
+  return isFigmaShaderPaint(stroke) ? plainValue({ ...stroke }) : strokeValue(stroke)
+}
+
+function shorthandStroke(node: SceneNode): StrokeValue | undefined {
+  const [first] = node.strokes
+  if (node.strokes.length !== 1 || isFigmaShaderPaint(first)) {
+    return undefined
+  }
+  const only = strokeValue(first)
+  return fitsStrokeShorthand(node, only) ? only : undefined
+}
+
 export function collectStrokeProps(node: SceneNode, props: JSXProp[]): void {
-  const strokes = node.strokes.map(strokeValue)
-  const [only] = strokes
-  const shorthand = strokes.length === 1 && fitsStrokeShorthand(node, only)
-  if (shorthand) {
+  const only = shorthandStroke(node)
+  if (only) {
     for (const [key, value] of Object.entries(only)) {
       if (value !== undefined && key !== 'cap' && key !== 'join') {
         props.push([STROKE_SHORTHAND[key], value])
       }
     }
-  } else if (strokes.length > 0) {
-    props.push(['strokes', strokes])
+  } else if (node.strokes.length > 0) {
+    props.push(['strokes', node.strokes.map(exportedStroke)])
   }
   if (node.strokeCap !== DEFAULT_STROKE_CAP)
     props.push(['strokeCap', STROKE_CAP.print(node.strokeCap)])
@@ -208,7 +283,8 @@ const EFFECT_HELPERS: Record<Effect['type'], string> = {
   FOREGROUND_BLUR: 'foregroundBlur',
   GLASS: 'glass',
   NOISE: 'noise',
-  TEXTURE: 'texture'
+  TEXTURE: 'texture',
+  SHADER: 'shaderEffect'
 }
 
 /** A grain size as one number when both axes match, as Figma's plugin API writes it. */
@@ -216,8 +292,17 @@ function noiseSizeValue(size: Vector): JSXValue {
   return size.x === size.y ? size.x : { x: size.x, y: size.y }
 }
 
-function effectValue(effect: Effect): HelperCall {
+function effectValue(effect: Effect, node: SceneNode): HelperCall {
   const visible = effect.visible ? undefined : false
+  if (effect.type === 'SHADER') {
+    const preset = shaderOfEffect(node, effect)?.preset
+    const { components = [], ...rest } = preset ?? {}
+    return helperCall(
+      EFFECT_HELPERS.SHADER,
+      plainValue(Object.keys(rest).length === 0 ? components : (preset ?? { components })),
+      options({ visible })
+    )
+  }
   if (effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW') {
     return helperCall(
       EFFECT_HELPERS[effect.type],
@@ -322,7 +407,9 @@ function effectShorthand(effects: Effect[]): JSXProp[] | null {
   return props
 }
 
-function hasJSXHelper(effect: Effect): boolean {
+/** Whether JSX writes `effect`: a Shader effect only with the preset that draws it. */
+function hasJSXHelper(effect: Effect, node: SceneNode): boolean {
+  if (effect.type === 'SHADER') return shaderOfEffect(node, effect) !== null
   return Object.hasOwn(EFFECT_HELPERS, effect.type)
 }
 
@@ -333,13 +420,16 @@ function hasJSXHelper(effect: Effect): boolean {
 export function writtenEffectIndices(node: SceneNode): Map<number, number> {
   const indices = new Map<number, number>()
   for (const [index, effect] of node.effects.entries()) {
-    if (hasJSXHelper(effect)) indices.set(index, indices.size)
+    if (hasJSXHelper(effect, node)) indices.set(index, indices.size)
   }
   return indices
 }
 
 export function collectEffectProps(node: SceneNode, props: JSXProp[]): void {
-  const effects = node.effects.filter(hasJSXHelper)
+  const effects = node.effects.filter((effect) => hasJSXHelper(effect, node))
   if (effects.length === 0) return
-  appendAll(props, effectShorthand(effects) ?? [['effects', effects.map(effectValue)]])
+  appendAll(
+    props,
+    effectShorthand(effects) ?? [['effects', effects.map((effect) => effectValue(effect, node))]]
+  )
 }

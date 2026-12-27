@@ -29,14 +29,17 @@ Alcune pagine mostrano le scorciatoie per la tua tastiera, che puoi cambiare in 
 - [Strumento penna](./pen-tool) — disegnare tracciati con segmenti dritti e curvi
 - [Modifica vettoriale](./vector-edit) — cambiare i punti e le curve di un tracciato e combinare forme
 - [Modifica testo](./text-editing) — aggiungere testo e formattarlo
+- [Specifiche](./specs) — documentazione di design in Markdown sulla tela, con componenti e variabili vivi
 - [Icone](./icons) — inserire icone da set open source e SF Symbols, e sostituirle o ricolorarle
 - [Foto](./photos) — riempire un livello con una foto stock gratuita
+- [Movimento](./motion) — animare i livelli di un frame su una timeline e portare l'animazione in Figma e nel codice
 
 ## Creare un design system
 
 - [Auto-layout](./auto-layout) — livelli che si dispongono e si ridimensionano da soli
 - [Componenti](./components) — parti riutilizzabili, le loro istanze, varianti e proprietà
-- [Librerie di componenti](./component-libraries) — condividere componenti, stili e variabili tra file
+- [Comportamenti](./behaviours) — far funzionare i componenti come veri controlli e provarli nell’anteprima
+- [Librerie di componenti](/user-guide/component-libraries) — condividere componenti, stili e variabili tra file
 - [Variabili](./variables) — colori, dimensioni e testi da impostare una volta e usare ovunque, con modalità come scura e chiara
 
 ## Progettare con l’IA
@@ -48,15 +51,17 @@ Alcune pagine mostrano le scorciatoie per la tua tastiera, che puoi cambiare in 
 ## Verificare e condividere
 
 - [Verificare i design](./checking-designs) — trovare testo difficile da leggere, controlli troppo piccoli da toccare e colori che dovrebbero usare una variabile
+- [Stati](./statuses) — indicare cosa è una bozza, in revisione o pronto per lo sviluppo
 - [Esportazione](./exporting) — immagini, PDF, slide e copia in altre app
+- [Diapositive](./slides) — creare una presentazione, animarla e presentarla con le note del relatore
 - [Collaborazione](./collaboration) — modificare un file insieme ad altre persone
 - [OpenPencil Cloud](/cloud/) — file su OpenPencil Cloud o sul server del tuo team
-- [Archiviazione cloud](./cloud-storage) — file e librerie nel tuo bucket compatibile con S3
+- [Archiviazione cloud](/user-guide/cloud-storage) — file e librerie nel tuo bucket compatibile con S3
 
 ## Informazioni su OpenPencil
 
 - [Funzionalità](/it/overview/features) — cosa sa fare OpenPencil
-- [Confronto](/it/overview/comparison) — come si confronta con altri strumenti di design
+- [Confronto](/it/overview/comparison/) — come si confronta con altri strumenti di design
 - [Privacy](/it/overview/privacy) — cosa invia OpenPencil in rete, e come disattivarlo
 
 ## Riferimento

@@ -13,6 +13,9 @@ import type { GridTrack } from '../types'
 /** The largest size or position, in pixels, that a layout value may carry. */
 export const MAX_LAYOUT_LENGTH = 1_000_000
 
+/** The largest share of its basis a relative size may take, in percent. */
+export const MAX_RELATIVE_PERCENT = 10_000
+
 /** The largest gap, padding, or stroke a layout value may carry, in pixels. */
 export const MAX_LAYOUT_SPACING = 100_000
 
@@ -27,6 +30,9 @@ export const MAX_GRID_SPAN = 1_000
 
 /** The largest rotation, in degrees, a layout or transform may carry. */
 export const MAX_LAYOUT_ANGLE = 360_000
+
+/** The largest skew, in degrees either way: past it a layer is drawn all but edge on. */
+export const MAX_SKEW = 89
 
 /** The largest font size, in pixels, text may be set in. */
 export const MAX_FONT_SIZE = 10_000

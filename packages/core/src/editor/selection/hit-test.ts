@@ -4,6 +4,9 @@ import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { LAYER_HIT_PAD } from '#core/constants'
 import type { EditorContext } from '#core/editor/types'
 import { canvasRootId, resolveEditorProfile, stagedSlide } from '#core/editor/views'
+import { motionAtPlayhead } from '#core/geometry/motion'
+
+import { drawnPoints } from './drawn-hit'
 
 export function createSelectionHitTestActions(
   ctx: EditorContext,
@@ -19,7 +22,10 @@ export function createSelectionHitTestActions(
     return hitAt(cx, cy, deep, false)
   }
 
-  /** As `hitTestAtPoint`, with locked layers hit (`locked`), as a right-click hits them. */
+  /**
+   * As `hitTestAtPoint`, with locked layers hit (`locked`), as a right-click hits them. While a
+   * Motion timeline is open, layers are hit where it draws them.
+   */
   function hitAt(cx: number, cy: number, deep: boolean, locked: boolean): SceneNode | null {
     const renderer = ctx.getRenderer()
     if (!renderer) return null
@@ -28,13 +34,21 @@ export function createSelectionHitTestActions(
     if (ctx.state.enteredContainerId && !ctx.graph.getNode(ctx.state.enteredContainerId)) {
       ctx.state.enteredContainerId = null
     }
+    const playhead = ctx.state.motionPlayhead
+    const drawn = playhead
+      ? drawnPoints(
+          ctx.graph,
+          motionAtPlayhead(ctx.graph, { ...playhead, sceneVersion: ctx.state.sceneVersion })
+        )
+      : undefined
     return deep
-      ? ctx.graph.hitTestDeep(cx, cy, scope, pad)
+      ? ctx.graph.hitTestDeep(cx, cy, scope, pad, drawn)
       : ctx.graph.hitTestSelectable(cx, cy, scope, ctx.state.selectedIds, {
           pad,
           framesOpen: resolveEditorProfile(ctx.state).framesOpen,
           enteredId: ctx.state.enteredContainerId,
-          locked
+          locked,
+          drawn
         })
   }
 

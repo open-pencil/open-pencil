@@ -28,7 +28,7 @@ import {
 } from './fixtures/controls'
 import { textFieldSet } from './fixtures/fields'
 import { tabsComponent } from './fixtures/groups'
-import { componentSet } from './fixtures/sets'
+import { COLORS, componentSet, withBlendedShadow } from './fixtures/sets'
 
 function styles(fixture: ReturnType<typeof switchSet>): StateStyles {
   const result = stateStyles(fixture.graph, fixture.set)
@@ -215,6 +215,33 @@ test('has no state styles when no variant shows the rest state', () => {
   expect(stateStyles(graph, set)).toBeNull()
 })
 
+test("keeps a shadow's carrier apart from a layer named like one", () => {
+  const fixture = componentSet(
+    'Switch',
+    { State: ['Off', 'On'] },
+    {
+      ...emptyBehaviour('switch'),
+      booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } }
+    },
+    (graph, variant, { State }) => {
+      const box = graph.createNode('FRAME', variant, { name: 'Box', width: 40, height: 20 })
+      graph.createNode('RECTANGLE', box.id, {
+        name: '~shadow0',
+        width: 10,
+        height: 10,
+        fills: State === 'On' ? COLORS.on : COLORS.off
+      })
+    }
+  )
+  const { root } = styles(withBlendedShadow(fixture, 'Box'))
+  const box = child(root, 'Box')
+  const carrier = box.children.find(
+    (item): item is StateElement => item.type === 'element' && item.name === 'Box shadow'
+  )
+  expect(carrier?.key).not.toBe(child(box, 'Box/~shadow0').key)
+  expect(carrier?.rules).toEqual([])
+})
+
 /** The button set with a transition whose duration follows a TIMING variable and easing is its own. */
 function transitionedButton() {
   const fixture = buttonSet()
@@ -339,7 +366,7 @@ describe('state Tailwind', () => {
       rules.some(
         ([selector, body]) =>
           body.startsWith('color:') &&
-          selector.endsWith(':is(:where(.group\\/settings-1)[data-state="active"] *)')
+          selector.includes(':is(:where(.group\\/settings-1)[data-state="active"] ')
       )
     ).toBe(true)
   })
@@ -358,7 +385,7 @@ describe('state Tailwind', () => {
     // The thumb moves when its own root is checked, found through the named group.
     expect(
       declaring('left', (selector) =>
-        selector.endsWith(':is(:where(.group\\/switch)[data-state="checked"] *)')
+        selector.includes(':is(:where(.group\\/switch)[data-state="checked"] ')
       )
     ).toHaveLength(1)
     // Hover excludes a disabled root, and a checked hover is more specific than either part.

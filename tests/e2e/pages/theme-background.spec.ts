@@ -1,4 +1,9 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+import type * as ThemeModule from '@/app/shell/theme'
+
+import { expect, test } from '#tests/e2e/fixtures'
+import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 // Recorded in Figma desktop 126: a page made in the dark theme is #1E1E1E, in the light one #F5F5F5.
 // These specs open the app without CanvasHelper, whose init keeps other specs on the light page.
@@ -28,9 +33,8 @@ test('a new document and its new pages take the dark page in the dark theme', as
 
 test('the light theme starts documents on the light page', async ({ page }) => {
   await openFresh(page)
-  await page.evaluate(async () => {
-    const themeModulePath = '/src/app/shell/theme.ts'
-    const themeModule = await import(themeModulePath)
+  const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+  await themeModule.evaluate(async (themeModule) => {
     themeModule.setAppTheme('light')
   })
   // The theme setting persists, so the reloaded app starts a new document in it.

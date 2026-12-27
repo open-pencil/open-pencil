@@ -15,6 +15,18 @@
   "closeChat": "Zamknij czat AI",
   "previewing": "Podgląd",
   "resetPreview": "Resetuj",
+  "pausePreview": "Wstrzymaj ruch",
+  "playPreview": "Odtwórz ruch",
   "leavePreview": "Zakończ podgląd ({shortcut})",
-  "startPreview": "Podgląd ({shortcut})"
+  "startPreview": "Podgląd ({shortcut})",
+  "frameHeader": "Działania: {frame}",
+  "frameName": "Nazwa",
+  "frameStatus": "Status",
+  "frameSize": "Rozmiar",
+  "playFrame": "Odtwórz",
+  "stopFrame": "Zatrzymaj",
+  "restartFrame": "Uruchom ponownie",
+  "exportFrame": "Eksportuj jako PNG",
+  "addFrameToChat": "Dodaj do czatu",
+  "moreFrameActions": "Więcej działań"
 }

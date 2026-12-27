@@ -1,7 +1,7 @@
 import { toRaw } from 'vue'
 
-import type { Editor } from '@open-pencil/core'
 import { resolveEditorProfile } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import type { HandlePosition } from '@open-pencil/core/geometry'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { canvasDeltaInLayer, getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'

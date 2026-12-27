@@ -27,6 +27,7 @@ export interface InstanceOccurrence {
   propertyClaims: InstancePropertyClaim[]
   bindingClaims: BoundPropertyClaim[]
   derivedSize?: Vector
+  derivedPlacement?: boolean
   /**
    * How much larger than the component, per axis, the outlines this occurrence inherits are
    * drawn. Saved derived outlines are already at the placed size and replace the inherited ones.
@@ -36,6 +37,7 @@ export interface InstanceOccurrence {
   layoutScale?: number
   /** Per-field declaration-space multipliers, composed as owners expand. */
   variableBindingScales?: Record<string, number>
+  scaleSavedInOwnEffectBindings?: number
   /** Whether this expansion supplies a name rather than only inheriting it. */
   hasOwnName: boolean
   /**

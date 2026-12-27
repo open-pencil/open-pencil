@@ -17,6 +17,15 @@ const generatedID = (column: ColumnDefinitionBuilder) =>
 const clientReference = (column: ColumnDefinitionBuilder) =>
   column.notNull().references('oauth_client.client_id').onDelete('cascade')
 
+/** A token table's first columns: its own ID, the token, the client it was issued to, and the session. */
+const tokenTable = (database: Kysely<unknown>, name: string) =>
+  database.schema
+    .createTable(name)
+    .addColumn('id', 'uuid', generatedID)
+    .addColumn('token', 'text', (column) => column.notNull().unique())
+    .addColumn('client_id', 'text', clientReference)
+    .addColumn('session_id', 'text')
+
 /**
  * Apps people connect through OAuth, kept by Better Auth's OAuth provider plugin in the tables it
  * would build itself, as `009_access_tokens` does for personal access tokens: Better Auth's tables
@@ -97,12 +106,7 @@ export async function up(database: Kysely<unknown>): Promise<void> {
       'resource_id'
     ])
     .execute()
-  await database.schema
-    .createTable('oauth_refresh_token')
-    .addColumn('id', 'uuid', generatedID)
-    .addColumn('token', 'text', (column) => column.notNull().unique())
-    .addColumn('client_id', 'text', clientReference)
-    .addColumn('session_id', 'text')
+  await tokenTable(database, 'oauth_refresh_token')
     .addColumn('user_id', 'text', required)
     .addColumn('reference_id', 'text')
     .addColumn('authorization_code_id', 'text')
@@ -118,12 +122,7 @@ export async function up(database: Kysely<unknown>): Promise<void> {
     .addColumn('confirmation', 'jsonb')
     .addColumn('scopes', 'jsonb', required)
     .execute()
-  await database.schema
-    .createTable('oauth_access_token')
-    .addColumn('id', 'uuid', generatedID)
-    .addColumn('token', 'text', (column) => column.notNull().unique())
-    .addColumn('client_id', 'text', clientReference)
-    .addColumn('session_id', 'text')
+  await tokenTable(database, 'oauth_access_token')
     .addColumn('user_id', 'text')
     .addColumn('reference_id', 'text')
     .addColumn('authorization_code_id', 'text')

@@ -4,8 +4,9 @@ import {
   type DesignIssueMarker,
   type DesignIssueSeverity
 } from '@open-pencil/core/canvas'
-import type { LintMessage } from '@open-pencil/core/lint'
+import type { LintIgnored, LintMessage } from '@open-pencil/core/lint'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 export type { DesignIssueSeverity }
 
@@ -16,10 +17,29 @@ export interface DesignIssue extends LintMessage {
   pageId: string
 }
 
+/** A rule a layer ignores, with the finding it hides there while the rule still reports one. */
+export interface IgnoredIssue {
+  id: string
+  ruleId: string
+  nodeId: string
+  severity: DesignIssueSeverity
+  /** The page the layer is on. */
+  pageId: string
+  /** The hidden finding, which gives the row its detail; `null` once the layer has none. */
+  issue: DesignIssue | null
+}
+
+/** One page's check: the findings it shows, and the ones its layers ignore. */
+export interface PageCheck {
+  issues: DesignIssue[]
+  ignored: IgnoredIssue[]
+}
+
 export interface DesignIssueGroup {
   ruleId: string
   severity: DesignIssueSeverity
   issues: DesignIssue[]
+  ignored: IgnoredIssue[]
 }
 
 export type DesignIssueCounts = Record<DesignIssueSeverity, number>
@@ -45,6 +65,15 @@ export function toDesignIssues(messages: readonly LintMessage[], pageId: string)
     const index = seen.get(base) ?? 0
     seen.set(base, index + 1)
     return { ...message, id: `${base}:${index}`, pageId }
+  })
+}
+
+/** An ignore per layer and rule, the first finding it hides giving its row the detail. */
+export function toIgnoredIssues(ignored: readonly LintIgnored[], pageId: string): IgnoredIssue[] {
+  return ignored.map(({ ruleId, nodeId, severity, messages }) => {
+    const id = `ignored:${ruleId}:${nodeId}`
+    const issue = toDesignIssues(messages.slice(0, 1), pageId).at(0) ?? null
+    return { id, ruleId, nodeId, severity, pageId, issue }
   })
 }
 
@@ -75,40 +104,41 @@ export function markersForIssues(issues: readonly DesignIssue[]): DesignIssueMar
   return [...markers.values()]
 }
 
-/** Groups findings by rule, most severe and then most frequent first; rows keep layer order. */
-export function groupIssuesByRule(issues: readonly DesignIssue[]): DesignIssueGroup[] {
+/**
+ * Groups findings by rule, most severe and then most frequent first; rows keep layer order. The
+ * ignored findings listed join their rule's group, or make one of their own after the rest.
+ */
+export function groupIssuesByRule(
+  issues: readonly DesignIssue[],
+  ignored: readonly IgnoredIssue[] = []
+): DesignIssueGroup[] {
   const groups = new Map<string, DesignIssueGroup>()
-  for (const issue of issues) {
-    const group = groups.get(issue.ruleId)
-    if (group) group.issues.push(issue)
-    else
-      groups.set(issue.ruleId, { ruleId: issue.ruleId, severity: issue.severity, issues: [issue] })
+  const groupFor = ({ ruleId, severity }: { ruleId: string; severity: DesignIssueSeverity }) => {
+    const known = groups.get(ruleId)
+    if (known) return known
+    const group: DesignIssueGroup = { ruleId, severity, issues: [], ignored: [] }
+    groups.set(ruleId, group)
+    return group
   }
+  for (const issue of issues) groupFor(issue).issues.push(issue)
+  for (const entry of ignored) groupFor(entry).ignored.push(entry)
   return [...groups.values()].sort(
     (a, b) =>
+      Number(b.issues.length > 0) - Number(a.issues.length > 0) ||
       compareIssueSeverity(a, b) ||
       b.issues.length - a.issues.length ||
-      a.ruleId.localeCompare(b.ruleId)
+      compareCodeUnits(a.ruleId, b.ruleId)
   )
 }
 
 /** Findings on the given layers or anywhere inside them. */
-export function issuesWithin(
-  issues: readonly DesignIssue[],
-  graph: Pick<SceneGraph, 'getNode'>,
+export function issuesWithin<T extends { nodeId: string }>(
+  issues: readonly T[],
+  graph: Pick<SceneGraph, 'closest'>,
   rootIds: ReadonlySet<string>
-): DesignIssue[] {
+): T[] {
   if (rootIds.size === 0) return []
-  const inside = new Map<string, boolean>()
-  function isInside(nodeId: string): boolean {
-    const known = inside.get(nodeId)
-    if (known !== undefined) return known
-    const node = graph.getNode(nodeId)
-    const result = rootIds.has(nodeId) || (!!node?.parentId && isInside(node.parentId))
-    inside.set(nodeId, result)
-    return result
-  }
-  return issues.filter((issue) => isInside(issue.nodeId))
+  return issues.filter((issue) => graph.closest(issue.nodeId, (node) => rootIds.has(node.id)))
 }
 
 function numberData(issue: DesignIssue, key: string): number | undefined {

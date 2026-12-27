@@ -27,6 +27,7 @@ import { MAX_COLLAB_MESSAGE_BYTES } from '@open-pencil/collab'
 
 import type { CloudflareCloudEnvironment, PreparedCloudflareCloud } from '../environment'
 import { inMaintenance, MAINTENANCE_CLOSE_CODE, maintenanceResponse } from '../maintenance'
+import { durableRoomLoads } from './loads'
 import { createPairingSockets, PAIRING_SOCKET_TAG } from './pairing'
 import { createRelaySockets } from './sockets'
 
@@ -123,6 +124,7 @@ export function pairingRoute(
 function configuredRelay(
   { config }: PreparedCloudflareCloud,
   documentId: string,
+  storage: DurableObjectStorage,
   onError: NonNullable<CollaborationRelayOptions['onError']>
 ): CollaborationRelay {
   // Hyperdrive keeps no session settings and ends queries past its own limit.
@@ -137,6 +139,7 @@ function configuredRelay(
     maximumMessageBytes: config.technicalLimits.maximumCollaborationMessageBytes,
     maximumRoomBytes: CLOUDFLARE_MAXIMUM_ROOM_BYTES,
     maximumConnectionsPerRoom: config.technicalLimits.maximumConnectionsPerRoom,
+    loads: durableRoomLoads(storage),
     onError,
     ...relayDocumentLookups(
       database,
@@ -173,6 +176,7 @@ export function createCloudflareRelayObject(
         return configuredRelay(
           prepared,
           documentId,
+          this.ctx.storage,
           (message, error, { userId, ...resources } = {}) =>
             this.ctx.waitUntil(
               reportCloudError(prepared.reportError, message, error, {

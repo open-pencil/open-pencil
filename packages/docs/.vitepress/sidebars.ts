@@ -21,6 +21,21 @@ export const programmableSidebar = (
     ]
   },
   {
+    text: 'Converting Files',
+    items: [
+      { text: 'Overview', link: '/developers/cli/convert/' },
+      { text: 'Figma to PDF, SVG, PNG', link: '/developers/cli/convert/fig-to-pdf' },
+      { text: 'Figma to PowerPoint', link: '/developers/cli/convert/fig-to-pptx' },
+      { text: 'Figma to HTML, React, Vue', link: '/developers/cli/convert/fig-to-html' },
+      { text: 'Figma to Lottie', link: '/developers/cli/convert/fig-to-lottie' },
+      { text: 'HTML to Figma', link: '/developers/cli/convert/html-to-fig' },
+      { text: 'Sketch to Figma', link: '/developers/cli/convert/sketch-to-fig' },
+      { text: 'pen.dev to Figma', link: '/developers/cli/convert/pen-to-fig' },
+      { text: 'draw.io to Figma', link: '/developers/cli/convert/drawio-to-fig' },
+      { text: 'Mermaid to draw.io', link: '/developers/cli/convert/mermaid-to-drawio' }
+    ]
+  },
+  {
     text: labels.aiAgents,
     items: [
       { text: labels.mcpServer, link: '/developers/mcp-server' },
@@ -32,7 +47,8 @@ export const programmableSidebar = (
     text: labels.libraries,
     items: [
       { text: 'Vue SDK', link: `${prefix}/developers/sdk/` },
-      { text: 'Native JavaScript APIs', link: '/developers/native-api' }
+      { text: 'Native JavaScript APIs', link: '/developers/native-api' },
+      { text: 'Designs in Markdown', link: '/developers/comark/' }
     ]
   }
 ]
@@ -83,8 +99,10 @@ export const docsSidebar = (
       { text: labels.pen, link: `${prefix}/user-guide/pen-tool` },
       { text: labels.vectorEditing, link: `${prefix}/user-guide/vector-edit` },
       { text: labels.text, link: `${prefix}/user-guide/text-editing` },
+      { text: labels.specs, link: `${prefix}/user-guide/specs` },
       { text: labels.icons, link: `${prefix}/user-guide/icons` },
-      { text: labels.photos, link: `${prefix}/user-guide/photos` }
+      { text: labels.photos, link: `${prefix}/user-guide/photos` },
+      { text: labels.motion, link: `${prefix}/user-guide/motion` }
     ]
   },
   {
@@ -92,7 +110,9 @@ export const docsSidebar = (
     items: [
       { text: labels.autoLayout, link: `${prefix}/user-guide/auto-layout` },
       { text: labels.components, link: `${prefix}/user-guide/components` },
-      { text: labels.componentLibraries, link: `${prefix}/user-guide/component-libraries` },
+      { text: labels.behaviours, link: `${prefix}/user-guide/behaviours` },
+      // Rewritten when libraries became files; its translations go until they are redone.
+      { text: labels.componentLibraries, link: '/user-guide/component-libraries' },
       { text: labels.variables, link: `${prefix}/user-guide/variables` }
     ]
   },
@@ -108,16 +128,33 @@ export const docsSidebar = (
     text: labels.checkAndShare,
     items: [
       { text: labels.checkingDesigns, link: `${prefix}/user-guide/checking-designs` },
+      { text: labels.statuses, link: `${prefix}/user-guide/statuses` },
       { text: labels.exporting, link: `${prefix}/user-guide/exporting` },
+      { text: labels.slides, link: `${prefix}/user-guide/slides` },
       { text: prog.collaboration, link: `${prefix}/user-guide/collaboration` },
-      { text: labels.cloudStorage, link: `${prefix}/user-guide/cloud-storage` }
+      { text: labels.cloudStorage, link: '/user-guide/cloud-storage' }
     ]
   },
   {
     text: labels.about,
     items: [
       { text: labels.features, link: `${prefix}/overview/features` },
-      { text: labels.comparison, link: `${prefix}/overview/comparison` },
+      {
+        text: labels.comparison,
+        link: `${prefix}/overview/comparison/`,
+        collapsed: true,
+        // Product names read the same in every locale.
+        items: [
+          ['Figma', 'figma'],
+          ['Penpot', 'penpot'],
+          ['pen.dev', 'pen-dev'],
+          ['Lunacy', 'lunacy'],
+          ['Paper', 'paper']
+        ].map(([product, page]) => ({
+          text: product,
+          link: `${prefix}/overview/comparison/${page}`
+        }))
+      },
       { text: labels.privacy, link: `${prefix}/overview/privacy` }
     ]
   },
@@ -199,6 +236,7 @@ export const cloudSidebar = (): DefaultTheme.SidebarItem[] => [
       { text: 'Connected Apps', link: '/cloud/apps' },
       { text: 'Documents', link: '/cloud/documents' },
       { text: 'Sharing and Teams', link: '/cloud/sharing' },
+      { text: 'Webhooks', link: '/cloud/webhooks' },
       { text: 'AI on Cloud', link: '/cloud/ai' },
       { text: 'Support', link: '/cloud/support' }
     ]
@@ -207,6 +245,7 @@ export const cloudSidebar = (): DefaultTheme.SidebarItem[] => [
     text: 'Self-hosting',
     items: [
       { text: 'Install and Configure', link: '/cloud/self-hosting/' },
+      { text: 'Access and Features', link: '/cloud/self-hosting/features' },
       { text: 'Cloudflare Workers', link: '/cloud/self-hosting/cloudflare' },
       { text: 'Storage and Email', link: '/cloud/self-hosting/storage-and-email' },
       { text: 'AI Services', link: '/cloud/self-hosting/ai-services' },

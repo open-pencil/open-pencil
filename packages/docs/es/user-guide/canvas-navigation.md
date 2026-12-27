@@ -42,6 +42,14 @@ Para que lo que has seleccionado ocupe todo el lienzo, pulsa <Keys mac="⇧ 2" o
 
 Cada página recuerda dónde estabas la última vez que la viste.
 
+## Ver toda la página
+
+El minimapa en la esquina del lienzo muestra toda la página, y el rectángulo azul la parte que estás viendo. Para ocultarlo, haz clic derecho en él y elige **Ocultar minimapa**; **Ver → Minimapa**, o **Minimapa** en el menú de zoom, lo vuelve a mostrar.
+
+- Haz clic en un punto del minimapa para ir allí.
+- Arrastra el rectángulo para moverte.
+- Desplázate sobre el minimapa para hacer zoom y haz doble clic en él para ajustar todo a la vista.
+
 ## Medir distancias
 
 1. Selecciona una capa.

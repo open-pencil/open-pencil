@@ -2,6 +2,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 
+import type { FigBlobTable } from '../node-change/blobs'
 import { forEachImageReference, nameImagesForFigma } from '../node-change/images'
 
 /**
@@ -10,12 +11,13 @@ import { forEachImageReference, nameImagesForFigma } from '../node-change/images
  */
 export function embedClipboardImages(
   changes: NodeChange[],
-  blobs: Uint8Array[],
+  blobs: FigBlobTable,
   images: ReadonlyMap<string, Uint8Array>
 ): void {
   const names = nameImagesForFigma(changes, images)
   const bytesByName = new Map<string, Uint8Array>()
   for (const [name, bytes] of images) bytesByName.set(names.get(name) ?? name, bytes)
+  // An image can be cited many times, and adding it reads all of its bytes, so each name once.
   const indexes = new Map<string, number>()
   forEachImageReference(changes, (image) => {
     if (image.hash === undefined) return
@@ -24,8 +26,7 @@ export function embedClipboardImages(
     if (!bytes) return
     let index = indexes.get(name)
     if (index === undefined) {
-      index = blobs.length
-      blobs.push(bytes)
+      index = blobs.add(bytes)
       indexes.set(name, index)
     }
     image.dataBlob = index

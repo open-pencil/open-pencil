@@ -5,6 +5,9 @@ import { transitionVariableIds } from '../behaviours/transition'
 import type { SceneGraph } from '../graph'
 import { imagePaintHashes } from '../images'
 import { overriddenBindingField } from '../instances/overrides'
+import { lottieSourceImages } from '../lottie/model'
+import { keyframeVariableIds } from '../motion/variables'
+import { shaderEffectImages } from '../shaders/model'
 import { referencedStyleIds, sharedStyleLayers } from '../shared-styles'
 import { slideVariableIds } from '../slides/motion'
 import { styleRunReferences } from '../text/references'
@@ -32,13 +35,14 @@ export interface LayerDependencies {
  * behaviour's transition, slide transition and animation follow.
  */
 export function layerVariableIds(node: SceneNode): string[] {
-  const { self, descendants } = node.instanceOverrides
-  const overridden = [...self, ...[...descendants.values()].flatMap((fields) => [...fields])]
+  const { self, layers } = node.instanceOverrides
+  const overridden = [...self, ...[...layers.values()].flatMap((fields) => [...fields])]
   const behaviour = readBehaviour(node)
   return [
     ...Object.values(node.boundVariables),
     ...(behaviour ? transitionVariableIds(behaviour) : []),
     ...slideVariableIds(node),
+    ...keyframeVariableIds(node),
     ...styleRunReferences(node.styleRuns).variables,
     ...overridden.flatMap(([field, value]) =>
       typeof value === 'string' && overriddenBindingField(field) !== null ? [value] : []
@@ -48,19 +52,23 @@ export function layerVariableIds(node: SceneNode): string[] {
 
 /**
  * The images a layer paints with: its fills, strokes, vector regions, text decorations, and
- * characters.
+ * characters, and the frames its Shader effects draw.
  */
 export function layerImageHashes(node: SceneNode): string[] {
-  return imagePaintHashes([
-    ...node.fills,
-    ...node.strokes,
-    ...regionFills(node.vectorNetwork),
-    ...node.textDecorationFills,
-    ...node.styleRuns.flatMap((run) => [
-      ...(run.style.fills ?? []),
-      ...(run.style.textDecorationFills ?? [])
-    ])
-  ])
+  return [
+    ...imagePaintHashes([
+      ...node.fills,
+      ...node.strokes,
+      ...regionFills(node.vectorNetwork),
+      ...node.textDecorationFills,
+      ...node.styleRuns.flatMap((run) => [
+        ...(run.style.fills ?? []),
+        ...(run.style.textDecorationFills ?? [])
+      ])
+    ]),
+    ...shaderEffectImages(node.effects),
+    ...lottieSourceImages(node)
+  ]
 }
 
 /**

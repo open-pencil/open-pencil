@@ -9,9 +9,11 @@ export {
   automationRegisterSchema,
   automationRequestSchema,
   automationResponseSchema,
+  automationTurnSchema,
   type AutomationMessage,
   type AutomationRequest,
-  type AutomationResponse
+  type AutomationResponse,
+  type AutomationTurn
 } from './schema'
 
 const encoder = new TextEncoder()

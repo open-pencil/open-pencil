@@ -9,12 +9,11 @@ import { TOOLBAR_ALIGNS, TOOLBAR_SIDES } from '@open-pencil/vue/primitives/Toolb
 
 import { DEFAULT_AGENT_STEPS, resolveAgentStepLimit } from '@/app/ai/reply/step-limit'
 import { WEB_PAGE_SIZES, type WebPageSize } from '@/app/document/io/url/viewport'
+import { DEFAULT_FRAME_HEADER, type FrameHeaderLayout } from '@/app/editor/frame-header/layout'
+import { frameHeaderSchema } from '@/app/editor/frame-header/schema'
 import { DEFAULT_TOOLBAR_DOCK, type ToolbarDock } from '@/app/editor/toolbar/dock'
-import {
-  DEFAULT_TOOLBAR_LAYOUT,
-  normalizeToolbarLayout,
-  type ToolbarLayout
-} from '@/app/editor/toolbar/layout'
+import { DEFAULT_TOOLBAR_LAYOUT, type ToolbarLayout } from '@/app/editor/toolbar/layout'
+import { toolbarLayoutSchema } from '@/app/editor/toolbar/schema'
 import { DEFAULT_RECENT_FILES_LIMIT } from '@/app/recent-files/limit'
 import { recentFilesLimitSchema } from '@/app/recent-files/schema'
 import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
@@ -23,12 +22,20 @@ import {
   UPDATE_CHANNEL_PREFERENCES,
   type UpdateChannelPreference
 } from '@/app/shell/updater/channel'
+import { DEFAULT_WARM_TABS } from '@/app/tabs/warm/limit'
+import { warmTabsSchema } from '@/app/tabs/warm/schema'
 
 export const INTERFACE_SCALES = [100, 110, 125, 150] as const
 export type InterfaceScale = (typeof INTERFACE_SCALES)[number]
 
 export const ANIMATION_PREFERENCES = ['system', 'off'] as const
 export type AnimationPreference = (typeof ANIMATION_PREFERENCES)[number]
+/**
+ * How a Linux desktop window is framed: `compact` makes the tab bar its title bar, with the app's
+ * own window buttons; `system` leaves the window manager's title bar above it.
+ */
+export const WINDOW_FRAMES = ['system', 'compact'] as const
+export type WindowFrame = (typeof WINDOW_FRAMES)[number]
 
 export const REASONING_DISPLAYS = ['collapsed', 'while-thinking', 'expanded'] as const
 export type ReasoningDisplay = (typeof REASONING_DISPLAYS)[number]
@@ -124,6 +131,8 @@ export interface NotificationPreferences {
   cloudConflict: boolean
   /** An open Cloud document became view only because its owner's storage is full. */
   cloudStorageFull: boolean
+  /** An open Cloud document became view only because a newer version of OpenPencil edits it. */
+  cloudEditorOutdated: boolean
 }
 
 /** How the person's Design instructions meet OpenPencil's: added after them, or in their place. */
@@ -157,6 +166,8 @@ export interface AppPreferences {
     interfaceScale: InterfaceScale
     /** Whether a right-to-left language mirrors the interface; left-to-right languages ignore it. */
     mirrorInterface: boolean
+    /** Read only on Linux: macOS and Windows always use the tab bar as the title bar. */
+    windowFrame: WindowFrame
   }
   chat: {
     reasoningDisplay: ReasoningDisplay
@@ -167,8 +178,18 @@ export interface AppPreferences {
     /** Whether a conversation is compacted when its context window fills up. */
     compactAutomatically: boolean
     tokenUsage: TokenUsageDisplay
+    /** Whether an empty chat offers example requests. */
+    promptSuggestions: boolean
   }
-  files: { recentLimit: number }
+  files: {
+    recentLimit: number
+    /** Whether a document opened from or saved to a .fig file writes its edits back to that file. */
+    autosave: boolean
+  }
+  tabs: {
+    /** How many document tabs other than the one in front keep their editor mounted. */
+    warmEditors: number
+  }
   import: {
     /** Inline SVG in imported HTML that draws an Iconify icon becomes that icon. */
     nameIcons: boolean
@@ -186,12 +207,16 @@ export interface AppPreferences {
   }
   navigation: {
     zoomSpeed: ZoomSpeed
+    /** An overview of the page in the canvas's corner; View → Minimap. */
+    showMinimap: boolean
   }
   designCheck: DesignCheckPreferences
   comments: CommentPreferences
   toolbar: ToolbarLayout
   /** Where the desktop toolbar floats over the canvas. */
   toolbarDock: ToolbarDock
+  /** What the title above each frame and component shows: its marks and its buttons. */
+  frameHeader: FrameHeaderLayout
   onboarding: {
     aiSetup: AISetupState
   }
@@ -208,7 +233,8 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     animations: 'system',
     accent: { ...DEFAULT_ACCENT },
     interfaceScale: 100,
-    mirrorInterface: true
+    mirrorInterface: true,
+    windowFrame: 'compact'
   },
   chat: {
     reasoningDisplay: 'collapsed',
@@ -216,16 +242,18 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     changePreviewSize: 'medium',
     followAgents: true,
     compactAutomatically: true,
-    tokenUsage: 'hover'
+    tokenUsage: 'hover',
+    promptSuggestions: true
   },
-  files: { recentLimit: DEFAULT_RECENT_FILES_LIMIT },
+  files: { recentLimit: DEFAULT_RECENT_FILES_LIMIT, autosave: false },
+  tabs: { warmEditors: DEFAULT_WARM_TABS },
   import: { nameIcons: true, webPageSize: 'desktop', runPageScripts: true },
   version: 1,
   recovery: { enabled: true },
   editing: {
     snapping: { ...DEFAULT_SNAPPING_PREFERENCES }
   },
-  navigation: { zoomSpeed: 1 },
+  navigation: { zoomSpeed: 1, showMinimap: true },
   designCheck: { showOnCanvas: false, preset: 'recommended', disabledRules: [] },
   comments: {
     showOnCanvas: true,
@@ -236,6 +264,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   },
   toolbar: structuredClone(DEFAULT_TOOLBAR_LAYOUT),
   toolbarDock: { ...DEFAULT_TOOLBAR_DOCK },
+  frameHeader: structuredClone(DEFAULT_FRAME_HEADER),
   onboarding: { aiSetup: 'pending' },
   sharing: { dailyPing: true, usageStats: 'unset' },
   donation: { promptAfter: null },
@@ -248,7 +277,8 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     commentReply: false,
     saveFailed: true,
     cloudConflict: true,
-    cloudStorageFull: true
+    cloudStorageFull: true,
+    cloudEditorOutdated: true
   },
   updates: { checkOnStartup: true, channel: 'build' },
   prompts: { review: null, title: null, summary: null, design: { mode: 'add', text: '' } }
@@ -273,6 +303,7 @@ const appPreferencesSchema = section({
     interfaceScale: v.fallback(v.picklist(INTERFACE_SCALES), defaults.appearance.interfaceScale),
     mirrorInterface: v.fallback(v.boolean(), defaults.appearance.mirrorInterface),
     animations: v.fallback(v.picklist(ANIMATION_PREFERENCES), defaults.appearance.animations),
+    windowFrame: v.fallback(v.picklist(WINDOW_FRAMES), defaults.appearance.windowFrame),
     accent: v.fallback(accentPreferenceSchema, () => ({ ...DEFAULT_ACCENT }))
   }),
   chat: section({
@@ -287,10 +318,15 @@ const appPreferencesSchema = section({
     ),
     followAgents: v.fallback(v.boolean(), defaults.chat.followAgents),
     compactAutomatically: v.fallback(v.boolean(), defaults.chat.compactAutomatically),
-    tokenUsage: v.fallback(v.picklist(TOKEN_USAGE_DISPLAYS), defaults.chat.tokenUsage)
+    tokenUsage: v.fallback(v.picklist(TOKEN_USAGE_DISPLAYS), defaults.chat.tokenUsage),
+    promptSuggestions: v.fallback(v.boolean(), defaults.chat.promptSuggestions)
   }),
   files: section({
-    recentLimit: v.fallback(recentFilesLimitSchema, defaults.files.recentLimit)
+    recentLimit: v.fallback(recentFilesLimitSchema, defaults.files.recentLimit),
+    autosave: v.fallback(v.boolean(), defaults.files.autosave)
+  }),
+  tabs: section({
+    warmEditors: v.fallback(warmTabsSchema, defaults.tabs.warmEditors)
   }),
   import: section({
     nameIcons: v.fallback(v.boolean(), defaults.import.nameIcons),
@@ -307,7 +343,8 @@ const appPreferencesSchema = section({
     })
   }),
   navigation: section({
-    zoomSpeed: v.fallback(v.picklist(ZOOM_SPEEDS), defaults.navigation.zoomSpeed)
+    zoomSpeed: v.fallback(v.picklist(ZOOM_SPEEDS), defaults.navigation.zoomSpeed),
+    showMinimap: v.fallback(v.boolean(), defaults.navigation.showMinimap)
   }),
   designCheck: section({
     showOnCanvas: v.fallback(v.boolean(), defaults.designCheck.showOnCanvas),
@@ -327,22 +364,12 @@ const appPreferencesSchema = section({
     onlyMine: v.fallback(v.boolean(), defaults.comments.onlyMine),
     sort: v.fallback(v.picklist(COMMENT_SORTS), defaults.comments.sort)
   }),
-  toolbar: v.fallback(
-    v.pipe(
-      v.object({
-        groups: v.fallback(v.array(v.array(v.unknown())), () =>
-          structuredClone(DEFAULT_TOOLBAR_LAYOUT.groups)
-        ),
-        hidden: v.fallback(v.array(v.unknown()), () => [])
-      }),
-      v.transform(({ groups, hidden }) => normalizeToolbarLayout(groups, hidden))
-    ),
-    () => structuredClone(DEFAULT_TOOLBAR_LAYOUT)
-  ),
+  toolbar: toolbarLayoutSchema,
   toolbarDock: section({
     side: v.fallback(v.picklist(TOOLBAR_SIDES), defaults.toolbarDock.side),
     align: v.fallback(v.picklist(TOOLBAR_ALIGNS), defaults.toolbarDock.align)
   }),
+  frameHeader: frameHeaderSchema,
   onboarding: section({
     aiSetup: v.fallback(v.picklist(AI_SETUP_STATES), defaults.onboarding.aiSetup)
   }),
@@ -375,7 +402,8 @@ const appPreferencesSchema = section({
     commentReply: v.fallback(v.boolean(), defaults.notifications.commentReply),
     saveFailed: v.fallback(v.boolean(), defaults.notifications.saveFailed),
     cloudConflict: v.fallback(v.boolean(), defaults.notifications.cloudConflict),
-    cloudStorageFull: v.fallback(v.boolean(), defaults.notifications.cloudStorageFull)
+    cloudStorageFull: v.fallback(v.boolean(), defaults.notifications.cloudStorageFull),
+    cloudEditorOutdated: v.fallback(v.boolean(), defaults.notifications.cloudEditorOutdated)
   }),
   updates: section({
     checkOnStartup: v.fallback(v.boolean(), defaults.updates.checkOnStartup),
@@ -427,9 +455,11 @@ export function updateAccentPreference(accent: AccentPreference): void {
 }
 
 export function updateRecoveryEnabled(enabled: boolean): void {
-  const preferences = structuredClone(appPreferences.value)
-  preferences.recovery.enabled = enabled
-  appPreferences.value = preferences
+  appPreferences.value = { ...stored(), recovery: { ...stored().recovery, enabled } }
+}
+
+export function updateFileAutosave(autosave: boolean): void {
+  appPreferences.value = { ...stored(), files: { ...stored().files, autosave } }
 }
 
 export function updateAISetupState(aiSetup: AISetupState): void {
@@ -464,8 +494,11 @@ export function updateNotificationPreferences(changes: Partial<NotificationPrefe
   }
 }
 
-export function updateZoomSpeed(zoomSpeed: ZoomSpeed): void {
-  appPreferences.value = { ...stored(), navigation: { zoomSpeed } }
+export function updateNavigationPreferences(changes: Partial<AppPreferences['navigation']>): void {
+  appPreferences.value = {
+    ...stored(),
+    navigation: { ...stored().navigation, ...changes }
+  }
 }
 
 export function updateImportPreferences(changes: Partial<AppPreferences['import']>): void {
@@ -514,6 +547,10 @@ export function updateToolbarDock(changes: Partial<ToolbarDock>): void {
   }
 }
 
+export function updateFrameHeader(frameHeader: FrameHeaderLayout): void {
+  appPreferences.value = { ...stored(), frameHeader }
+}
+
 export function updateInterfaceScale(interfaceScale: InterfaceScale): void {
   appPreferences.value = {
     ...stored(),
@@ -525,6 +562,13 @@ export function updateMirrorInterface(mirrorInterface: boolean): void {
   appPreferences.value = {
     ...stored(),
     appearance: { ...stored().appearance, mirrorInterface }
+  }
+}
+
+export function updateWindowFrame(windowFrame: WindowFrame): void {
+  appPreferences.value = {
+    ...stored(),
+    appearance: { ...stored().appearance, windowFrame }
   }
 }
 

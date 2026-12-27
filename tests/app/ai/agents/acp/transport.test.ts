@@ -1,38 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { SessionUpdate, ToolCallUpdate } from '@agentclientprotocol/sdk/unstable'
-import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai'
 
 import type { ACPAgentDef } from '@open-pencil/core/constants'
-import { appendAll } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { createUpdateMapper } from '@/app/ai/agents/acp/events'
 import { formatConnectionError } from '@/app/ai/agents/acp/session'
-import { agentTurnUsage, buildCrashChunks } from '@/app/ai/transports/acp'
-import { classifyToolState } from '@/components/chat/tool/state'
-const TEXT_ID = 'text-1'
+import { agentTurnUsage } from '@/app/ai/agents/acp/usage'
 
-/** The message the chat builds from one turn's updates, as the transport streams them. */
-async function transcript(updates: SessionUpdate[]): Promise<UIMessage['parts']> {
-  const mapper = createUpdateMapper('turn')
-  const chunks: UIMessageChunk[] = [{ type: 'start' }, { type: 'start-step' }]
-  for (const update of updates) appendAll(chunks, mapper.map(update))
-  appendAll(chunks, [
-    ...mapper.end(),
-    { type: 'finish-step' },
-    { type: 'finish', finishReason: 'stop' }
-  ])
-  const stream = new ReadableStream<UIMessageChunk>({
-    start(controller) {
-      for (const chunk of chunks) controller.enqueue(chunk)
-      controller.close()
-    }
-  })
-  let message: UIMessage | undefined
-  for await (const next of readUIMessageStream({ stream })) message = next
-  return (message?.parts ?? []).filter((part) => part.type !== 'step-start')
-}
+import { shown, transcript } from '#tests/helpers/ai/acp-transcript'
 
 function text(value: string, messageId?: string): SessionUpdate {
   return { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: value }, messageId }
@@ -40,18 +16,6 @@ function text(value: string, messageId?: string): SessionUpdate {
 
 function thought(value: string): SessionUpdate {
   return { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: value } }
-}
-
-function shown(part: UIMessage['parts'][number]) {
-  if (!('toolCallId' in part)) return null
-  const output = 'output' in part ? part.output : undefined
-  return {
-    type: part.type,
-    input: part.input,
-    state: classifyToolState({ toolName: part.type.slice(5), state: part.state, output }),
-    output,
-    errorText: 'errorText' in part ? part.errorText : undefined
-  }
 }
 
 /** Codex reports an MCP call titled by server and tool, with them and the arguments as input. */
@@ -491,33 +455,5 @@ describe('formatConnectionError', () => {
   test('non-Error values converted to string', () => {
     const msg = formatConnectionError('raw string error')
     expect(msg).toBe('raw string error')
-  })
-})
-
-describe('buildCrashChunks', () => {
-  test('destroying=true returns empty chunks, no session null', () => {
-    const result = buildCrashChunks(true, TEXT_ID, false)
-    expect(result.chunks).toEqual([])
-    expect(result.shouldNullSession).toBe(false)
-  })
-
-  test('destroying=false with no text emits error + finish', () => {
-    const result = buildCrashChunks(false, TEXT_ID, false)
-    expect(result.shouldNullSession).toBe(true)
-    expect(result.chunks).toEqual([
-      { type: 'error', errorText: 'Agent process exited unexpectedly.' },
-      { type: 'finish-step' },
-      { type: 'finish', finishReason: 'error' }
-    ])
-  })
-
-  test('destroying=false with active text emits text-end before error', () => {
-    const result = buildCrashChunks(false, TEXT_ID, true)
-    expect(result.shouldNullSession).toBe(true)
-    expect(result.chunks[0]).toEqual({ type: 'text-end', id: TEXT_ID })
-    expect(result.chunks[1]).toEqual({
-      type: 'error',
-      errorText: 'Agent process exited unexpectedly.'
-    })
   })
 })

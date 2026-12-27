@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { computed, ref, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 
 import {
   requiredSetting,
@@ -7,7 +7,7 @@ import {
   validSettingsURL,
   type SettingsValidationMessages
 } from '@/app/settings/validation/schema'
-import { useSettingsValidation } from '@/app/settings/validation/use'
+import { useSettingsFeedback } from '@/app/settings/validation/use'
 
 import type { StoragePreferenceField } from '../types'
 import type { useStorageSettings } from './use'
@@ -27,7 +27,6 @@ export function useStorageSettingsFeedback(
   credentials: Readonly<Ref<Record<string, string>>>,
   messages: Readonly<Ref<SettingsValidationMessages>>
 ) {
-  const testing = ref(false)
   const values = computed(() => ({
     ...Object.fromEntries(
       connection.provider.value.preferenceFields.map((field) => [
@@ -45,7 +44,7 @@ export function useStorageSettingsFeedback(
       ])
     )
   }))
-  const schema = computed(() =>
+  return useSettingsFeedback(values, (intent) =>
     v.object({
       ...Object.fromEntries(
         connection.provider.value.preferenceFields.map((field) => [
@@ -56,7 +55,7 @@ export function useStorageSettingsFeedback(
       ...Object.fromEntries(
         connection.provider.value.credentialFields.map((field) => [
           `credential:${field.id}`,
-          testing.value && field.required
+          intent === 'test' && field.required
             ? v.pipe(
                 v.boolean(),
                 v.check((value: boolean) => value, messages.value.requiredField)
@@ -66,12 +65,4 @@ export function useStorageSettingsFeedback(
       )
     })
   )
-  const validation = useSettingsValidation(values, schema)
-  return {
-    ...validation,
-    async validate(intent: 'save' | 'test') {
-      testing.value = intent === 'test'
-      return validation.validate()
-    }
-  }
 }

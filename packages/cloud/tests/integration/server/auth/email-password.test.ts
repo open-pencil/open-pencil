@@ -322,6 +322,52 @@ describe('email and password authentication', () => {
     }
   })
 
+  test('sends no reset link to an account without a password, which would give it one', async () => {
+    let resetSent = false
+    const app = await runtime({
+      sendVerification: ignoreAuthenticationEmail,
+      async sendPasswordReset() {
+        resetSent = true
+      },
+      sendPasswordChanged: ignoreAuthenticationEmail
+    })
+    try {
+      const userId = crypto.randomUUID()
+      await app.database
+        .insertInto('user')
+        .values({
+          id: userId,
+          name: 'Google Person',
+          email: 'google@example.com',
+          emailVerified: true
+        })
+        .execute()
+      await app.database
+        .insertInto('account')
+        .values({
+          id: crypto.randomUUID(),
+          userId,
+          providerId: 'google',
+          accountId: crypto.randomUUID(),
+          createdAt: new Date(),
+          updatedAt: new Date()
+        })
+        .execute()
+      const response = await app.auth.handler(
+        authRequest('/request-password-reset', {
+          email: 'google@example.com',
+          redirectTo: 'https://cloud.example.com/auth/reset-password'
+        })
+      )
+      // The same answer as for any address, so the form says nothing about the account.
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ status: true })
+      expect(resetSent).toBe(false)
+    } finally {
+      await app.close()
+    }
+  })
+
   test('returns an opaque password-reset result for unknown users', async () => {
     const app = await runtime()
     try {

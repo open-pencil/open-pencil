@@ -47,7 +47,7 @@ Below these, **Text case** shows text in capitals or lowercase without retyping 
 
 ## Make a List
 
-Under **Lists and paragraphs**, choose a bulleted or numbered list for the selected lines. The fields below set the space between list items, the space between paragraphs, and the indent of a paragraph's first line. **Hanging lists** puts bullets and numbers outside the text's edge, so the lines of text stay aligned.
+Under **Lists and paragraphs**, choose a bulleted list, a numbered list, or a checklist for the selected lines. Click a checklist item's box to tick it, and click it again to clear it. On a board, type `- `, `1. `, or `[ ] ` at the start of a line to start a bulleted list, a numbered list, or a checklist (`[x] ` starts a ticked item); the toolbar above a board's text has buttons for bullets and checklists too. The fields below set the space between list items, the space between paragraphs, and the indent of a paragraph's first line. **Hanging lists** puts bullets and numbers outside the text's edge, so the lines of text stay aligned.
 
 ## Size the Text Box
 
@@ -56,6 +56,12 @@ The buttons under **Resizing** in the Layout section choose how the box follows 
 - **Auto width**: the box grows sideways, and the text stays on one line unless you press <Keys mac="Enter" other="Enter" />.
 - **Auto height**: the width stays and the text wraps, while the box grows down.
 - **Fixed size**: the box keeps its size. Set **Truncation** to **Ending ellipsis** to end the text with "…" where it no longer fits, or after a number of lines.
+
+## Find and Replace
+
+Press <Keys mac="⌘ F" other="Ctrl F" />, or choose **Edit → Find**, to search text and layer names on this page or on all pages. Every match is listed in the left panel, and matches in text are marked on the canvas; click one to go to it. <Keys mac="⇧ ⌘ F" other="Ctrl Shift F" /> and <Keys mac="⇧ ⌘ D" other="Ctrl Shift D" /> go to the next and previous match, as do <kbd>Enter</kbd> and <kbd>Shift</kbd><kbd>Enter</kbd> in the Find field. The options beside the field narrow the list to one type of layer, such as text, frames, or components, and hold **Match case** and **Whole word**. Hidden layers are skipped.
+
+Choose **Edit → Find and replace**, or turn on **Replace** in the same options, to replace the current match or all of them, in locked layers too. Replacing changes text, not the names layers were given; a frame named after its text, such as a sticky note, still follows it. Each is one undo step. New text takes the style of the text it replaces and follows its capitals, so replacing "pencil" with "pen" turns "PENCIL" into "PEN"; with **Match case** on, it goes in exactly as you typed it.
 
 ## Choose a Font
 

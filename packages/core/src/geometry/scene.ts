@@ -10,6 +10,7 @@ import {
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Vector, Rect } from '@open-pencil/scene-graph/primitives'
 
+import { motionProjectedNode, type MotionView } from './motion'
 import type { RotationPreview, ViewportTransform } from './types'
 
 export function projectedNode(node: SceneNode, preview?: RotationPreview | null): SceneNode {
@@ -29,8 +30,14 @@ export function viewportMatrix(viewport: ViewportTransform) {
 }
 
 /** A read-only view for one draw or input operation. Recreate when the preview changes. */
-export function createSceneGeometry(graph: SceneGraph, preview?: RotationPreview | null) {
-  const node = (source: SceneNode) => projectedNode(source, preview)
+export function createSceneGeometry(
+  graph: SceneGraph,
+  preview?: RotationPreview | null,
+  motion?: MotionView
+) {
+  // A turn being previewed is the layer's own, which the timeline then moves and turns further.
+  const node = (source: SceneNode) =>
+    motionProjectedNode(projectedNode(source, preview), motion?.get(source.id))
   const reader = {
     rootId: graph.rootId,
     getNode(id: string) {

@@ -162,6 +162,7 @@ const metadata = (document: CloudDocumentRow) =>
     <div
       v-if="state === 'loading'"
       class="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]"
+      role="status"
       :aria-label="t.homeLoadingFiles"
     >
       <div v-for="index in 4" :key="index" class="min-w-0 animate-pulse motion-reduce:animate-none">
@@ -211,6 +212,16 @@ const metadata = (document: CloudDocumentRow) =>
         <template #status>
           <Tip v-if="document.permission === 'view'" :label="t.homeViewOnlyTip">
             <icon-lucide-eye class="size-3" role="img" :aria-label="t.viewOnly" />
+          </Tip>
+          <Tip
+            v-if="document.libraryName"
+            :label="t.homeLibraryTip({ name: document.libraryName })"
+          >
+            <icon-lucide-library
+              class="size-3 text-component"
+              role="img"
+              :aria-label="t.homeLibraryTip({ name: document.libraryName })"
+            />
           </Tip>
           <Tip v-if="document.shared" :label="t.homeSharedTip">
             <icon-lucide-users class="size-3" role="img" :aria-label="t.homeShared" />

@@ -4,6 +4,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { createRendererImages } from '#core/canvas/images/state'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { RenderedBoundsCache } from '#core/canvas/renderer/visual-bounds'
 import { renderNode } from '#core/canvas/scene'
@@ -18,6 +19,7 @@ function createCanvas() {
   return {
     save: mock(() => undefined),
     restore: mock(() => undefined),
+    restoreToCount: mock(() => undefined),
     translate: mock(() => undefined),
     concat: mock((_matrix: Mat3) => undefined),
     rotate: mock(() => undefined),
@@ -32,6 +34,7 @@ function createRenderer() {
   const rendered: string[] = []
   const renderer = {
     drawCounts: { nodes: 0, culled: 0 },
+    images: createRendererImages(),
     renderedBounds: new RenderedBoundsCache(),
     worldViewport: { x: 900, y: 900, w: 300, h: 300 },
     opacityPaint: { setAlphaf: mock(() => undefined) },
@@ -161,6 +164,49 @@ describe('canvas culling', () => {
 
     expect(rendered).toContain(connector.id)
     expect(renderer.drawCounts.culled).toBe(0)
+  })
+
+  test('a layer under one a playing timeline turns is culled where the turn takes it', () => {
+    const graph = new SceneGraph()
+    // The frame's centre is (1150, 1100): a half turn brings its child from x 1220–1240, past the
+    // viewport's right edge at 1200, to x 1060–1080.
+    const frame = graph.createNode('FRAME', pageId(graph), {
+      x: 1050,
+      y: 1000,
+      width: 200,
+      height: 200,
+      clipsContent: false
+    })
+    const child = graph.createNode('RECTANGLE', frame.id, { x: 170, y: 0, width: 20, height: 20 })
+    const { renderer, rendered } = createRenderer()
+    renderNode(renderer, asCanvas(createCanvas()), graph, frame.id, {
+      playing: true,
+      motion: new Map([
+        [frame.id, { fields: {}, transform: { x: 0, y: 0, rotation: 180, scaleX: 1, scaleY: 1 } }]
+      ])
+    })
+    expect(rendered).toContain(child.id)
+  })
+
+  test('a layer holding one a playing timeline moves into view is not culled by its own place', () => {
+    const graph = new SceneGraph()
+    // Stored at x 0–100, left of the viewport at 900–1200, the group's child moves 1000 right.
+    const group = graph.createNode('FRAME', pageId(graph), {
+      x: 0,
+      y: 1000,
+      width: 100,
+      height: 100,
+      clipsContent: false
+    })
+    const child = graph.createNode('RECTANGLE', group.id, { width: 20, height: 20 })
+    const { renderer, rendered } = createRenderer()
+    renderNode(renderer, asCanvas(createCanvas()), graph, group.id, {
+      playing: true,
+      motion: new Map([
+        [child.id, { fields: {}, transform: { x: 1000, y: 0, rotation: 0, scaleX: 1, scaleY: 1 } }]
+      ])
+    })
+    expect(rendered).toContain(child.id)
   })
 
   test('culling follows an ancestor rotation preview before the graph commits', () => {
