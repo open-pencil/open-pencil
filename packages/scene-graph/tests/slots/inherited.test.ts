@@ -213,4 +213,22 @@ describe('a nested instance in a slot its instance came to own', () => {
 
     expect(names(graph, rowSlot)).toEqual(['Card text'])
   })
+
+  test('shows its component’s default once its slot is reset, and follows it', () => {
+    const { graph, scope, row, rowSlot } = claimedCard()
+    claimSlotContent(graph, scope)
+    const inner = slotScope(graph, rowSlot.id)
+    if (inner.kind !== 'slot') throw new Error('Expected a slot')
+
+    resetSlotContent(graph, inner)
+
+    expect(names(graph, rowSlot)).toEqual(['Default'])
+    expect(ownsSlotContent(graph, rowSlot, SLOT)).toBe(false)
+    const panel = expectDefined(graph.getNode(expectDefined(row.componentId, 'component')), 'panel')
+    const panelSlot = expectDefined(graph.getChildren(panel.id)[0], 'panel slot')
+    const content = expectDefined(graph.getChildren(panelSlot.id)[0], 'default')
+    graph.updateNode(content.id, { name: 'Edited' })
+    graph.syncInstances(panel.id)
+    expect(names(graph, rowSlot)).toEqual(['Edited'])
+  })
 })
