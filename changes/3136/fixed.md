@@ -1,1 +1,1 @@
-- `openpencil-mcp-http --version` answers without loading the MCP server, so a matching server is no longer reported as outdated when a version check is slow.
+- `openpencil-mcp-http --version` now answers without loading the MCP server, avoiding its initialization delay during version checks.
