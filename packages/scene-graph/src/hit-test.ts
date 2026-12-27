@@ -1,5 +1,6 @@
 import { hitsConnectorLine } from './connectors/hit'
 import { getWorldMatrix, isTransformed } from './coordinate'
+import { generatedFrameKind } from './generated'
 import type { SceneGraph } from './graph'
 import { paintOrder } from './layout/stacking'
 import { asMaskShape, isVisibleMask, maskRuns, type MaskRun } from './masks'
@@ -279,9 +280,25 @@ function hitTestChildren(
       continue
     }
     if (hitsLeaf(graph, at.x, at.y, child, transformCache, pad)) return child
+    if (hitsRender(graph, px, py, child, walk)) return child
   }
 
   return null
+}
+
+/**
+ * Whether a click lands on what a generated frame that lets its sublayers be read drew, as a code
+ * component's menu that opens past its box: it is hit as the frame, wherever it is drawn.
+ */
+function hitsRender(
+  graph: SceneGraph,
+  px: number,
+  py: number,
+  node: SceneNode,
+  walk: HitWalk
+): boolean {
+  if (!generatedFrameKind(node)?.inspects) return false
+  return hitTestChildren(graph, px, py, node.id, { ...walk, deep: true, locked: true }) !== null
 }
 
 /**
