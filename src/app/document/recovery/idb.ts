@@ -11,10 +11,12 @@ import type {
 } from '@/app/document/recovery/types'
 import {
   APP_DATABASE_NAMES,
+  binaryBlob,
   binaryStorage,
   defineAppDatabase,
   connectAppDatabase,
   readStoredBinary,
+  storedBinary,
   type StoredBinary
 } from '@/app/storage/idb'
 
@@ -63,8 +65,9 @@ export function createIdbRecoveryStore(): RecoveryStore {
         transaction.objectStore('fig').get(id)
       ])
       await transaction.done
-      const figBytes = await readStoredBinary(stored)
-      return metadata && figBytes ? ({ ...metadata, figBytes } satisfies RecoverySnapshot) : null
+      return metadata && stored
+        ? ({ ...metadata, figBytes: binaryBlob(stored) } satisfies RecoverySnapshot)
+        : null
     },
 
     async readCover(id: string) {
@@ -74,11 +77,12 @@ export function createIdbRecoveryStore(): RecoveryStore {
     async write(input: RecoverySnapshotInput) {
       const db = await database.open()
       const storeBinary = await binaryStorage()
+      const fig = await storedBinary(input.figBytes)
       const transaction = db.transaction(['meta', 'fig', 'cover'], 'readwrite')
       const metadata = recoveryRecord(input)
       await Promise.all([
         transaction.objectStore('meta').put(metadata),
-        transaction.objectStore('fig').put(storeBinary(input.figBytes), input.id),
+        transaction.objectStore('fig').put(fig, input.id),
         input.cover
           ? transaction.objectStore('cover').put(storeBinary(input.cover), input.id)
           : transaction.objectStore('cover').delete(input.id),

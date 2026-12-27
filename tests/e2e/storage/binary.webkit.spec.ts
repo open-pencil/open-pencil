@@ -30,6 +30,7 @@ test('keeps recovery snapshots and local documents in IndexedDB', async ({ page 
         figBytes: bytes
       })
       const snapshot = await recovery.read('binary-probe')
+      const copied = snapshot && new Uint8Array(await snapshot.figBytes.arrayBuffer())
       await recovery.remove('binary-probe')
 
       const local = createIdbLocalCanvasStore()
@@ -46,7 +47,7 @@ test('keeps recovery snapshots and local documents in IndexedDB', async ({ page 
       await local.remove('binary-probe')
 
       return {
-        snapshot: snapshot ? [...snapshot.figBytes] : null,
+        snapshot: copied ? [...copied] : null,
         fig: fig ? [...fig] : null,
         thumb: thumb ? [...thumb] : null
       }
