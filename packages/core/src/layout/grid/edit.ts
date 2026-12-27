@@ -1,6 +1,7 @@
 import type { GridTrackReorderEntry } from '@figma/plugin-typings/plugin-api-standalone'
 
 import type { GridPosition, GridTrack, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { slotScope } from '@open-pencil/scene-graph/slots'
 
 import {
   gridCells,
@@ -107,8 +108,15 @@ export function placeInGrid(graph: SceneGraph, frame: SceneNode, childId: string
  * The edit that makes room for a hidden layer that shows again, as Figma does, or null when its cell
  * is still free. It keeps its cell, and layers in the way move to the next free ones; one that
  * starts before it stays, and it moves instead. A cell the grid has dropped becomes the first free.
+ * Inside an instance, layers keep the cells their component gives them.
  */
-export function showInGrid(graph: SceneGraph, frame: SceneNode, childId: string): GridEdit | null {
+export function showInGrid(
+  graph: SceneGraph,
+  childId: string
+): { frame: SceneNode; edit: GridEdit } | null {
+  const frame = graph.getNode(graph.getNode(childId)?.parentId ?? '')
+  if (frame?.layoutMode !== 'GRID' || frame.gridItemsPositioning !== 'MANUAL') return null
+  if (slotScope(graph, frame.id).kind !== 'free') return null
   const cell = rememberedCells(graph, frame).get(childId)
   if (!cell) return null
   const shown = gridCells(graph, frame)
@@ -132,10 +140,8 @@ export function showInGrid(graph: SceneGraph, frame: SceneNode, childId: string)
   } else {
     cells.set(childId, firstFree(cell, columns, taken))
   }
-  return {
-    frame: { gridTemplateRows: lengthened(rows, lastTrack(cells.values(), 'row')) },
-    cells
-  }
+  const gridTemplateRows = lengthened(rows, lastTrack(cells.values(), 'row'))
+  return { frame, edit: { frame: { gridTemplateRows }, cells } }
 }
 
 export type GridCellProblem = 'outside' | 'occupied'

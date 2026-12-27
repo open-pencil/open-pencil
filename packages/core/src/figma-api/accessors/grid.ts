@@ -147,14 +147,10 @@ export function visibleAccessor(internals: NodeProxyInternals): PropertyDescript
   return {
     ...field,
     set(this: ProxyThis, value: unknown) {
-      const { id, visible } = raw(this, internals)
-      const frame = visible ? null : gridOf(this, internals)
       const graph = graphOf(this)
-      const manual = frame?.gridItemsPositioning === 'MANUAL'
-      const edit = frame && manual && value === true ? showInGrid(graph, frame, id) : null
+      const shown = value === true ? showInGrid(graph, raw(this, internals).id) : null
       field.set?.call(this, value)
-      if (frame && edit && slotScope(graph, frame.id).kind !== 'locked')
-        writeGridEdit(graph, frame, edit, hostFitOptions(this, internals))
+      if (shown) writeGridEdit(graph, shown.frame, shown.edit, hostFitOptions(this, internals))
     }
   }
 }
