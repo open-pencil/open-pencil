@@ -103,9 +103,15 @@ export const EDITOR_COMMAND_METADATA = {
   'selection.distributeHorizontal': {
     shortcut: { mac: 'Control+Alt+H', other: 'Alt+Shift+H' }
   },
+  'selection.distributeLeft': {},
+  'selection.distributeHorizontalCenters': {},
+  'selection.distributeRight': {},
   'selection.distributeVertical': {
     shortcut: { mac: 'Control+Alt+V', other: 'Alt+Shift+V' }
   },
+  'selection.distributeTop': {},
+  'selection.distributeVerticalCenters': {},
+  'selection.distributeBottom': {},
   'selection.tidyUp': { shortcut: { mac: 'Control+Alt+T', other: 'Control+Alt+Shift+T' } },
   'selection.packHorizontal': {},
   'selection.packVertical': {},
