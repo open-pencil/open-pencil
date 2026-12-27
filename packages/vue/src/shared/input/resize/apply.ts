@@ -1,4 +1,4 @@
-import { isEqual, omit } from 'es-toolkit'
+import { difference, isEqual, omit } from 'es-toolkit'
 import { toRaw } from 'vue'
 
 import { resizedPathTextGlyphs, type Editor } from '@open-pencil/core'
@@ -119,15 +119,21 @@ function resizedPlacement(
   // Control sets a lock aside even when Shift keeps the same ratio; the commit stores the size.
   d.freesLock = d.lockedAspectRatio !== null && ctrlKey
   const delta = canvasDeltaInLayer(placement, cx - d.startX, cy - d.startY)
+  // Both sides move by the drag, about the middle; no edge snaps, since the other would miss.
+  const reach = d.fromCenter ? 2 : 1
   const rect = resizedRect(
     d.handle,
     origRect,
-    delta,
+    { x: delta.x * reach, y: delta.y * reach },
     aspect,
     layerSnapSource(d, editor),
     editor,
-    ctrlKey
+    ctrlKey || d.fromCenter === true
   )
+  if (d.fromCenter) {
+    rect.x = origRect.x + (origRect.width - rect.width) / 2
+    rect.y = origRect.y + (origRect.height - rect.height) / 2
+  }
   return placeInResizedFrame(placement, origRect, rect)
 }
 
@@ -143,7 +149,8 @@ function turnOf(node: Turn): Turn {
   return { rotation: node.rotation, skew: node.skew, flipX: node.flipX, flipY: node.flipY }
 }
 
-function changedNothing(d: DragResize, node: SceneNode | undefined): boolean {
+/** Whether the drag left the layer's box, angle, skew, and flips as it found them. */
+export function changedNothing(d: DragResize, node: SceneNode | undefined): boolean {
   return (!d.appliedRect || sameRect(d.appliedRect, d.origRect)) && !turnDuring(d, node)
 }
 
@@ -403,16 +410,17 @@ function sameRect(a: Rect, b: Rect): boolean {
  */
 function markResized(d: DragResize, rect: Rect, editor: Editor) {
   const node = editor.graph.getNode(d.nodeId)
-  if (!node || d.origEditedFields || sameRect(rect, d.origRect)) return
-  d.origEditedFields = [...node.source.editedFields]
+  if (!node || d.markedFields || sameRect(rect, d.origRect)) return
+  d.markedFields = difference(['width', 'height'], node.source.editedFields)
   markSourceFieldsEdited(node, ['width', 'height'])
 }
 
-/** A drag that ends where it began, or is cancelled, leaves the layer's edits as they were. */
+/** A drag that ends where it began, or is cancelled, takes back its own marks and no one else's. */
 function restoreEditedFields(d: DragResize, editor: Editor) {
   const node = editor.graph.getNode(d.nodeId)
-  if (node && d.origEditedFields) node.source.editedFields = d.origEditedFields
-  d.origEditedFields = undefined
+  if (node && d.markedFields)
+    node.source.editedFields = difference(node.source.editedFields, d.markedFields)
+  d.markedFields = undefined
 }
 
 function restoreResizePreview(d: DragResize, editor: Editor) {

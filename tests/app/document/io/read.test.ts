@@ -82,7 +82,9 @@ describe('reloading a document that changed on disk', () => {
   test('marks the file saved before the page it showed loads, so an edit meanwhile stays unsaved', async () => {
     vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
     vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(new SceneGraph())
-    vi.spyOn(importedDocument, 'applyImportedDocument').mockResolvedValue(undefined)
+    vi.spyOn(importedDocument, 'applyImportedDocument').mockImplementation(
+      async (_editor, _imported, _load, options) => options?.afterReplace?.()
+    )
     const calls: string[] = []
     vi.spyOn(reloadState, 'restoreReloadState').mockImplementation(async () => {
       calls.push('restore')
@@ -131,6 +133,7 @@ describe('reloading a document that changed on disk', () => {
         source.path = '/designs/copy.fig'
         options?.beforeReplace?.()
         replaced()
+        options?.afterReplace?.()
       }
     )
     const { actions, load } = reloadHarness(false, source)
@@ -181,6 +184,7 @@ describe('reloading a document that changed on disk', () => {
         edits.unsaved = true
         options?.beforeReplace?.()
         replaced()
+        options?.afterReplace?.()
       }
     )
     const { actions, load } = reloadHarness(() => edits.unsaved, { path: '/designs/design.fig' })
@@ -203,6 +207,7 @@ describe('reloading a document that changed on disk', () => {
         edit()
         options?.beforeReplace?.()
         replaced()
+        options?.afterReplace?.()
       }
     )
     await actions.reload()
@@ -230,6 +235,7 @@ describe('reloading a document that changed on disk', () => {
         edits.unsaved = false
         options?.beforeReplace?.()
         replaced()
+        options?.afterReplace?.()
       }
     )
     vi.spyOn(reloadState, 'restoreReloadState').mockResolvedValue(undefined)
@@ -250,6 +256,7 @@ describe('reloading a document that changed on disk', () => {
         wrote()
         options?.beforeReplace?.()
         replaced()
+        options?.afterReplace?.()
       }
     )
     await actions.reloadFromDisk()

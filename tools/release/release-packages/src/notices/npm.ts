@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import satisfies from 'spdx-satisfies'
@@ -94,13 +94,33 @@ export function workspaceNotices(directory: string): string | null {
   return existsSync(notice) ? readFileSync(notice, 'utf8') : null
 }
 
+/**
+ * The texts of the entries in `directory` whose names match `pattern`, in name order, so the result
+ * does not depend on the order the file system lists them in. A matching folder, such as the
+ * `LICENSES` some packages keep beside their `LICENSE`, gives the files inside it. Links are
+ * skipped, so no text comes from outside the package.
+ */
+function matchingTexts(directory: string, pattern: RegExp): string | null {
+  const files = (folder: string, names: string[]) =>
+    names.toSorted().flatMap((name): string[] => {
+      const path = join(folder, name)
+      const stats = lstatSync(path)
+      if (stats.isFile()) return [path]
+      return stats.isDirectory() && folder === directory ? files(path, readdirSync(path)) : []
+    })
+  const matches = files(
+    directory,
+    readdirSync(directory).filter((name) => pattern.test(name))
+  )
+  return matches.length > 0
+    ? matches.map((file) => readFileSync(file, 'utf8').trimEnd()).join('\n\n')
+    : null
+}
+
 /** An installed package's notice, from its manifest and the license and notice files beside it. */
 export function installedPackageEntry(directory: string, name?: string): NoticeEntry {
   const manifest = readManifest(directory)
-  const text = (pattern: RegExp) => {
-    const file = readdirSync(directory).find((entry) => pattern.test(entry))
-    return file ? readFileSync(join(directory, file), 'utf8') : null
-  }
+  const text = (pattern: RegExp) => matchingTexts(directory, pattern)
   return {
     name: name ?? manifest.name ?? null,
     version: manifest.version ?? null,
