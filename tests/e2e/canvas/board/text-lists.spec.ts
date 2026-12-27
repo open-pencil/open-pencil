@@ -62,16 +62,6 @@ test('`[x] ` starts a ticked item, and `- ` and `1. ` start bulleted and numbere
 
 test('a click ticks a box hung outside its text', async () => {
   const id = await board.addChecklist(100, 100, true)
-  // The panels a design shows close as the board opens, which moves the view once more, so the
-  // origin is shown again until it stays where it was put.
-  const origin = sticky.point(0, 0)
-  await expect
-    .poll(async () => {
-      await sticky.showOrigin()
-      await editor.canvas.waitForRender()
-      return board.pan()
-    })
-    .toEqual(origin)
   // The first box hangs left of the text, half an indent before its words, on its first line.
   const box = sticky.point(100 - 12, 100 + 10)
   await editor.canvas.click(box.x, box.y)

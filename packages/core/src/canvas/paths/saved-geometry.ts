@@ -1,21 +1,22 @@
-import type { Path, PathBuilder } from '@open-pencil/canvaskit'
+import type { Path } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { nodeHasRadius } from '@open-pencil/scene-graph/corners'
-import { borderWeights, drawsStroke, type SideWeights } from '@open-pencil/scene-graph/geometry'
+import {
+  borderWeights,
+  drawsStroke,
+  drawsStrokeSides,
+  type SideWeights
+} from '@open-pencil/scene-graph/geometry'
 
 import { baseShapePath, makeBooleanOperationPath, strokeSourcePath } from '#core/canvas/boolean'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
-import {
-  getStrokeCapEntity,
-  getStrokeJoinEntity,
-  normalizeDashPattern
-} from '#core/canvas/strokes/draw'
+import { dashCycle, getStrokeCapEntity, getStrokeJoinEntity } from '#core/canvas/strokes/draw'
 import { makeLineSegmentPath } from '#core/canvas/strokes/line'
 import { dashPath } from '#core/canvas/strokes/outlined-dashes'
-import { sideStrokeRRects } from '#core/canvas/strokes/sides'
-import { isOpenVectorNetwork } from '#core/vector/connectivity'
+import { sideStrokeRingPath } from '#core/canvas/strokes/sides'
+import { isOpenVector } from '#core/vector/connectivity'
 
-import { appendVerb, forEachVerb } from './verbs'
+import { pathContours } from './verbs'
 
 // The geometry Figma's plugin API reports for a layer (`fillGeometry`, `strokeGeometry`), in the
 // layer's own box. Measured in Figma desktop 126.
@@ -31,8 +32,7 @@ export function fillGeometryPaths(r: SkiaRenderer, graph: SceneGraph, node: Scen
     return result ? [result] : []
   }
   if (node.type === 'VECTOR') {
-    const network = node.vectorNetwork
-    if (network && isOpenVectorNetwork(network)) return []
+    if (isOpenVector(node)) return []
     const regions = r.getVectorPaths(node)
     if (regions && regions.length > 0) return regions.map((region) => region.copy())
   }
@@ -67,23 +67,27 @@ export function strokeGeometryPath(
 }
 
 /** The path a stroke follows: a line's segment, a boolean's result, or the layer's own edge. */
-function strokeSource(r: SkiaRenderer, graph: SceneGraph, node: SceneNode): Path | null {
+export function strokeSource(r: SkiaRenderer, graph: SceneGraph, node: SceneNode): Path | null {
   if (node.type === 'LINE') return makeLineSegmentPath(r, node)
   if (node.type === 'BOOLEAN_OPERATION') return makeBooleanOperationPath(r, node, graph)
   return strokeSourcePath(r, node)
 }
 
-function strokeBand(
+/**
+ * The band one stroke paints, centred on the layer's edge, or on `source` when given, which it
+ * deletes: as wide as the stroke when centred, and twice as wide when inside or outside, for the
+ * fill to clip. Null when it paints nothing.
+ */
+export function strokeBand(
   r: SkiaRenderer,
   graph: SceneGraph,
   node: SceneNode,
-  stroke: Stroke
+  stroke: Stroke,
+  source: Path | null = strokeSource(r, graph, node)
 ): Path | null {
-  const network = node.type === 'VECTOR' ? node.vectorNetwork : null
-  const pattern = normalizeDashPattern(stroke.dashPattern)
-  const centred = stroke.align === 'CENTER' || (network !== null && isOpenVectorNetwork(network))
+  const pattern = dashCycle(stroke.dashPattern)
+  const centred = stroke.align === 'CENTER' || isOpenVector(node)
   const scale = centred ? 1 : 2
-  const source = strokeSource(r, graph, node)
   if (!source) return null
   const options = (width: number) => ({
     width,
@@ -92,7 +96,8 @@ function strokeBand(
     miter_limit: node.strokeMiterLimit
   })
   try {
-    if (node.independentStrokeWeights) {
+    // A vector keeps one weight, whatever its side weights say, as the canvas draws it.
+    if (drawsStrokeSides(node)) {
       const ring = sidesBand(r, node, scale)
       if (!ring || pattern.length === 0) return ring
       const dashes = dashedSides(r, node, scale, (line, width) =>
@@ -124,7 +129,7 @@ function dashedContours(
   options: Parameters<Path['makeStroked']>[0]
 ): Path | null {
   const builder = new r.ck.PathBuilder()
-  for (const { path, closed } of contours(r, source)) {
+  for (const { path, closed } of pathContours(r.ck, source)) {
     const dashes = dashPath(r, path, pattern, options, closed)
     path.delete()
     if (!dashes) continue
@@ -132,27 +137,6 @@ function dashedContours(
     dashes.delete()
   }
   return builder.detachAndDelete()
-}
-
-/** Each contour of `source` as a path of its own, and whether it closes. */
-function contours(r: SkiaRenderer, source: Path): { path: Path; closed: boolean }[] {
-  const found: { path: Path; closed: boolean }[] = []
-  let current: { builder: PathBuilder; closed: boolean } | null = null
-  const finish = () => {
-    if (current) found.push({ path: current.builder.detachAndDelete(), closed: current.closed })
-    current = null
-  }
-  forEachVerb(r.ck, source, (verb, a) => {
-    if (verb === r.ck.MOVE_VERB) {
-      finish()
-      current = { builder: new r.ck.PathBuilder(), closed: false }
-    }
-    if (!current) return
-    if (verb === r.ck.CLOSE_VERB) current.closed = true
-    appendVerb(r.ck, current.builder, verb, a)
-  })
-  finish()
-  return found
 }
 
 /**
@@ -222,16 +206,5 @@ function sidesBand(r: SkiaRenderer, node: SceneNode, scale: number): Path | null
   const [top, right, bottom, left] = borderWeights(node)
   const weights: SideWeights = [top * scale, right * scale, bottom * scale, left * scale]
   if (weights.every((weight) => weight <= 0)) return null
-  const { outer, inner } = sideStrokeRRects(node, 'CENTER', 0, weights)
-  const builder = new r.ck.PathBuilder()
-  builder.addRRect(outer)
-  const outside = builder.detachAndDelete()
-  if (!inner) return outside
-  const hole = new r.ck.PathBuilder()
-  hole.addRRect(inner)
-  const inside = hole.detachAndDelete()
-  const ring = r.ck.Path.MakeFromOp(outside, inside, r.ck.PathOp.Difference)
-  outside.delete()
-  inside.delete()
-  return ring
+  return sideStrokeRingPath(r, node, 'CENTER', 0, weights)
 }

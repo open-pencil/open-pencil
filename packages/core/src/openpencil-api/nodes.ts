@@ -18,7 +18,7 @@ import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { assertTextFontsLoaded } from '#core/figma-api/fonts/loaded'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 import type { MarkdownReader } from '#core/text/markdown'
 
 import { nodeOf, type NodeRef } from './behaviours'
@@ -119,5 +119,5 @@ export function writeTextMarkdown(
   const node = nodeOf(graph, ref)
   const changes = textMarkdownChanges(node, markdown, read)
   assertTextFontsLoaded('setTextMarkdown', { ...node, ...changes })
-  editNode(graph, node, { ...changes, ...textAutoResizeChanges(node, changes) })
+  editNode(graph, node, { ...changes, ...textAutoResizeChanges(graph, node, changes) })
 }

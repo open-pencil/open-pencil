@@ -1,0 +1,1 @@
+- Styles and other layers a collaborator adds or changes on a page you have not opened now show up in your document and are kept when you save.

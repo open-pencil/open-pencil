@@ -59,8 +59,8 @@ export function createAITools(
   return toolsToAI(
     aiToolDefinitions,
     {
-      getFigma: () => {
-        const figma = makeFigmaFromStore(store, runPageId(store))
+      getFigma: (signal) => {
+        const figma = makeFigmaFromStore(store, runPageId(store), signal)
         figma.changeBaseline = (pageId) => {
           const baseline = runBaseline(store, pageId)
           return baseline ? graphFromPageSnapshot(store.graph, baseline) : null
@@ -95,7 +95,7 @@ export function createAITools(
             tool: entry.tool,
             durationMs: entry.durationMs,
             mutates: entry.mutates,
-            failed: Boolean(entry.error)
+            failed: entry.error !== undefined
           },
           diagnosticContext,
           entry.cause

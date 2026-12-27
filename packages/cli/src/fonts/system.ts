@@ -14,6 +14,7 @@ import {
   type SfntFace
 } from '@open-pencil/core/text'
 import { appendAll } from '@open-pencil/std/arrays'
+import { hasErrorCode } from '@open-pencil/std/errors'
 
 /** Replaces the platform's font folders with these, separated as `PATH` is; empty for none. */
 export const FONT_DIRS_ENV = 'OPENPENCIL_FONT_DIRS'
@@ -88,7 +89,7 @@ export async function systemFontDirectories(
  * Errors that say a folder or link is not there to follow, which a machine without it rightly
  * has: missing, closed to this user, or a link that leads back to itself.
  */
-const MISSING_FOLDER_CODES = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'])
+const MISSING_FOLDER_CODES = ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP']
 
 /**
  * `missing` for a folder or link that is missing or closed to this user; any other failure,
@@ -96,9 +97,7 @@ const MISSING_FOLDER_CODES = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'E
  */
 function unlessMissing<T>(missing: T): (error: unknown) => T {
   return (error) => {
-    if (error instanceof Error && 'code' in error && MISSING_FOLDER_CODES.has(String(error.code))) {
-      return missing
-    }
+    if (hasErrorCode(error, ...MISSING_FOLDER_CODES)) return missing
     throw error
   }
 }

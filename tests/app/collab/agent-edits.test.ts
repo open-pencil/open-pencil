@@ -71,6 +71,27 @@ describe('an agent editing a shared document', () => {
     })
   })
 
+  test('an agent edit whose layer was renamed while it waited still sends its values', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      const download = Promise.withResolvers<undefined>()
+      const edit = host.recordEditAsync({ label: 'Agent: eval' }, async () => {
+        host.graph.updateNode(ids.card, { x: 10 })
+        await host.graph.waitOutsideEdit(download.promise)
+        const brand = expectDefined(host.graph.variables.get(ids.brand), 'Brand')
+        host.graph.willChangeVariable(ids.brand)
+        brand.valuesByMode = { ...brand.valuesByMode, [ids.light]: GREEN }
+      })
+      host.recordEdit({ label: 'Rename' }, () =>
+        host.graph.renameNodes(new Map([[ids.card, 'renamed']]))
+      )
+      download.resolve(undefined)
+      await edit
+      await settle()
+
+      expect(lightBrand(guest, ids.brand, ids.light)).toEqual(GREEN)
+    })
+  })
+
   test('a collaborator’s edit made while a script waits on its own fetch stays out of its step', async () => {
     await withRoom(async ({ host, guest, settle, ids }) => {
       const response = Promise.withResolvers<undefined>()

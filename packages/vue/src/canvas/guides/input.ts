@@ -1,4 +1,4 @@
-import type { Ref } from 'vue'
+import { onScopeDispose, watch, type Ref } from 'vue'
 
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { computeGuideRedline, hitTestGuides } from '@open-pencil/core/canvas'
@@ -12,6 +12,7 @@ interface GuideInputOptions {
   editor: Editor
   canvasToLocal: (cx: number, cy: number, scopeId: string) => { lx: number; ly: number }
   setDrag: (drag: DragState) => void
+  cancelGuideDrag: () => boolean
   setCursor: (cursor: string | null) => void
 }
 
@@ -27,8 +28,38 @@ export function createGuideInput({
   editor,
   canvasToLocal,
   setDrag,
+  cancelGuideDrag,
   setCursor
 }: GuideInputOptions) {
+  /** The pointer is over a ruler strip, whose cursor offers a new guide. */
+  let overRuler = false
+
+  // Cancel on hide, not on release: showing guides again mid-drag must not commit the move.
+  watch(
+    () => editor.state.showGuides,
+    (shown) => {
+      if (shown !== false) return
+      if (cancelGuideDrag() || editor.state.guides.hovered || overRuler) setCursor(null)
+      overRuler = false
+      clearHoverAndPreview()
+      if (editor.state.guides.selected) editor.setSelectedGuide(null)
+    },
+    { flush: 'sync' }
+  )
+
+  // A drag belongs to the page it started on: released after a page switch, it would move or add
+  // a guide on the page left behind. A hovered guide is gone too, so its cursor goes with it; a
+  // ruler stays under the pointer and keeps its own.
+  const stopPageListeners = (['page:changed', 'graph:replaced'] as const).map((event) =>
+    editor.onEditorEvent(event, () => {
+      if (cancelGuideDrag() || editor.state.guides.hovered) setCursor(null)
+      clearHoverAndPreview()
+    })
+  )
+  onScopeDispose(() => {
+    for (const stop of stopPageListeners) stop()
+  })
+
   function viewport() {
     const canvas = canvasRef.value
     return {
@@ -41,6 +72,7 @@ export function createGuideInput({
   }
 
   function hitTest(sx: number, sy: number) {
+    if (editor.state.showGuides === false) return null
     return hitTestGuides(editor.graph, editor.state.currentPageId, viewport(), sx, sy)
   }
 
@@ -73,7 +105,7 @@ export function createGuideInput({
   }
 
   function rulerAxis(sx: number, sy: number): DragGuide['axis'] | null {
-    if (!rulersShown()) return null
+    if (editor.state.showGuides === false || !rulersShown()) return null
     if (sx < RULER_SIZE && sy < RULER_SIZE) return null
     if (sy < RULER_SIZE) return 'y'
     if (sx < RULER_SIZE) return 'x'
@@ -82,6 +114,7 @@ export function createGuideInput({
 
   function updateHover(sx: number, sy: number): string | null {
     const axis = rulerAxis(sx, sy)
+    overRuler = axis !== null
     if (axis) {
       editor.setHoveredGuide(null)
       return cursor(axis)
@@ -207,7 +240,9 @@ export function createGuideInput({
   function deleteSelected(event: KeyboardEvent): boolean {
     if (event.code !== 'Delete' && event.code !== 'Backspace') return false
     const selected = editor.state.guides.selected
-    if (!selected || editor.state.editingTextId) return false
+    if (!selected || editor.state.showGuides === false || editor.state.editingTextId) return false
+    if (editor.graph.pageOf(selected.ownerId) !== editor.state.currentPageId) return false
+    if (resolveEditorProfile(editor.state).layerEdits !== 'all') return false
     if (!editor.removeGuide(selected.ownerId, selected.guideId)) return false
     editor.setSelectedGuide(null)
     event.preventDefault()

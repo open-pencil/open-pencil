@@ -25,7 +25,7 @@ test('full picture invalidation resets tiled font-dependent resources', () => {
   const renderer = asRenderer({
     textPreparationCache,
     textFonts: { readiness: new Map() },
-    wholeScene: { pictures: slotsHolding(scenePicture), version: 1, fontGeneration: 1 },
+    wholeScene: { pictures: slotsHolding(scenePicture), page: null, fontGeneration: 1 },
     nodePictures: new Map([['node', slotsHolding(nodePicture)]]),
     tiledScene: { invalidateStructure: mock() },
     renderedBounds: { clear: mock() }
@@ -52,7 +52,8 @@ test('node picture invalidation removes the changed node picture and keeps its p
       ['parent', slotsHolding(parentPicture)],
       ['child', slotsHolding(childPicture)]
     ]),
-    renderedBounds: { forget: mock() }
+    renderedBounds: { forget: mock() },
+    layoutGrids: { forget: mock() }
   })
 
   invalidateNodePicture(renderer, 'child')
@@ -64,6 +65,7 @@ test('node picture invalidation removes the changed node picture and keeps its p
   expect(childPicture.delete).toHaveBeenCalledTimes(1)
   expect([...renderer.nodePictures.keys()]).toEqual(['parent'])
   expect(renderer.renderedBounds.forget).toHaveBeenCalledWith('child')
+  expect(renderer.layoutGrids.forget).toHaveBeenCalledWith('child')
 
   invalidateNodePicture(renderer, 'child', ['width', 'height', 'x'])
   expect(textPreparationCache.deleteNode).toHaveBeenLastCalledWith('child', {

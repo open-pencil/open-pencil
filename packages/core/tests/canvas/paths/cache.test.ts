@@ -13,6 +13,7 @@ import { createGraphEventSubscription } from '#core/editor/graph-events'
 import { createDefaultEditorState } from '#core/editor/state'
 import { drawRegionToImage, renderNodesToImage } from '#core/io/formats/raster/render'
 import { renderThumbnail } from '#core/io/formats/raster/thumbnail'
+import { drawPresentation } from '#core/present/draw'
 
 const ck = await getCanvasKit()
 
@@ -414,6 +415,34 @@ describe('renderer path caches', () => {
       expect(pixelAt(pixels, 45, 15)).toEqual([255, 255, 255, 255])
       expect(pixelAt(pixels, 15, 45)).toEqual([255, 0, 0, 255])
       graphEvents.unsubscribeFromGraph()
+    })
+  })
+
+  test('redraws vector paths when presenting a replacement graph', () => {
+    const before = replacementGraph('upper-right')
+    const after = replacementGraph('lower-left')
+    for (const { graph, pageId } of [before, after]) {
+      graph.createNodeWithId('slide', 'FRAME', pageId, {
+        width: 60,
+        height: 60,
+        fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
+      })
+      graph.reparentNode('reused-vector', 'slide')
+    }
+    const scene = {
+      slides: [{ id: 'slide', frame: { x: 0, y: 0, opacity: 1, dim: 0 } }],
+      layers: new Map()
+    }
+    withRenderer(before.pageId, (renderer) => {
+      drawPresentation(renderer, before.graph, scene)
+      const beforePixels = surfacePixels(renderer)
+      drawPresentation(renderer, after.graph, scene)
+      const afterPixels = surfacePixels(renderer)
+
+      expect(pixelAt(beforePixels, 192, 64)).toEqual([255, 0, 0, 255])
+      expect(pixelAt(beforePixels, 64, 192)).toEqual([255, 255, 255, 255])
+      expect(pixelAt(afterPixels, 192, 64)).toEqual([255, 255, 255, 255])
+      expect(pixelAt(afterPixels, 64, 192)).toEqual([255, 0, 0, 255])
     })
   })
 

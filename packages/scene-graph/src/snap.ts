@@ -1,4 +1,4 @@
-import { rotatedBBox } from './geometry'
+import { getNodeWorldBounds } from './coordinate'
 import type { Rect } from './primitives'
 import type { SceneNode } from './types'
 
@@ -20,7 +20,15 @@ export interface SnapResult {
 }
 
 function getEdges(node: SceneNode) {
-  return rotatedBBox(node.x, node.y, node.width, node.height, node.rotation)
+  const { x, y, width, height } = getNodeWorldBounds(node)
+  return {
+    left: x,
+    right: x + width,
+    top: y,
+    bottom: y + height,
+    centerX: x + width / 2,
+    centerY: y + height / 2
+  }
 }
 
 // Pairwise edge/center matching intentionally keeps both axes in one pass.

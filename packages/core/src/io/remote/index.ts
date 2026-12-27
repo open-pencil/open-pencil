@@ -1,3 +1,4 @@
+export { parseWebAddress } from './address'
 export { readBoundedBody, type BoundedBodyOptions } from './body'
 export {
   fetchRemoteFile,

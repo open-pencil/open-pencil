@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { PenNode } from '@open-pencil/pen'
+import { instanceLayerSource } from '@open-pencil/scene-graph/instances'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { parseDocument } from '../helpers/document'
@@ -51,7 +52,10 @@ describe('parsePenFile — components that are refs', () => {
       itemSpacing: 4,
       paddingLeft: 4
     })
-    expect(graph.getChildren('use').map((child) => child.componentId)).toEqual(['first', 'second'])
+    expect(graph.getChildren('use').map((child) => instanceLayerSource(graph, child)?.id)).toEqual([
+      'first',
+      'second'
+    ])
   })
 
   test('applies a use’s overrides keyed by the middle component’s layers', () => {

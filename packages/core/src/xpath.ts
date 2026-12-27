@@ -33,6 +33,7 @@ const QUERYABLE_ATTRS = [
   'paddingRight',
   'strokeWeight',
   'rotation',
+  'skew',
   'locked',
   'blendMode',
   'text',

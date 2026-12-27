@@ -21,8 +21,11 @@ export interface TarballInspection {
   tarballPath: string
 }
 
+/** Each command a package installs and its file; npm names a string `bin` for the bare name. */
 export function packageBinTargets(manifest: PackageManifest): Record<string, string> {
-  if (typeof manifest.bin === 'string') return { [manifest.name]: manifest.bin }
+  if (typeof manifest.bin === 'string') {
+    return { [manifest.name.replace(/^@[^/]+\//, '')]: manifest.bin }
+  }
   return manifest.bin ?? {}
 }
 

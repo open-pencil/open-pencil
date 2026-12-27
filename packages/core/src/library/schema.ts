@@ -5,7 +5,7 @@ import { colorProfileSchema } from '@open-pencil/scene-graph/color'
 
 import { decodeStoredLibraryValue } from './serialization'
 import type { SerializedComponentLibraryRevision } from './serialization'
-import { COMPONENT_LIBRARY_SCHEMA_VERSION } from './types'
+import { READABLE_LIBRARY_SCHEMA_VERSIONS } from './types'
 import type { LibrarySummary, StoredLibraryLatestManifest } from './types'
 
 const serializedNodeShapeSchema = v.looseObject({
@@ -44,6 +44,9 @@ const serializedCollectionSchema = v.custom<VariableCollection>((value) =>
 
 const serializedBytesSchema = v.instance(Uint8Array)
 
+/** A format version this build reads, kept as published, since the revision ID hashes it. */
+const schemaVersionSchema = v.picklist(READABLE_LIBRARY_SCHEMA_VERSIONS)
+
 const libraryAssetDescriptorSchema = v.object({
   key: v.string(),
   type: v.picklist(['COMPONENT', 'COMPONENT_SET', 'STYLE', 'VARIABLE_COLLECTION']),
@@ -56,7 +59,7 @@ const libraryAssetDescriptorSchema = v.object({
 
 export const serializedLibraryRevisionSchema = v.object({
   manifest: v.object({
-    schemaVersion: v.literal(COMPONENT_LIBRARY_SCHEMA_VERSION),
+    schemaVersion: schemaVersionSchema,
     libraryId: v.string(),
     name: v.string(),
     revisionId: v.string(),
@@ -91,6 +94,6 @@ export const librarySummarySchema = v.object({
 }) satisfies v.GenericSchema<unknown, LibrarySummary>
 
 export const storedLibraryLatestManifestSchema = v.object({
-  schemaVersion: v.literal(COMPONENT_LIBRARY_SCHEMA_VERSION),
+  schemaVersion: schemaVersionSchema,
   summary: librarySummarySchema
 }) satisfies v.GenericSchema<unknown, StoredLibraryLatestManifest>

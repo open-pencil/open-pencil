@@ -25,6 +25,8 @@ const PATCHABLE_NODE_KEYS = new Set<keyof SceneNode>([
   'isMask',
   'fills',
   'strokes',
+  // Marks such as an icon's or a web page's, which rows show.
+  'pluginData',
   ...LAYER_OUTLINE_FIELDS
 ])
 

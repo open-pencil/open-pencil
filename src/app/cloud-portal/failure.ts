@@ -15,6 +15,7 @@ export function usePortalFailureMessages() {
     if (values.length === 0) return null
     if (values.includes('access_denied')) return messages.value.failureCancelled
     if (values.includes('enrollment_closed')) return messages.value.failureEnrollmentClosed
+    if (values.includes('email_not_verified')) return messages.value.failureEmailUnverified
     if (values.includes('enrollment_approval_required')) return null
     return messages.value.failureUnavailable
   }

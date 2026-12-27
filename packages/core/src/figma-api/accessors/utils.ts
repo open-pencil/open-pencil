@@ -3,9 +3,16 @@ import type * as v from 'valibot'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { connectorSublayers } from '@open-pencil/scene-graph/connectors'
-import { fitEnclosingGroups, type GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
-import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
+import {
+  fitEnclosingGroups,
+  fitBooleansAroundLayers,
+  type GroupFitOptions
+} from '@open-pencil/scene-graph/group-bounds'
+import {
+  bindingOverrideFields,
+  recordInstanceOverride,
+  refreshInstanceOverrideValues
+} from '@open-pencil/scene-graph/instances'
 import { styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
 import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 import { regionFillChanges } from '@open-pencil/scene-graph/vector-network'
@@ -15,7 +22,7 @@ import { bindGraph, graphOf } from '#core/figma-api/graph'
 import { flushPendingComponentSync } from '#core/figma-api/pending-sync'
 import type { NodeProxyHost } from '#core/figma-api/proxy'
 import { parseFigma } from '#core/figma-api/validation'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 export interface NodeProxyInternals {
   id: symbol
@@ -100,20 +107,21 @@ const GEOMETRY_FIELDS: ReadonlySet<string> = new Set([
   'width',
   'height',
   'rotation',
+  'skew',
   'flipX',
   'flipY'
 ])
 
-/** Refits the groups around a node's parent, as Figma does after a script changes it. */
+/**
+ * Refits the groups and booleans around a node's parent, as Figma does after a script changes it:
+ * the parent's own, and a boolean's past a frame it takes as an operand.
+ */
 export function fitGroupsAround(
   graph: SceneGraph,
   parentId: string | null | undefined,
   options: GroupFitOptions
 ): void {
-  const parent = parentId ? graph.getNode(parentId) : undefined
-  if (parent && FITTED_CONTAINER_TYPES.has(parent.type)) {
-    fitEnclosingGroups(graph, [parent.id], options)
-  }
+  if (parentId) fitEnclosingGroups(graph, [parentId], options)
 }
 
 /** Refit options of the API a proxy belongs to. */
@@ -161,7 +169,8 @@ export function fieldAccessor<F extends keyof SceneNode>(
  * Changes a layer as the plugin API's setters do: auto-sizing text measures its new content, a
  * vector's regions take its new fills, an edit to a style's fields leaves the style, overrides
  * record only what changed, and the groups around a moved or resized layer refit. A change that
- * follows the layer's source, such as a style it uses, records no override.
+ * follows the layer's source, such as a style it uses, records no override, but updates the values
+ * of fields the layer's instance already overrides.
  */
 export function applyLayerChanges(
   g: SceneGraph,
@@ -177,16 +186,21 @@ export function applyLayerChanges(
   ) as Partial<SceneNode>
   if (Object.keys(applied).length === 0) return
   const before = g.getNode(id)
-  Object.assign(applied, textAutoResizeChanges(before, applied))
+  Object.assign(applied, textAutoResizeChanges(g, before, applied))
   if (before) Object.assign(applied, regionFillChanges(before, applied))
   const edit = before ? styleDetachmentChanges(before, applied) : applied
   // Figma overrides only what an edit changes, so setting a layer's own value claims nothing.
   const changed = Object.keys(edit).filter(
     (key) => !before || !isEqual(Reflect.get(edit, key), Reflect.get(before, key))
   )
+  const claimed = before ? [...changed, ...bindingOverrideFields(before, edit)] : changed
   g.updateNode(id, edit)
-  if (recordOverrides) recordInstanceOverride(g, id, changed)
+  if (recordOverrides) recordInstanceOverride(g, id, claimed)
+  else refreshInstanceOverrideValues(g, id, claimed)
+  // A group follows where its layers sit; a boolean's result follows any change to its layers.
   if (Object.keys(edit).some((key) => GEOMETRY_FIELDS.has(key))) {
     fitGroupsAround(g, g.getNode(id)?.parentId, fitOptions)
+  } else {
+    fitBooleansAroundLayers(g, [id], fitOptions)
   }
 }

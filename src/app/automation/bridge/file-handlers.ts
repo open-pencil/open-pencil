@@ -186,20 +186,20 @@ export function createFileHandlers(files?: AutomationFiles) {
     return responseWithTarget({ ok: true, result: { created: true } }, target)
   }
 
-  async function handleOpenFile(args: unknown): Promise<TargetResponse> {
+  async function handleOpenFile(args: unknown, signal?: AbortSignal): Promise<TargetResponse> {
     const path = (args as { path?: string }).path
     if (!path) throw new Error('Missing "path" in args')
     // The opened tab's own store, not the active one: another tab can come to the front while
     // the file is read and decoded.
     let store: EditorStore | undefined
     if (isTauri()) {
-      store = await openFileFromPath(path)
+      store = await openFileFromPath(path, { signal })
     } else if (files) {
       // The browser cannot read the path, so it fetches it from the MCP server, with the same
       // cap and format check as every other browser open.
-      store = await openBrowserFileFromURL(files.url(path), { headers: files.headers })
+      store = await openBrowserFileFromURL(files.url(path), { headers: files.headers, signal })
     } else {
-      store = await openBrowserFileFromURL(resolveBrowserFileURL(path))
+      store = await openBrowserFileFromURL(resolveBrowserFileURL(path), { signal })
     }
     if (!store) throw new Error(`Could not open "${path}"`)
     const target = resolveAutomationTarget(store, undefined)

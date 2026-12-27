@@ -37,8 +37,9 @@ const bindingFieldTheme = {
       false: {}
     },
     derived: {
+      // An outline, not a tint: muted text on a tint falls short of contrast on the dark field.
       true: {
-        pill: 'bg-surface/5 text-muted'
+        pill: 'bg-transparent text-muted ring-1 ring-surface/10 ring-inset'
       },
       false: {}
     }

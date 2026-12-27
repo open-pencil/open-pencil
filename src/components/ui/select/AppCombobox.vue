@@ -17,6 +17,7 @@ import {
 import { tv } from 'tailwind-variants'
 import { computed, ref } from 'vue'
 
+import { useMessages } from '@open-pencil/vue/i18n'
 import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 import { fuzzySearch } from '@open-pencil/vue/shared/search'
 
@@ -56,7 +57,7 @@ const {
   label,
   placeholder,
   searchPlaceholder,
-  emptyLabel = 'No results',
+  emptyLabel,
   disabled = false,
   resultLimit = 100,
   align = 'start',
@@ -64,6 +65,7 @@ const {
   ui
 } = defineProps<AppComboboxProps>()
 
+const common = useMessages('common')
 const modelValue = defineModel<string>({ required: true })
 const open = ref(false)
 const searchTerm = ref('')
@@ -150,7 +152,7 @@ function updateOpen(value: boolean): void {
         <ComboboxViewport :class="styles.viewport({ class: ui?.viewport })">
           <ComboboxEmpty :class="styles.empty({ class: ui?.empty })">
             <slot name="empty" :query="searchTerm">
-              {{ emptyLabel }}
+              {{ emptyLabel ?? common.noResults }}
             </slot>
           </ComboboxEmpty>
           <ComboboxGroup v-for="([group, entries], index) in groupedOptions" :key="group || index">

@@ -46,9 +46,11 @@ const {
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import StrokeEndpointControls from './StrokeEndpointControls.vue'
 import StrokeSettingsPopover from './StrokeSettingsPopover.vue'
 
 const strokeCtx = useStrokeControls()
+const { state: endpoints } = strokeCtx.endpoints
 const { advancedActive } = strokeCtx
 const { nodes: selectedNodes } = useNodeProps()
 /** Empty when the layers align their strokes differently, so the field reads Mixed. */
@@ -71,6 +73,7 @@ function onPickerOpenChange(
   if (!open) commitPaintMutation(binding)
 }
 const panels = useMessages('panels')
+const strokeText = useMessages('panels/stroke')
 const common = useMessages('common')
 const expandedSides = ref(false)
 /** Figma strokes each side apart only on rectangles, frames, components, and instances. */
@@ -131,7 +134,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
           @update:model-value="updateStyle"
         >
           <template #trigger>
-            <IconButton :label="panels.strokeStyle" data-property="stroke-style"
+            <IconButton :label="strokeText.strokeStyle" data-property="stroke-style"
               ><icon-lucide-layout-grid class="size-3.5"
             /></IconButton>
           </template>
@@ -145,7 +148,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
         v-if="stylesVisible && hasStyle"
         :model-value="styleValue"
         :groups="styleGroups"
-        :label="panels.strokeStyle"
+        :label="strokeText.strokeStyle"
         data-property="stroke-style"
         class="mb-1.5"
         @update:model-value="updateStyle"
@@ -245,15 +248,15 @@ function onToggleSides(nodes: readonly SceneNode[]) {
 
       <div v-if="!isMixed && items.length > 0" class="mt-1 flex items-center gap-1.5">
         <AppSelect
-          :label="panels.strokeType"
+          :label="strokeText.strokeType"
           :ui="{ trigger: 'w-22 flex-none' }"
           :model-value="alignValue"
           :placeholder="panels.mixed"
-          :options="strokeCtx.alignOptions"
+          :options="strokeCtx.alignOptions.value"
           data-property="stroke-align"
           @update:model-value="strokeCtx.updateAlign($event as Stroke['align'])"
         />
-        <Tip :label="panels.strokeWeight">
+        <Tip :label="strokeText.strokeWeight">
           <NumberField
             v-if="!sidesShown"
             class="flex-1"
@@ -271,7 +274,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
         />
         <IconButton
           v-if="sidesOffered"
-          :label="panels.strokeSides"
+          :label="strokeText.strokeSides"
           size="xs"
           class="size-6.5 shrink-0"
           :active="expandedSides"
@@ -283,6 +286,13 @@ function onToggleSides(nodes: readonly SceneNode[]) {
       </div>
 
       <StrokeSettingsPopover v-if="isMixed && advancedActive" />
+      <StrokeEndpointControls
+        v-if="endpoints"
+        :endpoints="endpoints"
+        @set="strokeCtx.endpoints.set"
+        @set-all="strokeCtx.endpoints.setAll"
+        @swap="strokeCtx.endpoints.swap"
+      />
 
       <div
         v-if="!isMixed && items.length > 0 && sidesShown"
@@ -296,6 +306,8 @@ function onToggleSides(nodes: readonly SceneNode[]) {
           :min="0"
           :data-property="`stroke-${side}-weight`"
           @update:model-value="strokeCtx.updateBorderWeight(side, $event)"
+          @commit="strokeCtx.commitBorderWeight"
+          @cancel="strokeCtx.cancelBorderWeight"
         />
       </div>
     </PanelSection>

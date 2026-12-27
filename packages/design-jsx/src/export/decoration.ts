@@ -1,7 +1,7 @@
-import type { CharacterStyleOverride, SceneNode } from '@open-pencil/scene-graph'
+import type { CharacterStyleOverride, SceneNode, TextLength } from '@open-pencil/scene-graph'
 
 import { TEXT_DECORATION_STYLE } from '../enums'
-import { AUTO, CURRENT_COLOR } from '../overrides/text'
+import { AUTO, CURRENT_COLOR, textLengthJSX } from '../overrides/text'
 import { paintPropValue } from './paints'
 import type { JSXProp } from './value'
 
@@ -13,6 +13,8 @@ type DecorationStyle = Pick<
   | 'textUnderlineOffset'
   | 'textDecorationSkipInk'
 >
+
+const decorationLengthJSX = (length: TextLength | null) => (length ? textLengthJSX(length) : AUTO)
 
 /**
  * The decoration details set in `style`, as `<Text>` and `<Span>` write them. A decoration
@@ -31,9 +33,9 @@ export function collectDecorationProps(
     props.push(['textDecorationColor', fill ? paintPropValue(fill, node) : CURRENT_COLOR])
   }
   if (style.textDecorationThickness !== undefined)
-    props.push(['textDecorationThickness', style.textDecorationThickness ?? AUTO])
+    props.push(['textDecorationThickness', decorationLengthJSX(style.textDecorationThickness)])
   if (style.textUnderlineOffset !== undefined)
-    props.push(['textUnderlineOffset', style.textUnderlineOffset ?? AUTO])
+    props.push(['textUnderlineOffset', decorationLengthJSX(style.textUnderlineOffset)])
   if (style.textDecorationSkipInk !== undefined)
     props.push(['textDecorationSkipInk', style.textDecorationSkipInk])
 }

@@ -41,9 +41,13 @@ export interface RendererImages {
   cache: ReturnType<typeof createImageCache<Image>>
   /**
    * Images drawn in place of stored ones while they play, such as a shader's live frames, each
-   * with the surface whose GL context holds its texture.
+   * with the surface whose GL context holds its texture and the layers that play it: a copy of a
+   * layer shares its shader's image, and may stand still while the other plays.
    */
-  readonly live: Map<string, { readonly image: Image; surface: Surface }>
+  readonly live: Map<
+    string,
+    { readonly image: Image; surface: Surface; nodeIds: ReadonlySet<string> }
+  >
   /** The document and page whose images the cache and previews hold. */
   memoryGraph: SceneGraph | null
   memoryPage: string | null

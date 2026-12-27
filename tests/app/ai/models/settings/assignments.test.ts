@@ -10,7 +10,7 @@ import {
   type AIModelProfileId,
   type AIModelRole
 } from '@/app/ai/models'
-import { useModelRoleAssignments } from '@/app/ai/models/settings/assignments'
+import { takeOverDesignAgent, useModelRoleAssignments } from '@/app/ai/models/settings/assignments'
 
 test('assignment adapter round-trips disabled and inherited roles', () => {
   const previous = structuredClone({ ...aiModelSettings.value.assignments })
@@ -95,5 +95,33 @@ describe('role options with coding agents', () => {
     expect(assignments.assignmentValue('vision')).toBe('__design__')
     assignments.updateAssignment('fast', 'model-pi')
     expect(assignments.assignmentValue('fast')).toBe('model-pi')
+  })
+
+  // Adding Claude Code left the Design agent on a model that still needed a key, so the chat kept
+  // asking to connect a provider.
+  describe('a model added while the Design agent cannot run', () => {
+    const runsOnly = (id: AIModelProfileId) => async () =>
+      aiModelSettings.value.assignments.design === id
+
+    test('takes over the Design agent, and Vision when it reads images', async () => {
+      const added = aiModelSettings.value.models[1]
+      if (!added) throw new Error('The fixture has no vision model.')
+
+      await takeOverDesignAgent(added, runsOnly('model-acp-vision'))
+
+      expect(aiModelSettings.value.assignments.design).toBe('model-acp-vision')
+      expect(aiModelSettings.value.assignments.vision).toBe('design')
+    })
+
+    test('leaves the assignment alone when it cannot run either, or the current one runs', async () => {
+      const [, added] = aiModelSettings.value.models
+      if (!added) throw new Error('The fixture has no vision model.')
+
+      await takeOverDesignAgent(added, async () => false)
+      expect(aiModelSettings.value.assignments.design).toBe('model-acp')
+
+      await takeOverDesignAgent(added, async () => true)
+      expect(aiModelSettings.value.assignments.design).toBe('model-acp')
+    })
   })
 })

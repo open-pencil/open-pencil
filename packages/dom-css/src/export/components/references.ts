@@ -331,3 +331,12 @@ export function referencedLayers(
   visit(root)
   return used
 }
+
+/** The components a tree's references draw, swapped-in content included, each as often as used. */
+export function referencedComponents(node: ComponentNode): string[] {
+  if (node.type === 'reference') {
+    const swapped = (node.swaps ?? []).flatMap((swap) => swap.content)
+    return [node.component, ...swapped.flatMap(referencedComponents)]
+  }
+  return node.type === 'element' ? node.children.flatMap(referencedComponents) : []
+}

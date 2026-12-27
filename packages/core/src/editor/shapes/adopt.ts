@@ -1,18 +1,9 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@open-pencil/scene-graph/coordinate'
-import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
-
-function covers(outer: Rect, inner: Rect) {
-  return (
-    inner.x >= outer.x &&
-    inner.y >= outer.y &&
-    inner.x + inner.width <= outer.x + outer.width &&
-    inner.y + inner.height <= outer.y + outer.height
-  )
-}
+import { covers } from '#core/geometry/viewport'
 
 function adoptable(container: SceneNode, sibling: SceneNode) {
   if (sibling.id === container.id || sibling.locked) return false

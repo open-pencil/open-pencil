@@ -6,7 +6,6 @@ import { type ComponentPublicInstance, computed, useTemplateRef } from 'vue'
 import { locale, useMessages } from '@open-pencil/vue/i18n'
 import type { LayerNode } from '@open-pencil/vue/primitives/LayerTree'
 
-import { useEditorStore } from '@/app/editor/active-store'
 import {
   showsLayerIssueMark,
   type LayerIssueMark as LayerIssueMarkData
@@ -20,7 +19,7 @@ import LayerTreeActions from './LayerTreeActions.vue'
 import LayerTreeDisclosure from './LayerTreeDisclosure.vue'
 import LayerTreeDropIndicator from './LayerTreeDropIndicator.vue'
 import LayerTreeRowShell from './LayerTreeRowShell.vue'
-import { layerAppliedModes } from './modes/names'
+import { useLayerModes } from './modes/context'
 import { useFullModeBadgeFitsBesideName } from './modes/useBadgeFit'
 import type { LayerTreeChrome, LayerTreeItemActions } from './types'
 import { useLayerTreeUI } from './ui'
@@ -45,13 +44,10 @@ const emit = defineEmits<{
 }>()
 
 const ui = useLayerTreeUI()
-const store = useEditorStore()
+const layerModes = useLayerModes()
 const variables = useMessages('variables/panel')
 const language = useStore(locale)
-const appliedModes = computed(() => {
-  void store.state.sceneVersion
-  return layerAppliedModes(store.graph, node.variableModes, variables.value.numberedCollection)
-})
+const appliedModes = computed(() => layerModes(node.variableModes))
 const firstMode = computed(() => appliedModes.value[0])
 const moreModes = computed(() => appliedModes.value.length - 1)
 const modesLabel = computed(() => {
@@ -83,7 +79,7 @@ const styles = computed(() =>
     dragging: chrome.draggingId === node.id,
     visible: node.visible,
     component: COMPONENT_TYPES.has(node.type),
-    slot: node.slot,
+    slot: node.role === 'slot',
     compactModes: !fullBadgeFits.value,
     childDropTarget:
       chrome.instructionTargetId === node.id && chrome.instruction?.type === 'make-child'

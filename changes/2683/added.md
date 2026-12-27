@@ -1,1 +1,0 @@
-- Generated Vue and React components take their instance-swap properties as slots, falling back to what the design draws, and an instance that swaps in another component passes it as that slot's content (#2683).

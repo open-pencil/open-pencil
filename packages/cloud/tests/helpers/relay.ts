@@ -33,6 +33,7 @@ export type RelayTicketOptions = {
   roomEpoch?: number
   roomId?: string
   expiresInSeconds?: number
+  treeFormat?: number
 }
 
 export async function relayTicket(options: RelayTicketOptions): Promise<string> {
@@ -44,6 +45,7 @@ export async function relayTicket(options: RelayTicketOptions): Promise<string> 
     principal: options.principal,
     permission: options.permission,
     roomEpoch,
+    ...(options.treeFormat !== undefined && { treeFormat: options.treeFormat }),
     serverEnforcedWrites: true
   })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })

@@ -1,7 +1,7 @@
 import { readPluginData, withPluginData } from '../plugin-data/field'
 import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import type { SceneNode } from '../types'
-import type { Icon, IconPaint } from './schema'
+import type { Icon, IconPaint, IconTintPaint } from './schema'
 
 /** The icon a frame draws, or null when it is not an icon or its data is unreadable. */
 export function readIcon(node: SceneNode): Icon | null {
@@ -47,13 +47,23 @@ export function iconNames(nodes: Iterable<SceneNode>): string[] {
 
 /** The paints of an icon path that its icon's color sets; none when it keeps its own colors. */
 export function readIconTint(node: SceneNode): readonly IconPaint[] {
+  return readIconTintPaints(node).map(tintedPaintKind)
+}
+
+/** An icon path's tinted paints as recorded, with their own opacity where it was. */
+export function readIconTintPaints(node: SceneNode): readonly IconTintPaint[] {
   return readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.iconTint) ?? []
+}
+
+/** Which paint a tinted paint entry is. */
+export function tintedPaintKind(entry: IconTintPaint): IconPaint {
+  return typeof entry === 'string' ? entry : entry.paint
 }
 
 /** The path's plugin data with its tinted paints, or removed when there are none. */
 export function withIconTint(
   node: SceneNode,
-  paints: readonly IconPaint[]
+  paints: readonly IconTintPaint[]
 ): SceneNode['pluginData'] {
   return withPluginData(
     node.pluginData,

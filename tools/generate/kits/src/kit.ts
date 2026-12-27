@@ -55,6 +55,29 @@ export const REVEALED = 'data-kit-revealed'
 /** The attribute a use writes its variant in while it depends on what the use renders. */
 export const VARIANT_FROM = 'data-kit-variant-from'
 
+/** The attributes an instance is marked with: what it is an instance of, and which variant. */
+export interface InstanceAttributes {
+  instance: string
+  variant: string
+}
+
+/** Whether every value of a variant is fixed, rather than read from what the use renders. */
+function isFixed(variant: KitInstance['variant']): variant is Record<string, string> {
+  return variant !== undefined && Object.values(variant).every((value) => typeof value === 'string')
+}
+
+/**
+ * The marks of a use that is `instance`: what it is an instance of, and its variant, or, where an
+ * attribute of what it renders decides the variant, what to read once it has mounted.
+ */
+export function instanceMarks(instance: KitInstance, attributes: InstanceAttributes) {
+  const marks: Record<string, string> = { [attributes.instance]: instance.of }
+  const { variant } = instance
+  if (isFixed(variant)) marks[attributes.variant] = variantName(variant)
+  else if (variant) marks[VARIANT_FROM] = JSON.stringify(variant)
+  return marks
+}
+
 /** For each of the kit's modules, which instance a use of each export is, if any, by its props. */
 export type KitInstances = Record<
   string,
@@ -87,8 +110,11 @@ export interface SetProps {
 export interface KitMarks {
   /** Props for an element that becomes a page of the document of its own, named `name`. */
   page: (name: string) => { id: string }
-  /** Props that make a component an instance of the page's component or set `of`, of `variant`. */
-  instance: (of: string, variant?: Readonly<Record<string, string>>) => VariantProps
+  /**
+   * Props that make a component an instance of the page's component or set `of`, of `variant`,
+   * whose values may be read from an attribute of what it renders once mounted.
+   */
+  instance: (of: string, variant?: Readonly<Record<string, KitVariantValue>>) => VariantProps
   /** Props for an element whose layer shows the mode `name` of the kit's variables. */
   mode: (name: string) => { id: string }
   /**
@@ -134,6 +160,12 @@ export interface KitSources {
   stylesheet: string
   /** Each of the kit's modules the page draws with, by name, as files under `root`. */
   modules: Record<string, string>
+  /**
+   * The Storybook stories the page draws its sets from, by the name of the page each draws, as
+   * files: each story that declares `parameters.openpencil` is a set (`stories/schema.ts`). The
+   * stories take the kit's modules from `virtual:kit-modules`.
+   */
+  stories?: Record<string, string>
   /** Import aliases the kit's modules use, such as a project's `@`, as folders. */
   aliases: Record<string, string>
   /**
@@ -182,6 +214,21 @@ export interface KitTheme {
 /** The kit's modules as the page receives them: each module's exports, by module name. */
 export type KitModules = Readonly<Record<string, Readonly<Record<string, unknown>>>>
 
+/** What the worker is asked to render: the page module, the kit's sources, and what it is. */
+export interface RenderRequest {
+  page: string
+  sources: KitSources
+  about: KitAbout
+  /** The module of the kit's `INSTANCES`, when its uses of components are to be instances. */
+  instances?: string
+}
+
+/** What the worker posts back: the page's markup, or why it could not render it. */
+export type RenderReply = { html: string } | { error: string }
+
+/** What draws a kit's page: React, or Vue compiled as the app compiles it. */
+export type KitRenderer = 'react' | 'vue'
+
 /** A UI kit the runner draws: its components rendered to a page, styled, and imported. */
 export interface KitDefinition {
   /** The document's name. */
@@ -190,14 +237,25 @@ export interface KitDefinition {
   license: string
   /** The works the kit is made from, which the document credits, in the order it lists them. */
   credits: readonly KitCredit[]
-  /** The module whose default export draws the page: `(marks, modules, about) => element`. */
+  /**
+   * The module whose default export draws the page: `(marks, modules, about, stories) =>
+   * element` in React, or a component taking them as props in Vue.
+   */
   page: string
+  /** What the page and the kit's modules are written in; React when not given. */
+  renderer?: KitRenderer
+
   /** The ways the page is styled, each a mode of the kit's variables, as its themes switch. */
   modes: readonly ReadHTMLMode[]
   /** Installs the kit's sources, or finds them installed. */
   sources: () => Promise<KitSources>
   /** CSS for the page around the kit's components, after the kit's own stylesheet. */
   css?: string
+  /**
+   * The color variable the document's pages take as their background, by name, as the kit's own
+   * canvas or background color; the editor's default without one.
+   */
+  pageBackground?: string
   /**
    * The module whose `INSTANCES` export says, for the kit's components, which of the page's
    * components or variants each use of one is, so the kit's own examples become instances.
@@ -217,10 +275,8 @@ export function createKitMarks(attributes: {
   return {
     text: (name) => ({ [attributes.text]: name }),
     marksParts: () => ({ [attributes.behaviour]: '{}' }),
-    instance: (of, variant) => ({
-      [attributes.instance]: of,
-      ...(variant ? { [attributes.variant]: variantName(variant) } : {})
-    }),
+    instance: (of, variant) =>
+      instanceMarks({ of, variant: variant && { ...variant } }, attributes),
     page: (name) => ({ id: `${PAGE_PREFIX}${name}` }),
     mode: (name) => ({ id: `${MODE_PREFIX}${name}` }),
     thumbnail: (page) => ({ id: `${THUMBNAIL_PREFIX}${page}` }),

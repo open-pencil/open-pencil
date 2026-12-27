@@ -14,6 +14,7 @@
     reason = "positions within an expansion, and a GUID's halves"
 )]
 
+mod claims;
 mod cleared;
 mod geometry;
 mod maps;
@@ -23,6 +24,7 @@ mod replay;
 mod scale;
 mod styles;
 
+pub(crate) use references::Assets;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -35,15 +37,21 @@ use crate::expand::{Expansion, FieldFilter, Layer, OccurrenceId, Source, Step};
 use crate::index::{Index, NO_GUID, RecordFlags, RecordId};
 use crate::kiwi::{Schema, Span, from_message, from_message_where};
 use crate::model::{
-    ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, StyleId, Vector,
+    ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, NodeValue,
+    StyleId, SymbolData, VariableField, Vector,
 };
+pub use claims::Claim;
 pub use geometry::Geometry;
 use replay::Replay;
 use scale::scale;
+pub use scale::{scaled_length, scaled_through};
 
 /// A component's identity and how it sits in its parent, which an instance does not take from
-/// it (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).
+/// it (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`), nor what an instance
+/// standing in for a component says about its own (`createOccurrence`).
 const UNINHERITED: &[NodeField] = &[
+    NodeField::SymbolData,
+    NodeField::SymbolDataTag,
     NodeField::ComponentKey,
     NodeField::SourceLibraryKey,
     NodeField::PublishId,
@@ -79,8 +87,15 @@ const SCALED_FIELDS: &[NodeField] = &[
     NodeField::FontSize,
     NodeField::LineHeight,
     NodeField::LetterSpacing,
+    NodeField::ParagraphSpacing,
+    NodeField::ParagraphIndent,
+    NodeField::ListSpacing,
+    NodeField::TextDecorationThickness,
+    NodeField::TextUnderlineOffset,
     NodeField::TextData,
     NodeField::DerivedTextData,
+    NodeField::MinSize,
+    NodeField::MaxSize,
     NodeField::DashPattern,
     NodeField::Effects,
     NodeField::Size,
@@ -107,32 +122,137 @@ const STRUCTURAL_FIELDS: &[NodeField] = &[
     NodeField::ComponentPropAssignments,
 ];
 
-/// The fields preparing a record writes besides its style references: what the styles it names
-/// give it, the bindings a deleted text style leaves it, and property references from its map.
+/// The fields preparing a record writes besides its style references and a text style's fields:
+/// what the other styles it names give it, the bindings a deleted text style leaves it, and
+/// property references from its map.
 const PREPARED_FIELDS: &[NodeField] = &[
     NodeField::FillPaints,
     NodeField::StrokePaints,
     NodeField::Effects,
     NodeField::LayoutGrids,
-    NodeField::FontSize,
-    NodeField::FontName,
-    NodeField::LineHeight,
-    NodeField::LetterSpacing,
-    NodeField::TextDecoration,
-    NodeField::TextCase,
-    NodeField::ParagraphSpacing,
-    NodeField::ParagraphIndent,
-    NodeField::ListSpacing,
-    NodeField::LeadingTrim,
     NodeField::ParameterConsumptionMap,
     NodeField::ComponentPropRefs,
 ];
 
-/// Whether a layer applies a field of its entry.
-fn keeps(layer: &Layer, field: NodeField) -> bool {
+/// Fields that place a layer in its parent, which a swapped instance keeps whatever it shows
+/// (`PLACEMENT_FIELDS` in `instance-overrides/occurrence/create.ts`).
+const PLACEMENT_FIELDS: &[NodeField] = &[
+    NodeField::Guid,
+    NodeField::GuidTag,
+    NodeField::ParentIndex,
+    NodeField::Type,
+    NodeField::Phase,
+    NodeField::Name,
+    NodeField::OverrideKey,
+    NodeField::SymbolData,
+    NodeField::SymbolDataTag,
+    NodeField::Transform,
+    NodeField::Size,
+    NodeField::HorizontalConstraint,
+    NodeField::HorizontalConstraintTag,
+    NodeField::VerticalConstraint,
+    NodeField::VerticalConstraintTag,
+    NodeField::StackPositioning,
+    NodeField::StackChildPrimaryGrow,
+    NodeField::StackChildAlignSelf,
+    NodeField::StackChildMarginTop,
+    NodeField::StackChildMarginRight,
+    NodeField::StackChildMarginBottom,
+    NodeField::StackChildMarginLeft,
+];
+
+/// The fields a style reference gives a layer, beside the fill, which a swap drops with it
+/// (`STYLE_VALUES` in `occurrence/swapped.ts`).
+fn style_values(reference: NodeField) -> &'static [NodeField] {
+    match reference {
+        NodeField::StyleIdForStrokeFill => &[NodeField::StrokePaints],
+        NodeField::StyleIdForEffect => &[NodeField::Effects],
+        NodeField::StyleIdForGrid => &[NodeField::LayoutGrids],
+        NodeField::StyleIdForText => styles::TEXT_STYLE_FIELDS,
+        _ => &[],
+    }
+}
+
+/// The record fields a variable binding gives a value, which the record saves as its fallback
+/// (`BOUND_FIELDS` in `occurrence/swapped.ts`).
+fn bound_fields(field: &VariableField) -> &'static [NodeField] {
+    match field {
+        VariableField::CornerRadius => &[NodeField::CornerRadius],
+        VariableField::RectangleTopLeftCornerRadius => &[NodeField::RectangleTopLeftCornerRadius],
+        VariableField::RectangleTopRightCornerRadius => &[NodeField::RectangleTopRightCornerRadius],
+        VariableField::RectangleBottomLeftCornerRadius => {
+            &[NodeField::RectangleBottomLeftCornerRadius]
+        }
+        VariableField::RectangleBottomRightCornerRadius => {
+            &[NodeField::RectangleBottomRightCornerRadius]
+        }
+        VariableField::StrokeWeight => &[NodeField::StrokeWeight],
+        VariableField::BorderTopWeight => &[NodeField::BorderTopWeight],
+        VariableField::BorderBottomWeight => &[NodeField::BorderBottomWeight],
+        VariableField::BorderLeftWeight => &[NodeField::BorderLeftWeight],
+        VariableField::BorderRightWeight => &[NodeField::BorderRightWeight],
+        VariableField::StackSpacing => &[NodeField::StackSpacing],
+        VariableField::StackCounterSpacing => &[NodeField::StackCounterSpacing],
+        VariableField::StackPaddingLeft => {
+            &[NodeField::StackHorizontalPadding, NodeField::StackPadding]
+        }
+        VariableField::StackPaddingTop => {
+            &[NodeField::StackVerticalPadding, NodeField::StackPadding]
+        }
+        VariableField::StackPaddingRight => &[NodeField::StackPaddingRight],
+        VariableField::StackPaddingBottom => &[NodeField::StackPaddingBottom],
+        VariableField::GridRowGap => &[NodeField::GridRowGap],
+        VariableField::GridColumnGap => &[NodeField::GridColumnGap],
+        VariableField::MinWidth | VariableField::MinHeight => &[NodeField::MinSize],
+        VariableField::MaxWidth | VariableField::MaxHeight => &[NodeField::MaxSize],
+        VariableField::Visible => &[NodeField::Visible],
+        VariableField::Opacity => &[NodeField::Opacity],
+        VariableField::TextData => &[NodeField::TextData],
+        VariableField::FontFamily | VariableField::FontStyle => &[NodeField::FontName],
+        VariableField::FontSize => &[NodeField::FontSize],
+        VariableField::LetterSpacing => &[NodeField::LetterSpacing],
+        VariableField::LineHeight => &[NodeField::LineHeight],
+        VariableField::ParagraphSpacing => &[NodeField::ParagraphSpacing],
+        VariableField::ParagraphIndent => &[NodeField::ParagraphIndent],
+        _ => &[],
+    }
+}
+
+/// The fields a swapped instance's record holds as its first component has them: they are no
+/// edit, so the replacement shows its own value there, as in Figma.
+fn unedited(own: &NodeChange, original: &NodeChange) -> Vec<NodeField> {
+    let mut same: Vec<NodeField> = own
+        .values()
+        .filter(|value| {
+            !PLACEMENT_FIELDS.contains(&value.field())
+                && original.values().any(|other| other == *value)
+        })
+        .map(NodeValue::field)
+        .collect();
+    if own.visible().is_some() && own.visible() == original.visible() {
+        same.push(NodeField::Visible);
+    }
+    if own.opacity().is_some() && own.opacity() == original.opacity() {
+        same.push(NodeField::Opacity);
+    }
+    if own.stroke_weight().is_some() && own.stroke_weight() == original.stroke_weight() {
+        same.push(NodeField::StrokeWeight);
+    }
+    if own.stroke_align().is_some() && own.stroke_align() == original.stroke_align() {
+        same.push(NodeField::StrokeAlign);
+    }
+    if own.stroke_join().is_some() && own.stroke_join() == original.stroke_join() {
+        same.push(NodeField::StrokeJoin);
+    }
+    same
+}
+
+/// Whether a layer applies a field of its entry: a replay of an instance's placed distances, size
+/// or modes applies those alone, so the bindings its entry also holds are not applied again.
+pub fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
     let kept = (!only.contains(FieldFilter::INHERITED) || !UNINHERITED.contains(&field))
-        && (!only.contains(FieldFilter::SWAPPED_PAINT)
+        && (!only.contains(FieldFilter::REPLACED_COPIES)
             || !matches!(field, NodeField::FillPaints | NodeField::StyleIdForFill))
         && (!only.contains(FieldFilter::SCALED) || SCALED_FIELDS.contains(&field))
         && (!only.contains(FieldFilter::SIZE) || field == NodeField::Size)
@@ -184,7 +304,7 @@ pub struct Properties<'a> {
     scale_start: Vec<u32>,
     scales: Vec<u32>,
     geometry: TiVec<OccurrenceId, Geometry>,
-    assets: references::Assets<'a>,
+    assets: &'a Assets,
     /// The model's field for each field of the file's `NodeChange`, by position.
     node_fields: Vec<Option<NodeField>>,
     /// Whole records prepared as the reader prepares them, by record: styles, and the records
@@ -202,11 +322,13 @@ pub struct Properties<'a> {
 }
 
 impl<'a> Properties<'a> {
-    pub fn new(
+    /// Made by `Document::properties`, which keeps the asset index this reads.
+    pub(crate) fn new(
         expansion: &'a Expansion<'a>,
         index: &'a Index,
         schema: &'a Schema,
         message: &'a [u8],
+        assets: &'a Assets,
     ) -> crate::Result<Self> {
         let count = expansion.occurrences.len();
         let group = |key: &dyn Fn(&Step) -> Option<OccurrenceId>| {
@@ -248,7 +370,7 @@ impl<'a> Properties<'a> {
             scale_start,
             scales,
             geometry: TiVec::new(),
-            assets: references::Assets::new(index, message),
+            assets,
             node_fields: schema.definitions[index.ids.node_change]
                 .fields
                 .iter()
@@ -333,12 +455,71 @@ impl<'a> Properties<'a> {
         .map_err(|_| Error::Message)?;
         self.prepare(&mut fields, derived, Some(cleared));
         // Only the fields preparing reads or writes can be ones the layer does not apply.
-        for &field in styles::REFERENCES.iter().chain(PREPARED_FIELDS) {
+        let prepared = [
+            styles::REFERENCES,
+            styles::TEXT_STYLE_FIELDS,
+            PREPARED_FIELDS,
+        ];
+        for &field in prepared.into_iter().flatten() {
             if !keeps(layer, field) {
                 fields.clear(field);
             }
         }
         cleared.retain(|&field| keeps(layer, field));
+        let unedited = self.swapped_unedited(layer)?;
+        for &field in &unedited {
+            fields.clear(field);
+        }
+        cleared.retain(|field| !unedited.contains(field));
+        Ok(fields)
+    }
+
+    /// The fields a swapped instance's record layer leaves to the replacement (`unedited`).
+    fn swapped_unedited(&self, layer: &Layer) -> crate::Result<Vec<NodeField>> {
+        let Source::Record(record) = layer.source else {
+            return Ok(Vec::new());
+        };
+        if !layer.only.contains(FieldFilter::REPLACED_COPIES) {
+            return Ok(Vec::new());
+        }
+        let Some(original) = self.index.find(self.index.records[record].component) else {
+            return Ok(Vec::new());
+        };
+        let (prepared, prepared_original) = (self.prepared(record)?, self.prepared(original)?);
+        let mut fields = match (&prepared, &prepared_original) {
+            (Some(own), Some(original)) => unedited(own, original),
+            _ => Vec::new(),
+        };
+        // Preparing drops a reference to a deleted style, so references compare as saved.
+        let (own, original) = (self.record(record)?, self.record(original)?);
+        let reference = |node: &NodeChange, field: NodeField| {
+            node.values().find(|value| value.field() == field).cloned()
+        };
+        for &field in styles::REFERENCES {
+            let saved = reference(&own, field);
+            if saved.is_some() && saved == reference(&original, field) && !fields.contains(&field) {
+                fields.push(field);
+            }
+        }
+        if let Some(prepared) = prepared.as_deref() {
+            // A style the record changed brings its values, whatever they equal; a deleted one
+            // is detached, as the reader detaches it.
+            for &field in styles::REFERENCES {
+                if reference(prepared, field).is_some() && !fields.contains(&field) {
+                    let values = style_values(field);
+                    fields.retain(|field| !values.contains(field));
+                }
+            }
+            // A binding the record keeps falls back to the value it saved.
+            for entry in maps::own_consumption(prepared, prepared_original.as_deref()) {
+                let bound = maps::field_of(&entry).map_or(&[][..], bound_fields);
+                fields.retain(|field| !bound.contains(field));
+            }
+        }
+        // A scaled record saves its lengths in placed units, not the component's.
+        if f64::from(self.index.records[record].scale) != 1.0 {
+            fields.retain(|field| !SCALED_FIELDS.contains(field));
+        }
         Ok(fields)
     }
 
@@ -360,7 +541,7 @@ impl<'a> Properties<'a> {
             records::normalize(entry);
         }
         references::Resolver {
-            assets: &self.assets,
+            assets: self.assets,
             index: self.index,
         }
         .resolve(entry);
@@ -390,6 +571,28 @@ impl<'a> Properties<'a> {
         Ok(Some(prepared))
     }
 
+    /// A record prepared, with its property definitions that name a parent definition completed
+    /// from its ancestors'.
+    pub fn completed(&self, record: RecordId) -> crate::Result<Option<Rc<NodeChange>>> {
+        let prepared = self.prepared(record)?;
+        let inherits = prepared.as_ref().is_some_and(|whole| {
+            let definitions = whole.component_prop_defs().into_iter().flatten();
+            definitions
+                .into_iter()
+                .any(|definition| definition.parent_prop_def_id.is_some())
+        });
+        if !inherits {
+            return Ok(prepared);
+        }
+        let ancestors = self.ancestor_definitions(record)?;
+        Ok(prepared.map(|mut whole| {
+            if let Some(definitions) = Rc::make_mut(&mut whole).component_prop_defs_mut() {
+                records::inherit(definitions, &ancestors);
+            }
+            whole
+        }))
+    }
+
     /// The style a reference names, by its GUID or else its library key, prepared
     /// (`referencedStyle`). A style the file cannot decode names nothing, and neither does a
     /// record that is no style, which is never prepared: a chain of layers naming each other
@@ -408,11 +611,11 @@ impl<'a> Properties<'a> {
         self.prepared(record).ok().flatten()
     }
 
-    /// An instance's complete assignment list, leaving out assignments of slot content the file
-    /// no longer has, which fall back to their component's content.
-    fn assignments(&self, list: u32) -> crate::Result<Vec<ComponentPropAssignment>> {
+    /// The assignments entries hold, leaving out those of slot content the file no longer has,
+    /// which fall back to their component's content.
+    fn assignments(&self, sources: &[Source]) -> crate::Result<Vec<ComponentPropAssignment>> {
         let mut assignments = Vec::new();
-        for &source in &self.expansion.assignment_lists[list as usize] {
+        for &source in sources {
             let Some(span) = self.span(source)? else {
                 continue;
             };
@@ -505,16 +708,21 @@ impl<'a> Properties<'a> {
         Ok(fields)
     }
 
-    fn read(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
-        let expansion = self.expansion;
-        let mut replay = Replay::new();
+    fn replay(&self, occurrence: OccurrenceId, replay: &mut Replay) -> crate::Result<()> {
         for step in self.steps(occurrence)? {
             match step {
                 Step::Layer(layer) => replay.layer(self, layer)?,
                 Step::Scale { factor, .. } => scale(&mut replay.props, factor),
-                Step::Resize { .. } => {}
+                Step::Resize { .. } | Step::Fit { .. } => {}
             }
         }
+        Ok(())
+    }
+
+    fn read(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
+        let expansion = self.expansion;
+        let mut replay = Replay::new();
+        self.replay(occurrence, &mut replay)?;
         let mut props = replay.props;
 
         // Sizes and positions come from the page-wide replay.
@@ -534,10 +742,13 @@ impl<'a> Properties<'a> {
         );
         // An instance names the component it finally expands, though the file may lack it.
         let guid = expansion.occurrences[occurrence].expands;
-        if guid != NO_GUID
-            && let Some(data) = props.symbol_data_mut()
-        {
-            data.symbol_id = Some(GUID::unpacked(guid));
+        if guid != NO_GUID {
+            if props.symbol_data_mut().is_none() {
+                props.set_symbol_data(Some(SymbolData::default()));
+            }
+            if let Some(data) = props.symbol_data_mut() {
+                data.symbol_id = Some(GUID::unpacked(guid));
+            }
         }
         Ok(props)
     }

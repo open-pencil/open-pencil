@@ -1,0 +1,12 @@
+{
+  "attachImages": "Bilder anhängen",
+  "removeImageAttachment": "Bild {name} entfernen",
+  "dropImagesToAttach": "Bilder zum Anhängen ablegen",
+  "dropImagesAfterReply": "Bilder nach der Antwort anhängen",
+  "dropImagesLimit": "Bis zu {count} Bilder pro Nachricht",
+  "viewAttachment": "Anhang {name} anzeigen",
+  "attachmentPreview": "Anhangsvorschau",
+  "closeAttachmentPreview": "Anhangsvorschau schließen",
+  "attachmentImageType": "Wähle ein PNG-, JPEG- oder WebP-Bild.",
+  "attachmentImageSize": "Bilder dürfen höchstens 20 MB groß sein."
+}

@@ -123,8 +123,8 @@ watch(open, (v) => {
     <DropdownMenuTrigger as-child>
       <button
         data-test-id="zoom-dropdown-trigger"
-        class="cursor-pointer rounded px-1.5 py-0.5 text-2xs text-muted tabular-nums hover:bg-hover"
-        :class="paneId ? 'shrink-0' : 'ms-auto'"
+        class="shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-2xs text-muted tabular-nums hover:bg-hover"
+        :class="{ 'ms-auto': !paneId }"
       >
         {{ zoomPercent() }}%
       </button>

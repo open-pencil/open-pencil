@@ -1,7 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
-
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
+
+import preview from '#storybook/preview'
 
 import SettingsGroup from './SettingsGroup.vue'
 import SettingsRow from './SettingsRow.vue'
@@ -13,7 +13,7 @@ interface Args {
   actionLabel?: string
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Settings/Layout/Section',
   component: SettingsSection,
   args: { heading: 'Recovery' },
@@ -34,13 +34,10 @@ const meta = {
         </SettingsSection>
       </div>`
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Default: Story = {}
-export const WithAction: Story = { args: { actionLabel: 'Configure' } }
-export const WithDescription: Story = {
+export const Default = meta.story()
+export const WithAction = meta.story({ args: { actionLabel: 'Configure' } })
+export const WithDescription = meta.story({
   args: { description: 'Restore your documents after an unexpected shutdown.' }
-}
+})

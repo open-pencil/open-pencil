@@ -1,3 +1,5 @@
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 
 /** Keep at most this much cached fig data on device (metas/thumbs are tiny and stay). */
@@ -38,7 +40,7 @@ export async function evictLocalFigCache(
 
   if (totalBytes <= budgetBytes) return 0
 
-  candidates.sort((a, b) => a.lastUsed.localeCompare(b.lastUsed))
+  candidates.sort((a, b) => compareCodeUnits(a.lastUsed, b.lastUsed))
   let evicted = 0
   for (const candidate of candidates) {
     if (totalBytes <= budgetBytes) break

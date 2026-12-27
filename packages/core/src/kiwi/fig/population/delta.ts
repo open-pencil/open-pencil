@@ -37,9 +37,9 @@ export function installFigMutationJournal(graph: SceneGraph): FigMutationJournal
       if (!(field in snapshot)) Object.assign(snapshot, { [field]: structuredClone(node[field]) })
     }
   }
-  graph.createNode = (type, parentId, overrides) => {
+  graph.createNode = (type, parentId, overrides, id) => {
     touch(parentId, ['childIds'])
-    const node = original.createNode(type, parentId, overrides)
+    const node = original.createNode(type, parentId, overrides, id)
     created.add(node.id)
     return node
   }
@@ -50,7 +50,8 @@ export function installFigMutationJournal(graph: SceneGraph): FigMutationJournal
     return node
   }
   graph.updateNode = (id, changes) => {
-    const node = graph.getNode(id)
+    // New layers travel whole, so only existing ones need field snapshots.
+    const node = created.has(id) ? undefined : graph.getNode(id)
     if (node) {
       const fields = (Object.keys(changes) as (keyof SceneNode)[]).filter(
         (field) => !isEqual(node[field], changes[field])

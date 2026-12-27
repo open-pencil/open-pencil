@@ -3,6 +3,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { documentSurfaceFor, presentDocumentSurface } from '#core/canvas/renderer/document-surface'
 import { withWorldViewport } from '#core/canvas/renderer/picture'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { useNodePictureGraph } from '#core/canvas/renderer/state'
 
 import type { PlayerScene } from './player'
 
@@ -34,6 +35,9 @@ export function placeSlide(
  * faded too. The renderer's viewport size and pixel ratio are the window's.
  */
 export function drawPresentation(r: SkiaRenderer, graph: SceneGraph, scene: PlayerScene): void {
+  r.nodePaths.useGraph(graph)
+  useNodePictureGraph(r, graph)
+  r.nodePaths.releaseUncached()
   r.useDocumentColorSpace(graph.documentColorSpace)
   r.syncFontGeneration()
   r.flushDecodedPreviews(graph)

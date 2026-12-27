@@ -2,6 +2,7 @@ import { tsPlugin } from '@sveltejs/acorn-typescript'
 import { Parser } from 'acorn'
 import { print } from 'esrap'
 import ts from 'esrap/languages/ts'
+import jsesc from 'jsesc'
 
 /** An ESTree or TS-ESTree node, as acorn parses it and esrap prints it. */
 export interface SyntaxNode {
@@ -90,8 +91,33 @@ export function fill<T extends SyntaxNode>(
   return visit(template) as T
 }
 
+/**
+ * A copy whose strings are spelled by `jsesc` in `quotes`, so every string prints the same way and
+ * none can close or swallow the `<script>` element a module may be embedded in, such as a Vue
+ * component's: `</script` and `<!--` are written so JavaScript reads them back unchanged. Template
+ * literals print as parsed: they are the exporter's own source, so values must go in as strings.
+ */
+export function withQuotedStrings(node: SyntaxNode, quotes: 'single' | 'double'): SyntaxNode {
+  const copy: SyntaxNode = { ...node }
+  if (node.type === 'Literal' && typeof node.value === 'string')
+    copy.raw = jsesc(node.value, { quotes, wrap: true, isScriptContext: true, minimal: true })
+  // A JSX attribute's string has no escapes, so the printer quotes it as it is.
+  if (node.type === 'JSXAttribute' && isNode(node.value) && node.value.type === 'Literal') {
+    const { raw: _raw, ...value } = node.value
+    return { ...node, value }
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (Array.isArray(value))
+      copy[key] = value.map((item: unknown) =>
+        isNode(item) ? withQuotedStrings(item, quotes) : item
+      )
+    else if (isNode(value)) copy[key] = withQuotedStrings(value, quotes)
+  }
+  return copy
+}
+
 export function printModule(program: SyntaxNode): string {
-  return print(program, ts(), { indent: '  ' }).code
+  return print(withQuotedStrings(program, 'single'), ts(), { indent: '  ' }).code
 }
 
 /** One expression, as a template binding or another host language embeds it. */

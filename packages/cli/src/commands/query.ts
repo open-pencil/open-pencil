@@ -8,6 +8,7 @@ import { loadToolResult } from '#cli/tool-data'
 
 export default defineCommand({
   meta: {
+    name: 'query',
     description: 'Query nodes using XPath selectors'
   },
   args: {

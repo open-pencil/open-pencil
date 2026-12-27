@@ -2,12 +2,13 @@ import { expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
+import { measureTextHeadlessly } from '@open-pencil/core/io/formats/raster'
 import { getTextMeasurer } from '@open-pencil/core/layout'
 import { fontManager } from '@open-pencil/core/text'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
-import { editDocument, measureTextHeadlessly } from '#cli/headless'
+import { editDocument } from '#cli/headless'
 
 test('sizes the text an edit writes in the fonts its characters load after it', async () => {
   // A family nothing loaded yet, as a script's new characters need a web font fetched again.

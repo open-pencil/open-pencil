@@ -14,5 +14,5 @@ export interface ChatSubmission {
 /** The part of the AI SDK Chat that submissions drive. */
 export type ChatInstance = Pick<
   Chat<UIMessage>,
-  'messages' | 'sendMessage' | 'stop' | 'regenerate' | 'status'
+  'messages' | 'sendMessage' | 'stop' | 'regenerate' | 'status' | 'addToolApprovalResponse'
 >

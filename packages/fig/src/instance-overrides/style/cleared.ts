@@ -1,4 +1,5 @@
 import type { STYLE_REFERENCE_FIELDS } from '#fig/document/style-dependencies'
+import { FONT_FEATURE_FIELDS } from '#fig/node-change/font/features'
 import { isPlainObject } from 'es-toolkit'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -22,13 +23,11 @@ export const STYLE_GOVERNED_FIELDS = {
     'textTracking',
     'textDecoration',
     'textCase',
-    'fontVariantCommonLigatures',
-    'fontVariantContextualLigatures',
-    'toggledOnOTFeatures',
-    'toggledOffOTFeatures',
+    ...FONT_FEATURE_FIELDS,
     'paragraphSpacing',
     'paragraphIndent',
-    'listSpacing'
+    'listSpacing',
+    'leadingTrim'
   ],
   styleIdForEffect: ['effects'],
   styleIdForGrid: ['layoutGrids']

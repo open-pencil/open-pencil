@@ -33,6 +33,36 @@ async function saveAndReopen(graph: SceneGraph) {
 }
 
 describe('owned node previews', () => {
+  test('undo and redo drop an open preview, which then records nothing', () => {
+    const editor = createEditor()
+    try {
+      const { id } = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+        width: 100
+      })
+      const width = () => editor.graph.getNode(id)?.width
+      editor.updateNodeWithUndo(id, { width: 200 }, 'Resize')
+
+      const undone = editor.beginNodePreview('Resize')
+      undone.update(id, { width: 300 })
+      editor.undoAction()
+      undone.update(id, { width: 310 })
+      undone.commit()
+      expect(width()).toBe(100)
+
+      const redone = editor.beginNodePreview('Resize')
+      redone.update(id, { width: 300 })
+      editor.redoAction()
+      redone.commit()
+      expect(width()).toBe(200)
+      expect(editor.undo.canRedo).toBe(false)
+      editor.undoAction()
+      expect(width()).toBe(100)
+      expect(editor.undo.canUndo).toBe(false)
+    } finally {
+      editor.dispose()
+    }
+  })
+
   test('publishes layout children with their layout provenance and preserves one-step undo', () => {
     const editor = createEditor()
     try {

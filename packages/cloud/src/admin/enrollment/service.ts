@@ -168,8 +168,33 @@ export function createEnrollmentService(
       })
     },
     statusForEmail,
-    async isApproved(email: string): Promise<boolean> {
-      return (await statusForEmail(email)) === 'approved'
+    /**
+     * The enrollment of an account's address, or `unverified` while the account has not proved it
+     * owns that address: an approval is for whoever owns the address, so an account that only
+     * claims it gets nothing from one, nor may ask for one under that address.
+     */
+    async statusForAccount(userId: string): Promise<EnrollmentStatus | 'unverified' | null> {
+      const row = await database
+        .selectFrom('user')
+        .leftJoin('enrollment', (join) =>
+          join.on((expression) =>
+            expression(
+              'enrollment.emailNormalized',
+              '=',
+              expression.fn<string>('lower', [expression.fn<string>('btrim', ['user.email'])])
+            )
+          )
+        )
+        .select(['user.emailVerified', 'enrollment.status'])
+        .where('user.id', '=', userId)
+        .executeTakeFirst()
+      if (!row) return null
+      if (!row.emailVerified) return 'unverified'
+      return row.status
+    },
+    /** Whether an account may use an approval-mode deployment: its verified address is approved. */
+    async isApproved(userId: string): Promise<boolean> {
+      return (await service.statusForAccount(userId)) === 'approved'
     },
     /** A page of requests in one status, newest first, with how many match the search in each. */
     async list(query: AdminListQuery<EnrollmentStatus> = {}) {
@@ -240,6 +265,7 @@ export function createEnrollmentService(
                 .selectFrom('user')
                 .select('id')
                 .where('email', '=', current.emailNormalized)
+                .where('emailVerified', '=', true)
                 .executeTakeFirst()
             : undefined
         const row = await transaction

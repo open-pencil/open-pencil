@@ -27,9 +27,14 @@ describe('evaluateNumberExpression', () => {
     expect(value('2 * -(3 + 1)')).toBe(-8)
   })
 
-  test('evaluates leading operators relative to the current value', () => {
-    expect(value('+10')).toBe(30)
-    expect(value('-4')).toBe(16)
+  test('reads a leading sign as part of the number', () => {
+    expect(value('-20', -18)).toBe(-20)
+    expect(value('+10', -18)).toBe(10)
+    expect(value('-18-2', -18)).toBe(-20)
+    expect(value('-20+5', -18)).toBe(-15)
+  })
+
+  test('applies a leading multiplication or division to the current value', () => {
     expect(value('*2')).toBe(40)
     expect(value('/4')).toBe(5)
   })
@@ -48,13 +53,18 @@ describe('evaluateNumberExpression', () => {
   })
 
   test('rejects relative expressions for mixed values', () => {
-    expect(evaluateNumberExpression('+10', { current: 0, mixed: true })).toEqual({
+    expect(evaluateNumberExpression('*2', { current: 0, mixed: true })).toEqual({
       ok: false,
       error: 'relative-requires-value'
     })
     expect(evaluateNumberExpression('42', { current: 0, mixed: true })).toEqual({
       ok: true,
       value: 42,
+      kind: 'absolute'
+    })
+    expect(evaluateNumberExpression('-20', { current: 0, mixed: true })).toEqual({
+      ok: true,
+      value: -20,
       kind: 'absolute'
     })
   })

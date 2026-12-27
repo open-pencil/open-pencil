@@ -14,6 +14,8 @@ describe('automation messages', () => {
       { type: 'register' },
       { type: 'request', id: 'call-1', command: 'tool', args: { name: 'get_page_tree' } },
       { type: 'cancel', id: 'call-1' },
+      { type: 'queued', id: 'call-1' },
+      { type: 'started', id: 'call-1' },
       { type: 'response', id: 'call-1', ok: true, result: { pages: 1 }, target: { pageId: '0:1' } },
       { type: 'response', id: 'call-2', ok: false, error: 'Node 9:9 not found' }
     ]

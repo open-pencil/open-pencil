@@ -1,4 +1,4 @@
-import type { Canvas } from '@open-pencil/canvaskit'
+import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { nodeCornerRadii, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import {
@@ -10,7 +10,7 @@ import {
 import { minOf } from '@open-pencil/std/arrays'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
-import { normalizeDashPattern } from '#core/canvas/strokes/draw'
+import { dashCycle } from '#core/canvas/strokes/draw'
 
 /** Arc points per wedge: a chord across at most this many degrees stays clear of the ring. */
 const WEDGE_STEP = 30
@@ -81,6 +81,34 @@ export function sideStrokeRRects(
   return { outer, inner }
 }
 
+/**
+ * The ring of `sideStrokeRRects` as one path, the inner edge cut out of the outer, or null when
+ * the outer edge encloses nothing. A side without weight has both edges on one line; cut out, it
+ * leaves no edge there, where `drawDRRect`'s two edges anti-alias into a faint line on a GPU canvas.
+ */
+export function sideStrokeRingPath(
+  r: SkiaRenderer,
+  node: SceneNode,
+  align: Stroke['align'],
+  grow = 0,
+  weights: SideWeights = borderWeights(node)
+): Path | null {
+  const { outer, inner } = sideStrokeRRects(node, align, grow, weights)
+  const builder = new r.ck.PathBuilder()
+  builder.addRRect(outer)
+  const outside = builder.detachAndDelete()
+  if (!inner) return outside
+  const hole = new r.ck.PathBuilder()
+  hole.addRRect(inner)
+  const inside = hole.detachAndDelete()
+  try {
+    return r.ck.Path.MakeFromOp(outside, inside, r.ck.PathOp.Difference)
+  } finally {
+    outside.delete()
+    inside.delete()
+  }
+}
+
 /** Strokes a frame whose sides have their own weights, as one ring like Figma, dashed or not. */
 export function drawIndividualSideStrokes(
   r: SkiaRenderer,
@@ -88,7 +116,7 @@ export function drawIndividualSideStrokes(
   node: SceneNode,
   stroke: Stroke
 ): void {
-  const pattern = normalizeDashPattern(stroke.dashPattern)
+  const pattern = dashCycle(stroke.dashPattern)
   if (pattern.length > 0 && hasFlatDashes(node, stroke)) {
     drawDashedRectStroke(r, canvas, node, stroke, strokeSideWeights(node, stroke), pattern)
     return
@@ -97,32 +125,34 @@ export function drawIndividualSideStrokes(
     drawDashedSideLines(r, canvas, node, stroke.align)
     return
   }
+  const ring = sideStrokeRingPath(r, node, stroke.align)
   r.strokePaint.setStyle(r.ck.PaintStyle.Fill)
   try {
-    const { outer, inner } = sideStrokeRRects(node, stroke.align)
-    if (inner) canvas.drawDRRect(outer, inner, r.strokePaint)
-    else canvas.drawRRect(outer, r.strokePaint)
+    if (ring) canvas.drawPath(ring, r.strokePaint)
   } finally {
     r.strokePaint.setStyle(r.ck.PaintStyle.Stroke)
+    ring?.delete()
   }
 }
 
 /**
- * A dash pattern stretched to `length` as Figma 126 lays dashes along a side or a line: the length
- * holds a whole number of periods, rounded to the nearest, with half a dash at each end. `offset`
- * is how far before the start the stretched pattern begins.
+ * A dash cycle, from `dashCycle`, stretched to `length` as Figma 126 lays dashes along a side or a
+ * line: the length holds a whole number of cycles, rounded to the nearest, starting with half a
+ * dash. An odd cycle counts once, its dashes and gaps trading places each round, so the line can
+ * end in a gap. `offset` is how far before the start the stretched pattern begins.
  */
 export function fittedDashPattern(
   length: number,
-  pattern: readonly number[]
+  cycle: readonly number[]
 ): { intervals: number[]; offset: number } | null {
-  const period = pattern.reduce((sum, size) => sum + size, 0)
+  const period = cycle.reduce((sum, size) => sum + size, 0)
   if (!(period > 0) || !(length > 0)) return null
   const repeats = Math.max(1, Math.round(length / period))
   const scale = length / (repeats * period)
   // Dashes too fine to count, or a period too small to scale, draw as a solid line.
   if (repeats > MAX_DASH_REPEATS || !(scale > 0) || !Number.isFinite(scale)) return null
-  return { intervals: pattern.map((size) => size * scale), offset: (pattern[0] * scale) / 2 }
+  const pattern = cycle.length % 2 === 0 ? cycle : [...cycle, ...cycle]
+  return { intervals: pattern.map((size) => size * scale), offset: (cycle[0] * scale) / 2 }
 }
 
 /** Where one side's dashes fall along its length, laid out by `fittedDashPattern`. */
@@ -291,7 +321,8 @@ function drawClippedCornerDashes(r: SkiaRenderer, canvas: Canvas, dashed: Dashed
   const share = strokeAlignShare(align)
   const [top, right, bottom, left] = weights.map((weight) => weight * share)
   const [tl, tr, br, bl] = radii
-  const { outer, inner } = sideStrokeRRects(node, align, 0, weights)
+  const ring = sideStrokeRingPath(r, node, align, 0, weights)
+  if (!ring) return
   r.strokePaint.setStyle(r.ck.PaintStyle.Fill)
   const corner = (
     radius: number,
@@ -321,8 +352,7 @@ function drawClippedCornerDashes(r: SkiaRenderer, canvas: Canvas, dashed: Dashed
     try {
       canvas.clipRect(box, r.ck.ClipOp.Intersect, true)
       canvas.clipPath(wedges, r.ck.ClipOp.Intersect, true)
-      if (inner) canvas.drawDRRect(outer, inner, r.strokePaint)
-      else canvas.drawRRect(outer, r.strokePaint)
+      canvas.drawPath(ring, r.strokePaint)
     } finally {
       canvas.restore()
       wedges.delete()
@@ -335,6 +365,7 @@ function drawClippedCornerDashes(r: SkiaRenderer, canvas: Canvas, dashed: Dashed
     corner(bl, bl, h - bl, 90, r.ck.LTRBRect(-left, h - bl, bl, h + bottom))
   } finally {
     r.strokePaint.setStyle(r.ck.PaintStyle.Stroke)
+    ring.delete()
   }
 }
 

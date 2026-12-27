@@ -1,6 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { fn } from 'storybook/test'
 import { ref } from 'vue'
+
+import preview from '#storybook/preview'
 
 import CloudConnectDialog from './CloudConnectDialog.vue'
 import type {
@@ -36,7 +37,7 @@ const TEAM: CloudConnectServer = {
   approvalRequired: false
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Cloud/Connect Dialog',
   tags: ['autodocs'],
   args: {
@@ -78,26 +79,23 @@ const meta = {
         />
       </div>`
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const ChooseServer = meta.story()
 
-export const ChooseServer: Story = {}
-
-export const TeamServerAddress: Story = {
+export const TeamServerAddress = meta.story({
   args: { kind: 'self-hosted', choosing: false, address: 'https://cloud.studio.example' }
-}
+})
 
-export const Checking: Story = {
+export const Checking = meta.story({
   args: { kind: 'self-hosted', address: 'https://cloud.studio.example', step: 'checking' }
-}
+})
 
-export const NotACloudServer: Story = {
+export const NotACloudServer = meta.story({
   args: { kind: 'self-hosted', address: 'https://studio.example', error: 'not-cloud' }
-}
+})
 
-export const SignIn: Story = {
+export const SignIn = meta.story({
   args: {
     step: 'sign-in',
     choosing: false,
@@ -108,26 +106,26 @@ export const SignIn: Story = {
       approvalRequired: false
     }
   }
-}
+})
 
-export const SignInToTeamServer: Story = {
+export const SignInToTeamServer = meta.story({
   args: { step: 'sign-in', kind: 'self-hosted', choosing: false, canGoBack: true, server: TEAM }
-}
+})
 
-export const WrongPassword: Story = {
-  args: { ...SignInToTeamServer.args, failure: 'invalid-credentials' }
-}
+export const WrongPassword = meta.story({
+  args: { ...SignInToTeamServer.input.args, failure: 'invalid-credentials' }
+})
 
-export const SignUp: Story = {
+export const SignUp = meta.story({
   args: {
     step: 'sign-up',
     kind: 'self-hosted',
     canGoBack: true,
     server: { ...TEAM, approvalRequired: true }
   }
-}
+})
 
-export const CheckEmail: Story = {
+export const CheckEmail = meta.story({
   args: {
     step: 'verify',
     kind: 'self-hosted',
@@ -135,27 +133,27 @@ export const CheckEmail: Story = {
     server: TEAM,
     email: 'ada@studio.example'
   }
-}
+})
 
-export const NotConfirmedYet: Story = {
-  args: { ...CheckEmail.args, failure: 'email-not-verified' }
-}
+export const NotConfirmedYet = meta.story({
+  args: { ...CheckEmail.input.args, failure: 'email-not-verified' }
+})
 
 /** Editors on another address than the server's own can only approve a code in the browser. */
-export const SignInElsewhere: Story = {
+export const SignInElsewhere = meta.story({
   args: {
     step: 'sign-in',
     choosing: false,
     desktop: true,
     server: { ...TEAM, methods: ['google', 'email'], emailPassword: null }
   }
-}
+})
 
-export const ConfirmCodeOnDesktop: Story = {
+export const ConfirmCodeOnDesktop = meta.story({
   args: {
     step: 'device',
     desktop: true,
     server: { ...TEAM, methods: ['google'] },
     device: { code: 'WDJB-MJHT', expiresIn: '9:41' }
   }
-}
+})
