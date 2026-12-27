@@ -84,13 +84,14 @@ test('a frame with nothing to play does not play', () => {
 })
 
 test('a frame in a section plays without the frames around it', () => {
-  const section = editor.graph.createNode('SECTION', editor.state.currentPageId, {
-    timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 4, loop: true, autoplay: true }
-  })
+  const section = editor.graph.createNode('SECTION', editor.state.currentPageId)
   const played = animatedFrame(section.id)
+  editor.graph.updateNode(played.id, {
+    timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 4 }
+  })
   animatedFrame(section.id)
   editor.playFrame(played.id)
-  // Layers in a section play on the section's timeline, which loops at 4 s here.
+  // The frame plays its own timeline, which loops at 4 s here.
   now += 3
   const { frames } = liveFrames(editor.graph, editor.state)
   expect(frames.map(({ frameId, layerIds }) => [frameId, layerIds])).toEqual([

@@ -8,6 +8,7 @@ import {
   hasMotion,
   keyframeEasing,
   motionTimeline,
+  timelineFrame,
   type Keyframe,
   type MotionTarget,
   type MotionTimeline
@@ -81,9 +82,7 @@ export function motionProjection(
  */
 function timelineOwner(graph: SceneGraph, node: SceneNode): SceneNode {
   return (
-    graph.closest(node.id, (each) => each.type === 'SLIDE') ??
-    graph.closest(node.id, (each) => graph.getNode(each.parentId ?? '')?.type === 'CANVAS') ??
-    node
+    graph.closest(node.id, (each) => each.type === 'SLIDE') ?? timelineFrame(graph, node) ?? node
   )
 }
 

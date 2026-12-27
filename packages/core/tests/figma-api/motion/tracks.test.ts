@@ -125,6 +125,15 @@ test('paint and effect tracks read under their paint and effect', () => {
   expect(box.manualKeyframeTracks.effects).toBeUndefined()
 })
 
+test('a layer in a section plays in its frame’s timeline, not the section’s', () => {
+  const { api, frame, box } = scene()
+  const section = api.createSection()
+  section.appendChild(frame)
+  box.setTimelineDuration(frame.id, 5)
+  expect(box.timelines).toEqual([{ id: frame.id, duration: 5 }])
+  expect(frame.timelines).toEqual([{ id: frame.id, duration: 5 }])
+})
+
 test('a layer plays in its top-level frame’s timeline, 2 s long until set', () => {
   const { api, frame, box } = scene()
   expect(box.timelines).toEqual([{ id: frame.id, duration: 2 }])

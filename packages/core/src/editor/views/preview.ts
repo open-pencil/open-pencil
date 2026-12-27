@@ -85,7 +85,7 @@ export function canPlay(graph: SceneGraph, frame: SceneNode): boolean {
   )
 }
 
-/** The timeline a frame plays on: its own, or that of the section around it. */
+/** The timeline a frame plays on: its own, or that of the top-level frame around it. */
 function frameTimeline(graph: SceneGraph, frameId: string) {
   const frame = graph.getNode(frameId)
   return frame ? motionTimeline(timelineFrame(graph, frame) ?? frame) : null

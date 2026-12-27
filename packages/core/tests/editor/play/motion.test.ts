@@ -53,6 +53,16 @@ function animated() {
 }
 
 describe("preview plays frames' timelines", () => {
+  test('a frame in a section plays its own timeline, past the 2 s default', () => {
+    const { editor, looping } = animated()
+    const section = editor.graph.createNode('SECTION', editor.state.currentPageId)
+    editor.graph.reparentNode(looping, section.id)
+    editor.graph.updateNode(looping, { timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 5 } })
+    editor.startPlay()
+    now += 3
+    expect(editor.playTimelineTime(looping)).toBeCloseTo(3)
+  })
+
   test('a frame plays from when preview opens, starting over when it loops', () => {
     const { editor, looping } = animated()
     expect(editor.playTimelineTime(looping)).toBeNull()
