@@ -24,7 +24,7 @@ let expansion = document.expand_page(0).expect("the document has a page");
 let properties = document.properties(&expansion)?;
 for layer in bindings::bound_values(&document, &expansion, &properties, &variables)? {
     let mut fields = (*properties.of(layer.occurrence)?).clone();
-    bindings::apply(&mut fields, &layer.values);
+    bindings::apply(&mut fields, layer.shown());
     println!("{:?}", fields.name());
 }
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -39,7 +39,8 @@ layer binds, with instance overrides and saved sizes applied.
 
 `convert::layer` gives a record's layer fields as the editor's scene graph names them. It leaves out
 what needs the layers around it, such as an instance's recorded overrides, and does not lay out text
-on a path yet.
+on a path yet. `Layer::bind` then shows the values `bindings::bound_values` found for the layer,
+without moving the layers in a frame that takes another size.
 
 `tree::Tree` opens a document's pages one at a time, each with the components it uses, and gives
 every layer its id, its parent, its children, the component it shows, and the component properties
