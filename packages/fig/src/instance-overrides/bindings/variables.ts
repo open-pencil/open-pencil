@@ -49,7 +49,9 @@ export function recordVariableBindingClaims(
   patch: NodeChange
 ): void {
   for (const entry of variableConsumptionEntries(patch)) {
-    if (entry.variableData && !referencesVariable(entry.variableData)) continue
+    // A literal font style takes the place of the component's binding, which a sync would restore.
+    const literalStyle = entry.variableData?.dataType === 'FONT_STYLE'
+    if (entry.variableData && !literalStyle && !referencesVariable(entry.variableData)) continue
     const field = entry.variableField && VARIABLE_BINDING_FIELDS_INVERSE[entry.variableField]
     if (!field) continue
     setLayerOverride(

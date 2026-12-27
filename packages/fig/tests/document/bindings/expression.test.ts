@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { linearVariableExpression } from '#fig/node-change/variable/expression'
+import {
+  linearVariableExpression,
+  visitVariableReferences
+} from '#fig/node-change/variable/expression'
 
 import { nodeChangeToProps } from '@open-pencil/fig/node-change'
 import type { VariableDataEntry } from '@open-pencil/kiwi/fig/codec'
@@ -69,6 +72,14 @@ test('nonlinear, unsupported, overflowing, and unbounded expressions fail rather
   let deep = alias
   for (let index = 0; index < 66; index++) deep = multiply(literal(1), deep)
   expect(() => linearVariableExpression(deep)).toThrow('maximum depth')
+})
+
+test('an expression as deep as one that resolves has its references visited', () => {
+  let deepest = alias
+  for (let index = 0; index < 64; index++) deepest = multiply(literal(1), deepest)
+  const visited: unknown[] = []
+  visitVariableReferences(deepest, (reference) => visited.push(reference))
+  expect(visited).toEqual([linearVariableExpression(deepest)?.reference])
 })
 
 test('STRINGIFY of one alias is that alias, as Figma binds a number to text content', () => {

@@ -117,7 +117,7 @@ export function visitVariableReferences(
     value.fontStyleValue?.asString,
     value.fontStyleValue?.asFloat
   ]) {
-    visitVariableReferences(argument, visit, depth + 1)
+    if (argument) visitVariableReferences(argument, visit, depth + 1)
   }
 }
 

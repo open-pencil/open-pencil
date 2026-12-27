@@ -151,6 +151,7 @@ const boundFont = (...fields: string[]): NodeChange['variableConsumptionMap'] =>
 
 const ROBOTO = { family: 'Roboto', style: 'Regular', postscript: 'Roboto-Regular' }
 const FONT_STYLE_NODE = guid(32)
+const SIZED_FONT_STYLE = guid(33)
 const SECOND_MODE = {
   entries: [{ variableSetID: { guid: COLLECTION }, variableModeID: MODES[1] }]
 }
@@ -161,13 +162,22 @@ async function fontShownInBoth(
   override: Partial<NodeChange> = {}
 ): Promise<SceneNode> {
   const records: NodeChange[] = [
-    ...documentRecords({ [WEIGHT]: [700, 500] }),
+    ...documentRecords({ [SIZE]: [24, 20], [WEIGHT]: [700, 500] }),
     stringVariable(FAMILY, ['Roboto', 'Inter']),
     stringVariable(FACE, ['Medium', 'Bold Italic']),
     textStyle(STYLE, { LINE_HEIGHT: WEIGHT }),
     {
       ...textStyle(FONT_STYLE_NODE, {}),
       parameterConsumptionMap: boundFont('FONT_FAMILY', 'FONT_STYLE')
+    },
+    {
+      ...textStyle(SIZED_FONT_STYLE, {}),
+      parameterConsumptionMap: {
+        entries: [
+          ...(boundTo({ FONT_SIZE: SIZE })?.entries ?? []),
+          ...(boundFont('FONT_FAMILY', 'FONT_STYLE')?.entries ?? [])
+        ]
+      }
     },
     {
       guid: guid(50),
@@ -271,6 +281,21 @@ test('a range of a text shows the font it or its style binds in both readers', a
     }
   })
   expect(text.styleRuns.map(({ style }) => style)).toMatchObject([BOUND_FACE, BOUND_FACE, OWN_FACE])
+})
+
+test('a range drops the glyphs of the font it had, at the size its style gives too', async () => {
+  const text = await fontShownInBoth({
+    ...shapedText(20),
+    textData: {
+      characters: 'A',
+      characterStyleIDs: [1],
+      styleOverrideTable: [
+        { styleID: 1, fontSize: 14, fontName: ROBOTO, styleIdForText: { guid: SIZED_FONT_STYLE } }
+      ]
+    }
+  })
+  expect(text.styleRuns.map(({ style }) => style)).toMatchObject([{ ...BOUND_FACE, fontSize: 20 }])
+  expect(text.derivedTextGlyphs ?? []).toHaveLength(0)
 })
 
 const FIXTURES = [

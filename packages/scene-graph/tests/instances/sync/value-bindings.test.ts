@@ -175,6 +175,20 @@ test('a copy made with a recorded weight keeps it over a font style bound to a v
   expect(again.fontWeight).toBe(700)
 })
 
+test('a sync keeps the weight a copy takes from its own bound font style', () => {
+  const { graph, page, medium, component, label } = labelWithFaceVariables()
+  const placed = expectDefined(graph.createInstance(component.id, page))
+  const [copy] = graph.getChildren(placed.id)
+  graph.updateNode(copy.id, { boundVariables: { fontStyle: medium.id } })
+  recordInstanceOverride(graph, copy.id, [bindingOverrideField('fontStyle')])
+  reconcileVariableBindings(graph)
+  expect([copy.fontStyle, copy.fontWeight]).toEqual(['Medium', 500])
+
+  graph.updateNode(label.id, { opacity: 0.5 })
+  graph.syncInstances(component.id)
+  expect([copy.opacity, copy.fontStyle, copy.fontWeight]).toEqual([0.5, 'Medium', 500])
+})
+
 test("a text's own font binding waits while it uses a text style", () => {
   const { graph, page, family, label } = labelWithFaceVariables()
   const style = graph.createNodeWithId('style:body', 'TEXT', page, {

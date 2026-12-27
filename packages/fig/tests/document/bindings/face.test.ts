@@ -5,7 +5,7 @@ import { materializeDocument } from '#fig/document/materialize'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
@@ -51,9 +51,13 @@ const FACE = {
   ]
 }
 
-/** A text on a page in iOS mode, whose saved font is the one the Android mode gives. */
-function open(text: Record<string, unknown>, styleVariable = {}): SceneNode {
-  const { graph } = materializeDocument([
+/** A page in iOS mode with one text, whose saved font is the one the Android mode gives. */
+function openDocument(
+  text: Record<string, unknown>,
+  styleVariable = {},
+  others: Record<string, unknown>[] = []
+): SceneGraph {
+  return materializeDocument([
     { guid: guid(0), type: 'DOCUMENT', name: 'Document' },
     {
       guid: page,
@@ -85,8 +89,13 @@ function open(text: Record<string, unknown>, styleVariable = {}): SceneNode {
       fontName: { family: 'Roboto', style: 'Regular', postscript: 'Roboto-Regular' },
       textData: { characters: 'Total 42' },
       ...text
-    }
-  ] as NodeChange[])
+    },
+    ...others
+  ] as NodeChange[]).graph
+}
+
+function open(text: Record<string, unknown>, styleVariable = {}): SceneNode {
+  const graph = openDocument(text, styleVariable)
   return expectDefined(graph.getNode(guidToString(layer)), 'text')
 }
 
@@ -138,4 +147,46 @@ test("a face bound to a library's variable resolves, though Figma names it by ke
 
   expect(text.boundVariables.fontStyle).toBe(guidToString(style))
   expect(text).toMatchObject({ fontWeight: 700, italic: true })
+})
+
+test('a sync leaves a font style an override sets itself unbound', () => {
+  const component = guid(20)
+  const banner = guid(21)
+  const literal = {
+    dataType: 'FONT_STYLE',
+    resolvedDataType: 'FONT_STYLE',
+    value: { fontStyleValue: { asString: { dataType: 'STRING', value: { textValue: 'Regular' } } } }
+  }
+  const graph = openDocument(
+    { parentIndex: { guid: component, position: 'a' }, variableConsumptionMap: FACE },
+    {},
+    [
+      { guid: component, type: 'SYMBOL', parentIndex: { guid: page, position: 'b' } },
+      {
+        guid: banner,
+        type: 'INSTANCE',
+        parentIndex: { guid: page, position: 'c' },
+        symbolData: {
+          symbolID: component,
+          symbolOverrides: [
+            {
+              guidPath: { guids: [layer] },
+              fontName: { family: 'Inter', style: 'Regular', postscript: 'Inter-Regular' },
+              variableConsumptionMap: {
+                entries: [{ variableField: 'FONT_STYLE', variableData: literal }]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  )
+  const [copy] = graph.getChildren(guidToString(banner))
+  expect(copy.boundVariables).toEqual({ fontFamily: guidToString(family) })
+
+  graph.updateNode(guidToString(layer), { opacity: 0.5 })
+  graph.syncInstances(guidToString(component))
+  expect(copy.opacity).toBe(0.5)
+  expect(copy.boundVariables).toEqual({ fontFamily: guidToString(family) })
+  expect(copy.fontStyle).toBe('Regular')
 })
