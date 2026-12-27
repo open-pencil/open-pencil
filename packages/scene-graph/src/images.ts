@@ -141,10 +141,23 @@ export function svgDataURL(svg: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }
 
-/** An image's size in pixels, read from its header; null for bytes it cannot read. */
+/** The first Exif orientation that turns an image a quarter; the ones before keep its sides. */
+const FIRST_QUARTER_TURN_ORIENTATION = 5
+
+/** Whether an image's Exif orientation turns it a quarter, so it shows with its sides swapped. */
+export function isQuarterTurned(header: ImageHeader): boolean {
+  return (header.orientation ?? 1) >= FIRST_QUARTER_TURN_ORIENTATION
+}
+
+/**
+ * The size an image shows at, turned by its Exif orientation as the canvas and browsers turn it,
+ * read from its header; null for bytes it cannot read.
+ */
 export function imageSize(data: Uint8Array): Size | null {
   const header = imageHeader(data)
-  return header && { width: header.width, height: header.height }
+  if (!header) return null
+  const { width, height } = header
+  return isQuarterTurned(header) ? { width: height, height: width } : { width, height }
 }
 
 /**

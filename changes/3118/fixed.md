@@ -3,3 +3,4 @@
 - Preview and exported HTML and code keep an auto layout layer above an absolutely placed or overlapped layer before it.
 - A stroke on an image no longer shrinks the image in preview.
 - Preview no longer crashes at times in Safari and the macOS app after entering and leaving it repeatedly.
+- Photos with a rotation flag, as many phones save them, keep their proportions in exported SVG and in tiled, faded, or turned pictures in exported HTML and code.
