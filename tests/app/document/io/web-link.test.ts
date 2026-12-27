@@ -1,5 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test'
 
+import { FigFileTooLargeError } from '@open-pencil/core/io/formats/fig'
+
 import {
   openWebLink,
   openWebLinkFromLocation,
@@ -104,6 +106,19 @@ describe('openWebLink', () => {
     expect(open).toHaveBeenCalledWith(target.file)
     expect(selectByName).toHaveBeenCalledWith('Button/Large/Default')
     expect(notices).toEqual([])
+  })
+
+  test('says how large the file is when it does not fit in memory', async () => {
+    const open = () => Promise.reject(new FigFileTooLargeError(3 * 1024 ** 3))
+    const notices: string[] = []
+
+    await openWebLink(
+      target,
+      { selectByName: () => true, notify: (m) => notices.push(m) },
+      { open }
+    )
+
+    expect(notices).toEqual([expect.stringContaining('the file is 3.0 GB, more than fits')])
   })
 
   test('notifies with the host, not the whole link, when the fetch fails', async () => {

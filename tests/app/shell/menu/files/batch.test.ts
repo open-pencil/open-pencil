@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 
+import { FigFileTooLargeError } from '@open-pencil/core/io/formats/fig'
 import { localeSetting } from '@open-pencil/vue/i18n'
 
 import { openDesignFileBatch } from '@/app/shell/menu/files'
@@ -41,5 +42,17 @@ describe('openDesignFileBatch', () => {
       message: 'Could not open “broken.fig”: Invalid FIG container',
       variant: 'error'
     })
+  })
+
+  test('says how large a file is when it does not fit in memory', async () => {
+    localeSetting.set('en')
+    await openDesignFileBatch(
+      ['huge.fig'],
+      (name) => name,
+      () => Promise.reject(new FigFileTooLargeError(5 * 1024 ** 3))
+    )
+    expect(toast.toasts.value.map(({ message }) => message)).toEqual([
+      'Could not open “huge.fig”: the file is 5.0 GB, more than fits in the memory available. Close other documents or programs and try again.'
+    ])
   })
 })

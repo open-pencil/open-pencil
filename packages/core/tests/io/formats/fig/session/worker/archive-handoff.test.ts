@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from 'bun:test'
+import { expect, mock, spyOn, test } from 'bun:test'
 
 import { exportFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
@@ -95,6 +95,32 @@ test('a file that cannot be read again after the worker failed says it changed w
     )
     await expect(opening).rejects.toThrow('The file changed while it was opening. Open it again.')
     await expect(opening).rejects.toMatchObject({ cause: unreadable })
+  } finally {
+    warn.mockRestore()
+  }
+}, 20000)
+
+test('a worker that refuses the file stops and leaves it to the main thread', async () => {
+  const bytes = await twoPageFile()
+  const buffer = bytes.slice().buffer
+  const readAgain = mock(async () => bytes.slice().buffer)
+  const terminate = mock(() => undefined)
+  const refusing = (): Worker => ({
+    ...workerFailingAfterTransfer(),
+    terminate,
+    postMessage: () => {
+      throw new DOMException('The buffer is too large to transfer', 'DataCloneError')
+    }
+  })
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+
+  try {
+    const opened = await parseFigFileInWorker(buffer, { populate: 'none' }, readAgain, refusing)
+    expect(terminate).toHaveBeenCalledTimes(1)
+    expect(readAgain).not.toHaveBeenCalled()
+    expect(populateFigPage(opened, opened.getPages()[1].id)).toBe(true)
+    expect(secondPageText(opened)).toBe('Second')
+    releaseFigPopulationWorker(opened)
   } finally {
     warn.mockRestore()
   }

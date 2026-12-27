@@ -23,6 +23,7 @@ import type { FigSessionOpenRequest, FigSessionResponse } from '#core/kiwi/fig/s
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
 import { makeDuplicateResourcesLocal } from './duplicate-resources'
+import { readFileBytes } from './file-bytes'
 
 export interface ParseFigFileOptions {
   populate?: 'all' | 'first-page' | 'none'
@@ -71,6 +72,12 @@ export async function parseFigFileViaWorker(
     }
     options.signal?.addEventListener('abort', abort, { once: true })
     const cleanupAbort = () => options.signal?.removeEventListener('abort', abort)
+    const fail = (error: Error) => {
+      cleanupAbort()
+      channel.port1.close()
+      worker.terminate()
+      reject(error)
+    }
 
     channel.port1.onmessage = (e: MessageEvent<FigSessionResponse>) => {
       if (e.data.type === 'page-manifest') {
@@ -79,10 +86,7 @@ export async function parseFigFileViaWorker(
       }
       if (e.data.type !== 'graph') return
       if (e.data.error || !e.data.graph) {
-        cleanupAbort()
-        channel.port1.close()
-        worker.terminate()
-        reject(new ReaderSemanticError(e.data.error ?? 'Worker failed to parse .fig file'))
+        fail(new ReaderSemanticError(e.data.error ?? 'Worker failed to parse .fig file'))
         return
       }
       try {
@@ -110,26 +114,22 @@ export async function parseFigFileViaWorker(
         }
         resolve(graph)
       } catch (error) {
-        cleanupAbort()
-        channel.port1.close()
-        worker.terminate()
-        reject(toError(error))
+        fail(toError(error))
       }
     }
     channel.port1.start()
-    worker.onerror = (err) => {
-      cleanupAbort()
-      channel.port1.close()
-      worker.terminate()
-      reject(new Error(err.message || 'Worker failed to parse .fig file'))
-    }
+    worker.onerror = (err) => fail(new Error(err.message || 'Worker failed to parse .fig file'))
     const request: FigSessionOpenRequest = {
       type: 'open',
       buffer,
       options: { populate: options.populate },
       port: channel.port2
     }
-    worker.postMessage(request, [buffer, channel.port2])
+    try {
+      worker.postMessage(request, [buffer, channel.port2])
+    } catch (error) {
+      fail(toError(error))
+    }
   })
 }
 
@@ -204,9 +204,10 @@ export async function readFigFile(
   options: ParseFigFileOptions = {}
 ): Promise<SceneGraph> {
   options.signal?.throwIfAborted()
-  const buffer = await file.arrayBuffer()
+  const readBytes = () => readFileBytes(file, options.signal)
+  const buffer = await readBytes()
   return parseFigSource(
-    { forReader: () => buffer, forWorker: () => buffer, readAgain: () => file.arrayBuffer() },
+    { forReader: () => buffer, forWorker: () => buffer, readAgain: readBytes },
     options
   )
 }
