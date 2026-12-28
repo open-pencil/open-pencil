@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ToolbarRoot } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, useTemplateRef } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 
 import type { EditorToolDef, Tool } from '@open-pencil/core'
 import {
@@ -63,7 +63,10 @@ const clearance = useToolbarClearance(
 
 const emit = defineEmits<{
   setTool: [tool: Tool]
+  /** The toolbar moved over the canvas to keep under `below`. */
+  moved: []
 }>()
+watch(clearance, () => emit('moved'), { flush: 'post' })
 
 /** The tool a flyout's button shows: the active one if it is in the flyout, else the last used. */
 function selectedTool(tool: EditorToolDef) {
@@ -86,7 +89,7 @@ defineSlots<{
     :data-align="align"
     :data-orientation="toolbarOrientation(side)"
     :class="styles.dock({ class: ui?.dock })"
-    :style="clearance > 0 ? { transform: `translateY(${clearance}px)` } : undefined"
+    :style="clearance"
   >
     <ToolbarRoot
       data-test-id="toolbar"

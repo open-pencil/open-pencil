@@ -47,6 +47,19 @@ test('the pill hides the tools and shows them again', async ({ editor }) => {
   await expect(toolbar(editor)).toBeVisible()
 })
 
+test('a preview beside another view has no tools to show', async ({ editor }) => {
+  const view = editor.getByRole('menuitem', { name: 'View', exact: true })
+  await view.click()
+  await editor.getByRole('menuitem', { name: 'Split right' }).click()
+  await hidePanels(editor)
+  await expect(button(editor, 'Hide toolbar')).toBeVisible()
+
+  await editor.keyboard.press('ControlOrMeta+Alt+Enter')
+  await expect(toolbar(editor)).toHaveCount(0)
+  await expect(button(editor, /^Show UI/)).toBeVisible()
+  await expect(button(editor, /^(Hide|Show) toolbar$/)).toHaveCount(0)
+})
+
 /** How far the toolbar starts below the pill; negative when they meet. */
 async function spaceUnder(pill: Locator, tools: Locator) {
   const above = await pill.boundingBox()
@@ -109,6 +122,20 @@ for (const interfaceScale of [100, 150]) {
       const under = await tools.boundingBox()
       await showPanels(editor)
       await expect.poll(async () => (await tools.boundingBox())?.y).toBeLessThan(under?.y ?? 0)
+    })
+
+    test('a short window keeps the last tool within reach under the pill', async ({ editor }) => {
+      const pill = editor.locator('[data-mode="collapsed"]')
+      const tools = toolbar(editor)
+      await hidePanels(editor)
+      await dockTo(editor, 'Position', 'Left')
+      await dockTo(editor, 'Alignment', 'Middle')
+      await editor.setViewportSize({ width: 1280, height: 420 })
+      await expect.poll(() => spaceUnder(pill, tools)).toBeGreaterThan(0)
+      await expect(tools).toBeInViewport({ ratio: 1 })
+      const last = tools.getByRole('button').last()
+      await last.scrollIntoViewIfNeeded()
+      await expect(last).toBeInViewport({ ratio: 1 })
     })
 
     test('a long document name keeps its buttons in view, above the tools', async ({ editor }) => {

@@ -55,6 +55,7 @@ const toolbarUI = { flyoutContent: flyoutMenuCls.content }
         :below="below"
         :ui="toolbarUI"
         @set-tool="toolbar.setTool"
+        @moved="store.requestRepaint('overlays')"
       >
         <template #action="{ action, side, align }">
           <ToolbarAction :action="action" :side="side" :align="align" :ui="toolbarUI" />

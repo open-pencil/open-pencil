@@ -143,9 +143,12 @@ const canvasAlone = computed(
 // pan-only preview has none. A phone keeps its drawer, which holds the panels and chat.
 const pill = useTemplateRef('pill')
 const showToolbar = computed(() => appPreferences.value.navigation.showToolbar)
-const toolsStay = computed(
-  () => showToolbar.value && resolveEditorProfile(store.state).pointer === 'tools'
-)
+const hasTools = computed(() => resolveEditorProfile(store.state).pointer === 'tools')
+const toolsStay = computed(() => showToolbar.value && hasTools.value)
+const pillToolbar = computed(() => {
+  if (!hasTools.value) return null
+  return showToolbar.value ? 'shown' : 'hidden'
+})
 /**
  * Whether the side panels show. Hiding them keeps the splitter and its canvases mounted, so the
  * canvas keeps its drawing surfaces and split views rather than starting new ones.
@@ -224,7 +227,7 @@ const { pending: roomPending } = useRoomActions()
                 mode="collapsed"
                 :document-name="store.state.documentName"
                 :shortcut="formatShortcut(appMenuShortcut('toggle-ui')) ?? ''"
-                :toolbar-shown="showToolbar"
+                :toolbar="pillToolbar"
                 :chat-open="floatingChat"
                 @show-ui="store.state.showUI = true"
                 @toggle-toolbar="updateNavigationPreferences({ showToolbar: !showToolbar })"
