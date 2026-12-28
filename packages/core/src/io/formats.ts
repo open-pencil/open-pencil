@@ -478,14 +478,12 @@ export const tailwindJSXFormat: IOFormatAdapter<'tailwind-jsx'> = {
     const target = resolveExportNodes(request)
     if (!target) throw new Error('Nothing to export')
     const { sceneNodesToTailwindJSX } = await import('@open-pencil/dom-css/export')
-    const { vectorElementWith } = await import('#core/io/formats/html/vectors')
+    const { drawingServices } = await import('#core/io/formats/html/vectors')
     const data = await withCanvasOutlines(
       request.graph,
       target.nodeIds,
       async ({ booleanOutlines }) =>
-        sceneNodesToTailwindJSX(request.graph, target.nodeIds, {
-          vectorElement: vectorElementWith(booleanOutlines)
-        }),
+        sceneNodesToTailwindJSX(request.graph, target.nodeIds, drawingServices(booleanOutlines)),
       { textStrokes: false }
     )
     if (!data) throw new Error('Nothing to export')
