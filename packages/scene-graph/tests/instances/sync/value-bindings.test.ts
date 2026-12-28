@@ -220,6 +220,44 @@ test('a sync gives a copy the weight of the font style its owner binds it to ins
   expect([copy.fontStyle, copy.fontWeight]).toEqual(['Regular', 400])
 })
 
+test('a copy keeps the optical size its own bound family brought', () => {
+  const { graph, page, component, label } = labelWithFaceVariables()
+  const own = graph.createCollection('Own')
+  const family = graph.createVariable('Family', 'STRING', own.id, 'Fraunces')
+  const placed = expectDefined(graph.createInstance(component.id, page))
+  const [copy] = graph.getChildren(placed.id)
+  graph.updateNode(copy.id, { boundVariables: { fontFamily: family.id } })
+  recordInstanceOverride(graph, copy.id, [bindingOverrideField('fontFamily')])
+  reconcileVariableBindings(graph)
+  // The layer sets an optical size of its family, which the copy's family does not have.
+  graph.updateNode(label.id, { opticalSizeFromFontSize: false })
+  graph.syncInstances(component.id)
+  expect([copy.fontFamily, copy.opticalSizeFromFontSize]).toEqual(['Fraunces', true])
+
+  // One that shows the layer's family takes the layer's optical size too.
+  const same = label.fontFamily
+  for (const mode of Object.keys(family.valuesByMode)) family.valuesByMode[mode] = same
+  reconcileVariableBindings(graph)
+  graph.syncInstances(component.id)
+  expect([copy.fontFamily, copy.opticalSizeFromFontSize]).toEqual([same, false])
+
+  // Nor does a mode the sync brings leave the family of the old one.
+  const mode = expectDefined(graph.createMode(own.id, 'Serif'))
+  family.valuesByMode[mode] = 'Fraunces'
+  graph.updateNode(label.id, { variableModes: { [own.id]: mode } })
+  graph.syncInstances(component.id)
+  expect([copy.fontFamily, copy.opticalSizeFromFontSize]).toEqual(['Fraunces', true])
+})
+
+test('a copy shows the whole style its own binding names in the mode a sync brings', () => {
+  const { graph, component, label, copy, medium } = mediumCopy()
+  const mode = expectDefined(graph.createMode(medium.collectionId, 'Loud'))
+  medium.valuesByMode[mode] = 'Bold Italic'
+  graph.updateNode(label.id, { fontWeight: 300, variableModes: { [medium.collectionId]: mode } })
+  graph.syncInstances(component.id)
+  expect([copy.fontStyle, copy.fontWeight, copy.italic]).toEqual(['Bold Italic', 700, true])
+})
+
 /** A copy whose own binding gives it the style Medium, and the ways a test changes it. */
 function mediumCopy() {
   const made = labelWithFaceVariables()

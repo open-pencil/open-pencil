@@ -140,14 +140,17 @@ export function updateSyncedProps(
   updates: Partial<SceneNode>,
   /** A field the copy keeps as its own, which the sync leaves as it is. */
   kept: (field: string) => boolean = () => false,
-  /** The component's layer, whose letters a text on a path takes while it looks the same. */
+  /**
+   * The component's layer, whose letters a text on a path takes while it looks the same, and whose
+   * optical size a copy of the same family does.
+   */
   source?: SceneNode
 ): void {
   // Read before either resolver, which gives the copy its new modes to resolve in.
   const synced = syncedBindings(graph, target, updates)
   resolveBoundNumbersInPlace(graph, target, updates, kept, synced)
   resolveBoundValuesInPlace(graph, target, updates, kept, synced)
-  keepBoundStyleWhole(graph, target, updates, kept, synced)
+  if (source) keepBoundFaceWhole(graph, target, updates, kept, synced, source)
   if (updates.fills || updates.strokes || updates.boundVariables) {
     applySyncedModes(graph, target, updates)
     keepCopyBoundPaints(graph, target, updates)
@@ -286,24 +289,33 @@ function resolveBoundValuesInPlace(
 }
 
 /**
- * A copy that keeps a font style bound to a variable takes the component's weight and slant from
- * the sync, though the style's name gives them: they go back to what the binding in effect names.
- * A binding that names no style, such as one of a weight, leaves them as the component has them.
+ * A copy that keeps a font family or style bound to a variable takes the rest of the face from its
+ * layer, though the binding in effect gives it too: the weight and slant its style names, and the
+ * optical size of a family other than the layer's. Other modes change the whole face. A binding
+ * that names no style, such as one of a weight, leaves the face as the layer has it.
  */
-function keepBoundStyleWhole(
+function keepBoundFaceWhole(
   graph: SceneGraph,
   target: SceneNode,
   updates: Partial<SceneNode>,
   kept: (field: string) => boolean,
-  { styles, bound }: SyncedBindings
+  { styles, bound, reresolves }: SyncedBindings,
+  source: SceneNode
 ): void {
-  if (!bound.fontStyle || !kept('fontStyle')) return
-  const taken = (['fontWeight', 'italic'] as const).filter((field) => updates[field] !== undefined)
+  const own = (['fontFamily', 'fontStyle'] as const).filter((field) => bound[field] && kept(field))
+  const taken = valueBindingResults(own).filter((field) =>
+    own.some((name) => name === field)
+      ? reresolves
+      : !kept(field) && (reresolves || updates[field] !== undefined)
+  )
   if (taken.length === 0) return
   applySyncedModes(graph, target, updates)
-  // Without the name it holds, the style resolves whole even when its name stays the same.
-  const unnamed = { ...target, ...updates, fontStyle: '' }
-  Object.assign(updates, pick(resolvedValueBindings(graph, unnamed, styles), taken))
+  // Without the names it holds, the face resolves whole even when they stay the same.
+  const unnamed = { ...target, ...updates, fontFamily: '', fontStyle: '' }
+  const face = resolvedValueBindings(graph, unnamed, styles)
+  if (face.fontFamily === source.fontFamily)
+    face.opticalSizeFromFontSize = source.opticalSizeFromFontSize
+  Object.assign(updates, pick(face, taken))
 }
 
 /** Whether the sync sets the copy other modes, which every binding it keeps resolves in. */
