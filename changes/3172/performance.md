@@ -1,0 +1,1 @@
+- The MCP server starts several times faster on Windows, so the desktop app no longer times out waiting for it on a slower PC.
