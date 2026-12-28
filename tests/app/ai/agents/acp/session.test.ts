@@ -41,6 +41,10 @@ const claude = expectDefined(
   ACP_AGENTS.find((agent) => agent.id === 'claude-code'),
   'Claude agent'
 )
+const atomcode = expectDefined(
+  ACP_AGENTS.find((agent) => agent.id === 'atomcode'),
+  'AtomCode agent'
+)
 
 const resumes: InitializeResponse = {
   protocolVersion: 1,
@@ -373,6 +377,26 @@ test('Codex error wording does not classify another agent’s internal error', a
   const error = RequestError.internalError({ details: 'no rollout found for thread id saved' })
   const fake = connection({ resumeError: error })
   await expectRetry(openAgentSession(fake, claude, resumes, { ...request, resume: 'saved' }), error)
+})
+
+test('a session AtomCode does not know retires the saved one', async () => {
+  const resumeError = RequestError.invalidParams('unknown session `saved`')
+  const opening = openAgentSession(connection({ resumeError }), atomcode, resumes, {
+    ...request,
+    resume: 'saved'
+  })
+  expect(await opening.catch((cause: unknown) => cause)).toBeInstanceOf(AgentSessionResumeError)
+})
+
+test('a session another AtomCode still runs remains retryable', async () => {
+  const error = RequestError.invalidParams(
+    'session is active in another atomcode process; close it before resuming'
+  )
+  const fake = connection({ resumeError: error })
+  await expectRetry(
+    openAgentSession(fake, atomcode, resumes, { ...request, resume: 'saved' }),
+    error
+  )
 })
 
 test.each([

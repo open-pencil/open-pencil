@@ -6,7 +6,7 @@ description: Usa Claude Code, Codex, Cursor o un altro agente di programmazione 
 
 # Agenti di programmazione
 
-L’app desktop può usare come IA un agente di programmazione che hai già: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursor](#cursor), [Grok Build](#grok-build), [OpenCode](#opencode) o [Pi](#pi). L’agente gira sul tuo computer con il tuo abbonamento, e OpenPencil gli fornisce gli strumenti per lavorare sulla tela.
+L’app desktop può usare come IA un agente di programmazione che hai già: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursor](#cursor), [Grok Build](#grok-build), [OpenCode](#opencode), [AtomCode](#atomcode) o [Pi](#pi). L’agente gira sul tuo computer con il tuo abbonamento, e OpenPencil gli fornisce gli strumenti per lavorare sulla tela.
 
 Gli agenti di programmazione richiedono l’[app desktop](/it/download): il browser non può avviare programmi sul tuo computer.
 
@@ -107,6 +107,12 @@ Su Windows, usa il comando PowerShell indicato in quella pagina. Esegui `grok lo
 ## OpenCode
 
 OpenCode non richiede alcun connettore: la sua modalità `opencode acp` parla ACP. Installalo dalla [sua documentazione](https://opencode.ai/docs/cli/acp) ed esegui `opencode auth login` una volta per accedere a un provider di modelli. La configurazione guidata non può accedere né mostrare l'account, quindi accedi da un terminale prima della prima chat.
+
+## AtomCode
+
+AtomCode non richiede alcun connettore: la sua modalità `atomcode acp` parla ACP. Installalo dal [suo README](https://github.com/atomgit-atomcode/atomcode#readme) ed esegui `atomcode login` una volta, oppure aggiungi un tuo provider di modelli. La configurazione guidata non può accedere né mostrare l'account, quindi accedi da un terminale prima della prima chat.
+
+AtomCode non può chiedere prima di ogni comando, quindi in OpenPencil lavora senza i suoi strumenti per la shell e per modificare e aprire file. Legge comunque file e pagine web senza chiedere.
 
 ## Pi
 

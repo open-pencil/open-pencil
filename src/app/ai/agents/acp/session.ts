@@ -158,6 +158,12 @@ const codexMissingRolloutSchema = v.union([
   v.object({ code: v.literal(-32603), data: v.object({ details: noRolloutSchema }) })
 ])
 
+/** AtomCode reports a session it does not have as invalid parameters. */
+const atomcodeUnknownSessionSchema = v.object({
+  code: v.literal(-32602),
+  data: v.pipe(v.string(), v.startsWith('unknown session'))
+})
+
 /** The message of an `Error` or of a decoded ACP error, or the value as text. */
 export function acpErrorMessage(e: unknown): string {
   if (e instanceof Error || v.is(acpErrorSchema, e)) return e.message
@@ -218,6 +224,7 @@ function canResume(agentDef: ACPAgentDef, initialized: InitializeResponse): bool
 /** Whether the agent confirms it no longer has the session; anything else may be retried. */
 function isMissingSession(error: unknown, agent: ACPAgentID): boolean {
   if (v.is(resourceNotFoundSchema, error)) return true
+  if (agent === 'atomcode') return v.is(atomcodeUnknownSessionSchema, error)
   return agent === 'codex' && v.is(codexMissingRolloutSchema, error)
 }
 

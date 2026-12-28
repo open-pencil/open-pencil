@@ -154,7 +154,8 @@ describe('local agent discovery', () => {
       ['antigravity', 'not-installed'],
       ['cursor', 'not-installed'],
       ['grok-build', 'not-installed'],
-      ['opencode', 'available']
+      ['opencode', 'available'],
+      ['atomcode', 'not-installed']
     ])
   })
 
@@ -167,7 +168,8 @@ describe('local agent discovery', () => {
       ['antigravity', 'not-installed'],
       ['cursor', 'not-installed'],
       ['grok-build', 'not-installed'],
-      ['opencode', 'not-installed']
+      ['opencode', 'not-installed'],
+      ['atomcode', 'not-installed']
     ])
   })
 

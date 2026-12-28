@@ -308,6 +308,11 @@ pub async fn host_start<R: Runtime>(
             }
         }
     }
+    if let Protocol::Acp(agent, _) = &launch.protocol {
+        agent
+            .write_settings(&workspace)
+            .map_err(|e| format!("Could not write {}'s settings: {e}", agent.name()))?;
+    }
     // The host's environment, not the Linux AppImage's bundled search paths. The MCP server reads
     // its settings from the environment: only the app's may reach it.
     let inherited = crate::system::env::host_env()

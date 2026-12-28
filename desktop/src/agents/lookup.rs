@@ -16,6 +16,7 @@ const EXECUTABLES: &[&str] = &[
     "cursor-agent",
     "grok",
     "opencode",
+    "atomcode",
     "openpencil-mcp-http",
     "openpencil-harness",
     "npm",

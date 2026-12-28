@@ -12,6 +12,12 @@ describe('acpAgentFor', () => {
       args: ['acp'],
       resumesSessions: true
     })
+    expect(acpAgentFor('acp:atomcode')).toMatchObject({
+      id: 'atomcode',
+      command: 'atomcode',
+      args: ['acp'],
+      resumesSessions: true
+    })
   })
 
   test('rejects anything but an exact acp: provider ID', () => {

@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use super::jsonrpc::{self, Id};
-use super::program::Agent;
+use super::program::{is_tool_name, Agent};
 
 /// OpenPencil's MCP server name; `OPEN_PENCIL_MCP_SERVER` in `packages/core`.
 const OWN_SERVER: &str = "open-pencil";
@@ -29,13 +29,14 @@ const SESSION_OPENERS: &[&str] = &[
 
 /// The modes in which an agent runs tools without asking the person, by the values its sessions
 /// offer: Claude Code's `bypassPermissions`, and `auto`, where Claude's own classifier decides;
-/// Codex's `agent-full-access`; and Gemini CLI's `yolo`.
+/// Codex's `agent-full-access`; Gemini CLI's `yolo`; and AtomCode's `bypass`.
 fn never_asks(agent: Agent, value: &str) -> bool {
     matches!(
         (agent, value),
         (Agent::ClaudeCode, "bypassPermissions" | "auto")
             | (Agent::Codex, "agent-full-access")
             | (Agent::GeminiCli, "yolo")
+            | (Agent::AtomCode, "bypass")
     )
 }
 
@@ -45,6 +46,7 @@ fn asking_mode(agent: Agent) -> Option<&'static str> {
     match agent {
         Agent::ClaudeCode | Agent::GeminiCli => Some("default"),
         Agent::Codex => Some("agent"),
+        Agent::AtomCode => Some("build"),
         _ => None,
     }
 }
@@ -534,8 +536,14 @@ impl AcpGate {
     /// Whether the agent's report shows a call to OpenPencil's tools. OpenCode's never do: it asks
     /// for anything a script does with the whole script as the call, and titles a shell call by its
     /// command. Its own rules allow OpenPencil's tools instead (`OPENCODE_RULES` in `program.rs`).
+    /// AtomCode's are read by its own title alone: it titles a shell call `Run <command>`, which a
+    /// command could make look like Antigravity CLI's.
     fn is_own_call(&self, call: &Value) -> bool {
-        self.agent != Agent::OpenCode && is_own_tool_call(call)
+        match self.agent {
+            Agent::OpenCode => false,
+            Agent::AtomCode => is_own_atomcode_call(call),
+            _ => is_own_tool_call(call),
+        }
     }
 
     /// The option that allows a call to OpenPencil's tools once, which leaves the agent's saved
@@ -773,6 +781,14 @@ fn is_own_tool_call(call: &Value) -> bool {
     }
     // Antigravity CLI titles a call `Run mcp_<server>_<tool>`.
     title.starts_with(&format!("Run mcp_{OWN_SERVER}_"))
+}
+
+/// AtomCode titles an MCP call `mcp__<server>__<tool>` and says nothing else of its server. The
+/// title must end with the tool's name, so text that only starts like one is no such call.
+fn is_own_atomcode_call(call: &Value) -> bool {
+    str_at(call, "title")
+        .strip_prefix(&format!("mcp__{OWN_SERVER}__"))
+        .is_some_and(is_tool_name)
 }
 
 #[cfg(test)]
@@ -1242,6 +1258,30 @@ mod tests {
                     FromAgent::Ask(_)
                 ),
                 "{call}"
+            );
+        }
+    }
+
+    #[test]
+    fn allows_only_openpencil_tools_by_atomcode_titles() {
+        let mut gate = gate(Agent::AtomCode);
+        let own = json!({ "toolCallId": "c1", "kind": "other", "title": "mcp__open-pencil__render", "rawInput": { "id": "1:2" } });
+        assert!(matches!(
+            gate.agent_wrote(permission(20, own)),
+            FromAgent::Answer(_)
+        ));
+        let others = [
+            "Run mcp_open-pencil_render; ls",
+            "mcp__open-pencil__render; ls",
+            "mcp__open-pencil__",
+            "mcp__files__write",
+            "team",
+        ];
+        for (id, title) in (21..).zip(others) {
+            let call = json!({ "toolCallId": format!("c{id}"), "title": title });
+            assert!(
+                matches!(gate.agent_wrote(permission(id, call)), FromAgent::Ask(_)),
+                "{title}"
             );
         }
     }

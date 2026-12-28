@@ -22,6 +22,8 @@ pub enum Agent {
     GrokBuild,
     #[serde(rename = "opencode")]
     OpenCode,
+    #[serde(rename = "atomcode")]
+    AtomCode,
 }
 
 impl Agent {
@@ -34,6 +36,7 @@ impl Agent {
             Self::Cursor => "Cursor",
             Self::GrokBuild => "Grok Build",
             Self::OpenCode => "OpenCode",
+            Self::AtomCode => "AtomCode",
         }
     }
 
@@ -46,6 +49,7 @@ impl Agent {
             Self::Cursor => ("cursor-agent", &["acp"]),
             Self::GrokBuild => ("grok", &["agent", "stdio"]),
             Self::OpenCode => ("opencode", &["acp"]),
+            Self::AtomCode => ("atomcode", &["acp"]),
         }
     }
 
@@ -57,6 +61,22 @@ impl Agent {
             }
             _ => BTreeMap::new(),
         }
+    }
+
+    /// Writes the project settings an agent reads from the folder it runs in, for the agents whose
+    /// rules neither their arguments nor their environment can carry.
+    pub fn write_settings(self, workspace: &Path) -> std::io::Result<()> {
+        if self != Self::AtomCode {
+            return Ok(());
+        }
+        let folder = workspace.join(".atomcode");
+        let file = folder.join("settings.json");
+        // Left alone when it is current, so a session starting meanwhile never reads half of it.
+        if std::fs::read_to_string(&file).is_ok_and(|now| now == ATOMCODE_SETTINGS) {
+            return Ok(());
+        }
+        std::fs::create_dir_all(folder)?;
+        std::fs::write(file, ATOMCODE_SETTINGS)
     }
 
     /// The login an agent signs in with outside ACP, for the agents that have one.
@@ -202,6 +222,12 @@ const MCP_APP_TIMEOUT_MS: u32 = 30_000;
 /// last matching rule wins, so the order counts. They come after the person's general rules and
 /// before those they set for one of OpenCode's agents.
 const OPENCODE_RULES: &str = r#"{"permission":{"*":"ask","execute":"allow","question":"allow","todowrite":"allow","open-pencil_*":"allow"}}"#;
+
+/// AtomCode runs most shell commands and edits files without asking, and has no setting that asks
+/// for each, so these project settings take away the tools that do. A `deny` holds in every mode
+/// and over the person's own rules, and reaches the agents AtomCode starts itself. Each tool is
+/// named, since AtomCode 5.3.1 does not count `bash_start` as `bash`.
+const ATOMCODE_SETTINGS: &str = r#"{"permissions":{"deny":["bash","bash_start","pwsh","pwsh_start","write_file","edit_file","parallel_edit_files","search_replace","open_file"]}}"#;
 
 const PUBLIC_REGISTRY: &str = "--registry=https://registry.npmjs.org";
 
@@ -402,7 +428,7 @@ fn companion(name: &str, version: &str) -> Result<String, String> {
     Ok(format!("{name}@{version}"))
 }
 
-fn is_tool_name(name: &str) -> bool {
+pub fn is_tool_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .bytes()
@@ -457,6 +483,24 @@ mod tests {
         assert_eq!(rules["open-pencil_*"], "allow");
         // The last matching rule wins, so the one for everything comes first.
         assert!(launch.env["OPENCODE_CONFIG_CONTENT"].starts_with(r#"{"permission":{"*":"ask","#));
+    }
+
+    #[test]
+    fn starts_atomcode_without_its_shell_and_file_editing_tools() {
+        let workspace = tempfile::tempdir().unwrap();
+        let file = workspace.path().join(".atomcode/settings.json");
+        Agent::OpenCode.write_settings(workspace.path()).unwrap();
+        assert!(!file.exists());
+        Agent::AtomCode.write_settings(workspace.path()).unwrap();
+        // Whatever changed the rules since, the next start puts them back.
+        std::fs::write(&file, "{}").unwrap();
+        Agent::AtomCode.write_settings(workspace.path()).unwrap();
+        let settings: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let denied = settings["permissions"]["deny"].as_array().unwrap();
+        for tool in ["bash", "bash_start", "write_file", "edit_file"] {
+            assert!(denied.iter().any(|name| name == tool), "{tool}");
+        }
     }
 
     #[test]

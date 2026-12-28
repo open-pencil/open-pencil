@@ -8,6 +8,7 @@ export type ACPAgentID =
   | 'cursor'
   | 'grok-build'
   | 'opencode'
+  | 'atomcode'
 
 export interface ACPAgentDef {
   id: ACPAgentID
@@ -108,6 +109,14 @@ export const ACP_AGENTS: ACPAgentDef[] = [
     command: 'opencode',
     args: ['acp'],
     setupURL: 'https://opencode.ai/docs/cli/acp',
+    resumesSessions: true
+  },
+  {
+    id: 'atomcode',
+    name: 'AtomCode',
+    command: 'atomcode',
+    args: ['acp'],
+    setupURL: 'https://github.com/atomgit-atomcode/atomcode',
     resumesSessions: true
   }
 ]

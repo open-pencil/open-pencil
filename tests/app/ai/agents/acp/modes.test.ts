@@ -8,6 +8,7 @@ describe('agentModeKind', () => {
     expect(agentModeKind('claude-code', 'mode', 'auto')).toBe('never-asks')
     expect(agentModeKind('codex', 'mode', 'agent-full-access')).toBe('never-asks')
     expect(agentModeKind('gemini-cli', 'mode', 'yolo')).toBe('never-asks')
+    expect(agentModeKind('atomcode', 'mode', 'bypass')).toBe('never-asks')
   })
 
   test('keeps each agent and option apart', () => {
@@ -17,6 +18,7 @@ describe('agentModeKind', () => {
     expect(agentModeKind('codex', 'mode', 'read-only')).toBe('reads')
     expect(agentModeKind('opencode', 'mode', 'build')).toBe('asks')
     expect(agentModeKind('opencode', 'mode', 'plan')).toBe('plan')
+    expect(agentModeKind('atomcode', 'mode', 'accept_edits')).toBe('edits')
   })
 
   test('gives no kind to a mode, agent, or provider it does not know', () => {

@@ -6,7 +6,7 @@ description: Używaj Claude Code, Codex, Cursora lub innego agenta programistycz
 
 # Agenci programistyczni
 
-Aplikacja desktopowa może używać jako swojego AI agenta programistycznego, którego już masz: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursora](#cursor), [Grok Build](#grok-build), [OpenCode](#opencode) lub [Pi](#pi). Agent działa na twoim komputerze w ramach twojej subskrypcji, a OpenPencil daje mu narzędzia do pracy na płótnie.
+Aplikacja desktopowa może używać jako swojego AI agenta programistycznego, którego już masz: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursora](#cursor), [Grok Build](#grok-build), [OpenCode](#opencode), [AtomCode](#atomcode) lub [Pi](#pi). Agent działa na twoim komputerze w ramach twojej subskrypcji, a OpenPencil daje mu narzędzia do pracy na płótnie.
 
 Agenci programistyczni wymagają [aplikacji desktopowej](/pl/download): przeglądarka nie może uruchamiać programów na twoim komputerze.
 
@@ -107,6 +107,12 @@ W Windows użyj polecenia PowerShell z tamtej strony. Uruchom raz `grok login`, 
 ## OpenCode
 
 OpenCode nie wymaga żadnego łącznika: jego własny tryb `opencode acp` mówi ACP. Zainstaluj go z [jego dokumentacji](https://opencode.ai/docs/cli/acp) i uruchom raz `opencode auth login`, aby zalogować się do dostawcy modeli. Konfiguracja z przewodnikiem nie może zalogować ani pokazać konta, więc zaloguj się z terminala przed pierwszym czatem.
+
+## AtomCode
+
+AtomCode nie wymaga żadnego łącznika: jego własny tryb `atomcode acp` mówi ACP. Zainstaluj go według [jego README](https://github.com/atomgit-atomcode/atomcode#readme) i uruchom raz `atomcode login` albo dodaj własnego dostawcę modeli. Konfiguracja z przewodnikiem nie może zalogować ani pokazać konta, więc zaloguj się z terminala przed pierwszym czatem.
+
+AtomCode nie potrafi pytać przed każdym poleceniem, więc w OpenPencil działa bez narzędzi powłoki oraz edycji i otwierania plików. Pliki i strony internetowe nadal czyta bez pytania.
 
 ## Pi
 

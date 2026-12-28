@@ -23,12 +23,19 @@ interface ToolIdentity {
   kind: ToolKind
   /** The call's arguments, when the agent wraps them as Codex does. */
   input?: unknown
+  /** Whether AtomCode made the call, which reports its result as the call's content alone. */
+  atomcode?: true
 }
 
 const OWN_PREFIX = `mcp__${OPEN_PENCIL_MCP_SERVER}__`
 const GROK_OWN_PREFIX = `${OPEN_PENCIL_MCP_SERVER}__`
 const ANTIGRAVITY_OWN_TITLE = `Run mcp_${OPEN_PENCIL_MCP_SERVER}_`
 const OPENCODE_OWN_TITLE = `${OPEN_PENCIL_MCP_SERVER}_`
+/** AtomCode's title for an MCP call; it reports a shell call as `Run <command>`. */
+const ATOMCODE_MCP_TITLE = /^mcp__[\w-]+$/
+/** What AtomCode adds to an MCP result: a prefix to an error, and a line about each image. */
+const ATOMCODE_ERROR = 'MCP tool error: '
+const ATOMCODE_IMAGE_NOTE = /^MCP image \d+: .*$/gm
 /** The tool OpenPencil's MCP server gives agents that defer tools; see `ACPAgentDef.defersMCPTools`. */
 const CALL_TOOL = 'call_mcp_tool'
 const callToolInputSchema = v.object({
@@ -173,6 +180,18 @@ function opencodeIdentity(update: ToolCallReport): ToolIdentity | null {
     : null
 }
 
+/**
+ * AtomCode titles an MCP call `mcp__<server>__<tool>`, always with its input, and gives no other
+ * sign of its server.
+ */
+function atomcodeIdentity(update: ToolCallReport): ToolIdentity | null {
+  const { title, rawInput } = update
+  if (!title || rawInput === undefined || !ATOMCODE_MCP_TITLE.test(title)) return null
+  return title.startsWith(OWN_PREFIX)
+    ? { name: title.slice(OWN_PREFIX.length), kind: 'own', atomcode: true }
+    : { name: title, kind: 'mcp', atomcode: true }
+}
+
 /** Whether a call is a running OpenCode 2 script, the `execute` tool its model calls MCP tools through. */
 function startsScript(update: ToolCallReport): boolean {
   return update.name === 'execute' && identify(update).kind === 'agent' && !isFinished(update)
@@ -211,7 +230,8 @@ function identify(update: ToolCallReport): ToolIdentity {
     cursorIdentity(update) ??
     grokIdentity(update) ??
     antigravityIdentity(update) ??
-    opencodeIdentity(update) ?? { name: update.title || 'unknown', kind: 'agent' }
+    opencodeIdentity(update) ??
+    atomcodeIdentity(update) ?? { name: update.title || 'unknown', kind: 'agent' }
   )
 }
 
@@ -287,15 +307,29 @@ function reportedBlocks(update: ToolCallReport): unknown[] {
   return (update.content ?? []).flatMap((item) => (item.type === 'content' ? [item.content] : []))
 }
 
+/** AtomCode's report of an MCP result, as the tool returned it. */
+function atomcodeBlocks(update: ToolCallReport): unknown[] {
+  return reportedBlocks(update).flatMap((block) => {
+    const parsed = v.safeParse(textBlockSchema, block)
+    if (!parsed.success) return [block]
+    const { text } = parsed.output
+    const own = text.startsWith(ATOMCODE_ERROR)
+      ? text.slice(ATOMCODE_ERROR.length)
+      : text.replace(ATOMCODE_IMAGE_NOTE, '').trim()
+    return own ? [{ type: 'text', text: own }] : []
+  })
+}
+
 type ToolResult = { ok: true; output: unknown } | { ok: false; errorText: string }
 
 const FAILED = 'Tool call failed'
 
 /**
  * An MCP call's result, unwrapped from Codex's `{ result, error }`, Grok Build's text, or
- * OpenCode's content, or the error it reports.
+ * OpenCode's or AtomCode's content, or the error it reports.
  */
-function mcpOutcome(update: ToolCallReport): ToolResult {
+function mcpOutcome(update: ToolCallReport, identity: ToolIdentity): ToolResult {
+  if (identity.atomcode) return { ok: true, output: { content: atomcodeBlocks(update) } }
   if (v.is(opencodeOutputSchema, update.rawOutput)) {
     return { ok: true, output: { content: reportedBlocks(update) } }
   }
@@ -328,7 +362,7 @@ function toolResult(update: ToolCallReport, identity: ToolIdentity): ToolResult 
     const described = v.is(opencodeOutputSchema, update.rawOutput) ? fallback : undefined
     return { ok: true, output: described ?? update.rawOutput ?? fallback }
   }
-  const outcome = mcpOutcome(update)
+  const outcome = mcpOutcome(update, identity)
   if (!outcome.ok) return outcome
   const blocks = contentBlocks(outcome.output)
   if (mcpFailed(update, outcome.output)) {

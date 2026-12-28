@@ -47,6 +47,14 @@ const MODE_KINDS: Partial<
       build: 'asks',
       plan: 'plan'
     }
+  },
+  atomcode: {
+    mode: {
+      build: 'asks',
+      accept_edits: 'edits',
+      plan: 'plan',
+      bypass: 'never-asks'
+    }
   }
 }
 

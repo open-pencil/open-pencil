@@ -42,6 +42,7 @@ const LOGOS: Record<string, Component> = {
   'acp:gemini-cli': IconGeminiCLI,
   'acp:grok-build': IconGrok,
   'acp:opencode': IconOpenCode,
+  'acp:atomcode': IconBot,
   'harness:pi': IconBot
 }
 

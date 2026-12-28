@@ -56,7 +56,8 @@ export const AI_PROVIDERS = [
   'acp:antigravity',
   'acp:cursor',
   'acp:grok-build',
-  'acp:opencode'
+  'acp:opencode',
+  'acp:atomcode'
 ] as const
 
 export type Platform = (typeof PLATFORMS)[number]

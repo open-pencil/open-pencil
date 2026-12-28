@@ -6,7 +6,7 @@ description: Usa Claude Code, Codex, Cursor u otro agente de programación que y
 
 # Agentes de programación
 
-La app de escritorio puede usar como IA un agente de programación que ya tengas: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursor](#cursor), [Grok Build](#grok-build), [OpenCode](#opencode) o [Pi](#pi). El agente se ejecuta en tu ordenador con tu propia suscripción, y OpenPencil le da las herramientas para trabajar en el lienzo.
+La app de escritorio puede usar como IA un agente de programación que ya tengas: Claude Code, Codex, [Antigravity CLI](#antigravity), Gemini CLI, [Cursor](#cursor), [Grok Build](#grok-build), [OpenCode](#opencode), [AtomCode](#atomcode) o [Pi](#pi). El agente se ejecuta en tu ordenador con tu propia suscripción, y OpenPencil le da las herramientas para trabajar en el lienzo.
 
 Los agentes de programación necesitan la [app de escritorio](/es/download): el navegador no puede iniciar programas en tu ordenador.
 
@@ -107,6 +107,12 @@ En Windows, usa el comando de PowerShell de esa página. Ejecuta `grok login` un
 ## OpenCode
 
 OpenCode no necesita ningún conector: su propio modo `opencode acp` habla ACP. Instálalo desde [su documentación](https://opencode.ai/docs/cli/acp) y ejecuta `opencode auth login` una vez para iniciar sesión en un proveedor de modelos. La configuración guiada no puede iniciar tu sesión ni mostrar la cuenta, así que inicia sesión desde una terminal antes del primer chat.
+
+## AtomCode
+
+AtomCode no necesita ningún conector: su propio modo `atomcode acp` habla ACP. Instálalo desde [su README](https://github.com/atomgit-atomcode/atomcode#readme) y ejecuta `atomcode login` una vez, o añade tu propio proveedor de modelos. La configuración guiada no puede iniciar tu sesión ni mostrar la cuenta, así que inicia sesión desde una terminal antes del primer chat.
+
+AtomCode no puede preguntar antes de cada comando, así que en OpenPencil trabaja sin sus herramientas de shell ni las de editar y abrir archivos. Sigue leyendo archivos y páginas web sin preguntar.
 
 ## Pi
 
