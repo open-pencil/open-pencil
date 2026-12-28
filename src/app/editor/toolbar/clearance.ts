@@ -10,12 +10,7 @@ const CLEARANCE_GAP_REM = 0.5
 const BOTTOM_INSET_REM = 1
 
 /** A box on the page, in CSS pixels. */
-export interface ClearanceBox {
-  left: number
-  right: number
-  top: number
-  bottom: number
-}
+export type ClearanceBox = Pick<DOMRectReadOnly, 'left' | 'right' | 'top' | 'bottom'>
 
 /** How far down the toolbar moves to stay under a bar it would meet, and zero when it would not. */
 export function toolbarClearance(toolbar: ClearanceBox, bar: ClearanceBox, gap: number): number {
