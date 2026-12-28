@@ -1,0 +1,1 @@
+- Use AtomCode as the design agent in the desktop app, without its shell and file editing tools.
