@@ -185,21 +185,21 @@ export function createWheelSteps(
     const time = event.timeStamp
     const signX = Math.sign(notches.dx)
     const signY = Math.sign(notches.dy)
+    // A quarter notch gets a quarter of both the acceleration window and the zoom limit.
+    const inParts = platform === 'windows' && event.ctrlKey
+    const turned = inParts ? Math.min(1, Math.hypot(notches.dx, notches.dy)) : 1
     const accelerates =
-      time - lastNotch.time < NOTCH_ACCELERATION_WINDOW_MS &&
+      time - lastNotch.time < NOTCH_ACCELERATION_WINDOW_MS * turned &&
       signX === lastNotch.signX &&
       signY === lastNotch.signY
     // The step stops growing at the largest movement, so a long fast spin cannot overflow it.
-    // Parts of a notch in a Windows zoom speed up by as much as the whole notch they add up to.
-    const inParts = platform === 'windows' && event.ctrlKey
-    const turned = inParts ? Math.min(1, Math.hypot(notches.dx, notches.dy)) : 1
     const step = accelerates
       ? Math.min(lastNotch.step * NOTCH_ACCELERATION ** turned, MAX_NOTCH_PAN)
       : NOTCH_STEP
     lastNotch = { time, signX, signY, step }
     return capLength(
       { dx: notches.dx * step, dy: notches.dy * step },
-      zoom ? MAX_NOTCH_ZOOM : MAX_NOTCH_PAN
+      zoom ? MAX_NOTCH_ZOOM * turned : MAX_NOTCH_PAN
     )
   }
 

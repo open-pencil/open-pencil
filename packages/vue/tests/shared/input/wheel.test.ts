@@ -158,6 +158,22 @@ describe('wheel steps', () => {
     // Four quarters in quick succession speed up as much as one notch after another does.
     for (const time of [10, 20, 30]) quarter(time)
     expect(quarter(40)).toBeCloseTo(Math.exp(-0.025))
+    // At full speed four quarters together reach the same zoom limit as one whole notch.
+    for (let time = 50; time < 200; time += 10) quarter(time)
+    expect(quarter(200)).toBeCloseTo(Math.exp(-0.2 / 4), 10)
+  })
+
+  test.each([50, 120])('matches slow Windows zoom at %i ms per notch for quarter turns', (ms) => {
+    const whole = createWheelSteps('windows')
+    const quarter = createWheelSteps('windows')
+    for (let time = 0; time < 4 * ms; time += ms) {
+      let scale = 1
+      for (let part = 0; part < 4; part++) {
+        const timeStamp = time + (part * ms) / 4
+        scale *= zoomScale(quarter(event(25, { ctrlKey: true, wheelDeltaY: -30, timeStamp })))
+      }
+      expect(scale).toBeCloseTo(zoomScale(whole(notch(time, { ctrlKey: true }))), 10)
+    }
   })
 
   test('keeps pinches on Windows on the pinch curve, however far one event zooms', () => {
