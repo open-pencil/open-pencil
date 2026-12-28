@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde::Deserialize;
 
@@ -69,14 +70,20 @@ impl Agent {
         if self != Self::AtomCode {
             return Ok(());
         }
+        // One start at a time, and moved into place whole: AtomCode refuses to open a session when it
+        // reads the file while another start has emptied it to write it again.
+        let _writing = WRITING_SETTINGS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let folder = workspace.join(".atomcode");
         let file = folder.join("settings.json");
-        // Left alone when it is current, so a session starting meanwhile never reads half of it.
         if std::fs::read_to_string(&file).is_ok_and(|now| now == ATOMCODE_SETTINGS) {
             return Ok(());
         }
-        std::fs::create_dir_all(folder)?;
-        std::fs::write(file, ATOMCODE_SETTINGS)
+        std::fs::create_dir_all(&folder)?;
+        let partial = folder.join("settings.partial");
+        std::fs::write(&partial, ATOMCODE_SETTINGS)?;
+        std::fs::rename(partial, file)
     }
 
     /// The login an agent signs in with outside ACP, for the agents that have one.
@@ -228,6 +235,9 @@ const OPENCODE_RULES: &str = r#"{"permission":{"*":"ask","execute":"allow","ques
 /// and over the person's own rules, and reaches the agents AtomCode starts itself. Each tool is
 /// named, since AtomCode 5.3.1 does not count `bash_start` as `bash`.
 const ATOMCODE_SETTINGS: &str = r#"{"permissions":{"deny":["bash","bash_start","pwsh","pwsh_start","write_file","edit_file","parallel_edit_files","search_replace","open_file"]}}"#;
+
+/// Held while a start writes [`ATOMCODE_SETTINGS`].
+static WRITING_SETTINGS: Mutex<()> = Mutex::new(());
 
 const PUBLIC_REGISTRY: &str = "--registry=https://registry.npmjs.org";
 
@@ -500,6 +510,23 @@ mod tests {
         let denied = settings["permissions"]["deny"].as_array().unwrap();
         for tool in ["bash", "bash_start", "write_file", "edit_file"] {
             assert!(denied.iter().any(|name| name == tool), "{tool}");
+        }
+    }
+
+    #[test]
+    fn starts_atomcode_only_once_its_whole_settings_are_written() {
+        let workspace = tempfile::tempdir().unwrap();
+        let file = workspace.path().join(".atomcode/settings.json");
+        for _ in 0..200 {
+            let _ = std::fs::remove_file(&file);
+            std::thread::scope(|scope| {
+                for _ in 0..4 {
+                    scope.spawn(|| {
+                        Agent::AtomCode.write_settings(workspace.path()).unwrap();
+                        assert_eq!(std::fs::read_to_string(&file).unwrap(), ATOMCODE_SETTINGS);
+                    });
+                }
+            });
         }
     }
 
