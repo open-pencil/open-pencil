@@ -138,12 +138,9 @@ const previewing = computed(() => resolveEditorProfile(store.state).live !== nul
 const canvasAlone = computed(
   () => !resolveEditorProfile(store.state).panels && store.visiblePaneCount.value <= 1
 )
-// A board keeps its tools when its panels are away, as FigJam always shows them, while they
-// draw: a pan-only preview has none. A phone keeps its drawer, which holds the panels and chat.
-const toolsStay = computed(() => {
-  const profile = resolveEditorProfile(store.state)
-  return !profile.panelsOpen && profile.pointer === 'tools'
-})
+// The tools stay when the panels are away, while they draw: a pan-only preview has none. A phone
+// keeps its drawer, which holds the panels and chat.
+const toolsStay = computed(() => resolveEditorProfile(store.state).pointer === 'tools')
 /**
  * Whether the side panels show. Hiding them keeps the splitter and its canvases mounted, so the
  * canvas keeps its drawing surfaces and split views rather than starting new ones.
