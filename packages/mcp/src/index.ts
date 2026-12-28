@@ -102,12 +102,13 @@ const roots = readMCPRoots(process.env)
 // stdin by then, so a pipe closed during startup would end unnoticed and leave the server
 // holding its port.
 let parentGone = false
-let requestShutdown = () => {}
+/** Set once the server has started; until then a closed pipe only leaves `parentGone`. */
+let requestShutdown: (() => void) | null = null
 if (process.env.OPENPENCIL_MCP_EXIT_ON_STDIN_CLOSE === '1') {
   const onStdinClosed = () => {
     if (parentGone) return
     parentGone = true
-    requestShutdown()
+    requestShutdown?.()
   }
   process.stdin.on('end', onStdinClosed)
   process.stdin.on('close', onStdinClosed)
@@ -167,9 +168,10 @@ const shutdown = async () => {
   process.exit(0)
 }
 
-requestShutdown = () => void shutdown().catch(() => process.exit(1))
+const stop = () => void shutdown().catch(() => process.exit(1))
+requestShutdown = stop
 
-process.on('SIGINT', requestShutdown)
-process.on('SIGTERM', requestShutdown)
+process.on('SIGINT', stop)
+process.on('SIGTERM', stop)
 
-if (parentGone) requestShutdown()
+if (parentGone) stop()
