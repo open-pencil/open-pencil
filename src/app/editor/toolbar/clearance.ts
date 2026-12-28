@@ -1,7 +1,11 @@
-import { useElementBounding, useResizeObserver } from '@vueuse/core'
-import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+import { useMutationObserver, useResizeObserver } from '@vueuse/core'
+import { shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 
-import type { ToolbarSide } from '@open-pencil/vue/primitives/Toolbar'
+import type { ToolbarDock } from '@/app/editor/toolbar/dock'
+import { remToPx } from '@/app/shell/root-font-size'
+
+/** The gap kept between the toolbar and a bar it makes way for. */
+const CLEARANCE_GAP_REM = 0.5
 
 /** A box on the page, in CSS pixels. */
 export interface ClearanceBox {
@@ -11,70 +15,50 @@ export interface ClearanceBox {
   bottom: number
 }
 
-/** How a bar makes way: it moves along the reading direction or down, or keeps to a width. */
-export interface Clearance {
-  inline: number
-  block: number
-  /** The width up to a toolbar on the far edge; none while nothing limits the bar. */
-  room: number | null
-}
-
-const CLEAR: Readonly<Clearance> = { inline: 0, block: 0, room: null }
-
-/**
- * How a bar in the canvas's top starting corner makes way for the toolbar: it moves under one
- * along the top edge and beside one along the starting edge, and ends before one along the far
- * edge. It stays as it is when they do not meet.
- */
-export function toolbarClearance(
-  bar: ClearanceBox,
-  toolbar: ClearanceBox,
-  side: ToolbarSide,
-  direction: 'ltr' | 'rtl'
-): Clearance {
-  if (bar.top >= toolbar.bottom || toolbar.top >= bar.bottom) return CLEAR
-  const mirrored = direction === 'rtl'
-  // The far edge limits the width whether or not they meet now, so a bar cut short stays so.
-  if (side === 'right') {
-    const room = mirrored ? bar.right - toolbar.right : toolbar.left - bar.left
-    return { ...CLEAR, room: Math.max(0, room) }
-  }
-  if (bar.left >= toolbar.right || toolbar.left >= bar.right) return CLEAR
-  if (side === 'top') return { ...CLEAR, block: toolbar.bottom - bar.top }
-  if (side === 'left') {
-    return { ...CLEAR, inline: mirrored ? bar.right - toolbar.left : toolbar.right - bar.left }
-  }
-  return CLEAR
+/** How far down the toolbar moves to stay under a bar it would meet, and zero when it would not. */
+export function toolbarClearance(toolbar: ClearanceBox, bar: ClearanceBox, gap: number): number {
+  const meet =
+    toolbar.left < bar.right &&
+    bar.left < toolbar.right &&
+    toolbar.top < bar.bottom + gap &&
+    bar.top < toolbar.bottom + gap
+  return meet ? bar.bottom + gap - toolbar.top : 0
 }
 
 /**
- * Keeps a bar clear of the toolbar as either one moves or changes size. `bar` is the element at
- * the bar's corner, which must stay there itself, so moving what it holds is not measured again.
+ * Keeps the toolbar under `bar`, which stays in its corner, as either one moves or changes size.
+ * The result is applied to the toolbar as a downward `transform`, which measuring takes off again
+ * to find where the toolbar would be without it.
  */
 export function useToolbarClearance(
-  bar: MaybeRefOrGetter<HTMLElement | null | undefined>,
-  toolbar: MaybeRefOrGetter<HTMLElement | null | undefined>,
-  side: MaybeRefOrGetter<ToolbarSide>,
-  direction: MaybeRefOrGetter<'ltr' | 'rtl'>
+  toolbar: MaybeRefOrGetter<HTMLElement | null>,
+  bar: MaybeRefOrGetter<HTMLElement | null>,
+  dock: MaybeRefOrGetter<ToolbarDock>
 ) {
-  const barBox = useElementBounding(bar)
-  const toolbarBox = useElementBounding(toolbar)
-  // Resizing the canvas can move a docked toolbar without changing its size.
-  useResizeObserver(
-    () => toValue(bar)?.parentElement,
-    () => {
-      barBox.update()
-      toolbarBox.update()
+  const clearance = shallowRef(0)
+
+  function measure() {
+    const element = toValue(toolbar)
+    const above = toValue(bar)
+    if (!element || !above) {
+      clearance.value = 0
+      return
     }
-  )
-  return computed<Clearance>(() => {
-    if (!toValue(toolbar)) return CLEAR
-    const box = ({ left, right, top, bottom }: typeof barBox): ClearanceBox => ({
-      left: left.value,
-      right: right.value,
-      top: top.value,
-      bottom: bottom.value
-    })
-    return toolbarClearance(box(barBox), box(toolbarBox), toValue(side), toValue(direction))
+    const { left, right, top, bottom } = element.getBoundingClientRect()
+    const moved = new DOMMatrixReadOnly(getComputedStyle(element).transform).m42
+    clearance.value = toolbarClearance(
+      { left, right, top: top - moved, bottom: bottom - moved },
+      above.getBoundingClientRect(),
+      remToPx(CLEARANCE_GAP_REM)
+    )
+  }
+
+  // The canvas counts too: resizing it moves a docked toolbar without changing its size.
+  useResizeObserver([toolbar, bar, () => toValue(toolbar)?.parentElement], measure)
+  // Changing the interface's direction swaps the corners without resizing anything.
+  useMutationObserver(() => document.documentElement, measure, { attributeFilter: ['dir'] })
+  watch([() => toValue(toolbar), () => toValue(bar), () => toValue(dock)], measure, {
+    flush: 'post'
   })
+  return clearance
 }

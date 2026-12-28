@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { expect, test as base } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { nameDocument } from '#tests/helpers/tabs/name'
 
 const test = base.extend<{ editor: Page }>({
   editor: async ({ page }, use) => {
@@ -46,17 +47,12 @@ test('the pill hides the tools and shows them again', async ({ editor }) => {
   await expect(toolbar(editor)).toBeVisible()
 })
 
-/** The gap between two boxes on the axis that parts them; negative when they overlap. */
-async function gap(pill: Locator, tools: Locator) {
-  const a = await pill.boundingBox()
-  const b = await tools.boundingBox()
-  if (!a || !b) throw new Error('The pill and the toolbar must both show')
-  return Math.max(
-    a.x - (b.x + b.width),
-    b.x - (a.x + a.width),
-    a.y - (b.y + b.height),
-    b.y - (a.y + a.height)
-  )
+/** How far the toolbar starts below the pill; negative when they meet. */
+async function spaceUnder(pill: Locator, tools: Locator) {
+  const above = await pill.boundingBox()
+  const below = await tools.boundingBox()
+  if (!above || !below) throw new Error('The pill and the toolbar must both show')
+  return below.y - (above.y + above.height)
 }
 
 async function dockTo(page: Page, group: 'Position' | 'Alignment', name: string) {
@@ -92,36 +88,39 @@ for (const interfaceScale of [100, 150]) {
       }
     })
 
-    test('the pill keeps clear of the tools as they move and hide', async ({ editor }) => {
+    test('the tools keep under the pill, which never moves', async ({ editor }) => {
       const pill = editor.locator('[data-mode="collapsed"]')
       const tools = toolbar(editor)
       await hidePanels(editor)
-      await button(editor, 'Hide toolbar').click()
-      await expect(tools).toHaveCount(0)
+      await expect.poll(() => spaceUnder(pill, tools)).toBeGreaterThan(0)
       const corner = await pill.boundingBox()
 
-      await button(editor, 'Show toolbar').click()
-      await expect.poll(() => gap(pill, tools)).toBeGreaterThan(0)
       await dockTo(editor, 'Position', 'Left')
       await expect(tools).toHaveAttribute('aria-orientation', 'vertical')
-      await expect.poll(() => gap(pill, tools)).toBeGreaterThan(0)
+      await expect.poll(() => spaceUnder(pill, tools)).toBeGreaterThan(0)
+      await expect(tools).toBeInViewport({ ratio: 1 })
 
-      // Without the tools the pill goes back to its corner.
       await button(editor, 'Hide toolbar').click()
       await expect(tools).toHaveCount(0)
-      await expect.poll(() => pill.boundingBox()).toEqual(corner)
+      expect(await pill.boundingBox()).toEqual(corner)
+
+      // With the panels back there is no pill, so the tools take their own place again.
+      await button(editor, 'Show toolbar').click()
+      const under = await tools.boundingBox()
+      await showPanels(editor)
+      await expect.poll(async () => (await tools.boundingBox())?.y).toBeLessThan(under?.y ?? 0)
     })
 
-    test('a long document name ends before tools on the right', async ({ editor }) => {
-      await editor.evaluate(() => {
-        const store = window.openPencil?.getStore?.()
-        if (store) store.state.documentName = 'A long document name '.repeat(20)
-      })
+    test('a long document name keeps its buttons in view, above the tools', async ({ editor }) => {
+      await nameDocument(editor, 'A long document name '.repeat(20))
       const pill = editor.locator('[data-mode="collapsed"]')
       await hidePanels(editor)
-      await dockTo(editor, 'Position', 'Right')
-      await expect(toolbar(editor)).toHaveAttribute('aria-orientation', 'vertical')
-      await expect.poll(() => gap(pill, toolbar(editor))).toBeGreaterThan(0)
+      // A canvas too narrow for the pill and the tools side by side still parts them.
+      await editor.setViewportSize({ width: 780, height: 800 })
+      for (const side of ['Right', 'Top']) {
+        await dockTo(editor, 'Position', side)
+        await expect.poll(() => spaceUnder(pill, toolbar(editor))).toBeGreaterThan(0)
+      }
       await expect(button(editor, 'Hide toolbar')).toBeInViewport({ ratio: 1 })
     })
   })

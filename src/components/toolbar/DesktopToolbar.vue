@@ -14,6 +14,7 @@ import {
 import type { ToolbarAlign, ToolbarSide } from '@open-pencil/vue/primitives/Toolbar'
 import { toolbarToolTestId } from '@open-pencil/vue/testing'
 
+import { useToolbarClearance } from '@/app/editor/toolbar/clearance'
 import type { ToolbarAction, ToolbarItem as ToolbarLayoutItem } from '@/app/editor/toolbar/layout'
 import { toolTip } from '@/app/editor/toolbar/shortcuts'
 import ShapeToolButton from '@/components/toolbar/ShapeToolButton.vue'
@@ -32,6 +33,7 @@ const {
   toolShortcuts,
   side = 'bottom',
   align = 'center',
+  below = null,
   ui
 } = defineProps<{
   items: ToolbarLayoutItem[]
@@ -44,13 +46,20 @@ const {
   side?: ToolbarSide
   /** Where along its edge the toolbar sits. */
   align?: ToolbarAlign
+  /** A bar over the same canvas that the toolbar keeps under where they would meet. */
+  below?: HTMLElement | null
   ui?: ToolbarUI
 }>()
 
 const styles = computed(() => tv(toolbarTheme)({ side, align }))
-const dock = useTemplateRef('dock')
-defineExpose({ dock })
 const popupSide = computed(() => toolbarPopupSide(side))
+
+const root = useTemplateRef('root')
+const clearance = useToolbarClearance(
+  root,
+  () => below,
+  () => ({ side, align })
+)
 
 const emit = defineEmits<{
   setTool: [tool: Tool]
@@ -71,12 +80,13 @@ defineSlots<{
 
 <template>
   <div
-    ref="dock"
+    ref="root"
     data-canvas-obstacle
     :data-side="side"
     :data-align="align"
     :data-orientation="toolbarOrientation(side)"
     :class="styles.dock({ class: ui?.dock })"
+    :style="clearance > 0 ? { transform: `translateY(${clearance}px)` } : undefined"
   >
     <ToolbarRoot
       data-test-id="toolbar"

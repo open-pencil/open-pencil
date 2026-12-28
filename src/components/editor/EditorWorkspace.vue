@@ -141,7 +141,7 @@ const canvasAlone = computed(
 )
 // The tools stay when the panels are away, unless the pill hides them too, while they draw: a
 // pan-only preview has none. A phone keeps its drawer, which holds the panels and chat.
-const toolbar = useTemplateRef('toolbar')
+const pill = useTemplateRef('pill')
 const showToolbar = computed(() => appPreferences.value.navigation.showToolbar)
 const toolsStay = computed(
   () => showToolbar.value && resolveEditorProfile(store.state).pointer === 'tools'
@@ -206,7 +206,7 @@ const { pending: roomPending } = useRoomActions()
           <div class="relative flex min-w-0 flex-1">
             <CanvasSplitRoot />
             <ActiveRoomOverlay />
-            <EditorToolbar v-if="showPanels || (toolsStay && !canvasAlone)" ref="toolbar" />
+            <EditorToolbar v-if="showPanels || (toolsStay && !canvasAlone)" :below="pill?.bar" />
             <template v-if="!showPanels">
               <WorkspacePill
                 v-if="canvasAlone"
@@ -220,12 +220,11 @@ const { pending: roomPending } = useRoomActions()
               />
               <WorkspacePill
                 v-else
+                ref="pill"
                 mode="collapsed"
                 :document-name="store.state.documentName"
                 :shortcut="formatShortcut(appMenuShortcut('toggle-ui')) ?? ''"
                 :toolbar-shown="showToolbar"
-                :toolbar="toolbar?.dock"
-                :toolbar-side="appPreferences.toolbarDock.side"
                 :chat-open="floatingChat"
                 @show-ui="store.state.showUI = true"
                 @toggle-toolbar="updateNavigationPreferences({ showToolbar: !showToolbar })"

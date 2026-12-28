@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
-
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { ToolbarRoot } from '@open-pencil/vue/primitives/Toolbar'
 
@@ -15,6 +13,11 @@ import ToolbarAction from '@/components/toolbar/ToolbarAction.vue'
 import ToolbarContextMenu from '@/components/toolbar/ToolbarContextMenu.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
 
+const { below = null } = defineProps<{
+  /** A bar over the same canvas that the desktop toolbar keeps under where they would meet. */
+  below?: HTMLElement | null
+}>()
+
 /** A phone's toolbar sits along the bottom, wherever the desktop one is docked. */
 const PHONE_DOCK: Readonly<ToolbarDock> = { side: 'bottom', align: 'center' }
 
@@ -27,11 +30,6 @@ useToolbarCanvasRoom(store, () => (isMobile.value ? PHONE_DOCK : appPreferences.
 
 const flyoutMenuCls = useMenuUI({ content: 'min-w-32' })
 const toolbarUI = { flyoutContent: flyoutMenuCls.content }
-
-const desktop = useTemplateRef('desktop')
-/** The desktop toolbar's box over the canvas, for what floats beside it to keep clear of. */
-const dock = computed(() => desktop.value?.dock ?? null)
-defineExpose({ dock })
 </script>
 
 <template>
@@ -46,7 +44,6 @@ defineExpose({ dock })
     <ToolbarContextMenu :disabled="!customizable" :dockable="!isMobile">
       <DesktopToolbar
         v-if="!isMobile"
-        ref="desktop"
         :items="items"
         :active-tool="activeTool"
         :flyout-selections="flyoutSelections"
@@ -55,6 +52,7 @@ defineExpose({ dock })
         :tool-shortcuts="toolShortcuts"
         :side="appPreferences.toolbarDock.side"
         :align="appPreferences.toolbarDock.align"
+        :below="below"
         :ui="toolbarUI"
         @set-tool="toolbar.setTool"
       >
