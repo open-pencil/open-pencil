@@ -177,6 +177,25 @@ describe('wheel steps', () => {
     }
   })
 
+  test('pans a fast Windows wheel by whole notches, however small their wheelDelta', () => {
+    const step = createWheelSteps('windows')
+    for (const [timeStamp, distance] of [
+      [0, 13.6],
+      [20, 34],
+      [40, 85]
+    ]) {
+      const pan = step(event(85, { wheelDeltaX: 0, wheelDeltaY: -102, timeStamp }))
+      expect(pan.kind === 'pan' ? Math.abs(pan.dy) : null).toBeCloseTo(distance)
+    }
+  })
+
+  test('tells a Windows notch from a pinch that zooms about as far', () => {
+    const scale = (deltaY: number) =>
+      zoomScale(createWheelSteps('windows')(event(deltaY, { ctrlKey: true, wheelDeltaY: -120 })))
+    expect(scale(100 / 3)).toBeCloseTo(Math.exp(-0.04))
+    for (const pinch of [33.3, 33.5]) expect(scale(pinch)).toBeCloseTo(2 ** (-pinch / 50))
+  })
+
   test('uses the WebKitGTK tick rather than the pixel delta for Ctrl+wheel zoom', () => {
     const step = createWheelSteps('webkitgtk')
     const down = event(72.0999984741211, { ctrlKey: true, wheelDeltaY: -84 })

@@ -123,7 +123,12 @@ function windowsNotches(event: WheelInput): WheelPanDelta | null {
  * Chromium scrolls each notch by the whole number of lines set in Windows and divides both the
  * pixel delta and wheelDelta by the browser's zoom, dropping wheelDelta's fraction. So a mouse
  * wheel's two deltas always agree on a number of lines, whatever the zoom, the setting, or the
- * part of a notch a high-resolution wheel reports. A pinch reports one notch whatever its delta.
+ * part of a notch a high-resolution wheel reports.
+ *
+ * A pinch reports one notch whatever its delta, so one whose delta falls on a number of lines
+ * reads as a notch: nothing in the event tells them apart. A wheelDelta of exactly one notch lost
+ * no fraction, so there only an exact number of lines counts. In a zoomed browser the lost
+ * fraction leaves about 0.3 px per line, above each number of lines, where a pinch reads as one.
  */
 function windowsZoomNotches(event: WheelInput): WheelPanDelta | null {
   const whole = windowsNotches(event)
@@ -133,7 +138,8 @@ function windowsZoomNotches(event: WheelInput): WheelPanDelta | null {
   const oneLine = (Math.abs(event.deltaY) / WINDOWS_PIXELS_PER_LINE) * WHEEL_NOTCH
   const lines = Math.max(1, Math.round(oneLine / wheelDelta))
   const dropped = oneLine / lines - wheelDelta
-  if (dropped < -WHEEL_DELTA_EPSILON || dropped >= 1) return null
+  const mostDropped = wheelDelta === WHEEL_NOTCH ? WHEEL_DELTA_EPSILON : 1
+  if (dropped < -WHEEL_DELTA_EPSILON || dropped >= mostDropped) return null
   return { dx: 0, dy: (Math.sign(event.deltaY) * wheelDelta) / WHEEL_NOTCH }
 }
 
@@ -183,8 +189,9 @@ export function createWheelSteps(
       signX === lastNotch.signX &&
       signY === lastNotch.signY
     // The step stops growing at the largest movement, so a long fast spin cannot overflow it.
-    // Parts of a notch on Windows speed up by as much as the whole notch they add up to.
-    const turned = platform === 'windows' ? Math.min(1, Math.hypot(notches.dx, notches.dy)) : 1
+    // Parts of a notch in a Windows zoom speed up by as much as the whole notch they add up to.
+    const inParts = platform === 'windows' && event.ctrlKey
+    const turned = inParts ? Math.min(1, Math.hypot(notches.dx, notches.dy)) : 1
     const step = accelerates
       ? Math.min(lastNotch.step * NOTCH_ACCELERATION ** turned, MAX_NOTCH_PAN)
       : NOTCH_STEP
