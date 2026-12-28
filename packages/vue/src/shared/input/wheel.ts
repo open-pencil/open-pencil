@@ -126,8 +126,9 @@ function windowsNotches(event: WheelInput): WheelPanDelta | null {
  * part of a notch a high-resolution wheel reports.
  *
  * A pinch reports one notch whatever its delta, so one whose delta falls on a number of lines
- * reads as a notch: nothing in the event tells them apart. A wheelDelta of exactly one notch lost
- * no fraction, so there only an exact number of lines counts. In a zoomed browser the lost
+ * reads as a notch: nothing in the event tells them apart. A wheelDelta of exactly one notch almost
+ * always lost no fraction, so there only an exact number of lines counts, and the rare part of a
+ * notch that a zoomed browser cuts down to one zooms as a pinch. In a zoomed browser the lost
  * fraction leaves about 0.3 px per line, above each number of lines, where a pinch reads as one.
  */
 function windowsZoomNotches(event: WheelInput): WheelPanDelta | null {
