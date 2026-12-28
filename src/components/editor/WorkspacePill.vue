@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 import type { ToolbarSide } from '@open-pencil/vue/primitives/Toolbar'
@@ -58,21 +58,35 @@ const clearance = useToolbarClearance(
   () => toolbarSide,
   useInterfaceDirection()
 )
+/** Within the canvas, less the corner's inset at both ends, and up to a toolbar on the far edge. */
+const maxWidth = computed(() => {
+  const { inline, room } = clearance.value
+  const canvas = `100% - 3.5rem - ${inline}px`
+  return room === null ? `calc(${canvas})` : `min(${canvas}, ${room}px)`
+})
 </script>
 
 <template>
-  <div ref="corner" class="pointer-events-none absolute top-7 inset-s-7 z-10">
+  <div
+    ref="corner"
+    class="pointer-events-none absolute top-7 inset-s-7 z-10 flex"
+    :style="{ maxWidth }"
+  >
     <div
-      class="pointer-events-auto relative flex items-center gap-2 rounded-lg border border-border bg-panel px-2 py-1 shadow-sm"
-      :class="{ 'mt-2': clearance.block > 0, 'ms-2': clearance.inline > 0 }"
+      class="pointer-events-auto relative flex min-w-0 items-center gap-2 rounded-lg border border-border bg-panel px-2 py-1 shadow-sm"
+      :class="{
+        'mt-2': clearance.block > 0,
+        'ms-2': clearance.inline > 0,
+        'me-2': clearance.room !== null
+      }"
       :style="{
         insetBlockStart: `${clearance.block}px`,
         insetInlineStart: `${clearance.inline}px`
       }"
       :data-mode="mode"
     >
-      <BrandMark variant="app-icon" :appearance="resolvedAppTheme" class="size-6" />
-      <span data-test-id="editor-document-name" class="text-xs text-surface">{{
+      <BrandMark variant="app-icon" :appearance="resolvedAppTheme" class="size-6 shrink-0" />
+      <span data-test-id="editor-document-name" class="min-w-0 truncate text-xs text-surface">{{
         documentName
       }}</span>
       <IconButton

@@ -59,8 +59,16 @@ async function gap(pill: Locator, tools: Locator) {
   )
 }
 
+async function dockTo(page: Page, group: 'Position' | 'Alignment', name: string) {
+  await toolbar(page).click({ button: 'right' })
+  await page
+    .getByRole('group', { name: group })
+    .getByRole('menuitemradio', { name, exact: true })
+    .click()
+}
+
 for (const interfaceScale of [100, 150]) {
-  test.describe(`with a toolbar in the pill's corner at ${interfaceScale}%`, () => {
+  test.describe(`at ${interfaceScale}% interface size`, () => {
     test.use({
       storageState: async ({ baseURL }, use) => {
         if (!baseURL) throw new Error('Browser test baseURL is required')
@@ -88,20 +96,33 @@ for (const interfaceScale of [100, 150]) {
       const pill = editor.locator('[data-mode="collapsed"]')
       const tools = toolbar(editor)
       await hidePanels(editor)
-      await expect.poll(() => gap(pill, tools)).toBeGreaterThan(0)
-      const below = await pill.boundingBox()
+      await button(editor, 'Hide toolbar').click()
+      await expect(tools).toHaveCount(0)
+      const corner = await pill.boundingBox()
 
-      await tools.click({ button: 'right' })
-      await editor
-        .getByRole('group', { name: 'Position' })
-        .getByRole('menuitemradio', { name: 'Left', exact: true })
-        .click()
+      await button(editor, 'Show toolbar').click()
+      await expect.poll(() => gap(pill, tools)).toBeGreaterThan(0)
+      await dockTo(editor, 'Position', 'Left')
       await expect(tools).toHaveAttribute('aria-orientation', 'vertical')
       await expect.poll(() => gap(pill, tools)).toBeGreaterThan(0)
 
       // Without the tools the pill goes back to its corner.
       await button(editor, 'Hide toolbar').click()
-      await expect.poll(async () => (await pill.boundingBox())?.y).toBeLessThan(below?.y ?? 0)
+      await expect(tools).toHaveCount(0)
+      await expect.poll(() => pill.boundingBox()).toEqual(corner)
+    })
+
+    test('a long document name ends before tools on the right', async ({ editor }) => {
+      await editor.evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        if (store) store.state.documentName = 'A long document name '.repeat(20)
+      })
+      const pill = editor.locator('[data-mode="collapsed"]')
+      await hidePanels(editor)
+      await dockTo(editor, 'Position', 'Right')
+      await expect(toolbar(editor)).toHaveAttribute('aria-orientation', 'vertical')
+      await expect.poll(() => gap(pill, toolbar(editor))).toBeGreaterThan(0)
+      await expect(button(editor, 'Hide toolbar')).toBeInViewport({ ratio: 1 })
     })
   })
 }

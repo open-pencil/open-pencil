@@ -1,7 +1,7 @@
 import { useElementBounding, useResizeObserver } from '@vueuse/core'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
-import { toolbarOrientation, type ToolbarSide } from '@open-pencil/vue/primitives/Toolbar'
+import type { ToolbarSide } from '@open-pencil/vue/primitives/Toolbar'
 
 /** A box on the page, in CSS pixels. */
 export interface ClearanceBox {
@@ -11,15 +11,20 @@ export interface ClearanceBox {
   bottom: number
 }
 
-/** How far a bar moves from its corner: along the reading direction, and down. */
+/** How a bar makes way: it moves along the reading direction or down, or keeps to a width. */
 export interface Clearance {
   inline: number
   block: number
+  /** The width up to a toolbar on the far edge; none while nothing limits the bar. */
+  room: number | null
 }
 
+const CLEAR: Readonly<Clearance> = { inline: 0, block: 0, room: null }
+
 /**
- * How far a bar in the canvas's top starting corner moves to clear the toolbar: under a toolbar
- * along the top edge, beside one along the starting edge, and not at all when they do not meet.
+ * How a bar in the canvas's top starting corner makes way for the toolbar: it moves under one
+ * along the top edge and beside one along the starting edge, and ends before one along the far
+ * edge. It stays as it is when they do not meet.
  */
 export function toolbarClearance(
   bar: ClearanceBox,
@@ -27,17 +32,19 @@ export function toolbarClearance(
   side: ToolbarSide,
   direction: 'ltr' | 'rtl'
 ): Clearance {
-  const meet =
-    bar.left < toolbar.right &&
-    toolbar.left < bar.right &&
-    bar.top < toolbar.bottom &&
-    toolbar.top < bar.bottom
-  if (!meet) return { inline: 0, block: 0 }
-  if (toolbarOrientation(side) === 'horizontal') {
-    return { inline: 0, block: toolbar.bottom - bar.top }
+  if (bar.top >= toolbar.bottom || toolbar.top >= bar.bottom) return CLEAR
+  const mirrored = direction === 'rtl'
+  // The far edge limits the width whether or not they meet now, so a bar cut short stays so.
+  if (side === 'right') {
+    const room = mirrored ? bar.right - toolbar.right : toolbar.left - bar.left
+    return { ...CLEAR, room: Math.max(0, room) }
   }
-  const inline = direction === 'rtl' ? bar.right - toolbar.left : toolbar.right - bar.left
-  return { inline, block: 0 }
+  if (bar.left >= toolbar.right || toolbar.left >= bar.right) return CLEAR
+  if (side === 'top') return { ...CLEAR, block: toolbar.bottom - bar.top }
+  if (side === 'left') {
+    return { ...CLEAR, inline: mirrored ? bar.right - toolbar.left : toolbar.right - bar.left }
+  }
+  return CLEAR
 }
 
 /**
@@ -61,7 +68,7 @@ export function useToolbarClearance(
     }
   )
   return computed<Clearance>(() => {
-    if (!toValue(toolbar)) return { inline: 0, block: 0 }
+    if (!toValue(toolbar)) return CLEAR
     const box = ({ left, right, top, bottom }: typeof barBox): ClearanceBox => ({
       left: left.value,
       right: right.value,
