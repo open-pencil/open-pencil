@@ -70,10 +70,12 @@ describe('reloading a document that changed on disk', () => {
   test('stops the open document’s reader worker before reading the file again', async () => {
     const stop = vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
     const read = vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(null)
-    const { actions, begin } = reloadHarness(false)
+    const { actions, begin, load } = reloadHarness(false)
 
     await actions.reloadFromDisk()
 
+    expect(load.complete).not.toHaveBeenCalled()
+    expect(load.cancel).toHaveBeenCalledWith('retained-document')
     expect(stop).toHaveBeenCalledTimes(1)
     expect(stop.mock.invocationCallOrder[0]).toBeLessThan(read.mock.invocationCallOrder[0])
     expect(begin).toHaveBeenCalledTimes(1)
@@ -121,6 +123,8 @@ describe('reloading a document that changed on disk', () => {
     expect(apply).not.toHaveBeenCalled()
     expect(markDocumentSaved).not.toHaveBeenCalled()
     expect(load.fail).not.toHaveBeenCalled()
+    expect(load.complete).not.toHaveBeenCalled()
+    expect(load.cancel).toHaveBeenCalledWith('retained-document')
   })
 
   test('drops a reload when the document moves to another file while its page is prepared', async () => {
@@ -142,7 +146,8 @@ describe('reloading a document that changed on disk', () => {
 
     expect(replaced).not.toHaveBeenCalled()
     expect(load.fail).not.toHaveBeenCalled()
-    expect(load.complete).toHaveBeenCalledTimes(1)
+    expect(load.complete).not.toHaveBeenCalled()
+    expect(load.cancel).toHaveBeenCalledWith('retained-document')
   })
 
   test('reads the file only once a save on its way is written', async () => {
@@ -193,6 +198,8 @@ describe('reloading a document that changed on disk', () => {
 
     expect(replaced).not.toHaveBeenCalled()
     expect(load.fail).not.toHaveBeenCalled()
+    expect(load.complete).not.toHaveBeenCalled()
+    expect(load.cancel).toHaveBeenCalledWith('retained-document')
     expect(toast.toasts.value).toHaveLength(1)
   })
 
@@ -200,7 +207,7 @@ describe('reloading a document that changed on disk', () => {
     vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
     vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(new SceneGraph())
     const saved = vi.fn()
-    const { actions, edit } = reloadHarness(true, { path: '/designs/design.fig' }, saved)
+    const { actions, edit, load } = reloadHarness(true, { path: '/designs/design.fig' }, saved)
     const replaced = vi.fn()
     vi.spyOn(importedDocument, 'applyImportedDocument').mockImplementation(
       async (_editor, _imported, _load, options) => {
@@ -213,6 +220,8 @@ describe('reloading a document that changed on disk', () => {
     await actions.reload()
     expect(replaced).not.toHaveBeenCalled()
     expect(saved).not.toHaveBeenCalled()
+    expect(load.complete).not.toHaveBeenCalled()
+    expect(load.cancel).toHaveBeenCalledWith('retained-document')
     expect(toast.toasts.value).toHaveLength(1)
   })
 
@@ -249,7 +258,7 @@ describe('reloading a document that changed on disk', () => {
     vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
     vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(new SceneGraph())
     const saved = vi.fn()
-    const { actions, wrote } = reloadHarness(false, { path: '/designs/design.fig' }, saved)
+    const { actions, wrote, load } = reloadHarness(false, { path: '/designs/design.fig' }, saved)
     const replaced = vi.fn()
     vi.spyOn(importedDocument, 'applyImportedDocument').mockImplementation(
       async (_editor, _imported, _load, options) => {
@@ -262,6 +271,8 @@ describe('reloading a document that changed on disk', () => {
     await actions.reloadFromDisk()
     expect(replaced).not.toHaveBeenCalled()
     expect(saved).not.toHaveBeenCalled()
+    expect(load.complete).not.toHaveBeenCalled()
+    expect(load.cancel).toHaveBeenCalledWith('retained-document')
     expect(toast.toasts.value).toHaveLength(0)
   })
 
