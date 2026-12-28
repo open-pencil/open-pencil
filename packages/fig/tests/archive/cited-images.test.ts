@@ -29,3 +29,11 @@ test('keeps an image whose name is not a hash', () => {
   const images = [image('cover')]
   expect(citedImages(images, new Uint8Array())).toEqual(images)
 })
+
+test('keeps every image when the data may spell a name with JSON escapes', () => {
+  const images = [PAINTED, NAMED].map(image)
+  const named = (first: string) => utf8ToBytes(`{"source":"${first}${NAMED.slice(1)}"}`)
+  expect(citedImages(images, named('\\u0063'))).toEqual(images)
+  // An escape of a character no name holds, as JSON writes a control character, keeps nothing.
+  expect(citedImages(images, utf8ToBytes('{"text":"\\u001f\\n"}'))).toEqual([])
+})

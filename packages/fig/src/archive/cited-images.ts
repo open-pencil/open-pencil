@@ -17,12 +17,32 @@ function startsWithAt(data: Uint8Array, offset: number, bytes: Uint8Array): bool
   return true
 }
 
+/** The bytes of a JSON escape of an ASCII character up to its last two digits, `\u00`. */
+const JSON_ESCAPE = utf8ToBytes('\\u00')
+/** Those last two digits, for a character of an image's name: 0 to 9 or a to f. */
+const NAME_CHARACTER = /^(?:3[0-9]|6[1-6])$/
+
+/** Whether text in `data` may spell an image's name with JSON escapes, which no writer needs to. */
+function escapesNames(data: Uint8Array): boolean {
+  for (
+    let at = data.indexOf(JSON_ESCAPE[0]);
+    at !== -1;
+    at = data.indexOf(JSON_ESCAPE[0], at + 1)
+  ) {
+    if (!startsWithAt(data, at, JSON_ESCAPE)) continue
+    const digits = at + JSON_ESCAPE.length
+    if (NAME_CHARACTER.test(String.fromCharCode(data[digits], data[digits + 1]))) return true
+  }
+  return false
+}
+
 /**
  * The images the encoded document data names, in their order. Paints hold a name as its 20 bytes,
  * and plugin data, such as a Lottie frame's source file or a published library's images, as text.
  * Both are looked for in the data itself rather than in the records' fields, so an image stays
  * while anything names it: a record on a page not loaded yet, or a field OpenPencil does not read.
- * An image under any other kind of name is kept, as nothing tells how the document would name it.
+ * An image under any other kind of name is kept, as nothing tells how the document would name it,
+ * and so is every image when the data holds a JSON escape that may be part of a name.
  */
 export function citedImages(
   images: readonly FigImageEntry[],
@@ -57,5 +77,6 @@ export function citedImages(
       missing--
     }
   }
+  if (missing > 0 && escapesNames(kiwiData)) return [...images]
   return images.filter((entry) => cited.has(entry))
 }
