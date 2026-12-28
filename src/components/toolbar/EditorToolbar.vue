@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, useTemplateRef } from 'vue'
+
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { ToolbarRoot } from '@open-pencil/vue/primitives/Toolbar'
 
@@ -25,6 +27,11 @@ useToolbarCanvasRoom(store, () => (isMobile.value ? PHONE_DOCK : appPreferences.
 
 const flyoutMenuCls = useMenuUI({ content: 'min-w-32' })
 const toolbarUI = { flyoutContent: flyoutMenuCls.content }
+
+const desktop = useTemplateRef('desktop')
+/** The desktop toolbar's box over the canvas, for what floats beside it to keep clear of. */
+const dock = computed(() => desktop.value?.dock ?? null)
+defineExpose({ dock })
 </script>
 
 <template>
@@ -39,6 +46,7 @@ const toolbarUI = { flyoutContent: flyoutMenuCls.content }
     <ToolbarContextMenu :disabled="!customizable" :dockable="!isMobile">
       <DesktopToolbar
         v-if="!isMobile"
+        ref="desktop"
         :items="items"
         :active-tool="activeTool"
         :flyout-selections="flyoutSelections"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ToolbarRoot } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import type { EditorToolDef, Tool } from '@open-pencil/core'
 import {
@@ -48,6 +48,8 @@ const {
 }>()
 
 const styles = computed(() => tv(toolbarTheme)({ side, align }))
+const dock = useTemplateRef('dock')
+defineExpose({ dock })
 const popupSide = computed(() => toolbarPopupSide(side))
 
 const emit = defineEmits<{
@@ -69,6 +71,7 @@ defineSlots<{
 
 <template>
   <div
+    ref="dock"
     data-canvas-obstacle
     :data-side="side"
     :data-align="align"
