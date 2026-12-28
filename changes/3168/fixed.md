@@ -1,0 +1,1 @@
+- Ctrl+mouse-wheel zoom on Windows moves in small steps with any scroll setting, in a zoomed browser, and with high-resolution wheels, instead of jumping several times per notch.
