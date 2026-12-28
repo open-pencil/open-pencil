@@ -138,6 +138,45 @@ describe('wheel steps', () => {
     expect(zoomScale(step(notch(0, { ctrlKey: true })))).toBeCloseTo(Math.exp(-0.04))
   })
 
+  test.each([
+    ['one line per notch in Windows settings', 100 / 3, -120],
+    ['five lines per notch in Windows settings', 500 / 3, -120],
+    ['a browser zoomed to 110%', 100 / 1.1, -109],
+    ['a browser zoomed to 125%', 80, -96],
+    ['a browser zoomed to 150%', 100 / 1.5, -80]
+  ])('zooms a Ctrl+notch on Windows as gently with %s', (_, deltaY, wheelDeltaY) => {
+    const step = createWheelSteps('windows')
+    const scale = zoomScale(step(event(deltaY, { ctrlKey: true, wheelDeltaY })))
+    expect(scale).toBeCloseTo(Math.exp((0.04 * wheelDeltaY) / 120))
+  })
+
+  test('zooms a high-resolution Windows wheel by the part of a notch each event turns', () => {
+    const step = createWheelSteps('windows')
+    const quarter = (timeStamp: number) =>
+      zoomScale(step(event(25, { ctrlKey: true, wheelDeltaY: -30, timeStamp })))
+    expect(quarter(0)).toBeCloseTo(Math.exp(-0.01))
+    // Four quarters in quick succession speed up as much as one notch after another does.
+    for (const time of [10, 20, 30]) quarter(time)
+    expect(quarter(40)).toBeCloseTo(Math.exp(-0.025))
+  })
+
+  test('keeps pinches on Windows on the pinch curve, however far one event zooms', () => {
+    // A pinch reports wheelDelta 120 whatever its delta, so the two match no scroll setting.
+    for (const [deltaY, wheelDeltaY] of [
+      [0.8, -120],
+      [4.5, -120],
+      [31.7, -120],
+      [58.3, -120],
+      [142.0066375732422, -120],
+      [4.5 / 1.5, -80]
+    ]) {
+      const step = createWheelSteps('windows')
+      expect(zoomScale(step(event(deltaY, { ctrlKey: true, wheelDeltaY })))).toBeCloseTo(
+        2 ** (-deltaY / 50)
+      )
+    }
+  })
+
   test('uses the WebKitGTK tick rather than the pixel delta for Ctrl+wheel zoom', () => {
     const step = createWheelSteps('webkitgtk')
     const down = event(72.0999984741211, { ctrlKey: true, wheelDeltaY: -84 })

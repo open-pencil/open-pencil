@@ -35,6 +35,10 @@ const NOTCH_ACCELERATION = 2.5
 const NOTCH_ACCELERATION_WINDOW_MS = 50
 const MAX_NOTCH_PAN = 120
 const MAX_NOTCH_ZOOM = 40
+/** Chromium on Windows scrolls 100 px for the default three lines per notch. */
+const WINDOWS_PIXELS_PER_LINE = 100 / 3
+/** Float error left in a wheelDelta worked out from a pixel delta. */
+const WHEEL_DELTA_EPSILON = 0.01
 
 /**
  * Chromium encodes a pinch as Ctrl+wheel with deltaY = -100 ln(scale), while WebKit reports the
@@ -114,6 +118,25 @@ function windowsNotches(event: WheelInput): WheelPanDelta | null {
   return { dx: notches.dx / WHEEL_NOTCH, dy: notches.dy / WHEEL_NOTCH }
 }
 
+/**
+ * The notches a Ctrl+wheel event turned on Windows, whole or not, or null for a touchpad pinch.
+ * Chromium scrolls each notch by the whole number of lines set in Windows and divides both the
+ * pixel delta and wheelDelta by the browser's zoom, dropping wheelDelta's fraction. So a mouse
+ * wheel's two deltas always agree on a number of lines, whatever the zoom, the setting, or the
+ * part of a notch a high-resolution wheel reports. A pinch reports one notch whatever its delta.
+ */
+function windowsZoomNotches(event: WheelInput): WheelPanDelta | null {
+  const whole = windowsNotches(event)
+  if (whole) return whole
+  const wheelDelta = Math.abs(event.wheelDeltaY ?? 0)
+  if (event.deltaMode !== 0 || wheelDelta === 0) return null
+  const oneLine = (Math.abs(event.deltaY) / WINDOWS_PIXELS_PER_LINE) * WHEEL_NOTCH
+  const lines = Math.max(1, Math.round(oneLine / wheelDelta))
+  const dropped = oneLine / lines - wheelDelta
+  if (dropped < -WHEEL_DELTA_EPSILON || dropped >= 1) return null
+  return { dx: 0, dy: (Math.sign(event.deltaY) * wheelDelta) / WHEEL_NOTCH }
+}
+
 /** WebKitGTK exposes wheel ticks separately from pixel distance, including fractional ticks. */
 function webkitGtkNotches(event: WheelInput): WheelPanDelta | null {
   const x = event.wheelDeltaX ?? 0
@@ -160,8 +183,10 @@ export function createWheelSteps(
       signX === lastNotch.signX &&
       signY === lastNotch.signY
     // The step stops growing at the largest movement, so a long fast spin cannot overflow it.
+    // Parts of a notch on Windows speed up by as much as the whole notch they add up to.
+    const turned = platform === 'windows' ? Math.min(1, Math.hypot(notches.dx, notches.dy)) : 1
     const step = accelerates
-      ? Math.min(lastNotch.step * NOTCH_ACCELERATION, MAX_NOTCH_PAN)
+      ? Math.min(lastNotch.step * NOTCH_ACCELERATION ** turned, MAX_NOTCH_PAN)
       : NOTCH_STEP
     lastNotch = { time, signX, signY, step }
     return capLength(
@@ -173,7 +198,8 @@ export function createWheelSteps(
   return function wheelStep(event: WheelInput): WheelStep {
     const zoom = isWheelZoom(event)
     let notches: WheelPanDelta | null = null
-    if (platform === 'windows') notches = windowsNotches(event)
+    if (platform === 'windows')
+      notches = event.ctrlKey ? windowsZoomNotches(event) : windowsNotches(event)
     else if (platform === 'webkitgtk' && zoom) notches = webkitGtkNotches(event)
     else if (platform === 'other' && event.ctrlKey) notches = ctrlWheelNotches(event)
     const delta = notches ? notchStep(event, notches, zoom) : normalizedWheelDelta(event)
