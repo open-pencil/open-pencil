@@ -14,6 +14,7 @@ const {
   documentName,
   mode,
   shortcut,
+  toolbarShown = true,
   chatOpen = false,
   motion = null
 } = defineProps<{
@@ -21,6 +22,8 @@ const {
   mode: 'collapsed' | 'preview'
   /** The shortcut of the way back: Toggle UI, or leaving preview. */
   shortcut: string
+  /** Whether the toolbar stays over the canvas, which the pill shows and hides. */
+  toolbarShown?: boolean
   /** Whether the AI chat floats over the canvas, which the pill opens and closes. */
   chatOpen?: boolean
   /** Whether preview plays the page's motion or holds it paused; none without motion. */
@@ -28,6 +31,7 @@ const {
 }>()
 const emit = defineEmits<{
   showUi: []
+  toggleToolbar: []
   toggleChat: []
   reset: []
   leave: []
@@ -51,6 +55,16 @@ const editor = useMessages('editor')
       @click="emit('showUi')"
     >
       <icon-lucide-sidebar class="size-3.5" />
+    </IconButton>
+    <IconButton
+      v-if="mode === 'collapsed'"
+      toggle
+      :active="toolbarShown"
+      :label="toolbarShown ? editor.hideToolbar : editor.showToolbar"
+      data-test-id="editor-toggle-toolbar"
+      @click="emit('toggleToolbar')"
+    >
+      <icon-lucide-pencil-ruler class="size-3.5" />
     </IconButton>
     <IconButton
       v-if="mode === 'collapsed'"

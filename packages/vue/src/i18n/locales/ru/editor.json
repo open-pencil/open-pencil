@@ -11,6 +11,8 @@
   "stickyPlaceholder": "Пишите что угодно, @упоминайте кого угодно",
   "connectorLabelPlaceholder": "Добавить текст",
   "showUI": "Показать интерфейс ({shortcut})",
+  "showToolbar": "Показать панель инструментов",
+  "hideToolbar": "Скрыть панель инструментов",
   "openChat": "Открыть чат с ИИ",
   "closeChat": "Закрыть чат с ИИ",
   "previewing": "Просмотр",

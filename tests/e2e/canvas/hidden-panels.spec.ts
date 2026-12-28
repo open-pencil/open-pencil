@@ -21,3 +21,19 @@ test('a design keeps its tools when the panels hide', async () => {
   await showPanels()
   await expect(byId('toolbar')).toBeVisible()
 })
+
+test('the pill hides the tools and shows them again', async () => {
+  await hidePanels()
+  await byId('editor-toggle-toolbar').click()
+  await expect(byId('toolbar')).toHaveCount(0)
+
+  // The panels always come with their tools, and the choice holds the next time they hide.
+  await showPanels()
+  await expect(byId('toolbar')).toBeVisible()
+  await hidePanels()
+  await expect(byId('toolbar')).toHaveCount(0)
+
+  await byId('editor-toggle-toolbar').click()
+  await expect(byId('toolbar')).toBeVisible()
+  await showPanels()
+})

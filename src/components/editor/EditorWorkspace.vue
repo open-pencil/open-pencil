@@ -13,6 +13,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { floatingChatOpen, propertiesTab } from '@/app/ai/chat/panel'
 import { provideTabEditorStore } from '@/app/editor/active-store'
 import { appRuntimeConfig } from '@/app/runtime/config'
+import { appPreferences, updateNavigationPreferences } from '@/app/settings/preferences/store'
 import { interfaceScaleFactor } from '@/app/shell/interface-scale'
 import {
   defaultEditorLayout,
@@ -138,9 +139,12 @@ const previewing = computed(() => resolveEditorProfile(store.state).live !== nul
 const canvasAlone = computed(
   () => !resolveEditorProfile(store.state).panels && store.visiblePaneCount.value <= 1
 )
-// The tools stay when the panels are away, while they draw: a pan-only preview has none. A phone
-// keeps its drawer, which holds the panels and chat.
-const toolsStay = computed(() => resolveEditorProfile(store.state).pointer === 'tools')
+// The tools stay when the panels are away, unless the pill hides them too, while they draw: a
+// pan-only preview has none. A phone keeps its drawer, which holds the panels and chat.
+const showToolbar = computed(() => appPreferences.value.navigation.showToolbar)
+const toolsStay = computed(
+  () => showToolbar.value && resolveEditorProfile(store.state).pointer === 'tools'
+)
 /**
  * Whether the side panels show. Hiding them keeps the splitter and its canvases mounted, so the
  * canvas keeps its drawing surfaces and split views rather than starting new ones.
@@ -218,8 +222,10 @@ const { pending: roomPending } = useRoomActions()
                 mode="collapsed"
                 :document-name="store.state.documentName"
                 :shortcut="formatShortcut(appMenuShortcut('toggle-ui')) ?? ''"
+                :toolbar-shown="showToolbar"
                 :chat-open="floatingChat"
                 @show-ui="store.state.showUI = true"
+                @toggle-toolbar="updateNavigationPreferences({ showToolbar: !showToolbar })"
                 @toggle-chat="floatingChat = !floatingChat"
               />
               <FloatingChat v-if="!canvasAlone && floatingChat" @close="floatingChat = false" />

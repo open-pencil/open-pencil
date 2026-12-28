@@ -209,6 +209,8 @@ export interface AppPreferences {
     zoomSpeed: ZoomSpeed
     /** An overview of the page in the canvas's corner; View → Minimap. */
     showMinimap: boolean
+    /** The toolbar over the canvas while the side panels are hidden. */
+    showToolbar: boolean
   }
   designCheck: DesignCheckPreferences
   comments: CommentPreferences
@@ -253,7 +255,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   editing: {
     snapping: { ...DEFAULT_SNAPPING_PREFERENCES }
   },
-  navigation: { zoomSpeed: 1, showMinimap: true },
+  navigation: { zoomSpeed: 1, showMinimap: true, showToolbar: true },
   designCheck: { showOnCanvas: false, preset: 'recommended', disabledRules: [] },
   comments: {
     showOnCanvas: true,
@@ -344,7 +346,8 @@ const appPreferencesSchema = section({
   }),
   navigation: section({
     zoomSpeed: v.fallback(v.picklist(ZOOM_SPEEDS), defaults.navigation.zoomSpeed),
-    showMinimap: v.fallback(v.boolean(), defaults.navigation.showMinimap)
+    showMinimap: v.fallback(v.boolean(), defaults.navigation.showMinimap),
+    showToolbar: v.fallback(v.boolean(), defaults.navigation.showToolbar)
   }),
   designCheck: section({
     showOnCanvas: v.fallback(v.boolean(), defaults.designCheck.showOnCanvas),
