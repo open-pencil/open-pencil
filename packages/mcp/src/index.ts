@@ -95,6 +95,25 @@ const sessionIdleTimeoutMs = readTimeoutEnv('OPENPENCIL_MCP_SESSION_IDLE_TIMEOUT
 const toolPolicy = readToolPolicyFromEnv()
 
 const roots = readMCPRoots(process.env)
+
+// A parent that started this server through a shell wrapper cannot always kill it directly
+// (on Windows, ending `cmd /c` leaves the process it started running), but its end of the
+// stdin pipe closes with it. Watched from before the server starts: path consent already reads
+// stdin by then, so a pipe closed during startup would end unnoticed and leave the server
+// holding its port.
+let parentGone = false
+let requestShutdown = () => {}
+if (process.env.OPENPENCIL_MCP_EXIT_ON_STDIN_CLOSE === '1') {
+  const onStdinClosed = () => {
+    if (parentGone) return
+    parentGone = true
+    requestShutdown()
+  }
+  process.stdin.on('end', onStdinClosed)
+  process.stdin.on('close', onStdinClosed)
+  process.stdin.resume()
+}
+
 const handle = await startServer({
   httpPort: withTcp ? port : 0,
   withTcp,
@@ -148,20 +167,9 @@ const shutdown = async () => {
   process.exit(0)
 }
 
-process.on('SIGINT', () => void shutdown().catch(() => process.exit(1)))
-process.on('SIGTERM', () => void shutdown().catch(() => process.exit(1)))
+requestShutdown = () => void shutdown().catch(() => process.exit(1))
 
-// A parent that started this server through a shell wrapper cannot always kill it directly
-// (on Windows, ending `cmd /c` leaves the process it started running), but its end of the
-// stdin pipe closes with it.
-if (process.env.OPENPENCIL_MCP_EXIT_ON_STDIN_CLOSE === '1') {
-  let stdinClosed = false
-  const onStdinClosed = () => {
-    if (stdinClosed) return
-    stdinClosed = true
-    void shutdown().catch(() => process.exit(1))
-  }
-  process.stdin.on('end', onStdinClosed)
-  process.stdin.on('close', onStdinClosed)
-  process.stdin.resume()
-}
+process.on('SIGINT', requestShutdown)
+process.on('SIGTERM', requestShutdown)
+
+if (parentGone) requestShutdown()
