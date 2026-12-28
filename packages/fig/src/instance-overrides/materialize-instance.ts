@@ -282,7 +282,7 @@ export function materializeInstance(
     const { nodeType, props } = layer
     assertMaterializableType(nodeType)
     const metadata = occurrenceMetadata(current, props)
-    // `props` is this call's own copy, so the occurrence's identity is written onto it.
+    // Each occurrence is created once, so its identity is written onto its prepared `props`.
     const propsWithIdentity = Object.assign(props, {
       variableAssignmentScales: occurrenceAssignmentScales(current),
       componentScale: occurrenceScale(current),

@@ -1,1 +1,1 @@
-- Opening pages with many nested component instances copies fewer layer properties.
+- Pages with many nested component instances open faster.
