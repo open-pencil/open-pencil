@@ -10,6 +10,7 @@ import {
   placeKeyframeTracks,
   placeSlotContent,
   relinkConnectorEnds,
+  releaseUnwrittenTargets,
   type FigNodeChangeExportRuntime,
   sceneNodeToKiwi,
   makeDocumentNodeChange,
@@ -241,6 +242,7 @@ async function writeFigmaClipboardHTML(
         modeIdToGuid: modeIds,
         slotContentRecords,
         keyframeRecords,
+        wholeInteractionClaims: true,
         propertyCopyGuids,
         propertyIdToGuid,
         pluginDataOverrides,
@@ -311,6 +313,7 @@ async function writeFigmaClipboardHTML(
         modeIdToGuid: modeIds,
         slotContentRecords,
         keyframeRecords,
+        wholeInteractionClaims: true,
         propertyCopyGuids,
         propertyIdToGuid,
         pluginDataOverrides,
@@ -340,6 +343,7 @@ async function writeFigmaClipboardHTML(
   relinkConnectorEnds(nodeChanges, graph, nodeIdToGuid)
   // A connector in a dependency joins the copies written beside it there, not the page's.
   relinkConnectorEnds(nodeChanges, graph, dependencyGuids)
+  releaseUnwrittenTargets(nodeChanges)
   // Pair each text record with the node it was written from; instance content and slot
   // content are not emitted in traversal order.
   const textById = new Map(exportedTextNodes.map((node) => [node.id, node]))

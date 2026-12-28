@@ -25,8 +25,9 @@ import {
   instanceSwapLookup,
   remapInstanceOverrideState
 } from '@open-pencil/scene-graph/instances/overrides'
+import { mapInteractionReferences } from '@open-pencil/scene-graph/interactions'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
-import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
+import { layerImageHashes, linkClonedTrees } from '@open-pencil/scene-graph/transfer'
 import { keepPastedBoundPaints, type AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
 
 import { prepareClipboardImport } from '#core/clipboard/fig-import'
@@ -123,6 +124,7 @@ export function createClipboardActions(ctx: EditorContext) {
     // The topmost layer each parent's copies came from.
     const topSource = new Map<string, number>()
 
+    const clones: Array<{ sourceId: string; cloneId: string }> = []
     const placed: Rect[] = []
     for (const node of topLevel) {
       const parentId = node.parentId ?? ctx.state.currentPageId
@@ -136,7 +138,10 @@ export function createClipboardActions(ctx: EditorContext) {
       topSource.set(parentId, Math.max(topSource.get(parentId) ?? -1, sourceIndex))
       placed.push(getAxisAlignedBoundsInParent([clone], parentId, ctx.graph))
       newRootIds.push(clone.id)
+      // A main component is duplicated as an instance of it, which is no copy to link to.
+      if (clone.type === node.type) clones.push({ sourceId: node.id, cloneId: clone.id })
     }
+    linkClonedTrees(ctx.graph, clones)
 
     // Figma stacks the copies directly above the topmost layer they copy, in their own order,
     // not on top of everything in the parent.
@@ -285,23 +290,33 @@ export function createClipboardActions(ctx: EditorContext) {
     ])
     /** What instances pasted for main components show, by the component layer each stands for. */
     const shownLayers = new Map<string, string>()
-    const pastedEnd = (id: string, end: ConnectorEndpoint | null) => {
-      if (!end?.nodeId) return end
-      // A connector inside an instance keeps its component's ends, which change only when the
+    /** The layer the pasted layer `id` names where its source named `named`. */
+    const pastedLayer = (id: string, named: string) => {
+      // A layer inside an instance keeps its component's references, which change only when the
       // component is pasted too. Its path names the pasted component's layers by then.
       const definition = parseInstanceLayerId(id)?.path.at(-1)
-      if (definition !== undefined && !pastedIds.has(definition)) return end
-      const shown = shownLayers.get(end.nodeId)
-      return shown ? endOnCopy(ctx.graph, end, shown) : { ...end, nodeId: remap(end.nodeId) }
+      if (definition !== undefined && !pastedIds.has(definition)) return named
+      return shownLayers.get(named) ?? remap(named)
+    }
+    const pastedEnd = (id: string, end: ConnectorEndpoint | null) => {
+      if (!end?.nodeId) return end
+      const nodeId = pastedLayer(id, end.nodeId)
+      return shownLayers.get(end.nodeId) === nodeId
+        ? endOnCopy(ctx.graph, end, nodeId)
+        : { ...end, nodeId }
     }
     const references = (source: ClipboardNodeTree, id: string) => ({
       componentId: source.componentId && remap(source.componentId),
       connectorStart: pastedEnd(id, source.connectorStart),
       connectorEnd: pastedEnd(id, source.connectorEnd),
+      interactions: mapInteractionReferences(source.interactions, {
+        target: (target) => pastedLayer(id, target)
+      }),
       instanceOverrides: remapInstanceOverrideState(source.instanceOverrides, {
         node: remap,
         swapProperty,
-        variable: (variableId) => variableId
+        variable: (variableId) => variableId,
+        target: remap
       })
     })
     const pastedLayers: Array<[ClipboardNodeTree, string]> = []

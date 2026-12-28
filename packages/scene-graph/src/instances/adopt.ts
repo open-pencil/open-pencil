@@ -2,6 +2,7 @@
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { instanceLayerLineage, overrideTarget } from './addressing'
+import { isOverridableField } from './fields'
 import { instanceLayerId, overridePathKey, parseInstanceLayerId, pathStartsWith } from './layer-ids'
 import { adoptedMissingComponent } from './missing-component'
 import {
@@ -9,11 +10,13 @@ import {
   forEachInstanceOverride,
   hasInstanceOverride,
   instanceOverridesAt,
+  overriddenBindingField,
   setInstanceOverride,
   type InstanceOverrideField,
   type InstanceOverrideState,
   type OverridePath
 } from './overrides'
+import { overriddenInteractionId } from './overrides/interactions'
 
 /** A copy of a nested instance about to stand on its own, and its path in its owner. */
 export interface AdoptedInstance {
@@ -165,4 +168,13 @@ export function heldCopy(graph: SceneGraph, owner: SceneNode, id: string): Scene
   if (!copy || graph.isDescendant(id, owner.id)) return copy
   adoptLayers(graph, owner, [copy])
   return undefined
+}
+
+/** Whether adoption keeps a field: one an edit records, a binding's marker, or an interaction. */
+export function isAdoptedField(field: string): boolean {
+  return (
+    isOverridableField(field) ||
+    overriddenBindingField(field) !== null ||
+    overriddenInteractionId(field) !== undefined
+  )
 }

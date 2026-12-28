@@ -1,4 +1,5 @@
 import { cloneRecord } from '#fig/node-change/clone'
+import { claimedInteractionRecords } from '#fig/node-change/interactions/merge'
 import { claimedVariableMaps } from '#fig/node-change/variable/bindings'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
@@ -128,7 +129,8 @@ function applyPropertyClaim(
   Object.assign(
     target.properties,
     cloneRecord(retained),
-    claimedVariableMaps(target.properties, retained as NodeChange)
+    claimedVariableMaps(target.properties, retained as NodeChange),
+    claimedInteractionRecords(target.properties, retained)
   )
   if ('name' in retained) {
     target.hasOwnName = true

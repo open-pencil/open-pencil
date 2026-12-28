@@ -14,6 +14,7 @@ import type { TouchedCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
 import { renameKeptOverrides, renameRemovedCopies } from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
+import { interactionTargetIds } from '@open-pencil/scene-graph/interactions'
 import {
   createSceneMutationImpact,
   recordSceneMutations
@@ -174,7 +175,7 @@ function withCommentsOf(root: SceneNode, live: SceneNode): SceneNode {
   }
 }
 
-/** Whether `layer` names any of `ids`: as its own, its parent's, a child's, or a connector end's. */
+/** Whether `layer` names any of `ids`: as its own, its parent's, a child's, a connector end's, or an interaction's. */
 function namesAny(layer: SceneNode, ids: ReadonlySet<string>): boolean {
   const named = (id: string | null | undefined) => id != null && ids.has(id)
   return (
@@ -182,7 +183,8 @@ function namesAny(layer: SceneNode, ids: ReadonlySet<string>): boolean {
     named(layer.parentId) ||
     layer.childIds.some(named) ||
     named(layer.connectorStart?.nodeId) ||
-    named(layer.connectorEnd?.nodeId)
+    named(layer.connectorEnd?.nodeId) ||
+    interactionTargetIds(layer.interactions).some(named)
   )
 }
 

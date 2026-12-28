@@ -38,7 +38,7 @@ import {
   readNodeChangePluginData
 } from './plugin-data'
 import { extractRelativeSizes } from './relative-size'
-import { extractSlideSettings } from './slides'
+import { extractInteractions, extractSlideSettings } from './slides'
 import { extractNodeStatus } from './status'
 import { styleRefId } from './style/refs'
 import { importStyleRuns } from './style/runs'
@@ -889,6 +889,7 @@ export function nodeChangeToProps(
     exportSettings: extractExportSettings(nc),
     status: extractNodeStatus(nc),
     ...extractRelativeSizes(nc),
+    interactions: extractInteractions(nc),
     slide: extractSlideSettings(nc),
     timeline: motionTimelineOf(nc),
     pluginData: extractPluginData(nc),
@@ -1353,6 +1354,15 @@ export const FIGMA_RAW_NODE_FIELD_KEYS = [
   'sectionStatusInfo',
   'prototypeStartNodeID',
   'prototypeInteractions',
+  'prototypeStartingPoint',
+  'prototypeDevice',
+  'prototypeBackgroundColor',
+  'overlayPositionType',
+  'overlayRelativePosition',
+  'overlayBackgroundInteraction',
+  'overlayBackgroundAppearance',
+  'scrollDirection',
+  'scrollBehavior',
   'transitionInfo',
   'codeSyntax',
   'lockMode',
