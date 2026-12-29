@@ -6,7 +6,7 @@ import type { LibraryVariableOption } from '#vue/controls/library-assets/types'
 
 export type BindingState = 'unbound' | 'bound' | 'mixed' | 'unresolved'
 export type BoundEditPolicy = 'detach-on-edit' | 'readonly-when-bound' | 'edit-variable'
-export type BindingMutationSource = 'edit' | 'scrub' | 'step'
+export type BindingMutationSource = 'edit' | 'scrub' | 'step' | 'geometry'
 
 export interface BindingTarget {
   nodeId: string

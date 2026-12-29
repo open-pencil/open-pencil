@@ -174,12 +174,13 @@ function withCommentsOf(root: SceneNode, live: SceneNode): SceneNode {
   }
 }
 
-/** Whether `layer` names any of `ids`: as its own, its parent's, a child's, or a connector end's. */
+/** Whether `layer` or a link it holds (parent, component, child, connector end) names an id. */
 function namesAny(layer: SceneNode, ids: ReadonlySet<string>): boolean {
   const named = (id: string | null | undefined) => id != null && ids.has(id)
   return (
     named(layer.id) ||
     named(layer.parentId) ||
+    named(layer.componentId) ||
     layer.childIds.some(named) ||
     named(layer.connectorStart?.nodeId) ||
     named(layer.connectorEnd?.nodeId)
@@ -558,7 +559,8 @@ export function documentChangeFromStates(
   graph: SceneGraph,
   pageId: string,
   previous: ReadonlyMap<string, SceneNode>,
-  createdIds: Iterable<string> = []
+  createdIds: Iterable<string> = [],
+  placed?: ReadonlySet<string>
 ): DocumentChange {
   const created = new Set(createdIds)
   const lookup: Lookup = {
@@ -566,10 +568,8 @@ export function documentChangeFromStates(
     size: graph.nodes.size
   }
   const ids = new Set([...previous.keys(), ...created])
-  return buildDocumentChange(graph, pageId, ids, lookup, created, {
-    variables: [],
-    collections: []
-  })
+  const records = { variables: [], collections: [] }
+  return buildDocumentChange(graph, pageId, ids, lookup, created, records, placed)
 }
 
 /** One layer's fields before an edit already made, which `documentChangeFromFields` records. */
