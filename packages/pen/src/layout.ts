@@ -6,6 +6,11 @@ import type {
   SceneGraph,
   SceneNode
 } from '@open-pencil/scene-graph'
+import {
+  instanceLayerSource,
+  recordInstanceOverride,
+  refreshInstanceOverrideValues
+} from '@open-pencil/scene-graph/instances'
 import { flowChildren, parseAutoLayoutDirection } from '@open-pencil/scene-graph/layout'
 
 import type { PenNode, PenNumber } from './schema'
@@ -133,6 +138,29 @@ export function mapJustifyContent(value: string | undefined): LayoutAlign {
 
 export function mapAlignItems(value: string | undefined): LayoutCounterAlign {
   return ALIGN_ITEMS[value ?? 'start'] ?? 'MIN'
+}
+
+/**
+ * Packs each `space_between` frame a child fills along its main axis from the start: the child
+ * takes the free space, and pen.dev keeps `gap` between the children, which auto layout drops
+ * under space between. An instance can make a child fill, or stop one filling, that its component
+ * does not, so its alignment is recorded as an override where the two then differ.
+ */
+export function packFilledSpaceBetween(graph: SceneGraph): void {
+  const spread = [...graph.getAllNodes()].filter(
+    (node) => node.layoutMode !== 'NONE' && node.primaryAxisAlign === 'SPACE_BETWEEN'
+  )
+  for (const frame of spread) {
+    const filled = flowChildren(graph, frame).some((child) => child.layoutGrow > 0)
+    if (filled) graph.updateNode(frame.id, { primaryAxisAlign: 'MIN' })
+  }
+  for (const frame of spread) {
+    const source = instanceLayerSource(graph, frame) ?? graph.getNode(frame.componentId ?? '')
+    if (!source) continue
+    const differs = source.primaryAxisAlign !== frame.primaryAxisAlign
+    const record = differs ? recordInstanceOverride : refreshInstanceOverrideValues
+    record(graph, frame.id, ['primaryAxisAlign'])
+  }
 }
 
 /**
