@@ -413,6 +413,7 @@ describe('cloning and detaching inside an instance', () => {
     expect([after.removed, after.name]).toEqual([false, 'Label'])
     editor.undoAction()
     expect([before.removed, after.removed, figma.getNodeById(afterId)]).toEqual([false, true, null])
+    expect(figma.getNodeById(beforeId)).toBe(before)
     editor.redoAction()
     expect([before.removed, after.removed]).toEqual([true, false])
   })

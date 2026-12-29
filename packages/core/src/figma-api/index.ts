@@ -27,7 +27,7 @@ import { loadFigmaFont } from './fonts/load'
 import type { FigmaFontNameInput } from './fonts/names'
 import { variationAxisTags } from './fonts/variations'
 import { bindGraph } from './graph'
-import { currentIdOf, followIdsOf } from './held-ids'
+import { currentIdOf, followIdsOf, HeldLayers } from './held-ids'
 import * as images from './images'
 import { figmaMotion } from './motion/styles'
 import { startPendingLayout } from './pending-layout'
@@ -138,7 +138,7 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
   #currentPageId: string
   /** Counts page switches, so a switch whose page loads after a later one does not undo it. */
   #pageSwitch = 0
-  readonly #nodeProxies = new WeakMap<CoreSceneNode, { proxy: FigmaNodeProxy; type: string }>()
+  readonly #nodeProxies: HeldLayers<Map<string, FigmaNodeProxy>>
   #renderer: () => SkiaRenderer | null = () => null
   #unbindRendererEvents: (() => void) | null = null
   /** The interface theme new sections take their fill from, as in Figma. */
@@ -167,6 +167,7 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
     )
     bindGraph(this, graph)
     followIdsOf(this, graph)
+    this.#nodeProxies = new HeldLayers(graph)
     this.#fetch = options.fetch ?? ((input, init) => fetch(input, init))
     if (options.signal) cancelScriptWaits(this, options.signal)
     this.#prepareFontList = options.prepareFontList
@@ -229,13 +230,14 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
   }
 
   wrapNode(id: string): FigmaNodeProxy {
-    const node = this.#graph.getNode(id)
-    const wrapped = node && this.#nodeProxies.get(node)
-    // A node that changed type, such as a detached instance, gets the members of its new type, and
-    // one a variant switch renamed a proxy of its own, as the one held before the switch is removed.
-    if (wrapped?.type === node?.type && wrapped?.proxy[INTERNAL_ID] === id) return wrapped.proxy
+    const type = this.#graph.getNode(id)?.type
+    if (!type) return new FigmaNodeProxy(id, this.#graph, this)
+    // A node that changed type, such as a detached instance, gets the members of its new type.
+    const proxies = this.#nodeProxies.get(id) ?? new Map<string, FigmaNodeProxy>()
+    const held = proxies.get(type)
+    if (held) return held
     const proxy = new FigmaNodeProxy(id, this.#graph, this)
-    if (node) this.#nodeProxies.set(node, { proxy, type: node.type })
+    this.#nodeProxies.set(id, proxies.set(type, proxy))
     return proxy
   }
 

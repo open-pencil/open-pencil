@@ -65,6 +65,40 @@ export function holdId(graph: SceneGraph, id: string): HeldId {
   return new HeldId(id, latestMoment(graph))
 }
 
+/** What is held of layers, each under the id its layer has now, followed as `HeldId` does. */
+export class HeldLayers<T> {
+  readonly #layers = new Map<string, T>()
+  #readAt: Moment
+
+  constructor(graph: SceneGraph) {
+    this.#readAt = latestMoment(graph)
+  }
+
+  get(id: string): T | undefined {
+    this.#followSlotClaims()
+    return this.#layers.get(id)
+  }
+
+  set(id: string, held: T): void {
+    this.#followSlotClaims()
+    this.#layers.set(id, held)
+  }
+
+  #followSlotClaims(): void {
+    while (this.#readAt.next) {
+      const { renames, moment } = this.#readAt.next
+      const moved = [...this.#layers].filter(([id]) => renames.has(id))
+      for (const [id] of moved) {
+        this.#layers.delete(id)
+      }
+      for (const [id, held] of moved) {
+        this.#layers.set(renames.get(id) ?? id, held)
+      }
+      this.#readAt = moment
+    }
+  }
+}
+
 /** Has `currentIdOf` follow the ids `api` gives out from now on. */
 export function followIdsOf(api: object, graph: SceneGraph): void {
   openedAt.set(api, latestMoment(graph))

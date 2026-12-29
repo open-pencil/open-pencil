@@ -75,6 +75,24 @@ describe('the first edit of a slot by a script', () => {
     expect([...editor.state.selectedIds]).toEqual([base.id])
   })
 
+  test('keeps the node a script holds the one a lookup gives, through its undo and redo', async () => {
+    const { editor, figma, node, claimBody } = await setup()
+    const [base, item] = [node('Base'), node('Item')]
+    const heldId = base.id
+    expect(item.type).toBe('COMPONENT')
+    editor.recordEdit({ label: 'Script' }, claimBody)
+    expect(base.id).not.toBe(heldId)
+    const claimedItem = node('Item')
+    expect(claimedItem.type).toBe('INSTANCE')
+    editor.undoAction()
+    expect(base.id).toBe(heldId)
+    expect(figma.getNodeById(heldId)).toBe(base)
+    expect(node('Item')).toBe(item)
+    editor.redoAction()
+    expect(figma.getNodeById(base.id)).toBe(base)
+    expect(node('Item')).toBe(claimedItem)
+  })
+
   test('keeps the layers it renames in the selection of their page', async () => {
     const { figma, node, claimBody } = await setup()
     figma.currentPage.selection = [node('Base')]
