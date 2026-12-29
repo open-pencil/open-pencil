@@ -1,4 +1,6 @@
-import { readFigFile } from '@open-pencil/core/io/formats/fig'
+import { uniq } from 'es-toolkit/array'
+
+import { readerDiagnostics, readFigFile } from '@open-pencil/core/io/formats/fig'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { isUnsupportedVariableValue } from '@open-pencil/scene-graph/variables'
 
@@ -15,6 +17,7 @@ export async function readFigDocument(file: File, signal?: AbortSignal) {
     signal
   })
   warnUnsupportedVariableExpressions(graph)
+  warnUnsupportedVariableOverrides(graph)
   return graph
 }
 
@@ -27,5 +30,23 @@ function warnUnsupportedVariableExpressions(graph: SceneGraph) {
   if (names.length === 0) return
   toast.warning(
     notificationMessages.get().unsupportedVariableExpressions({ names: names.join(', ') })
+  )
+}
+
+/** Names the extended collections whose own values are not read, so their library's show. */
+function warnUnsupportedVariableOverrides(graph: SceneGraph) {
+  const collectionIds = readerDiagnostics(graph).flatMap((entry) =>
+    entry.kind === 'variable-override' ? [entry.diagnostic.collectionId] : []
+  )
+  const names = uniq(collectionIds).flatMap((id) => {
+    const collection = graph.variableCollections.get(id)
+    return collection && !collection.deleted ? [collection.name] : []
+  })
+  if (names.length === 0) return
+  // Stays until dismissed: the document shows other colors and fonts than it does in Figma.
+  toast.warning(
+    notificationMessages.get().unsupportedVariableOverrides({ names: names.join(', ') }),
+    undefined,
+    { sticky: true }
   )
 }

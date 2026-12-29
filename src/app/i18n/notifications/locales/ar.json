@@ -37,6 +37,7 @@
   "designTokensAmbiguous": "تشير هذه الأنماط إلى متغيّر يوجد مساره أيضًا في مجموعة أخرى، لذا قد تقرأ أدوات أخرى المتغيّر الخطأ: {names}.",
   "designTokensImported": "رموز التصميم المستوردة: {count}.",
   "unsupportedVariableExpressions": "لا يستطيع OpenPencil حساب هذه المتغيّرات بعد، لذا تحتفظ الطبقات بالقيم المحفوظة في الملف: {names}.",
+  "unsupportedVariableOverrides": "لا يستطيع OpenPencil بعد قراءة القيم التي تغيّرها هذه المجموعات الموسّعة، لذا تعرض متغيّراتها قيم المكتبة: {names}.",
   "autosaveFailed": "تعذّر حفظ «{name}»: {error}",
   "saveFailedTitle": "تعذّر حفظ «{name}»",
   "notifySaveFailed": "عمليات الحفظ الفاشلة",

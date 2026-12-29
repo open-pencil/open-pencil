@@ -19,7 +19,7 @@ interface ReaderState {
   bytes?: ArrayBuffer
   checkpoint?: FigSessionCheckpoint
   session?: ReturnType<typeof createFigDocumentSession>
-  /** Records skipped by sessions this recovery state has opened. */
+  /** Records skipped while opening, and by sessions this recovery state has opened. */
   diagnostics: FigReaderDiagnostic[]
   /** Every page is loaded and the reader released; only the diagnostics remain. */
   complete?: true
@@ -44,9 +44,10 @@ export function registerReaderRecovery(
   graph: SceneGraph,
   bytes: ArrayBuffer,
   checkpoint: FigSessionCheckpoint,
-  recordIds: readonly string[] = []
+  recordIds: readonly string[] = [],
+  diagnostics: FigReaderDiagnostic[] = []
 ): void {
-  states.set(graph, { bytes, checkpoint, diagnostics: [], recordIds })
+  states.set(graph, { bytes, checkpoint, diagnostics, recordIds })
 }
 
 export function registerReaderSession(

@@ -396,6 +396,7 @@ export interface NodeChange {
   parameterConsumptionMap?: { entries?: VariableConsumptionEntry[] }
   variableSetModes?: Array<{ id: GUID; name: string; sortPosition?: string }>
   variableSetID?: { guid?: GUID; assetRef?: { key: string; version?: string } }
+  overriddenVariableId?: { guid?: GUID; assetRef?: { key: string; version?: string } }
   variableResolvedType?: string
   variableDataValues?: { entries?: VariableDataValuesEntry[] }
   variableScopes?: string[]

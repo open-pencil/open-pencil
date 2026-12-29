@@ -37,6 +37,7 @@
   "designTokensAmbiguous": "Diese Stile verweisen auf eine Variable, deren Pfad auch eine andere Sammlung hat, daher lesen andere Tools womöglich die falsche: {names}.",
   "designTokensImported": "{count} Design-Tokens importiert.",
   "unsupportedVariableExpressions": "OpenPencil kann diese Variablen noch nicht auswerten, daher behalten Ebenen die in der Datei gespeicherten Werte: {names}.",
+  "unsupportedVariableOverrides": "OpenPencil kann die von diesen erweiterten Sammlungen geänderten Werte noch nicht lesen, daher zeigen ihre Variablen die Werte der Bibliothek: {names}.",
   "savingDocument": "Dokument wird gespeichert…",
   "saveFailedRetry": "Erneut speichern",
   "fileChangedOnDisk": "„{name}“ wurde auf dem Datenträger geändert. Deine nicht gespeicherten Änderungen bleiben erhalten; beim Speichern wirst du gefragt, bevor die Datei ersetzt wird.",

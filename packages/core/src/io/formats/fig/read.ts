@@ -89,11 +89,11 @@ export async function parseFigFileViaWorker(
         const graph = deserializeSceneGraph(e.data.graph)
         if (options.populate === 'first-page' || options.populate === 'none') {
           cleanupAbort()
-          const { checkpoint, archiveInfo, archive: bytes } = e.data
+          const { checkpoint, archiveInfo, archive: bytes, diagnostics } = e.data
           if (!checkpoint || !archiveInfo || !bytes) {
             throw new Error('Missing reader checkpoint')
           }
-          registerReaderRecovery(graph, bytes, checkpoint, archiveInfo.recordIds)
+          registerReaderRecovery(graph, bytes, checkpoint, archiveInfo.recordIds, diagnostics)
           // The worker writes the archive back; without it the main thread does, from its copy.
           const archive = workerFigArchive(channel.port1, worker, () =>
             localFigArchive(bytes, () => archiveInfo)

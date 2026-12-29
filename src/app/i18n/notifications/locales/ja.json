@@ -37,6 +37,7 @@
   "designTokensAmbiguous": "これらのスタイルは、別のコレクションにも同じパスがある変数を参照しているため、他のツールが別の変数を読み取る可能性があります: {names}",
   "designTokensImported": "{count} 個のデザイントークンを読み込みました。",
   "unsupportedVariableExpressions": "OpenPencil はまだこれらの変数を評価できないため、レイヤーはファイルに保存された値を保ちます: {names}",
+  "unsupportedVariableOverrides": "OpenPencil はまだこれらの拡張コレクションが変更した値を読み取れないため、変数はライブラリの値を表示します: {names}",
   "savingDocument": "ドキュメントを保存しています…",
   "saveFailedRetry": "保存を再試行",
   "fileChangedOnDisk": "「{name}」がディスク上で変更されました。保存していない変更は保持され、保存時にはファイルを置き換える前に確認します。",
