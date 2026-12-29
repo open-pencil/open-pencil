@@ -41,7 +41,7 @@ use crate::model::{
     StyleId, SymbolData, VariableField, Vector,
 };
 pub use claims::Claim;
-pub use geometry::Geometry;
+pub use geometry::{Geometry, OutlineScale};
 use replay::Replay;
 use scale::scale;
 pub use scale::{scaled_length, scaled_through};
@@ -706,6 +706,12 @@ impl<'a> Properties<'a> {
         let fields = Rc::new(self.read(occurrence)?);
         self.occurrences.borrow_mut()[occurrence] = Some(fields.clone());
         Ok(fields)
+    }
+
+    /// How much larger than saved one occurrence draws the outlines it inherits.
+    #[must_use]
+    pub fn outline_scale(&self, occurrence: OccurrenceId) -> OutlineScale {
+        self.geometry[occurrence].outline_scale
     }
 
     fn replay(&self, occurrence: OccurrenceId, replay: &mut Replay) -> crate::Result<()> {
