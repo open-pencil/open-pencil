@@ -5,6 +5,7 @@ import {
   cardEditor,
   copied,
   disposeCardEditors,
+  expectOneStep,
   fillMainSlot,
   firstPage,
   layerNamed,
@@ -24,6 +25,7 @@ import {
 } from '@open-pencil/scene-graph/connectors'
 import { createSticky, stickySublayers } from '@open-pencil/scene-graph/generated'
 import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 afterEach(disposeCardEditors)
 
@@ -88,6 +90,35 @@ describe.each(CARD_DOCUMENTS)('a connector to a layer of a component, %s documen
     await editor.pasteSnapshot(snapshot ?? expect.unreachable())
     expectJoined(graph, slotOf(graph).id)
     await expectKeptInFile(graph)
+  })
+
+  test('pasted into a slot with an instance of the component joins the two', async () => {
+    const editor = await cardEditor(kind)
+    const { graph } = editor
+    const wrap = wrapItem(editor)
+    const item = layerNamed(graph, 'Item')
+    const use = expectDefined(graph.createInstance(item.id, wrap.id, { name: 'Item use' }))
+    const link = createConnector(graph, wrap.id, {
+      start: boundEndpoint(item.id),
+      end: boundEndpoint(use.id)
+    })
+    graph.updateNode(link.id, { name: 'Link' })
+    const snapshot = await copied(editor, 'Wrap')
+    selectSlot(editor)
+    await expectOneStep(editor, () => editor.pasteSnapshot(snapshot))
+
+    for (const document of [graph, await reopen(graph)]) {
+      const slotId = slotOf(document).id
+      const shown = layerNamed(document, 'Item', slotId)
+      const shownUse = layerNamed(document, 'Item use', slotId)
+      expect(shown.type).toBe('INSTANCE')
+      expect(shownUse.componentId).toBe(shown.componentId)
+      expect(document.getNode(shown.componentId ?? '')?.type).toBe('COMPONENT')
+      expect(connectorEndIds(document, layerNamed(document, 'Link', slotId))).toEqual([
+        shown.id,
+        shownUse.id
+      ])
+    }
   })
 
   async function shownInSlot() {
