@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { PenNode } from '@open-pencil/pen'
-import { hasInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { hasInstanceOverride, syncInstance } from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { parseDocument } from './helpers/document'
@@ -95,8 +95,13 @@ describe('parsePenFile — effects', () => {
     expect(getNodeOrThrow(graph, 'same').effects[0]?.showShadowBehindNode).toBe(true)
     expect(hasInstanceOverride(graph, 'same', 'effects')).toBe(false)
     expect(getNodeOrThrow(graph, 'filled').effects[0]?.showShadowBehindNode).toBe(false)
-    // Not an override, so the instance still takes a new shadow from its component.
     expect(hasInstanceOverride(graph, 'filled', 'effects')).toBe(false)
+
+    // The instance claims no effects of its own, so it takes a new shadow from its component.
+    const { effects } = getNodeOrThrow(graph, 'shape')
+    graph.updateNode('shape', { effects: effects.map((effect) => ({ ...effect, radius: 20 })) })
+    syncInstance(graph, 'filled')
+    expect(getNodeOrThrow(graph, 'filled').effects[0]?.radius).toBe(20)
   })
 
   test('skips shader effects', () => {
