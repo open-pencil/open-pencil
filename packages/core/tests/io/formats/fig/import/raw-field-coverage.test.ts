@@ -22,6 +22,8 @@ const RAW_FIELD_COVERAGE = {
     'fontVariantContextualLigatures',
     'fontVariations',
     'guides',
+    'gridAutoTracks',
+    'gridReflowEnabled',
     'gridColumnAnchor',
     'gridColumnGap',
     'gridColumns',

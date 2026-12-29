@@ -22,9 +22,14 @@ import {
   sceneNodeToKiwiWithContext,
   type KiwiNodeChange
 } from './export/node'
-import { EMPTY_EXPORT_RUNTIME, type FigNodeChangeExportRuntime } from './export/runtime'
+import {
+  EMPTY_EXPORT_RUNTIME,
+  type FigNodeChangeExportRuntime,
+  type GridLayout
+} from './export/runtime'
 import { applyFontFeaturesToKiwi } from './font/features'
 import { figmaStyleName } from './font/style'
+import type { GridTrackIds } from './grid/write'
 import {
   normalizeStackCounterAlign,
   normalizeStackCounterAlignItems,
@@ -139,7 +144,9 @@ function serializeTextProps(
 }
 
 function normalizeStackMode(value: string | undefined): KiwiNodeChange['stackMode'] {
-  return value === 'HORIZONTAL' || value === 'VERTICAL' || value === 'NONE' ? value : undefined
+  return value === 'HORIZONTAL' || value === 'VERTICAL' || value === 'GRID' || value === 'NONE'
+    ? value
+    : undefined
 }
 
 function normalizeStackSizing(value: string | undefined): KiwiNodeChange['stackPrimarySizing'] {
@@ -449,6 +456,8 @@ export interface SceneNodeToKiwiOptions {
   propertyIdToGuid?: Map<string, GUID>
   /** The GUID each variant's copy of a set property is written with, shared by every record. */
   propertyCopyGuids?: Map<string, GUID>
+  /** The IDs grids' tracks are written with, shared by every record. */
+  gridTrackIds?: GridTrackIds
   slotContentRecords?: KiwiNodeChange[]
   /** Receives layers' keyframe tracks for the internal canvas (`placeKeyframeTracks`). */
   keyframeRecords?: KiwiNodeChange[]
@@ -479,6 +488,7 @@ export function sceneNodeToKiwi(
     modeIdToGuid,
     propertyIdToGuid = new Map<string, GUID>(),
     propertyCopyGuids = new Map<string, GUID>(),
+    gridTrackIds = new Map(),
     slotContentRecords,
     keyframeRecords,
     pluginDataOverrides,
@@ -486,6 +496,7 @@ export function sceneNodeToKiwi(
     orderKeys,
     writeChildren
   } = options
+  const gridLayouts = new WeakMap<SceneNode, GridLayout>()
   return sceneNodeToKiwiWithContext(node, parentGuid, childIndex, localIdCounter, {
     graph,
     blobs,
@@ -498,6 +509,12 @@ export function sceneNodeToKiwi(
     componentPropertyDefinitionsById,
     propertyIdToGuid,
     propertyCopyGuids,
+    gridTrackIds,
+    gridLayout: (frame) => {
+      const layout = gridLayouts.get(frame) ?? runtime.gridLayout(graph, frame)
+      gridLayouts.set(frame, layout)
+      return layout
+    },
     slotContentRecords,
     keyframeRecords,
     pluginDataOverrides,

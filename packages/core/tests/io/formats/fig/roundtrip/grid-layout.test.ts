@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
 
-import { encodeArchive } from '#core-tests/helpers/fig/archive'
+import { isEqual } from 'es-toolkit/predicate'
 
 import { exportFigFile, parseFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { parseFigBuffer } from '@open-pencil/fig'
+import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
@@ -84,7 +85,7 @@ test('serializes grid mode, track sizing and matched anchors, spans, gaps and ge
   const [col1, col2] = columnOrder.entries.map((entry) => entry.id)
   const [row1, row2] = rowOrder.entries.map((entry) => entry.id)
   expect(new Set([col1, col2, row1, row2].map((id) => JSON.stringify(id))).size).toBe(4)
-  const sizing = (type: string, value: number) => ({
+  const sizing = (type: 'FIXED' | 'FLEX' | 'HUG', value: number) => ({
     minSizing: { type, value },
     maxSizing: { type, value }
   })
@@ -225,70 +226,189 @@ test('an instance in a grid and a cell inside the instance use their effective p
   copy.updateNode(instance.id, { gridColumnGap: 5 })
   computeAllLayouts(copy)
   expect(box(copiedCell).slice(0, 2)).toEqual([65, 25])
-
-  copy.updateNode(copiedCell.id, { gridPosition: spanningCell })
-  recordInstanceOverride(copy, copiedCell.id, ['gridPosition'])
-  const again = await parseFigFile((await exportFigFile(copy)).slice().buffer)
-  const placed = layer(again, 'Grid copy')
-  const [moved] = again.getChildren(placed.id)
-  expect(moved.gridPosition).toEqual(spanningCell)
-  again.syncInstances(layer(again, 'Grid definition').id)
-  expect(moved.gridPosition).toEqual(spanningCell)
-  expect(again.getChildren(layer(again, 'Grid definition').id)[0].gridPosition).toEqual(secondCell)
-  const definition = layer(again, 'Grid definition')
-  again.updateNode(again.getChildren(definition.id)[0].id, { gridPosition: spanningCell })
-  const single = { ...spanningCell, rowSpan: 1, columnSpan: 1 }
-  again.updateNode(moved.id, { gridPosition: single })
-  recordInstanceOverride(again, moved.id, ['gridPosition'])
-  const resetSpan = await parseFigFile((await exportFigFile(again)).slice().buffer)
-  expect(resetSpan.getChildren(placed.id)[0].gridPosition).toEqual(single)
 })
 
-test('sync does not reflow an instance whose own cell alignment is unsupported', async () => {
-  const archive = parseFigBuffer((await exportFigFile(gridWithInstance())).slice().buffer)
-  const instance = expectDefined(archive.nodeChanges.find((n) => n.name === 'Grid copy'))
-  const cell = expectDefined(archive.nodeChanges.find((n) => n.name === 'Definition cell'))
-  Object.assign(expectDefined(instance.symbolData), {
-    symbolOverrides: [{ guidPath: { guids: [cell.guid] }, gridChildHorizontalAlign: 'CENTER' }]
-  })
-  const graph = await parseFigFile(encodeArchive(archive).slice().buffer)
-  const placed = layer(graph, 'Grid copy')
-  const master = layer(graph, 'Grid definition')
-  const sibling = expectDefined(graph.createInstance(master.id, graph.getPages()[0].id))
-  expect(placed.layoutMode).toBe('NONE')
-  graph.updateNode(master.id, { gridColumnGap: 12 })
-  graph.syncInstances(master.id)
-  expect(placed.layoutMode).toBe('NONE')
-  expect(placed.gridTemplateColumns).toEqual([])
-  expect(placed.gridTemplateRows).toEqual([])
-  expect(sibling.layoutMode).toBe('GRID')
-  expect(sibling.gridColumnGap).toBe(12)
-  releaseFigArchive(graph)
+test('an instance saves the track sizes and gaps it changes on the tracks of its component', async () => {
+  const graph = gridWithInstance()
+  const instance = layer(graph, 'Grid copy')
+  const wider = [{ sizing: 'FIXED', value: 80 }, columns[1]] as const
+  graph.updateNode(instance.id, { gridTemplateColumns: [...wider], gridRowGap: 4 })
+  recordInstanceOverride(graph, instance.id, ['gridTemplateColumns', 'gridRowGap'])
   const saved = await exportFigFile(graph)
-  expect(record(saved, 'Grid copy').symbolData).toMatchObject({
-    symbolOverrides: expect.arrayContaining([
-      expect.objectContaining({ gridChildHorizontalAlign: 'CENTER' })
-    ])
+  const [first, second] = trackIds(record(saved, 'Grid definition'), 'gridColumns')
+  const claims = symbolOverridesOf(record(saved, 'Grid copy'))
+  expect(Object.assign({}, ...claims)).toMatchObject({
+    gridRowGap: 4,
+    gridColumnsSizing: { entries: [{ id: first }, { id: second }] }
   })
+  expect(trackIds(record(saved, 'Grid copy'), 'gridColumns')).toEqual([first, second])
+
+  const copy = await parseFigFile(saved.slice().buffer)
+  const definition = layer(copy, 'Grid definition')
+  copy.updateNode(definition.id, { gridColumnGap: 6, gridTemplateColumns: [...columns] })
+  copy.syncInstances(definition.id)
+  expect(layer(copy, 'Grid copy')).toMatchObject({
+    gridTemplateColumns: wider,
+    gridTemplateRows: rows,
+    gridColumnGap: 6,
+    gridRowGap: 4
+  })
+})
+
+test('a scaled instance scales its fixed tracks and gaps, and saves its own in component lengths', async () => {
+  const graph = gridWithInstance()
+  const page = graph.getPages()[0].id
+  const definition = layer(graph, 'Grid definition')
+  graph.updateNode(definition.id, { gridColumnGap: 5 })
+  const instance = expectDefined(graph.createInstance(definition.id, page, { name: 'Scaled' }))
+  graph.updateNode(instance.id, { componentScale: 2 })
+  graph.syncInstance(instance.id)
+  graph.updateNode(instance.id, { gridRowGap: 8 })
+  recordInstanceOverride(graph, instance.id, ['gridRowGap'])
+  const doubled = {
+    gridTemplateColumns: [{ sizing: 'FIXED', value: 120 }, columns[1]],
+    gridColumnGap: 10,
+    gridRowGap: 8
+  }
+  expect(layer(graph, 'Scaled')).toMatchObject(doubled)
+  const saved = await exportFigFile(graph)
+  const claims = symbolOverridesOf(record(saved, 'Scaled'))
+  expect(Object.assign({}, ...claims)).toHaveProperty('gridRowGap', 4)
   const reopened = await parseFigFile(saved.slice().buffer)
-  expect(layer(reopened, 'Grid copy').layoutMode).toBe('NONE')
+  expect(layer(reopened, 'Scaled')).toMatchObject(doubled)
+  reopened.syncInstances(layer(reopened, 'Grid definition').id)
+  expect(layer(reopened, 'Scaled')).toMatchObject(doubled)
 })
 
-test('a child aligned to the center keeps its unsupported grid raw', async () => {
-  const archive = parseFigBuffer((await exportFigFile(makeGrid())).slice().buffer)
-  const cell = expectDefined(archive.nodeChanges.find((n) => n.name === 'Second cell'))
-  cell.gridChildHorizontalAlign = 'CENTER'
-  const graph = await parseFigFile(encodeArchive(archive).slice().buffer)
-  expect(layer(graph, 'Grid').layoutMode).toBe('NONE')
-  expect(layer(graph, 'Second cell').gridPosition).toBeNull()
-  releaseFigArchive(graph)
+test('keeps how layers sit in their cells', async () => {
+  const graph = makeGrid()
+  const align = { gridChildHorizontalAlign: 'CENTER', gridChildVerticalAlign: 'MAX' } as const
+  graph.updateNode(layer(graph, 'Second cell').id, align)
   const saved = await exportFigFile(graph)
-  expect(record(saved, 'Grid')).toMatchObject({ stackMode: 'GRID' })
-  expect(record(saved, 'Second cell')).toMatchObject({
-    gridChildHorizontalAlign: 'CENTER',
-    gridRowAnchor: cell.gridRowAnchor,
-    gridColumnAnchor: cell.gridColumnAnchor
+  expect(record(saved, 'Second cell')).toMatchObject(align)
+  expect(record(saved, 'Spanning cell')).not.toHaveProperty('gridChildHorizontalAlign')
+  const copy = await parseFigFile(saved.slice().buffer)
+  expect(layer(copy, 'Grid').layoutMode).toBe('GRID')
+  expect(layer(copy, 'Second cell')).toMatchObject(align)
+  copy.updateNode(layer(copy, 'Second cell').id, { gridChildHorizontalAlign: 'AUTO' })
+  const again = record(await exportFigFile(copy), 'Second cell')
+  expect(again.gridChildHorizontalAlign ?? 'AUTO').toBe('AUTO')
+  expect(again.gridChildVerticalAlign).toBe('MAX')
+})
+
+function flowingGrid(fields: Partial<SceneNode>, count: number): SceneGraph {
+  const graph = new SceneGraph()
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+    name: 'Grid',
+    width: 200,
+    height: 80,
+    layoutMode: 'GRID',
+    gridTemplateColumns: [columns[1], columns[1]],
+    gridTemplateRows: [columns[1]],
+    ...fields
   })
+  for (let index = 0; index < count; index++)
+    graph.createNode('RECTANGLE', frame.id, { name: `Item ${index}`, width: 10, height: 10 })
+  computeAllLayouts(graph)
+  return graph
+}
+
+/** The IDs a record saves its grid's tracks under, in order. */
+function trackIds(saved: NodeChange, axis: 'gridColumns' | 'gridRows'): NodeChange['guid'][] {
+  return saved[axis]?.entries?.map(({ id }) => id) ?? []
+}
+
+/** The row and column a record names in a grid's record, counted from 1. */
+function savedCell(bytes: Uint8Array, name: string): [number, number] {
+  const grid = record(bytes, 'Grid')
+  const cell = record(bytes, name)
+  const line = (axis: 'gridColumns' | 'gridRows', anchor: NodeChange['guid']) =>
+    trackIds(grid, axis).findIndex((id) => isEqual(id, anchor)) + 1
+  return [line('gridRows', cell.gridRowAnchor), line('gridColumns', cell.gridColumnAnchor)]
+}
+
+test('saves layers without a cell in the cells the grid shows them in', async () => {
+  // Figma leaves a layer whose record names no cell where it was.
+  const saved = await exportFigFile(flowingGrid({}, 3))
+  expect(savedCell(saved, 'Item 0')).toEqual([1, 1])
+  expect(savedCell(saved, 'Item 1')).toEqual([1, 2])
+  expect(savedCell(saved, 'Item 2')).toEqual([2, 1])
+})
+
+test('an edit that moves layers without a cell saves the cells they move to', async () => {
+  const graph = flowingGrid({}, 2)
+  await exportFigFile(graph)
+  const first = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  for (const name of ['Item 0', 'Item 1'])
+    first.updateNode(layer(first, name).id, { gridPosition: null })
+  const frame = layer(first, 'Grid')
+  const added = first.createNode('RECTANGLE', frame.id, { name: 'Added', width: 10, height: 10 })
+  first.insertChildAt(added.id, frame.id, 0)
+  const saved = await exportFigFile(first)
+  expect(savedCell(saved, 'Added')).toEqual([1, 1])
+  expect(savedCell(saved, 'Item 0')).toEqual([1, 2])
+  expect(savedCell(saved, 'Item 1')).toEqual([2, 1])
+})
+
+test('keeps automatic rows and grids that flow their layers', async () => {
+  const flow = { gridAutoTracks: 'ROWS', gridItemsPositioning: 'ROW_AUTO_FLOW' } as const
+  const graph = flowingGrid(flow, 3)
+  const wide = { row: 1, column: 1, rowSpan: 1, columnSpan: 2 }
+  graph.updateNode(layer(graph, 'Item 0').id, { gridPosition: wide })
+  const saved = await exportFigFile(graph)
+  const frame = record(saved, 'Grid')
+  expect(frame).toMatchObject({ gridAutoTracks: 'ROWS', gridReflowEnabled: true })
+  expect(frame.gridRows?.entries).toHaveLength(2)
+  expect(record(saved, 'Item 0')).toMatchObject({ gridColumnSpan: 2 })
+  for (const name of ['Item 0', 'Item 1', 'Item 2'])
+    expect(record(saved, name)).not.toHaveProperty('gridColumnAnchor')
+  const copy = await parseFigFile(saved.slice().buffer)
+  expect(layer(copy, 'Grid')).toMatchObject(flow)
+  copy.updateNode(layer(copy, 'Item 0').id, { visible: false })
+  computeAllLayouts(copy)
+  expect(layer(copy, 'Item 1').x).toBe(0)
+  expect(layer(copy, 'Item 2').x).toBe(100)
+  copy.updateNode(layer(copy, 'Grid').id, {
+    gridAutoTracks: 'NONE',
+    gridItemsPositioning: 'MANUAL'
+  })
+  const plain = await parseFigFile((await exportFigFile(copy)).slice().buffer)
+  expect(layer(plain, 'Grid')).toMatchObject({
+    gridAutoTracks: 'NONE',
+    gridItemsPositioning: 'MANUAL'
+  })
+})
+
+test('a hidden layer keeps the cell it remembers, also one another layer took', async () => {
+  const graph = makeGrid()
+  graph.updateNode(layer(graph, 'Second cell').id, { visible: false })
+  const frame = layer(graph, 'Grid')
+  graph.createNode('RECTANGLE', frame.id, {
+    name: 'Taker',
+    width: 5,
+    height: 5,
+    gridPosition: secondCell
+  })
+  graph.createNode('RECTANGLE', frame.id, { name: 'Never placed', visible: false })
+  const saved = await exportFigFile(graph)
+  expect(record(saved, 'Never placed')).not.toHaveProperty('gridColumnAnchor')
+  const copy = await parseFigFile(saved.slice().buffer)
+  expect(layer(copy, 'Second cell').gridPosition).toEqual(secondCell)
+  expect(layer(copy, 'Taker').gridPosition).toEqual(secondCell)
+  expect(layer(copy, 'Never placed').gridPosition).toBeNull()
+})
+
+test('new tracks and layers never take the ID of a saved track', async () => {
+  const copy = await parseFigFile((await exportFigFile(makeGrid())).slice().buffer)
+  const frame = layer(copy, 'Grid')
+  copy.updateNode(frame.id, { gridTemplateColumns: [...columns, columns[1]] })
+  for (let index = 0; index < 8; index++)
+    copy.createNode('RECTANGLE', frame.id, { name: `New ${index}`, width: 5, height: 5 })
+  const saved = await exportFigFile(copy)
+  const grid = record(saved, 'Grid')
+  const layers = parseFigBuffer(saved.slice().buffer).nodeChanges.map(({ guid }) => guid)
+  const ids = [...trackIds(grid, 'gridColumns'), ...trackIds(grid, 'gridRows'), ...layers]
+  expect(new Set(ids.map((id) => JSON.stringify(id))).size).toBe(ids.length)
 })
 
 test('an instance loaded after a component edit writes the current tracks', async () => {
@@ -330,21 +450,6 @@ test('moving only a cell into an implicit track also patches the parent axis', a
     ])
     expect(layer(reopened, 'Spanning cell').gridPosition).toEqual(spanningCell)
   }
-})
-
-test('auto-flow on one axis keeps the explicit line and both spans on save', async () => {
-  const graph = makeGrid()
-  const rowOnly = { ...secondCell, column: 0, columnSpan: 2, row: 3 }
-  const columnOnly = { ...secondCell, row: 0, rowSpan: 2 }
-  graph.updateNode(layer(graph, 'Second cell').id, { gridPosition: rowOnly })
-  graph.updateNode(layer(graph, 'Spanning cell').id, { gridPosition: columnOnly })
-  const saved = await exportFigFile(graph)
-  const opened = await parseFigFile(saved.slice().buffer)
-  expect(layer(opened, 'Second cell').gridPosition).toEqual(rowOnly)
-  expect(layer(opened, 'Spanning cell').gridPosition).toEqual(columnOnly)
-  opened.updateNode(layer(opened, 'Second cell').id, { gridPosition: columnOnly })
-  const again = await parseFigFile((await exportFigFile(opened)).slice().buffer)
-  expect(layer(again, 'Second cell').gridPosition).toEqual(columnOnly)
 })
 
 test('an explicitly placed cell in an implicit row survives a save', async () => {

@@ -22,7 +22,7 @@ import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
 import { convertFontVariations } from './font/variations'
-import { gridLayoutFromRecord, gridPositionFromRecord } from './grid/read'
+import { gridCellProps, gridLayoutProps, savedGrid, type SavedGrid } from './grid/read'
 import { shrinksPastPaddingAt } from './layout-version'
 import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
@@ -602,9 +602,9 @@ export function convertStackSizing(
   nc: NodeChange
 ): Pick<SceneNode, 'layoutMode' | 'primaryAxisSizing' | 'counterAxisSizing'> {
   const layoutMode = mapStackMode(nc.stackMode)
+  // A grid that leaves it out hugs too (desktop 126, live).
   const primaryAxisSizing =
-    nc.stackPrimarySizing === undefined &&
-    (layoutMode === 'HORIZONTAL' || layoutMode === 'VERTICAL')
+    nc.stackPrimarySizing === undefined && (layoutMode !== 'NONE' || nc.stackMode === 'GRID')
       ? 'HUG'
       : mapStackSizing(nc.stackPrimarySizing)
   return { layoutMode, primaryAxisSizing, counterAxisSizing: mapStackSizing(nc.stackCounterSizing) }
@@ -820,21 +820,24 @@ export type NodeChangeProps = Partial<SceneNode> & { nodeType: NodeType | 'DOCUM
 export function nodeChangeToProps(
   record: NodeChange,
   blobs: Uint8Array[],
-  metadata: 'source' | 'occurrence' = 'source',
-  parent?: NodeChange
+  metadata: 'source' | 'occurrence' = 'source'
 ): NodeChangeProps {
-  const { nodeType, props } = nodeChangeToLayer(record, blobs, metadata, parent)
+  const { nodeType, props } = nodeChangeToLayer(record, blobs, metadata)
   return Object.assign(props, { nodeType })
 }
 
-/** Graph creation takes the type separately, so it need not copy every field to remove it. */
+/**
+ * Graph creation takes the type separately, so it need not copy every field to remove it. A layer's
+ * cell names tracks of `parentGrid`, the grid its parent's record saves; `grid` is the layer's own.
+ */
 export function nodeChangeToLayer(
   record: NodeChange,
   blobs: Uint8Array[],
   metadata: 'source' | 'occurrence' = 'source',
-  parent?: NodeChange
+  parentGrid?: SavedGrid
 ) {
   const nc = withFiniteNumbers(record)
+  const grid = savedGrid(nc)
   const nodeType = resolveNodeType(nc)
 
   const vectorAndStrokeProps = convertVectorAndStrokeProps(nc, blobs)
@@ -879,8 +882,8 @@ export function nodeChangeToLayer(
     horizontalConstraint: mapConstraint(nc.horizontalConstraint),
     verticalConstraint: mapConstraint(nc.verticalConstraint),
     ...convertLayoutProps(nc),
-    ...gridLayoutFromRecord(nc),
-    gridPosition: gridPositionFromRecord(nc, parent),
+    ...gridLayoutProps(nc, grid),
+    ...gridCellProps(nc, parentGrid),
     ...vectorAndStrokeProps,
     minWidth: minimumSizeDimension(nc.minSize, 'x'),
     maxWidth: maximumSizeDimension(nc.maxSize, 'x'),
@@ -934,7 +937,7 @@ export function nodeChangeToLayer(
       height: pluginBox.height
     }
   }
-  return { nodeType, props }
+  return { nodeType, props, grid }
 }
 
 const COMPONENT_PROP_TYPE_MAP: Record<string, ComponentPropertyType> = {
@@ -1336,6 +1339,8 @@ export const FIGMA_RAW_NODE_FIELD_KEYS = [
   'gridRowsSizing',
   'gridChildVerticalAlign',
   'gridChildHorizontalAlign',
+  'gridAutoTracks',
+  'gridReflowEnabled',
   'textAutoResize',
   'textAlignHorizontal',
   'textAlignVertical',

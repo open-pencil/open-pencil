@@ -3,10 +3,11 @@ import { expect, test } from 'bun:test'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { materializeFigArchive } from '#fig/index'
 import { FigBlobTable } from '#fig/node-change/blobs'
-import { nodeChangeToProps } from '#fig/node-change/convert'
+import { nodeChangeToLayer, nodeChangeToProps } from '#fig/node-change/convert'
+import { savedGrid } from '#fig/node-change/grid/read'
 import { sceneNodeToKiwi } from '#fig/node-change/serialize'
 
-import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { GridTrackSize, GridTrackSizes, NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
@@ -16,10 +17,14 @@ const col1 = guid(9, 20)
 const col2 = guid(8, 90)
 const row = guid(9, 13)
 
-const sizing = (type: 'FLEX' | 'HUG', value: number) => ({
+const sizing = (type: 'FLEX' | 'HUG', value: number): GridTrackSize => ({
   minSizing: { type, value },
   maxSizing: { type, value }
 })
+
+/** The cell `record` names in the grid `parent` saves. */
+const cellIn = (record: NodeChange, parent: NodeChange) =>
+  nodeChangeToLayer(record, [], 'source', savedGrid(parent)).props.gridPosition
 
 const positionMap = {
   entries: [
@@ -40,9 +45,9 @@ const frame: NodeChange = {
   gridColumnsSizing: sizingMap,
   gridRows: { entries: [{ id: row, position: '!' }] },
   gridRowsSizing: { entries: [{ id: row, trackSize: sizing('HUG', 1) }] },
-  gridColumnGap: 3
+  gridColumnGap: 3,
+  stackMode: 'GRID'
 }
-Object.assign(frame, { stackMode: 'GRID' })
 const child: NodeChange = { type: 'RECTANGLE', gridColumnAnchor: col2, gridRowAnchor: row }
 
 test('joins sizing by GUID and resolves a cell by position order, not wire-array order or GUID', () => {
@@ -54,7 +59,7 @@ test('joins sizing by GUID and resolves a cell by position order, not wire-array
   ])
   expect(props.gridTemplateRows).toEqual([{ sizing: 'AUTO', value: 0 }])
   expect(props.gridRowGap).toBe(0)
-  expect(nodeChangeToProps(child, [], 'source', frame).gridPosition).toEqual({
+  expect(cellIn(child, frame)).toEqual({
     column: 2,
     row: 1,
     columnSpan: 1,
@@ -62,22 +67,27 @@ test('joins sizing by GUID and resolves a cell by position order, not wire-array
   })
 })
 
-test('distinguishes an automatic axis from an invalid anchor or absolute positioning', () => {
-  const autoRow = { ...child, gridRowAnchor: undefined }
-  expect(nodeChangeToProps(autoRow, [], 'source', frame).gridPosition).toEqual({
-    column: 2,
-    row: 0,
-    columnSpan: 1,
-    rowSpan: 1
+test('a grid that leaves out its sizing across hugs its columns, and keeps its height', () => {
+  expect(nodeChangeToProps(frame, [])).toMatchObject({
+    primaryAxisSizing: 'HUG',
+    counterAxisSizing: 'FIXED'
   })
-  for (const invalid of [
-    { ...child, gridColumnAnchor: guid(9, 21) },
-    { ...autoRow, gridColumnAnchor: undefined },
-    { ...autoRow, gridRowSpan: 0 },
-    { ...child, stackPositioning: 'ABSOLUTE' }
-  ]) {
-    expect(nodeChangeToProps(invalid, [], 'source', frame).gridPosition).toBeNull()
-  }
+})
+
+test('a layer has no cell unless both its tracks are in the grid, and a flowing grid gives none', () => {
+  const missing = { ...child, gridColumnAnchor: guid(9, 21) }
+  const flowing = { ...frame, gridReflowEnabled: true }
+  expect(cellIn(missing, frame)).toBeNull()
+  expect(cellIn({ ...child, gridRowAnchor: undefined }, frame)).toBeNull()
+  expect(cellIn(child, flowing)).toBeNull()
+  const spanOnly = { column: 0, row: 0, columnSpan: 2, rowSpan: 1 }
+  expect(cellIn({ ...missing, gridColumnSpan: 2 }, frame)).toEqual(spanOnly)
+  expect(cellIn({ ...child, gridColumnSpan: 2 }, flowing)).toEqual(spanOnly)
+})
+
+test('a layer out of the flow keeps the cell Figma saves for it', () => {
+  const absolute = { ...child, stackPositioning: 'ABSOLUTE' }
+  expect(cellIn(absolute, frame)).toEqual({ column: 2, row: 1, columnSpan: 1, rowSpan: 1 })
 })
 
 test('does not partially convert a grid with duplicate order keys, duplicate IDs, or missing sizing', () => {
@@ -105,14 +115,14 @@ test('does not partially convert a grid with duplicate order keys, duplicate IDs
     const props = nodeChangeToProps(invalid, [])
     expect(props.layoutMode).toBe('NONE')
     expect(props.gridTemplateRows).toBeUndefined()
-    expect(nodeChangeToProps(child, [], 'source', invalid).gridPosition).toBeNull()
+    expect(cellIn(child, invalid)).toBeNull()
   }
 })
 
 test('a mixed min/max axis stays entirely raw on import and full re-export', async () => {
   const document = guid(0, 0)
   const page = guid(1, 0)
-  const mixed = {
+  const mixed: GridTrackSizes = {
     entries: [
       { id: col1, trackSize: sizing('FLEX', 2) },
       {
@@ -121,7 +131,7 @@ test('a mixed min/max axis stays entirely raw on import and full re-export', asy
       }
     ]
   }
-  const records = [
+  const records: NodeChange[] = [
     { guid: document, type: 'DOCUMENT' },
     { guid: page, type: 'CANVAS', parentIndex: { guid: document, position: '!' } },
     { ...frame, parentIndex: { guid: page, position: '!' }, gridColumnsSizing: mixed },

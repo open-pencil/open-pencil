@@ -29,8 +29,11 @@ export function readBoundLayersWithCrate(file: Uint8Array): Promise<CrateLayers>
   return readWithCrate(file, 'read_bound_layers', crateLayersSchema)
 }
 
-/** The fields the crate does not convert yet; a field it starts converting must leave this list. */
-export const NOT_CONVERTED: ReadonlySet<string> = new Set(['source', 'textPathBox'])
+/**
+ * The fields the crate does not convert yet; a field it starts converting must leave this list. A
+ * grid cell names tracks of the grid around the layer, which its own record does not hold.
+ */
+export const NOT_CONVERTED: ReadonlySet<string> = new Set(['source', 'textPathBox', 'gridPosition'])
 
 /** Text on a path grows its box to its lettering, which the crate does not lay out yet. */
 export const PATH_TEXT_BOX: ReadonlySet<string> = new Set([

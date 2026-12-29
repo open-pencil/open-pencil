@@ -26,7 +26,7 @@ import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
 import { nodeChangeToLayer } from '../node-change'
 import { readGeneratedFrame } from '../node-change/generated/codecs'
-import { gridParentRecord } from '../node-change/grid/read'
+import type { SavedGrid } from '../node-change/grid/read'
 import { modeledEffectIndexes } from '../node-change/paint'
 import { numericVariableBindingScales } from '../node-change/variable/bindings'
 import { effectBindingScales, effectVariableBinding } from '../node-change/variable/effects'
@@ -163,7 +163,8 @@ function scaleInheritedOutlines(
 /** What an occurrence tree needs beyond the graph it is written into. */
 export interface MaterializeInstanceOptions {
   blobs?: Uint8Array[]
-  parentRecord?: NodeChange
+  /** The grid the tree is placed in, when its parent is one. */
+  parentGrid?: SavedGrid
   /** Graph ids for occurrences a component definition already materialized. */
   sourceChildren?: ReadonlyMap<InstanceOccurrence, SourceChild>
   /** Nodes to update in place rather than create, keyed by occurrence. */
@@ -205,13 +206,13 @@ export function materializeInstance(
     existingNodes = new Map(),
     recordId,
     motion,
-    parentRecord
+    parentGrid
   } = options
   if (!graph.getNode(parentId)) throw new Error('Missing materialization parent')
   const prepared = new Map<InstanceOccurrence, ReturnType<typeof nodeChangeToLayer>>()
-  const validate = (current: InstanceOccurrence, parent: NodeChange | undefined): void => {
+  const validate = (current: InstanceOccurrence, around: SavedGrid | undefined): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
-    const layer = nodeChangeToLayer(current.properties, blobs, 'occurrence', parent)
+    const layer = nodeChangeToLayer(current.properties, blobs, 'occurrence', around)
     const { nodeType, props: converted } = layer
     if (motion)
       Object.assign(converted, motion(current.properties, converted.vectorNetwork ?? null))
@@ -235,10 +236,9 @@ export function materializeInstance(
         throw new Error(`Missing materialized component ${current.mainComponentId}`)
       }
     }
-    const grid = gridParentRecord(current, converted)
-    for (const child of current.children) validate(child, grid)
+    for (const child of current.children) validate(child, layer.grid)
   }
-  validate(occurrence, parentRecord)
+  validate(occurrence, parentGrid)
   const nodes = new Map<InstanceOccurrence, SceneNode>(existingNodes)
   const applyBindingClaims = (current: InstanceOccurrence, node: SceneNode): void => {
     for (const claim of current.bindingClaims)

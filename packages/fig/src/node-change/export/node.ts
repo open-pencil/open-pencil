@@ -32,7 +32,7 @@ import type { GUID, Matrix, Vector } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { exportCanvasGuides } from '../canvas-guides'
-import { writeGridFields } from '../grid/write'
+import { writeGridFields, writeGridSizing } from '../grid/write'
 import {
   derivedOutlines,
   instanceExportAddress,
@@ -189,7 +189,7 @@ function applyInstancePayload(
     mergeOverrides(
       symbolOverrides,
       serializeRuntimePropertyOverrides(context, node, localIdCounter, (target) =>
-        overridableNodeFields(context, target)
+        overridableNodeFields(context, target, localIdCounter)
       )
     )
     const ownPath = instanceExportAddress(node, node, instanceGuidResolver(context, localIdCounter))
@@ -736,7 +736,8 @@ function applyNodeStateProps(node: SceneNode, nc: KiwiNodeChange): void {
  */
 export function overridableNodeFields(
   context: SceneNodeToKiwiContext,
-  source: SceneNode
+  source: SceneNode,
+  localIdCounter: { value: number }
 ): KiwiNodeChange {
   const node = nodeToSerialize(context, source)
   const nc: KiwiNodeChange = {}
@@ -746,6 +747,7 @@ export function overridableNodeFields(
   applyNodeVisualProps({ ...context, fontDigestMap: undefined }, node, nc, saved)
   applyKeptFields(node, nc, saved)
   context.serializeLayoutProps(node, nc)
+  writeGridSizing(context, localIdCounter, node, nc)
   applyVariableModes(context, node, nc)
   return nc
 }
@@ -808,7 +810,7 @@ export function sceneNodeToKiwiWithContext(
   if (strokePaints.length > 0) nc.strokePaints = strokePaints
 
   context.serializeLayoutProps(node, nc)
-  writeGridFields(context, localIdCounter, node, nc, guid, parentGuid)
+  writeGridFields(context, localIdCounter, node, nc, saved)
   context.serializeGeometry(nodeForGeometryExport(node, saved), nc, context.blobs, (id) =>
     exportedStyleReference(context, id, 'FILL')
   )

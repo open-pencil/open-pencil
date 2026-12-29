@@ -1,220 +1,164 @@
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { GridTrack, SceneNode } from '@open-pencil/scene-graph'
-import { MAX_GRID_TRACKS } from '@open-pencil/scene-graph/layout'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 
 import {
+  claimNewGuid,
   getOrCreateNodeGuid,
-  resolveInstanceComponentId,
   type KiwiNodeChange,
   type SceneNodeToKiwiContext
 } from '../export/context'
-import { GRID_AXES, isGridMode, type GridAxis } from './fields'
+import type { SavedFields } from '../export/saved-fields'
+import { GRID_AXES, GRID_AXIS_NAMES, GRID_CELL_FIELDS, GRID_FRAME_FIELDS } from './fields'
+import type { GridAxis } from './fields'
 import { orderedGridTracks, type TrackPosition, type TrackSizingFunction } from './read'
 
-interface Tracks {
-  columns: TrackPosition[]
-  rows: TrackPosition[]
+/** The tracks each grid of one write is saved with, by the grid's ID. */
+export type GridTrackIds = Map<string, Record<GridAxis, TrackPosition[]>>
+
+/** Whether a layer's file saved it as a grid the scene cannot hold, which is written back as is. */
+function keepsSavedGrid(node: SceneNode): boolean {
+  return (
+    node.layoutMode !== 'GRID' &&
+    node.source.fig.layout?.stackMode === 'GRID' &&
+    !node.source.editedFields.includes('layoutMode')
+  )
 }
 
-interface ExportGridIds {
-  byNode: Map<string, Tracks>
-  reserved: Set<string>
-}
-
-// A full export and a record patch both share their ID counter across all the records they write.
-// A child-only patch can find the parent's saved IDs without having to rewrite its record.
-const trackIdsByExport = new WeakMap<{ value: number }, ExportGridIds>()
-
-function exportGridIds(context: SceneNodeToKiwiContext, counter: { value: number }): ExportGridIds {
-  const cached = trackIdsByExport.get(counter)
-  if (cached) return cached
-  const reserved = new Set<string>()
-  for (const node of context.graph.getAllNodes()) {
-    for (const axis of GRID_AXES) {
-      const raw = node.source.fig.rawNodeFields[axis.order]
-      if (raw === undefined) continue
-      const positions = orderedGridTracks(raw) ?? []
-      for (const { id } of positions) reserved.add(guidToString(id))
-    }
+/**
+ * The grid whose tracks a copy's records name: Figma saves an instance, and claims on the layers
+ * in it, with the IDs of the component's own tracks.
+ */
+function trackSource(context: SceneNodeToKiwiContext, node: SceneNode): SceneNode {
+  const seen = new Set<string>()
+  let source = node
+  while (!seen.has(source.id)) {
+    seen.add(source.id)
+    const next = source.componentId ? context.graph.getNode(source.componentId) : undefined
+    if (next?.layoutMode !== 'GRID') break
+    source = next
   }
-  const ids = { byNode: new Map<string, Tracks>(), reserved }
-  trackIdsByExport.set(counter, ids)
-  return ids
+  return source
 }
 
-function newTrackId(
-  context: SceneNodeToKiwiContext,
-  counter: { value: number },
-  ids: ExportGridIds
-): GUID {
-  let id: GUID
-  let key: string
-  do {
-    id = { sessionID: 1, localID: counter.value++ }
-    key = guidToString(id)
-  } while (ids.reserved.has(key) || context.assignedGuidValues?.has(key))
-  context.assignedGuidValues?.add(key)
-  return id
-}
-
-function frameTrackIds(
-  context: SceneNodeToKiwiContext,
-  counter: { value: number },
-  node: SceneNode,
-  guid: GUID
-): Tracks {
-  const ids = exportGridIds(context, counter)
-  const cached = ids.byNode.get(node.id)
-  if (cached) return cached
-  const ownsTracks = node.source.id === guidToString(guid)
-  const inherited = instanceTrackIds(context, counter, node)
-  // An authored cell can start in an implicit track. FIG anchors require IDs,
-  // so give those tracks explicit auto sizes without changing the live grid.
-  let columnCount = node.gridTemplateColumns.length
-  let rowCount = node.gridTemplateRows.length
-  for (const child of context.graph.getChildren(node.id)) {
-    const cell = child.gridPosition
-    if (!cell || child.layoutPositioning === 'ABSOLUTE') continue
-    if (cell.column <= MAX_GRID_TRACKS) columnCount = Math.max(columnCount, cell.column)
-    if (cell.row <= MAX_GRID_TRACKS) rowCount = Math.max(rowCount, cell.row)
-  }
-  const positions = (
-    axis: GridAxis,
-    length: number,
-    inheritedAxis: TrackPosition[] | undefined
-  ): TrackPosition[] => {
-    const raw = ownsTracks
-      ? orderedGridTracks(node.source.fig.rawNodeFields[axis.order])
-      : undefined
-    // Inherited cells still name the definition's tracks. An instance with no saved IDs of
-    // its own must use those same IDs for the corresponding tracks.
-    const saved = raw ?? inheritedAxis
-    const sameLength = saved?.length === length
-    // Scene graph tracks have no identity of their own. Keep the saved GUID at each surviving
-    // ordinal; when the axis is resized, new positions must sort after the old ones.
-    return Array.from({ length }, (_, index) => ({
-      id: saved?.[index]?.id ?? newTrackId(context, counter, ids),
-      position: sameLength ? saved[index].position : fractionalPosition(index)
-    }))
-  }
-  const axes = {
-    columns: positions(GRID_AXES[0], columnCount, inherited?.columns),
-    rows: positions(GRID_AXES[1], rowCount, inherited?.rows)
-  }
-  ids.byNode.set(node.id, axes)
-  return axes
-}
-
-function instanceTrackIds(
+/**
+ * The IDs a grid's tracks are saved under. The scene's tracks have none, so each place keeps the
+ * one its file gave it; a grid with more or fewer tracks than its file orders them anew.
+ */
+function trackIds(
   context: SceneNodeToKiwiContext,
   counter: { value: number },
   node: SceneNode
-): Tracks | undefined {
-  if (node.type !== 'INSTANCE' || !node.componentId) return undefined
-  const component = context.graph.getNode(resolveInstanceComponentId(context, node.componentId))
-  if (component?.type !== 'COMPONENT' || component.layoutMode !== 'GRID') return undefined
-  const guid = getOrCreateNodeGuid(context, component.id, counter)
-  return guid && frameTrackIds(context, counter, component, guid)
+): Record<GridAxis, TrackPosition[]> {
+  const source = trackSource(context, node)
+  const known = context.gridTrackIds.get(source.id)
+  if (known) return known
+  const guid = getOrCreateNodeGuid(context, source.id, counter)
+  // A duplicate keeps the fields its original was read with, but not the original's identity.
+  const saved = guid && source.source.id === guidToString(guid) && source.source.fig.rawNodeFields
+  const layout = context.gridLayout(source)
+  const positions = (axis: GridAxis): TrackPosition[] => {
+    const own = (saved && orderedGridTracks(saved[GRID_AXES[axis].order])) || []
+    const { length } = layout.tracks[axis]
+    return Array.from({ length }, (_, index) => ({
+      id: own.at(index)?.id ?? claimNewGuid(1, counter, context.assignedGuidValues),
+      position: own.length === length ? own[index].position : fractionalPosition(index)
+    }))
+  }
+  const ids = { column: positions('column'), row: positions('row') }
+  context.gridTrackIds.set(source.id, ids)
+  return ids
 }
 
-function sizing({ sizing, value }: GridTrack): TrackSizingFunction {
+function trackSizing({ sizing, value }: GridTrack): TrackSizingFunction {
   if (sizing === 'FR') return { type: 'FLEX', value }
-  if (sizing === 'AUTO') return { type: 'HUG', value: 1 }
-  // FIXED/FIXED follows the schema; a native fixed-track sample is unconfirmed.
-  return { type: sizing, value }
+  return sizing === 'AUTO' ? { type: 'HUG', value: 1 } : { type: 'FIXED', value }
 }
 
-function writeAxis(
+/** A grid's track sizes, which its own record and an instance's claims both write. */
+export function writeGridSizing(
+  context: SceneNodeToKiwiContext,
+  counter: { value: number },
   node: SceneNode,
-  nc: KiwiNodeChange,
-  axis: GridAxis,
-  positions: TrackPosition[],
-  reuseSaved: boolean
+  nc: KiwiNodeChange
 ): void {
-  if (
-    !reuseSaved ||
-    node.source.editedFields.includes(axis.scene) ||
-    positions.length !== node[axis.scene].length
-  ) {
-    nc[axis.order] = { entries: positions }
-    nc[axis.sizing] = {
-      entries: positions.map(({ id }, index) => {
-        const track = sizing(node[axis.scene][index] ?? { sizing: 'AUTO', value: 0 })
-        return { id, trackSize: { minSizing: track, maxSizing: track } }
+  if (node.layoutMode !== 'GRID') return
+  const ids = trackIds(context, counter, node)
+  const { tracks } = context.gridLayout(node)
+  for (const axis of GRID_AXIS_NAMES) {
+    nc[GRID_AXES[axis].sizing] = {
+      // A copy lays out as its component does, so it has no track the component lacks.
+      entries: ids[axis].slice(0, tracks[axis].length).map(({ id }, index) => {
+        const sizing = trackSizing(tracks[axis][index])
+        return { id, trackSize: { minSizing: sizing, maxSizing: sizing } }
       })
     }
   }
-  if (!reuseSaved || node.source.editedFields.includes(axis.gap) || node[axis.gap] !== 0) {
-    nc[axis.gap] = node[axis.gap]
+}
+
+function writeGrid(
+  context: SceneNodeToKiwiContext,
+  counter: { value: number },
+  node: SceneNode,
+  nc: KiwiNodeChange,
+  saved: SavedFields
+): void {
+  writeGridSizing(context, counter, node, nc)
+  const ids = trackIds(context, counter, node)
+  for (const axis of GRID_AXIS_NAMES) {
+    const { order, gap } = GRID_AXES[axis]
+    nc[order] = { entries: ids[axis] }
+    if (node[gap] !== 0 || saved.has(gap)) nc[gap] = node[gap]
+  }
+  if (node.gridAutoTracks !== 'NONE' || saved.has('gridAutoTracks'))
+    nc.gridAutoTracks = node.gridAutoTracks
+  const flows = node.gridItemsPositioning === 'ROW_AUTO_FLOW'
+  if (flows || saved.has('gridReflowEnabled')) nc.gridReflowEnabled = flows
+}
+
+/**
+ * The cell of a layer in `grid`. Figma leaves a layer without one where it was, so a layer the
+ * grid placed by itself is saved in the cell it shows in, unless the whole grid flows.
+ */
+function writeCell(
+  context: SceneNodeToKiwiContext,
+  counter: { value: number },
+  grid: SceneNode,
+  node: SceneNode,
+  nc: KiwiNodeChange
+): void {
+  const cell = context.gridLayout(grid).cells.get(node.id) ?? node.gridPosition
+  if (!cell) return
+  const ids = trackIds(context, counter, grid)
+  const anchors: Partial<Record<GridAxis, GUID>> = {
+    column: ids.column.at(cell.column - 1)?.id,
+    row: ids.row.at(cell.row - 1)?.id
+  }
+  const placed = grid.gridItemsPositioning === 'MANUAL' && cell.column > 0 && cell.row > 0
+  for (const axis of GRID_AXIS_NAMES) {
+    const { anchor, span, cellSpan } = GRID_AXES[axis]
+    if (placed && anchors.column && anchors.row) nc[anchor] = anchors[axis]
+    if (cell[cellSpan] !== 1) nc[span] = cell[cellSpan]
   }
 }
 
-function clearFrame(nc: KiwiNodeChange): void {
-  for (const axis of GRID_AXES) {
-    nc[axis.order] = undefined
-    nc[axis.sizing] = undefined
-    nc[axis.gap] = undefined
-  }
-}
-
+/** Writes a layer's grid and its cell in the grid around it over what its file saved of them. */
 export function writeGridFields(
   context: SceneNodeToKiwiContext,
   counter: { value: number },
   node: SceneNode,
   nc: KiwiNodeChange,
-  guid: GUID,
-  parentGuid: GUID
+  saved: SavedFields
 ): void {
-  const wasGrid = isGridMode(node.source.fig.layout?.stackMode)
-  if (node.layoutMode === 'GRID') {
-    Object.assign(nc, { stackMode: 'GRID' })
-    const tracks = frameTrackIds(context, counter, node, guid)
-    const reuseSaved = wasGrid && node.source.id === guidToString(guid)
-    writeAxis(node, nc, GRID_AXES[0], tracks.columns, reuseSaved)
-    writeAxis(node, nc, GRID_AXES[1], tracks.rows, reuseSaved)
-  } else if (wasGrid) {
-    if (node.source.editedFields.includes('layoutMode')) clearFrame(nc)
-    // An unsupported imported grid stays as its original Kiwi record, not a linear frame.
-    else Object.assign(nc, { stackMode: 'GRID' })
-  }
-
-  writeGridPosition(context, counter, node, nc, parentGuid)
-}
-
-function hasGridLine(tracks: TrackPosition[], line: number): boolean {
-  return line === 0 || line - 1 in tracks
-}
-
-export function writeGridPosition(
-  context: SceneNodeToKiwiContext,
-  counter: { value: number },
-  node: SceneNode,
-  nc: KiwiNodeChange,
-  parentGuid?: GUID
-): void {
+  if (node.layoutMode === 'GRID') writeGrid(context, counter, node, nc, saved)
+  if (!keepsSavedGrid(node)) saved.supersede(...GRID_FRAME_FIELDS)
+  if (node.gridChildHorizontalAlign !== 'AUTO')
+    nc.gridChildHorizontalAlign = node.gridChildHorizontalAlign
+  if (node.gridChildVerticalAlign !== 'AUTO')
+    nc.gridChildVerticalAlign = node.gridChildVerticalAlign
   const parent = node.parentId ? context.graph.getNode(node.parentId) : undefined
-  const position = node.gridPosition
-  if (parent?.layoutMode === 'GRID' && position && node.layoutPositioning !== 'ABSOLUTE') {
-    const id = parentGuid ?? getOrCreateNodeGuid(context, parent.id, counter)
-    if (!id) return
-    const { columns, rows } = frameTrackIds(context, counter, parent, id)
-    if (hasGridLine(columns, position.column) && hasGridLine(rows, position.row)) {
-      nc.gridColumnAnchor = columns[position.column - 1]?.id
-      nc.gridRowAnchor = rows[position.row - 1]?.id
-      // An omitted span on a layer means one. On an override it means inherit.
-      nc.gridColumnSpan = parentGuid && position.columnSpan === 1 ? undefined : position.columnSpan
-      nc.gridRowSpan = parentGuid && position.rowSpan === 1 ? undefined : position.rowSpan
-      return
-    }
-  }
-  const fields = node.source.editedFields
-  if (position || fields.includes('gridPosition') || fields.includes('layoutPositioning')) {
-    // Setting these keys to undefined blocks fallback to stale raw anchors and spans.
-    for (const axis of GRID_AXES) {
-      nc[axis.anchor] = undefined
-      nc[axis.span] = undefined
-    }
-  }
+  if (parent && keepsSavedGrid(parent)) return
+  saved.supersede(...GRID_CELL_FIELDS)
+  if (parent?.layoutMode === 'GRID') writeCell(context, counter, parent, node, nc)
 }

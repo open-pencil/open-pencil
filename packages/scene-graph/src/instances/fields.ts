@@ -67,7 +67,6 @@ export const INSTANCE_FIELDS = {
   ...specs(
     [
       'itemReverseZIndex',
-      'gridPosition',
       'clipsContent',
       'layoutGrids',
       // An ellipse's arc and a polygon's or star's points are the instance's to change (desktop 126).
@@ -113,6 +112,7 @@ export const INSTANCE_FIELDS = {
       'horizontalConstraint',
       'verticalConstraint',
       'layoutPositioning',
+      'gridPosition',
       'gridChildHorizontalAlign',
       'gridChildVerticalAlign',
       'counterAxisAlignContent',
