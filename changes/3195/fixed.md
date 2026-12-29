@@ -1,0 +1,1 @@
+- Opening a `.fig` file whose extended collections change values of their library's variables says which collections show the library's values instead.
