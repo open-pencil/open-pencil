@@ -21,8 +21,7 @@ import {
   type DocumentChange,
   type DocumentSettings,
   type LayerUpdate,
-  type SelectionChange,
-  type StoredLayer
+  type SelectionChange
 } from './document-change'
 import { writeRecord, type RecordChange, type Side } from './records'
 import { carryChildren, keepLiveOrder, renamesTo } from './renamed-layers'
@@ -261,29 +260,44 @@ function restoreLayer(graph: SceneGraph, update: LayerUpdate, side: Side): void 
 }
 
 /**
- * Moves the children of `removed` layers that are not removed with them, layers someone else put
- * there, to the nearest parent that stays, where the outermost removed layer was, keeping their
- * place on the canvas.
+ * The layers under `id` that stay, with everything below them, in the order the tree lists them.
+ * Bad data can hold a parent cycle; the walk ends where it has been.
  */
-function keepOthersLayers(graph: SceneGraph, removed: readonly StoredLayer[]): void {
-  const removedIds = new Set(removed.map((node) => node.id))
-  for (const { id } of removed) {
-    const live = graph.getNode(id)
-    if (!live) continue
-    const others = live.childIds.filter((childId) => !removedIds.has(childId))
-    if (others.length === 0) continue
-    // The nearest ancestor that stays, found by the graph's walk, which stops on a parent cycle,
-    // and the outermost removed layer below it, where the children go.
-    const holder = live.parentId
-      ? graph.closest(live.parentId, (node) => !removedIds.has(node.id))
-      : undefined
+function layersKeptUnder(
+  graph: SceneGraph,
+  id: string,
+  removedIds: ReadonlySet<string>,
+  walked = new Set<string>()
+): string[] {
+  if (walked.has(id)) return []
+  walked.add(id)
+  const childIds = graph.getNode(id)?.childIds ?? []
+  return childIds.flatMap((childId) =>
+    removedIds.has(childId) ? layersKeptUnder(graph, childId, removedIds, walked) : [childId]
+  )
+}
+
+/**
+ * Moves the children of removed layers that are not removed with them, layers someone else put
+ * there, to the nearest parent that stays, where the outermost removed layer was, in the order
+ * they had and keeping their place on the canvas. Returns the parents they went to.
+ */
+export function keepOthersLayers(
+  graph: SceneGraph,
+  removedIds: ReadonlySet<string>
+): ReadonlySet<string> {
+  const holderIds = new Set<string>()
+  for (const id of removedIds) {
+    const parentId = graph.getNode(id)?.parentId
+    const holder = parentId && !removedIds.has(parentId) ? graph.getNode(parentId) : undefined
     if (!holder) continue
-    const outermost = graph.closest(id, (node) => node.parentId === holder.id) ?? live
-    for (const childId of others) {
-      graph.reparentNode(childId, holder.id)
-      graph.insertChildAt(childId, holder.id, holder.childIds.indexOf(outermost.id))
+    for (const keptId of layersKeptUnder(graph, id, removedIds)) {
+      graph.reparentNode(keptId, holder.id)
+      graph.insertChildAt(keptId, holder.id, holder.childIds.indexOf(id))
+      holderIds.add(holder.id)
     }
   }
+  return holderIds
 }
 
 /**
@@ -327,7 +341,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
     }
     // Layers that survive have moved out of the removed ones by now, except untouched ones not
     // carried over, such as a collaborator's put into an agent's frame: those move out here.
-    keepOthersLayers(graph, removed)
+    keepOthersLayers(graph, new Set(removed.map(({ id }) => id)))
     for (const node of removed) graph.deleteNode(node.id)
     for (const update of change.updated) {
       restoreLayer(graph, update, side)
