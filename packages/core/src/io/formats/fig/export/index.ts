@@ -15,6 +15,7 @@ import {
 } from '@open-pencil/fig/node-change'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { readComments } from '@open-pencil/scene-graph/comments'
 import { unusedKeptComponents } from '@open-pencil/scene-graph/instances'
@@ -122,7 +123,7 @@ function appendInternalResources(context: InternalResourceContext): void {
  * archive and left unchanged is that archive, with only its `meta.json` renamed when
  * `documentName` differs from the name it records; a changed one is that archive with its changed
  * records patched in. The document data is encoded and compressed before this returns, and the
- * images then pass through as views, so the archive is never held whole.
+ * images and videos then pass through as views, so the archive is never held whole.
  */
 export async function exportFigFileStream(
   sourceGraph: SceneGraph,
@@ -191,6 +192,9 @@ async function writeFigFile(
     // past every GUID the file holds.
     recordOwners: checkpoint && figCheckpointRecords(checkpoint),
     nextLocalId: archived?.nextLocalId,
+    archiveRecordIds: archived?.slotContent.records.flatMap(({ guid }) =>
+      guid ? [guidToString(guid)] : []
+    ),
     unreadVariables: archived?.unreadVariables
   })
   const { compiled, schemaDeflated } = exportSchema(graph)
@@ -284,7 +288,8 @@ async function writeFigFile(
     canvasFig,
     thumbnailPNG: extras.thumbnailPNG,
     metaJSON: extras.metaJSON,
-    images: extras.images
+    images: extras.images,
+    videos: graph.videos
   })
 }
 

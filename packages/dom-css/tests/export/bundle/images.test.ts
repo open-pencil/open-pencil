@@ -4,6 +4,7 @@ import { assetFiles } from '#dom-css/export/bundle/files'
 import { serializeHTML } from '#dom-css/export/html'
 import type { DesignNode } from '#dom-css/types'
 
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { imageDataURL, parseDataURL, svgDataURL } from '@open-pencil/scene-graph/images'
 
 const PIXEL = new Uint8Array([
@@ -34,6 +35,33 @@ describe('asset files', () => {
     expect(html).toBe(
       '<img src="page.assets/images/image-1.png"><img src="page.assets/images/image-1.png">'
     )
+  })
+
+  test("moves a stylesheet's pictures too, named from the folder it is in", () => {
+    const css = `.card{background-image:url("${imageDataURL(PIXEL)}")}`
+    const assets = assetFiles('page.assets')
+    expect(assets.extractCSS(css)).toBe(
+      '.card{background-image:url("page.assets/images/image-1.png")}'
+    )
+    expect(assets.extractCSS(css, 'page.assets')).toBe(
+      '.card{background-image:url("images/image-1.png")}'
+    )
+    expect(assets.extractCSS(css.replaceAll('"', "'"))).toBe(assets.extractCSS(css))
+    expect(assets.files).toHaveLength(1)
+  })
+
+  test('reads a `url()` however CSS writes it, and changes nothing around it', () => {
+    const src = imageDataURL(PIXEL)
+    const assets = assetFiles('page.assets')
+    const css = (url: string) =>
+      `/* url(${src}) */\n.a\\[url\\(x\\)\\] { --photo: ${url};\n  background: red ${url} , url(#b) }`
+    const expected = css('url("page.assets/images/image-1.png")').replace(
+      /^.*\n/,
+      `/* url(${src}) */\n`
+    )
+    for (const url of [`url(${src})`, `url( '${src}' )`, `URL("${src}")`])
+      expect(assets.extractCSS(css(url))).toBe(expected)
+    expect(assets.files).toHaveLength(1)
   })
 
   test('names an AVIF file for its type', () => {
@@ -74,6 +102,50 @@ describe('asset files', () => {
     const [moved] = [shaded].map(assets.extract)
     expect(moved?.type === 'element' && moved.shader?.frame).toBe('page.assets/images/image-1.png')
     expect(assets.files).toEqual([{ path: 'page.assets/images/image-1.png', content: PIXEL }])
+  })
+
+  const styled = (inlineStyle: Record<string, string>, drawn = false): DesignNode => ({
+    type: 'element',
+    tagName: 'div',
+    attrs: {},
+    inlineStyle,
+    children: [],
+    ...(drawn && { sourceSceneNode: new SceneGraph().getPages()[0] })
+  })
+  const styleOf = (node: DesignNode) => (node.type === 'element' ? node.inlineStyle : undefined)
+  const SVG = svgDataURL('<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+
+  test("names a style's picture by its file, from the folder the stylesheet is in", () => {
+    const assets = assetFiles('page.assets')
+    const image = `url('${imageDataURL(PIXEL)}'), linear-gradient(red, red)`
+    expect(styleOf(assets.extract(styled({ 'background-image': image })))).toEqual({
+      'background-image': 'url("images/image-1.png"), linear-gradient(red, red)'
+    })
+    expect(assets.files).toEqual([{ path: 'page.assets/images/image-1.png', content: PIXEL }])
+    expect(assets.inlineImages()).toBe('')
+  })
+
+  test('moves an SVG background only from a layer the projection drew', () => {
+    const assets = assetFiles('page.assets')
+    const background = { 'background-image': `url('${SVG}')` }
+    expect(styleOf(assets.extract(styled(background)))).toEqual({
+      'background-image': 'var(--op-image-1)'
+    })
+    expect(assets.files).toEqual([])
+    expect(styleOf(assets.extract(styled(background, true)))).toEqual({
+      'background-image': 'url("images/image-1.svg")'
+    })
+    expect(assets.files.map((file) => file.path)).toEqual(['page.assets/images/image-1.svg'])
+  })
+
+  test('keeps masks in the stylesheet, declared once, as a page opened from disk needs', () => {
+    const assets = assetFiles('page.assets')
+    const mask = styled({ 'mask-image': `url('${SVG}')` }, true)
+    for (const node of [mask, mask]) {
+      expect(styleOf(assets.extract(node))).toEqual({ 'mask-image': 'var(--op-image-1)' })
+    }
+    expect(assets.inlineImages()).toBe(`:root{--op-image-1:url('${SVG}')}`)
+    expect(assets.files).toEqual([])
   })
 
   test('leaves an attribute named like an object property as it is', () => {

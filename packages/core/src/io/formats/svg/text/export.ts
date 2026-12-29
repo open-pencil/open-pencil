@@ -15,14 +15,14 @@ import {
 } from '#core/io/formats/svg/text/lines'
 import { shownText } from '#core/text/case'
 
-type SVGAttrs = Record<string, string | number | undefined>
+export type SVGAttrs = Record<string, string | number | undefined>
 
 /**
  * A range's own fills, which replace the layer's: the first it draws, as the layer's own fill is
  * written, a gradient or an image on the layer's box as the canvas draws it, and none at all when
  * they are empty, hidden, or only shaders.
  */
-function rangeFillAttrs(
+export function rangeFillAttrs(
   fills: readonly Fill[],
   node: SceneNode,
   ctx: SVGExportContext,

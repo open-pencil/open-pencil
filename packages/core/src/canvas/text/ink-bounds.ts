@@ -6,7 +6,7 @@ import {
 } from '@open-pencil/scene-graph/geometry'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
-import { hasRotatedDerivedGlyphs, snapDerivedGlyphBaseline } from '#core/canvas/text/derived'
+import { hasRotatedDerivedGlyphs, savedGlyphBaselines } from '#core/canvas/text/derived'
 import { decorationInk, laidOutDecoratedGlyphs } from '#core/canvas/text/draw/decorations'
 import { emojiSquare } from '#core/canvas/text/emoji'
 import type { TextLayout } from '#core/canvas/text/layout'
@@ -62,17 +62,15 @@ function placedGlyphInk(glyph: DerivedTextGlyph, baseline: number): VisualBounds
   return ink
 }
 
-function savedOutlinesInk(
-  glyphs: readonly DerivedTextGlyph[],
-  snapBaselines: boolean
-): VisualBounds | null {
+function savedOutlinesInk(node: SceneNode): VisualBounds | null {
+  const glyphs = node.derivedTextGlyphs ?? []
   if (savedGlyphInks.has(glyphs)) {
     return savedGlyphInks.get(glyphs) ?? null
   }
+  const baselineOf = savedGlyphBaselines(node)
   let ink: VisualBounds | null = null
   for (const glyph of glyphs) {
-    const baseline = snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y
-    ink = unionVisualBounds(ink, placedGlyphInk(glyph, baseline))
+    ink = unionVisualBounds(ink, placedGlyphInk(glyph, baselineOf(glyph)))
   }
   savedGlyphInks.set(glyphs, ink)
   return ink
@@ -88,7 +86,7 @@ export function savedTextInk(
 ): VisualBounds | null {
   const glyphs = node.derivedTextGlyphs ?? []
   const straightLines = !hasRotatedDerivedGlyphs(node)
-  let ink = savedOutlinesInk(glyphs, straightLines)
+  let ink = savedOutlinesInk(node)
   if (!straightLines || !hasDecoration(node)) {
     return ink
   }

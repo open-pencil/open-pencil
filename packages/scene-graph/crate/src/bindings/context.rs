@@ -174,14 +174,15 @@ impl<'a> Context<'a> {
     }
 
     /// Whether a width and height Figma saved for a layer stay: those of saved derived data, and
-    /// an instance's own, unless the modes it is placed in give a collection bound under it
-    /// another mode than the modes the document lays it out in (`differsFromDocument`).
+    /// an instance's own, unless a swap put another component in it (`laidOutAround`) or the modes
+    /// it is placed in give a collection bound under it another mode than the modes the document
+    /// lays it out in (`differsFromDocument`).
     pub(super) fn saved_size(&self, occurrence: OccurrenceId) -> bool {
         let layer = self.layer(occurrence);
         if layer.derived_size {
             return true;
         }
-        if !layer.instance || layer.record.size().is_none() {
+        if !layer.instance || layer.swapped || layer.record.size().is_none() {
             return false;
         }
         let mut placed: HashMap<Id, Id> = HashMap::new();

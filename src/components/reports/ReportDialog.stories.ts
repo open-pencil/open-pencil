@@ -1,6 +1,7 @@
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 
+import type { ReportDocumentProblem } from '@/app/reports/build'
 import type { ReportSendFailure } from '@/app/reports/send'
 
 import preview from '#storybook/preview'
@@ -12,7 +13,7 @@ type Args = {
   note: string
   hasDocument: boolean
   preparingDocument: boolean
-  documentFailed: boolean
+  documentProblem: ReportDocumentProblem | null
   canSend: boolean
   sending: boolean
   failure: ReportSendFailure | null
@@ -60,7 +61,7 @@ const meta = preview.type<{ args: Args }>().meta({
     note: '',
     hasDocument: true,
     preparingDocument: false,
-    documentFailed: false,
+    documentProblem: null,
     canSend: true,
     sending: false,
     failure: null,
@@ -87,7 +88,7 @@ const meta = preview.type<{ args: Args }>().meta({
           :kind="args.kind"
           :has-document="args.hasDocument"
           :preparing-document="args.preparingDocument"
-          :document-failed="args.documentFailed"
+          :document-problem="args.documentProblem"
           :preview="preview"
           :can-send="args.canSend"
           :sending="args.sending"
@@ -113,4 +114,11 @@ export const ProblemWithoutDescription = meta.story({
 export const Sending = meta.story({ args: { sending: true } })
 export const ReportFailed = meta.story({ args: { failure: 'report' } })
 export const UploadFailed = meta.story({ args: { failure: 'files' } })
-export const DocumentFailed = meta.story({ args: { documentFailed: true } })
+export const DocumentFailed = meta.story({ args: { documentProblem: 'failed' } })
+export const DocumentTooLarge = meta.story({
+  args: { documentProblem: 'too-large', canSend: false },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await waitFor(() => expect(body.getByRole('alert')).toBeVisible())
+  }
+})

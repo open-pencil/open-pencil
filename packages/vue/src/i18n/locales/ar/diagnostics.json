@@ -111,6 +111,7 @@
   "reportFailed": "تعذّر إرسال البلاغ. تحقق من اتصالك وحاول مرة أخرى.",
   "reportFilesFailed": "أُرسل البلاغ، لكن تعذّر رفع المستند.",
   "reportDocumentFailed": "تعذّر إرفاق المستند. يمكنك إرسال البلاغ بدونه.",
+  "reportDocumentTooLarge": "حجم المستند أكبر من {limit}، لذا لا يمكن إرفاقه. يمكنك إرسال البلاغ بدونه.",
   "reportPanic": "واجه OpenPencil خطأً داخليًا في آخر مرة عمل فيها.",
   "reportCrashed": "أُغلق OpenPencil بشكل غير متوقع بعد خطأ.",
   "reportUnexpectedError": "حدث خطأ ما في OpenPencil."

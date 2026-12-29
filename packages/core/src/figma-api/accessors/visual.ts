@@ -6,6 +6,7 @@ import { readShaderPaints, withShaderPaints } from '@open-pencil/scene-graph/sha
 import { independentCornerChanges } from '@open-pencil/scene-graph/variables'
 import { regionFillsDiffer } from '@open-pencil/scene-graph/vector-network'
 
+import { visibleAccessor } from '#core/figma-api/accessors/grid'
 import {
   fieldAccessor,
   raw,
@@ -235,7 +236,7 @@ export function installVisualNodeProxyAccessors(
         updateNode(this, internals, { opacity: finiteNumber(value, 'opacity') })
       }
     },
-    visible: fieldAccessor(internals, 'visible', v.boolean()),
+    visible: visibleAccessor(internals),
     locked: fieldAccessor(internals, 'locked', v.boolean()),
     blendMode: fieldAccessor(internals, 'blendMode', v.picklist(BLEND_MODES)),
     clipsContent: fieldAccessor(internals, 'clipsContent', v.boolean()),
