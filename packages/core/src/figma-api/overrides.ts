@@ -30,6 +30,11 @@ import {
   setInstanceOverride,
   type OverridePath
 } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  CONTENT_PLUGIN_DATA,
+  isPluginDataEntry,
+  withoutPluginData
+} from '@open-pencil/scene-graph/plugin-data'
 import { ownsSlotContent, slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { isStrokeSideWeightField, STROKE_LINE_KEYS } from '@open-pencil/scene-graph/strokes'
 import { effectBindingTarget, paintBindingTarget } from '@open-pencil/scene-graph/variables'
@@ -103,6 +108,7 @@ const FIGMA_OVERRIDE_FIELDS = {
   strokes: ['strokes'],
   effects: ['effects'],
   opacity: ['opacity'],
+  pluginData: [],
   blendMode: ['blendMode'],
   cornerRadius: [
     'bottomLeftRadius',
@@ -431,6 +437,17 @@ function clearEdits(graph: SceneGraph, scope: ResetScope, owner: SceneNode): voi
   }
   forEachInstanceOverride(owner.instanceOverrides, (path, field, value) => {
     if (keeps(path, field)) setInstanceOverride(state, path, field, value)
+    else if (field === 'pluginData' && path.length > 0) {
+      // Sync resolves content marks separately, including a copy's detached animation.
+      const copy = graph.getNode(instanceLayerId(owner.id, path))
+      const source = copy && instanceLayerSource(graph, copy)
+      if (!copy || !source) return
+      const marks = copy.pluginData.filter((entry) =>
+        CONTENT_PLUGIN_DATA.some((field) => isPluginDataEntry(entry, field))
+      )
+      const inherited = withoutPluginData(source.pluginData, CONTENT_PLUGIN_DATA)
+      graph.updateNode(copy.id, { pluginData: [...structuredClone(inherited), ...marks] })
+    }
   })
   graph.updateNode(owner.id, { instanceOverrides: state })
 }

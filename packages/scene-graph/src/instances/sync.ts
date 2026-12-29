@@ -92,6 +92,14 @@ function recordedAt(context: CopyScope, copy: SceneNode): ReadonlyMap<string, un
     : instanceOverridesAt(context.owner.instanceOverrides, path)
 }
 
+/** Content marks follow the layer on top of the copy's recorded plugin entries. */
+function copyWithPluginData(
+  copy: SceneNode,
+  entries: SceneNode['pluginData'] | undefined
+): SceneNode {
+  return entries ? { ...copy, pluginData: entries } : copy
+}
+
 /**
  * Brings one copy's fields up to date with the layer it copies. An instance copy also takes the
  * component it shows. Returns whether its constraints placed it elsewhere than the layer.
@@ -169,14 +177,14 @@ export function syncCopy(
     compParent,
     instParent,
     factor: componentScale / compChild.componentScale,
-    skip: kept,
+    skip: (key) => key === 'pluginData' || kept(key),
     sizesFromShownComponent: SIZE_FIELDS.filter((key) => effectiveSource[key] !== compChild[key]),
     recorded
   })
   // So are the marks only plugin data keeps, such as its icon or what it is in a listing, as the
   // paints they belong to follow. A swapped copy shows another component, so keeps its own.
   const pluginData = syncedContentMarks({
-    copy: instChild,
+    copy: copyWithPluginData(instChild, updates.pluginData),
     layer: compChild,
     synced: {
       fills: updates.fills ?? instChild.fills,

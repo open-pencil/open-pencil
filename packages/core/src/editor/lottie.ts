@@ -1,5 +1,6 @@
 import { pick } from 'es-toolkit/object'
 
+import { refreshInstanceOverrideValues } from '@open-pencil/scene-graph/instances'
 import { readLottie, withLottie } from '@open-pencil/scene-graph/lottie'
 
 import { recordEdit } from '#core/editor/history/edit'
@@ -79,11 +80,12 @@ export function createLottieActions(ctx: EditorContext) {
     const inInstance = frame.parentId
       ? ctx.graph.closest(frame.parentId, (node) => node.type === 'INSTANCE') !== undefined
       : false
-    recordEdit(ctx, { label: 'Detach animation', selection: 'keep' }, () =>
+    recordEdit(ctx, { label: 'Detach animation', selection: 'keep' }, () => {
       ctx.graph.updateNode(frameId, {
         pluginData: withLottie(frame, inInstance ? { ...lottie, detached: true } : null)
       })
-    )
+      if (inInstance) refreshInstanceOverrideValues(ctx.graph, frameId, ['pluginData'])
+    })
     ctx.requestRender()
   }
 

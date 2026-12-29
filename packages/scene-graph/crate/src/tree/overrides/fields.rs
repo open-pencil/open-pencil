@@ -10,6 +10,7 @@ use crate::records::style_id;
 /// Each record field with the layer fields it sets.
 const CLAIMED: &[(NodeField, &[&str])] = &[
     (NodeField::Name, &["name"]),
+    (NodeField::PluginData, &["pluginData"]),
     (NodeField::Opacity, &["opacity"]),
     (NodeField::FontSize, &["fontSize"]),
     (NodeField::Visible, &["visible"]),

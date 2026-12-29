@@ -87,6 +87,7 @@ export const INSTANCE_FIELDS = {
   ...specs(
     [
       'name',
+      'pluginData',
       'text',
       ...TEXT_STYLE_FIELDS,
       // The face Figma's \`fontName\` claims with the family.

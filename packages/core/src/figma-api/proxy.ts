@@ -495,9 +495,14 @@ installLayoutNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installVariableModeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installPluginDataMethods<object>(FigmaNodeProxy.prototype, {
   read: (node) => raw(node as ProxyThis, proxyInternals).pluginData,
-  write: (node, pluginData) => {
+  write: (node, pluginData, _method, changed) => {
     assertProxyEditable(node as ProxyThis, proxyInternals)
-    graphOf(node).updateNode(raw(node as ProxyThis, proxyInternals).id, { pluginData })
+    const graph = graphOf(node)
+    const layer = raw(node as ProxyThis, proxyInternals)
+    const copy = isInstanceLayerId(layer.id)
+    if (copy && !changed) return
+    graph.updateNode(layer.id, { pluginData })
+    if (copy) recordInstanceOverride(graph, layer.id, ['pluginData'])
   }
 })
 installComponentPropertyAccessors(FigmaNodeProxy.prototype, proxyInternals)

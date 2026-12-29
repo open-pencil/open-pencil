@@ -31,6 +31,8 @@ export function reconcileLiveComponentEdits(
       // The farthest source first, so the nearest layer's edits win.
       for (const source of syncSourceLayers(graph, target).toReversed()) {
         for (const field of INSTANCE_SYNC_FIELDS) {
+          // Resync takes only content marks, never the component's whole plugin data list.
+          if (field === 'pluginData') continue
           if (!source.source.editedFields.includes(field) || protectedFields.has(field)) continue
           Object.assign(updates, { [field]: structuredClone(source[field]) })
         }

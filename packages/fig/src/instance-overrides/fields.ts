@@ -56,6 +56,7 @@ function fontFeatureClaims(): FontFeatureClaims {
 /** Raw override fields an instance owner may claim, keyed by their Kiwi name. */
 export const OVERRIDE_FIELDS = {
   name: { scene: ['name'], kind: 'scalar' },
+  pluginData: { scene: ['pluginData'], kind: 'node', absent: [] },
   opacity: { scene: ['opacity'], kind: 'scalar' },
   fontSize: { scene: ['fontSize'], kind: 'scalar' },
   visible: { scene: ['visible'], kind: 'visible' },

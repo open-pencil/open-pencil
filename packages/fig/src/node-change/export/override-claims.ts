@@ -309,7 +309,8 @@ function claimedLayer(graph: SceneGraph, instance: SceneNode, target: SceneNode)
     instanceOverridesAt(owner.instanceOverrides, path),
     target.componentScale,
     target.boundVariables,
-    (field) => driven.has(field) || shownPaints.has(field)
+    // The copy includes content marks that followed its layer since the edit.
+    (field) => field === 'pluginData' || driven.has(field) || shownPaints.has(field)
   )
   // Recorded strokes hold the line values of when they were recorded; recorded line fields since
   // win, as a new copy draws them, and a bound one shows what its variable resolves to.

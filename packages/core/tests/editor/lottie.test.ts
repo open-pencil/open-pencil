@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { SLIDE_ANIMATION } from '#core-tests/helpers/lottie'
 
 import { createEditor, type Editor } from '@open-pencil/core'
+import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { isLottieModified, readLottie } from '@open-pencil/scene-graph/lottie'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -64,7 +65,7 @@ describe('Lottie frames', () => {
     expect(readLottie(expectDefined(editor.graph.getNode(frame.id)))).not.toBeNull()
   })
 
-  test('detach in an instance stays when the component changes', () => {
+  test.each([false, true])('detach survives sync with a plugin override present: %s', (claimed) => {
     const editor = createEditor()
     editors.push(editor)
     const graph = editor.graph
@@ -79,14 +80,22 @@ describe('Lottie frames', () => {
       x: 0,
       y: 0
     })
-    const instance = graph.createInstance(component.id, pageId)
-    const copy = expectDefined(graph.getChildren(expectDefined(instance).id)[0])
+    const instance = expectDefined(graph.createInstance(component.id, pageId))
+    const copy = expectDefined(graph.getChildren(instance.id)[0])
     expect(readLottie(copy)).not.toBeNull()
+    const api = new FigmaAPI(graph)
+    const proxy = expectDefined(api.getNodeById(copy.id))
+    if (claimed) proxy.setPluginData('state', 'kept')
     editor.detachLottie(copy.id)
     const layer = expectDefined(graph.getChildren(nodeId)[0])
     editor.updateNodeWithUndo(layer.id, { opacity: 0.5 }, 'Change opacity')
     graph.syncInstances(component.id)
     expect(readLottie(expectDefined(graph.getNode(copy.id)))).toBeNull()
+    if (claimed) expect(proxy.getPluginData('state')).toBe('kept')
     expect(readLottie(expectDefined(graph.getNode(nodeId)))).not.toBeNull()
+    expectDefined(api.getNodeById(instance.id)).resetOverrides()
+    graph.syncInstances(component.id)
+    expect(readLottie(expectDefined(graph.getNode(copy.id)))).toBeNull()
+    expect(proxy.getPluginData('state')).toBe('')
   })
 })
