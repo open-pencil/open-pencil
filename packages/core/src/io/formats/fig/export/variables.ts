@@ -57,6 +57,16 @@ export function assignVariableGuid(
   return claimNewGuid(0, localIdCounter, assignedGuidValues)
 }
 
+export function variableResourceIds(graph: SceneGraph): string[] {
+  return [
+    ...graph.variables.keys(),
+    ...[...graph.variableCollections].flatMap(([collectionId, { modes }]) => [
+      collectionId,
+      ...modes.map(({ modeId }) => modeId)
+    ])
+  ]
+}
+
 export function assignVariableGuids(
   graph: SceneGraph,
   localIdCounter: { value: number },
