@@ -6,7 +6,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use open_pencil_fig::Document;
-use open_pencil_fig::expand::{Expansion, Layer as Applied, OccurrenceId, Source, Step};
+use open_pencil_fig::expand::{
+    Expansion, Layer as Applied, OccurrenceFlags, OccurrenceId, Source, Step,
+};
 use open_pencil_fig::index::RecordId;
 use open_pencil_fig::model::{NodeChange, NodeField, NodeType};
 use open_pencil_fig::properties::{Properties, keeps};
@@ -29,6 +31,8 @@ pub(super) struct Layer {
     pub(super) record: Rc<NodeChange>,
     pub(super) parent: OccurrenceId,
     pub(super) instance: bool,
+    /// Whether the instance shows another component than the one its record names.
+    pub(super) swapped: bool,
     pub(super) text: bool,
     /// The modes the layer's own record sets, by collection.
     pub(super) modes: Vec<(Id, Id)>,
@@ -212,6 +216,7 @@ pub(super) fn layers(
         layers.push(Layer {
             modes: modes_set(&record).unwrap_or_default(),
             instance: record.r#type() == Some(&NodeType::Instance),
+            swapped: placed.flags.contains(OccurrenceFlags::SWAPPED),
             text: is_text(&record),
             bindings: bindings(&record),
             parent: placed.parent,
