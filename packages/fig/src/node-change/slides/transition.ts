@@ -64,11 +64,10 @@ function timingOf(event: v.InferOutput<typeof transitionSchema>['event']): Slide
   }
 }
 
-/** A slide record's interactions besides its transition. */
-export function besideTransition(interactions: unknown): unknown[] {
-  if (!Array.isArray(interactions)) return []
+/** The one of a slide record's interactions that is its transition, as the record holds it. */
+export function savedTransition(interactions: unknown): unknown {
   const transition = transitionInteraction(interactions)
-  return interactions.filter((_, index) => index !== transition?.index)
+  return transition && Array.isArray(interactions) ? interactions[transition.index] : undefined
 }
 
 export function extractTransition(nc: NodeChange): SlideTransition | null {

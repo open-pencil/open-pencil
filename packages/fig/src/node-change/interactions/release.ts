@@ -1,11 +1,12 @@
 import { symbolOverridesOf } from '#fig/instance-overrides/types'
+import * as v from 'valibot'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { isRecord } from '@open-pencil/std/records'
 
 import type { KiwiNodeChange } from '../export/context'
-import { readAction } from './read'
+import { guidSchema } from '../slides/schema'
 
 function withoutTargets(actions: unknown, written: ReadonlySet<string>): unknown {
   if (!Array.isArray(actions)) return actions
@@ -18,8 +19,9 @@ function withoutTargets(actions: unknown, written: ReadonlySet<string>): unknown
           isRecord(block) ? { ...block, actions: withoutTargets(block.actions, written) } : block
         )
       }
-    const link = readAction(action)
-    if (link.type !== 'LINK' || link.targetId === null || written.has(link.targetId)) return action
+    // Read apart from what the action does, which OpenPencil may not know.
+    const target = v.safeParse(guidSchema, action.transitionNodeID)
+    if (!target.success || written.has(guidToString(target.output))) return action
     const { transitionNodeID: _, ...rest } = action
     return rest
   })

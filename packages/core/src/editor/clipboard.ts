@@ -19,6 +19,7 @@ import {
   isInstanceLayerId,
   keepUsedMainComponents,
   parseInstanceLayerId,
+  refreshInteractions,
   usedMainComponents
 } from '@open-pencil/scene-graph/instances'
 import {
@@ -316,7 +317,7 @@ export function createClipboardActions(ctx: EditorContext) {
         node: remap,
         swapProperty,
         variable: (variableId) => variableId,
-        target: remap
+        target: (target) => shownLayers.get(target) ?? remap(target)
       })
     })
     const pastedLayers: Array<[ClipboardNodeTree, string]> = []
@@ -397,6 +398,10 @@ export function createClipboardActions(ctx: EditorContext) {
         const changed = node && omitBy(resolved, (value, key) => isEqual(node[key], value))
         if (changed && !isEmptyObject(changed)) ctx.graph.updateNode(id, changed)
       }
+      refreshInteractions(
+        ctx.graph,
+        pastedLayers.flatMap(([, id]) => ctx.graph.getNode(id) ?? [])
+      )
       keepPastedBoundPaints(ctx.graph, copiedIds, applied)
       if (created.length === 0) return created
       placementActions.keepCanvasTransforms(created, placement.transforms)

@@ -1,16 +1,20 @@
 // Copies that become layers of their own, as detaching an instance or cloning out of one makes them.
 import type { SceneGraph } from '../graph'
+import { mapInteractionClaim } from '../interactions/claims'
+import type { Interaction, InteractionChange } from '../interactions/types'
 import type { SceneNode } from '../types'
-import { instanceLayerLineage, overrideTarget } from './addressing'
+import { lineageOverrides, overrideTarget } from './addressing'
 import { isOverridableField } from './fields'
+import { followedLayerId } from './followed-layer'
+import { refreshInteractions } from './interactions'
 import { instanceLayerId, overridePathKey, parseInstanceLayerId, pathStartsWith } from './layer-ids'
 import { adoptedMissingComponent } from './missing-component'
 import {
   createInstanceOverrideState,
   forEachInstanceOverride,
   hasInstanceOverride,
-  instanceOverridesAt,
   overriddenBindingField,
+  remapInstanceOverrideState,
   setInstanceOverride,
   type InstanceOverrideField,
   type InstanceOverrideState,
@@ -24,24 +28,6 @@ export interface AdoptedInstance {
   readonly prefix: OverridePath
 }
 
-/**
- * What the layers a copy derives from override, nearest first: a tab's label its Tabs instance
- * sets inside a Dialog component, say. A copy shows those values through the layers it copies.
- */
-export function lineageOverrides(
-  graph: SceneGraph,
-  copy: SceneNode
-): Map<InstanceOverrideField, unknown> {
-  const fields = new Map<InstanceOverrideField, unknown>()
-  for (const source of instanceLayerLineage(graph, copy)) {
-    const target = overrideTarget(graph, source)
-    if (!target) continue
-    for (const [field, value] of instanceOverridesAt(target.owner.instanceOverrides, target.path))
-      if (!fields.has(field)) fields.set(field, value)
-  }
-  return fields
-}
-
 /** The copies inside `instance` its owner names below `prefix`, the instance included. */
 function copiesBelow(graph: SceneGraph, instance: SceneNode, prefix: OverridePath): SceneNode[] {
   const owner = parseInstanceLayerId(instance.id)?.owner
@@ -49,6 +35,23 @@ function copiesBelow(graph: SceneGraph, instance: SceneNode, prefix: OverridePat
     const address = parseInstanceLayerId(node.id)
     return !!address && address.owner === owner && pathStartsWith(address.path, prefix)
   })
+}
+
+/**
+ * A value recorded for the layer `id` as an instance of its own records it: an interaction goes to
+ * the copy it means where the layer sits now.
+ */
+function resolvedOverride(
+  graph: SceneGraph,
+  id: string,
+  field: InstanceOverrideField,
+  value: unknown
+): unknown {
+  return overriddenInteractionId(field) !== undefined && value
+    ? mapInteractionClaim(value as Interaction | InteractionChange, {
+        target: (named) => followedLayerId(graph, { id }, named)
+      })
+    : value
 }
 
 /**
@@ -64,16 +67,20 @@ export function ownOverrides(
 ): InstanceOverrideState {
   const state = createInstanceOverrideState()
   const { prefix } = adopted
+  const owner = parseInstanceLayerId(adopted.node.id)?.owner ?? adopted.node.id
   forEachInstanceOverride(ownerOverrides, (path, field, value) => {
     if (!pathStartsWith(path, prefix)) return
     const own = path.slice(prefix.length)
-    if (own.length > 0 || field !== 'componentId') setInstanceOverride(state, own, field, value)
+    if (own.length === 0 && field === 'componentId') return
+    const resolved = resolvedOverride(graph, instanceLayerId(owner, path), field, value)
+    setInstanceOverride(state, own, field, resolved)
   })
   for (const copy of copiesBelow(graph, adopted.node, prefix)) {
     const own = (parseInstanceLayerId(copy.id)?.path ?? []).slice(prefix.length)
     for (const [field, value] of lineageOverrides(graph, copy)) {
       if (own.length === 0 && field === 'componentId') continue
-      if (!hasInstanceOverride(state, own, field)) setInstanceOverride(state, own, field, value)
+      if (!hasInstanceOverride(state, own, field))
+        setInstanceOverride(state, own, field, resolvedOverride(graph, copy.id, field, value))
     }
   }
   return state
@@ -145,7 +152,17 @@ export function adoptLayers(
   if (!owner) return renames
 
   adopted.forEach((instance, index) =>
-    graph.updateNode(instance.node.id, { instanceOverrides: states[index] })
+    graph.updateNode(instance.node.id, {
+      instanceOverrides: remapInstanceOverrideState(states[index], {
+        node: (id) => id,
+        variable: (id) => id,
+        target: (id) => renames.get(id) ?? id
+      })
+    })
+  )
+  refreshInteractions(
+    graph,
+    adopted.flatMap(({ node }) => [node, ...graph.flattenTree(node.id).map((each) => each.node)])
   )
   // The owner no longer overrides layers that are now its own or another instance's.
   const remaining = createInstanceOverrideState()

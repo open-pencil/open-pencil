@@ -3,6 +3,7 @@ import { isEqual, mapValues, pick, zip } from 'es-toolkit'
 import { componentPropertyDefinitions } from '../components/properties'
 import { CONNECTOR_END_FIELDS, resolvedEnds } from '../connectors/ends'
 import type { SceneGraph } from '../graph'
+import { refreshInteractions } from '../instances/interactions'
 import { isInstanceLayerId } from '../instances/layer-ids'
 import {
   instanceSwapLookup,
@@ -163,6 +164,7 @@ export function remapCopiedReferences(
     const changes = resolvedReferences(node, node, resolve, isSwapProperty)
     if (Object.keys(changes).length > 0) graph.updateNode(node.id, changes)
   }
+  refreshInteractions(graph, copies)
 }
 
 /** The connector ends and interactions of `node` that name another layer once `layer` maps them. */
@@ -180,7 +182,8 @@ function resolvedLayerLinks(node: SceneNode, layer: (id: string) => string): Par
 
 /**
  * Joins trees cloned one by one from layers copied together: a connector or interaction that
- * names a layer of another tree takes that tree's copy of it.
+ * names a layer of another tree takes that tree's copy of it. An instance's claims do too, but
+ * what it follows its component for stays the component's, as in Figma's paste (desktop 126).
  */
 export function linkClonedTrees(
   graph: SceneGraph,
@@ -195,10 +198,19 @@ export function linkClonedTrees(
       if (child && copy) pair(child, copy)
   }
   for (const { sourceId, cloneId } of clones) pair(sourceId, cloneId)
-  for (const id of copies.values()) {
-    const node = graph.getNode(id)
-    if (!node) continue
-    const changes = resolvedLayerLinks(node, (named) => copies.get(named) ?? named)
-    if (Object.keys(changes).length > 0) graph.updateNode(id, changes)
+  const layer = (named: string) => copies.get(named) ?? named
+  const cloned = [...copies.values()].flatMap((id) => graph.getNode(id) ?? [])
+  for (const node of cloned) {
+    if (isInstanceLayerId(node.id)) continue
+    const changes = resolvedLayerLinks(node, layer)
+    const instanceOverrides = remapInstanceOverrideState(node.instanceOverrides, {
+      node: (id) => id,
+      variable: (id) => id,
+      target: layer
+    })
+    if (!isEqual(instanceOverrides, node.instanceOverrides))
+      changes.instanceOverrides = instanceOverrides
+    if (Object.keys(changes).length > 0) graph.updateNode(node.id, changes)
   }
+  refreshInteractions(graph, cloned)
 }

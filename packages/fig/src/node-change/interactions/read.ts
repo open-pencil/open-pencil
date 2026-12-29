@@ -330,9 +330,12 @@ function readInteraction({ id, record }: SavedInteraction): Interaction {
   }
 }
 
-/** The interactions a layer's record holds, without the ones it marks as removed. */
-export function readInteractions(records: unknown): Interaction[] {
+/**
+ * The interactions a layer's record holds, without the ones it marks as removed, or `except`,
+ * which something else reads.
+ */
+export function readInteractions(records: unknown, except?: unknown): Interaction[] {
   return savedInteractions(records)
-    .filter(({ removed }) => !removed)
+    .filter(({ removed, record }) => !removed && record !== except)
     .map(readInteraction)
 }

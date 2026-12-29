@@ -301,12 +301,20 @@ async function writeFigmaClipboardHTML(
   // A set brought for an instance writes every variant beneath it, a copied one too, which
   // takes new GUIDs there as Figma gives it (desktop 126), since the page already has its own.
   const dependencyGuids = new Map([...nodeIdToGuid].filter(([id]) => !selected.has(id)))
+  // An interaction in a dependency goes to the copied layer on the page, unless the dependency
+  // writes that layer itself.
+  const linkTargetGuids = new Map(
+    [...nodeIdToGuid].filter(
+      ([id]) => selected.has(id) && !graph.closest(id, (ancestor) => dependencies.has(ancestor.id))
+    )
+  )
   for (const component of dependencies.values()) {
     collectTextNodes(component)
     appendAll(
       nodeChanges,
       sceneNodeToKiwi(component, dependencyCanvas, 0, localIdCounter, graph, blobs, {
         nodeIdToGuid: dependencyGuids,
+        linkTargetGuids,
         fontDigestMap,
         varIdToGuid: variableIds,
         assignedGuidValues,

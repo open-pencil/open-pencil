@@ -210,3 +210,21 @@ export function instanceLayerLineage(graph: SceneGraph, node: SceneNode): SceneN
   }
   return lineage
 }
+
+/**
+ * What the layers a copy derives from override, nearest first: a tab's label its Tabs instance
+ * sets inside a Dialog component, say. A copy shows those values through the layers it copies.
+ */
+export function lineageOverrides(
+  graph: SceneGraph,
+  copy: SceneNode
+): Map<InstanceOverrideField, unknown> {
+  const fields = new Map<InstanceOverrideField, unknown>()
+  for (const source of instanceLayerLineage(graph, copy)) {
+    const target = overrideTarget(graph, source)
+    if (!target) continue
+    for (const [field, value] of instanceOverridesAt(target.owner.instanceOverrides, target.path))
+      if (!fields.has(field)) fields.set(field, value)
+  }
+  return fields
+}

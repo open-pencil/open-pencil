@@ -69,6 +69,15 @@ describe('interactions of an instance', () => {
     expect(graph.getNode(instance.id)?.instanceOverrides.layers.size).toBe(0)
   })
 
+  test('stay removed when the component gets one back that it had lost', () => {
+    const { change, copy, copyId, edit, label } = button()
+    edit(copyId, [open('1:3', 'b')])
+    change(label.id, [open('1:3', 'b')])
+    edit(copyId, [open('1:3', 'mine')])
+    change(label.id, [open('1:2', 'a'), open('1:3', 'b')])
+    expect(urls(copy())).toEqual(['mine'])
+  })
+
   test('go with the component it is swapped to, beside its own', () => {
     const { edit, graph, instance, page } = button()
     const other = graph.createNode('COMPONENT', page.id, { interactions: [open('2:1', 'other')] })

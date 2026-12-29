@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '#scene-graph/graph'
-import { detachInstance, instanceLayerId } from '#scene-graph/instances'
+import { detachInstance, instanceLayerId, recordInstanceOverride } from '#scene-graph/instances'
 import {
   interactionTargetIds,
   interactionVariableIds,
@@ -9,6 +9,7 @@ import {
   type Interaction,
   type LinkNavigation
 } from '#scene-graph/interactions'
+import { linkClonedTrees } from '#scene-graph/transfer'
 import { easingPreset } from '#scene-graph/variables'
 
 const link = (targetId: string, navigation: LinkNavigation = 'NAVIGATE'): Interaction => ({
@@ -56,6 +57,65 @@ describe('a prototype link', () => {
     detachInstance(graph, instance.id)
     const [endCopy, topCopy] = graph.getNode(instance.id)?.childIds ?? []
     expect(targets(topCopy)).toEqual([endCopy])
+  })
+
+  test('of an instance goes to its own layer once the instance is detached', () => {
+    const { graph, page, targets } = screens()
+    const component = graph.createNode('COMPONENT', page.id)
+    const end = graph.createNode('RECTANGLE', component.id)
+    graph.updateNode(component.id, { interactions: [link(end.id, 'SCROLL_TO')] })
+    const instance = graph.createInstance(component.id, page.id)
+    if (!instance) throw new Error('No instance')
+    expect(targets(instance.id)).toEqual([end.id])
+    detachInstance(graph, instance.id)
+    expect(targets(instance.id)).toEqual(graph.getNode(instance.id)?.childIds ?? [])
+  })
+
+  test('a nested instance changes still means the same layer once its owner is detached', () => {
+    const { about, graph, page, targets } = screens()
+    const button = graph.createNode('COMPONENT', page.id)
+    const label = graph.createNode('RECTANGLE', button.id, { interactions: [link(about.id)] })
+    const card = graph.createNode('COMPONENT', page.id)
+    const end = graph.createNode('RECTANGLE', card.id)
+    const nested = graph.createInstance(button.id, card.id)
+    if (!nested) throw new Error('No nested instance')
+    const nestedLabel = instanceLayerId(nested.id, [label.id])
+    graph.updateNode(nestedLabel, { interactions: [link(end.id)] })
+    recordInstanceOverride(graph, nestedLabel, ['interactions'])
+    const outer = graph.createInstance(card.id, page.id)
+    if (!outer) throw new Error('No outer instance')
+
+    detachInstance(graph, outer.id)
+    const [endCopy, own] = graph.getNode(outer.id)?.childIds ?? []
+    const shown = instanceLayerId(own, [label.id])
+    expect(targets(shown)).toEqual([endCopy])
+    graph.syncInstances(button.id)
+    expect(targets(shown)).toEqual([endCopy])
+  })
+
+  // Figma desktop 126: pasting a screen with the ones its instances open.
+  test('an instance changes takes the clone, and one it inherits stays the component’s', () => {
+    const { about, graph, home, page, targets } = screens()
+    const component = graph.createNode('COMPONENT', page.id)
+    const label = graph.createNode('RECTANGLE', component.id, { interactions: [link(about.id)] })
+    const other = graph.createNode('FRAME', page.id)
+    const [follows, claims] = [0, 1].map(() => graph.createInstance(component.id, home.id))
+    if (!follows || !claims) throw new Error('No instances')
+    const claimed = instanceLayerId(claims.id, [label.id])
+    graph.updateNode(claimed, { interactions: [link(other.id)] })
+    recordInstanceOverride(graph, claimed, ['interactions'])
+
+    const clones = [home, about, other].map(({ id }) => ({
+      sourceId: id,
+      cloneId: graph.cloneTree(id, page.id)?.id ?? ''
+    }))
+    linkClonedTrees(graph, clones)
+    const [homeClone, , otherClone] = clones.map(({ cloneId }) => cloneId)
+    const [, first, second] = graph.getNode(homeClone)?.childIds ?? []
+    const shown = () => [first, second].map((id) => targets(instanceLayerId(id, [label.id])))
+    expect(shown()).toEqual([[about.id], [otherClone]])
+    graph.syncInstances(component.id)
+    expect(shown()).toEqual([[about.id], [otherClone]])
   })
 })
 

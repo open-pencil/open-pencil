@@ -25,6 +25,10 @@ import {
   renameBehaviourProperties,
   withBehaviour
 } from '@open-pencil/scene-graph/behaviours'
+import {
+  forEachInstanceOverride,
+  overriddenInteractionId
+} from '@open-pencil/scene-graph/instances/overrides'
 import { hasMotion } from '@open-pencil/scene-graph/motion'
 import { orderKeyBetween, siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
@@ -98,7 +102,7 @@ function assignOwnLayerGuids(
 
 /**
  * The first local ID the counter can mint in sessions 0 and 1: past every reserved ID and every
- * ID that layers, collections, modes, variables (deleted ones too), component properties, and
+ * ID that layers, their interactions, collections, modes, variables (deleted ones too), component properties, and
  * variants' copies of their sets' properties are saved under. Only IDs within 31 bits count: the
  * counter mints layers' GUIDs too, which Figma drops past 31 bits, so a component property's GUID
  * beyond them is claimed instead and the counter steps over it (`claimNewGuid`).
@@ -110,7 +114,14 @@ export function firstUnclaimedLocalId(graph: SceneGraph, reservedIds: Iterable<s
     ...missingComponentIds(graph),
     ...graph.variables.keys()
   ]
-  for (const node of graph.nodes.values()) ids.push(node.source.id || node.id)
+  for (const node of graph.nodes.values()) {
+    ids.push(node.source.id || node.id)
+    for (const interaction of node.interactions) ids.push(interaction.id)
+    forEachInstanceOverride(node.instanceOverrides, (_, field) => {
+      const interactionId = overriddenInteractionId(field)
+      if (interactionId !== undefined) ids.push(interactionId)
+    })
+  }
   for (const [collectionId, collection] of graph.variableCollections)
     appendAll(ids, [collectionId, ...collection.modes.map((mode) => mode.modeId)])
   let last = 0

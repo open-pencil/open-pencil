@@ -11,6 +11,8 @@ import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import type { Interaction } from '@open-pencil/scene-graph/interactions'
 
+import { firstUnclaimedLocalId } from '#core/io/formats/fig/export/setup'
+
 const open = (localID: number, url: string): Interaction => ({
   id: `5:${localID}`,
   trigger: { type: 'ON_CLICK' },
@@ -81,6 +83,17 @@ describe('interactions of a layer in an instance', () => {
     expect(urls(copy)).toEqual(['mine'])
     change(source.id, [open(1, 'a2'), open(4, 'later')])
     expect(urls(placed(reopened).label)).toEqual(['later', 'mine'])
+  })
+
+  test('keep their ids to themselves as new layers and interactions are numbered', () => {
+    const graph = button()
+    const { label, source } = placed(graph)
+    graph.updateNode(source.id, { interactions: [{ ...open(1, 'a'), id: '1:7000' }] })
+    expect(firstUnclaimedLocalId(graph, [])).toBe(7001)
+    graph.updateNode(label.id, { interactions: [{ ...open(1, 'mine'), id: '1:8000' }] })
+    recordInstanceOverride(graph, label.id, ['interactions'])
+    graph.updateNode(label.id, { interactions: [] })
+    expect(firstUnclaimedLocalId(graph, [])).toBe(8001)
   })
 
   test('claimed in a file merge over the component’s by id', async () => {

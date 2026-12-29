@@ -12,6 +12,8 @@ import {
 } from '@open-pencil/scene-graph/interactions'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { captureClipboardSnapshot } from '#core/editor/clipboard/snapshot'
+
 let editor: Editor
 
 afterEach(() => editor.dispose())
@@ -67,6 +69,53 @@ describe('a prototype link', () => {
     expect((await copied([home])).link).not.toContain('transitionNodeID')
     const both = await copied([home, about])
     expect(both.link).toContain(`"transitionNodeID":${JSON.stringify(expectDefined(both.about))}`)
+  })
+
+  test('of a component copied to Figma beside its screen names the copied screen', async () => {
+    await initCodec()
+    const { about, home } = setup()
+    const { graph, state } = editor
+    const component = graph.createNode('COMPONENT', state.currentPageId, {
+      name: 'Button',
+      interactions: structuredClone(home.interactions)
+    })
+    const instance = expectDefined(graph.createInstance(component.id, state.currentPageId))
+    const html = expectDefined(await buildFigmaClipboardHTML([instance, about], graph))
+    const { nodes } = expectDefined(await parseFigmaClipboard(html))
+    const record = nodes.find(({ name, type }) => name === 'Button' && type === 'SYMBOL')
+    expect(record?.prototypeInteractions?.[0]).toMatchObject({
+      actions: [{ transitionNodeID: nodes.find(({ name }) => name === 'About')?.guid }]
+    })
+  })
+
+  test('an instance changes is pasted going to the pasted screen', async () => {
+    const { about, home } = setup()
+    const { graph, state } = editor
+    const component = graph.createNode('COMPONENT', state.currentPageId, { name: 'Button' })
+    const source = graph.createNode('RECTANGLE', component.id, {
+      interactions: structuredClone(home.interactions)
+    })
+    const other = graph.createNode('FRAME', state.currentPageId, { name: 'Other' })
+    const [follows, claims] = ['Follows', 'Claims'].map((name) =>
+      expectDefined(graph.createInstance(component.id, state.currentPageId, { name }))
+    )
+    const [label] = graph.getChildren(claims.id)
+    graph.updateNode(label.id, {
+      interactions: mapInteractionReferences(source.interactions, { target: () => other.id })
+    })
+    recordInstanceOverride(graph, label.id, ['interactions'])
+
+    const snapshot = captureClipboardSnapshot(graph, [about, other, follows, claims])
+    await editor.pasteSnapshot(snapshot)
+    const shown = () =>
+      ['Follows', 'Claims'].map((name) =>
+        interactionTargetIds(graph.getChildren(selected(name).id)[0].interactions)
+      )
+    const expected = [[about.id], [selected('Other').id]]
+    expect(selected('Other').id).not.toBe(other.id)
+    expect(shown()).toEqual(expected)
+    graph.syncInstances(component.id)
+    expect(shown()).toEqual(expected)
   })
 
   test('an instance sends elsewhere is copied to Figma whole, as a paste gives it another id', async () => {

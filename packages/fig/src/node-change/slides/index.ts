@@ -9,7 +9,7 @@ import type { KiwiNodeChange, SceneNodeToKiwiContext } from '../export/context'
 import { readInteractions } from '../interactions/read'
 import { animationRecords } from './animations'
 import { extractNotes, notesRecord } from './notes'
-import { besideTransition, extractTransition, transitionInteractions } from './transition'
+import { extractTransition, savedTransition, transitionInteractions } from './transition'
 
 export { linkSlideAnimations } from './animations'
 
@@ -26,7 +26,7 @@ export function extractSlideSettings(nc: NodeChange): SlideSettings | null {
 /** A record's interactions, without the one that is a slide's transition. */
 export function extractInteractions(nc: NodeChange): Interaction[] {
   const records = nc.prototypeInteractions
-  return readInteractions(nc.type === 'SLIDE' ? besideTransition(records) : records)
+  return readInteractions(records, nc.type === 'SLIDE' ? savedTransition(records) : undefined)
 }
 
 /** Writes what a slide keeps besides its layers as Figma reads it. */

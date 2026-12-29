@@ -126,11 +126,12 @@ function applyPropertyClaim(
   completeClearedStyleClaim(target, retained, index.sources.get(target.sourceId))
   declareVariableBindingUnits(target, retained)
   invalidateInheritedTextData(target.properties, retained)
+  const claimed = cloneRecord(retained)
   Object.assign(
     target.properties,
-    cloneRecord(retained),
+    claimed,
     claimedVariableMaps(target.properties, retained as NodeChange),
-    claimedInteractionRecords(target.properties, retained)
+    claimedInteractionRecords(target.properties, claimed)
   )
   if ('name' in retained) {
     target.hasOwnName = true

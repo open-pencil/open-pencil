@@ -1,19 +1,21 @@
 // The interactions a copy shows: the ones it follows, with its owner's claims applied.
+import { sortBy } from 'es-toolkit/array'
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph } from '../graph'
 import {
   claimedInteractions,
   interactionClaimFields,
+  isInteractionChange,
   recordedInteractionClaims
 } from '../interactions/claims'
 import type { Interaction, InteractionClaim } from '../interactions/types'
 import type { SceneNode } from '../types'
-import { instanceLayerSource, overrideTarget } from './addressing'
-import { lineageOverrides } from './adopt'
+import { instanceLayerSource, lineageOverrides, overrideTarget } from './addressing'
+import { isInstanceLayerId, parseInstanceLayerId } from './layer-ids'
 import { instanceMainComponent } from './main-component'
 import { instanceOverridesAt, type InstanceOverrideState, type OverridePath } from './overrides'
-import { overriddenInteractionId } from './overrides/interactions'
+import { interactionOverrideField } from './overrides/interactions'
 
 type Recorded = ReadonlyMap<string, unknown>
 
@@ -80,6 +82,24 @@ export function ownInteractions(
   )
 }
 
+/**
+ * Has the instances among `nodes`, and the layers inside them, show what they follow with their
+ * claims over it, once a copy has the claims, or the component, go to other layers. One whose
+ * component the document lacks keeps what it shows.
+ */
+export function refreshInteractions(graph: SceneGraph, nodes: Iterable<SceneNode>): void {
+  const following = [...nodes].filter(
+    (node) =>
+      node.interactions.length > 0 && (node.type === 'INSTANCE' || isInstanceLayerId(node.id))
+  )
+  // A copy follows a layer nested less deep, which is brought up to date first.
+  for (const node of sortBy(following, [({ id }) => parseInstanceLayerId(id)?.path.length ?? 0])) {
+    if (!instanceLayerSource(graph, node) && !instanceMainComponent(graph, node)) continue
+    const interactions = claimed(followedInteractions(graph, node), recordedOn(graph, node))
+    if (!isEqual(interactions, node.interactions)) graph.updateNode(node.id, { interactions })
+  }
+}
+
 /** What recording the interactions `node` shows changes in the claims `overrides` hold at `path`. */
 export function interactionOverrideChanges(
   graph: SceneGraph,
@@ -87,12 +107,17 @@ export function interactionOverrideChanges(
   overrides: InstanceOverrideState,
   path: OverridePath
 ): { changed: [string, InteractionClaim][]; dropped: string[] } {
-  const claims = interactionClaimFields(followedInteractions(graph, node), node.interactions)
+  const followed = followedInteractions(graph, node)
+  const claims = interactionClaimFields(followed, node.interactions)
+  const present = new Set(followed.map(({ id }) => id))
   const recorded = instanceOverridesAt(overrides, path)
   return {
     changed: [...claims].filter(([field, claim]) => !isEqual(recorded.get(field), claim)),
-    dropped: [...recorded.keys()].filter(
-      (field) => overriddenInteractionId(field) !== undefined && !claims.has(field)
-    )
+    dropped: [...recordedInteractionClaims(recorded)].flatMap(([id, claim]) => {
+      // A removal of, or a change to, one the component lacks now waits for it to come back.
+      const waits = !present.has(id) && (claim === null || isInteractionChange(claim))
+      const field = interactionOverrideField(id)
+      return waits || claims.has(field) ? [] : [field]
+    })
   }
 }

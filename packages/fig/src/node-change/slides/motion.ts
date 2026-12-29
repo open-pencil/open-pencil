@@ -88,6 +88,17 @@ function aliasOf(data: unknown): VariableAliasValue | undefined {
   return data.value.alias
 }
 
+/** The variables a value reads, or none for one nested too deep to read, which its action keeps. */
+function valueAliases(data: Record<string, unknown>): VariableAliasValue[] {
+  const aliases: VariableAliasValue[] = []
+  try {
+    visitVariableReferences(data, (reference) => aliases.push(reference))
+  } catch {
+    return []
+  }
+  return aliases
+}
+
 /**
  * The variable references of an event or an action: what its times follow, the variable it sets,
  * and those its value and conditions read, inside conditions too.
@@ -101,7 +112,7 @@ function partAliases(part: unknown): VariableAliasValue[] {
     ? part.conditionalActions.filter(isRecord)
     : []
   for (const data of [part.targetVariableData, ...blocks.map(({ condition }) => condition)])
-    if (isRecord(data)) visitVariableReferences(data, (reference) => aliases.push(reference))
+    if (isRecord(data)) appendAll(aliases, valueAliases(data))
   for (const { actions } of blocks)
     if (Array.isArray(actions)) appendAll(aliases, actions.flatMap(partAliases))
   return aliases

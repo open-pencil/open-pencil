@@ -72,7 +72,8 @@ function interactionGuid({ context, localIdCounter }: Writer, id: string): GUID 
 
 /** The record a link's layer is written as; a copy in an instance has none, nor a missing layer. */
 function targetGuid({ context, localIdCounter }: Writer, id: string): GUID | undefined {
-  return isInstanceLayerId(id) ? undefined : getOrCreateNodeGuid(context, id, localIdCounter)
+  if (isInstanceLayerId(id)) return undefined
+  return context.linkTargetGuids?.get(id) ?? getOrCreateNodeGuid(context, id, localIdCounter)
 }
 
 /** An action or a trigger naming layers and variables by the GUIDs this export writes for them. */
@@ -275,7 +276,9 @@ function writeInteraction(
     event: writeEvent(writer, trigger, saved?.record.event),
     actions: writeActions(writer, actions, saved?.record.actions)
   }
-  if (saved && !saved.removed) return { ...saved.record, ...fields }
+  // An instance's claims need an id to name the interaction by, which its record can lack.
+  if (saved && !saved.removed)
+    return { ...saved.record, id: saved.record.id ?? interactionGuid(writer, id), ...fields }
   return {
     id: interactionGuid(writer, id),
     ...fields,
