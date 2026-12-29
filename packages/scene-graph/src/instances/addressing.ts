@@ -1,6 +1,7 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph } from '../graph'
+import { composedOverride } from '../interactions/claims'
 import type { SceneNode } from '../types'
 import {
   instanceLayerId,
@@ -224,7 +225,10 @@ export function lineageOverrides(
     const target = overrideTarget(graph, source)
     if (!target) continue
     for (const [field, value] of instanceOverridesAt(target.owner.instanceOverrides, target.path))
-      if (!fields.has(field)) fields.set(field, value)
+      fields.set(
+        field,
+        fields.has(field) ? composedOverride(field, value, fields.get(field)) : value
+      )
   }
   return fields
 }

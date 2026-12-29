@@ -5,6 +5,7 @@ import { isEqual } from 'es-toolkit/predicate'
 import type { SceneGraph } from '../graph'
 import {
   claimedInteractions,
+  composedOverride,
   interactionClaimFields,
   isInteractionChange,
   recordedInteractionClaims
@@ -47,10 +48,10 @@ function inherited(
   const component = graph.getNode(componentId)
   if (!component || instanceMainComponent(graph, source)?.id === componentId)
     return source.interactions
-  return claimed(
-    component.interactions,
-    new Map([...lineageOverrides(graph, source), ...recordedOn(graph, source)])
-  )
+  const recorded = lineageOverrides(graph, source)
+  for (const [field, value] of recordedOn(graph, source))
+    recorded.set(field, composedOverride(field, recorded.get(field), value))
+  return claimed(component.interactions, recorded)
 }
 
 /** What a copy of `source` showing `componentId` shows, with what its owner `recorded` for it. */

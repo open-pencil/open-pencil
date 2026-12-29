@@ -1,6 +1,6 @@
 // Copies that become layers of their own, as detaching an instance or cloning out of one makes them.
 import type { SceneGraph } from '../graph'
-import { mapInteractionClaim } from '../interactions/claims'
+import { composedOverride, mapInteractionClaim } from '../interactions/claims'
 import type { Interaction, InteractionChange } from '../interactions/types'
 import type { SceneNode } from '../types'
 import { lineageOverrides, overrideTarget } from './addressing'
@@ -12,6 +12,7 @@ import { adoptedMissingComponent } from './missing-component'
 import {
   createInstanceOverrideState,
   forEachInstanceOverride,
+  getInstanceOverride,
   hasInstanceOverride,
   overriddenBindingField,
   remapInstanceOverrideState,
@@ -79,8 +80,11 @@ export function ownOverrides(
     const own = (parseInstanceLayerId(copy.id)?.path ?? []).slice(prefix.length)
     for (const [field, value] of lineageOverrides(graph, copy)) {
       if (own.length === 0 && field === 'componentId') continue
-      if (!hasInstanceOverride(state, own, field))
-        setInstanceOverride(state, own, field, resolvedOverride(graph, copy.id, field, value))
+      const inner = resolvedOverride(graph, copy.id, field, value)
+      const outer = hasInstanceOverride(state, own, field)
+        ? composedOverride(field, inner, getInstanceOverride(state, own, field))
+        : inner
+      setInstanceOverride(state, own, field, outer)
     }
   }
   return state

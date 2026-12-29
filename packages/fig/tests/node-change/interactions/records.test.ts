@@ -5,6 +5,7 @@ import { extractInteractions } from '#fig/node-change/slides/index'
 import { motionVariableAliases } from '#fig/node-change/slides/motion'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 
 const guid = (localID: number) => ({ sessionID: 5, localID })
 
@@ -34,6 +35,13 @@ describe('interaction records', () => {
     releaseUnwrittenTargets([record])
     const { transitionNodeID: _, ...released } = unknown(2)
     expect(record.prototypeInteractions).toEqual([{ actions: [unknown(1), released] }])
+  })
+
+  test('keep saying that an instance lets go of its component’s target', () => {
+    const cleared = [{ event: {}, actions: [{ transitionNodeID: { ...UNSET_GUID } }] }]
+    const record = { prototypeInteractions: structuredClone(cleared) } as NodeChange
+    releaseUnwrittenTargets([record])
+    expect(record.prototypeInteractions).toEqual(cleared)
   })
 
   test('naming a value nested too deep to read do not stop the file from opening', () => {

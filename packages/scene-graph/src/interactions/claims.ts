@@ -2,7 +2,7 @@ import { keyBy } from 'es-toolkit/array'
 import { omit, pick, pickBy } from 'es-toolkit/object'
 import { isEqual } from 'es-toolkit/predicate'
 
-import type { InstanceOverrideState } from '../instances/overrides'
+import type { InstanceOverrideField, InstanceOverrideState } from '../instances/overrides'
 import {
   interactionOverrideField,
   overriddenInteractionId
@@ -68,6 +68,30 @@ export function claimedInteractions(
       claim && !isInteractionChange(claim) && !inherited.has(id) ? [claim] : []
     )
   ]
+}
+
+/**
+ * What a value recorded over `inner`, another for the same field, comes to: an instance that
+ * changes some of an interaction's links leaves the rest as the instance inside it has them.
+ */
+export function composedOverride(
+  field: InstanceOverrideField,
+  inner: unknown,
+  outer: unknown
+): unknown {
+  if (overriddenInteractionId(field) === undefined || inner === undefined) return outer
+  const [source, change] = [inner, outer].map((claim) => (claim ?? null) as InteractionClaim)
+  if (!isInteractionChange(change)) return outer
+  if (source === null) return null
+  if (!isInteractionChange(source)) return changedInteraction(source, change)
+  const length = Math.max(source.links.length, change.links.length)
+  return {
+    id: change.id,
+    links: Array.from({ length }, (_, index) => ({
+      ...source.links.at(index),
+      ...change.links.at(index)
+    }))
+  }
 }
 
 /** The whole interactions an instance claims anywhere in it. */

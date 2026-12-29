@@ -2,7 +2,7 @@ import { symbolOverridesOf } from '#fig/instance-overrides/types'
 import * as v from 'valibot'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
-import { guidToString } from '@open-pencil/kiwi/fig/guid'
+import { guidToString, isUnsetGuid } from '@open-pencil/kiwi/fig/guid'
 import { isRecord } from '@open-pencil/std/records'
 
 import type { KiwiNodeChange } from '../export/context'
@@ -21,7 +21,9 @@ function withoutTargets(actions: unknown, written: ReadonlySet<string>): unknown
       }
     // Read apart from what the action does, which OpenPencil may not know.
     const target = v.safeParse(guidSchema, action.transitionNodeID)
-    if (!target.success || written.has(guidToString(target.output))) return action
+    // An unset target is no layer left out: it says the instance lets go of its component's.
+    if (!target.success || isUnsetGuid(target.output) || written.has(guidToString(target.output)))
+      return action
     const { transitionNodeID: _, ...rest } = action
     return rest
   })

@@ -7,6 +7,7 @@ import {
   interactionVariableIds,
   mapInteractionReferences,
   type Interaction,
+  type LinkAction,
   type LinkNavigation
 } from '#scene-graph/interactions'
 import { linkClonedTrees } from '#scene-graph/transfer'
@@ -91,6 +92,35 @@ describe('a prototype link', () => {
     expect(targets(shown)).toEqual([endCopy])
     graph.syncInstances(button.id)
     expect(targets(shown)).toEqual([endCopy])
+  })
+
+  test('two instances around it change keeps what each of them changes', () => {
+    const { about, graph, home, page } = screens()
+    const button = graph.createNode('COMPONENT', page.id)
+    const label = graph.createNode('RECTANGLE', button.id, { interactions: [link(about.id)] })
+    const card = graph.createNode('COMPONENT', page.id)
+    const nested = graph.createInstance(button.id, card.id)
+    if (!nested) throw new Error('No nested instance')
+    const edit = (id: string, change: Partial<LinkAction>) => {
+      const interactions = structuredClone(graph.getNode(id)?.interactions ?? [])
+      Object.assign(interactions[0].actions[0], change)
+      graph.updateNode(id, { interactions })
+      recordInstanceOverride(graph, id, ['interactions'])
+    }
+    edit(instanceLayerId(nested.id, [label.id]), { targetId: home.id })
+    const outer = graph.createInstance(card.id, page.id)
+    if (!outer) throw new Error('No outer instance')
+    edit(instanceLayerId(outer.id, [nested.id, label.id]), { resetScroll: true })
+
+    const clone = graph.cloneTree(instanceLayerId(outer.id, [nested.id]), page.id)
+    detachInstance(graph, outer.id)
+    for (const id of [clone?.id, graph.getNode(outer.id)?.childIds[0]]) {
+      const shown = () => graph.getNode(instanceLayerId(id ?? '', [label.id]))?.interactions[0]
+      const expected = { actions: [{ targetId: home.id, resetScroll: true }] }
+      expect(shown()).toMatchObject(expected)
+      graph.syncInstances(button.id)
+      expect(shown()).toMatchObject(expected)
+    }
   })
 
   // Figma desktop 126: pasting a screen with the ones its instances open.
