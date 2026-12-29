@@ -1,0 +1,1 @@
+- Images set to fit in older `.pen` files show whole instead of cropped.
