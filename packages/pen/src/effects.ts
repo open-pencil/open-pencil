@@ -1,4 +1,5 @@
-import type { Effect } from '@open-pencil/scene-graph'
+import type { Effect, SceneNode } from '@open-pencil/scene-graph'
+import { paintShows } from '@open-pencil/scene-graph/paints'
 
 import { mapBlendMode } from './paints'
 import type { PenEffect, PenNode } from './schema'
@@ -6,7 +7,16 @@ import { resolveBoolean, resolveColor, resolveNumber, type VarContext } from './
 
 const DEFAULT_SHADOW_COLOR = { r: 0, g: 0, b: 0, a: 0.25 }
 
-function convertEffect(effect: PenEffect, ctx: VarContext): Effect | null {
+/**
+ * Whether a layer's drop shadow shows behind it. pen.dev clears a shadow only from under what the
+ * layer paints, so a translucent fill never shows it, while the inside of a bare outline does. The
+ * scene graph clears the layer's whole shape, so a layer that is only an outline keeps its shadow.
+ */
+function showsShadowBehind(node: SceneNode): boolean {
+  return !node.fills.some(paintShows) && node.strokes.some(paintShows)
+}
+
+function convertEffect(effect: PenEffect, ctx: VarContext, node: SceneNode): Effect | null {
   const base = {
     visible: resolveBoolean(effect.enabled, ctx),
     color: { ...DEFAULT_SHADOW_COLOR },
@@ -22,9 +32,8 @@ function convertEffect(effect: PenEffect, ctx: VarContext): Effect | null {
     }
   }
   if (effect.type !== 'shadow') return null
-  return {
+  const shadow = {
     ...base,
-    type: effect.shadowType === 'inner' ? 'INNER_SHADOW' : 'DROP_SHADOW',
     color: effect.color ? resolveColor(effect.color, ctx) : base.color,
     offset: {
       x: resolveNumber(effect.offset?.x, ctx),
@@ -33,11 +42,17 @@ function convertEffect(effect: PenEffect, ctx: VarContext): Effect | null {
     radius: resolveNumber(effect.blur, ctx),
     spread: resolveNumber(effect.spread, ctx)
   }
+  if (effect.shadowType === 'inner') return { ...shadow, type: 'INNER_SHADOW' }
+  return { ...shadow, type: 'DROP_SHADOW', showShadowBehindNode: showsShadowBehind(node) }
 }
 
-/** A node's effects; shader effects are not drawn. */
-export function convertEffects(effect: PenNode['effect'], ctx: VarContext): Effect[] {
+/** The effects of a layer whose fills and strokes are read; shader effects are not drawn. */
+export function convertEffects(
+  effect: PenNode['effect'],
+  ctx: VarContext,
+  node: SceneNode
+): Effect[] {
   if (!effect) return []
   const effects = Array.isArray(effect) ? effect : [effect]
-  return effects.flatMap((item) => convertEffect(item, ctx) ?? [])
+  return effects.flatMap((item) => convertEffect(item, ctx, node) ?? [])
 }

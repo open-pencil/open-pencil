@@ -5,9 +5,9 @@ import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { parseDocument } from './helpers/document'
 
-function effectsOf(effect: PenNode['effect']) {
+function effectsOf(effect: PenNode['effect'], paints: Partial<PenNode> = {}) {
   return getNodeOrThrow(
-    parseDocument([{ id: 'shape', type: 'rectangle', width: 100, height: 80, effect }]),
+    parseDocument([{ id: 'shape', type: 'rectangle', width: 100, height: 80, effect, ...paints }]),
     'shape'
   ).effects
 }
@@ -38,6 +38,17 @@ describe('parsePenFile — effects', () => {
     })
     expect(expectDefined(outer).color.a).toBeCloseTo(128 / 255)
     expect(inner).toMatchObject({ type: 'INNER_SHADOW', radius: 6, visible: false })
+  })
+
+  // Measured on pen.dev 2.21: a translucent fill shows what is behind the layer and not its shadow,
+  // which still shows inside a bare outline.
+  test('shows a drop shadow behind its layer only inside a bare outline', () => {
+    const outline = { stroke: '#CC0000', strokeWidth: 4 }
+    const shadowBehind = (paints: Partial<PenNode>) =>
+      effectsOf({ type: 'shadow', blur: 10 }, paints)[0]?.showShadowBehindNode
+    expect(shadowBehind({ fill: '#3366FF55' })).toBe(false)
+    expect(shadowBehind({ fill: '#3366FF55', ...outline })).toBe(false)
+    expect(shadowBehind(outline)).toBe(true)
   })
 
   test('skips shader effects', () => {

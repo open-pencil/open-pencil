@@ -315,7 +315,7 @@ export function applyPenProperties(node: SceneNode, pen: PenNode, build: Build):
 
   node.fills = convertPaints(pen.fill, 'fills', ctx, node, build.images)
   applyStroke(node, strokeFields(pen), ctx, build.images)
-  node.effects = convertEffects(pen.effect, ctx)
+  node.effects = convertEffects(pen.effect, ctx, node)
   applyCornerRadius(node, pen.cornerRadius, ctx)
   applyPadding(node, pen.padding, ctx)
 
