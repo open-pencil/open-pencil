@@ -269,7 +269,13 @@ export const PARENT_PLACEMENT_FIELDS = [
   'stackChildPrimaryGrow',
   'stackPositioning',
   'horizontalConstraint',
-  'verticalConstraint'
+  'verticalConstraint',
+  'gridColumnAnchor',
+  'gridRowAnchor',
+  'gridColumnSpan',
+  'gridRowSpan',
+  'gridChildHorizontalAlign',
+  'gridChildVerticalAlign'
 ] as const
 
 /** A component's fields an instance occurrence never takes from it. */

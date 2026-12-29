@@ -36,11 +36,20 @@ function textDecorations(
   )
 }
 
-function gridLayout(graph: SceneGraph, frame: SceneNode): GridLayout {
-  const cells = gridCells(graph, frame)
-  return {
-    cells,
-    tracks: { column: tracksAround(frame, 'column', cells), row: tracksAround(frame, 'row', cells) }
+/** Resolves each grid once for a whole write, whose every layer in the grid asks for it. */
+function gridLayouts(): FigNodeChangeExportRuntime['gridLayout'] {
+  const known = new WeakMap<SceneNode, GridLayout>()
+  return (graph, frame) => {
+    const saved = known.get(frame)
+    if (saved) return saved
+    const cells = gridCells(graph, frame)
+    const tracks = {
+      column: tracksAround(frame, 'column', cells),
+      row: tracksAround(frame, 'row', cells)
+    }
+    const layout = { cells, tracks }
+    known.set(frame, layout)
+    return layout
   }
 }
 
@@ -57,7 +66,7 @@ export async function withFigExportRuntime<T>(
   ck: CanvasKit | undefined,
   write: (runtime: FigNodeChangeExportRuntime) => Promise<T>
 ): Promise<T> {
-  const services = { textDecorations, fontStyleName: faceStyleName, gridLayout }
+  const services = { textDecorations, fontStyleName: faceStyleName, gridLayout: gridLayouts() }
   if (!needsShaping(graph)) return write({ ...EMPTY_EXPORT_RUNTIME, ...services })
   return withTextShaper(ck ?? (await getCanvasKit()), (shapeText) =>
     write({ shapeText, ...services })

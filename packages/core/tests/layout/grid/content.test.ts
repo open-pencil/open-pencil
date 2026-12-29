@@ -78,6 +78,21 @@ describe('a track that fits a layer filling it', () => {
     })
   })
 
+  test('grows past the layer beside it once its column wraps the content', () => {
+    const wrapping = (graph: SceneGraph, gridId: string) => {
+      const frame = autoFrame(graph, gridId, {
+        layoutWrap: 'WRAP',
+        counterAxisSpacing: 10,
+        width: 220
+      })
+      for (let index = 0; index < 2; index++) rect(graph, frame.id, 100, 0)
+      rect(graph, gridId, 10, 4)
+      return frame
+    }
+    const tracks = { columns: [fr(), fr()], rows: [hug, hug] }
+    expect(cellSize(tracks, wrapping)[1]).toBe(10)
+  })
+
   test('is a share where the layer needs nothing', () => {
     expect(cellSize(fittingColumn, (graph, id) => rect(graph, id, 40, 20))).toEqual([150, 200])
     expect(cellSize(fittingRow, (graph, id) => autoFrame(graph, id))).toEqual([300, 100])

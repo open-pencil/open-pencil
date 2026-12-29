@@ -493,3 +493,45 @@ test('linear layouts write no grid tracks or anchors and keep their own spacing'
   computeAllLayouts(copy)
   expect(layer(copy, 'Spanning cell').x).toBe(63)
 })
+
+test('a grid inside an instance saves its track sizes on the tracks of its component layer', async () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, { name: 'Holder', width: 200, height: 80 })
+  graph.createNode('FRAME', component.id, {
+    name: 'Inner grid',
+    width: 200,
+    height: 80,
+    layoutMode: 'GRID',
+    gridTemplateColumns: [...columns],
+    gridTemplateRows: [...rows]
+  })
+  const instance = expectDefined(graph.createInstance(component.id, page, { name: 'Placed' }))
+  const [copied] = graph.getChildren(instance.id)
+  const wider = [{ sizing: 'FIXED', value: 90 }, columns[1]] as const
+  graph.updateNode(copied.id, { gridTemplateColumns: [...wider] })
+  recordInstanceOverride(graph, copied.id, ['gridTemplateColumns'])
+  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const [grid] = reopened.getChildren(layer(reopened, 'Placed').id)
+  expect(grid).toMatchObject({ layoutMode: 'GRID', gridTemplateColumns: wider })
+})
+
+test('an instance sits in its own cell, whatever its component spans', async () => {
+  const graph = makeGrid()
+  const grid = layer(graph, 'Grid').id
+  const component = graph.createNode('COMPONENT', grid, {
+    name: 'Wide',
+    gridPosition: spanningCell,
+    gridChildHorizontalAlign: 'CENTER'
+  })
+  graph.createInstance(component.id, grid, {
+    name: 'Narrow',
+    gridPosition: secondCell,
+    gridChildHorizontalAlign: 'AUTO'
+  })
+  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  expect(layer(reopened, 'Narrow')).toMatchObject({
+    gridPosition: secondCell,
+    gridChildHorizontalAlign: 'AUTO'
+  })
+})

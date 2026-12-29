@@ -1,5 +1,6 @@
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { GridTrack, SceneNode } from '@open-pencil/scene-graph'
+import { instanceLayerSource } from '@open-pencil/scene-graph/instances'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 
@@ -35,7 +36,9 @@ function trackSource(context: SceneNodeToKiwiContext, node: SceneNode): SceneNod
   let source = node
   while (!seen.has(source.id)) {
     seen.add(source.id)
-    const next = source.componentId ? context.graph.getNode(source.componentId) : undefined
+    const next = source.componentId
+      ? context.graph.getNode(source.componentId)
+      : instanceLayerSource(context.graph, source)
     if (next?.layoutMode !== 'GRID') break
     source = next
   }

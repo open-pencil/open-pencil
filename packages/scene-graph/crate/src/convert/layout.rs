@@ -165,10 +165,12 @@ fn align_self(align: Option<&StackCounterAlign>) -> AlignSelf {
 }
 
 impl Layout {
-    /// Whether the layer is a container sized by its layers along either axis.
+    /// Whether the layer is a stack sized by its layers along either axis.
     pub(super) fn hugs(&self) -> bool {
-        self.layout_mode != LayoutMode::None
-            && [self.primary_axis_sizing, self.counter_axis_sizing].contains(&AxisSizing::Hug)
+        matches!(
+            self.layout_mode,
+            LayoutMode::Horizontal | LayoutMode::Vertical
+        ) && [self.primary_axis_sizing, self.counter_axis_sizing].contains(&AxisSizing::Hug)
     }
 
     pub(super) fn of(record: &NodeChange) -> Self {
@@ -247,7 +249,7 @@ pub struct DerivedLayout {
     pub height: f64,
 }
 
-/// The box of a painted container that hugs its layers, or of a text's lines.
+/// The box of a painted stack that hugs its layers, or of a text's lines.
 pub(super) fn derived_layout(
     record: &NodeChange,
     placement: &Placement,

@@ -106,9 +106,10 @@ test('the scene graph crate reads grids as the reader does, and leaves one it ca
     grid(1, { gridColumnGap: 4, gridAutoTracks: 'ROWS', gridReflowEnabled: true }),
     grid(2, { gridColumnsSizing: mixed }),
     grid(3, { gridColumns: undefined }),
+    grid(5, { fillPaints: [{ type: 'SOLID' }] }),
     grid(4, { gridChildHorizontalAlign: 'CENTER', gridChildVerticalAlign: 'MAX' })
   ])
   const layers = readerLayers(new Uint8Array(file)).pages.flatMap((page) => page.layers)
-  expect(layers.filter(({ properties }) => savedGrid(properties))).toHaveLength(2)
+  expect(layers.filter(({ properties }) => savedGrid(properties))).toHaveLength(3)
   await expectCrateConvertsAsReader(new Uint8Array(file))
 })

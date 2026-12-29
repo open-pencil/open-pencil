@@ -22,11 +22,7 @@ import {
   sceneNodeToKiwiWithContext,
   type KiwiNodeChange
 } from './export/node'
-import {
-  EMPTY_EXPORT_RUNTIME,
-  type FigNodeChangeExportRuntime,
-  type GridLayout
-} from './export/runtime'
+import { EMPTY_EXPORT_RUNTIME, type FigNodeChangeExportRuntime } from './export/runtime'
 import { applyFontFeaturesToKiwi } from './font/features'
 import { figmaStyleName } from './font/style'
 import type { GridTrackIds } from './grid/write'
@@ -496,7 +492,6 @@ export function sceneNodeToKiwi(
     orderKeys,
     writeChildren
   } = options
-  const gridLayouts = new WeakMap<SceneNode, GridLayout>()
   return sceneNodeToKiwiWithContext(node, parentGuid, childIndex, localIdCounter, {
     graph,
     blobs,
@@ -510,11 +505,7 @@ export function sceneNodeToKiwi(
     propertyIdToGuid,
     propertyCopyGuids,
     gridTrackIds,
-    gridLayout: (frame) => {
-      const layout = gridLayouts.get(frame) ?? runtime.gridLayout(graph, frame)
-      gridLayouts.set(frame, layout)
-      return layout
-    },
+    gridLayout: (frame) => runtime.gridLayout(graph, frame),
     slotContentRecords,
     keyframeRecords,
     pluginDataOverrides,

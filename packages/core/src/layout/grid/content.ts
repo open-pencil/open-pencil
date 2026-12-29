@@ -137,11 +137,13 @@ export class CellContent {
   measure(item: LayoutNode, child: SceneNode): void {
     const width = this.fits(child, 'column') ? this.size(child, 'column') : 0
     const row: FittedRow = { item, child, height: 0 }
-    if (this.fits(child, 'row')) {
+    const fitsRow = this.fits(child, 'row')
+    if (fitsRow) {
       row.height = this.size(child, 'row', child.width)
       this.rows.push(row)
     }
-    if (width === 0 && row.height === 0) return
+    // A row with no height yet can get one once its columns are settled.
+    if (width === 0 && !fitsRow) return
     item.measure = (known) => ({ width: known.width ?? width, height: known.height ?? row.height })
   }
 
