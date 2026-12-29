@@ -63,6 +63,22 @@ describe('penAssets', () => {
     })
   })
 
+  test('lists the icons of older files, from Material Symbols Rounded when they name no set', () => {
+    const doc = parsePenDocument(
+      JSON.stringify({
+        version: '2.8',
+        children: [
+          { id: 'a', type: 'icon_font', iconFontName: 'heart', iconFontFamily: 'lucide' },
+          { id: 'b', type: 'icon_font', iconFontName: 'settings', weight: 700 }
+        ]
+      })
+    )
+    expect(penAssets(doc).icons).toEqual([
+      { name: 'lucide:heart' },
+      { name: 'material-symbols-rounded:settings', options: { wght: 700 } }
+    ])
+  })
+
   test('lists an icon whose weight variable holds no number at the default weight', () => {
     const doc = parsePenDocument(
       JSON.stringify({
