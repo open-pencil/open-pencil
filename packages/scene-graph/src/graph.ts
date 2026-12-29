@@ -94,6 +94,8 @@ interface RenamePlan {
 export class SceneGraph {
   nodes = new Map<string, SceneNode>()
   images = new Map<string, Uint8Array>()
+  /** Video clips by the `videoHash` paints name them by; nothing draws them, a save keeps them. */
+  videos = new Map<string, Uint8Array>()
   variables = new Map<string, Variable>()
   variableCollections = new Map<string, VariableCollection>()
   rootId: string

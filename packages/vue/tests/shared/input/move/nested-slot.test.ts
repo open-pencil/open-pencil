@@ -4,6 +4,8 @@ import type { Editor } from '@open-pencil/core'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { duplicateAndDrag, handleMoveMove, handleMoveUp } from '#vue/shared/input/move/drag'
+
 import { createMoveHarness, type MoveHarness } from './harness'
 
 let editor: Editor
@@ -58,6 +60,15 @@ function expectUndoAndRedo(places: () => unknown, edit: () => void) {
   expect(places()).toEqual(before)
   editor.redoAction()
   expect(places()).toEqual(after)
+}
+
+function altDrag(id: string, to: [number, number]) {
+  const { x, y } = editor.graph.getAbsolutePosition(id)
+  const from = [x + 10, y + 10] as const
+  editor.select([id])
+  const { drag } = duplicateAndDrag(...from, ...from, editor)
+  handleMoveMove(drag, ...to, ...to, editor)
+  handleMoveUp(drag, editor)
 }
 
 // Editing the outer slot gives the layers inside the component it shows new ids.
@@ -121,3 +132,32 @@ describe('dragging between a slot and the slot of an instance inside a component
     expect([...editor.state.selectedIds]).toEqual([layer('Plain').id, layer('Deep').id])
   })
 })
+
+describe.each(['NONE', 'VERTICAL'] as const)(
+  'an Alt drag that makes the first edit of a slot with %s layout',
+  (layoutMode) => {
+    test.each([
+      ['from the page', 'Box', 'Outer slot', [150, 280]],
+      ['from the slot of a component it shows', 'Deep', 'Outer slot', [150, 280]],
+      ['into the slot of a component it shows', 'Box', 'Inner slot', [80, 80]]
+    ] as const)('undoes and redoes a copy %s', (_name, source, target, [dropX, dropY]) => {
+      const { h, layer, places } = setup(layoutMode)
+      computeAllLayouts(editor.graph, h.page)
+      const box = h.node('RECTANGLE', h.page, { name: 'Box', x: 900, y: 0 })
+      const slot = editor.graph.getAbsolutePosition(layer(target).id)
+      const before = places()
+      altDrag(source === 'Box' ? box.id : layer('Deep').id, [slot.x + dropX, slot.y + dropY])
+      const after = places()
+      const [copyId] = editor.state.selectedIds
+      expect(h.parentOf(copyId)).toBe(layer(target).id)
+      expect(after).toHaveLength(before.length + 1)
+      for (let round = 0; round < 2; round++) {
+        editor.undoAction()
+        expect(places()).toEqual(before)
+        expect(editor.undo.canUndo).toBe(false)
+        editor.redoAction()
+        expect(places()).toEqual(after)
+      }
+    })
+  }
+)

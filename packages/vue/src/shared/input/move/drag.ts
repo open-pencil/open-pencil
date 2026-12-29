@@ -2,7 +2,7 @@ import { pick } from 'es-toolkit/object'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { REPARENTED_SHAPE_FIELDS } from '@open-pencil/scene-graph/fields'
-import { trackRenames } from '@open-pencil/scene-graph/instances'
+import { trackRenames, type CurrentId } from '@open-pencil/scene-graph/instances'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -21,7 +21,7 @@ import {
   reparentDroppedNodes
 } from '#vue/shared/input/drop-target'
 export { duplicateAndDrag } from '#vue/shared/input/duplicate-drag'
-import type { Editor } from '@open-pencil/core'
+import { discardDuplicates, type Editor } from '@open-pencil/core'
 
 import { flowBlockBounds, flowOrder, flowSlot, type FlowDrag } from '#vue/shared/input/flow-reorder'
 import { landingOf, previewMove } from '#vue/shared/input/move/policy'
@@ -322,11 +322,15 @@ function keyMoveOnTimeline(d: DragMove, editor: Editor, landings: Landings): boo
   return editor.keyLayerMove(moves)
 }
 
-/** Closes the gaps moved layers leave in auto layout frames. */
-function layOutOriginalParents(d: DragMove, editor: Editor) {
-  for (const parentId of new Set([...d.originals.values()].map((orig) => orig.parentId))) {
+function layOutFlows(parentIds: ReadonlySet<string>, editor: Editor) {
+  for (const parentId of parentIds) {
     if (editor.graph.getNode(parentId)?.layoutMode !== 'NONE') editor.runLayoutForNode(parentId)
   }
+}
+
+/** Closes the gaps moved layers leave in auto layout frames. */
+function layOutOriginalParents(d: DragMove, editor: Editor) {
+  layOutFlows(new Set([...d.originals.values()].map((orig) => orig.parentId)), editor)
 }
 
 /** Control into auto layout: absolute first, so layout keeps the positions the move writes. */
@@ -340,6 +344,16 @@ function ignoreTargetAutoLayout(d: DragMove, editor: Editor) {
   }
 }
 
+function followRenamedLayers(d: DragMove, currentId: CurrentId) {
+  d.originals = new Map(
+    [...d.originals].map(([id, place]) => [
+      currentId(id),
+      { ...place, parentId: currentId(place.parentId) }
+    ])
+  )
+  d.duplicatedIds = d.duplicatedIds && new Set([...d.duplicatedIds].map(currentId))
+}
+
 /**
  * Readies the drop before positions are written, and what the drag holds by id follows the layers
  * that takes new ids. Returns the landings by the ids the layers have now.
@@ -348,12 +362,7 @@ function prepareMovedNodes(d: DragMove, editor: Editor, landings: Landings): Lan
   const { dropTargetId } = editor.state
   const currentId = prepareDrop(editor, [...d.originals.keys()], dropTargetId)
   if (!currentId) return landings
-  d.originals = new Map(
-    [...d.originals].map(([id, place]) => [
-      currentId(id),
-      { ...place, parentId: currentId(place.parentId) }
-    ])
-  )
+  followRenamedLayers(d, currentId)
   editor.setDropTarget(dropTargetId && currentId(dropTargetId))
   return new Map([...landings].map(([id, landing]) => [currentId(id), landing]))
 }
@@ -365,7 +374,10 @@ function dropMovedNodes(d: DragMove, editor: Editor) {
     if (node) place.shape = pick(node, REPARENTED_SHAPE_FIELDS)
   }
   reparentDroppedNodes(editor, ids, editor.state.dropTargetId)
-  for (const id of ids) {
+}
+
+function adoptUnderMovedSections(d: DragMove, editor: Editor) {
+  for (const id of d.originals.keys()) {
     if (editor.graph.getNode(id)?.type === 'SECTION') editor.adoptCoveredLayers(id)
   }
 }
@@ -391,13 +403,17 @@ function placeAbsoluteDrop(d: DragMove, editor: Editor) {
     editor.reorderChildWithUndo(id, targetId, index + offset)
 }
 
+function discardCopies(d: DragMove, editor: Editor) {
+  layOutFlows(discardDuplicates(editor.graph, [...d.originals.keys()], d.duplicatedIds), editor)
+}
+
 /**
  * Ends a move without recording it: the layers go back where the drag found them, and a
  * duplicate's copies go away with the selection before them coming back.
  */
 export function cancelMove(d: DragMove, editor: Editor) {
   if (d.duplicated) {
-    for (const id of [...d.originals.keys()].toReversed()) editor.graph.deleteNode(id)
+    discardCopies(d, editor)
     editor.select([...(d.duplicatedPreviousSelection ?? [])])
   } else {
     restoreOriginalPositions(d, editor)
@@ -417,11 +433,29 @@ function deselectClicked(d: DragMove, editor: Editor) {
   }
 }
 
-function discardDuplicates(d: DragMove, editor: Editor) {
+function commitDuplicates(d: DragMove, editor: Editor) {
+  const previousSelection = d.duplicatedPreviousSelection ?? new Set()
+  editor.commitDuplicateMove([...d.originals.keys()], previousSelection, d.duplicatedIds)
+}
+
+function dropInFlow(d: DragMove, place: { parentId: string; index: number }, editor: Editor) {
+  // Claiming a slot records its own step; the batch makes it one undo with the reorder.
+  editor.undo.runBatch(d.duplicated ? 'Duplicate' : 'Reorder', () => {
+    const { currentId } = trackRenames(editor.graph, (idNow) => {
+      for (const id of d.originals.keys()) {
+        editor.reorderInAutoLayout(idNow(id), idNow(place.parentId), place.index)
+      }
+    })
+    followRenamedLayers(d, currentId)
+    if (d.duplicated) {
+      commitDuplicates(d, editor)
+    }
+  })
+}
+
+function discardPressedCopies(d: DragMove, editor: Editor) {
   const previousSelection = d.duplicatedPreviousSelection ?? new Set<string>()
-  for (const id of [...d.originals.keys()].toReversed()) {
-    editor.graph.deleteNode(id)
-  }
+  discardCopies(d, editor)
   editor.select([...previousSelection].filter((id) => id !== d.clickDeselectsId))
   editor.requestRender()
   editor.setDropTarget(null)
@@ -470,21 +504,14 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
   if (indicator) {
     if (getMoveDistance(d) < AUTO_LAYOUT_REORDER_CLICK_SLOP) {
       if (d.duplicated) {
-        discardDuplicates(d, editor)
+        discardPressedCopies(d, editor)
         return
       }
       editor.setDropTarget(null)
       deselectClicked(d, editor)
       return
     }
-    // Claiming a slot records its own step; the batch makes it one undo with the reorder.
-    editor.undo.runBatch('Reorder', () => {
-      trackRenames(editor.graph, (currentId) => {
-        for (const id of d.originals.keys()) {
-          editor.reorderInAutoLayout(currentId(id), currentId(indicator.parentId), indicator.index)
-        }
-      })
-    })
+    dropInFlow(d, indicator, editor)
     editor.setDropTarget(null)
     return
   }
@@ -498,7 +525,7 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
     })
 
   if (d.duplicated && !moved) {
-    discardDuplicates(d, editor)
+    discardPressedCopies(d, editor)
     return
   }
 
@@ -522,13 +549,12 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
       const placed = d.keepParents ? landings : prepareMovedNodes(d, editor, landings)
       applyFinalPositions(d, editor, placed)
       if (!d.keepParents) dropMovedNodes(d, editor)
+      if (!d.keepParents && !d.duplicated) adoptUnderMovedSections(d, editor)
       layOutOriginalParents(d, editor)
     }
     if (d.duplicated) {
-      editor.commitDuplicateMove(
-        [...d.originals.keys()],
-        d.duplicatedPreviousSelection ?? new Set<string>()
-      )
+      commitDuplicates(d, editor)
+      if (moved && !d.keepParents) adoptUnderMovedSections(d, editor)
     } else if (moved && d.keepParents) {
       // Parents and order stay, so the step records positions alone.
       editor.commitMove(new Map([...d.originals].map(([id, { x, y }]) => [id, { x, y }])))

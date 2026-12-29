@@ -39,6 +39,8 @@ pub(super) struct Layer {
     pub(super) expands: Option<RecordId>,
     /// A width and height Figma saved for it in derived data, which its bindings leave.
     pub(super) derived_size: bool,
+    /// Whether that data says where it is, too.
+    pub(super) derived_placement: bool,
     /// The scales of the instances it is inside, innermost first.
     pub(super) scales: Vec<f64>,
     /// The unit each numeric binding records, with the scales of the instances it takes.
@@ -132,7 +134,7 @@ pub(super) fn layers(
     for (occurrence, placed) in expansion.occurrences.iter_enumerated() {
         let record = properties.of(occurrence)?;
         let mut overrides = Vec::new();
-        let mut derived_size = false;
+        let (mut derived_size, mut derived_placement) = (false, false);
         let mut scale_in_effects = 1.0;
         let written_scale = || {
             record
@@ -186,9 +188,10 @@ pub(super) fn layers(
                         }
                     }
                     Source::Derived(_) => {
-                        derived_size |= properties
-                            .entry(layer.source)?
-                            .is_some_and(|entry| entry.size().is_some());
+                        if let Some(entry) = properties.entry(layer.source)? {
+                            derived_size |= entry.size().is_some();
+                            derived_placement |= entry.transform().is_some();
+                        }
                     }
                     Source::Bound(at) => {
                         // Visibility a component property assignment sets is the nearest
@@ -217,6 +220,7 @@ pub(super) fn layers(
             source: placed.record,
             expands: (placed.component != RecordId::NONE).then_some(placed.component),
             derived_size,
+            derived_placement,
             scale_in_effects,
             scales,
             units,
