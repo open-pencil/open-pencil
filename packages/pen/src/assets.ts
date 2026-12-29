@@ -159,22 +159,32 @@ function possibleNames(name: string | undefined, doc: PenDocument): string[] {
   return name ? possibleValues(name, doc) : []
 }
 
-/** Lists an icon as `fields` set it, each part they leave out as any of `givers` sets it. */
-function addIcon(fields: PenOverride, givers: readonly PenOverride[], found: Found) {
-  const { doc } = found
-  const icons = uniq(
-    (fields.icon ? [fields] : givers).flatMap((giver) => possibleNames(giver.icon, doc))
-  )
-  const libraries = uniq(
-    (fields.library ? [fields] : givers).flatMap((giver) => possibleNames(giver.library, doc))
-  )
-  // An icon that sets no weight has its library's; an override that sets none leaves it alone.
-  const weighted = givers.filter((giver) => giver.type === 'icon' || giver.weight !== undefined)
-  const weights = uniq(
-    (fields.weight === undefined ? weighted : [fields]).flatMap((giver) =>
-      possibleWeights(giver.weight, doc)
+/** Every icon, library, and weight that some nodes set. */
+interface IconParts {
+  icons: string[]
+  libraries: string[]
+  weights: (number | undefined)[]
+}
+
+function iconParts(nodes: readonly PenOverride[], doc: PenDocument): IconParts {
+  return {
+    icons: uniq(nodes.flatMap((node) => possibleNames(node.icon, doc))),
+    libraries: uniq(nodes.flatMap((node) => possibleNames(node.library, doc))),
+    // An icon that sets no weight has its library's; an override that sets none leaves it alone.
+    weights: uniq(
+      nodes
+        .filter((node) => node.type === 'icon' || node.weight !== undefined)
+        .flatMap((node) => possibleWeights(node.weight, doc))
     )
-  )
+  }
+}
+
+/** Lists an icon as `fields` set it, with every value `rest` holds for each part they leave out. */
+function addIcon(fields: PenOverride, rest: IconParts, found: Found) {
+  const { doc } = found
+  const icons = fields.icon ? possibleNames(fields.icon, doc) : rest.icons
+  const libraries = fields.library ? possibleNames(fields.library, doc) : rest.libraries
+  const weights = fields.weight === undefined ? rest.weights : possibleWeights(fields.weight, doc)
   for (const library of libraries) {
     for (const icon of icons) {
       // A variable without a name in some theme draws no icon there.
@@ -202,19 +212,22 @@ function referencedNode(id: string | undefined, nodes: Found['nodes']): PenOverr
 /**
  * Lists the icons overrides draw. An override sets only some of an icon's name, library, and
  * weight, so each it leaves out may be any the icon's own node or another override of it sets. One
- * naming a layer the document does not hold may be of any icon in it.
+ * naming a layer that is no icon of its own, such as a variant set or a layer another override
+ * replaces with an icon, may be of any icon in the document.
  */
 function addOverriddenIcons(found: Found) {
   const byIcon = new Map<PenOverride | undefined, PenOverride[]>()
   for (const { target, fields } of found.iconOverrides) {
-    const icon = referencedNode(target, found.nodes)
-    byIcon.set(icon, [...(byIcon.get(icon) ?? []), fields])
+    const node = referencedNode(target, found.nodes)
+    const icon = node?.type === 'icon' ? node : undefined
+    const overrides = byIcon.get(icon)
+    if (overrides) overrides.push(fields)
+    else byIcon.set(icon, [fields])
   }
   for (const [icon, overrides] of byIcon) {
-    if (icon && icon.type !== 'icon') continue
-    const givers = [...(icon ? [icon] : found.iconNodes), ...overrides]
+    const rest = iconParts([...(icon ? [icon] : found.iconNodes), ...overrides], found.doc)
     for (const fields of overrides) {
-      if (icon || fields.icon) addIcon(fields, givers, found)
+      if (icon || fields.icon) addIcon(fields, rest, found)
     }
   }
 }
@@ -223,7 +236,7 @@ function collect(node: PenOverride, found: Found, path?: string) {
   if (node.id) found.nodes.set(node.id, node)
   if (node.type === 'icon') {
     found.iconNodes.push(node)
-    addIcon(node, [node], found)
+    addIcon(node, iconParts([node], found.doc), found)
   } else if (node.type === undefined || node.type === 'ref') {
     if (node.icon || node.library || node.weight !== undefined) {
       const target = node.type === 'ref' ? node.ref : path?.split('/').at(-1)

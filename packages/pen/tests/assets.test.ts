@@ -113,6 +113,47 @@ describe('penAssets', () => {
     ])
   })
 
+  test('lists the icon an override names on a variant set or on a layer replaced with an icon', () => {
+    const heart = { type: 'icon', library: 'lucide', icon: 'heart' }
+    const iconsWith = (children: object[]) =>
+      penAssets(parsePenDocument(JSON.stringify({ version: '2.21', children }))).icons
+    expect(
+      iconsWith([
+        {
+          id: 'set',
+          type: 'variants',
+          reusable: { size: ['md'] },
+          children: [{ ...heart, id: 'md', reusable: { size: 'md' } }]
+        },
+        {
+          id: 'card',
+          type: 'frame',
+          reusable: true,
+          children: [{ id: 'mark', type: 'ref', ref: 'set' }]
+        },
+        { id: 'use', type: 'ref', ref: 'card', descendants: { mark: { icon: 'star' } } }
+      ])
+    ).toEqual([{ name: 'lucide:heart' }, { name: 'lucide:star' }])
+    expect(
+      iconsWith([
+        {
+          id: 'group',
+          type: 'group',
+          reusable: true,
+          children: [{ id: 'glyph', type: 'rectangle' }]
+        },
+        {
+          id: 'family',
+          type: 'ref',
+          ref: 'group',
+          reusable: true,
+          descendants: { glyph: heart }
+        },
+        { id: 'use', type: 'ref', ref: 'family', descendants: { glyph: { icon: 'star' } } }
+      ])
+    ).toEqual([{ name: 'lucide:heart' }, { name: 'lucide:star' }])
+  })
+
   test('lists an icon whose weight variable holds no number at the default weight', () => {
     const doc = parsePenDocument(
       JSON.stringify({
