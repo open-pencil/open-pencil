@@ -12,10 +12,21 @@ export function largeGroupDriver(canvas: () => CanvasHelper) {
     showFrames: () => scenes.build('createFramesToGroup'),
     /** Groups everything on the page and leaves the group unselected for a snapshot. */
     async groupAll() {
-      await canvas().selectAll()
-      await canvas().pressKey('Meta+g')
+      await canvas().pressKey('ControlOrMeta+a')
+      await canvas().pressKey('ControlOrMeta+g')
       await canvas().pressKey('Escape')
       await waitForSettledScene(canvas().page)
+    },
+    /** Probe: the page's top-level layers, each with its type and its children's names. */
+    layers() {
+      return canvas().page.evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        return store.graph.getChildren(store.state.currentPageId).map((node) => ({
+          type: node.type,
+          children: store.graph.getChildren(node.id).map((child) => child.name)
+        }))
+      })
     }
   }
 }
