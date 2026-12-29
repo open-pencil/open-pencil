@@ -1,1 +1,1 @@
-- Images set to fit in older `.pen` files show whole instead of cropped.
+- Images set to fit in older `.pen` files are now fitted to their layer instead of filling it.
