@@ -1,1 +1,0 @@
-- Layers inside instances of an opened `.fig` file keep the same IDs each time it opens, in Figma's `I<instance>;<layer>` form.

@@ -2,6 +2,7 @@ import { uniq } from 'es-toolkit'
 
 import type { Editor, EditorState } from '@open-pencil/core'
 import type { BuiltinIOFormatId, ExportRequest, IORegistry } from '@open-pencil/core/io'
+import { fileName } from '@open-pencil/core/io/file-names'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import {
@@ -134,7 +135,7 @@ export function createDocumentExportActions(
         ? await saveExportFile(files[0])
         : await saveExportFile({
             bytes: bundleExportFiles(files),
-            fileName: `${zipBaseName}.zip`,
+            fileName: fileName(zipBaseName, { tail: '.zip', fallback: 'export' }),
             format: 'ZIP',
             ext: '.zip',
             mime: 'application/zip'

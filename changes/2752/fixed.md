@@ -1,1 +1,0 @@
-- Escape stops following a collaborator or agent again, and Mod+K opens the command palette every time (#2752).

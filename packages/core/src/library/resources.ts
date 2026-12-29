@@ -148,10 +148,12 @@ function importStyle(
       node.librarySource?.identity.libraryId === libraryId &&
       node.librarySource.identity.assetKey === assetKey
   )
+  const contentHash = revision.manifest.assets.find((asset) => asset.key === assetKey)?.contentHash
   const librarySource = {
     identity: { libraryId, assetKey, revisionId },
     sourceNodeId: style.id,
-    readOnly: true
+    readOnly: true,
+    ...(contentHash === undefined ? {} : { contentHash })
   }
   if (existing) {
     const { source: _source, ...fields } = cloneNodeProps(style, null)
@@ -294,7 +296,9 @@ export function remapLibraryResources(
     const instanceOverrides = remapInstanceOverrideState(node.instanceOverrides, {
       node: (layer) => layer,
       variable: references.variable,
-      collection: references.collection
+      collection: references.collection,
+      style: references.style,
+      mode: references.mode
     })
     if (!isEqual(instanceOverrides, node.instanceOverrides))
       changes.instanceOverrides = instanceOverrides

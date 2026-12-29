@@ -17,6 +17,7 @@ import {
   tileKeysForWorldBounds,
   tileWorldBounds
 } from '#core/canvas/renderer/tiles'
+import { AwaitingTiles } from '#core/canvas/renderer/tiles/awaiting'
 import { applyInvalidations } from '#core/canvas/renderer/tiles/structure'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
@@ -156,9 +157,15 @@ describe('tiles under glass', () => {
     const previousBounds = index.getChunksDependingOnNode(stripe.id).map((chunk) => ({ ...chunk }))
     graph.updateNode(stripe.id, { fills: color(1, 0, 0) })
     applyInvalidations(
-      { index, pageId: page.id, pictureCache: new RenderChunkPictureCache(), tileCache },
+      {
+        index,
+        pageId: page.id,
+        pictureCache: new RenderChunkPictureCache(),
+        tileCache,
+        awaiting: new AwaitingTiles(new TileSurfacePool())
+      },
       graph,
-      [{ nodeId: stripe.id, previousBounds, layerOnly: false }],
+      [{ nodeId: stripe.id, previousBounds, layerOnly: false, reason: 'change' }],
       2
     )
     // Both are due to be drawn again: the stripe's tile and the one the glass reads it into.

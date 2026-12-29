@@ -4,18 +4,19 @@ import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 
 import { needsImagePreviews } from '#core/canvas/images/previews'
 import { recordSamplingDetail } from '#core/canvas/images/sampling'
+import { emptyTitleHits } from '#core/canvas/labels/title/hits'
+import { selectionHandles } from '#core/canvas/overlays/selection'
 import { paintPageBackground } from '#core/canvas/page/background'
 import { type PageKey, pageKeyFor } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
+import { passOverTiles } from '#core/canvas/renderer/tiles/frame'
 import { warmUpEffectPrograms } from '#core/canvas/warm-up'
-import { playIslandRoots } from '#core/editor/play/islands'
+import { framePlay, liveFrames } from '#core/editor/play/in-place'
 import type { EditorState } from '#core/editor/types'
-import { previewMotionAt, previewSeconds } from '#core/editor/views/preview'
 import { resolveEditorProfile } from '#core/editor/views/profile'
 import { stagedSlide } from '#core/editor/views/stage'
 import type { EditorProfile } from '#core/editor/views/types'
 import { worldRectToScreen } from '#core/geometry'
-import { motionAtPlayhead, type MotionView } from '#core/geometry/motion'
 import { drawPresentation } from '#core/present/draw'
 import { emitNavigationTrace } from '#core/profiler'
 
@@ -23,6 +24,7 @@ import { documentSurfaceFor, presentDocumentSurface } from './document-surface'
 import { navigating } from './navigation'
 import { drawChromePass, drawLabelPass, drawOverlayPass } from './overlay-pass'
 import { recordPicture } from './picture'
+import { playingTimelines } from './timeline-moments'
 import { hasTransientPreviews, renderPageWithPreviews } from './transient-previews'
 import { computeContentBounds } from './visual-bounds'
 
@@ -153,12 +155,11 @@ export function renderFromEditorState(
   r.navigationPhase = state.navigation.phase
   r.navigationGeneration = state.navigation.generation
   const profile = resolveEditorProfile(state)
-  const { editChrome, live, edits } = profile
-  let motion: MotionView | undefined
-  if (state.motionPlayhead)
-    motion = motionAtPlayhead(graph, { ...state.motionPlayhead, sceneVersion: state.sceneVersion })
-  // Preview plays every frame's timeline at once, each at its own moment.
-  else if (live) motion = previewMotionAt(graph, state.currentPageId, live.motion, previewSeconds())
+  const { editChrome, edits } = profile
+  const live = liveFrames(graph, state)
+  const { motion, moments } = playingTimelines(r, graph, state, live.frames)
+  const playIslands =
+    live.islands.length > 0 ? new Set(live.islands.map(({ id }) => id)) : undefined
   // Chrome sits on layers where the open timeline draws them.
   r.chromeMotion = editChrome ? motion : undefined
   r.pageDotGrid = profile.dotGrid
@@ -170,17 +171,22 @@ export function renderFromEditorState(
     editChrome ? state.selectedIds : new Set<string>(),
     {
       playing: !editChrome,
-      playIslands: live ? new Set(playIslandRoots(graph, state.currentPageId)) : undefined,
+      playIslands,
       // The Animate tab's Play moves the slide's layers through its build.
       layerMotion: state.buildPreview?.layers,
       // The Motion timeline draws its frame at the playhead.
       motion,
+      moments,
       hoveredNodeId: editChrome ? state.hoveredNodeId : null,
       showPixelGrid: showsPixelGrid(profile, state),
-      showSizeLabels: state.showSizeLabels,
+      titleLayout: state.titleLayout,
+      titlePlay: (node) => framePlay(graph, state, node.id),
+      hoveredTitleButton: editChrome ? state.hoveredTitleButton : null,
+      hoveredTitleRow: editChrome ? state.hoveredTitleRow : null,
       gradientEdit: state.gradientEdit,
       blurRampEdit: state.blurRampEdit,
       meshEdit: state.meshEdit,
+      imageCropEdit: state.imageCropEdit,
       shaderEdit: state.shaderEdit,
       transforming: state.transforming,
       measurementMode: state.measurementMode,
@@ -205,10 +211,10 @@ export function renderFromEditorState(
       nodeEditState: state.nodeEditState ?? null,
       presenceCursors: state.presenceCursors,
       designIssues: state.designIssues,
+      textMatches: state.textMatches,
       codeFocusNodeId: state.codeFocusNodeId,
-      scaleTool: state.activeTool === 'SCALE',
       autoLayoutHover: state.autoLayoutHover,
-      shapeHandleHover: state.shapeHandleHover,
+      ...selectionHandles(state, profile),
       connectorTarget: state.connectorTarget
     },
     // Recorded pictures follow what the canvas draws, not every document change.
@@ -224,9 +230,13 @@ function sceneContentDependsOnOverlay(overlays: RenderOverlays): boolean {
     overlays.rotationPreview != null ||
     overlays.nodeEditState != null ||
     overlays.playing === true ||
+    // A frame played in place is left to its island, which no recorded picture shows.
+    overlays.playIslands != null ||
     // A build or a timeline playing on the canvas moves its layers every frame.
     overlays.layerMotion != null ||
-    overlays.motion != null
+    overlays.motion != null ||
+    // A file a layer plays, such as a Lottie frame's, is drawn at the moment it is at.
+    overlays.moments != null
   )
 }
 
@@ -337,6 +347,7 @@ function drawAboveScene(
   clipToStage(r, canvas, graph)
   r.labelCache.update(graph, page.pageId, page.sceneVersion, page.positionPreviewVersion)
   r.statusLabels = []
+  r.titleHits = emptyTitleHits()
   if (!overlays.playing) {
     if (overlays.showGuides !== false) r.layoutGrids.draw(r, canvas, page, overlays)
     drawLabelPass(r, canvas, graph, selectedIds, overlays)
@@ -390,8 +401,6 @@ export function render(
   const sceneCanvas = documentSurface?.getCanvas() ?? canvas
   if (layer === 'overlays') {
     canvas.clear(r.ck.Color4f(0, 0, 0, 0))
-  } else {
-    paintPageBackground(r, sceneCanvas, { x: r.panX * r.dpr, y: r.panY * r.dpr }, r.zoom * r.dpr)
   }
 
   r.worldViewport = {
@@ -411,16 +420,15 @@ export function render(
   )
 
   if (layer !== 'overlays') {
-    // Drawn directly, the whole scene is on screen this frame.
-    if (requiresUncachedSceneRender) {
-      r.tiledScenePending = false
-      r.tiledSceneCovered = true
+    if (requiresUncachedSceneRender) passOverTiles(r)
+    const beginScene = () => {
+      const origin = { x: r.panX * r.dpr, y: r.panY * r.dpr }
+      paintPageBackground(r, sceneCanvas, origin, r.zoom * r.dpr)
+      sceneCanvas.scale(r.dpr, r.dpr)
+      clipToStage(r, sceneCanvas, graph)
     }
     const sceneSaves = sceneCanvas.save()
     try {
-      sceneCanvas.scale(r.dpr, r.dpr)
-      clipToStage(r, sceneCanvas, graph)
-
       p.beginPhase('render:scene')
       if (layer === 'scene' && !requiresUncachedSceneRender) {
         // The scene layer is tiles, idle or moving; the whole-scene picture serves one canvas.
@@ -429,13 +437,15 @@ export function render(
           sceneCanvas,
           graph,
           sceneVersion,
-          r.navigationGeneration
+          r.navigationGeneration,
+          beginScene
         )
         r.tiledScenePending = tiled.pending
         r.tiledSceneBackgroundPending = tiled.backgroundPending
         r.tiledSceneCovered = tiled.covered
         p.setScenePictureMode('hit', tiled.covered ? 'tiled' : 'tiled-fallback')
       } else {
+        beginScene()
         sceneCanvas.translate(r.panX, r.panY)
         sceneCanvas.scale(r.zoom, r.zoom)
         renderSceneContent(

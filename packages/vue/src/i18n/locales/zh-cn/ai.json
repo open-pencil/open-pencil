@@ -79,18 +79,10 @@
   "describeCreateOrChange": "描述你想创建或更改的内容。",
   "stopGenerating": "停止生成",
   "sendMessage": "发送消息",
-  "attachImages": "附加图片",
-  "removeImageAttachment": "移除图片 {name}",
-  "dropImagesToAttach": "拖放图片以添加附件",
   "queueMessage": "引导智能体… {shortcut} 等它完成后再发送",
   "queuedSteer": "当前步骤后发送",
   "queuedFollowUp": "智能体完成后发送",
   "removeQueuedMessage": "移除等待中的消息",
-  "dropImagesAfterReply": "回复完成后再添加图片",
-  "dropImagesLimit": "每条消息最多 {count} 张图片",
-  "viewAttachment": "查看附件 {name}",
-  "attachmentPreview": "附件预览",
-  "closeAttachmentPreview": "关闭附件预览",
   "mentionSelection": "提及所选图层",
   "thinking": "思考中…",
   "reasoning": "推理",
@@ -518,5 +510,7 @@
   "replyTokens": "输入 {input} · 输出 {output}",
   "replyCachedTokens": "缓存 {cached}",
   "skillErrorNoDescription": "SKILL.md 的 frontmatter 中没有描述。",
-  "skillErrorNoName": "SKILL.md 的 frontmatter 中没有名称。"
+  "skillErrorNoName": "SKILL.md 的 frontmatter 中没有名称。",
+  "continueReply": "从上次中断的地方继续",
+  "noModelChosen": "无模型"
 }

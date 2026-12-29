@@ -46,9 +46,11 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/corners/scene.ts',
   '/tests/helpers/canvas/dither/scene.ts',
   '/tests/helpers/canvas/effects/scene.ts',
+  '/tests/helpers/canvas/frame-header/scene.ts',
   '/tests/helpers/canvas/figma-shader-paints/scene.ts',
   '/tests/helpers/canvas/gradient/scene.ts',
   '/tests/helpers/canvas/image-adjustments/scene.ts',
+  '/tests/helpers/canvas/image-crop/scene.ts',
   '/tests/helpers/canvas/image-previews/scene.ts',
   '/tests/helpers/canvas/image-upscale/scene.ts',
   '/tests/helpers/canvas/instance-sizing.ts',
@@ -64,6 +66,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/motion/scene.ts',
   '/tests/helpers/canvas/nested-selection/scene.ts',
   '/tests/helpers/canvas/panel-decimals/scene.ts',
+  '/tests/helpers/canvas/path-instance/scene.ts',
   '/tests/helpers/canvas/patterns/scene.ts',
   '/tests/helpers/canvas/pixel-grid/scene.ts',
   '/tests/helpers/canvas/preview-layout/scene.ts',
@@ -71,7 +74,9 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/saved-glyph-layer/scene.ts',
   '/tests/helpers/canvas/section-clicks/scene.ts',
   '/tests/helpers/canvas/shader-effects/scene.ts',
+  '/tests/helpers/canvas/skew/scene.ts',
   '/tests/helpers/canvas/stacking/scene.ts',
+  '/tests/helpers/canvas/strokes/end-caps.ts',
   '/tests/helpers/canvas/strokes/one-sided.ts',
   '/tests/helpers/canvas/strokes/scene.ts',
   '/tests/helpers/canvas/text-auto-width/scene.ts',
@@ -84,6 +89,8 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/zoom-tool/scene.ts',
   '/tests/helpers/chat/render-stream/browser.ts',
   '/tests/helpers/collab/agent/browser.ts',
+  '/tests/helpers/components/assets/scene.ts',
+  '/tests/helpers/find/scene.ts',
   '/tests/helpers/libraries/browser/scene.ts'
 ])
 

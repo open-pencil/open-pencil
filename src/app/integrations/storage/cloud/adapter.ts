@@ -156,6 +156,7 @@ export function createCloudStorageAdapter(
           kind,
           baseRevision,
           cover: options?.cover,
+          statuses: options?.statuses,
           objectFetch: (input, init) => dependencies.objectFetch(input, init),
           onProgress
         })
@@ -188,7 +189,13 @@ export function createCloudStorageAdapter(
 
     async getDocumentMetadata(id) {
       const document = await listed(id)
-      return document ? { name: document.name, updatedAt: document.updatedAt } : null
+      return document
+        ? {
+            name: document.name,
+            updatedAt: document.updatedAt,
+            revision: document.currentRevisionId
+          }
+        : null
     },
 
     async getUsage() {

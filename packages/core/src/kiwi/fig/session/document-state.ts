@@ -5,6 +5,7 @@ import {
   type SavedVariant
 } from '@open-pencil/fig'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { figArchive } from '#core/kiwi/fig/session/archive/access'
 import { readerSessionOptions, type FigReaderDiagnostic } from '#core/kiwi/fig/session/options'
@@ -22,6 +23,10 @@ interface ReaderState {
   diagnostics: FigReaderDiagnostic[]
   /** Every page is loaded and the reader released; only the diagnostics remain. */
   complete?: true
+  /** The GUIDs of the archive's records, the IDs their layers take when they load. */
+  recordIds: readonly string[]
+  /** `recordIds` in code-unit order, sorted on first lookup. */
+  sortedRecordIds?: string[]
 }
 const states = new WeakMap<SceneGraph, ReaderState>()
 /** Stops the population worker loading this graph's pages, while one does. */
@@ -38,9 +43,10 @@ export function registerReaderWorkerStop(graph: SceneGraph, stop: () => void): v
 export function registerReaderRecovery(
   graph: SceneGraph,
   bytes: ArrayBuffer,
-  checkpoint: FigSessionCheckpoint
+  checkpoint: FigSessionCheckpoint,
+  recordIds: readonly string[] = []
 ): void {
-  states.set(graph, { bytes, checkpoint, diagnostics: [] })
+  states.set(graph, { bytes, checkpoint, diagnostics: [], recordIds })
 }
 
 export function registerReaderSession(
@@ -48,7 +54,8 @@ export function registerReaderSession(
   session: ReturnType<typeof createFigDocumentSession>,
   diagnostics: FigReaderDiagnostic[] = []
 ): void {
-  states.set(session.graph, { bytes, session, diagnostics })
+  const { recordIds } = session.archiveRecordInfo()
+  states.set(session.graph, { bytes, session, diagnostics, recordIds })
 }
 
 /** Records skipped while opening, recovering, or exporting this graph's document. */
@@ -68,6 +75,49 @@ export function isReaderPagePending(graph: SceneGraph, pageId: string): boolean 
   const checkpoint = state.checkpoint
   const sourceId = checkpoint?.sources.find(([, graphId]) => graphId === pageId)?.[0]
   return sourceId !== undefined && !checkpoint?.loadedPageIds.includes(sourceId)
+}
+
+/** The records each checkpoint has built, by record GUID, read once per checkpoint. */
+const builtRecords = new WeakMap<FigSessionCheckpoint, Map<string, string>>()
+
+function isRecordBuilt(state: ReaderState, sourceId: string): boolean {
+  if (state.session) return state.session.layerOf(sourceId) !== undefined
+  const checkpoint = state.checkpoint
+  if (!checkpoint) return false
+  let built = builtRecords.get(checkpoint)
+  if (!built) {
+    built = figCheckpointRecords(checkpoint)
+    builtRecords.set(checkpoint, built)
+  }
+  return built.has(sourceId)
+}
+
+function hasRecord(state: ReaderState, sourceId: string): boolean {
+  state.sortedRecordIds ??= state.recordIds.toSorted(compareCodeUnits)
+  const sorted = state.sortedRecordIds
+  let low = 0
+  let high = sorted.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (compareCodeUnits(sorted[middle], sourceId) < 0) low = middle + 1
+    else high = middle
+  }
+  return sorted[low] === sourceId
+}
+
+/**
+ * Whether the file holds a layer with this ID that no load has built yet, which loading its page
+ * builds: a record's layer takes the record's GUID, and a copy inside an instance the ID its place
+ * spells, `I<instance>;<GUID>`, built with that instance. A layer added to a copy of the document
+ * takes an ID of a random session of its own, so the file never builds one beside it. Answers
+ * from what the reader keeps, loading nothing.
+ */
+export function isReaderLayerPending(graph: SceneGraph, id: string): boolean {
+  const state = states.get(graph)
+  if (!state || state.complete || graph.getNode(id)) return false
+  const copyEnd = id.startsWith('I') ? id.indexOf(';') : -1
+  const sourceId = copyEnd === -1 ? id : id.slice(1, copyEnd)
+  return hasRecord(state, sourceId) && !isRecordBuilt(state, sourceId)
 }
 
 /**
@@ -122,6 +172,8 @@ function releaseLoadedReader(state: ReaderState): void {
   state.session = undefined
   state.bytes = undefined
   state.complete = true
+  state.recordIds = []
+  state.sortedRecordIds = undefined
 }
 
 /**

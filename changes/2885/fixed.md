@@ -1,1 +1,0 @@
-- A `.fig` whose variables keep a value for a mode deleted from their collection opens; the value is ignored, as in Figma.

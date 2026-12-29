@@ -1,1 +1,0 @@
-- Check for Updates gives up after about 20 seconds when the update server stops answering, and offers Try Again instead of checking forever.

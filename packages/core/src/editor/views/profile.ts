@@ -56,6 +56,9 @@ type DocumentBehaviour = Pick<
   | 'filmstrip'
   | 'minimap'
   | 'panelsOpen'
+  | 'quickAddHandles'
+  | 'sizeLabels'
+  | 'rotationHandle'
 >
 
 /** What the canvas's view decides: how the pointer, keys, chrome, and panels behave. */
@@ -76,7 +79,10 @@ const DESIGN_BEHAVIOUR: DocumentBehaviour = {
   rulers: true,
   filmstrip: false,
   minimap: true,
-  panelsOpen: true
+  panelsOpen: true,
+  quickAddHandles: false,
+  sizeLabels: true,
+  rotationHandle: true
 }
 
 const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
@@ -98,7 +104,10 @@ const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
     rulers: false,
     filmstrip: false,
     minimap: true,
-    panelsOpen: false
+    panelsOpen: false,
+    quickAddHandles: true,
+    sizeLabels: false,
+    rotationHandle: false
   }
 }
 
@@ -168,7 +177,8 @@ function restrict(profile: EditorProfile, restrictions: EditorRestrictions): Edi
     pathEdits: narrower(PATH_EDIT_LEVELS, profile.pathEdits, restrictions.pathEdits),
     layerEdits: restrictions.readOnly
       ? 'none'
-      : narrower(LAYER_EDIT_LEVELS, profile.layerEdits, restrictions.layerEdits)
+      : narrower(LAYER_EDIT_LEVELS, profile.layerEdits, restrictions.layerEdits),
+    quickAddHandles: profile.quickAddHandles && (!tools || tools.has('CONNECTOR'))
   }
 }
 

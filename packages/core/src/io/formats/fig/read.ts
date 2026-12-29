@@ -93,7 +93,7 @@ export async function parseFigFileViaWorker(
           if (!checkpoint || !archiveInfo || !bytes) {
             throw new Error('Missing reader checkpoint')
           }
-          registerReaderRecovery(graph, bytes, checkpoint)
+          registerReaderRecovery(graph, bytes, checkpoint, archiveInfo.recordIds)
           // The worker writes the archive back; without it the main thread does, from its copy.
           const archive = workerFigArchive(channel.port1, worker, () =>
             localFigArchive(bytes, () => archiveInfo)

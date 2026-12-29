@@ -14,6 +14,7 @@ import type {
 import {
   dimension,
   parseCSSColor,
+  parseCSSDecorationLength,
   resolveCSSFontFamily,
   parseCSSLetterSpacing,
   parseCSSLineHeight,
@@ -173,11 +174,11 @@ export function characterStyleFromCSS(
     textDecorationThickness:
       pickStyle(style, 'text-decoration-thickness') === undefined
         ? base.textDecorationThickness
-        : pixels(pickStyle(style, 'text-decoration-thickness')),
+        : parseCSSDecorationLength(pickStyle(style, 'text-decoration-thickness')),
     textUnderlineOffset:
       pickStyle(style, 'text-underline-offset') === undefined
         ? base.textUnderlineOffset
-        : pixels(pickStyle(style, 'text-underline-offset')),
+        : parseCSSDecorationLength(pickStyle(style, 'text-underline-offset')),
     textDecorationSkipInk:
       pickStyle(style, 'text-decoration-skip-ink') === undefined
         ? base.textDecorationSkipInk

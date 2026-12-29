@@ -10,8 +10,9 @@ import { BOARD_SECTION } from './names'
 /**
  * A planning board as a team would sketch one: what several people asked for, in clusters of
  * stickies by colour, and the flow that ships one of them, in FigJam's shapes joined by connectors,
- * with a decision and a loop back. Written as design JSX, as an agent writes a board, so it goes
- * through the same sticky, shape, and connector rendering.
+ * with a decision, a loop back, and an elbow back to who asked that goes around the sticky in its
+ * way. Written as design JSX, as an agent writes a board, so it goes through the same sticky,
+ * shape, and connector rendering.
  */
 const BOARD = `
 <Section name="${BOARD_SECTION}" w={1440} h={680} bg="#F4F7FB">
@@ -35,6 +36,7 @@ const BOARD = `
   <Connector from="Ready" to="Build" fromSide="bottom" toSide="top">Yes</Connector>
   <Connector from="Build" to="Ship" fromSide="left" toSide="right" line="straight" />
   <Connector from="Ship" to="Users" fromSide="left" toSide="right" line="straight" />
+  <Connector from="Users" to="Phone" fromSide="left" toSide="bottom">Tell them</Connector>
 </Section>
 `
 

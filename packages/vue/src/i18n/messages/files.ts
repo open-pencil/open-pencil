@@ -49,6 +49,11 @@ export const filesMessageDefaults = {
   saveBeforeClosing: params('Save changes to “{name}”?'),
   saveBeforeClosingDescription: 'Your changes will be discarded if you close without saving.',
   discard: 'Don’t Save',
+  replaceChangedFile: params('“{name}” changed on disk. Replace it?'),
+  replaceChangedFileDescription:
+    'Another program changed this file after you opened it. Replacing it discards those changes; reloading discards yours.',
+  replaceFile: 'Replace',
+  reloadFile: 'Reload',
   clipboardImageUnavailableWeb:
     'Pasted design includes 1 image that cannot be loaded in the web app. Use the desktop app to include it.',
   clipboardImagesUnavailableWeb: params(
@@ -91,5 +96,11 @@ export const filesMessageDefaults = {
   deleteDocumentFailed: params('Couldn’t delete “{name}”. Try again.'),
   saveAsPrompt: 'Save as:',
   browserFileAPINotSupported:
-    "Your browser doesn't support the local file API. Files will be downloaded instead of saved in place."
+    "Your browser doesn't support the local file API. Files will be downloaded instead of saved in place.",
+  preparingDocument: 'Preparing document',
+  designFileType: 'Design file',
+  libraryFileType: 'Library file',
+  figmaFileType: 'Figma file',
+  figJamFileType: 'FigJam board',
+  figmaSlidesFileType: 'Figma Slides deck'
 } as const

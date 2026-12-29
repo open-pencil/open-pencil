@@ -1,8 +1,10 @@
 import {
   sceneNodeToDesignDocument,
+  type ProjectionServices,
   type SceneGraphToDesignOptions
 } from '#dom-css/export/projection'
 import { isShadowCarrier } from '#dom-css/shadow-carrier'
+import { scriptedStyle, whenSupported } from '#dom-css/supports'
 import type { DesignElement, DesignNode, DesignText } from '#dom-css/types'
 import { omit } from 'es-toolkit/object'
 
@@ -116,8 +118,14 @@ function variantLayer(
   const text = textContent(node)
   const kind = layerKind(graph, node.sourceSceneNode)
   // A label that reads differently in a variant is a different layer, shown by its state, and
-  // so is a layer drawn as another component or icon, or as one instead of its own box.
-  const key = [path, ...(kind ? [kind] : []), ...(text === null ? [] : [text])].join('\0')
+  // so is a layer drawn as another component or icon, or as one instead of its own box, and a
+  // canvas that plays another animation.
+  const key = [
+    path,
+    ...(kind ? [kind] : []),
+    ...(text === null ? [] : [text]),
+    ...(node.lottie === undefined ? [] : [node.lottie])
+  ].join('\0')
   return {
     type: 'element',
     key,
@@ -165,16 +173,18 @@ export function projectVariant(
   variant: SceneNode,
   {
     vectorElement,
+    maskImage,
+    lottieFile,
     ownStackingContexts,
     plainShadowLayers
-  }: Pick<
-    SceneGraphToDesignOptions,
-    'vectorElement' | 'ownStackingContexts' | 'plainShadowLayers'
-  > = {}
+  }: ProjectionServices &
+    Pick<SceneGraphToDesignOptions, 'ownStackingContexts' | 'plainShadowLayers'> = {}
 ): VariantLayer | null {
   const document = sceneNodeToDesignDocument(graph, variant.id, {
     includeSourceIds: false,
     vectorElement,
+    maskImage,
+    lottieFile,
     ownStackingContexts,
     plainShadowLayers,
     shown: new Set([...tabPanels(graph, variant), ...visibilityBound(graph, variant)])
@@ -219,9 +229,12 @@ export function stateElement(layer: VariantLayer): StateElement {
     attrs: { ...layer.element.attrs },
     // A layer the Motion library plays leaves its turn to Motion. No layer keeps a CSS
     // animation: a component plays motion with Motion, and writes no `@keyframes` for one to name.
-    base: omit({ ...layer.element.inlineStyle }, motion ? MOTION_PLAYED : ['animation']),
+    base: motion
+      ? omit(scriptedStyle(layer.element.inlineStyle, motion), MOTION_PLAYED)
+      : omit({ ...layer.element.inlineStyle }, ['animation', whenSupported('animation')]),
     rules: [],
     shader: layer.element.shader,
+    ...(layer.element.lottie !== undefined && { lottie: layer.element.lottie }),
     ...(motion && { motion }),
     children: layer.children.map((child) => (child.type === 'text' ? child : stateElement(child)))
   }

@@ -518,7 +518,8 @@ describe('Cloud relay transport', () => {
       expect(socket.readyState).toBe(WebSocket.CLOSED)
       expect(left).toEqual(['server'])
       expect(transport.signalingConnected()).toBe(false)
-      jest.advanceTimersByTime(0)
+      // The reconnect waits on a timer the heartbeat scheduled; run it whatever its clamped delay.
+      jest.advanceTimersToNextTimer()
       await settle()
       expect(sockets).toHaveLength(2)
       await transport.leave()

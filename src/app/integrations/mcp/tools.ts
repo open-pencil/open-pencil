@@ -1,18 +1,22 @@
-import type { CallToolResult, Tool as MCPTool } from '@modelcontextprotocol/client'
+import type {
+  CallToolResult,
+  OAuthClientProvider,
+  Tool as MCPTool
+} from '@modelcontextprotocol/client'
 import { dynamicTool, jsonSchema } from 'ai'
 import type { JSONSchema7, JSONValue, ModelMessage, ToolResultPart, ToolSet } from 'ai'
 import { compact, isEqual } from 'es-toolkit'
 
-import { IS_TAURI } from '@open-pencil/core/constants'
 import { errorMessage } from '@open-pencil/std/errors'
 import { isRecord } from '@open-pencil/std/records'
 import { compareCodeUnits } from '@open-pencil/std/strings'
 import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
 import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
-import { tauriFetch } from '@/app/tauri/http'
 
+import { loadMCPClient, mcpFetch, mcpOAuthFetch } from './client'
 import { mcpConnectionHeaders } from './headers'
+import { connectionSignIn, type MCPSavedSignIn } from './oauth/session'
 import type { MCPConnection, MCPConnectionID } from './types'
 
 /** Providers take tool names of at most 64 letters, digits, `_` and `-`. */
@@ -236,34 +240,88 @@ export function mcpTools(
   return result
 }
 
+export type MCPSessionOptions = {
+  /**
+   * Tells the server to end the session on close, waiting at most this long before closing anyway.
+   * Only for a session whose token cannot change: the request reads `headers` again, so a chat
+   * session would send its connection's current token, which may belong to another URL by then.
+   */
+  endSessionWithinMs?: number
+  /** Signs the session's requests in with OAuth, refreshing its token when the server refuses it. */
+  authProvider?: OAuthClientProvider | MCPSavedSignIn
+}
+
 /**
- * Connects over Streamable HTTP; the desktop app sends the requests itself, free of CORS. Each
- * request reads the token again, so one replaced in Settings applies to the session at once.
+ * Opens a session with the server at `url` over Streamable HTTP; the desktop app sends the requests
+ * itself, free of CORS. `headers` is read again for each request.
  */
-export const connectMCPTools: MCPToolConnector = async (connection, signal) => {
-  const { Client, StreamableHTTPClientTransport } = await import('@modelcontextprotocol/client')
-  const send = IS_TAURI ? tauriFetch : fetch
+export async function openMCPSession(
+  url: string,
+  headers: () => Promise<Record<string, string>>,
+  signal?: AbortSignal,
+  { endSessionWithinMs, authProvider }: MCPSessionOptions = {}
+): Promise<MCPToolSession> {
+  const { Client, StreamableHTTPClientTransport } = await loadMCPClient()
   const client = new Client(CLIENT_INFO)
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(connection.transport.url), {
-      fetch: async (url, init) => {
-        const headers = new Headers(init?.headers)
-        for (const [name, value] of Object.entries(await mcpConnectionHeaders(connection))) {
-          headers.set(name, value)
-        }
-        return send(url, { ...init, headers })
-      }
-    }),
-    { signal }
-  )
+  const send = authProvider ? mcpOAuthFetch(url) : mcpFetch
+  // Requests overlap, and a refresh or a new sign-in may come between them, so each refusal is
+  // told with the token its own request carried.
+  const sentWith = new WeakMap<Response, string>()
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
+    authProvider:
+      authProvider && 'refresh' in authProvider
+        ? {
+            token: () => authProvider.token(),
+            onUnauthorized: ({ response }) =>
+              authProvider.refresh({ answer: response, token: sentWith.get(response) })
+          }
+        : authProvider,
+    fetch: async (target, init) => {
+      const sent = new Headers(init?.headers)
+      for (const [name, value] of Object.entries(await headers())) sent.set(name, value)
+      const response = await send(target, { ...init, headers: sent })
+      const token = sent.get('Authorization')?.replace(/^Bearer /, '')
+      if (token) sentWith.set(response, token)
+      return response
+    }
+  })
+  // The SDK sends `notifications/initialized` without the signal, so an abort alone can leave
+  // `connect` and its request pending; closing the client cancels them.
+  const closeClient = () => void client.close().catch(() => undefined)
+  signal?.addEventListener('abort', closeClient, { once: true })
+  try {
+    await client.connect(transport, { signal })
+  } catch (error) {
+    closeClient()
+    throw error
+  } finally {
+    signal?.removeEventListener('abort', closeClient)
+  }
   return {
     listTools: async (listSignal) =>
       (await client.listTools(undefined, { signal: listSignal })).tools,
     callTool: (name, input, signal) =>
       client.callTool({ name, arguments: isRecord(input) ? input : {} }, { signal }),
-    close: () => client.close()
+    async close() {
+      if (endSessionWithinMs !== undefined) {
+        // Closing the client aborts a termination the server is still holding open.
+        await withDeadline(endSessionWithinMs, () => transport.terminateSession()).catch(
+          () => undefined
+        )
+      }
+      await client.close()
+    }
   }
 }
+
+/**
+ * Each request reads the bearer token again, so one replaced in Settings applies to the session at
+ * once; an OAuth connection's session reads its sign-in from the credential store the same way.
+ */
+export const connectMCPTools: MCPToolConnector = (connection, signal) =>
+  openMCPSession(connection.transport.url, () => mcpConnectionHeaders(connection), signal, {
+    authProvider: connectionSignIn(connection)
+  })
 
 type OpenSession = { connection: MCPConnection; session: Promise<MCPToolSession> }
 

@@ -89,7 +89,7 @@ Podgląd nigdy nie zmienia pliku. Ramki z [animacją](./motion) odtwarzają też
 
 Zaznacz komponent i otwórz kartę **Kod**, aby zobaczyć go jako komponent Vue oparty na Reka UI albo komponent React oparty na Radix. Jego stany stają się CSS dla najechania, wciśnięcia, fokusu i wyłączenia, a przejście także jest zapisane jako CSS. [Wyeksportowane](/developers/cli/exporting) komponenty Vue i React działają tak samo, podobnie jak historie Storybook dla Vue lub React; historie HTML pokazują każdy wariant, ale nie reagują na kliknięcia.
 
-Zachowania zapisują się razem z komponentem w plikach `.fig` i idą za nim, gdy go kopiujesz lub publikujesz w [bibliotece](./component-libraries).
+Zachowania zapisują się razem z komponentem w plikach `.fig` i idą za nim, gdy go kopiujesz lub publikujesz w [bibliotece](/user-guide/component-libraries).
 
 ## Poproś agenta
 

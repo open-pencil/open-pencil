@@ -14,6 +14,7 @@ import {
   waitForEditor
 } from '#tests/helpers/libraries/browser/driver'
 import type * as BrowserScenes from '#tests/helpers/libraries/browser/scene'
+import { saveToOriginFile } from '#tests/helpers/libraries/files'
 
 const SCENES = '/tests/helpers/libraries/browser/scene.ts'
 const scenes = (page: Page) => pageScene<typeof BrowserScenes>(() => page, SCENES)
@@ -112,6 +113,8 @@ test('browse library tries a component of a library this file does not use yet',
   await page.goto('/?test')
   await canvas.waitForInit()
   await scenes(page).build('createButtonSet')
+  // The library lives in its file, which the next tab finds it by.
+  await saveToOriginFile(page, 'browser-e2e.fig')
 
   await page.getByTestId('left-panel-assets-tab').click()
   await page.getByRole('button', { name: 'Manage libraries' }).click()

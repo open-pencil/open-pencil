@@ -3,6 +3,10 @@
   "saveBeforeClosing": "Сохранить изменения в «{name}»?",
   "saveBeforeClosingDescription": "Если закрыть документ без сохранения, изменения будут потеряны.",
   "discard": "Не сохранять",
+  "replaceChangedFile": "Файл «{name}» изменился на диске. Заменить его?",
+  "replaceChangedFileDescription": "Другая программа изменила этот файл после того, как вы его открыли. При замене эти изменения пропадут, при перезагрузке пропадут ваши.",
+  "replaceFile": "Заменить",
+  "reloadFile": "Перезагрузить",
   "importLabel": "Импорт",
   "importHTMLCSS": "Импорт HTML/CSS",
   "importHTMLCSSDescription": "Вставьте HTML и, при необходимости, CSS или скомпилированный Tailwind CSS.",
@@ -77,5 +81,11 @@
   "deleteDocumentDescription": "Документ будет удалён для всех, кто может его открыть. Это действие нельзя отменить.",
   "deleteDocumentFailed": "Не удалось удалить «{name}». Попробуйте ещё раз.",
   "saveAsPrompt": "Сохранить как:",
-  "browserFileAPINotSupported": "Ваш браузер не поддерживает API локальных файлов. Вместо сохранения на месте файлы будут скачиваться."
+  "browserFileAPINotSupported": "Ваш браузер не поддерживает API локальных файлов. Вместо сохранения на месте файлы будут скачиваться.",
+  "preparingDocument": "Подготовка документа",
+  "designFileType": "Файл дизайна",
+  "libraryFileType": "Файл библиотеки",
+  "figmaFileType": "Файл Figma",
+  "figJamFileType": "Доска FigJam",
+  "figmaSlidesFileType": "Презентация Figma Slides"
 }

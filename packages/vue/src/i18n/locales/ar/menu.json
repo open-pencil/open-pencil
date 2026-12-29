@@ -67,6 +67,7 @@
   "checkUpdates": "التحقق من وجود تحديثات…",
   "moveToPage": "نقل إلى صفحة",
   "autoArrange": "ترتيب تلقائي",
+  "isometric": "متساوي القياس",
   "createInstance": "إنشاء نسخة",
   "hide": "إخفاء",
   "show": "إظهار",
@@ -89,6 +90,10 @@
   "pasteProperties": "لصق الخصائص",
   "pasteAsLayers": "لصق كطبقات",
   "renameSelection": "إعادة تسمية التحديد…",
+  "find": "بحث…",
+  "findNext": "بحث عن التالي",
+  "findPrevious": "بحث عن السابق",
+  "findAndReplace": "بحث واستبدال…",
   "copyPasteAs": "نسخ/لصق كـ",
   "copyAsText": "نسخ كنص",
   "copyAsSVG": "نسخ كـ SVG",
@@ -110,5 +115,6 @@
   "splitRight": "تقسيم إلى اليمين",
   "splitDown": "تقسيم إلى الأسفل",
   "closeView": "إغلاق العرض",
-  "removeGuide": "إزالة الدليل"
+  "removeGuide": "إزالة الدليل",
+  "playSelectedFrame": "تشغيل الإطار المحدد"
 }

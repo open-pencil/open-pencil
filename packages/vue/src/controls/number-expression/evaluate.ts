@@ -97,6 +97,10 @@ function evaluateArithmetic(source: string): NumberExpressionResult {
   }
 }
 
+/**
+ * Evaluates what was typed into a number field. A leading `-` or `+` is the number's sign, as in
+ * Figma; a leading `*` or `/` applies to the current value.
+ */
 export function evaluateNumberExpression(
   expression: string,
   { current, max = Infinity, mixed = false }: NumberExpressionOptions
@@ -114,7 +118,7 @@ export function evaluateNumberExpression(
       : { ok: false, error: 'non-finite' }
   }
 
-  const relative = /^[+\-*/]/.test(source)
+  const relative = /^[*/]/.test(source)
   if (relative && mixed) return { ok: false, error: 'relative-requires-value' }
   if (relative && !Number.isFinite(current)) return { ok: false, error: 'non-finite' }
 

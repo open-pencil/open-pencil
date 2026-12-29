@@ -330,6 +330,27 @@ export function createShadowSilhouetteScene(graph: SceneGraph, pageId: string): 
   })
 }
 
+/**
+ * A filled rectangle with an outside stroke, whose inner shadow is cast from its whole silhouette:
+ * the spread shrinks the hole that silhouette cuts, as Figma draws it. The layer is the silhouette
+ * scene's cell size, 40px in from the origin, so with its 8px stroke it sits inside the spec's
+ * 230 × 190 crop with a margin on every side.
+ */
+export function createInnerShadowSpreadScene(graph: SceneGraph, pageId: string): void {
+  graph.createNode('RECTANGLE', pageId, {
+    name: 'Inner shadow spread past a stroke',
+    x: 40,
+    y: 40,
+    width: 150,
+    height: 110,
+    fills: [solid(1, 0.85, 0.3)],
+    strokes: [{ ...solid(0.23, 0.4, 0.95), weight: 8, align: 'OUTSIDE' }],
+    strokeWeight: 8,
+    strokeAlign: 'OUTSIDE',
+    effects: [{ ...shadow('INNER_SHADOW'), spread: 10 }]
+  })
+}
+
 /** A grain effect at Figma's defaults with `params`, built as the scene graph holds it. */
 function grain(type: 'NOISE' | 'TEXTURE', props: Partial<Effect>): Effect {
   return {

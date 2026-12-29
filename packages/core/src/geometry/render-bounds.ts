@@ -61,10 +61,18 @@ export interface MeasuredSubtrees {
   set(node: SceneNode, bounds: VisualBounds | null): void
 }
 
+/**
+ * How a mask run counts with `figma` reach: by its `masks`, each whole, while only groups hold it
+ * up to the layer being measured; by the `ink` of what it masks, held to the masks, once a frame,
+ * component or instance holds it (Figma desktop, live).
+ */
+type MaskRunCount = 'masks' | 'ink'
+
 interface RenderBoundsOptions {
   reach: EffectReach
   preview?: RotationPreview | null
   measured?: MeasuredSubtrees
+  maskRuns?: MaskRunCount
 }
 
 const PAINTING_CONTAINERS = new Set([
@@ -156,6 +164,24 @@ function ownShape(node: SceneNode): VisualBounds | null {
 }
 
 /**
+ * How many times past its own reach a text's stroke can run: at a letter's sharp corners, which it
+ * miters up to its limit, and at the corners of square dash ends on slanted edges. 1 for other
+ * layers, whose reach already counts their corners.
+ */
+export function textCornerReach(node: SceneNode): number {
+  if (node.type !== 'TEXT') return 1
+  let reach = 1
+  for (const stroke of node.strokes) {
+    if ((stroke.join ?? node.strokeJoin) === 'MITER') {
+      reach = Math.max(reach, node.strokeMiterLimit)
+    }
+    const dashed = stroke.dashPattern?.some((length) => length > 0)
+    if (dashed && (stroke.cap ?? node.strokeCap) === 'SQUARE') reach = Math.max(reach, Math.SQRT2)
+  }
+  return reach
+}
+
+/**
  * What a node paints itself, in its own axes: its shape grown by its strokes, with its path
  * geometry, before its effects. With `figma` reach, `null` for a node that paints nothing of its
  * own, as Figma counts it; with `drawn` reach every layer's box counts.
@@ -164,7 +190,8 @@ function ownPaint(node: SceneNode, reach: EffectReach): VisualBounds | null {
   if (reach === 'figma' && !paints(node)) return null
   const shape = ownShape(node)
   if (!shape) return null
-  const stroke = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork, node)
+  const overflow = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork, node)
+  const stroke = reach === 'drawn' ? overflow * textCornerReach(node) : overflow
   const drawn = drawsStrokeSides(node)
     ? grownBySides(shape, strokeSideReach(node))
     : grown(shape, stroke)
@@ -354,19 +381,26 @@ function reachesPast(node: SceneNode, reach: EffectReach): boolean {
 type MaskRunDrawn = {
   /** What the masks draw, their effects included: nothing in the run reaches past it. */
   masks: VisualBounds | null
-  /** The masks without their effects and what they mask, which Figma holds the masks' effects to. */
-  extent: VisualBounds | null
+  /** The masks without their effects. */
+  bare: VisualBounds | null
+  /** What the masked layers draw, before the masks hold it. */
+  masked: VisualBounds | null
 }
 
 /**
- * Bounds of a mask run. Figma counts each mask whole, even transparent or with nothing to mask, its
- * effects only as far as its own box and the masked layers reach, and the masked layers only inside
- * the masks (Figma desktop, live). `drawn` reach keeps the masks' effects whole, as the canvas
- * draws them.
+ * Bounds of a mask run. Counted by its `masks`, Figma takes each mask whole, even transparent or
+ * with nothing to mask, its effects only as far as its own box and the masked layers reach, and
+ * the masked layers only inside the masks; counted by its `ink`, only what the masked layers draw
+ * inside the masks and their effects (Figma desktop, live). `drawn` reach keeps the masks'
+ * effects whole, as the canvas draws them.
  */
-function maskRunBounds(run: MaskRunDrawn, reach: EffectReach): VisualBounds | null {
-  if (reach === 'drawn' || !run.masks || !run.extent) return run.masks
-  return intersectVisualBounds(run.masks, run.extent)
+function maskRunBounds(run: MaskRunDrawn, options: RenderBoundsOptions): VisualBounds | null {
+  if (options.reach === 'drawn' || !run.masks) return run.masks
+  if (options.maskRuns === 'ink') {
+    return run.masked && intersectVisualBounds(run.masks, run.masked)
+  }
+  const extent = unionVisualBounds(run.bare, run.masked)
+  return extent && intersectVisualBounds(run.masks, extent)
 }
 
 /**
@@ -398,19 +432,19 @@ function drawnChildren(
   for (const run of maskRuns(children, isVisibleMask)) {
     content = drawnBetween(next, run.start, content)
     next = run.end
-    const drawn: MaskRunDrawn = { masks: null, extent: null }
+    const drawn: MaskRunDrawn = { masks: null, bare: null, masked: null }
     for (const mask of children.slice(run.start, run.maskedStart)) {
       const whole = drawnChild(mask)
       drawn.masks = unionVisualBounds(drawn.masks, whole)
-      drawn.extent = unionVisualBounds(
-        drawn.extent,
+      drawn.bare = unionVisualBounds(
+        drawn.bare,
         reachesPast(mask, options.reach)
           ? drawnSubtree(graph, { ...mask, effects: [] }, childMatrix(mask), clip, options)
           : whole
       )
     }
-    drawn.extent = drawnBetween(run.maskedStart, run.end, drawn.extent)
-    content = unionVisualBounds(content, maskRunBounds(drawn, options.reach))
+    drawn.masked = drawnBetween(run.maskedStart, run.end, null)
+    content = unionVisualBounds(content, maskRunBounds(drawn, options))
   }
   return drawnBetween(next, children.length, content)
 }
@@ -441,7 +475,14 @@ function drawnSubtree(
       clip && node.effects.length > 0 ? castingInto(node, clip, matrix, reach) : clip
     const childClip = box && outerClip ? intersectVisualBounds(box, outerClip) : (box ?? outerClip)
     if (!(box && !childClip)) {
-      content = unionVisualBounds(content, drawnChildren(graph, node, matrix, childClip, options))
+      const childOptions =
+        node.type === 'GROUP' || options.maskRuns === 'ink'
+          ? options
+          : { ...options, maskRuns: 'ink' as const }
+      content = unionVisualBounds(
+        content,
+        drawnChildren(graph, node, matrix, childClip, childOptions)
+      )
     }
   }
   const drawn = content && withEffects(node, content, matrix, reach)
@@ -510,7 +551,7 @@ function ancestorClip(graph: SceneGraph, node: SceneNode): VisualBounds | null |
   for (let current = node; ;) {
     if (!draws(current, 'figma')) return null
     const parent = current.parentId ? graph.getNode(current.parentId) : undefined
-    if (!parent) return clip
+    if (!parent || parent.type === 'CANVAS') return clip
     if (clipsChildren(parent)) {
       const box = mapVisualBounds(getWorldMatrix(parent, graph), {
         minX: 0,

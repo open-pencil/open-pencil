@@ -123,5 +123,15 @@
   "cacheOther": "Altro",
   "clearCache": "Svuota cache",
   "cacheClearFailed": "Impossibile svuotare la cache.",
-  "cacheMeasureFailed": "Impossibile misurare la cache."
+  "cacheMeasureFailed": "Impossibile misurare la cache.",
+  "frameHeader": "Intestazione della cornice",
+  "frameHeaderDescription": "Cosa mostra l’area di lavoro accanto ai nomi di cornici e componenti. I pulsanti «Al passaggio» compaiono mentre una cornice è sotto il puntatore o selezionata; quelli che non entrano vanno in Altro.",
+  "frameHeaderMarks": "Dettagli",
+  "frameHeaderActions": "Pulsanti",
+  "frameHeaderPlayHint": "Appare sulle cornici con controlli o movimento",
+  "customizeFrameHeader": "Personalizza intestazione della cornice…",
+  "frameHeaderShowWhen": "Quando mostrare {tool}",
+  "frameHeaderAlways": "Sempre",
+  "frameHeaderOnHover": "Al passaggio",
+  "frameHeaderOff": "Disattivato"
 }

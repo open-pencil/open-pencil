@@ -1,7 +1,6 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 
 import { createEditor, EDIT_VIEW, NO_HOST_RESTRICTIONS } from '@open-pencil/core'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { BOARD_GRID } from '@open-pencil/core/constants'
 import { renderThumbnail } from '@open-pencil/core/io/formats/raster'
@@ -17,6 +16,8 @@ import {
   forgetOpenedFigCover,
   refreshOpenedFigCover
 } from '@/app/tabs/open/cover'
+
+import { drawTileFrame, drawTiles, pageRenderer } from '#tests/helpers/tabs/page-tiles'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 const cleanups: Array<() => void> = []
@@ -41,33 +42,9 @@ function squaresGraph() {
 }
 
 function canvasRenderer(pageId: string) {
-  const surface = expectDefined(ck.MakeSurface(800, 400), 'surface')
-  const made = new SkiaRenderer(ck, surface)
-  made.pageId = pageId
-  made.viewportWidth = 800
-  made.viewportHeight = 400
-  made.dpr = 1
-  made.zoom = 1
-  made.navigationPhase = 'idle'
-  made.fontsLoaded = true
+  const made = pageRenderer(ck, pageId)
   cleanups.push(() => made.destroy())
   return made
-}
-
-function drawTiles(renderer: SkiaRenderer, graph: SceneGraph) {
-  for (let frame = 0; frame < 60; frame++) {
-    const result = renderer.tiledScene.renderFrame(
-      renderer,
-      renderer.surface.getCanvas(),
-      graph,
-      1,
-      0
-    )
-    renderer.tiledSceneCovered = result.covered
-    if (result.covered && !result.pending) {
-      break
-    }
-  }
 }
 
 function openedDocument({ drawn, board = false }: { drawn: boolean; board?: boolean }) {
@@ -227,6 +204,27 @@ describe('cover from the shown canvas', () => {
 
     expect(await coverFromShownTiles(document, renderer, pageId, wait)).toBeNull()
     expect(counted.steps).toBe(20)
+  })
+
+  test('gives the cover from tiles that come with the last wait', async () => {
+    const { document, renderer, pageId } = openedDocument({ drawn: false })
+    const { wait, counted } = steppedWait((step) => {
+      if (step === 20) drawTiles(renderer, document.graph)
+    })
+
+    expect(await coverFromShownTiles(document, renderer, pageId, wait)).toBeInstanceOf(Uint8Array)
+    expect(counted.steps).toBe(20)
+  })
+
+  test('composes the cover at once while a zoom still draws the tiles of its level', async () => {
+    const { document, renderer, pageId } = openedDocument({ drawn: true })
+    renderer.navigationPhase = 'zoom'
+    renderer.zoom = 0.4
+    expect(drawTileFrame(renderer, document.graph).covered).toBe(false)
+    const { wait, counted } = steppedWait()
+
+    expect(await coverFromShownTiles(document, renderer, pageId, wait)).toBeInstanceOf(Uint8Array)
+    expect(counted.steps).toBe(0)
   })
 
   test('gives none at once while the document has unsaved changes', async () => {

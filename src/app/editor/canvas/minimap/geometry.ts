@@ -140,3 +140,11 @@ export function thumbnailSize(
   const size = 2 ** Math.ceil(Math.log2(pixels))
   return Math.min(MAX_THUMBNAIL_SIZE, Math.max(MIN_THUMBNAIL_SIZE, size))
 }
+
+/** The most device pixels the page's content takes on a minimap of `size`, inside its edge. */
+export function pagePictureSize(size: Size, pixelRatio: number): Size {
+  return {
+    width: Math.ceil((size.width - MINIMAP_INSET * 2) * pixelRatio),
+    height: Math.ceil((size.height - MINIMAP_INSET * 2) * pixelRatio)
+  }
+}

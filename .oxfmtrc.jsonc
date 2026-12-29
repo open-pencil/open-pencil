@@ -14,7 +14,9 @@
     "packages/demos/.webreel/",
     "packages/scene-graph/tests/connectors/*.json",
     "packages/mermaid/src/upstream/",
-    "tools/release/release-packages/src/notices/rust.hbs"
+    "tools/release/release-packages/src/notices/rust.hbs",
+    // Third-party files kept byte for byte, as their notice says.
+    "tools/generate/demo/src/motion/assets/"
   ],
   "trailingComma": "none",
   "tabWidth": 2,

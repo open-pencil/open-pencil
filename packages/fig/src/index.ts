@@ -5,6 +5,7 @@ export {
   type DocumentAssemblyOptions
 } from './document/materialize'
 export {
+  figCheckpointNewLayers,
   figCheckpointRecords,
   type FigSessionCheckpoint,
   type FigSessionResume,

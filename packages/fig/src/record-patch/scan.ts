@@ -12,11 +12,17 @@ import {
 
 import { readFigArchiveParts } from '../archive'
 import { guidKey, type RecordEntry } from './entry'
+import { bindsPropertyTextAsString } from './text-binding'
 
 type RecordHead = Omit<RecordEntry<Uint8Array>, 'value'> & {
   guid?: GUID
+  bindsPropertyTextAsString?: boolean
   /** Read only when asked for: what an instance shows, for finding where components are used. */
   symbolData?: unknown
+  /** Read with `symbolData`: the slot content and swaps an instance's properties assign. */
+  componentPropAssignments?: NodeChange['componentPropAssignments']
+  /** Read with `symbolData`: the components a component's swap properties default to. */
+  componentPropDefs?: NodeChange['componentPropDefs']
 }
 export type EncodedPart =
   | { kind: 'bytes'; bytes: Uint8Array }
@@ -30,7 +36,7 @@ export interface ScannedMessage {
   hasBlobs: boolean
 }
 
-/** Reads a record's identity, place and type, and moves past everything else in it. */
+/** Reads a record's identity, place, type and text binding, and moves past the rest of it. */
 function scanRecord(
   codec: RuntimeCodec,
   record: CompiledDefinition,
@@ -38,6 +44,7 @@ function scanRecord(
   readSymbolData: boolean
 ): RecordHead {
   const { schema } = codec
+  const isText = () => head.type === 'TEXT' || head.type === 'TEXT_PATH'
   const head: RecordHead = {
     id: undefined,
     parent: undefined,
@@ -57,7 +64,16 @@ function scanRecord(
       head.parent = guidKey(parentIndex?.guid)
     } else if (name === 'type') {
       head.type = field.definition?.names[bb.readVarUint()]
+    } else if (name === 'parameterConsumptionMap' && isText()) {
+      head.bindsPropertyTextAsString = bindsPropertyTextAsString(
+        schema.read(field, bb) as NodeChange['parameterConsumptionMap']
+      )
     } else if (name === 'symbolData' && readSymbolData) head.symbolData = schema.read(field, bb)
+    // The lists read: `name` leaves lists out.
+    else if (field.isArray && field.name === 'componentPropAssignments' && readSymbolData)
+      head.componentPropAssignments = schema.read(field, bb)
+    else if (field.isArray && field.name === 'componentPropDefs' && readSymbolData)
+      head.componentPropDefs = schema.read(field, bb)
     else schema.skip(field, bb)
   }
   return head
@@ -123,7 +139,9 @@ export function scannedRecords(bytes: ArrayBuffer): NodeChange[] {
         guid: entry.guid,
         parentIndex: entry.parentIndex,
         type: entry.type,
-        symbolData: entry.symbolData
+        symbolData: entry.symbolData,
+        componentPropAssignments: entry.componentPropAssignments,
+        componentPropDefs: entry.componentPropDefs
       }) as NodeChange
   )
 }

@@ -1,1 +1,0 @@
-- Editing a property of an instance whose slot holds two instances of the same component no longer fails (#2892).

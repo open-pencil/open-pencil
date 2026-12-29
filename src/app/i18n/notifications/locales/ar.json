@@ -40,5 +40,6 @@
   "autosaveFailed": "تعذّر حفظ «{name}»: {error}",
   "saveFailedTitle": "تعذّر حفظ «{name}»",
   "notifySaveFailed": "عمليات الحفظ الفاشلة",
-  "notifySaveFailedHint": "تعذّر حفظ مستند مفتوح تلقائيًا."
+  "notifySaveFailedHint": "تعذّر حفظ مستند مفتوح تلقائيًا.",
+  "unexpectedError": "حدث خطأ غير متوقع"
 }

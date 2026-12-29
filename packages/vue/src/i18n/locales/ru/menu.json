@@ -34,6 +34,7 @@
   "themeAuto": "Автоматически",
   "moveToPage": "Переместить на страницу",
   "autoArrange": "Автоматически расположить",
+  "isometric": "Изометрия",
   "createInstance": "Создать экземпляр",
   "hide": "Скрыть",
   "show": "Показать",
@@ -81,6 +82,10 @@
   "snapToObjects": "Привязка к объектам",
   "snapToPixelGrid": "Привязка к пиксельной сетке",
   "renameSelection": "Переименовать выделение…",
+  "find": "Найти…",
+  "findNext": "Найти далее",
+  "findPrevious": "Найти ранее",
+  "findAndReplace": "Найти и заменить…",
   "rulers": "Линейки",
   "minimap": "Мини-карта",
   "hideMinimap": "Скрыть мини-карту",
@@ -110,5 +115,6 @@
   "community": "Сообщество в Discord",
   "github": "OpenPencil на GitHub",
   "newBoard": "Новая доска",
-  "toggleAIChat": "Переключить чат AI"
+  "toggleAIChat": "Переключить чат AI",
+  "playSelectedFrame": "Воспроизвести выбранный фрейм"
 }

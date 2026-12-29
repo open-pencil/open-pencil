@@ -1,1 +1,0 @@
-- The component browser draws its playground and every variant live, on the page's color and in its theme, instead of as images.

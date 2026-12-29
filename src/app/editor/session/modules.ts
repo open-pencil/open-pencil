@@ -7,11 +7,12 @@ import { createSelectedNodeState } from '@open-pencil/vue/editor/selection-state
 import { createDocumentExportActions } from '@/app/document/export'
 import { createDocumentIOActions } from '@/app/document/io'
 import { createDesignCheck } from '@/app/editor/design-check/session'
+import { createFind } from '@/app/editor/find/session'
 import { createFlashActions } from '@/app/editor/flash'
 import { createMobileClipboardActions } from '@/app/editor/mobile-clipboard'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { createProfilerActions } from '@/app/editor/profiler'
-import type { AppEditorState } from '@/app/editor/session/types'
+import type { AppEditorState, AppSwitchPage } from '@/app/editor/session/types'
 
 export function defineEditorStoreAccessors(store: object, editor: Editor) {
   Object.defineProperties(store, {
@@ -53,14 +54,16 @@ export function createEditorStoreModules(
   editor: Editor,
   state: AppEditorState,
   io: IORegistry,
-  preparationController: EditorPreparationController
+  preparationController: EditorPreparationController,
+  switchPage: AppSwitchPage
 ) {
   const flash = createFlashActions(editor)
   const documentIO = createDocumentIOActions(editor, state, preparationController)
   const documentExport = createDocumentExportActions(editor, state, io, documentIO.downloadBlob)
   const mobileClipboard = createMobileClipboardActions(editor)
   const profiler = createProfilerActions(editor)
-  const designCheck = createDesignCheck(editor, state)
+  const designCheck = createDesignCheck(editor, state, switchPage)
+  const find = createFind(editor, state, switchPage)
   // A document opens with the panels its kind starts with: a board on the canvas alone.
   watch(
     () => state.documentKind,
@@ -98,11 +101,16 @@ export function createEditorStoreModules(
     adoptChanges: documentIO.adoptChanges,
     saveFigFile: documentIO.saveFigFile,
     saveFigFileAs: documentIO.saveFigFileAs,
+    whenSavesSettled: documentIO.whenSavesSettled,
     getDocumentFilePath: documentIO.getDocumentFilePath,
     getDocumentFileHandle: documentIO.getDocumentFileHandle,
     hasWritableSource: documentIO.hasWritableSource,
     getSourceIdentity: documentIO.getSourceIdentity,
     getStorageBinding: documentIO.getStorageBinding,
+    getStorageSaveBase: documentIO.getStorageSaveBase,
+    setStorageSaveBase: documentIO.setStorageSaveBase,
+    /** Has the tab's storage saves name the room they are made in, as the tab's room says. */
+    setStorageSaveRoom: documentIO.setStorageSaveRoom,
     getRecoveryId: documentIO.getRecoveryId,
     adoptRecoverySnapshot: documentIO.adoptRecoverySnapshot,
     persistRecoveryNow: documentIO.persistRecoveryNow,
@@ -116,9 +124,13 @@ export function createEditorStoreModules(
     saveFigFileToStorage: documentIO.saveFigFileToStorage,
     startWatchingCurrentFile: documentIO.startWatchingCurrentFile,
     reloadFromDisk: documentIO.reloadFromDisk,
+    reloadDiscardingChanges: documentIO.reloadDiscardingChanges,
+    askAboutChange: documentIO.askAboutChange,
     designCheck,
+    find,
     dispose: () => {
       designCheck.dispose()
+      find.dispose()
       editor.releaseGraphResources()
       editor.dispose()
       editor.clearPageViewports()

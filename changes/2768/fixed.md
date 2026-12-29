@@ -1,1 +1,0 @@
-- PNG, JPEG, and WebP exports of faded groups and masked layers no longer come out darker than they draw (#2768).

@@ -32,7 +32,7 @@ Choisissez **Affichage → Variables…**, ou cliquez sur une zone vide du canev
 - **Nom CSS**, utilisé par la feuille de style. S’il reste vide, il est tiré du nom, par exemple `--color-brand-primary`.
 - **Unité** pour les nombres : `px`, `rem`, `%`, `ms`, `s`, `deg` ou aucune.
 - **Portées**, les réglages qui proposent la variable.
-- **Description**, et **Masquer de la publication** pour l’exclure des [bibliothèques](./component-libraries).
+- **Description**, et **Masquer de la publication** pour l’exclure des [bibliothèques](/user-guide/component-libraries).
 
 Pour qu’une variable suive une autre variable, cliquez sur le bouton de variable à côté de sa valeur et choisissez-la. **Détacher la variable** la transforme de nouveau en simple valeur.
 

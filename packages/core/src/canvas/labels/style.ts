@@ -81,7 +81,7 @@ function sectionContains(geometry: SceneGeometry, section: SceneNode, point: Vec
  * falls inside, each section's visible fills stacked in order. A frame at a section's top edge has
  * its name above the section, over the page.
  */
-function frameTitleBackground(
+export function frameTitleBackground(
   r: SkiaRenderer,
   graph: SceneGraph,
   node: SceneNode,
@@ -159,6 +159,7 @@ export function labelHitOptions(
   return {
     preview,
     viewport: r.worldViewport,
+    nameOf: (nodeId) => r.titleHits.names.get(nodeId),
     measure: (node: SceneNode, layout: LabelLayout) => measureLabel(r, graph, node, layout)
   }
 }

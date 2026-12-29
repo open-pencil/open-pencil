@@ -1,1 +1,0 @@
-- Documents with a few large images that compress well no longer crash the canvas; they draw image previews sized to the view (#2920).

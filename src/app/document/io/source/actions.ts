@@ -1,4 +1,5 @@
 import { createEventHook } from '@vueuse/core'
+import { isEqual } from 'es-toolkit'
 import { watch } from 'vue'
 
 import type { Editor, EditorState } from '@open-pencil/core'
@@ -19,17 +20,30 @@ import {
   isFigArchiveName
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
-import { FileChangedOnDiskError, readFileModified } from '@/app/document/io/source/modified'
+import { createFileGuard, isSamePath } from '@/app/document/io/source/guard'
+import { type ChangedFile, readFileModified } from '@/app/document/io/source/modified'
+import { trackDocumentSaves } from '@/app/document/io/source/saves'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
-import type { DocumentKeeper, DocumentSourceAccess } from '@/app/document/io/types'
+import type {
+  DocumentFileStream,
+  DocumentKeeper,
+  DocumentSourceAccess
+} from '@/app/document/io/types'
+import type { SaveGuard } from '@/app/document/io/write'
 import { createDocumentRecovery, type RecoverySource } from '@/app/document/recovery'
 import { createRecoveryCover } from '@/app/document/recovery/cover'
 import { recoveryEnabled } from '@/app/document/recovery/preferences'
 import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageKeepsComments } from '@/app/integrations/storage/providers'
 import type { StorageDocumentBinding, StorageLocation } from '@/app/integrations/storage/types'
+import {
+  libraryFileLocations,
+  rebaseLibraryFiles,
+  restoreLibraryFiles
+} from '@/app/libraries/places/files'
 import { cacheRecentFileCover, drawHomeCardCover } from '@/app/recent-files'
 import { createCanvasId } from '@/app/storage/id'
+import type { StorageSaveBase } from '@/app/storage/sync/types'
 import { isTauri } from '@/app/tauri/env'
 import { trackDocumentFormat } from '@/app/telemetry'
 
@@ -46,6 +60,8 @@ type DocumentSourceOptions = DocumentSourceAccess & {
   state: DocumentSourceState
   stopWatchingFile: () => void
   startWatchingFile: () => Promise<void>
+  /** Takes back the offer to reload a changed file, once the document no longer waits on it. */
+  withdrawReloadOffer: () => void
   getRenderer: () => Editor['renderer']
 }
 
@@ -54,6 +70,7 @@ export function createDocumentSourceActions({
   state,
   stopWatchingFile,
   startWatchingFile,
+  withdrawReloadOffer,
   getFileHandle,
   setFileHandle,
   getFilePath,
@@ -62,6 +79,9 @@ export function createDocumentSourceActions({
   setDownloadName,
   getStorageBinding,
   setStorageBinding,
+  getStorageSaveBase,
+  setStorageSaveBase,
+  getStorageSaveRoom,
   getDocumentKeeper,
   setDocumentKeeper,
   hasWritableSource,
@@ -80,6 +100,15 @@ export function createDocumentSourceActions({
     return { path: isTauri() ? getFilePath() : null, handle: getFileHandle() }
   }
 
+  const guard = createFileGuard({
+    sourceFile,
+    getGraph: () => editor.graph,
+    getSourceModified,
+    pauseAutosave: () => {
+      state.autosaveEnabled = false
+    }
+  })
+
   /** The file a recovery copy names. */
   function recoverySource(): RecoverySource | null {
     const { path, handle } = sourceFile()
@@ -89,6 +118,11 @@ export function createDocumentSourceActions({
   // While a save goes to a new target, a recovery copy keeps naming the file the document had:
   // until the write succeeds, the new one is not where the document is.
   let committedSource: RecoverySource | null | undefined
+  /**
+   * Whether the save in flight named the document's library files from its new folder, which its
+   * recovery copy, kept with the file it had, must not record.
+   */
+  let librariesMoved = false
 
   // Each reading of the file's time replaces the one before; a time given outright, as a
   // restored copy's, replaces one still being read.
@@ -104,18 +138,7 @@ export function createDocumentSourceActions({
     if (read === modifiedReads) setSourceModified(time)
   }
 
-  /** Runs a save, marking the revision it started from saved if it succeeds, releasing it if not. */
-  async function saveAndTrack(save: () => Promise<boolean>) {
-    const revision = changes.capture()
-    let saved = false
-    try {
-      saved = await save()
-    } finally {
-      if (saved) changes.markSaved(revision)
-      else changes.release(revision)
-    }
-    return saved
-  }
+  const { saveAndTrack, whenSavesSettled } = trackDocumentSaves(changes)
 
   function figExportOptions() {
     const renderer = getRenderer()
@@ -131,9 +154,12 @@ export function createDocumentSourceActions({
    * The document as its next save writes it. Storage that keeps comments itself, as Cloud does,
    * gets the file without them; every other target, a download included, keeps them.
    */
-  function buildFigStream() {
+  async function buildFigStream(): Promise<DocumentFileStream> {
+    // Read before the file is captured, which the export does from the graph as it is now.
+    const roomId = getStorageSaveRoom()
     const withoutComments = storageKeepsComments(getStorageBinding()?.providerId)
-    return exportFigFileStream(editor.graph, { ...figExportOptions(), withoutComments })
+    const options = { ...figExportOptions(), withoutComments }
+    return { stream: await exportFigFileStream(editor.graph, options), roomId }
   }
 
   /**
@@ -169,7 +195,7 @@ export function createDocumentSourceActions({
     state,
     version: changes.revision,
     layoutVersion: changes.layoutRevision,
-    isEnabled: () => recoveryEnabled.value,
+    isEnabled: () => recoveryEnabled.value && !librariesMoved,
     buildFigFile: buildRecoveryFigFile,
     buildCover: createRecoveryCover(editor, () => {
       const renderer = getRenderer()
@@ -179,18 +205,34 @@ export function createDocumentSourceActions({
     source: () => (committedSource === undefined ? recoverySource() : committedSource)
   })
 
-  const { saveFigFile, saveFigFileAs, writeFile } = createSaveActions({
+  /**
+   * Moves the document to the file at `path` as a save does, so the library files it names from
+   * its folder are still the same files from the new one.
+   */
+  function moveToFilePath(path: string | null) {
+    const from = getFilePath()
+    setFilePath(path)
+    // Announced once the document's path and the files it names agree, as a room follows them.
+    if (path && path !== from) {
+      editor.updateEnabledLibraries(() => rebaseLibraryFiles(editor.graph, from, path))
+    }
+  }
+
+  const { saveFigFile, saveFigFileAs, writeDocument } = createSaveActions({
     state,
     version: changes.revision,
     buildFigStream,
     getFilePath,
-    setFilePath,
+    setFilePath: moveToFilePath,
     getFileHandle,
     setFileHandle,
     getDownloadName,
     setDownloadName,
     getStorageBinding,
     setStorageBinding,
+    getStorageSaveBase,
+    setStorageSaveBase,
+    getStorageSaveRoom,
     getDocumentKeeper,
     setDocumentKeeper,
     hasWritableSource,
@@ -201,18 +243,20 @@ export function createDocumentSourceActions({
       const renderer = getRenderer()
       return renderer ? draw(editor.graph, renderer, state.currentPageId) : null
     },
+    listStatuses: (list) => list(editor.graph),
     startWatchingFile: () => {
       void startWatchingFile()
     },
-    onWriteSuccess: async (version) => {
+    onWriteSuccess: async (version, written) => {
+      withdrawReloadOffer()
       // Read before the next save starts, which compares it with the file's time.
-      await noteSourceModified()
+      await noteSourceModified(written)
       recacheRecentCover(version)
       return recovery.markProtectedVersion(version)
     },
     onDownloadSuccess: (version) => recovery.markProtectedVersion(version),
     onSavedToNewFile: () => {
-      state.autosaveEnabled = autosaveFilesEnabled.value
+      turnAutosave(autosaveFilesEnabled.value)
     }
   })
 
@@ -247,27 +291,21 @@ export function createDocumentSourceActions({
     version: changes.revision,
     getSavedVersion,
     hasWritableSource,
+    // Tracked from its check of the file on, so whoever waits for saves on their way waits for it.
     saveCurrentDocument: async (version) => {
-      await refuseFileChangedOnDisk()
-      await saveAndTrack(async () => writeFile(await buildFigStream(), version))
+      await saveAndTrack(() =>
+        guard.guardAutosave(() => writeDocument(version, { guard: guard.guardSave() }))
+      )
     },
     onFailed: (error) => void autosaveFailed.trigger(error)
   })
 
   /**
-   * An autosave never overwrites a file someone else changed since the document read or wrote it,
-   * nor one whose time it cannot compare: it pauses for this document instead, the file watcher
-   * offers to reload the file, and a manual save is the person's choice.
+   * Saves in place, unless another program changed the file; `replacing` allows writing over the
+   * change a `FileChangedOnDiskError` names, but none made after it.
    */
-  async function refuseFileChangedOnDisk() {
-    const file = sourceFile()
-    if (!file.path && !file.handle) return
-    const now = await readFileModified(file)
-    // Read after the file's time, so a save that finished meanwhile compares as its own write.
-    const known = getSourceModified()
-    if (known !== null && now === known) return
-    state.autosaveEnabled = false
-    throw new FileChangedOnDiskError()
+  function saveInPlace({ replacing }: { replacing?: ChangedFile } = {}) {
+    return saveAndTrack(() => saveFigFile(guard.guardSave(replacing)))
   }
 
   function markDocumentSaved() {
@@ -309,6 +347,7 @@ export function createDocumentSourceActions({
     modified?: number | null
   ) {
     stopWatchingFile()
+    withdrawReloadOffer()
     setStorageBinding(null)
     setDocumentKeeper(null)
     const isFig = sourceFormat === 'fig'
@@ -330,7 +369,15 @@ export function createDocumentSourceActions({
     }
   }
 
-  function setStorageDocumentSource(binding: StorageDocumentBinding, documentName: string) {
+  /**
+   * Saves the document to stored `binding` from now on, its content made from `base`: the revision
+   * it was read from. Without one, its saves build on what this device's copy holds.
+   */
+  function setStorageDocumentSource(
+    binding: StorageDocumentBinding,
+    documentName: string,
+    base: StorageSaveBase | null = null
+  ) {
     stopWatchingFile()
     setFileHandle(null)
     setFilePath(null)
@@ -338,6 +385,7 @@ export function createDocumentSourceActions({
     setSourceIdentity({ handle: null, path: null })
     setDocumentKeeper(null)
     setStorageBinding(binding)
+    setStorageSaveBase(base)
     state.documentName = documentName
     state.autosaveEnabled = true
     markDocumentOpened()
@@ -364,7 +412,7 @@ export function createDocumentSourceActions({
     setStorageBinding(null)
     setDocumentKeeper(null)
     setFileHandle(null)
-    setFilePath(path)
+    moveToFilePath(path)
     const downloadName = downloadNameFromPath(path)
     setDownloadName(downloadName)
     state.documentName = documentNameFromFigPath(downloadName)
@@ -389,13 +437,20 @@ export function createDocumentSourceActions({
    * has moved on from the planned target, such as to a file Save As chose meanwhile, so a failure
    * never restores over another save's target.
    */
-  async function saveToNewTarget(planTarget: () => void): Promise<boolean> {
+  async function saveToNewTarget(planTarget: () => void, saveGuard?: SaveGuard): Promise<boolean> {
     if (retargeting) return false
     retargeting = true
     committedSource = recoverySource()
-    const previous = { ...currentTarget(), documentName: state.documentName }
+    const previous = {
+      ...currentTarget(),
+      storageSaveBase: getStorageSaveBase(),
+      documentName: state.documentName
+    }
+    const librariesBefore = libraryFileLocations(editor.graph)
     planTarget()
     const planned = currentTarget()
+    const librariesPlanned = libraryFileLocations(editor.graph)
+    librariesMoved = !isEqual(librariesBefore, librariesPlanned)
     const plannedName = state.documentName
     const restore = () => {
       const now = currentTarget()
@@ -407,16 +462,24 @@ export function createDocumentSourceActions({
         now.downloadName !== planned.downloadName
       if (moved) return
       setStorageBinding(previous.storageBinding)
+      setStorageSaveBase(previous.storageSaveBase)
       setDocumentKeeper(previous.keeper)
       setFileHandle(previous.fileHandle)
       setFilePath(previous.filePath)
+      // Exactly as they were, which a first save, with no folder to rebase from, can't rebuild.
+      editor.updateEnabledLibraries(() =>
+        restoreLibraryFiles(editor.graph, librariesBefore, librariesPlanned, {
+          plannedPath: planned.filePath,
+          restoredPath: previous.filePath
+        })
+      )
       setDownloadName(previous.downloadName)
       // A rename made while the save waited stays.
       if (state.documentName === plannedName) state.documentName = previous.documentName
       if (previous.filePath || previous.fileHandle) void startWatchingFile()
     }
     try {
-      const saved = await saveAndTrack(saveFigFile)
+      const saved = await saveAndTrack(() => saveFigFile(saveGuard))
       if (!saved) restore()
       return saved
     } catch (error) {
@@ -425,15 +488,28 @@ export function createDocumentSourceActions({
     } finally {
       retargeting = false
       committedSource = undefined
+      // A copy due while the save waited was skipped, so edits it would have held, made after
+      // the save took its copy or kept by a save that failed, get one now; none is written where
+      // the save holds them all.
+      const copySkipped = librariesMoved
+      librariesMoved = false
+      if (copySkipped) {
+        void recovery.persistNow().catch((error: unknown) => {
+          console.warn('[Recovery] Snapshot failed:', error)
+        })
+      }
     }
   }
 
   async function saveFigFileToPath(path: string): Promise<boolean> {
     // Only the desktop app writes paths; a browser would fall back to a download.
     if (!isTauri()) return false
-    const saved = await saveToNewTarget(() => setPlannedFilePath(path))
+    // The file it already has may hold changes the document never read; another is the caller's.
+    const saveGuard = isSamePath(path, getFilePath()) ? guard.guardSave() : undefined
+    const saved = await saveToNewTarget(() => setPlannedFilePath(path), saveGuard)
     if (saved) {
-      state.autosaveEnabled = autosaveFilesEnabled.value
+      // An edit made while the save ran saves now, as autosave turns on.
+      turnAutosave(autosaveFilesEnabled.value)
       void startWatchingFile()
     }
     return saved
@@ -462,7 +538,7 @@ export function createDocumentSourceActions({
     })
     if (saved) {
       setSourceIdentity({ handle: null, path: null })
-      state.autosaveEnabled = true
+      turnAutosave(true)
     }
     return saved
   }
@@ -472,6 +548,7 @@ export function createDocumentSourceActions({
   }
 
   function disposeDocumentIO() {
+    withdrawReloadOffer()
     stopFollowingFilePreference()
     changes.dispose()
     stopWatchingFile()
@@ -494,13 +571,14 @@ export function createDocumentSourceActions({
     setKeptDocumentSource,
     startWatchingCurrentFile,
     disposeDocumentIO,
-    saveFigFile: () => saveAndTrack(saveFigFile),
+    saveFigFile: saveInPlace,
+    savesTo: guard.savesTo,
     saveFigFileAs: () => saveAndTrack(saveFigFileAs),
+    whenSavesSettled,
     hasUnsavedChanges: changes.hasUnsavedChanges,
     hasUnsavedDocumentEdits: changes.hasUnsavedDocumentEdits,
     lastEditedAt: changes.editedAt,
     markDocumentSaved,
-    /** Notes the file's time once the document is read from it again. */
     /** Notes the file's time the document was read at: `modified` when it was read beforehand. */
     noteSourceRead: (modified?: number | null) => void noteSourceModified(modified),
     markDocumentChanged: changes.markChanged,

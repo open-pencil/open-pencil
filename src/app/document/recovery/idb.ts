@@ -98,12 +98,14 @@ export function createIdbRecoveryStore(): RecoveryStore {
       ])
     },
 
-    async claim(id: string, sessionId: string) {
+    async claim(id: string, sessionId: string, from: string) {
       const db = await database.open()
       const transaction = db.transaction('meta', 'readwrite')
       const metadata = await transaction.store.get(id)
-      if (metadata) await transaction.store.put({ ...metadata, sessionId })
+      if (!metadata || metadata.sessionId !== from) return false
+      await transaction.store.put({ ...metadata, sessionId })
       await transaction.done
+      return true
     },
 
     async clear() {

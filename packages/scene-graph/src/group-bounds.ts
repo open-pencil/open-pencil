@@ -1,6 +1,7 @@
 import { isEqual, uniq } from 'es-toolkit'
 
-import { getAxisAlignedBoundsInParent, getNodeLocalMatrix } from './coordinate'
+import { movedFreeEnds } from './connectors/ends'
+import { getAxisAlignedBoundsInParent, getNodeLocalMatrix, isTransformed } from './coordinate'
 import { copyGeometryPaths } from './copy'
 import {
   computeBounds,
@@ -94,16 +95,6 @@ function placement(node: SceneNode): Placement {
   }
 }
 
-/** A connector end moved by `dx`, `dy` when it is free, as its point is in the parent's axes. */
-function shiftedEnd(
-  end: SceneNode['connectorStart'],
-  dx: number,
-  dy: number
-): SceneNode['connectorStart'] {
-  if (end?.nodeId !== null) return end
-  return { ...end, position: { x: end.position.x - dx, y: end.position.y - dy } }
-}
-
 /**
  * The groups and booleans whose box follows the layers in a parent, innermost first: the parent
  * and the groups and booleans holding it, up to a layer that keeps its own box. Past that, a
@@ -192,13 +183,8 @@ function shiftedBack(child: SceneNode, dx: number, dy: number): Partial<SceneNod
   if (child.type !== 'CONNECTOR') return moved
   return {
     ...moved,
-    connectorStart: shiftedEnd(child.connectorStart, dx, dy),
-    connectorEnd: shiftedEnd(child.connectorEnd, dx, dy)
+    ...movedFreeEnds(child, ({ x, y }) => ({ x: x - dx, y: y - dy }))
   }
-}
-
-function isTransformed(node: SceneNode): boolean {
-  return node.rotation !== 0 || node.flipX || node.flipY
 }
 
 /**

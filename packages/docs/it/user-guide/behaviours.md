@@ -89,7 +89,7 @@ L’anteprima non modifica mai il file. Le cornici con [animazioni](./motion) ri
 
 Seleziona il componente e apri la scheda **Codice** per vederlo come componente Vue basato su Reka UI o come componente React basato su Radix. I suoi stati diventano CSS per hover, pressione, focus e disattivato, e anche la sua transizione è scritta in CSS. I componenti Vue e React [esportati](/developers/cli/exporting) funzionano allo stesso modo, e così le storie Storybook per Vue o React; le storie HTML mostrano ogni variante ma non rispondono ai clic.
 
-I comportamenti si salvano con il componente nei file `.fig` e lo seguono quando lo copi o lo pubblichi in una [libreria](./component-libraries).
+I comportamenti si salvano con il componente nei file `.fig` e lo seguono quando lo copi o lo pubblichi in una [libreria](/user-guide/component-libraries).
 
 ## Chiedere a un agente
 

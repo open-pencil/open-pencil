@@ -35,7 +35,7 @@ Ein Rahmen oder eine Gruppe wird selbst zur Komponente. Andere Ebenen werden in 
 
 - Klicke auf eine Komponente, um sie zu platzieren, oder zieh sie auf die Arbeitsfläche.
 - Tippe ins Suchfeld, um eine Komponente nach Namen zu finden.
-- Die Buttons neben der Suche wechseln zwischen Raster und Liste und öffnen die [Bibliotheken](./component-libraries).
+- Die Buttons neben der Suche wechseln zwischen Raster und Liste und öffnen die [Bibliotheken](/user-guide/component-libraries).
 
 </GuideLegend>
 
@@ -114,4 +114,4 @@ Ein [Verhalten](./behaviours) macht aus einer Komponente in der Vorschau eine fu
 
 ## Komponenten zwischen Dateien teilen
 
-Um dieselben Komponenten in mehreren Dateien zu verwenden, veröffentliche sie als [Komponentenbibliothek](./component-libraries).
+Um dieselben Komponenten in mehreren Dateien zu verwenden, veröffentliche sie als [Komponentenbibliothek](/user-guide/component-libraries).

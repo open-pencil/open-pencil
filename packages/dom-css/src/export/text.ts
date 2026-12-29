@@ -28,7 +28,15 @@ import {
 import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
-import { cssColor, fillToCSS, letterSpacingToCSS, lineHeightToCSS, showsOnlyShaders } from './css'
+import {
+  cssColor,
+  cssFontFamily,
+  fillToCSS,
+  letterSpacingToCSS,
+  lineHeightToCSS,
+  showsOnlyShaders
+} from './css'
+import { decorationCSS, followsFontSize } from './decoration'
 import type { FieldCSS } from './paint-style'
 
 /** The character styles CSS writes, as a text layer and its runs hold them. */
@@ -168,41 +176,24 @@ function styledRanges(node: SceneNode): StyledRange[] {
   )
 }
 
-/** Underline or strikethrough as CSS writes it: Figma's offset is CSS's, from the baseline. */
-function decorationCSS(style: CharacterStyle, profile: ColorProfile): DesignStyleDeclaration {
-  if (style.textDecoration === 'NONE') return {}
-  const underline = style.textDecoration === 'UNDERLINE'
-  const css: DesignStyleDeclaration = {
-    'text-decoration-line': underline ? 'underline' : 'line-through'
-  }
-  if (style.textDecorationStyle !== 'SOLID') {
-    css['text-decoration-style'] = style.textDecorationStyle.toLowerCase()
-  }
-  const color = fillToCSS(
-    style.textDecorationFills.find((fill) => fill.visible),
-    profile
-  )
-  if (color) css['text-decoration-color'] = color
-  if (style.textDecorationThickness !== null) {
-    css['text-decoration-thickness'] = px(style.textDecorationThickness)
-  }
-  if (underline && style.textUnderlineOffset !== null) {
-    css['text-underline-offset'] = px(style.textUnderlineOffset)
-  }
-  if (underline && !style.textDecorationSkipInk) css['text-decoration-skip-ink'] = 'none'
-  return css
+/** What a text's characters are written for, whatever their own style. */
+interface TextTarget {
+  /** The profile the document's colors are in, which CSS writes them for. */
+  profile: ColorProfile
+  /** The family that stands in for a missing one (`CanvasMetrics.substituteFamily`). */
+  substituteFamily?: string
 }
 
 function characterCSS(
   style: CharacterStyle,
   decorated: boolean,
-  profile: ColorProfile
+  { profile, substituteFamily }: TextTarget
 ): DesignStyleDeclaration {
   return {
     color: showsOnlyShaders(style.fills)
       ? 'transparent'
       : (fillToCSS(style.fills.find(isDrawnPaint), profile) ?? ''),
-    'font-family': style.fontFamily,
+    'font-family': cssFontFamily(style.fontFamily, substituteFamily),
     'font-size': px(style.fontSize),
     'font-weight': String(style.fontWeight),
     'font-style': style.italic ? 'italic' : 'normal',
@@ -223,12 +214,12 @@ function spanCSS(
   style: CharacterStyle,
   decorated: boolean,
   base: DesignStyleDeclaration,
-  profile: ColorProfile
+  target: TextTarget
 ): DesignStyleDeclaration {
-  const own = characterCSS(style, decorated, profile)
+  const own = characterCSS(style, decorated, target)
   const css = differing(own, base)
   if (inheritsHiddenColor(style, css, base)) {
-    css.color = cssColor(BLACK, profile)
+    css.color = cssColor(BLACK, target.profile)
   }
   const { unit, value } = style.letterSpacing
   if (unit === 'PERCENT' && value !== 0 && 'font-size' in css) {
@@ -257,7 +248,8 @@ function differing(
 
 /**
  * Whether the text decorates every character alike. CSS draws an element's decoration through
- * its descendants, which cannot take it off, so mixed decorations go on the spans instead.
+ * its descendants, which cannot take it off, so mixed decorations go on the spans instead, as do
+ * percent lengths over characters of other sizes than the text's.
  */
 function uniformDecoration(
   node: SceneNode,
@@ -266,17 +258,20 @@ function uniformDecoration(
 ): boolean {
   const decorations = ranges
     .filter((range) => node.text.slice(range.start, range.end).replaceAll('\n', '') !== '')
-    .map((range) => decorationCSS(range.style, profile))
-  return decorations.every((decoration) => isEqual(decoration, decorations[0]))
+    .map(({ style }) => ({
+      css: decorationCSS(style, profile),
+      fontSize: followsFontSize(style) ? style.fontSize : node.fontSize
+    }))
+  return decorations.every(
+    ({ css, fontSize }) => isEqual(css, decorations[0].css) && fontSize === node.fontSize
+  )
 }
 
-interface TextProjection {
+interface TextProjection extends TextTarget {
   node: SceneNode
   ranges: StyledRange[]
   base: DesignStyleDeclaration
   decorated: boolean
-  /** The profile the document's colors are in, which CSS writes them for. */
-  profile: ColorProfile
 }
 
 function textNode(text: string): DesignNode {
@@ -305,13 +300,13 @@ function linkElement(href: string, css: DesignStyleDeclaration, text: string): D
  * linked characters are a link instead.
  */
 function inlineContent(projection: TextProjection, start: number, end: number): DesignNode[] {
-  const { node, ranges, base, decorated, profile } = projection
+  const { node, ranges, base, decorated } = projection
   const pieces: { css: DesignStyleDeclaration; text: string; href: string | null }[] = []
   for (const range of ranges) {
     const from = Math.max(start, range.start)
     const to = Math.min(end, range.end)
     if (to <= from) continue
-    const css = spanCSS(range.style, !decorated, base, profile)
+    const css = spanCSS(range.style, !decorated, base, projection)
     const text = node.text.slice(from, to)
     const previous = pieces.at(-1)
     if (previous && previous.href === range.href && isEqual(previous.css, css)) {
@@ -509,20 +504,20 @@ function groupEm(
 export function textElementContent(
   node: SceneNode,
   layerStyle: DesignStyleDeclaration,
-  profile: ColorProfile
+  target: TextTarget
 ): { tagName: string; style: DesignStyleDeclaration; children: DesignNode[] } {
   const ranges = styledRanges(node)
-  const decorated = uniformDecoration(node, ranges, profile)
+  const decorated = uniformDecoration(node, ranges, target.profile)
   const style = Object.fromEntries(
     Object.entries(layerStyle).filter(([property]) => !DECORATION_PROPERTIES.has(property))
   )
-  if (decorated) Object.assign(style, decorationCSS(characterStyle(node), profile))
+  if (decorated) Object.assign(style, decorationCSS(characterStyle(node), target.profile))
   const projection: TextProjection = {
     node,
     ranges,
-    base: characterCSS(characterStyle(node), decorated, profile),
+    base: characterCSS(characterStyle(node), decorated, target),
     decorated,
-    profile
+    ...target
   }
   if (!needsBlocks(node)) {
     return { tagName: 'span', style, children: inlineContent(projection, 0, node.text.length) }

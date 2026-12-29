@@ -44,6 +44,17 @@ export const IMPORTABLE_RASTER_TYPES: ReadonlySet<string> = new Set([
   'image/avif'
 ])
 
+/**
+ * Whether a file may be a Lottie animation by its name: a `.lottie` archive, or JSON other than
+ * the design token files the W3C format names `.tokens.json` and `.resolver.json`. JSON may be
+ * anything, so its content decides.
+ */
+export function isLottieFileName(name: string): boolean {
+  return (
+    /\.lottie$/i.test(name) || (/\.json$/i.test(name) && !/\.(tokens|resolver)\.json$/i.test(name))
+  )
+}
+
 /** Whether a file is an SVG image, which some systems report without a media type. */
 export function isSVGFile(file: { name: string; type: string }): boolean {
   return (
@@ -117,7 +128,12 @@ export function parseDataURL(url: string): DataURL | null {
 
 /** Encoded image bytes as a Base64 data URL of the type their header names. */
 export function imageDataURL(data: Uint8Array): string {
-  return `data:${imageMimeType(data)};base64,${fromUint8Array(data)}`
+  return dataURL(data, imageMimeType(data))
+}
+
+/** A file's bytes as a Base64 data URL of `mimeType`, such as an animation a page loads. */
+export function dataURL(data: Uint8Array, mimeType: string): string {
+  return `data:${mimeType};base64,${fromUint8Array(data)}`
 }
 
 /** SVG markup as a percent-encoded data URL, as CSS `url()` and `<img src>` take one. */
@@ -125,10 +141,23 @@ export function svgDataURL(svg: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }
 
-/** An image's size in pixels, read from its header; null for bytes it cannot read. */
+/** The first Exif orientation that turns an image a quarter; the ones before keep its sides. */
+const FIRST_QUARTER_TURN_ORIENTATION = 5
+
+/** Whether an image's Exif orientation turns it a quarter, so it shows with its sides swapped. */
+export function isQuarterTurned(header: ImageHeader): boolean {
+  return (header.orientation ?? 1) >= FIRST_QUARTER_TURN_ORIENTATION
+}
+
+/**
+ * The size an image shows at, turned by its Exif orientation as the canvas and browsers turn it,
+ * read from its header; null for bytes it cannot read.
+ */
 export function imageSize(data: Uint8Array): Size | null {
   const header = imageHeader(data)
-  return header && { width: header.width, height: header.height }
+  if (!header) return null
+  const { width, height } = header
+  return isQuarterTurned(header) ? { width: height, height: width } : { width, height }
 }
 
 /**
@@ -148,6 +177,148 @@ export function coverImageTransform(
 }
 
 /**
+ * Where a crop puts the whole image over its layer, both taken as unit squares; null when the
+ * paint is not a crop, or its transform cannot be inverted.
+ */
+export function cropPlacement(fill: Fill): Mat3 | null {
+  if (fill.imageScaleMode !== 'CROP' || !fill.imageTransform) return null
+  return MatrixMath.invert(MatrixMath.fromAffine(fill.imageTransform))
+}
+
+/** How many times its own size a tiled image is drawn at. */
+export function tileScale(fill: Fill): number {
+  return fill.scale && fill.scale > 0 ? fill.scale : 1
+}
+
+/**
+ * An image of `size` turned by its paint's `imageRotation`: the size of the box it then takes, and
+ * where the image goes in that box. Fill, Fit and Tile place the box; a crop holds its own turn.
+ */
+export function turnedImage(fill: Fill, size: Size): Size & { placement: Mat3 } {
+  const radians = ((fill.imageRotation ?? 0) * Math.PI) / 180
+  const cos = Math.abs(Math.cos(radians))
+  const sin = Math.abs(Math.sin(radians))
+  const width = size.width * cos + size.height * sin
+  const height = size.width * sin + size.height * cos
+  const placement = MatrixMath.multiply(
+    MatrixMath.translated(width / 2, height / 2),
+    MatrixMath.rotated(radians),
+    MatrixMath.translated(-size.width / 2, -size.height / 2)
+  )
+  return { width, height, placement }
+}
+
+/**
+ * The crop an image starts from, as in Figma: a Fill or Fit image stays where it is, and a tiled
+ * one is framed as Fill frames it.
+ */
+export function cropImageTransform(
+  fill: Fill,
+  node: Pick<SceneNode, 'width' | 'height'>,
+  imageWidth: number,
+  imageHeight: number
+): Matrix {
+  const imageScaleMode = fill.imageScaleMode === 'FIT' ? 'FIT' : 'FILL'
+  const placed = imageFillMatrix({ ...fill, imageScaleMode }, node, imageWidth, imageHeight)
+  const inverse = MatrixMath.invert(
+    MatrixMath.multiply(
+      MatrixMath.scaled(1 / node.width, 1 / node.height),
+      placed,
+      MatrixMath.scaled(imageWidth, imageHeight)
+    )
+  )
+  if (!inverse) return coverImageTransform(node.width, node.height, imageWidth, imageHeight)
+  return MatrixMath.toAffine(inverse)
+}
+
+/**
+ * Crop zoom and rotation as panel-facing metrics. Zoom is relative to the centred
+ * Cover frame, of the picture on its side when it is turned so, and uses determinant area, while rotation is read from the physical
+ * first source axis only when the two source axes remain orthogonal.
+ */
+export function imageTransformMetrics(
+  transform: Matrix,
+  layerWidth: number,
+  layerHeight: number,
+  imageWidth: number,
+  imageHeight: number
+): { zoom: number; rotation: number | null } | null {
+  const values = [
+    transform.m00,
+    transform.m01,
+    transform.m02,
+    transform.m10,
+    transform.m11,
+    transform.m12,
+    layerWidth,
+    layerHeight,
+    imageWidth,
+    imageHeight
+  ]
+  if (
+    !values.every(Number.isFinite) ||
+    !(layerWidth > 0 && layerHeight > 0 && imageWidth > 0 && imageHeight > 0)
+  )
+    return null
+  const zoom = imageTransformZoom(transform, layerWidth, layerHeight, imageWidth, imageHeight)
+  if (zoom === null) return null
+  const rotation = imageTransformRotation(transform, layerWidth, layerHeight)
+  return rotation === undefined ? null : { zoom, rotation }
+}
+
+function imageTransformZoom(
+  transform: Matrix,
+  layerWidth: number,
+  layerHeight: number,
+  imageWidth: number,
+  imageHeight: number
+): number | null {
+  const determinant = transform.m00 * transform.m11 - transform.m01 * transform.m10
+  if (!Number.isFinite(determinant) || Math.abs(determinant) <= 1e-12) return null
+  const inverse = MatrixMath.invert(MatrixMath.fromAffine(transform))
+  if (!inverse) return null
+  const onItsSide = Math.abs(inverse[3]) * layerHeight > Math.abs(inverse[0]) * layerWidth
+  const cover = onItsSide
+    ? coverImageTransform(layerWidth, layerHeight, imageHeight, imageWidth)
+    : coverImageTransform(layerWidth, layerHeight, imageWidth, imageHeight)
+  const coverValues = [cover.m00, cover.m01, cover.m02, cover.m10, cover.m11, cover.m12]
+  if (!coverValues.every(Number.isFinite)) return null
+  const coverDeterminant = cover.m00 * cover.m11 - cover.m01 * cover.m10
+  if (!Number.isFinite(coverDeterminant) || Math.abs(coverDeterminant) <= 1e-12) return null
+  const zoom = 100 * Math.sqrt(Math.abs(coverDeterminant) / Math.abs(determinant))
+  return Number.isFinite(zoom) ? zoom : null
+}
+
+function imageTransformRotation(
+  transform: Matrix,
+  layerWidth: number,
+  layerHeight: number
+): number | null | undefined {
+  const inverse = MatrixMath.invert(MatrixMath.fromAffine(transform))
+  if (!inverse || !inverse.every(Number.isFinite)) return undefined
+  const source = MatrixMath.multiply(MatrixMath.scaled(layerWidth, layerHeight), inverse)
+  if (!source.every(Number.isFinite)) return undefined
+  const first = { x: source[0], y: source[3] }
+  const second = { x: source[1], y: source[4] }
+  const firstLength = Math.hypot(first.x, first.y)
+  const secondLength = Math.hypot(second.x, second.y)
+  if (!(firstLength > 0 && secondLength > 0)) return undefined
+  const dot = first.x * second.x + first.y * second.y
+  const cosine = dot / (firstLength * secondLength)
+  if (!Number.isFinite(cosine) || Math.abs(cosine) > 1e-10) {
+    return null
+  }
+
+  const radians = Math.atan2(first.y, first.x)
+  let degrees = (radians * 180) / Math.PI
+  if (degrees > 180) degrees -= 360
+  if (degrees <= -180) degrees += 360
+  if (Math.abs(degrees) < 1e-9) degrees = 0
+  const rounded = Math.round(degrees * 1e6) / 1e6
+  return Math.abs(degrees - rounded) < 1e-9 ? rounded + 0 : degrees
+}
+
+/**
  * Maps `img`'s pixels onto `node` as `fill` places them. `size` is the image's own size when `img`
  * is a downscaled preview, so a tile keeps its size. A crop places the image by its transform;
  * Fill, Fit and Tile ignore it, as Figma does, and turn the image by `imageRotation` first.
@@ -159,37 +330,27 @@ export function imageFillMatrix(
   imgH: number,
   size: Size = { width: imgW, height: imgH }
 ): Mat3 {
-  const scaleMode = fill.imageScaleMode ?? 'FILL'
-  if (scaleMode === 'CROP' && fill.imageTransform) {
-    const t = fill.imageTransform
-    const inverse = MatrixMath.invert(MatrixMath.fromAffine(t))
-    if (inverse)
-      return MatrixMath.multiply(
-        MatrixMath.scaled(node.width, node.height),
-        inverse,
-        MatrixMath.scaled(1 / imgW, 1 / imgH)
-      )
-  }
+  const crop = cropPlacement(fill)
+  if (crop)
+    return MatrixMath.multiply(
+      MatrixMath.scaled(node.width, node.height),
+      crop,
+      MatrixMath.scaled(1 / imgW, 1 / imgH)
+    )
 
-  const radians = ((fill.imageRotation ?? 0) * Math.PI) / 180
-  const cos = Math.abs(Math.cos(radians))
-  const sin = Math.abs(Math.sin(radians))
-  const turnedW = size.width * cos + size.height * sin
-  const turnedH = size.width * sin + size.height * cos
+  const { width, height, placement } = turnedImage(fill, size)
   const turned = MatrixMath.multiply(
-    MatrixMath.translated(turnedW / 2, turnedH / 2),
-    MatrixMath.rotated(radians),
-    MatrixMath.translated(-size.width / 2, -size.height / 2),
+    placement,
     MatrixMath.scaled(size.width / imgW, size.height / imgH)
   )
-  if (scaleMode === 'TILE') {
-    const scale = fill.scale && fill.scale > 0 ? fill.scale : 1
+  if (fill.imageScaleMode === 'TILE') {
+    const scale = tileScale(fill)
     return MatrixMath.multiply(MatrixMath.scaled(scale, scale), turned)
   }
-  const fit = scaleMode === 'FIT'
-  const scale = (fit ? Math.min : Math.max)(node.width / turnedW, node.height / turnedH)
+  const fit = fill.imageScaleMode === 'FIT'
+  const scale = (fit ? Math.min : Math.max)(node.width / width, node.height / height)
   return MatrixMath.multiply(
-    MatrixMath.translated((node.width - turnedW * scale) / 2, (node.height - turnedH * scale) / 2),
+    MatrixMath.translated((node.width - width * scale) / 2, (node.height - height * scale) / 2),
     MatrixMath.scaled(scale, scale),
     turned
   )

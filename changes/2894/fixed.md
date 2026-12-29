@@ -1,1 +1,0 @@
-- Documents with shaders no longer show unsaved changes as soon as they open.

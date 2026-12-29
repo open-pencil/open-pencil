@@ -3,6 +3,10 @@
   "saveBeforeClosing": "保存对“{name}”的更改吗？",
   "saveBeforeClosingDescription": "如果不保存就关闭，更改将丢失。",
   "discard": "不保存",
+  "replaceChangedFile": "“{name}”已在磁盘上更改。要替换它吗？",
+  "replaceChangedFileDescription": "其他程序在你打开此文件后更改了它。替换会丢弃那些更改；重新加载会丢弃你的更改。",
+  "replaceFile": "替换",
+  "reloadFile": "重新加载",
   "importLabel": "导入",
   "importHTMLCSS": "导入 HTML/CSS",
   "importHTMLCSSDescription": "粘贴 HTML，并可选择添加 CSS 或编译后的 Tailwind CSS。",
@@ -77,5 +81,11 @@
   "deleteDocumentDescription": "该文档将对所有可以打开它的人删除。此操作无法撤销。",
   "deleteDocumentFailed": "无法删除“{name}”。请重试。",
   "saveAsPrompt": "另存为：",
-  "browserFileAPINotSupported": "你的浏览器不支持本地文件 API。文件将被下载，而不是保存在原位置。"
+  "browserFileAPINotSupported": "你的浏览器不支持本地文件 API。文件将被下载，而不是保存在原位置。",
+  "preparingDocument": "正在准备文档",
+  "designFileType": "设计文件",
+  "libraryFileType": "库文件",
+  "figmaFileType": "Figma 文件",
+  "figJamFileType": "FigJam 白板",
+  "figmaSlidesFileType": "Figma Slides 演示文稿"
 }

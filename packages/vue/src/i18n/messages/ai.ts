@@ -90,18 +90,10 @@ export const aiMessageDefaults = {
   describeCreateOrChange: 'Describe what you want to create or change.',
   stopGenerating: 'Stop generating',
   sendMessage: 'Send message',
-  attachImages: 'Attach images',
-  removeImageAttachment: params('Remove image {name}'),
-  dropImagesToAttach: 'Drop images to attach',
   queueMessage: params('Steer the agent… {shortcut} waits until it is done'),
   queuedSteer: 'Sends after the current step',
   queuedFollowUp: 'Sends when the agent is done',
   removeQueuedMessage: 'Remove waiting message',
-  dropImagesAfterReply: 'Attach images after the reply',
-  dropImagesLimit: params('Up to {count} images per message'),
-  viewAttachment: params('View attachment {name}'),
-  attachmentPreview: 'Attachment preview',
-  closeAttachmentPreview: 'Close attachment preview',
   mentionSelection: 'Mention the selected layers',
   thinking: 'Thinking…',
   reasoning: 'Reasoning',
@@ -595,5 +587,7 @@ export const aiMessageDefaults = {
   replyTokens: params('{input} in · {output} out'),
   replyCachedTokens: params('{cached} cached'),
   skillErrorNoDescription: 'The SKILL.md frontmatter has no description.',
-  skillErrorNoName: 'The SKILL.md frontmatter has no name.'
+  skillErrorNoName: 'The SKILL.md frontmatter has no name.',
+  noModelChosen: 'No model',
+  continueReply: 'Continue where you left off'
 } as const

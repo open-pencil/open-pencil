@@ -4,6 +4,7 @@ import IconColumns from '~icons/lucide/columns-3'
 import IconComponentSet from '~icons/lucide/component'
 import IconComponent from '~icons/lucide/diamond'
 import IconSpec from '~icons/lucide/file-text'
+import IconAnimation from '~icons/lucide/film'
 import IconFrame from '~icons/lucide/frame'
 import IconWebPage from '~icons/lucide/globe'
 import IconGrid from '~icons/lucide/grid-3x3'
@@ -117,6 +118,7 @@ export function nodeIcon(node: {
   }
   if (node.role === 'icon' && node.type === 'FRAME') return IconSmile
   if (node.role === 'web-page' && node.type === 'FRAME') return IconWebPage
+  if (node.role === 'lottie' && node.type === 'FRAME') return IconAnimation
   if (node.type === 'FRAME' && node.layoutMode !== 'NONE')
     return AUTO_LAYOUT_ICONS[node.layoutMode] ?? IconFrame
   return NODE_ICONS[node.type] ?? IconSquare

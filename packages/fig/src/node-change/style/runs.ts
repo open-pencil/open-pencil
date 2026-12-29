@@ -16,7 +16,12 @@ import { savedFace } from '../font/style'
 import { convertFontVariations } from '../font/variations'
 import { convertFills } from '../paint'
 import { readNodeChangePluginData } from '../plugin-data'
-import { convertLetterSpacing, convertLineHeight, mapTextDecoration } from '../text/values'
+import {
+  convertLetterSpacing,
+  convertLineHeight,
+  decorationLength,
+  mapTextDecoration
+} from '../text/values'
 import { textRunVariableBindings } from '../variable/bindings'
 import { styleRefId } from './refs'
 
@@ -86,11 +91,11 @@ function applyTextDecorationOverride(style: CharacterStyleOverride, override: No
     style.textDecorationStyle =
       override.textDecorationStyle as CharacterStyleOverride['textDecorationStyle']
   if (override.textDecorationThickness)
-    style.textDecorationThickness = override.textDecorationThickness.value ?? null
+    style.textDecorationThickness = decorationLength(override.textDecorationThickness)
   if (override.textDecorationSkipInk !== undefined)
     style.textDecorationSkipInk = override.textDecorationSkipInk
   if (override.textUnderlineOffset)
-    style.textUnderlineOffset = override.textUnderlineOffset.value ?? null
+    style.textUnderlineOffset = decorationLength(override.textUnderlineOffset)
   if (override.textDecorationFillPaints) {
     const decorationFills = convertFills(override.textDecorationFillPaints)
     if (decorationFills.length > 0) style.textDecorationFills = decorationFills

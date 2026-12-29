@@ -239,7 +239,12 @@ function withChildCoordinates<T>(
   }
 }
 
-function renderDropShadow(
+/**
+ * Draws one drop or inner shadow of `node`. The layer's own rule decides whether it spreads at all:
+ * Figma draws no spread on an unclipped or unfilled frame, or a group, even where a child takes
+ * the shadow (live).
+ */
+function renderShadow(
   r: SkiaRenderer,
   canvas: Canvas,
   graph: SceneGraph,
@@ -249,6 +254,20 @@ function renderDropShadow(
 ): void {
   if (!includeChildren && !paintsCastShadow(node)) return
   const spread = shadowSpread(node, effect)
+  if (effect.type === 'DROP_SHADOW')
+    renderDropShadow(r, canvas, graph, node, effect, spread, includeChildren)
+  else renderInnerShadow(r, canvas, graph, node, effect, spread, includeChildren)
+}
+
+function renderDropShadow(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  graph: SceneGraph,
+  node: SceneNode,
+  effect: Effect,
+  spread: number,
+  includeChildren: boolean
+): void {
   const blendMode = effect.blendMode
   const knockout =
     effect.showShadowBehindNode === false && !paintsOverKnockout(graph, node, includeChildren)
@@ -303,6 +322,7 @@ function drawSilhouetteInnerShadow(
   r: SkiaRenderer,
   canvas: Canvas,
   effect: Effect,
+  spread: number,
   bounds: Float32Array,
   draw: () => void
 ): void {
@@ -312,6 +332,8 @@ function drawSilhouetteInnerShadow(
   let restoreCount = 0
   let tintFilter: ReturnType<typeof ck.ColorFilter.MakeBlend> | null = null
   let solidBlackFilter: ReturnType<typeof ck.ColorFilter.MakeBlend> | null = null
+  // The hole the silhouette cuts shrinks by the spread, as a shape's own inner shadow does.
+  const morphology = spreadFilter(r, -spread)
 
   try {
     saveBlendedLayer(r, canvas, r.effectLayerPaint, effect.blendMode, bounds)
@@ -349,7 +371,9 @@ function drawSilhouetteInnerShadow(
     r.effectLayerPaint.setBlendMode(ck.BlendMode.DstOut)
     solidBlackFilter = ck.ColorFilter.MakeBlend(ck.Color4f(0, 0, 0, 1), ck.BlendMode.SrcIn)
     r.effectLayerPaint.setColorFilter(solidBlackFilter)
+    r.effectLayerPaint.setImageFilter(morphology)
     canvas.saveLayer(r.effectLayerPaint, bounds)
+    r.effectLayerPaint.setImageFilter(null)
     restoreCount++
     draw()
   } finally {
@@ -359,6 +383,7 @@ function drawSilhouetteInnerShadow(
     }
     r.effectLayerPaint.setColorFilter(null)
     if (solidBlackFilter) solidBlackFilter.delete()
+    morphology?.delete()
     if (tintFilter) tintFilter.delete()
     resetEffectLayerPaint(r)
   }
@@ -370,27 +395,26 @@ function renderInnerShadow(
   graph: SceneGraph,
   node: SceneNode,
   effect: Effect,
+  spread: number,
   includeChildren: boolean
 ): void {
-  if (!includeChildren && !paintsCastShadow(node)) return
   const children = includeChildren
     ? separateShadowChildren(graph, node, shadowGap(effect, 0))
     : null
   if (children?.every(castsFromOwnShape)) {
     for (const child of children) {
       withChildCoordinates(canvas, child, effect, (local) =>
-        drawShapeInnerShadow(r, canvas, child, local, shadowSpreadOf(child, local))
+        drawShapeInnerShadow(r, canvas, child, local, shadowSpreadOf(child, { spread }))
       )
     }
     return
   }
   if (!includeChildren && castsFromOwnShape(node)) {
-    const spread = shadowSpreadOf(node, effect)
     drawShapeInnerShadow(r, canvas, node, effect, spread, isolatesInnerShadows(node))
     return
   }
   const bounds = shadowLayerBounds(r, graph, node, effect, 0, includeChildren)
-  drawSilhouetteInnerShadow(r, canvas, effect, bounds, () =>
+  drawSilhouetteInnerShadow(r, canvas, effect, spread, bounds, () =>
     drawSilhouette(r, canvas, graph, node, 'cast', includeChildren)
   )
 }
@@ -455,7 +479,7 @@ export function renderEffects(
     if (!effect.visible) continue
 
     if (pass === 'behind' && effect.type === 'DROP_SHADOW' && ownShadows) {
-      renderDropShadow(r, canvas, graph, node, effect, false)
+      renderShadow(r, canvas, graph, node, effect, false)
     }
 
     if (pass === 'behind' && effect.type === 'BACKGROUND_BLUR') {
@@ -471,7 +495,7 @@ export function renderEffects(
     }
 
     if (pass === 'inner' && effect.type === 'INNER_SHADOW' && ownShadows) {
-      renderInnerShadow(r, canvas, graph, node, effect, false)
+      renderShadow(r, canvas, graph, node, effect, false)
     }
   }
 }
@@ -492,8 +516,5 @@ export function renderLayerShadows(
   const effects = node.effects.filter((effect) => effect.visible && effect.type === type)
   if (effects.length === 0) return
   const includeChildren = shadowIncludesChildren(graph, node)
-  for (const effect of effects) {
-    if (pass === 'behind') renderDropShadow(r, canvas, graph, node, effect, includeChildren)
-    else renderInnerShadow(r, canvas, graph, node, effect, includeChildren)
-  }
+  for (const effect of effects) renderShadow(r, canvas, graph, node, effect, includeChildren)
 }

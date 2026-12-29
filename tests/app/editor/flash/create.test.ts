@@ -46,8 +46,8 @@ function editor(canvases = [renderer()]) {
     overlayFrames: 0,
     renderer: canvases[0] ?? null,
     canvasRenderers: canvases,
-    requestRepaint(options?: { overlaysOnly?: boolean }) {
-      if (options?.overlaysOnly) host.overlayFrames++
+    requestRepaint(layer) {
+      if (layer === 'overlays') host.overlayFrames++
     }
   } satisfies FlashHost & { overlayFrames: number }
   return host

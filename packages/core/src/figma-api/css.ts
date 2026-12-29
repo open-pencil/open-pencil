@@ -1,9 +1,9 @@
-import { sceneNodeToDesignDocument } from '@open-pencil/dom-css/export'
+import { sceneNodeToDesignDocument, splitSupported } from '@open-pencil/dom-css/export'
 
 import { raw, type NodeProxyInternals, type ProxyThis } from '#core/figma-api/accessors/utils'
 import { graphOf } from '#core/figma-api/graph'
 import { flushPendingLayout } from '#core/figma-api/pending-layout'
-import { vectorElement } from '#core/io/formats/html/vectors'
+import { maskImage, vectorElement } from '#core/io/formats/html/vectors'
 
 /**
  * `getCSSAsync()` on every node, as Figma's `BaseNodeMixin` has it: the CSS OpenPencil's HTML
@@ -21,10 +21,12 @@ export function installCSSAccessors(target: object, internals: NodeProxyInternal
       flushPendingLayout(scene)
       const element = sceneNodeToDesignDocument(scene, node.id, {
         vectorElement,
+        maskImage,
         shown: new Set([node.id]),
         blendedShadows: 'inline'
       }).children.at(0)
-      return element?.type === 'element' ? { ...element.inlineStyle } : {}
+      // One set of declarations holds no condition, so this gives what every browser draws.
+      return element?.type === 'element' ? splitSupported(element.inlineStyle).plain : {}
     }
   })
 }

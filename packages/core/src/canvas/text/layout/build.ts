@@ -364,7 +364,9 @@ function buildMarker(
     const boxColor = list.override
       ? styleRunColor(r.ck, list.override, base, r.documentColorSpace ?? 'srgb')
       : base
-    return { ...placement, kind: 'checkbox', checked: item.checked, color: boxColor }
+    const own = list.override && options.rangePaint?.(list.override)
+    const paint = own ?? options.foregroundPaint
+    return { ...placement, kind: 'checkbox', checked: item.checked, color: boxColor, paint }
   }
   const marker = markerNode(node, item, list)
   const paragraph = buildSkParagraph(r, marker, color, options)

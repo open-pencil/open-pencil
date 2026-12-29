@@ -1,1 +1,0 @@
-- An automation client using a document id from another app window or tab, or from before the app reloaded, gets an error telling it to list the open documents instead of reaching another document (#2755).

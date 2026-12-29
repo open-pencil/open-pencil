@@ -43,6 +43,10 @@
   "saveBeforeClosing": "“{name}”의 변경 사항을 저장하시겠습니까?",
   "saveBeforeClosingDescription": "저장하지 않고 닫으면 변경 사항이 사라집니다.",
   "discard": "저장 안 함",
+  "replaceChangedFile": "“{name}”이(가) 디스크에서 변경되었습니다. 덮어쓰시겠습니까?",
+  "replaceChangedFileDescription": "파일을 연 후 다른 프로그램이 이 파일을 변경했습니다. 덮어쓰면 해당 변경 사항이 사라지고, 다시 불러오면 내 변경 사항이 사라집니다.",
+  "replaceFile": "덮어쓰기",
+  "reloadFile": "다시 불러오기",
   "clipboardImageUnavailableWeb": "붙여넣은 디자인에 웹 앱에서 불러올 수 없는 이미지 1개가 포함되어 있습니다. 이 이미지를 포함하려면 데스크톱 앱을 사용하세요.",
   "clipboardImagesUnavailableWeb": "붙여넣은 디자인에 웹 앱에서 불러올 수 없는 이미지 {count}개가 포함되어 있습니다. 이 이미지를 포함하려면 데스크톱 앱을 사용하세요.",
   "clipboardImageFetchFailed": "Figma에서 이미지 1개를 가져오지 못했습니다. 원본 파일에 접근할 수 있는지 확인한 뒤 다시 시도하세요.",
@@ -77,5 +81,11 @@
   "deleteDocumentDescription": "이 문서를 열 수 있는 모든 사용자에게서 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
   "deleteDocumentFailed": "“{name}”을(를) 삭제하지 못했습니다. 다시 시도하세요.",
   "saveAsPrompt": "다른 이름으로 저장:",
-  "browserFileAPINotSupported": "사용 중인 브라우저가 로컬 파일 API를 지원하지 않습니다. 파일이 원래 위치에 저장되지 않고 다운로드됩니다."
+  "browserFileAPINotSupported": "사용 중인 브라우저가 로컬 파일 API를 지원하지 않습니다. 파일이 원래 위치에 저장되지 않고 다운로드됩니다.",
+  "preparingDocument": "문서 준비 중",
+  "designFileType": "디자인 파일",
+  "libraryFileType": "라이브러리 파일",
+  "figmaFileType": "Figma 파일",
+  "figJamFileType": "FigJam 보드",
+  "figmaSlidesFileType": "Figma Slides 프레젠테이션"
 }

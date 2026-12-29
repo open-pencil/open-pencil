@@ -89,7 +89,7 @@ La vista previa nunca cambia tu archivo. Los marcos con [movimiento](./motion) t
 
 Selecciona el componente y abre la pestaña **Código** para verlo como un componente Vue basado en Reka UI o un componente React basado en Radix. Sus estados se convierten en CSS para hover, pulsado, foco y desactivado, y su transición también se escribe como CSS. Los componentes Vue y React [exportados](/developers/cli/exporting) funcionan igual, y también las historias de Storybook para Vue o React; las historias HTML muestran cada variante, pero no responden a los clics.
 
-Los comportamientos se guardan con el componente en los archivos `.fig`, y lo acompañan cuando lo copias o lo publicas en una [biblioteca](./component-libraries).
+Los comportamientos se guardan con el componente en los archivos `.fig`, y lo acompañan cuando lo copias o lo publicas en una [biblioteca](/user-guide/component-libraries).
 
 ## Pedírselo a un agente
 

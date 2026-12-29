@@ -1,7 +1,12 @@
 import { describe, test } from 'bun:test'
 
+import { propertyBinding } from '#fig-tests/helpers/component-props'
 import { expectSameFields, readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
+import {
+  NESTED_SCALE_OUTER,
+  nestedScaledText
+} from '#fig-tests/helpers/instance-overrides/nested-scale'
 import { parseFigBuffer } from '#fig/archive/index'
 import { symbolDataOf, type SymbolOverride } from '#fig/instance-overrides/types'
 import { isEqual } from 'es-toolkit'
@@ -102,12 +107,87 @@ function boundDefinition(record: NodeChange, field: string): GUID | undefined {
   return entry?.variableData?.value?.propRefValue?.defId
 }
 
+/**
+ * A layer whose visibility a property binds, an instance of its component inside another
+ * component, and an instance of that one placed on a page, which can assign the property.
+ */
+function boundVisibleLayerNesting(records: NodeChange[]) {
+  const { componentOf, instancesOf, addOverride } = documentOf(records)
+  for (const layer of records) {
+    const definition = boundDefinition(layer, 'VISIBLE')
+    const component = definition && componentOf(layer)
+    if (!definition || !component || !layer.guid) continue
+    for (const inner of instancesOf(component)) {
+      const holder = componentOf(inner)
+      const outer = holder && instancesOf(holder).find((instance) => !componentOf(instance))
+      if (!outer || !inner.guid) continue
+      const innerGuid = inner.guid
+      const showLayerFrom = (owner: NodeChange) =>
+        addOverride(owner, {
+          guidPath: { guids: [innerGuid] },
+          componentPropAssignments: [{ defID: definition, value: { boolValue: true } }]
+        })
+      return { layer: layer.guid, inner, innerGuid, outer, showLayerFrom, addOverride }
+    }
+  }
+  throw new Error('gold-preview.fig nests no instance whose layer binds a visible property')
+}
+
+/** Gives a component placed on a page a text property that a text in it binds. */
+function bindPlacedText(records: NodeChange[], initial: string) {
+  const { componentOf, instancesOf } = documentOf(records)
+  for (const text of records) {
+    const component = text.type === 'TEXT' ? componentOf(text) : undefined
+    const instance =
+      component && instancesOf(component).find((candidate) => !componentOf(candidate))
+    if (!text.guid || !component || !instance) continue
+    const definition: GUID = { sessionID: 7, localID: 7 }
+    component.componentPropDefs = [
+      ...((component.componentPropDefs ?? []) as object[]),
+      {
+        id: definition,
+        name: 'Label',
+        type: 'TEXT',
+        initialValue: { textValue: { characters: initial } }
+      }
+    ] as NodeChange['componentPropDefs']
+    text.parameterConsumptionMap = {
+      entries: [
+        ...(text.parameterConsumptionMap?.entries ?? []),
+        ...(propertyBinding(definition, 'TEXT_DATA').parameterConsumptionMap?.entries ?? [])
+      ]
+    }
+    return { text: text.guid, instance, definition }
+  }
+  throw new Error('gold-preview.fig places no component holding text')
+}
+
 describe('field values from the Rust reader', () => {
   for (const name of FIXTURES) {
     test(`match the TypeScript reader's on every layer of ${name}`, async () => {
       expectSameFields(await readFieldsWithBoth(readFixtureBytes(name)))
     })
   }
+
+  test("keep a scaled instance's own size limits as its record saves them", async () => {
+    const records = nestedScaledText({ fontSize: 10, letterSpacing: 1, lineHeight: 12 }, 1, 2)
+    const placed = records.find((record) => record.guid === NESTED_SCALE_OUTER)
+    if (!placed) throw new Error('No placed instance')
+    Object.assign(placed, {
+      minSize: { value: { x: 80, y: 40 } },
+      maxSize: { value: { x: 900, y: 600 } }
+    })
+    expectSameFields(await readFieldsWithBoth(new Uint8Array(await figArchiveOf(records))))
+  })
+
+  test("scale a text's lengths at float32 through nested instances", async () => {
+    const records = nestedScaledText(
+      { fontSize: 12, letterSpacing: 1.1, lineHeight: 18 },
+      1.37,
+      1.6
+    )
+    expectSameFields(await readFieldsWithBoth(new Uint8Array(await figArchiveOf(records))))
+  })
 
   test("keep a locked aspect ratio when an instance's size moves its layers", async () => {
     const pages = await fieldsAfter('gold-preview.fig', (records) => {
@@ -164,25 +244,19 @@ describe('field values from the Rust reader', () => {
 
   test("take an outer instance's assignment over an inner instance's explicit value", async () => {
     const pages = await fieldsAfter('gold-preview.fig', (records) => {
-      const { componentOf, instancesOf, addOverride } = documentOf(records)
-      for (const layer of records) {
-        const definition = boundDefinition(layer, 'VISIBLE')
-        const component = definition && componentOf(layer)
-        if (!definition || !component || !layer.guid) continue
-        for (const inner of instancesOf(component)) {
-          const holder = componentOf(inner)
-          const outer = holder && instancesOf(holder).find((instance) => !componentOf(instance))
-          if (!outer || !inner.guid) continue
-          // The inner instance hides the layer; the outer one assigns the property showing it.
-          addOverride(inner, { guidPath: { guids: [layer.guid] }, visible: false })
-          addOverride(outer, {
-            guidPath: { guids: [inner.guid] },
-            componentPropAssignments: [{ defID: definition, value: { boolValue: true } }]
-          })
-          return
-        }
-      }
-      throw new Error('gold-preview.fig nests no instance whose layer binds a visible property')
+      const { layer, inner, outer, showLayerFrom, addOverride } = boundVisibleLayerNesting(records)
+      addOverride(inner, { guidPath: { guids: [layer] }, visible: false })
+      showLayerFrom(outer)
+    })
+    expectSameFields(pages)
+  })
+
+  test("take an instance's assignment over its own explicit value on the bound layer", async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { layer, innerGuid, outer, showLayerFrom, addOverride } =
+        boundVisibleLayerNesting(records)
+      addOverride(outer, { guidPath: { guids: [innerGuid, layer] }, visible: false })
+      showLayerFrom(outer)
     })
     expectSameFields(pages)
   })
@@ -298,28 +372,21 @@ describe('field values from the Rust reader', () => {
 
   test('write a text property default into the text it binds', async () => {
     const pages = await fieldsAfter('gold-preview.fig', (records) => {
-      const { componentOf, instancesOf } = documentOf(records)
-      const text = records.find((record) => {
-        const component = record.type === 'TEXT' && componentOf(record)
-        return component && instancesOf(component).some((instance) => !componentOf(instance))
+      bindPlacedText(records, 'Edited')
+    })
+    expectSameFields(pages)
+  })
+
+  test("take an instance's text assignment over its own explicit text", async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { text, instance, definition } = bindPlacedText(records, 'Default')
+      instance.componentPropAssignments = [
+        { defID: definition, value: { textValue: { characters: 'Assigned' } } }
+      ] as NodeChange['componentPropAssignments']
+      documentOf(records).addOverride(instance, {
+        guidPath: { guids: [text] },
+        textData: { characters: 'Claimed' }
       })
-      const component = text && componentOf(text)
-      if (!text || !component) throw new Error('gold-preview.fig places no component holding text')
-      // The component gains a text property, which the text binds.
-      const id: GUID = { sessionID: 7, localID: 7 }
-      component.componentPropDefs = [
-        ...((component.componentPropDefs ?? []) as object[]),
-        { id, name: 'Label', type: 'TEXT', initialValue: { textValue: { characters: 'Edited' } } }
-      ] as NodeChange['componentPropDefs']
-      text.parameterConsumptionMap = {
-        entries: [
-          ...(text.parameterConsumptionMap?.entries ?? []),
-          {
-            variableField: 'TEXT_DATA',
-            variableData: { dataType: 'PROP_REF', value: { propRefValue: { defId: id } } }
-          }
-        ]
-      }
     })
     expectSameFields(pages)
   })

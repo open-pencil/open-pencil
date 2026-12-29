@@ -1,9 +1,10 @@
-import { arrowCapOverflow, hasTrimmedShaft } from './arrow-caps'
+import { arrowCapOverflow, hasTrimmedShaft, squareCapOverflow } from './arrow-caps'
 import { drawnBlurRadius, widestBlurRadius } from './blur'
 import Matrix, { type Mat3 } from './matrix'
 import { isVisibleNonZeroPaint } from './paints/shows'
 import { miterRatio } from './paths/miters'
 import type { Rect, Vector } from './primitives'
+import { textLengthPixels } from './text/lengths'
 import type {
   ArcData,
   Effect,
@@ -30,9 +31,10 @@ export const KAPPA = (4 / 3) * (Math.SQRT2 - 1)
 
 const FULL_TURN = 2 * Math.PI
 
-/** Layers whose shadows Figma never spreads: a text, boolean, star, polygon or vector. */
+/** Layers whose shadows Figma never spreads: a text, line, boolean, star, polygon or vector. */
 const UNSPREAD_TYPES: ReadonlySet<SceneNode['type']> = new Set<SceneNode['type']>([
   'TEXT',
+  'LINE',
   'BOOLEAN_OPERATION',
   'STAR',
   'POLYGON',
@@ -41,8 +43,8 @@ const UNSPREAD_TYPES: ReadonlySet<SceneNode['type']> = new Set<SceneNode['type']
 
 /**
  * Whether a layer's shadows take their spread. Figma spreads those of boxes and ellipses, arcs
- * among them, and frames, and counts it in their render bounds; a text, boolean, star, polygon or
- * vector never spreads (Figma desktop, live).
+ * among them, and frames, and counts it in their render bounds; a text, line, boolean, star,
+ * polygon or vector never spreads (Figma desktop, live).
  */
 export function shadowSpreads(node: Pick<SceneNode, 'type'>): boolean {
   return !UNSPREAD_TYPES.has(node.type)
@@ -441,7 +443,8 @@ export function strokeOverflow(
   }
   // A line's heads sit on its stroke's middle, half a weight off the line.
   const heads = arrowCapOverflow(strokes, fallbackCap, network)
-  return Math.max(overflow, heads > 0 && line ? heads + overflow / 2 : heads)
+  const squares = squareCapOverflow(strokes, fallbackCap, network)
+  return Math.max(overflow, squares, heads > 0 && line ? heads + overflow / 2 : heads)
 }
 
 /**
@@ -572,7 +575,8 @@ export function textDecorationOverflow(
     return 0
   }
   const { fontSize } = node
-  const underlineOffset = node.textUnderlineOffset ?? fontSize * 0.18
-  const thickness = node.textDecorationThickness ?? Math.max(1, fontSize / 16)
+  const { textUnderlineOffset: offset, textDecorationThickness: width } = node
+  const underlineOffset = offset ? textLengthPixels(offset, fontSize) : fontSize * 0.18
+  const thickness = width ? textLengthPixels(width, fontSize) : Math.max(1, fontSize / 16)
   return underlineOffset + thickness + fontSize * 0.35
 }

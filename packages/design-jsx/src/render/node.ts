@@ -35,6 +35,7 @@ import { isVariable } from '../variables'
 import { requireVariableId, resolveForLayer, variableModes } from '../variables/graph'
 import type { RenderOrder } from './order'
 import { applyBindings, layerMetadata, preparePropsForRender } from './props'
+import { resolvedArtworkShares, sizedToShares } from './shares'
 import type { RenderOptions } from './types'
 
 /**
@@ -137,27 +138,39 @@ function applyIconSize(
   if (typeof h !== 'number') overrides.height = size
 }
 
+/**
+ * An `<Icon>`, fetched at the size its box gives when it is asked for. Its box is read again once
+ * the icon arrives, as a share of the parent may have changed while it loaded, and the glyph is
+ * placed in that box, at the shorter side, centered along the other.
+ */
 async function renderIconNode<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
   tree: TreeNode,
   parentId: string
-): Promise<SceneNode> {
-  const props = readLayerProps(tree.props)
-  const iconName = props.name
+): Promise<{ node: SceneNode; shares: Partial<SceneNode> }> {
+  const { name: iconName, options: written } = readLayerProps(tree.props)
   if (!iconName) throw new Error('<Icon> requires a name prop (e.g. name="lucide:heart")')
-
-  // An icon is square, so it fits the smaller side of its box and sits in the middle of the other.
-  const box = artworkBox(props)
-  const size = Math.min(box.width, box.height)
-  const options = v.safeParse(iconOptionsSchema, props.options ?? {})
+  const options = v.safeParse(iconOptionsSchema, written ?? {})
   if (!options.success)
     throw new Error('<Icon> options map option names to numbers or strings (e.g. { wght: 600 })')
-  const artwork = await graph.waitOutsideEdit(services.icon(iconName, size, options.output))
+  // A box that starts empty asks at the default size: artwork built at nothing cannot scale to
+  // the box a share gives it once the parent has room.
+  const side = artworkSide(resolvedArtworkShares(graph, tree.props, parentId).props)
+  const asked = side > 0 ? side : DEFAULT_ARTWORK_SIZE
+  const artwork = await graph.waitOutsideEdit(services.icon(iconName, asked, options.output))
   if (!artwork) throw new Error(`Icon "${iconName}" not found`)
-  const node = placeArtwork(services, graph, artwork, props, size, parentId)
+  const { props, shares } = resolvedArtworkShares(graph, tree.props, parentId)
+  const size = artworkSide(props)
+  const node = placeArtwork(services, graph, artwork, readLayerProps(props), size, parentId)
   centerGlyph(graph, node.id, size)
-  return graph.getNode(node.id) ?? node
+  return { node: graph.getNode(node.id) ?? node, shares }
+}
+
+/** The side of the square an icon fits: its box's shorter one. */
+function artworkSide(props: Record<string, unknown>): number {
+  const box = artworkBox(readLayerProps(props))
+  return Math.min(box.width, box.height)
 }
 
 function placeArtwork<Artwork>(
@@ -232,6 +245,16 @@ function renderSVGNode<Artwork>(
   return placeArtwork(services, graph, artwork, props, Math.max(box.width, box.height), parentId)
 }
 
+function renderSVGArtwork<Artwork>(
+  services: DesignJSXServices<Artwork>,
+  graph: SceneGraph,
+  tree: TreeNode,
+  parentId: string
+): { node: SceneNode; shares: Partial<SceneNode> } {
+  const { props, shares } = resolvedArtworkShares(graph, tree.props, parentId)
+  return { node: renderSVGNode(services, graph, { ...tree, props }, parentId), shares }
+}
+
 async function renderArtworkNode<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
@@ -247,12 +270,14 @@ async function renderArtworkNode<Artwork>(
     componentIdNamed(graph),
     context?.properties
   )
-  const artwork = { ...tree, props: bound.props }
-  const node =
+  const { node, shares } =
     tree.type === 'icon'
-      ? await renderIconNode(services, graph, artwork, parentId)
-      : renderSVGNode(services, graph, artwork, parentId)
-  const metadata: Partial<SceneNode> = layerMetadata(undefined, bound.references)
+      ? await renderIconNode(services, graph, { ...tree, props: bound.props }, parentId)
+      : renderSVGArtwork(services, graph, { ...tree, props: bound.props }, parentId)
+  const metadata: Partial<SceneNode> = {
+    ...layerMetadata(undefined, bound.references),
+    ...shares
+  }
   if (typeof bound.props.visible === 'boolean') metadata.visible = bound.props.visible
   if (Object.keys(metadata).length > 0) graph.updateNode(node.id, metadata)
   return node
@@ -452,7 +477,7 @@ async function renderNodeContent<Artwork>(
 ): Promise<SceneNode> {
   const own = renderOwnElement(services, graph, tree, parentId, context, onNode)
   if (own) {
-    const node = await own
+    const node = sizedToShares(graph, await own)
     context?.created.push(node.id)
     return node
   }
@@ -470,7 +495,7 @@ async function renderNodeContent<Artwork>(
         context,
         context?.markdown
       )
-      const created = graph.createNode(nodeType, elementParentId, overrides)
+      const created = sizedToShares(graph, graph.createNode(nodeType, elementParentId, overrides))
       context?.created.push(created.id)
       applyBindings(graph, created.id, bindings)
       placeVectorPaths(graph, created, element.props, (network) => services.vectorBounds(network))
@@ -504,7 +529,7 @@ async function renderNodeContent<Artwork>(
     context,
     context?.markdown
   )
-  const node = graph.createNode(nodeType, parentId, overrides)
+  const node = sizedToShares(graph, graph.createNode(nodeType, parentId, overrides))
   context?.created.push(node.id)
   applyBindings(graph, node.id, bindings)
   placeVectorPaths(graph, node, tree.props, (network) => services.vectorBounds(network))

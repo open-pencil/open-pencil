@@ -83,6 +83,8 @@ Place an [instance](./components#place-an-instance) of the component in a frame,
 - Popovers, menus, selects, and dialogs open from their trigger and close on <Keys mac="Esc" other="Esc" /> or a click outside. A dialog dims the frame it's in.
 - **Reset** puts every control back as it was drawn.
 
+To try one frame while you edit the others, click ▶ in [its header](./canvas-navigation#choose-what-frames-show). Several frames can play at once. Click ■ to stop it, or press <Keys mac="Esc" other="Esc" /> while one of its controls has focus.
+
 Preview never changes your file. Frames with [motion](./motion#play-motion-elsewhere) play their timelines too, and controls keep working when you [present slides](./slides). Press <Keys mac="Esc" other="Esc" /> with nothing open to return to editing.
 
 ## Take It to Code

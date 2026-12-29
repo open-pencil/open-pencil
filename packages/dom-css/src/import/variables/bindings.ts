@@ -1,6 +1,7 @@
 import { isShadowCarrier } from '#dom-css/shadow-carrier'
 import type { DesignElement, DesignElementMode, DesignStyleDeclaration } from '#dom-css/types'
 import { isEqual } from 'es-toolkit/predicate'
+import valueParser from 'postcss-value-parser'
 
 import type { Effect, Fill, SceneGraph, SceneNode, Variable } from '@open-pencil/scene-graph'
 import { parseCSSNumber, parseCSSShadows, splitCSSLayers } from '@open-pencil/scene-graph/css'
@@ -91,6 +92,32 @@ function numberSlots(graph: SceneGraph, node: SceneNode): NumberSlot[] {
 
 /** Layout rounds and the engine keeps single precision. */
 const NUMBER_TOLERANCE = 0.01
+
+/**
+ * A radius as the layer holds it, when the page wrote it scaled for a smoothed corner: the CSS
+ * export writes `calc(<radius> * <scale>)` (`../../corner-shape.ts`), which binds to `<radius>`.
+ * Only a scale the layer's own radius gives counts, so a `calc()` the page wrote itself stays one.
+ */
+function unscaledRadius(
+  text: string,
+  cssRadius: number | null,
+  radius: number | null
+): { text: string; scale: number } {
+  const unscaled = { text, scale: 1 }
+  if (!cssRadius || !radius || isSameNumber(cssRadius, radius)) return unscaled
+  const calc = valueParser(text).nodes.at(0)
+  if (calc?.type !== 'function' || calc.value.toLowerCase() !== 'calc') return unscaled
+  const parts = calc.nodes.filter((node) => node.type !== 'space')
+  const times = parts.at(-2)
+  const factor = parts.at(-1)
+  const scale = parseCSSNumber(factor?.value)
+  if (times?.value !== '*' || !scale || Math.abs(scale - cssRadius / radius) > NUMBER_TOLERANCE)
+    return unscaled
+  const operand = valueParser.stringify(calc.nodes.slice(0, calc.nodes.indexOf(times))).trim()
+  return { text: operand, scale }
+}
+
+const RADIUS_FIELDS = new Set(['cornerRadius', ...CORNERS.map(([field]) => field)])
 
 /** A field's number, in pixels for a text length. */
 function numberIn(node: SceneNode, field: string): number | null {
@@ -188,8 +215,16 @@ class Binder {
         !modes.every(({ computedStyle }) => sizesAsLayer(computedStyle, field))
       )
         continue
-      const others = modes.slice(1).map((other) => parseCSSNumber(other.computedStyle[property]))
-      const variable = this.#numberVariable(text, field, [numberIn(node, field), ...others])
+      const value = numberIn(node, field)
+      const cssValue = (style: DesignStyleDeclaration) => parseCSSNumber(style[property])
+      const { text: bound, scale } = RADIUS_FIELDS.has(field)
+        ? unscaledRadius(text, modes[0] ? cssValue(modes[0].computedStyle) : null, value)
+        : { text, scale: 1 }
+      const others = modes.slice(1).map(({ computedStyle }) => {
+        const css = cssValue(computedStyle)
+        return css === null ? null : css / scale
+      })
+      const variable = this.#numberVariable(bound, field, [value, ...others])
       if (variable) this.#graph.bindVariable(node.id, field, variable.id)
     }
   }

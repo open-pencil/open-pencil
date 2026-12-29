@@ -144,7 +144,7 @@ export const it: LandingMessages = {
         { title: 'Vetro, sfocatura progressiva, rumore e texture' },
         { title: 'Regolazioni delle immagini' },
         { title: 'Lo strumento Scala' },
-        { title: 'Una tela più veloce' },
+        { title: 'Una tela più veloce, anche su pagine enormi' },
         { title: 'Commenti e chiamate vocali nelle stanze condivise' },
         { title: 'Componenti interattivi e anteprima' },
         { title: 'Linting con correzioni in un clic' },
@@ -157,19 +157,46 @@ export const it: LandingMessages = {
         { title: 'Librerie su Cloud e dalla community' },
         { title: 'ChatGPT, Claude e Grok collegati a Cloud' },
         { title: 'L’editor e i documenti condivisi, incorporati nel tuo sito' },
-        { title: 'Una minimappa della tela' }
+        { title: 'Una minimappa della tela' },
+        { title: 'Importazione ed esportazione Lottie' },
+        { title: 'Design system da DESIGN.md' },
+        { title: 'Modalità di pianificazione per l’IA' },
+        { title: 'Immagini e icone con Cloud o il tuo piano ChatGPT' },
+        { title: 'Un browser dei componenti' },
+        { title: 'Librerie come file' },
+        { title: 'Dimensioni relative e calc()' },
+        { title: 'Inclinazione' },
+        { title: 'Trova e sostituisci' }
       ]
     },
     now: {
       label: 'Ora',
       entries: [
         {
-          title: 'Generazione di immagini e SVG',
-          detail: 'Immagini e icone generate con i crediti Cloud.'
+          title: 'Fedeltà a Figma',
+          detail:
+            'Verso la piena compatibilità: file .fig che si aprono, si vedono e si salvano come in Figma.'
         },
         {
-          title: 'Fedeltà a Figma',
-          detail: 'File .fig che si aprono, si vedono e si salvano come in Figma.'
+          title: 'Un renderer più veloce',
+          detail: 'Scritto in Rust, per i file più grandi.'
+        },
+        {
+          title: 'Temi e un aspetto più moderno',
+          detail: 'Un’interfaccia rinnovata, con temi tra cui scegliere.'
+        },
+        {
+          title: 'Agenti che lavorano come designer',
+          detail:
+            'Uno spazio per raccogliere riferimenti, confrontare varianti affiancate e rifinire.'
+        },
+        {
+          title: 'Webhook',
+          detail: 'Eventi di spazi, documenti, commenti e versioni, inviati ai tuoi servizi.'
+        },
+        {
+          title: 'Riferimenti per gli agenti',
+          detail: 'Riferimenti e altro contesto per gli agenti, pagati con i crediti Cloud.'
         },
         {
           title: 'Modelli per presentazioni',
@@ -187,16 +214,27 @@ export const it: LandingMessages = {
       leads: [],
       entries: [
         {
-          title: 'Agenti che lavorano come designer',
-          detail: 'Raccogli riferimenti, confronta varianti affiancate e rifinisci.'
+          title: 'Componenti da React e Vue',
+          detail:
+            'Importa, visualizza in anteprima e modifica componenti direttamente da progetti React e Vue.'
+        },
+        {
+          title: 'Versioni del design e Git',
+          detail: 'Diff strutturati delle modifiche al design, con branch e merge in Git.'
         },
         {
           title: 'Single sign-on',
-          detail: 'OIDC e SSO per i team, con account di servizio e webhook.'
+          detail: 'OIDC e SSO per i team, con account di servizio.'
         },
         {
           title: 'Progetti e cartelle',
-          detail: 'Organizza gli spazi Cloud, con modelli e ricerca.'
+          detail:
+            'Organizza progetti grandi, librerie di componenti e spazi Cloud, con modelli e ricerca.'
+        },
+        {
+          title: 'Un’app companion per iOS',
+          detail:
+            'Apri e presenta documenti, segui una stanza, rispondi ai commenti e ricevi notifiche.'
         }
       ]
     },
@@ -204,8 +242,8 @@ export const it: LandingMessages = {
       label: 'Più avanti',
       entries: [
         {
-          title: 'App per iOS e Android',
-          detail: 'Un’app companion e l’editor stesso su telefoni e tablet.'
+          title: 'L’editor su telefoni e tablet',
+          detail: 'L’editor stesso su Android e iPadOS, e l’app companion per Android.'
         },
         {
           title: 'Design system governati',
@@ -214,6 +252,14 @@ export const it: LandingMessages = {
         {
           title: 'Prototipazione avanzata',
           detail: 'Flussi tra schermate, stato e logica, finché il prototipo diventa la tua app.'
+        },
+        {
+          title: 'Supporto per Svelte',
+          detail: 'Componenti Svelte, accanto a React e Vue.'
+        },
+        {
+          title: 'Animazioni 3D',
+          detail: 'Livelli che si muovono e ruotano in 3D sulla timeline.'
         }
       ]
     }

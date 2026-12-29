@@ -71,6 +71,28 @@ test('each message uses the thinking level chosen when it is sent', async () => 
   }
 })
 
+test('OpenCode Go requests carry their conversation’s session', async () => {
+  const store = createEditorStore()
+  const model = replyModel()
+  try {
+    const transport = createToolLoopTransport({
+      store,
+      providerID: 'opencode-go',
+      model,
+      effectiveModelID: 'kimi-k3.1-pro',
+      maxOutputTokens: 100,
+      thinkingLevel: () => 'default',
+      diagnosticContext: { sessionId: '0f8e2c4a-1b3d-4e5f-8a9b-0c1d2e3f4a5b', runId: 'run' }
+    })
+    await send(transport)
+    expect(model.doStreamCalls[0]?.headers).toMatchObject({
+      'x-opencode-session': 'ses_0f8e2c4a1b3d4e5f8a9b0c1d2e3f4a5b'
+    })
+  } finally {
+    store.dispose()
+  }
+})
+
 test('OpenRouter receives the level as its own reasoning option', async () => {
   const store = createEditorStore()
   const model = replyModel()

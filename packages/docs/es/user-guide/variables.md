@@ -32,7 +32,7 @@ A la derecha también puedes definir:
 - **Nombre CSS**, que usa la hoja de estilos. Si lo dejas vacío, se deriva del nombre, como `--color-brand-primary`.
 - **Unidad** para los números: `px`, `rem`, `%`, `ms`, `s`, `deg` o ninguna.
 - **Ámbitos**, los ajustes que ofrecen la variable.
-- **Descripción**, y **Ocultar al publicar** para dejarla fuera de las [bibliotecas](./component-libraries).
+- **Descripción**, y **Ocultar al publicar** para dejarla fuera de las [bibliotecas](/user-guide/component-libraries).
 
 Para que una variable siga a otra, haz clic en el botón de variable junto a su valor y elígela. **Desvincular variable** la vuelve a convertir en un valor normal.
 

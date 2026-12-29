@@ -1,8 +1,12 @@
 import { strToU8, zipSync, type Zippable } from 'fflate'
 
 import { imageMimeType, parseDataURL, type ImageMimeType } from '@open-pencil/scene-graph/images'
+import { isRecord } from '@open-pencil/std/records'
 
-import type { LottieAnimation, LottieAsset } from './model'
+/** What writing an animation into an archive reads of it: its assets, with the rest as it is. */
+interface LottieFile {
+  assets?: readonly unknown[]
+}
 
 /** The id the one animation in an exported `.lottie` goes by, which names its file in `a/`. */
 export const DOTLOTTIE_ANIMATION_ID = 'animation'
@@ -20,13 +24,13 @@ const IMAGE_EXTENSIONS: Record<ImageMimeType, string> = {
  * animation in `a/`, and each picture it embeds moved out to `i/` as the image file it is, which
  * the animation then names there.
  */
-export function dotLottieArchive(animation: LottieAnimation): Uint8Array {
+export function dotLottieArchive(animation: LottieFile): Uint8Array {
   const files: Zippable = {}
-  const assets = animation.assets.map((asset): LottieAsset => {
-    if (!('p' in asset)) return asset
+  const assets = (animation.assets ?? []).map((asset) => {
+    if (!isRecord(asset) || typeof asset.p !== 'string') return asset
     const image = parseDataURL(asset.p)
     if (!image) return asset
-    const name = `${asset.id}.${IMAGE_EXTENSIONS[imageMimeType(image.bytes)]}`
+    const name = `${String(asset.id)}.${IMAGE_EXTENSIONS[imageMimeType(image.bytes)]}`
     files[`i/${name}`] = image.bytes
     return { ...asset, u: '/i/', p: name, e: 0 }
   })

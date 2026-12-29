@@ -1,10 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { hasInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
 import { adjustLayerForNewBinding } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
+
+/** Where an instance records the overrides of a copy inside it. */
+function layerPath(copy: SceneNode): readonly string[] {
+  return parseInstanceLayerId(copy.id)?.path ?? []
+}
 
 function sizeVariable() {
   const graph = new SceneGraph()
@@ -166,9 +172,9 @@ describe('binding a size to a variable fixes that side, as Figma does', () => {
     bindAsAuthored(graph, slot.id, 'width', size.id)
 
     expect(slot.layoutGrow).toBe(0)
-    expect(
-      hasInstanceOverride(instance.instanceOverrides, instance.id, slot.id, 'layoutGrow')
-    ).toBe(true)
+    expect(hasInstanceOverride(instance.instanceOverrides, layerPath(slot), 'layoutGrow')).toBe(
+      true
+    )
   })
 
   test('a fixed layer inside an instance claims its fixed sizing when bound', () => {
@@ -186,6 +192,6 @@ describe('binding a size to a variable fixes that side, as Figma does', () => {
     bindAsAuthored(graph, body.id, 'width', size.id)
 
     const overrides = expectDefined(graph.getNode(instance.id), 'instance').instanceOverrides
-    expect(hasInstanceOverride(overrides, instance.id, body.id, 'primaryAxisSizing')).toBe(true)
+    expect(hasInstanceOverride(overrides, layerPath(body), 'primaryAxisSizing')).toBe(true)
   })
 })

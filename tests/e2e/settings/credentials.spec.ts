@@ -1,5 +1,6 @@
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { chooseBearerAuthentication } from '#tests/helpers/mcp/settings'
 
 test('storage settings keep secrets behind the credential manager', async ({ page }) => {
   await page.goto('/?test')
@@ -7,7 +8,7 @@ test('storage settings keep secrets behind the credential manager', async ({ pag
   await canvas.waitForInit()
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-storage').click()
-  const connection = page.getByRole('button', { name: /S3 storage/ })
+  const connection = page.getByRole('button', { name: /S3 bucket/ })
   await connection.click()
   await page.getByLabel('Endpoint', { exact: true }).fill('https://s3.example.com')
   await page.getByLabel('Bucket', { exact: true }).fill('designs')
@@ -57,7 +58,7 @@ test('MCP connections keep bearer tokens out of ordinary settings', async ({ pag
 
   await section.getByLabel('MCP server URL').fill('https://example.com/mcp')
   await section.getByRole('switch', { name: 'Enable in the AI chat' }).click()
-  await section.getByRole('switch', { name: 'Use bearer authentication' }).click()
+  await chooseBearerAuthentication(page)
   await section.getByLabel('Bearer token').fill('secret-mcp-token')
   await section.getByRole('button', { name: 'Save' }).click()
 

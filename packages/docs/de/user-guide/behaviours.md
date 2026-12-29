@@ -89,7 +89,7 @@ Die Vorschau ändert deine Datei nie. Rahmen mit [Motion](./motion) spielen dabe
 
 Wähle die Komponente aus und öffne den Tab **Code**, um sie als Vue-Komponente auf Basis von Reka UI oder als React-Komponente auf Basis von Radix zu sehen. Ihre Zustände werden zu CSS für Hover, Gedrückt, Fokus und Deaktiviert, und ihr Übergang wird ebenfalls als CSS geschrieben. [Exportierte](/developers/cli/exporting) Vue- und React-Komponenten funktionieren genauso, ebenso Storybook-Stories für Vue oder React; HTML-Stories zeigen jede Variante, reagieren aber nicht auf Klicks.
 
-Verhalten wird mit der Komponente in `.fig`-Dateien gespeichert und kommt mit, wenn du sie kopierst oder in einer [Bibliothek](./component-libraries) veröffentlichst.
+Verhalten wird mit der Komponente in `.fig`-Dateien gespeichert und kommt mit, wenn du sie kopierst oder in einer [Bibliothek](/user-guide/component-libraries) veröffentlichst.
 
 ## Einen Agenten fragen
 

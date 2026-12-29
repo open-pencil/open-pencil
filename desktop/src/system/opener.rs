@@ -66,7 +66,7 @@ pub fn open_external_url(
 /// would drop the request and the link would do nothing.
 pub fn open_new_window_externally<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
-) -> impl Fn(tauri::Url, tauri::webview::NewWindowFeatures) -> tauri::webview::NewWindowResponse<R>
+) -> impl Fn(Url, tauri::webview::NewWindowFeatures) -> tauri::webview::NewWindowResponse<R>
        + Send
        + 'static {
     move |url, _| {

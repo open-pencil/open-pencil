@@ -8,13 +8,14 @@ import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
-import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { hasLayerOverride } from '@open-pencil/scene-graph/instances'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges,
   type KeptSizes
 } from '@open-pencil/scene-graph/resize'
 import {
+  boundNumberAtScale,
   isSizeField,
   sizeFollowingLockedRatio,
   type SizeField
@@ -119,19 +120,17 @@ function resizeWithConstraints(
   fitPlacedBooleans(graph, originals)
 }
 
-function sizesOverriddenBy(materialized: readonly SceneNode[]): SizeFieldsById {
-  // An instance and the descendants its overrides name materialize together, so the owners
-  // that matter for these nodes are among them.
-  const sizesOverridden: SizeFieldsById = new Map()
-  for (const owner of materialized) {
-    if (owner.type !== 'INSTANCE') continue
-    forEachInstanceOverride(owner.instanceOverrides, (id, field) => {
-      if (isSizeField(field)) {
-        addSizeField(sizesOverridden, id || owner.id, field)
-      }
-    })
-  }
-  return sizesOverridden
+/** The number a node's bound variable gives a field in the node's modes, at its binding's scale. */
+function boundNumber(
+  graph: SceneGraph,
+  node: SceneNode,
+  field: string,
+  scales: Readonly<Record<string, number | undefined>>
+): number | undefined {
+  // Each collection an alias reaches resolves in the mode the node is in for it.
+  const value = graph.resolveNumberVariableForNode(node.id, node.boundVariables[field])
+  if (value === undefined) return undefined
+  return field === 'opacity' ? value : boundNumberAtScale(graph, node, field, value, scales[field])
 }
 
 /** Apply resolved scalar layout values after hierarchy and explicit modes exist. */
@@ -141,7 +140,6 @@ export function applyDocumentLayoutBindings(
   materialized: readonly SceneNode[],
   layoutScales: ReadonlyMap<string, number> = new Map()
 ): void {
-  const sizesOverridden = sizesOverriddenBy(materialized)
   const bindings: LayoutBinding[] = []
   const sizeBindings: SizeBindings = { leftToConstraints: new Map() }
   for (const node of materialized) {
@@ -154,18 +152,13 @@ export function applyDocumentLayoutBindings(
       ...effectBindingScales(node.variableBindingScales)
     }
     graph.updateNode(node.id, { variableBindingScales: scales })
-    const sizes = sizesOverridden.get(node.id)
-    const overridden = (field: SizeField) => sizes?.has(field) ?? false
+    // An instance's size overrides, recorded on its outermost instance, win over the binding.
+    const overridden = (field: SizeField) => hasLayerOverride(graph, node, field)
     for (const field in node.boundVariables) {
       if (isSizeField(field) && saved.sizes.has(node.id)) continue
       if (isSizeField(field) && overridden(field)) continue
-      const variableId = node.boundVariables[field]
-      const variable = graph.variables.get(variableId)
-      if (!variable) continue
-      const modeId = graph.getNodeVariableModeId(node.id, variable.collectionId)
-      const value = graph.resolveVariable(variableId, modeId)
-      if (typeof value !== 'number') continue
-      const effectiveValue = field === 'opacity' ? value : value * (scales[field] ?? 1)
+      const effectiveValue = boundNumber(graph, node, field, scales)
+      if (effectiveValue === undefined) continue
       const updates = resolvedNumericBindingUpdate(field, effectiveValue)
       if (!updates) continue
       if (isSizeField(field) && sameSize(node[field], effectiveValue)) {

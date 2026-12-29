@@ -86,6 +86,11 @@ export interface LayerMotion {
   values: Record<string, { keyframes: (string | number)[]; times: number[]; ease: MotionEase[] }>
   /** The layer's own turn, in degrees, which Motion's transform must keep. */
   rotate: number
+  /**
+   * The same motion with the fitted radius and shape of a smoothed corner the layer's motion
+   * moves, for a player that knows its browser has `corner-shape`.
+   */
+  smoothed?: LayerMotion
 }
 
 export interface DesignElement {
@@ -122,6 +127,8 @@ export interface DesignElement {
    * the `shaders` library, static HTML shows `frame`, its still frame as a data URL.
    */
   shader?: { preset: ShaderPreset; frame?: string }
+  /** The Lottie file a `<canvas>` plays in place of its layer's layers, as a URL a player loads. */
+  lottie?: string
 }
 
 /** A file a page loads, such as a stylesheet, a font, or a picture, as its host fetched it. */

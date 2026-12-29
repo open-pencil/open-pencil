@@ -1,18 +1,12 @@
-import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import { effect } from '#core-tests/canvas/blur/helpers'
 import { isEqual } from 'es-toolkit'
 
-import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { SkiaRenderer } from '#core/canvas'
-import {
-  type RenderChunk,
-  RenderChunkIndex,
-  RenderChunkPictureCache
-} from '#core/canvas/renderer/chunks'
+import { type RenderChunk, RenderChunkIndex } from '#core/canvas/renderer/chunks'
 import {
   type TileKey,
   tileKeysForWorldBounds,
@@ -26,12 +20,7 @@ const PER_CHUNK_MS = 0.25
 const SCENE_SIZE = 4_000
 const GRID_STEP = 90
 
-let ck: Awaited<ReturnType<typeof getCanvasKit>>
 const disposables: { delete: () => void }[] = []
-
-beforeAll(async () => {
-  ck = await getCanvasKit()
-})
 
 afterEach(() => {
   for (const disposable of disposables.splice(0)) {
@@ -66,11 +55,8 @@ function builtIndex(graph: SceneGraph, pageId: string): RenderChunkIndex {
 function setup() {
   const { graph, pageId } = gridScene()
   const index = builtIndex(graph, pageId)
-  const surface = expectDefined(ck.MakeSurface(64, 64), 'estimate surface')
-  const renderer = new SkiaRenderer(ck, surface)
-  disposables.push({ delete: () => renderer.destroy() })
   const costs = new TileCostModel()
-  return { graph, pageId, index, renderer, costs, pictureCache: new RenderChunkPictureCache() }
+  return { graph, pageId, index, costs }
 }
 
 function sceneKeys(pageId: string, level: number): TileKey[] {
@@ -100,13 +86,13 @@ describe('tile cost estimate', () => {
     [1, 3080],
     [2, 3945]
   ])('counts the chunks every tile draws at level %p as before', (scale, chunksDrawn) => {
-    const { pageId, index, renderer, costs, pictureCache } = setup()
+    const { pageId, index, costs } = setup()
     const level = tileLevel(scale)
     teachLevel(costs, pageId, level)
     let total = 0
     for (const key of sceneKeys(pageId, level)) {
-      const first = estimateTileCost(renderer, index, pictureCache, costs, key, false)
-      expect(estimateTileCost(renderer, index, pictureCache, costs, key, false)).toBe(first)
+      const first = estimateTileCost(index, costs, key)
+      expect(estimateTileCost(index, costs, key)).toBe(first)
       total += first
     }
 
@@ -114,24 +100,22 @@ describe('tile cost estimate', () => {
   })
 
   test('counts the chunks a backdrop blur reaches past the tile', () => {
-    const { pageId, index, renderer, costs, pictureCache } = setup()
+    const { pageId, index, costs } = setup()
     const key = { pageId, level: 1, x: 0, y: 0 }
     teachLevel(costs, pageId, key.level)
 
     expect(index.search(tileWorldBounds(key))).toHaveLength(36)
-    expect(estimateTileCost(renderer, index, pictureCache, costs, key, false)).toBe(
-      PER_CHUNK_MS * 49
-    )
+    expect(estimateTileCost(index, costs, key)).toBe(PER_CHUNK_MS * 49)
   })
 
   test('leaves the chunks a tile draws in paint order after estimates', () => {
-    const { graph, pageId, index, renderer, costs, pictureCache } = setup()
+    const { graph, pageId, index, costs } = setup()
     const fresh = builtIndex(graph, pageId)
     const level = tileLevel(2)
     teachLevel(costs, pageId, level)
     let unorderedSearches = 0
     for (const key of sceneKeys(pageId, level)) {
-      estimateTileCost(renderer, index, pictureCache, costs, key, false)
+      estimateTileCost(index, costs, key)
       const bounds = tileWorldBounds(key)
       const remembered = chunkIds(index.searchUnordered(bounds).chunks)
       if (!isEqual(remembered, chunkIds(index.search(bounds)))) {
@@ -150,16 +134,16 @@ describe('tile cost estimate', () => {
   })
 
   test('draws a tile in the new paint order after layers are reordered', () => {
-    const { graph, pageId, index, renderer, costs, pictureCache } = setup()
+    const { graph, pageId, index, costs } = setup()
     const key = { pageId, level: tileLevel(0.25), x: 0, y: 0 }
     teachLevel(costs, pageId, key.level)
-    estimateTileCost(renderer, index, pictureCache, costs, key, false)
+    estimateTileCost(index, costs, key)
     const before = chunkIds(tileChunks(index, key))
 
     const bottom = expectDefined(graph.getChildren(pageId)[0], 'bottom layer')
     graph.insertChildAt(bottom.id, pageId, graph.getChildren(pageId).length)
     index.renumber(graph, pageId)
-    estimateTileCost(renderer, index, pictureCache, costs, key, false)
+    estimateTileCost(index, costs, key)
     const after = chunkIds(tileChunks(index, key))
 
     expect(after).not.toEqual(before)
@@ -167,24 +151,13 @@ describe('tile cost estimate', () => {
     expect(after).toEqual(chunkIds(tileChunks(builtIndex(graph, pageId), key)))
   })
 
-  test('a moving frame still finds the chunks it has not recorded', () => {
-    const { pageId, index, renderer, costs, pictureCache } = setup()
-    const key = { pageId, level: tileLevel(1), x: 0, y: 0 }
-    teachLevel(costs, pageId, key.level)
-
-    expect(estimateTileCost(renderer, index, pictureCache, costs, key, false)).toBeGreaterThan(0)
-    expect(estimateTileCost(renderer, index, pictureCache, costs, key, true)).toBe(
-      Number.POSITIVE_INFINITY
-    )
-  })
-
   test('follows a layer moved, added or removed after an earlier estimate', () => {
-    const { graph, pageId, index, renderer, costs, pictureCache } = setup()
+    const { graph, pageId, index, costs } = setup()
     const level = tileLevel(1)
     teachLevel(costs, pageId, level)
     const farKey = { pageId, level, x: 100, y: 100 }
     const far = tileWorldBounds(farKey)
-    const estimate = () => estimateTileCost(renderer, index, pictureCache, costs, farKey, false)
+    const estimate = () => estimateTileCost(index, costs, farKey)
     expect(estimate()).toBe(0)
 
     const moved = expectDefined(graph.getChildren(pageId)[1], 'grid layer')

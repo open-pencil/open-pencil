@@ -6,7 +6,7 @@ import type {
   Paint,
   StyleReference
 } from '@open-pencil/kiwi/fig/codec'
-import { isUnsetGuid, stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
+import { guidToString, isUnsetGuid, stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import type {
   ComponentPropertyDefinition,
   Effect,
@@ -15,13 +15,13 @@ import type {
   PluginDataEntry,
   SceneGraph,
   SceneNode,
+  SharedStyleType,
   TextureEffectParams
 } from '@open-pencil/scene-graph'
 import { UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
 import type { Color, GUID, Matrix } from '@open-pencil/scene-graph/primitives'
+import { ownInstanceScale } from '@open-pencil/scene-graph/scaling'
 import { isFigmaShaderEffect } from '@open-pencil/scene-graph/shaders'
-import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import {
   EFFECT_BINDING_PROPERTIES,
   effectBindingField,
@@ -46,67 +46,34 @@ export interface KiwiSymbolOverridePayload {
   [key: string]: unknown
 }
 
-/** Library styles by source id, built once with the rest of the context. */
-export function buildStyleReferences(graph: SceneGraph): ReadonlyMap<string, StyleReference> {
-  const references = new Map<string, StyleReference>()
-  for (const node of graph.getAllNodes()) {
-    if (node.sharedStyleType === null || !node.source.id) continue
-    const raw = effectiveFigmaRawNodeFields(node)
-    if (typeof raw.key !== 'string') continue
-    references.set(node.source.id, {
-      assetRef: {
-        key: raw.key,
-        ...(typeof raw.version === 'string' ? { version: raw.version } : {})
-      }
-    })
-  }
-  return references
-}
-
-/**
- * The GUID a layer names a style with: the record written for the local style of that ID, or
- * the GUID the ID spells. Styles made in OpenPencil, by token import or by pasting from another
- * document, have IDs that spell no GUID, so only their records can name them.
- */
-export function styleReferenceGuid(
-  context: Pick<SceneNodeToKiwiContext, 'graph' | 'nodeIdToGuid' | 'styleNodeIds'>,
-  id: string
-): GUID {
-  if (!context.styleNodeIds) {
-    context.styleNodeIds = new Map(
-      [...sharedStyleLayers(context.graph)].map(([id, node]) => [id, node.id])
-    )
-  }
-  const styleNodeId = context.styleNodeIds.get(id)
-  const written = styleNodeId ? context.nodeIdToGuid?.get(styleNodeId) : undefined
-  return written ?? context.nodeIdToGuid?.get(id) ?? stringToGuid(id)
-}
-
 /**
  * How a layer names a style, as Figma writes it: a library style by its key, which Figma
  * resolves and keeps linked to the library, and a local one by its record.
  */
 export function exportedStyleReference(
-  context: Pick<
-    SceneNodeToKiwiContext,
-    'graph' | 'nodeIdToGuid' | 'styleNodeIds' | 'styleReferences'
-  >,
-  id: string
+  context: Pick<SceneNodeToKiwiContext, 'graph' | 'nodeIdToGuid'>,
+  id: string,
+  type: SharedStyleType
 ): StyleReference {
-  context.styleReferences ??= buildStyleReferences(context.graph)
-  return context.styleReferences.get(id) ?? { guid: styleReferenceGuid(context, id) }
+  const style = context.graph.getSharedStyleNode(id, type)
+  if (style) {
+    const { key, version } = effectiveFigmaRawNodeFields(style)
+    if (typeof key === 'string')
+      return { assetRef: { key, ...(typeof version === 'string' ? { version } : {}) } }
+  }
+  // Locally created styles can have IDs that spell no GUID. Use their written records.
+  const written = style && context.nodeIdToGuid?.get(style.id)
+  return { guid: written ?? context.nodeIdToGuid?.get(id) ?? stringToGuid(id) }
 }
 
 export interface SceneNodeToKiwiContext {
-  styleReferences?: ReadonlyMap<string, StyleReference>
-  /** Local styles' node IDs by the style IDs layers name them with, built on first use. */
-  styleNodeIds?: ReadonlyMap<string, string>
   graph: SceneGraph
   blobs: FigBlobTable
   nodeIdToGuid?: Map<string, GUID>
   /** Reverse index of assigned GUID values ("sessionID:localID") for O(1)
    *  collision detection. Populated alongside every nodeIdToGuid.set() call. */
   assignedGuidValues?: Set<string>
+  missingComponents?: ReadonlySet<string>
   fontDigestMap?: Map<string, Uint8Array>
   varIdToGuid?: Map<string, GUID>
   modeIdToGuid?: Map<string, GUID>
@@ -211,6 +178,25 @@ export function resolveInstanceComponentId(
   return componentId
 }
 
+/**
+ * A new GUID in `sessionID` from the write's counter, which every record the write mints draws
+ * from: the next local ID no record of the write has claimed, then claimed. The counter starts
+ * past every identity the write keeps within 31 bits (`firstUnclaimedLocalId` in Core); a
+ * component property's GUID past 31 bits lies beyond that start, so the write claims it before
+ * it mints anything and the counter steps over it here.
+ */
+export function claimNewGuid(
+  sessionID: number,
+  localIdCounter: { value: number },
+  assignedGuidValues: Set<string> | undefined
+): GUID {
+  let guid: GUID
+  do guid = { sessionID, localID: localIdCounter.value++ }
+  while (assignedGuidValues?.has(guidToString(guid)))
+  assignedGuidValues?.add(guidToString(guid))
+  return guid
+}
+
 export function getOrCreateNodeGuid(
   context: SceneNodeToKiwiContext,
   nodeId: string,
@@ -223,31 +209,24 @@ export function getOrCreateNodeGuid(
   const ownsSource =
     !node.source.id || !context.recordOwners || context.recordOwners.get(node.source.id) === nodeId
   const importedGuid = node.source.id && ownsSource ? parseGuidOrNull(node.source.id) : null
-
-  // When source.id maps to a GUID value that is already assigned to a
-  // different node (e.g. two nodes from different canvases with the same
-  // source.id "1:94"), fall back to the counter to avoid collisions.
-  if (importedGuid && context.assignedGuidValues) {
-    const key = `${importedGuid.sessionID}:${importedGuid.localID}`
-    if (context.assignedGuidValues.has(key)) {
-      const guid: GUID = { sessionID: 1, localID: localIdCounter.value++ }
-      context.nodeIdToGuid?.set(nodeId, guid)
-      context.assignedGuidValues.add(`${guid.sessionID}:${guid.localID}`)
-      return guid
-    }
-  }
-
-  const guid = importedGuid ?? { sessionID: 1, localID: localIdCounter.value++ }
+  // When source.id maps to a GUID value that is already assigned to a different node (e.g. two
+  // nodes from different canvases with the same source.id "1:94"), the layer takes a new one.
+  const kept =
+    importedGuid && !context.assignedGuidValues?.has(guidToString(importedGuid))
+      ? importedGuid
+      : null
+  if (kept) context.assignedGuidValues?.add(guidToString(kept))
+  const guid = kept ?? claimNewGuid(1, localIdCounter, context.assignedGuidValues)
   context.nodeIdToGuid?.set(nodeId, guid)
-  context.assignedGuidValues?.add(`${guid.sessionID}:${guid.localID}`)
   return guid
 }
 
 /**
- * Component property IDs ("prop:abc123") never match the Figma GUID shape,
- * so parseGuidOrNull always rejects them — mint a stable synthetic GUID from
- * the shared node-id counter instead, memoized so every def/ref/assignment/
- * variantPropSpec pointing at the same property ID round-trips consistently.
+ * A property read from a file keeps its GUID, past 31 bits too (`parseGuidOrNull`). One made
+ * in OpenPencil ("prop:abc123") spells none, so it gets a stable synthetic GUID from the shared
+ * node-id counter, memoized so every def/ref/assignment/variantPropSpec pointing at the same
+ * property ID round-trips consistently. Both writers fill `propertyIdToGuid` before they write a
+ * layer (`assignComponentPropertyGuids` in Core), claiming the GUIDs properties keep.
  */
 export function getOrCreatePropertyGuid(
   context: SceneNodeToKiwiContext,
@@ -256,11 +235,10 @@ export function getOrCreatePropertyGuid(
 ): GUID {
   const existing = context.propertyIdToGuid.get(propertyId)
   if (existing) return existing
-  const parsed = parseGuidOrNull(propertyId)
+  const parsed = parseGuidOrNull(propertyId, { wholeParts: true })
   if (parsed) return parsed
-  const guid = { sessionID: 1, localID: localIdCounter.value++ }
+  const guid = claimNewGuid(1, localIdCounter, context.assignedGuidValues)
   context.propertyIdToGuid.set(propertyId, guid)
-  context.assignedGuidValues?.add(`${guid.sessionID}:${guid.localID}`)
   return guid
 }
 
@@ -328,11 +306,6 @@ export function createStrokePaints(context: SceneNodeToKiwiContext, node: SceneN
   )
 }
 
-function ownUniformScale(graph: SceneGraph, node: SceneNode): number {
-  const enclosing = node.parentId ? findInstanceAncestor(graph, node.parentId) : undefined
-  return node.componentScale / (enclosing?.componentScale ?? 1)
-}
-
 /**
  * `effects` as a record writes them for `node`. Each bound property names its variable as a
  * paint's colour does and carries the value it resolves to; a property the node no longer binds
@@ -358,7 +331,7 @@ export function bindKiwiEffects(
       index,
       node.boundVariables,
       node.variableBindingScales,
-      ownUniformScale(context.graph, node),
+      ownInstanceScale(context.graph, node),
       alias
     )
     const current = node.effects.at(index)

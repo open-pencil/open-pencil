@@ -20,7 +20,8 @@ pub struct PendingOpenFile {
     node: Option<String>,
     /// Which producer queued this entry: a `openpencil://` link (true) or a file
     /// association / argv path (false). The frontend cannot tell them apart from
-    /// the path alone — a canonicalized Windows path is verbatim (`\\?\C:\…`).
+    /// the path alone — a Windows path can be verbatim (`\\?\C:\…`) when it is too long
+    /// for the ordinary form.
     #[serde(rename = "deepLink")]
     deep_link: bool,
 }

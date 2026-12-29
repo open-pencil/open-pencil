@@ -1,11 +1,16 @@
 import { onScopeDispose, shallowRef, type ShallowRef } from 'vue'
 
+import { resolveEditorProfile } from '@open-pencil/core'
 import { documentThumbnailSubject } from '@open-pencil/core/io/formats/fig'
-import { thumbnailFrame } from '@open-pencil/core/io/formats/raster'
+import { thumbnailFrame, tilesCanHoldPage } from '@open-pencil/core/io/formats/raster'
 import { documentThumbnailId } from '@open-pencil/scene-graph/thumbnail'
 
 import type { EditorStore } from '@/app/editor/session'
-import { drawHomeCardCover, loadRecentFileThumbnail } from '@/app/recent-files'
+import {
+  drawHomeCardCover,
+  homeCardCoverFromTiles,
+  loadRecentFileThumbnail
+} from '@/app/recent-files'
 
 /**
  * A tab's preview: its document's cover as a Home card shows it, drawn while the tab is in front,
@@ -99,25 +104,47 @@ export function tabPreviewURL(store: PreviewDocument): string | null {
 }
 
 /**
- * Draws the tab's preview again if its document changed since, while its canvas is there to draw
- * with: from the canvas's tiles when they hold the cover, and from the scene otherwise.
+ * Whether the canvas's tiles never hold the cover on its own: a layer chosen as the thumbnail is
+ * drawn without its neighbours, a board's tiles carry its dot grid, and a page can be too large
+ * for them.
  */
-export function refreshTabPreview(store: PreviewDocument): void {
+function tilesNeverHoldCover(store: PreviewDocument): boolean {
+  const subject = documentThumbnailSubject(store.graph)
+  if (!subject) return false
+  if (subject.nodeIds !== undefined || resolveEditorProfile(store.state).dotGrid !== null) {
+    return true
+  }
+  const frame = thumbnailFrame(store.graph, subject.pageId, 1, 1)
+  return frame !== null && !tilesCanHoldPage(frame.bounds)
+}
+
+/**
+ * Draws the tab's preview again if its document changed since, while its canvas is there to draw
+ * with, and tells whether to ask again because the canvas is not ready to. A page is drawn from
+ * the canvas's tiles and never from the scene, which would hold up the window for seconds over a
+ * page full of blurs and images: until the tiles hold all of it, or while another page shows, the
+ * preview keeps what it has. Only a cover the tiles never hold is drawn from the scene.
+ */
+export function refreshTabPreview(store: PreviewDocument): boolean {
   const renderer = store.renderer
-  if (!renderer || renderer.isDestroyed()) return
+  if (!renderer || renderer.isDestroyed()) return true
   const preview = previewOf(store)
   const version = store.state.canvasVersion
-  if (!preview || preview.value.version === version) return
+  if (!preview || preview.value.version === version) return false
   const state = coverState(store)
   // A cover page not loaded yet keeps whatever the preview has, such as the file's own cover.
-  if (state === 'pending') return
+  if (state === 'pending') return false
   // A document with nothing left to show has no cover, which needs no drawing to know.
   if (state === 'empty') {
     setPreview(preview, { ...preview.value, url: null, version })
-    return
+    return false
   }
-  const cover = drawHomeCardCover(store, renderer)
-  setPreview(preview, { ...preview.value, url: cover ? pngURL(cover) : null, version })
+  const cover = tilesNeverHoldCover(store)
+    ? drawHomeCardCover(store, renderer)
+    : homeCardCoverFromTiles(store)
+  if (!cover) return documentThumbnailSubject(store.graph)?.pageId === store.state.currentPageId
+  setPreview(preview, { ...preview.value, url: pngURL(cover), version })
+  return false
 }
 
 /**

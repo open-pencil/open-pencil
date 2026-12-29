@@ -49,6 +49,48 @@ describe('placing a layer in resized selection bounds', () => {
     expectRect(rect, { x: 10, y: 10, width: 40, height: 60 })
   })
 
+  test('a box back at its start leaves the layer exactly as it was', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const node = graph.createNode('RECTANGLE', page.id, { width: 100, height: 900, skew: 0.0005 })
+    const box = { x: 0, y: 0, width: 100, height: 900 }
+    expect(node).toMatchObject(placeInResizedBounds(selectionPlacement(node, graph), box, box))
+  })
+
+  test('leaves the edges of a skewed layer off whole pixels, where its sides would miss the box', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const node = graph.createNode('RECTANGLE', page.id, { width: 100, height: 100, skew: 60 })
+    const placement = selectionPlacement(node, graph)
+    const from = getAxisAlignedWorldBounds(node, graph)
+    const to = { ...from, width: from.width * 1.5 }
+    expect(placeInResizedBounds(placement, from, to, { wholeEdges: true })).toEqual(
+      placeInResizedBounds(placement, from, to)
+    )
+  })
+
+  test('scales a turned layer inside a skewed frame by the scale alone', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const frame = graph.createNode('FRAME', page.id, { width: 300, height: 300, skew: 30 })
+    const node = graph.createNode('RECTANGLE', frame.id, {
+      x: 80,
+      y: 80,
+      width: 100,
+      height: 60,
+      rotation: 30
+    })
+    const placement = selectionPlacement(node, graph)
+    const from = { x: 0, y: 0, width: 100, height: 100 }
+
+    expectRect(placeInResizedBounds(placement, from, from, { wholeEdges: true }), node)
+    const larger = placeInResizedBounds(placement, from, { ...from, width: 110, height: 110 })
+    expect(larger.width).toBeCloseTo(110)
+    expect(larger.height).toBeCloseTo(66)
+    expect(larger.rotation).toBeCloseTo(30)
+    expect(larger.skew).toBeCloseTo(0)
+  })
+
   test('scales a rotated layer along its own axes and keeps its angle', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]

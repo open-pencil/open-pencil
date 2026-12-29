@@ -4,7 +4,9 @@ import {
   parseCSSColor,
   parseCSSNumber,
   parseCSSURLReferences,
-  parseFragmentReference
+  parseFragmentReference,
+  replaceCSSURLs,
+  trimCSSWhitespace
 } from '@open-pencil/scene-graph/css'
 
 describe('parseCSSNumber', () => {
@@ -60,5 +62,31 @@ describe('parseCSSURLReferences', () => {
       'clip',
       'mask 1'
     ])
+  })
+})
+
+describe('trimCSSWhitespace', () => {
+  test('drops only the whitespace CSS skips, at either end', () => {
+    expect(trimCSSWhitespace(' \t\n\f\r12px \r\n')).toBe('12px')
+    expect(trimCSSWhitespace(' 12px ')).toBe(' 12px ')
+    expect(trimCSSWhitespace(' \n ')).toBe('')
+  })
+
+  test('keeps a space a backslash escapes, but not one after an escaped backslash', () => {
+    expect(trimCSSWhitespace('a\\  ')).toBe('a\\ ')
+    expect(trimCSSWhitespace('a\\\\ ')).toBe('a\\\\')
+  })
+
+  test('keeps whitespace inside a long value', () => {
+    const inside = `x${' '.repeat(100_000)}x`
+    expect(trimCSSWhitespace(` ${inside} `)).toBe(inside)
+  })
+})
+
+describe('replaceCSSURLs', () => {
+  test('replaces the addresses it is given CSS for and keeps the rest as written', () => {
+    const css = `/* url(a.png) */ .a { background: url( 'a.png' ) ,  url(b.png), red }`
+    const replaced = replaceCSSURLs(css, (url) => (url === 'a.png' ? 'var(--a)' : undefined))
+    expect(replaced).toBe('/* url(a.png) */ .a { background: var(--a) ,  url(b.png), red }')
   })
 })

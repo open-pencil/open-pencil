@@ -1,3 +1,4 @@
+export { tilesCanHoldPage } from '#core/canvas/renderer/tiles/planner'
 export { computeContentBounds } from '#core/canvas/renderer/visual-bounds'
 export {
   exportBounds,
@@ -25,6 +26,7 @@ export {
   headlessRenderNodes,
   headlessRenderThumbnail
 } from './headless'
+export { measureDocumentText, measureTextHeadlessly, stopMeasuringTextHeadlessly } from './measure'
 export {
   createCanvasKitRasterCodec,
   reencodeImage,
@@ -33,4 +35,4 @@ export {
 } from './pixels'
 export { comparePNGs, type PixelComparison, type PixelComparisonOptions } from './compare'
 export { renderRegionToImage, type RegionRenderOptions } from './region'
-export { renderCachedThumbnail } from './cached'
+export { readCachedThumbnail, renderCachedThumbnail } from './cached'

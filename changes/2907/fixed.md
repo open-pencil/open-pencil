@@ -1,1 +1,0 @@
-- Imported `.fig` layers with a bound width or height land where Figma places them when their parent is resized by a bound size too (#2907).

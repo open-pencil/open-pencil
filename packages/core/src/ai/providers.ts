@@ -12,6 +12,7 @@ export type AIProviderID =
   | 'openai-compatible'
   | 'zai'
   | 'minimax'
+  | 'opencode-go'
   | 'anthropic-compatible'
   | 'openpencil'
   | 'harness:pi'
@@ -75,6 +76,8 @@ export interface AIProviderDef {
   supportsCustomModel?: boolean
   /** The credential comes from signing in to an account; there is no key to paste. */
   signInOnly?: boolean
+  /** The provider answers no browser requests (CORS), so only the desktop app offers it. */
+  desktopOnly?: boolean
 }
 
 const OPENAI_MODELS: ModelOption[] = [
@@ -465,6 +468,69 @@ export const AI_PROVIDERS: AIProviderDef[] = [
         minReasoningEffort: 'low'
       },
       { id: 'MiniMax-M3', name: 'MiniMax-M3', capabilities: ['tools', 'vision'] }
+    ]
+  },
+  {
+    id: 'opencode-go',
+    name: 'OpenCode Go',
+    keyPlaceholder: 'oc_sk_…',
+    keyURL: 'https://opencode.ai/console/go',
+    defaultModel: 'kimi-k3.1-pro',
+    // Its inference API answers no CORS preflight.
+    desktopOnly: true,
+    supportsCustomModel: true,
+    roles: {
+      design: 'kimi-k3.1-pro',
+      review: 'glm-5.4',
+      fast: 'deepseek-v4.1-flash',
+      vision: 'kimi-k3.1-pro'
+    },
+    models: [
+      {
+        id: 'kimi-k3.1-pro',
+        name: 'Kimi K3.1 Pro',
+        tag: 'Best',
+        contextWindow: 1_048_576,
+        capabilities: ['tools', 'vision'],
+        minReasoningEffort: 'low'
+      },
+      {
+        id: 'glm-5.4',
+        name: 'GLM-5.4',
+        contextWindow: 1_000_000,
+        capabilities: ['tools', 'vision'],
+        minReasoningEffort: 'low'
+      },
+      {
+        id: 'minimax-m4',
+        name: 'MiniMax M4',
+        contextWindow: 1_000_000,
+        capabilities: ['tools', 'vision'],
+        minReasoningEffort: 'low'
+      },
+      {
+        id: 'qwen4-max',
+        name: 'Qwen4 Max',
+        contextWindow: 1_000_000,
+        capabilities: ['tools', 'vision'],
+        minReasoningEffort: 'low'
+      },
+      {
+        id: 'deepseek-v4-pro',
+        name: 'DeepSeek V4 Pro',
+        tag: 'Reasoning',
+        contextWindow: 1_000_000,
+        capabilities: ['tools'],
+        minReasoningEffort: 'high'
+      },
+      {
+        id: 'deepseek-v4.1-flash',
+        name: 'DeepSeek V4.1 Flash',
+        tag: 'Fast',
+        contextWindow: 1_000_000,
+        capabilities: ['tools', 'vision'],
+        minReasoningEffort: 'low'
+      }
     ]
   },
   {

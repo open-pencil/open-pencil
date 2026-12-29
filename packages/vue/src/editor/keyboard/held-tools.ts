@@ -3,7 +3,7 @@ import type { ComputedRef } from 'vue'
 
 import { resolveEditorProfile, type Editor, type Tool } from '@open-pencil/core'
 
-import { isButtonActivation } from './focus'
+import { focusedIsland, isButtonActivation } from './focus'
 
 /**
  * The tool a key picks only while it is held, as in Figma: Space the hand, Z the zoom. Z goes by
@@ -49,7 +49,7 @@ export function bindHeldTools(
     if (!tool || isButtonActivation(event)) return
     if (!active() || inputFocused.value || store.state.editingTextId || heldBack(event)) return
     // A preview's controls take Space themselves, as a switch or a checkbox does.
-    if (resolveEditorProfile(store.state).shortcuts === 'view') return
+    if (resolveEditorProfile(store.state).shortcuts === 'view' || focusedIsland()) return
     if (event.metaKey || event.ctrlKey || event.altKey) return
     event.preventDefault()
     if (toolBefore !== null || store.state.activeTool === tool) return

@@ -44,7 +44,10 @@ export interface RecoveryStore {
   readCover(id: string): Promise<Uint8Array | null>
   write(input: RecoverySnapshotInput): Promise<RecoverySnapshotMeta>
   remove(id: string): Promise<void>
-  /** Hands a stored copy to `sessionId` without touching its bytes; nothing when it is gone. */
-  claim(id: string, sessionId: string): Promise<void>
+  /**
+   * Hands a stored copy from the session `from` to `sessionId` without touching its bytes. False
+   * when it is gone or another session has it by now, so of two windows only one gets it.
+   */
+  claim(id: string, sessionId: string, from: string): Promise<boolean>
   clear(): Promise<void>
 }

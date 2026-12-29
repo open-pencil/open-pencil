@@ -3,6 +3,7 @@ import {
   encodeFigmaClipboard,
   type FigmaClipboardAssetType
 } from '@open-pencil/fig/clipboard'
+import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import {
   FigBlobTable,
   figmaLineHeight,
@@ -16,6 +17,7 @@ import {
 } from '@open-pencil/fig/node-change'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import { initCodec, type NodeChange as KiwiNodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   collectionAssetKey,
@@ -28,9 +30,12 @@ import { appendAll } from '@open-pencil/std/arrays'
 import { randomInt } from '@open-pencil/std/random'
 
 import {
+  assignComponentPropertyGuids,
   collectComponentPropertyIds,
   firstUnclaimedLocalId,
-  layerSourceGuids
+  layerSourceGuids,
+  partitionWholePropertyIds,
+  renamedBehaviourPluginData
 } from '#core/io/formats/fig/export/setup'
 import {
   appendVariableNodeChanges,
@@ -142,6 +147,16 @@ function keyRenumberedCopies(
   }
 }
 
+/** A swap kept as its file saved it can name a component the copy lacks, which a paste reports. */
+function dropSwapsToUncopiedComponents(nodeChanges: KiwiNodeChange[]): void {
+  const copied = new Set(nodeChanges.flatMap(({ guid }) => (guid ? [guidToString(guid)] : [])))
+  for (const override of nodeChanges.flatMap(symbolOverridesOf)) {
+    if (override.overriddenSymbolID && !copied.has(guidToString(override.overriddenSymbolID))) {
+      delete override.overriddenSymbolID
+    }
+  }
+}
+
 async function writeFigmaClipboardHTML(
   nodes: SceneNode[],
   graph: SceneGraph,
@@ -153,9 +168,8 @@ async function writeFigmaClipboardHTML(
   const docGuid = { sessionID: 0, localID: 0 }
   const canvasGuid = { sessionID: 0, localID: 1 }
   // Above every GUID the graph claims, as the document exporter starts, so no record collides.
-  const localIdCounter = {
-    value: Math.max(100, firstUnclaimedLocalId(graph, collectComponentPropertyIds(graph)))
-  }
+  const propertyIds = collectComponentPropertyIds(graph)
+  const localIdCounter = { value: Math.max(100, firstUnclaimedLocalId(graph, propertyIds)) }
 
   const nodeChanges: KiwiNodeChange[] = [
     makeDocumentNodeChange(docGuid, graph.documentColorSpace),
@@ -178,14 +192,23 @@ async function writeFigmaClipboardHTML(
   const blobs = new FigBlobTable()
   const variableIds = new Map<string, GUID>()
   const modeIds = new Map<string, GUID>()
-  assignVariableGuids(
-    graph,
-    localIdCounter,
-    variableIds,
-    modeIds,
-    assignedGuidValues,
-    layerSourceGuids(graph)
-  )
+  const sourceGuids = layerSourceGuids(graph)
+  // One for every layer written, so a component and its instances name a property alike.
+  const propertyIdToGuid = new Map<string, GUID>()
+  const assignPropertyGuids = (ids: readonly string[]) =>
+    assignComponentPropertyGuids(
+      ids,
+      localIdCounter,
+      propertyIdToGuid,
+      assignedGuidValues,
+      sourceGuids
+    )
+  const [wholePropertyIds, laterPropertyIds] = partitionWholePropertyIds(propertyIds)
+  assignPropertyGuids(wholePropertyIds)
+  assignVariableGuids(graph, localIdCounter, variableIds, modeIds, assignedGuidValues, sourceGuids)
+  assignPropertyGuids(laterPropertyIds)
+  // Behaviours name the properties and variables by the GUIDs just assigned, as a save writes them.
+  const pluginDataOverrides = renamedBehaviourPluginData(graph, propertyIdToGuid, variableIds)
   assignSharedStyleGuids(
     [...graph.nodes.values()].filter((node) => node.sharedStyleType !== null),
     localIdCounter,
@@ -207,18 +230,26 @@ async function writeFigmaClipboardHTML(
         slotContentRecords,
         keyframeRecords,
         propertyCopyGuids,
+        propertyIdToGuid,
+        pluginDataOverrides,
         runtime
       })
     )
   }
 
   const dependencies = new Map<string, SceneNode>()
-  const selected = new Set<string>()
-  const mark = (node: SceneNode): void => {
-    selected.add(node.id)
-    for (const child of graph.getChildren(node.id)) mark(child)
+  const idsWithOwnRecord = (roots: readonly SceneNode[]): Set<string> => {
+    const ids = new Set(roots.map((root) => root.id))
+    for (const { node } of roots.flatMap((root) => graph.flattenTree(root.id))) {
+      const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+      const isWrittenBelowParent = !!parent && parent.type !== 'INSTANCE' && ids.has(parent.id)
+      if (isWrittenBelowParent || ownsSlotContent(graph, node)) {
+        ids.add(node.id)
+      }
+    }
+    return ids
   }
-  for (const node of nodes) mark(node)
+  const selected = idsWithOwnRecord(nodes)
   // An instance of a variant brings the variant's whole set, which defines the properties the
   // variant's copies link to, with every variant beneath it, as Figma copies one (desktop 126).
   const dependencyOf = (component: SceneNode): SceneNode => {
@@ -261,7 +292,10 @@ async function writeFigmaClipboardHTML(
     })
   // A set brought for an instance writes every variant beneath it, a copied one too, which
   // takes new GUIDs there as Figma gives it (desktop 126), since the page already has its own.
-  const dependencyGuids = new Map([...nodeIdToGuid].filter(([id]) => !selected.has(id)))
+  const inDependencies = idsWithOwnRecord([...dependencies.values()])
+  const dependencyGuids = new Map(
+    [...nodeIdToGuid].filter(([id]) => !selected.has(id) || !inDependencies.has(id))
+  )
   for (const component of dependencies.values()) {
     collectTextNodes(component)
     appendAll(
@@ -275,6 +309,8 @@ async function writeFigmaClipboardHTML(
         slotContentRecords,
         keyframeRecords,
         propertyCopyGuids,
+        propertyIdToGuid,
+        pluginDataOverrides,
         runtime
       })
     )
@@ -300,7 +336,11 @@ async function writeFigmaClipboardHTML(
   // A connector copied before a layer its end joins is joined to it now that both have GUIDs.
   relinkConnectorEnds(nodeChanges, graph, nodeIdToGuid)
   // A connector in a dependency joins the copies written beside it there, not the page's.
-  relinkConnectorEnds(nodeChanges, graph, dependencyGuids)
+  relinkConnectorEnds(
+    nodeChanges,
+    graph,
+    new Map([...dependencyGuids].filter(([id]) => inDependencies.has(id)))
+  )
   // Pair each text record with the node it was written from; instance content and slot
   // content are not emitted in traversal order.
   const textById = new Map(exportedTextNodes.map((node) => [node.id, node]))
@@ -315,6 +355,7 @@ async function writeFigmaClipboardHTML(
     if (!source) continue
     change.lineHeight = figmaLineHeight(source.lineHeight)
   }
+  dropSwapsToUncopiedComponents(nodeChanges)
   embedClipboardImages(nodeChanges, blobs, graph.images)
   return encodeFigmaClipboard(nodeChanges, blobs.blobs, randomInt(), assetType)
 }

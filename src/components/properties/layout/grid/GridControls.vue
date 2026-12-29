@@ -81,7 +81,7 @@ function defaultTrackValue(sizing: GridTrackSizing): number {
       @cancel="ctx.cancelPreview"
     >
       <template #icon>
-        <icon-lucide-move-horizontal class="size-3" />
+        <icon-tabler-spacing-horizontal class="size-3" />
       </template>
     </NumberField>
     <NumberField
@@ -92,7 +92,7 @@ function defaultTrackValue(sizing: GridTrackSizing): number {
       @cancel="ctx.cancelPreview"
     >
       <template #icon>
-        <icon-lucide-move-vertical class="size-3" />
+        <icon-tabler-spacing-vertical class="size-3" />
       </template>
     </NumberField>
   </div>

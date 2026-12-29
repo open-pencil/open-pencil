@@ -187,32 +187,43 @@ export function createAlignmentActions(ctx: EditorContext) {
     return null
   }
 
-  /** Spaces the row or column evenly by `gap`, keeping its first layer in place, as Figma does. */
-  function setSelectionSpacing(nodeIds: readonly string[], gap: number) {
+  /**
+   * How the row or column takes an even gap: given one, where each layer goes from where it is now,
+   * the first staying in place, as Figma does. Null when the layers are not a row or column. One
+   * spacer serves a whole drag, even through gaps at which the layers overlap.
+   */
+  function selectionSpacer(
+    nodeIds: readonly string[]
+  ): ((gap: number) => ReadonlyMap<string, Vector>) | null {
     const spacing = selectionSpacing(nodeIds)
     const nodes = positionableNodes(nodeIds)
-    if (!spacing || !nodes) return
-    const spans = rowAlong(ctx, nodes, spacing.axis)
-    if (!spans) return
-    const originals = collectNodePositions(
-      ctx,
-      nodes.map((node) => node.id)
-    )
-    let cursor = spans[0].max + gap
-    for (const span of spans.slice(1)) {
-      const distance = cursor - span.min
-      const delta = parentLocalDelta(
-        ctx,
-        span.node,
-        spacing.axis === 'horizontal' ? { x: distance, y: 0 } : { x: 0, y: distance }
-      )
-      if (delta)
-        ctx.graph.updateNode(span.node.id, {
-          x: span.node.x + delta.x,
-          y: span.node.y + delta.y
-        })
-      cursor += span.max - span.min + gap
+    const spans = spacing && nodes && rowAlong(ctx, nodes, spacing.axis)
+    if (!spans) return null
+    const { axis } = spacing
+    const row = spans.map(({ node, min, max }) => ({ node, min, max, x: node.x, y: node.y }))
+    return (gap) => {
+      const positions = new Map<string, Vector>()
+      let cursor = row[0].max + gap
+      for (const { node, min, max, x, y } of row.slice(1)) {
+        const distance = cursor - min
+        const delta = parentLocalDelta(
+          ctx,
+          node,
+          axis === 'horizontal' ? { x: distance, y: 0 } : { x: 0, y: distance }
+        )
+        if (delta) positions.set(node.id, { x: x + delta.x, y: y + delta.y })
+        cursor += max - min + gap
+      }
+      return positions
     }
+  }
+
+  /** Spaces the row or column evenly by `gap` in one undo step. */
+  function setSelectionSpacing(nodeIds: readonly string[], gap: number) {
+    const positions = selectionSpacer(nodeIds)?.(gap)
+    if (!positions) return
+    const originals = collectNodePositions(ctx, [...positions.keys()])
+    for (const [id, position] of positions) ctx.graph.updateNode(id, position)
     commitPositionChange(ctx, 'Change spacing', originals)
     ctx.requestRender()
   }
@@ -321,7 +332,7 @@ export function createAlignmentActions(ctx: EditorContext) {
     placeBoxes(nodeIds, 'Pack', (boxes) => packPositions(boxes, axis))
   }
 
-  const { flipNodes, rotateNodes, turnNodes } = createFlipRotateActions(ctx)
+  const { flipNodes, rotateNodes, setIsometricFace, turnNodes } = createFlipRotateActions(ctx)
   const arrange = createArrangeActions(ctx)
 
   /** Whether ELK's layouts take these layers: ones that can be tidied, sharing a parent. */
@@ -337,10 +348,12 @@ export function createAlignmentActions(ctx: EditorContext) {
     canDistributeNodes,
     distributeNodes,
     selectionSpacing,
+    selectionSpacer,
     setSelectionSpacing,
     flipNodes,
     packNodes,
     rotateNodes,
+    setIsometricFace,
     tidyNodes,
     turnNodes
   }

@@ -32,16 +32,18 @@ import {
   getObjectValue,
   getObjectRange,
   headObject,
+  headObjectETag,
   headObjectSize,
   listObjects,
   putObject
 } from './client'
 import { CloudCORSError, formatBrowserCORSHelpMessage, isLikelyCORSOrNetworkError } from './cors'
-import type { S3CompatibleConfig, S3ConnectionResult } from './types'
+import { S3_ADDRESSING_STYLES, type S3CompatibleConfig, type S3ConnectionResult } from './types'
 
 const ENDPOINT_FIELD = 'endpoint'
 const BUCKET_FIELD = 'bucket'
 const REGION_FIELD = 'region'
+const ADDRESSING_FIELD = 'addressing'
 const ACCESS_KEY_FIELD = 'access-key-id'
 const SECRET_KEY_FIELD = 'secret-access-key'
 
@@ -64,6 +66,9 @@ async function resolveConfig(runtime: StorageProviderRuntime): Promise<S3Compati
     bucket: requiredPreference(runtime, BUCKET_FIELD),
     accessKeyId,
     secretAccessKey,
+    addressing: S3_ADDRESSING_STYLES.find(
+      (style) => style === runtime.preferences[ADDRESSING_FIELD]
+    ),
     ...(region ? { region } : {})
   }
 }
@@ -247,6 +252,14 @@ export function createS3StorageAdapter(runtime: StorageProviderRuntime): S3Stora
         updatedAt: new Date(0).toISOString()
       })
       return parsed.authoritative ? parsed.metadata : null
+    },
+
+    async getDocumentObject(id) {
+      return getObjectValue(await resolveConfig(runtime), documentFigKey(id))
+    },
+
+    async getDocumentRevision(id) {
+      return headObjectETag(await resolveConfig(runtime), documentFigKey(id))
     },
 
     async deleteDocument(id) {

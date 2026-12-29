@@ -1,5 +1,5 @@
 import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { shadowSpreadOf } from '@open-pencil/scene-graph/geometry'
+import { shadowSpreads } from '@open-pencil/scene-graph/geometry'
 import { clipsChildren, isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
 import { paintShows } from '@open-pencil/scene-graph/paints'
 import { regionFills } from '@open-pencil/scene-graph/vector-network'
@@ -43,11 +43,25 @@ export function showsBackgroundBlur(graph: SceneGraph, node: SceneNode): boolean
 }
 
 /**
+ * Why a layer's shadows draw no spread, as Figma's Spread field says it: the layer's type never
+ * spreads (text, vectors, stars, polygons, lines, booleans), or a frame, group, or component has
+ * no visible fill, or it does not clip. Figma desktop, live: an unclipped frame with a fill says it
+ * does not clip, a group or an empty clipped frame that it has no fill.
+ */
+export type ShadowSpreadBlocker = 'type' | 'fill' | 'clip'
+
+/** What keeps a layer's shadows from spreading, or null when they spread. */
+export function shadowSpreadBlocker(node: SceneNode): ShadowSpreadBlocker | null {
+  if (!isLayerContainer(node)) return shadowSpreads(node) ? null : 'type'
+  if (!fillsCastShadow(node)) return 'fill'
+  return clipsChildren(node) ? null : 'clip'
+}
+
+/**
  * The spread a shadow draws with. Figma draws it only where the shadow follows the layer's own
  * outline: a shape whose type spreads, or a filled frame that clips. An unclipped or empty frame
  * casts its children's silhouette unspread, though its render bounds count the spread.
  */
 export function shadowSpread(node: SceneNode, effect: Pick<Effect, 'spread'>): number {
-  if (!isLayerContainer(node)) return shadowSpreadOf(node, effect)
-  return clipsChildren(node) && fillsCastShadow(node) ? effect.spread : 0
+  return shadowSpreadBlocker(node) === null ? effect.spread : 0
 }

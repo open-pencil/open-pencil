@@ -10,6 +10,7 @@ import { colorVariableWithModes } from '#fig-tests/helpers/variables'
 import { createArchiveDocumentReader } from '#fig/document/read'
 import { materializeVariableResources } from '#fig/document/variables'
 
+import { guid } from '@open-pencil/test-support/fig/guid'
 import { readFixtureBytes } from '@open-pencil/test-support/paths'
 
 /** The fixtures that define variables: collections with modes, aliases, and Figma's own tokens. */
@@ -47,3 +48,22 @@ test.each([[[10, 99]], [[99]]])(
     expect(differences).toEqual([])
   }
 )
+
+// OpenPencil 0.17 saved such duplicates when a paste brought in a variable the document had.
+test('the first of two collections sharing a library key and version answers for it', async () => {
+  const [collection, variable] = colorVariableWithModes([10])
+  const published = { key: 'theme', version: '1' }
+  const records = [
+    { ...collection, ...published },
+    { ...collection, ...published, guid: guid(5) },
+    { ...variable, variableSetID: { assetRef: published } }
+  ]
+  const expected = readerVariables(records, materializeVariableResources)
+  const { values, differences } = variableDifferences(
+    expected,
+    await readVariablesWithCrate(new Uint8Array(await figArchiveOf(records))),
+    Infinity
+  )
+  expect(differences).toEqual([])
+  expect(values).toBeGreaterThan(0)
+})

@@ -1,0 +1,12 @@
+{
+  "attachImages": "Dołącz obrazy",
+  "removeImageAttachment": "Usuń obraz {name}",
+  "dropImagesToAttach": "Upuść obrazy, aby je dołączyć",
+  "dropImagesAfterReply": "Dołącz obrazy po odpowiedzi",
+  "dropImagesLimit": "Do {count} obrazów na wiadomość",
+  "viewAttachment": "Wyświetl załącznik {name}",
+  "attachmentPreview": "Podgląd załącznika",
+  "closeAttachmentPreview": "Zamknij podgląd załącznika",
+  "attachmentImageType": "Wybierz obraz PNG, JPEG lub WebP.",
+  "attachmentImageSize": "Obrazy mogą mieć maksymalnie 20 MB."
+}

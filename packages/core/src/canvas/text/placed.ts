@@ -44,6 +44,8 @@ export interface LaidOutGlyph {
   lineLeft: number
   /** The font that drew it, or `null` when the shaper may have used another. */
   source: GlyphOutlineSource | null
+  /** Set when no font confirmed the glyph, so `source` stands in for the one that drew it. */
+  substituted?: boolean
 }
 
 /**
@@ -391,7 +393,8 @@ function reshapedGlyphs(
       firstCharacter: outline.start + glyph.cluster,
       advance,
       lineLeft,
-      source: outline.source
+      source: outline.source,
+      substituted: true
     }
     x += advance
     return placed
@@ -426,7 +429,8 @@ function runGlyphs(
       firstCharacter: characterAt(run.offsets[index]),
       advance: run.positions[(index + 1) * 2] - x,
       lineLeft,
-      source: outline?.source ?? null
+      source: outline?.source ?? null,
+      ...(outline?.glyphs ? { substituted: true } : {})
     }
   })
 }

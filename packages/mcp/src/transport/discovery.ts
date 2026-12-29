@@ -4,7 +4,7 @@ import { Socket } from 'node:net'
 import * as v from 'valibot'
 
 import { writeFileAtomic } from '@open-pencil/core/node/fs'
-import { errorMessage } from '@open-pencil/std/errors'
+import { errorMessage, hasErrorCode } from '@open-pencil/std/errors'
 import { DEADLINE_MS, SECOND_MS } from '@open-pencil/std/timing'
 
 import { MCP_TOOL_SCOPES, type MCPToolScope } from '#mcp/tool/scope'
@@ -104,7 +104,8 @@ export async function readDiscoveryFile(
   try {
     raw = await readFile(path, 'utf-8')
   } catch (e) {
-    if (!isEnoent(e)) process.stderr.write(`  Discovery: read warning (${errorMessage(e)})\n`)
+    if (!hasErrorCode(e, 'ENOENT'))
+      process.stderr.write(`  Discovery: read warning (${errorMessage(e)})\n`)
     return null
   }
 
@@ -131,7 +132,7 @@ export async function removeDiscoveryFile(port: number = mcpFilesPort()): Promis
   try {
     await unlink(path)
   } catch (e) {
-    if (!isEnoent(e)) throw e
+    if (!hasErrorCode(e, 'ENOENT')) throw e
   }
 }
 
@@ -208,10 +209,9 @@ function probeSocket(socketPath: string): Promise<'connected' | 'refused' | 'den
     const timer = setTimeout(() => finish('unknown'), SECOND_MS)
     socket.once('connect', () => finish('connected'))
     socket.once('error', (err) => {
-      const code = (err as NodeJS.ErrnoException).code
-      if (code === 'ECONNREFUSED') finish('refused')
+      if (hasErrorCode(err, 'ECONNREFUSED')) finish('refused')
       // Something is there that this process may not reach, as in a sandbox: never stale.
-      else if (code === 'EPERM' || code === 'EACCES') finish('denied')
+      else if (hasErrorCode(err, 'EPERM', 'EACCES')) finish('denied')
       else finish('unknown')
     })
     try {
@@ -247,7 +247,7 @@ export async function removeStaleSocket(
   // A misconfigured OPENPENCIL_MCP_SOCKET could point at a regular file;
   // we must never delete non-socket paths.
   const stat = await lstat(socketPath).catch((e) => {
-    if (isEnoent(e)) return null
+    if (hasErrorCode(e, 'ENOENT')) return null
     throw e
   })
   if (!stat) return
@@ -262,8 +262,8 @@ export async function removeStaleSocket(
   try {
     await unlink(socketPath)
   } catch (e) {
-    if (e instanceof Error && 'code' in e && (e as NodeJS.ErrnoException).code !== 'ENOENT') {
-      process.stderr.write(`Failed to remove stale socket: ${e.message}\n`)
+    if (!hasErrorCode(e, 'ENOENT')) {
+      process.stderr.write(`Failed to remove stale socket: ${errorMessage(e)}\n`)
     }
   }
 }
@@ -278,13 +278,6 @@ function isProcessAlive(pid: number): boolean {
     process.kill(pid, 0)
     return true
   } catch (e) {
-    if (e instanceof Error && 'code' in e && (e as NodeJS.ErrnoException).code === 'ESRCH') {
-      return false
-    }
-    return true
+    return !hasErrorCode(e, 'ESRCH')
   }
-}
-
-function isEnoent(e: unknown): boolean {
-  return e instanceof Error && 'code' in e && (e as NodeJS.ErrnoException).code === 'ENOENT'
 }

@@ -27,6 +27,7 @@ import {
 import { loopReferences } from './loops/references'
 import { applyDerivedBounds, applyPropertyClaims, createClaimContext } from './occurrence/claims'
 import { createOccurrence, type Subtree } from './occurrence/create'
+import { createFitQueue } from './occurrence/fit'
 import { createModeScopes, type ModeScope, type SavedSizeUse } from './occurrence/modes'
 import { isRootGuid, pathError, SegmentError } from './occurrence/path'
 import { resolveRoot, type RootResolution } from './occurrence/root'
@@ -34,7 +35,8 @@ import {
   expandedComponentOf,
   laidOutAround,
   placedRootRecord,
-  rootClaimsWhereExpanded
+  rootClaimsWhereExpanded,
+  swappedFit
 } from './occurrence/swapped'
 import type { InstanceOccurrence, InterpretInstanceOptions } from './occurrence/types'
 import { applyPlacedConstraints } from './resize'
@@ -43,12 +45,15 @@ import {
   createInterpreterIndex,
   findStaticSegment,
   idOf,
+  isSlotFrame,
   recordMatches,
+  recordTree,
   resolvesInSourceComponent,
   terminalComponent,
+  tooDeepLayers,
   type InterpreterIndex
 } from './source-index'
-import { assignedSlotContent } from './types'
+import { assignedSlotContent, MAX_LAYER_DEPTH, uniformScaleOf } from './types'
 
 /**
  * Figma's instance model reduces to three things: an instance expands its component's
@@ -152,6 +157,12 @@ function discoverChoices(
 }
 
 /** The record whose layer or default chose a component, and its rank in the read. */
+/** Where the swapped layers an occurrence's subtree queued begin, and whether it fits them. */
+interface FitsBelow {
+  fitsFrom: number
+  fits: boolean
+}
+
 interface Choice {
   ownerId: string
   rank: number
@@ -176,6 +187,28 @@ function interpretRoot(
   const entries: Entry[] = []
   const modeScopes = createModeScopes(index)
   const claimContext = createClaimContext(index, options, handling.dropped)
+  /** Swapped layers waiting for the claims of the owner that chose their replacement. */
+  const fits = createFitQueue()
+
+  /** Leave a swapped layer's size to the owner that chose its replacement. */
+  const awaitSwappingOwner = (swapped: {
+    raw: NodeChange
+    source: NodeChange
+    occurrence: InstanceOccurrence
+    expanded: ReturnType<typeof expandedComponentOf>
+    choice: Choice | undefined
+    rank: number
+    chosenAt: number | undefined
+  }): void => {
+    const { raw, source, occurrence, expanded, choice, rank, chosenAt } = swapped
+    // A component expanded as an instance's base is fitted, if at all, as that instance.
+    if (chosenAt !== undefined) return
+    // A component its own record or a property's default chose waits for its parent at least,
+    // whose layout it fills in, not for a sibling finishing at the same rank.
+    const ownerRank = Math.min(choice?.rank ?? rank, rank - 1)
+    const fit = swappedFit(sources, raw, source, occurrence, expanded, ownerRank)
+    if (fit) fits.wait(fit)
+  }
 
   /** A layer written against a component that an outer decision replaced is stale, not wrong. */
   const isStaleLayer = ({ boundary }: StructuralLayer): boolean =>
@@ -186,12 +219,14 @@ function interpretRoot(
   /**
    * An address that resolves to nothing is a record Figma kept after deleting the node it
    * named, and a swap is no different: its replacement can be present while the layer it
-   * replaced is gone. An ambiguous address means the path is wrong, which stays fatal.
+   * replaced is gone. An ambiguous address means the path is wrong, which stays fatal, except in
+   * slot content: the search there is the reader's own, so it never keeps a file from opening.
    */
   const unresolvedStructural = (layer: StructuralLayer, cause: SegmentError): void => {
     if (cause.count === 0 && isStaleLayer(layer)) return
     const error = pathError(layer.owner.id, layer.owner.mainComponentId, layer.declaredPath, cause)
-    if (cause.count !== 0 || !options.onUnresolvedAssignment) throw error
+    const fatal = cause.count !== 0 && !layer.slotSearch
+    if (fatal || !options.onUnresolvedAssignment) throw error
     layer.owner.unresolved.push({
       ...error.diagnostic,
       assignments: structuredClone(layer.assignments)
@@ -204,21 +239,59 @@ function interpretRoot(
     layers: readonly StructuralLayer[]
   ): Map<string, StructuralLayer[]> => {
     const routed = new Map<string, StructuralLayer[]>()
+    const route = (childId: string, layer: StructuralLayer) => {
+      const bucket = routed.get(childId)
+      if (bucket) bucket.push(layer)
+      else routed.set(childId, [layer])
+    }
     for (const layer of layers) {
       const [segment] = layer.path
       const { count, topChild } = findStaticSegment(index, id, segment)
       if (!topChild?.guid) {
-        unresolvedStructural(layer, new SegmentError(count, segment))
+        // A layer of slot content is found once the slot frame holding it knows its content.
+        // One slot branch finding nothing was speculative, unless every branch does; two
+        // matches are a wrong path.
+        const slots = count === 0 ? slotFramesBelow(id) : []
+        const search = layer.slotSearch
+        if (slots.length > 0) {
+          const shared = search ?? { open: 0, found: false }
+          shared.open += search ? slots.length - 1 : slots.length
+          for (const childId of slots) route(childId, { ...layer, slotSearch: shared })
+        } else if (count !== 0 || !search) {
+          unresolvedStructural(layer, new SegmentError(count, segment))
+        } else {
+          search.open -= 1
+          if (search.open === 0 && !search.found)
+            unresolvedStructural(layer, new SegmentError(count, segment))
+        }
         continue
       }
-      const childId = guidToString(topChild.guid)
+      if (layer.slotSearch) {
+        // A second slot branch holding it makes the address as ambiguous as two matches in one.
+        if (layer.slotSearch.found) {
+          unresolvedStructural(layer, new SegmentError(2, segment))
+          continue
+        }
+        layer.slotSearch.found = true
+      }
       const direct = recordMatches(topChild, segment)
-      const next = { ...layer, path: direct ? layer.path.slice(1) : layer.path }
-      const bucket = routed.get(childId)
-      if (bucket) bucket.push(next)
-      else routed.set(childId, [next])
+      route(guidToString(topChild.guid), {
+        ...layer,
+        path: direct ? layer.path.slice(1) : layer.path,
+        slotSearch: undefined
+      })
     }
     return routed
+  }
+
+  /** The direct children of `id` that are, or hold outside any instance, a slot frame. */
+  const slotFramesBelow = (id: string): string[] => {
+    const shape = recordTree(index)
+    const holdsSlot = (record: NodeChange): boolean =>
+      isSlotFrame(record) || (!shape.isInstance(record) && shape.childrenOf(record).some(holdsSlot))
+    return (children.get(id) ?? []).flatMap((child) =>
+      child.guid && holdsSlot(child) ? [guidToString(child.guid)] : []
+    )
   }
 
   /** Bind the record's fields from the enclosing component scope, recording provenance. */
@@ -325,6 +398,7 @@ function interpretRoot(
     // is checked as it is entered: an instance read on its own can reach a loop through the slot
     // content it assigns, whose layers are listed before any choice inside them is made.
     if (chosenAt === undefined) handling.loops?.ensure(id, reportLeftOut)
+    const fitsFrom = fits.mark()
     const record = bindRecord(raw, bindings)
     const { source } = record
     const entered = raw.type === 'SYMBOL' || chosenAt !== undefined
@@ -375,8 +449,12 @@ function interpretRoot(
       const claims = [...ownModeClaims(placed), ...overrideClaims]
       const pinsSize = laidOutAround(raw, expanded)
       finishOccurrence(occurrence, subtree.base, placed, claims, rank, !subtree.dangling, modes, {
-        pinsSize
+        pinsSize,
+        fitsFrom,
+        // A component standing in as an instance's base leaves its layers to that instance.
+        fits: chosenAt === undefined
       })
+      awaitSwappingOwner({ raw, source: placed, occurrence, expanded, choice, rank, chosenAt })
       for (const diagnostic of owner.unresolved)
         options.onUnresolvedAssignment?.({
           ...diagnostic,
@@ -386,6 +464,12 @@ function interpretRoot(
     } finally {
       if (entered) entries.pop()
     }
+  }
+
+  /** Expand a record one level down; instances whose components nest past the limit fail. */
+  const expandNested = (...args: Parameters<typeof expand>): InstanceOccurrence | null => {
+    if (args[3] > MAX_LAYER_DEPTH) throw tooDeepLayers()
+    return expand(...args)
   }
 
   /**
@@ -421,7 +505,8 @@ function interpretRoot(
         path: [],
         assignments: group.assignments
       }))
-    const base = expand(componentId, [], [...rootLayers, ...crossing], rank + 1, modes, chosenAt)
+    const layers = [...rootLayers, ...crossing]
+    const base = expandNested(componentId, [], layers, rank + 1, modes, chosenAt)
     // An instance standing in for a component can lead back into itself; it then shows nothing.
     if (!base) return { base: null, children: [], dangling: true }
     return { base, children: base.children }
@@ -472,7 +557,7 @@ function interpretRoot(
       if (!child.guid) throw new Error('Indexed child has no GUID')
       const childId = guidToString(child.guid)
       if (handling.dropped().has(childId)) return []
-      return expand(childId, bindings, routed.get(childId) ?? [], rank + 1, modes) ?? []
+      return expandNested(childId, bindings, routed.get(childId) ?? [], rank + 1, modes) ?? []
     })
     return { base: null, children: expanded }
   }
@@ -486,11 +571,12 @@ function interpretRoot(
     rank: number,
     derived: boolean,
     modes: ModeScope,
-    savedSize: SavedSizeUse
+    { fitsFrom, fits: fitsLayers, ...savedSize }: SavedSizeUse & FitsBelow
   ): void => {
     applyPropertyClaims(claimContext, occurrence, rank, claims)
-    applyInstanceLayoutScale(occurrence, source)
-    applyPlacedConstraints(occurrence, base, source)
+    if (fitsLayers) fits.fit(occurrence, rank, fitsFrom)
+    fits.scale(fitsFrom, uniformScaleOf(source), () => applyInstanceLayoutScale(occurrence, source))
+    fits.resize(fitsFrom, () => applyPlacedConstraints(occurrence, base, source))
     modeScopes.applySavedSize(occurrence, source, modes, savedSize)
     if (derived) {
       applyDerivedBounds(claimContext, occurrence, source)

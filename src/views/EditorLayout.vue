@@ -15,6 +15,7 @@ import { useDocumentCloseProtection } from '@/app/document/close/use'
 import { endRecoverySession, startRecoverySession } from '@/app/document/recovery/session'
 import { provideEditorStore, useFollowingEditorStore } from '@/app/editor/active-store'
 import { useLibraryService } from '@/app/libraries'
+import { watchLibraryMainComponents } from '@/app/libraries/main-component'
 import { libraryManagerOpen, libraryManagerSection } from '@/app/libraries/manager'
 import { watchLibraryUpdatesOnOpen } from '@/app/libraries/notice'
 import { offerCrashReports } from '@/app/reports/crash'
@@ -37,6 +38,7 @@ import { kickSyncEngine } from '@/app/storage/sync'
 import { activeTab, documentStores, prepareForReload } from '@/app/tabs'
 import CampaignPromptHost from '@/components/campaigns/CampaignPromptHost.vue'
 import { CloudHosts } from '@/components/cloud/integration'
+import FileConflictDialog from '@/components/document/FileConflictDialog.vue'
 import OpenURLDialog from '@/components/document/open-url/OpenURLDialog.vue'
 import UnsavedChangesDialog from '@/components/document/UnsavedChangesDialog.vue'
 import LibraryBrowserDialog from '@/components/libraries/browser/LibraryBrowserDialog.vue'
@@ -62,6 +64,7 @@ const router = useRouter()
 provideEditorStore(useFollowingEditorStore())
 provideLibraryAssetSource(useLibraryService().assetSource)
 onScopeDispose(watchLibraryUpdatesOnOpen())
+onScopeDispose(watchLibraryMainComponents())
 useAppTheme()
 useDocumentCloseProtection()
 useAutosaveFeedback()
@@ -127,6 +130,7 @@ onMounted(() => {
   <SaveToHost />
   <CloudHosts />
   <UnsavedChangesDialog />
+  <FileConflictDialog />
   <OpenURLDialog />
   <LibraryManagerDialog v-model="libraryManagerOpen" :initial-section="libraryManagerSection" />
   <LibraryBrowserDialog />

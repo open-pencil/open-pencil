@@ -39,10 +39,11 @@
   "unsupportedVariableExpressions": "OpenPencil non sa ancora valutare queste variabili, quindi i livelli mantengono i valori salvati nel file: {names}.",
   "savingDocument": "Salvataggio del documento…",
   "saveFailedRetry": "Riprova salvataggio",
-  "fileChangedOnDisk": "«{name}» è cambiato sul disco. Le modifiche non salvate vengono mantenute; salvando si sostituisce il file.",
+  "fileChangedOnDisk": "«{name}» è cambiato sul disco. Le modifiche non salvate vengono mantenute; al salvataggio ti verrà chiesto prima di sostituire il file.",
   "reloadDiscardingChanges": "Ricarica",
   "autosaveFailed": "Impossibile salvare «{name}»: {error}",
   "saveFailedTitle": "Impossibile salvare «{name}»",
   "notifySaveFailed": "Salvataggi non riusciti",
-  "notifySaveFailedHint": "Non è stato possibile salvare automaticamente un documento aperto."
+  "notifySaveFailedHint": "Non è stato possibile salvare automaticamente un documento aperto.",
+  "unexpectedError": "Si è verificato un errore imprevisto"
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 
+import { capturedTextBox } from '#dom-css/import/placement'
 import {
   applyCSSTransforms,
   designDocumentToLayers,
@@ -12,6 +13,8 @@ import type {
   DesignStyleDeclaration
 } from '#dom-css/types'
 
+import { rect } from '@open-pencil/test-support/geometry'
+
 function element(
   tagName: string,
   computedStyle: DesignStyleDeclaration,
@@ -20,8 +23,6 @@ function element(
 ): DesignElement {
   return { type: 'element', tagName, attrs: {}, children, computedStyle, layout }
 }
-
-const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height })
 
 describe('captured layout in the projection', () => {
   it('records each layer’s captured box and places top-level layers at theirs', () => {
@@ -56,6 +57,64 @@ describe('captured layout in the projection', () => {
       lines: 2,
       extent: rect(16, 16, 200, 40)
     })
+  })
+
+  it('gives wrapping text the room its widest line takes as the editor measures it', () => {
+    // The engine rounds the 311.43px line's box to 311px, and the editor sizes the line to 312px,
+    // which wraps in a box of 311.
+    const lines = [rect(0, 0, 311.43, 16), rect(0, 16, 120, 16)]
+    const description = element('p', {}, { box: rect(0, 0, 311, 32), lines }, [
+      { type: 'text', text: 'Files that use it get the update the next time they open. Soon.' }
+    ])
+    const balanced = element(
+      'p',
+      { 'text-wrap-style': 'balance' },
+      { box: rect(0, 40, 400, 32), lines: [rect(40, 40, 311.43, 16), rect(60, 56, 271, 16)] },
+      [{ type: 'text', text: 'A heading the browser balances onto two lines' }]
+    )
+    // A line that reaches well past its box, as with a wrapped line's trailing space, is no
+    // rounding: the box stays as the page has it.
+    const overrun = element(
+      'p',
+      {},
+      { box: rect(0, 80, 384, 32), lines: [rect(0, 80, 387.6, 16), rect(0, 96, 200, 16)] },
+      [{ type: 'text', text: 'You have not created any projects yet. Get started now.' }]
+    )
+    // The editor measures from where the text starts, between pixels or not.
+    const shifted = element(
+      'p',
+      {},
+      {
+        box: rect(0.6, 120, 311, 32),
+        lines: [rect(0.6, 120, 311.43, 16), rect(0.6, 136, 120, 16)]
+      },
+      [{ type: 'text', text: 'Files that use it get the update the next time they open. Soon.' }]
+    )
+    const { graph, boxes } = designDocumentToLayers({
+      type: 'document',
+      children: [description, balanced, overrun, shifted]
+    })
+    const [wrapped, narrowed, kept, moved] = graph.getChildren(graph.getPages()[0].id)
+
+    expect(boxes.get(wrapped.id)?.box.width).toBe(312)
+    expect(boxes.get(moved.id)?.box.width).toBe(312)
+    expect(boxes.get(narrowed.id)?.box).toMatchObject({ x: 40, width: 312 })
+    expect(boxes.get(kept.id)?.box.width).toBe(384)
+  })
+
+  it('leaves the lines of a block taken out of the flow out of the text it sits in', () => {
+    const inFlow = element('p', {}, { box: rect(0, 0, 300, 16), lines: [rect(0, 0, 10, 16)] })
+    const outOfFlow = element(
+      'p',
+      { position: 'absolute' },
+      { box: rect(1000, 0, 300, 16), lines: [rect(1000, 0, 10, 16)] }
+    )
+    const block = element('div', { 'text-wrap-style': 'balance' }, { box: rect(0, 0, 300, 16) }, [
+      inFlow,
+      outOfFlow
+    ])
+
+    expect(capturedTextBox(block)).toMatchObject({ lines: 1, extent: rect(0, 0, 10, 16) })
   })
 
   it('moves a balanced heading’s narrower text layer by its element’s width', () => {

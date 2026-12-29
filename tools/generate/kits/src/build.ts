@@ -7,6 +7,7 @@ import { Scanner } from '@tailwindcss/oxide'
 import { setPageBackgrounds } from '@open-pencil/core/figma-api'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
+import { measureDocumentText, measureTextHeadlessly } from '@open-pencil/core/io/formats/raster'
 import { ensureLibraryAssetKeys } from '@open-pencil/core/library'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { setDocumentThumbnail } from '@open-pencil/scene-graph/thumbnail'
@@ -110,7 +111,7 @@ export async function buildKitGraph(kit: KitDefinition): Promise<SceneGraph> {
   }
   const html = await renderKitPage(kit, sources, about)
   const cssText = await compileKitStylesheet(kit, sources, html)
-  const { graph } = await readHTMLDocument(html, {
+  const graph = await readMeasuredHTML(html, {
     cssText,
     // The stylesheet's URLs, such as its fonts', are relative to it.
     baseURL: pathToFileURL(`${dirname(sources.stylesheet)}/`).href,
@@ -123,6 +124,20 @@ export async function buildKitGraph(kit: KitDefinition): Promise<SceneGraph> {
   // Keys from the components' names, so a library published from the kit keeps each one's
   // identity from one build to the next, as instances of it update by them.
   ensureLibraryAssetKeys(graph)
+  return graph
+}
+
+/**
+ * Reads a kit's page with its text measured in its fonts, as the editor draws it, rather than
+ * estimated, so the file keeps the sizes it is drawn at.
+ */
+export async function readMeasuredHTML(
+  html: string,
+  options: Parameters<typeof readHTMLDocument>[1]
+): Promise<SceneGraph> {
+  await measureTextHeadlessly()
+  const { graph } = await readHTMLDocument(html, options)
+  await measureDocumentText(graph)
   return graph
 }
 

@@ -1,2 +1,0 @@
-- The variable mode field in Appearance and the Page section lines up with the panel's other fields, with its label above a full-width select (#2929).
-- Field labels in the properties panel no longer cut off the bottoms of letters such as g and y (#2929).

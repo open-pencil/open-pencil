@@ -34,6 +34,7 @@
   "language": "Sprache",
   "moveToPage": "Auf Seite verschieben",
   "autoArrange": "Automatisch anordnen",
+  "isometric": "Isometrisch",
   "createInstance": "Instanz erstellen",
   "hide": "Ausblenden",
   "show": "Einblenden",
@@ -81,6 +82,10 @@
   "snapToObjects": "An Objekten ausrichten",
   "snapToPixelGrid": "Am Pixelraster ausrichten",
   "renameSelection": "Auswahl umbenennen…",
+  "find": "Suchen…",
+  "findNext": "Weitersuchen",
+  "findPrevious": "Rückwärts suchen",
+  "findAndReplace": "Suchen und ersetzen…",
   "rulers": "Lineale",
   "minimap": "Minikarte",
   "hideMinimap": "Minikarte ausblenden",
@@ -110,5 +115,6 @@
   "community": "Community auf Discord",
   "github": "OpenPencil auf GitHub",
   "newBoard": "Neues Board",
-  "toggleAIChat": "KI-Chat umschalten"
+  "toggleAIChat": "KI-Chat umschalten",
+  "playSelectedFrame": "Ausgewählten Rahmen abspielen"
 }

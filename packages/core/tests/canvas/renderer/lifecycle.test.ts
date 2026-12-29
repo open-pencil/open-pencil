@@ -18,6 +18,7 @@ import { destroyRenderer } from '#core/canvas/renderer/lifecycle'
 import { createCompiledShaders } from '#core/canvas/renderer/shaders'
 import { createWholeScenePicture } from '#core/canvas/renderer/state'
 import { RenderedBoundsCache } from '#core/canvas/renderer/visual-bounds'
+import { TextMatchStage } from '#core/canvas/text-matches/stage'
 import { createTextCaches } from '#core/canvas/text/caches'
 import { TextPreparationCache } from '#core/canvas/text/preparation/cache'
 import { getCanvasKit } from '#core/canvaskit'
@@ -150,6 +151,7 @@ function createRenderer() {
     nodePictures: new Map(),
     renderedBounds: new RenderedBoundsCache(),
     issueMarkerStage: new IssueMarkerStage(),
+    textMatchStage: new TextMatchStage(),
     layoutGrids: new LayoutGridOverlay(),
     wholeScene: createWholeScenePicture(),
     tiledScene: asDouble<SkiaRenderer['tiledScene']>({ destroy: mock() }),

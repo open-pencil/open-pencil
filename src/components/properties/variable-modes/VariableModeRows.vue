@@ -12,7 +12,7 @@ import type { AppSelectGroup } from '@/components/ui/select/select'
 import { AUTO_MODE, autoModeLabel } from './labels'
 
 /**
- * A field for each collection the layers can show a mode of, such as a frame's theme: its name as
+ * A field for each collection the layers set a mode of, such as a frame's theme: its name as
  * the label, as the panel's other fields have, over a select of Auto (the inherited mode, which
  * also clears one the layers set) or a mode, across the panel so long names fit.
  */

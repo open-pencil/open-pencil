@@ -1,3 +1,4 @@
+import { readTailwindStylesheet } from '#dom-css/tailwind/stylesheets'
 import { compile } from 'tailwindcss'
 
 export interface CompileTailwindCSSOptions {
@@ -47,8 +48,8 @@ function normalizeClasses(classes: string | Iterable<string>): string[] {
 }
 
 async function loadTailwindStylesheet(id: string): Promise<string> {
-  const stylesheet = id === 'tailwindcss' ? 'tailwindcss/index.css' : id
-  const url = new URL(import.meta.resolve(stylesheet))
+  if (id === 'tailwindcss') return readTailwindStylesheet('index.css')
+  if (id.startsWith('tailwindcss/')) return readTailwindStylesheet(id.slice('tailwindcss/'.length))
   const { readFile } = await import(/* @vite-ignore */ 'node:fs/promises')
-  return readFile(url, 'utf8')
+  return readFile(new URL(import.meta.resolve(id)), 'utf8')
 }

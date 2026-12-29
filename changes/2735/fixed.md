@@ -1,1 +1,0 @@
-- Reload browser-opened files replaced with an older timestamp or a changed size.

@@ -116,7 +116,7 @@ export function shaderCSS(tree: ComponentElement): string {
       shader
         ? [
             `.${className} { isolation: isolate;${shader.positioned ? '' : ' position: relative;'} }`,
-            `.${shader.className} { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none; }`
+            `.${shader.className} { position: absolute; inset: 0; z-index: -1; border-radius: inherit; corner-shape: inherit; overflow: hidden; pointer-events: none; }`
           ]
         : []
     )

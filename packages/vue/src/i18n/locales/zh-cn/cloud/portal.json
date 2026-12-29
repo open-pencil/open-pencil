@@ -45,6 +45,7 @@
   "failureUnavailable": "服务器出现问题。请稍后重试。",
   "failureCancelled": "登录已取消。",
   "failureEnrollmentClosed": "此服务器不接受新账号。",
+  "failureEmailUnverified": "你的服务提供方尚未验证此电子邮件地址。请先在那里完成验证，然后重新登录。",
   "checkEmailTitle": "请查收邮件",
   "checkEmailDescription": "我们已向 {email} 发送链接。请在此设备上打开链接以完成账号创建。",
   "sendAgain": "重新发送",

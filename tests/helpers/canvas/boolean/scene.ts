@@ -154,3 +154,45 @@ export function createBooleanGradientRefitScene(graph: SceneGraph, pageId: strin
     height: 120
   }).id
 }
+
+export function createBooleanFilledFrameRefitScene(graph: SceneGraph, pageId: string): string {
+  const row = graph.createNode('FRAME', pageId, {
+    name: 'Row',
+    x: 20,
+    y: 40,
+    width: 160,
+    height: 120,
+    layoutMode: 'HORIZONTAL'
+  })
+  const filled = graph.createNode('FRAME', row.id, {
+    name: 'Filled frame',
+    width: 160,
+    height: 120,
+    layoutGrow: 1,
+    layoutAlignSelf: 'STRETCH'
+  })
+  const border = graph.createNode('BOOLEAN_OPERATION', filled.id, {
+    name: 'Border',
+    width: 160,
+    height: 120,
+    booleanOperation: 'SUBTRACT',
+    fills: [solid(0.23, 0.51, 0.96)]
+  })
+  graph.createNode('RECTANGLE', border.id, {
+    name: 'Outer',
+    width: 160,
+    height: 120,
+    horizontalConstraint: 'STRETCH',
+    verticalConstraint: 'STRETCH'
+  })
+  graph.createNode('RECTANGLE', border.id, {
+    name: 'Inner',
+    x: 16,
+    y: 16,
+    width: 128,
+    height: 88,
+    horizontalConstraint: 'STRETCH',
+    verticalConstraint: 'STRETCH'
+  })
+  return row.id
+}

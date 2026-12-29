@@ -24,6 +24,7 @@ const rows = AI_PROVIDERS.filter((provider) => !SEPARATE.has(provider.id))
     models: models(provider),
     keyURL: provider.keyURL || null,
     signIn: provider.signInOnly === true,
+    desktopOnly: provider.desktopOnly === true,
     endpoint: provider.supportsCustomBaseURL === true
   }))
 </script>
@@ -46,8 +47,11 @@ const rows = AI_PROVIDERS.filter((provider) => !SEPARATE.has(provider.id))
         <td>
           <template v-if="row.signIn">Sign in, in the desktop app</template>
           <template v-else-if="row.endpoint">Your server's base URL and key</template>
-          <a v-else-if="row.keyURL" :href="row.keyURL" target="_blank" rel="noreferrer">API key</a>
-          <template v-else>API key</template>
+          <template v-else>
+            <a v-if="row.keyURL" :href="row.keyURL" target="_blank" rel="noreferrer">API key</a>
+            <template v-else>API key</template>
+            <template v-if="row.desktopOnly">, in the desktop app</template>
+          </template>
         </td>
       </tr>
     </tbody>

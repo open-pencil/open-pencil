@@ -35,7 +35,7 @@ Apri **Risorse** in cima al pannello di sinistra. Elenca i componenti del tuo fi
 
 - Fai clic su un componente per inserirlo, o trascinalo sulla tela.
 - Scrivi nel campo di ricerca per trovarne uno per nome.
-- I pulsanti accanto alla ricerca passano dalla vista a griglia a quella a elenco e aprono le [librerie](./component-libraries).
+- I pulsanti accanto alla ricerca passano dalla vista a griglia a quella a elenco e aprono le [librerie](/user-guide/component-libraries).
 
 </GuideLegend>
 
@@ -114,4 +114,4 @@ Un [comportamento](./behaviours) trasforma un componente in un pulsante, interru
 
 ## Condividere componenti tra file
 
-Per usare gli stessi componenti in più file, pubblicali come [libreria di componenti](./component-libraries).
+Per usare gli stessi componenti in più file, pubblicali come [libreria di componenti](/user-guide/component-libraries).

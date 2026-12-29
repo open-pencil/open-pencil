@@ -1,1 +1,0 @@
-- Stop timed-out automation requests from opening documents after cancellation.

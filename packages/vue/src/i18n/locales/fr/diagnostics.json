@@ -111,6 +111,7 @@
   "reportFailed": "Impossible d’envoyer le rapport. Vérifiez votre connexion et réessayez.",
   "reportFilesFailed": "Le rapport a été envoyé, mais le document n’a pas pu être téléversé.",
   "reportDocumentFailed": "Impossible de joindre le document. Vous pouvez envoyer le rapport sans lui.",
+  "reportDocumentTooLarge": "Le document dépasse {limit} et ne peut donc pas être joint. Vous pouvez envoyer le rapport sans lui.",
   "reportUnexpectedError": "Une erreur s’est produite dans OpenPencil.",
   "reportPanic": "OpenPencil a rencontré une erreur interne lors de sa dernière exécution.",
   "reportCrashed": "OpenPencil s’est fermé de façon inattendue après une erreur."

@@ -10,6 +10,7 @@ import type {
   DesignStyleDeclaration
 } from '@open-pencil/dom-css'
 import { svgDataURL } from '@open-pencil/scene-graph/images'
+import { rect } from '@open-pencil/test-support/geometry'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 function element(
@@ -19,8 +20,6 @@ function element(
 ): DesignElement {
   return { type: 'element', tagName: 'div', attrs: {}, children, computedStyle, layout }
 }
-
-const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height })
 const box = (width: number, height: number) => ({ width: `${width}px`, height: `${height}px` })
 
 describe('CSS mask icons', () => {

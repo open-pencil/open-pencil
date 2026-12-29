@@ -35,7 +35,7 @@ Abre **Recursos** en la parte superior del panel izquierdo. Muestra los componen
 
 - Haz clic en un componente para colocarlo, o arrástralo al lienzo.
 - Escribe en el campo de búsqueda para encontrar uno por su nombre.
-- Los botones junto a la búsqueda cambian entre cuadrícula y lista, y abren las [bibliotecas](./component-libraries).
+- Los botones junto a la búsqueda cambian entre cuadrícula y lista, y abren las [bibliotecas](/user-guide/component-libraries).
 
 </GuideLegend>
 
@@ -114,4 +114,4 @@ Un [comportamiento](./behaviours) convierte un componente en un botón, interrup
 
 ## Compartir componentes entre archivos
 
-Para usar los mismos componentes en varios archivos, publícalos como una [biblioteca de componentes](./component-libraries).
+Para usar los mismos componentes en varios archivos, publícalos como una [biblioteca de componentes](/user-guide/component-libraries).

@@ -3,6 +3,10 @@
   "saveBeforeClosing": "Änderungen an „{name}“ speichern?",
   "saveBeforeClosingDescription": "Wenn du ohne Speichern schließt, werden deine Änderungen verworfen.",
   "discard": "Nicht speichern",
+  "replaceChangedFile": "„{name}“ wurde auf dem Datenträger geändert. Ersetzen?",
+  "replaceChangedFileDescription": "Ein anderes Programm hat diese Datei geändert, nachdem du sie geöffnet hast. Beim Ersetzen gehen diese Änderungen verloren, beim Neuladen deine.",
+  "replaceFile": "Ersetzen",
+  "reloadFile": "Neu laden",
   "importLabel": "Importieren",
   "importHTMLCSS": "HTML/CSS importieren",
   "importHTMLCSSDescription": "HTML sowie optionales CSS oder kompiliertes Tailwind-CSS einfügen.",
@@ -77,5 +81,11 @@
   "deleteDocumentDescription": "Das Dokument wird für alle gelöscht, die es öffnen können. Das lässt sich nicht rückgängig machen.",
   "deleteDocumentFailed": "„{name}“ konnte nicht gelöscht werden. Versuche es erneut.",
   "saveAsPrompt": "Speichern unter:",
-  "browserFileAPINotSupported": "Dein Browser unterstützt die lokale Datei-API nicht. Dateien werden heruntergeladen, statt direkt gespeichert zu werden."
+  "browserFileAPINotSupported": "Dein Browser unterstützt die lokale Datei-API nicht. Dateien werden heruntergeladen, statt direkt gespeichert zu werden.",
+  "preparingDocument": "Dokument wird vorbereitet",
+  "designFileType": "Designdatei",
+  "libraryFileType": "Bibliotheksdatei",
+  "figmaFileType": "Figma-Datei",
+  "figJamFileType": "FigJam-Board",
+  "figmaSlidesFileType": "Figma-Slides-Präsentation"
 }

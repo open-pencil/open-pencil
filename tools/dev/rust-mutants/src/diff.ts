@@ -6,7 +6,7 @@ export interface DiffOptions {
 
 function git(cwd: string, args: string[], allowed: number[] = [0]): string {
   const proc = Bun.spawnSync(['git', ...args], { cwd, stdout: 'pipe', stderr: 'pipe' })
-  if (!allowed.includes(proc.exitCode)) {
+  if (proc.exitCode === null || !allowed.includes(proc.exitCode)) {
     throw new Error(`git ${args.join(' ')} failed: ${proc.stderr.toString()}`)
   }
   return proc.stdout.toString()

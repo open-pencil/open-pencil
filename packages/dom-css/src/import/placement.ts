@@ -57,6 +57,9 @@ const SIZING_MODE_FIELDS = SIZE_FIELDS.filter((field) => field !== 'width' && fi
 
 const PAGE_ORIGIN: Rect = { x: 0, y: 0, width: 0, height: 0 }
 
+/** How far past its rounded box a line may reach and still be in it, in pixels. */
+const ROUNDING = 1
+
 /** The element's own box, when its layout was recorded, and the extent of its words. */
 export function capturedBox(element: DesignElement): CapturedBox | undefined {
   const layout = element.layout
@@ -69,6 +72,19 @@ export function capturedBox(element: DesignElement): CapturedBox | undefined {
 }
 
 /**
+ * The lines of the text an element holds: its own, or, for text blocks one text layer joins, as a
+ * heading and its description are, those of the blocks it holds.
+ */
+function textLines(element: DesignElement): Rect[] {
+  const own = element.layout?.lines
+  if (own && own.length > 0) return own
+  // A block taken out of the flow becomes a layer of its own, not part of this text.
+  return element.children.flatMap((child) =>
+    child.type === 'element' && !isOutOfFlow(child) ? textLines(child) : []
+  )
+}
+
+/**
  * The box of the text an element holds: across, its content box, inside its padding and
  * borders, which its lines wrap to; down, the lines themselves, which start lower than the
  * content box when the element aligns its content, as a table cell does by `vertical-align`.
@@ -78,21 +94,32 @@ export function capturedBox(element: DesignElement): CapturedBox | undefined {
  * each line breaks it the same way.
  */
 export function capturedTextBox(element: DesignElement): CapturedBox | undefined {
-  const layout = element.layout
-  if (!layout?.lines || layout.lines.length === 0) return undefined
+  const box = element.layout?.box
+  const lines = textLines(element)
+  if (!box || lines.length === 0) return undefined
+  const layout = { box, lines }
   const style = mergedStyle(element)
   const insets = contentInsets(style)
   const extent = computeBounds(layout.lines)
   const wrapStyle = pickStyle(style, 'text-wrap-style')?.trim()
   const narrowed = layout.lines.length > 1 && (wrapStyle === 'balance' || wrapStyle === 'pretty')
+  // The engine rounds boxes to the nearest whole pixel but not the lines it sets in them, and the
+  // editor sizes text up to the next whole pixel: where that leaves the widest line up to a pixel
+  // past the box, the box takes it, or a line that fit on the page wraps. Lines further past it,
+  // as with a wrapped line's trailing space, stay as the page has them. The editor measures the
+  // lines from where the text starts, which may lie between pixels.
+  const x = layout.box.x + insets.left
+  const content = layout.box.width - insets.left - insets.right
+  const reach = Math.ceil(extent.x + extent.width - x)
+  const rounded = reach - content <= ROUNDING
   const room = {
-    x: layout.box.x + insets.left,
+    x,
     y: extent.y,
-    width: layout.box.width - insets.left - insets.right,
+    width: rounded ? Math.max(content, reach) : content,
     height: extent.height
   }
   return {
-    box: narrowed ? { ...room, x: extent.x, width: extent.width } : room,
+    box: narrowed ? { ...room, x: extent.x, width: Math.ceil(extent.width) } : room,
     lines: layout.lines.length,
     extent,
     ...(narrowed && { room })

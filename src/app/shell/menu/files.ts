@@ -9,6 +9,7 @@ import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import { MAX_REMOTE_FILE_BYTES, readBoundedBody } from '@open-pencil/core/io/remote'
 import { errorMessage, isAbortError } from '@open-pencil/std/errors'
 import { anySignal, untilAborted } from '@open-pencil/std/timing'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 import { setOpenPencilOpenFileHandler } from '@/app/browser-bridge'
 import { resolveBrowserFileURL } from '@/app/document/io/browser'
@@ -153,7 +154,9 @@ export async function readTauriDesignFile(path: string): Promise<TauriDesignFile
 
 export async function chooseTauriOpenPaths(): Promise<string[]> {
   const paths = await open({
-    filters: [{ name: 'Design file', extensions: READABLE_DOCUMENT_EXTENSIONS }],
+    filters: [
+      { name: messageStores.files.get().designFileType, extensions: READABLE_DOCUMENT_EXTENSIONS }
+    ],
     multiple: true
   })
   if (!paths) return []
@@ -180,7 +183,9 @@ async function readOrPickDesignFile(
   }
   const picked = await open({
     defaultPath: path,
-    filters: [{ name: 'Design file', extensions: READABLE_DOCUMENT_EXTENSIONS }]
+    filters: [
+      { name: messageStores.files.get().designFileType, extensions: READABLE_DOCUMENT_EXTENSIONS }
+    ]
   })
   if (typeof picked !== 'string') return null
   return { ...(await readTauriDesignFile(picked)), path: picked }
@@ -239,7 +244,7 @@ export async function openFileDialog() {
         multiple: true,
         types: [
           {
-            description: 'Design file',
+            description: messageStores.files.get().designFileType,
             // Every format the app opens, by extension, as the other pickers list them.
             accept: { 'application/octet-stream': DESIGN_FILE_SUFFIXES }
           }

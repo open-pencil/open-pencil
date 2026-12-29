@@ -102,7 +102,8 @@ const groups = computed(() => {
     options: AI_PROVIDERS.filter(
       (provider) =>
         // Signing in returns to a port on this computer, which only the desktop app can open.
-        (IS_TAURI || !provider.signInOnly) &&
+        // A provider that answers no browser requests is likewise the desktop app's.
+        (IS_TAURI || (!provider.signInOnly && !provider.desktopOnly)) &&
         // Cloud's AI service is offered while the Home server has one, and kept when chosen.
         (provider.id !== OPENPENCIL_AI_PROVIDER ||
           cloudAIAvailable.value ||

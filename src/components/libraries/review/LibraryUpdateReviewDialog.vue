@@ -96,7 +96,7 @@ async function loadPreview() {
   const currentRequest = ++requestId
   loading.value = true
   try {
-    const revision = await service.getRevision(value.libraryId)
+    const revision = await service.getRevision(value.libraryId, undefined, editor)
     const next = createLibraryUpdatePreview(editor.graph, instanceId, revision)
     if (currentRequest === requestId) {
       preview.value = next

@@ -6,9 +6,10 @@ import { join } from 'node:path'
 import { figThumbnailSize } from '#cli-tests/helpers/fig'
 import { runCLI } from '#cli-tests/helpers/run'
 
+import { measureDocumentText } from '@open-pencil/core/io/formats/raster'
 import { getTextMeasurer } from '@open-pencil/core/layout'
 
-import { loadDocument, measureDocumentText } from '#cli/headless'
+import { loadDocument } from '#cli/headless'
 
 setDefaultTimeout(60_000)
 describe('convert CLI', () => {

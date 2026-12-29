@@ -2,8 +2,14 @@ import { describe, expect, test } from 'bun:test'
 
 import type { VNode } from 'vue'
 
-import { sceneNodeToDesignDocument, type DesignElement } from '@open-pencil/dom-css/export'
+import {
+  CORNER_SHAPE_SUPPORT,
+  sceneNodeToDesignDocument,
+  type DesignElement,
+  type LayerMotion
+} from '@open-pencil/dom-css/export'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
+import { easingPreset } from '@open-pencil/scene-graph/variables'
 
 import { renderElement, renderNode, type IslandRenderContext } from '#vue/canvas/islands/render'
 import { createIslandState } from '#vue/canvas/islands/state'
@@ -23,6 +29,22 @@ const element = (tagName: string, attrs: Record<string, string>): DesignElement 
   attrs,
   children: [{ type: 'text', text: 'View in shadcn' }]
 })
+
+/** Runs `run` with browser globals Bun lacks, and takes them away after. */
+function withGlobals<T>(globals: Record<string, unknown>, run: () => T): T {
+  const before = Object.keys(globals).map(
+    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const
+  )
+  for (const [name, value] of Object.entries(globals))
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+  try {
+    return run()
+  } finally {
+    for (const [name, descriptor] of before)
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor)
+      else Reflect.deleteProperty(globalThis, name)
+  }
+}
 
 describe('preview island elements', () => {
   // The shadcn/ui kit links its "View in Shadcn" labels to the docs; following one in preview
@@ -46,6 +68,51 @@ describe('preview island elements', () => {
     expect(style('Switch/Knob')).toMatchObject({ 'transition-duration': '250ms' })
     expect(style('Switch/Inner/Dot')).toMatchObject({ 'transition-duration': '100ms' })
     expect(style('Other')).not.toHaveProperty('transition-duration')
+  })
+
+  test('a smoothed corner draws and moves as this browser can', () => {
+    const at = (time: number, value: number) => ({
+      time,
+      value: { type: 'FLOAT' as const, value },
+      easing: easingPreset('LINEAR')
+    })
+    const graph = new SceneGraph()
+    const card = graph.createNode('FRAME', graph.getPages()[0].id, {
+      width: 400,
+      height: 300,
+      cornerRadius: 40,
+      cornerSmoothing: 0.6,
+      keyframeTracks: { width: { operation: 'SET', keyframes: [at(0, 400), at(1, 80)] } }
+    })
+    const layer = sceneNodeToDesignDocument(graph, card.id).children[0]
+    if (layer?.type !== 'element') throw new Error('Expected an element')
+    const registered: LayerMotion[] = []
+    const timeline = {
+      playing: true,
+      register: (_path: string, _element: Element | null, motion: LayerMotion) =>
+        void registered.push(motion)
+    }
+    /** The card's style, and the motion its timeline is handed. */
+    const drawn = () => {
+      const node = renderElement({ ...context, timeline }, layer, 'Card')
+      // Vue calls this with the element once it is in the page.
+      const mounted = Array.isArray(node.ref) ? undefined : node.ref?.r
+      if (typeof mounted === 'function') mounted(null, {})
+      return { style: node.props?.style, motion: registered.at(-1) }
+    }
+    const round = withGlobals({ Element: Object }, drawn)
+    expect(round.style).toMatchObject({ 'border-radius': '40px' })
+    expect(round.style).not.toHaveProperty('corner-shape')
+    expect(round.motion).toBe(layer.motion)
+
+    const CSS = { supports: (condition: string) => condition === CORNER_SHAPE_SUPPORT }
+    const smoothed = withGlobals({ Element: Object, CSS }, drawn)
+    expect(smoothed.style).toMatchObject({
+      'border-radius': '47.12px',
+      'corner-shape': 'superellipse(1.29)'
+    })
+    expect(layer.motion?.smoothed).toBeDefined()
+    expect(smoothed.motion).toBe(layer.motion?.smoothed)
   })
 
   test('an accordion header drawn as a heading keeps its look, not the heading’s margins', () => {

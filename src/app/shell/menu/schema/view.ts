@@ -171,6 +171,12 @@ export const VIEW_MENU: AppMenuGroupSchema = {
       palette: { keywords: ['assistant', 'agent', 'chat', 'prompt'] }
     },
     { id: 'toggle-preview', feature: 'document', label: 'Preview', shortcut: 'Mod+Alt+Enter' },
+    {
+      id: 'toggle-frame-play',
+      feature: 'document',
+      label: 'Play Selected Frame',
+      palette: { keywords: ['run', 'stop', 'interact', 'in place'] }
+    },
     { type: 'separator' },
     { id: 'profiler', label: 'Profiler', checkbox: true, target: 'browser' },
     {

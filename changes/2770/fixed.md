@@ -1,1 +1,0 @@
-- Arrow heads on a curve with a handle only at its far end point along the curve instead of along its chord (#2770).

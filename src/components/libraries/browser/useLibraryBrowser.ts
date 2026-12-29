@@ -247,7 +247,7 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     loading.value = true
     try {
       const revisionId = libraries.value.find((item) => item.id === id)?.revisionId ?? undefined
-      const next = await service.getRevision(id, revisionId)
+      const next = await service.getRevision(id, revisionId, editor)
       if (current === loadRequest) revision.value = { libraryId: id, revision: next }
     } catch (cause) {
       if (current === loadRequest) toast.error(operationFailed(cause))
@@ -315,7 +315,9 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
     if (selectedId.value && source.value.graph.getNode(selectedId.value)) return
     selectedId.value = firstComponentId.value
   }
-  watch([source, firstComponentId], ensureSelection)
+  // While closed nothing here reads the source, which lists the file's components at every edit.
+  const openSource = computed(() => (libraryBrowserRequest.value ? source.value : null))
+  watch([openSource, () => openSource.value && firstComponentId.value], ensureSelection)
 
   // Each opening starts on what it was asked for, with a fresh search.
   watch(libraryBrowserRequest, (value) => {
@@ -337,7 +339,7 @@ export function useLibraryBrowser(editor: EditorStore, service: LibraryService) 
   })
 
   // Each opening builds a playground afresh, even on the component the last one showed.
-  watch([selectedId, () => source.value?.graph, libraryBrowserRequest], () => {
+  watch([selectedId, () => openSource.value?.graph, libraryBrowserRequest], () => {
     if (libraryBrowserRequest.value) buildPlayground(openedInstance())
   })
 

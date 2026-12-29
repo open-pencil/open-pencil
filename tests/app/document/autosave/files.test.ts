@@ -10,7 +10,9 @@ import { asDouble } from '@open-pencil/test-support/doubles'
 import { FileChangedOnDiskError } from '@/app/document/io/source/modified'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
-import { toast } from '@/app/shell/ui'
+
+import { settle } from '#tests/helpers/async'
+import { clearToasts } from '#tests/helpers/toasts'
 
 /** Autosave's wait after the last edit. */
 const EDIT_SAVE_DELAY_MS = 3_000
@@ -66,7 +68,7 @@ async function openFileDocument(file = fileDouble()) {
   stores.push(store)
   store.setDocumentSource('Checkout.fig', 'fig', fileHandle(file))
   // Lets the file's time be read.
-  for (let step = 0; step < 20; step++) await Promise.resolve()
+  await settle()
   return store
 }
 
@@ -92,7 +94,7 @@ afterEach(() => {
   for (const store of stores.splice(0)) store.dispose()
   appPreferences.value = structuredClone(DEFAULT_APP_PREFERENCES)
   // A refused autosave's failure notice would be the next test's.
-  for (const entry of toast.toasts.value) toast.remove(entry.id)
+  clearToasts()
 })
 
 // #2825: a document opened from a .fig file never wrote its edits back, whatever the settings.

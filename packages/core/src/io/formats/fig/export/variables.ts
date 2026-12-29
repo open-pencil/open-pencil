@@ -2,6 +2,7 @@ import * as v from 'valibot'
 
 import type { FigUnreadVariable } from '@open-pencil/fig'
 import {
+  claimNewGuid,
   collectionPluginDataNodeChange,
   easingToKiwi,
   figmaFormulaFunction,
@@ -53,9 +54,17 @@ export function assignVariableGuid(
     assignedGuidValues.add(id)
     return own
   }
-  const guid = { sessionID: 0, localID: localIdCounter.value++ }
-  assignedGuidValues.add(`${guid.sessionID}:${guid.localID}`)
-  return guid
+  return claimNewGuid(0, localIdCounter, assignedGuidValues)
+}
+
+export function variableResourceIds(graph: SceneGraph): string[] {
+  return [
+    ...graph.variables.keys(),
+    ...[...graph.variableCollections].flatMap(([collectionId, { modes }]) => [
+      collectionId,
+      ...modes.map(({ modeId }) => modeId)
+    ])
+  ]
 }
 
 export function assignVariableGuids(
@@ -138,12 +147,7 @@ export function assignSharedStyleGuids(
       assignedGuidValues.add(value)
       continue
     }
-    let guid: GUID
-    do {
-      guid = { sessionID: 1, localID: localIdCounter.value++ }
-    } while (assignedGuidValues.has(`${guid.sessionID}:${guid.localID}`))
-    nodeIdToGuid.set(style.id, guid)
-    assignedGuidValues.add(`${guid.sessionID}:${guid.localID}`)
+    nodeIdToGuid.set(style.id, claimNewGuid(1, localIdCounter, assignedGuidValues))
   }
 }
 
@@ -285,6 +289,7 @@ export function appendVariableNodeChanges(
       pluginData: collectionPluginDataNodeChange(collection, modeKey),
       key: collection.key,
       version: collection.version,
+      isPublishable: collection.hiddenFromPublishing ? false : undefined,
       ...(collection.deleted ? { isSoftDeleted: true } : {})
     })
     const variables = everyVariableIdOf(graph, collection.id).flatMap(

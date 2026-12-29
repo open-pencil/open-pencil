@@ -17,6 +17,7 @@
     "./fig/fixtures": "./src/fig/fixtures.ts",
     "./fig/guid": "./src/fig/guid.ts",
     "./fig/nested-binding": "./src/fig/nested-binding.ts",
+    "./fig/page": "./src/fig/page.ts",
     "./fig/schema": "./src/fig/schema.ts",
     "./fig/shader-definition": "./src/fig/shader-definition.ts",
     "./fig/traversal": "./src/fig/traversal.ts",
@@ -30,6 +31,7 @@
     "./library": "./src/library.ts",
     "./paths": "./src/paths.ts",
     "./png": "./src/png.ts",
+    "./scaling": "./src/scaling.ts",
     "./scene": "./src/scene.ts",
     "./sketch/archive": "./src/sketch/archive.ts",
     "./undo": "./src/undo.ts",
@@ -37,7 +39,7 @@
     "./vue/sfc": "./src/vue/sfc.ts"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   },
   "imports": {

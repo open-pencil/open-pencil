@@ -26,9 +26,11 @@ With **OpenRouter** you can also sign in instead of pasting a key.
 
 **ChatGPT** uses your ChatGPT plan instead of an API key, and its replies count toward the plan's limits. It's in the desktop app only. Signing in opens the browser and comes back to the app on `localhost:1455`, the only address OpenAI accepts, so close a running `codex login` first. The sign-in renews itself, and the list of models comes from your account. On a paid plan, the chat can also generate images with it, and each one counts against the plan's image limits.
 
+**OpenCode Go** uses your [OpenCode Go](https://opencode.ai/docs/console/go/) subscription with an API key from the OpenCode Console, and its replies count toward the plan's limits. It's in the desktop app only, since OpenCode answers no requests from a browser. Each chat is its own session to OpenCode, which keeps its prompt cache.
+
 ## In the Browser and in the Desktop App
 
-The desktop app can reach any provider, and keeps keys in your system's credential store. It also offers what the browser can't: coding agents and signing in with ChatGPT.
+The desktop app can reach any provider, and keeps keys in your system's credential store. It also offers what the browser can't: coding agents, signing in with ChatGPT, and OpenCode Go.
 
 The web app sends requests from the browser, so the provider has to allow that (CORS). The built-in providers do; for your own server or another service, check before relying on it.
 

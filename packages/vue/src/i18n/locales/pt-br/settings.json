@@ -123,5 +123,15 @@
   "cacheOther": "Outros",
   "clearCache": "Limpar cache",
   "cacheClearFailed": "Não foi possível limpar o cache.",
-  "cacheMeasureFailed": "Não foi possível medir o cache."
+  "cacheMeasureFailed": "Não foi possível medir o cache.",
+  "frameHeader": "Cabeçalho do frame",
+  "frameHeaderDescription": "O que a tela mostra ao lado dos nomes de frames e componentes. Botões “Ao passar o ponteiro” aparecem enquanto um frame está sob o ponteiro ou selecionado; os que não cabem vão para Mais.",
+  "frameHeaderMarks": "Detalhes",
+  "frameHeaderActions": "Botões",
+  "frameHeaderPlayHint": "Aparece em frames com controles ou movimento",
+  "customizeFrameHeader": "Personalizar cabeçalho do frame…",
+  "frameHeaderShowWhen": "Quando mostrar {tool}",
+  "frameHeaderAlways": "Sempre",
+  "frameHeaderOnHover": "Ao passar o ponteiro",
+  "frameHeaderOff": "Desativado"
 }

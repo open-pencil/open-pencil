@@ -209,6 +209,32 @@
         "type": "separator"
       },
       {
+        "id": "find",
+        "label": "Find…",
+        "accelerator": "CmdOrCtrl+F",
+        "feature": "document"
+      },
+      {
+        "id": "find-next",
+        "label": "Find Next",
+        "accelerator": "CmdOrCtrl+Shift+F",
+        "feature": "document"
+      },
+      {
+        "id": "find-previous",
+        "label": "Find Previous",
+        "accelerator": "CmdOrCtrl+Shift+D",
+        "feature": "document"
+      },
+      {
+        "id": "find-and-replace",
+        "label": "Find and Replace…",
+        "feature": "document"
+      },
+      {
+        "type": "separator"
+      },
+      {
         "id": "selection.selectAll",
         "label": "Select All",
         "accelerator": "CmdOrCtrl+A",
@@ -430,6 +456,11 @@
         "feature": "document"
       },
       {
+        "id": "toggle-frame-play",
+        "label": "Play Selected Frame",
+        "feature": "document"
+      },
+      {
         "type": "separator"
       },
       {
@@ -499,6 +530,31 @@
         "id": "selection.flipVertical",
         "label": "Flip Vertical",
         "accelerator": "Shift+V"
+      },
+      {
+        "id": "isometric",
+        "label": "Isometric",
+        "sub": [
+          {
+            "id": "selection.isometricTop",
+            "label": "Top Face"
+          },
+          {
+            "id": "selection.isometricLeft",
+            "label": "Left Face"
+          },
+          {
+            "id": "selection.isometricRight",
+            "label": "Right Face"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "id": "selection.isometricFlat",
+            "label": "Lay Flat"
+          }
+        ]
       },
       {
         "type": "separator"

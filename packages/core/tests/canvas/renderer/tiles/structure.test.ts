@@ -4,7 +4,9 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { RenderChunkIndex, RenderChunkPictureCache } from '#core/canvas/renderer/chunks'
 import { TileImageCache } from '#core/canvas/renderer/tiles'
+import { AwaitingTiles } from '#core/canvas/renderer/tiles/awaiting'
 import { applyStructureChanges } from '#core/canvas/renderer/tiles/structure'
+import { TileSurfacePool } from '#core/canvas/renderer/tiles/surface-pool'
 
 describe('structure changes', () => {
   test.each([{ into: 'the page' }, { into: 'a frame' }])(
@@ -28,7 +30,8 @@ describe('structure changes', () => {
         index,
         pageId,
         pictureCache: new RenderChunkPictureCache(),
-        tileCache: new TileImageCache()
+        tileCache: new TileImageCache(),
+        awaiting: new AwaitingTiles(new TileSurfacePool())
       }
       try {
         expect(applyStructureChanges(page, graph, changes, 1)).toBe(true)

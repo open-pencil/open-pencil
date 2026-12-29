@@ -3,7 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { instanceLayerId } from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 
 describe('instance descendant fill override round trip', () => {
   test('a recolored nested instance child keeps its color after a save/reload cycle', async () => {
@@ -22,7 +24,7 @@ describe('instance descendant fill override round trip', () => {
     const instance = graph.createInstance(icon.id, page.id)
     if (!instance) throw new Error('failed to create instance')
     const instancePath = graph.getChildren(instance.id)[0]
-    expect(instancePath.componentId).toBe(path.id)
+    expect(instancePath.id).toBe(instanceLayerId(instance.id, [path.id]))
 
     graph.updateNode(instancePath.id, {
       fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }]
@@ -91,10 +93,7 @@ describe('instance descendant fill override round trip', () => {
     expect(synced?.boundVariables['fills/0/color']).toBeUndefined()
     // Resetting the overrides brings back the binding the card gives its button.
     reloaded.updateNode(reloadedUse.id, {
-      instanceOverrides: { self: new Map(), descendants: new Map() }
-    })
-    reloaded.updateNode(reloadedCopy.id, {
-      instanceOverrides: { self: new Map(), descendants: new Map() }
+      instanceOverrides: { self: new Map(), layers: new Map() }
     })
     reloaded.syncInstance(reloadedUse.id)
     const reset = reloaded.getNode(reloadedCopy.id)?.boundVariables['fills/0/color']
@@ -141,5 +140,43 @@ describe('instance descendant fill override round trip', () => {
     reloaded.syncInstance(reloadedUse.id)
     const bound = reloaded.getNode(reloadedCopy.id)?.boundVariables['fills/0/color']
     expect(bound ? reloaded.variables.get(bound)?.name : undefined).toBe('accent-soft')
+  })
+
+  test('a bound fill an instance overrides is saved as the variable draws it now', async () => {
+    await initCodec()
+
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const collection = graph.createCollection('Tokens')
+    const light = { r: 0.9, g: 0.9, b: 0.9, a: 1 }
+    const accent = graph.createVariable('accent', 'COLOR', collection.id, light)
+    const card = graph.createNode('COMPONENT', page.id, { name: 'Card', width: 80, height: 30 })
+    const divider = graph.createNode('RECTANGLE', card.id, {
+      name: 'Divider',
+      width: 80,
+      height: 1,
+      fills: [{ type: 'SOLID', color: light, opacity: 1, visible: true }]
+    })
+    graph.bindVariable(divider.id, 'fills/0/color', accent.id)
+    const use = graph.createInstance(card.id, page.id, { name: 'Use', y: 100 })
+    if (!use) throw new Error('failed to create the instance')
+    const copy = graph.getChildren(use.id)[0]
+    const { recordInstanceOverride } = await import('@open-pencil/scene-graph/instances')
+    graph.updateNode(copy.id, { fills: copy.fills.map((fill) => ({ ...fill, opacity: 0.5 })) })
+    recordInstanceOverride(graph, copy.id, ['fills'])
+    // The variable changes after the override, and the copy is drawn in its new color.
+    const dark = { r: 0.1, g: 0.1, b: 0.1, a: 1 }
+    accent.valuesByMode[collection.defaultModeId] = dark
+    reconcileVariableBindings(graph)
+    const shown = graph.getNode(copy.id)?.fills[0]
+    expect(shown?.color).toEqual(dark)
+
+    const reloaded = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reloadedUse = [...reloaded.getAllNodes()].find((node) => node.name === 'Use')
+    const reloadedCopy = reloadedUse ? reloaded.getChildren(reloadedUse.id)[0] : undefined
+    const saved = reloadedCopy?.fills[0]
+    expect(saved?.opacity).toBe(shown?.opacity)
+    for (const channel of ['r', 'g', 'b'] as const)
+      expect(saved?.color[channel]).toBeCloseTo(dark[channel], 5)
   })
 })

@@ -200,3 +200,11 @@ describe('decoration paints', () => {
     ).toEqual([red.color, blue.color, blue.color])
   })
 })
+
+test.each([
+  'percent lengths',
+  'percent lengths above the baseline',
+  'percent lengths over two sizes'
+])('%s follow the font size as Figma saves them', (name) => {
+  expectFigmaRects(name, 0.02)
+})

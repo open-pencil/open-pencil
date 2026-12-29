@@ -94,9 +94,7 @@ export function createOccurrence(
       // The component's look carries over; its identity and its place in its own parent do not.
       ...(base && omit(base.properties, UNINHERITED_COMPONENT_FIELDS)),
       ...source,
-      ...(effective && source.symbolData
-        ? { symbolData: { ...source.symbolData, symbolID: effective } }
-        : {}),
+      ...(effective ? { symbolData: { ...source.symbolData, symbolID: effective } } : {}),
       ...shareVariableConsumptionMaps(base?.properties ?? {}, source)
     },
     children: expanded
