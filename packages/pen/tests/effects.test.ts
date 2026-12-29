@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { PenNode } from '@open-pencil/pen'
+import { hasInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { parseDocument } from './helpers/document'
@@ -49,6 +50,52 @@ describe('parsePenFile — effects', () => {
     expect(shadowBehind({ fill: '#3366FF55' })).toBe(false)
     expect(shadowBehind({ fill: '#3366FF55', ...outline })).toBe(false)
     expect(shadowBehind(outline)).toBe(true)
+  })
+
+  test('shows a drop shadow behind a layer that holds a bare outline', () => {
+    const shadowBehind = (child: Partial<PenNode>, paints: Partial<PenNode> = {}) =>
+      getNodeOrThrow(
+        parseDocument([
+          {
+            id: 'card',
+            type: 'frame',
+            layout: 'none',
+            width: 100,
+            height: 80,
+            effect: { type: 'shadow', blur: 10 },
+            ...paints,
+            children: [{ id: 'child', type: 'rectangle', width: 40, height: 40, ...child }]
+          }
+        ]),
+        'card'
+      ).effects[0]?.showShadowBehindNode
+    const outline = { stroke: '#CC0000', strokeWidth: 4 }
+    expect(shadowBehind(outline)).toBe(true)
+    expect(shadowBehind({ ...outline, enabled: false })).toBe(false)
+    expect(shadowBehind({ fill: '#3366FF55' })).toBe(false)
+    expect(shadowBehind(outline, { fill: '#3366FF55' })).toBe(false)
+  })
+
+  test('settles the shadow of an instance by the paints it overrides', () => {
+    const graph = parseDocument([
+      {
+        id: 'shape',
+        type: 'frame',
+        reusable: true,
+        width: 100,
+        height: 80,
+        stroke: '#CC0000',
+        strokeWidth: 4,
+        effect: { type: 'shadow', blur: 10 }
+      },
+      { id: 'same', type: 'ref', ref: 'shape' },
+      { id: 'filled', type: 'ref', ref: 'shape', fill: '#3366FF55' }
+    ])
+    expect(getNodeOrThrow(graph, 'same').effects[0]?.showShadowBehindNode).toBe(true)
+    expect(hasInstanceOverride(graph, 'same', 'effects')).toBe(false)
+    expect(getNodeOrThrow(graph, 'filled').effects[0]?.showShadowBehindNode).toBe(false)
+    // An override, so the instance keeps it through a sync with its component.
+    expect(hasInstanceOverride(graph, 'filled', 'effects')).toBe(true)
   })
 
   test('skips shader effects', () => {

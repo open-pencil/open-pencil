@@ -504,6 +504,201 @@
           ]
         },
         {
+          "type": "frame",
+          "id": "tW3sa",
+          "name": "P Shadows",
+          "x": 1440,
+          "y": 420,
+          "width": 660,
+          "height": 110,
+          "fill": "#FFFFFF",
+          "layout": "none",
+          "children": [
+            {
+              "type": "rectangle",
+              "id": "kD5pq",
+              "name": "translucent fill",
+              "x": 20,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "fill": "#3366FF55",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              }
+            },
+            {
+              "type": "ellipse",
+              "id": "mR8vb",
+              "name": "translucent ellipse",
+              "x": 125,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "fill": "#3366FF55",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              }
+            },
+            {
+              "type": "rectangle",
+              "id": "nT2xc",
+              "name": "faded layer",
+              "x": 230,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "fill": "#3366FF",
+              "opacity": 0.4,
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              }
+            },
+            {
+              "type": "rectangle",
+              "id": "pV6yd",
+              "name": "bare outline",
+              "x": 335,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "stroke": "#CC0000",
+              "strokeWidth": 4,
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              }
+            },
+            {
+              "type": "frame",
+              "id": "qX9ze",
+              "name": "translucent child",
+              "x": 440,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "layout": "none",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "rZ3wf",
+                  "name": "child",
+                  "x": 10,
+                  "y": 10,
+                  "width": 40,
+                  "height": 30,
+                  "fill": "#00AA5588"
+                }
+              ]
+            },
+            {
+              "type": "rectangle",
+              "id": "sB7ug",
+              "name": "translucent fill and outline",
+              "x": 545,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "fill": "#3366FF55",
+              "stroke": "#CC0000",
+              "strokeWidth": 4,
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "zN4st",
+          "name": "P Nested outline shadow",
+          "x": 1440,
+          "y": 560,
+          "width": 200,
+          "height": 110,
+          "fill": "#FFFFFF",
+          "layout": "none",
+          "children": [
+            {
+              "type": "frame",
+              "id": "uC4th",
+              "name": "outline child",
+              "x": 20,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "layout": "none",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "vD8rj",
+                  "name": "child",
+                  "x": 10,
+                  "y": 10,
+                  "width": 50,
+                  "height": 40,
+                  "stroke": "#CC0000",
+                  "strokeWidth": 4
+                }
+              ]
+            }
+          ]
+        },
+        {
           "id": "G1aH4g",
           "type": "frame",
           "x": 0,
