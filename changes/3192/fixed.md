@@ -1,0 +1,1 @@
+- The desktop app signs in to a Cloud server with an email and password when the account has two-step sign-in, instead of stopping at the loading logo (#3192).
