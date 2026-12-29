@@ -1,0 +1,1 @@
+- On Linux, a malformed message from another program can no longer cut the desktop app off from D-Bus, which it uses for notifications, opening files and links, and stored credentials.
