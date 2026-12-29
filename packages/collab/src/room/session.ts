@@ -103,6 +103,8 @@ export interface CollabRoom {
    * though the room may count them.
    */
   followsRoomDocument(): boolean
+  /** Waits until the pages with collaborators’ changes are loaded, before a save writes the file. */
+  settlePages(): Promise<void>
   /** Leaves the room and releases its connection, presence, and saved-copy handle. */
   dispose(): void
 }
@@ -206,6 +208,7 @@ export function openCollabRoom({
   let disposed = false
 
   const sync = createYjsGraphSync({
+    fileBacked: holdsDocument,
     getEditor: () => editor,
     getYdoc: () => (disposed ? null : ydoc),
     getYnodes: () => (disposed ? null : ynodes),
@@ -349,6 +352,7 @@ export function openCollabRoom({
       refreshDocument()
     },
     roomHasDocument: () => readRoot(meta) !== undefined,
+    settlePages: () => (disposed ? Promise.resolve() : sync.settlePages()),
     followsRoomDocument: () =>
       !disposed &&
       readRoot(meta) !== undefined &&

@@ -50,13 +50,52 @@ type YjsNodeLike = {
 /** Fields every layer map keeps, default or not: what the layer is. */
 const IDENTITY_FIELDS = new Set<string>(['id', 'type'])
 
+/**
+ * How a layer's Figma metadata reaches a room:
+ * - full: the room carries it, as a peer-to-peer room does for peers with no file of their own.
+ * - file: every peer opened the stored file, which holds it, so the room leaves it out.
+ * - shared: a peer added the layer to a stored document's room, which the other peers' files
+ *   lack, so the room carries it in full.
+ */
+export type NodeMetadataMode = 'full' | 'file' | 'shared'
+
+const SHARED_METADATA_KEY = 'sharedFileMetadata'
+
+/** Whether the room carries all of this layer's metadata because a peer added it later. */
+export function sharesAddedLayerMetadata(ynode: Pick<YFields, 'get'>): boolean {
+  const source = ynode.get('source')
+  return isPlainObject(source) && source[SHARED_METADATA_KEY] === true
+}
+
+/** Whether the room left this layer's Figma metadata to the file each peer opened. */
+export function leavesFigmaMetadataToFile(ynode: Pick<YFields, 'get'>): boolean {
+  const source = ynode.get('source')
+  return isPlainObject(source) && source.format === 'fig' && !('fig' in source)
+}
+
 /** A layer's fields as a shared document holds them, without the rest of the room. */
-function encodeFields(node: SceneNode): Record<string, unknown> {
+function encodeFields(
+  node: SceneNode,
+  metadata: NodeMetadataMode = 'full'
+): Record<string, unknown> {
   const encoded: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(node)) {
     if (DERIVED_NODE_FIELDS.has(key as keyof SceneNode) || TREE_FIELDS.has(key)) continue
     // The overrides are shared entry by entry (`overrides.ts`).
     if (key === OVERRIDES_FIELD) continue
+    if (metadata === 'file') {
+      if (key === 'derivedTextGlyphs') continue
+      if (key === 'source' && node.source.format === 'fig') {
+        // eslint-disable-next-line unicorn/prefer-structured-clone -- copies a byte array view's own bytes, not its whole buffer.
+        encoded[key] = cloneDeep(omit(node.source, ['fig']))
+        continue
+      }
+    }
+    if (metadata === 'shared' && key === 'source') {
+      // eslint-disable-next-line unicorn/prefer-structured-clone -- copies a byte array view's own bytes, not its whole buffer.
+      encoded[key] = { ...cloneDeep(node.source), [SHARED_METADATA_KEY]: true }
+      continue
+    }
     // eslint-disable-next-line unicorn/prefer-structured-clone -- copies a byte array view's own bytes, not its whole buffer.
     encoded[key] = cloneDeep(value)
   }
@@ -87,13 +126,16 @@ function defaultFields(type: NodeType): Readonly<Record<string, unknown>> {
  */
 export function encodeNodeForYjs(
   node: SceneNode,
-  glyphs?: Y.Map<Uint8Array>
+  glyphs?: Y.Map<Uint8Array>,
+  metadata: NodeMetadataMode = 'full'
 ): Record<string, unknown> {
-  const encoded = encodeFields(node)
+  const encoded = encodeFields(node, metadata)
   const defaults = defaultFields(node.type)
   for (const key of Object.keys(defaults)) {
     if (!IDENTITY_FIELDS.has(key) && isEqual(encoded[key], defaults[key])) encoded[key] = undefined
   }
+  // An earlier version of the room may still hold the outlines of this layer.
+  if (metadata === 'file') encoded.derivedTextGlyphs = undefined
   if (glyphs && Array.isArray(encoded.derivedTextGlyphs)) {
     encoded.derivedTextGlyphs = writeGlyphs(glyphs, encoded.derivedTextGlyphs as DerivedTextGlyph[])
   }
@@ -109,14 +151,15 @@ export const DOCUMENT_NODE_FIELDS: readonly (keyof SceneNode)[] = ['pluginData']
 export function syncEncodedNodeToYMap(
   node: SceneNode,
   ynode: YFields & { readonly doc?: Y.Doc | null },
-  omitted: readonly (keyof SceneNode)[] = []
+  omitted: readonly (keyof SceneNode)[] = [],
+  metadata: NodeMetadataMode = 'full'
 ): void {
   for (const key of DERIVED_NODE_FIELDS) {
     if (ynode.has(key)) ynode.delete(key)
   }
   // The tree's fields live beside the layer's own, so fields the layer lacks are left alone.
   const glyphs = ynode.doc ? glyphOutlines(ynode.doc) : undefined
-  writeRecord(ynode, omit(encodeNodeForYjs(node, glyphs), omitted), { drop: false })
+  writeRecord(ynode, omit(encodeNodeForYjs(node, glyphs, metadata), omitted), { drop: false })
   if (!omitted.includes('instanceOverrides')) writeOverrides(ynode, node)
   if (!omitted.includes('pluginData')) writeSpecSource(ynode, node)
 }

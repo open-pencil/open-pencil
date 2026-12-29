@@ -2,8 +2,9 @@ import * as v from 'valibot'
 
 import { CloudAPIError } from '@open-pencil/cloud/client'
 import type { CollabAction } from '@open-pencil/collab'
-import { DEADLINE_MS } from '@open-pencil/std/timing'
+import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
+import { roomForStore } from '@/app/collab/rooms'
 import type { EditorStore } from '@/app/editor/session'
 import { followUpload, kickSyncEngine } from '@/app/storage/sync'
 
@@ -36,6 +37,12 @@ function encode(message: UploadMessage): Uint8Array {
 export async function uploadStoredDocument(store: EditorStore): Promise<boolean> {
   const documentId = store.getStorageBinding()?.documentId
   if (!documentId) return false
+  const session = roomForStore(store)
+  if (session) {
+    await withDeadline(DEADLINE_MS.transfer, () => session.settlePages())
+    if (store.getStorageBinding()?.documentId !== documentId || roomForStore(store) !== session)
+      return false
+  }
   if (store.hasUnsavedChanges()) {
     await store.saveFigFile()
     await kickSyncEngine()

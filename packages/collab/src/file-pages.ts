@@ -3,6 +3,8 @@ import type * as Y from 'yjs'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { appendAll } from '@open-pencil/std/arrays'
+import { createDeferred } from '@open-pencil/std/async'
+import { sleep } from '@open-pencil/std/timing'
 
 import { readPage, type YNodes } from './shared-tree/fields'
 import { createLocalEdit, isLocalEditEmpty, pageOf, type LocalEdit } from './shared-tree/sync'
@@ -155,6 +157,12 @@ export interface HeldBackLayers {
   /** Asks again for the pages requested whose load has not put them in the document yet. */
   retry(): void
   /**
+   * Waits until every page a peer's edit asked for is in the document. Rejects when one of them
+   * cannot load, so a save does not write the file without that edit. Pages no peer edited stay
+   * unloaded.
+   */
+  settle(): Promise<void>
+  /**
    * Held layers that can join the graph now, parents before their children: those whose page
    * has loaded, and those whose parent a load just built or that join with them. A layer whose
    * page has not loaded waits even under a layer that is there, such as the page itself: the
@@ -211,6 +219,8 @@ export function createHeldBackLayers({
   const locating = new Set<string>()
   /** The file's answers, the page that builds each layer it was asked of, null for none. */
   const answers = new Map<string, string | null>()
+  /** Page lookups and loads on their way. */
+  const work = new Set<Promise<unknown>>()
   /** Edited layers a peer deleted while held here, which the file has yet to build. */
   const deleted = new Map<string, string | undefined>()
 
@@ -240,15 +250,22 @@ export function createHeldBackLayers({
       return
     }
     requested.add(pageId)
+    const done = createDeferred<null>()
+    work.add(done.promise)
+    const finish = () => {
+      work.delete(done.promise)
+      done.resolve(null)
+    }
     queueMicrotask(() => {
       const load = loadPage(pageId)
       if (!load) {
         // Loaded, or nothing left to load it into: the edits that wanted it are in the document.
         requested.delete(pageId)
         wanted.delete(pageId)
+        finish()
         return
       }
-      void settleRequest(pageId, load)
+      void settleRequest(pageId, load).then(finish, finish)
     })
   }
 
@@ -288,7 +305,9 @@ export function createHeldBackLayers({
     const answer = askFile(id)
     if (!answer) return
     locating.add(id)
-    void settleAnswer(id, answer)
+    const finding = settleAnswer(id, answer)
+    work.add(finding)
+    void finding.then(() => work.delete(finding))
   }
 
   return {
@@ -324,6 +343,25 @@ export function createHeldBackLayers({
     request,
     retry() {
       for (const pageId of wanted) request(pageId)
+    },
+    async settle() {
+      const attempted = new Set<string>()
+      while (work.size > 0 || wanted.size > 0) {
+        // A file load settles with the room in a later microtask than the page's load ends.
+        await sleep(0)
+        if (work.size > 0) {
+          await Promise.all(work)
+          continue
+        }
+        const remaining = [...wanted]
+        if (remaining.some((pageId) => attempted.has(pageId))) {
+          throw new Error('Could not load the pages with collaborators’ changes before saving.')
+        }
+        for (const pageId of remaining) {
+          attempted.add(pageId)
+          request(pageId)
+        }
+      }
     },
     locateUnbuilt(isPagePending) {
       for (const [id, pageId] of [...held, ...deleted]) {

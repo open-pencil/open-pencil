@@ -4,6 +4,7 @@ import { onScopeDispose, watch } from 'vue'
 
 import { cloudPresenceSchema } from '@open-pencil/cloud/contract'
 import { minOf } from '@open-pencil/std/arrays'
+import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
 import { roomForStore } from '@/app/collab/rooms'
 import type { RoomSession } from '@/app/collab/session'
@@ -101,6 +102,17 @@ async function catchUpWithServer(
  * whatever edits the room holds unsaved, its own or anyone's, and once the server has them tells
  * the room so. Returns whether this tab saves now.
  */
+/** Saves a stored document for its room once every page a collaborator's edit changed has loaded. */
+async function saveAfterRoomPages(
+  store: EditorStore,
+  session: RoomSession,
+  current: () => boolean
+): Promise<void> {
+  if (!current()) return
+  await withDeadline(DEADLINE_MS.transfer, () => session.settlePages())
+  if (current() && store.getStorageBinding() && store.hasUnsavedChanges()) await store.saveFigFile()
+}
+
 export function followSaver(
   store: EditorStore,
   session: RoomSession,
@@ -212,8 +224,7 @@ export function followSaver(
     // Not reached, the server's revision is unknown, and saves build on the one the tab has.
     const caughtUp = await catchUpWithServer(store, current, roomIsCurrent).catch(() => true)
     // Only a stored document saves without asking where; the room never adds a file prompt.
-    if (caughtUp && current() && store.getStorageBinding() && store.hasUnsavedChanges())
-      await store.saveFigFile()
+    if (caughtUp) await saveAfterRoomPages(store, session, current)
   }
 
   /** Forgets the kept saves that are no longer queued: uploaded, resolved, or dropped since. */
