@@ -141,18 +141,21 @@ export function mapAlignItems(value: string | undefined): LayoutCounterAlign {
 }
 
 /**
- * Packs each `space_between` frame a child fills along its main axis from the start: the child
- * takes the free space, and pen.dev keeps `gap` between the children, which auto layout drops
- * under space between. An instance can make a child fill, or stop one filling, that its component
- * does not, so its alignment is recorded as an override where the two then differ.
+ * Packs each `space_between` frame with no free space to spread from the start: one that hugs its
+ * children, or one a child fills along its main axis. pen.dev keeps `gap` between the children, as
+ * CSS does, and auto layout drops it under space between. An instance can hug, or its children
+ * fill, where its component does not, so its alignment is recorded as an override where the two
+ * then differ.
  */
-export function packFilledSpaceBetween(graph: SceneGraph): void {
+export function packFullSpaceBetween(graph: SceneGraph): void {
   const spread = [...graph.getAllNodes()].filter(
     (node) => node.layoutMode !== 'NONE' && node.primaryAxisAlign === 'SPACE_BETWEEN'
   )
   for (const frame of spread) {
-    const filled = flowChildren(graph, frame).some((child) => child.layoutGrow > 0)
-    if (filled) graph.updateNode(frame.id, { primaryAxisAlign: 'MIN' })
+    const full =
+      frame.primaryAxisSizing === 'HUG' ||
+      flowChildren(graph, frame).some((child) => child.layoutGrow > 0)
+    if (full) graph.updateNode(frame.id, { primaryAxisAlign: 'MIN' })
   }
   for (const frame of spread) {
     const source = instanceLayerSource(graph, frame) ?? graph.getNode(frame.componentId ?? '')

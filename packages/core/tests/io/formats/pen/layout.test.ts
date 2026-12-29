@@ -406,6 +406,20 @@ describe('parsePenFile — space between (#1402)', () => {
     // An override, so the instance keeps it through a sync with its component.
     expect(hasInstanceOverride(graph, 'fixed', 'primaryAxisAlign')).toBe(true)
   })
+
+  test('records no alignment for an instance packed as its hugging component is', () => {
+    const graph = parseLayoutDocument([
+      {
+        ...row({ reusable: true }),
+        children: [box('a', { width: 'fill_container(50)' }), box('b')]
+      },
+      { id: 'wide', type: 'ref', ref: 'row', width: 305 },
+      { id: 'authored', type: 'ref', ref: 'row', justifyContent: 'space_between' }
+    ])
+    expect(graph.getChildren('wide').map((child) => child.x)).toEqual([0, 255])
+    expect(hasInstanceOverride(graph, 'wide', 'primaryAxisAlign')).toBe(false)
+    expect(hasInstanceOverride(graph, 'authored', 'primaryAxisAlign')).toBe(true)
+  })
 })
 
 describe('parsePenFile — paths sized by layout', () => {
