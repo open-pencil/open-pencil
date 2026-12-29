@@ -36,6 +36,10 @@ export interface ScannedMessage {
   hasBlobs: boolean
 }
 
+function enumName(field: CompiledDefinition['fields'][number], bb: ByteBuffer): string | undefined {
+  return field.definition?.names[bb.readVarUint()]
+}
+
 /** Reads a record's identity, place, type and text binding, and moves past the rest of it. */
 function scanRecord(
   codec: RuntimeCodec,
@@ -49,6 +53,7 @@ function scanRecord(
     id: undefined,
     parent: undefined,
     type: undefined,
+    phase: undefined,
     parentIndex: undefined
   }
   for (let id = bb.readVarUint(); id !== 0; id = bb.readVarUint()) {
@@ -63,7 +68,9 @@ function scanRecord(
       head.parentIndex = parentIndex
       head.parent = guidKey(parentIndex?.guid)
     } else if (name === 'type') {
-      head.type = field.definition?.names[bb.readVarUint()]
+      head.type = enumName(field, bb)
+    } else if (name === 'phase') {
+      head.phase = enumName(field, bb) as NodeChange['phase']
     } else if (name === 'parameterConsumptionMap' && isText()) {
       head.bindsPropertyTextAsString = bindsPropertyTextAsString(
         schema.read(field, bb) as NodeChange['parameterConsumptionMap']

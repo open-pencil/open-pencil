@@ -1,4 +1,5 @@
 import {
+  assertOpenableRecords,
   bytesStream,
   figCheckpointRecords,
   readStreamBytes,
@@ -260,6 +261,8 @@ async function writeFigFile(
     )
     appendAll(nodeChanges, keyframeRecords)
   }
+
+  assertOpenableRecords(nodeChanges)
 
   const msg: Record<string, unknown> = {
     type: 'NODE_CHANGES',

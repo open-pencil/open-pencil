@@ -17,6 +17,7 @@ export interface RecordEntry<Value> {
   id: string | undefined
   parent: string | undefined
   type: string | undefined
+  phase: NodeChange['phase']
   parentIndex: NodeChange['parentIndex']
   value: Value
 }
@@ -26,6 +27,7 @@ export function entryOf(record: NodeChange): RecordEntry<NodeChange> {
     id: guidKey(record.guid),
     parent: guidKey(record.parentIndex?.guid),
     type: record.type,
+    phase: record.phase,
     parentIndex: record.parentIndex,
     value: record
   }

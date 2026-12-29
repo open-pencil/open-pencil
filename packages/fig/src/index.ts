@@ -37,6 +37,7 @@ export {
 } from './zip/directory'
 export { bytesStream, readStreamBytes, zipStream, type ZipStreamEntry } from './zip/stream'
 export {
+  assertOpenableRecords,
   figArchiveComponentUsePages,
   figArchiveRecordInfo,
   figArchiveRecordPages,
