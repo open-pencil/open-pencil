@@ -83,6 +83,20 @@ function drawsFromSavedGlyphs(text: TextFontFaces, manager: FontManager): boolea
   )
 }
 
+function textFontFaces(node: SceneNode): TextFontFaces {
+  return {
+    name: node.name,
+    faces: collectNamedNodeFontFaces(node),
+    hasSavedGlyphs: hasDrawnSavedGlyphs(node),
+    onPath: node.textPathData !== null
+  }
+}
+
+/** Whether a text shows the glyphs its document saved, for want of its font or on its path. */
+export function showsSavedGlyphs(node: SceneNode, manager: FontManager = fontManager): boolean {
+  return drawsFromSavedGlyphs(textFontFaces(node), manager)
+}
+
 /**
  * The faces each text under the roots uses, kept by layer: a status is read from the layers
  * as they are, and an edit updates the one layer it touched, so a page of tens of thousands of
@@ -163,12 +177,7 @@ export class DocumentFontUses {
   }
 
   private remember(node: SceneNode): void {
-    this.byNode.set(node.id, {
-      name: node.name,
-      faces: collectNamedNodeFontFaces(node),
-      hasSavedGlyphs: hasDrawnSavedGlyphs(node),
-      onPath: node.textPathData !== null
-    })
+    this.byNode.set(node.id, textFontFaces(node))
   }
 
   private underRoots(nodeId: string): boolean {

@@ -1,0 +1,3 @@
+- Setting an instance's `mainComponent` or a variable collection's `hiddenFromPublishing` in a script takes effect, and `.fig` files keep a collection hidden from publishing.
+- Pointing an instance at a component it sits inside, in a script, fails with Figma's message instead of doing nothing.
+- Grids size their rows and columns as Figma does: shares keep their size when content is wider, take all the room when they add up to less than one, and rows or columns that fit their content no longer stretch.

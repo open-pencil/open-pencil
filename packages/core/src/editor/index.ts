@@ -45,7 +45,7 @@ export {
   type ShaderHandle
 } from './handles/shader'
 export type { SelectionSpacing } from './alignment'
-export type { MovePlace } from './undo'
+export { discardDuplicates, type MovePlace } from './undo'
 export type { AttachModifiers } from './connectors/attach'
 export {
   replaceSelectionColor,
@@ -105,7 +105,12 @@ export {
   type LiveInputs
 } from './play/in-place'
 export { previewMoving, previewSeconds } from './views/preview'
-export { resolvePlayState, type InstanceState } from './play/states'
+export {
+  playStateResolver,
+  resolvePlayState,
+  type InstanceState,
+  type PlayStateResolver
+} from './play/states'
 export {
   canvasRootId,
   EDIT_VIEW,
