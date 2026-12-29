@@ -73,6 +73,7 @@ export interface SceneNodeToKiwiContext {
   /** Reverse index of assigned GUID values ("sessionID:localID") for O(1)
    *  collision detection. Populated alongside every nodeIdToGuid.set() call. */
   assignedGuidValues?: Set<string>
+  missingComponents?: ReadonlySet<string>
   fontDigestMap?: Map<string, Uint8Array>
   varIdToGuid?: Map<string, GUID>
   modeIdToGuid?: Map<string, GUID>
@@ -101,8 +102,6 @@ export interface SceneNodeToKiwiContext {
    * would paste as an interaction that does nothing.
    */
   wholeInteractionClaims?: boolean
-  /** GUIDs of layers written elsewhere that interactions go to, before `nodeIdToGuid` is asked. */
-  linkTargetGuids?: ReadonlyMap<string, GUID>
   /**
    * Receives the content frames of instance slots. Figma stores them on the internal canvas,
    * so the caller re-parents the `isSlotContent` roots there after serializing its nodes.

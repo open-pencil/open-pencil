@@ -25,7 +25,7 @@ import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
 import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
-import { nodeChangeToProps } from '../node-change'
+import { nodeChangeToLayer } from '../node-change'
 import { readGeneratedFrame } from '../node-change/generated/codecs'
 import { isLinkChange } from '../node-change/interactions/merge'
 import { readInteractionChange, savedInteractions } from '../node-change/interactions/read'
@@ -46,10 +46,7 @@ import type { SourceChild } from './source-children'
 import { isClearedStyle } from './style/cleared'
 import { symbolDataOf } from './types'
 
-function occurrenceMetadata(
-  current: InstanceOccurrence,
-  converted: ReturnType<typeof nodeChangeToProps>
-) {
+function occurrenceMetadata(current: InstanceOccurrence, converted: Partial<SceneNode>) {
   const metadata = createDefaultSourceMetadata()
   // Figma's own sibling key, so re-export keeps the order Figma saved.
   metadata.orderKey = current.properties.parentIndex?.position ?? null
@@ -126,7 +123,7 @@ export interface MaterializedInstance {
  */
 /** Outlines inherited from a component are drawn at its size; scale them to the instance's. */
 function scaleInheritedOutlines(
-  converted: ReturnType<typeof nodeChangeToProps>,
+  converted: Partial<SceneNode>,
   occurrence: InstanceOccurrence
 ): void {
   const scale = occurrence.inheritedOutlineScale
@@ -211,27 +208,25 @@ export function materializeInstance(
     motion
   } = options
   if (!graph.getNode(parentId)) throw new Error('Missing materialization parent')
-  const prepared = new Map<InstanceOccurrence, ReturnType<typeof nodeChangeToProps>>()
+  const prepared = new Map<InstanceOccurrence, ReturnType<typeof nodeChangeToLayer>>()
   const validate = (current: InstanceOccurrence): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
-    const converted = nodeChangeToProps(current.properties, blobs, 'occurrence')
+    const layer = nodeChangeToLayer(current.properties, blobs, 'occurrence')
+    const { nodeType, props: converted } = layer
     if (motion)
       Object.assign(converted, motion(current.properties, converted.vectorNetwork ?? null))
     scaleInheritedOutlines(converted, current)
-    if (converted.nodeType === 'TEXT' && current.derivedSize) {
+    if (nodeType === 'TEXT' && current.derivedSize) {
       converted.derivedLayout = { width: current.derivedSize.x, height: current.derivedSize.y }
     }
-    assertMaterializableType(converted.nodeType)
+    assertMaterializableType(nodeType)
     const existing = existingNodes.get(current)
-    if (
-      existing &&
-      (graph.getNode(existing.id) !== existing || existing.type !== converted.nodeType)
-    ) {
+    if (existing && (graph.getNode(existing.id) !== existing || existing.type !== nodeType)) {
       throw new Error(`Invalid preallocated occurrence ${current.sourceId}`)
     }
-    prepared.set(current, converted)
+    prepared.set(current, layer)
     const sourceChildId = sourceChildren.get(current)?.id
-    if (sourceChildId && graph.getNode(sourceChildId)?.type !== converted.nodeType) {
+    if (sourceChildId && graph.getNode(sourceChildId)?.type !== nodeType) {
       throw new Error(`Invalid source child for ${current.sourceId}`)
     }
     if (current.mainComponentId !== null) {
@@ -285,12 +280,12 @@ export function materializeInstance(
     container?: SceneNode,
     inContent = false
   ): SceneNode => {
-    const converted = prepared.get(current)
-    if (!converted) throw new Error('Missing prepared occurrence')
-    const { nodeType, ...props } = converted
+    const layer = prepared.get(current)
+    if (!layer) throw new Error('Missing prepared occurrence')
+    const { nodeType, props } = layer
     assertMaterializableType(nodeType)
-    const metadata = occurrenceMetadata(current, converted)
-    // `props` is this call's own copy, so the occurrence's identity is written onto it.
+    const metadata = occurrenceMetadata(current, props)
+    // Each occurrence is created once, so its identity is written onto its prepared `props`.
     const propsWithIdentity = Object.assign(props, {
       variableAssignmentScales: occurrenceAssignmentScales(current),
       componentScale: occurrenceScale(current),

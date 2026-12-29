@@ -72,8 +72,7 @@ function interactionGuid({ context, localIdCounter }: Writer, id: string): GUID 
 
 /** The record a link's layer is written as; a copy in an instance has none, nor a missing layer. */
 function targetGuid({ context, localIdCounter }: Writer, id: string): GUID | undefined {
-  if (isInstanceLayerId(id)) return undefined
-  return context.linkTargetGuids?.get(id) ?? getOrCreateNodeGuid(context, id, localIdCounter)
+  return isInstanceLayerId(id) ? undefined : getOrCreateNodeGuid(context, id, localIdCounter)
 }
 
 /** An action or a trigger naming layers and variables by the GUIDs this export writes for them. */

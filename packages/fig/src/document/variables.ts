@@ -12,7 +12,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { extractPluginData } from '../node-change/plugin-data'
 import { visitVariableReferences } from '../node-change/variable/expression'
-import { readVariableMetadata } from '../node-change/variable/metadata'
+import { readCollectionHidden, readVariableMetadata } from '../node-change/variable/metadata'
 import {
   readLibraryModeIds,
   readModeAttribute,
@@ -312,6 +312,7 @@ export function materializeVariableResources(
       pluginData: pluginData.length > 0 ? pluginData : undefined,
       key: typeof resource.key === 'string' ? resource.key : undefined,
       version: typeof resource.version === 'string' ? resource.version : undefined,
+      ...readCollectionHidden(resource),
       ...(resource.isSoftDeleted ? { deleted: true } : {})
     })
   }

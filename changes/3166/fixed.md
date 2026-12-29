@@ -1,0 +1,1 @@
+- Imported SVG gradients keep their color order and sharp transitions when stop offsets decrease or are omitted.

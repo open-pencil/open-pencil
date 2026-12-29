@@ -33,6 +33,16 @@ export function assignVariableGuid(
   return claimNewGuid(0, localIdCounter, assignedGuidValues)
 }
 
+export function variableResourceIds(graph: SceneGraph): string[] {
+  return [
+    ...graph.variables.keys(),
+    ...[...graph.variableCollections].flatMap(([collectionId, { modes }]) => [
+      collectionId,
+      ...modes.map(({ modeId }) => modeId)
+    ])
+  ]
+}
+
 export function assignVariableGuids(
   graph: SceneGraph,
   localIdCounter: { value: number },
@@ -161,6 +171,7 @@ export function appendVariableNodeChanges(
       pluginData: collectionPluginDataNodeChange(collection, modeKey),
       key: collection.key,
       version: collection.version,
+      isPublishable: collection.hiddenFromPublishing ? false : undefined,
       ...(collection.deleted ? { isSoftDeleted: true } : {})
     })
     const variables = everyVariableIdOf(graph, collection.id).flatMap(
