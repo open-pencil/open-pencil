@@ -126,7 +126,6 @@
   "webSearchNothingFound": "検索結果はありませんでした。",
   "stockPhotoResults": "写真",
   "toolSteps": "以前のステップ: {count}",
-  "toolStepsFailed": "失敗: {count}",
   "showNodeOnCanvas": "{name} をキャンバスに表示",
   "toolChanges": "変更",
   "changeHighlight": "ハイライト",

@@ -6,6 +6,7 @@ import type { ComputedRef, Ref } from 'vue'
 import { acpAgentFor, AI_PROVIDERS } from '@open-pencil/core/constants'
 import type { AIProviderID } from '@open-pencil/core/constants'
 import { randomHex } from '@open-pencil/std/random'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 import { agentOwnChoices, type AgentChoices } from '@/app/ai/agents/acp/options'
 import type { AgentTurnUsage } from '@/app/ai/agents/acp/usage'
@@ -20,7 +21,7 @@ import type { ChatQueue } from '@/app/ai/chat/queue'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import type { ChatChoices } from '@/app/ai/chat/thinking'
 import { pendingApprovals } from '@/app/ai/chat/tool-calls/approval'
-import { toolDisplayName } from '@/app/ai/chat/tool-calls/display'
+import { toolStepTitle } from '@/app/ai/chat/tool-calls/step'
 import {
   createAIModelRuntime,
   designModelProfile,
@@ -457,7 +458,11 @@ export function createChatSessionManager({
           if (event.isAbort || event.isDisconnect) return
           const waiting = event.isError ? undefined : pendingApprovals(event.message)[0]
           if (waiting)
-            notifyPermissionWaiting(store, providerName(chatProviderID), toolDisplayName(waiting))
+            notifyPermissionWaiting(
+              store,
+              providerName(chatProviderID),
+              toolStepTitle(waiting, messageStores['ai/steps'].get())
+            )
           else
             void notifyReplyEnded(
               store,

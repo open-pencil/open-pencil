@@ -10,6 +10,8 @@ import type { AIModelConnection } from '@/app/ai/models/types'
 import { chatGPTImageGenerator, imageGenerationFetch } from '@/app/ai/providers/chatgpt/generation'
 import { cloudGenerators } from '@/app/ai/providers/openpencil/generation'
 
+import { trackGeneratorRefresh } from './settled'
+
 type GeneratorConnection = Pick<AIModelConnection, 'id' | 'providerID' | 'cloudWorkspaceId'>
 
 interface Generators {
@@ -33,7 +35,11 @@ let refresh = 0
  * with: Cloud's services when its catalog offers them, the person's ChatGPT plan for images, and
  * otherwise nothing, for the built-in chat and for agents reaching OpenPencil's tools alike.
  */
-export async function refreshGenerators(connection: GeneratorConnection | null): Promise<void> {
+export function refreshGenerators(connection: GeneratorConnection | null): Promise<void> {
+  return trackGeneratorRefresh(installGenerators(connection))
+}
+
+async function installGenerators(connection: GeneratorConnection | null): Promise<void> {
   const current = ++refresh
   // Until the new provider is read, nothing generates, so no call is charged to the old one.
   setImageGenerator(null)

@@ -19,14 +19,9 @@ import {
 } from '@/app/ai/chat/tool-calls/display'
 import { classifyToolState, isMCPToolName, toolCallState } from '@/components/chat/tool/state'
 
-function call(part: Partial<ToolCallPart> & { type: `tool-${string}` }): ToolCallPart {
-  return {
-    toolCallId: part.type,
-    state: 'input-available',
-    input: {},
-    ...part
-  } as ToolCallPart
-}
+import { toolCall } from '#tests/helpers/chat/tool-call'
+
+const call = toolCall
 
 describe('tool call display', () => {
   test('summarizes render calls by their root element and name, even while streaming', () => {
@@ -57,8 +52,9 @@ describe('tool call display', () => {
     expect(toolSummary(call({ type: 'tool-find_nodes', input: { query: 'Button' } }))).toBe(
       'Button'
     )
+    // The layers a call targets are named by its step, never shown as ids.
     expect(toolSummary(call({ type: 'tool-batch_update', input: { ids: ['1:2', '1:3'] } }))).toBe(
-      '2 nodes'
+      ''
     )
     // The prompt says more about a generation than the layer it fills.
     expect(

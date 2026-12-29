@@ -6,8 +6,9 @@ import * as v from 'valibot'
 import { OPEN_PENCIL_MCP_SERVER } from '@open-pencil/core/constants'
 import { appendAll } from '@open-pencil/std/arrays'
 import type { JSONObject } from '@open-pencil/std/json'
+import { isRecord } from '@open-pencil/std/records'
 
-import { createReplyStream, type ReplyToolCall } from '@/app/ai/reply/stream'
+import { createReplyStream, type AgentStep, type ReplyToolCall } from '@/app/ai/reply/stream'
 
 type ToolCallReport = Extract<SessionUpdate, { sessionUpdate: 'tool_call' | 'tool_call_update' }>
 
@@ -23,6 +24,8 @@ interface ToolIdentity {
   kind: ToolKind
   /** The call's arguments, when the agent wraps them as Codex does. */
   input?: unknown
+  /** What the agent's own tool does, from the kind and files its report names. */
+  step?: AgentStep
 }
 
 const OWN_PREFIX = `mcp__${OPEN_PENCIL_MCP_SERVER}__`
@@ -98,6 +101,7 @@ const imageBlockSchema = v.object({
   data: v.string(),
   mimeType: v.string()
 })
+const imageContentSchema = v.object({ type: v.literal('content'), content: imageBlockSchema })
 const jsonObjectSchema = v.pipe(v.string(), v.parseJson(), v.record(v.string(), v.unknown()))
 const errorMessageSchema = v.object({ message: v.string() })
 
@@ -163,6 +167,45 @@ function antigravityIdentity(update: ToolCallReport): ToolIdentity | null {
   return { name, kind: 'own', input }
 }
 
+/** The chat's action for each ACP tool kind; `other` and kinds ACP adds later stay `other`. */
+const STEP_ACTIONS: Partial<Record<string, AgentStep['action']>> = {
+  execute: 'command',
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+  move: 'move',
+  search: 'search',
+  fetch: 'fetch',
+  think: 'think',
+  switch_mode: 'mode'
+}
+
+/** The title Codex gives an image its own image generator draws, a call of kind `other`. */
+const CODEX_IMAGE_TITLE = 'Image generation'
+
+/** What an agent's own call does, by its ACP kind, with the files it names. */
+function agentStep(update: ToolCallReport): AgentStep {
+  const kind = update.kind ?? 'other'
+  const action =
+    kind === 'other' && update.title === CODEX_IMAGE_TITLE
+      ? 'image'
+      : (STEP_ACTIONS[kind] ?? 'other')
+  const paths = update.locations?.map((location) => location.path) ?? []
+  return paths.length > 0 ? { action, paths } : { action }
+}
+
+/**
+ * A step whose kind or files an update names anew, as Claude's adapter sends them late. An update
+ * without a title is read with the call's own, so it keeps what the title told.
+ */
+function updatedStep(step: AgentStep, update: ToolCallReport, title: string): AgentStep {
+  const action = update.kind
+    ? agentStep({ ...update, title: update.title ?? title }).action
+    : step.action
+  const paths = update.locations?.map((location) => location.path) ?? step.paths
+  return paths && paths.length > 0 ? { action, paths } : { action }
+}
+
 /**
  * OpenCode 1 titles an MCP call `<server>_<tool>`. As with Antigravity's, only OpenPencil's
  * server splits off.
@@ -186,7 +229,11 @@ function finishedScript(update: ToolCallReport): {
   update: ToolCallReport
   identity: ToolIdentity
 } {
-  const script: ToolIdentity = { name: update.title || 'execute', kind: 'agent' }
+  const script: ToolIdentity = {
+    name: update.title || 'execute',
+    kind: 'agent',
+    step: agentStep(update)
+  }
   const ran = v.safeParse(opencodeScriptSchema, update.rawOutput)
   if (!ran.success) return { update, identity: script }
   const { toolCalls, error } = ran.output.metadata
@@ -211,7 +258,11 @@ function identify(update: ToolCallReport): ToolIdentity {
     cursorIdentity(update) ??
     grokIdentity(update) ??
     antigravityIdentity(update) ??
-    opencodeIdentity(update) ?? { name: update.title || 'unknown', kind: 'agent' }
+    opencodeIdentity(update) ?? {
+      name: update.title || 'unknown',
+      kind: 'agent',
+      step: agentStep(update)
+    }
   )
 }
 
@@ -321,12 +372,33 @@ function mcpFailed(update: ToolCallReport, output: unknown): boolean {
   return update.status === 'failed' || (result.success && result.output.isError === true)
 }
 
+/**
+ * An agent's own tool's result, with an image it reports, such as one its image generator drew,
+ * as `base64` and `mimeType` the way an OpenPencil tool returns one, so the chat shows it. A field
+ * of the agent's output that repeats the image's data is left out.
+ */
+function agentToolOutput(update: ToolCallReport, fallback: string | undefined): unknown {
+  const output = update.rawOutput ?? fallback
+  const image = update.content?.flatMap((item) => {
+    const parsed = v.safeParse(imageContentSchema, item)
+    return parsed.success ? [parsed.output.content] : []
+  })[0]
+  if (!image) return output
+  let fields: Record<string, unknown> = {}
+  if (isRecord(output)) {
+    fields = Object.fromEntries(Object.entries(output).filter(([, value]) => value !== image.data))
+  } else if (typeof output === 'string') {
+    fields = { text: output }
+  }
+  return { ...fields, base64: image.data, mimeType: image.mimeType }
+}
+
 function toolResult(update: ToolCallReport, identity: ToolIdentity): ToolResult {
   const fallback = textFromContent(update.content ?? undefined)
   if (identity.kind === 'agent') {
     if (update.status === 'failed') return { ok: false, errorText: fallback ?? FAILED }
     const described = v.is(opencodeOutputSchema, update.rawOutput) ? fallback : undefined
-    return { ok: true, output: described ?? update.rawOutput ?? fallback }
+    return { ok: true, output: described ?? agentToolOutput(update, fallback) }
   }
   const outcome = mcpOutcome(update)
   if (!outcome.ok) return outcome
@@ -347,18 +419,24 @@ function toolResult(update: ToolCallReport, identity: ToolIdentity): ToolResult 
 export function createUpdateMapper(idPrefix: string) {
   const stream = createReplyStream(idPrefix)
   const tools = new Map<string, ToolIdentity>()
-  /** Calls held back until an update identifies them, with the title they started with. */
-  const unnamed = new Map<string, string | undefined>()
+  /** Calls held back until an update identifies them, with the report they started with. */
+  const unnamed = new Map<string, ToolCallReport>()
+  /** Each agent call's latest input, sent again when an update changes its step. */
+  const inputs = new Map<string, unknown>()
+  /** Calls that have their result. */
+  const finished = new Set<string>()
   /** OpenCode scripts still running, shown as scripts since only a finished one says what it called. */
   const scripts = new Set<string>()
 
   function callOf(id: string, identity: ToolIdentity, title: string | undefined): ReplyToolCall {
     // The agent's own tools keep its title; OpenPencil's are named by the tool.
-    return { id, name: identity.name, title: identity.kind === 'agent' ? title : undefined }
+    if (identity.kind !== 'agent') return { id, name: identity.name }
+    return { id, name: identity.name, title, step: identity.step }
   }
 
   function resultChunks(update: ToolCallReport, identity: ToolIdentity): UIMessageChunk[] {
     if (update.status !== 'completed' && update.status !== 'failed') return []
+    finished.add(update.toolCallId)
     const result = toolResult(update, identity)
     return result.ok
       ? stream.toolResult(update.toolCallId, result.output)
@@ -374,8 +452,45 @@ export function createUpdateMapper(idPrefix: string) {
     const call = callOf(update.toolCallId, identity, title)
     const chunks = stream.toolStart(call)
     const input = identity.input ?? update.rawInput
+    if (input) inputs.set(update.toolCallId, input)
     // A call can arrive already finished, as Codex reports an MCP server that failed to start.
     if (input || isFinished(update)) appendAll(chunks, stream.toolInput(call, input ?? {}))
+    appendAll(chunks, resultChunks(update, identity))
+    return chunks
+  }
+
+  function updateCall(
+    update: Extract<ToolCallReport, { sessionUpdate: 'tool_call_update' }>
+  ): UIMessageChunk[] {
+    const started = unnamed.get(update.toolCallId)
+    if (started) {
+      unnamed.delete(update.toolCallId)
+      const report = {
+        ...update,
+        title: update.title ?? started.title,
+        kind: update.kind ?? started.kind,
+        locations: update.locations ?? started.locations
+      }
+      return startCall(update, identify(report), report.title ?? undefined)
+    }
+    let identity = tools.get(update.toolCallId) ?? identify(update)
+    let restep = false
+    // An update can name the kind or the files only now, as Claude's adapter does.
+    if (identity.step && (update.kind || update.locations)) {
+      identity = { ...identity, step: updatedStep(identity.step, update, identity.name) }
+      tools.set(update.toolCallId, identity)
+      restep = true
+    }
+    const chunks: UIMessageChunk[] = []
+    const call = callOf(update.toolCallId, identity, undefined)
+    // Claude's adapter sends a call's complete input once it has streamed in.
+    if (update.rawInput && identity.input === undefined) {
+      inputs.set(update.toolCallId, update.rawInput)
+      appendAll(chunks, stream.toolInput(call, update.rawInput))
+    } else if (restep && !finished.has(update.toolCallId)) {
+      // The input it had, again, carrying the new step; a finished call keeps its result.
+      appendAll(chunks, stream.toolInput(call, inputs.get(update.toolCallId) ?? {}))
+    }
     appendAll(chunks, resultChunks(update, identity))
     return chunks
   }
@@ -408,30 +523,14 @@ export function createUpdateMapper(idPrefix: string) {
         if (startsScript(update)) scripts.add(update.toolCallId)
         const identity = identify(update)
         if (waitsForIdentity(update, identity)) {
-          unnamed.set(update.toolCallId, update.title)
+          unnamed.set(update.toolCallId, update)
           return []
         }
         return startCall(update, identity, update.title)
       }
-      case 'tool_call_update': {
+      case 'tool_call_update':
         if (isFinished(update) && scripts.delete(update.toolCallId)) return finishScript(update)
-        if (unnamed.has(update.toolCallId)) {
-          const title = update.title ?? unnamed.get(update.toolCallId)
-          unnamed.delete(update.toolCallId)
-          return startCall(update, identify({ ...update, title }), title)
-        }
-        const identity = tools.get(update.toolCallId) ?? identify(update)
-        const chunks: UIMessageChunk[] = []
-        // Claude's adapter sends a call's complete input once it has streamed in.
-        if (update.rawInput && identity.input === undefined) {
-          appendAll(
-            chunks,
-            stream.toolInput(callOf(update.toolCallId, identity, undefined), update.rawInput)
-          )
-        }
-        appendAll(chunks, resultChunks(update, identity))
-        return chunks
-      }
+        return updateCall(update)
       default:
         return []
     }

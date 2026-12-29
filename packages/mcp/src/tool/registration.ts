@@ -17,7 +17,7 @@ import { MCP_GUIDES } from '#mcp/guides'
 import type { RPCJSONObject } from '#mcp/json'
 import { MAX_RESULT_BYTES, fail, ok, resultTooLargeMessage } from '#mcp/result'
 import { normalizedRoots, type MCPRoots } from '#mcp/root'
-import { createDocumentKindTools } from '#mcp/tool/document-kinds'
+import { createToolAvailability } from '#mcp/tool/availability'
 import { readFileInput, withFileInput } from '#mcp/tool/input'
 import { createToolDescriptors, getMCPToolDefinitions } from '#mcp/tool/manifest'
 import { toolAnnotations, type ToolDescriptor, type ToolPolicy } from '#mcp/tool/metadata'
@@ -90,7 +90,7 @@ function agentCallId(meta: Record<string, unknown> | undefined): string | undefi
   return typeof id === 'string' && id.length > 0 && id.length <= 128 ? id : undefined
 }
 
-export function registerTools(mcpServer: McpServer, options: RegisterToolsOptions): void {
+export function registerTools(mcpServer: McpServer, options: RegisterToolsOptions) {
   const { policy, sendRPC, agentSession } = options
   // Sent with each tool call: the session, the client's name once it has introduced itself, the
   // name the call gave its agent, and for an app chat's agent, the chat and the call's id in it.
@@ -146,7 +146,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
   // The tools that take no argument but the name every tool takes.
   const nameOnly = v.strictObject(agentNameSchema)
   const canWriteFiles = resolvedRoot !== null
-  const kindTools = createDocumentKindTools(sendRPC)
+  const availability = createToolAvailability(sendRPC)
   for (const def of getMCPToolDefinitions()) {
     const input = toolInputFor(def, 'mcp')
     const entries = resolvedRoot ? withFileInput(def.name, input.entries) : input.entries
@@ -228,7 +228,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
         }
       }
     )
-    if (registered && def.documentKinds) kindTools.add(registered, def.documentKinds)
+    if (registered) availability.add(registered, def.name, def.documentKinds)
   }
 
   register(
@@ -243,7 +243,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     async (args, context) => {
       try {
         const res = await sendCommand(sendRPC, 'list_documents', { agent: agent(context, args) })
-        kindTools.follow(res.result)
+        availability.follow(res.result)
+        void availability.refreshAvailability()
         return ok(res.result ?? {})
       } catch (e) {
         return fail(e)
@@ -321,7 +322,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           })
           const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
           if (res.ok === false) return fail(new Error(res.error))
-          void kindTools.refresh()
+          void availability.refresh()
           const response: { opened: true; target?: unknown } = { opened: true }
           if (res.target) response.target = res.target
           return ok(response)
@@ -393,7 +394,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           })
           const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
           if (res.ok === false) return fail(new Error(res.error))
-          void kindTools.refresh()
+          void availability.refresh()
           const response: { created: true; target?: unknown } = { created: true }
           if (res.target) response.target = res.target
           return ok(response)
@@ -544,8 +545,9 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
   }
 
   if (agentSession?.defersTools) registerCallTool(mcpServer, callable, options.onToolSettled)
-  // A session starts with the tools for the kinds of document the app has open.
-  void kindTools.refresh()
+  // A session starts with the tools for the kinds of document the app has open and can run.
+  void availability.refresh()
+  return availability
 }
 
 /** A registered tool as `call_mcp_tool` runs it: its input, and its handler. */

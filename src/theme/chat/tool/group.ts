@@ -8,7 +8,7 @@ export default {
     icon: 'size-3.5 shrink-0 text-primary',
     names: 'min-w-0 flex-1 truncate',
     chevron: toolChevron,
-    failed: 'bg-error/15 text-error',
+    failedIcon: 'size-3.5 shrink-0 text-error',
     items: 'space-y-1.5 px-1.5 pb-1.5'
   }
 } as const

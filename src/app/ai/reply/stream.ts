@@ -1,6 +1,11 @@
 import type { UIMessageChunk } from 'ai'
+import type * as v from 'valibot'
 
 import { appendAll } from '@open-pencil/std/arrays'
+
+import type { agentStepSchema } from './schema'
+
+export type AgentStep = v.InferOutput<typeof agentStepSchema>
 
 /** A tool call as the chat shows it. */
 export interface ReplyToolCall {
@@ -8,6 +13,13 @@ export interface ReplyToolCall {
   name: string
   /** The agent's own title, for its own tools; OpenPencil's are named by `name`. */
   title?: string
+  /** What an agent's own tool does, kept with the call as `toolMetadata.agentStep`. */
+  step?: AgentStep
+}
+
+/** The metadata a call's chunks carry, so its part keeps what the chat titles it by. */
+function stepMetadata(step: AgentStep | undefined) {
+  return step ? { toolMetadata: { agentStep: { ...step } } } : {}
 }
 
 /**
@@ -72,16 +84,23 @@ export function createReplyStream(idPrefix: string) {
     },
 
     /** A call begins; its input may follow. */
-    toolStart({ id, name, title }: ReplyToolCall): UIMessageChunk[] {
+    toolStart({ id, name, title, step }: ReplyToolCall): UIMessageChunk[] {
       return [
         ...closeText(),
         ...closeReasoning(),
-        { type: 'tool-input-start', toolCallId: id, toolName: name, providerExecuted: true, title }
+        {
+          type: 'tool-input-start',
+          toolCallId: id,
+          toolName: name,
+          providerExecuted: true,
+          title,
+          ...stepMetadata(step)
+        }
       ]
     },
 
     /** A call's complete input, which may come with its start or after it. */
-    toolInput({ id, name, title }: ReplyToolCall, input: unknown): UIMessageChunk[] {
+    toolInput({ id, name, title, step }: ReplyToolCall, input: unknown): UIMessageChunk[] {
       return [
         ...closeText(),
         ...closeReasoning(),
@@ -91,7 +110,8 @@ export function createReplyStream(idPrefix: string) {
           toolName: name,
           input,
           providerExecuted: true,
-          title
+          title,
+          ...stepMetadata(step)
         }
       ]
     },

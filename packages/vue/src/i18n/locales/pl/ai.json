@@ -126,7 +126,6 @@
   "webSearchNothingFound": "Wyszukiwanie nic nie znalazło.",
   "stockPhotoResults": "Zdjęcia",
   "toolSteps": "Wcześniejsze kroki: {count}",
-  "toolStepsFailed": "nieudane: {count}",
   "showNodeOnCanvas": "Pokaż {name} na kanwie",
   "toolChanges": "Zmiany",
   "changeHighlight": "Wyróżnij",

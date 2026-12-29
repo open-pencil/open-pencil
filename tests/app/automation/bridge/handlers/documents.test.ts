@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { toRaw } from 'vue'
 
+import { setImageGenerator, setVectorGenerator } from '@open-pencil/core/tools'
+
 import { forgetAgentChat, startAgentRun } from '@/app/ai/reply/run'
 import { endAgentSession } from '@/app/automation/agents'
 import { recentDocuments } from '@/app/recent-files'
@@ -36,6 +38,23 @@ describe('activate_document', () => {
     await expect(request('activate_document', { document_id: 'missing' })).rejects.toThrow(
       'Document "missing" not found'
     )
+  })
+})
+
+describe('tool_availability', () => {
+  afterEach(() => setImageGenerator(null))
+
+  test('names the generation tools that have nothing to generate with', async () => {
+    createTab()
+    setImageGenerator(null)
+    setVectorGenerator(null)
+    expect((await settle(request('tool_availability', {}))).result).toEqual({
+      unavailable: ['generate_image', 'generate_vector']
+    })
+    setImageGenerator({ aspectRatios: ['1:1'], generate: async () => new Uint8Array() })
+    expect((await settle(request('tool_availability', {}))).result).toEqual({
+      unavailable: ['generate_vector']
+    })
   })
 })
 

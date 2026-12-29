@@ -1,0 +1,16 @@
+{
+  "recovered": "Nie powiodło się, potem odpowiedź poszła dalej",
+  "checks": "Przejrzał pracę",
+  "checking": "Przegląda pracę",
+  "command": "Uruchom polecenie",
+  "readFile": "Przeczytaj plik",
+  "readFiles": "Przeczytaj pliki",
+  "edit": "Edytuj plik",
+  "delete": "Usuń plik",
+  "move": "Przenieś plik",
+  "search": "Przeszukaj pliki",
+  "fetch": "Pobierz stronę",
+  "think": "Przemyśl",
+  "mode": "Przełącz tryb",
+  "image": "Wygeneruj obraz"
+}

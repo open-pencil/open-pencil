@@ -147,7 +147,7 @@ function groupKey(group: MessagePartGroup): string {
           data-slot="chat-reply-content"
           :data-reverted="reverted"
         >
-          <template v-for="group in groups" :key="groupKey(group)">
+          <template v-for="(group, position) in groups" :key="groupKey(group)">
             <template v-if="group.kind === 'compaction'">
               <!-- Only the latest compaction's request is the one the reply's usage ends on. -->
               <ChatCompactionDivider
@@ -164,6 +164,7 @@ function groupKey(group: MessagePartGroup): string {
               v-else-if="group.kind === 'tools'"
               :parts="group.parts.map(({ part }) => part)"
               :undone="undoneCalls"
+              :followed="position < groups.length - 1"
             />
 
             <!-- Reasoning -->
