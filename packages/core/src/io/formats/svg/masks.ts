@@ -60,6 +60,23 @@ function renderMask(
   return mask.maskType === 'LUMINANCE' ? luminanceAsAlpha(rendered, bounds, ctx) : rendered
 }
 
+/** What a run's masks draw, as the alpha they mask with, and how far it reaches. */
+export function renderMasks(
+  masks: readonly SceneNode[],
+  ctx: SVGExportContext,
+  renderNode: RenderSVGChild
+): { elements: SVGNode[]; bounds: VisualBounds | null } {
+  let bounds: VisualBounds | null = null
+  const elements: SVGNode[] = []
+  for (const mask of masks.map(maskSource)) {
+    const own = maskBounds(mask, ctx)
+    bounds = unionVisualBounds(bounds, own)
+    const rendered = renderMask(mask, own, ctx, renderNode)
+    if (rendered) elements.push(rendered)
+  }
+  return { elements, bounds }
+}
+
 /**
  * A container's children bottom to top, as the canvas draws them (`renderMaskedChildIds`): each
  * mask run's masked siblings in a group held to an alpha `<mask>` of what its masks draw. A run
@@ -84,14 +101,11 @@ export function renderMaskedChildren(
     if (run.maskedStart === run.end) continue
 
     // Masks come first, so a repeated name counts in layer order.
-    let runBounds: VisualBounds | null = null
-    const maskElements: SVGNode[] = []
-    for (const mask of childNodes.slice(run.start, run.maskedStart).map(maskSource)) {
-      const bounds = maskBounds(mask, ctx)
-      runBounds = unionVisualBounds(runBounds, bounds)
-      const rendered = renderMask(mask, bounds, ctx, renderNode)
-      if (rendered) maskElements.push(rendered)
-    }
+    const { elements: maskElements, bounds: runBounds } = renderMasks(
+      childNodes.slice(run.start, run.maskedStart),
+      ctx,
+      renderNode
+    )
     if (maskElements.length === 0) continue
 
     const masked: SVGNode[] = []

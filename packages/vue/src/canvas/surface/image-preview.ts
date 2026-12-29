@@ -1,5 +1,5 @@
 import type { ImagePreviewDecoder } from '@open-pencil/core/canvas'
-import { imageHeader } from '@open-pencil/scene-graph/images'
+import { imageHeader, isQuarterTurned } from '@open-pencil/scene-graph/images'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 
 /**
@@ -7,9 +7,6 @@ import type { Size } from '@open-pencil/scene-graph/primitives'
  * that cannot encode it hand back PNG instead.
  */
 const PREVIEW_ENCODING = { type: 'image/webp', quality: 0.9 } as const
-
-/** Exif orientations 5–8 turn the stored image a quarter, so it shows with its sides swapped. */
-const FIRST_QUARTER_TURN_ORIENTATION = 5
 
 /** Where a preview comes from: decoded pixels, and the size the source is shown at. */
 interface PreviewSource {
@@ -36,8 +33,7 @@ interface StoredJpeg extends Size {
 function storedJpeg(source: Uint8Array): StoredJpeg | null {
   const header = imageHeader(source)
   if (header?.type !== 'image/jpeg') return null
-  const quarterTurn = (header.orientation ?? 1) >= FIRST_QUARTER_TURN_ORIENTATION
-  return { width: header.width, height: header.height, quarterTurn }
+  return { width: header.width, height: header.height, quarterTurn: isQuarterTurned(header) }
 }
 
 async function decodeWhole(data: Uint8Array<ArrayBuffer>): Promise<PreviewSource> {

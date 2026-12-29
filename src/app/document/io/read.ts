@@ -218,11 +218,11 @@ export function createReloadActions({
       await applyImportedDocument(editor, imported, load, {
         beforeReplace: () => {
           if (!isCurrent() || (keepEdits && hasUnsavedChanges())) throw new ReloadSupersededError()
-        }
+        },
+        // Saved as read, before its shaders are drawn and the page it showed loads: an edit made
+        // meanwhile, such as a page rename, is not in the file, and a save notes its own time.
+        afterReplace: () => markDocumentSaved(modified)
       })
-      // Saved as read, before the page it showed loads: an edit made while it loads, such as a
-      // page rename, is not in the file. Nor is it the file the document saves to now.
-      if (isCurrent()) markDocumentSaved(modified)
       await restoreReloadState(editor, state, snapshot)
       editor.requestRender()
       succeeded = true

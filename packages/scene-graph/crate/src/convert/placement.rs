@@ -50,6 +50,40 @@ fn skew_of_axis((x, y): (f64, f64), turn: f64) -> f64 {
 }
 
 impl Placement {
+    /// The layer's own axes in its parent's; a line turns about its start, any other layer about
+    /// its center.
+    pub(crate) fn matrix(&self, line: bool) -> Affine {
+        Affine::translate((self.x, self.y)) * self.turn(line)
+    }
+
+    /// `matrix` for a layer at 0, 0.
+    pub(crate) fn turn(&self, line: bool) -> Affine {
+        let pivot = if line {
+            Point::ORIGIN
+        } else {
+            Point::new(self.width / 2.0, self.height / 2.0)
+        };
+        let mut matrix = Affine::IDENTITY;
+        if self.flip_x || self.flip_y {
+            let side = |flips, size| if flips { (-1.0, size) } else { (1.0, 0.0) };
+            let (x, left) = side(self.flip_x, self.width);
+            let (y, top) = side(self.flip_y, self.height);
+            matrix = Affine::new([x, 0.0, 0.0, y, left, top]);
+        }
+        if self.rotation != 0.0 {
+            matrix *= Affine::rotate_about(self.rotation.to_radians(), pivot);
+        }
+        if self.skew != 0.0 {
+            matrix *= skewed(self.skew.to_radians(), pivot);
+        }
+        matrix
+    }
+
+    /// Whether its axes are not its parent's.
+    pub(crate) fn is_turned(&self) -> bool {
+        self.rotation != 0.0 || self.skew != 0.0 || self.flip_x || self.flip_y
+    }
+
     pub(super) fn of(record: &NodeChange) -> Self {
         let size = record.size();
         let transform = record.transform();
@@ -88,32 +122,18 @@ impl Placement {
             rotation = 0.0;
         }
 
-        // Where the layer's own matrix takes its origin when it is placed at 0, 0. A line turns
-        // about its start, any other layer about its center.
-        let pivot = if line {
-            Point::ORIGIN
-        } else {
-            Point::new(self.width / 2.0, self.height / 2.0)
-        };
-        let mut matrix = if flip_x {
-            Affine::new([-1.0, 0.0, 0.0, 1.0, self.width, 0.0])
-        } else {
-            Affine::IDENTITY
-        };
-        if rotation != 0.0 {
-            matrix *= Affine::rotate_about(rotation.to_radians(), pivot);
-        }
-        if skew != 0.0 {
-            matrix *= skewed(skew.to_radians(), pivot);
-        }
-        let origin = matrix.translation();
-        Self {
-            x: self.x - origin.x,
-            y: self.y - origin.y,
+        let turned = Self {
             rotation,
             skew,
             flip_x,
             ..self
+        };
+        // Where the layer's own matrix takes its origin when it is placed at 0, 0.
+        let origin = turned.turn(line).translation();
+        Self {
+            x: self.x - origin.x,
+            y: self.y - origin.y,
+            ..turned
         }
     }
 }

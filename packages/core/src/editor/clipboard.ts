@@ -171,7 +171,7 @@ export function createClipboardActions(ctx: EditorContext) {
     label = 'Paste',
     canvasRootId?: string
   ) {
-    pushCreatedSubtreesUndo(ctx, label, created, prevSelection, canvasRootId)
+    pushCreatedSubtreesUndo(ctx, label, created, prevSelection, undefined, undefined, canvasRootId)
   }
 
   async function pasteSnapshot(

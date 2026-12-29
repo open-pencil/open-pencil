@@ -287,6 +287,8 @@ export function createSpecActions(
         'Place spec',
         [spec.id],
         previousSelection,
+        undefined,
+        undefined,
         destination?.rootId,
         {
           ownStep: true,
