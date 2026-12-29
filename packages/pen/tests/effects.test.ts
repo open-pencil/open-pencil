@@ -72,6 +72,7 @@ describe('parsePenFile — effects', () => {
     const outline = { stroke: '#CC0000', strokeWidth: 4 }
     expect(shadowBehind(outline)).toBe(true)
     expect(shadowBehind({ ...outline, enabled: false })).toBe(false)
+    expect(shadowBehind({ ...outline, opacity: 0 })).toBe(false)
     expect(shadowBehind({ fill: '#3366FF55' })).toBe(false)
     expect(shadowBehind(outline, { fill: '#3366FF55' })).toBe(false)
   })
@@ -94,8 +95,8 @@ describe('parsePenFile — effects', () => {
     expect(getNodeOrThrow(graph, 'same').effects[0]?.showShadowBehindNode).toBe(true)
     expect(hasInstanceOverride(graph, 'same', 'effects')).toBe(false)
     expect(getNodeOrThrow(graph, 'filled').effects[0]?.showShadowBehindNode).toBe(false)
-    // An override, so the instance keeps it through a sync with its component.
-    expect(hasInstanceOverride(graph, 'filled', 'effects')).toBe(true)
+    // Not an override, so the instance still takes a new shadow from its component.
+    expect(hasInstanceOverride(graph, 'filled', 'effects')).toBe(false)
   })
 
   test('skips shader effects', () => {
