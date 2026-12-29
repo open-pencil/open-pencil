@@ -88,6 +88,25 @@ describe('a prototype link', () => {
     })
   })
 
+  test('of a pasted instance goes where the component pasted with it does', async () => {
+    const { about, home } = setup()
+    const { graph, state } = editor
+    const component = graph.createNode('COMPONENT', state.currentPageId, { name: 'Button' })
+    graph.createNode('RECTANGLE', component.id, { interactions: home.interactions })
+    const frame = graph.createNode('FRAME', state.currentPageId, { name: 'Screen' })
+    graph.createInstance(component.id, frame.id)
+    const snapshot = captureClipboardSnapshot(graph, [about, frame])
+    editor.dispose()
+
+    editor = createEditor()
+    await editor.pasteSnapshot(snapshot)
+    const [instance] = editor.graph.getChildren(selected('Screen').id)
+    const [label] = editor.graph.getChildren(instance.id)
+    const [source] = editor.graph.getChildren(expectDefined(instance.componentId))
+    expect(interactionTargetIds(source.interactions)).toEqual([selected('About').id])
+    expect(interactionTargetIds(label.interactions)).toEqual([selected('About').id])
+  })
+
   test('an instance changes is pasted going to the pasted screen', async () => {
     const { about, home } = setup()
     const { graph, state } = editor

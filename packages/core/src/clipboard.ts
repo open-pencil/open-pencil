@@ -298,7 +298,14 @@ async function writeFigmaClipboardHTML(
   const dependencyGuids = new Map(
     [...nodeIdToGuid].filter(([id]) => !selected.has(id) || !inDependencies.has(id))
   )
+  const isWrittenWithDependency = ({ parentId }: SceneNode) => {
+    const holder =
+      parentId &&
+      graph.closest(parentId, ({ id, type }) => type === 'INSTANCE' || dependencies.has(id))
+    return !!holder && holder.type !== 'INSTANCE'
+  }
   for (const component of dependencies.values()) {
+    if (isWrittenWithDependency(component)) continue
     collectTextNodes(component)
     appendAll(
       nodeChanges,

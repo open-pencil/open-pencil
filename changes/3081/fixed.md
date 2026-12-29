@@ -1,0 +1,1 @@
+- Pasting a frame or component set that holds both a main component and an instance of it no longer adds a second copy of the component, which made the saved file impossible to open (#3081).
