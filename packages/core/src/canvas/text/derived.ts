@@ -10,6 +10,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import { normalizeColor, toExtendedSRGB } from '@open-pencil/scene-graph/color'
 import { isGradientFill } from '@open-pencil/scene-graph/gradient'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import {
   hasTextList,
@@ -59,6 +60,17 @@ export function snapDerivedGlyphBaseline(y: number): number {
  */
 export function hasRotatedDerivedGlyphs(node: Pick<SceneNode, 'derivedTextGlyphs'>): boolean {
   return node.derivedTextGlyphs?.some((glyph) => (glyph.rotation ?? 0) !== 0) === true
+}
+
+/**
+ * Where a text's saved glyphs put their baselines: on a whole pixel along straight lines. On a
+ * curve, snapping would step the letters and part them from the text's saved stroke outlines.
+ */
+export function savedGlyphBaselines(
+  node: Pick<SceneNode, 'derivedTextGlyphs'>
+): (glyph: DerivedTextGlyph) => number {
+  if (hasRotatedDerivedGlyphs(node)) return (glyph) => glyph.y
+  return (glyph) => snapDerivedGlyphBaseline(glyph.y)
 }
 
 /**
@@ -152,12 +164,19 @@ function applyGlyphEmTransform(canvas: Canvas, glyph: DerivedTextGlyph, glyphY: 
   canvas.scale(glyph.fontSize, -glyph.fontSize)
 }
 
-function glyphLayerMatrix(r: SkiaRenderer, glyph: DerivedTextGlyph, glyphY: number): number[] {
-  const { Matrix } = r.ck
+/** From a saved glyph's pen position, in pixels, to its layer, as `applyGlyphTransform` moves. */
+export function glyphPenMatrix(glyph: DerivedTextGlyph, glyphY: number): Mat3 {
   return Matrix.multiply(
     Matrix.translated(glyph.x, glyphY),
     Matrix.scaled(glyph.scaleX ?? 1, glyph.scaleY ?? 1),
-    Matrix.rotated(-(glyph.rotation ?? 0)),
+    Matrix.rotated(-(glyph.rotation ?? 0))
+  )
+}
+
+/** From a saved glyph's em square, with y up, to its layer, its baseline at `glyphY`. */
+export function glyphLayerMatrix(glyph: DerivedTextGlyph, glyphY: number): Mat3 {
+  return Matrix.multiply(
+    glyphPenMatrix(glyph, glyphY),
     Matrix.scaled(glyph.fontSize, -glyph.fontSize)
   )
 }
@@ -169,7 +188,7 @@ function layerSpaceGlyphPath(
   glyphY: number
 ): Path {
   const builder = new r.ck.PathBuilder()
-  builder.addPath(path, glyphLayerMatrix(r, glyph, glyphY))
+  builder.addPath(path, glyphLayerMatrix(glyph, glyphY))
   return builder.detachAndDelete()
 }
 
@@ -182,11 +201,11 @@ export interface PlacedSavedGlyph {
 
 /** The saved glyphs a text draws, emoji aside, on the baselines `drawDerivedText` draws them on. */
 export function placedSavedGlyphs(r: SkiaRenderer, node: SceneNode): PlacedSavedGlyph[] {
-  const snapBaselines = !hasRotatedDerivedGlyphs(node)
+  const baselineOf = savedGlyphBaselines(node)
   const glyphs = node.derivedTextGlyphs?.filter((glyph) => !glyph.emojiCodePoints) ?? []
   return glyphs.map((glyph) => ({
     glyph,
-    y: snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y,
+    y: baselineOf(glyph),
     outline: () =>
       layerSpaceGlyphPath(r, derivedGlyphPath(r, glyph.commandsBlob), { ...glyph, x: 0 }, 0)
   }))
@@ -207,7 +226,7 @@ export function drawReflowedPathTextSilhouettes(
   const glyphs = node.derivedTextGlyphs
   if (!glyphs?.length || stroke.weight <= 0) return
 
-  const snapBaselines = !hasRotatedDerivedGlyphs(node)
+  const baselineOf = savedGlyphBaselines(node)
   const paint = new r.ck.Paint()
   paint.setAntiAlias(true)
   paint.setStyle(r.ck.PaintStyle.Fill)
@@ -218,11 +237,7 @@ export function drawReflowedPathTextSilhouettes(
       if (glyph.fontSize <= 0 || glyph.emojiCodePoints) continue
       const silhouette = getGlyphSilhouette(r, glyph, stroke)
       canvas.save()
-      applyGlyphEmTransform(
-        canvas,
-        glyph,
-        snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y
-      )
+      applyGlyphEmTransform(canvas, glyph, baselineOf(glyph))
       canvas.drawPath(silhouette.path, paint)
       canvas.restore()
       if (!silhouette.cached) silhouette.path.delete()
@@ -283,6 +298,32 @@ function markerStyleCharacters(node: SceneNode): Map<number, number> {
     markers = []
   }
   return characters
+}
+
+/** A saved glyph as every renderer of the text draws it. */
+export interface StyledSavedGlyph {
+  glyph: DerivedTextGlyph
+  /** Its baseline: on a whole pixel, but where the text follows a curve. */
+  y: number
+  /** The style run it is drawn in; undefined for the layer's own style. */
+  run: StyleRun | undefined
+}
+
+/** The outlines a text's saved glyphs draw, bottom to top. Emoji are drawn apart from them. */
+export function styledSavedGlyphs(node: SceneNode): StyledSavedGlyph[] {
+  const baselineOf = savedGlyphBaselines(node)
+  const styled = savedTextEligibility(node)
+  const markerCharacters = markerStyleCharacters(node)
+  return (node.derivedTextGlyphs ?? []).flatMap((glyph, index) => {
+    // An emoji's outline is a placeholder square; its image is drawn apart from the fills.
+    if (glyph.emojiCodePoints) return []
+    const character = glyph.firstCharacter ?? markerCharacters.get(index)
+    return {
+      glyph,
+      y: baselineOf(glyph),
+      run: styled && character !== undefined ? styleRunAt(node.styleRuns, character) : undefined
+    }
+  })
 }
 
 function savedTextEligibility(node: SceneNode): boolean {
@@ -383,29 +424,16 @@ export function drawDerivedText(
 ): boolean {
   if (!node.derivedTextGlyphs?.length) return false
 
-  // Pixel-snap is for horizontal Figma baselines only — on a curve it stair-steps
-  // letter positions and breaks registration with strokeGeometry.
-  const snapBaselines = !hasRotatedDerivedGlyphs(node)
-  const savedTextEligible = savedTextEligibility(node)
-  const markerCharacters = markerStyleCharacters(node)
   // A gradient spans the layer, so its glyphs are moved into layer space rather than drawn
   // under an em-scaled canvas that would stretch the gradient by the font size.
   const paintsLayerSpace = fill !== undefined && fill.type !== 'SOLID'
   const runPaints = new StyleRunPaints(r.fillPaint, r.documentColorSpace)
   try {
-    for (const [index, glyph] of node.derivedTextGlyphs.entries()) {
-      // An emoji's outline is a placeholder square; its image is drawn apart from the fills.
-      if (glyph.emojiCodePoints) continue
-      const glyphY = snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y
+    for (const { glyph, y, run } of styledSavedGlyphs(node)) {
       const emPath = derivedGlyphPath(r, glyph.commandsBlob)
-      const path = paintsLayerSpace ? layerSpaceGlyphPath(r, emPath, glyph, glyphY) : emPath
+      const path = paintsLayerSpace ? layerSpaceGlyphPath(r, emPath, glyph, y) : emPath
       canvas.save()
-      if (!paintsLayerSpace) applyGlyphEmTransform(canvas, glyph, glyphY)
-      const character = glyph.firstCharacter ?? markerCharacters.get(index)
-      const run =
-        savedTextEligible && character !== undefined
-          ? styleRunAt(node.styleRuns, character)
-          : undefined
+      if (!paintsLayerSpace) applyGlyphEmTransform(canvas, glyph, y)
       drawGlyphOutline(r, canvas, path, runPaints, run)
       if (path !== emPath) path.delete()
       canvas.restore()
@@ -415,7 +443,7 @@ export function drawDerivedText(
   }
 
   // Decorations follow horizontal lines; path text has none.
-  if (snapBaselines && hasDecoration(node)) {
+  if (!hasRotatedDerivedGlyphs(node) && hasDecoration(node)) {
     const glyphs = node.derivedTextGlyphs
     const rects = savedTextDecorationRects(
       r.textCaches.derivedDecorations,

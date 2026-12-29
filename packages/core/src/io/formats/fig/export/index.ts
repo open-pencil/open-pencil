@@ -15,6 +15,7 @@ import {
 } from '@open-pencil/fig/node-change'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { readComments } from '@open-pencil/scene-graph/comments'
 import { unusedKeptComponents } from '@open-pencil/scene-graph/instances'
@@ -191,6 +192,9 @@ async function writeFigFile(
     // past every GUID the file holds.
     recordOwners: checkpoint && figCheckpointRecords(checkpoint),
     nextLocalId: archived?.nextLocalId,
+    archiveRecordIds: archived?.slotContent.records.flatMap(({ guid }) =>
+      guid ? [guidToString(guid)] : []
+    ),
     unreadVariables: archived?.unreadVariables
   })
   const { compiled, schemaDeflated } = exportSchema(graph)
