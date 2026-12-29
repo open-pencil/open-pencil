@@ -821,14 +821,23 @@ export function nodeChangeToProps(
   blobs: Uint8Array[],
   metadata: 'source' | 'occurrence' = 'source'
 ): NodeChangeProps {
+  const { nodeType, props } = nodeChangeToLayer(record, blobs, metadata)
+  return Object.assign(props, { nodeType })
+}
+
+/** Graph creation takes the type separately, so it need not copy every field to remove it. */
+export function nodeChangeToLayer(
+  record: NodeChange,
+  blobs: Uint8Array[],
+  metadata: 'source' | 'occurrence' = 'source'
+) {
   const nc = withFiniteNumbers(record)
   const nodeType = resolveNodeType(nc)
 
   const vectorAndStrokeProps = convertVectorAndStrokeProps(nc, blobs)
   const textPathData = convertTextPathData(nc, blobs)
 
-  const props: NodeChangeProps = {
-    nodeType,
+  const props: Partial<SceneNode> = {
     name: nc.name ?? nodeType,
     source:
       metadata === 'source' ? extractSourceMetadata(nc, blobs) : extractOccurrenceMetadata(nc),
@@ -906,7 +915,7 @@ export function nodeChangeToProps(
 
   // See path/text-layout.ts — expand the layout box before node creation so
   // clipsContent parents don't shave overflowing path lettering at first paint.
-  expandPathTextLayoutBox(props, textPathData)
+  expandPathTextLayoutBox(nodeType, props, textPathData)
   // A saved OpenPencil doc carries the true textPathBox (reflow may have
   // scaled it); the expand-time reconstruction is only right for pristine
   // Figma exports. Plugin box is in pre-expansion local coords — expand's
@@ -920,7 +929,7 @@ export function nodeChangeToProps(
       height: pluginBox.height
     }
   }
-  return props
+  return { nodeType, props }
 }
 
 const COMPONENT_PROP_TYPE_MAP: Record<string, ComponentPropertyType> = {
