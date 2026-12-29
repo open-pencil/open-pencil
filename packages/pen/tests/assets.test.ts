@@ -79,6 +79,40 @@ describe('penAssets', () => {
     ])
   })
 
+  test('completes what an override of an icon leaves out from that icon alone', () => {
+    const doc = parsePenDocument(
+      JSON.stringify({
+        version: '2.21',
+        children: [
+          {
+            id: 'item',
+            type: 'frame',
+            reusable: true,
+            children: [{ id: 'glyph', type: 'icon', library: 'lucide', icon: 'settings' }]
+          },
+          { id: 'mark', type: 'icon', reusable: true, library: 'lucide', icon: 'heart' },
+          { id: 'other', type: 'icon', library: 'feather', icon: 'zap' },
+          {
+            id: 'family',
+            type: 'ref',
+            ref: 'item',
+            descendants: { glyph: { library: 'Material Symbols Rounded' } }
+          },
+          { id: 'weight', type: 'ref', ref: 'family', descendants: { glyph: { weight: 700 } } },
+          { id: 'renamed', type: 'ref', ref: 'mark', icon: 'star' }
+        ]
+      })
+    )
+    expect(penAssets(doc).icons).toEqual([
+      { name: 'lucide:settings' },
+      { name: 'lucide:heart' },
+      { name: 'feather:zap' },
+      { name: 'material-symbols-rounded:settings', options: { wght: 200 } },
+      { name: 'material-symbols-rounded:settings', options: { wght: 700 } },
+      { name: 'lucide:star' }
+    ])
+  })
+
   test('lists an icon whose weight variable holds no number at the default weight', () => {
     const doc = parsePenDocument(
       JSON.stringify({
