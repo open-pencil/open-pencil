@@ -41,9 +41,6 @@ ignore = [
   { id = "RUSTSEC-2026-0429", reason = "zip 4 through tauri-plugin-updater, signed archives only" },
   { id = "RUSTSEC-2026-0545", reason = "zip 4 through tauri-plugin-updater, signed archives only" },
   { id = "RUSTSEC-2026-0548", reason = "zip 4 through tauri-plugin-updater, signed archives only" },
-  # zbus 5.19.1 backports the fix that the advisory lists only for 6.9.0. The app and Tauri's plugins
-  # use 5.19.1, and notify-rust 6.9.0.
-  { id = "RUSTSEC-2026-0724", reason = "fixed in the locked zbus 5.19.1, which the advisory does not list yet" },
   # Unmaintained, with no maintained release to move to, through Tauri's own dependencies.
   { id = "RUSTSEC-2024-0370", reason = "proc-macro-error, a build-time macro of gtk 0.18 under Tauri on Linux" },
   { id = "RUSTSEC-2026-0370", reason = "zvariant, through zbus under tauri-plugin-notification" },
