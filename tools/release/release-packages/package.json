@@ -5,6 +5,9 @@
   "imports": {
     "#release/*": "./src/*.ts"
   },
+  "exports": {
+    "./notices": "./src/notices/npm.ts"
+  },
   "scripts": {
     "check-changelog": "bun src/changelog/check.ts ../../..",
     "build": "bun src/cli.ts build",
@@ -25,10 +28,12 @@
     "js-base64": "^3.9.8",
     "mdast-util-from-markdown": "^2.0.3",
     "sigstore": "^5.0.0",
+    "spdx-satisfies": "^6.0.0",
     "valibot": "^1.5.0"
   },
   "devDependencies": {
     "@open-pencil/test-support": "workspace:*",
+    "@types/spdx-satisfies": "^6.0.0",
     "nanotar": "^0.3.0"
   }
 }

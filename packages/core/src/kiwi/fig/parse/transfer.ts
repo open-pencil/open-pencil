@@ -4,6 +4,7 @@ import type { DocumentKind, EnabledLibraryBinding, SceneNode } from '@open-penci
 import type { PortableSceneGraphData } from '#core/kiwi/fig/parse/portable-data'
 
 export interface SerializedSceneGraph extends PortableSceneGraphData {
+  videos: Array<[string, Uint8Array]>
   instanceIndex: Array<[string, string[]]>
   figKiwiVersion: number | null
   figSchemaDeflated: Uint8Array | null
@@ -16,6 +17,7 @@ export function serializeSceneGraph(graph: SceneGraph): SerializedSceneGraph {
     rootId: graph.rootId,
     nodes: [...graph.nodes],
     images: [...graph.images],
+    videos: [...graph.videos],
     variables: [...graph.variables],
     variableCollections: [...graph.variableCollections],
     instanceIndex: [...graph.instanceIndex].map(([id, nodeIds]) => [id, [...nodeIds]]),
@@ -63,6 +65,7 @@ export function cloneSceneGraphForFigExport(graph: SceneGraph): SceneGraph {
     [...graph.nodes].map(([id, node]) => [id, { ...node, childIds: [...node.childIds] }])
   )
   cloned.images = new Map(graph.images)
+  cloned.videos = new Map(graph.videos)
   cloned.variables = new Map(graph.variables)
   cloned.variableCollections = new Map(graph.variableCollections)
   cloned.instanceIndex = new Map(
@@ -95,6 +98,7 @@ export function deserializeSceneGraph(data: SerializedSceneGraph): SceneGraph {
   graph.rootId = data.rootId
   graph.nodes = new Map(data.nodes.map(([id, node]) => [id, normalizeImportedNode(node)]))
   graph.images = new Map(data.images)
+  graph.videos = new Map(data.videos)
   graph.variables = new Map(data.variables)
   graph.variableCollections = new Map(data.variableCollections)
   graph.instanceIndex = new Map(data.instanceIndex.map(([id, nodeIds]) => [id, new Set(nodeIds)]))

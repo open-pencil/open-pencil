@@ -39,7 +39,7 @@
   "unsupportedVariableExpressions": "OpenPencil aún no puede evaluar estas variables, así que las capas conservan los valores guardados en el archivo: {names}.",
   "savingDocument": "Guardando el documento…",
   "saveFailedRetry": "Reintentar guardado",
-  "fileChangedOnDisk": "«{name}» cambió en el disco. Tus cambios sin guardar se conservan; al guardar se reemplaza el archivo.",
+  "fileChangedOnDisk": "«{name}» cambió en el disco. Tus cambios sin guardar se conservan; al guardar se te preguntará antes de reemplazar el archivo.",
   "reloadDiscardingChanges": "Volver a cargar",
   "autosaveFailed": "No se pudo guardar «{name}»: {error}",
   "saveFailedTitle": "No se pudo guardar «{name}»",

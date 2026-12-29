@@ -88,10 +88,23 @@ export function disposeEditors(): void {
   }
 }
 
-export async function opened(source: NodeChange[] = records): Promise<Editor> {
-  const graph = await parseFigFile(archiveOfRecords(source))
+export async function opened(
+  source: NodeChange[] = records,
+  blobs: Uint8Array[] = []
+): Promise<Editor> {
+  const graph = await parseFigFile(archiveOfRecords(source, blobs))
   populateAllFigPages(graph)
   return editorOf(graph)
+}
+
+export async function pasteInto(target: Editor, source: Editor, name: string): Promise<void> {
+  source.select([layer(source.graph, name).id])
+  const { snapshot } = await source.prepareCopy()
+  if (!snapshot) {
+    throw new Error('No snapshot')
+  }
+  target.select([])
+  await target.pasteSnapshot(snapshot)
 }
 
 export function layer(graph: SceneGraph, name: string, within = graph.rootId): SceneNode {

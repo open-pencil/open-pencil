@@ -32,6 +32,7 @@ This file holds the repository map and the rules that apply everywhere. Rules fo
 | `packages/vue` | Headless Vue 3 SDK primitives, composables, commands, i18n, menu model | `packages/vue/AGENTS.md` |
 | `packages/test-support` | Private test helpers shared by more than one owner's tests (assertions, repository paths); owner-specific helpers stay in that owner's `tests/helpers` | — |
 | `packages/cli` | Headless `.fig` inspection, export, linting, `eval` | `packages/cli/AGENTS.md` |
+| `packages/cli-programs` | One npm package per platform holding the CLI compiled with Bun, which `@open-pencil/cli` installs and runs; built by the release, never by hand | `tools/AGENTS.md` (Releases) |
 | `packages/mcp` | stdio and Hono HTTP MCP server reusing Core tools | `packages/mcp/AGENTS.md` |
 | `packages/harness` | Optional Node companion for HarnessAgent sessions | `packages/harness/AGENTS.md` |
 | `packages/feedback` | Cloudflare Worker at `feedback.openpencil.dev`: daily ping counts, opt-in usage stats proxied to PostHog; its contract defines every field the app may send | `packages/feedback/AGENTS.md` |

@@ -1,11 +1,12 @@
 //! A claim that clears a style an intermediate component applied (`completeClearedStyleClaim` in
 //! `packages/fig/src/instance-overrides/style/cleared.ts`).
 
+use super::styles::reference;
 use crate::index::NO_GUID;
 use crate::model::{
     FontVariantCaps, FontVariantNumericFigure, FontVariantNumericFraction,
     FontVariantNumericSpacing, FontVariantPosition, LeadingTrim, NodeChange, NodeField, Number,
-    NumberUnits, StyleId, TextCase, TextDecoration,
+    NumberUnits, TextCase, TextDecoration,
 };
 
 /// The fields each style reference gives a layer (`STYLE_GOVERNED_FIELDS`).
@@ -54,17 +55,6 @@ const GOVERNED: &[(NodeField, &[NodeField])] = &[
     (NodeField::StyleIdForEffect, &[NodeField::Effects]),
     (NodeField::StyleIdForGrid, &[NodeField::LayoutGrids]),
 ];
-
-fn reference(node: &NodeChange, field: NodeField) -> Option<&StyleId> {
-    match field {
-        NodeField::StyleIdForFill => node.style_id_for_fill(),
-        NodeField::StyleIdForStrokeFill => node.style_id_for_stroke_fill(),
-        NodeField::StyleIdForText => node.style_id_for_text(),
-        NodeField::StyleIdForEffect => node.style_id_for_effect(),
-        NodeField::StyleIdForGrid => node.style_id_for_grid(),
-        _ => None,
-    }
-}
 
 /// Whether a style reference is the unset GUID an instance claims to clear a style with.
 fn is_cleared(node: &NodeChange, field: NodeField) -> bool {

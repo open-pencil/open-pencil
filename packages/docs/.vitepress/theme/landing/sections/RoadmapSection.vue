@@ -40,7 +40,7 @@ const stages = computed((): TimelineStage[] => {
 </script>
 
 <template>
-  <section class="landing-section">
+  <section id="roadmap" class="landing-section">
     <h2>{{ messages.roadmap.title }}</h2>
     <ol class="timeline">
       <li v-for="stage in stages" :key="stage.label" class="stage" :data-state="stage.state">

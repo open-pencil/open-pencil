@@ -112,6 +112,11 @@ jobs:
           tool: cargo-about@0.9.3
       - name: Write third-party notices
         run: bun .pipeline/tools/release/release-packages/src/cli.ts notices
+      # Into each platform's npm package the source declares, none in a tag from before them, with
+      # the notices of what it carries, which need the crates' above; the CLI programs job runs
+      # them from the packed tarballs before anything publishes them.
+      - name: Compile the CLI's programs
+        run: bun .pipeline/tools/release/release-packages/src/cli.ts compile-cli-programs --platforms declared --notices
       # A nightly publishes its packages too, so the desktop app has an MCP server of its version.
       - name: Prepare npm packages
         run: bun .pipeline/tools/release/release-packages/src/cli.ts prepare
@@ -148,14 +153,15 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  # Tests the CLI's programs, which nothing ships yet, so `publish` does not wait for them.
+  # Runs the programs in the tarballs the frontend job packed on each platform, which `publish`
+  # waits for.
   cli-programs:
     name: CLI programs
-    needs: plan
-    if: needs.plan.outputs.skip != 'true'
+    needs: [plan, frontend]
     uses: ./.github/workflows/cli-programs.yml
     with:
       ref: ${{ needs.plan.outputs.source }}
+      compiled: true
 
   native:
     needs: [plan, frontend]
@@ -175,7 +181,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    timeout-minutes: 40
+    timeout-minutes: 65
     env:
       RELEASE_TAG: ${{ needs.plan.outputs.tag }}
       RELEASE_VERSION: ${{ needs.plan.outputs.version }}
@@ -239,7 +245,7 @@ jobs:
         run: node --version && node node_modules/@tauri-apps/cli/tauri.js --version
       - name: Build and sign native bundles (no release uploads)
         id: tauri
-        timeout-minutes: 30
+        timeout-minutes: 50
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -268,7 +274,7 @@ jobs:
           compression-level: 0
 
   publish:
-    needs: [plan, frontend, native]
+    needs: [plan, frontend, native, cli-programs]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:

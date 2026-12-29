@@ -14,6 +14,7 @@ use open_pencil_fig::properties::Properties;
 
 use super::layers::{Layer, Overridden};
 use super::read::consumption_entries;
+use crate::records::id_of;
 use crate::records::modes_set;
 use crate::variables::{Id, Literal, Memo, Variables};
 
@@ -147,7 +148,7 @@ impl<'a> Context<'a> {
         let index = &self.document.index;
         let record = self.record(id);
         let mut variables = Vec::new();
-        variables_bound_by(self.variables, &record, &mut variables);
+        variables_bound_by(self.document, &record, &mut variables);
         let mut collections: HashSet<Id> = variables
             .iter()
             .flat_map(|variable| self.variables.collections_resolving(variable))
@@ -215,21 +216,18 @@ impl<'a> Context<'a> {
 
 /// The variables a record's consumption maps name, its text ranges' and its overrides' too
 /// (`variablesBoundBy`).
-fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Vec<Id>) {
+fn variables_bound_by(document: &Document, record: &NodeChange, found: &mut Vec<Id>) {
     fn visit(
-        variables: &Variables,
+        document: &Document,
         data: &open_pencil_fig::model::VariableData,
         found: &mut Vec<Id>,
     ) {
         let Some(value) = data.value.as_deref() else {
             return;
         };
-        if let Some(id) = value
-            .alias
-            .as_deref()
-            .and_then(|alias| variables.reference(alias))
-        {
-            found.push(id);
+        if let Some(alias) = value.alias.as_deref() {
+            let named = document.referenced(alias.guid.as_ref(), alias.asset_ref.as_deref());
+            found.extend(named.as_ref().map(id_of));
         }
         for argument in value
             .expression_value
@@ -238,12 +236,12 @@ fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Ve
             .into_iter()
             .flatten()
         {
-            visit(variables, argument, found);
+            visit(document, argument, found);
         }
     }
     for entry in consumption_entries(record) {
         if let Some(data) = entry.variable_data.as_deref() {
-            visit(variables, data, found);
+            visit(document, data, found);
         }
     }
     for range in record
@@ -252,7 +250,7 @@ fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Ve
         .into_iter()
         .flatten()
     {
-        variables_bound_by(variables, range, found);
+        variables_bound_by(document, range, found);
     }
     for entry in record
         .symbol_data()
@@ -260,6 +258,6 @@ fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Ve
         .into_iter()
         .flatten()
     {
-        variables_bound_by(variables, entry, found);
+        variables_bound_by(document, entry, found);
     }
 }

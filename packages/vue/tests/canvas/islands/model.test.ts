@@ -4,14 +4,21 @@ import { resolvePlayState } from '@open-pencil/core'
 import {
   controlRoles,
   isShadowCarrier,
-  sceneNodeToDesignDocument
+  sceneNodeToDesignDocument,
+  type DesignElement
 } from '@open-pencil/dom-css/export'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
-import { emptyBehaviour, withBehaviour, type Behaviour } from '@open-pencil/scene-graph/behaviours'
+import {
+  emptyBehaviour,
+  layerPath,
+  withBehaviour,
+  type Behaviour
+} from '@open-pencil/scene-graph/behaviours'
 
 import { fieldInputLayers } from '#vue/canvas/islands/controls/fields'
 import { dialogOpen } from '#vue/canvas/islands/controls/overlays'
 import { islandModel } from '#vue/canvas/islands/model'
+import { renderNode } from '#vue/canvas/islands/render'
 import { createIslandState, instanceStates } from '#vue/canvas/islands/state'
 
 const slot = (propertyId: string) => [{ propertyId, field: 'SLOT_CONTENT' as const }]
@@ -252,4 +259,23 @@ describe('a field’s input in a preview island', () => {
     expect(input?.type === 'element' && input.inlineStyle?.['box-shadow']).toBeTruthy()
     expect(input?.type === 'element' && input.children.filter(isShadowCarrier)).toEqual([])
   })
+})
+
+test('only a layer takes a control’s role, not what it draws inside its own element', () => {
+  const graph = new SceneGraph()
+  const off = switchOff(graph)
+  const card = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card' })
+  const instance = graph.createInstance(off.id, card.id)
+  if (!instance) throw new Error('No instance')
+  const { controls } = islandModel(graph, card.id)
+  const roles = controlRoles(controls)
+  const state = createIslandState(controls)
+  const context = { graph, rootId: card.id, controls, roles, state, transitions: new Map() }
+  const path = layerPath(graph, card.id, instance.id)
+  const drawn: DesignElement = { type: 'element', tagName: 'path', attrs: {}, children: [] }
+
+  expect(roles.get(path)?.type).toBe('root')
+  expect(renderNode(context, drawn, path)).toMatchObject({ type: 'path' })
+  const layer = { ...drawn, sourceSceneNodeId: instance.id }
+  expect(renderNode(context, layer, '')).not.toMatchObject({ type: 'path' })
 })

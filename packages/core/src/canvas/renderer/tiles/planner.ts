@@ -38,6 +38,11 @@ export interface TilePlanOptions {
    */
   pageBackdrop?: { level: number; bounds: TileWorldBounds }
   /**
+   * Whether the page backdrop is planned along with the visible tiles rather than after them, as
+   * once edits that leave a frame or so between them have held it back too long.
+   */
+  pageBackdropLate?: boolean
+  /**
    * Coarser copies of the visible level, each tile downsampled from the four cached tiles twice
    * as fine, built once the visible level and its overscan are complete and up to `levels` deep,
    * so a zoom out always finds a scaled stand-in for what was rendered.
@@ -222,6 +227,12 @@ function planAreaJobs(
   return jobs
 }
 
+/** The page backdrop's missing and outdated tiles, none when the plan includes no backdrop. */
+export function planPageBackdropJobs(cache: TileImageCache, options: TilePlanOptions): TileJob[] {
+  const { pageBackdrop } = options
+  return pageBackdrop ? planAreaJobs(cache, options, pageBackdrop.level, pageBackdrop.bounds) : []
+}
+
 function planRingJobs(
   cache: TileImageCache,
   options: TilePlanOptions,
@@ -266,8 +277,8 @@ export function planTiles(
   const visibleKeys = tileKeysForWorldBounds(options.pageId, options.level, options.viewport)
   const visible = visibleKeys.map((key) => ({ key, tile: cache.get(key) }))
   let jobs = planVisibleJobs(options, visible)
-  if (jobs.length === 0 && options.pageBackdrop) {
-    jobs = planAreaJobs(cache, options, options.pageBackdrop.level, options.pageBackdrop.bounds)
+  if (jobs.length === 0 || options.pageBackdropLate) {
+    jobs = jobs.concat(planPageBackdropJobs(cache, options))
   }
   if (jobs.length === 0) {
     const visibleIds = new Set(visibleKeys.map(tileKeyString))

@@ -39,7 +39,7 @@
   "openQueuedFilesFailed": "Não foi possível abrir os arquivos entregues ao OpenPencil: {error}",
   "saveFailedRetry": "Tentar salvar novamente",
   "savingDocument": "Salvando o documento…",
-  "fileChangedOnDisk": "“{name}” foi alterado no disco. Suas alterações não salvas são mantidas; salvar substitui o arquivo.",
+  "fileChangedOnDisk": "“{name}” foi alterado no disco. Suas alterações não salvas são mantidas; ao salvar, você será consultado antes de substituir o arquivo.",
   "reloadDiscardingChanges": "Recarregar",
   "autosaveFailed": "Não foi possível salvar “{name}”: {error}",
   "saveFailedTitle": "Não foi possível salvar “{name}”",

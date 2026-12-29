@@ -30,6 +30,7 @@ import {
   type RecordCopies,
   type Side
 } from './records'
+import { renamesTo } from './renamed-layers'
 
 /**
  * The fields an edit changed on a layer that exists on both sides. Source metadata is compared
@@ -123,10 +124,7 @@ export function followRenames(
   renames: readonly RenameBatch[],
   side: Side
 ): void {
-  const batches = side === 'after' ? renames : renames.toReversed()
-  for (const batch of batches) {
-    const pairs = side === 'after' ? batch : batch.map(([from, to]) => [to, from] as const)
-    const renamed = new Map(pairs)
+  for (const renamed of renamesTo(renames, side)) {
     renameKeptOverrides(graph, renamed)
     renameRemovedCopies(graph, renamed)
   }
@@ -560,7 +558,8 @@ export function documentChangeFromStates(
   graph: SceneGraph,
   pageId: string,
   previous: ReadonlyMap<string, SceneNode>,
-  createdIds: Iterable<string> = []
+  createdIds: Iterable<string> = [],
+  placed?: ReadonlySet<string>
 ): DocumentChange {
   const created = new Set(createdIds)
   const lookup: Lookup = {
@@ -568,10 +567,8 @@ export function documentChangeFromStates(
     size: graph.nodes.size
   }
   const ids = new Set([...previous.keys(), ...created])
-  return buildDocumentChange(graph, pageId, ids, lookup, created, {
-    variables: [],
-    collections: []
-  })
+  const records = { variables: [], collections: [] }
+  return buildDocumentChange(graph, pageId, ids, lookup, created, records, placed)
 }
 
 /** One layer's fields before an edit already made, which `documentChangeFromFields` records. */

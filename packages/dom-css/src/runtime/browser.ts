@@ -12,6 +12,7 @@ import type {
   DesignResourceFetch,
   DesignViewport
 } from '../types'
+import { resolveCSSAddresses, resolveDocumentAddresses } from './addresses'
 import { showFormText } from './form-text'
 import { showGeneratedContent } from './generated'
 import { recordLayout } from './layout'
@@ -444,14 +445,9 @@ async function computeStylesInFrame(
     iframeDocument.open()
     iframeDocument.write(MEASURING_FRAME_DOCUMENT)
     iframeDocument.close()
-    if (baseURL) {
-      const base = iframeDocument.createElement('base')
-      base.href = baseURL
-      iframeDocument.head.append(base)
-    }
 
     const style = iframeDocument.createElement('style')
-    style.textContent = cssText
+    style.textContent = baseURL ? resolveCSSAddresses(cssText, baseURL) : cssText
     iframeDocument.head.append(style)
     // The sheets it imports, such as a page's linked stylesheets, apply once they load.
     const { sheet } = style
@@ -460,7 +456,9 @@ async function computeStylesInFrame(
     // The document's top-level nodes go straight into the body, so `body` rules and selectors
     // such as `body > header` apply to them as they do on the page they came from.
     const content = iframeDocument.body
-    content.innerHTML = serializeHTML(designDocument)
+    content.innerHTML = serializeHTML(
+      baseURL ? resolveDocumentAddresses(designDocument, baseURL) : designDocument
+    )
 
     await settle(host, iframeDocument)
     const copied = await copyComputedStyles(host, designDocument, content, options, {

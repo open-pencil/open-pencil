@@ -5,6 +5,7 @@ import { markRaw, ref, shallowRef, watch, type Raw } from 'vue'
 import { DAY_MS } from '@open-pencil/std/timing'
 import { messageStores } from '@open-pencil/vue/i18n'
 
+import { saveAskingToReplace } from '@/app/document/io/save/conflict/save'
 import { recoverySessionId } from '@/app/document/recovery/session'
 import { getRecoveryStore, isRecoveryStoreMemoryFallback } from '@/app/document/recovery/store'
 import type { EditorStore } from '@/app/editor/session'
@@ -100,7 +101,7 @@ export function saveDocument(store: EditorStore): Promise<unknown> {
     store.getStorageBinding() ||
     savedOnDevice.has(store.getRecoveryId())
   ) {
-    return store.saveFigFile()
+    return saveAskingToReplace(store)
   }
   cloudDraftSave.value = { store: markRaw(store), serverId }
   return Promise.resolve()

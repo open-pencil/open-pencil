@@ -23,11 +23,17 @@ struct Published {
 /// The records with one library key and version, which is empty for none.
 struct Version {
     version: Box<[u8]>,
+    /// The first record with it, which a reference means: records sharing a key and version are
+    /// one library asset.
     first: RecordId,
-    /// The only record with it, or `None` where two share it, which the reader refuses.
-    only: Option<RecordId>,
     /// The last record with it, as styles are looked up.
     last: RecordId,
+}
+
+/// Whether a reference names a version; an empty one is none.
+fn is_versioned(asset: &AssetRef) -> bool {
+    let version = asset.version.as_deref();
+    version.is_some_and(|version| !version.is_empty())
 }
 
 /// The records a file publishes under a library key.
@@ -54,14 +60,10 @@ impl Assets {
                 .iter_mut()
                 .find(|known| *known.version == *version)
             {
-                Some(known) => {
-                    known.only = None;
-                    known.last = at;
-                }
+                Some(known) => known.last = at,
                 None => published.versions.push(Version {
                     version: version.into(),
                     first: at,
-                    only: Some(at),
                     last: at,
                 }),
             }
@@ -80,34 +82,12 @@ impl Assets {
         Some((published, exact))
     }
 
-    /// The record an asset reference names, for a binding (`createResourceResolver`): its exact
-    /// version, else the one without a version, else the only one.
-    fn resolve(&self, asset: &AssetRef) -> Option<RecordId> {
+    /// The record an asset reference names (`createResourceResolver`): its exact version, else
+    /// the one without a version, else the only version.
+    pub fn resolve(&self, asset: &AssetRef) -> Option<RecordId> {
         let (published, exact) = self.find(asset)?;
-        let exact = exact.and_then(|version| version.only);
-        if asset
-            .version
-            .as_deref()
-            .is_some_and(|version| !version.is_empty())
-        {
-            return exact;
-        }
-        exact.or(match published.versions.as_slice() {
-            [version] => version.only,
-            _ => None,
-        })
-    }
-
-    /// The record an asset reference names, of those sharing a version the first: which records a
-    /// page needs is read so, where a binding refuses such a reference (`resolve`).
-    pub fn first(&self, asset: &AssetRef) -> Option<RecordId> {
-        let (published, exact) = self.find(asset)?;
-        let versioned = asset
-            .version
-            .as_deref()
-            .is_some_and(|version| !version.is_empty());
         let only = match published.versions.as_slice() {
-            [version] if !versioned => Some(version),
+            [version] if !is_versioned(asset) => Some(version),
             _ => None,
         };
         exact.or(only).map(|version| version.first)
@@ -117,11 +97,7 @@ impl Assets {
     /// last record with its key.
     pub fn style(&self, asset: &AssetRef) -> Option<RecordId> {
         let (published, exact) = self.find(asset)?;
-        let versioned = asset
-            .version
-            .as_deref()
-            .is_some_and(|version| !version.is_empty());
-        let exact = exact.filter(|_| versioned);
+        let exact = exact.filter(|_| is_versioned(asset));
         Some(exact.map_or(published.last, |version| version.last))
     }
 }

@@ -4,6 +4,7 @@ import { isEmptyObject, isEqual, isUndefined } from 'es-toolkit/predicate'
 
 import { removeStaleBindings } from './bindings'
 import { BufferedSceneEmitter } from './buffered-events'
+import { ComponentNodeIndex } from './components/node-index'
 import { CONNECTOR_END_FIELDS, reparentedEnds, resolvedEnd } from './connectors/ends'
 import {
   getAbsolutePosition,
@@ -93,6 +94,8 @@ interface RenamePlan {
 export class SceneGraph {
   nodes = new Map<string, SceneNode>()
   images = new Map<string, Uint8Array>()
+  /** Video clips by the `videoHash` paints name them by; nothing draws them, a save keeps them. */
+  videos = new Map<string, Uint8Array>()
   variables = new Map<string, Variable>()
   variableCollections = new Map<string, VariableCollection>()
   rootId: string
@@ -125,6 +128,7 @@ export class SceneGraph {
   /** Every connector in the graph, so routing need not scan every layer. */
   connectorIds = new Set<string>()
   readonly sharedStyleIndex = new SharedStyleIndex(() => this.nodes)
+  readonly componentNodeIndex = new ComponentNodeIndex(() => this.nodes)
   private readonly textLinks = new TextLinkIndex(() => this.nodes)
 
   constructor(private readonly idGenerator: () => string = generateId) {
@@ -149,6 +153,10 @@ export class SceneGraph {
   }
   getAllNodes(): Iterable<SceneNode> {
     return this.nodes.values()
+  }
+  /** Every component and component set, on any page, without reading the other layers. */
+  getComponentNodes(): SceneNode[] {
+    return this.componentNodeIndex.components()
   }
   getNode(id: string): SceneNode | undefined {
     return this.nodes.get(id)
@@ -513,9 +521,10 @@ export class SceneGraph {
     }
     return false
   }
-  /** Rebuilds the instance index from the nodes, for callers that replace `nodes` wholesale. */
+  /** Rebuilds the instance and component indexes from the nodes, for callers that replace `nodes` wholesale. */
   reindexInstances(): void {
     this.instanceIndex = new Map()
+    this.componentNodeIndex.invalidate()
     for (const node of this.nodes.values()) this.indexIfInstance(node)
   }
   private indexInstance(componentId: string, instanceId: string): void {
@@ -551,6 +560,7 @@ export class SceneGraph {
   private announceCreated(node: SceneNode): void {
     if (node.type === 'CONNECTOR') this.connectorIds.add(node.id)
     this.sharedStyleIndex.added(node)
+    this.componentNodeIndex.changed(node)
     this.textLinks.changed(node)
     for (const observer of this.changeObservers) observer.created(node)
     this.indexIfInstance(node)
@@ -821,6 +831,7 @@ export class SceneGraph {
     for (const key of absent) Reflect.deleteProperty(node, key)
     this.reindexInstance(node, indexedBefore)
     this.sharedStyleIndex.didChange(node, restyled)
+    if (changes.type) this.componentNodeIndex.changed(node)
     if (changes.styleRuns) this.textLinks.changed(node)
     this.publishNodeUpdate(id, changes)
   }
