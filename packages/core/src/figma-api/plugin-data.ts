@@ -1,17 +1,10 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import * as v from 'valibot'
 
-import { graphOf } from '#core/figma-api/graph'
+import type { PluginDataEntry } from '@open-pencil/scene-graph'
 
-import {
-  assertProxyEditable,
-  raw,
-  type NodeProxyInternals,
-  type ProxyThis
-} from './accessors/utils'
+import { parseFigma } from './validation'
 
 export const OPEN_PENCIL_PLUGIN_DATA_NAMESPACE = 'open-pencil'
-
-type PluginDataEntry = SceneNode['pluginData'][number]
 
 export function isOpenPencilPluginData(entry: PluginDataEntry): boolean {
   return entry.pluginId === OPEN_PENCIL_PLUGIN_DATA_NAMESPACE
@@ -41,63 +34,7 @@ function sharedPluginDataKey(entry: PluginDataEntry, namespace: string): string 
   return entry.pluginId === namespace ? entry.key : null
 }
 
-export function getPluginData(node: SceneNode, key: string): string {
-  return (
-    node.pluginData.find((entry) => isOpenPencilPluginData(entry) && entry.key === key)?.value ?? ''
-  )
-}
-
-export function setPluginData(
-  graph: SceneGraph,
-  node: SceneNode,
-  key: string,
-  value: string
-): void {
-  const pluginData = node.pluginData.filter(
-    (entry) => !(isOpenPencilPluginData(entry) && entry.key === key)
-  )
-  if (value !== '') {
-    pluginData.push({ pluginId: OPEN_PENCIL_PLUGIN_DATA_NAMESPACE, key, value })
-  }
-  graph.updateNode(node.id, { pluginData })
-}
-
-export function getPluginDataKeys(node: SceneNode): string[] {
-  return node.pluginData
-    .filter((entry) => isOpenPencilPluginData(entry) && !isEncodedSharedPluginData(entry))
-    .map((entry) => entry.key)
-}
-
-export function getSharedPluginData(node: SceneNode, namespace: string, key: string): string {
-  return (
-    node.pluginData.find((entry) => matchesSharedPluginData(entry, namespace, key))?.value ?? ''
-  )
-}
-
-export function setSharedPluginData(
-  graph: SceneGraph,
-  node: SceneNode,
-  namespace: string,
-  key: string,
-  value: string
-): void {
-  const pluginData = node.pluginData.filter(
-    (entry) => !matchesSharedPluginData(entry, namespace, key)
-  )
-  if (value !== '') {
-    pluginData.push({ pluginId: namespace, key: `${namespace}/${key}`, value })
-  }
-  graph.updateNode(node.id, { pluginData })
-}
-
-export function getSharedPluginDataKeys(node: SceneNode, namespace: string): string[] {
-  return node.pluginData.flatMap((entry) => {
-    const key = sharedPluginDataKey(entry, namespace)
-    return key === null ? [] : [key]
-  })
-}
-
-/** Figma's plugin data methods, which every node proxy has. */
+/** Figma's plugin data methods, which nodes, styles, variables and collections all have. */
 export interface PluginDataMethods {
   getPluginData(key: string): string
   setPluginData(key: string, value: string): void
@@ -107,32 +44,131 @@ export interface PluginDataMethods {
   getSharedPluginDataKeys(namespace: string): string[]
 }
 
-export function installPluginDataMethods(prototype: object, internals: NodeProxyInternals): void {
+/** Declares the methods `installPluginDataMethods` gives a class that extends it. */
+export abstract class PluginDataMembers implements PluginDataMethods {
+  declare getPluginData: PluginDataMethods['getPluginData']
+  declare setPluginData: PluginDataMethods['setPluginData']
+  declare getPluginDataKeys: PluginDataMethods['getPluginDataKeys']
+  declare getSharedPluginData: PluginDataMethods['getSharedPluginData']
+  declare setSharedPluginData: PluginDataMethods['setSharedPluginData']
+  declare getSharedPluginDataKeys: PluginDataMethods['getSharedPluginDataKeys']
+}
+
+/** Marks a private key stored apart from entries that would mean something else under its own name. */
+const SCRIPT_KEY = 'script:'
+
+/**
+ * Whether a private key stored as it is would read as something else: a shared entry, one the
+ * document keeps for itself (`reserved`), or a marked key. Any other `script:` key is a script's
+ * own name for its data and stays as it is.
+ */
+function clashes(key: string, reserved: readonly string[]): boolean {
+  return (
+    key.startsWith(`${OPEN_PENCIL_PLUGIN_DATA_NAMESPACE}/`) ||
+    reserved.includes(key) ||
+    (key.startsWith(SCRIPT_KEY) && clashes(key.slice(SCRIPT_KEY.length), reserved))
+  )
+}
+
+/** The key a script's private entry is stored under: its own, marked where that would clash. */
+function storedPrivateKey(key: string, reserved: readonly string[]): string {
+  return clashes(key, reserved) ? `${SCRIPT_KEY}${key}` : key
+}
+
+/** The key a script gave the private entry stored under `stored`. */
+function privateKey(stored: string, reserved: readonly string[]): string {
+  const marked = stored.startsWith(SCRIPT_KEY) && clashes(stored, reserved)
+  return marked ? stored.slice(SCRIPT_KEY.length) : stored
+}
+
+/** Where an object keeps its plugin data. `method` names the call for a refusal. */
+export interface PluginDataStore<T> {
+  read(target: T, method: keyof PluginDataMethods): readonly PluginDataEntry[]
+  write(target: T, entries: PluginDataEntry[], method: keyof PluginDataMethods): void
+  /** Private keys the document writes itself on such an object and drops from what a script set. */
+  reserved?: readonly string[]
+}
+
+const NAMESPACE_CHARACTERS = /^[\w.]+$/
+
+function assertNamespace(namespace: string, method: keyof PluginDataMethods): void {
+  if (parseFigma(v.string(), namespace, method, 'namespace').length < 3)
+    throw new Error(`in ${method}: The namespace must be at least 3 characters`)
+}
+
+/** `entries` without those `replaced` picks, and with `added` unless its value is empty. */
+function withEntry(
+  entries: readonly PluginDataEntry[],
+  replaced: (entry: PluginDataEntry) => boolean,
+  added: PluginDataEntry
+): PluginDataEntry[] {
+  const kept = entries.filter((entry) => !replaced(entry))
+  return added.value === '' ? kept : [...kept, added]
+}
+
+export function installPluginDataMethods<T extends object>(
+  prototype: T,
+  store: PluginDataStore<T>
+): void {
+  const { reserved = [] } = store
   const methods: {
     [K in keyof PluginDataMethods]: (
-      this: ProxyThis,
+      this: T,
       ...args: Parameters<PluginDataMethods[K]>
     ) => ReturnType<PluginDataMethods[K]>
   } = {
     getPluginData(key) {
-      return getPluginData(raw(this, internals), key)
+      const stored = storedPrivateKey(key, reserved)
+      const own = (entry: PluginDataEntry) => isOpenPencilPluginData(entry) && entry.key === stored
+      return store.read(this, 'getPluginData').find(own)?.value ?? ''
     },
-    setPluginData(key, value) {
-      assertProxyEditable(this, internals)
-      setPluginData(graphOf(this), raw(this, internals), key, value)
+    setPluginData(key, text) {
+      const method = 'setPluginData'
+      const value = parseFigma(v.string(), text, method, 'value')
+      const stored = storedPrivateKey(key, reserved)
+      const entries = withEntry(
+        store.read(this, method),
+        (entry) => isOpenPencilPluginData(entry) && entry.key === stored,
+        { pluginId: OPEN_PENCIL_PLUGIN_DATA_NAMESPACE, key: stored, value }
+      )
+      store.write(this, entries, method)
     },
     getPluginDataKeys() {
-      return getPluginDataKeys(raw(this, internals))
+      return store
+        .read(this, 'getPluginDataKeys')
+        .filter((entry) => isOpenPencilPluginData(entry) && !isEncodedSharedPluginData(entry))
+        .map(({ key }) => privateKey(key, reserved))
     },
     getSharedPluginData(namespace, key) {
-      return getSharedPluginData(raw(this, internals), namespace, key)
+      const method = 'getSharedPluginData'
+      assertNamespace(namespace, method)
+      const entry = store
+        .read(this, method)
+        .find((entry) => matchesSharedPluginData(entry, namespace, key))
+      return entry?.value ?? ''
     },
-    setSharedPluginData(namespace, key, value) {
-      assertProxyEditable(this, internals)
-      setSharedPluginData(graphOf(this), raw(this, internals), namespace, key, value)
+    setSharedPluginData(namespace, key, text) {
+      const method = 'setSharedPluginData'
+      const value = parseFigma(v.string(), text, method, 'value')
+      assertNamespace(namespace, method)
+      if (!NAMESPACE_CHARACTERS.test(namespace))
+        throw new Error(
+          `in ${method}: The namespace can only consist of alphanumeric characters, _ or .`
+        )
+      const entries = withEntry(
+        store.read(this, method),
+        (entry) => matchesSharedPluginData(entry, namespace, key),
+        { pluginId: namespace, key: `${namespace}/${key}`, value }
+      )
+      store.write(this, entries, method)
     },
     getSharedPluginDataKeys(namespace) {
-      return getSharedPluginDataKeys(raw(this, internals), namespace)
+      const method = 'getSharedPluginDataKeys'
+      assertNamespace(namespace, method)
+      return store.read(this, method).flatMap((entry) => {
+        const key = sharedPluginDataKey(entry, namespace)
+        return key === null ? [] : [key]
+      })
     }
   }
   // Non-enumerable, as class methods are.

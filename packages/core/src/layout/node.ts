@@ -1,4 +1,4 @@
-import type { GridTrack, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   clampLayoutLength,
   enforcedAspectRatio,
@@ -10,12 +10,7 @@ import {
   relativeBasisSize,
   resolveRelativeSize
 } from '@open-pencil/scene-graph/layout'
-import {
-  type AlignContent,
-  type AlignItems,
-  type GridTrack as LayoutTrack,
-  LayoutNode
-} from '@open-pencil/taffy'
+import { type AlignContent, type AlignItems, LayoutNode } from '@open-pencil/taffy'
 
 import { ownAxisAlong, turnOf } from './turn/kind'
 
@@ -320,17 +315,6 @@ export function applyMinMaxConstraints(layoutNode: LayoutNode, node: SceneNode):
   if (node.maxWidth != null) layoutNode.style.maxWidth = node.maxWidth
   if (node.minHeight != null) layoutNode.style.minHeight = node.minHeight
   if (node.maxHeight != null) layoutNode.style.maxHeight = node.maxHeight
-}
-
-export function mapGridTrack(track: GridTrack): LayoutTrack {
-  switch (track.sizing) {
-    case 'FR':
-      return `${track.value}fr`
-    case 'FIXED':
-      return track.value
-    default:
-      return 'auto'
-  }
 }
 
 export function mapJustify(align: string): AlignContent {
