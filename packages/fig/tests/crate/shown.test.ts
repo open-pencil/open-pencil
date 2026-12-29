@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
 
 import { documentRecords, PAGE } from '#fig-tests/helpers/bindings/locked-ratio'
+import {
+  STALE_WIDE_WIDTH,
+  swappedDocument,
+  WIDE_WIDTH
+} from '#fig-tests/helpers/bindings/swapped-width'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { boundTo, expectSameShown } from '#fig-tests/helpers/scene-graph-crate/shown'
 
@@ -118,5 +123,20 @@ test.each(FIXTURES)(
   'the scene graph crate shows the layers of %s as the reader opens them',
   async (fixture) => {
     await expectSameShown(readFixtureBytes(fixture))
+  }
+)
+
+test.each([
+  ['override', WIDE_WIDTH],
+  ['override', STALE_WIDE_WIDTH],
+  ['property', WIDE_WIDTH],
+  ['property', STALE_WIDE_WIDTH]
+] as const)(
+  'a layer swapped by an outer %s takes the width its replacement binds in both readers, saved %d wide',
+  async (swap, savedWidth) => {
+    const file = await figArchiveOf(swappedDocument(swap, savedWidth))
+    const { shown } = await expectSameShown(new Uint8Array(file))
+    const swapped = shown.filter(({ name, type }) => name === 'Wide' && type === 'INSTANCE')
+    expect(swapped.map(({ width }) => width)).toEqual([WIDE_WIDTH])
   }
 )

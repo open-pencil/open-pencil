@@ -7,6 +7,7 @@ import type {
   SceneGraph,
   SceneNode
 } from '@open-pencil/scene-graph'
+import { componentAssetKey } from '@open-pencil/scene-graph/asset-keys'
 import {
   applyComponentPropertyValue,
   recordAssignmentOverride,
@@ -136,9 +137,28 @@ function preferredValues(graph: SceneGraph, ids: string[]): InstanceSwapPreferre
   return ids.flatMap((id) => {
     const node = graph.getNode(id)
     return node && (node.type === 'COMPONENT' || node.type === 'COMPONENT_SET')
-      ? [{ type: node.type, key: node.componentKey ?? node.sourceLibraryKey ?? node.id }]
+      ? [{ type: node.type, key: componentAssetKey(node) }]
       : []
   })
+}
+
+/**
+ * Preferred values as the document keeps them: a component that has published no key is named by
+ * its ID, as the key `component.key` gives for it is derived from that.
+ */
+function storedPreferredValues(
+  graph: SceneGraph,
+  values: readonly InstanceSwapPreferredValue[]
+): string[] {
+  const keys = new Set(values.map(({ key }) => key))
+  const ids = new Map<string, string>()
+  for (const node of graph.getAllNodes()) {
+    if (node.type !== 'COMPONENT' && node.type !== 'COMPONENT_SET') continue
+    if (node.componentKey !== null || node.sourceLibraryKey !== null) continue
+    const key = componentAssetKey(node)
+    if (keys.has(key)) ids.set(key, node.id)
+  }
+  return values.map(({ key }) => ids.get(key) ?? key)
 }
 
 function propertyMetadata(
@@ -278,7 +298,7 @@ function editPropertyDefinitions(
         : String(changes.defaultValue)
   }
   if (changes.preferredValues) {
-    updated.preferredValues = changes.preferredValues.map((value) => value.key)
+    updated.preferredValues = storedPreferredValues(graphOf(target), changes.preferredValues)
   }
   if (changes.description !== undefined) updated.description = changes.description
   assertSlotSettings(definition.type, changes.slotSettings)
@@ -495,7 +515,7 @@ export function installComponentPropertyAccessors(
               : String(defaultValue)
         }
         if (options?.preferredValues) {
-          definition.preferredValues = options.preferredValues.map((value) => value.key)
+          definition.preferredValues = storedPreferredValues(graphOf(this), options.preferredValues)
         }
         if (options?.description !== undefined) definition.description = options.description
         assertSlotSettings(type, options?.slotSettings)
