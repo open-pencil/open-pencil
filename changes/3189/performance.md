@@ -1,0 +1,1 @@
+- Cloud documents imported from Figma use smaller collaboration rooms, because each peer keeps its file's Figma metadata and text outlines locally.

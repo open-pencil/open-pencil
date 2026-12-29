@@ -1,0 +1,1 @@
+- The Cloud saver waits for pages that collaborators changed to finish loading before it saves and uploads the document.
