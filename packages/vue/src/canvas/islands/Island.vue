@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, h, shallowRef, useTemplateRef, watch } from 'vue'
 
-import { liveTimelineTime, resolvePlayState, type LiveInputs } from '@open-pencil/core'
-import { vectorElement } from '@open-pencil/core/io'
+import { liveTimelineTime, playStateResolver, type LiveInputs } from '@open-pencil/core'
+import { DEFAULT_FONT_FAMILY } from '@open-pencil/core/constants'
+import { maskImage, savedTextElement, vectorElement } from '@open-pencil/core/io'
 import { autoLineHeight } from '@open-pencil/core/layout'
 import { controlRoles, sceneNodeToDesignDocument } from '@open-pencil/dom-css/export'
 
 import { useEditor } from '#vue/editor/context'
+import { useEditorEvent } from '#vue/editor/events/use'
 
 import { fieldInputLayers } from './controls/fields'
 import { DIALOG_BACKDROP, dialogOpen } from './controls/overlays'
@@ -66,17 +68,29 @@ watch(
   () => (state.value = createIslandState(controls.value))
 )
 
-const projection = computed(() => {
+// Text whose font arrives is set in it, where its saved outlines stood in.
+const fontsLoaded = shallowRef(0)
+useEditorEvent('font:loaded', () => fontsLoaded.value++)
+
+const showStates = computed(() => {
   void editor.state.sceneVersion
-  const graph = resolvePlayState(editor.graph, rootId, instanceStates(controls.value, state.value))
+  return playStateResolver(editor.graph, rootId)
+})
+const projection = computed(() => {
+  void fontsLoaded.value
+  const graph = showStates.value(instanceStates(controls.value, state.value))
+  const inputs = fieldInputLayers(graph, rootId, roles.value)
   const transformedIslandRoot = new Set([rootId])
   // The island is laid where the layer is, so the layer is not placed in its parent again.
   const [root] = sceneNodeToDesignDocument(graph, rootId, {
     placeRoots: false,
     ownStackingContexts: transformedIslandRoot,
-    plainShadowLayers: fieldInputLayers(graph, rootId, roles.value),
+    plainShadowLayers: inputs,
     vectorElement,
-    canvasMetrics: { autoLineHeight }
+    maskImage,
+    // A field is typed in, so its text is always set.
+    textElement: (layers, node) => (inputs.has(node.id) ? null : savedTextElement(layers, node)),
+    canvasMetrics: { autoLineHeight, substituteFamily: DEFAULT_FONT_FAMILY }
   }).children
   return { graph, root }
 })

@@ -1,13 +1,17 @@
+import { expect } from 'bun:test'
+
 import { materializeFigArchive } from '#fig/document/materialize'
 import { union } from 'es-toolkit'
 
+import type { NodeChange, VariableConsumptionEntry } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { isRecord } from '@open-pencil/std/records'
+import { guid } from '@open-pencil/test-support/fig/guid'
 
 import { layersOf, READ_AS_EDITOR } from './bindings'
 import { BlobIndexes } from './blobs'
 import { difference } from './crate'
-import { PATH_TEXT_BOX, sameField, type CrateLayers } from './layers'
+import { PATH_TEXT_BOX, readBoundLayersWithCrate, sameField, type CrateLayers } from './layers'
 import { TREE_FIELDS } from './trees'
 
 type Fields = Record<string, unknown>
@@ -145,3 +149,32 @@ export function shownDifferences(
   }
   return { compared, differences }
 }
+
+/** Compares the layers both show, and gives the reader's by name. */
+export async function expectSameShown(
+  file: Uint8Array
+): Promise<{ named: (name: string) => SceneNode }> {
+  const reader = readerShown(file)
+  const { compared, differences } = shownDifferences(reader, await readBoundLayersWithCrate(file))
+  expect(differences.slice(0, 20)).toEqual([])
+  expect(compared).toBeGreaterThan(0)
+  const layers = reader.pages.flatMap((page) => page.layers)
+  const named = (name: string) => {
+    const layer = layers.find((candidate) => candidate.name === name)
+    if (!layer) throw new Error(`The reader opened no layer named ${name}`)
+    return layer
+  }
+  return { named }
+}
+
+/** What binds fields to number variables, by the field Figma names. */
+export const boundTo = (fields: Record<string, number>): NodeChange['variableConsumptionMap'] => ({
+  entries: Object.entries(fields).map(([variableField, variable]) => ({
+    variableField: variableField as VariableConsumptionEntry['variableField'],
+    variableData: {
+      dataType: 'ALIAS',
+      resolvedDataType: 'FLOAT',
+      value: { alias: { guid: guid(variable) } }
+    }
+  }))
+})

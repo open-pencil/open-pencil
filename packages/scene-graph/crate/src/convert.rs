@@ -1,7 +1,7 @@
 //! A record's fields as the scene graph's layer holds them, following the reader's conversion
 //! (`nodeChangeToProps` in `packages/fig/src/node-change/convert.ts`). It takes a record with its
 //! instance layers combined, as `Properties::of` gives it, and leaves out what needs the layers
-//! around it: `Layer::bind` then shows the values its bindings give it, and `tree` has its links.
+//! around it: `bind_page` then shows the values a page's bindings give it, and `tree` has its links.
 //!
 //! The conversion is being ported area by area: `NOT_CONVERTED` in
 //! `packages/fig/tests/helpers/scene-graph-crate/layers.ts` lists the fields still missing.
@@ -28,6 +28,7 @@ mod timeline;
 mod vector;
 
 pub use bound_fields::BoundFields;
+pub use bound_values::bind_page;
 pub use component::{
     Component, PropertyDefinition, PropertyField, PropertyKind, PropertyReference, SlotSettings,
     SymbolLink, VariantSpec,
@@ -45,6 +46,7 @@ pub use library::{LibraryIdentity, LibrarySource};
 pub use paint::{Fill, GradientStop, ImageFilters, ScaleMode, Shader};
 pub use placement::Placement;
 pub use plugin_data::{Direction, PluginEntry, RelaunchEntry};
+pub(crate) use relative_size::MAX_LENGTH;
 pub use relative_size::{Basis, RelativeSize};
 pub use shape::{Arc, Constraint, Shape, ShapeWithText};
 pub use slide::{Slide, Timing, Transition};

@@ -2,41 +2,19 @@ import { expect, test } from 'bun:test'
 
 import { documentRecords, PAGE } from '#fig-tests/helpers/bindings/locked-ratio'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
-import { readBoundLayersWithCrate } from '#fig-tests/helpers/scene-graph-crate/layers'
-import { readerShown, shownDifferences } from '#fig-tests/helpers/scene-graph-crate/shown'
+import { boundTo, expectSameShown } from '#fig-tests/helpers/scene-graph-crate/shown'
 
-import type { NodeChange, VariableConsumptionEntry } from '@open-pencil/kiwi/fig/codec'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { guid } from '@open-pencil/test-support/fig/guid'
 import { readFixtureBytes } from '@open-pencil/test-support/paths'
-
-/** Compares the layers both show, and gives the one named "Bound" as the reader opens it. */
-async function expectSameShown(file: Uint8Array): Promise<SceneNode | undefined> {
-  const reader = readerShown(file)
-  const { compared, differences } = shownDifferences(reader, await readBoundLayersWithCrate(file))
-  expect(differences.slice(0, 20)).toEqual([])
-  expect(compared).toBeGreaterThan(0)
-  return reader.pages.flatMap(({ layers }) => layers).find(({ name }) => name === 'Bound')
-}
 
 const STYLE = guid(30)
 const RANGE_STYLE = guid(31)
 const SIZE = 40
 const WEIGHT = 41
 const LENGTH = 42
-
-/** What binds fields to number variables, by the field Figma names. */
-const boundTo = (fields: Record<string, number>): NodeChange['variableConsumptionMap'] => ({
-  entries: Object.entries(fields).map(([variableField, variable]) => ({
-    variableField: variableField as VariableConsumptionEntry['variableField'],
-    variableData: {
-      dataType: 'ALIAS',
-      resolvedDataType: 'FLOAT',
-      value: { alias: { guid: guid(variable) } }
-    }
-  }))
-})
 
 const textStyle = (id: GUID, fields: Record<string, number>): NodeChange => ({
   guid: id,
@@ -61,11 +39,9 @@ async function shownInBoth(layer: Partial<NodeChange>): Promise<SceneNode> {
       ...layer
     }
   ]
-  const shown = await expectSameShown(
-    new Uint8Array(await figArchiveOf(records, [new Uint8Array([0])]))
-  )
-  if (!shown) throw new Error('The reader opened no bound layer')
-  return shown
+  const file = await figArchiveOf(records, [new Uint8Array([0])])
+  const { named } = await expectSameShown(new Uint8Array(file))
+  return named('Bound')
 }
 
 /** A one-letter text whose glyph Figma saved at `fontSize`. */

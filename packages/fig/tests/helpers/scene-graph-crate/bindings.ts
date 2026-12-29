@@ -3,7 +3,7 @@ import { spyOn } from 'bun:test'
 import { LENIENT } from '#fig-tests/helpers/fig-crate'
 import * as layoutModule from '#fig/document/bindings/layout'
 import { materializeFigArchive } from '#fig/document/materialize'
-import { isEqual, uniq } from 'es-toolkit'
+import { isEqual, union, uniq } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -134,7 +134,7 @@ export function readerBindings(file: Uint8Array) {
 
 /**
  * Where the crate's bound values differ from the layers the reader materialized, and how many
- * of the crate's values were compared. Pages pair by their GUID: the reader leaves out Figma's
+ * bound fields were compared. Pages pair by their GUID: the reader leaves out Figma's
  * internal page. A value the crate leaves out must be one the reader's passes leave as saved,
  * which a record keeps too. Ranges of a text are compared on the finished layers (`shown.ts`).
  */
@@ -157,7 +157,7 @@ export function bindingDifferences(
         )
         break
       }
-      compared += Object.keys(theirs.values).length
+      compared += union(Object.keys(layer.after), Object.keys(theirs.values)).length
       for (const [key, value] of Object.entries(theirs.values))
         if (!isEqual(layer.after[key], value))
           differences.push(difference(`${layer.name} ${key}`, layer.after[key], value))

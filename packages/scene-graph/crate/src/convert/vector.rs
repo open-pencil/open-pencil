@@ -60,6 +60,21 @@ pub struct Network {
     pub regions: Vec<Region>,
 }
 
+impl Network {
+    pub(crate) fn scale(&mut self, x: f64, y: f64) {
+        for vertex in &mut self.vertices {
+            vertex.x *= x;
+            vertex.y *= y;
+        }
+        for segment in &mut self.segments {
+            for tangent in [&mut segment.tangent_start, &mut segment.tangent_end] {
+                tangent.x *= x;
+                tangent.y *= y;
+            }
+        }
+    }
+}
+
 /// An outline: its winding rule and the document blob its path commands are in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -202,17 +217,7 @@ fn network(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Network> {
             1.0
         }
     };
-    let (x, y) = (scale(|size| size.x), scale(|size| size.y));
-    for vertex in &mut network.vertices {
-        vertex.x *= x;
-        vertex.y *= y;
-    }
-    for segment in &mut network.segments {
-        for tangent in [&mut segment.tangent_start, &mut segment.tangent_end] {
-            tangent.x *= x;
-            tangent.y *= y;
-        }
-    }
+    network.scale(scale(|size| size.x), scale(|size| size.y));
     Some(network)
 }
 

@@ -1,6 +1,7 @@
 import {
   editedBlurRamp,
   editedGradient,
+  editedImageCrop,
   editedMesh,
   hasShaderHandles,
   type Editor
@@ -13,6 +14,7 @@ import {
 export function editsPaintHandles({ graph, state }: Editor): boolean {
   return (
     !!editedGradient(graph, state.gradientEdit) ||
+    !!editedImageCrop(graph, state.imageCropEdit) ||
     !!editedMesh(graph, state.meshEdit) ||
     !!editedBlurRamp(graph, state.blurRampEdit) ||
     hasShaderHandles(graph, state.shaderEdit)

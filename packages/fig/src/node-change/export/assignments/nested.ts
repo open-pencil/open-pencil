@@ -1,7 +1,8 @@
 import { compact, isEqual, isPlainObject } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { instanceLayerSource } from '@open-pencil/scene-graph/instances'
+import { hasLayerOverride, instanceLayerSource } from '@open-pencil/scene-graph/instances'
+import { assignmentOverrideField } from '@open-pencil/scene-graph/instances/overrides'
 import { scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
 import { instanceSlotFrames, slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { effectBindingTarget } from '@open-pencil/scene-graph/variables'
@@ -126,6 +127,14 @@ function slotFrames(graph: SceneGraph, instance: SceneNode): Map<string, SceneNo
   )
 }
 
+function claimedByOutermostInstance(
+  graph: SceneGraph,
+  nested: SceneNode,
+  propertyId: string
+): boolean {
+  return hasLayerOverride(graph, nested, assignmentOverrideField(propertyId))
+}
+
 /** Whether a nested instance's slot holds something other than what the instance it copies shows. */
 function slotDiffersFromSource(
   context: SceneNodeToKiwiContext,
@@ -155,7 +164,8 @@ function slotDiffersFromSource(
  * The component property values a copy gives an instance it holds, which Figma stores on an
  * override at that instance's path. A copy keeps the nested instance's slot content as its own
  * layers, and its text, boolean, and swap values on the instance; only those that differ from
- * what the instance it copies shows are written, so a copy left as it was writes none.
+ * what the instance it copies shows are written, so a copy left as it was writes none. Slot
+ * content the outermost instance records as an override is written with its other claims.
  */
 export function nestedPropertyAssignments(
   context: SceneNodeToKiwiContext,
@@ -170,6 +180,7 @@ export function nestedPropertyAssignments(
       const definition = context.componentPropertyDefinitionsById.get(propertyId)
       if (!definition) return null
       if (definition.type === 'SLOT') {
+        if (claimedByOutermostInstance(context.graph, nested, propertyId)) return null
         const frame = frames.get(propertyId)
         if (!frame || !slotDiffersFromSource(context, source, frame, propertyId)) return null
       } else {

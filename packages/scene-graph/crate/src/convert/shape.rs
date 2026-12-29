@@ -15,6 +15,19 @@ const POINT_COUNT_MAX: u32 = 60;
 
 const DEFAULT_STROKE_MITER_LIMIT: f64 = 4.0;
 
+impl Constraint {
+    /// The constraint as a record names it.
+    pub(crate) fn saved(self) -> ConstraintType {
+        match self {
+            Self::Min => ConstraintType::Min,
+            Self::Center => ConstraintType::Center,
+            Self::Max => ConstraintType::Max,
+            Self::Stretch => ConstraintType::Stretch,
+            Self::Scale => ConstraintType::Scale,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Arc {
