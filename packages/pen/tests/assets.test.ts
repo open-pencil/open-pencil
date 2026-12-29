@@ -154,6 +154,35 @@ describe('penAssets', () => {
     ).toEqual([{ name: 'lucide:heart' }, { name: 'lucide:star' }])
   })
 
+  test('completes an override that swaps a ref from the icon it swaps in', () => {
+    const doc = parsePenDocument(
+      JSON.stringify({
+        version: '2.21',
+        children: [
+          { id: 'heart', type: 'icon', reusable: true, library: 'lucide', icon: 'heart' },
+          { id: 'zap', type: 'icon', reusable: true, library: 'feather', icon: 'zap' },
+          {
+            id: 'card',
+            type: 'frame',
+            reusable: true,
+            children: [{ id: 'mark', type: 'ref', ref: 'heart' }]
+          },
+          {
+            id: 'use',
+            type: 'ref',
+            ref: 'card',
+            descendants: { mark: { ref: 'zap', icon: 'star' } }
+          }
+        ]
+      })
+    )
+    expect(penAssets(doc).icons).toEqual([
+      { name: 'lucide:heart' },
+      { name: 'feather:zap' },
+      { name: 'feather:star' }
+    ])
+  })
+
   test('lists an icon whose weight variable holds no number at the default weight', () => {
     const doc = parsePenDocument(
       JSON.stringify({

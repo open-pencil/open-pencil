@@ -239,7 +239,8 @@ function collect(node: PenOverride, found: Found, path?: string) {
     addIcon(node, iconParts([node], found.doc), found)
   } else if (node.type === undefined || node.type === 'ref') {
     if (node.icon || node.library || node.weight !== undefined) {
-      const target = node.type === 'ref' ? node.ref : path?.split('/').at(-1)
+      // An override can swap the `ref` it changes for another.
+      const target = node.ref ?? path?.split('/').at(-1)
       found.iconOverrides.push({ target, fields: node })
     }
   }
