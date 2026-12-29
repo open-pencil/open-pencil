@@ -1,10 +1,10 @@
 {
   "repository": "open-pencil/taffy",
-  "tag": "taffy-15f262bc037c8d91ec6b6cebdb1a736e65d68389",
+  "tag": "taffy-40ea5542ac3257fabed0e5c1616ca5b7dda85b56",
   "files": {
-    "taffy.js": "0a49d76c6796901fda2de4b77f23a4fbd5d0adaa9549c7721fc62e0da9278d8f",
-    "taffy.wasm": "dc3fdc9c9694529637214324ae8448cdafb0d1473314642fd1e54711df5b552b",
-    "taffy.d.ts": "fe4a51ea45ceb670d4dc2a60d0c569b363581808237f61bf5e5cd3fceedbe970",
-    "THIRD-PARTY-NOTICES.md": "4a95dc03ae598a0e104b57e8164385f08944e479e52c239fb1c54c8053997ae5"
+    "taffy.js": "eb50848ef2fc2a1b50adbad602b2aa46c08f2aae830e6237ca9371c372d9de5a",
+    "taffy.wasm": "8bbb0f0ebfa3c43590f4f67e067f560cb95d00118a8381ea2ca4f7806a8851b0",
+    "taffy.d.ts": "4c23ac03d503a8e0918efec1cc71be537a9b5a4a6da797723e5ba3012ec17820",
+    "THIRD-PARTY-NOTICES.md": "10e07b2fe2ddce4af2547bf8300adca4d0f230862e5e5667c71cde31ba7efa8c"
   }
 }

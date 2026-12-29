@@ -450,7 +450,7 @@ function restoreAssignments(graph: SceneGraph, instance: SceneNode): void {
  * components, keeping the values their component properties set. A swap goes back too, at
  * whatever level it is reset, unless a property the instance holding it assigns made it.
  */
-function resetInstanceOverrides(graph: SceneGraph, root: SceneNode): void {
+export function resetInstanceOverrides(graph: SceneGraph, root: SceneNode): void {
   undoSwaps(graph, resetScope(graph, root))
   // Read again: putting a swap back builds the layers of the component it goes back to.
   const scope = resetScope(graph, root)
