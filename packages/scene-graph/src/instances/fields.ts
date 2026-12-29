@@ -113,6 +113,8 @@ export const INSTANCE_FIELDS = {
       'horizontalConstraint',
       'verticalConstraint',
       'layoutPositioning',
+      'gridChildHorizontalAlign',
+      'gridChildVerticalAlign',
       'counterAxisAlignContent',
       'isMask',
       'maskType',
@@ -137,7 +139,9 @@ export const INSTANCE_FIELDS = {
   ),
   // The auto layout version a frame was saved with, which an instance takes from its component
   // as its layers do.
-  shrinksPastPadding: { role: 'followed', root: true }
+  shrinksPastPadding: { role: 'followed', root: true },
+  // How a grid flows its layers, which Figma refuses to change in an instance.
+  ...specs(['gridAutoTracks', 'gridItemsPositioning'], { role: 'followed', root: true })
 } as const satisfies { readonly [K in keyof SceneNode]?: InstanceFieldSpec }
 
 /** A field a component's layer gives its copies. */

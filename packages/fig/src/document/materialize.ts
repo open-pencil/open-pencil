@@ -29,7 +29,7 @@ import {
   mapInstanceSourceChildren,
   type MaterializedComponentOccurrence
 } from '../instance-overrides/source-children'
-import { nodeChangeToProps } from '../node-change'
+import { nodeChangeToLayer } from '../node-change'
 import { readGeneratedFrame } from '../node-change/generated/codecs'
 import {
   keyframeTracksOf,
@@ -405,7 +405,7 @@ function assembleReader(
       for (const child of occurrence.children) createShells(child, existingId)
       return
     }
-    const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs)
+    const { nodeType, props } = nodeChangeToLayer(occurrence.properties, blobs)
     Object.assign(props, motion(occurrence.properties, props.vectorNetwork ?? null))
     Object.assign(props, missingComponentProps(occurrence))
     if (nodeType === 'DOCUMENT' || nodeType === 'VARIABLE')

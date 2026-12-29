@@ -24,7 +24,7 @@ import { extractPluginData } from '../node-change/plugin-data'
 import { easingFromKiwi } from '../node-change/variable/easing'
 import { visitVariableReferences } from '../node-change/variable/expression'
 import { formulaOperatorOfFigmaFunction } from '../node-change/variable/formula'
-import { readVariableMetadata } from '../node-change/variable/metadata'
+import { readCollectionHidden, readVariableMetadata } from '../node-change/variable/metadata'
 import {
   readLibraryModeIds,
   readModeAttribute,
@@ -423,6 +423,7 @@ export function materializeVariableResources(
       pluginData: pluginData.length > 0 ? pluginData : undefined,
       key: typeof resource.key === 'string' ? resource.key : undefined,
       version: typeof resource.version === 'string' ? resource.version : undefined,
+      ...readCollectionHidden(resource),
       ...(resource.isSoftDeleted ? { deleted: true } : {})
     })
   }

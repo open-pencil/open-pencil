@@ -17,6 +17,7 @@ import {
   invalidateBooleanAncestors,
   rendererInvalidationForChanges
 } from '#core/editor/graph-events'
+import { commitScriptUndo, undoScript } from '#core/editor/history/script'
 import { defaultIcons, type IconProvider } from '#core/icons'
 import type { RasterCodec } from '#core/io/formats/raster'
 import { fontManager } from '#core/text/font/manager'
@@ -50,9 +51,6 @@ import { detachedViewport, Viewport, type FigmaViewport, type FigmaViewportHost 
 import { cancelScriptWaits, waitOutsideScript } from './waits'
 
 /** What a host passes to `FigmaAPI` beyond the document. */
-/** A page's proxy, which also carries the page's selection, as a Figma page does. */
-type FigmaPageProxy = FigmaNodeProxy & { selection: FigmaNodeProxy[] }
-
 export interface FigmaAPIOptions {
   /** Fetches the HTTP(S) URLs `figma.createImageAsync` loads; the global `fetch` by default. */
   fetch?: images.ImageFetch
@@ -125,6 +123,7 @@ export type {
   FigmaShapeWithTextNode,
   FigmaSlotNode,
   FigmaStarNode,
+  FigmaStickyNode,
   FigmaTextNode,
   FigmaVectorNode
 } from './node-types'
@@ -139,9 +138,7 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
   #currentPageId: string
   /** Counts page switches, so a switch whose page loads after a later one does not undo it. */
   #pageSwitch = 0
-  #selection: FigmaNodeProxy[] = []
   readonly #nodeProxies = new WeakMap<CoreSceneNode, { proxy: FigmaNodeProxy; type: string }>()
-  #pageProxies = new WeakSet<FigmaNodeProxy>()
   #renderer: () => SkiaRenderer | null = () => null
   #unbindRendererEvents: (() => void) | null = null
   /** The interface theme new sections take their fill from, as in Figma. */
@@ -242,27 +239,12 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
     return proxy
   }
 
-  #ensurePageProxy(proxy: FigmaNodeProxy): FigmaPageProxy {
-    if (!this.#pageProxies.has(proxy)) {
-      Object.defineProperty(proxy, 'selection', {
-        get: () => this.#selection,
-        set: (nodes: FigmaNodeProxy[]) => {
-          this.#selection = nodes
-        },
-        enumerable: true,
-        configurable: true
-      })
-      this.#pageProxies.add(proxy)
-    }
-    return proxy as FigmaPageProxy
-  }
-
   get root(): FigmaNodeProxy {
     return this.wrapNode(this.#graph.rootId)
   }
 
-  get currentPage(): FigmaPageProxy {
-    return this.#ensurePageProxy(this.wrapNode(this.#currentPageId))
+  get currentPage(): FigmaNodeProxy {
+    return this.wrapNode(this.#currentPageId)
   }
 
   set currentPage(page: FigmaNodeProxy) {
@@ -402,12 +384,20 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
     for (const page of this.#graph.getPages()) await loadPage(this, page.id)
   }
 
+  /** Ends the step `triggerUndo` goes back to; what a script changes next is a step of its own. */
   commitUndo(): void {
-    return undefined
+    commitScriptUndo(this, this.#currentPageId)
   }
 
+  /**
+   * Takes back what the script changed since its last `commitUndo`, or all of it before the first.
+   * A script `compileScript` runs records its edits for this; an API used without one records none.
+   */
   triggerUndo(): void {
-    return undefined
+    undoScript(this, this.#currentPageId)
+    // Undoing the page the script was on leaves it on the document's first.
+    if (!this.#graph.getNode(this.#currentPageId))
+      this.#currentPageId = this.#graph.getPages()[0]?.id ?? this.#graph.rootId
   }
 
   exportImage?: (nodeIds: string[], options: ExportImageOptions) => Promise<Uint8Array | null>
