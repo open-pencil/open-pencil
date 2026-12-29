@@ -8,6 +8,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import {
   instanceLayerSource,
+  isSwappedCopy,
   recordInstanceOverride,
   refreshInstanceOverrideValues
 } from '@open-pencil/scene-graph/instances'
@@ -158,7 +159,9 @@ export function packFullSpaceBetween(graph: SceneGraph): void {
     if (full) graph.updateNode(frame.id, { primaryAxisAlign: 'MIN' })
   }
   for (const frame of spread) {
-    const source = instanceLayerSource(graph, frame) ?? graph.getNode(frame.componentId ?? '')
+    // A swapped copy takes its layout from the component swapped in, not from the layer it copies.
+    const copied = isSwappedCopy(graph, frame) ? undefined : instanceLayerSource(graph, frame)
+    const source = copied ?? graph.getNode(frame.componentId ?? '')
     if (!source) continue
     const differs = source.primaryAxisAlign !== frame.primaryAxisAlign
     const record = differs ? recordInstanceOverride : refreshInstanceOverrideValues
