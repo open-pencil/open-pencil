@@ -523,4 +523,33 @@ describe('pasting components copied inside a selected layer', () => {
       expect(graph.getChildren(pasted.id).map(({ name }) => name)).toEqual(['Plate'])
     }
   })
+
+  for (const names of [
+    ['Icon', 'Badge use', 'Panel use'],
+    ['Panel use', 'Badge use', 'Icon']
+  ]) {
+    test(`the Figma form shows a copied component inside nested copied ones, copied as ${names.join(', ')}`, async () => {
+      const source = componentInsideComponent()
+      const { graph } = source
+      const icon = graph.createNode('COMPONENT', source.state.currentPageId, { name: 'Icon' })
+      graph.createNode('RECTANGLE', icon.id, { name: 'Glyph' })
+      graph.createInstance(icon.id, namedId(graph, 'Badge'), { name: 'Icon use' })
+      source.select(names.map((name) => namedId(graph, name)))
+      const { html } = await source.prepareCopy()
+      const target = openEditor()
+
+      await target.pasteFromHTML(html)
+
+      for (const pasted of [target.graph, await reopened(target.graph)]) {
+        const [page] = pasted.getPages()
+        expect(firstPageLayers(pasted).toSorted()).toEqual(['Badge use', 'Icon', 'Panel use'])
+        const shownIn = (name: string) => {
+          const instance = pasted.getChildren(page.id).find((node) => node.name === name)
+          return pasted.flattenTree(expectDefined(instance, name).id).map(({ node }) => node.name)
+        }
+        expect(shownIn('Badge use')).toEqual(['Plate', 'Icon use', 'Glyph'])
+        expect(shownIn('Panel use')).toEqual(['Badge', 'Plate', 'Icon use', 'Glyph'])
+      }
+    })
+  }
 })
