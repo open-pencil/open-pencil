@@ -56,23 +56,17 @@ import { mergeSavedOrder } from './saved-order'
 import { restoreBakedShaderEffects } from './shaders/effects'
 import {
   materializeVariableResources,
-  type UnsupportedVariableExpressionDiagnostic
+  reportVariableOverrides,
+  type VariableReadReporters
 } from './variables'
 import { recordMapWrites } from './writes'
 
-export interface DocumentAssemblyOptions extends InterpretInstanceOptions {
+export interface DocumentAssemblyOptions extends InterpretInstanceOptions, VariableReadReporters {
   /** Restrict scene population to these source pages plus required component ownership. */
   pageIds?: ReadonlySet<string>
   images?: ReadonlyMap<string, Uint8Array>
   /** A resource record the materializer does not convert; acknowledged rather than dropped. */
   onUnsupportedResource?: (resource: NodeChange) => void
-  /** Explicitly preserve expression-valued variables without evaluating them. */
-  onUnsupportedVariableExpression?: (diagnostic: UnsupportedVariableExpressionDiagnostic) => void
-  /**
-   * A variable of a type OpenPencil does not model, such as PAINT: left out, and kept in the file
-   * by a save that has the archive. Without it, such a variable refuses the file.
-   */
-  onUnsupportedVariableType?: (resource: NodeChange) => void
   onUnresolvedBinding?: (diagnostic: BindingReferenceDiagnostic) => void
 }
 
@@ -242,6 +236,7 @@ function createAssemblyState(
       }),
     () => mintImportedId(state)
   )
+  reportVariableOverrides(reader, options)
   for (const page of graph.getPages()) graph.deleteNode(page.id)
   return state
 }

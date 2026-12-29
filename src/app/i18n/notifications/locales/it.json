@@ -37,6 +37,7 @@
   "designTokensAmbiguous": "Questi stili rimandano a una variabile il cui percorso esiste anche in un’altra collezione, quindi altri strumenti potrebbero leggere quella sbagliata: {names}.",
   "designTokensImported": "Importati {count} design token.",
   "unsupportedVariableExpressions": "OpenPencil non sa ancora valutare queste variabili, quindi i livelli mantengono i valori salvati nel file: {names}.",
+  "unsupportedVariableOverrides": "OpenPencil non sa ancora leggere i valori modificati da queste raccolte estese, quindi le loro variabili mostrano i valori della libreria: {names}.",
   "savingDocument": "Salvataggio del documento…",
   "saveFailedRetry": "Riprova salvataggio",
   "fileChangedOnDisk": "«{name}» è cambiato sul disco. Le modifiche non salvate vengono mantenute; al salvataggio ti verrà chiesto prima di sostituire il file.",

@@ -529,6 +529,10 @@ function createScopedReader(
     get resources() {
       return structuredClone(resources.map(whole))
     },
+    /** The values extended collections give their library's variables, whole. */
+    get variableOverrides() {
+      return changes.filter((change) => change.type === 'VARIABLE_OVERRIDE').map(whole)
+    },
     /** Slot content frames on the internal canvas and the records below them, whole. */
     get slotContent() {
       return structuredClone(savedSlotContent(changes, whole))

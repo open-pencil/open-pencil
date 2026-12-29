@@ -11,6 +11,7 @@ import type { ParseFigFileOptions } from '#core/io/formats/fig/read'
 import type { SerializedSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import type { FigPopulationDelta } from '#core/kiwi/fig/population/delta'
 import type { FigGraphEdits } from '#core/kiwi/fig/population/edits'
+import type { FigReaderDiagnostic } from '#core/kiwi/fig/session/options'
 
 export interface FigSessionOpenRequest {
   type: 'open'
@@ -113,6 +114,8 @@ export type FigSessionResponse =
       checkpoint?: FigSessionCheckpoint
       /** Taken while the records are decoded, for writing the archive back later. */
       archiveInfo?: FigArchiveRecordInfo
+      /** Records skipped while opening. */
+      diagnostics?: FigReaderDiagnostic[]
       /** A copy of the archive, transferred, for the main thread to recover pages from. */
       archive?: ArrayBuffer
       error?: string

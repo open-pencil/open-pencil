@@ -12,6 +12,7 @@
   "designTokensAmbiguous": "Estes estilos se referem a uma variável cujo caminho outra coleção também tem, então outras ferramentas podem ler a errada: {names}.",
   "designTokensImported": "{count} design tokens importados.",
   "unsupportedVariableExpressions": "O OpenPencil ainda não consegue avaliar estas variáveis, então as camadas mantêm os valores salvos no arquivo: {names}.",
+  "unsupportedVariableOverrides": "O OpenPencil ainda não consegue ler os valores que estas coleções estendidas alteram, então suas variáveis mostram os valores da biblioteca: {names}.",
   "nodeID": "ID do nó",
   "nodeIDs": "IDs dos nós",
   "xPath": "XPath",

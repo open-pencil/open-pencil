@@ -179,6 +179,7 @@ self.onmessage = async (event: MessageEvent<FigSessionOpenRequest>) => {
         },
         checkpoint: opened.checkpoint(),
         archiveInfo,
+        diagnostics: opened.diagnostics,
         archive: keepsSession ? shipped : undefined
       },
       [shipped]

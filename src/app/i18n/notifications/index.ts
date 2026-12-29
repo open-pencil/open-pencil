@@ -27,6 +27,9 @@ export const notificationMessageDefaults = {
   unsupportedVariableExpressions: params(
     'OpenPencil can’t evaluate these variables yet, so layers keep the values saved in the file: {names}.'
   ),
+  unsupportedVariableOverrides: params(
+    'OpenPencil can’t yet read the values these extended collections change, so their variables show the library’s values: {names}.'
+  ),
   nodeID: 'node ID',
   nodeIDs: 'node IDs',
   xPath: 'XPath',

@@ -37,6 +37,7 @@
   "designTokensAmbiguous": "Ces styles renvoient à une variable dont une autre collection a aussi le chemin ; d’autres outils risquent de lire la mauvaise : {names}.",
   "designTokensImported": "{count} design tokens importés.",
   "unsupportedVariableExpressions": "OpenPencil ne sait pas encore évaluer ces variables ; les calques gardent les valeurs enregistrées dans le fichier : {names}.",
+  "unsupportedVariableOverrides": "OpenPencil ne sait pas encore lire les valeurs modifiées par ces collections étendues ; leurs variables affichent les valeurs de la bibliothèque : {names}.",
   "savingDocument": "Enregistrement du document…",
   "saveFailedRetry": "Réessayer l’enregistrement",
   "fileChangedOnDisk": "« {name} » a été modifié sur le disque. Vos modifications non enregistrées sont conservées ; l’enregistrement demandera confirmation avant de remplacer le fichier.",
