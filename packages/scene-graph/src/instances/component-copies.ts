@@ -8,6 +8,8 @@ import { cloneNodeProps } from '../copy'
 import type { SceneGraph } from '../graph'
 import { composedOverride } from '../interactions/claims'
 import { mapInteractionReferences } from '../interactions/references'
+import { withoutPluginData } from '../plugin-data/field'
+import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import type { ConnectorEndpoint, SceneNode } from '../types'
 import {
   instanceLayerLineage,
@@ -369,7 +371,11 @@ export function turnComponentsIntoFrames(
   }
   if (isComponentOrSet(node) && turns(node)) {
     const definitions = node.componentPropertyDefinitions
-    graph.updateNode(nodeId, { ...NO_COMPONENT_IDENTITY, type: 'FRAME' })
+    graph.updateNode(nodeId, {
+      ...NO_COMPONENT_IDENTITY,
+      type: 'FRAME',
+      pluginData: withoutPluginData(node.pluginData, [OPEN_PENCIL_PLUGIN_DATA.nodeType])
+    })
     unbindComponentProperties(graph, nodeId, definitions)
   }
   for (const childId of node.childIds) {

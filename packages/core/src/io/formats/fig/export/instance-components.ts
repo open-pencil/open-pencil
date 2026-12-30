@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { generatedFrameOwner, isGeneratedFrame } from '@open-pencil/scene-graph/generated'
 import {
   createInstanceLike,
   mainComponentsInInstances,
@@ -63,6 +64,14 @@ function moveToPage(graph: SceneGraph, { id }: SceneNode): void {
   graph.insertChildAt(id, pageId, (graph.getNode(pageId)?.childIds.indexOf(top.id) ?? 0) + 1)
 }
 
+/** The scope a layer is in; content of a code component's slot is in the one that component is in. */
+function holdingScope(graph: SceneGraph, layer: SceneNode): SlotScope {
+  const scope = slotScope(graph, layer.parentId ?? graph.rootId)
+  const embedded =
+    scope.kind === 'locked' && isGeneratedFrame(scope.owner) && !generatedFrameOwner(graph, layer)
+  return embedded ? holdingScope(graph, scope.owner) : scope
+}
+
 /**
  * The document as a `.fig` can say it, which has no main component inside an instance: `graph`
  * itself, or a copy where each one is on the page with an instance in its place. Figma desktop 126
@@ -80,7 +89,7 @@ export function withoutComponentsInInstances(graph: SceneGraph): SceneGraph {
     if (!parent) {
       continue
     }
-    const scope = slotScope(copy, parent.id)
+    const scope = holdingScope(copy, main)
     const standIn = scope.kind === 'slot' ? createStandIn(copy, main, parent.id) : null
     if (standIn) {
       copy.insertChildAt(standIn.id, parent.id, parent.childIds.indexOf(main.id))

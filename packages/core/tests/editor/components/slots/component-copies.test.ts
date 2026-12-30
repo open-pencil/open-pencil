@@ -10,6 +10,7 @@ import {
   labelItem,
   layerNamed,
   layersIn,
+  openEditor,
   outline,
   pageLayers,
   putSetInMainSlot,
@@ -274,6 +275,18 @@ describe.each(CARD_DOCUMENTS)(
       const shown = ['FRAME Set', 'INSTANCE State=On', 'INSTANCE State=Off']
       expect(layersIn(graph, slotOf(graph, 'Host use').id).slice(-3)).toEqual(shown)
       const opened = await reopen(graph)
+      expect(layersIn(opened, slotOf(opened, 'Host use').id).slice(-3)).toEqual(shown)
+    })
+
+    test('leaves that frame in a file that was saved with the set', async () => {
+      const editor = await cardEditor(kind)
+      putSetInMainSlot(editor)
+      putUseInHost(editor)
+      const saved = openEditor(await reopen(editor.graph))
+      saved.select([layerNamed(saved.graph, 'Use').id])
+      saved.detachInstance()
+      const opened = await reopen(saved.graph)
+      const shown = ['FRAME Set', 'INSTANCE State=On', 'INSTANCE State=Off']
       expect(layersIn(opened, slotOf(opened, 'Host use').id).slice(-3)).toEqual(shown)
     })
 
