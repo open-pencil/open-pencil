@@ -100,6 +100,7 @@ function appendInternalResources(context: InternalResourceContext): void {
           modeIdToGuid: context.modeIdToGuid,
           propertyIdToGuid: context.propertyIdToGuid,
           propertyCopyGuids: context.propertyCopyGuids,
+          gridTrackIds: context.gridTrackIds,
           pluginDataOverrides: context.pluginDataOverrides,
           runtime: context.runtime
         }

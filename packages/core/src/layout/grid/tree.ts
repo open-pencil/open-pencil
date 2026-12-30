@@ -31,6 +31,7 @@ import {
   tracksAround,
   type GridAxis
 } from './cells'
+import type { CellContent } from './content'
 
 const CELL_ALIGN = {
   AUTO: undefined,
@@ -40,21 +41,28 @@ const CELL_ALIGN = {
 } as const satisfies Record<SceneNode['gridChildVerticalAlign'], Style['alignSelf']>
 
 /** Whether a layer gives the tracks it sits in along `axis` a size to fit, rather than filling them. */
-function fitsTracks(frame: SceneNode, child: SceneNode, axis: GridAxis): boolean {
+function fitsTracks(
+  frame: SceneNode,
+  child: SceneNode,
+  axis: GridAxis,
+  content: CellContent
+): boolean {
   if (!inLayoutFlow(child)) return false
   const along = axis === 'column' ? 'HORIZONTAL' : 'VERTICAL'
-  return layoutSizingInParent(frame, asTurnedInCell(child), along) !== 'FILL'
+  if (layoutSizingInParent(frame, asTurnedInCell(child), along) !== 'FILL') return true
+  return content.needsRoom(child, axis)
 }
 
 /**
  * A grid's own tracks along `axis` as Figma sizes them. Shares keep their part of the room whatever
  * their content, and take all of it even when they add up to less than one. A track that fits its
- * content and has none to fit is one share.
+ * content and has none to fit, as when only empty layers fill it, is one share.
  */
 function layoutTracks(
   graph: SceneGraph,
   frame: SceneNode,
   axis: GridAxis,
+  content: CellContent,
   cellsOf: () => ReadonlyMap<string, GridPosition>
 ): LayoutTrack[] {
   const own = frame[TEMPLATE[axis]]
@@ -65,7 +73,7 @@ function layoutTracks(
   const fitted = new Set<number>()
   for (const child of graph.getChildren(frame.id)) {
     const cell = cells.get(child.id)
-    if (!cell || !fitsTracks(frame, child, axis)) continue
+    if (!cell || !fitsTracks(frame, child, axis, content)) continue
     for (let track = cell[axis]; track < cell[axis] + cell[SPAN[axis]]; track++) fitted.add(track)
   }
   const shared = tracks.map((track, index) =>
@@ -79,17 +87,22 @@ function sized(tracks: readonly GridTrack[]): (track: GridTrack) => LayoutTrack 
   const scale = shares > 0 && shares < 1 ? 1 / shares : 1
   return ({ sizing, value }) => {
     if (sizing === 'FR') return `minmax(0, ${value * scale}fr)`
-    return sizing === 'FIXED' ? value : 'auto'
+    return sizing === 'FIXED' ? value : 'max-content'
   }
 }
 
 /** Gives a layout node the tracks and gaps of the grid `node`. */
-export function setGridTracks(layoutNode: LayoutNode, graph: SceneGraph, node: SceneNode): void {
+export function setGridTracks(
+  layoutNode: LayoutNode,
+  graph: SceneGraph,
+  node: SceneNode,
+  content: CellContent
+): void {
   const { style } = layoutNode
   // Only tracks that depend on where layers sit need their cells.
   const cellsOf = once(() => gridCells(graph, node))
-  style.gridTemplateColumns = layoutTracks(graph, node, 'column', cellsOf)
-  style.gridTemplateRows = layoutTracks(graph, node, 'row', cellsOf)
+  style.gridTemplateColumns = layoutTracks(graph, node, 'column', content, cellsOf)
+  style.gridTemplateRows = layoutTracks(graph, node, 'row', content, cellsOf)
   // Tracks that leave room keep their size and pack at the start.
   style.justifyContent = 'start'
   style.columnGap = node.gridColumnGap
@@ -100,7 +113,8 @@ function configureAsGrid(
   layoutNode: LayoutNode,
   graph: SceneGraph,
   node: SceneNode,
-  direction: Exclude<SceneNode['layoutDirection'], 'AUTO'>
+  direction: Exclude<SceneNode['layoutDirection'], 'AUTO'>,
+  content: CellContent
 ): void {
   layoutNode.style.display = 'grid'
   layoutNode.style.direction = direction === 'RTL' ? 'rtl' : 'ltr'
@@ -109,12 +123,16 @@ function configureAsGrid(
     layoutNode.style.height = node.height
   }
 
-  setGridTracks(layoutNode, graph, node)
+  setGridTracks(layoutNode, graph, node, content)
 
   setLayoutPadding(layoutNode, node)
 }
 
-export function createGridChildNode(graph: SceneGraph, child: SceneNode): LayoutNode {
+export function createGridChildNode(
+  graph: SceneGraph,
+  child: SceneNode,
+  content: CellContent
+): LayoutNode {
   const item = createLayoutNode()
   if (!child.visible || isEmptyBoolean(child)) {
     item.style.display = 'none'
@@ -135,6 +153,9 @@ export function createGridChildNode(graph: SceneGraph, child: SceneNode): Layout
       item.style.height = cell.height
       item.style.alignSelf = CELL_ALIGN[child.gridChildVerticalAlign]
     }
+    if (item.style.justifySelf === 'stretch' || item.style.alignSelf === 'stretch') {
+      content.measure(item, child)
+    }
     applyRelativeSize(item, graph, child)
     if (parent) {
       holdFillMinimum(item, cell, parent)
@@ -150,11 +171,12 @@ export function buildGridTree(
   graph: SceneGraph,
   frame: SceneNode,
   inheritedDirection: 'LTR' | 'RTL',
+  content: CellContent,
   sizedOnItsOwn: (child: SceneNode) => SceneNode
 ): LayoutNode {
   const root = createLayoutNode()
   const direction = resolveNodeLayoutDirection(frame, inheritedDirection)
-  configureAsGrid(root, graph, frame, direction)
+  configureAsGrid(root, graph, frame, direction, content)
 
   const children = graph.getChildren(frame.id)
   for (const listed of children) {
@@ -164,7 +186,7 @@ export function buildGridTree(
       configureAbsoluteChild(item, child)
       root.append(item)
     } else {
-      const item = createGridChildNode(graph, child)
+      const item = createGridChildNode(graph, child, content)
       if (
         child.layoutMode === 'GRID' ||
         child.layoutMode === 'HORIZONTAL' ||
@@ -176,14 +198,20 @@ export function buildGridTree(
       root.append(item)
     }
   }
+  content.settleRows(root)
 
   return root
 }
 
 /** The size in pixels of each row or column of a grid as layout sizes it now. */
-export function gridTrackSizes(graph: SceneGraph, frame: SceneNode, axis: GridAxis): number[] {
+export function gridTrackSizes(
+  graph: SceneGraph,
+  frame: SceneNode,
+  axis: GridAxis,
+  content: CellContent
+): number[] {
   // The layers have their own sizes by now, and a track's does not depend on the direction.
-  const root = buildGridTree(graph, frame, 'LTR', (child) => child)
+  const root = buildGridTree(graph, frame, 'LTR', content, (child) => child)
   // Taffy sizes a node without children as a leaf, which has no tracks.
   if (root.children.length === 0) root.append(new LayoutNode({ display: 'none' }))
   computeLayout(root, {}, { grids: true })

@@ -1,0 +1,8 @@
+{
+  "selectComponent": "{name} 선택",
+  "placeSelected": {
+    "many": "컴포넌트 {count}개 배치"
+  },
+  "clearSelection": "선택 해제",
+  "placeFailed": "배치하지 못함: {names}"
+}

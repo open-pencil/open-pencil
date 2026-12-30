@@ -1,0 +1,1 @@
+- Desktop .fig saves accept the JSON byte payload sent by Tauri on Windows, instead of failing at compression.

@@ -1,0 +1,1 @@
+- Exports from the command line draw emoji, with an installed Noto Color Emoji or the web font.

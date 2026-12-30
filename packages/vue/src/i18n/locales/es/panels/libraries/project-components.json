@@ -1,0 +1,9 @@
+{
+  "selectComponent": "Seleccionar {name}",
+  "placeSelected": {
+    "one": "Colocar {count} componente",
+    "many": "Colocar {count} componentes"
+  },
+  "clearSelection": "Borrar selección",
+  "placeFailed": "No se pudo colocar: {names}"
+}
