@@ -347,7 +347,7 @@ describe('document recovery controller', () => {
     try {
       version.value = 1
       await recovery.persistNow()
-      expect((await store.read('save-overlap'))?.figBytes[0]).toBe(1)
+      expect((await copiedBytes(store, 'save-overlap'))?.[0]).toBe(1)
 
       version.value = 2
       await settle()
@@ -359,7 +359,7 @@ describe('document recovery controller', () => {
       await save
       await advance(10_000)
 
-      expect((await store.read('save-overlap'))?.figBytes[0]).toBe(2)
+      expect((await copiedBytes(store, 'save-overlap'))?.[0]).toBe(2)
     } finally {
       waiting.resolve(Uint8Array.of(2))
       recovery.disposeRecovery()
