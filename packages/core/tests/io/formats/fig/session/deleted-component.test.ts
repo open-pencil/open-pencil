@@ -9,6 +9,8 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { interactionTargetIds, type Interaction } from '@open-pencil/scene-graph/interactions'
 
 import { serializeSceneGraph, deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import {
@@ -252,5 +254,52 @@ test.each(['new', 'opened'] as const)(
     const { labels, buttonParent } = reopen(await exportFigFile(graph))
     expect(labels).toEqual(['Go'])
     expect(buttonParent?.internalOnly).toBe(true)
+  }
+)
+
+const linkTo = (id: string, targetId: string): Interaction => ({
+  id,
+  trigger: { type: 'ON_CLICK' },
+  actions: [{ type: 'LINK', navigation: 'NAVIGATE', targetId, transition: null }]
+})
+
+test.each(['new', 'opened'] as const)(
+  'a flattened main component saves its interactions and the ones its instances claim (%s)',
+  async (source) => {
+    await initCodec()
+    await loadInterRegular()
+    let { graph } = buttonDocument()
+    const named = (name: string) => {
+      const node = [...graph.getAllNodes()].find((each) => each.name === name)
+      if (!node) {
+        throw new Error(`Missing ${name}`)
+      }
+      return node
+    }
+    const button = named('Button').id
+    const [label] = graph.getChildren(button)
+    const [copy] = graph.getChildren(named('Use').id)
+    const screens = named('Screens').id
+    const [near, far] = ['Near', 'Far'].map((name) => graph.createNode('FRAME', screens, { name }))
+    graph.updateNode(label.id, { interactions: [linkTo('90:1', near.id), linkTo('90:2', button)] })
+    graph.syncInstances(button)
+    graph.updateNode(copy.id, { interactions: [linkTo('90:1', far.id), linkTo('90:2', button)] })
+    recordInstanceOverride(graph, copy.id, ['interactions'])
+    if (source === 'opened') {
+      const bytes = await exportFigFile(graph)
+      graph = await parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'all' })
+      opened = graph
+    }
+    const { editor } = await createEditorWithRenderer({ graph })
+    editor.select([named('Button').id])
+    expect(editor.flattenSelected()).toBeString()
+    const saved = await exportFigFile(graph)
+    graph = await parseFigFile(saved.slice().buffer as ArrayBuffer, { populate: 'all' })
+    const targets = (parent: string) =>
+      interactionTargetIds(graph.getChildren(named(parent).id)[0].interactions).map(
+        (id) => graph.getNode(id)?.name
+      )
+    expect(targets('Button')).toEqual(['Near', 'Button'])
+    expect(targets('Use')).toEqual(['Far', 'Button'])
   }
 )

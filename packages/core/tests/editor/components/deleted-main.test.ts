@@ -6,6 +6,8 @@ import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
 import { FigmaAPI, type FigmaInstanceNode } from '@open-pencil/core/figma-api'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { boundEndpoint } from '@open-pencil/scene-graph/connectors'
+import { instanceLayerId, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { interactionTargetIds, type Interaction } from '@open-pencil/scene-graph/interactions'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 afterEach(disposeEditors)
@@ -221,6 +223,48 @@ test.each(REMOVALS)('$name keeps the main component its instances use', async (r
     expectKept()
   }
 })
+
+const linkTo = (id: string, targetId: string): Interaction => ({
+  id,
+  trigger: { type: 'ON_CLICK' },
+  actions: [{ type: 'LINK', navigation: 'NAVIGATE', targetId, transition: null }]
+})
+
+test.each(REMOVALS)(
+  '$name keeps the interactions its instances show and claim',
+  async (removal) => {
+    const scene = await componentsToFlatten()
+    const { editor, graph, ids, page } = scene
+    const mainId = scene.ids[removal.main]
+    const dot = graph.getChildren(mainId)[0]
+    const [instanceId] = scene.uses[removal.main]
+    const copyId = instanceLayerId(instanceId, [dot.id])
+    const target = graph.createNode('FRAME', page, { name: 'Harbor' }).id
+    graph.updateNode(mainId, { interactions: [linkTo('90:1', mainId)] })
+    graph.updateNode(dot.id, { interactions: [linkTo('90:2', target), linkTo('90:3', dot.id)] })
+    graph.syncInstances(mainId)
+    graph.updateNode(copyId, { interactions: [linkTo('90:2', ids.latch), linkTo('90:3', dot.id)] })
+    recordInstanceOverride(graph, copyId, ['interactions'])
+    const targets = (id: string) => interactionTargetIds(getNodeOrThrow(graph, id).interactions)
+    const expectLinks = () => {
+      expect([mainId, instanceId, dot.id, copyId].map(targets)).toEqual([
+        [mainId],
+        [mainId],
+        [target, dot.id],
+        [ids.latch, dot.id]
+      ])
+    }
+    expectLinks()
+    removal.remove(scene)
+    expectLinks()
+    editor.undo.undo()
+    expectLinks()
+    editor.undo.redo()
+    graph.updateNode(dot.id, { interactions: [linkTo('90:2', target)] })
+    graph.syncInstances(mainId)
+    expect(targets(copyId)).toEqual([ids.latch])
+  }
+)
 
 test('flattening a component deletes it when the selection holds its only instance', async () => {
   const { editor } = await createEditorWithRenderer()
