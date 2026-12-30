@@ -1,0 +1,1 @@
+- Closing a document stops checking its file for external changes, even if the first check is still in progress.

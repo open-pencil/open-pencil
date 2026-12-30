@@ -28,5 +28,9 @@
   "sameParentToEdit": "编辑代码前，请选择具有相同父级的图层。",
   "unknownProperty": "未知的 OpenPencil 属性“{name}”。",
   "unknownElement": "未知的 OpenPencil 元素 <{name}>。",
-  "invalidSyntax": "JSX 语法无效。"
+  "invalidSyntax": "JSX 语法无效。",
+  "componentResetProps": "重置属性",
+  "componentAddSlotFrame": "向插槽添加画框",
+  "renderedBy": "由 {component} 渲染",
+  "renderedHint": "只读。要更改它，请修改组件的源代码或属性。"
 }

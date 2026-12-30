@@ -40,7 +40,8 @@ export const UNIT_TEST_GROUPS = {
     'packages/std/tests',
     'packages/scene-graph/tests',
     'packages/collab/tests',
-    'packages/embed/tests'
+    'packages/embed/tests',
+    'packages/code-components/tests'
   ],
   vue: ['packages/vue/tests']
 } as const

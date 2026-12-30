@@ -1,9 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import {
-  GENERATED_FRAMES_WRITTEN_AS_FRAMES,
-  generatedFrameCodec
-} from '#fig/node-change/generated/codecs'
+import { generatedFrameCodec } from '#fig/node-change/generated/codecs'
+import { GENERATED_FRAMES_WRITTEN_AS_FRAMES } from '#fig/node-change/generated/frames'
 
 import { GENERATED_FRAME_TYPES } from '@open-pencil/scene-graph/generated'
 
