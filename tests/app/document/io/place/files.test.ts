@@ -45,7 +45,7 @@ test('component files alone land on the page they were placed on', async () => {
 
 test('a component file that does not render is reported', async () => {
   const editor = createEditorStore()
-  const shown = spyOn(toast, 'error').mockImplementation(() => undefined)
+  const shown = spyOn(toast, 'error').mockImplementation(() => 0)
   const logged = spyOn(console, 'error').mockImplementation(() => undefined)
   rendering = () => Promise.reject(new Error('It needs a parent'))
   try {

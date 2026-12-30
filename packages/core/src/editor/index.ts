@@ -73,9 +73,9 @@ export { executeAtomicTool, type AtomicToolOptions } from './history/atomic-tool
 export {
   isEmptyDocumentChange,
   type DocumentChange,
-  type DocumentSettings,
-  type SelectionChange
+  type DocumentSettings
 } from './history/document-change'
+export type { SelectionChange } from './history/selection'
 export type { RecordEditOptions, RecordMadeEditOptions } from './history/edit'
 export type {
   DocumentUndoChange,

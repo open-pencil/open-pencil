@@ -12,7 +12,7 @@ import {
 } from '#core/editor/clipboard/paste/destination'
 import { layerEditRefusal } from '#core/editor/read-only'
 import type { EditorContext } from '#core/editor/types'
-import { pushCreatedSubtreesUndo } from '#core/editor/undo'
+import { discardDuplicates, pushCreatedSubtreesUndo } from '#core/editor/undo'
 import { resolveEditorProfile } from '#core/editor/views'
 import { designSpecMarkdown } from '#core/io/formats/design-md/live'
 import {
@@ -268,6 +268,14 @@ export function createSpecActions(
     // Blocks can await fonts. Record and roll back only this subtree so a frame moved in the
     // meantime keeps its new location and the move keeps its own undo step.
     const close = ctx.undo.openEdit()
+    const existing = new Set(graph.nodes.keys())
+    /** What the placement drew, without layers someone moved into the spec meanwhile. */
+    const drawnIn = (specId: string) =>
+      new Set(
+        [specId, ...graph.flattenTree(specId).map(({ node }) => node.id)].filter(
+          (id) => !existing.has(id)
+        )
+      )
     let spec: SceneNode | undefined
     let placed = false
     try {
@@ -288,7 +296,7 @@ export function createSpecActions(
         [spec.id],
         previousSelection,
         undefined,
-        undefined,
+        drawnIn(spec.id),
         destination?.rootId,
         {
           ownStep: true,
@@ -303,7 +311,7 @@ export function createSpecActions(
       return spec
     } finally {
       try {
-        if (!placed && spec) graph.deleteNode(spec.id)
+        if (!placed && spec) discardDuplicates(graph, [spec.id], drawnIn(spec.id))
       } finally {
         close()
         if (!placed) ctx.undo.discardEdit()

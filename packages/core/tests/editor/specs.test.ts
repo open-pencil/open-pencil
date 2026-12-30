@@ -119,6 +119,40 @@ test('a refused placement leaves a concurrent move as its own undo step', async 
   }
 })
 
+test.each([false, true])(
+  'a placed spec leaves a layer moved into it while it drew to the document (refused: %s)',
+  async (refused) => {
+    const editor = createEditor()
+    editors.push(editor)
+    const graph = editor.graph
+    const page = editor.state.currentPageId
+    const other = graph.createNode('RECTANGLE', page)
+    const frame = graph.createNode('FRAME', page)
+    const destination = editor.capturePlacementDestination(frame.id)
+    let specId = ''
+    const off = graph.onNodeEvents({
+      created: (node) => {
+        if (node.type === 'SPEC') specId = node.id
+        if (node.type !== 'TEXT' || node.parentId !== specId) return
+        graph.runOutsideEdits(() => {
+          graph.reparentNode(other.id, specId)
+          if (refused) graph.reparentNode(frame.id, graph.addPage('Second').id)
+        })
+      }
+    })
+    const placing = editor.placeSpecMarkdown(destination, { x: 0, y: 0 }, '# Title')
+    if (refused) await expect(placing).rejects.toBeInstanceOf(PlacementDestinationError)
+    else {
+      await placing
+      expect(graph.getNode(other.id)?.parentId).toBe(specId)
+      editor.undo.undo()
+    }
+    off()
+    expect(graph.getNode(specId)).toBeUndefined()
+    expect(graph.getNode(other.id)).toBeDefined()
+  }
+)
+
 describe('a spec block records the Markdown Comark writes from its text', () => {
   test('after its text changes, and back after an undo', async () => {
     const { editor, spec } = await setup('# Title\n\nOld words.\n')

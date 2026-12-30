@@ -7,10 +7,10 @@ import {
   emptyDocumentChange,
   isEmptyDocumentChange,
   type DocumentChange,
-  type FieldEdit,
-  type SelectionChange
+  type FieldEdit
 } from '#core/editor/history/document-change'
 import { applyDocumentChange, restoreDocumentChange } from '#core/editor/history/restore'
+import type { SelectionChange } from '#core/editor/history/selection'
 import { documentStep, type EditorUndoEntry } from '#core/editor/history/step'
 import type { EditorContext } from '#core/editor/types'
 

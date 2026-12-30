@@ -21,11 +21,11 @@ import {
   type ChildList,
   type DocumentChange,
   type DocumentSettings,
-  type LayerUpdate,
-  type SelectionChange
+  type LayerUpdate
 } from './document-change'
 import { writeRecord, type RecordChange, type Side } from './records'
 import { carryChildren, keepLiveOrder, renamesTo } from './renamed-layers'
+import type { SelectionChange } from './selection'
 
 /** Keys of an object or a map, with its entries, so both merge the same way. */
 function entriesOf(value: unknown): Map<unknown, unknown> | null {
