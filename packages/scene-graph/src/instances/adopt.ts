@@ -13,6 +13,7 @@ import { instanceLayerId, overridePathKey, parseInstanceLayerId, pathStartsWith 
 import { adoptedMissingComponent } from './missing-component'
 import {
   bindingOverrideField,
+  claimsEveryBinding,
   createInstanceOverrideState,
   forEachInstanceOverride,
   getInstanceOverride,
@@ -35,10 +36,13 @@ export interface AdoptedInstance {
 const NO_FIELDS: ReadonlySet<string> = new Set()
 
 function withFlagsOfDrawnSides(fields: ReadonlySet<string>, layer: SceneNode): ReadonlySet<string> {
+  const claimsEvery = claimsEveryBinding(fields)
+  const claimsBinding = (side: string) =>
+    fields.has(bindingOverrideField(side)) || (claimsEvery && side in layer.boundVariables)
   const flags = [CORNER_RADIUS_SIDES, STROKE_WEIGHT_SIDES]
     .filter(({ whole, sides, independent }) => {
       const drawn = layer[independent] ? sides : [whole]
-      return drawn.some((side) => fields.has(side) || fields.has(bindingOverrideField(side)))
+      return drawn.some((side) => fields.has(side) || claimsBinding(side))
     })
     .map(({ independent }) => independent)
   return new Set([...fields, ...flags])
