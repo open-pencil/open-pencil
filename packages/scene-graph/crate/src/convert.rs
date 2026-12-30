@@ -11,6 +11,7 @@ mod bound_values;
 mod component;
 mod effect;
 mod export;
+mod grid;
 mod guides;
 mod kind;
 mod layout;
@@ -37,6 +38,7 @@ pub use component::{
 };
 pub use effect::{Effect, Glass, Noise, Progressive, Texture};
 pub use export::{ExportColorProfile, ExportFormat, ExportSetting, ExportSide, ExportSize};
+pub use grid::{AutoTracks, CellAlign, Grid, ItemsPositioning, Track, TrackSizing};
 pub use guides::{Guide, GuideAxis};
 pub(crate) use kind::is_component_set;
 pub use kind::{BooleanKind, Kind};

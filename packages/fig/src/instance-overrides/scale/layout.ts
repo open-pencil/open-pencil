@@ -1,4 +1,4 @@
-import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { GridTrackSize, GridTrackSizes, NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
 import { LAYOUT_DISTANCE_FIELDS } from '../fields'
@@ -18,6 +18,8 @@ const VISUAL_LENGTHS = [
   'rectangleBottomLeftCornerRadius',
   'rectangleBottomRightCornerRadius'
 ] as const
+/** Grid tracks, of which only fixed ones have a length. */
+const TRACK_SIZES = ['gridColumnsSizing', 'gridRowsSizing'] as const
 const TEXT_LENGTHS = [
   'fontSize',
   ...TEXT_NUMBER_LENGTHS,
@@ -37,6 +39,7 @@ export const SCALED_FIELDS = [
   ...VISUAL_LENGTHS,
   ...TEXT_LENGTHS,
   ...SIZE_LIMITS,
+  ...TRACK_SIZES,
   'dashPattern',
   'effects',
   'size',
@@ -62,6 +65,35 @@ function scaleRawVisualProps(props: NodeChange, factor: number): void {
       radius: typeof effect.radius === 'number' ? effect.radius * factor : effect.radius,
       spread: typeof effect.spread === 'number' ? effect.spread * factor : effect.spread
     }))
+}
+
+type GridTrackSizing = NonNullable<GridTrackSize['minSizing']>
+
+function scaleTrackSizes({ entries }: GridTrackSizes, factor: number): GridTrackSizes {
+  const scaled = (sizing?: GridTrackSizing): GridTrackSizing | undefined =>
+    sizing?.type === 'FIXED' && sizing.value !== undefined
+      ? { ...sizing, value: sizing.value * factor }
+      : sizing
+  return {
+    entries: entries?.map(({ id, trackSize }) => ({
+      id,
+      trackSize: trackSize && {
+        minSizing: scaled(trackSize.minSizing),
+        maxSizing: scaled(trackSize.maxSizing)
+      }
+    }))
+  }
+}
+
+function scaleDistances(props: NodeChange, factor: number): void {
+  for (const field of LAYOUT_DISTANCES) {
+    const value = props[field]
+    if (typeof value === 'number') props[field] = value * factor
+  }
+  for (const field of TRACK_SIZES) {
+    const sizes = props[field]
+    if (sizes) props[field] = scaleTrackSizes(sizes, factor)
+  }
 }
 
 /**
@@ -114,10 +146,7 @@ export function applyInstanceLayoutScale(
     const props = node.properties
     scaleTextLayout(props, factor)
     scaleRawVisualProps(props, factor)
-    for (const field of LAYOUT_DISTANCES) {
-      const value = props[field]
-      if (typeof value === 'number') props[field] = value * factor
-    }
+    scaleDistances(props, factor)
     // Outlines saved with the component are at its size; they follow the instance's scale
     // unless the saved derived ones, applied after this, replace them.
     if (props.type === 'VECTOR') growInheritedOutlineScale(node, factor, factor)
