@@ -67,6 +67,28 @@ function screen(graph: SceneGraph, pageId: string, width = 300) {
   return id
 }
 
+/** A loader that goes from Start to Done by itself after `timeout` seconds: its Start variant. */
+function loader(graph: SceneGraph, pageId: string, timeout: number) {
+  const [start, done] = variants(graph, pageId, 'Loader', 120, [
+    ['Start', 'gray'],
+    ['Done', 'green']
+  ])
+  changesTo(graph, start, { type: 'AFTER_TIMEOUT', timeout }, done)
+  return start
+}
+
+/** A screen with a panel that opens when clicked, and the variant it opens to. */
+function panelOnScreen(graph: SceneGraph, pageId: string) {
+  const [closed, open] = variants(graph, pageId, 'Panel', 320, [
+    ['Closed', 'gray'],
+    ['Open', 'red']
+  ])
+  changesTo(graph, closed, { type: 'ON_CLICK' }, open)
+  const screenId = screen(graph, pageId)
+  graph.createInstance(closed.id, screenId, { name: 'Panel', x: 20, y: 20 })
+  return { screenId, open }
+}
+
 /** A screen with a button whose Off variant shows Hover under the pointer and goes to On when clicked. */
 export function button(graph: SceneGraph, pageId: string) {
   const [off, hover, on] = variants(graph, pageId, 'Button', 120, [
@@ -88,11 +110,7 @@ export function button(graph: SceneGraph, pageId: string) {
  * by itself after `timeout` seconds.
  */
 export function loaderOutside(graph: SceneGraph, pageId: string, x: number, timeout: number) {
-  const [start, done] = variants(graph, pageId, 'Loader', 320, [
-    ['Start', 'gray'],
-    ['Done', 'green']
-  ])
-  changesTo(graph, start, { type: 'AFTER_TIMEOUT', timeout }, done)
+  const start = loader(graph, pageId, timeout)
   const screenId = screen(graph, pageId, 0)
   graph.createInstance(start.id, screenId, { name: 'Loader', x, y: 20 })
   return { screen: screenId }
@@ -103,20 +121,10 @@ export function loaderOutside(graph: SceneGraph, pageId: string, x: number, time
  * that goes from Start to Done after `timeout` seconds.
  */
 export function loaderInOpenPanel(graph: SceneGraph, pageId: string, x: number, timeout: number) {
-  const [start, done] = variants(graph, pageId, 'Loader', 120, [
-    ['Start', 'gray'],
-    ['Done', 'green']
-  ])
-  changesTo(graph, start, { type: 'AFTER_TIMEOUT', timeout }, done)
-  const [closed, open] = variants(graph, pageId, 'Panel', 320, [
-    ['Closed', 'gray'],
-    ['Open', 'red']
-  ])
-  changesTo(graph, closed, { type: 'ON_CLICK' }, open)
+  const start = loader(graph, pageId, timeout)
+  const { screenId, open } = panelOnScreen(graph, pageId)
   graph.updateNode(open.id, { clipsContent: false })
   graph.createInstance(start.id, open.id, { name: 'Loader', x, y: 0 })
-  const screenId = screen(graph, pageId)
-  graph.createInstance(closed.id, screenId, { name: 'Panel', x: 20, y: 20 })
   return { screen: screenId }
 }
 
@@ -134,14 +142,8 @@ export function switchInOpenPanel(graph: SceneGraph, pageId: string) {
       booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } }
     })
   })
-  const [closed, open] = variants(graph, pageId, 'Panel', 320, [
-    ['Closed', 'gray'],
-    ['Open', 'red']
-  ])
-  changesTo(graph, closed, { type: 'ON_CLICK' }, open)
+  const { screenId, open } = panelOnScreen(graph, pageId)
   graph.updateNode(open.id, { height: 120 })
   graph.createInstance(off.id, open.id, { name: 'Wifi', x: 0, y: 60 })
-  const screenId = screen(graph, pageId)
-  graph.createInstance(closed.id, screenId, { name: 'Panel', x: 20, y: 20 })
   return { screen: screenId }
 }
