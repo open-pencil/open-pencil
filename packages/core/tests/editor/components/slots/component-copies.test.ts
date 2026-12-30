@@ -226,6 +226,13 @@ describe.each(CARD_DOCUMENTS)(
       const main = layerNamed(graph, 'Item', slotOf(graph, 'Card').id)
       editor.select([main.id])
       await editor.pasteSnapshot(snapshot)
+      const [pastedId] = editor.state.selectedIds
+      expect(pastedId).not.toBe(main.id)
+      expect(graph.getNode(pastedId)).toMatchObject({
+        type: 'INSTANCE',
+        componentId: main.id,
+        parentId: main.parentId
+      })
       expect(main.childIds).toEqual([])
       await reopen(graph)
     })
