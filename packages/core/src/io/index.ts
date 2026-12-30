@@ -16,7 +16,7 @@ export {
   htmlFormat,
   tailwindJSXFormat
 } from './formats'
-export { vectorElement } from './formats/html/vectors'
+export { maskImage, savedTextElement, vectorElement } from './formats/html/vectors'
 export {
   CODE_FRAMEWORKS,
   layerCode,

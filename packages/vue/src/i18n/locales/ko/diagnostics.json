@@ -111,6 +111,7 @@
   "reportFailed": "보고서를 보낼 수 없습니다. 연결을 확인한 뒤 다시 시도하세요.",
   "reportFilesFailed": "보고서는 전송되었지만 문서를 업로드하지 못했습니다.",
   "reportDocumentFailed": "문서를 첨부할 수 없습니다. 문서 없이 보고서를 보낼 수 있습니다.",
+  "reportDocumentTooLarge": "문서가 {limit}보다 커서 첨부할 수 없습니다. 문서 없이 보고서를 보낼 수 있습니다.",
   "reportPanic": "OpenPencil이 마지막 실행 중 내부 오류를 만났습니다.",
   "reportCrashed": "오류 발생 후 OpenPencil이 예기치 않게 종료되었습니다.",
   "reportUnexpectedError": "OpenPencil에서 문제가 발생했습니다."

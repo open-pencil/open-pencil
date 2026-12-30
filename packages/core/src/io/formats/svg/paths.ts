@@ -8,6 +8,7 @@ import {
   polygonVertices,
   readGeometryBlob
 } from '@open-pencil/scene-graph/geometry'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import {
   arcOutline,
   outlineSVGPath,
@@ -30,7 +31,12 @@ function coordinate(value: number, decimals: number | null): number {
   return decimals === null ? value : round(value, decimals)
 }
 
-export function geometryBlobToSVGPath(blob: Uint8Array, decimals: number | null = 2): string {
+/** A saved outline as path data, moved by `place` when given. */
+export function geometryBlobToSVGPath(
+  blob: Uint8Array,
+  decimals: number | null = 2,
+  place?: Mat3
+): string {
   const parts: string[] = []
   const letters: Record<GeometryCommand, string> = {
     [GeometryCommand.CLOSE]: 'Z',
@@ -40,7 +46,10 @@ export function geometryBlobToSVGPath(blob: Uint8Array, decimals: number | null 
     [GeometryCommand.CUBIC]: 'C'
   }
   readGeometryBlob(blob, (command, coords) => {
-    const values = coords.map((value) => coordinate(value, decimals))
+    // Figma saves glyphs that close before they start, which no browser reads as a path.
+    if (command === GeometryCommand.CLOSE && parts.length === 0) return
+    const points = place ? Matrix.mapPoints(place, coords) : coords
+    const values = Array.from(points, (value) => coordinate(value, decimals))
     parts.push(`${letters[command]}${values.join(' ')}`)
   })
   return parts.join('')

@@ -184,11 +184,12 @@ export function createDocumentSourceActions({
     }
   }
 
-  function buildRecoveryFigFile() {
-    return exportFigFile(editor.graph, {
+  async function buildRecoveryFigFile() {
+    const stream = await exportFigFileStream(editor.graph, {
       pageId: state.currentPageId,
       documentName: state.documentName
     })
+    return new Response(stream).blob()
   }
 
   const recovery = createDocumentRecovery({
