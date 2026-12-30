@@ -11,7 +11,7 @@ import { removeUnusedIconComponents } from './icons'
 import { createImageStore } from './images'
 import { importedComponentsInUse, withImports, withLayerIds, type PenImports } from './imports'
 import { inLayerThemes, populateInstances } from './instances'
-import { spreadAround } from './layout'
+import { packFullSpaceBetween, spreadAround } from './layout'
 import { createSceneNode, redrawIconAtLaidOutSize, type Build, type PenIconSource } from './nodes'
 import { penPages } from './pages'
 import { placeLayers } from './placement'
@@ -143,6 +143,7 @@ export function buildPenGraph(read: PenDocument, options: PenReadOptions = {}): 
     }
   }
   populateInstances(build)
+  packFullSpaceBetween(graph)
   defineVariantProperties(
     graph,
     [...build.components.values()].filter((component) => component.type === 'variants')

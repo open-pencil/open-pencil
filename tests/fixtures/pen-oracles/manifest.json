@@ -58,6 +58,11 @@
       "maximumDifferentPercent": 0.05
     },
     {
+      "node": "P Filled space between",
+      "penNodeId": "wF5kh",
+      "maximumDifferentPercent": 0.05
+    },
+    {
       "node": "P Vars",
       "penNodeId": "o2znWP",
       "maximumDifferentPercent": 0.13
