@@ -125,7 +125,8 @@ export function createDocumentSourceActions({
     if (read === modifiedReads) setSourceModified(time)
   }
 
-  const { saveAndTrack, whenSavesSettled, closeSaves } = trackDocumentSaves(changes)
+  const { saveAndTrack, retargetAndTrack, whenSavesSettled, closeSaves } =
+    trackDocumentSaves(changes)
   let disposed = false
 
   function figExportOptions() {
@@ -237,7 +238,7 @@ export function createDocumentSourceActions({
     state,
     version: changes.revision,
     buildFigStream,
-    runSave: saveAndTrack,
+    runSave: retargetAndTrack,
     withSaveTarget: targets.withSaveTarget,
     getFilePath,
     setFilePath: moveToFilePath,
@@ -463,7 +464,7 @@ export function createDocumentSourceActions({
     if (retargeting) return false
     retargeting = true
     try {
-      return await saveAndTrack(async () => {
+      return await retargetAndTrack(async () => {
         const saveGuard = guardFor()
         const saved = await targets.withSaveTarget(planTarget, () => saveFigFileInPlace(saveGuard))
         if (saved && !disposed) onSaved()

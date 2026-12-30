@@ -31,7 +31,7 @@ type SaveActionsOptions = Omit<
   version: () => number
   /** The `.fig`, encoded and compressed, streaming as its target writes it. */
   buildFigStream: () => Promise<DocumentFileStream>
-  /** Runs a save once those before it finish; `false` when the document closed meanwhile. */
+  /** Runs a save to a new target once those before it finish; `false` if the document closed. */
   runSave: (save: () => Promise<boolean>) => Promise<boolean>
   /** Runs a save to the target `plan` sets, going back to the one before when it fails. */
   withSaveTarget: (
