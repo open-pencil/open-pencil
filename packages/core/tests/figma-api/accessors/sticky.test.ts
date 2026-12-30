@@ -27,6 +27,18 @@ describe('sticky notes in the Plugin API', () => {
     expect(node.children).toEqual([])
   })
 
+  test('createSticky makes an empty square note on the current page', () => {
+    const { api } = stickyNote()
+    const node = api.createSticky()
+    expect([node.type, node.width, node.height, node.text.characters]).toEqual([
+      'STICKY',
+      240,
+      240,
+      ''
+    ])
+    expect(node.parent?.id).toBe(api.currentPage.id)
+  })
+
   test('findAll does not reach into a note', () => {
     const { api } = stickyNote()
     expect(api.currentPage.findAll().map((found) => found.type)).toEqual(['STICKY'])

@@ -1,6 +1,7 @@
 import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 
 import { resolveQuickAddHover } from '#vue/shared/input/connector/quick-add'
+import { editsPaintHandles } from '#vue/shared/input/handles/paint'
 import { resolveShapeHandleHover } from '#vue/shared/input/handles/shape'
 
 /**
@@ -12,7 +13,10 @@ export function hoverHandles(
   pointer: { sx: number; sy: number } | null,
   altKey = false
 ) {
-  const at = resolveEditorProfile(editor.state).layerEdits === 'all' ? pointer : null
+  const at =
+    resolveEditorProfile(editor.state).layerEdits === 'all' && !editsPaintHandles(editor)
+      ? pointer
+      : null
   editor.setShapeHandleHover(at && resolveShapeHandleHover(editor, at.sx, at.sy, altKey))
   editor.setQuickAddHover(at && resolveQuickAddHover(editor, at.sx, at.sy))
 }

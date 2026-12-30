@@ -19,6 +19,8 @@ export { gridNudge } from './nudge'
 export { figJamColoredLayers, figJamToolbarKind, type FigJamToolbarKind } from './figjam/toolbar'
 export { createDefaultEditorSharedState } from './state/shared'
 export { editedGradient, editedGradientLayout } from './handles/gradient'
+export { editedImageCrop, editedImageCropLayout } from './handles/image-crop'
+export { activatePaintEdit } from './state'
 export { editedMesh, editedMeshLayout } from './handles/mesh'
 export { meshPaintChanges } from './mesh/actions'
 export {
@@ -43,7 +45,7 @@ export {
   type ShaderHandle
 } from './handles/shader'
 export type { SelectionSpacing } from './alignment'
-export type { MovePlace } from './undo'
+export { discardDuplicates, type MovePlace } from './undo'
 export type { AttachModifiers } from './connectors/attach'
 export {
   replaceSelectionColor,
@@ -103,7 +105,12 @@ export {
   type LiveInputs
 } from './play/in-place'
 export { previewMoving, previewSeconds } from './views/preview'
-export { resolvePlayState, type InstanceState } from './play/states'
+export {
+  playStateResolver,
+  resolvePlayState,
+  type InstanceState,
+  type PlayStateResolver
+} from './play/states'
 export {
   canvasRootId,
   EDIT_VIEW,
@@ -183,6 +190,7 @@ export type {
   ShapeHandleHover,
   BlurRampEdit,
   GradientEdit,
+  ImageCropEdit,
   MeshEdit,
   ShaderEdit,
   Tool
