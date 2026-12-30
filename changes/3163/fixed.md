@@ -1,0 +1,1 @@
+- In the browser, `.fig` files of 2 GiB and more open, and their unsaved edits are kept as a recovery copy.

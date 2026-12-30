@@ -105,6 +105,7 @@ export function createArchiveDocumentReader(bytes: ArrayBuffer, pageIds?: Readon
     reader: createScopedReader(records, pageIds, liveStyleIds(records.records)),
     blobs: parsed.blobs,
     images: parsed.images,
+    videos: parsed.videos,
     /** The archive's record headers, which carry the identities patching numbers from. */
     records: parsed.nodeChanges
   }
