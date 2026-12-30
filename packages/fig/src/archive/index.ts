@@ -24,6 +24,7 @@ import {
   readZipDirectory,
   zipEntryContents
 } from '../zip/directory'
+import { assertReadableArchiveSize, assertWritableArchive } from '../zip/limits'
 import { bytesStream, zipEntryMtime, zipStream, type ZipStreamEntry } from '../zip/stream'
 
 export interface FigImageEntry {
@@ -135,6 +136,7 @@ export function parseFigBuffer(
   onPages?: (pages: FigPageManifestEntry[]) => void,
   headers?: HeaderFields
 ): FigParseResult {
+  assertReadableArchiveSize(buffer.byteLength)
   const bytes = new Uint8Array(buffer)
   const raw = parseRawFigKiwi(bytes, onPages, headers)
   if (raw) return raw
@@ -433,8 +435,10 @@ export function writeFigArchive(input: WriteFigArchiveInput): Uint8Array {
     input.compress,
     input.kind
   )
+  const archiveEntries = figArchiveEntries({ ...input, canvasFig })
+  assertWritableArchive(archiveEntries)
   const entries: Zippable = {}
-  for (const entry of figArchiveEntries({ ...input, canvasFig })) {
+  for (const entry of archiveEntries) {
     entries[entry.name] = entry.deflate ? entry.data : [entry.data, { level: 0 }]
   }
   return zipSync(entries, { mtime: zipEntryMtime() })

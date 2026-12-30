@@ -55,6 +55,7 @@ const SOURCES = import.meta.glob([
   '/tests/helpers/canvas/image-upscale/scene.ts',
   '/tests/helpers/canvas/instance-sizing.ts',
   '/tests/helpers/canvas/junction-miters/scene.ts',
+  '/tests/helpers/canvas/large-group/scene.ts',
   '/tests/helpers/canvas/layer-bounds/scene.ts',
   '/tests/helpers/canvas/layer-modes/scene.ts',
   '/tests/helpers/canvas/layout-grids/scene.ts',

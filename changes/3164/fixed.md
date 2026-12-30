@@ -1,0 +1,1 @@
+- Saving a document larger than 4 GB says it is too large and leaves the file on disk as it was, instead of replacing it with one that does not open.
