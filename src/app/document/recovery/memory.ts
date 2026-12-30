@@ -7,6 +7,7 @@ import type {
   RecoverySnapshotMeta,
   RecoveryStore
 } from '@/app/document/recovery/types'
+import { binaryBlob } from '@/app/storage/idb'
 
 /** A copy of a copy's record; a file's handle is shared, as it names the file and holds no state. */
 function copyRecord<T extends RecoverySnapshotMeta>({ source, ...record }: T): T {
@@ -36,7 +37,7 @@ export function createMemoryRecoveryStore(): RecoveryStore {
       const metadata = recoveryRecord(input)
       snapshots.set(input.id, {
         ...metadata,
-        figBytes: new Uint8Array(input.figBytes)
+        figBytes: binaryBlob(input.figBytes)
       })
       if (input.cover) covers.set(input.id, new Uint8Array(input.cover))
       else covers.delete(input.id)

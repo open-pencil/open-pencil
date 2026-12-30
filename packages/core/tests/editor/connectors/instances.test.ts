@@ -284,3 +284,24 @@ test('an end pinned inside a scaled main component keeps its point in the instan
     editor.dispose()
   }
 })
+
+test('a connector duplicated with the shape it joins follows the duplicate', () => {
+  const editor = createEditor()
+  try {
+    const { graph } = editor
+    const page = editor.state.currentPageId
+    const box = graph.createNode('RECTANGLE', page, { width: 40, height: 40 })
+    const connector = createConnector(graph, page, {
+      start: freeEndpoint(200, 200),
+      end: boundEndpoint(box.id, 'AUTO')
+    })
+    editor.select([box.id, connector.id])
+    editor.duplicateSelected()
+    const copies = [...editor.state.selectedIds].map((id) => expectDefined(graph.getNode(id)))
+    const copy = expectDefined(copies.find(({ type }) => type === 'CONNECTOR'))
+    const boxCopy = expectDefined(copies.find(({ type }) => type === 'RECTANGLE'))
+    expect(copy.connectorEnd?.nodeId).toBe(boxCopy.id)
+  } finally {
+    editor.dispose()
+  }
+})
