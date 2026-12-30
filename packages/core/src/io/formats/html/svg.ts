@@ -148,8 +148,8 @@ function iconName(element: DesignElement): { prefix: string; name: string } | nu
 
 /**
  * Draws a named icon's paths into its frame, tinted in its color, and records the icon. Icon
- * paths have no clips or text, so SVG that clips its shapes or sets text is not drawn as an
- * icon, which would lose them; returns whether it was.
+ * paths have no clips, masks, or text, so SVG that clips or masks its shapes or sets text is not
+ * drawn as an icon, which would lose them; returns whether it was.
  */
 function drawNamedIcon(
   graph: SceneGraph,
@@ -161,7 +161,10 @@ function drawNamedIcon(
   paint: string | undefined
 ): boolean {
   const content = extractSVGContent(markup)
-  if (content.texts.length > 0 || content.paths.some((path) => path.clipPaths?.length)) return false
+  const enclosed = content.paths.some(
+    (path) => path.clipPaths?.length || path.elements.some((element) => element.mask)
+  )
+  if (content.texts.length > 0 || enclosed) return false
   // The markup's own viewBox: an image's or a mask's SVG is not the element's attributes.
   const space = parseSVGViewBox(markup) ?? { x: 0, y: 0, ...box }
   const paths = svgIconPaths(content, space, box, svgViewportAttributes(markup))
@@ -214,13 +217,21 @@ function repaint(element: XMLElement, paint: Color): void {
   )
 }
 
+/** Whether an element is part of a `<mask>`, whose colors say how much it lets through. */
+function isInMask(element: XMLElement): boolean {
+  for (let node = element.parentNode; node; node = node.parentNode) {
+    if (node.nodeName === 'mask') return true
+  }
+  return element.tagName === 'mask'
+}
+
 /** Paints every shape an SVG draws in one color, as a CSS mask shows its background through them. */
 function paintShapes(root: XMLElement, paint: Color): void {
   // Shapes that name no fill take the root's, black by default; a root that fills nothing keeps
   // its `none`, so a stroked icon stays a line.
   if (!root.hasAttribute('fill')) root.setAttribute('fill', colorToCSS(paint))
   for (const element of [root, ...Array.from(root.getElementsByTagName('*'))]) {
-    repaint(element, paint)
+    if (!isInMask(element)) repaint(element, paint)
   }
 }
 

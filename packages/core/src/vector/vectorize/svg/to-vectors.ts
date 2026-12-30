@@ -10,7 +10,7 @@ import svgpath from 'svgpath'
 import type { Fill, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSURLs, parsePaintFallback } from '@open-pencil/scene-graph/css'
-import { computeAccurateBounds, computeBounds } from '@open-pencil/scene-graph/geometry'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import type { IconPaint } from '@open-pencil/scene-graph/icons'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import { solidPaintColor } from '@open-pencil/scene-graph/paints'
@@ -19,17 +19,12 @@ import type { Color, Rect, Size, Vector } from '@open-pencil/scene-graph/primiti
 
 import { createPathStroke } from '#core/icons/path-style'
 import { extractSVGContent, isSVGPathShown, type SVGContent } from '#core/icons/svg'
-import type {
-  IconPathInfo,
-  SVGClipPathInfo,
-  SVGClipPathRegion,
-  SVGElementLayer,
-  SVGTextPiece,
-  SVGTextRun
-} from '#core/icons/types'
+import type { IconPathInfo, SVGElementLayer, SVGTextPiece, SVGTextRun } from '#core/icons/types'
 import { parseSVGSize, parseSVGViewBox } from '#core/io/formats/svg/metadata'
 
+import { type ClipCache, type VectorizedClip, vectorizeClips } from './clips'
 import { resolveGradientFill } from './gradients'
+import { type VectorizedMask, unionPathBounds, vectorizeMasks } from './masks'
 import {
   type SVGViewportMapping,
   applySVGTransformToPath,
@@ -45,13 +40,6 @@ function parseSVGCoordinateSpace(svg: string): Rect {
   if (viewBox && viewBox.width > 0 && viewBox.height > 0) return viewBox
   const size = parseSVGSize(svg)
   return { x: 0, y: 0, width: size.width, height: size.height }
-}
-
-function unionPathBounds(paths: VectorizedPath[]): Rect {
-  const rects = paths
-    .map((path) => computeAccurateBounds(path.vectorNetwork))
-    .filter((bounds) => bounds.width > 0 && bounds.height > 0)
-  return computeBounds(rects)
 }
 
 const CURRENT_COLOR = 'currentColor'
@@ -118,15 +106,6 @@ function pathPaints(
   return { fills, strokes, tint }
 }
 
-export interface VectorizedClip {
-  /** The `<clipPath>` element's `id`. */
-  id: string
-  /** False when the `<clipPath>` itself is hidden, so it clips nothing. */
-  visible: boolean
-  /** One network per clip shape, hidden ones included, as Figma keeps them. */
-  shapes: Array<{ network: VectorNetwork; visible: boolean }>
-}
-
 export interface VectorizedPath {
   vectorNetwork: VectorNetwork
   fills: Fill[]
@@ -155,6 +134,8 @@ export interface VectorizedText {
 export interface SVGVectorizeResult {
   paths: VectorizedPath[]
   texts: VectorizedText[]
+  /** The mask around each masked element, by the element's `key`. */
+  masks: ReadonlyMap<number, VectorizedMask>
   /** Tight bounds of the shown paths' geometry in the target coordinate space. */
   contentBounds: Rect
 }
@@ -198,8 +179,12 @@ export function vectorizeSVGContent(
     vectorized.push({ vectorNetwork: network, ...paints, clips, elements: path.elements })
   }
 
+  const masks = vectorizeMasks(vectorized, texts, viewport, (content, placement) =>
+    vectorizeSVGContent({ ...content, gradients }, placement, defaultColor)
+  )
   return {
     paths: vectorized,
+    masks,
     texts: texts.map((text) => ({
       pieces: text.pieces.map((piece) => ({
         ...piece,
@@ -234,55 +219,6 @@ export function svgToVectorPaths(
     options?.preserveAspectRatio ? attributes : { ...attributes, preserveAspectRatio: 'none' }
   )
   return vectorizeSVGContent(content, viewport, options?.defaultColor)
-}
-
-type ClipCache = WeakMap<NonNullable<IconPathInfo['clipPaths']>, VectorizedClip[]>
-
-/**
- * Clip regions as networks in the target space. An objectBoundingBox clip follows the bounds of
- * what it clips, which text has only once laid out, so without bounds such a clip has no shapes.
- */
-function vectorizeClips(
-  clipPaths: NonNullable<IconPathInfo['clipPaths']>,
-  viewport: SVGViewportMapping,
-  objectBounds: Rect | null,
-  cache: ClipCache
-): VectorizedClip[] {
-  const hasObjectBoundingBoxClip = clipPaths.some(({ units }) => units === 'objectBoundingBox')
-  const cached = hasObjectBoundingBoxClip ? undefined : cache.get(clipPaths)
-  if (cached) return cached
-  const clips = clipPaths.map((clipRegion) => ({
-    id: clipRegion.id,
-    visible: clipRegion.visible,
-    shapes:
-      clipRegion.units === 'objectBoundingBox' && !objectBounds
-        ? []
-        : clipRegion.paths.map((clipPath) => ({
-            network: clipNetwork(clipPath, clipRegion.units, viewport, objectBounds),
-            visible: clipPath.visible
-          }))
-  }))
-  if (!hasObjectBoundingBoxClip) cache.set(clipPaths, clips)
-  return clips
-}
-
-function clipNetwork(
-  clipPath: SVGClipPathInfo,
-  units: SVGClipPathRegion['units'],
-  viewport: SVGViewportMapping,
-  objectBounds: Rect | null
-): VectorNetwork {
-  let clipData = applySVGTransformToPath(clipPath.d, clipPath.transform ?? null)
-  if (units === 'objectBoundingBox' && objectBounds) {
-    clipData = svgpath(clipData)
-      .scale(objectBounds.width, objectBounds.height)
-      .translate(objectBounds.x, objectBounds.y)
-      .toString()
-    return parseSVGPath(clipData, clipPath.fillRule, { includeOpenRegions: true })
-  }
-  return parseSVGPath(mapSVGPathToViewport(clipData, viewport), clipPath.fillRule, {
-    includeOpenRegions: true
-  })
 }
 
 /** The matrix taking an element's own coordinates, under `transform`, into the target space. */

@@ -9,10 +9,11 @@ import type { Size } from '@open-pencil/scene-graph/primitives'
 import { BLACK } from '#core/constants'
 import type { SVGElementLayer } from '#core/icons/types'
 import { createPlacedVector, vectorizedPathPaints } from '#core/vector/vectorize/placement'
+import type { VectorizedClip } from '#core/vector/vectorize/svg/clips'
+import type { VectorizedMask } from '#core/vector/vectorize/svg/masks'
 import {
   svgToVectorPaths,
   type SVGVectorizeResult,
-  type VectorizedClip,
   type VectorizedPath,
   type VectorizedText
 } from '#core/vector/vectorize/svg/to-vectors'
@@ -75,9 +76,14 @@ export function prepareSVGImport(
       defaultColor: options.defaultColor,
       preserveAspectRatio: true
     }
-  ) ?? { paths: [], texts: [], contentBounds: { x: 0, y: 0, width: 0, height: 0 } }
-  const texts = options.keepTextWeights ? vectorized.texts : importedTextWeights(vectorized.texts)
-  return { width, height, name: svgRootId(markup), sized, ...vectorized, texts }
+  ) ?? {
+    paths: [],
+    texts: [],
+    masks: new Map(),
+    contentBounds: { x: 0, y: 0, width: 0, height: 0 }
+  }
+  const drawn = options.keepTextWeights ? vectorized : importedTextWeights(vectorized)
+  return { width, height, name: svgRootId(markup), sized, ...drawn }
 }
 
 function createGroup(graph: SceneGraph, parentId: string, props: Partial<SceneNode>): string {
@@ -109,6 +115,29 @@ function createClipGroup(
   return groupId
 }
 
+/**
+ * Figma's mask wrapper: a mask group holding what the mask draws, then the masked content. A
+ * region that cuts the mask's drawing off clips it.
+ */
+function createMaskGroup(
+  graph: SceneGraph,
+  parentId: string,
+  mask: VectorizedMask,
+  parentIds: Set<string>,
+  onTint: SVGImportOptions['onTint']
+): string {
+  const groupId = createGroup(graph, parentId, { name: 'Mask group' })
+  const maskId = createGroup(graph, groupId, {
+    name: 'Group',
+    isMask: true,
+    maskType: mask.type,
+    visible: mask.visible
+  })
+  const contentId = mask.region ? createClipGroup(graph, maskId, mask.region, parentIds) : maskId
+  createDrawnLayers(graph, contentId, mask, parentIds, onTint)
+  return groupId
+}
+
 function clipFor(
   clips: VectorizedClip[] | undefined,
   element: SVGElementLayer
@@ -127,7 +156,7 @@ interface Drawable {
 /** Paths and texts in drawing order: each text goes before the path it preceded. */
 function drawables(
   graph: SceneGraph,
-  data: SVGImportData,
+  data: SVGVectorizeResult,
   parentIds: Set<string>,
   onTint: SVGImportOptions['onTint']
 ): Drawable[] {
@@ -167,17 +196,24 @@ function drawables(
 
 /**
  * Builds the layers Figma makes from SVG: a group per `<g>`, a vector per shape and a text layer
- * per text, each named by its `id`, and a clip group around anything clipped. Groups are fitted
- * to their layers last.
+ * per text, each named by its `id`, and a mask or clip group around anything masked or clipped,
+ * the mask outermost. `parentIds` collects the groups to fit to their layers.
  */
-function createSVGLayers(
+function createDrawnLayers(
   graph: SceneGraph,
   rootId: string,
-  data: SVGImportData,
+  data: SVGVectorizeResult,
+  parentIds: Set<string>,
   onTint: SVGImportOptions['onTint']
 ): void {
+  /** The layer an element goes in: the groups its mask and clip make in `parentId`, if any. */
+  const enclose = (parentId: string, element: SVGElementLayer, drawable: Drawable): string => {
+    const mask = data.masks.get(element.key)
+    const outer = mask ? createMaskGroup(graph, parentId, mask, parentIds, onTint) : parentId
+    const clip = clipFor(drawable.clips, element)
+    return clip ? createClipGroup(graph, outer, clip, parentIds) : outer
+  }
   const open: Array<{ key: number; parentId: string }> = []
-  const parentIds = new Set<string>()
   for (const drawable of drawables(graph, data, parentIds, onTint)) {
     const groups = drawable.elements.slice(0, -1)
     const shape = drawable.elements.at(-1)
@@ -189,19 +225,15 @@ function createSVGLayers(
     open.length = depth
     let parentId = open.at(-1)?.parentId ?? rootId
     for (const element of groups.slice(depth)) {
-      const clip = clipFor(drawable.clips, element)
-      if (clip) parentId = createClipGroup(graph, parentId, clip, parentIds)
-      parentId = createGroup(graph, parentId, {
+      parentId = createGroup(graph, enclose(parentId, element, drawable), {
         name: element.name ?? 'Group',
         opacity: element.opacity,
         visible: element.visible
       })
       open.push({ key: element.key, parentId })
     }
-    const clip = clipFor(drawable.clips, shape)
-    drawable.create(clip ? createClipGroup(graph, parentId, clip, parentIds) : parentId, shape)
+    drawable.create(enclose(parentId, shape, drawable), shape)
   }
-  fitEnclosingGroups(graph, [...parentIds])
 }
 
 export function createSVGNodesFromImport(
@@ -228,7 +260,9 @@ export function createSVGNodesFromImport(
       })
 
   try {
-    createSVGLayers(graph, root.id, data, options.onTint)
+    const parentIds = new Set<string>()
+    createDrawnLayers(graph, root.id, data, parentIds, options.onTint)
+    fitEnclosingGroups(graph, [...parentIds])
     const created = graph.getNode(root.id)
     if (created && (options.keepEmpty || graph.getChildren(root.id).length > 0)) return created
     if (created) graph.deleteNode(root.id)

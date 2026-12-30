@@ -47,6 +47,26 @@ describe('CSS mask icons', () => {
     expect(paints.every((paint) => paint.color?.r === 1 && paint.color.g === 0)).toBe(true)
   })
 
+  test('keeps the colors of a mask inside the SVG an element is masked with', async () => {
+    const icon =
+      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><mask id='m'><path fill='white' d='M0 0h24v24H0z'/><path fill='black' d='M6 6h12v12H6z'/></mask><path fill='black' mask='url(#m)' d='M0 0h24v24H0z'/></svg>"
+    const masked = element(
+      {
+        ...box(24, 24),
+        'background-color': 'rgb(255, 0, 0)',
+        'mask-image': `url("${svgDataURL(icon)}")`
+      },
+      { box: rect(0, 0, 24, 24) }
+    )
+    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
+    const vectors = [...graph.getAllNodes()].filter((node) => node.type === 'VECTOR')
+    expect(vectors.map(({ fills }) => fills[0]?.color)).toEqual([
+      { r: 1, g: 1, b: 1, a: 1 },
+      { r: 0, g: 0, b: 0, a: 1 },
+      { r: 1, g: 0, b: 0, a: 1 }
+    ])
+  })
+
   test('keeps a stroked mask icon a line, its root filling nothing', async () => {
     const icon =
       "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'><path stroke='black' d='M2 2h20v20H2z'/></svg>"

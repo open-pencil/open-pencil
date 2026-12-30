@@ -2,7 +2,12 @@ import type { Element } from '@xmldom/xmldom'
 
 import type { Size } from '@open-pencil/scene-graph/primitives'
 
-import type { SVGClipPathRegion, SVGElementLayer, SVGTextInfo } from '#core/icons/types'
+import type {
+  SVGClipPathRegion,
+  SVGElementLayer,
+  SVGMaskInfo,
+  SVGTextInfo
+} from '#core/icons/types'
 
 import {
   inlineStyles,
@@ -12,6 +17,7 @@ import {
 } from './presentation'
 
 export interface Traversal {
+  /** The element whose content is read: the document's root, or the `<mask>` drawn. */
   root: Element
   /** The outermost `<svg>`, whose own transform the viewport mapping applies, not its shapes. */
   viewport: Element | null
@@ -42,7 +48,7 @@ export function elementLayer(
   element: Element,
   kind: SVGElementLayer['kind'],
   scope: Pick<Scope, 'presentation' | 'referenced'>,
-  clip: number | null
+  { clip, mask }: { clip: number | null; mask: SVGMaskInfo | null }
 ): SVGElementLayer {
   return {
     key: traversal.nextKey++,
@@ -50,6 +56,7 @@ export function elementLayer(
     name: scope.referenced ? null : element.getAttribute('id') || null,
     opacity: opacityValue(inlineStyles(element).get('opacity') ?? element.getAttribute('opacity')),
     visible: presentationVisible(scope.presentation),
-    clip
+    clip,
+    mask
   }
 }

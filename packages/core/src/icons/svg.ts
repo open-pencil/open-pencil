@@ -2,11 +2,7 @@ import { DOMImplementation, type Document as XMLDocument, type Element } from '@
 import { compact } from 'es-toolkit'
 import { find, normalize, svg } from 'property-information'
 
-import {
-  dimension,
-  parseCSSURLReferences,
-  parseFragmentReference
-} from '@open-pencil/scene-graph/css'
+import { parseCSSURLReferences, parseFragmentReference } from '@open-pencil/scene-graph/css'
 import { parseSVGViewBoxValue } from '@open-pencil/scene-graph/parse-path'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 
@@ -14,6 +10,8 @@ import { parseSVGFragment } from '#core/io/formats/svg/document'
 import { parseSVGGradients, type SVGGradients } from '#core/vector/vectorize/svg/gradients'
 import { resolveSVGViewportMapping } from '#core/vector/vectorize/svg/transform'
 
+import { lengthAttribute, outermostViewport } from './svg/lengths'
+import { maskContentPresentation, maskReference, maskRegion, maskType } from './svg/masks'
 import {
   combinedTransform,
   DEFAULT_PRESENTATION,
@@ -27,7 +25,13 @@ import {
 } from './svg/presentation'
 import { elementLayer, type Scope, type Traversal } from './svg/scope'
 import { textInfo } from './svg/text'
-import type { IconPathInfo, SVGClipPathRegion, SVGElementLayer, SVGTextInfo } from './types'
+import type {
+  IconPathInfo,
+  SVGClipPathRegion,
+  SVGElementLayer,
+  SVGMaskInfo,
+  SVGTextInfo
+} from './types'
 
 interface SVGElementInput {
   type: string
@@ -137,17 +141,6 @@ function appendShapePath(
 }
 
 /**
- * A length attribute in user units, a percentage resolving against `viewport`, or null when it
- * is missing or not a number.
- */
-function lengthAttribute(element: Element | null, name: string, viewport?: number): number | null {
-  const length = dimension(element?.getAttribute(name)?.trim() ?? '')
-  if (!length) return null
-  if (length.unit === '%') return viewport === undefined ? null : (length.number / 100) * viewport
-  return length.unit === '' || length.unit === 'px' ? length.number : null
-}
-
-/**
  * How a `<use>` draws a `<symbol>` with a viewBox (SVG 2 §5.6): the viewBox fits the `<use>`'s
  * width and height, which percentages take of the viewport, else the whole viewport the
  * outermost `<svg>` sets, centered as the default `preserveAspectRatio` (`xMidYMid meet`)
@@ -168,16 +161,6 @@ function symbolViewBox(use: Element, target: Element, traversal: Traversal): str
   const dx = (width - viewBox.width * scale) / 2 - viewBox.x * scale
   const dy = (height - viewBox.height * scale) / 2 - viewBox.y * scale
   return `translate(${dx} ${dy}) scale(${scale})`
-}
-
-/** The size of the viewport the outermost `<svg>` sets, which its content's percentages refer to. */
-function outermostViewport(traversal: Traversal): Partial<Size> {
-  const svg = traversal.viewport
-  const viewBox = parseSVGViewBoxValue(svg?.getAttribute('viewBox') ?? null)
-  return {
-    width: viewBox?.width ?? lengthAttribute(svg, 'width') ?? undefined,
-    height: viewBox?.height ?? lengthAttribute(svg, 'height') ?? undefined
-  }
 }
 
 /** Where a nested `<svg>` draws its content, and the viewport its content's percentages refer to. */
@@ -249,19 +232,31 @@ function nestedSVGViewport(
   }
 }
 
+/**
+ * How a `<use>` moves what it draws by its `x` and `y`, which its `clip-path` and `mask` move
+ * with; empty for any other element.
+ */
+function useOffset(element: Element): string {
+  if ((element.localName || element.tagName) !== 'use') return ''
+  const x = num(element, 'x')
+  const y = num(element, 'y')
+  return x !== 0 || y !== 0 ? `translate(${x} ${y})` : ''
+}
+
 function collectUsePaths(
   element: Element,
   scope: Scope,
   traversal: Traversal,
   result: IconPathInfo[]
 ): void {
-  const x = num(element, 'x')
-  const y = num(element, 'y')
   const href = element.getAttribute('href') ?? element.getAttribute('xlink:href')
   const id = parseFragmentReference(href)
   const target = id ? traversal.elementsById.get(id) : null
-  const moved = x !== 0 || y !== 0 ? `translate(${x} ${y})` : ''
-  const placed = [scope.transform, moved, target ? symbolViewBox(element, target, traversal) : '']
+  const placed = [
+    scope.transform,
+    useOffset(element),
+    target ? symbolViewBox(element, target, traversal) : ''
+  ]
   const transform = compact(placed).join(' ') || null
   if (target && !scope.useStack.has(target)) {
     collectPaths(
@@ -276,11 +271,14 @@ function collectUsePaths(
 function collectClipPath(
   value: string | null,
   parentTransform: string | null,
+  useStack: Scope['useStack'],
   traversal: Traversal
 ): SVGClipPathRegion | null {
   const [id] = parseCSSURLReferences(value ?? undefined)
   const target = id ? traversal.elementsById.get(id) : null
   if (!target || (target.localName || target.tagName) !== 'clipPath') return null
+  // A clip that leads back to itself, through its shapes or a mask, clips nothing.
+  if (useStack.has(target)) return null
 
   const units =
     target.getAttribute('clipPathUnits') === 'objectBoundingBox'
@@ -294,10 +292,11 @@ function collectClipPath(
       transform: units === 'objectBoundingBox' ? null : parentTransform,
       clipPaths: [],
       elements: [],
-      useStack: new Set([target]),
+      useStack: new Set([...useStack, target]),
       referenced: true
     },
-    traversal,
+    // Only a clip's shapes are read; its text is no layer of the artwork around it.
+    { ...traversal, texts: [] },
     paths
   )
   return {
@@ -311,6 +310,54 @@ function collectClipPath(
     units,
     visible: presentationVisible(presentationFor(target, DEFAULT_PRESENTATION))
   }
+}
+
+/**
+ * The `<mask>` an element refers to, its content placed under `transform`, the element's own user
+ * space; null when it names none, or one that leads back to itself. The content is read as
+ * artwork of its own, with the gradients, groups, clips, and masks it draws with.
+ */
+function collectMask(
+  element: Element,
+  transform: string | null,
+  scope: Pick<Scope, 'useStack' | 'viewport'>,
+  traversal: Traversal
+): SVGMaskInfo | null {
+  const target = maskReference(element, traversal)
+  if (!target || scope.useStack.has(target)) return null
+  const contentUnits =
+    target.getAttribute('maskContentUnits') === 'objectBoundingBox'
+      ? 'objectBoundingBox'
+      : 'userSpaceOnUse'
+  const paths: IconPathInfo[] = []
+  const texts: SVGTextInfo[] = []
+  collectPaths(
+    target,
+    {
+      presentation: maskContentPresentation(target),
+      transform: contentUnits === 'objectBoundingBox' ? null : transform,
+      clipPaths: [],
+      elements: [],
+      useStack: new Set([...scope.useStack, target]),
+      referenced: false,
+      viewport: scope.viewport
+    },
+    { ...traversal, root: target, texts },
+    paths
+  )
+  return {
+    type: maskType(target),
+    paths,
+    texts,
+    contentUnits,
+    region: maskRegion(target, transform, scope.viewport ?? outermostViewport(traversal)),
+    visible: presentationVisible(presentationFor(target, DEFAULT_PRESENTATION))
+  }
+}
+
+/** Whether an element is the `<mask>` whose content is being read. */
+function isMaskRoot(element: Element, traversal: Traversal): boolean {
+  return element === traversal.root && (element.localName || element.tagName) === 'mask'
 }
 
 /** Whether an element is an `<svg>` inside the artwork's outermost one. */
@@ -337,26 +384,43 @@ function elementPlacement(
 }
 
 /**
- * The clip regions an element's content is drawn in: those around it, its `clip-path`'s, and a
- * nested `<svg>`'s viewport, inside its `clip-path` when it has one. `clip` is the index of the
+ * The mask an element shows through and the clip regions its content is drawn in: those around
+ * it, its `clip-path`'s, and a nested `<svg>`'s viewport, inside its `clip-path` when it has one. `clip` is the index of the
  * element's own and `innerClip` the viewport's under it; the array is the inherited one where
  * nothing is added, which clip geometry is cached by.
  */
-function elementClips(
+function elementClipping(
   element: Element,
   inherited: Scope,
   { transform, clip: viewportClip }: NestedViewport,
   traversal: Traversal
 ) {
-  // A nested `<svg>`'s `clip-path` is in the space it is referenced from, its parent's, before
-  // its viewport moves its content.
+  // A `<mask>`'s own `clip-path` and `mask` do nothing, as browsers draw it.
+  if (isMaskRoot(element, traversal)) {
+    return { clipPaths: inherited.clipPaths, clip: null, innerClip: null, mask: null }
+  }
+  // A nested `<svg>`'s `clip-path` and `mask` are in the space they are referenced from, its
+  // parent's, before its viewport moves its content.
   const nested = isNestedSVG(element, traversal)
-  const clipSpace = nested ? combinedTransform(inherited.transform, element) : transform
-  const clipPath = collectClipPath(element.getAttribute('clip-path'), clipSpace, traversal)
-  const own = clipPath ?? viewportClip ?? null
+  const own = nested ? combinedTransform(inherited.transform, element) : transform
+  const clipSpace = compact([own, useOffset(element)]).join(' ') || null
+  const clipPath = collectClipPath(
+    element.getAttribute('clip-path'),
+    clipSpace,
+    inherited.useStack,
+    traversal
+  )
+  const outerClip = clipPath ?? viewportClip ?? null
   const innerClip = clipPath && viewportClip
-  const clipPaths = own ? compact([...inherited.clipPaths, own, innerClip]) : inherited.clipPaths
-  return { clipPaths, clip: own ? inherited.clipPaths.length : null, innerClip }
+  const clipPaths = outerClip
+    ? compact([...inherited.clipPaths, outerClip, innerClip])
+    : inherited.clipPaths
+  return {
+    clipPaths,
+    clip: outerClip ? inherited.clipPaths.length : null,
+    innerClip,
+    mask: collectMask(element, clipSpace, inherited, traversal)
+  }
 }
 
 function collectPaths(
@@ -366,12 +430,14 @@ function collectPaths(
   result: IconPathInfo[]
 ): void {
   const tagName = element.localName || element.tagName
-  if (NON_RENDERED_CONTAINERS.has(tagName) && !inherited.referenced) return
+  const isRoot = element === traversal.root
+  if (NON_RENDERED_CONTAINERS.has(tagName) && !inherited.referenced && !isRoot) return
 
   const nested = isNestedSVG(element, traversal)
   const placement = elementPlacement(element, inherited, traversal)
   const { transform, viewport } = placement
-  const { clipPaths, clip, innerClip } = elementClips(element, inherited, placement, traversal)
+  const clipping = elementClipping(element, inherited, placement, traversal)
+  const { clipPaths, clip, innerClip, mask } = clipping
   const scope: Scope = {
     ...inherited,
     presentation: presentationFor(element, inherited.presentation),
@@ -383,7 +449,7 @@ function collectPaths(
   if (tagName === 'text') {
     const text = textInfo(element, scope, result.length)
     if (text) {
-      const layer = elementLayer(traversal, element, 'shape', scope, clip)
+      const layer = elementLayer(traversal, element, 'shape', scope, clipping)
       traversal.texts.push({ ...text, elements: [...scope.elements, layer] })
     }
     return
@@ -393,26 +459,24 @@ function collectPaths(
       tagName,
       element,
       scope,
-      elementLayer(traversal, element, 'shape', scope, clip),
+      elementLayer(traversal, element, 'shape', scope, clipping),
       result
     )
     return
   }
-  // A group or a nested `<svg>` is a layer; another container only becomes one to keep its clip
-  // or opacity.
-  const layer = elementLayer(traversal, element, 'group', scope, clip)
+  // A group or a nested `<svg>` is a layer; another container only becomes one to keep its clip,
+  // mask, or opacity.
+  const layer = elementLayer(traversal, element, 'group', scope, clipping)
   const isLayer =
-    tagName === 'g' ||
-    nested ||
-    clip !== null ||
-    (layer.opacity !== 1 && element !== traversal.root)
+    tagName === 'g' || nested || clip !== null || mask !== null || (layer.opacity !== 1 && !isRoot)
   const viewportLayer = innerClip && {
     key: traversal.nextKey++,
     kind: 'group' as const,
     name: null,
     opacity: 1,
     visible: true,
-    clip: clipPaths.length - 1
+    clip: clipPaths.length - 1,
+    mask: null
   }
   const elements = compact([layer, viewportLayer])
   const childScope = isLayer ? { ...scope, elements: [...scope.elements, ...elements] } : scope
