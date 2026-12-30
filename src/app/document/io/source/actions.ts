@@ -1,5 +1,4 @@
 import { createEventHook } from '@vueuse/core'
-import { isEqual } from 'es-toolkit'
 import { watch } from 'vue'
 
 import type { Editor, EditorState } from '@open-pencil/core'
@@ -11,7 +10,6 @@ import {
 
 import { createAutosave } from '@/app/document/autosave'
 import { autosaveFilesEnabled, setAutosaveFilesEnabled } from '@/app/document/autosave/preferences'
-import { isFileWriteRefused } from '@/app/document/io/capability'
 import { createDocumentChanges } from '@/app/document/io/changes'
 import {
   documentFileName,
@@ -25,6 +23,7 @@ import { createFileGuard, isSamePath } from '@/app/document/io/source/guard'
 import { type ChangedFile, readFileModified } from '@/app/document/io/source/modified'
 import { trackDocumentSaves } from '@/app/document/io/source/saves'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
+import { createSaveTargets } from '@/app/document/io/source/target'
 import type {
   DocumentFileStream,
   DocumentKeeper,
@@ -37,11 +36,7 @@ import { recoveryEnabled } from '@/app/document/recovery/preferences'
 import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageKeepsComments } from '@/app/integrations/storage/providers'
 import type { StorageDocumentBinding, StorageLocation } from '@/app/integrations/storage/types'
-import {
-  libraryFileLocations,
-  rebaseLibraryFiles,
-  restoreLibraryFiles
-} from '@/app/libraries/places/files'
+import { rebaseLibraryFiles } from '@/app/libraries/places/files'
 import { cacheRecentFileCover, drawHomeCardCover } from '@/app/recent-files'
 import { createCanvasId } from '@/app/storage/id'
 import type { StorageSaveBase } from '@/app/storage/sync/types'
@@ -110,20 +105,11 @@ export function createDocumentSourceActions({
     }
   })
 
-  /** The file a recovery copy names. */
-  function recoverySource(): RecoverySource | null {
+  /** The file a recovery copy names, when no save is trying another. */
+  function currentRecoverySource(): RecoverySource | null {
     const { path, handle } = sourceFile()
     return path || handle ? { path, handle, modified: getSourceModified() } : null
   }
-
-  // While a save goes to a new target, a recovery copy keeps naming the file the document had:
-  // until the write succeeds, the new one is not where the document is.
-  let committedSource: RecoverySource | null | undefined
-  /**
-   * Whether the save in flight named the document's library files from its new folder, which its
-   * recovery copy, kept with the file it had, must not record.
-   */
-  let librariesMoved = false
 
   // Each reading of the file's time replaces the one before; a time given outright, as a
   // restored copy's, replaces one still being read.
@@ -194,18 +180,44 @@ export function createDocumentSourceActions({
     return new Response(stream).blob()
   }
 
+  const targets = createSaveTargets({
+    editor,
+    state,
+    currentRecoverySource,
+    getFilePath,
+    setFilePath,
+    getFileHandle,
+    setFileHandle,
+    getDownloadName,
+    setDownloadName,
+    getStorageBinding,
+    setStorageBinding,
+    getStorageSaveBase,
+    setStorageSaveBase,
+    getDocumentKeeper,
+    setDocumentKeeper,
+    hasWritableSource,
+    countRenames: () => renames,
+    markChanged: changes.markChanged,
+    startWatchingFile: () => {
+      if (!disposed) void startWatchingFile()
+    },
+    isClosed: () => disposed,
+    persistRecovery: () => recovery.persistNow()
+  })
+
   const recovery = createDocumentRecovery({
     state,
     version: changes.revision,
     layoutVersion: changes.layoutRevision,
-    isEnabled: () => recoveryEnabled.value && !librariesMoved,
+    isEnabled: () => recoveryEnabled.value && !targets.librariesMoved(),
     buildFigFile: buildRecoveryFigFile,
     buildCover: createRecoveryCover(editor, () => {
       const renderer = getRenderer()
       return renderer ? drawHomeCardCover(editor, renderer) : null
     }),
     autosaves: () => hasWritableSource() && state.autosaveEnabled,
-    source: () => (committedSource === undefined ? recoverySource() : committedSource)
+    source: () => targets.recoverySource()
   })
 
   /**
@@ -226,7 +238,7 @@ export function createDocumentSourceActions({
     version: changes.revision,
     buildFigStream,
     runSave: saveAndTrack,
-    withSaveTarget,
+    withSaveTarget: targets.withSaveTarget,
     getFilePath,
     setFilePath: moveToFilePath,
     getFileHandle,
@@ -316,12 +328,16 @@ export function createDocumentSourceActions({
    * yet asks where, as Save As does, with no save kept waiting while the person chooses.
    */
   async function saveInPlace({ replacing }: { replacing?: ChangedFile } = {}): Promise<boolean> {
-    let savesNowhere = false
-    const saved = await saveAndTrack(async () => {
-      savesNowhere = !hasWritableSource() && !getDownloadName()
-      return savesNowhere ? false : saveFigFileInPlace(guard.guardSave(replacing))
-    })
-    return savesNowhere ? saveFigFileAs() : saved
+    if (savesSomewhere()) {
+      const saved = await saveAndTrack(() => saveFigFileInPlace(guard.guardSave(replacing)))
+      // The save it waited for may have failed and left the document with nowhere to save.
+      if (saved || disposed || savesSomewhere()) return saved
+    }
+    return saveFigFileAs()
+  }
+
+  function savesSomewhere() {
+    return hasWritableSource() || getDownloadName() !== null
   }
 
   function markDocumentSaved() {
@@ -438,101 +454,6 @@ export function createDocumentSourceActions({
 
   let retargeting = false
 
-  /** Where the document saves now, compared by identity to see whether anything moved it. */
-  function currentTarget() {
-    return {
-      filePath: getFilePath(),
-      fileHandle: getFileHandle(),
-      storageBinding: getStorageBinding(),
-      keeper: getDocumentKeeper(),
-      downloadName: getDownloadName()
-    }
-  }
-
-  /**
-   * Runs `save` to the target `planTarget` sets, as part of a tracked save; when it fails, the
-   * document keeps the source it had. With `keepFirstTarget`, one that had nowhere to save keeps the
-   * new target instead, for the next save to retry, unless the browser will not write there. A
-   * failure restores nothing once the document has moved on from the planned target, such as to
-   * another document opened in its tab.
-   */
-  async function withSaveTarget(
-    planTarget: () => void,
-    save: () => Promise<boolean>,
-    { keepFirstTarget = false }: { keepFirstTarget?: boolean } = {}
-  ): Promise<boolean> {
-    const keepsTarget = keepFirstTarget && !hasWritableSource()
-    const renamesBefore = renames
-    committedSource = recoverySource()
-    const previous = {
-      ...currentTarget(),
-      storageSaveBase: getStorageSaveBase(),
-      documentName: state.documentName
-    }
-    const librariesBefore = libraryFileLocations(editor.graph)
-    planTarget()
-    const planned = currentTarget()
-    const librariesPlanned = libraryFileLocations(editor.graph)
-    librariesMoved = !isEqual(librariesBefore, librariesPlanned)
-    const plannedName = state.documentName
-    const restore = (error?: unknown) => {
-      if (disposed || (keepsTarget && !isFileWriteRefused(error))) return
-      const now = currentTarget()
-      const moved =
-        now.filePath !== planned.filePath ||
-        now.fileHandle !== planned.fileHandle ||
-        now.storageBinding !== planned.storageBinding ||
-        now.keeper !== planned.keeper ||
-        now.downloadName !== planned.downloadName
-      if (moved) return
-      setStorageBinding(previous.storageBinding)
-      setStorageSaveBase(previous.storageSaveBase)
-      setDocumentKeeper(previous.keeper)
-      setFileHandle(previous.fileHandle)
-      setFilePath(previous.filePath)
-      // Exactly as they were, which a first save, with no folder to rebase from, can't rebuild.
-      editor.updateEnabledLibraries(() =>
-        restoreLibraryFiles(editor.graph, librariesBefore, librariesPlanned, {
-          plannedPath: planned.filePath,
-          restoredPath: previous.filePath
-        })
-      )
-      setDownloadName(previous.downloadName)
-      // A rename made while the save waited stays.
-      if (renames === renamesBefore) {
-        if (state.documentName === plannedName) state.documentName = previous.documentName
-      } else if (
-        previous.storageBinding &&
-        !planned.storageBinding &&
-        state.documentName !== previous.documentName
-      ) {
-        // Storage keeps the name with the document, and was not its target as the name was given.
-        changes.markChanged()
-      }
-      if (previous.filePath || previous.fileHandle) void startWatchingFile()
-    }
-    try {
-      const saved = await save()
-      if (!saved) restore()
-      return saved
-    } catch (error) {
-      restore(error)
-      throw error
-    } finally {
-      committedSource = undefined
-      // A copy due while the save waited was skipped, so edits it would have held, made after
-      // the save took its copy or kept by a save that failed, get one now; none is written where
-      // the save holds them all.
-      const copySkipped = librariesMoved
-      librariesMoved = false
-      if (copySkipped) {
-        void recovery.persistNow().catch((error: unknown) => {
-          console.warn('[Recovery] Snapshot failed:', error)
-        })
-      }
-    }
-  }
-
   /** Saves to a new target, then runs `onSaved`; a second one while one is in flight is refused. */
   async function saveToNewTarget(
     planTarget: () => void,
@@ -544,7 +465,7 @@ export function createDocumentSourceActions({
     try {
       return await saveAndTrack(async () => {
         const saveGuard = guardFor()
-        const saved = await withSaveTarget(planTarget, () => saveFigFileInPlace(saveGuard))
+        const saved = await targets.withSaveTarget(planTarget, () => saveFigFileInPlace(saveGuard))
         if (saved && !disposed) onSaved()
         return saved
       })
