@@ -18,6 +18,7 @@ import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { captureClipboardSnapshot } from '#core/editor/clipboard/snapshot'
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 
 const editors: Editor[] = []
@@ -167,20 +168,41 @@ test.each(['patched', 'whole'] as const)(
   }
 )
 
-test('pasted from the clipboard, a set and its instance keep what they show through an edit', async () => {
-  const source = badgeSet()
-  const copied = ['Badge', 'Default use'].map((name) => named(source, name))
-  const html = expectDefined(await buildFigmaClipboardHTML(copied, source), 'clipboard')
-  const editor = createEditor()
-  editors.push(editor)
-  await editor.pasteFromHTML(html)
-  const { graph } = editor
-  const shown = () => [badgeLook(graph, 'Kind=Fancy'), badgeLook(graph, 'Default use')]
-  expect(shown()).toEqual([MAIN_LOOK, DEFAULT_LOOK])
-  editor.updateNodeWithUndo(layerOf(graph, 'Kind=Fancy', 0).id, { opacity: 0.9 })
-  editor.flushComponentSync()
-  expect(shown()).toEqual([MAIN_LOOK, DEFAULT_LOOK])
-})
+const PASTES: [string, (editor: Editor) => Promise<unknown>][] = [
+  [
+    'Figma’s clipboard',
+    async (editor) => {
+      const source = badgeSet()
+      const html = await buildFigmaClipboardHTML(copiedLayers(source), source)
+      return editor.pasteFromHTML(expectDefined(html, 'clipboard'))
+    }
+  ],
+  [
+    'an opened document',
+    async (editor) => {
+      const { graph } = await openBadges()
+      return editor.pasteSnapshot(captureClipboardSnapshot(graph, copiedLayers(graph)))
+    }
+  ]
+]
+
+const copiedLayers = (graph: SceneGraph) =>
+  ['Badge', 'Default use'].map((name) => named(graph, name))
+
+test.each(PASTES)(
+  'a set and its instance pasted from %s look the same after an edit',
+  async (_, paste) => {
+    const editor = createEditor()
+    editors.push(editor)
+    await paste(editor)
+    const { graph } = editor
+    const shown = () => [badgeLook(graph, 'Kind=Fancy'), badgeLook(graph, 'Default use')]
+    expect(shown()).toEqual([MAIN_LOOK, DEFAULT_LOOK])
+    editor.updateNodeWithUndo(layerOf(graph, 'Kind=Fancy', 0).id, { opacity: 0.9 })
+    editor.flushComponentSync()
+    expect(shown()).toEqual([MAIN_LOOK, DEFAULT_LOOK])
+  }
+)
 
 test('scripts and tools do not see what a main’s layer remembers', async () => {
   const { graph } = await openBadges()
