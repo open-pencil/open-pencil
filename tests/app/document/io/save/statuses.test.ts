@@ -39,6 +39,11 @@ function cloudDocument() {
     state: { ...createDefaultEditorState('page'), documentName: 'Design' },
     version: () => 1,
     buildFigStream: async () => ({ stream: await exported.promise, roomId: null }),
+    runSave: (save) => save(),
+    withSaveTarget: (plan, save) => {
+      plan()
+      return save()
+    },
     getFilePath: () => null,
     setFilePath: vi.fn(),
     getFileHandle: () => null,
@@ -69,14 +74,15 @@ describe('a save to Cloud', () => {
   test('sends the statuses the saved document has', async () => {
     const { actions, exported, sent, ready } = cloudDocument()
     exported.resolve(fileStream())
-    expect(await actions.saveFigFile()).toBe(true)
+    expect(await actions.saveFigFileInPlace()).toBe(true)
     expect(sent).toEqual([ready])
   })
 
   test('sends the statuses its export started with when one changes meanwhile', async () => {
-    for (const save of ['saveFigFile', 'writeDocument'] as const) {
+    for (const save of ['saveFigFileInPlace', 'writeDocument'] as const) {
       const { actions, exported, graph, card, sent, ready } = cloudDocument()
-      const saving = save === 'saveFigFile' ? actions.saveFigFile() : actions.writeDocument(1)
+      const saving =
+        save === 'saveFigFileInPlace' ? actions.saveFigFileInPlace() : actions.writeDocument(1)
       graph.updateNode(card.id, { status: 'completed' })
       exported.resolve(fileStream())
       await saving

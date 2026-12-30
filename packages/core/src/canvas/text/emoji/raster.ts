@@ -2,6 +2,7 @@ import type { CanvasKit, Image, TypefaceFontProvider } from '@open-pencil/canvas
 
 import { NOTO_COLOR_EMOJI_FAMILY } from '#core/text/emoji'
 import { makeParagraphBuilder } from '#core/text/font/collection'
+import { renderFamilies } from '#core/text/font/families'
 
 /** Emoji are drawn from square images this many pixels wide, as Figma draws its own. */
 export const EMOJI_IMAGE_SIZE = 160
@@ -51,7 +52,7 @@ export function rasterizeNotoEmoji(
 ): Image | null {
   const style = new ck.ParagraphStyle({
     textStyle: {
-      fontFamilies: [NOTO_COLOR_EMOJI_FAMILY],
+      fontFamilies: renderFamilies(NOTO_COLOR_EMOJI_FAMILY, 'Regular'),
       fontSize: EMOJI_IMAGE_SIZE,
       color: ck.BLACK
     }
