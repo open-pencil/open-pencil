@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { createCodeInstance, withCodeSlot } from '@open-pencil/scene-graph/code-components'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
@@ -6,9 +6,17 @@ import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 import { clearCodeSlot } from '@/app/code/components/instances/edit'
 import { createEditorStore } from '@/app/editor/session/create'
 
+const stores: ReturnType<typeof createEditorStore>[] = []
+afterEach(() => {
+  for (const store of stores.splice(0)) {
+    store.dispose()
+  }
+})
+
 /** A code instance whose default slot holds a used component, alone and inside a frame. */
 function cardWithUsedComponents() {
   const editor = createEditorStore()
+  stores.push(editor)
   const { graph } = editor
   const page = editor.state.currentPageId
   const card = createCodeInstance(graph, page, {
