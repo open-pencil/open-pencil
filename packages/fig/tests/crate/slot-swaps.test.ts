@@ -87,3 +87,30 @@ test('a swap one slot holds twice, or none holds, changes nothing in both reader
   expect(await swappedInBoth(twice)).toEqual([])
   expect(await swappedInBoth(swapThroughSlots([]))).toEqual([])
 })
+
+test('a swap in slot content a scaled instance assigned takes its own size in both readers', async () => {
+  const hugging = (width: number) =>
+    ({ stackMode: 'HORIZONTAL', size: { x: width, y: 10 } }) as const
+  let records = swapThroughSlot([{ ...twin(21, 20), ...hugging(30) }])
+  records = changed(records, 5, () => hugging(50))
+  records = changed(records, 6, () => hugging(30))
+  records = changed(records, 4, () => ({
+    symbolData: { symbolID: guid(1), uniformScaleFactor: 2 },
+    parentIndex: { guid: guid(8), position: '!' }
+  }))
+  const outer = {
+    guid: guid(9),
+    type: 'INSTANCE',
+    symbolData: {
+      symbolID: guid(8),
+      symbolOverrides: [{ guidPath: { guids: [guid(4), guid(7)] }, overriddenSymbolID: guid(5) }]
+    }
+  } as NodeChange
+  records = [...records, { guid: guid(8), type: 'SYMBOL', name: 'Row' }, outer]
+
+  const read = interpretInstance(records, '1:9', LENIENT)
+  const crate = await openWithCrate(new Uint8Array(await figArchiveOf(records)))
+  expect(compareLayers(read, crate, '1:9').differences).toEqual([])
+  const swapped = flatten(read).find(({ layer }) => layer.mainComponentId === REPLACEMENT)
+  expect(swapped?.layer.properties.size).toEqual({ x: 50, y: 10 })
+})

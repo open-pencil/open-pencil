@@ -94,11 +94,15 @@ function assignedContentLayers(
  * Expansion is in component space; an instance's own NodeChange distances are
  * already in placed space. Explicit path claims are applied before this stage,
  * and saved derived bounds afterwards. Nested expansions are normalized first.
+ * Returns the layers it leaves as they are.
  */
-export function applyInstanceLayoutScale(root: InstanceOccurrence, source: NodeChange): void {
+export function applyInstanceLayoutScale(
+  root: InstanceOccurrence,
+  source: NodeChange
+): ReadonlySet<InstanceOccurrence> {
   const factor = uniformScaleOf(source)
   if (!Number.isFinite(factor) || factor <= 0) throw new Error('Invalid instance uniform scale')
-  if (factor === 1) return
+  if (factor === 1) return new Set()
   const placed = assignedContentLayers(root, source)
   for (const node of occurrences(root)) {
     if (placed.has(node)) continue
@@ -134,4 +138,5 @@ export function applyInstanceLayoutScale(root: InstanceOccurrence, source: NodeC
     const value = source[field]
     if (value !== undefined) Object.assign(root.properties, { [field]: structuredClone(value) })
   }
+  return placed
 }
