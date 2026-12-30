@@ -22,6 +22,7 @@ import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
 import { convertFontVariations } from './font/variations'
+import { GENERATED_FRAMES_WRITTEN_AS_FRAMES } from './generated/frames'
 import { shrinksPastPaddingAt } from './layout-version'
 import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
@@ -145,8 +146,20 @@ const NODE_TYPE_MAP: Record<string, NodeType | 'DOCUMENT' | 'VARIABLE'> = {
   SLIDE_ROW: 'SLIDE_ROW',
   SLIDE_GRID: 'SLIDE_GRID',
   CODE_COMPONENT: 'CODE_COMPONENT',
+  // A Figma code layer, whose code is a project on Figma's servers: the picture of its last
+  // render the record keeps (`recordFillPaints`), in a rectangle.
+  CODE_INSTANCE: 'RECTANGLE',
   // Map to TEXT while retaining a format-neutral text path for rendering/editing.
   TEXT_PATH: 'TEXT'
+}
+
+/**
+ * A record's fill paints. A Figma code layer has none of its own: the picture of its last render
+ * stands in for them.
+ */
+function recordFillPaints(nc: NodeChange): NodeChange['fillPaints'] {
+  if (nc.fillPaints) return nc.fillPaints
+  return nc.type === 'CODE_INSTANCE' ? nc.codeSnapshot?.paints : undefined
 }
 
 function mapNodeType(type?: string): NodeType | 'DOCUMENT' | 'VARIABLE' {
@@ -763,12 +776,12 @@ function resolveNodeType(nc: NodeChange): NodeType | 'DOCUMENT' | 'VARIABLE' {
   ) {
     return 'COMPONENT_SET'
   }
-  // A spec is written as a frame marked as one, its blocks as the frame's children.
-  if (
-    nodeType === 'FRAME' &&
-    readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.nodeType) === 'SPEC'
-  )
-    return 'SPEC'
+  // A spec or a code instance is written as a frame marked as one, its sublayers as the
+  // frame's children.
+  if (nodeType === 'FRAME') {
+    const marked = readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.nodeType)
+    if (marked && GENERATED_FRAMES_WRITTEN_AS_FRAMES.has(marked)) return marked
+  }
   if (isFrameStoredGroup(nc)) {
     return 'GROUP'
   }
@@ -849,7 +862,7 @@ export function nodeChangeToLayer(
     deletedFrom: deletedFrom(nc),
     blendMode: (nc.blendMode as Fill['blendMode']) ?? 'PASS_THROUGH',
     booleanOperation: mapBooleanOperation(nc),
-    fills: convertFills(nc.fillPaints),
+    fills: convertFills(recordFillPaints(nc)),
     strokes: convertStrokes(
       nc.strokePaints,
       nc.strokeWeight,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, h, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
 
 import {
   DESIGNED_VARIANTS,
@@ -16,6 +16,7 @@ import { controlRoles, sceneNodeToDesignDocument } from '@open-pencil/dom-css/ex
 import { useEditor } from '#vue/editor/context'
 import { useEditorEvent } from '#vue/editor/events/use'
 
+import { useCodeComponentView, type CodeSlotPlaces } from './code-components'
 import { fieldInputLayers } from './controls/fields'
 import { DIALOG_BACKDROP, dialogOpen } from './controls/overlays'
 import { usePlayInteractions } from './interactions'
@@ -46,13 +47,23 @@ const { rootId, revision, tokens, faded, view } = defineProps<{
   faded?: ReadonlySet<string>
 }>()
 const editor = useEditor()
+const codeComponentView = useCodeComponentView()
+const slotPlaces = shallowReactive(new Map<string, CodeSlotPlaces>())
 
 const container = useShadowContainer(useTemplateRef<HTMLElement>('host'), [tokens])
 
-// Controls the overlays' open content holds included, which may be drawn only open.
+// The variants "Change to" interactions brought the island's instances to.
+const variants = shallowRef(DESIGNED_VARIANTS)
+const changed = computed(() => variantStates(variants.value))
+const showStates = computed(() => {
+  void editor.state.sceneVersion
+  return playStateResolver(editor.graph, rootId)
+})
+// Controls the overlays' open content holds included, which may be drawn only open, and those
+// only the variant an interaction changed to holds.
 const model = computed(() => {
   void editor.state.sceneVersion
-  return islandModel(editor.graph, rootId)
+  return islandModel(editor.graph, rootId, changed.value, showStates.value)
 })
 const controls = computed(() => model.value.controls)
 const roles = computed(() => controlRoles(controls.value))
@@ -72,24 +83,25 @@ watch(
   // One string, as a new array would count as a change at every edit of the document, and an
   // island playing beside an edited canvas would lose what its controls were set to.
   () => [rootId, revision, ...controls.value.keys()].join('\n'),
-  () => (state.value = createIslandState(controls.value))
+  () => (state.value = createIslandState(controls.value, state.value))
 )
+// Declared after, so starting again holds nothing.
+watch([() => rootId, () => revision], () => {
+  variants.value = DESIGNED_VARIANTS
+  state.value = createIslandState(controls.value)
+})
 
 // Text whose font arrives is set in it, where its saved outlines stood in.
 const fontsLoaded = shallowRef(0)
 useEditorEvent('font:loaded', () => fontsLoaded.value++)
 
-const showStates = computed(() => {
-  void editor.state.sceneVersion
-  return playStateResolver(editor.graph, rootId)
-})
-// The variants "Change to" interactions brought the island's instances to.
-const variants = shallowRef(DESIGNED_VARIANTS)
-const shownLayers = computed(() =>
-  showStates.value(
-    new Map([...variantStates(variants.value), ...instanceStates(controls.value, state.value)])
+const shownLayers = computed(() => {
+  // Without controls, the layers their search was made in are already the ones shown.
+  if (controls.value.size === 0 && changed.value.size > 0) return model.value.graph
+  return showStates.value(
+    new Map([...changed.value, ...instanceStates(controls.value, state.value)])
   )
-)
+})
 usePlayInteractions(container, {
   variants,
   rootId: () => rootId,
@@ -156,7 +168,10 @@ function Layers() {
           transitions: transitions.value,
           hidden: faded,
           styles,
-          timeline
+          timeline,
+          codeComponentView,
+          slotPlaces,
+          revision
         },
         root,
         ''
