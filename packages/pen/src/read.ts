@@ -5,6 +5,7 @@ import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
 import { ownLayerId } from '@open-pencil/scene-graph/instances'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 
+import { settleDropShadows } from './effects'
 import { pathNetwork } from './geometry'
 import { removeUnusedIconComponents } from './icons'
 import { createImageStore } from './images'
@@ -146,6 +147,7 @@ export function buildPenGraph(read: PenDocument, options: PenReadOptions = {}): 
     graph,
     [...build.components.values()].filter((component) => component.type === 'variants')
   )
+  settleDropShadows(graph)
 
   // Paths get their geometry at the size they were read at, so layout sees their extent: a Fill
   // path a first pass leaves at no width is not a flat line and fills on the next pass.
