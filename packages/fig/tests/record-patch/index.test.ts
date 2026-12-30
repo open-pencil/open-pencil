@@ -61,6 +61,18 @@ describe('patching archive records', () => {
     expect(result[4]).toBe(archive[4])
   })
 
+  test('drops the records the reader passes over for a later live one with their GUID', () => {
+    const deleted = record(3, 2, { phase: 'REMOVED' })
+    const result = patchFigRecords([record(3, 1), ...archive, deleted], {
+      records: [],
+      fields: [{ guid: guid(3), set: { name: 'Renamed' }, unset: [] }],
+      removed: [],
+      replaceVariables: false
+    })
+    expect(ids(result)).toEqual([0, 1, 2, 3, 4, 5])
+    expect(result[3]).toEqual(record(3, 2, { name: 'Renamed' }))
+  })
+
   test('merges the fields an edit changed into a record, keeping the rest of it', () => {
     const saved = record(3, 2, { name: 'Saved', opacity: 0.5, editInfo: { userId: 'a' } })
     const result = patchFigRecords([...archive.slice(0, 3), saved, ...archive.slice(4)], {

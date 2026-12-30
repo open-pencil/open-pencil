@@ -36,6 +36,13 @@ export interface ScannedMessage {
   hasBlobs: boolean
 }
 
+/** What `readSymbolData` reads into a record's head, under the same names. */
+const SYMBOL_FIELDS: ReadonlySet<string> = new Set([
+  'symbolData',
+  'componentPropAssignments',
+  'componentPropDefs'
+] satisfies Array<keyof RecordHead>)
+
 /** Reads a record's identity, place, type and text binding, and moves past the rest of it. */
 function scanRecord(
   codec: RuntimeCodec,
@@ -64,17 +71,15 @@ function scanRecord(
       head.parent = guidKey(parentIndex?.guid)
     } else if (name === 'type') {
       head.type = field.definition?.names[bb.readVarUint()]
+    } else if (name === 'phase') {
+      head.deleted = field.definition?.names[bb.readVarUint()] === 'REMOVED'
     } else if (name === 'parameterConsumptionMap' && isText()) {
       head.bindsPropertyTextAsString = bindsPropertyTextAsString(
         schema.read(field, bb) as NodeChange['parameterConsumptionMap']
       )
-    } else if (name === 'symbolData' && readSymbolData) head.symbolData = schema.read(field, bb)
-    // The lists read: `name` leaves lists out.
-    else if (field.isArray && field.name === 'componentPropAssignments' && readSymbolData)
-      head.componentPropAssignments = schema.read(field, bb)
-    else if (field.isArray && field.name === 'componentPropDefs' && readSymbolData)
-      head.componentPropDefs = schema.read(field, bb)
-    else schema.skip(field, bb)
+    } else if (readSymbolData && SYMBOL_FIELDS.has(field.name)) {
+      Object.assign(head, { [field.name]: schema.read(field, bb) })
+    } else schema.skip(field, bb)
   }
   return head
 }
