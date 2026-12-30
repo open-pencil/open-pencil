@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { asDouble } from '@open-pencil/test-support/doubles'
 
-import { createAltTap, mainMenuKey } from '@/app/shell/title-bar/keys'
+import { createAltTap, fullscreenKey, mainMenuKey } from '@/app/shell/title-bar/keys'
 
 type Init = { ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean; repeat?: boolean }
 
@@ -41,6 +41,20 @@ describe('mainMenuKey', () => {
     expect(mainMenu(key('keydown', 'F10', 'F10', { shiftKey: true }))).toBeNull()
     expect(mainMenu(key('keydown', 'KeyF', 'f', { altKey: true, ctrlKey: true }))).toBeNull()
     expect(mainMenu(key('keydown', 'KeyH', 'h', { altKey: true }))).toBeNull()
+  })
+})
+
+describe('fullscreenKey', () => {
+  const fullscreen = (event: KeyboardEvent) => fullscreenKey(event, 'windows')
+
+  test('F11 alone is the full screen key', () => {
+    expect(fullscreen(key('keydown', 'F11', 'F11'))).toBeTrue()
+  })
+
+  test('leaves F11 with a modifier and other function keys alone', () => {
+    expect(fullscreen(key('keydown', 'F11', 'F11', { ctrlKey: true }))).toBeFalse()
+    expect(fullscreen(key('keydown', 'F11', 'F11', { shiftKey: true }))).toBeFalse()
+    expect(fullscreen(key('keydown', 'F10', 'F10'))).toBeFalse()
   })
 })
 

@@ -1,0 +1,2 @@
+- The mouse wheel zooms the canvas by default when the new switch is on, with the held modifier panning instead; trackpad scrolling and pinch gestures keep their behaviour.
+- F11 switches the app window between full screen and windowed, on desktop and in a browser, and OpenPencil's handling of the key can be turned off in Settings.

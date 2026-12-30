@@ -104,6 +104,7 @@
   "exportSelectionAsDrawIO": "Exportar selección como draw.io",
   "exportSelectionAsFig": "Exportar selección como .fig",
   "togglePreview": "Vista previa",
+  "toggleFullScreen": "Pantalla completa",
   "saveTo": "Guardar en…",
   "showVersionHistory": "Mostrar historial de versiones",
   "saveToVersionHistory": "Guardar en el historial de versiones…",

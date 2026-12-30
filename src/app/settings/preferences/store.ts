@@ -168,6 +168,7 @@ export interface AppPreferences {
     mirrorInterface: boolean
     /** Read only on Linux: macOS and Windows always use the tab bar as the title bar. */
     windowFrame: WindowFrame
+    fullscreenShortcut: boolean
   }
   chat: {
     reasoningDisplay: ReasoningDisplay
@@ -207,6 +208,7 @@ export interface AppPreferences {
   }
   navigation: {
     zoomSpeed: ZoomSpeed
+    wheelZoom: boolean
     /** An overview of the page in the canvas's corner; View → Minimap. */
     showMinimap: boolean
   }
@@ -234,7 +236,8 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     accent: { ...DEFAULT_ACCENT },
     interfaceScale: 100,
     mirrorInterface: true,
-    windowFrame: 'compact'
+    windowFrame: 'compact',
+    fullscreenShortcut: true
   },
   chat: {
     reasoningDisplay: 'collapsed',
@@ -253,7 +256,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   editing: {
     snapping: { ...DEFAULT_SNAPPING_PREFERENCES }
   },
-  navigation: { zoomSpeed: 1, showMinimap: true },
+  navigation: { zoomSpeed: 1, wheelZoom: false, showMinimap: true },
   designCheck: { showOnCanvas: false, preset: 'recommended', disabledRules: [] },
   comments: {
     showOnCanvas: true,
@@ -304,6 +307,7 @@ const appPreferencesSchema = section({
     mirrorInterface: v.fallback(v.boolean(), defaults.appearance.mirrorInterface),
     animations: v.fallback(v.picklist(ANIMATION_PREFERENCES), defaults.appearance.animations),
     windowFrame: v.fallback(v.picklist(WINDOW_FRAMES), defaults.appearance.windowFrame),
+    fullscreenShortcut: v.fallback(v.boolean(), defaults.appearance.fullscreenShortcut),
     accent: v.fallback(accentPreferenceSchema, () => ({ ...DEFAULT_ACCENT }))
   }),
   chat: section({
@@ -344,6 +348,7 @@ const appPreferencesSchema = section({
   }),
   navigation: section({
     zoomSpeed: v.fallback(v.picklist(ZOOM_SPEEDS), defaults.navigation.zoomSpeed),
+    wheelZoom: v.fallback(v.boolean(), defaults.navigation.wheelZoom),
     showMinimap: v.fallback(v.boolean(), defaults.navigation.showMinimap)
   }),
   designCheck: section({
@@ -552,24 +557,20 @@ export function updateFrameHeader(frameHeader: FrameHeaderLayout): void {
 }
 
 export function updateInterfaceScale(interfaceScale: InterfaceScale): void {
-  appPreferences.value = {
-    ...stored(),
-    appearance: { ...stored().appearance, interfaceScale }
-  }
+  appPreferences.value = { ...stored(), appearance: { ...stored().appearance, interfaceScale } }
 }
 
 export function updateMirrorInterface(mirrorInterface: boolean): void {
-  appPreferences.value = {
-    ...stored(),
-    appearance: { ...stored().appearance, mirrorInterface }
-  }
+  appPreferences.value = { ...stored(), appearance: { ...stored().appearance, mirrorInterface } }
 }
 
 export function updateWindowFrame(windowFrame: WindowFrame): void {
-  appPreferences.value = {
-    ...stored(),
-    appearance: { ...stored().appearance, windowFrame }
-  }
+  appPreferences.value = { ...stored(), appearance: { ...stored().appearance, windowFrame } }
+}
+
+export function updateFullscreenShortcut(fullscreenShortcut: boolean): void {
+  const current = stored()
+  appPreferences.value = { ...current, appearance: { ...current.appearance, fullscreenShortcut } }
 }
 
 export function updateStartupUpdateCheck(checkOnStartup: boolean): void {

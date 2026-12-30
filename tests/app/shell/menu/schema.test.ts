@@ -60,6 +60,7 @@ describe('APP_MENU_SCHEMA', () => {
       'snap-geometry',
       'snap-objects',
       'snap-pixel-grid',
+      'toggle-fullscreen',
       'help-docs',
       'help-shortcuts',
       'help-whats-new',
