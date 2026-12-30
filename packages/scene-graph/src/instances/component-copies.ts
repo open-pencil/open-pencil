@@ -22,9 +22,11 @@ import { followedLayerId } from './followed-layer'
 import { refreshInteractions } from './interactions'
 import {
   instanceLayerId,
+  instanceScope,
   isInstanceLayerId,
   overridePathKey,
-  parseInstanceLayerId
+  parseInstanceLayerId,
+  type InstanceScope
 } from './layer-ids'
 import { isComponentOrSet, isShownCopy } from './main-placement'
 import {
@@ -99,7 +101,12 @@ export function createInstanceLike(
     instanceOverrides: overrides
   })
   if (instance) {
-    refreshInteractions(graph, [instance])
+    const ids = copyLayerIds(graph, like, instanceScope(instance)).set(like.id, instance.id)
+    graph.updateNode(instance.id, { instanceOverrides: claimsWithRenamed(instance, ids) })
+    refreshInteractions(graph, [
+      instance,
+      ...graph.flattenTree(instance.id).map(({ node }) => node)
+    ])
   }
   return instance
 }
@@ -157,7 +164,7 @@ function shownCopyOverrides(
 
 /**
  * As `shownCopyOverrides`, for an instance that leaves the one showing `copy`: its interactions
- * with layers outside the copy go to the ones they meant there.
+ * with the copy itself and layers outside it go to the ones they meant there.
  */
 export function takenCopyOverrides(
   graph: SceneGraph,
@@ -173,7 +180,7 @@ export function takenCopyOverrides(
         : copy.id
     const target = (named: string) => {
       const followed = followedLayerId(graph, { id }, named)
-      return graph.isWithin(followed, copy.id) ? named : followed
+      return graph.isDescendant(followed, copy.id) ? named : followed
     }
     setInstanceOverride(taken, path, field, retargetedOverride(field, value, target))
   })
@@ -191,6 +198,23 @@ function copyLayers(graph: SceneGraph, copy: SceneNode, { owner }: OverrideTarge
     const address = parseInstanceLayerId(node.id)
     return address?.owner === owner.id ? [{ node, path: address.path }] : []
   })
+}
+
+/** The ids the layers in `copy` have in an instance of its component with `scope`, by their ids now. */
+function copyLayerIds(
+  graph: SceneGraph,
+  copy: SceneNode,
+  { owner, prefix }: InstanceScope
+): Map<string, string> {
+  const target = overrideTarget(graph, copy)
+  const layers = target ? copyLayers(graph, copy, target) : []
+  const pathStart = target ? target.path.length - 1 : 0
+  return new Map(
+    layers.map(({ node, path }) => [
+      node.id,
+      instanceLayerId(owner, [...prefix, ...path.slice(pathStart)])
+    ])
+  )
 }
 
 /** Tells whether a path names one of these layers or one in it. */
@@ -285,12 +309,8 @@ function turnIntoInstance(graph: SceneGraph, copy: SceneNode, main: SceneNode): 
   const { owner, path } = target
   const layers = copyLayers(graph, copy, target)
   const isInside = layersHold(layers)
-  const renames = new Map(
-    layers.map((layer) => [
-      layer.node.id,
-      instanceLayerId(owner.id, [...path, ...layer.path.slice(path.length - 1)])
-    ])
-  )
+  const renames = copyLayerIds(graph, copy, instanceScope(copy))
+  const renamed = (named: string) => renames.get(named) ?? named
   const overrides = createInstanceOverrideState()
   forEachInstanceOverride(owner.instanceOverrides, (layerPath, field, value) => {
     if (isInside(layerPath)) {
@@ -301,7 +321,12 @@ function turnIntoInstance(graph: SceneGraph, copy: SceneNode, main: SceneNode): 
     setInstanceOverride(overrides, layerPath, field, retargetedOverride(field, value, target))
   })
   forEachInstanceOverride(shownCopyOverrides(graph, copy, main), (layerPath, field, value) =>
-    setInstanceOverride(overrides, [...path, ...layerPath], field, value)
+    setInstanceOverride(
+      overrides,
+      [...path, ...layerPath],
+      field,
+      retargetedOverride(field, value, renamed)
+    )
   )
   const joinedEnds = copiedConnectorEnds(graph, copy, renames)
   const linked = interactionsWithRenamed(graph, renames)
@@ -314,6 +339,10 @@ function turnIntoInstance(graph: SceneGraph, copy: SceneNode, main: SceneNode): 
   }
   graph.updateNode(owner.id, { instanceOverrides: overrides })
   graph.updateNode(copy.id, { ...NO_COMPONENT_IDENTITY, type: 'INSTANCE', componentId: main.id })
+  refreshInteractions(
+    graph,
+    layers.map(({ node }) => node)
+  )
 }
 
 /** Whether a layer or one in it, outside the instances it holds, is a component, a set or a copy of one. */

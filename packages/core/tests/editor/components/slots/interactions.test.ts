@@ -6,9 +6,11 @@ import {
   copied,
   disposeCardEditors,
   expectOneStep,
+  fillMainSlot,
   firstPage,
   layerNamed,
   layersIn,
+  openEditor,
   putUseInHost,
   reopen,
   selectSlot,
@@ -170,6 +172,48 @@ describe.each(CARD_DOCUMENTS)(
       expectPasted()
       await reopen(graph)
     })
+
+    test.each(['Mark', 'Item'])(
+      'a detached instance had changed to go to %s inside it stays with the component',
+      async (targetName) => {
+        const source = await cardEditor(kind, 1)
+        fillMainSlot(source)
+        linkItem(source)
+        const main = layerNamed(source.graph, 'Item')
+        source.graph.createNode('RECTANGLE', main.id, { name: 'Mark', width: 5, height: 5 })
+        source.graph.syncInstances(layerNamed(source.graph, 'Card').id)
+        const target = layerNamed(source.graph, targetName, slotOf(source.graph, 'Card').id)
+        claimGo(source.graph, layerNamed(source.graph, 'Outer 1').id, target.id)
+        const editor = openEditor(await reopen(source.graph))
+        const { graph } = editor
+        editor.select([layerNamed(graph, 'Use').id])
+        editor.detachInstance()
+
+        const shown = layerNamed(graph, 'Item', slotOf(graph).id)
+        const clone = expectDefined(editor.duplicateNode(shown, firstPage(graph), { x: 0, y: 900 }))
+        const expectOwn = (itemId: string) => {
+          const [targetId] = interactionTargetIds(layerNamed(graph, 'Go', itemId).interactions)
+          expect(graph.isWithin(targetId, itemId)).toBe(true)
+          expect(graph.getNode(targetId)?.name).toBe(targetName)
+        }
+        const expectBoth = () => {
+          for (const itemId of [clone.id, layerNamed(graph, 'Item', slotOf(graph).id).id]) {
+            expectOwn(itemId)
+          }
+        }
+        expectBoth()
+        await expectOneStep(editor, () => {
+          editor.select([layerNamed(graph, 'Default', slotOf(graph).id).id])
+          editor.deleteSelected()
+        })
+        expect(layerNamed(graph, 'Item', slotOf(graph).id).type).toBe('INSTANCE')
+        expectBoth()
+        graph.syncInstances(expectDefined(clone.componentId))
+        expectBoth()
+        editor.undoAction()
+        expectBoth()
+      }
+    )
 
     test('another instance changes to go into a slot follows the first edit of the slot', async () => {
       const { editor, graph, slotId } = await filled(kind)

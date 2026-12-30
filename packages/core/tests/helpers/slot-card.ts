@@ -39,13 +39,14 @@ export async function reopen(graph: SceneGraph): Promise<SceneGraph> {
 
 const openEditors: Editor[] = []
 
-function openEditor(graph?: SceneGraph): Editor {
+/** An editor `disposeCardEditors` closes. */
+export function openEditor(graph?: SceneGraph): Editor {
   const editor = createEditor({ graph })
   openEditors.push(editor)
   return editor
 }
 
-/** Closes the editors `cardEditor` opened, for a suite's `afterEach`. */
+/** Closes the editors `cardEditor` and `openEditor` opened, for a suite's `afterEach`. */
 export function disposeCardEditors(): void {
   for (const editor of openEditors.splice(0)) {
     editor.dispose()
