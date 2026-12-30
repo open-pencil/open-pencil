@@ -21,7 +21,7 @@ interface DocumentRecoveryOptions {
    * before them is made again, so a reopened copy shows the sizes the document has.
    */
   layoutVersion?: () => number
-  buildFigFile: () => Promise<Uint8Array> | Uint8Array
+  buildFigFile: () => Promise<Uint8Array | Blob> | Uint8Array | Blob
   /** The copy's Home card cover, drawn with the document as `buildFigFile` writes it. */
   buildCover?: () => Uint8Array | null
   /**

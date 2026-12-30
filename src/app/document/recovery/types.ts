@@ -24,7 +24,8 @@ export interface RecoverySnapshotMeta {
 }
 
 export interface RecoverySnapshot extends RecoverySnapshotMeta {
-  figBytes: Uint8Array
+  /** A Blob, which the browser keeps on disk: Chromium reads no file of 2 GiB in one call. */
+  figBytes: Blob
 }
 
 export interface RecoverySnapshotInput {
@@ -32,7 +33,7 @@ export interface RecoverySnapshotInput {
   sessionId: string
   documentName: string
   source?: RecoverySource | null
-  figBytes: Uint8Array
+  figBytes: Uint8Array | Blob
   /** The PNG its Home card shows; a write without one leaves the copy without a cover. */
   cover?: Uint8Array | null
 }

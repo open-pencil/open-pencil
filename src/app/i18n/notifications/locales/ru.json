@@ -8,6 +8,7 @@
   "copiedProperties": "Свойства скопированы.",
   "pngClipboardUnavailable": "Экспорт PNG в буфер обмена недоступен в этом браузере.",
   "openFileFailed": "Не удалось открыть «{name}»: {error}",
+  "fileTooLargeForMemory": "размер файла {size}, он не помещается в доступную память. Закройте другие документы или программы и попробуйте ещё раз.",
   "openTourFailed": "Не удалось открыть тур: {error}",
   "viewDiagnostics": "Открыть диагностику",
   "importedDOMCSS": "Документ DOM/CSS импортирован.",
