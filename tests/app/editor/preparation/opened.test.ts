@@ -68,16 +68,6 @@ describe('whenDocumentOpened', () => {
     expect(await cancelled).toBe(false)
   })
 
-  test('refuses saves queued during a reload that retained the previous document', async () => {
-    const { editor, controller } = preparingEditor()
-    const reload = controller.begin({ kind: 'document-reload' })
-    const opened = whenDocumentOpened(editor)
-    expect((await settled(opened)).done).toBe(false)
-    reload.cancel('retained-document')
-    expect(await opened).toBe(false)
-    expect(await whenDocumentOpened(editor)).toBe(true)
-  })
-
   test('says yes when only drawing the opened document failed', async () => {
     const { editor, controller } = preparingEditor()
     const load = controller.begin({ kind: 'document-open' })

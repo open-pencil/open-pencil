@@ -30,24 +30,3 @@ test.each<EditorPreparationKind>([...EDITOR_PREPARATION_KINDS])(
     })
   }
 )
-
-test('records a reload that retained the open document as cancelled', async () => {
-  recordPreparationOutcome({
-    kind: 'document-reload',
-    outcome: 'cancelled',
-    cancellationReason: 'retained-document',
-    failureCode: null,
-    terminalPhase: 'populating-page',
-    durationMs: 250
-  })
-
-  const [event] = await diagnostics.list()
-  expect(event).toMatchObject({
-    name: 'editor.preparation.finished',
-    attributes: {
-      kind: 'document-reload',
-      outcome: 'cancelled',
-      cancellationReason: 'retained-document'
-    }
-  })
-})

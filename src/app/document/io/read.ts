@@ -217,15 +217,16 @@ export function createReloadActions({
         fileHandle: handle,
         signal: load.signal
       })
-      // A save to another file meanwhile, as Save As, leaves the document attached to that one.
-      // With no replacement, saves waiting for this reload must not save the retained graph.
+      // A reload that keeps the open document still ends as completed: the tab holds a real
+      // document, so a save waiting for the reload runs, and asks before replacing a changed file.
       if (!imported) {
-        load.cancel('retained-document')
+        succeeded = true
         return
       }
+      // A save meanwhile moved the document to another file, as Save As does, or wrote this one.
       if (!isCurrent() || getLastWriteTime() !== lastWriteTime) {
         editor.releaseGraphResources(imported)
-        load.cancel('retained-document')
+        succeeded = true
         return
       }
       await applyImportedDocument(editor, imported, load, {
@@ -247,7 +248,7 @@ export function createReloadActions({
     } catch (error) {
       if (load.signal.aborted) return
       if (error instanceof ReloadSupersededError) {
-        load.cancel('retained-document')
+        succeeded = true
         if (error.offerAgain && file.isCurrent()) offerReload()
         return
       }

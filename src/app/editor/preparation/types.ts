@@ -60,12 +60,7 @@ export interface EditorPreparationUpdate {
   unit?: EditorPreparationProgress['unit']
 }
 
-export const EDITOR_PREPARATION_CANCEL_REASONS = [
-  'superseded',
-  'tab-closed',
-  'user',
-  'retained-document'
-] as const
+export const EDITOR_PREPARATION_CANCEL_REASONS = ['superseded', 'tab-closed', 'user'] as const
 
 export type EditorPreparationCancelReason = (typeof EDITOR_PREPARATION_CANCEL_REASONS)[number]
 

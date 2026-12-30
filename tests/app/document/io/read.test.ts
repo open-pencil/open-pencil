@@ -74,8 +74,7 @@ describe('reloading a document that changed on disk', () => {
 
     await actions.reloadFromDisk()
 
-    expect(load.complete).not.toHaveBeenCalled()
-    expect(load.cancel).toHaveBeenCalledWith('retained-document')
+    expect(load.complete).toHaveBeenCalledTimes(1)
     expect(stop).toHaveBeenCalledTimes(1)
     expect(stop.mock.invocationCallOrder[0]).toBeLessThan(read.mock.invocationCallOrder[0])
     expect(begin).toHaveBeenCalledTimes(1)
@@ -123,8 +122,7 @@ describe('reloading a document that changed on disk', () => {
     expect(apply).not.toHaveBeenCalled()
     expect(markDocumentSaved).not.toHaveBeenCalled()
     expect(load.fail).not.toHaveBeenCalled()
-    expect(load.complete).not.toHaveBeenCalled()
-    expect(load.cancel).toHaveBeenCalledWith('retained-document')
+    expect(load.complete).toHaveBeenCalledTimes(1)
   })
 
   test('drops a reload when the document moves to another file while its page is prepared', async () => {
@@ -146,8 +144,7 @@ describe('reloading a document that changed on disk', () => {
 
     expect(replaced).not.toHaveBeenCalled()
     expect(load.fail).not.toHaveBeenCalled()
-    expect(load.complete).not.toHaveBeenCalled()
-    expect(load.cancel).toHaveBeenCalledWith('retained-document')
+    expect(load.complete).toHaveBeenCalledTimes(1)
   })
 
   test('reads the file only once a save on its way is written', async () => {
@@ -198,8 +195,7 @@ describe('reloading a document that changed on disk', () => {
 
     expect(replaced).not.toHaveBeenCalled()
     expect(load.fail).not.toHaveBeenCalled()
-    expect(load.complete).not.toHaveBeenCalled()
-    expect(load.cancel).toHaveBeenCalledWith('retained-document')
+    expect(load.complete).toHaveBeenCalledTimes(1)
     expect(toast.toasts.value).toHaveLength(1)
   })
 
@@ -220,8 +216,7 @@ describe('reloading a document that changed on disk', () => {
     await actions.reload()
     expect(replaced).not.toHaveBeenCalled()
     expect(saved).not.toHaveBeenCalled()
-    expect(load.complete).not.toHaveBeenCalled()
-    expect(load.cancel).toHaveBeenCalledWith('retained-document')
+    expect(load.complete).toHaveBeenCalledTimes(1)
     expect(toast.toasts.value).toHaveLength(1)
   })
 
@@ -271,8 +266,7 @@ describe('reloading a document that changed on disk', () => {
     await actions.reloadFromDisk()
     expect(replaced).not.toHaveBeenCalled()
     expect(saved).not.toHaveBeenCalled()
-    expect(load.complete).not.toHaveBeenCalled()
-    expect(load.cancel).toHaveBeenCalledWith('retained-document')
+    expect(load.complete).toHaveBeenCalledTimes(1)
     expect(toast.toasts.value).toHaveLength(0)
   })
 
