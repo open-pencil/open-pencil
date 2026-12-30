@@ -188,6 +188,18 @@ test('a text on a path that binds another width takes it in both readers', async
   expect(text.width).toBe(150)
 })
 
+test('a text whose path cannot be read takes its bound width, whatever path box is saved', async () => {
+  const { width, textPathBox } = await shownInBoth({
+    fields: {
+      size: { x: 114, y: 50 },
+      vectorData: undefined,
+      variableConsumptionMap: boundTo({ WIDTH: SAME_WIDTH }),
+      ...savedPathBox({ x: 14, y: 0, width: 100, height: 50 })
+    }
+  })
+  expect({ width, textPathBox }).toEqual({ width: 100, textPathBox: null })
+})
+
 test.each([
   ['Figma saved', { size: { x: 100, y: 50 } }],
   [

@@ -229,7 +229,7 @@ fn align_winding(outlines: &mut [Outline], regions: &[Region]) {
     }
 }
 
-fn text_path(record: &NodeChange, blobs: &Blobs<'_>) -> Option<TextPath> {
+pub(super) fn text_path(record: &NodeChange, blobs: &Blobs<'_>) -> Option<TextPath> {
     if record.r#type() != Some(&NodeType::TextPath) {
         return None;
     }
