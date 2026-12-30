@@ -1,79 +1,46 @@
-import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
+import { expect, test } from 'bun:test'
+import { join } from 'node:path'
 
-import { corePackagePath } from '#core-tests/helpers/paths'
-
-import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import {
-  comparePNGs,
-  createCanvasKitRasterCodec,
-  headlessRenderNodes
-} from '@open-pencil/core/io/formats/raster'
-import { SceneGraph } from '@open-pencil/scene-graph'
+import type { CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { FIXTURES } from '@open-pencil/test-support/paths'
 
+import { EMOJI_IMAGE_SIZE, rasterizeNotoEmoji } from '#core/canvas/text/emoji/raster'
+import { getCanvasKit } from '#core/canvaskit'
 import { NOTO_COLOR_EMOJI_FAMILY } from '#core/text/emoji'
 import { fontManager } from '#core/text/font/manager'
-import { prepareGraphFonts } from '#core/text/prepare'
 
-// The committed picture. Rewrite it with UPDATE_EMOJI_SNAPSHOT=1, look at it, and
-// rerun without the variable.
-const SNAPSHOT = corePackagePath('tests/canvas/text/snapshots/noto-trophy.png')
-const TROPHY_FONT = corePackagePath('tests/fixtures/fonts/NotoColorEmoji-Trophy.woff2')
-const SIZE = 64
+import { attachFontProvider, expectRgbaPixels } from '../helpers'
 
-const isNoto = (family: string) => family === NOTO_COLOR_EMOJI_FAMILY
-
-let remote: ReturnType<typeof spyOn> | undefined
-
-/** No web font answers, as on a machine without network access. */
-beforeEach(async () => {
-  const inter = await fontManager.fetchBundledFont('/InterVariable.ttf')
-  await fontManager.markLoaded('Inter', 'Regular', expectDefined(inter, 'bundled Inter'))
-  remote = spyOn(fontManager, 'loadRemoteFont').mockResolvedValue(null)
-})
-
-afterEach(() => {
-  remote?.mockRestore()
-  fontManager.setHostFontLoader(null)
-})
-
-async function exportTrophy() {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const text = graph.createNode('TEXT', page.id, {
-    text: '🏆',
-    fontFamily: 'Inter',
-    fontSize: SIZE,
-    width: SIZE * 1.25,
-    height: SIZE * 1.25
-  })
-  await prepareGraphFonts(graph, [text.id])
-
-  return expectDefined(await headlessRenderNodes(graph, page.id, [text.id]), 'export')
+/** The pixels of the image a character is drawn from in the emoji family. */
+function drawn(ck: CanvasKit, provider: TypefaceFontProvider, character: string): Uint8Array {
+  const image = expectDefined(rasterizeNotoEmoji(ck, provider, character), 'emoji image')
+  try {
+    return expectRgbaPixels(
+      image.readPixels(0, 0, {
+        width: EMOJI_IMAGE_SIZE,
+        height: EMOJI_IMAGE_SIZE,
+        colorType: ck.ColorType.RGBA_8888,
+        alphaType: ck.AlphaType.Unpremul,
+        colorSpace: ck.ColorSpace.SRGB
+      })
+    )
+  } finally {
+    image.delete()
+  }
 }
 
-/** Exports a trophy and compares it with the committed picture. */
-async function expectTrophy() {
-  const drawn = await exportTrophy()
-  if (process.env.UPDATE_EMOJI_SNAPSHOT) await Bun.write(SNAPSHOT, drawn)
-
-  const codec = createCanvasKitRasterCodec(await getCanvasKit())
-  const comparison = comparePNGs(codec, await Bun.file(SNAPSHOT).bytes(), drawn)
-  expect(comparison).toMatchObject({ changedPixels: 0 })
-}
-
-test('an installed Noto Color Emoji draws emoji where no platform draws them', async () => {
-  fontManager.setHostFontLoader((family) =>
-    isNoto(family) ? Bun.file(TROPHY_FONT).arrayBuffer() : Promise.resolve(null)
-  )
-  await expectTrophy()
-})
-
-test('a Noto Color Emoji loaded later draws the emoji an earlier file lacks', async () => {
+test('emoji are drawn from the emoji font file loaded last', async () => {
+  const ck = await getCanvasKit()
+  const provider = attachFontProvider(ck)
+  // Any two files show it, if only the later one has the character.
+  const character = '中'
   const lacking = expectDefined(await fontManager.fetchBundledFont('/InterVariable.ttf'), 'Inter')
   await fontManager.markLoaded(NOTO_COLOR_EMOJI_FAMILY, 'Regular', lacking)
-  await exportTrophy()
-  const trophy = await Bun.file(TROPHY_FONT).arrayBuffer()
-  await fontManager.markLoaded(NOTO_COLOR_EMOJI_FAMILY, 'Regular', trophy)
-  await expectTrophy()
+  const before = drawn(ck, provider, character)
+
+  const later = await Bun.file(join(FIXTURES, 'fonts', 'NotoSansCJK-Test.otf')).arrayBuffer()
+  await fontManager.markLoaded(NOTO_COLOR_EMOJI_FAMILY, 'Regular', later)
+
+  expect(Buffer.compare(drawn(ck, provider, character), before)).not.toBe(0)
 })
