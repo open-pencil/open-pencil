@@ -383,7 +383,7 @@ describe('Figma Kiwi schema coverage', () => {
     expect(
       Object.fromEntries([...buckets].map(([bucket, items]) => [bucket, items.length]))
     ).toEqual({
-      modeled: 147,
+      modeled: 148,
       schemaTag: 60,
       internalBookkeeping: 15,
       rawPreserved: 52,
@@ -396,7 +396,7 @@ describe('Figma Kiwi schema coverage', () => {
       prototypeConnectorMetadata: 30,
       variableDevMetadata: 14,
       widgetMetadata: 11,
-      codeCmsAiMetadata: 71,
+      codeCmsAiMetadata: 70,
       mediaMotionMetadata: 32
     })
   })
