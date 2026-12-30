@@ -1,3 +1,4 @@
+import { assertReadableArchiveSize } from '@open-pencil/fig'
 import type { FigPageManifestEntry } from '@open-pencil/kiwi/fig'
 import { loadFigDataDecompressor } from '@open-pencil/kiwi/fig/container'
 import type { SceneGraph } from '@open-pencil/scene-graph'
@@ -203,6 +204,7 @@ export async function readFigFile(
   file: File,
   options: ParseFigFileOptions = {}
 ): Promise<SceneGraph> {
+  assertReadableArchiveSize(file.size)
   options.signal?.throwIfAborted()
   const buffer = await file.arrayBuffer()
   return parseFigSource(
