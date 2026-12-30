@@ -5,7 +5,7 @@ import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { makeSceneGraph, firstPageId } from '@open-pencil/test-support/scene'
 
-import { exportSVG, exportSVGOrThrow, renderNodesToSVGOrThrow, svgOf } from '../helpers'
+import { exportSVG, exportSVGOrThrow, paths, renderNodesToSVGOrThrow, svgOf } from '../helpers'
 
 describe('renderNodesToSVG()', () => {
   test('returns null for empty selection', () => {
@@ -488,5 +488,58 @@ describe('renderNodesToSVG()', () => {
     })
     const result = exportSVGOrThrow(graph, [node.id])
     expect(result).toContain('stroke-opacity="0.5"')
+  })
+
+  test('vector network fallback emits fill-rule per region winding rule', () => {
+    const still = { x: 0, y: 0 }
+    const svg = svgOf((graph, pageId) => [
+      graph.createNode('VECTOR', pageId, {
+        width: 80,
+        height: 40,
+        fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+        vectorNetwork: {
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 40, y: 0 },
+            { x: 40, y: 40 },
+            { x: 0, y: 40 },
+            { x: 10, y: 10 },
+            { x: 30, y: 10 },
+            { x: 30, y: 30 },
+            { x: 10, y: 30 },
+            { x: 50, y: 0 },
+            { x: 80, y: 0 },
+            { x: 80, y: 40 }
+          ],
+          segments: [
+            { start: 0, end: 1, tangentStart: still, tangentEnd: still },
+            { start: 1, end: 2, tangentStart: still, tangentEnd: still },
+            { start: 2, end: 3, tangentStart: still, tangentEnd: still },
+            { start: 3, end: 0, tangentStart: still, tangentEnd: still },
+            { start: 4, end: 5, tangentStart: still, tangentEnd: still },
+            { start: 5, end: 6, tangentStart: still, tangentEnd: still },
+            { start: 6, end: 7, tangentStart: still, tangentEnd: still },
+            { start: 7, end: 4, tangentStart: still, tangentEnd: still },
+            { start: 8, end: 9, tangentStart: still, tangentEnd: still },
+            { start: 9, end: 10, tangentStart: still, tangentEnd: still },
+            { start: 10, end: 8, tangentStart: still, tangentEnd: still }
+          ],
+          regions: [
+            {
+              windingRule: 'EVENODD',
+              loops: [
+                [0, 1, 2, 3],
+                [4, 5, 6, 7]
+              ]
+            },
+            { windingRule: 'NONZERO', loops: [[8, 9, 10]] }
+          ]
+        }
+      }).id
+    ])
+    const exportedPaths = paths(svg)
+    expect(exportedPaths).toHaveLength(2)
+    expect(exportedPaths[0]).toContain('fill-rule="evenodd"')
+    expect(exportedPaths[1]).not.toContain('fill-rule=')
   })
 })

@@ -40,7 +40,17 @@ function networkElements(
   common: Record<string, string | number | undefined>,
   ctx: SVGExportContext
 ): SVGNode[] {
-  const regions = regionSVGPaths(network).map((d) => svg('path', { d, ...common }))
+  const regions = regionSVGPaths(network).flatMap((d, index) =>
+    d
+      ? [
+          svg('path', {
+            d,
+            'fill-rule': network.regions[index].windingRule === 'EVENODD' ? 'evenodd' : undefined,
+            ...common
+          })
+        ]
+      : []
+  )
   if (looseSegments(network).length === 0) return regions
   return [...regions, ...openPathElements(node, network, common, ctx, looseSegments)]
 }
