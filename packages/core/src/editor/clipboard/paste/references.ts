@@ -11,8 +11,10 @@ import {
   type InstanceScope
 } from '@open-pencil/scene-graph/instances'
 import {
+  getInstanceOverride,
   remapInstanceOverrideState,
-  type InstanceOverrideState
+  type InstanceOverrideState,
+  type OverridePath
 } from '@open-pencil/scene-graph/instances/overrides'
 import { mapInteractionReferences } from '@open-pencil/scene-graph/interactions'
 
@@ -194,11 +196,12 @@ export function createPastedReferences(
     return followCopyPath(scope, home, path.slice(scope.copied.prefix.length)).path
   }
 
-  function pastedOverrides(
-    source: ClipboardNodeTree,
-    home: PastedTree
-  ): SceneNode['instanceOverrides'] {
-    const scope = copiedInstance(source)
+  function pastedState(
+    { self, layers }: InstanceOverrideState,
+    home: PastedTree | undefined,
+    pastedPath: (path: OverridePath) => OverridePath,
+    target: (id: string) => string
+  ): InstanceOverrideState {
     const pastedFields = (fields: ReadonlyMap<string, unknown>) =>
       remapInstanceOverrideState(
         { self: new Map(fields), layers: new Map() },
@@ -206,14 +209,43 @@ export function createPastedReferences(
           node: (id) => pastedId(id, home),
           swapProperty,
           variable: (variableId) => variableId,
-          target: (id) => pastedTarget(id, home)
+          target
         }
       ).self
-    const layers = [...source.instanceOverrides.layers].map(([key, fields]) => {
-      const { path } = followCopyPath(scope, home, parseOverridePathKey(key))
+    const pastedLayers = [...layers].map(([key, fields]) => {
+      const path = pastedPath(parseOverridePathKey(key))
       return [overridePathKey(path), pastedFields(fields)] as const
     })
-    return { self: pastedFields(source.instanceOverrides.self), layers: new Map(layers) }
+    return { self: pastedFields(self), layers: new Map(pastedLayers) }
+  }
+
+  function pastedOverrides(source: ClipboardNodeTree, home: PastedTree): InstanceOverrideState {
+    const scope = copiedInstance(source)
+    return pastedState(
+      source.instanceOverrides,
+      home,
+      (path) => followCopyPath(scope, home, path).path,
+      (id) => pastedTarget(id, home)
+    )
+  }
+
+  /**
+   * The path in an instance of a component that stays in the document: its layers do too, up to
+   * an instance swapped to a component the paste makes anew.
+   */
+  function pastedShownPath(
+    overrides: InstanceOverrideState,
+    path: OverridePath,
+    home?: PastedTree
+  ): OverridePath {
+    let isInPastedComponent = false
+    return path.map((segment, index) => {
+      const swapped = getInstanceOverride(overrides, path.slice(0, index), 'componentId')
+      if (typeof swapped === 'string') {
+        isInPastedComponent = pastedId(swapped, home) !== swapped
+      }
+      return isInPastedComponent ? pastedId(segment, home) : segment
+    })
   }
 
   /**
@@ -226,12 +258,12 @@ export function createPastedReferences(
     home?: PastedTree
   ): InstanceOverrideState {
     const isOwn = (id: string) => graph.isWithin(id, componentId)
-    return remapInstanceOverrideState(overrides, {
-      node: (id) => pastedId(id, home),
-      swapProperty,
-      variable: (variableId) => variableId,
-      target: (id) => (isOwn(id) ? id : pastedTarget(id, home))
-    })
+    return pastedState(
+      overrides,
+      home,
+      (path) => pastedShownPath(overrides, path, home),
+      (id) => (isOwn(id) ? id : pastedTarget(id, home))
+    )
   }
 
   function pastedReferences(

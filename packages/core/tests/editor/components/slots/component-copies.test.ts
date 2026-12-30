@@ -18,7 +18,6 @@ import {
   selectSlot,
   slotOf
 } from '#core-tests/helpers/slot-card'
-
 import type { Editor } from '@open-pencil/core'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { slotScope } from '@open-pencil/scene-graph/slots'
@@ -112,6 +111,50 @@ describe.each(CARD_DOCUMENTS)(
         expect(looks(opened)).toEqual([OWN, OWN])
       }
     )
+
+    test('copied with a layer of its main component it keeps what the instance changed in it', async () => {
+      const { editor, graph, inUse, main } = await overriddenCopy()
+      editor.select([inUse('Item').id, layerNamed(graph, 'Label', main.id).id])
+      const snapshot = expectDefined((await editor.prepareCopy()).snapshot, 'snapshot')
+      editor.clearSelection()
+      await editor.pasteSnapshot(snapshot, { x: 900, y: 900 })
+      const [pastedId] = editor.state.selectedIds
+      expect(look(graph, graph.getNode(pastedId))).toEqual(OWN)
+      graph.syncInstances(main.id)
+      expect(look(graph, graph.getNode(pastedId))).toEqual(OWN)
+    })
+
+    test('copied with the component an instance in it is swapped to it keeps the text there', async () => {
+      const editor = await cardEditor(kind)
+      const { graph } = editor
+      const page = firstPage(graph)
+      const badge = graph.createNode('COMPONENT', page, { name: 'Badge', y: 900 })
+      const board = graph.createNode('FRAME', page, { name: 'Board', y: 1200 })
+      const other = graph.createNode('COMPONENT', board.id, { name: 'Other' })
+      graph.createNode('TEXT', other.id, { name: 'Label', text: 'Hi' })
+      graph.createInstance(badge.id, layerNamed(graph, 'Item').id, { name: 'Badge use' })
+      fillMainSlot(editor)
+      const inUse = (name: string) => layerNamed(graph, name, layerNamed(graph, 'Use').id)
+      graph.swapInstanceComponent(inUse('Badge use').id, other.id, { keepName: true })
+      editor.updateNodeWithUndo(inUse('Label').id, { text: 'Own' })
+      editor.select([inUse('Item').id, board.id])
+      const snapshot = expectDefined((await editor.prepareCopy()).snapshot, 'snapshot')
+      editor.clearSelection()
+      await editor.pasteSnapshot(snapshot, { x: 900, y: 900 })
+      const pasted = [...editor.state.selectedIds].map((id) => expectDefined(graph.getNode(id)))
+      const [item, pastedBoard] = ['Item', 'Board'].map((name) =>
+        expectDefined(pasted.find((node) => node.name === name))
+      )
+      const pastedOther = layerNamed(graph, 'Other', pastedBoard.id)
+      expect(pastedOther.id).not.toBe(other.id)
+      const expectSwapped = () => {
+        expect(layerNamed(graph, 'Badge use', item.id).componentId).toBe(pastedOther.id)
+        expect(layerNamed(graph, 'Label', item.id).text).toBe('Own')
+      }
+      expectSwapped()
+      graph.syncInstances(pastedOther.id)
+      expectSwapped()
+    })
 
     test('cut and pasted on the page it keeps it too', async () => {
       const { editor, graph, inUse, main } = await overriddenCopy()
