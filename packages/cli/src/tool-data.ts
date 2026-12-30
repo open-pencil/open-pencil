@@ -51,13 +51,14 @@ export async function createHeadlessFigma(graph: SceneGraph): Promise<FigmaAPI> 
  */
 export async function openHeadlessFigma(
   file: string,
-  pageArgs: PageCLIArgs = {}
+  pageArgs: PageCLIArgs = {},
+  name = file
 ): Promise<{ graph: SceneGraph; figma: FigmaAPI }> {
   const requested = requestedPage(pageArgs)
   // Pages lay out as they load: with the measurer in place, text in fonts not loaded yet is
   // remembered, and `measureDocumentText` lays it out again in them.
   await measureTextHeadlessly()
-  const graph = await loadDocument(file)
+  const graph = await loadDocument(file, name)
   const pageId = requested ? requirePage(graph, requested).id : undefined
   if (pageId) populateDocumentPage(graph, pageId)
   else populateWholeDocument(graph)

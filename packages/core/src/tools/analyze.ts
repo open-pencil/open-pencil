@@ -9,9 +9,17 @@ export {
   diffDocuments,
   diffPageLayersJSX,
   diffShow,
-  diffVisual
+  diffVisual,
+  documentText,
+  mergeDocuments
 } from './analyze/diff'
-export type { DocumentDiff, DocumentDiffOptions, LayerJSXChange } from './analyze/diff'
+export type {
+  DocumentDiff,
+  DocumentDiffOptions,
+  DocumentMerge,
+  LayerJSXChange,
+  MergeConflict
+} from './analyze/diff'
 export { evalCode, ScriptError } from './analyze/eval'
 export { lint, lintFix } from './analyze/lint'
 export { compileScript, wrapEvalCode } from './analyze/eval/wrap'

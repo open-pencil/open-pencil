@@ -7,6 +7,7 @@ import exportCmd from './export'
 import find from './find'
 import fonts from './fonts'
 import formats from './formats'
+import git from './git'
 import { redo, undo } from './history'
 import importCmd from './import'
 import info from './info'
@@ -37,6 +38,7 @@ export const COMMANDS = {
   find,
   formats,
   fonts,
+  git,
   info,
   lint,
   libraries,

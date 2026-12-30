@@ -1,5 +1,7 @@
 export { diffChanges } from './changes'
 export { diffDocuments, type DocumentDiff, type DocumentDiffOptions } from './documents'
+export { mergeDocuments, type DocumentMerge, type MergeConflict } from './merge'
+export { documentText } from './text'
 export { diffApply, diffCreate, diffShow } from './tools'
 export { diffVisual } from './visual'
 export { diffPageLayersJSX, jsxPatch, type LayerJSXChange } from './jsx'
