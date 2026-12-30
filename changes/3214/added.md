@@ -1,0 +1,1 @@
+- MCP clients can rename variables and variable collections with `rename_variable` and `rename_collection`.
