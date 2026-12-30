@@ -101,6 +101,12 @@ export interface SceneNodeToKiwiContext {
   /** False to write a layer's record alone, as when only some records change. */
   writeChildren?: boolean
   /**
+   * Writes an interaction an instance changes whole, not only what it changes. Figma gives the
+   * interactions it pastes new ids and leaves the ones instances name (desktop 126), so a change
+   * would paste as an interaction that does nothing.
+   */
+  wholeInteractionClaims?: boolean
+  /**
    * Receives the content frames of instance slots. Figma stores them on the internal canvas,
    * so the caller re-parents the `isSlotContent` roots there after serializing its nodes.
    */

@@ -218,6 +218,7 @@ function rawFieldsOfKind<K extends OverrideField['kind']>(kind: K): RawFieldOfKi
  */
 export const UNCLAIMED_OVERRIDE_FIELDS = {
   boundVariables: 'claimed binding by binding, as paints or variable consumption entries',
+  interactions: 'claimed interaction by interaction, by id',
   // Figma's plugin API leaves a layer inside an instance in its component's layout mode (desktop
   // 126, live); no saved file holds a claim of it.
   layoutMode: 'Figma writes no claim for it (desktop 126, live), nor does any saved file',

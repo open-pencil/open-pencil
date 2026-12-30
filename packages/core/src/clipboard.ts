@@ -10,6 +10,7 @@ import {
   placeKeyframeTracks,
   placeSlotContent,
   relinkConnectorEnds,
+  releaseUnwrittenTargets,
   type FigNodeChangeExportRuntime,
   type GridTrackIds,
   sceneNodeToKiwi,
@@ -231,6 +232,7 @@ async function writeFigmaClipboardHTML(
         modeIdToGuid: modeIds,
         slotContentRecords,
         keyframeRecords,
+        wholeInteractionClaims: true,
         propertyCopyGuids,
         gridTrackIds,
         propertyIdToGuid,
@@ -318,6 +320,7 @@ async function writeFigmaClipboardHTML(
         modeIdToGuid: modeIds,
         slotContentRecords,
         keyframeRecords,
+        wholeInteractionClaims: true,
         propertyCopyGuids,
         gridTrackIds,
         propertyIdToGuid,
@@ -352,6 +355,7 @@ async function writeFigmaClipboardHTML(
     graph,
     new Map([...dependencyGuids].filter(([id]) => inDependencies.has(id)))
   )
+  releaseUnwrittenTargets(nodeChanges)
   // Pair each text record with the node it was written from; instance content and slot
   // content are not emitted in traversal order.
   const textById = new Map(exportedTextNodes.map((node) => [node.id, node]))
