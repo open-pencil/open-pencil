@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { parseFigBuffer, readStreamBytes, writeFigArchive, writeFigContainer } from '#fig/index'
 import {
   type FigRecordFieldPatch,
   figArchiveRecordInfo,
+  figArchiveRecordPages,
   figComponentUsePages,
   figRecordPages,
   patchFigArchive,
@@ -61,6 +63,18 @@ describe('patching archive records', () => {
     expect(result[4]).toBe(archive[4])
   })
 
+  test('drops the records the reader passes over for a later live one with their GUID', () => {
+    const deleted = record(3, 2, { phase: 'REMOVED' })
+    const result = patchFigRecords([record(3, 1), ...archive, deleted], {
+      records: [],
+      fields: [{ guid: guid(3), set: { name: 'Renamed' }, unset: [] }],
+      removed: [],
+      replaceVariables: false
+    })
+    expect(ids(result)).toEqual([0, 1, 2, 3, 4, 5])
+    expect(result[3]).toEqual(record(3, 2, { name: 'Renamed' }))
+  })
+
   test('merges the fields an edit changed into a record, keeping the rest of it', () => {
     const saved = record(3, 2, { name: 'Saved', opacity: 0.5, editInfo: { userId: 'a' } })
     const result = patchFigRecords([...archive.slice(0, 3), saved, ...archive.slice(4)], {
@@ -103,6 +117,18 @@ describe('patching archive records', () => {
     })
     expect(result[3]).toEqual(record(3, 2, { ...bindings(20), opacity: 0.5 }))
     expect(result[4]).toBe(right)
+  })
+
+  test('renames a property in the record the reader takes of two with one GUID', () => {
+    const naming = (id: number) => ({ componentPropRefs: [{ defID: guid(id) }] })
+    const [misplaced, current] = [record(3, 1, naming(10)), record(3, 2, naming(10))]
+    const result = patchFigRecords([...archive.slice(0, 3), misplaced, current], {
+      records: [],
+      propertyRenames: [{ guid: guid(3), guidByReplacedId: new Map([['1:10', guid(20)]]) }],
+      removed: [],
+      replaceVariables: false
+    })
+    expect(result.slice(3)).toEqual([record(3, 2, naming(20))])
   })
 
   test('keeps a record whose patched fields move it out of a removed parent', () => {
@@ -433,6 +459,18 @@ describe('text an older OpenPencil bound to a property', () => {
     const { bytes, encoded } = saved(records)
     expect(bytes).toEqual(encoded(records))
   })
+})
+
+test('an archive finds the page of the record it reads, past a deleted one with its GUID', async () => {
+  const archive = await figArchiveOf([
+    record(0, null, { type: 'DOCUMENT' }),
+    record(1, 0, { type: 'CANVAS' }),
+    record(2, 0, { type: 'CANVAS' }),
+    record(3, 2),
+    record(3, 1),
+    record(3, 2, { phase: 'REMOVED' })
+  ])
+  expect(figArchiveRecordPages(archive, ['1:3'])).toEqual(['1:1'])
 })
 
 describe('writing the patched archive', () => {
