@@ -69,14 +69,7 @@ test('a layer names the type Figma gives each field a component property binds',
     ]
   })
 
-  const records = sceneNodeToKiwi(
-    component,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable()
-  )
+  const records = layerRecords(graph, component)
   const bound = records.find((record) => record.name === 'Bound')
   const entries = bound?.parameterConsumptionMap?.entries ?? []
   expect(
