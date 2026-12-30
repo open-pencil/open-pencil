@@ -5,7 +5,13 @@ import type { Interaction, InteractionChange } from '../interactions/types'
 import { STROKE_WEIGHT_SIDES } from '../strokes'
 import type { SceneNode } from '../types'
 import { CORNER_RADIUS_SIDES } from '../variables/corners'
-import { instanceLayerSource, isSwappedCopy, lineageOverrides, overrideTarget } from './addressing'
+import {
+  instanceLayerLineage,
+  isSwappedCopy,
+  lineageOverrides,
+  overriddenFields,
+  overrideTarget
+} from './addressing'
 import { isOverridableField } from './fields'
 import { followedLayerId } from './followed-layer'
 import { refreshInteractions } from './interactions'
@@ -33,8 +39,6 @@ export interface AdoptedInstance {
   readonly prefix: OverridePath
 }
 
-const NO_FIELDS: ReadonlySet<string> = new Set()
-
 function withFlagsOfDrawnSides(fields: ReadonlySet<string>, layer: SceneNode): ReadonlySet<string> {
   const claimsEvery = claimsEveryBinding(fields)
   const claimsBinding = (side: string) =>
@@ -52,13 +56,19 @@ function withFlagsOfDrawnSides(fields: ReadonlySet<string>, layer: SceneNode): R
  * The fields a copy its owner swapped keeps from the layer it replaced, such as the size the
  * component it sits in gave that layer. Figma keeps a template's overrides across a nested swap
  * and does not write them again for the swap, so a swap read from a file records none of them,
- * where a swap made here records them when it happens.
+ * where a swap made here records them when it happens. Each layer the copy derives from has its
+ * own set, as a claim on every binding holds only among the claims recorded with it.
  */
-export function swappedTemplateFields(graph: SceneGraph, instance: SceneNode): ReadonlySet<string> {
-  if (!isSwappedCopy(graph, instance)) return NO_FIELDS
-  const fields = new Set([...lineageOverrides(graph, instance).keys()].filter(isAdoptedField))
-  const layer = instanceLayerSource(graph, instance)
-  return layer ? withFlagsOfDrawnSides(fields, layer) : fields
+export function swappedTemplateScopes(
+  graph: SceneGraph,
+  instance: SceneNode
+): ReadonlySet<string>[] {
+  if (!isSwappedCopy(graph, instance)) return []
+  const lineage = instanceLayerLineage(graph, instance)
+  return lineage.map((source) => {
+    const fields = new Set([...overriddenFields(graph, source)].filter(isAdoptedField))
+    return withFlagsOfDrawnSides(fields, lineage[0])
+  })
 }
 
 /** The copies inside `instance` its owner names below `prefix`, the instance included. */

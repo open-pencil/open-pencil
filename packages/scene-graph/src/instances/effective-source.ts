@@ -8,7 +8,7 @@ import type { SceneNode } from '../types'
 import { CORNER_RADIUS_SIDES } from '../variables/corners'
 import { effectBindingTarget, paintBindingTarget } from '../variables/fields'
 import { isSizeField, type SizeField } from '../variables/size'
-import { swappedTemplateFields } from './adopt'
+import { swappedTemplateScopes } from './adopt'
 import { sourceInTargetCoordinates } from './coordinates'
 import { INSTANCE_ROOT_FOLLOWED_FIELDS, INSTANCE_SYNC_PROPS, type InstanceField } from './fields'
 import { instanceMainComponent } from './main-component'
@@ -45,16 +45,18 @@ function withBoundListsAndStyleGroups(handSet: ReadonlySet<string>): ReadonlySet
 }
 
 function handSetFields(
-  template: ReadonlySet<string>,
+  template: readonly ReadonlySet<string>[],
   layer: SceneNode,
   shown: SceneNode,
   replacement: SceneNode
 ): ReadonlySet<string> {
   const bound = layer.boundVariables
-  const claimed = claimsEveryBinding(template)
+  const claimed = template.some(claimsEveryBinding)
     ? Object.keys({ ...shown.boundVariables, ...replacement.boundVariables, ...bound })
     : Object.keys(bound).filter((field) => bound[field] !== shown.boundVariables[field])
-  return withBoundListsAndStyleGroups(new Set([...template, ...claimed.map(bindingOverrideField)]))
+  return withBoundListsAndStyleGroups(
+    new Set([...template.flatMap((scope) => [...scope]), ...claimed.map(bindingOverrideField)])
+  )
 }
 
 interface KeptOfLayer {
@@ -102,7 +104,7 @@ export function sourceWithEffectiveComponent(
   const original = instanceMainComponent(graph, source)
   const effective = instanceMainComponent(graph, { componentId: shownId })
   if (!original || !effective || original.id === effective.id) return source
-  const handSet = handSetFields(swappedTemplateFields(graph, target), source, original, effective)
+  const handSet = handSetFields(swappedTemplateScopes(graph, target), source, original, effective)
   const kept = keptOfLayer(source, handSet)
   const replacement = sourceInTargetCoordinates(effective, source.componentScale, {
     ...target,

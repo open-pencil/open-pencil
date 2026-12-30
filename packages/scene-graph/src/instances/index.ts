@@ -21,7 +21,7 @@ import {
   overrideTarget,
   overriddenFields
 } from './addressing'
-import { isAdoptedField, swappedTemplateFields } from './adopt'
+import { isAdoptedField, swappedTemplateScopes } from './adopt'
 import { copyScopeOf, createCopies, syncsFromComponent } from './build'
 import { keepOwnContentSize } from './content-size'
 import { sourceInTargetCoordinates } from './coordinates'
@@ -332,7 +332,7 @@ function ownSyncedProps(
 ): { updates: Partial<SceneNode>; kept: (field: string) => boolean } {
   const protectedField = bindingProtection([
     overriddenFields(graph, instance),
-    swappedTemplateFields(graph, instance)
+    ...swappedTemplateScopes(graph, instance)
   ])
   const updates: Partial<SceneNode> = {}
   syncBindingFields(instance, source, updates, protectedField)
