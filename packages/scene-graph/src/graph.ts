@@ -618,12 +618,17 @@ export class SceneGraph {
     if (parent) appendChildId(parent, node.id)
     return this.registerNode(node, parentId)
   }
+  /**
+   * Creates a node under an id the caller chose, such as one a file or a collaborator gave it. The
+   * id must not be in use: a second node under it would leave the first one's parent listing both.
+   */
   createNodeWithId(
     id: string,
     type: NodeType,
     parentId: string | null,
     overrides: Partial<SceneNode> = {}
   ): SceneNode {
+    if (this.nodes.has(id)) throw new Error(`Node id ${id} is in use`)
     const node = createDefaultNode(() => id, type, overrides)
     // `overrides` may be another node's snapshot, ID included.
     node.id = id
