@@ -18,6 +18,7 @@ describe('@open-pencil/data/no-hand-rolled-std-helpers', () => {
     "export const record = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value)",
     "export const record = (value: unknown) => value !== null && typeof value === 'object' && !Array.isArray(value)",
     "export const record = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value)",
+    "export const record = (value: unknown) => typeof value === 'object' && value !== null && !globalThis.Array.isArray(value)",
     "export const named = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value) && 'name' in value"
   ])('rejects %s', async (source) => {
     expect(ruleDiagnostics(await lint(source, rules, path), rule)).toHaveLength(1)
