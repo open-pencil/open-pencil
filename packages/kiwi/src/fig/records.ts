@@ -207,6 +207,25 @@ export interface TextLineData {
   isLineChecked?: boolean
 }
 
+/** A grid's rows or columns by ID, each with the key they sort by. */
+export interface GridTrackOrder {
+  entries?: { id?: GUID; position?: string }[]
+}
+
+interface GridTrackSizing {
+  type?: 'FLEX' | 'FIXED' | 'HUG'
+  value?: number
+}
+
+export interface GridTrackSize {
+  minSizing?: GridTrackSizing
+  maxSizing?: GridTrackSizing
+}
+
+export interface GridTrackSizes {
+  entries?: { id?: GUID; trackSize?: GridTrackSize }[]
+}
+
 export interface NodeChange {
   [key: string]: unknown
   guid?: GUID
@@ -238,7 +257,22 @@ export interface NodeChange {
   exportSettings?: unknown[]
   layoutGrids?: unknown[]
   // Layout
-  stackMode?: 'NONE' | 'HORIZONTAL' | 'VERTICAL'
+  stackMode?: 'NONE' | 'HORIZONTAL' | 'VERTICAL' | 'GRID'
+  gridRows?: GridTrackOrder
+  gridColumns?: GridTrackOrder
+  gridRowsSizing?: GridTrackSizes
+  gridColumnsSizing?: GridTrackSizes
+  gridRowGap?: number
+  gridColumnGap?: number
+  gridAutoTracks?: 'NONE' | 'ROWS'
+  /** Whether a grid's layers flow by their order rather than keep cells of their own. */
+  gridReflowEnabled?: boolean
+  gridRowAnchor?: GUID
+  gridColumnAnchor?: GUID
+  gridRowSpan?: number
+  gridColumnSpan?: number
+  gridChildVerticalAlign?: 'AUTO' | 'MIN' | 'CENTER' | 'MAX'
+  gridChildHorizontalAlign?: 'AUTO' | 'MIN' | 'CENTER' | 'MAX'
   stackSpacing?: number
   stackPadding?: number
   stackPaddingRight?: number

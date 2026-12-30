@@ -20,6 +20,7 @@ import { routeShownConnectors } from './layout/connectors'
 import { usesDetachedDerivedLayout } from './layout/derived'
 import { applyEffectiveGeneratedTextLayout } from './layout/effective-generated-text'
 import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
+import { CellContent } from './layout/grid/content'
 import { buildGridTree, createGridChildNode, setGridTracks } from './layout/grid/tree'
 import { configureChildAsLeaf } from './layout/leaf'
 import { sizeAutoResizingText } from './layout/text/auto-resize'
@@ -120,7 +121,7 @@ function layOut(
   const rootDirection = resolveComputedLayoutDirection(graph, frame)
   const root =
     frame.layoutMode === 'GRID'
-      ? buildGridTree(graph, frame, rootDirection, sizeAlone)
+      ? buildGridTree(graph, frame, rootDirection, cellContent(graph, frame), sizeAlone)
       : buildFlexTree(graph, frame, rootDirection, sizeAlone)
   computeBoxes(root)
   let pass: LayoutPass = 'final'
@@ -137,6 +138,11 @@ function layOut(
   }
   applyComputedLayout(graph, frame, root, computeLayout, relayOut)
   return pass
+}
+
+/** What layers filling the cells of a grid need of its tracks, each auto layout laid out as if it hugged. */
+export function cellContent(graph: SceneGraph, grid: SceneNode): CellContent {
+  return new CellContent(graph, grid, (stack, shown) => buildFlexTree(graph, stack, 'LTR', shown))
 }
 
 function resolveComputedLayoutDirection(
@@ -473,7 +479,8 @@ function configureChildAsGrid(
   item.style.display = 'grid'
   item.style.direction = direction === 'RTL' ? 'rtl' : 'ltr'
 
-  setGridTracks(item, graph, child)
+  const content = cellContent(graph, child)
+  setGridTracks(item, graph, child, content)
 
   setLayoutPadding(item, child)
 
@@ -514,7 +521,7 @@ function configureChildAsGrid(
       configureAbsoluteChild(grandchild, gc)
       item.append(grandchild)
     } else {
-      item.append(createGridChildNode(graph, sizeAlone(gc)))
+      item.append(createGridChildNode(graph, sizeAlone(gc), content))
     }
   }
 }
