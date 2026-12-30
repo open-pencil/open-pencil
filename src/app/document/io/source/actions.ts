@@ -551,6 +551,7 @@ export function createDocumentSourceActions({
     saveFigFileAs,
     whenSavesSettled,
     hasUnsavedChanges: changes.hasUnsavedChanges,
+    getDocumentRevision: changes.revision,
     hasUnsavedDocumentEdits: changes.hasUnsavedDocumentEdits,
     lastEditedAt: changes.editedAt,
     markDocumentSaved,
