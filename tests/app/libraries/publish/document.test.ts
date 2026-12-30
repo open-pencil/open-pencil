@@ -94,11 +94,14 @@ describe('publishing a library file', () => {
     await publishDocumentLibrary(editor, null, everything)
     const page = editor.graph.getPages()[0]
     const button = expectDefined(editor.graph.getChildren(page.id)[0], 'the published component')
-    editor.graph.updateNode(button.id, { width: button.width + 10 })
+    const width = button.width + 10
+    editor.graph.updateNode(button.id, { width })
     editor.graph.createNode('COMPONENT', page.id, { name: 'Card' })
 
     const revision = await publishDocumentLibrary(editor, null, everything)
     expect(revision.manifest.assets.map((asset) => asset.key)).toEqual(['button'])
+    const published = expectDefined(revision.manifest.assets[0], 'the published asset')
+    expect(revision.graph.getNode(published.sourceId)?.width).toBe(width)
   })
 
   test('goes back to what it published when the file can’t be saved', async () => {
