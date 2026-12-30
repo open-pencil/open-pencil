@@ -19,6 +19,7 @@ import { heldCopy } from './adopt'
 import { assignedFieldValues, propertyDrivenFields } from './assignments'
 import { remeasureChangedText } from './content-size'
 import { sourceInTargetCoordinates } from './coordinates'
+import { shownInteractions } from './interactions'
 import { copyLayerId, instanceScope, parseInstanceLayerId, type InstanceScope } from './layer-ids'
 import { instanceMainComponent } from './main-component'
 import {
@@ -162,12 +163,15 @@ export function createCopy(
     // Strokes win over line fields on creation, so recorded line fields go on the strokes too.
     applySyncedStrokeLines(source, props, (field) => Object.hasOwn(recorded, field))
   }
+  const componentId = shownComponentId(graph, context.owner, path, source)
+  const claimed = instanceOverridesAt(context.owner.instanceOverrides, path)
   const copy = graph.createNode(
     source.type,
     targetParent.id,
     {
       ...props,
-      componentId: shownComponentId(graph, context.owner, path, source),
+      componentId,
+      interactions: shownInteractions(graph, source, componentId, path.length > 0 ? claimed : null),
       // A copy records no overrides; its owner holds them for every layer inside it.
       instanceOverrides: createInstanceOverrideState(),
       componentScale

@@ -137,6 +137,11 @@
       "import": "./dist/io/formats/html/import.js",
       "default": "./dist/io/formats/html/import.js"
     },
+    "./io/formats/html/reader": {
+      "types": "./dist/io/formats/html/reader.d.ts",
+      "import": "./dist/io/formats/html/reader.js",
+      "default": "./dist/io/formats/html/reader.js"
+    },
     "./io/formats/html/layers": {
       "types": "./dist/io/formats/html/layers.d.ts",
       "import": "./dist/io/formats/html/layers.js",

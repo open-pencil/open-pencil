@@ -28,9 +28,8 @@ export function missingComponentIds(graph: SceneGraph): string[] {
 }
 
 /** In another document the GUID can belong to an unrelated layer, which no instance must show. */
-function isStillMissing({ graph, assignedGuidValues }: SceneNodeToKiwiContext, component: GUID) {
-  const id = guidToString(component)
-  return !graph.getNode(id) && !assignedGuidValues?.has(id)
+function isStillMissing({ missingComponents }: SceneNodeToKiwiContext, component: GUID): boolean {
+  return missingComponents?.has(guidToString(component)) ?? false
 }
 
 export function namesMissingComponent(context: SceneNodeToKiwiContext, node: SceneNode): boolean {

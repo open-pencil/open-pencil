@@ -95,6 +95,8 @@ const SAVED_FIELD_RULES: Readonly<Record<string, SavedFieldRule>> = {
   // differ from the saved ones for library variables; the saved maps are merged into them.
   variableConsumptionMap: LAYER,
   parameterConsumptionMap: LAYER,
+  // Written interaction by interaction over the saved ones.
+  prototypeInteractions: LAYER,
 
   fillPaints: { rule: 'saved', imported: true, replay: replayPaints('fillPaints') },
   strokePaints: { rule: 'saved', imported: true, replay: replayPaints('strokePaints') },
