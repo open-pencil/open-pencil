@@ -7,8 +7,7 @@ import {
 import { getMCPClientToken } from '@/app/automation/mcp/client-token'
 import { getMCPServerURL } from '@/app/automation/mcp/spawn'
 
-import { mcpConnectionHeaders } from './headers'
-import { enabledMCPConnections } from './store'
+import { mcpAgentConnections } from './headers'
 import type { MCPConnection } from './types'
 export type PiMCPServer = {
   url: string
@@ -16,8 +15,10 @@ export type PiMCPServer = {
   auth: false
 }
 
-async function externalPiMCPServer(connection: MCPConnection): Promise<PiMCPServer> {
-  const headers = await mcpConnectionHeaders(connection)
+function externalPiMCPServer(
+  connection: MCPConnection,
+  headers: Record<string, string>
+): PiMCPServer {
   return {
     url: connection.transport.url,
     ...(Object.keys(headers).length ? { headers } : {}),
@@ -34,10 +35,9 @@ export async function buildPiMCPServers(options?: {
     options && 'authorizationToken' in options
       ? options.authorizationToken
       : await getMCPClientToken()
-  const entries = await Promise.all(
-    enabledMCPConnections.value.map(
-      async (connection) => [connection.name, await externalPiMCPServer(connection)] as const
-    )
+  const entries = (await mcpAgentConnections()).map(
+    ({ connection, headers }) =>
+      [connection.name, externalPiMCPServer(connection, headers)] as const
   )
   // The Pi harness chat's tool calls show as its agent rather than an outside MCP client, and go
   // to its chat's document unless they name another.

@@ -18,6 +18,7 @@ interface ConnectionFormMessages {
   connectionNameInvalid: string
   serverURLHint: string
   bearerTokenRequired: string
+  signInRequired: string
 }
 export type MCPConnectionFieldErrors = Partial<Record<'name' | 'url' | 'credential', string>>
 
@@ -55,7 +56,7 @@ export function useMCPConnectionForm(
           }, automation.value.serverURLHint)
         ),
         enabled: v.boolean(),
-        authenticationType: v.picklist(['none', 'bearer']),
+        authenticationType: v.picklist(['none', 'bearer', 'oauth']),
         credential: v.boolean()
       }),
       v.forward(
@@ -63,6 +64,14 @@ export function useMCPConnectionForm(
           [['enabled'], ['authenticationType'], ['credential']],
           (value) => !value.enabled || value.authenticationType !== 'bearer' || value.credential,
           automation.value.bearerTokenRequired
+        ),
+        ['credential']
+      ),
+      v.forward(
+        v.partialCheck(
+          [['enabled'], ['authenticationType'], ['credential']],
+          (value) => !value.enabled || value.authenticationType !== 'oauth' || value.credential,
+          automation.value.signInRequired
         ),
         ['credential']
       )

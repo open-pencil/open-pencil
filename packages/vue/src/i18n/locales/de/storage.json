@@ -15,6 +15,10 @@
   "endpoint": "Endpunkt",
   "bucket": "Bucket",
   "region": "Region",
+  "addressing": "Bucket-Adressierung",
+  "addressingPath": "Im Pfad (endpoint/bucket)",
+  "addressingVirtualHosted": "Im Hostnamen (bucket.endpoint)",
+  "addressingHint": "Wähle den Hostnamen, wenn dein Anbieter Anfragen mit dem Bucket im Pfad ablehnt, wie Alibaba Cloud OSS.",
   "accessKeyID": "Zugriffsschlüssel-ID",
   "secretAccessKey": "Geheimer Zugriffsschlüssel",
   "providerS3Description": "AWS S3, Backblaze B2, Cloudflare R2, MinIO und kompatible Speicher"

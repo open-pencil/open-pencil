@@ -113,10 +113,8 @@ impl<'t, 'd> Matcher<'t, 'd> {
         source: Place,
         scope: OccurrenceId,
     ) -> Result<(), Error> {
-        for (child, counterpart) in self.tree.pairs(self.at(target), source) {
-            let Some(counterpart) = counterpart else {
-                continue;
-            };
+        let pairs = self.tree.pairs(self.at(target), source).into_iter();
+        for (child, counterpart) in pairs.filter_map(|(child, found)| Some((child, found?))) {
             if !self
                 .tree
                 .occurrence(child)

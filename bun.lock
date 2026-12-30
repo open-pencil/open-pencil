@@ -248,6 +248,38 @@
         "@types/bun": "^1.5.0",
         "@types/proper-lockfile": "4.1.4",
       },
+      "optionalDependencies": {
+        "@open-pencil/cli-darwin-arm64": "workspace:*",
+        "@open-pencil/cli-darwin-x64": "workspace:*",
+        "@open-pencil/cli-linux-x64": "workspace:*",
+        "@open-pencil/cli-linux-x64-musl": "workspace:*",
+        "@open-pencil/cli-windows-arm64": "workspace:*",
+        "@open-pencil/cli-windows-x64": "workspace:*",
+      },
+    },
+    "packages/cli-programs/darwin-arm64": {
+      "name": "@open-pencil/cli-darwin-arm64",
+      "version": "0.19.0",
+    },
+    "packages/cli-programs/darwin-x64": {
+      "name": "@open-pencil/cli-darwin-x64",
+      "version": "0.19.0",
+    },
+    "packages/cli-programs/linux-x64": {
+      "name": "@open-pencil/cli-linux-x64",
+      "version": "0.19.0",
+    },
+    "packages/cli-programs/linux-x64-musl": {
+      "name": "@open-pencil/cli-linux-x64-musl",
+      "version": "0.19.0",
+    },
+    "packages/cli-programs/windows-arm64": {
+      "name": "@open-pencil/cli-windows-arm64",
+      "version": "0.19.0",
+    },
+    "packages/cli-programs/windows-x64": {
+      "name": "@open-pencil/cli-windows-x64",
+      "version": "0.19.0",
     },
     "packages/cloud": {
       "name": "@open-pencil/cloud",
@@ -1379,10 +1411,12 @@
         "js-base64": "^3.9.8",
         "mdast-util-from-markdown": "^2.0.3",
         "sigstore": "^5.0.0",
+        "spdx-satisfies": "^6.0.0",
         "valibot": "^1.5.0",
       },
       "devDependencies": {
         "@open-pencil/test-support": "workspace:*",
+        "@types/spdx-satisfies": "^6.0.0",
         "nanotar": "^0.3.0",
       },
     },
@@ -1390,16 +1424,13 @@
       "name": "@open-pencil/vite-config",
       "dependencies": {
         "@open-pencil/core": "workspace:*",
+        "@open-pencil/release-packages-tools": "workspace:*",
         "rollup-plugin-license": "^3.7.1",
-        "spdx-satisfies": "^6.0.0",
         "unplugin-icons": "^24.0.0",
         "unplugin-vue-components": "^32.1.0",
         "valibot": "^1.5.0",
         "vite": "8.1.7",
         "vite-plugin-pwa": "^2.0.0",
-      },
-      "devDependencies": {
-        "@types/spdx-satisfies": "^6.0.0",
       },
     },
   },
@@ -2187,6 +2218,18 @@
     "@open-pencil/ci-policy-tools": ["@open-pencil/ci-policy-tools@workspace:tools/ci/policy"],
 
     "@open-pencil/cli": ["@open-pencil/cli@workspace:packages/cli"],
+
+    "@open-pencil/cli-darwin-arm64": ["@open-pencil/cli-darwin-arm64@workspace:packages/cli-programs/darwin-arm64"],
+
+    "@open-pencil/cli-darwin-x64": ["@open-pencil/cli-darwin-x64@workspace:packages/cli-programs/darwin-x64"],
+
+    "@open-pencil/cli-linux-x64": ["@open-pencil/cli-linux-x64@workspace:packages/cli-programs/linux-x64"],
+
+    "@open-pencil/cli-linux-x64-musl": ["@open-pencil/cli-linux-x64-musl@workspace:packages/cli-programs/linux-x64-musl"],
+
+    "@open-pencil/cli-windows-arm64": ["@open-pencil/cli-windows-arm64@workspace:packages/cli-programs/windows-arm64"],
+
+    "@open-pencil/cli-windows-x64": ["@open-pencil/cli-windows-x64@workspace:packages/cli-programs/windows-x64"],
 
     "@open-pencil/cloud": ["@open-pencil/cloud@workspace:packages/cloud"],
 

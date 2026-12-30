@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import { createS3StorageAdapter } from '@/app/integrations/storage/s3/adapter'
 import {
   S3HttpError,
   getObject,
@@ -53,6 +54,26 @@ describe('S3 client', () => {
     )
     expect(request?.headers.get('authorization')).toStartWith('AWS4-HMAC-SHA256 ')
     expect(request?.cache).toBe('no-store')
+  })
+
+  test.each([
+    [undefined, 'https://storage.example.com/designs/'],
+    ['path', 'https://storage.example.com/designs/'],
+    ['virtual-hosted', 'https://designs.storage.example.com/']
+  ])('names the bucket where the saved addressing %p puts it', async (addressing, base) => {
+    respond = () => new Response('fig', { status: 200, headers: { 'content-length': '3' } })
+    const adapter = createS3StorageAdapter({
+      preferences: {
+        endpoint: config.endpoint,
+        bucket: config.bucket,
+        ...(addressing ? { addressing } : {})
+      },
+      resolveCredential: async () => 'credential',
+      profileId: 'default'
+    })
+
+    await adapter.getDocument('drawing')
+    expect(requests[0]?.url).toStartWith(`${base}open_pencil_storage/`)
   })
 
   test('follows list continuation tokens', async () => {

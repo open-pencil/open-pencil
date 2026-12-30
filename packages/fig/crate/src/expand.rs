@@ -11,10 +11,15 @@
     reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
 )]
 
+mod routing;
+
+use std::collections::HashMap;
+
 use typed_index_collections::TiVec;
 
-use crate::index::{GuidMap, GuidSet, Index, NO_GUID, NONE, RecordFlags, RecordId, Run, Value};
+use crate::index::{GuidSet, Index, NO_GUID, NONE, RecordFlags, RecordId, Run, Value};
 use crate::kiwi::Span;
+use routing::SlotSearch;
 
 /// An occurrence's position in its expansion's occurrences.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -205,6 +210,8 @@ struct Structural {
     assignments: Run,
     /// The entry that holds the assignments.
     entry: Source,
+    /// Set while it looks for its next segment in slot content: its place in `slot_searches`.
+    search: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -253,9 +260,13 @@ pub struct Expansion<'a> {
     /// The entries whose `componentPropAssignments` make up an instance's assignment list, in
     /// order: `Source::Record` or `Source::Override`.
     pub assignment_lists: Vec<Vec<Source>>,
+    /// The content frame each occurrence flagged as a slot shows.
+    pub slots: HashMap<OccurrenceId, RecordId>,
     pub unresolved: Unresolved,
     entered: Vec<Entered>,
     fits: Vec<PendingFit>,
+    /// The searches of slot content for what the layers above it hold nowhere.
+    slot_searches: Vec<SlotSearch>,
     /// Instances the document's loop repair left out of their definitions (`crate::loops`).
     left_out: &'a GuidSet,
     /// Every component chosen, while a repair discovers a definition's choices.
@@ -309,9 +320,11 @@ impl<'a> Expansion<'a> {
             steps: Vec::new(),
             bound: Vec::new(),
             assignment_lists: Vec::new(),
+            slots: HashMap::new(),
             unresolved: Unresolved::default(),
             entered: Vec::new(),
             fits: Vec::new(),
+            slot_searches: Vec::new(),
             left_out,
             choices: discover.then(Vec::new),
         }
@@ -431,6 +444,7 @@ impl<'a> Expansion<'a> {
     /// base, whose children become that occurrence's children.
     #[expect(
         clippy::too_many_arguments,
+        clippy::too_many_lines,
         reason = "one recursive step carries the whole occurrence it expands"
     )]
     fn expand(
@@ -504,6 +518,7 @@ impl<'a> Expansion<'a> {
                     swap: entry.swap,
                     assignments: entry.assignments,
                     entry: Source::Override(at as u32),
+                    search: None,
                 });
             }
         }
@@ -606,6 +621,7 @@ impl<'a> Expansion<'a> {
                             swap: NO_GUID,
                             assignments: group.assignments,
                             entry: group.entry,
+                            search: None,
                         })
                         .collect();
                     routed.extend(descendant);
@@ -641,6 +657,7 @@ impl<'a> Expansion<'a> {
         } else if slot != NO_GUID {
             self.occurrences[me].flags |= OccurrenceFlags::SLOT;
             if let Some(content) = index.find(slot) {
+                self.slots.insert(me, content);
                 self.expand_children(content, &[], descendant, rank, me);
             }
         } else if r.ty == ids.symbol {
@@ -908,24 +925,7 @@ impl<'a> Expansion<'a> {
         me: OccurrenceId,
     ) {
         let index = self.index;
-        let mut routed: GuidMap<RecordId, Vec<Structural>> = GuidMap::default();
-        for layer in layers {
-            let segment = index.guids[layer.path.start as usize];
-            match self.find_static(parent, segment) {
-                Some((top, direct)) => {
-                    let next = if direct {
-                        Structural {
-                            path: layer.path.tail(),
-                            ..layer
-                        }
-                    } else {
-                        layer
-                    };
-                    routed.entry(top).or_default().push(next);
-                }
-                None => self.unresolved.structural += 1,
-            }
-        }
+        let mut routed = self.route(parent, layers);
         let at_page = Some(parent) == self.page;
         for &child in index.children(parent) {
             // Slot content is placed through the instance assigning it, never as a page's layer.
@@ -949,33 +949,6 @@ impl<'a> Expansion<'a> {
     fn matches(&self, record: RecordId, guid: u64) -> bool {
         let record = &self.index.records[record];
         guid != NO_GUID && (record.guid == guid || record.override_key == guid)
-    }
-
-    /// Finds a path segment among a record's static descendants, through ordinary containers but
-    /// never into an instance. Returns the child holding the single match, and whether that child
-    /// is the match.
-    fn find_static(&self, parent: RecordId, guid: u64) -> Option<(RecordId, bool)> {
-        let index = self.index;
-        let mut found = None;
-        let mut count = 0;
-        let mut stack: Vec<(RecordId, RecordId)> = index
-            .children(parent)
-            .iter()
-            .rev()
-            .map(|&top| (top, top))
-            .collect();
-        while let Some((node, top)) = stack.pop() {
-            if self.matches(node, guid) {
-                count += 1;
-                found = Some((top, node == top));
-                continue;
-            }
-            if index.records[node].component != NO_GUID {
-                continue;
-            }
-            stack.extend(index.children(node).iter().rev().map(|&child| (child, top)));
-        }
-        if count == 1 { found } else { None }
     }
 
     /// Resolves a property layer's path from its owner to the occurrence it addresses.

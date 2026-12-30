@@ -200,7 +200,19 @@ export const emailMessageDefaults = {
   commentSomeone: 'Someone',
   openComment: 'Open the comment',
   commentSettings: 'You get these emails as your notification settings say. Change them in {link}.',
-  commentSettingsLink: 'your account settings'
+  commentSettingsLink: 'your account settings',
+
+  webhookPausedSubject: params('A webhook in {workspace} was paused'),
+  webhookPausedHeading: 'Webhook paused',
+  webhookPausedPreview: params('OpenPencil stopped sending events to {url}.'),
+  webhookPaused: params(
+    'OpenPencil paused a webhook in the workspace “{workspace}” that sends events to {url}.'
+  ),
+  webhookPausedFailing: 'Deliveries to it kept failing for three days.',
+  webhookPausedGone: 'The address answered that it’s gone and asked for no more requests.',
+  webhookPausedResume:
+    'Nothing more is sent to it until an admin turns it back on in the workspace’s Webhooks settings in OpenPencil.',
+  webhookPausedAction: 'Open OpenPencil'
 }
 
 export type EmailMessageDefaults = typeof emailMessageDefaults

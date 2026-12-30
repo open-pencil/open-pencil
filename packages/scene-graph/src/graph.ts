@@ -4,6 +4,7 @@ import { isEmptyObject, isEqual, isUndefined } from 'es-toolkit/predicate'
 
 import { removeStaleBindings } from './bindings'
 import { BufferedSceneEmitter } from './buffered-events'
+import { ComponentNodeIndex } from './components/node-index'
 import { CONNECTOR_END_FIELDS, reparentedEnds, resolvedEnd } from './connectors/ends'
 import {
   getAbsolutePosition,
@@ -20,6 +21,7 @@ import * as HitTest from './hit-test'
 import { generateId } from './ids'
 import * as Instances from './instances'
 import { isInstanceLayerId } from './instances/layer-ids'
+import { mapInteractionReferences, resolvedInteractions } from './interactions'
 import { layoutVersionChanges } from './layout/version'
 import { LayoutWrites } from './layout/writes'
 import Matrix from './matrix'
@@ -86,13 +88,15 @@ interface RenamePlan {
   lists: ReadonlySet<SceneNode>
   /** Children that keep their ids under a renamed parent. */
   movedChildren: readonly SceneNode[]
-  /** Connectors whose ends, and texts whose links, name a renamed node, and what they become. */
+  /** Layers whose connector ends, links, or interactions name a renamed node, and what they become. */
   followers: Array<{ node: SceneNode; changes: Partial<SceneNode> }>
 }
 
 export class SceneGraph {
   nodes = new Map<string, SceneNode>()
   images = new Map<string, Uint8Array>()
+  /** Video clips by the `videoHash` paints name them by; nothing draws them, a save keeps them. */
+  videos = new Map<string, Uint8Array>()
   variables = new Map<string, Variable>()
   variableCollections = new Map<string, VariableCollection>()
   rootId: string
@@ -125,6 +129,7 @@ export class SceneGraph {
   /** Every connector in the graph, so routing need not scan every layer. */
   connectorIds = new Set<string>()
   readonly sharedStyleIndex = new SharedStyleIndex(() => this.nodes)
+  readonly componentNodeIndex = new ComponentNodeIndex(() => this.nodes)
   private readonly textLinks = new TextLinkIndex(() => this.nodes)
 
   constructor(private readonly idGenerator: () => string = generateId) {
@@ -149,6 +154,10 @@ export class SceneGraph {
   }
   getAllNodes(): Iterable<SceneNode> {
     return this.nodes.values()
+  }
+  /** Every component and component set, on any page, without reading the other layers. */
+  getComponentNodes(): SceneNode[] {
+    return this.componentNodeIndex.components()
   }
   getNode(id: string): SceneNode | undefined {
     return this.nodes.get(id)
@@ -513,9 +522,10 @@ export class SceneGraph {
     }
     return false
   }
-  /** Rebuilds the instance index from the nodes, for callers that replace `nodes` wholesale. */
+  /** Rebuilds the instance and component indexes from the nodes, for callers that replace `nodes` wholesale. */
   reindexInstances(): void {
     this.instanceIndex = new Map()
+    this.componentNodeIndex.invalidate()
     for (const node of this.nodes.values()) this.indexIfInstance(node)
   }
   private indexInstance(componentId: string, instanceId: string): void {
@@ -551,6 +561,7 @@ export class SceneGraph {
   private announceCreated(node: SceneNode): void {
     if (node.type === 'CONNECTOR') this.connectorIds.add(node.id)
     this.sharedStyleIndex.added(node)
+    this.componentNodeIndex.changed(node)
     this.textLinks.changed(node)
     for (const observer of this.changeObservers) observer.created(node)
     this.indexIfInstance(node)
@@ -821,6 +832,7 @@ export class SceneGraph {
     for (const key of absent) Reflect.deleteProperty(node, key)
     this.reindexInstance(node, indexedBefore)
     this.sharedStyleIndex.didChange(node, restyled)
+    if (changes.type) this.componentNodeIndex.changed(node)
     if (changes.styleRuns) this.textLinks.changed(node)
     this.publishNodeUpdate(id, changes)
   }
@@ -1032,7 +1044,11 @@ export class SceneGraph {
       renamedNodes,
       lists,
       movedChildren,
-      followers: [...this.renamedConnectorEnds(sources), ...this.textLinks.renamed(sources)]
+      followers: [
+        ...this.renamedConnectorEnds(sources),
+        ...this.renamedInteractions(renamedNodes, sources),
+        ...this.textLinks.renamed(sources)
+      ]
     }
   }
 
@@ -1051,6 +1067,25 @@ export class SceneGraph {
         if (followed && to) changes[field] = { ...followed, nodeId: to }
       }
       return isEmptyObject(changes) ? [] : [{ node: connector, changes }]
+    })
+  }
+
+  /**
+   * The interactions of renamed layers that become layers of their own and go to one another. A
+   * link from elsewhere names a component's layer, never the copy an instance shows, so only the
+   * renamed layers can hold one that changes.
+   */
+  private renamedInteractions(
+    renamed: ReadonlySet<SceneNode>,
+    sources: ReadonlyMap<string, string>
+  ): RenamePlan['followers'] {
+    return [...renamed].flatMap((node) => {
+      if (node.interactions.length === 0) return []
+      if (isInstanceLayerId(sources.get(node.id) ?? node.id)) return []
+      const interactions = mapInteractionReferences(resolvedInteractions(this, node), {
+        target: (id) => sources.get(id) ?? id
+      })
+      return isEqual(interactions, node.interactions) ? [] : [{ node, changes: { interactions } }]
     })
   }
 

@@ -4,11 +4,7 @@ import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import { ResourceCache } from '#core/cache/resource'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
-import {
-  applyGlyphTransform,
-  hasRotatedDerivedGlyphs,
-  snapDerivedGlyphBaseline
-} from '#core/canvas/text/derived'
+import { applyGlyphTransform, savedGlyphBaselines } from '#core/canvas/text/derived'
 import type { TextLayout } from '#core/canvas/text/layout'
 import { drawnBaseline } from '#core/canvas/text/layout/lines'
 import { laidOutGlyphs } from '#core/canvas/text/placed'
@@ -96,19 +92,14 @@ function withEmojiPaint(r: SkiaRenderer, draw: (paint: Paint) => void): void {
 export function drawSavedEmoji(r: SkiaRenderer, canvas: Canvas, node: SceneNode): void {
   const glyphs = node.derivedTextGlyphs
   if (!glyphs?.some((glyph) => glyph.emojiCodePoints)) return
-  // Baselines snap as the saved glyphs around the emoji do.
-  const snapBaselines = !hasRotatedDerivedGlyphs(node)
+  const baselineOf = savedGlyphBaselines(node)
   withEmojiPaint(r, (paint) => {
     for (const glyph of glyphs) {
       if (!glyph.emojiCodePoints || glyph.fontSize <= 0) continue
       const image = emojiImage(r, emojiText(glyph))
       if (!image) continue
       canvas.save()
-      applyGlyphTransform(
-        canvas,
-        glyph,
-        snapBaselines ? snapDerivedGlyphBaseline(glyph.y) : glyph.y
-      )
+      applyGlyphTransform(canvas, glyph, baselineOf(glyph))
       drawEmojiSquare(r, canvas, image, glyph.fontSize, paint)
       canvas.restore()
     }

@@ -8,6 +8,7 @@
   "copiedProperties": "تم نسخ الخصائص.",
   "pngClipboardUnavailable": "التصدير إلى الحافظة بصيغة PNG غير متاح في هذا المتصفح.",
   "openFileFailed": "تعذّر فتح «{name}»: {error}",
+  "fileTooLargeForMemory": "حجم الملف {size}، وهو أكبر مما تتسع له الذاكرة المتاحة. أغلق مستندات أو برامج أخرى وحاول مرة أخرى.",
   "openTourFailed": "تعذّر فتح الجولة: {error}",
   "viewDiagnostics": "عرض التشخيصات",
   "importedDOMCSS": "تم استيراد مستند DOM/CSS.",

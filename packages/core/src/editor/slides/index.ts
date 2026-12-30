@@ -9,6 +9,7 @@ import {
   slideSettings,
   type SlidePlacement
 } from '@open-pencil/scene-graph/slides'
+import { linkClonedTrees } from '@open-pencil/scene-graph/transfer'
 
 import { isEmptyDocumentChange, type DocumentChange } from '#core/editor/history/document-change'
 import { recordEdit } from '#core/editor/history/edit'
@@ -278,7 +279,12 @@ export function createSlideActions(ctx: EditorContext, zoomToFit: () => void) {
       gridId,
       () => {
         const row = prior.find(({ slides }) => slides.includes(last))
-        const copies = row ? sources.flatMap((id) => ctx.graph.cloneTree(id, row.id)?.id ?? []) : []
+        const clones = sources.flatMap((sourceId) => {
+          const clone = row && ctx.graph.cloneTree(sourceId, row.id)
+          return clone ? [{ sourceId, cloneId: clone.id }] : []
+        })
+        linkClonedTrees(ctx.graph, clones)
+        const copies = clones.map(({ cloneId }) => cloneId)
         return {
           target: prior.map((section) =>
             section === row

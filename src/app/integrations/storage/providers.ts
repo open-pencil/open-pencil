@@ -2,7 +2,8 @@ import { CLOUD_STORAGE_PROVIDERS } from '@/app/cloud/integration/storage'
 
 import { defineStorageProvider, StorageProviderRegistry } from './registry'
 import { createS3StorageAdapter } from './s3/adapter'
-import type { StorageCoverDrawer } from './types'
+import { S3_ADDRESSING_STYLES } from './s3/types'
+import type { StorageCoverDrawer, StorageStatusLister } from './types'
 
 export const S3_STORAGE_PROVIDER = defineStorageProvider({
   id: 's3-compatible',
@@ -11,7 +12,13 @@ export const S3_STORAGE_PROVIDER = defineStorageProvider({
   preferenceFields: [
     { id: 'endpoint', label: 'Endpoint', kind: 'url', required: true },
     { id: 'bucket', label: 'Bucket', kind: 'text', required: true },
-    { id: 'region', label: 'Region', kind: 'text' }
+    { id: 'region', label: 'Region', kind: 'text' },
+    {
+      id: 'addressing',
+      label: 'Addressing style',
+      kind: 'choice',
+      choices: S3_ADDRESSING_STYLES
+    }
   ],
   credentialFields: [
     { id: 'access-key-id', label: 'Access key ID', required: true },
@@ -28,6 +35,13 @@ export const storageProviderRegistry = new StorageProviderRegistry([
 /** How documents stored with this provider draw the cover it shows; undefined for none. */
 export function storageCoverDrawer(providerId: string | undefined): StorageCoverDrawer | undefined {
   return storageProviderRegistry.list().find((provider) => provider.id === providerId)?.drawCover
+}
+
+/** How documents stored with this provider list their layers' statuses; undefined for none. */
+export function storageStatusLister(
+  providerId: string | undefined
+): StorageStatusLister | undefined {
+  return storageProviderRegistry.list().find((provider) => provider.id === providerId)?.listStatuses
 }
 
 /** Whether documents stored with this provider leave their comments to it. */

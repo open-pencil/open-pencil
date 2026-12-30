@@ -10,11 +10,14 @@
 mod copies;
 mod generated;
 mod links;
+mod lookup;
 mod naming;
 mod order;
 mod overrides;
 mod plan;
 mod reach;
+mod records;
+mod source;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -22,20 +25,21 @@ mod types;
 use core::fmt;
 use std::collections::{HashMap, HashSet};
 
-use open_pencil_fig::expand::{Occurrence, OccurrenceFlags, OccurrenceId};
+use open_pencil_fig::expand::{OccurrenceFlags, OccurrenceId};
 use open_pencil_fig::index::{RecordFlags, RecordId};
 use open_pencil_fig::{Document, Expansion};
 
 use copies::{Copies, Matcher};
-pub use links::Links;
+pub use links::{Links, PropertyCopy};
 use order::Order;
 pub use overrides::{Fields, OverriddenField, Overrides};
 use plan::{Plan, Planned};
 use reach::{Reach, Reached};
+pub use source::SourceMetadata;
 pub use types::Generated;
 use types::Types;
 
-use crate::variables::Id;
+use crate::variables::{Id, Variables};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
@@ -118,6 +122,8 @@ pub struct Tree<'d> {
     of_record: HashMap<RecordId, LayerId>,
     components: HashMap<RecordId, Place>,
     types: Types,
+    /// The layers that keep their records whole: those no component or instance holds.
+    whole: HashSet<LayerId>,
     /// Pages loaded, by record.
     loaded: HashSet<RecordId>,
     /// The next counter id to try.
@@ -161,6 +167,7 @@ impl<'d> Tree<'d> {
             of_record: HashMap::new(),
             components: HashMap::new(),
             types: Types::of(&document.schema),
+            whole: HashSet::new(),
             loaded: HashSet::new(),
             next_id: 1,
         };
@@ -210,6 +217,17 @@ impl<'d> Tree<'d> {
         links: &[Links],
     ) -> open_pencil_fig::Result<HashMap<LayerId, Overrides>> {
         overrides::overrides(self, links)
+    }
+
+    /// What every layer keeps of its record, in the order of `layers`, given what `links` and
+    /// `overrides` say and the document's variables.
+    pub fn sources(
+        &self,
+        links: &[Links],
+        overrides: &HashMap<LayerId, Overrides>,
+        variables: &Variables,
+    ) -> open_pencil_fig::Result<Vec<SourceMetadata>> {
+        source::sources(self, links, overrides, variables)
     }
 
     fn load(&mut self, needed: Vec<RecordId>, order: Order) -> Result<(), Error> {
@@ -287,6 +305,7 @@ impl<'d> Tree<'d> {
             return layer;
         }
         let layer = self.push_record(record, parent, source);
+        self.whole.insert(layer);
         self.push_generated(record, layer);
         layer
     }
@@ -298,14 +317,8 @@ impl<'d> Tree<'d> {
         if placing {
             load.placing.push(root);
         }
-        let end = self.occurrence(root).end;
         let mut at = root.occurrence;
-        while at < end {
-            let place = Place {
-                occurrence: at,
-                ..root
-            };
-            let placed = self.occurrence(place);
+        while let Some((place, placed)) = self.within(root, at) {
             if placed.main != RecordId::NONE || self.is_apart(placed.record) {
                 let known = self.of_record.get(&placed.record).copied();
                 self.parts[place.part].layers[usize::from(at)] = known;
@@ -383,14 +396,8 @@ impl<'d> Tree<'d> {
 
     /// Builds the instances of a tree whose other layers are made.
     fn place_instances(&mut self, root: Place) -> Result<(), Error> {
-        let end = self.occurrence(root).end;
         let mut at = root.occurrence;
-        while at < end {
-            let place = Place {
-                occurrence: at,
-                ..root
-            };
-            let placed = self.occurrence(place);
+        while let Some((place, placed)) = self.within(root, at) {
             if self.is_symbol(placed.record) || self.is_apart(placed.record) {
                 at = placed.end;
             } else if placed.main != RecordId::NONE {
@@ -437,6 +444,7 @@ impl<'d> Tree<'d> {
             }
             // The layer's fields come from the tree that builds it whole.
             self.layers[existing.0].source = Source::Placed(place);
+            self.whole.remove(&existing);
             existing
         } else {
             let source = Source::Placed(place);
@@ -498,96 +506,5 @@ impl<'d> Tree<'d> {
         let guid = self.document.index.records[record].guid;
         let expansion = self.document.expand_record(guid);
         Ok(self.push_part(expansion.ok_or(Error::Unmatched)?))
-    }
-
-    fn occurrence(&self, place: Place) -> Occurrence {
-        self.parts[place.part].expansion.occurrences[place.occurrence]
-    }
-
-    /// The occurrences at and below a place, from its `from`th on.
-    fn below(&self, root: Place, from: usize) -> impl Iterator<Item = Place> + use<> {
-        let end = usize::from(self.occurrence(root).end);
-        (usize::from(root.occurrence) + from..end).map(move |at| Place {
-            occurrence: OccurrenceId::from(at),
-            ..root
-        })
-    }
-
-    fn children(&self, place: Place) -> Vec<Place> {
-        let mut children = Vec::new();
-        let mut at = self.occurrence(place).first_child;
-        while at != OccurrenceId::NONE {
-            let child = Place {
-                occurrence: at,
-                ..place
-            };
-            children.push(child);
-            at = self.occurrence(child).next_sibling;
-        }
-        children
-    }
-
-    /// Each child of `target` with the child of `source` that places the same record. The two
-    /// mostly hold the same children in the same order, so a search starts where the last ended.
-    fn pairs(&self, target: Place, source: Place) -> Vec<(Place, Option<Place>)> {
-        let sources = self.children(source);
-        let mut next = 0;
-        self.children(target)
-            .into_iter()
-            .map(|child| {
-                let record = self.occurrence(child).record;
-                let found = (next..sources.len())
-                    .chain(0..next)
-                    .find(|&at| self.occurrence(sources[at]).record == record);
-                if let Some(at) = found {
-                    next = at + 1;
-                }
-                (child, found.map(|at| sources[at]))
-            })
-            .collect()
-    }
-
-    /// The content frame a slot shows, by the record holding its layers; none for an empty one.
-    fn slot_content(&self, slot: Place) -> Option<u64> {
-        let first = self.occurrence(slot).first_child;
-        let first = (first != OccurrenceId::NONE).then_some(Place {
-            occurrence: first,
-            ..slot
-        })?;
-        Some(self.document.index.records[self.occurrence(first).record].parent)
-    }
-
-    fn layer_at(&self, place: Place) -> Option<LayerId> {
-        self.parts[place.part].layers[usize::from(place.occurrence)]
-    }
-
-    /// Where a component was built.
-    fn component(&self, record: RecordId) -> Result<Place, Error> {
-        self.components
-            .get(&record)
-            .copied()
-            .ok_or(Error::Unmatched)
-    }
-
-    fn record_of(&self, source: Source) -> RecordId {
-        match source {
-            Source::Record(record) | Source::Generated(record, _) => record,
-            Source::Placed(place) => self.occurrence(place).record,
-        }
-    }
-
-    fn is_symbol(&self, record: RecordId) -> bool {
-        self.document.index.records[record].ty == self.document.index.ids.symbol
-    }
-
-    fn is_instance(&self, record: RecordId) -> bool {
-        self.document.index.records[record].ty == self.document.index.ids.instance
-    }
-
-    /// Whether a record is kept beside the layers rather than being one: motion, or a variable.
-    fn is_apart(&self, record: RecordId) -> bool {
-        let ids = &self.document.index.ids;
-        let ty = self.document.index.records[record].ty;
-        self.types.is_motion(ty) || ty == ids.variable || ty == ids.variable_set
     }
 }

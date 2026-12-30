@@ -60,6 +60,14 @@
     "proper-lockfile": "4.1.2",
     "valibot": "^1.5.0"
   },
+  "optionalDependencies": {
+    "@open-pencil/cli-darwin-arm64": "workspace:*",
+    "@open-pencil/cli-darwin-x64": "workspace:*",
+    "@open-pencil/cli-linux-x64": "workspace:*",
+    "@open-pencil/cli-linux-x64-musl": "workspace:*",
+    "@open-pencil/cli-windows-arm64": "workspace:*",
+    "@open-pencil/cli-windows-x64": "workspace:*"
+  },
   "devDependencies": {
     "@open-pencil/fig": "workspace:*",
     "@open-pencil/package-artifacts-tools": "workspace:*",

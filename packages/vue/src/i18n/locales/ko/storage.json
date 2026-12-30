@@ -15,6 +15,10 @@
   "endpoint": "엔드포인트",
   "bucket": "버킷",
   "region": "리전",
+  "addressing": "버킷 주소 지정 방식",
+  "addressingPath": "경로 방식 (endpoint/bucket)",
+  "addressingVirtualHosted": "가상 호스팅 방식 (bucket.endpoint)",
+  "addressingHint": "Alibaba Cloud OSS처럼 제공업체가 경로 방식 요청을 거부하면 가상 호스팅 방식을 선택하세요.",
   "accessKeyID": "액세스 키 ID",
   "secretAccessKey": "시크릿 액세스 키",
   "providerS3Description": "AWS S3, Backblaze B2, Cloudflare R2, MinIO 및 호환 저장소"

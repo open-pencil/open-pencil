@@ -1,0 +1,1 @@
+- Undoing Detach instance keeps the layers you put into the instance's slot (#3098).

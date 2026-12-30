@@ -37,6 +37,7 @@ export default defineConfig(
       images: './src/images.ts',
       'instances/index': './src/instances/index.ts',
       'instances/overrides': './src/instances/overrides/index.ts',
+      'interactions/index': './src/interactions/index.ts',
       'motion/index': './src/motion/index.ts',
       'paths/index': './src/paths/index.ts',
       'layout/index': './src/layout/index.ts',

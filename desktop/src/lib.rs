@@ -79,6 +79,10 @@ fn discovery_for_sandbox<R: tauri::Runtime>(
     clippy::expect_used,
     reason = "the app cannot start without its Tauri runtime"
 )]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one list of the app's plugins, state, commands, and event handlers"
+)]
 pub fn run() {
     // Before anything starts GTK or EGL, which read the variable once: WebKitGTK before 2.54.2
     // crashes on Wayland with NVIDIA otherwise (`explicit_sync`).

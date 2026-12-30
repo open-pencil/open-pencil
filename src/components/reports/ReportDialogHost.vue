@@ -14,7 +14,7 @@ const {
   attachDocument,
   hasDocument,
   preparingDocument,
-  documentFailed,
+  documentProblem,
   report,
   preview,
   sending,
@@ -34,7 +34,7 @@ const {
     :email-invalid="emailInvalid"
     :has-document="hasDocument"
     :preparing-document="preparingDocument"
-    :document-failed="documentFailed"
+    :document-problem="documentProblem"
     :preview="preview"
     :can-send="report !== null"
     :sending="sending"

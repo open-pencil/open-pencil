@@ -53,7 +53,10 @@ async function describeFile(file: string) {
 }
 
 const list = defineCommand({
-  meta: { description: 'Show the library a .fig file publishes and the libraries it uses' },
+  meta: {
+    name: 'list',
+    description: 'Show the library a .fig file publishes and the libraries it uses'
+  },
   args: {
     file: { type: 'positional', description: 'Design file', required: true },
     json: { type: 'boolean', description: 'Output as JSON' }
@@ -93,6 +96,7 @@ const list = defineCommand({
 
 const publish = defineCommand({
   meta: {
+    name: 'publish',
     description: 'Publish a .fig file as a component library: the file keeps the published version'
   },
   args: {
@@ -132,6 +136,7 @@ const publish = defineCommand({
 
 export default defineCommand({
   meta: {
+    name: 'libraries',
     description: 'Publish .fig files as component libraries and show the libraries files use'
   },
   subCommands: { list, publish }

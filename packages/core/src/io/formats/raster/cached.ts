@@ -15,7 +15,7 @@ import { makeOffscreenSurface } from '#core/canvas/renderer/tiles/surface-pool'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
 
 import { readSurfacePixels, type RasterPixels } from './surface'
-import { thumbnailFrame, type ThumbnailFit, type ThumbnailFrame } from './thumbnail'
+import { frameBounds, type ThumbnailFit, type ThumbnailFrame } from './thumbnail'
 
 function finalTilesWithoutDotGrid(
   renderer: SkiaRenderer,
@@ -55,7 +55,11 @@ function drawCachedThumbnail<T>(
   if (!someLevelHoldsPage(tiles, contentGeneration)) {
     return null
   }
-  const frame = thumbnailFrame(graph, pageId, size.width, size.height, size.fit)
+  const content = renderer.renderedBounds.contentBounds(
+    graph,
+    graph.getNode(pageId)?.childIds ?? []
+  )
+  const frame = content && frameBounds(content, size.width, size.height, size.fit)
   const pageHasNothingToFrame = !frame
   if (pageHasNothingToFrame) {
     return null

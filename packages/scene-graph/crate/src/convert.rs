@@ -1,12 +1,13 @@
 //! A record's fields as the scene graph's layer holds them, following the reader's conversion
 //! (`nodeChangeToProps` in `packages/fig/src/node-change/convert.ts`). It takes a record with its
 //! instance layers combined, as `Properties::of` gives it, and leaves out what needs the layers
-//! around it, such as bound values and component links.
+//! around it: `bind_page` then shows the values a page's bindings give it, and `tree` has its links.
 //!
 //! The conversion is being ported area by area: `NOT_CONVERTED` in
 //! `packages/fig/tests/helpers/scene-graph-crate/layers.ts` lists the fields still missing.
 
 mod bound_fields;
+mod bound_values;
 mod component;
 mod effect;
 mod export;
@@ -27,6 +28,7 @@ mod timeline;
 mod vector;
 
 pub use bound_fields::BoundFields;
+pub use bound_values::bind_page;
 pub use component::{
     Component, PropertyDefinition, PropertyField, PropertyKind, PropertyReference, SlotSettings,
     SymbolLink, VariantSpec,
@@ -44,6 +46,7 @@ pub use library::{LibraryIdentity, LibrarySource};
 pub use paint::{Fill, GradientStop, ImageFilters, ScaleMode, Shader};
 pub use placement::Placement;
 pub use plugin_data::{Direction, PluginEntry, RelaunchEntry};
+pub(crate) use relative_size::MAX_LENGTH;
 pub use relative_size::{Basis, RelativeSize};
 pub use shape::{Arc, Constraint, Shape, ShapeWithText};
 pub use slide::{Slide, Timing, Transition};
@@ -92,6 +95,9 @@ pub struct Layer {
     #[serde(flatten)]
     pub shape_with_text: Option<ShapeWithText>,
     pub component_id: Option<Id>,
+    /// The scale of the instances the layer is in, its own included, once it is shown in them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub component_scale: Option<f64>,
     pub derived_layout: Option<DerivedLayout>,
     pub export_settings: Vec<ExportSetting>,
     pub guides: Vec<Guide>,
@@ -171,6 +177,7 @@ pub fn layer(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Layer> {
             .symbol_data()
             .and_then(|symbol| symbol.symbol_id.as_ref())
             .map(id_of),
+        component_scale: None,
         export_settings: export::export_settings(record),
         guides: guides::guides(record),
         layout_grids: guides::layout_grids(record),
