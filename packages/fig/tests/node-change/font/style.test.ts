@@ -101,6 +101,25 @@ test('names a range that sets another face without a name by that face, not the 
   expect(written.textData?.styleOverrideTable?.[0]?.fontName?.style).toBe('Bold')
 })
 
+test('distinguishes an explicit family from an inherited one and respects later edits to the saved face', () => {
+  const written = write({
+    fontFamily: 'Inter',
+    styleRuns: [
+      { start: 0, length: 2, style: { fontFamily: 'Inter', italic: false } },
+      { start: 2, length: 3, style: { fontWeight: 700, fontStyle: null } }
+    ]
+  })
+  const read = () => nodeChangeToProps(written, []).styleRuns?.map((run) => run.style)
+  expect(read()).toEqual([
+    { fontFamily: 'Inter', italic: false },
+    { fontWeight: 700, fontStyle: null }
+  ])
+  const range = written.textData?.styleOverrideTable?.[1]
+  if (!range) throw new Error('missing bold range')
+  range.fontName = { family: 'Roboto', style: 'Italic', postscript: '' }
+  expect(read()?.[1]).toMatchObject({ fontFamily: 'Roboto', fontStyle: 'Italic', italic: true })
+})
+
 test('reads a face’s weight and slant from the font data Figma saves beside its glyphs', () => {
   // As Figma desktop saved them (2026-10-30): the weight its font gives each face.
   const text = (family: string, style: string, fontWeight: number, italic = false) =>

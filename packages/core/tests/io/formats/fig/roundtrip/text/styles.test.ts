@@ -16,6 +16,30 @@ beforeAll(async () => {
   await fontManager.markLoaded('Inter', 'Regular', inter)
 })
 
+test('a link follows later font changes while an adjacent bold range keeps its weight', async () => {
+  let graph = new SceneGraph()
+  const hyperlink = { type: 'URL' as const, value: 'https://example.org/' }
+  const label = graph.createNode('TEXT', graph.getPages()[0].id, {
+    text: 'Read more',
+    fontFamily: 'Inter',
+    fontStyle: 'Regular',
+    styleRuns: [
+      { start: 0, length: 4, style: { hyperlink } },
+      { start: 5, length: 4, style: { fontWeight: 700 } }
+    ]
+  })
+  for (const fontFamily of ['Inter', 'Roboto']) {
+    graph.updateNode(label.id, { fontFamily })
+    graph = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+    const text = expectDefined(graph.getNode(label.id))
+    expect(text.fontFamily).toBe(fontFamily)
+    expect(text.styleRuns[0]).toEqual({ start: 0, length: 4, style: { hyperlink } })
+    const bold = text.styleRuns[1].style
+    expect(bold.fontFamily ?? text.fontFamily).toBe(fontFamily)
+    expect(bold).toEqual({ fontWeight: 700 })
+  }
+})
+
 test('keeps auto line height on text that mixes font sizes', async () => {
   const graph = new SceneGraph()
   graph.createNode('TEXT', graph.getPages()[0].id, {
