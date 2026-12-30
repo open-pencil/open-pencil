@@ -8,6 +8,7 @@ import {
   expectOneStep,
   firstPage,
   layerNamed,
+  layersIn,
   putUseInHost,
   reopen,
   selectSlot,
@@ -168,6 +169,32 @@ describe.each(CARD_DOCUMENTS)(
       editor.redoAction()
       expectPasted()
       await reopen(graph)
+    })
+
+    test('another instance changes to go into a slot follows the first edit of the slot', async () => {
+      const { editor, graph, slotId } = await filled(kind)
+      const page = firstPage(graph)
+      const button = graph.createNode('COMPONENT', page, { name: 'Button', y: 900 })
+      graph.createNode('RECTANGLE', button.id, { name: 'Go' })
+      const use = expectDefined(graph.createInstance(button.id, page, { name: 'Button use' }))
+      claimGo(graph, use.id, layerNamed(graph, 'Note', slotId()).id)
+      const expectNote = () => {
+        expect(targetOf(graph, 'Go', use.id)).toBe(layerNamed(graph, 'Note', slotId()))
+        graph.syncInstances(button.id)
+        expect(targetOf(graph, 'Go', use.id)).toBe(layerNamed(graph, 'Note', slotId()))
+      }
+      expectNote()
+      await expectOneStep(editor, () => {
+        editor.select([layerNamed(graph, 'Default', slotId()).id])
+        editor.deleteSelected()
+      })
+      expectNote()
+      editor.undoAction()
+      expectNote()
+      editor.redoAction()
+      expectNote()
+      const opened = await reopen(graph)
+      expect(layersIn(opened, slotOf(opened).id)).toEqual(layersIn(graph, slotId()))
     })
 
     test('pasted into a slot in a frame goes to the instance pasted for the component', async () => {

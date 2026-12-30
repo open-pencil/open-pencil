@@ -1,4 +1,4 @@
-import { omit } from 'es-toolkit/object'
+import { omit, pick } from 'es-toolkit/object'
 import { isEqual } from 'es-toolkit/predicate'
 
 import { unbindComponentProperties } from '../components/properties'
@@ -239,19 +239,37 @@ function copiedConnectorEnds(
     })
 }
 
+/** What an instance claims, its interactions with renamed layers going to them. */
+function claimsWithRenamed(
+  { instanceOverrides }: SceneNode,
+  renames: ReadonlyMap<string, string>
+): InstanceOverrideState {
+  const claims = { ...instanceOverrides, ...createInstanceOverrideState() }
+  const target = (named: string) => renames.get(named) ?? named
+  forEachInstanceOverride(instanceOverrides, (path, field, value) =>
+    setInstanceOverride(claims, path, field, retargetedOverride(field, value, target))
+  )
+  return claims
+}
+
 /** Interactions that go to the renamed layers from outside them, as `copiedConnectorEnds` gives ends. */
 function interactionsWithRenamed(
   graph: SceneGraph,
   renames: ReadonlyMap<string, string>
-): Array<readonly [string, SceneNode['interactions']]> {
+): Array<readonly [string, Pick<SceneNode, 'interactions' | 'instanceOverrides'>]> {
   return [...graph.nodes.values()].flatMap((node) => {
-    if (node.interactions.length === 0 || renames.has(node.id)) {
+    if ((node.interactions.length === 0 && node.type !== 'INSTANCE') || renames.has(node.id)) {
       return []
     }
-    const interactions = mapInteractionReferences(node.interactions, {
-      target: (named) => renames.get(followedLayerId(graph, node, named)) ?? named
-    })
-    return isEqual(interactions, node.interactions) ? [] : [[node.id, interactions] as const]
+    const links = {
+      interactions: mapInteractionReferences(node.interactions, {
+        target: (named) => renames.get(followedLayerId(graph, node, named)) ?? named
+      }),
+      instanceOverrides: claimsWithRenamed(node, renames)
+    }
+    return isEqual(links, pick(node, ['interactions', 'instanceOverrides']))
+      ? []
+      : [[node.id, links] as const]
   })
 }
 
@@ -287,8 +305,8 @@ function turnIntoInstance(graph: SceneGraph, copy: SceneNode, main: SceneNode): 
   for (const [connectorId, ends] of joinedEnds) {
     graph.updateNode(connectorId, ends)
   }
-  for (const [id, interactions] of linked) {
-    graph.updateNode(id, { interactions })
+  for (const [id, links] of linked) {
+    graph.updateNode(id, links)
   }
   graph.updateNode(owner.id, { instanceOverrides: overrides })
   graph.updateNode(copy.id, { ...NO_COMPONENT_IDENTITY, type: 'INSTANCE', componentId: main.id })
