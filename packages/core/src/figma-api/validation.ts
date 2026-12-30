@@ -372,6 +372,8 @@ export function parseFigma<const S extends Schema>(
   method: string,
   property = 'value'
 ): v.InferOutput<S> {
+  if (refusesArray(schema, value))
+    throw invalid(method, 'Expected object, received array', property)
   const result = v.safeParse(schema, value)
   if (result.success) return result.output
   // Wording a choice reads the value again; a value that reads differently the second time, or

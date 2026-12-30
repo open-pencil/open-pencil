@@ -8,6 +8,7 @@
   "copiedProperties": "Propiedades copiadas.",
   "pngClipboardUnavailable": "La exportación PNG al portapapeles no está disponible en este navegador.",
   "openFileFailed": "No se pudo abrir «{name}»: {error}",
+  "fileTooLargeForMemory": "el archivo ocupa {size}, más de lo que cabe en la memoria disponible. Cierra otros documentos o programas e inténtalo de nuevo.",
   "openTourFailed": "No se pudo abrir el recorrido: {error}",
   "viewDiagnostics": "Ver diagnóstico",
   "importedDOMCSS": "Documento DOM/CSS importado.",

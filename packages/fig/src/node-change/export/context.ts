@@ -73,6 +73,7 @@ export interface SceneNodeToKiwiContext {
   /** Reverse index of assigned GUID values ("sessionID:localID") for O(1)
    *  collision detection. Populated alongside every nodeIdToGuid.set() call. */
   assignedGuidValues?: Set<string>
+  missingComponents?: ReadonlySet<string>
   fontDigestMap?: Map<string, Uint8Array>
   varIdToGuid?: Map<string, GUID>
   modeIdToGuid?: Map<string, GUID>
