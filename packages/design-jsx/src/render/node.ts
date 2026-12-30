@@ -5,7 +5,6 @@ import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
-import { canHoldMainComponents, isComponentOrSet } from '@open-pencil/scene-graph/instances'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { clearSlotContent } from '@open-pencil/scene-graph/slots'
 
@@ -35,6 +34,7 @@ import { isTreeNode } from '../tree'
 import type { TreeNode } from '../tree'
 import { isVariable } from '../variables'
 import { requireVariableId, resolveForLayer, variableModes } from '../variables/graph'
+import { createElementLayer } from './layer'
 import type { RenderOrder } from './order'
 import { applyBindings, layerMetadata, preparePropsForRender } from './props'
 import { resolvedArtworkShares, sizedToShares } from './shares'
@@ -513,21 +513,6 @@ function renderOwnElement<Artwork>(
         : null
     }
   }
-}
-
-function createElementLayer(
-  graph: SceneGraph,
-  type: NodeType,
-  parentId: string,
-  overrides: Partial<SceneNode>
-): SceneNode {
-  if (isComponentOrSet({ type }) && !canHoldMainComponents(graph, parentId)) {
-    throw new Error(
-      'An instance cannot hold a main component: render the component on the page, then an ' +
-        '<Instance> of it in the slot'
-    )
-  }
-  return graph.createNode(type, parentId, overrides)
 }
 
 async function renderNodeContent<Artwork>(
