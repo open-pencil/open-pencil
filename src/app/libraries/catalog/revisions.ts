@@ -13,16 +13,41 @@ import { libraryKey } from '@/app/libraries/keys'
  */
 export class LibraryRevisions {
   readonly #revisions = new Map<string, ComponentLibraryRevision>()
+  /**
+   * Reads still running, shared by callers that ask meanwhile. Each catalog has its own, as one
+   * may not reach a library another can.
+   */
+  readonly #reading = new WeakMap<LibraryCatalog, Map<string, Promise<ComponentLibraryRevision>>>()
 
   async read(
     catalog: LibraryCatalog,
     libraryId: string,
     revisionId?: string
   ): Promise<ComponentLibraryRevision> {
-    if (revisionId) {
-      const kept = this.#revisions.get(libraryKey(libraryId, revisionId))
-      if (kept) return kept
+    // The latest version can change between two reads, so only a named one is shared.
+    if (!revisionId) return this.#readFrom(catalog, libraryId)
+    const key = libraryKey(libraryId, revisionId)
+    const kept = this.#revisions.get(key)
+    if (kept) return kept
+    const reading =
+      this.#reading.get(catalog) ?? new Map<string, Promise<ComponentLibraryRevision>>()
+    this.#reading.set(catalog, reading)
+    const running = reading.get(key)
+    if (running) return running
+    const read = this.#readFrom(catalog, libraryId, revisionId)
+    reading.set(key, read)
+    try {
+      return await read
+    } finally {
+      reading.delete(key)
     }
+  }
+
+  async #readFrom(
+    catalog: LibraryCatalog,
+    libraryId: string,
+    revisionId?: string
+  ): Promise<ComponentLibraryRevision> {
     const revision = await catalog.getRevision(libraryId, revisionId)
     this.keep(revision)
     return revision
