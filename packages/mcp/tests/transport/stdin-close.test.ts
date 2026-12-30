@@ -21,8 +21,8 @@ function freePort(): number {
   return port
 }
 
-/** Starts the server and waits until it reports that it is listening. */
-async function startServer(env: Record<string, string>) {
+/** Starts the server without waiting for it to be ready. */
+function spawnServer(env: Record<string, string>) {
   const directory = mkdtempSync(join(tmpdir(), 'op-mcp-stdin-'))
   const child = Bun.spawn(['bun', ENTRY], {
     stdin: 'pipe',
@@ -42,6 +42,12 @@ async function startServer(env: Record<string, string>) {
     child.kill()
     rmSync(directory, { recursive: true, force: true })
   })
+  return child
+}
+
+/** Starts the server and waits until it reports that it is listening. */
+async function startServer(env: Record<string, string>) {
+  const child = spawnServer(env)
   const reader = child.stderr.getReader()
   const decoder = new TextDecoder()
   let output = ''
@@ -61,6 +67,17 @@ describe('closing the standard input of the HTTP server', () => {
 
     expect(await child.exited).toBe(0)
   })
+
+  test('shuts it down when the parent gave up while it was starting', async () => {
+    // Path consent reads the same input, so its end can pass before the server is ready.
+    const child = spawnServer({
+      OPENPENCIL_MCP_EXIT_ON_STDIN_CLOSE: '1',
+      OPENPENCIL_MCP_CONSENT: 'stdio'
+    })
+    await child.stdin.end()
+
+    expect(await child.exited).toBe(0)
+  }, 20_000)
 
   test('leaves a server started by hand running', async () => {
     // Set off explicitly, so a value the test run inherits does not turn it on.

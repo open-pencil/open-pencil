@@ -249,6 +249,20 @@ describe('imageSize', () => {
     expect(imageSize(toUint8Array(IMAGES[0][2]))).toEqual({ width: 37, height: 21 })
     expect(imageSize(new TextEncoder().encode('not an image'))).toBeNull()
   })
+
+  test.each([
+    [1, { width: 37, height: 21 }],
+    [3, { width: 37, height: 21 }],
+    [6, { width: 21, height: 37 }],
+    [8, { width: 21, height: 37 }]
+  ])('gives a JPEG with Exif orientation %i the size it shows at', (orientation, size) => {
+    // An APP1 segment with a little-endian TIFF header and one entry, the orientation.
+    const exif = [0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x49, 0x49, 0x2a, 0, 8, 0, 0, 0]
+    const entry = [1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0]
+    const jpeg = new Uint8Array([0xff, 0xd8, ...exif, ...entry, ...JPEG.slice(2)])
+    expect(imageHeader(jpeg)).toMatchObject({ width: 37, height: 21, orientation })
+    expect(imageSize(jpeg)).toEqual(size)
+  })
 })
 
 describe('isSVGFile', () => {

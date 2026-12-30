@@ -86,10 +86,11 @@ function shiftPathTextGeometry(props: Partial<SceneNode>, dx: number, dy: number
  * geometry by (dx, dy) and compensate with x/y so the design does not jump.
  */
 export function expandPathTextLayoutBox(
-  props: Partial<SceneNode> & { nodeType: string },
+  nodeType: string,
+  props: Partial<SceneNode>,
   data: TextPathData | null
 ): void {
-  if (props.nodeType !== 'TEXT' || !data) return
+  if (nodeType !== 'TEXT' || !data) return
   props.textPathData = data
 
   const width = props.width ?? 0

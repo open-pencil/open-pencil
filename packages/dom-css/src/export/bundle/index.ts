@@ -81,18 +81,22 @@ async function exportStandaloneHTML(
   const stageCSS =
     document.presentation?.css ??
     `.op-stage{position:relative;width:${stage.width}px;height:${stage.height}px;overflow:hidden;background:transparent}`
-  const styled = await styledLayers(document, placed, options.style)
-  const css = `${RESET_CSS}${stageCSS}${document.keyframes?.join('') ?? ''}${styled.css}`
+  const stylesheet = (layers: string) =>
+    `${RESET_CSS}${stageCSS}${document.keyframes?.join('') ?? ''}${layers}`
 
   if (options.assets === 'inline') {
+    const styled = await styledLayers(document, placed, options.style)
     const body = serializeHTML({ ...document, children: styled.nodes })
-    const content = page(styleTag(css), body, document)
+    const content = page(styleTag(stylesheet(styled.css)), body, document)
     return { entrypoint: 'index.html', files: [{ path: 'index.html', content }] }
   }
 
-  // Pictures and animations move into files on the tree, before the page is written once.
+  // Pictures and animations move into files on the tree, before its styles become classes, which
+  // name what they draw.
   const assets = assetFiles(options.assetBasePath)
-  const body = serializeHTML({ ...document, children: styled.nodes.map(assets.extract) })
+  const styled = await styledLayers(document, placed.map(assets.extract), options.style)
+  const css = assets.extractCSS(stylesheet(styled.css), options.assetBasePath)
+  const body = serializeHTML({ ...document, children: styled.nodes })
   const fonts = await fontFaces(document, options)
   const cssPath = `${options.assetBasePath}/openpencil.css`
   const link = `<link rel="stylesheet" href="${escapeAttribute(cssPath)}">`
@@ -100,7 +104,7 @@ async function exportStandaloneHTML(
     entrypoint: 'index.html',
     files: [
       { path: 'index.html', content: page(link, body, document) },
-      { path: cssPath, content: `${fonts.css}${css}` },
+      { path: cssPath, content: `${fonts.css}${assets.inlineImages()}${css}` },
       ...fonts.files,
       ...assets.files
     ]
