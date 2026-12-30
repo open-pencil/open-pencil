@@ -1,38 +1,10 @@
-import { useLocalStorage } from '@vueuse/core'
-import * as v from 'valibot'
 import { toRaw } from 'vue'
 
 import { updateThemeChoice } from '@/app/settings/preferences/appearance'
 import { appPreferences, DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
 
-import type { ThemeDefinition } from './define'
-import { customThemesSchema } from './schema'
-
-const STORAGE_KEY = 'open-pencil:themes:v1'
-
-/**
- * The themes a person made or imported, kept on this device under their own key: they are content,
- * and a write of them can neither carry stale settings nor fail a settings write. Every read, one
- * from another tab included, goes through the schema, which keeps each theme that reads.
- */
-/** Why the last write of the list failed, until the next one; storage that is full refuses it. */
-let lastWriteError: unknown = null
-
-export const customThemes = useLocalStorage<ThemeDefinition[]>(STORAGE_KEY, [], {
-  // Written as it changes, so a save knows at once whether the theme was kept.
-  flush: 'sync',
-  onError: (error) => {
-    lastWriteError = error
-    console.warn('Could not keep the themes on this device', error)
-  },
-  serializer: {
-    read: (text) => {
-      const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), customThemesSchema), text)
-      return parsed.success ? parsed.output : []
-    },
-    write: (themes) => JSON.stringify(themes)
-  }
-})
+import { clearThemeWriteError, customThemes, themeWriteFailed } from '../custom'
+import type { ThemeDefinition } from '../define'
 
 function stored(): ThemeDefinition[] {
   return toRaw(customThemes.value)
@@ -41,9 +13,9 @@ function stored(): ThemeDefinition[] {
 /** Writes the list and reports whether storage kept it; a refused write puts the old list back. */
 function write(next: ThemeDefinition[]): boolean {
   const before = stored()
-  lastWriteError = null
+  clearThemeWriteError()
   customThemes.value = next
-  if (lastWriteError === null) return true
+  if (!themeWriteFailed()) return true
   customThemes.value = before
   return false
 }

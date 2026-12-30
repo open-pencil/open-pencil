@@ -16,14 +16,14 @@ import { DEFAULT_TOOLBAR_LAYOUT, type ToolbarLayout } from '@/app/editor/toolbar
 import { toolbarLayoutSchema } from '@/app/editor/toolbar/schema'
 import { DEFAULT_RECENT_FILES_LIMIT } from '@/app/recent-files/limit'
 import { recentFilesLimitSchema } from '@/app/recent-files/schema'
-import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
-import { accentPreferenceSchema, type AccentPreference } from '@/app/shell/accent/schema'
 import {
   UPDATE_CHANNEL_PREFERENCES,
   type UpdateChannelPreference
 } from '@/app/shell/updater/channel'
 import { DEFAULT_WARM_TABS } from '@/app/tabs/warm/limit'
 import { warmTabsSchema } from '@/app/tabs/warm/schema'
+import { DEFAULT_ACCENT } from '@/app/theme/accent/palette'
+import { accentPreferenceSchema, type AccentPreference } from '@/app/theme/accent/schema'
 
 export const INTERFACE_SCALES = [100, 110, 125, 150] as const
 export type InterfaceScale = (typeof INTERFACE_SCALES)[number]
@@ -440,6 +440,9 @@ export const appPreferences = useLocalStorage<AppPreferences>(
   STORAGE_KEY,
   structuredClone(DEFAULT_APP_PREFERENCES),
   {
+    // Nothing is stored until something changes, so a page that only reads, such as Cloud's or
+    // the metrics dashboard, leaves storage as it found it.
+    writeDefaults: false,
     serializer: {
       read: (text) => {
         const parsed = v.safeParse(v.pipe(v.string(), v.parseJson()), text)

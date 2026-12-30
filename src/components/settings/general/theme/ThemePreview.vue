@@ -2,7 +2,7 @@
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
-import { themeStyle, type ThemeDefinition } from '@/app/shell/theme/define'
+import { themeStyle, type ThemeDefinition } from '@/app/theme/define'
 import theme from '@/theme/settings/theme/preview'
 
 /** A theme drawn small in its own colors, whatever theme the page around it is in. */

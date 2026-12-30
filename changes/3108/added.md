@@ -1,0 +1,1 @@
+- A self-hosted Cloud server's pages take the editor's theme, accent, and appearance when served from the same address.

@@ -2,8 +2,8 @@ import { expect, userEvent, within } from 'storybook/test'
 import { onUnmounted } from 'vue'
 
 import { accentPreference } from '@/app/shell/accent'
-import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
-import { type AccentPreference } from '@/app/shell/accent/schema'
+import { DEFAULT_ACCENT } from '@/app/theme/accent/palette'
+import { type AccentPreference } from '@/app/theme/accent/schema'
 
 import preview from '#storybook/preview'
 

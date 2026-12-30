@@ -11,7 +11,7 @@ import { tv } from 'tailwind-variants'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import type { ThemeDefinition } from '@/app/shell/theme/define'
+import type { ThemeDefinition } from '@/app/theme/define'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'

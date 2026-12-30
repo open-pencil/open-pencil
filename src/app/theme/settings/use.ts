@@ -5,10 +5,10 @@ import type { ThemeAppearance } from '@open-pencil/theme'
 import { updateThemeChoice } from '@/app/settings/preferences/appearance'
 import type { SettingsValidationMessages } from '@/app/settings/validation/schema'
 
-import { deleteCustomTheme, saveCustomTheme } from '../custom'
 import type { ThemeDefinition } from '../define'
-import { exportThemeFile, newThemeId, parseThemeFile } from '../files'
+import { exportThemeFile, newThemeId, parseThemeFile } from './files'
 import { useThemeNameForm } from './form'
+import { deleteCustomTheme, saveCustomTheme } from './themes'
 
 interface ThemeSettingsMessages extends SettingsValidationMessages {
   themeNew: string

@@ -11,8 +11,8 @@ import {
   deriveAccentPalette,
   textSurfaces,
   type AccentTheme
-} from '@/app/shell/accent/palette'
-import { ACCENT_PRESETS } from '@/app/shell/accent/schema'
+} from '@/app/theme/accent/palette'
+import { ACCENT_PRESETS } from '@/app/theme/accent/schema'
 
 const THEMES: AccentTheme[] = ['dark', 'light']
 function primaryOnPanel(tokens: Record<string, string>, theme: AccentTheme): number {

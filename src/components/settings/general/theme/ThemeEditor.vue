@@ -13,9 +13,9 @@ import {
 import { useMessages } from '@open-pencil/vue/i18n'
 import type { PickerCancelCause } from '@open-pencil/vue/primitives/ColorPicker'
 
-import { resolveTheme, type ThemeDefinition } from '@/app/shell/theme/define'
-import type { ThemeSeeds } from '@/app/shell/theme/derive'
-import { THEME_NAME_MAX_LENGTH } from '@/app/shell/theme/schema'
+import { resolveTheme, type ThemeDefinition } from '@/app/theme/define'
+import type { ThemeSeeds } from '@/app/theme/derive'
+import { THEME_NAME_MAX_LENGTH } from '@/app/theme/schema'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'

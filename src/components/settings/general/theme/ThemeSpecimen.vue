@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { themeStyle, type ThemeDefinition } from '@/app/shell/theme/define'
+import { themeStyle, type ThemeDefinition } from '@/app/theme/define'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import theme from '@/theme/settings/theme/specimen'
