@@ -290,3 +290,75 @@ describe('an edit of a component whose placed instance shows another badge', () 
     expect(widths(graph, graph.getChildren(use.id)[1].id)).toEqual(before)
   })
 })
+
+describe('a badge whose width a variable sets, with layers held to its sides', () => {
+  function placedBoundBadges() {
+    const scene = rowPlacedWithWideBadge()
+    const { graph, editor, wide } = scene
+    const sizes = graph.createCollection('Sizes')
+    const width = graph.createVariable('Badge width', 'FLOAT', sizes.id, 96)
+    const held = { y: 4, height: 8, layoutPositioning: 'ABSOLUTE' } as const
+    graph.createNode('RECTANGLE', wide.id, {
+      ...held,
+      name: 'Band',
+      x: 10,
+      width: 76,
+      horizontalConstraint: 'STRETCH'
+    })
+    graph.createNode('RECTANGLE', wide.id, {
+      ...held,
+      name: 'Pin',
+      x: 80,
+      width: 10,
+      horizontalConstraint: 'MAX'
+    })
+    graph.syncInstances(wide.id)
+    graph.bindVariable(wide.id, 'width', width.id)
+    const direct = expectDefined(
+      graph.createInstance(wide.id, graph.getPages()[0].id, { name: 'Direct' }),
+      'direct'
+    )
+    computeAllLayouts(graph)
+    const setWidth = (value: number) =>
+      editor.updateVariableValue(width.id, sizes.defaultModeId, value)
+    return { ...scene, direct, setWidth }
+  }
+
+  function badges(graph: SceneGraph) {
+    const swapped = graph.getChildren(named(graph, 'Placed').id)[1]
+    return [named(graph, 'Wide'), named(graph, 'Direct'), swapped].map((badge) => [
+      badge.width,
+      ...graph.getChildren(badge.id).map(({ x, width }) => [x, width])
+    ])
+  }
+
+  const everyBadge = (width: number) =>
+    Array.from({ length: 3 }, () => [width, [10, width - 20], [width - 16, 10]])
+
+  test('keeps them placed in every instance through a component edit', async () => {
+    const { graph, editor, dot, wide, setWidth } = placedBoundBadges()
+    expect(badges(graph)).toEqual(everyBadge(96))
+
+    setWidth(120)
+    await Promise.resolve()
+    expect(badges(graph)).toEqual(everyBadge(120))
+    for (const id of [dot.id, wide.id]) {
+      editor.updateNodeWithUndo(id, { opacity: 0.5 })
+      await Promise.resolve()
+      expect(badges(graph)).toEqual(everyBadge(120))
+    }
+    expect(badges(await parseFigFile(await exportFigFile(graph)))).toEqual(everyBadge(120))
+
+    const widthAfterUndo = [120, 120, 96]
+    for (const width of widthAfterUndo) {
+      editor.undo.undo()
+      await Promise.resolve()
+      expect(badges(graph)).toEqual(everyBadge(width))
+    }
+    for (const width of [120, 120, 120]) {
+      editor.undo.redo()
+      await Promise.resolve()
+      expect(badges(graph)).toEqual(everyBadge(width))
+    }
+  })
+})
