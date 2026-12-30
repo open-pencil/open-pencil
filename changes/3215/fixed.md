@@ -1,0 +1,1 @@
+- SVG import places a clip on a `<use>` where browsers do, leaves out text inside a `<clipPath>`, and no longer fails on a clip that refers to itself.
