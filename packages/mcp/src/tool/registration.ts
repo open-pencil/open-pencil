@@ -11,6 +11,7 @@ import * as v from 'valibot'
 
 import { toolInputFor } from '@open-pencil/core/tools'
 import { DOCUMENT_KINDS, type DocumentKind } from '@open-pencil/scene-graph'
+import { isRecord } from '@open-pencil/std/records'
 
 import { askPath, type PathConsent } from '#mcp/consent'
 import { MCP_GUIDES } from '#mcp/guides'
@@ -180,8 +181,10 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           const result = await sendRPC({ command: 'tool', args: call }, context.mcpReq.signal)
           const res = result as { ok?: boolean; result?: unknown; error?: string }
           if (res.ok === false) return fail(new Error(res.error))
-          const r = res.result as RPCJSONObject | undefined
-          if (r && filePath && resolvedRoot) {
+          // A script returns whatever it likes, a number or a name included.
+          if (!isRecord(res.result)) return ok(res.result ?? null, def.name)
+          const r = res.result
+          if (filePath && resolvedRoot) {
             const written = await writeToolOutput(
               def.name,
               r,
@@ -193,12 +196,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
             if (written) return written
           }
           // Only an image goes back as one; a PDF stays base64 in the JSON result, as described.
-          if (
-            r &&
-            'base64' in r &&
-            typeof r.mimeType === 'string' &&
-            r.mimeType.startsWith('image/')
-          ) {
+          if ('base64' in r && typeof r.mimeType === 'string' && r.mimeType.startsWith('image/')) {
             const base64 = String(r.base64)
             const bytes = Buffer.byteLength(base64, 'utf8')
             if (bytes > MAX_RESULT_BYTES) {

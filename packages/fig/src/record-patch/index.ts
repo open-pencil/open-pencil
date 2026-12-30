@@ -5,7 +5,6 @@ import {
   type FigDataCompressor,
   type FigFileKind
 } from '@open-pencil/kiwi/fig/container'
-import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import {
   ByteBuffer,
   compileSchema,
@@ -26,6 +25,7 @@ import { mapBlobIndices } from '../node-change/blobs'
 import { guidKey } from './entry'
 import { mergeRecords, type FigRecordPatch } from './merge'
 import { scanMessage } from './scan'
+import { withFigmaTextBinding } from './text-binding'
 
 export {
   entryPathKey,
@@ -58,6 +58,8 @@ export interface FigArchiveRecordInfo {
   imageHashes: string[]
   /** The document record's GUID, as `session:local`. */
   documentId: string | null
+  /** Whether records share a GUID, so a save writes the archive without the repeats. */
+  repeatsRecords: boolean
   /**
    * Variable records the reader leaves out of the document, such as one of a type OpenPencil does
    * not model; a save writes them back as they are.
@@ -126,10 +128,10 @@ export function figArchiveRecordInfo(archive: {
   blobs: readonly Uint8Array[]
   imageHashes: readonly string[]
 }): FigArchiveRecordInfo {
+  const recordIds = archive.records.flatMap((record) => guidKey(record.guid) ?? [])
   return {
-    recordIds: archive.records.flatMap((record) =>
-      record.guid ? [guidToString(record.guid)] : []
-    ),
+    recordIds,
+    repeatsRecords: new Set(recordIds).size < recordIds.length,
     blobCount: archive.blobs.length,
     nextLocalId: highestLocalId(archive.records) + 1,
     imageHashes: [...archive.imageHashes],
@@ -198,8 +200,8 @@ function concat(chunks: readonly Uint8Array[]): Uint8Array {
 
 /**
  * The archive's message with the patch applied, in `messageSchema`, which its records must read
- * the same in. Untouched records and blobs are copied as the bytes they are and only written
- * records are encoded, so the cost follows the edit.
+ * the same in. Untouched records and blobs are copied as the bytes they are, and only written
+ * records and those whose text binding Figma does not follow are encoded.
  */
 export function patchFigMessage(
   messageSchema: Schema,
@@ -210,12 +212,16 @@ export function patchFigMessage(
   const { schema } = codec
   const scanned = scanMessage(codec, dataRaw)
   const recordsPart = scanned.parts.find((part) => part.kind === 'records')
-  // Only the records an edit changed some fields of are decoded; the rest stay bytes.
-  const decode = (bytes: Uint8Array): NodeChange => {
-    if (recordsPart?.kind !== 'records') throw new Error('The archive has no records')
-    return schema.decode(schema.definition(recordsPart.type), new ByteBuffer(bytes))
-  }
-  const merged = mergeRecords(scanned.records, patch, decode)
+  if (recordsPart?.kind !== 'records') throw new Error('The archive has no records')
+  const recordType = recordsPart.type
+  const decode = (bytes: Uint8Array): NodeChange =>
+    schema.decode(schema.definition(recordType), new ByteBuffer(bytes))
+  const records = scanned.records.map((entry) =>
+    entry.bindsPropertyTextAsString
+      ? { ...entry, value: encoded(codec, recordType, withFigmaTextBinding(decode(entry.value))) }
+      : entry
+  )
+  const merged = mergeRecords(records, patch, decode)
   const blobs = (type: string) => [
     ...scanned.blobs,
     ...patch.blobs.map((bytes) => encoded(codec, type, { bytes }))
@@ -275,8 +281,8 @@ export function patchFigArchive(
     metaJSON: input.metaJSON,
     images: [
       ...parts.images.map(([name, data]) => ({ name: `images/${name}`, data })),
-      ...parts.videos.map(([name, data]) => ({ name: `videos/${name}`, data })),
       ...input.images.filter((image) => !archiveImages.has(image.name.replace(/^images\//, '')))
-    ]
+    ],
+    videos: parts.videos
   })
 }

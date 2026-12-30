@@ -10,13 +10,10 @@ use serde::Serialize;
 
 use super::plugin_data;
 use crate::bindings::{
-    Field, PaintList, Target, bindings, consumption_entries, is_unit, named_variable,
-    names_variable,
+    Field, OPACITY_UNIT, PaintList, Scales, Target, bindings, consumption_entries, is_unit,
+    named_variable, names_variable,
 };
 use crate::records::Entries;
-
-/// Figma writes an opacity bound to a number as a percentage; a layer keeps it as a fraction.
-const OPACITY_UNIT: f64 = 0.01;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +23,10 @@ pub struct BoundFields {
     /// What each bound number is multiplied by to give the field's value.
     pub variable_binding_scales: BTreeMap<String, f64>,
     pub variable_assignment_scales: BTreeMap<String, f64>,
+    /// The constants other than 1 the record saves its effects' bindings with, which the scale Figma
+    /// saved into them divides.
+    #[serde(skip)]
+    effect_constants: BTreeMap<String, f64>,
 }
 
 /// The fields an entry speaks for: a layer's, and for a text style the face and paragraph fields
@@ -105,7 +106,15 @@ impl BoundFields {
                 .filter(|binding| !matches!(binding.target, Target::Field(_)))
                 .map(|binding| (binding.target.key(), binding.variable.clone())),
         );
+        let effect_constants = own
+            .iter()
+            .filter(|binding| {
+                matches!(binding.target, Target::Effect { .. }) && !is_unit(binding.multiplier)
+            })
+            .map(|binding| (binding.target.key(), binding.multiplier))
+            .collect();
         Self {
+            effect_constants,
             bound_variables: bound,
             variable_binding_scales: own
                 .iter()
@@ -121,5 +130,26 @@ impl BoundFields {
                 .collect(),
             variable_assignment_scales: BTreeMap::new(),
         }
+    }
+
+    /// Takes the scales the layer's place in its instances gives its bindings.
+    pub(super) fn scale(&mut self, scales: &Scales) {
+        self.variable_binding_scales = self
+            .effect_constants
+            .iter()
+            .map(|(key, constant)| (key.clone(), scales.effect(*constant)))
+            .filter(|(_, scale)| !is_unit(*scale))
+            .collect();
+        for field in Field::NUMERIC {
+            if self.bound_variables.contains_key(field.name()) {
+                let key = field.name().to_owned();
+                self.variable_binding_scales
+                    .insert(key, scales.binding(field));
+            }
+        }
+        self.variable_assignment_scales = scales
+            .assignments()
+            .map(|(field, scale)| (field.name().to_owned(), scale))
+            .collect();
     }
 }

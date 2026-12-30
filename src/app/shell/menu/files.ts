@@ -16,6 +16,7 @@ import { resolveBrowserFileURL } from '@/app/document/io/browser'
 import { readFileModified } from '@/app/document/io/source/modified'
 import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
+import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
 import { rememberRecentFile } from '@/app/recent-files'
 import { toast } from '@/app/shell/ui'
 import { getTabsSnapshot, openFileInNewTab, switchTab } from '@/app/tabs'
@@ -131,7 +132,7 @@ export async function openDesignFileBatch<T>(
       await openItem(item)
     } catch (error) {
       const name = displayName(item)
-      const detail = errorMessage(error)
+      const detail = openFailureMessage(error)
       console.error(`Failed to open ${name}:`, error)
       toast.error(notificationMessages.get().openFileFailed({ name, error: detail }))
     }

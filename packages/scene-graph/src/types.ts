@@ -3,6 +3,7 @@
 import type { ExportFormatId } from './export-format'
 import type { CanvasGuide } from './guides'
 import type { InstanceOverrideState } from './instances/overrides'
+import type { Interaction } from './interactions/types'
 import type { MotionPreset } from './motion/presets'
 import type { KeyframeTrack, MotionTimeline } from './motion/types'
 import type { Color, Matrix, Rect, Vector } from './primitives'
@@ -620,6 +621,12 @@ export interface GridPosition {
   columnSpan: number
   rowSpan: number
 }
+/** Where a layer sits in its grid cell along one axis; `AUTO` is the cell's start. */
+export type GridChildAlign = 'AUTO' | 'MIN' | 'CENTER' | 'MAX'
+/** Whether a grid keeps as many rows as its layers use, or those it is given. */
+export type GridAutoTracks = 'NONE' | 'ROWS'
+/** Whether a grid's layers sit in cells of their own or flow row by row in layer order. */
+export type GridItemsPositioning = 'MANUAL' | 'ROW_AUTO_FLOW'
 export type LayoutAlign = 'MIN' | 'CENTER' | 'MAX' | 'SPACE_BETWEEN'
 export type LayoutCounterAlign = 'MIN' | 'CENTER' | 'MAX' | 'STRETCH' | 'BASELINE'
 export type LayoutAlignSelf = 'AUTO' | 'MIN' | 'CENTER' | 'MAX' | 'STRETCH' | 'BASELINE'
@@ -1064,6 +1071,10 @@ export interface SceneNode {
   gridColumnGap: number
   gridRowGap: number
   gridPosition: GridPosition | null
+  gridAutoTracks: GridAutoTracks
+  gridItemsPositioning: GridItemsPositioning
+  gridChildHorizontalAlign: GridChildAlign
+  gridChildVerticalAlign: GridChildAlign
 
   counterAxisAlignContent: 'AUTO' | 'SPACE_BETWEEN'
   itemReverseZIndex: boolean
@@ -1082,6 +1093,12 @@ export interface SceneNode {
   starInnerRadius: number
   /** The FigJam kind a SHAPE_WITH_TEXT draws; its label is the node's own text. */
   shapeWithTextType: ShapeWithTextType
+  /**
+   * What the layer does in a prototype. A copy in an instance shows its component's with its
+   * owner's claims applied (`interactions/<id>`), and a slide's move to the next is its
+   * `slide.transition` instead.
+   */
+  interactions: Interaction[]
   /** What a slide keeps besides its layers; null on other layers. */
   slide: SlideSettings | null
   /** How the layer comes onto or leaves the slide it is on while presenting; null for none. */
@@ -1449,6 +1466,8 @@ export interface VariableCollection {
   modes: VariableCollectionMode[]
   defaultModeId: string
   variableIds: string[]
+  /** Whether publishing the file as a library leaves the collection out; absent means it does not. */
+  hiddenFromPublishing?: boolean
   /**
    * The attribute that switches a mode with no condition of its own, `data-theme` for
    * `[data-theme="dark"]`. Absent means one named after the collection.
