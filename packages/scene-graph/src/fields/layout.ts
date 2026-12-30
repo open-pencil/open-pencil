@@ -24,6 +24,14 @@ export const AUTO_LAYOUT_FIELDS = [
   'gridRowGap'
 ] as const satisfies readonly (keyof SceneNode)[]
 
+/** How a grid flows its layers and where a layer sits in its cell, which instances always follow. */
+export const GRID_FLOW_FIELDS = [
+  'gridAutoTracks',
+  'gridItemsPositioning',
+  'gridChildHorizontalAlign',
+  'gridChildVerticalAlign'
+] as const satisfies readonly (keyof SceneNode)[]
+
 /** Size limits and relative sizes, which a layer keeps however it is resized. */
 export const SIZE_CONSTRAINT_FIELDS = [
   'minWidth',
@@ -47,6 +55,7 @@ export const LAYOUT_AFFECTING_KEYS: ReadonlySet<string> = new Set([
   'horizontalConstraint',
   'verticalConstraint',
   'gridPosition',
+  ...GRID_FLOW_FIELDS,
   ...SIZE_CONSTRAINT_FIELDS
 ])
 

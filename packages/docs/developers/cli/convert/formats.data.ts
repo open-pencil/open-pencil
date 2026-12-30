@@ -1,5 +1,5 @@
 import { BUILTIN_IO_FORMATS } from '@open-pencil/core/io'
-import { headlessHTMLReader } from '@open-pencil/core/io/formats/html/import'
+import { headlessHTMLReader } from '@open-pencil/core/io/formats/html/reader'
 
 export interface ConvertFormat {
   label: string

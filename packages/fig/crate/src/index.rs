@@ -447,7 +447,7 @@ pub struct Index {
     pub derived: Vec<Derived>,
     /// Pages, in their saved order.
     pub pages: Vec<RecordId>,
-    /// Records left out because an earlier record has their GUID.
+    /// Records left out because a later record has their GUID.
     pub duplicates: u32,
 }
 
@@ -902,6 +902,19 @@ fn position<'m>(record: &Record, message: &'m [u8]) -> &'m [u8] {
     &message[record.position.range()]
 }
 
+/// Leaves the last of the records that share a GUID, as the TypeScript reader does: a component
+/// OpenPencil once saved twice has its misplaced record first.
+fn keep_last(records: &mut TiVec<RecordId, Record>, by_guid: &mut GuidMap<u64, RecordId>) {
+    *records = std::mem::take(records)
+        .into_iter_enumerated()
+        .filter(|(id, record)| by_guid.get(&record.guid) == Some(id))
+        .map(|(_, record)| record)
+        .collect();
+    for (id, record) in records.iter_enumerated() {
+        by_guid.insert(record.guid, id);
+    }
+}
+
 /// Gives each record the range of its children in the list returned, in saved order: positions
 /// compared as text, ties in record order. Variables and their collections are resources, not
 /// layers.
@@ -967,12 +980,9 @@ impl Index {
                         walk.pools.truncate(pooled);
                         return Ok(());
                     }
-                    if by_guid.contains_key(&parsed.guid) {
-                        walk.pools.truncate(pooled);
+                    if by_guid.insert(parsed.guid, records.next_key()).is_some() {
                         duplicates += 1;
-                        return Ok(());
                     }
-                    by_guid.insert(parsed.guid, records.next_key());
                     records.push(Record {
                         guid: parsed.guid,
                         parent: parsed.parent,
@@ -1001,6 +1011,9 @@ impl Index {
             })
             .map_err(|_| crate::Error::Message)?;
         let pools = walk.pools;
+        if duplicates > 0 {
+            keep_last(&mut records, &mut by_guid);
+        }
         let child_list = link_children(&mut records, &by_guid, &ids, message);
         if has_parent_cycle(&records, &by_guid) {
             return Err(crate::Error::ParentCycle);

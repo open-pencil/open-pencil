@@ -1,4 +1,4 @@
-import { isEqual, pick, uniq } from 'es-toolkit'
+import { difference, isEqual, pick } from 'es-toolkit'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 
@@ -34,7 +34,7 @@ export function createNodePreviewActions(
     const originals = new Map<string, Partial<SceneNode>>()
     const targets = new Set<string>()
     const layoutOnly = new Set<string>()
-    const editedBefore = new Map<string, string[]>()
+    const marksAdded = new Map<string, Set<string>>()
     let closed = false
     let endInteraction: (() => void) | undefined
     const subscriptions: Array<() => void> = []
@@ -57,21 +57,44 @@ export function createNodePreviewActions(
     // own layout stops keeping geometry a file saved; cancel takes the marks back.
     function markEdited(node: SceneNode, changes: Partial<SceneNode>) {
       if (graph.isPreservingSourceMetadata) return
-      if (!editedBefore.has(node.id)) editedBefore.set(node.id, node.source.editedFields)
-      node.source.editedFields = uniq([...node.source.editedFields, ...Object.keys(changes)])
+      const marked = node.source.editedFields
+      const added = difference(Object.keys(changes), marked)
+      if (added.length === 0) return
+      marksAdded.set(node.id, new Set([...(marksAdded.get(node.id) ?? []), ...added]))
+      node.source.editedFields = [...marked, ...added]
+    }
+
+    /** Takes back the preview's own marks; other writers' marks made meanwhile stay. */
+    function restoreEditedMarks() {
+      for (const [id, added] of marksAdded) {
+        const node = graph.getNode(id)
+        if (node) {
+          node.source.editedFields = node.source.editedFields.filter((field) => !added.has(field))
+        }
+      }
+      marksAdded.clear()
+    }
+
+    /**
+     * A change someone else makes to a previewed field, such as a collaborator's, is what the
+     * preview starts from now: cancel and undo go back to it, not past it.
+     */
+    function rebase(id: string, changes: Partial<SceneNode>) {
+      const previous = originals.get(id)
+      const node = graph.getNode(id)
+      if (!previous || !node || graph.isApplyingLayout) return
+      const keys = (Object.keys(changes) as (keyof SceneNode)[]).filter((key) =>
+        Object.hasOwn(previous, key)
+      )
+      Object.assign(previous, structuredClone(pick(node, keys)))
+      for (const key of keys) marksAdded.get(id)?.delete(key)
     }
 
     function restoreOriginals() {
       for (const [id, previous] of originals) {
         graph.updateNodePreview(id, structuredClone(previous))
       }
-      for (const [id, fields] of editedBefore) {
-        const node = graph.getNode(id)
-        if (node) {
-          node.source.editedFields = fields
-        }
-      }
-      editedBefore.clear()
+      restoreEditedMarks()
     }
 
     function close() {
@@ -125,6 +148,8 @@ export function createNodePreviewActions(
           if (!isEqual(before, after)) edits.push({ id, before, after })
         }
         close()
+        // The recorded edit marks its fields itself, so undo takes the marks back with the values.
+        restoreEditedMarks()
         if (edits.length === 0) {
           if (originals.size) ctx.requestRender()
           return
@@ -171,6 +196,7 @@ export function createNodePreviewActions(
       subscriptions.push(ctx.onEditorEvent(event, preview.cancel))
     }
     subscriptions.push(
+      ctx.onEditorEvent('node:updated', rebase),
       ctx.onEditorEvent('node:deleted', (id) => {
         if (targets.has(id) || originals.has(id)) preview.cancel()
       })

@@ -94,6 +94,9 @@ export class RenderChunkIndex {
   }
 
   private register(chunk: RenderChunk, graph?: SceneGraph): void {
+    // A layer moved into a split container is built there while its old chunk is still indexed.
+    const replaced = this.chunks.get(chunk.id)
+    if (replaced && replaced !== chunk) this.unregister(replaced)
     this.chunks.set(chunk.id, chunk)
     this.maxBackdropReach = Math.max(this.maxBackdropReach, chunk.backdropReach)
     const ids = this.chunkIdsByNode.get(chunk.nodeId) ?? new Set<string>()

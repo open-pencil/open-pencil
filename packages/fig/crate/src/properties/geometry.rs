@@ -11,6 +11,7 @@ use serde::Deserialize;
 use typed_index_collections::{TiSlice, TiVec};
 
 use super::{Properties, Replay, keeps, maps};
+use crate::constraints::{Axis, constrained, keep_locked_ratio};
 use crate::expand::{FieldFilter, OccurrenceId, Source, Step};
 use crate::index::RecordId;
 use crate::model::{
@@ -125,104 +126,6 @@ impl Placement {
             Some(StackMode::Vertical) => [stretches, grows],
             _ => [false; 2],
         }
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Axis {
-    position: f64,
-    size: f64,
-    flipped: bool,
-}
-
-impl Axis {
-    fn at(position: f64, size: f64) -> Self {
-        Self {
-            position,
-            size,
-            flipped: false,
-        }
-    }
-}
-
-/// `Math.round`, which takes a half up where `f64::round` takes it away from zero.
-fn round_half_up(value: f64) -> f64 {
-    let rounded = value.round();
-    if value - rounded == 0.5 {
-        rounded + 1.0
-    } else {
-        rounded
-    }
-}
-
-/// A layer's position and size along one axis once its parent goes from `before` to `after`.
-fn constrained(
-    constraint: Option<&ConstraintType>,
-    position: f64,
-    size: f64,
-    before: f64,
-    after: f64,
-) -> Axis {
-    let delta = round_half_up(after) - round_half_up(before);
-    match constraint {
-        Some(ConstraintType::Max) => Axis::at(position + delta, size),
-        Some(ConstraintType::Center) => Axis::at(
-            position + round_half_up(after / 2.0) - round_half_up(before / 2.0),
-            size,
-        ),
-        Some(ConstraintType::Stretch) => stretched(position, size, size + delta),
-        Some(ConstraintType::Scale) if before > 0.0 => {
-            let factor = after / before;
-            Axis::at(position * factor, size * factor)
-        }
-        _ => Axis::at(position, size),
-    }
-}
-
-fn stretched(position: f64, size: f64, stretched: f64) -> Axis {
-    if stretched == 0.0 {
-        return Axis::at(position, size);
-    }
-    if stretched > 0.0 {
-        return Axis::at(position, stretched);
-    }
-    Axis {
-        position: position + stretched,
-        size: -stretched,
-        flipped: true,
-    }
-}
-
-fn follows_parent(constraint: Option<&ConstraintType>) -> bool {
-    matches!(
-        constraint,
-        Some(ConstraintType::Stretch | ConstraintType::Scale)
-    )
-}
-
-fn resized_in_place(placed: Axis, size: f64, constraint: Option<&ConstraintType>) -> Axis {
-    match constraint {
-        Some(ConstraintType::Max) => Axis::at(placed.position + placed.size - size, size),
-        Some(ConstraintType::Center) => {
-            Axis::at(placed.position + (placed.size - size) / 2.0, size)
-        }
-        _ => Axis::at(placed.position, size),
-    }
-}
-
-fn keep_locked_ratio(x: Axis, y: Axis, place: &Placement) -> (Axis, Axis) {
-    let (horizontal, vertical) = (place.horizontal.as_ref(), place.vertical.as_ref());
-    let Some(ratio) = place.aspect_ratio() else {
-        return (x, y);
-    };
-    let flexible_x = follows_parent(horizontal);
-    if flexible_x == follows_parent(vertical) {
-        return (x, y);
-    }
-    if flexible_x {
-        (x, resized_in_place(y, x.size / ratio, vertical))
-    } else {
-        (resized_in_place(x, y.size * ratio, horizontal), y)
     }
 }
 
@@ -662,22 +565,23 @@ impl Properties<'_> {
             };
             let transform = geometry[at].transform.unwrap_or(IDENTITY);
             let place = &placement[at];
+            let (horizontal, vertical) = (place.horizontal.as_ref(), place.vertical.as_ref());
             let (x, y) = keep_locked_ratio(
                 constrained(
-                    place.horizontal.as_ref(),
-                    transform[2],
-                    size[0],
+                    Axis::at(transform[2], size[0]),
                     before[0],
                     after[0],
+                    horizontal,
                 ),
                 constrained(
-                    place.vertical.as_ref(),
-                    transform[5],
-                    size[1],
+                    Axis::at(transform[5], size[1]),
                     before[1],
                     after[1],
+                    vertical,
                 ),
-                place,
+                horizontal,
+                vertical,
+                place.aspect_ratio(),
             );
             let resized = [x.size, y.size];
             self.resize(geometry, placement, at, size, resized);

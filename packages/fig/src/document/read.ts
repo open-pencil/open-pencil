@@ -18,8 +18,8 @@ import type { InterpretInstanceOptions } from '../instance-overrides/occurrence/
 import {
   bySavedPosition,
   createSourceIndex,
+  currentRecords,
   idOf,
-  isActiveRecord,
   parentIdOf,
   type InterpreterIndex,
   type SourceIndex
@@ -105,6 +105,7 @@ export function createArchiveDocumentReader(bytes: ArrayBuffer, pageIds?: Readon
     reader: createScopedReader(records, pageIds, liveStyleIds(records.records)),
     blobs: parsed.blobs,
     images: parsed.images,
+    videos: parsed.videos,
     /** The archive's record headers, which carry the identities patching numbers from. */
     records: parsed.nodeChanges
   }
@@ -210,7 +211,7 @@ function isResource(record: NodeChange): boolean {
 /** Records decoded whole up front, as clipboard fragments and in-memory documents are. */
 function wholeRecords(source: readonly NodeChange[]): ReaderRecords {
   const bindingDiagnostics: BindingReferenceDiagnostic[] = []
-  const records = resolveDocumentBindingReferences(source.filter(isActiveRecord), (diagnostic) =>
+  const records = resolveDocumentBindingReferences(currentRecords(source), (diagnostic) =>
     bindingDiagnostics.push(diagnostic)
   )
   const index = createSourceIndex(records)
@@ -257,7 +258,7 @@ function decodeRecord(header: NodeChange): NodeChange {
  * inherited from its ancestors, and style references applied.
  */
 function archiveRecords(headers: readonly NodeChange[]): ReaderRecords {
-  const records = headers.filter(isActiveRecord)
+  const records = currentRecords(headers)
   const index = createSourceIndex(records)
   const normalize = createBindingNormalizer(records)
   const assets = assetIdsByKey(records)

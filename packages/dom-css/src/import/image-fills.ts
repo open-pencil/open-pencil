@@ -1,7 +1,7 @@
 import type { Fill, ImageScaleMode, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { TRANSPARENT } from '@open-pencil/scene-graph/constants'
 import { parseCSSURLs, splitCSSLayers } from '@open-pencil/scene-graph/css'
-import { computeImageHash, imageHeader } from '@open-pencil/scene-graph/images'
+import { computeImageHash, imageSize } from '@open-pencil/scene-graph/images'
 
 import type { DesignElement, DesignResource, DesignStyleDeclaration } from '../types'
 import { borderWidths, contentInsets, type ContentInsets } from './box'
@@ -230,8 +230,8 @@ export function recordRasterMask(
   pictures: BackgroundPicture[]
 ): void {
   const bytes = maskRaster(element)
-  const header = bytes && imageHeader(bytes)
-  if (!bytes || !header) return
+  const size = bytes && imageSize(bytes)
+  if (!bytes || !size) return
   const imageHash = computeImageHash(bytes)
   graph.images.set(imageHash, bytes)
   const first = (property: string) =>
@@ -240,7 +240,7 @@ export function recordRasterMask(
       ?.trim()
   pictures.push({
     nodeId: node.id,
-    image: { kind: 'mask', imageHash, width: header.width, height: header.height },
+    image: { kind: 'mask', imageHash, ...size },
     size: first('mask-size') ?? 'auto',
     position: first('mask-position') ?? '0% 0%',
     repeat: repeatAxes(first('mask-repeat')),
@@ -255,11 +255,11 @@ export function recordRasterMask(
  */
 function backgroundImage(graph: SceneGraph, resource: DesignResource): BackgroundImage | null {
   const { bytes } = resource
-  const header = imageHeader(bytes)
-  if (header) {
+  const size = imageSize(bytes)
+  if (size) {
     const imageHash = computeImageHash(bytes)
     graph.images.set(imageHash, bytes)
-    return { kind: 'raster', imageHash, width: header.width, height: header.height }
+    return { kind: 'raster', imageHash, ...size }
   }
   return resource.contentType === SVG_TYPE
     ? { kind: 'svg', markup: new TextDecoder().decode(bytes) }
