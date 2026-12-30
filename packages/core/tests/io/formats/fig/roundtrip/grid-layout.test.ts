@@ -535,3 +535,32 @@ test('an instance sits in its own cell, whatever its component spans', async () 
     gridChildHorizontalAlign: 'AUTO'
   })
 })
+
+test('an instance that hides layers of automatic rows stays a grid', async () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, {
+    name: 'Rows',
+    width: 100,
+    height: 90,
+    layoutMode: 'GRID',
+    gridTemplateColumns: [columns[1]],
+    gridTemplateRows: [{ sizing: 'FIXED', value: 30 }],
+    gridAutoTracks: 'ROWS'
+  })
+  for (let row = 1; row <= 3; row++) {
+    const gridPosition = { column: 1, row, columnSpan: 1, rowSpan: 1 }
+    graph.createNode('RECTANGLE', component.id, { name: `Row ${row}`, gridPosition })
+  }
+  const instance = expectDefined(graph.createInstance(component.id, page, { name: 'Shorter' }))
+  for (const hidden of graph.getChildren(instance.id).slice(1)) {
+    graph.updateNode(hidden.id, { visible: false })
+    recordInstanceOverride(graph, hidden.id, ['visible'])
+  }
+  graph.updateNode(instance.id, { gridTemplateRows: [{ sizing: 'FIXED', value: 40 }] })
+  recordInstanceOverride(graph, instance.id, ['gridTemplateRows'])
+  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const copy = layer(reopened, 'Shorter')
+  expect(copy).toMatchObject({ layoutMode: 'GRID', gridAutoTracks: 'ROWS' })
+  expect(copy.gridTemplateRows[0]).toEqual({ sizing: 'FIXED', value: 40 })
+})

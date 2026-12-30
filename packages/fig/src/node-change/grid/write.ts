@@ -89,12 +89,13 @@ export function writeGridSizing(
   if (node.layoutMode !== 'GRID') return
   const ids = trackIds(context, counter, node)
   const { tracks } = context.gridLayout(node)
+  const component = context.gridLayout(trackSource(context, node)).tracks
   for (const axis of GRID_AXIS_NAMES) {
     nc[GRID_AXES[axis].sizing] = {
-      // A copy lays out as its component does, so it has no track the component lacks.
-      entries: ids[axis].slice(0, tracks[axis].length).map(({ id }, index) => {
-        const sizing = trackSizing(tracks[axis][index])
-        return { id, trackSize: { minSizing: sizing, maxSizing: sizing } }
+      // A copy that hides layers can show fewer automatic rows, but names all its component has.
+      entries: component[axis].map((track, index) => {
+        const sizing = trackSizing(tracks[axis].at(index) ?? track)
+        return { id: ids[axis][index].id, trackSize: { minSizing: sizing, maxSizing: sizing } }
       })
     }
   }
