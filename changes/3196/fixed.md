@@ -1,1 +1,1 @@
-- Saving a `.fig` file that would not open again fails, names the layer when it is written twice, and keeps the file on disk as it was.
+- Saving a `.fig` file fails and keeps the file on disk as it was when the result would not open again or would hold a layer twice, and names that layer.

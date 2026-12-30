@@ -81,8 +81,7 @@ export function createSourceIndex(changes: readonly NodeChange[]): SourceIndex {
   for (const change of changes) {
     const id = idOf(change)
     if (id === undefined) continue
-    if (sources.has(id))
-      throw new Error(`Duplicate source node ${id}${change.name ? ` (${change.name})` : ''}`)
+    if (sources.has(id)) throw new Error(`Duplicate source node ${id}`)
     sources.set(id, change)
     const parentId = parentIdOf(change)
     if (parentId === undefined) {

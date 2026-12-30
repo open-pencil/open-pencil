@@ -19,7 +19,7 @@ test('records written once pass', () => {
 
 test('a layer written twice is refused by name', () => {
   expect(() => assertOpenableRecords([page, layer, structuredClone(layer)])).toThrow(
-    'The saved file would not open again: Duplicate source node 1:2 (Body)'
+    'The file was not saved because it would hold the same layer twice: "Body" (1:2)'
   )
 })
 
