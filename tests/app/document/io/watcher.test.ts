@@ -1,9 +1,14 @@
 import { expect, jest, test, vi } from 'bun:test'
 
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
+import * as saveTargets from '@/app/document/io/save/targets'
 import { createFileWatcher } from '@/app/document/io/watch/watcher'
+import { createEditorStore } from '@/app/editor/session'
+
+import { settle } from '#tests/helpers/async'
 
 function browserHandle(getFile: () => Promise<File>): FileSystemFileHandle {
   return asDouble<FileSystemFileHandle>({ kind: 'file', name: 'design.fig', getFile })
@@ -129,5 +134,45 @@ test('a late browser watch registration cannot replace the active disposer', asy
   } finally {
     watcher.stopWatchingFile()
     jest.useRealTimers()
+  }
+})
+
+test('a Save As that finishes after its document closes does not watch the new file', async () => {
+  const writing = createDeferred<undefined>()
+  const written = createDeferred<undefined>()
+  const getFile = vi.fn(async () => new File([], 'copy.fig', { lastModified: 1 }))
+  const handle = asDouble<FileSystemFileHandle>({
+    kind: 'file',
+    name: 'copy.fig',
+    getFile,
+    createWritable: async () =>
+      new WritableStream<Uint8Array>({
+        close: () => {
+          writing.resolve(undefined)
+          return written.promise
+        }
+      })
+  })
+  const pick = vi.spyOn(saveTargets, 'chooseBrowserFigSaveHandle').mockResolvedValue(handle)
+  const store = createEditorStore(new SceneGraph())
+  let closed = false
+  try {
+    const saving = store.saveFigFileAs()
+    await writing.promise
+    store.dispose()
+    closed = true
+    jest.useFakeTimers()
+    written.resolve(undefined)
+    expect(await saving).toBe(true)
+    await settle()
+
+    const reads = getFile.mock.calls.length
+    jest.advanceTimersByTime(4_001)
+    expect(getFile).toHaveBeenCalledTimes(reads)
+  } finally {
+    written.resolve(undefined)
+    jest.useRealTimers()
+    pick.mockRestore()
+    if (!closed) store.dispose()
   }
 })

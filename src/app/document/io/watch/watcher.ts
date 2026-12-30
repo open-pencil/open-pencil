@@ -19,6 +19,7 @@ export function createFileWatcher({
 }: FileWatchOptions) {
   let unwatchFile: (() => void) | null = null
   let watchGeneration = 0
+  let disposed = false
 
   function stopWatchingFile() {
     watchGeneration++
@@ -28,6 +29,8 @@ export function createFileWatcher({
 
   async function startWatchingFile() {
     stopWatchingFile()
+    // A save still being written when its tab closes asks for a watch once it ends.
+    if (disposed) return
     const generation = watchGeneration
     const filePath = getFilePath()
     const fileHandle = getFileHandle()
@@ -58,5 +61,11 @@ export function createFileWatcher({
     else stop?.()
   }
 
-  return { startWatchingFile, stopWatchingFile }
+  /** The document closed: its file is watched no more, whatever finishes after. */
+  function disposeFileWatcher() {
+    disposed = true
+    stopWatchingFile()
+  }
+
+  return { startWatchingFile, stopWatchingFile, disposeFileWatcher }
 }
