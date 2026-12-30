@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { useEventListener } from '@vueuse/core'
+import { useElementSize, useEventListener } from '@vueuse/core'
+import { meanBy } from 'es-toolkit'
 import { ContextMenuContent, ContextMenuPortal, PopoverContent, PopoverPortal } from 'reka-ui'
-import { computed, onBeforeUnmount, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 
+import { ZOOM_MAX } from '@open-pencil/core/constants'
 import type { ViewportTransform } from '@open-pencil/core/geometry'
 import type { CommentThread } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { commentPreview } from '@/app/comments/format'
+import { spreadPins } from '@/app/comments/spread'
 import { useComments } from '@/app/comments/use'
 import { useActiveEditorStoreRef, useEditorStore } from '@/app/editor/active-store'
+import { animationsEnabled } from '@/app/shell/motion'
 import { isTabLeave } from '@/app/shell/tab-leave'
 import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
 import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
@@ -62,7 +66,9 @@ const menuCls = useMenuUI({ content: 'min-w-40' })
 const ui = commentsTheme()
 const threadCls = usePopoverUI({ content: ui.card() })
 const draftCls = usePopoverUI({ content: ui.draftCard() })
-const { activeThreadId, draft, showOnCanvas, listShowResolved } = comments
+const { activeThreadId, draft, showOnCanvas, listShowResolved, expandedCluster } = comments
+const activeStore = useActiveEditorStoreRef()
+const ownsComments = computed(() => activeStore.value === store)
 const commenting = computed(() => store.state.activeTool === 'COMMENT')
 
 const { draftText, draftPicked } = comments
@@ -87,45 +93,126 @@ function toScreen(at: Vector) {
   return { left: left + placement.value.panX, top: top + placement.value.panY }
 }
 
+const pinsLayer = useTemplateRef<HTMLElement>('pinsLayer')
+const { width, height } = useElementSize(() => canvasEl)
+// Keep the members mounted until their shared exit animation ends.
+const closing = shallowRef<ReadonlySet<string> | null>(null)
+const returning = shallowRef<string | null>(null)
+
+function collapsePins() {
+  if (ownsComments.value) expandedCluster.value = null
+  closing.value = null
+  returning.value = null
+}
+watch(
+  [expandedCluster, animationsEnabled],
+  ([group, animate], [previous]) => {
+    closing.value = !group && ownsComments.value && animate ? previous : null
+    returning.value = null
+  },
+  { flush: 'sync' }
+)
+watch([() => placement.value.zoom, () => store.state.currentPageId, showOnCanvas], collapsePins)
+
+function finishFold() {
+  if (!closing.value) return
+  returning.value = [...closing.value].join(' ')
+  closing.value = null
+}
+
 const pinDrag = usePinDrag({
   zoom: () => store.state.zoom,
-  onDrop: comments.movePin,
+  onDrop(id, at) {
+    collapsePins()
+    comments.movePin(id, at)
+  },
   onClick: comments.toggleThread
 })
 
 // Pins show unless View → Comments hid them; the Comment tool always shows them, as in Figma.
-const pins = computed(() => {
+const visibleThreads = computed(() => {
+  if (!ownsComments.value || (!showOnCanvas.value && !commenting.value)) return []
+  return comments.threads.value.filter(
+    (thread) =>
+      !thread.deleted &&
+      thread.pageId === store.state.currentPageId &&
+      (!thread.resolved || listShowResolved.value)
+  )
+})
+
+// Only screen offsets are temporary. Follow the layer even while the pins are spread.
+const spread = computed(() => {
+  const group = expandedCluster.value ?? closing.value
+  if (!group) return null
   // Layers move without the comment changing; re-place pins on every scene change.
   void store.state.sceneVersion
-  if (!showOnCanvas.value && !commenting.value) return []
-  const pageId = store.state.currentPageId
-  return comments.threads.value
-    .filter(
-      (thread) =>
-        !thread.deleted && thread.pageId === pageId && (!thread.resolved || listShowResolved.value)
-    )
-    .map((thread) => {
-      const dragged = pinDrag.draggedTo(thread.id)
-      const at = dragged ?? comments.pinPosition(thread)
-      const dragging = dragged !== null
-      const standalone =
-        pinDrag.pressed(thread.id) || dragging || thread.id === activeThreadId.value
-      return { thread, at, dragging, standalone, ...toLayer(at) }
+  const members = visibleThreads.value.filter((thread) => group.has(thread.id))
+  if (members.length < 2) return null
+  const half = COMMENT_PIN_SIZE / 2
+  const anchors = members.map((thread) => toScreen(comments.pinPosition(thread)))
+  const center = {
+    x: meanBy(anchors, (p) => p.left) + half,
+    y: meanBy(anchors, (p) => p.top) - half
+  }
+  const points = spreadPins(members.length, center, { width: width.value, height: height.value })
+  const { panX, panY, zoom } = placement.value
+  return new Map(
+    members.map(({ id }, index) => {
+      const { x, y } = points[index]
+      return [
+        id,
+        {
+          shift: { x: center.x - x, y: center.y - y },
+          at: { x: (x - half - panX) / zoom, y: (y + half - panY) / zoom }
+        }
+      ]
     })
+  )
+})
+
+watch(spread, async (positions) => {
+  if (positions) return
+  if (expandedCluster.value || closing.value) collapsePins()
+  const member = pinsLayer.value?.querySelector<HTMLElement>('[data-spread]:focus')
+  const id = member?.dataset.threadId
+  if (!id) return
+  await nextTick()
+  focusPinOrCluster(id)
+})
+
+const pins = computed(() => {
+  void store.state.sceneVersion
+  return visibleThreads.value.map((thread) => {
+    const dragged = pinDrag.draggedTo(thread.id)
+    const spreadAt = spread.value?.get(thread.id)
+    const at = dragged ?? spreadAt?.at ?? comments.pinPosition(thread)
+    const dragging = dragged !== null
+    const standalone =
+      !!spreadAt || pinDrag.pressed(thread.id) || dragging || thread.id === activeThreadId.value
+    return { thread, at, dragging, standalone, shift: spreadAt?.shift, ...toLayer(at) }
+  })
 })
 
 const { pins: shownPins, clusters } = usePinClusters(pins)
+type CommentCluster = PinCluster<(typeof pins.value)[number]>
 
-const pinsLayer = useTemplateRef<HTMLElement>('pinsLayer')
+function focusPinOrCluster(threadId: string) {
+  // Removing the focused button drops focus to the page. Respect any other focus move.
+  if (document.activeElement && document.activeElement !== document.body) return
+  const id = CSS.escape(threadId)
+  pinsLayer.value
+    ?.querySelector<HTMLElement>(`[data-thread-id="${id}"], [data-cluster~="${id}"]`)
+    ?.focus({ preventScroll: true })
+}
 
-/**
- * A cluster's click zooms in on its pins until they part, as in Figma. Focus on the cluster,
- * which the zoom removes, moves to its first pin, or to the cluster that pin is in now.
- */
-function openCluster(event: MouseEvent, cluster: PinCluster<(typeof pins.value)[number]>) {
+function openCluster(event: MouseEvent, cluster: CommentCluster) {
   const button = event.currentTarget
   if (button instanceof HTMLElement && document.activeElement === button) {
     handFocusOnSplit(button, cluster)
+  }
+  if (needsSpread(cluster)) {
+    expandedCluster.value = new Set(cluster.pins.map((pin) => pin.thread.id))
+    return
   }
   const { bounds, maxZoom } = clusterView(cluster)
   store.zoomToBounds(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height, {
@@ -150,12 +237,7 @@ function handFocusOnSplit(button: HTMLElement, cluster: PinCluster<{ thread: { i
         return
       }
       pendingHandoff?.()
-      // Removing the cluster drops focus to the page; focus anywhere else was the user's move.
-      if (document.activeElement && document.activeElement !== document.body) return
-      const id = CSS.escape(cluster.pins[0].thread.id)
-      pinsLayer.value
-        ?.querySelector<HTMLElement>(`[data-thread-id="${id}"], [data-cluster~="${id}"]`)
-        ?.focus()
+      focusPinOrCluster(cluster.pins[0].thread.id)
     },
     { flush: 'post' }
   )
@@ -165,16 +247,20 @@ function handFocusOnSplit(button: HTMLElement, cluster: PinCluster<{ thread: { i
   }
 }
 
-function clusterLabel(count: number) {
-  return messages.value.clusterCount({ count })
+/** Coincident pins never part. At the zoom limit even distinct pins can still overlap. */
+function needsSpread(cluster: CommentCluster) {
+  const first = cluster.pins[0].at
+  return (
+    cluster.pins.length === 2 ||
+    placement.value.zoom >= ZOOM_MAX ||
+    cluster.pins.every(({ at }) => at.x === first.x && at.y === first.y)
+  )
 }
 
 /**
  * Whether the open card and draft are this document's: the comments follow the tab in front, so an
  * editor kept for a tab in the back never shows them, even on a page with the same ID.
  */
-const activeStore = useActiveEditorStoreRef()
-const ownsComments = computed(() => activeStore.value === store)
 const activePin = computed(() =>
   ownsComments.value ? pins.value.find((pin) => pin.thread.id === activeThreadId.value) : undefined
 )
@@ -207,6 +293,11 @@ const cardReference = computed(() => {
 })
 
 function placeDraft(event: PointerEvent) {
+  if (event.button === 0 && expandedCluster.value) {
+    expandedCluster.value = null
+    comments.closeCard()
+    return
+  }
   if (!commenting.value || event.button !== 0 || !canvasEl) return
   event.preventDefault()
   // With a card open, a click on the canvas only closes it, as in Figma.
@@ -279,9 +370,11 @@ function closeCard() {
         type="button"
         :class="ui.cluster()"
         :style="{ left: `${cluster.left}px`, top: `${cluster.top}px` }"
-        :aria-label="clusterLabel(cluster.pins.length)"
+        :aria-label="messages.clusterCount({ count: cluster.pins.length })"
         :data-cluster="cluster.key"
+        :data-returning="returning === cluster.key || undefined"
         data-slot="comment-cluster"
+        @animationend.self="returning = null"
         @pointerdown.stop
         @mousedown.prevent
         @click.stop="openCluster($event, cluster)"
@@ -300,15 +393,22 @@ function closeCard() {
             :resolved="pin.thread.resolved"
             :dragging="pin.dragging"
             :unread="comments.isUnread(pin.thread.id)"
-            :style="{ left: `${pin.left}px`, top: `${pin.top}px` }"
+            :data-spread="pin.shift ? (closing ? 'closing' : 'open') : undefined"
+            :style="{
+              left: `${pin.left}px`,
+              top: `${pin.top}px`,
+              '--pin-x': `${pin.shift?.x ?? 0}px`,
+              '--pin-y': `${pin.shift?.y ?? 0}px`
+            }"
             :aria-label="pinLabel(pin.thread)"
             :data-thread-id="pin.thread.id"
+            @animationend.self="finishFold"
             @pointerdown.stop="pinDrag.start($event, pin.thread.id, pin.at)"
             @pointermove="pinDrag.move"
             @pointerup="pinDrag.end"
             @pointercancel="pinDrag.end"
             @lostpointercapture="pinDrag.end"
-            @click.stop="pinDrag.click(pin.thread.id)"
+            @click.stop="pinDrag.click($event, pin.thread.id)"
           />
         </AppContextMenuTrigger>
         <ContextMenuPortal>

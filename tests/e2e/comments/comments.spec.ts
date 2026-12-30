@@ -3,6 +3,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { CanvasGuideDriver } from '#tests/helpers/canvas/guides'
+import { tiledEditsDriver } from '#tests/helpers/canvas/tiled-edits/driver'
 import { toolbarToolTestId } from '#tests/helpers/test-ids'
 
 const editor = useEditorSetup()
@@ -375,4 +376,130 @@ test('a pin dragged among others drops on release', async () => {
   const after = expectDefined(await pin.boundingBox(), 'pin bounds after moving away')
   expect(after.x).toBe(dropped.x)
   await expect(editor.page.locator('[data-slot="comment-pin"][data-dragging]')).toHaveCount(0)
+})
+
+test('a count bubble lets you open each thread pinned at the same spot', async () => {
+  const layer = await addRect(12000, 12000)
+  await commentTool().click()
+  const box = expectDefined(await editor.canvas.canvas.boundingBox(), 'canvas bounds')
+  await editor.canvas.setView({
+    panX: box.width / 2 - 12040,
+    panY: box.height / 2 - 12030,
+    zoom: 1
+  })
+  const notes = ['Check the heading', 'Check the spacing']
+  for (const note of notes) {
+    await placeComment(Math.floor(box.width / 2), Math.floor(box.height / 2), note)
+    await editor.page.keyboard.press('Escape')
+  }
+  const bubble = editor.page.locator('[data-slot="comment-cluster"]').filter({ hasText: /^2$/ })
+  await bubble.press('Enter')
+  await expect(pins().filter({ hasText: notes[0] })).toBeFocused()
+  await editor.page.keyboard.press('Escape')
+  await expect(bubble).toBeFocused()
+  await expect(commentTool()).toHaveAttribute('aria-pressed', 'true')
+  await bubble.click()
+  const pin = pins().filter({ hasText: notes[0] })
+  const start = expectDefined(await pin.boundingBox(), 'expanded pin')
+  await tiledEditsDriver(() => editor.page).moveBy(layer, 60, 0)
+  await expect.poll(async () => (await pin.boundingBox())?.x).toBeCloseTo(start.x + 60, 0)
+  await pin.click()
+  await expect(thread()).toContainText(notes[0])
+  await pins().filter({ hasText: notes[1] }).click()
+  await expect(thread()).toContainText(notes[1])
+  await editor.canvas.canvas.click({ position: { x: 220, y: 220 } })
+  await expect(thread()).toHaveCount(0)
+  await expect(bubble).toBeVisible()
+  await expect(editor.page.locator('[data-slot="comment-pin"][data-draft]')).toHaveCount(0)
+  await bubble.press('Enter')
+  await pins().filter({ hasText: notes[1] }).press('Enter')
+  await expect(thread()).toContainText(notes[1])
+  await editor.page.keyboard.press('Escape')
+  for (const note of notes) {
+    const item = items().filter({ hasText: note })
+    await item.hover()
+    await item.locator('[data-command="comment-resolve"]').click()
+    await expect(item).toHaveCount(0)
+  }
+  // No invisible group should consume the next click.
+  await editor.canvas.canvas.click({ position: { x: 220, y: 220 } })
+  await expect(editor.page.locator('[data-slot="comment-pin"][data-draft]')).toBeVisible()
+  await editor.page.keyboard.press('Escape')
+  await editor.page.keyboard.press('Escape')
+  editor.canvas.assertNoErrors()
+})
+
+async function placeStack(count: number, label: string, x: number) {
+  await commentTool().click()
+  const canvas = editor.page.getByTestId('canvas-element')
+  const box = expectDefined(await canvas.boundingBox(), 'canvas bounds')
+  const composer = editor.page.getByRole('textbox', { name: 'Add a comment' })
+  // Target the canvas directly so the count bubble doesn't intercept subsequent presses.
+  for (let i = 1; i <= count; i++) {
+    await canvas.dispatchEvent('pointerdown', {
+      button: 0,
+      clientX: box.x + x,
+      clientY: box.y + 220
+    })
+    await composer.fill(`${label} ${i}.`)
+    await composer.press('Enter')
+    await editor.page.keyboard.press('Escape')
+  }
+  return editor.page.locator('[data-slot="comment-cluster"]').filter({ hasText: String(count) })
+}
+
+test('aborting a drag leaves the expanded pins at their original anchor', async () => {
+  const bubble = await placeStack(3, 'Drag note', 150)
+  const pin = editor.page.getByRole('button', { name: /: Drag note 1\./ })
+  for (const event of ['pointercancel', 'lostpointercapture']) {
+    await bubble.click()
+    await editor.page.mouse.move(0, 0)
+    await pin.hover()
+    const box = expectDefined(await pin.boundingBox(), 'expanded pin')
+    await editor.page.mouse.down()
+    await editor.page.mouse.move(box.x + 120, box.y + 80)
+    await expect(pin).toHaveAttribute('data-dragging')
+    await pin.dispatchEvent(event)
+    await editor.page.mouse.up()
+    await expect(pin).not.toHaveAttribute('data-dragging')
+    await editor.page.keyboard.press('Escape')
+    await expect(bubble).toBeVisible()
+  }
+  await editor.page.keyboard.press('Escape')
+  editor.canvas.assertNoErrors()
+})
+
+test('a large stack expands around its center and previews cover neighboring pins', async () => {
+  const count = 25
+  const bubble = await placeStack(count, 'Stack note', 320)
+  await bubble.click()
+  const stack = pins().filter({ hasText: 'Stack note' })
+  await expect(stack).toHaveCount(count)
+  await stack.first().hover()
+  await expect
+    .poll(() =>
+      stack.evaluateAll(([preview, ...others]) =>
+        others.some((other) => {
+          const { x, y, width, height } = other.getBoundingClientRect()
+          return preview.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+        })
+      )
+    )
+    .toBe(true)
+  await editor.page.mouse.move(0, 0)
+  for (const index of [1, count]) {
+    const text = `Stack note ${index}.`
+    await stack.filter({ hasText: text }).click()
+    await expect(thread()).toContainText(text)
+    await editor.page.keyboard.press('Escape')
+  }
+  await editor.page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(editor.page.locator('html')).toHaveAttribute('data-motion', 'off')
+  await expect(stack).toHaveCount(count)
+  await stack.last().focus()
+  await editor.page.keyboard.press('Escape')
+  await expect(bubble).toBeFocused()
+  await expect(commentTool()).toHaveAttribute('aria-pressed', 'true')
+  await editor.page.emulateMedia({ reducedMotion: null })
+  editor.canvas.assertNoErrors()
 })

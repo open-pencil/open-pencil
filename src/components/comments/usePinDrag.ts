@@ -24,13 +24,13 @@ export function usePinDrag(options: {
   onClick: (threadId: string) => void
 }) {
   const drag = ref<PinDrag | null>(null)
-  // The click that ends a drag only drops the pin; browsers differ on whether it comes at all.
-  let dropped = false
+  // Ignore a pointer click after a drag, even if capture was lost. Keyboard clicks still work.
+  let suppressClick = false
 
   function start(event: PointerEvent, threadId: string, origin: Vector) {
     if (event.button !== 0 || !(event.currentTarget instanceof HTMLElement)) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    dropped = false
+    suppressClick = false
     drag.value = {
       id: threadId,
       startX: event.clientX,
@@ -52,19 +52,16 @@ export function usePinDrag(options: {
     current.at = { x: current.origin.x + dx / zoom, y: current.origin.y + dy / zoom }
   }
 
-  function end() {
+  function end(event: PointerEvent) {
     const current = drag.value
     drag.value = null
     if (!current?.moved) return
-    dropped = true
-    options.onDrop(current.id, current.at)
+    suppressClick = true
+    if (event.type === 'pointerup') options.onDrop(current.id, current.at)
   }
 
-  function click(threadId: string) {
-    if (dropped) {
-      dropped = false
-      return
-    }
+  function click(event: MouseEvent, threadId: string) {
+    if (suppressClick && event.detail > 0) return
     options.onClick(threadId)
   }
 

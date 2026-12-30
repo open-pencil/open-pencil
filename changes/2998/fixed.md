@@ -1,0 +1,1 @@
+- Clicking a comment count on the canvas lets you open each thread even when several pins share the same spot.

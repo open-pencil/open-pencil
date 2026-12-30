@@ -161,8 +161,8 @@ export function appShortcuts(options: KeyboardShortcutOptions): EditorShortcut[]
         return active ? stopFollowingOnEscape(active) : false
       }
     },
-    // An open comment card takes Escape first; with none open the editor's Escape runs.
-    { id: 'close-comment-card', keys: 'Escape', run: () => useComments().closeCard() }
+    // Close the card, then its cluster, before Escape reaches the editor.
+    { id: 'close-comment-card', keys: 'Escape', run: () => useComments().dismiss() }
   ]
 }
 
