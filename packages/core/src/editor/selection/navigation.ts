@@ -1,4 +1,9 @@
-import { generatedFrameOwner, isGeneratedFrame } from '@open-pencil/scene-graph/generated'
+import {
+  generatedFrameKind,
+  generatedFrameOwner,
+  inspectedFrame,
+  isGeneratedFrame
+} from '@open-pencil/scene-graph/generated'
 
 import type { EditorContext } from '#core/editor/types'
 
@@ -16,12 +21,14 @@ export function createSelectionNavigationActions(ctx: EditorContext, select: Sel
   /**
    * Replaces each selected layer that has children with its children, as Figma's Enter does, and
    * keeps the others selected; a selection where none has children stays. A generated frame, such
-   * as a sticky note, has none to offer: its template owns its layers.
+   * as a sticky note, has none to offer: its template owns its layers. One that lets what it drew
+   * be read, as a code component does, offers those.
    */
   function selectChildren() {
     const nodes = selectedNodes()
     const opens = (node: (typeof nodes)[number]) =>
-      !isGeneratedFrame(node) && node.childIds.length > 0
+      (!isGeneratedFrame(node) || generatedFrameKind(node)?.inspects === true) &&
+      node.childIds.length > 0
     if (!nodes.some(opens)) return
     select(nodes.flatMap((node) => (opens(node) ? node.childIds : [node.id])))
   }
@@ -45,7 +52,7 @@ export function createSelectionNavigationActions(ctx: EditorContext, select: Sel
     if (nodes.length === 0) return
     select(
       nodes.map((node) => {
-        if (generatedFrameOwner(ctx.graph, node)) return node.id
+        if (generatedFrameOwner(ctx.graph, node) && !inspectedFrame(ctx.graph, node)) return node.id
         const siblings = node.parentId ? (ctx.graph.getNode(node.parentId)?.childIds ?? []) : []
         const index = siblings.indexOf(node.id)
         if (index === -1) return node.id

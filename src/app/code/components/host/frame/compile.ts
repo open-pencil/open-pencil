@@ -3,6 +3,7 @@ import { uniq } from 'es-toolkit'
 import { transform } from 'sucrase'
 import { compileScript, compileStyle, compileTemplate, parse } from 'vue/compiler-sfc'
 
+import { CODE_SOURCE_ATTRIBUTE, codeSourceText } from '@open-pencil/scene-graph/code-components'
 import { isRecord } from '@open-pencil/std/records'
 
 import type { ComponentFramework } from '@/app/code/components/host/schema'
@@ -25,7 +26,8 @@ function commonJS(code: string, filename: string, jsx: boolean): string {
   return transform(code, {
     transforms: jsx ? ['typescript', 'jsx', 'imports'] : ['typescript', 'imports'],
     jsxRuntime: 'automatic',
-    production: true,
+    // The development runtime is told where each element is written (`mount.ts`).
+    production: false,
     filePath: filename
   }).code
 }
@@ -34,12 +36,44 @@ function commonJS(code: string, filename: string, jsx: boolean): string {
 interface TemplateNode {
   type: number
   tag?: string
-  props?: Array<{ type: number; name: string; value?: { content: string } }>
+  /** What an element is: a native one, a component, a `<slot>`, or a `<template>`. */
+  tagType?: number
+  props?: unknown[]
   children?: unknown[]
+  loc?: { start: { line: number; column: number } }
+}
+
+/** A static attribute or a directive of a template element. */
+interface TemplateProp {
+  type: number
+  name: string
+  value?: { content: string }
 }
 
 const ELEMENT = 1
+const TEXT = 2
 const ATTRIBUTE = 6
+const NATIVE_ELEMENT = 0
+
+/**
+ * Writes on each native element of a Vue template where the file writes it, as the attribute a
+ * rendered layer keeps. A component takes none: it would fall through to its root, over the
+ * root's own.
+ */
+function stampSource(node: unknown): void {
+  if (!isTemplateNode(node) || node.type !== ELEMENT || node.tagType !== NATIVE_ELEMENT) return
+  if (!node.loc || !node.props) return
+  const { line, column } = node.loc.start
+  // The compiler counts columns from one in a template and lines from one in the file.
+  const content = codeSourceText({ line, column })
+  node.props.push({
+    type: ATTRIBUTE,
+    name: CODE_SOURCE_ATTRIBUTE,
+    nameLoc: node.loc,
+    value: { type: TEXT, content, loc: node.loc },
+    loc: node.loc
+  })
+}
 
 function isTemplateNode(value: unknown): value is TemplateNode {
   return isRecord(value) && typeof value.type === 'number'
@@ -54,7 +88,7 @@ function templateSlots(root: unknown): string[] {
   const visit = (node: unknown) => {
     if (!isTemplateNode(node)) return
     if (node.type === ELEMENT && node.tag === 'slot') {
-      const props = node.props ?? []
+      const props = (node.props ?? []) as TemplateProp[]
       const named = props.find((prop) => prop.name === 'name' || prop.name === 'bind')
       if (!named) names.push(DEFAULT_SLOT)
       else if (named.type === ATTRIBUTE && named.value) names.push(named.value.content)
@@ -74,7 +108,12 @@ function compileVue(source: string, filename: string, scope: string): CompiledCo
 
   let code: string
   if (descriptor.scriptSetup) {
-    code = compileScript(descriptor, { id, inlineTemplate: true, genDefaultAs: COMPONENT }).content
+    code = compileScript(descriptor, {
+      id,
+      inlineTemplate: true,
+      genDefaultAs: COMPONENT,
+      templateOptions: { compilerOptions: { nodeTransforms: [stampSource] } }
+    }).content
   } else {
     const script = descriptor.script
       ? compileScript(descriptor, { id, genDefaultAs: COMPONENT })
@@ -83,10 +122,12 @@ function compileVue(source: string, filename: string, scope: string): CompiledCo
     if (descriptor.template) {
       const template = compileTemplate({
         source: descriptor.template.content,
+        // The file's own tree, whose places are counted in the file rather than the template.
+        ast: descriptor.template.ast,
         filename,
         id,
         scoped,
-        compilerOptions: { bindingMetadata: script?.bindings }
+        compilerOptions: { bindingMetadata: script?.bindings, nodeTransforms: [stampSource] }
       })
       const templateError = template.errors.at(0)
       if (templateError) {

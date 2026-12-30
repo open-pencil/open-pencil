@@ -486,6 +486,8 @@
   "colorProfileConvert": "Umwandeln",
   "codeComponentResetProps": "Eigenschaften zurücksetzen",
   "codeComponentAddSlotFrame": "Frame zum Slot hinzufügen",
+  "codeRenderedBy": "Gerendert von {component}",
+  "codeRenderedHint": "Schreibgeschützt. Ändere den Quellcode oder die Eigenschaften der Komponente, um es zu ändern.",
   "spec": "Spec",
   "specEditMarkdown": "Markdown bearbeiten",
   "specCopyMarkdown": "Markdown kopieren",

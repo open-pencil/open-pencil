@@ -486,6 +486,8 @@
   "colorProfileConvert": "Converti",
   "codeComponentResetProps": "Reimposta proprietà",
   "codeComponentAddSlotFrame": "Aggiungi un frame allo slot",
+  "codeRenderedBy": "Renderizzato da {component}",
+  "codeRenderedHint": "Sola lettura. Per cambiarlo, modifica il sorgente o le proprietà del componente.",
   "spec": "Specifica",
   "specEditMarkdown": "Modifica Markdown",
   "specCopyMarkdown": "Copia Markdown",

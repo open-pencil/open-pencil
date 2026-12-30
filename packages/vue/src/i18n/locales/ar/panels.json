@@ -344,6 +344,8 @@
   "colorProfileConvert": "تحويل",
   "codeComponentResetProps": "إعادة تعيين الخصائص",
   "codeComponentAddSlotFrame": "إضافة إطار إلى الفتحة",
+  "codeRenderedBy": "تم العرض بواسطة {component}",
+  "codeRenderedHint": "للقراءة فقط. لتغييره، غيّر مصدر المكوّن أو خصائصه.",
   "spec": "مواصفة",
   "specEditMarkdown": "تحرير Markdown",
   "specCopyMarkdown": "نسخ Markdown",

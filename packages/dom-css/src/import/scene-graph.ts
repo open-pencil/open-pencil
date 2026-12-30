@@ -5,6 +5,7 @@ import { parseCSSAlignSelf, parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { maxOf } from '@open-pencil/std/arrays'
 
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
+import { recordSource } from './attributes/code-source'
 import { COMPONENT_ATTRIBUTES, isMarked, isRekaPart } from './attributes/component'
 import {
   applyBorder,
@@ -277,7 +278,7 @@ function recordElement(
 ) {
   const captured = capturedLayerBox(element, node.type === 'TEXT')
   record(graph, recorded, node, captured)
-  recorded.sources.set(node.id, element)
+  recordSource(recorded.sources, node, element)
   recordCSSTransform(recorded.transforms, node.id, style, captured)
 }
 
