@@ -226,10 +226,10 @@ export function patchFigMessage(
   )
   const merged = mergeRecords(records, patch, decode)
   assertOpenableRecords(
-    merged.map(({ id, type, phase, parentIndex }) => ({
+    merged.map(({ id, type, deleted, parentIndex }) => ({
       guid: id === undefined ? undefined : stringToGuid(id),
       type,
-      phase,
+      phase: deleted ? 'REMOVED' : undefined,
       parentIndex
     }))
   )

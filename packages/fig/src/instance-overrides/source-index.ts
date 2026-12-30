@@ -36,7 +36,7 @@ export function idOf(record: NodeChange): string | undefined {
   return record.guid ? guidToString(record.guid) : undefined
 }
 
-export function isActiveRecord(record: Pick<NodeChange, 'phase'>): boolean {
+function isActiveRecord(record: NodeChange): boolean {
   return record.phase !== 'REMOVED'
 }
 

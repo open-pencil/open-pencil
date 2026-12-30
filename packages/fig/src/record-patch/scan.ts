@@ -11,7 +11,6 @@ import {
 } from '@open-pencil/kiwi/schema-runtime'
 
 import { readFigArchiveParts } from '../archive'
-import { isActiveRecord } from '../instance-overrides/source-index'
 import { guidKey, withoutRepeats, type RecordEntry } from './entry'
 import { bindsPropertyTextAsString } from './text-binding'
 
@@ -37,10 +36,6 @@ export interface ScannedMessage {
   hasBlobs: boolean
 }
 
-function enumName(field: CompiledDefinition['fields'][number], bb: ByteBuffer): string | undefined {
-  return field.definition?.names[bb.readVarUint()]
-}
-
 /** What `readSymbolData` reads into a record's head, under the same names. */
 const SYMBOL_FIELDS: ReadonlySet<string> = new Set([
   'symbolData',
@@ -61,7 +56,6 @@ function scanRecord(
     id: undefined,
     parent: undefined,
     type: undefined,
-    phase: undefined,
     parentIndex: undefined
   }
   for (let id = bb.readVarUint(); id !== 0; id = bb.readVarUint()) {
@@ -76,9 +70,9 @@ function scanRecord(
       head.parentIndex = parentIndex
       head.parent = guidKey(parentIndex?.guid)
     } else if (name === 'type') {
-      head.type = enumName(field, bb)
+      head.type = field.definition?.names[bb.readVarUint()]
     } else if (name === 'phase') {
-      head.phase = enumName(field, bb) as NodeChange['phase']
+      head.deleted = field.definition?.names[bb.readVarUint()] === 'REMOVED'
     } else if (name === 'parameterConsumptionMap' && isText()) {
       head.bindsPropertyTextAsString = bindsPropertyTextAsString(
         schema.read(field, bb) as NodeChange['parameterConsumptionMap']
@@ -144,7 +138,7 @@ export function scannedRecords(bytes: ArrayBuffer): NodeChange[] {
   const parts = readFigArchiveParts(bytes)
   const codec = archiveCodec(parts.schemaDeflated)
   const scanned = scanMessage(codec, parts.dataRaw, true)
-  const current = withoutRepeats(scanned.records).filter(isActiveRecord)
+  const current = withoutRepeats(scanned.records).filter((entry) => !entry.deleted)
   return current.map(
     (entry) =>
       ({

@@ -2,8 +2,6 @@ import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
-import { isActiveRecord } from '../instance-overrides/source-index'
-
 const VARIABLE_TYPES = new Set(['VARIABLE', 'VARIABLE_SET'])
 
 /** A GUID as `session:local`, or undefined when there is none. */
@@ -19,8 +17,8 @@ export interface RecordEntry<Value> {
   id: string | undefined
   parent: string | undefined
   type: string | undefined
-  /** `REMOVED` marks a deleted record, which readers skip. */
-  phase: NodeChange['phase']
+  /** Whether the record is marked deleted, which readers skip. */
+  deleted?: boolean
   parentIndex: NodeChange['parentIndex']
   value: Value
 }
@@ -30,7 +28,7 @@ export function entryOf(record: NodeChange): RecordEntry<NodeChange> {
     id: guidKey(record.guid),
     parent: guidKey(record.parentIndex?.guid),
     type: record.type,
-    phase: record.phase,
+    deleted: record.phase === 'REMOVED',
     parentIndex: record.parentIndex,
     value: record
   }
@@ -50,7 +48,7 @@ export function withoutRepeats<Entry extends RecordEntry<unknown>>(
   for (const entry of entries) {
     if (!entry.id) continue
     const earlier = kept.get(entry.id)
-    if (!earlier || !isActiveRecord(earlier) || isActiveRecord(entry)) kept.set(entry.id, entry)
+    if (!earlier || earlier.deleted || !entry.deleted) kept.set(entry.id, entry)
   }
   return entries.filter((entry) => !entry.id || kept.get(entry.id) === entry)
 }
