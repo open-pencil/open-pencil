@@ -2,18 +2,23 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { hasBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { DECK_TYPES } from '@open-pencil/scene-graph/generated'
 
-function containsControl(graph: SceneGraph, node: SceneNode): boolean {
-  if (hasBehaviour(graph, node)) return true
-  return graph.getChildren(node.id).some((child) => containsControl(graph, child))
+import { changesVariant } from './variants'
+
+function containsLive(graph: SceneGraph, node: SceneNode): boolean {
+  if (hasBehaviour(graph, node) || changesVariant(graph, node)) return true
+  return graph.getChildren(node.id).some((child) => containsLive(graph, child))
 }
 
-/** Whether a layer runs as a live island: one shown that holds a control and is no component. */
+/**
+ * Whether a layer runs as a live island: one shown that holds a control, or an instance an
+ * interaction changes to another variant, and is no component.
+ */
 export function runsAsIsland(graph: SceneGraph, node: SceneNode): boolean {
   return (
     node.visible &&
     node.type !== 'COMPONENT' &&
     node.type !== 'COMPONENT_SET' &&
-    containsControl(graph, node)
+    containsLive(graph, node)
   )
 }
 

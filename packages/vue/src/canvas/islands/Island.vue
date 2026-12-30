@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, h, shallowRef, useTemplateRef, watch } from 'vue'
 
-import { liveTimelineTime, playStateResolver, type LiveInputs } from '@open-pencil/core'
+import {
+  DESIGNED_VARIANTS,
+  liveTimelineTime,
+  playStateResolver,
+  variantStates,
+  type LiveInputs
+} from '@open-pencil/core'
 import { DEFAULT_FONT_FAMILY } from '@open-pencil/core/constants'
 import { maskImage, savedTextElement, vectorElement } from '@open-pencil/core/io'
 import { autoLineHeight } from '@open-pencil/core/layout'
@@ -12,12 +18,13 @@ import { useEditorEvent } from '#vue/editor/events/use'
 
 import { fieldInputLayers } from './controls/fields'
 import { DIALOG_BACKDROP, dialogOpen } from './controls/overlays'
+import { usePlayInteractions } from './interactions'
 import { islandModel } from './model'
 import { renderNode } from './render'
 import { useShadowContainer } from './shadow'
 import { createIslandState, instanceStates } from './state'
 import { useIslandTimeline } from './timeline'
-import { islandTransitions, useIslandMotion } from './transition'
+import { changeTransitions, islandTransitions, useIslandMotion } from './transition'
 
 /**
  * One live island: a top-level layer that holds controls, rendered as DOM in its own shadow
@@ -57,8 +64,8 @@ const timeline = useIslandTimeline(() =>
     ? liveTimelineTime(editor.graph, view, rootId)
     : (editor.presentationTime() ?? liveTimelineTime(editor.graph, editor.state, rootId))
 )
-const transitions = computed(() =>
-  motion.value ? islandTransitions(model.value.graph, rootId, controls.value.values()) : new Map()
+const controlTransitions = computed(() =>
+  islandTransitions(model.value.graph, rootId, controls.value.values())
 )
 const state = shallowRef(createIslandState(controls.value))
 watch(
@@ -76,9 +83,31 @@ const showStates = computed(() => {
   void editor.state.sceneVersion
   return playStateResolver(editor.graph, rootId)
 })
+// The variants "Change to" interactions brought the island's instances to.
+const variants = shallowRef(DESIGNED_VARIANTS)
+const shownLayers = computed(() =>
+  showStates.value(
+    new Map([...variantStates(variants.value), ...instanceStates(controls.value, state.value)])
+  )
+)
+usePlayInteractions(container, {
+  variants,
+  rootId: () => rootId,
+  revision: () => revision,
+  shown: () => shownLayers.value,
+  controlled: (path) => controls.value.has(path)
+})
+const transitions = computed(() =>
+  motion.value
+    ? new Map([
+        ...controlTransitions.value,
+        ...changeTransitions(shownLayers.value, rootId, variants.value)
+      ])
+    : new Map()
+)
 const projection = computed(() => {
   void fontsLoaded.value
-  const graph = showStates.value(instanceStates(controls.value, state.value))
+  const graph = shownLayers.value
   const inputs = fieldInputLayers(graph, rootId, roles.value)
   const transformedIslandRoot = new Set([rootId])
   // The island is laid where the layer is, so the layer is not placed in its parent again.
@@ -111,6 +140,8 @@ function Backdrop() {
     : null
 }
 
+const styles = new Map<string, Record<string, string | undefined>>()
+
 /** The island's layers, rendered from the projection of their current states. */
 function Layers() {
   const { graph, root } = projection.value
@@ -124,6 +155,7 @@ function Layers() {
           state: state.value,
           transitions: transitions.value,
           hidden: faded,
+          styles,
           timeline
         },
         root,

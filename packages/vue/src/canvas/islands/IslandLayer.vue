@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { useElementSize } from '@vueuse/core'
+import { isEqual } from 'es-toolkit'
+import { computed, shallowRef, watch } from 'vue'
 
 import { liveFrames, type EditorState, type LiveInputs } from '@open-pencil/core'
 import type { ViewportTransform } from '@open-pencil/core/geometry'
+import { intersectVisualBounds, rectToVisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import { useEditor } from '#vue/editor/context'
 
@@ -17,7 +20,7 @@ import { useIslandTokens } from './tokens'
 const { view, canvas, drawn } = defineProps<{
   /** The pane's own state: its pan, zoom, and page, and what plays on it. */
   view: LiveInputs & Pick<EditorState, 'panX' | 'panY' | 'zoom' | 'renderVersion'>
-  /** The canvas that wheel gestures over the islands are passed on to. */
+  /** The canvas the islands lie over: its size says which are in view, and it takes their wheel gestures. */
   canvas: HTMLElement | null
   /**
    * The pan and zoom of the canvas's last drawn frame. The islands follow it rather than the
@@ -32,11 +35,38 @@ const live = computed(() => liveFrames(editor.graph, view))
 
 const tokens = useIslandTokens(computed(() => live.value.islands.length > 0))
 
+/** The live islands near the part of the page in view, and those that were, which keep their state. */
+const reached = shallowRef<ReadonlySet<string>>(new Set())
+const { width, height } = useElementSize(() => canvas)
+watch(
+  () => {
+    void editor.state.sceneVersion
+    const { panX, panY, zoom } = placement.value
+    // Up to a screen away, so an island is there before panning brings it into view.
+    const near = rectToVisualBounds({
+      x: (-panX - width.value) / zoom,
+      y: (-panY - height.value) / zoom,
+      width: (width.value * 3) / zoom,
+      height: (height.value * 3) / zoom
+    })
+    const isNear = (id: string) =>
+      intersectVisualBounds(rectToVisualBounds(editor.graph.getAbsoluteBounds(id)), near) !== null
+    return live.value.islands
+      .map(({ id }) => id)
+      .filter((id) => reached.value.has(id) || isNear(id))
+  },
+  (ids) => {
+    if (!isEqual(ids, [...reached.value])) reached.value = new Set(ids)
+  },
+  { immediate: true }
+)
+
 const islands = computed(() => {
   void editor.state.sceneVersion
   // A playing frame dragged on the canvas moves before the drag changes the document.
   if (live.value.inPlace) void view.renderVersion
-  return live.value.islands.map(({ id, run }) => ({
+  const mounted = live.value.islands.filter(({ id }) => reached.value.has(id))
+  return mounted.map(({ id, run }) => ({
     id,
     revision: run.revision,
     position: editor.graph.getAbsolutePosition(id)

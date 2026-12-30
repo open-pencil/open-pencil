@@ -1,6 +1,7 @@
 import { useMutationObserver, usePreferredReducedMotion } from '@vueuse/core'
 import { computed, shallowRef, type ComputedRef } from 'vue'
 
+import { variantTransitions, type PlayVariants } from '@open-pencil/core'
 import {
   transitionCSS,
   transitionDeclarations,
@@ -68,6 +69,23 @@ export function islandTransitions(
     if (transition) transitions.set(control.path, transitionDeclarations(previewCSS(transition)))
   }
   return transitions
+}
+
+/** Each changed instance's declarations for its last change, by path; none for one that is instant. */
+export function changeTransitions(
+  graph: SceneGraph,
+  rootId: string,
+  variants: PlayVariants
+): Map<string, Record<string, string>> {
+  const played = variantTransitions(graph, rootId, variants)
+  return new Map(
+    [...played].map(([path, transition]) => [
+      path,
+      transition
+        ? transitionDeclarations(previewCSS(transition))
+        : { 'transition-property': 'none' }
+    ])
+  )
 }
 
 /** The transition a layer at `path` plays: its nearest control's. */
