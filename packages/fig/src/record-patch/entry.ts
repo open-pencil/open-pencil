@@ -17,6 +17,8 @@ export interface RecordEntry<Value> {
   id: string | undefined
   parent: string | undefined
   type: string | undefined
+  /** Whether the record is marked deleted, which readers skip. */
+  deleted?: boolean
   parentIndex: NodeChange['parentIndex']
   value: Value
 }
@@ -26,6 +28,7 @@ export function entryOf(record: NodeChange): RecordEntry<NodeChange> {
     id: guidKey(record.guid),
     parent: guidKey(record.parentIndex?.guid),
     type: record.type,
+    deleted: record.phase === 'REMOVED',
     parentIndex: record.parentIndex,
     value: record
   }
@@ -33,3 +36,19 @@ export function entryOf(record: NodeChange): RecordEntry<NodeChange> {
 
 export const isVariable = (entry: { type: string | undefined }) =>
   !!entry.type && VARIABLE_TYPES.has(entry.type)
+
+/**
+ * The entries without those a reader passes over for another with the same GUID: it takes the
+ * last live one (`currentRecords`), and a deleted one stays only when none is live.
+ */
+export function withoutRepeats<Entry extends RecordEntry<unknown>>(
+  entries: readonly Entry[]
+): readonly Entry[] {
+  const kept = new Map<string, Entry>()
+  for (const entry of entries) {
+    if (!entry.id) continue
+    const earlier = kept.get(entry.id)
+    if (!earlier || earlier.deleted || !entry.deleted) kept.set(entry.id, entry)
+  }
+  return entries.filter((entry) => !entry.id || kept.get(entry.id) === entry)
+}
