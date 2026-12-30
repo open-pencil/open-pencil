@@ -76,7 +76,10 @@ async function nestedCopies(inBoard: readonly ChainComponent[], swappedInOther: 
     })
     recordInstanceOverride(graph, link.id, ['interactions'])
   }
-  return { editor, graph, dot, shown: inUse('Item') }
+  const componentLayers = [outerUse, mark, middleUse, leafUse, label].filter(
+    ({ id }) => !graph.isDescendant(id, board.id)
+  )
+  return { editor, graph, board, dot, shown: inUse('Item'), componentLayers }
 }
 
 /** The text of `Label` in `item`, and the layers the links there go to. */
@@ -90,21 +93,53 @@ function shownIn(graph: SceneGraph, item: SceneNode) {
 
 function expectOwn(graph: SceneGraph, item: SceneNode, dotId: string): void {
   const inItem = (name: string) => layerNamed(graph, name, item.id).id
-  const leafUse = layerNamed(graph, 'Leaf use', item.id)
+  const leafId = expectDefined(layerNamed(graph, 'Leaf use', item.id).componentId)
   const own = {
     text: 'Own',
-    links: [inItem('Label'), leafUse.componentId, inItem('Mark'), item.id, dotId]
+    links: [inItem('Label'), leafId, inItem('Mark'), item.id, dotId]
   }
   expect(shownIn(graph, item)).toEqual(own)
-  for (const node of [...graph.getAllNodes()]) {
-    if (node.type === 'COMPONENT') graph.syncInstances(node.id)
+  const components = [...graph.getAllNodes()].filter(({ type }) => type === 'COMPONENT')
+  for (const { id } of components) {
+    graph.syncInstances(id)
   }
   expect(shownIn(graph, item)).toEqual(own)
 }
 
+const SUBSETS = CHAIN.reduce<ChainComponent[][]>(
+  (subsets, name) => subsets.flatMap((subset) => [subset, [...subset, name]]),
+  [[]]
+)
+
 describe.each([false, true])(
   'the copy of a component with nested instances, swapped inside: %p',
   (swappedInOther) => {
+    test.each(SUBSETS.map((inBoard) => [inBoard.join(', ') || 'no component', inBoard] as const))(
+      'pasted with %s anew keeps what is changed in it',
+      async (_, inBoard) => {
+        const { editor, graph, board, dot, shown, componentLayers } = await nestedCopies(
+          inBoard,
+          swappedInOther
+        )
+        editor.select([shown, board, dot, ...componentLayers].map(({ id }) => id))
+        const snapshot = expectDefined((await editor.prepareCopy()).snapshot, 'snapshot')
+        editor.clearSelection()
+        await editor.pasteSnapshot(snapshot, { x: 900, y: 900 })
+        const pasted = [...editor.state.selectedIds].map((id) => expectDefined(graph.getNode(id)))
+        const [item, pastedDot] = ['Item', 'Dot'].map((name) =>
+          expectDefined(
+            pasted.find((node) => node.name === name),
+            name
+          )
+        )
+        expectOwn(graph, item, pastedDot.id)
+        editor.undoAction()
+        editor.redoAction()
+        editor.flushComponentSync()
+        expectOwn(graph, expectDefined(graph.getNode(item.id)), pastedDot.id)
+      }
+    )
+
     test('duplicated keeps it too', async () => {
       const { editor, graph, dot, shown } = await nestedCopies([], swappedInOther)
       const clone = editor.duplicateNode(shown, firstPage(graph), { x: 0, y: 900 })

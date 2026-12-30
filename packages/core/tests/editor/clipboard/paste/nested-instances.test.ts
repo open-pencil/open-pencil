@@ -130,3 +130,27 @@ test('an instance copied beside a nested instance names the component copied ins
     partCopyId
   ])
 })
+
+test('an instance copied with a layer of its component keeps what it changed on that layer', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = graph.getPages()[0].id
+  const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
+  const label = graph.createNode('TEXT', badge.id, { name: 'Label', text: 'Hi' })
+  const card = graph.createNode('COMPONENT', page, { name: 'Card', x: 200 })
+  const nested = expectDefined(graph.createInstance(badge.id, card.id, { name: 'Badge use' }))
+  const use = expectDefined(graph.createInstance(card.id, page, { name: 'Use', y: 200 }))
+  const labelIn = (id: string) => instanceLayerId(id, [nested.id, label.id])
+  editor.updateNodeWithUndo(labelIn(use.id), { text: 'Own' })
+
+  editor.select([use.id, nested.id, label.id])
+  const { snapshot } = await editor.prepareCopy()
+  editor.select([page])
+  await editor.pasteSnapshot(expectDefined(snapshot, 'snapshot'))
+  const pasted = [...editor.state.selectedIds].find((id) => graph.getNode(id)?.name === 'Use')
+  const pastedLabel = labelIn(expectDefined(pasted))
+  expect(graph.getNode(pastedLabel)?.text).toBe('Own')
+  graph.syncInstances(badge.id)
+  graph.syncInstances(card.id)
+  expect(graph.getNode(pastedLabel)?.text).toBe('Own')
+})

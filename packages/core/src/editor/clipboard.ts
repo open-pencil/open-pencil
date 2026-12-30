@@ -81,6 +81,18 @@ function copiesAsInstance(graph: SceneGraph, componentId: string, parentId: stri
   )
 }
 
+/** Fills the instances in `instance` that were created before the components they show. */
+function fillNestedInstances(graph: SceneGraph, instance: SceneNode): void {
+  const empty = graph
+    .flattenTree(instance.id)
+    .filter(({ node }) => node.type === 'INSTANCE' && node.childIds.length === 0)
+  for (const componentId of uniq(compact(empty.map(({ node }) => node.componentId)))) {
+    if (graph.getChildren(componentId).length > 0) {
+      graph.syncInstances(componentId)
+    }
+  }
+}
+
 /**
  * A copy of the layer under the same parent, keeping its name as Figma does. A main component
  * outside a component set duplicates as an instance of itself, and the copy of one an instance
@@ -363,7 +375,7 @@ export function createClipboardActions(ctx: EditorContext) {
       tree?: PastedTree
     ) => {
       const shown = ownShownCopies?.get(source.id)
-      const overrides = shown && (() => pastedShownOverrides(shown, componentId, tree))
+      const overrides = shown && (() => pastedShownOverrides(source, shown, componentId, tree))
       const instance = createInstanceLike(
         ctx.graph,
         componentId,
@@ -455,6 +467,7 @@ export function createClipboardActions(ctx: EditorContext) {
         if (!isEqual(instanceOverrides, instance.instanceOverrides)) {
           ctx.graph.updateNode(instance.id, { instanceOverrides })
         }
+        fillNestedInstances(ctx.graph, instance)
       }
       refreshInteractions(ctx.graph, [
         ...pastedLayers.flatMap(([, id]) => ctx.graph.getNode(id) ?? []),
