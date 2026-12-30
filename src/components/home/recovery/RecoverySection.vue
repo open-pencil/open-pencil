@@ -5,6 +5,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useDateFormat } from '@/app/i18n/date'
 import { useNotificationMessages } from '@/app/i18n/notifications'
+import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
 import { toast } from '@/app/shell/ui'
 import { formatStorageBytes } from '@/app/storage/format-bytes'
 import { allTabs } from '@/app/tabs'
@@ -62,7 +63,7 @@ async function restore(snapshot: RecoverableSnapshot): Promise<void> {
     refresh()
     toast.error(
       notifications.value.operationFailed({
-        error: error instanceof Error ? error.message : recovery.value.restoreFailed
+        error: error instanceof Error ? openFailureMessage(error) : recovery.value.restoreFailed
       })
     )
   }
