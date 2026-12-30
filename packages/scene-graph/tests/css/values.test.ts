@@ -55,6 +55,17 @@ describe('parseCSSDeclarations', () => {
       ['font-family', "O'Reilly, 'Arial'"],
       ['top', '0']
     ])
+    expect(
+      parseCSSDeclarations("font-family:O'Reilly;font-size:20px;font-family:O'Reilly")
+    ).toEqual([
+      ['font-family', "O'Reilly"],
+      ['font-size', '20px'],
+      ['font-family', "O'Reilly"]
+    ])
+    expect(parseCSSDeclarations("content:'a;b';font-family:'Arial'")).toEqual([
+      ['content', "'a;b'"],
+      ['font-family', "'Arial'"]
+    ])
   })
 
   test('keeps the spaces CSS does not skip', () => {

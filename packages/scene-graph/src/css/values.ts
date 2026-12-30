@@ -68,17 +68,25 @@ export function cssLayerNodes(nodes: readonly Node[]): Node[][] {
 }
 
 /**
- * The top-level nodes of an inline `style`. A quote inside a word that no other closes is a letter,
- * as in draw.io's unquoted `O'Reilly`, which `parseCSSFontFamily` reads too, not a string that
- * takes every declaration after it. A letter stands in for it, so offsets are those of `css`.
+ * The top-level nodes of an inline `style`. A quote that directly follows a letter or a digit is a
+ * letter, as in draw.io's unquoted `O'Reilly`, which `parseCSSFontFamily` reads too, not the start
+ * of a string that takes the declarations after it. A letter stands in for it, so offsets are
+ * those of `css`.
  */
 function declarationNodes(css: string): Node[] {
   const nodes = valueParser(css).nodes
-  const word = nodes.at(-2)
-  const last = nodes.at(-1)
-  if (last?.type !== 'string' || !last.unclosed) return nodes
-  const quote = last.sourceIndex
-  if (word?.type !== 'word' || word.sourceEndIndex !== quote) return nodes
+  const inWord = nodes.find((node, index) => {
+    const before = nodes.at(index - 1)
+    return (
+      node.type === 'string' &&
+      index > 0 &&
+      before?.type === 'word' &&
+      before.sourceEndIndex === node.sourceIndex &&
+      /[\p{L}\p{N}]$/u.test(before.value)
+    )
+  })
+  if (!inWord) return nodes
+  const quote = inWord.sourceIndex
   return declarationNodes(`${css.slice(0, quote)}_${css.slice(quote + 1)}`)
 }
 
