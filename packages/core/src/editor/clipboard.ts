@@ -16,11 +16,14 @@ import {
   outermostMainComponents,
   parseInstanceLayerId,
   refreshInteractions,
-  shownCopyOverrides,
   shownMainComponent,
+  takenCopyOverrides,
   usedMainComponents
 } from '@open-pencil/scene-graph/instances'
-import { instanceSwapLookup } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  instanceSwapLookup,
+  type InstanceOverrideState
+} from '@open-pencil/scene-graph/instances/overrides'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { linkClonedTrees } from '@open-pencil/scene-graph/transfer'
 import { keepPastedBoundPaints, type AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
@@ -91,7 +94,7 @@ export function duplicateNode(
 ): SceneNode | null {
   const main = shownMainComponent(ctx.graph, node)
   if (main) {
-    const overrides = shownCopyOverrides(ctx.graph, node, main)
+    const overrides = takenCopyOverrides(ctx.graph, node, main)
     return createInstanceLike(ctx.graph, main.id, parentId, { ...node, ...position }, overrides)
   }
   if (copiesAsInstance(ctx.graph, node.id, parentId)) {
@@ -342,7 +345,8 @@ export function createClipboardActions(ctx: EditorContext) {
       createPastedReferences(
         ctx.graph,
         [...liveTrees, ...selectedTrees, ...dependencyTrees],
-        swapProperty
+        swapProperty,
+        currentId
       )
     // Layers of their own get new ids up front, so instances pasted before the components they
     // show still name the new component layers.
@@ -351,6 +355,7 @@ export function createClipboardActions(ctx: EditorContext) {
         if (!isInstanceLayerId(id)) pastedIds.set(id, ctx.graph.nextNodeId(issued))
       }
     }
+    const pastedShown: Array<{ instance: SceneNode; overrides: () => InstanceOverrideState }> = []
     const createLiveInstance = (
       componentId: string,
       source: ClipboardNodeTree,
@@ -358,15 +363,19 @@ export function createClipboardActions(ctx: EditorContext) {
       tree?: PastedTree
     ) => {
       const shown = ownShownCopies?.get(source.id)
+      const overrides = shown && (() => pastedShownOverrides(shown, componentId, tree))
       const instance = createInstanceLike(
         ctx.graph,
         componentId,
         parentId,
         omit(source, ['children']),
-        shown && pastedShownOverrides(shown, tree)
+        overrides?.()
       )
       if (instance) {
         recordPastedInstance(source, instance)
+      }
+      if (instance && overrides) {
+        pastedShown.push({ instance, overrides })
       }
       return instance
     }
@@ -441,10 +450,19 @@ export function createClipboardActions(ctx: EditorContext) {
         const changed = node && omitBy(resolved, (value, key) => isEqual(node[key], value))
         if (changed && !isEmptyObject(changed)) ctx.graph.updateNode(id, changed)
       }
-      refreshInteractions(
-        ctx.graph,
-        pastedLayers.flatMap(([, id]) => ctx.graph.getNode(id) ?? [])
-      )
+      for (const { instance, overrides } of pastedShown) {
+        const instanceOverrides = overrides()
+        if (!isEqual(instanceOverrides, instance.instanceOverrides)) {
+          ctx.graph.updateNode(instance.id, { instanceOverrides })
+        }
+      }
+      refreshInteractions(ctx.graph, [
+        ...pastedLayers.flatMap(([, id]) => ctx.graph.getNode(id) ?? []),
+        ...pastedShown.flatMap(({ instance }) => [
+          instance,
+          ...ctx.graph.flattenTree(instance.id).map(({ node }) => node)
+        ])
+      ])
       for (const { pastedIds } of [...dependencyTrees, ...selectedTrees]) {
         keepPastedBoundPaints(ctx.graph, pastedIds, applied)
       }

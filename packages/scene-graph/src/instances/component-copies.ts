@@ -6,6 +6,8 @@ import { resolvedEnds } from '../connectors/ends'
 import { attachedConnectors } from '../connectors/layout'
 import { cloneNodeProps } from '../copy'
 import type { SceneGraph } from '../graph'
+import { composedOverride } from '../interactions/claims'
+import { mapInteractionReferences } from '../interactions/references'
 import type { ConnectorEndpoint, SceneNode } from '../types'
 import {
   instanceLayerLineage,
@@ -13,7 +15,10 @@ import {
   overrideTarget,
   type OverrideTarget
 } from './addressing'
+import { retargetedOverride } from './adopt'
 import { INSTANCE_ROOT_SYNC_PROPS, instanceFieldOwner, overrideClaim } from './fields'
+import { followedLayerId } from './followed-layer'
+import { refreshInteractions } from './interactions'
 import {
   instanceLayerId,
   isInstanceLayerId,
@@ -24,6 +29,7 @@ import { isComponentOrSet, isShownCopy } from './main-placement'
 import {
   createInstanceOverrideState,
   forEachInstanceOverride,
+  getInstanceOverride,
   hasInstanceOverride,
   setInstanceOverride,
   type InstanceOverrideField,
@@ -60,6 +66,7 @@ function claimedFields(self: InstanceOverrideState['self']): Set<string> {
     [...self.keys()].flatMap((field) => {
       const claim = overrideClaim(field)
       if (claim?.kind === 'binding') return ['boundVariables', 'variableBindingScales']
+      if (claim?.kind === 'interaction') return ['interactions']
       return claim?.kind === 'mode' ? ['variableModes'] : [field]
     })
   )
@@ -67,7 +74,7 @@ function claimedFields(self: InstanceOverrideState['self']): Set<string> {
 
 /**
  * An instance of `componentId` that sits where `like`, a layer showing that component, sits, with
- * `overrides`, which `shownCopyOverrides` gives for a copy of the component.
+ * `overrides`, which `takenCopyOverrides` gives for a copy of the component.
  */
 export function createInstanceLike(
   graph: SceneGraph,
@@ -82,11 +89,15 @@ export function createInstanceLike(
     return !claimed.has(field) && !(owner && claimed.has(owner))
   })
   const own = omit(cloneNodeProps(like, componentId), ['type', ...followed])
-  return graph.createInstance(componentId, parentId, {
+  const instance = graph.createInstance(componentId, parentId, {
     ...own,
     ...NO_COMPONENT_IDENTITY,
     instanceOverrides: overrides
   })
+  if (instance) {
+    refreshInteractions(graph, [instance])
+  }
+  return instance
 }
 
 /** What sources between a copy and the main component it shows override on it, nearest first. */
@@ -103,11 +114,11 @@ function overridesAbove(
 }
 
 /**
- * What an instance of `main` overrides to show what `copy`, a component's copy in an instance,
- * shows: what the outermost instance overrides on it and the layers in it, and what the instances
- * between the two do.
+ * What an instance of `main` in the place of `copy`, a component's copy in an instance, overrides
+ * to show the same: what the outermost instance overrides on it and the layers in it, and what the
+ * instances between the two do.
  */
-export function shownCopyOverrides(
+function shownCopyOverrides(
   graph: SceneGraph,
   copy: SceneNode,
   main: SceneNode
@@ -131,12 +142,38 @@ export function shownCopyOverrides(
   for (const { node, path: layerPath } of [{ node: copy, path: null }, ...layers]) {
     const from = layerPath ? pathFrom(layerPath) : []
     for (const [field, value] of overridesAbove(graph, node, main)) {
-      if (!hasInstanceOverride(overrides, from, field)) {
-        setInstanceOverride(overrides, from, field, value)
-      }
+      const shown = hasInstanceOverride(overrides, from, field)
+        ? composedOverride(field, value, getInstanceOverride(overrides, from, field))
+        : value
+      setInstanceOverride(overrides, from, field, shown)
     }
   }
   return overrides
+}
+
+/**
+ * As `shownCopyOverrides`, for an instance that leaves the one showing `copy`: its interactions
+ * with layers outside the copy go to the ones they meant there.
+ */
+export function takenCopyOverrides(
+  graph: SceneGraph,
+  copy: SceneNode,
+  main: SceneNode
+): InstanceOverrideState {
+  const address = parseInstanceLayerId(copy.id)
+  const taken = createInstanceOverrideState()
+  forEachInstanceOverride(shownCopyOverrides(graph, copy, main), (path, field, value) => {
+    const id =
+      address && path.length > 0
+        ? instanceLayerId(address.owner, [...address.path.slice(0, -1), ...path])
+        : copy.id
+    const target = (named: string) => {
+      const followed = followedLayerId(graph, { id }, named)
+      return graph.isWithin(followed, copy.id) ? named : followed
+    }
+    setInstanceOverride(taken, path, field, retargetedOverride(field, value, target))
+  })
+  return taken
 }
 
 interface CopyLayer {
@@ -202,6 +239,22 @@ function copiedConnectorEnds(
     })
 }
 
+/** Interactions that go to the renamed layers from outside them, as `copiedConnectorEnds` gives ends. */
+function interactionsWithRenamed(
+  graph: SceneGraph,
+  renames: ReadonlyMap<string, string>
+): Array<readonly [string, SceneNode['interactions']]> {
+  return [...graph.nodes.values()].flatMap((node) => {
+    if (node.interactions.length === 0 || renames.has(node.id)) {
+      return []
+    }
+    const interactions = mapInteractionReferences(node.interactions, {
+      target: (named) => renames.get(followedLayerId(graph, node, named)) ?? named
+    })
+    return isEqual(interactions, node.interactions) ? [] : [[node.id, interactions] as const]
+  })
+}
+
 function turnIntoInstance(graph: SceneGraph, copy: SceneNode, main: SceneNode): void {
   const target = overrideTarget(graph, copy)
   if (!target) {
@@ -210,25 +263,32 @@ function turnIntoInstance(graph: SceneGraph, copy: SceneNode, main: SceneNode): 
   const { owner, path } = target
   const layers = copyLayers(graph, copy, target)
   const isInside = layersHold(layers)
-  const overrides = createInstanceOverrideState()
-  forEachInstanceOverride(owner.instanceOverrides, (layerPath, field, value) => {
-    if (!isInside(layerPath)) {
-      setInstanceOverride(overrides, layerPath, field, value)
-    }
-  })
-  forEachInstanceOverride(shownCopyOverrides(graph, copy, main), (layerPath, field, value) =>
-    setInstanceOverride(overrides, [...path, ...layerPath], field, value)
-  )
   const renames = new Map(
     layers.map((layer) => [
       layer.node.id,
       instanceLayerId(owner.id, [...path, ...layer.path.slice(path.length - 1)])
     ])
   )
+  const overrides = createInstanceOverrideState()
+  forEachInstanceOverride(owner.instanceOverrides, (layerPath, field, value) => {
+    if (isInside(layerPath)) {
+      return
+    }
+    const id = layerPath.length > 0 ? instanceLayerId(owner.id, layerPath) : owner.id
+    const target = (named: string) => renames.get(followedLayerId(graph, { id }, named)) ?? named
+    setInstanceOverride(overrides, layerPath, field, retargetedOverride(field, value, target))
+  })
+  forEachInstanceOverride(shownCopyOverrides(graph, copy, main), (layerPath, field, value) =>
+    setInstanceOverride(overrides, [...path, ...layerPath], field, value)
+  )
   const joinedEnds = copiedConnectorEnds(graph, copy, renames)
+  const linked = interactionsWithRenamed(graph, renames)
   graph.renameNodes(renames)
   for (const [connectorId, ends] of joinedEnds) {
     graph.updateNode(connectorId, ends)
+  }
+  for (const [id, interactions] of linked) {
+    graph.updateNode(id, { interactions })
   }
   graph.updateNode(owner.id, { instanceOverrides: overrides })
   graph.updateNode(copy.id, { ...NO_COMPONENT_IDENTITY, type: 'INSTANCE', componentId: main.id })

@@ -13,6 +13,7 @@ import {
   outermostMainComponents,
   parseInstanceLayerId,
   putsMainInInstance,
+  refreshInteractions,
   turnComponentsIntoFrames
 } from '@open-pencil/scene-graph/instances'
 import {
@@ -144,6 +145,13 @@ function showOriginalComponents(g: SceneGraph, source: SceneNode, clone: SceneNo
   const cloned = g.flattenTree(clone.id).map(({ node }) => node)
   const originalIds = g.flattenTree(source.id).map(({ node }) => node.id)
   const toOriginal = new Map(cloned.map(({ id }, index) => [id, originalIds[index]]))
+  const inComponents = new Set(
+    outermostMainComponents(g, clone.id).flatMap(({ id }) => [
+      id,
+      ...g.flattenTree(id).map(({ node }) => node.id)
+    ])
+  )
+  const componentLayers = new Map([...toOriginal].filter(([id]) => inComponents.has(id)))
   const copyId = (id: string) => {
     const address = parseInstanceLayerId(id)
     const path = address?.path.map((layerId) => toOriginal.get(layerId) ?? layerId)
@@ -153,7 +161,8 @@ function showOriginalComponents(g: SceneGraph, source: SceneNode, clone: SceneNo
   const instanceIds = cloned.flatMap(({ id, type }, index) =>
     type === 'INSTANCE' ? [[originalIds[index], id] as const] : []
   )
-  remapCopiedReferences(g, new Map(instanceIds), { aliases: toOriginal })
+  remapCopiedReferences(g, new Map(instanceIds), { aliases: componentLayers })
+  refreshInteractions(g, cloned)
 }
 
 /**

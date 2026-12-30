@@ -5,8 +5,8 @@ import {
   adoptedMissingComponent,
   ownOverrides,
   parseInstanceLayerId,
-  shownCopyOverrides,
-  shownMainComponent
+  shownMainComponent,
+  takenCopyOverrides
 } from '@open-pencil/scene-graph/instances'
 import type { InstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import { resolvedInteractions } from '@open-pencil/scene-graph/interactions'
@@ -67,7 +67,7 @@ export function captureClipboardSnapshot(
         ? graph.getNode(address.owner)
         : undefined
     const main = address && !owners.has(address.owner) ? shownMainComponent(graph, node) : undefined
-    if (main) shownCopies.set(node.id, structuredClone(shownCopyOverrides(graph, node, main)))
+    if (main) shownCopies.set(node.id, structuredClone(takenCopyOverrides(graph, node, main)))
     const inside = new Set(owners).add(node.id)
     if (owner && address) inside.add(owner.id)
     const tree: ClipboardNodeTree = {

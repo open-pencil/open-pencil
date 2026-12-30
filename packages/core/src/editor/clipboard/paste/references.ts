@@ -7,6 +7,7 @@ import {
   overridePathKey,
   parseInstanceLayerId,
   parseOverridePathKey,
+  type CurrentId,
   type InstanceScope
 } from '@open-pencil/scene-graph/instances'
 import {
@@ -89,11 +90,15 @@ function pastedInstanceLayerId(
   return copyLayerId(graph, scope, layer)
 }
 
-/** Resolves a reference in its own tree, then in the first of `treesByPriority` that holds it. */
+/**
+ * Resolves a reference in its own tree, then in the first of `treesByPriority` that holds it, then
+ * in the document, where `currentId` gives the id a layer has since it was copied.
+ */
 export function createPastedReferences(
   graph: SceneGraph,
   treesByPriority: readonly PastedTree[],
-  swapProperty: (propertyId: string) => boolean
+  swapProperty: (propertyId: string) => boolean,
+  currentId: CurrentId
 ) {
   const treeByLayer = new Map<string, PastedTree>()
   for (const tree of treesByPriority) {
@@ -106,7 +111,7 @@ export function createPastedReferences(
   const treeHolding = (id: string, home: PastedTree) =>
     home.layers.has(id) ? home : treeByLayer.get(id)
   const pastedId = (id: string, home?: PastedTree) =>
-    (home ? treeHolding(id, home) : treeByLayer.get(id))?.pastedIds.get(id) ?? id
+    (home ? treeHolding(id, home) : treeByLayer.get(id))?.pastedIds.get(id) ?? currentId(id)
 
   const shownLayers = new Map<string, { id: string; copiedScale: number }>()
 
@@ -131,8 +136,8 @@ export function createPastedReferences(
   }
 
   /** The layer an interaction goes to now, as a connector's end does. */
-  function pastedTarget(id: string, home: PastedTree): string {
-    const shown = home.layers.has(id) ? undefined : shownLayers.get(id)
+  function pastedTarget(id: string, home?: PastedTree): string {
+    const shown = home?.layers.has(id) ? undefined : shownLayers.get(id)
     return shown?.id ?? pastedId(id, home)
   }
 
@@ -211,15 +216,21 @@ export function createPastedReferences(
     return { self: pastedFields(source.instanceOverrides.self), layers: new Map(layers) }
   }
 
-  /** What an instance pasted for a component's copy overrides, by the layers of its component. */
+  /**
+   * What an instance of `componentId` pasted for the component's copy overrides, by the layers of
+   * its component. An interaction with one of those goes to the instance's own copy of it.
+   */
   function pastedShownOverrides(
     overrides: InstanceOverrideState,
+    componentId: string,
     home?: PastedTree
   ): InstanceOverrideState {
+    const isOwn = (id: string) => graph.isWithin(id, componentId)
     return remapInstanceOverrideState(overrides, {
       node: (id) => pastedId(id, home),
       swapProperty,
-      variable: (variableId) => variableId
+      variable: (variableId) => variableId,
+      target: (id) => (isOwn(id) ? id : pastedTarget(id, home))
     })
   }
 
