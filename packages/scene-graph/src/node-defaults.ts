@@ -135,6 +135,7 @@ const LIST_FIELDS = [
   'symbolLinks',
   'variantPropSpecs',
   'exportSettings',
+  'interactions',
   'pluginData',
   'pluginRelaunchData',
   'deletedFrom'
@@ -290,6 +291,7 @@ function defaultFields(type: NodeType) {
     // Figma's: the golden-ratio star, whose inner points line up with its outer ones.
     starInnerRadius: (3 - Math.sqrt(5)) / 2,
     shapeWithTextType: 'SQUARE',
+    interactions: EMPTY_LIST,
     slide: null,
     animation: null,
     keyframeTracks: {},

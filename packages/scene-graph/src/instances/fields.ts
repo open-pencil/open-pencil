@@ -10,6 +10,7 @@ import {
   overriddenBindingField,
   variableModeOverrideCollection
 } from './overrides'
+import { overriddenInteractionId } from './overrides/interactions'
 
 /**
  * How a copy treats one field of the layer it copies. Lengths scale with the copy's
@@ -79,6 +80,8 @@ export const INSTANCE_FIELDS = {
     OVERRIDABLE
   ),
   boundVariables: { role: 'overridable', unapplied: true },
+  // Recorded interaction by interaction (`interactions/<id>`), never as a whole.
+  interactions: { role: 'overridable', unapplied: true },
   // Applied shared styles follow the component unless an instance overrides them.
   ...specs(STYLE_LINK_FIELDS, OVERRIDABLE),
   fillStyleId: { role: 'overridable', owner: 'fills' },
@@ -205,14 +208,15 @@ export function appliesRecordedValue(field: string): boolean {
 /**
  * What an override field claims: a registered field, one binding (`boundVariables/<field>`),
  * the mode one collection is set to (`variableModes/<collection>`), one component property's
- * value on a nested instance (`componentPropertyAssignments/<property>`), or the component a
- * nested instance is swapped to (`componentId`).
+ * value on a nested instance (`componentPropertyAssignments/<property>`), one interaction
+ * (`interactions/<id>`), or the component a nested instance is swapped to (`componentId`).
  */
 export type OverrideClaim =
   | { readonly kind: 'field'; readonly field: InstanceField }
   | { readonly kind: 'binding'; readonly field: string }
   | { readonly kind: 'mode'; readonly collection: string }
   | { readonly kind: 'assignment'; readonly property: string }
+  | { readonly kind: 'interaction'; readonly id: string }
   | { readonly kind: 'swap' }
 
 /** The claim an override field makes, undefined for one the registry does not know. */
@@ -224,5 +228,7 @@ export function overrideClaim(field: string): OverrideClaim | undefined {
   if (collection !== undefined) return { kind: 'mode', collection }
   const property = overriddenAssignmentId(field)
   if (property !== undefined) return { kind: 'assignment', property }
+  const interaction = overriddenInteractionId(field)
+  if (interaction !== undefined) return { kind: 'interaction', id: interaction }
   return instanceFieldSpec(field) ? { kind: 'field', field: field as InstanceField } : undefined
 }

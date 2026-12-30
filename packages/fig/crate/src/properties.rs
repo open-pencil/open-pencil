@@ -17,6 +17,7 @@
 mod claims;
 mod cleared;
 mod geometry;
+mod interactions;
 mod maps;
 mod records;
 mod references;
@@ -253,7 +254,14 @@ pub fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
     let kept = (!only.contains(FieldFilter::INHERITED) || !UNINHERITED.contains(&field))
         && (!only.contains(FieldFilter::REPLACED_COPIES)
-            || !matches!(field, NodeField::FillPaints | NodeField::StyleIdForFill))
+            || !matches!(
+                field,
+                NodeField::FillPaints
+                    | NodeField::StyleIdForFill
+                    // The record lists the replaced component's interactions with its own, which
+                    // its claims hold.
+                    | NodeField::PrototypeInteractions
+            ))
         && (!only.contains(FieldFilter::SCALED) || SCALED_FIELDS.contains(&field))
         && (!only.contains(FieldFilter::SIZE) || field == NodeField::Size)
         && (!only.contains(FieldFilter::MODES) || field == NodeField::VariableModeBySetMap);
