@@ -4,6 +4,7 @@ import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { recordOwnContent } from '@open-pencil/scene-graph/instances'
+import { interactionTargetIds, type Interaction } from '@open-pencil/scene-graph/interactions'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import {
@@ -110,6 +111,45 @@ describe('collab component instances', () => {
           expect([copy.text, copy.opacity]).toEqual(['Default', 0.5])
           expect(getNodeOrThrow(shown, label.id).text).toBe('Own')
         }
+      },
+      { bindGraphEvents: true }
+    )
+  })
+
+  test('a peer’s edit of a main’s interactions reaches its instances and leaves them the default', async () => {
+    await withSyncedStores(
+      async (stores) => {
+        const { graph } = stores.hostStore
+        const { label, instance } = createOwnContentMain(graph, 'Own')
+        const [first, second] = ['First', 'Second'].map((name) =>
+          graph.createNode('FRAME', graph.getPages()[0].id, { name })
+        )
+        const goTo = (targetId: string): Interaction[] => [
+          {
+            id: '5:1',
+            trigger: { type: 'ON_CLICK' },
+            actions: [{ type: 'LINK', navigation: 'NAVIGATE', targetId, transition: null }]
+          }
+        ]
+        graph.updateNode(label.id, { interactions: goTo(first.id) })
+        const shown = () =>
+          [graph, stores.peerStore.graph].map((shared) => {
+            const [copy] = shared.getChildren(instance.id)
+            return [copy.text, ...interactionTargetIds(copy.interactions)]
+          })
+        stores.hostSync.syncAllNodesToYjs()
+        await settleAll()
+        expect(shown()).toEqual([
+          ['Default', first.id],
+          ['Default', first.id]
+        ])
+
+        stores.peerStore.updateNodeWithUndo(label.id, { interactions: goTo(second.id) })
+        await settleAll()
+        expect(shown()).toEqual([
+          ['Default', second.id],
+          ['Default', second.id]
+        ])
       },
       { bindGraphEvents: true }
     )
