@@ -5,6 +5,7 @@ import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
 import { applyFontFeaturesToKiwi } from '../font/features'
 import { figmaStyleName, standardStyleNamer, type StyleNamer } from '../font/style'
 import { stringToFigmaAxisTag } from '../font/variations'
+import { styleIDsByCodePoint } from '../style/runs'
 import { exportTextLines } from './lines'
 import { figmaDecorationLength, figmaLetterSpacing, figmaLineHeight } from './values'
 
@@ -118,7 +119,7 @@ export function exportTextData(
     characters: node.text,
     lines: paragraphs.lines
   }
-  if (node.styleRuns.length > 0) data.characterStyleIDs = charIds
+  if (node.styleRuns.length > 0) data.characterStyleIDs = styleIDsByCodePoint(node.text, charIds)
   if (overrideTable.length > 0) data.styleOverrideTable = overrideTable
   return data
 }
