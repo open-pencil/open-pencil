@@ -1,0 +1,1 @@
+- Importing an HTML file through the CLI or a web page from its URL keeps the gradients an inline SVG names in its `fill` and `stroke` attributes.
