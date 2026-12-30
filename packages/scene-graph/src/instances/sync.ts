@@ -162,12 +162,7 @@ export function syncCopy(
     updates.boundVariables ?? instChild.boundVariables,
     (key) => driven.has(key)
   )
-  recorded.interactions = shownInteractions(
-    graph,
-    compChild,
-    updates.componentId ?? instChild.componentId,
-    overridden
-  )
+  recorded.interactions = shownInteractions(graph, compChild, shown, overridden)
   const placement = copySyncedFields(graph, updates, instChild, source, {
     compParent,
     instParent,
