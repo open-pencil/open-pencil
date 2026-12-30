@@ -18,6 +18,7 @@
   "xPaths": "XPaths",
   "pngClipboardUnavailable": "A exportação de PNG para a área de transferência não está disponível neste navegador.",
   "openFileFailed": "Não foi possível abrir “{name}”: {error}",
+  "fileTooLargeForMemory": "o arquivo tem {size}, mais do que cabe na memória disponível. Feche outros documentos ou programas e tente novamente.",
   "openTourFailed": "Não foi possível abrir o tour: {error}",
   "viewDiagnostics": "Ver diagnóstico",
   "importedDOMCSS": "Documento DOM/CSS importado.",

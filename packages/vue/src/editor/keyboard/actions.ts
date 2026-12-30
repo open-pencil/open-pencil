@@ -3,6 +3,7 @@ import { generatedFrameText } from '@open-pencil/scene-graph/generated'
 import { randomHex } from '@open-pencil/std/random'
 
 import type { useEditorCommands } from '#vue/editor/commands'
+import { exitImageCrop, isImageCropDragging } from '#vue/shared/input/image-crop/mode'
 
 import { focusedPlayingFrame } from './focus'
 
@@ -37,6 +38,10 @@ export function createEditorKeyActions({ editor, runCommand }: EditorKeyActionsO
   }
 
   function confirmOrEditSelection() {
+    if (editor.state.imageCropEdit) {
+      exitImageCrop(editor, true)
+      return
+    }
     if (editor.state.nodeEditState) {
       editor.exitNodeEditMode(true)
       return
@@ -66,40 +71,46 @@ export function createEditorKeyActions({ editor, runCommand }: EditorKeyActionsO
   }
 
   function escapeOrDeselect() {
-    if (editor.leaveCanvasView()) return
+    if (isImageCropDragging(editor)) return false
+    if (editor.state.imageCropEdit) {
+      exitImageCrop(editor)
+      return true
+    }
+    if (editor.leaveCanvasView()) return true
     // From a control in a frame played in place, Escape stops the frame, as it leaves preview.
     const playing = focusedPlayingFrame(editor)
     if (playing !== null) {
       editor.stopFrame(playing)
-      return
+      return true
     }
     if (editor.state.rotationPreview) {
       editor.setRotationPreview(null)
-      return
+      return true
     }
     // Esc leaves the eyedropper without touching the selection or a waiting color picker.
     if (editor.state.activeTool === 'EYEDROPPER') {
       editor.setTool('SELECT')
-      return
+      return true
     }
     if (editor.state.nodeEditState) {
       editor.exitNodeEditMode(true)
-      return
+      return true
     }
     if (editor.state.pencilState) {
       editor.pencilCancel()
-      return
+      return true
     }
     // Figma keeps the path drawn so far; a lone point has nothing to keep.
     if (editor.state.penState) {
       if (editor.state.penState.vertices.length >= 2) editor.penCommit(false)
       else editor.penCancel()
-      return
+      return true
     }
     // Figma's Escape clears the selection at any depth; Shift+Enter is the way up a level.
     editor.exitContainers()
     editor.clearSelection()
     editor.setTool('SELECT')
+    return true
   }
 
   function toggleAutoLayout() {

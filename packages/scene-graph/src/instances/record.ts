@@ -7,6 +7,7 @@ import { changesMoreThanStrokeLines } from '../strokes'
 import type { SceneNode } from '../types'
 import { overrideTarget } from './addressing'
 import { isOverridableField } from './fields'
+import { interactionOverrideChanges } from './interactions'
 import {
   bindingOverrideField,
   cloneInstanceOverrideState,
@@ -94,9 +95,13 @@ function writeOverrideValues(
   const target = node && overrideTarget(graph, node)
   if (!target) return
   const { owner, path } = target
-
-  const changed: [string, unknown][] = []
-  for (const field of uniq([...fields])) {
+  const written = uniq([...fields])
+  const { changed, dropped }: { changed: [string, unknown][]; dropped: string[] } =
+    claim && written.includes('interactions')
+      ? interactionOverrideChanges(graph, node, owner.instanceOverrides, path)
+      : { changed: [], dropped: [] }
+  for (const field of written) {
+    if (field === 'interactions') continue
     if (!isOverridableField(field) && overriddenBindingField(field) === null) continue
     const recorded = hasOverrideAt(owner.instanceOverrides, path, field)
     if (!recorded && !claim) continue
@@ -104,11 +109,12 @@ function writeOverrideValues(
     if (!recorded || !isEqual(getOverrideAt(owner.instanceOverrides, path, field), value))
       changed.push([field, value])
   }
-  if (changed.length === 0) return
+  if (changed.length === 0 && dropped.length === 0) return
 
   // A new state rather than an edit of the old one, so a preview that captured the old state
   // puts it back on cancel. Its values are shared, as a slider records one on every frame.
   const overrides = copyInstanceOverrideState(owner.instanceOverrides)
+  for (const field of dropped) deleteInstanceOverride(overrides, path, field)
   for (const [field, value] of changed) setInstanceOverride(overrides, path, field, value)
   graph.updateNode(owner.id, { instanceOverrides: overrides })
 }

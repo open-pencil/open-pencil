@@ -1,0 +1,1 @@
+- Files with a slot filled inside a nested instance open again after saving (#3083).

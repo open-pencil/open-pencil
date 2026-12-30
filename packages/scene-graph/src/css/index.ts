@@ -26,6 +26,7 @@ export {
   parseCSSTransform,
   parseCSSTransformOrigin,
   parseCSSTransforms,
+  svgMatrix,
   type CSSTransformBox,
   type CSSTransformStyle
 } from './transform'
@@ -36,6 +37,7 @@ export {
   parseCSSNumber,
   parseCSSURLReferences,
   parseCSSURLs,
+  replaceCSSURLs,
   parsePaintFallback,
   parseFragmentReference,
   splitCSSLayers,

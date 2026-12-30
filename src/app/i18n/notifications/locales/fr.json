@@ -8,6 +8,7 @@
   "copiedProperties": "Propriétés copiées.",
   "pngClipboardUnavailable": "L’export PNG vers le presse-papiers n’est pas disponible dans ce navigateur.",
   "openFileFailed": "Impossible d’ouvrir « {name} » : {error}",
+  "fileTooLargeForMemory": "le fichier fait {size}, plus que la mémoire disponible. Fermez d’autres documents ou programmes et réessayez.",
   "openTourFailed": "Impossible d’ouvrir la visite : {error}",
   "viewDiagnostics": "Voir les diagnostics",
   "importedDOMCSS": "Document DOM/CSS importé.",

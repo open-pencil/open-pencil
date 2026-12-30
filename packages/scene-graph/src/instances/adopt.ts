@@ -1,57 +1,35 @@
 // Copies that become layers of their own, as detaching an instance or cloning out of one makes them.
 import type { SceneGraph } from '../graph'
+import { composedOverride, mapInteractionClaim } from '../interactions/claims'
+import type { Interaction, InteractionChange } from '../interactions/types'
 import { STROKE_WEIGHT_SIDES } from '../strokes'
 import type { SceneNode } from '../types'
 import { CORNER_RADIUS_SIDES } from '../variables/corners'
-import {
-  instanceLayerLineage,
-  instanceLayerSource,
-  isSwappedCopy,
-  overrideTarget
-} from './addressing'
+import { instanceLayerSource, isSwappedCopy, lineageOverrides, overrideTarget } from './addressing'
 import { isOverridableField } from './fields'
+import { followedLayerId } from './followed-layer'
+import { refreshInteractions } from './interactions'
 import { instanceLayerId, overridePathKey, parseInstanceLayerId, pathStartsWith } from './layer-ids'
 import { adoptedMissingComponent } from './missing-component'
 import {
   bindingOverrideField,
   createInstanceOverrideState,
   forEachInstanceOverride,
+  getInstanceOverride,
   hasInstanceOverride,
-  instanceOverridesAt,
   overriddenBindingField,
+  remapInstanceOverrideState,
   setInstanceOverride,
   type InstanceOverrideField,
   type InstanceOverrideState,
   type OverridePath
 } from './overrides'
+import { overriddenInteractionId } from './overrides/interactions'
 
 /** A copy of a nested instance about to stand on its own, and its path in its owner. */
 export interface AdoptedInstance {
   readonly node: SceneNode
   readonly prefix: OverridePath
-}
-
-/**
- * What the layers a copy derives from override, nearest first: a tab's label its Tabs instance
- * sets inside a Dialog component, say. A copy shows those values through the layers it copies.
- */
-export function lineageOverrides(
-  graph: SceneGraph,
-  copy: SceneNode
-): Map<InstanceOverrideField, unknown> {
-  const fields = new Map<InstanceOverrideField, unknown>()
-  for (const source of instanceLayerLineage(graph, copy)) {
-    const target = overrideTarget(graph, source)
-    if (!target) continue
-    for (const [field, value] of instanceOverridesAt(target.owner.instanceOverrides, target.path))
-      if (!fields.has(field)) fields.set(field, value)
-  }
-  return fields
-}
-
-/** Whether adoption keeps a field: one an edit records, or a binding's own marker. */
-export function isAdoptedField(field: string): boolean {
-  return isOverridableField(field) || overriddenBindingField(field) !== null
 }
 
 const NO_FIELDS: ReadonlySet<string> = new Set()
@@ -89,6 +67,23 @@ function copiesBelow(graph: SceneGraph, instance: SceneNode, prefix: OverridePat
 }
 
 /**
+ * A value recorded for the layer `id` as an instance of its own records it: an interaction goes to
+ * the copy it means where the layer sits now.
+ */
+function resolvedOverride(
+  graph: SceneGraph,
+  id: string,
+  field: InstanceOverrideField,
+  value: unknown
+): unknown {
+  return overriddenInteractionId(field) !== undefined && value
+    ? mapInteractionClaim(value as Interaction | InteractionChange, {
+        target: (named) => followedLayerId(graph, { id }, named)
+      })
+    : value
+}
+
+/**
  * The overrides a copy of a nested instance needs once it stands on its own to keep looking as
  * it does: what its owner recorded inside it, and what the layers its copies derive from
  * override, such as what the component that held it set on them. A swap recorded for the
@@ -101,16 +96,23 @@ export function ownOverrides(
 ): InstanceOverrideState {
   const state = createInstanceOverrideState()
   const { prefix } = adopted
+  const owner = parseInstanceLayerId(adopted.node.id)?.owner ?? adopted.node.id
   forEachInstanceOverride(ownerOverrides, (path, field, value) => {
     if (!pathStartsWith(path, prefix)) return
     const own = path.slice(prefix.length)
-    if (own.length > 0 || field !== 'componentId') setInstanceOverride(state, own, field, value)
+    if (own.length === 0 && field === 'componentId') return
+    const resolved = resolvedOverride(graph, instanceLayerId(owner, path), field, value)
+    setInstanceOverride(state, own, field, resolved)
   })
   for (const copy of copiesBelow(graph, adopted.node, prefix)) {
     const own = (parseInstanceLayerId(copy.id)?.path ?? []).slice(prefix.length)
     for (const [field, value] of lineageOverrides(graph, copy)) {
       if (own.length === 0 && field === 'componentId') continue
-      if (!hasInstanceOverride(state, own, field)) setInstanceOverride(state, own, field, value)
+      const inner = resolvedOverride(graph, copy.id, field, value)
+      const outer = hasInstanceOverride(state, own, field)
+        ? composedOverride(field, inner, getInstanceOverride(state, own, field))
+        : inner
+      setInstanceOverride(state, own, field, outer)
     }
   }
   return state
@@ -182,7 +184,17 @@ export function adoptLayers(
   if (!owner) return renames
 
   adopted.forEach((instance, index) =>
-    graph.updateNode(instance.node.id, { instanceOverrides: states[index] })
+    graph.updateNode(instance.node.id, {
+      instanceOverrides: remapInstanceOverrideState(states[index], {
+        node: (id) => id,
+        variable: (id) => id,
+        target: (id) => renames.get(id) ?? id
+      })
+    })
+  )
+  refreshInteractions(
+    graph,
+    adopted.flatMap(({ node }) => [node, ...graph.flattenTree(node.id).map((each) => each.node)])
   )
   // The owner no longer overrides layers that are now its own or another instance's.
   const remaining = createInstanceOverrideState()
@@ -205,4 +217,13 @@ export function heldCopy(graph: SceneGraph, owner: SceneNode, id: string): Scene
   if (!copy || graph.isDescendant(id, owner.id)) return copy
   adoptLayers(graph, owner, [copy])
   return undefined
+}
+
+/** Whether adoption keeps a field: one an edit records, a binding's marker, or an interaction. */
+export function isAdoptedField(field: string): boolean {
+  return (
+    isOverridableField(field) ||
+    overriddenBindingField(field) !== null ||
+    overriddenInteractionId(field) !== undefined
+  )
 }
