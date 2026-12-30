@@ -1,8 +1,15 @@
 import { omit, pick, uniq } from 'es-toolkit'
+import * as v from 'valibot'
 
-import type { Editor, EditorUndoStep } from '@open-pencil/core'
+import type { ComponentHost } from '@open-pencil/code-components'
+import type { ProjectComponent } from '@open-pencil/code-components/schema'
 import {
-  createCodeInstance,
+  ReadOnlyDocumentError,
+  resolveEditorProfile,
+  type Editor,
+  type EditorUndoStep
+} from '@open-pencil/core'
+import {
   type CodeComponentRender,
   installCodeComponentRenderer,
   renderCodeComponent,
@@ -10,9 +17,12 @@ import {
   staleCodeInstances
 } from '@open-pencil/core/code-components'
 import { computeAllLayouts } from '@open-pencil/core/layout'
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   codeComponentFramework,
+  codeComponentKey,
+  codeComponentSchema,
+  codeInstanceKey,
   codePropControls,
   codeSlotBoxes,
   codeSlotPlaceholderId,
@@ -23,26 +33,85 @@ import {
   type CodeSlotBox
 } from '@open-pencil/scene-graph/code-components'
 import { inspectedFrame } from '@open-pencil/scene-graph/generated'
-import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { createMutex } from '@open-pencil/std/async'
 import { errorMessage } from '@open-pencil/std/errors'
 
-import type { ComponentHost } from '@/app/code/components/host'
 import { componentLayers } from '@/app/code/components/host/layers'
 
 export function isCodeComponentFile(fileName: string): boolean {
   return codeComponentFramework(fileName) !== undefined
 }
 
-/** The session's component host, started with the first component rendered. */
-let host: ComponentHost | undefined
+/** What hears that a project's files changed, so its components may render otherwise now. */
+const projectListeners = new Set<() => void>()
 
-/** The host and the compilers it carries, loaded with the first component rendered. */
-async function componentHost(): Promise<ComponentHost> {
-  if (host) return host
-  const { createComponentHost } = await import('@/app/code/components/host')
-  host ??= createComponentHost()
-  return host
+/** Calls `listener` whenever a project whose components were rendered changes; returns a stop. */
+export function onProjectChanged(listener: () => void): () => void {
+  projectListeners.add(listener)
+  return () => projectListeners.delete(listener)
+}
+
+/** Tells everything that follows the project that its files changed. */
+function projectChanged(): void {
+  for (const listener of projectListeners) listener()
+}
+
+/** The name of the host that renders `component`: a project's, by the settings' dev server. */
+async function hostNameOf(component: CodeComponent): Promise<string> {
+  const { componentHostName } = await import('@/app/code/components/host')
+  return componentHostName(component)
+}
+
+/**
+ * Runs `work` with the host that renders `component`, started with the first component it
+ * renders and kept started until `work` settles.
+ */
+async function withComponentHost<T>(
+  component: CodeComponent,
+  work: (host: ComponentHost) => Promise<T>
+): Promise<T> {
+  const { withStartedHost } = await import('@/app/code/components/host/pool')
+  return withStartedHost(await hostNameOf(component), projectChanged, work)
+}
+
+/**
+ * The components the project at the settings' dev server offers. It rejects when no dev server
+ * with the plugin answers there.
+ */
+export async function projectComponents(): Promise<ProjectComponent[]> {
+  const { projectHostName } = await import('@/app/code/components/host')
+  const { hostAnswered, startedHost, stopHost } = await import('@/app/code/components/host/pool')
+  const name = projectHostName()
+  const host = startedHost(name, projectChanged)
+  try {
+    const offered = await host.list()
+    hostAnswered(host)
+    return offered
+  } catch (error) {
+    // A frame of a server that was not there never answers: the next try starts another.
+    stopHost(name, host)
+    throw error
+  }
+}
+
+/**
+ * Starts following the project at the settings' dev server when `graph` has components of one,
+ * so a change to its files draws them again: a project's host tells of changes only once asked
+ * something, which a document whose layers are all drawn never does. A host that has answered
+ * is left as it is; one that never did, or was taken down since, as after its server stopped
+ * answering, is asked again, which takes it down for the next try when it stays silent.
+ */
+export async function followProject(graph: SceneGraph): Promise<void> {
+  if (projectCodeInstances(graph).length === 0) return
+  const { projectHostName } = await import('@/app/code/components/host')
+  const { isHostFollowed } = await import('@/app/code/components/host/pool')
+  if (isHostFollowed(projectHostName())) return
+  try {
+    await projectComponents()
+  } catch (error) {
+    // No dev server there now: its components stay as drawn, and say so when drawn again.
+    console.warn('[code-components] The project is not followed:', errorMessage(error))
+  }
 }
 
 /** The layers of what `component` renders with its props, in the session's host. */
@@ -50,20 +119,21 @@ async function hostRender(
   component: CodeComponent,
   slots: readonly CodeSlotBox[]
 ): Promise<CodeComponentRender> {
-  const host = await componentHost()
-  const mount = await host.mount(
-    component,
-    component.props,
-    slots.map((box) => ({ ...box, id: codeSlotPlaceholderId(box.id) }))
-  )
-  try {
-    const { snapshot } = mount.rendered
-    if (!snapshot) throw new Error('The component host reported no render.')
-    const layers = await componentLayers(snapshot, component.filename)
-    return { layers, props: mount.rendered.props, slots: mount.rendered.slots }
-  } finally {
-    await mount.unmount()
-  }
+  return withComponentHost(component, async (rendering) => {
+    const mount = await rendering.mount(
+      component,
+      component.props,
+      slots.map((box) => ({ ...box, id: codeSlotPlaceholderId(box.id) }))
+    )
+    try {
+      const { snapshot } = mount.rendered
+      if (!snapshot) throw new Error('The component host reported no render.')
+      const layers = await componentLayers(snapshot, component.filename)
+      return { layers, props: mount.rendered.props, slots: mount.rendered.slots }
+    } finally {
+      await mount.unmount()
+    }
+  })
 }
 
 /**
@@ -76,7 +146,7 @@ export function installComponentHost(): void {
 }
 
 /** The layers of what `component` renders with its props. */
-async function renderedLayers(
+export async function renderedLayers(
   component: CodeComponent,
   slots: readonly CodeSlotBox[] = []
 ): Promise<CodeComponentRender> {
@@ -85,35 +155,9 @@ async function renderedLayers(
   return layers
 }
 
-/**
- * Places a component file on the current page as a code instance, its top-left corner at
- * `point`, drawn as it renders without props; the instance's id.
- */
-export async function placeCodeComponent(
-  editor: Editor,
-  file: { name: string; source: string },
-  point: Vector
-): Promise<string> {
-  const framework = codeComponentFramework(file.name)
-  if (!framework) throw new Error(`${file.name} is not a Vue or React component file`)
-  const component: CodeComponent = {
-    framework,
-    filename: file.name,
-    source: file.source,
-    props: {}
-  }
-  // Rendered before the edit, so edits made meanwhile stay out of its undo step.
-  const layers = await renderedLayers(component)
-  const pageId = editor.state.currentPageId
-  const id = editor.recordEdit({ label: 'Place component', selection: 'restore' }, () => {
-    const instance = createCodeInstance(editor.graph, pageId, component, point)
-    setCodeInstanceLayers(editor.graph, instance.id, layers)
-    computeAllLayouts(editor.graph, pageId)
-    editor.select([instance.id])
-    return instance.id
-  })
-  editor.requestRender()
-  return id
+/** Refuses a change to a document that is only read. */
+export function assertEditable(editor: Editor): void {
+  if (!resolveEditorProfile(editor.state).edits) throw new ReadOnlyDocumentError()
 }
 
 /** Changes to a component take turns, so a slow render never lands over a later one. */
@@ -149,6 +193,9 @@ function recordRedraw(
   editor.requestRender()
 }
 
+/** The newest change of each run of typing, by instance and the run's key. */
+const typedTurns = new Map<string, number>()
+
 /**
  * Renders a code instance again as the component `change` makes of the one it has once its turn
  * comes, and replaces its sublayers, as one undo step.
@@ -157,40 +204,72 @@ async function changeCodeInstance(
   editor: Editor,
   id: string,
   label: string,
-  change: (component: CodeComponent) => CodeComponent
+  change: (component: CodeComponent) => CodeComponent,
+  coalesceKey?: string
 ): Promise<void> {
+  assertEditable(editor)
+  const graph = editor.graph
+  const run = coalesceKey ? `${id}:${coalesceKey}` : undefined
+  const turn = run ? (typedTurns.get(run) ?? 0) + 1 : 0
+  if (run) typedTurns.set(run, turn)
   await componentChanges.run(async () => {
-    const before = editor.graph.getNode(id)
-    const current = before && readCodeComponent(before)
-    if (!current) throw new Error('The layer is not a code instance')
-    const component = change(current)
-    const render = await renderedLayers(component, codeSlotBoxes(editor.graph, id))
-    recordRedraw(
-      editor,
-      { label, selection: 'keep', ownStep: true },
-      (instanceId) => instanceId === id,
-      () => {
-        const instance = editor.graph.getNode(id)
-        // Deleted while its component rendered.
-        if (!instance) return
-        editor.graph.updateNode(id, { pluginData: withCodeComponent(instance, component) })
-        setCodeInstanceLayers(editor.graph, id, render)
-        const pageId = editor.graph.pageOf(id)
-        if (pageId) computeAllLayouts(editor.graph, pageId)
-      }
-    )
+    // Typed past while it waited: the later change renders what the field holds now.
+    if (run && typedTurns.get(run) !== turn) return
+    if (run) typedTurns.delete(run)
+    for (let attempt = 0; attempt < MAX_CHANGE_ATTEMPTS; attempt++) {
+      // Another document, as a reload of the same file, has layers of the same ids.
+      if (editor.graph !== graph) return
+      const before = graph.getNode(id)
+      const current = before && readCodeComponent(before)
+      if (!current) throw new Error('The layer is not a code instance')
+      const component = v.parse(codeComponentSchema, change(current))
+      const slots = codeSlotBoxes(graph, id)
+      const host = await hostNameOf(component)
+      const render = await renderedLayers(component, slots)
+      if (editor.graph !== graph) return
+      assertEditable(editor)
+      // The settings name another project now: its host renders the change, not the one left.
+      if ((await hostNameOf(component)) !== host) continue
+      const instance = graph.getNode(id)
+      const now = instance && readCodeComponent(instance)
+      // Deleted while its component rendered.
+      if (!instance || !now) return
+      // Its component changed meanwhile, as by undo: the change is made to what it is now.
+      if (codeComponentKey(now) !== codeComponentKey(current)) continue
+      recordRedraw(
+        editor,
+        { label, selection: 'keep', ownStep: true, coalesceKey },
+        (instanceId) => instanceId === id,
+        () => {
+          graph.updateNode(id, { pluginData: withCodeComponent(instance, component) })
+          // Slot content resized meanwhile leaves it stale, and it is drawn again.
+          setCodeInstanceLayers(graph, id, render, codeComponentKey(component, slots))
+          const pageId = graph.pageOf(id)
+          if (pageId) computeAllLayouts(graph, pageId)
+        }
+      )
+      return
+    }
+    throw new Error('The component kept changing while it rendered; the change was not made')
   })
 }
+
+/** How often a change is made again to a component that changed while it rendered. */
+const MAX_CHANGE_ATTEMPTS = 3
 
 function changeCodeInstanceProps(
   editor: Editor,
   id: string,
-  change: (props: CodeComponent['props']) => CodeComponent['props']
+  change: (props: CodeComponent['props']) => CodeComponent['props'],
+  coalesceKey?: string
 ): Promise<void> {
-  return changeCodeInstance(editor, id, 'Change component props', (component) => ({
-    ...component,
-    props: change(component.props)
-  }))
+  return changeCodeInstance(
+    editor,
+    id,
+    'Change component props',
+    (component) => ({ ...component, props: change(component.props) }),
+    coalesceKey
+  )
 }
 
 /**
@@ -216,16 +295,21 @@ export function setCodeInstanceProps(
 
 /**
  * Sets one prop of a code instance and renders it again; `undefined` takes the prop off, which
- * leaves the component its default.
+ * leaves the component its default. Calls that share a `coalesceKey`, as a field's while someone
+ * types, make one undo step together, and only the newest of those waiting renders.
  */
 export function setCodeInstanceProp(
   editor: Editor,
   id: string,
   name: string,
-  value: unknown
+  value: unknown,
+  coalesceKey?: string
 ): Promise<void> {
-  return changeCodeInstanceProps(editor, id, (props) =>
-    value === undefined ? omit(props, [name]) : { ...props, [name]: value }
+  return changeCodeInstanceProps(
+    editor,
+    id,
+    (props) => (value === undefined ? omit(props, [name]) : { ...props, [name]: value }),
+    coalesceKey
   )
 }
 
@@ -277,11 +361,34 @@ export interface DrawStaleOptions {
   joinStep?: EditorUndoStep
   /** Instances to leave, as those whose component failed with what they have now. */
   skip?: (instance: SceneNode) => boolean
+  /**
+   * Draws every component of a project again, stale or not: its files changed, which nothing in
+   * the document says.
+   */
+  project?: boolean
+  /**
+   * The document is being opened: drawing it is part of showing it, not an edit to undo, which
+   * would leave its components empty.
+   */
+  opening?: boolean
+  /** Ends the drawing between components once aborted; what has rendered by then is dropped. */
+  signal?: AbortSignal
+  /** The one page whose instances are drawn, as the page about to be shown; every page without. */
+  pageId?: string
+}
+
+/** The code instances whose component is a project's module. */
+function projectCodeInstances(graph: SceneGraph): SceneNode[] {
+  return [...graph.getAllNodes()].filter(
+    (node) => node.type === 'COMPONENT_RENDER' && readCodeComponent(node)?.module !== undefined
+  )
 }
 
 /** A code instance whose component failed to render, and why. */
 export interface CodeInstanceFailure {
   id: string
+  /** The `codeComponentKey` of what failed to render, which the instance may no longer have. */
+  key: string
   message: string
 }
 
@@ -295,58 +402,127 @@ export function drawStaleCodeInstances(
   editor: Editor,
   options: DrawStaleOptions = {}
 ): Promise<CodeInstanceFailure[]> {
-  return componentChanges.run(async () => {
+  return drawingTurn(options.signal, async () => {
     const failures = new Map<string, CodeInstanceFailure>()
     // A component that is slot content of another changes that one's slot when it is drawn.
+    let again: readonly string[] = []
     for (let pass = 0; pass < MAX_DRAW_PASSES; pass++) {
-      const drawn = await drawStalePass(editor, {
-        ...options,
-        skip: (instance) => failures.has(instance.id) || (options.skip?.(instance) ?? false)
-      })
+      if (options.signal?.aborted) break
+      const drawn = await drawStalePass(
+        editor,
+        {
+          ...options,
+          // A project's components are all drawn once; what that makes stale follows as usual.
+          project: options.project === true && pass === 0,
+          skip: (instance) => failures.has(instance.id) || (options.skip?.(instance) ?? false)
+        },
+        again
+      )
       for (const failure of drawn.failures) failures.set(failure.id, failure)
+      again = drawn.skipped
       if (!drawn.changed) break
     }
     return [...failures.values()]
   })
 }
 
+/**
+ * Runs `draw` once its turn among the changes to components comes. One cancelled while it waits,
+ * as for a page no longer about to be shown, gives its turn up and draws nothing.
+ */
+async function drawingTurn(
+  signal: AbortSignal | undefined,
+  draw: () => Promise<CodeInstanceFailure[]>
+): Promise<CodeInstanceFailure[]> {
+  try {
+    return await componentChanges.run(draw, signal)
+  } catch (error) {
+    if (signal?.aborted) return []
+    throw error
+  }
+}
+
 /** How deep code components nest as each other's slot content before drawing stops following. */
 const MAX_DRAW_PASSES = 4
 
-/** Draws the instances stale now; whether any was drawn, and those whose component failed. */
+/** What one pass of drawing did. */
+interface DrawnPass {
+  /** Whether any instance was drawn, or is to be tried again. */
+  changed: boolean
+  /** The instances whose component failed. */
+  failures: CodeInstanceFailure[]
+  /**
+   * The instances that changed while they rendered, which the next pass draws whether or not
+   * they are stale: one of a project that changed back to what it was has layers from before the
+   * project's files changed.
+   */
+  skipped: string[]
+}
+
+/** The instances a pass draws: every one of a project's or the stale ones, and those in `again`. */
+function instancesToDraw(
+  graph: SceneGraph,
+  options: DrawStaleOptions,
+  again: readonly string[]
+): SceneNode[] {
+  const found = options.project ? projectCodeInstances(graph) : staleCodeInstances(graph)
+  const all = uniq([...found, ...again.flatMap((id) => graph.getNode(id) ?? [])])
+  const { pageId } = options
+  return pageId === undefined ? all : all.filter((node) => graph.pageOf(node.id) === pageId)
+}
+
+/** Draws the instances stale now, and those in `again`. */
 async function drawStalePass(
   editor: Editor,
-  options: DrawStaleOptions
-): Promise<{ changed: boolean; failures: CodeInstanceFailure[] }> {
+  options: DrawStaleOptions,
+  again: readonly string[]
+): Promise<DrawnPass> {
   const graph = editor.graph
-  const drawn = new Map<string, CodeComponentRender>()
+  const drawn = new Map<string, { render: CodeComponentRender; key: string }>()
   const failures: CodeInstanceFailure[] = []
-  for (const instance of staleCodeInstances(graph)) {
+  const skipped: string[] = []
+  for (const instance of instancesToDraw(graph, options, again)) {
+    if (options.signal?.aborted) return { changed: false, failures, skipped }
     const component = readCodeComponent(instance)
     if (!component || options.skip?.(instance)) continue
+    const slots = codeSlotBoxes(graph, instance.id)
+    const key = codeComponentKey(component, slots)
     try {
-      drawn.set(instance.id, await renderedLayers(component, codeSlotBoxes(graph, instance.id)))
+      drawn.set(instance.id, { render: await renderedLayers(component, slots), key })
     } catch (error) {
-      failures.push({ id: instance.id, message: `${instance.name}: ${errorMessage(error)}` })
+      failures.push({ id: instance.id, key, message: `${instance.name}: ${errorMessage(error)}` })
     }
   }
-  // Another document opened while these rendered.
-  if (drawn.size === 0 || editor.graph !== graph) return { changed: false, failures }
+  // Another document opened while these rendered, or what asked for them was cancelled.
+  if (drawn.size === 0 || editor.graph !== graph || options.signal?.aborted) {
+    return { changed: false, failures, skipped }
+  }
+  const draw = () => {
+    const pages = new Set<string>()
+    for (const [id, { render, key }] of drawn) {
+      const instance = graph.getNode(id)
+      if (!instance) continue
+      // Changed since it rendered: the next pass draws what it has by then.
+      if (codeInstanceKey(graph, instance) !== key) {
+        skipped.push(id)
+        continue
+      }
+      setCodeInstanceLayers(graph, id, render)
+      const page = graph.pageOf(id)
+      if (page) pages.add(page)
+    }
+    for (const pageId of pages) computeAllLayouts(graph, pageId)
+  }
+  if (options.opening) {
+    editor.asHost(draw)
+    return { changed: true, failures, skipped }
+  }
   const step = options.joinStep ? { joinStep: options.joinStep } : { ownStep: true }
   recordRedraw(
     editor,
     { label: 'Draw components', selection: 'keep', ...step },
     (instanceId) => drawn.has(instanceId),
-    () => {
-      const pages = new Set<string>()
-      for (const [id, layers] of drawn) {
-        if (!graph.getNode(id)) continue
-        setCodeInstanceLayers(graph, id, layers)
-        const page = graph.pageOf(id)
-        if (page) pages.add(page)
-      }
-      for (const pageId of pages) computeAllLayouts(graph, pageId)
-    }
+    draw
   )
-  return { changed: true, failures }
+  return { changed: true, failures, skipped }
 }

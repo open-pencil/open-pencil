@@ -1,0 +1,13 @@
+{
+  "selectComponent": "تحديد {name}",
+  "placeSelected": {
+    "zero": "لا مكوّنات لوضعها",
+    "one": "وضع مكوّن واحد",
+    "two": "وضع مكوّنين",
+    "few": "وضع {count} مكوّنات",
+    "many": "وضع {count} مكوّنًا",
+    "other": "وضع {count} مكوّن"
+  },
+  "clearSelection": "مسح التحديد",
+  "placeFailed": "تعذّر وضع: {names}"
+}

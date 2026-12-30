@@ -1,0 +1,43 @@
+# @open-pencil/code-components
+
+Puts a project's Vue and React components on [OpenPencil](https://openpencil.dev)'s canvas, rendered by the project itself: with its own framework, styles, and dependencies.
+
+Add the plugin to the project's Vite config:
+
+```ts
+import vue from '@vitejs/plugin-vue'
+import { defineConfig } from 'vite'
+
+import { codeComponents } from '@open-pencil/code-components/vite'
+
+export default defineConfig({ plugins: [vue(), codeComponents()] })
+```
+
+While the dev server runs, it serves a page at `/__open-pencil/code-components` that the editor frames. The editor asks it to mount a component by its module, such as `/src/components/Button.vue`, with props and slot content, and the page answers with what the component rendered: every element's computed style and box, which the editor turns into layers. The plugin does nothing in a build.
+
+When a file of the project changes, the page tells the editor once the dev server has put the change in place, and the editor draws the project's components again.
+
+| Option | What it does |
+| --- | --- |
+| `frameworks` | The frameworks the project's components are written for. Without it, each of Vue and React the project's `package.json` lists among its dependencies. |
+| `editors` | Origins of editors the page answers besides the hosted web app, the desktop app, and pages this computer serves to itself, such as a self-hosted editor's. |
+| `components` | Globs, from the project's root, of the modules the editor lists as the project's components, each with the component as its default export. Without it, every `.vue` file under `/src` for Vue and every `.jsx` and `.tsx` file there for React. |
+| `setup` | A module of the project, such as `/src/code-components.ts`, that sets every component up as the project's own app does. |
+
+A component that needs what the app installs, such as a store, a router, or a theme provider, gets it from the setup module:
+
+```ts
+// src/code-components.ts
+import type { VueSetup } from '@open-pencil/code-components/frame/vue'
+import { createPinia } from 'pinia'
+
+export const vue: VueSetup = (app) => {
+  app.use(createPinia())
+}
+```
+
+For React, export `react`, which takes each component's element and returns it under the app's providers (`ReactSetup` from `@open-pencil/code-components/frame/react`).
+
+The page answers only those editors: another site that framed the dev server would get no reply.
+
+The package also holds the protocol itself, for a host of another kind: `createComponentHost` is the editor's side, `serveComponentHost` from `@open-pencil/code-components/frame` the frame's, with `vueAdapter` and `reactAdapter` under `frame/vue` and `frame/react`.

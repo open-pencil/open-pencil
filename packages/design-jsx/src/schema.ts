@@ -1,7 +1,11 @@
 import { mapValues } from 'es-toolkit'
 import * as v from 'valibot'
 
-import { MAX_CODE_COMPONENT_SOURCE_LENGTH } from '@open-pencil/scene-graph/code-components'
+import {
+  codeExportSchema,
+  codeModuleSchema,
+  MAX_CODE_COMPONENT_SOURCE_LENGTH
+} from '@open-pencil/scene-graph/code-components'
 import { tryParseColor } from '@open-pencil/scene-graph/color'
 import { STICKY_COLORS } from '@open-pencil/scene-graph/generated'
 import {
@@ -350,6 +354,8 @@ export const specPropsSchema = v.object({
 export const codeComponentPropsSchema = v.object({
   file: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(255))),
   source: v.optional(v.pipe(v.string(), v.maxLength(MAX_CODE_COMPONENT_SOURCE_LENGTH))),
+  src: v.optional(codeModuleSchema),
+  export: v.optional(codeExportSchema),
   props: v.optional(v.record(v.string(), v.unknown())),
   ...placedOwnLayerPropsSchema.entries
 })

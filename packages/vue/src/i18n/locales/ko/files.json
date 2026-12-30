@@ -18,6 +18,7 @@
   "preparationResolvingFallbacks": "타이포그래피 마무리 중",
   "preparationLayout": "레이아웃 계산 중",
   "preparationDrawingShaders": "셰이더 그리는 중",
+  "preparationDrawingComponents": "컴포넌트 그리는 중",
   "preparationPreparingRender": "캔버스 준비 중",
   "importToCanvas": "캔버스로 가져오기",
   "openURLHeading": "URL에서 열기",

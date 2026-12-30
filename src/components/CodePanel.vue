@@ -74,11 +74,15 @@ const componentId = computed(() => {
   const [first] = owners
   return first && owners.every((id) => id === first) ? first : null
 })
-/** The file's name, which the source's option is labelled with. */
+/**
+ * The file's name, which the source's option is labelled with. A project's component has no
+ * file in the document: its project holds it, so only the generated code is offered for it.
+ */
 const componentFile = computed(() => {
   void store.state.sceneVersion
   const node = componentId.value ? store.graph.getNode(componentId.value) : undefined
-  return (node && readCodeComponent(node)?.filename) ?? null
+  const component = node && readCodeComponent(node)
+  return component && component.module === undefined ? component.filename : null
 })
 /** Whether the person left the component's file for the code generated from its layers. */
 const generatedOverComponent = ref(false)
@@ -198,8 +202,13 @@ const stylingOptions = computed(() => [
 const shownStyling = computed(() =>
   !readOnly.value && codeStyling.value === 'tailwind-variants' ? 'tailwind' : codeStyling.value
 )
-/** A read-only document's code is read, never previewed or applied back. */
-const codeReadOnly = computed(() => readOnly.value || !resolveEditorProfile(store.state).edits)
+/**
+ * A read-only document's code is read, never previewed or applied back; so is that of a layer a
+ * component rendered, which the next render replaces.
+ */
+const codeReadOnly = computed(
+  () => readOnly.value || !resolveEditorProfile(store.state).edits || store.state.inspecting
+)
 const editorLabel = computed(() => {
   if (source.value === 'html-css') return code.value.editorHTMLCSSLabel
   if (source.value === 'vue') return code.value.sourceVue
