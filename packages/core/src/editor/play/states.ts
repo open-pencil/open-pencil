@@ -4,13 +4,17 @@ import {
   applyComponentPropertyValue,
   componentPropertyDefinitions
 } from '@open-pencil/scene-graph/components'
+import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 
 import { findPageId, pageContextCopies } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 
 /** How one instance of an island is shown: the variant, properties, and layers it displays. */
 export interface InstanceState {
-  /** The component the instance must show, such as the variant an interaction changes it to. */
+  /**
+   * The variant an interaction changed the instance to, shown while the instance at the path is
+   * of the same set: a variant of what holds it may put another set's instance there.
+   */
   componentId?: string
   /** Variant values by property name the instance must show. */
   variants?: Record<string, string>
@@ -74,6 +78,8 @@ function applyState(
   state: InstanceState
 ): void {
   let shown = state.componentId ? graph.getNode(state.componentId) : undefined
+  if (shown && shown.parentId !== instanceMainComponent(graph, instance)?.parentId)
+    shown = undefined
   if (state.variants || state.prefer)
     shown = variantFor(graph, instance, state.variants ?? {}, state.prefer ?? {})
   if (shown?.type === 'COMPONENT' && shown.id !== instance.componentId) {

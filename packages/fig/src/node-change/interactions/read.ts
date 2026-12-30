@@ -322,6 +322,13 @@ export function savedInteractions(records: unknown): SavedInteraction[] {
   })
 }
 
+function linkTargets(actions: unknown): string[] {
+  return (Array.isArray(actions) ? actions : []).flatMap((action) => {
+    const link = v.safeParse(linkSchema, action)
+    return link.success ? (targetOf(link.output) ?? []) : []
+  })
+}
+
 function variantTargets(actions: readonly InteractionAction[]): string[] {
   return actions.flatMap((action) => {
     if (action.type === 'CONDITIONAL')
@@ -334,13 +341,12 @@ function variantTargets(actions: readonly InteractionAction[]): string[] {
 
 /**
  * The variants a record's interactions change instances to. An instance's claim that only
- * retargets a link does not say what the link does, so whatever it names is included.
+ * changes a link does not say what the link does, so whatever it names is included.
  */
 export function changeToTargets(records: unknown): string[] {
   return savedInteractions(records).flatMap((interaction) => {
     if (interaction.removed) return []
-    if (isLinkChange(interaction.record))
-      return readInteractionChange(interaction)?.links.flatMap((link) => link.targetId ?? []) ?? []
+    if (isLinkChange(interaction.record)) return linkTargets(interaction.record.actions)
     return variantTargets(readInteraction(interaction).actions)
   })
 }

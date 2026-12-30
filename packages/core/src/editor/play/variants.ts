@@ -186,13 +186,23 @@ export class PlayInteractions {
    * more. All are read before any is made, so the island's layers are resolved once for them.
    */
   due(changes: readonly PendingChange[]): void {
-    const runs = changes.flatMap(({ key, delay, layer, interactionId }) => {
-      const interaction = this.interactions(layer).find(({ id }) => id === interactionId)
-      if (!interaction) return []
-      const waits = this.pending(layer, interaction, delay).some((now) => now.key === key)
-      return waits ? this.changesOf(layer, interaction) : []
-    })
-    this.rest(runs)
+    this.rest(
+      changes.flatMap((change) => {
+        const interaction = this.waiting(change)
+        return interaction ? this.changesOf(change.layer, interaction) : []
+      })
+    )
+  }
+
+  /** Whether the variant that asked for a change is still shown; its wait is over once it is not. */
+  stillWaits(change: PendingChange): boolean {
+    return this.waiting(change) !== undefined
+  }
+
+  private waiting({ key, delay, layer, interactionId }: PendingChange): Interaction | undefined {
+    const interaction = this.interactions(layer).find(({ id }) => id === interactionId)
+    const asked = interaction && this.pending(layer, interaction, delay)
+    return asked?.some((now) => now.key === key) ? interaction : undefined
   }
 
   private run(path: string, interaction: Interaction): void {
@@ -298,8 +308,8 @@ export class PlayInteractions {
   }
 
   private pending(layer: string, interaction: Interaction, delay: number): PendingChange[] {
-    const action = interaction.actions.find(isChange)
-    const changed = action && this.target(layer, action)
+    // One whose variant is missing changes nothing, and the next still does.
+    const changed = this.changesOf(layer, interaction).at(0)?.changed
     if (changed === undefined) return []
     const shown = shownId(this.variants(changed)) ?? ''
     return [

@@ -60,7 +60,8 @@ A component's "Change to" interactions, which `.fig` files bring, play in the sa
 - An instance rests on one variant. **While hovering** and **While pressing** show another over it for as long as they last, the press over the hover, and a press lasts until the pointer is let go, wherever it went. Every other trigger changes the variant the instance rests on.
 - Only the variant shown says what happens next: a click on a hover variant without a click interaction does nothing, even when the variant under it has one.
 - An interaction changes the nearest instance, its own layer or one around it, that shows a variant of the target's set. The innermost layer that takes clicks takes a click.
-- After a change the new variant shows its own hover at once if the pointer is still on it. A delayed change is dropped when its variant is no longer shown.
+- After a change the new variant shows its own hover at once if the pointer is still on it. A delayed change is dropped when its variant is no longer shown, and waits from the beginning when it is shown again.
+- A behaviour's control that only the new variant holds runs as any other, and controls that stay keep their state.
 - Smart animate plays as CSS transitions on the instance's layers, and back when a hover or press ends. Other transitions change at once.
 
 Waits run only while the island is in view, and those that end in the same frame are made together. Key, drag, and media triggers, conditions, and links to other screens do not play.

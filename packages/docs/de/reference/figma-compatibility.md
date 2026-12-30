@@ -6,7 +6,7 @@ Vergleich der Funktionen von Figma Design mit dem aktuellen Stand von OpenPencil
 ✅ Unterstützt — funktioniert vollständig · 🟡 Teilweise — Grundfunktion vorhanden, einzelne Teile fehlen · 🔲 Nicht umgesetzt
 :::
 
-**Abdeckung:** 128 von 156 Funktionen berücksichtigt — 112 ✅ vollständig, 16 🟡 teilweise und 28 🔲 nicht umgesetzt. Stand: 2026-10-27.
+**Abdeckung:** 132 von 156 Funktionen berücksichtigt — 112 ✅ vollständig, 20 🟡 teilweise und 24 🔲 nicht umgesetzt. Stand: 2026-12-30.
 
 ## Oberfläche und Navigation
 
@@ -84,7 +84,7 @@ Komponenten, Sätze, Instanzen, Varianten, Eigenschaften einschließlich Slots, 
 
 ## Prototypen
 
-Verbindungen, Auslöser, Aktionen, Animationen, Overlays, Scrollverhalten, Abläufe und Präsentationsmodus sind noch nicht umgesetzt.
+Auslöser, Aktionen, Animationen und Smart Animate sind teilweise umgesetzt: „Change to“ zwischen Varianten wird in der Vorschau abgespielt, auch mit Smart Animate. Verbindungen, Overlays, Scrollverhalten, Abläufe und Präsentationsmodus sind noch nicht umgesetzt.
 
 ## Import und Export
 

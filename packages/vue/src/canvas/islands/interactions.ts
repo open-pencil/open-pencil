@@ -3,7 +3,8 @@ import { onScopeDispose, watch, type Ref, type ShallowRef } from 'vue'
 
 import { PlayInteractions, type PendingChange, type PlayVariants } from '@open-pencil/core'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { SECOND_MS } from '@open-pencil/std/timing'
+
+import { createWaits } from './waits'
 
 /** The layers an event happened on, by path, outermost first. */
 function layersOf(event: Event, container: EventTarget): string[] {
@@ -42,7 +43,6 @@ export function usePlayInteractions(
   })
 
   const visible = useElementVisibility(container)
-  const waiting = new Map<string, number>()
   let due: PendingChange[] = []
   // Those due in the same frame are made together, as many loaders of a page tick at once.
   const { resume: makeDue, pause } = useRafFn(
@@ -54,18 +54,12 @@ export function usePlayInteractions(
     },
     { immediate: false }
   )
-  function wait(change: PendingChange) {
-    if (waiting.has(change.key)) return
-    const timer = window.setTimeout(() => {
-      waiting.delete(change.key)
-      due.push(change)
-      makeDue()
-    }, change.delay * SECOND_MS)
-    waiting.set(change.key, timer)
-  }
+  const waits = createWaits((change) => {
+    due.push(change)
+    makeDue()
+  })
   function stopWaiting() {
-    for (const timer of waiting.values()) window.clearTimeout(timer)
-    waiting.clear()
+    waits.stop()
     due = []
   }
   onScopeDispose(stopWaiting)
@@ -74,26 +68,28 @@ export function usePlayInteractions(
     stopWaiting()
     play.reset()
   })
-  // A variant's own wait starts when it is drawn, and again when the island comes into view; one
-  // no longer shown changes nothing when due.
+  // A variant's own wait lasts while it is drawn, and starts again when it is drawn again or the
+  // island comes back into view.
   watch(
     [visible, options.shown],
     ([seen]) => {
-      if (seen) play.timed().forEach(wait)
-      else stopWaiting()
+      if (seen) {
+        waits.keep((change) => play.stillWaits(change))
+        play.timed().forEach(waits.start)
+      } else stopWaiting()
     },
     { flush: 'post' }
   )
 
   const at = (event: Event) => (container.value ? layersOf(event, container.value) : [])
-  useEventListener(container, 'pointerover', (event) => play.hover(at(event)).forEach(wait))
-  useEventListener(container, 'pointerleave', () => play.hover([]).forEach(wait))
+  useEventListener(container, 'pointerover', (event) => play.hover(at(event)).forEach(waits.start))
+  useEventListener(container, 'pointerleave', () => play.hover([]).forEach(waits.start))
   useEventListener(container, 'pointerdown', (event) => {
-    if (event.button === 0) play.press(at(event)).forEach(wait)
+    if (event.button === 0) play.press(at(event)).forEach(waits.start)
   })
   // Let go anywhere, as a press lasts wherever the pointer goes.
   useEventListener(window, ['pointerup', 'pointercancel'], (event) => {
-    play.release(at(event)).forEach(wait)
+    play.release(at(event)).forEach(waits.start)
   })
   useEventListener(container, 'click', (event) => play.click(at(event)))
 }

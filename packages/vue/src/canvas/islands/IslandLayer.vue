@@ -4,8 +4,12 @@ import { isEqual } from 'es-toolkit'
 import { computed, shallowRef, watch } from 'vue'
 
 import { liveFrames, type EditorState, type LiveInputs } from '@open-pencil/core'
-import type { ViewportTransform } from '@open-pencil/core/geometry'
-import { intersectVisualBounds, rectToVisualBounds } from '@open-pencil/scene-graph/geometry'
+import { absoluteRenderBounds, type ViewportTransform } from '@open-pencil/core/geometry'
+import {
+  intersectVisualBounds,
+  rectToVisualBounds,
+  unionVisualBounds
+} from '@open-pencil/scene-graph/geometry'
 
 import { useEditor } from '#vue/editor/context'
 
@@ -38,9 +42,18 @@ const tokens = useIslandTokens(computed(() => live.value.islands.length > 0))
 /** The live islands near the part of the page in view, and those that were, which keep their state. */
 const reached = shallowRef<ReadonlySet<string>>(new Set())
 const { width, height } = useElementSize(() => canvas)
+// What each island draws, which may reach outside its layer's own box, read again on an edit.
+const extents = computed(() => {
+  const { graph } = editor
+  void editor.state.sceneVersion
+  return live.value.islands.map(({ id }) => {
+    const layer = graph.getNode(id)
+    const box = rectToVisualBounds(graph.getAbsoluteBounds(id))
+    return { id, bounds: unionVisualBounds(box, layer ? absoluteRenderBounds(graph, layer) : null) }
+  })
+})
 watch(
   () => {
-    void editor.state.sceneVersion
     const { panX, panY, zoom } = placement.value
     // Up to a screen away, so an island is there before panning brings it into view.
     const near = rectToVisualBounds({
@@ -49,11 +62,12 @@ watch(
       width: (width.value * 3) / zoom,
       height: (height.value * 3) / zoom
     })
-    const isNear = (id: string) =>
-      intersectVisualBounds(rectToVisualBounds(editor.graph.getAbsoluteBounds(id)), near) !== null
-    return live.value.islands
+    return extents.value
+      .filter(
+        ({ id, bounds }) =>
+          reached.value.has(id) || (bounds && intersectVisualBounds(bounds, near) !== null)
+      )
       .map(({ id }) => id)
-      .filter((id) => reached.value.has(id) || isNear(id))
   },
   (ids) => {
     if (!isEqual(ids, [...reached.value])) reached.value = new Set(ids)

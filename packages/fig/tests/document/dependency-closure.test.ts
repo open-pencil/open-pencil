@@ -186,7 +186,12 @@ test('includes the library variants interactions change to, and no others', () =
         symbolOverrides: [
           {
             guidPath: { guids: [guid(4)] },
-            prototypeInteractions: [{ id: guid(50), actions: [{ transitionNodeID: guid(8) }] }]
+            prototypeInteractions: [
+              {
+                id: guid(50),
+                actions: [{ transitionNodeID: guid(8), transitionType: 'SMART_ANIMATE' }]
+              }
+            ]
           }
         ]
       }

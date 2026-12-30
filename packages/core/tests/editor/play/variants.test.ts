@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
-  createEditor,
   DESIGNED_VARIANTS,
   PlayInteractions,
   playIslandRoots,
@@ -11,7 +10,7 @@ import {
   type PendingChange,
   type PlayVariants
 } from '@open-pencil/core'
-import type { SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { findLayerByPath } from '@open-pencil/scene-graph/behaviours'
 import type {
   Interaction,
@@ -44,8 +43,8 @@ const change = (
 })
 
 function screen() {
-  const { graph, state } = createEditor()
-  const pageId = state.currentPageId
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
   const frame = graph.createNode('FRAME', pageId, { name: 'Screen' })
   /** A set with a variant for each state, each holding a Dot. */
   const set = (...states: string[]) => {
@@ -232,6 +231,53 @@ describe('"Change to" interactions in preview', () => {
     expect(shown('Loader')).toBe('Late')
     player.due(player.timed())
     expect(shown('Loader')).toBe('Rest')
+  })
+
+  test('a change whose variant is missing leaves the next one of its interaction', () => {
+    const { set, act, place, play } = screen()
+    const [rest, late] = set('Rest', 'Late')
+    const wait = change(after(1), late)
+    const [missing] = change(after(1), { ...late, id: '9:9' }).actions
+    act(rest, { ...wait, actions: [missing, ...wait.actions] })
+    place(rest, 'Loader')
+    const { player, shown } = play()
+    player.due(player.timed())
+    expect(shown('Loader')).toBe('Late')
+  })
+
+  test('a wait is over once the variant that asked for it is left', () => {
+    const { set, act, place, play } = screen()
+    const [rest, hovered, late] = set('Rest', 'Hover', 'Late')
+    act(rest, change(HOVER, hovered))
+    act(hovered, change(after(0.8), late))
+    place(rest, 'Loader')
+    const { player } = play()
+    player.hover(['', 'Loader'])
+    const [wait] = player.timed() as [PendingChange]
+    expect(player.stillWaits(wait)).toBe(true)
+    player.hover([''])
+    expect(player.stillWaits(wait)).toBe(false)
+  })
+
+  test('a change stays with its set when what holds the instance puts another there', () => {
+    const { graph, set, act, place, play } = screen()
+    const [innerRest, innerOn] = set('Rest', 'On')
+    const [other] = set('Other')
+    act(innerRest, change(CLICK, innerOn))
+    const [first, second] = set('First', 'Second')
+    place(innerRest, 'Inner', first.id)
+    place(other, 'Inner', second.id)
+    const outer = place(first, 'Outer')
+    act(first, change(LEAVE, second))
+    graph.syncInstances(first.id)
+    expect(graph.getChildren(outer.id).map(({ name }) => name)).toContain('Inner')
+    const { player, click, shown } = play()
+    player.hover(['', 'Outer', 'Outer/Inner'])
+    click('', 'Outer', 'Outer/Inner')
+    expect(shown('Outer/Inner')).toBe('On')
+    player.hover([''])
+    expect(shown('Outer')).toBe('Second')
+    expect(shown('Outer/Inner')).toBe('Other')
   })
 
   test('a behaviour keeps the variant of its own control', () => {
