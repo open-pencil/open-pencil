@@ -16,6 +16,7 @@ import { readFileModified } from '@/app/document/io/source/modified'
 import type { NamedDocumentState, OpenFileOptions } from '@/app/document/io/state'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
+import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
 import { toast, type ToastAction } from '@/app/shell/ui'
 
 type ReloadActionsOptions = {
@@ -83,7 +84,7 @@ export function createOpenActions({
       toast.error(
         notificationMessages.get().openFileFailed({
           name: file.name,
-          error: errorMessage(e)
+          error: openFailureMessage(e)
         }),
         viewDiagnosticsAction()
       )
@@ -248,7 +249,7 @@ export function createReloadActions({
       toast.error(
         notificationMessages.get().openFileFailed({
           name: state.documentName,
-          error: errorMessage(error)
+          error: openFailureMessage(error)
         }),
         viewDiagnosticsAction()
       )

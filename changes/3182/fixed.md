@@ -1,0 +1,1 @@
+- Layers no longer disappear from the canvas until it is redrawn when grouping or framing them makes a container of more than 32 layers (#3181).
