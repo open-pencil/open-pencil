@@ -47,7 +47,7 @@ export type WebFontFetch = (url: string, init?: RequestInit) => Promise<Response
  * Hosts the font providers' metadata and stylesheet requests go to. Only these are proxied while
  * a provider resolves; the app's other requests in that window keep their own fetch.
  */
-const WEB_FONT_PROVIDER_HOSTS = new Set([
+export const WEB_FONT_PROVIDER_HOSTS: ReadonlySet<string> = new Set([
   'api.fontshare.com',
   'api.fontsource.org',
   'cdn.jsdelivr.net',

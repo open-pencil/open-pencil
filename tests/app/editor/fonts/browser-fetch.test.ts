@@ -50,6 +50,18 @@ describe('browser web font fetch', () => {
     expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([1, 2, 3])
   })
 
+  test.each([
+    ['Bunny Fonts', 'https://fonts.bunny.net/list'],
+    ['Fontshare', 'https://api.fontshare.com/v2/fonts'],
+    ['Fontshare files', 'https://cdn.fontshare.com/wf/font.woff2']
+  ])('reaches %s', async (_, url) => {
+    const fontFetch = createBrowserWebFontFetch(
+      fetchStub(async () => new Response(new Uint8Array([1, 2, 3])))
+    )
+
+    await expect(fontFetch(url)).resolves.toBeInstanceOf(Response)
+  })
+
   test('passes cancellation through browser font downloads', async () => {
     const observedSignals: AbortSignal[] = []
     const fontFetch = createBrowserWebFontFetch(

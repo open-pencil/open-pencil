@@ -1,11 +1,12 @@
+import { WEB_FONT_PROVIDER_HOSTS } from '@open-pencil/core/text'
+
 import type { FetchFunction } from '@/app/http/types'
 
 const MAX_WEB_FONT_RESPONSE_BYTES = 8 * 1024 * 1024
+/** The providers' own hosts, and those that serve only their font files. */
 const ALLOWED_WEB_FONT_HOSTS = new Set([
-  'api.fontsource.org',
-  'cdn.jsdelivr.net',
-  'fonts.googleapis.com',
-  'fonts.google.com',
+  ...WEB_FONT_PROVIDER_HOSTS,
+  'cdn.fontshare.com',
   'fonts.gstatic.com'
 ])
 
