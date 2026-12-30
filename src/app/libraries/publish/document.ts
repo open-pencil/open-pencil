@@ -124,9 +124,14 @@ async function previousPublished(
 async function prepareEveryPage(editor: EditorStore): Promise<void> {
   const { graph } = editor
   for (const page of graph.getPages()) {
-    const ready = await editor.preparePageNodes(page.id)
-    if (!ready || editor.graph !== graph || editor.isPagePending(page.id))
-      throw new Error(`Page “${page.name}” could not be loaded`)
+    const failed = `Page “${page.name}” could not be loaded`
+    let ready: boolean
+    try {
+      ready = await editor.preparePageNodes(page.id)
+    } catch (error) {
+      throw new Error(failed, { cause: error })
+    }
+    if (!ready || editor.graph !== graph || editor.isPagePending(page.id)) throw new Error(failed)
   }
 }
 

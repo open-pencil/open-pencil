@@ -130,6 +130,23 @@ describe('publishing a library with pages not opened yet', () => {
     await expect(publishDocumentLibrary(editor, null, both)).rejects.toThrow('Cards')
     expect(readSourceLibraryPublication(editor.graph)).toEqual(before)
   })
+
+  test('names the page whose loading failed, keeping why', async () => {
+    const source = twoPageLibrary()
+    await publishDocumentLibrary(source, null, both)
+    const editor = await reopened(source.graph)
+    const reason = new Error('Failed to fetch')
+    vi.spyOn(editor, 'preparePageNodes').mockImplementation((pageId) =>
+      pageId === editor.state.currentPageId ? Promise.resolve(true) : Promise.reject(reason)
+    )
+    const before = readSourceLibraryPublication(editor.graph)
+
+    await expect(publishDocumentLibrary(editor, null, both)).rejects.toMatchObject({
+      message: 'Page “Cards” could not be loaded',
+      cause: reason
+    })
+    expect(readSourceLibraryPublication(editor.graph)).toEqual(before)
+  })
 })
 
 describe('publishing a library file', () => {
