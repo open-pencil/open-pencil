@@ -36,8 +36,22 @@ export function idOf(record: NodeChange): string | undefined {
   return record.guid ? guidToString(record.guid) : undefined
 }
 
-export function isActiveRecord(record: NodeChange): boolean {
+function isActiveRecord(record: NodeChange): boolean {
   return record.phase !== 'REMOVED'
+}
+
+/**
+ * The records a document is read from: the live ones, and the last of those that repeat a GUID.
+ * Pasting a component into another document once left it listed on the page as well as in its
+ * frame, so saves wrote it twice, the misplaced record first.
+ */
+export function currentRecords(records: readonly NodeChange[]): NodeChange[] {
+  const live = records.filter(isActiveRecord)
+  const last = indexRecords(live)
+  return live.filter((record) => {
+    const id = idOf(record)
+    return id === undefined || last.get(id) === record
+  })
 }
 
 export function parentIdOf(record: NodeChange): string | undefined {
@@ -145,7 +159,7 @@ function refuseDeepLayersBelowCycles(sources: ReadonlyMap<string, NodeChange>): 
 }
 
 export function createInterpreterIndex(changes: readonly NodeChange[]): InterpreterIndex {
-  const activeRecords = changes.filter(isActiveRecord)
+  const activeRecords = currentRecords(changes)
   const index = createSourceIndex(activeRecords)
   return {
     ...index,
