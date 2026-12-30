@@ -1,9 +1,11 @@
+import { MINUTE_MS, SECOND_MS } from '@open-pencil/std/timing'
+
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import type * as InteractionScenes from '#tests/helpers/canvas/interactions/scene'
 import { pageScene, showView, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { island, startPreview } from '#tests/helpers/components/behaviours'
 
-const editor = useEditorSetupWithClear('/?test&no-rulers')
+const editor = useEditorSetupWithClear('/?test&no-rulers', { clock: true })
 const scenes = pageScene<typeof InteractionScenes>(
   () => editor.page,
   '/tests/helpers/canvas/interactions/scene.ts'
@@ -24,7 +26,7 @@ const componentOf = (id: string) =>
   editor.page.evaluate((id) => window.openPencil?.getStore?.()?.graph.getNode(id)?.componentId, id)
 
 test('a component with "Change to" interactions changes under the pointer in preview', async () => {
-  const ids = await scenes.build('buttonAndLoader')
+  const ids = await scenes.build('button')
   await panTo(0)
   await startPreview(editor.page)
   const button = layer(ids.screen, 'Button')
@@ -39,8 +41,6 @@ test('a component with "Change to" interactions changes under the pointer in pre
   await fill(green)
   await editor.page.mouse.move(4, 400)
   await fill(green)
-  // The loader's own change came by itself.
-  await expect(layer(ids.screen, 'Loader')).toHaveCSS('background-color', green)
   expect(await componentOf(ids.button)).toBe(ids.off)
 
   await editor.page.keyboard.press('Escape')
@@ -64,7 +64,7 @@ test('a control only the variant changed to holds works', async () => {
 })
 
 test('an island is made when the view comes near it, and stays', async () => {
-  const { screen } = await scenes.build('buttonAndLoader')
+  const { screen } = await scenes.build('button')
   await panTo(-20_000)
   await startPreview(editor.page)
   await editor.canvas.waitForRender()
@@ -76,10 +76,13 @@ test('an island is made when the view comes near it, and stays', async () => {
   await editor.page.keyboard.press('Escape')
 })
 
-test('a layer drawn outside its screen brings the island when it alone is in view', async () => {
-  const { screen } = await scenes.build('buttonOutside', 20_000)
+test('a layer drawn outside its screen, alone in view, changes when its time comes', async () => {
+  const { screen } = await scenes.build('loaderOutside', 20_000, MINUTE_MS / SECOND_MS)
   await panTo(-20_000)
   await startPreview(editor.page)
-  await expect(layer(screen, 'Button')).toBeVisible()
+  const loader = layer(screen, 'Loader')
+  await expect(loader).toHaveCSS('background-color', gray)
+  await editor.page.clock.runFor(MINUTE_MS + SECOND_MS)
+  await expect(loader).toHaveCSS('background-color', green)
   await editor.page.keyboard.press('Escape')
 })

@@ -6,7 +6,7 @@ Confronto tra le funzioni di Figma Design e lo stato attuale di OpenPencil.
 ✅ Supportato · 🟡 Parziale · 🔲 Non implementato
 :::
 
-**Copertura:** 132 funzioni su 156 considerate — 112 complete, 20 parziali e 24 in attesa. Aggiornato: 2026-12-30.
+**Copertura:** 137 funzioni su 156 considerate — 120 complete, 17 parziali e 19 in attesa. Aggiornato: 2026-12-30.
 
 ## Interfaccia e navigazione
 
@@ -42,7 +42,7 @@ Componenti, insiemi, istanze, varianti, proprietà, sostituzioni, variabili di t
 
 ## Prototipazione
 
-Trigger, azioni, animazioni e Smart animate sono disponibili in parte: «Change to» tra varianti viene riprodotto in anteprima, anche con Smart animate. Collegamenti, sovrapposizioni, scorrimento, flussi, logica condizionale e modalità presentazione non sono ancora disponibili.
+Trigger, azioni, animazioni, Smart animate, curve e molle sono disponibili in parte: «Change to» tra varianti viene riprodotto in anteprima, anche con Smart animate. Collegamenti, sovrapposizioni, scorrimento, flussi, logica condizionale e modalità presentazione non sono ancora disponibili.
 
 ## Importazione ed esportazione
 

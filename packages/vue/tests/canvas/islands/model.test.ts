@@ -154,6 +154,9 @@ describe('preview island controls', () => {
     wifi.booleans.value = true
     expect(createIslandState(controls, state).get('Panel/Wifi')?.booleans.value).toBe(true)
     expect(createIslandState(controls).get('Panel/Wifi')?.booleans.value).toBe(false)
+    // Another kind of control at the same path starts as it is drawn.
+    wifi.kind = 'slider'
+    expect(createIslandState(controls, state).get('Panel/Wifi')?.booleans.value).toBe(false)
   })
 
   test("a control only an overlay's open content holds runs, starting as drawn", () => {

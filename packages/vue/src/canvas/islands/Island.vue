@@ -32,7 +32,7 @@ import { changeTransitions, islandTransitions, useIslandMotion } from './transit
  * root, with each control running as its Reka UI component. The design's variants draw the
  * controls' states; the document never changes.
  */
-const { rootId, revision, tokens, faded, view } = defineProps<{
+const { rootId, revision, tokens, faded, view, away } = defineProps<{
   rootId: string
   /** The canvas the island lies over, whose own clock its timeline follows; a presentation's if unset. */
   view?: LiveInputs
@@ -45,6 +45,8 @@ const { rootId, revision, tokens, faded, view } = defineProps<{
    * not brought it on, or has taken it off, without moving what is around it.
    */
   faded?: ReadonlySet<string>
+  /** Whether the island is far from the part of the page in view, where nothing waits. */
+  away?: boolean
 }>()
 const editor = useEditor()
 const codeComponentView = useCodeComponentView()
@@ -82,7 +84,10 @@ const state = shallowRef(createIslandState(controls.value))
 watch(
   // One string, as a new array would count as a change at every edit of the document, and an
   // island playing beside an edited canvas would lose what its controls were set to.
-  () => [rootId, revision, ...controls.value.keys()].join('\n'),
+  () =>
+    [rootId, revision, ...[...controls.value].flatMap(([path, { kind }]) => [path, kind])].join(
+      '\n'
+    ),
   () => (state.value = createIslandState(controls.value, state.value))
 )
 // Declared after, so starting again holds nothing.
@@ -107,7 +112,8 @@ usePlayInteractions(container, {
   rootId: () => rootId,
   revision: () => revision,
   shown: () => shownLayers.value,
-  controlled: (path) => controls.value.has(path)
+  controlled: (path) => controls.value.has(path),
+  away: () => away
 })
 const transitions = computed(() =>
   motion.value

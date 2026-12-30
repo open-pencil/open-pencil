@@ -194,13 +194,17 @@ export class PlayInteractions {
     )
   }
 
-  /** Whether the variant that asked for a change is still shown; its wait is over once it is not. */
+  /**
+   * Whether the variant that asked for a change is still shown, and its layer drawn if time alone
+   * makes the change; its wait is over once it is not.
+   */
   stillWaits(change: PendingChange): boolean {
     return this.waiting(change) !== undefined
   }
 
   private waiting({ key, delay, layer, interactionId }: PendingChange): Interaction | undefined {
     const interaction = this.interactions(layer).find(({ id }) => id === interactionId)
+    if (interaction?.trigger.type === 'AFTER_TIMEOUT' && !this.drawn(layer)) return undefined
     const asked = interaction && this.pending(layer, interaction, delay)
     return asked?.some((now) => now.key === key) ? interaction : undefined
   }
@@ -229,6 +233,18 @@ export class PlayInteractions {
 
   private interactions(path: string): Interaction[] {
     return findLayerByPath(this.options.shown(), this.options.rootId(), path)?.interactions ?? []
+  }
+
+  /** Whether the layer at `path` and all that holds it in the island are visible. */
+  private drawn(path: string): boolean {
+    const graph = this.options.shown()
+    const rootId = this.options.rootId()
+    let layer = findLayerByPath(graph, rootId, path)
+    while (layer?.visible) {
+      if (layer.id === rootId) return true
+      layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
+    }
+    return false
   }
 
   private innermost(

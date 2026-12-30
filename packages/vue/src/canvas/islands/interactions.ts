@@ -1,4 +1,4 @@
-import { useElementVisibility, useEventListener, useRafFn } from '@vueuse/core'
+import { useEventListener, useRafFn } from '@vueuse/core'
 import { onScopeDispose, watch, type Ref, type ShallowRef } from 'vue'
 
 import { PlayInteractions, type PendingChange, type PlayVariants } from '@open-pencil/core'
@@ -31,6 +31,8 @@ export function usePlayInteractions(
     variants: ShallowRef<PlayVariants>
     shown: () => SceneGraph
     controlled: (path: string) => boolean
+    /** Whether the island is far from the view, where nothing waits. */
+    away: () => boolean
   }
 ) {
   const { variants } = options
@@ -42,7 +44,6 @@ export function usePlayInteractions(
     controlled: options.controlled
   })
 
-  const visible = useElementVisibility(container)
   let due: PendingChange[] = []
   // Those due in the same frame are made together, as many loaders of a page tick at once.
   const { resume: makeDue, pause } = useRafFn(
@@ -69,16 +70,17 @@ export function usePlayInteractions(
     play.reset()
   })
   // A variant's own wait lasts while it is drawn, and starts again when it is drawn again or the
-  // island comes back into view.
+  // island comes back near the view.
   watch(
-    [visible, options.shown],
-    ([seen]) => {
-      if (seen) {
+    [options.away, options.shown],
+    ([away]) => {
+      if (away) stopWaiting()
+      else {
         waits.keep((change) => play.stillWaits(change))
         play.timed().forEach(waits.start)
-      } else stopWaiting()
+      }
     },
-    { flush: 'post' }
+    { flush: 'post', immediate: true }
   )
 
   const at = (event: Event) => (container.value ? layersOf(event, container.value) : [])

@@ -39,8 +39,6 @@ const live = computed(() => liveFrames(editor.graph, view))
 
 const tokens = useIslandTokens(computed(() => live.value.islands.length > 0))
 
-/** The live islands near the part of the page in view, and those that were, which keep their state. */
-const reached = shallowRef<ReadonlySet<string>>(new Set())
 const { width, height } = useElementSize(() => canvas)
 // What each island draws, which may reach outside its layer's own box, read again on an edit.
 const extents = computed(() => {
@@ -52,23 +50,26 @@ const extents = computed(() => {
     return { id, bounds: unionVisualBounds(box, layer ? absoluteRenderBounds(graph, layer) : null) }
   })
 })
-watch(
-  () => {
-    const { panX, panY, zoom } = placement.value
-    // Up to a screen away, so an island is there before panning brings it into view.
-    const near = rectToVisualBounds({
-      x: (-panX - width.value) / zoom,
-      y: (-panY - height.value) / zoom,
-      width: (width.value * 3) / zoom,
-      height: (height.value * 3) / zoom
-    })
-    return extents.value
-      .filter(
-        ({ id, bounds }) =>
-          reached.value.has(id) || (bounds && intersectVisualBounds(bounds, near) !== null)
-      )
+/** The islands within a screen of the part of the page in view, so one is there before panning shows it. */
+const near = computed(() => {
+  const { panX, panY, zoom } = placement.value
+  const area = rectToVisualBounds({
+    x: (-panX - width.value) / zoom,
+    y: (-panY - height.value) / zoom,
+    width: (width.value * 3) / zoom,
+    height: (height.value * 3) / zoom
+  })
+  return new Set(
+    extents.value
+      .filter(({ bounds }) => bounds && intersectVisualBounds(bounds, area) !== null)
       .map(({ id }) => id)
-  },
+  )
+})
+/** The islands that are near, and those that were, which keep their state. */
+const reached = shallowRef<ReadonlySet<string>>(new Set())
+watch(
+  () =>
+    extents.value.map(({ id }) => id).filter((id) => near.value.has(id) || reached.value.has(id)),
   (ids) => {
     if (!isEqual(ids, [...reached.value])) reached.value = new Set(ids)
   },
@@ -124,6 +125,7 @@ function forwardWheel(event: WheelEvent) {
         :view="view"
         :revision="island.revision"
         :tokens="tokens"
+        :away="!near.has(island.id)"
         :class="['absolute w-max', interactive ? 'pointer-events-auto' : 'pointer-events-none']"
         @pointerdown.capture="selectPlaying(island.id)"
         :style="{ left: `${island.position.x}px`, top: `${island.position.y}px` }"

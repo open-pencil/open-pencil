@@ -67,11 +67,8 @@ function screen(graph: SceneGraph, pageId: string, width = 300) {
   return id
 }
 
-/**
- * A screen with a button whose Off variant shows Hover under the pointer and goes to On when
- * clicked, and a loader that goes from Start to Done by itself.
- */
-export function buttonAndLoader(graph: SceneGraph, pageId: string) {
+/** A screen with a button whose Off variant shows Hover under the pointer and goes to On when clicked. */
+export function button(graph: SceneGraph, pageId: string) {
   const [off, hover, on] = variants(graph, pageId, 'Button', 120, [
     ['Off', 'gray'],
     ['Hover', 'red'],
@@ -80,27 +77,24 @@ export function buttonAndLoader(graph: SceneGraph, pageId: string) {
   changesTo(graph, off, { type: 'ON_HOVER' }, hover)
   changesTo(graph, hover, { type: 'ON_CLICK' }, on)
   changesTo(graph, on, { type: 'ON_CLICK' }, off)
+  const screenId = screen(graph, pageId)
+  const instance = graph.createInstance(off.id, screenId, { name: 'Button', x: 20, y: 20 })
+  if (!instance) throw new Error('No instance')
+  return { screen: screenId, button: instance.id, off: off.id }
+}
+
+/**
+ * A screen without a width, and a loader drawn `x` to the right of it that goes from Start to Done
+ * by itself after `timeout` seconds.
+ */
+export function loaderOutside(graph: SceneGraph, pageId: string, x: number, timeout: number) {
   const [start, done] = variants(graph, pageId, 'Loader', 320, [
     ['Start', 'gray'],
     ['Done', 'green']
   ])
-  changesTo(graph, start, { type: 'AFTER_TIMEOUT', timeout: 0.1 }, done)
-  const screenId = screen(graph, pageId)
-  const button = graph.createInstance(off.id, screenId, { name: 'Button', x: 20, y: 20 })
-  graph.createInstance(start.id, screenId, { name: 'Loader', x: 20, y: 100 })
-  if (!button) throw new Error('No instance')
-  return { screen: screenId, button: button.id, off: off.id }
-}
-
-/** A screen without a width whose button is drawn `x` to the right of it. */
-export function buttonOutside(graph: SceneGraph, pageId: string, x: number) {
-  const [off, on] = variants(graph, pageId, 'Button', 120, [
-    ['Off', 'gray'],
-    ['On', 'green']
-  ])
-  changesTo(graph, off, { type: 'ON_CLICK' }, on)
+  changesTo(graph, start, { type: 'AFTER_TIMEOUT', timeout }, done)
   const screenId = screen(graph, pageId, 0)
-  graph.createInstance(off.id, screenId, { name: 'Button', x, y: 20 })
+  graph.createInstance(start.id, screenId, { name: 'Loader', x, y: 20 })
   return { screen: screenId }
 }
 

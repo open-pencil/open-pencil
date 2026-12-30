@@ -259,6 +259,25 @@ describe('"Change to" interactions in preview', () => {
     expect(player.stillWaits(wait)).toBe(false)
   })
 
+  test('a layer that is hidden waits for nothing', () => {
+    const { graph, set, act, place, play } = screen()
+    const [start, done] = set('Start', 'Done')
+    act(start, change(after(1), done))
+    const [open, closed] = set('Open', 'Closed')
+    act(open, change(CLICK, closed))
+    place(start, 'Loader', open.id)
+    const hidden = place(start, 'Loader', closed.id)
+    graph.updateNode(hidden.id, { visible: false })
+    place(open, 'Panel')
+    const { player, click, shown } = play()
+    const [wait] = player.timed() as [PendingChange]
+    expect(player.stillWaits(wait)).toBe(true)
+    click('', 'Panel')
+    expect(player.stillWaits(wait)).toBe(false)
+    player.due([wait])
+    expect(shown('Panel/Loader')).toBe('Start')
+  })
+
   test('a change stays with its set when what holds the instance puts another there', () => {
     const { graph, set, act, place, play } = screen()
     const [innerRest, innerOn] = set('Rest', 'On')

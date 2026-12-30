@@ -6,7 +6,7 @@ Comparaison entre les fonctions de Figma Design et l’état actuel d’OpenPenc
 ✅ Pris en charge — fonctionne de bout en bout · 🟡 Partiel — le comportement principal existe, mais certaines fonctions manquent · 🔲 Non implémenté
 :::
 
-**Couverture :** 132 fonctions sur 156 examinées — 112 ✅ complètes, 20 🟡 partielles et 24 🔲 en attente. Mise à jour : 2026-12-30.
+**Couverture :** 137 fonctions sur 156 examinées — 120 ✅ complètes, 17 🟡 partielles et 19 🔲 en attente. Mise à jour : 2026-12-30.
 
 ## Interface et navigation
 
@@ -60,7 +60,7 @@ Composants, ensembles, instances, variantes, propriétés, surcharges, variables
 
 ## Prototypage
 
-Les déclencheurs, les actions, les animations et Smart animate sont pris en charge en partie : « Change to » entre variantes est joué en aperçu, y compris avec Smart animate. Connexions, superpositions, défilement, parcours, logique conditionnelle et mode de présentation ne sont pas encore disponibles.
+Les déclencheurs, les actions, les animations, Smart animate et les courbes et ressorts sont pris en charge en partie : « Change to » entre variantes est joué en aperçu, y compris avec Smart animate. Connexions, superpositions, défilement, parcours, logique conditionnelle et mode de présentation ne sont pas encore disponibles.
 
 ## Importation et exportation
 
