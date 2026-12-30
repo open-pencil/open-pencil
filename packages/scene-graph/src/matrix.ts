@@ -92,7 +92,7 @@ const invert = (m: Mat3): Mat3 | null => {
   ]
 }
 
-const mapPoints = (matrix: Mat3, ptArr: number[]): number[] => {
+const mapPoints = (matrix: Mat3, ptArr: readonly number[]): number[] => {
   if (ptArr.length % 2) throw new Error('mapPoints requires even length [x,y,...].')
   const out = ptArr.slice()
   for (let i = 0; i < out.length; i += 2) {

@@ -21,7 +21,13 @@ function plainBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
     : bytes.slice()
 }
 
-const asBlob: StoreBinary = (bytes) => new Blob([plainBytes(bytes)])
+/** The value as a Blob, which is read piece by piece, whichever form it was stored in. */
+export function binaryBlob(data: StoredBinary): Blob {
+  if (data instanceof Blob) {
+    return data
+  }
+  return new Blob([data instanceof ArrayBuffer ? data : plainBytes(data)])
+}
 
 /**
  * Whether the engine stores Blobs, found by storing one in a database of its own. WebKit fails a
@@ -60,7 +66,7 @@ let blobsStored: Promise<boolean> | undefined
  */
 export async function binaryStorage(): Promise<StoreBinary> {
   blobsStored ??= probeBlobs()
-  return (await blobsStored) ? asBlob : plainBytes
+  return (await blobsStored) ? binaryBlob : plainBytes
 }
 
 /**

@@ -17,6 +17,7 @@
 mod claims;
 mod cleared;
 mod geometry;
+mod interactions;
 mod maps;
 mod records;
 mod references;
@@ -41,7 +42,7 @@ use crate::model::{
     StyleId, SymbolData, VariableField, Vector,
 };
 pub use claims::Claim;
-pub use geometry::Geometry;
+pub use geometry::{Geometry, OutlineScale};
 use replay::Replay;
 use scale::scale;
 pub use scale::{scaled_length, scaled_through};
@@ -253,7 +254,14 @@ pub fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
     let kept = (!only.contains(FieldFilter::INHERITED) || !UNINHERITED.contains(&field))
         && (!only.contains(FieldFilter::REPLACED_COPIES)
-            || !matches!(field, NodeField::FillPaints | NodeField::StyleIdForFill))
+            || !matches!(
+                field,
+                NodeField::FillPaints
+                    | NodeField::StyleIdForFill
+                    // The record lists the replaced component's interactions with its own, which
+                    // its claims hold.
+                    | NodeField::PrototypeInteractions
+            ))
         && (!only.contains(FieldFilter::SCALED) || SCALED_FIELDS.contains(&field))
         && (!only.contains(FieldFilter::SIZE) || field == NodeField::Size)
         && (!only.contains(FieldFilter::MODES) || field == NodeField::VariableModeBySetMap);
@@ -706,6 +714,12 @@ impl<'a> Properties<'a> {
         let fields = Rc::new(self.read(occurrence)?);
         self.occurrences.borrow_mut()[occurrence] = Some(fields.clone());
         Ok(fields)
+    }
+
+    /// How much larger than saved one occurrence draws the outlines it inherits.
+    #[must_use]
+    pub fn outline_scale(&self, occurrence: OccurrenceId) -> OutlineScale {
+        self.geometry[occurrence].outline_scale
     }
 
     fn replay(&self, occurrence: OccurrenceId, replay: &mut Replay) -> crate::Result<()> {

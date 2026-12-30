@@ -40,6 +40,22 @@ test('an instance placed from another instance shows the component at the end of
   expect(ids).toContain('I1:6;1:4')
 })
 
+test('a component saved twice, on the page and then in its frame, opens in the frame', async () => {
+  const layers = await layersOf([
+    record(4, 'SYMBOL'),
+    record(5, 'TEXT', { textData: { characters: 'Go' } }, guid(4)),
+    record(3, 'FRAME'),
+    record(4, 'SYMBOL', {}, guid(3)),
+    record(5, 'TEXT', { textData: { characters: 'Go' } }, guid(4)),
+    record(6, 'INSTANCE', instanceOf(4))
+  ])
+  expect(layers.map(({ id }) => id)).toContain('I1:6;1:5')
+  expect(layers.filter(({ id }) => id === '1:4' || id === '1:5')).toEqual([
+    expect.objectContaining({ id: '1:4', parentId: '1:3' }),
+    expect.objectContaining({ id: '1:5', parentId: '1:4' })
+  ])
+})
+
 test('a component defined inside another is a copy in an instance of the outer one', async () => {
   const ids = await idsOf([
     record(3, 'SYMBOL'),
