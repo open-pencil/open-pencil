@@ -9,6 +9,7 @@ import type {
 import { withLiveComments } from '@open-pencil/scene-graph/comments'
 
 import type { EditorContext } from '#core/editor/types'
+import { canvasRootId } from '#core/editor/views/stage'
 import { computeAllLayouts } from '#core/layout'
 import { restoredHuggedSize } from '#core/layout/apply'
 import { reconcileVariableLayouts } from '#core/layout/variables'
@@ -466,10 +467,28 @@ export function restoreDocumentChange(
     if (ctx.graph.getNode(pageId)) computeAllLayouts(ctx.graph, pageId)
   }
   refreshReplayedBindings(ctx.graph, change)
-  if (pageIds.has(ctx.state.currentPageId)) {
+  const selectionRoot = typeof selection === 'object' ? selection.canvasRootId : undefined
+  if (
+    pageIds.has(ctx.state.currentPageId) &&
+    (!selectionRoot || selectionRoot === canvasRootId(ctx.graph, ctx.state))
+  ) {
     const selected = selectedAfterReplay(ctx, selection, side)
-    ctx.setSelectedIds(new Set([...selected].filter((id) => ctx.graph.getNode(id))))
+    ctx.setSelectedIds(
+      new Set(
+        [...selected].filter(
+          (id) =>
+            ctx.graph.getNode(id) &&
+            (!selectionRoot || id === selectionRoot || ctx.graph.isDescendant(id, selectionRoot))
+        )
+      )
+    )
     ctx.state.hoveredNodeId = null
+  } else if (selectionRoot) {
+    // A different view keeps its own selection, except for layers this replay removed.
+    const remaining = [...ctx.state.selectedIds].filter((id) => ctx.graph.getNode(id))
+    if (remaining.length !== ctx.state.selectedIds.size) {
+      ctx.setSelectedIds(new Set(remaining))
+    }
   }
   ctx.requestRender()
 }

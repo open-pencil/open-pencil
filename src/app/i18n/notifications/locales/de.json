@@ -1,4 +1,5 @@
 {
+  "placementDestinationGone": "Der Zielort für die Dateien ist nicht mehr vorhanden.",
   "chatInitializationFailed": "Chat konnte nicht initialisiert werden: {error}",
   "linkCopied": "Link in die Zwischenablage kopiert.",
   "clipboardMissingDesignData": "Die Zwischenablage enthält keine Designdaten.",

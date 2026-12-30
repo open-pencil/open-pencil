@@ -1,6 +1,10 @@
 import type { DesignDocument } from '@open-pencil/dom-css'
 import type { StyleRun } from '@open-pencil/scene-graph'
 
+import {
+  assertPlacementDestination,
+  type PlacementDestination
+} from '#core/editor/clipboard/paste/destination'
 import { parentLocalPoint, resolvePasteTarget } from '#core/editor/clipboard/paste/target'
 import { layerTheme, newLayerDefaults } from '#core/editor/shapes/defaults'
 import type { EditorContext } from '#core/editor/types'
@@ -89,8 +93,12 @@ export function createClipboardWebActions(ctx: EditorContext, deps: WebPasteDepe
    * Where pasted HTML goes, and the width it is laid out in there: the content width of the frame
    * it goes into, or null on the canvas, where the caller picks one.
    */
-  function htmlPasteTarget(): { id: string; width: number | null } {
-    const id = resolvePasteTarget(ctx)
+  function htmlPasteTarget(destination?: PlacementDestination): {
+    id: string
+    width: number | null
+  } {
+    if (destination) assertPlacementDestination(ctx, destination)
+    const id = destination?.parentId ?? resolvePasteTarget(ctx)
     const target = ctx.graph.getNode(id)
     if (!target || target.type === 'CANVAS') return { id, width: null }
     const inset = target.layoutMode === 'NONE' ? 0 : target.paddingLeft + target.paddingRight

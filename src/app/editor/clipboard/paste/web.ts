@@ -1,6 +1,12 @@
 import { escapeRegExp } from 'es-toolkit'
 
-import type { ClipboardSnapshot, Editor, EditorUndoEntry, PastedTextLink } from '@open-pencil/core'
+import type {
+  ClipboardSnapshot,
+  Editor,
+  EditorUndoEntry,
+  PastedTextLink,
+  PlacementDestination
+} from '@open-pencil/core'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { errorMessage } from '@open-pencil/std/errors'
 import { messageStores } from '@open-pencil/vue/i18n'
@@ -19,6 +25,11 @@ import { pasteClipboardHTML, pastePoint } from './content'
 export interface WebClipboard {
   html: string
   text: string
+}
+
+interface HTMLPasteOptions {
+  beforePaste?: () => void
+  destination?: PlacementDestination
 }
 
 /** The undo entry Core records for a text paste, which Paste as layers takes back. */
@@ -150,12 +161,16 @@ export async function offersLayers(clipboard: WebClipboard): Promise<boolean> {
  * the import viewport on the canvas. The destination is read before layout and again after it,
  * and the HTML laid out again until neither it nor its width changed meanwhile.
  */
-async function prepareLayers(editor: Editor, markup: string): Promise<ClipboardSnapshot | null> {
+async function prepareLayers(
+  editor: Editor,
+  markup: string,
+  destination?: HTMLPasteOptions['destination']
+): Promise<ClipboardSnapshot | null> {
   const { HTML_IMPORT_VIEWPORT, browserHTMLToDesignDocument, loadPageFontFaces } =
     await loadHTMLImporter()
   // Each further pass needs the destination to change again while the HTML is laid out.
   for (;;) {
-    const target = editor.htmlPasteTarget()
+    const target = editor.htmlPasteTarget(destination)
     const width = target.width ?? HTML_IMPORT_VIEWPORT.width
     const fetch = pageFetch()
     const styled = await browserHTMLToDesignDocument(markup, {
@@ -167,7 +182,7 @@ async function prepareLayers(editor: Editor, markup: string): Promise<ClipboardS
       matchIcon: importIconMatcher(editor),
       pageFamilies: await loadPageFontFaces(styled, fetch)
     })
-    const now = editor.htmlPasteTarget()
+    const now = editor.htmlPasteTarget(destination)
     if (now.id === target.id && now.width === target.width) return snapshot
   }
 }
@@ -180,13 +195,14 @@ export async function pasteHTMLAsLayers(
   editor: Editor,
   markup: string,
   cursorPos?: Vector,
-  beforePaste?: () => void
+  { beforePaste, destination }: HTMLPasteOptions = {}
 ): Promise<boolean> {
   const point = pastePoint(editor, cursorPos)
   let snapshot: ClipboardSnapshot | null
   try {
-    snapshot = await prepareLayers(editor, markup)
+    snapshot = await prepareLayers(editor, markup, destination)
   } catch (error) {
+    if (destination) throw error
     const reason = errorMessage(error)
     toast.error(messageStores.files.get().htmlPasteFailed({ error: reason }))
     return true
@@ -196,7 +212,7 @@ export async function pasteHTMLAsLayers(
     return true
   }
   beforePaste?.()
-  await editor.pasteSnapshot(snapshot, point)
+  await editor.pasteSnapshot(snapshot, point, { destination })
   return true
 }
 
@@ -268,7 +284,7 @@ async function offerLayers(
     label: messageStores.menu.get().pasteAsLayers,
     run: (toastId) => {
       toast.remove(toastId)
-      void pasteHTMLAsLayers(editor, markup, point, takeBackText)
+      void pasteHTMLAsLayers(editor, markup, point, { beforePaste: takeBackText })
     }
   })
 }

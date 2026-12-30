@@ -1,4 +1,5 @@
 {
+  "placementDestinationGone": "Место для размещения файлов больше не существует.",
   "chatInitializationFailed": "Не удалось запустить чат: {error}",
   "linkCopied": "Ссылка скопирована в буфер обмена.",
   "clipboardMissingDesignData": "В буфере обмена нет данных дизайна.",

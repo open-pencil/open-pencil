@@ -32,6 +32,12 @@ import { createClipboardExportActions } from './clipboard/export'
 import { createClipboardFontActions } from './clipboard/fonts'
 import { clipboardLayers, separateDependencies } from './clipboard/paste/dependencies'
 import {
+  assertPlacementDestination,
+  capturePlacementDestination,
+  showsPlacementDestination,
+  type PlacementDestination
+} from './clipboard/paste/destination'
+import {
   copiedInstance,
   createPastedReferences,
   pastedTree,
@@ -60,6 +66,8 @@ import { pushCreatedSubtreesUndo } from './undo'
 type PasteOptions = {
   replaceSelection?: boolean
 }
+
+type PasteSnapshotOptions = PasteOptions & { destination?: PlacementDestination }
 
 /** Whether a copy of the component under `parentId` is an instance of it: anywhere but a set. */
 function copiesAsInstance(graph: SceneGraph, componentId: string, parentId: string): boolean {
@@ -149,21 +157,28 @@ export function createClipboardActions(ctx: EditorContext) {
   }
 
   /** Records layers already created as a paste of its own, selecting them. */
-  function pushCreatedNodesUndo(created: string[], prevSelection: Set<string>, label = 'Paste') {
-    pushCreatedSubtreesUndo(ctx, label, created, prevSelection)
+  function pushCreatedNodesUndo(
+    created: string[],
+    prevSelection: Set<string>,
+    label = 'Paste',
+    canvasRootId?: string
+  ) {
+    pushCreatedSubtreesUndo(ctx, label, created, prevSelection, undefined, undefined, canvasRootId)
   }
 
   async function pasteSnapshot(
     snapshot: ClipboardSnapshot,
     cursorPos?: Vector,
-    options: PasteOptions = {}
+    options: PasteSnapshotOptions = {}
   ) {
     // Copy properties writes layers for Paste properties only, as in Figma.
     if (snapshot.properties) return
+    const { destination } = options
+    if (destination) assertPlacementDestination(ctx, destination)
     let created: string[] = []
     ctx.undo.runBatch('Paste', () => {
       const sameDocument = snapshot.sourceRootId === ctx.graph.rootId
-      const dependencies = importClipboardDependenciesWithUndo(ctx, snapshot)
+      const dependencies = importClipboardDependenciesWithUndo(ctx, snapshot, destination?.pageId)
       created = pasteOpenPencilNodes(
         dependencies.nodes,
         snapshot.placement,
@@ -248,10 +263,12 @@ export function createClipboardActions(ctx: EditorContext) {
     applied: AppliedBoundPaints,
     dependencies: Array<ClipboardNodeTree> = [],
     cursorPos?: Vector,
-    options: PasteOptions = {},
+    options: PasteSnapshotOptions = {},
     sameDocument = false
   ) {
-    const replacementTargets = options.replaceSelection ? selectedReplacementTargets(ctx) : []
+    const { destination } = options
+    const replacementTargets =
+      options.replaceSelection && !destination ? selectedReplacementTargets(ctx) : []
     for (const [hash, bytes] of images) ctx.graph.images.set(hash, bytes)
 
     const created: string[] = []
@@ -261,12 +278,14 @@ export function createClipboardActions(ctx: EditorContext) {
       ...[...dependencies, ...nodes].flatMap(clipboardLayers),
       ...ctx.graph.getAllNodes()
     ])
-    const { requestedTarget, returningTo } = requestedPasteTarget(
-      ctx,
-      placement.sources.map((source) => source?.id ?? null),
-      replacementTargets[0]?.parentId ?? null,
-      !!cursorPos
-    )
+    const { requestedTarget, returningTo } = destination
+      ? { requestedTarget: destination.parentId, returningTo: null }
+      : requestedPasteTarget(
+          ctx,
+          placement.sources.map((source) => source?.id ?? null),
+          replacementTargets[0]?.parentId ?? null,
+          !!cursorPos
+        )
     // A main component of this document pastes as an instance of it, as it duplicates, so it
     // counts as a reference when the target is checked for cycles.
     const liveComponentIds = new Set(
@@ -329,9 +348,18 @@ export function createClipboardActions(ctx: EditorContext) {
       return id
     }
     const label = replacementTargets.length > 0 ? 'Paste to replace' : 'Paste'
-    return recordEdit(ctx, { label, selection: 'restore' }, () => {
+    const pageId = destination?.pageId ?? ctx.state.currentPageId
+    const selectCreated = !destination || showsPlacementDestination(ctx, destination)
+    const selection = destination
+      ? {
+          before: [...(selectCreated ? ctx.state.selectedIds : destination.selection)],
+          after: created,
+          canvasRootId: destination.rootId
+        }
+      : 'restore'
+    return recordEdit(ctx, { label, pageId, selection }, () => {
       for (const tree of dependencyTrees) {
-        createNodeTree(tree.root, ctx.state.currentPageId, tree)
+        createNodeTree(tree.root, pageId, tree)
       }
       const selectedTreeByRoot = new Map(selectedTrees.map((tree) => [tree.root, tree]))
       for (const node of nodes) {
@@ -372,8 +400,8 @@ export function createClipboardActions(ctx: EditorContext) {
       if (cursorPos) placementActions.centerNodesAtCanvasPoint(created, cursorPos)
       else if (returningTo === pasteTarget) placementActions.placeReturned(created)
       else placementActions.placePasted(created, placement, pasteTarget, requestedTarget)
-      computeAllLayouts(ctx.graph, ctx.state.currentPageId)
-      ctx.setSelectedIds(new Set(created))
+      computeAllLayouts(ctx.graph, pageId)
+      if (selectCreated) ctx.setSelectedIds(new Set(created))
       return created
     })
   }
@@ -497,6 +525,7 @@ export function createClipboardActions(ctx: EditorContext) {
     duplicateNode: (node: SceneNode, parentId: string, position: Vector) =>
       duplicateNode(ctx, node, parentId, position),
     ...copyActions,
+    capturePlacementDestination: (parentId?: string) => capturePlacementDestination(ctx, parentId),
     pasteSnapshot,
     pasteFromHTML,
     warnMissingImages,

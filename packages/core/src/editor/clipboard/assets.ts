@@ -11,6 +11,12 @@ import {
 import { maxOf } from '@open-pencil/std/arrays'
 
 import { TRANSPARENT } from '#core/constants'
+import {
+  assertPlacementDestination,
+  capturePlacementDestination,
+  showsPlacementDestination,
+  type PlacementDestination
+} from '#core/editor/clipboard/paste/destination'
 import { parentLocalPoint, resolvePasteTarget } from '#core/editor/clipboard/paste/target'
 import type { EditorContext } from '#core/editor/types'
 import { importLottie } from '#core/io/formats/lottie/import'
@@ -58,7 +64,8 @@ type PreparedAsset = PreparedRasterAsset | PreparedSVGAsset | PreparedLottieAsse
 type PushCreatedNodesUndo = (
   created: string[],
   previousSelection: Set<string>,
-  label?: string
+  label?: string,
+  canvasRootId?: string
 ) => void
 
 export function createClipboardAssetActions(
@@ -163,11 +170,18 @@ export function createClipboardAssetActions(
     return createSVGNodesFromImport(ctx.graph, parentId, asset.data, { name: asset.name, x, y })?.id
   }
 
-  function placeAssets(prepared: PreparedAsset[], cx: number, cy: number, label: string): boolean {
+  function placeAssets(
+    prepared: PreparedAsset[],
+    cx: number,
+    cy: number,
+    label: string,
+    destination: PlacementDestination = capturePlacementDestination(ctx)
+  ): boolean {
     if (prepared.length === 0) return false
 
-    const previousSelection = new Set(ctx.state.selectedIds)
-    const parentId = resolvePasteTarget(ctx)
+    const { parentId, pageId, rootId, selection } = destination
+    const selectCreated = showsPlacementDestination(ctx, destination)
+    const previousSelection = new Set(selectCreated ? ctx.state.selectedIds : selection)
     const center = parentLocalPoint(ctx, parentId, cx, cy)
     const totalWidth = sumBy(prepared, (asset) => asset.width) + ASSET_GAP * (prepared.length - 1)
     const maxHeight = maxOf(prepared.map((asset) => asset.height))
@@ -187,9 +201,9 @@ export function createClipboardAssetActions(
     }
 
     if (created.length === 0) return false
-    computeAllLayouts(ctx.graph, ctx.state.currentPageId)
-    ctx.setSelectedIds(new Set(created))
-    pushCreatedNodesUndo(created, previousSelection, label)
+    computeAllLayouts(ctx.graph, pageId)
+    if (selectCreated) ctx.setSelectedIds(new Set(created))
+    pushCreatedNodesUndo(created, previousSelection, label, rootId)
     ctx.requestRender()
     return true
   }
@@ -209,11 +223,15 @@ export function createClipboardAssetActions(
    * could be read.
    */
   async function placeFiles(files: File[], cx: number, cy: number): Promise<boolean> {
+    const destination = capturePlacementDestination(ctx)
     const prepared = (await Promise.all(files.map(prepareAsset))).filter(
       (asset): asset is PreparedAsset => asset !== null
     )
+    if (prepared.length === 0) return false
     await loadSVGFonts(prepared)
-    return placeAssets(prepared, cx, cy, 'Place files')
+    // The coordinates belong to the page where the files were picked or dropped.
+    assertPlacementDestination(ctx, destination)
+    return placeAssets(prepared, cx, cy, 'Place files', destination)
   }
 
   /** Paste SVG markup as layers, as Figma does; false when the text is not SVG. */

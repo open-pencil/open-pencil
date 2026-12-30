@@ -36,6 +36,7 @@ export const notificationMessageDefaults = {
   fileTooLargeForMemory: params(
     'the file is {size}, more than fits in the memory available. Close other documents or programs and try again.'
   ),
+  placementDestinationGone: 'The placement destination no longer exists.',
   openTourFailed: params('Could not open the tour: {error}'),
   viewDiagnostics: 'View diagnostics',
   importedDOMCSS: 'Imported DOM/CSS document.',
