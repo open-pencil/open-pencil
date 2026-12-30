@@ -1,0 +1,1 @@
+- Bunny Fonts and Fontshare now load in the browser when turned on in Settings › Fonts.
