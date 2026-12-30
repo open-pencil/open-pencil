@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createDefaultEditorState } from '@open-pencil/core'
+import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { createCanvasPaneRegistry } from '@/app/editor/panes/registry'
 import {
@@ -13,6 +14,9 @@ import {
   updateSplitSizes
 } from '@/app/editor/panes/split-tree'
 import type { CanvasSplitNode } from '@/app/editor/panes/split-tree'
+
+/** A document with nothing a pane's selection could be read from. */
+const graph = new SceneGraph()
 
 describe('canvas split tree', () => {
   test('splits panes and collapses one-child parents', () => {
@@ -37,7 +41,7 @@ describe('canvas pane registry', () => {
     const state = createDefaultEditorState('page')
     state.selectedIds = new Set(['selected'])
     state.hoveredNodeId = 'hovered'
-    const registry = createCanvasPaneRegistry(state)
+    const registry = createCanvasPaneRegistry(state, () => graph)
     const first = registry.getActivePane()
     const second = registry.splitPane(first.id, 'horizontal')
 
@@ -56,7 +60,7 @@ describe('canvas pane registry', () => {
 
   test('reports the active pane from the editor state and others from their own records', () => {
     const state = createDefaultEditorState('page')
-    const registry = createCanvasPaneRegistry(state)
+    const registry = createCanvasPaneRegistry(state, () => graph)
     const first = registry.getActivePane()
     const second = registry.splitPane(first.id, 'horizontal')
     if (!second) throw new Error('Expected a second pane')
@@ -72,7 +76,7 @@ describe('canvas pane registry', () => {
   })
 
   test('refuses the last close and enforces the pane cap', () => {
-    const registry = createCanvasPaneRegistry(createDefaultEditorState('page'))
+    const registry = createCanvasPaneRegistry(createDefaultEditorState('page'), () => graph)
     expect(registry.closePane(registry.activePaneId.value)).toBe(false)
 
     while (registry.visiblePaneCount.value < MAX_VISIBLE_CANVAS_PANES) {
@@ -83,7 +87,7 @@ describe('canvas pane registry', () => {
 
   test('shifts the active view through the editor state and others through their own records', () => {
     const state = createDefaultEditorState('page')
-    const registry = createCanvasPaneRegistry(state)
+    const registry = createCanvasPaneRegistry(state, () => graph)
     const first = registry.getActivePane()
     const second = registry.splitPane(first.id, 'horizontal')
     if (!second) throw new Error('Expected a second pane')
@@ -105,7 +109,7 @@ describe('canvas pane registry', () => {
 
   test('shifts nothing for a pane that closed', () => {
     const state = createDefaultEditorState('page')
-    const registry = createCanvasPaneRegistry(state)
+    const registry = createCanvasPaneRegistry(state, () => graph)
     const second = registry.splitPane(registry.activePaneId.value, 'horizontal')
     if (!second) throw new Error('Expected a second pane')
     registry.closePane(second.id)

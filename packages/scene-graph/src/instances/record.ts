@@ -1,3 +1,4 @@
+// Recording what an edit changes on a layer inside an instance as that instance's overrides.
 import { uniq } from 'es-toolkit/array'
 import { isEqual } from 'es-toolkit/predicate'
 

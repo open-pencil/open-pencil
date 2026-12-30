@@ -17,12 +17,11 @@ import { applyBoundPaintColorsIn, keepCopyBoundPaints } from '../variables/paint
 import {
   instanceLayerLineage,
   instanceLayerSource,
-  isSwappedCopy,
   lineageOverrides,
   overrideTarget,
   overriddenFields
 } from './addressing'
-import { isAdoptedField } from './adopt'
+import { isAdoptedField, swappedTemplateScopes } from './adopt'
 import { copyScopeOf, createCopies, syncsFromComponent } from './build'
 import { keepOwnContentSize } from './content-size'
 import { sourceInTargetCoordinates } from './coordinates'
@@ -45,6 +44,7 @@ import { syncCopyFromSource, syncInstanceChildren } from './sync'
 import {
   applySyncedStrokeLines,
   copyProp,
+  resolveSyncedBindings,
   updateSyncedProps,
   withSyncedStyleBindings
 } from './synced-fields'
@@ -110,7 +110,7 @@ export {
   instanceOverrideFields,
   recordInstanceOverride,
   refreshInstanceOverrideValues
-} from './recording'
+} from './record'
 export { applySyncedStrokeLines } from './synced-fields'
 export {
   appliedOverrideValue,
@@ -328,19 +328,6 @@ function parkedContent(parked: ParkedSlotContent): ReadonlySet<string> {
   return new Set(parked.slots.flatMap((slot) => slot.content))
 }
 
-/**
- * The fields a copy its owner swapped keeps from the layer it replaced, such as the size the
- * component it sits in gave that layer. Figma keeps a template's overrides across a nested swap
- * and does not write them again for the swap, so a swap read from a file records none of them,
- * where a swap made here records them when it happens.
- */
-function swappedTemplateFields(graph: SceneGraph, instance: SceneNode): ReadonlySet<string> {
-  if (!isSwappedCopy(graph, instance)) return NO_FIELDS
-  return new Set([...lineageOverrides(graph, instance).keys()].filter(isAdoptedField))
-}
-
-const NO_FIELDS: ReadonlySet<string> = new Set()
-
 /** What an instance takes from its component, and which fields it keeps as its own. */
 function ownSyncedProps(
   graph: SceneGraph,
@@ -350,7 +337,7 @@ function ownSyncedProps(
 ): { updates: Partial<SceneNode>; kept: (field: string) => boolean } {
   const protectedField = bindingProtection([
     overriddenFields(graph, instance),
-    swappedTemplateFields(graph, instance)
+    ...swappedTemplateScopes(graph, instance)
   ])
   const updates: Partial<SceneNode> = {}
   syncBindingFields(instance, source, updates, protectedField)
@@ -407,7 +394,7 @@ function syncFromComponent(
   const { updates, kept } = ownSyncedProps(graph, instance, component, source)
   // An instance that hugs its layers sizes to what it shows, not to the component.
   keepOwnContentSize(graph, updates, instance, source)
-  updateSyncedProps(graph, instance, updates, kept)
+  updateSyncedProps(graph, instance, resolveSyncedBindings(graph, instance, updates, kept), kept)
   const scope = copyScopeOf(graph, instance)
   if (scope) syncInstanceChildren(graph, scope, component, instance, removals)
 }

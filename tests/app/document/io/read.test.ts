@@ -32,17 +32,33 @@ function reloadHarness(
   }
   const begin = vi.fn(() => load)
   const getFilePath = vi.fn(() => source.path)
+  let revision = 0
+  let lastWriteTime = 0
+  const releaseGraphResources = vi.fn()
   const actions = createReloadActions({
-    editor: asDouble<Editor>({ graph: {}, requestRender: vi.fn() }),
+    editor: asDouble<Editor>({ graph: {}, requestRender: vi.fn(), releaseGraphResources }),
     state: asDouble({ documentName: 'Design', panX: 0, panY: 0, zoom: 1, currentPageId: '0:1' }),
     getFilePath,
     getFileHandle: () => null,
     hasUnsavedChanges: () => (typeof unsaved === 'function' ? unsaved() : unsaved),
+    getDocumentRevision: () => revision,
+    getLastWriteTime: () => lastWriteTime,
     whenSavesSettled,
     markDocumentSaved,
     preparationController: asDouble<EditorPreparationController>({ begin })
   })
-  return { actions, begin, load }
+  return {
+    actions,
+    begin,
+    load,
+    releaseGraphResources,
+    edit: () => {
+      revision++
+    },
+    wrote: () => {
+      lastWriteTime++
+    }
+  }
 }
 
 afterEach(() => {
@@ -54,10 +70,11 @@ describe('reloading a document that changed on disk', () => {
   test('stops the open document’s reader worker before reading the file again', async () => {
     const stop = vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
     const read = vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(null)
-    const { actions, begin } = reloadHarness(false)
+    const { actions, begin, load } = reloadHarness(false)
 
     await actions.reloadFromDisk()
 
+    expect(load.complete).toHaveBeenCalledTimes(1)
     expect(stop).toHaveBeenCalledTimes(1)
     expect(stop.mock.invocationCallOrder[0]).toBeLessThan(read.mock.invocationCallOrder[0])
     expect(begin).toHaveBeenCalledTimes(1)
@@ -90,19 +107,22 @@ describe('reloading a document that changed on disk', () => {
   test('drops a reload when a save attaches the document to another file meanwhile', async () => {
     vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
     const source = { path: '/designs/design.fig' }
+    const imported = new SceneGraph()
     vi.spyOn(reloadSource, 'readReloadSource').mockImplementation(async () => {
       source.path = '/designs/copy.fig'
-      return new SceneGraph()
+      return imported
     })
     const apply = vi.spyOn(importedDocument, 'applyImportedDocument').mockResolvedValue(undefined)
     const markDocumentSaved = vi.fn()
-    const { actions, load } = reloadHarness(false, source, markDocumentSaved)
+    const { actions, load, releaseGraphResources } = reloadHarness(false, source, markDocumentSaved)
 
     await actions.reloadFromDisk()
 
+    expect(releaseGraphResources).toHaveBeenCalledWith(imported)
     expect(apply).not.toHaveBeenCalled()
     expect(markDocumentSaved).not.toHaveBeenCalled()
     expect(load.fail).not.toHaveBeenCalled()
+    expect(load.complete).toHaveBeenCalledTimes(1)
   })
 
   test('drops a reload when the document moves to another file while its page is prepared', async () => {
@@ -115,6 +135,7 @@ describe('reloading a document that changed on disk', () => {
         source.path = '/designs/copy.fig'
         options?.beforeReplace?.()
         replaced()
+        options?.afterReplace?.()
       }
     )
     const { actions, load } = reloadHarness(false, source)
@@ -165,6 +186,7 @@ describe('reloading a document that changed on disk', () => {
         edits.unsaved = true
         options?.beforeReplace?.()
         replaced()
+        options?.afterReplace?.()
       }
     )
     const { actions, load } = reloadHarness(() => edits.unsaved, { path: '/designs/design.fig' })
@@ -173,7 +195,79 @@ describe('reloading a document that changed on disk', () => {
 
     expect(replaced).not.toHaveBeenCalled()
     expect(load.fail).not.toHaveBeenCalled()
+    expect(load.complete).toHaveBeenCalledTimes(1)
     expect(toast.toasts.value).toHaveLength(1)
+  })
+
+  test('keeps edits made while a confirmed reload is preparing the page', async () => {
+    vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
+    vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(new SceneGraph())
+    const saved = vi.fn()
+    const { actions, edit, load } = reloadHarness(true, { path: '/designs/design.fig' }, saved)
+    const replaced = vi.fn()
+    vi.spyOn(importedDocument, 'applyImportedDocument').mockImplementation(
+      async (_editor, _imported, _load, options) => {
+        edit()
+        options?.beforeReplace?.()
+        replaced()
+        options?.afterReplace?.()
+      }
+    )
+    await actions.reload()
+    expect(replaced).not.toHaveBeenCalled()
+    expect(saved).not.toHaveBeenCalled()
+    expect(load.complete).toHaveBeenCalledTimes(1)
+    expect(toast.toasts.value).toHaveLength(1)
+  })
+
+  test('applies a pending reload when an edit is undone before it replaces the graph', async () => {
+    vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
+    vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(new SceneGraph())
+    const edits = { unsaved: false }
+    const saved = vi.fn()
+    const { actions, edit } = reloadHarness(
+      () => edits.unsaved,
+      { path: '/designs/design.fig' },
+      saved
+    )
+    const replaced = vi.fn()
+    vi.spyOn(importedDocument, 'applyImportedDocument').mockImplementation(
+      async (_editor, _imported, _load, options) => {
+        edit()
+        edits.unsaved = true
+        edit()
+        edits.unsaved = false
+        options?.beforeReplace?.()
+        replaced()
+        options?.afterReplace?.()
+      }
+    )
+    vi.spyOn(reloadState, 'restoreReloadState').mockResolvedValue(undefined)
+    await actions.reloadFromDisk()
+    expect(replaced).toHaveBeenCalledTimes(1)
+    expect(saved).toHaveBeenCalledTimes(1)
+    expect(toast.toasts.value).toHaveLength(0)
+  })
+
+  test('does not replace the graph with a disk read overtaken by an in-place save', async () => {
+    vi.spyOn(fig, 'stopFigReaderWorker').mockReturnValue(undefined)
+    vi.spyOn(reloadSource, 'readReloadSource').mockResolvedValue(new SceneGraph())
+    const saved = vi.fn()
+    const { actions, wrote, load } = reloadHarness(false, { path: '/designs/design.fig' }, saved)
+    const replaced = vi.fn()
+    vi.spyOn(importedDocument, 'applyImportedDocument').mockImplementation(
+      async (_editor, _imported, _load, options) => {
+        wrote()
+        options?.beforeReplace?.()
+        replaced()
+        options?.afterReplace?.()
+      }
+    )
+    await actions.reloadFromDisk()
+    expect(replaced).not.toHaveBeenCalled()
+    expect(saved).not.toHaveBeenCalled()
+    expect(load.complete).toHaveBeenCalledTimes(1)
+    expect(toast.toasts.value).toHaveLength(0)
   })
 
   test('keeps unsaved edits and offers to reload, which discards them', async () => {
