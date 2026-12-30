@@ -135,6 +135,8 @@ export async function discoverPublicationChanges(
   if (!publication) return { publication: null, changes: [] }
   const previous = await previousPublished(editor, target, publication)
   if (!previous) return { publication, changes: newPublicationChanges(editor) }
+  // A component made since the last version has no key yet.
+  ensureLibraryAssetKeys(editor.graph)
   const { changes } = await discoverPublishableLibraryChanges(previous, editor.graph)
   return { publication, changes }
 }
@@ -168,6 +170,8 @@ async function publicationInput(
       renderThumbnail: input.renderThumbnail
     }
   }
+  // Comparing with the last version reads every component's key, not only the selected ones'.
+  ensureLibraryAssetKeys(editor.graph)
   const selective = await createSelectiveLibraryRevision({
     previous,
     sourceGraph: editor.graph,

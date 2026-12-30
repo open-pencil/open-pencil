@@ -72,6 +72,35 @@ describe('publishing a library file', () => {
     expect(revision.manifest.previousRevisionId).toBe('old')
   })
 
+  test('publishes a component made since the last version', async () => {
+    const editor = libraryDocument()
+    await publishDocumentLibrary(editor, null, everything)
+    editor.graph.createNode('COMPONENT', editor.graph.getPages()[0].id, { name: 'Card' })
+
+    const { changes } = await discoverPublicationChanges(editor, null)
+    expect(changes.map((change) => [change.kind, change.asset.key])).toEqual([['added', 'card']])
+    const revision = await publishDocumentLibrary(editor, null, {
+      ...everything,
+      selectedAssetKeys: new Set(['card'])
+    })
+    expect(revision.manifest.assets.map((asset) => asset.key).toSorted()).toEqual([
+      'button',
+      'card'
+    ])
+  })
+
+  test('publishes a change though a component was made since the changes were listed', async () => {
+    const editor = libraryDocument()
+    await publishDocumentLibrary(editor, null, everything)
+    const page = editor.graph.getPages()[0]
+    const button = expectDefined(editor.graph.getChildren(page.id)[0], 'the published component')
+    editor.graph.updateNode(button.id, { width: button.width + 10 })
+    editor.graph.createNode('COMPONENT', page.id, { name: 'Card' })
+
+    const revision = await publishDocumentLibrary(editor, null, everything)
+    expect(revision.manifest.assets.map((asset) => asset.key)).toEqual(['button'])
+  })
+
   test('goes back to what it published when the file can’t be saved', async () => {
     const editor = libraryDocument()
     const first = await createLibraryRevision({
