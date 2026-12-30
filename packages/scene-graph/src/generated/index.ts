@@ -66,13 +66,18 @@ export function generatedFrameOwner(graph: SceneGraph, node: SceneNode): SceneNo
   return frame && !embedsLayer(frame, child) ? frame : undefined
 }
 
+/** Whether a generated frame lets the layers it draws be selected and read, never changed. */
+export function showsDrawnLayers(frame: SceneNode): boolean {
+  return generatedFrameKind(frame)?.inspects === true
+}
+
 /**
  * The generated frame a layer is drawn by when the frame lets its sublayers be selected and read
  * (`GeneratedFrameKind.inspects`): the layer is looked at, and never changed.
  */
 export function inspectedFrame(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
   const frame = generatedFrameOwner(graph, node)
-  return frame && generatedFrameKind(frame)?.inspects ? frame : undefined
+  return frame && showsDrawnLayers(frame) ? frame : undefined
 }
 
 /** Whether any of the layers is one a generated frame drew and lets be read. */

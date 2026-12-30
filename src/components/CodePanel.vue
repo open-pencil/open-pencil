@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useDebounceFn } from '@vueuse/core'
-import { tv } from 'tailwind-variants'
 import {
   computed,
   defineAsyncComponent,
@@ -15,11 +14,10 @@ import {
 import { resolveEditorProfile } from '@open-pencil/core'
 import { JSX_REFERENCE } from '@open-pencil/design-jsx'
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { readCodeComponent } from '@open-pencil/scene-graph/code-components'
-import { inspectedFrame } from '@open-pencil/scene-graph/generated'
 import { useEditorEvent } from '@open-pencil/vue/editor/events'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { useSelectedCodeComponent } from '@/app/code/components/selected'
 import {
   commitDOMCodeSession,
   createDOMCodeSession,
@@ -42,13 +40,14 @@ import { codeStyling, isStyling } from '@/app/code/styling'
 import { starterSourceFor, type CodeSource } from '@/app/code/templates'
 import { useEditorStore } from '@/app/editor/active-store'
 import CodeComponentSource from '@/components/code-component/CodeComponentSource.vue'
+import CodeStatusBar from '@/components/code-editor/CodeStatusBar.vue'
 import type { BlockLines } from '@/components/code-editor/layers/blocks'
+import type { CodeStatus } from '@/components/code-editor/status'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
-import statusTheme from '@/theme/feedback/status'
 
 const CodeEditor = defineAsyncComponent(() => import('@/components/code-editor/CodeEditor.vue'))
 
@@ -63,27 +62,10 @@ const common = useMessages('common')
 const source = ref<CodeSource>(initialSource)
 
 /**
- * The code component the selection is or is drawn by: the component itself, or layers it
- * rendered. Its own file is then a source of its own, shown first.
+ * The code component selected, whose own file is then a source of its own, shown first. A
+ * project's component has no file here, so only the generated code is offered for it.
  */
-const componentId = computed(() => {
-  const owners = store.getSelectedNodes().map((node) => {
-    if (node.type === 'COMPONENT_RENDER') return node.id
-    return inspectedFrame(store.graph, node)?.id ?? null
-  })
-  const [first] = owners
-  return first && owners.every((id) => id === first) ? first : null
-})
-/**
- * The file's name, which the source's option is labelled with. A project's component has no
- * file in the document: its project holds it, so only the generated code is offered for it.
- */
-const componentFile = computed(() => {
-  void store.state.sceneVersion
-  const node = componentId.value ? store.graph.getNode(componentId.value) : undefined
-  const component = node && readCodeComponent(node)
-  return component && component.module === undefined ? component.filename : null
-})
+const { id: componentId, file: componentFile } = useSelectedCodeComponent(store)
 /** Whether the person left the component's file for the code generated from its layers. */
 const generatedOverComponent = ref(false)
 const COMPONENT_SOURCE = 'component'
@@ -93,7 +75,7 @@ const editorActive = computed(() => active && !showsComponent.value)
 const draft = ref('')
 /** The person has written in the code since it was generated for the current selection. */
 const edited = ref(false)
-const status = ref<'idle' | 'updating' | 'updated' | 'error'>('idle')
+const status = ref<CodeStatus>('idle')
 const error = ref('')
 const designSession = shallowRef<DesignJSXEditSession | null>(null)
 const codeEditor = useTemplateRef<InstanceType<typeof CodeEditor>>('codeEditor')
@@ -221,12 +203,6 @@ const emptyDescription = computed(() => {
   if (source.value === 'design-jsx') return code.value.noSelectionDesignJSX
   return code.value.noSelectionComponents({ framework: editorLabel.value })
 })
-const statusTone = computed(() => {
-  if (status.value === 'error') return 'error'
-  if (status.value === 'updated') return 'success'
-  return 'neutral'
-})
-const statusStyles = computed(() => tv(statusTheme)({ tone: statusTone.value }))
 
 const statusText = computed(() => {
   if (status.value === 'updating') return code.value.updating
@@ -655,48 +631,24 @@ watch(
         />
       </div>
 
-      <div
-        v-if="error"
-        role="alert"
-        data-test-id="code-panel-error"
-        class="shrink-0 border-t border-error-border bg-error-bg px-3 py-2 text-2xs leading-snug text-error"
+      <CodeStatusBar
+        :status="status"
+        :error="error"
+        :text="readOnly ? code.generatedReadOnly : statusText"
+        :copied="showEmptyState ? undefined : draft"
       >
-        {{ error }}
-      </div>
-
-      <footer
-        v-if="!showEmptyState"
-        class="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2"
-      >
-        <span
-          data-test-id="code-panel-status"
-          class="min-w-0 truncate"
-          :data-tone="statusTone"
-          :class="statusStyles.text()"
+        <AppButton
+          v-if="edited && !codeReadOnly && source !== 'markdown'"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          data-test-id="code-panel-reset"
+          @click="resetDraft"
         >
-          {{ readOnly ? code.generatedReadOnly : statusText }}
-        </span>
-        <div class="flex items-center gap-1">
-          <AppButton
-            v-if="edited && !codeReadOnly && source !== 'markdown'"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            data-test-id="code-panel-reset"
-            @click="resetDraft"
-          >
-            <icon-lucide-rotate-ccw class="size-3" />
-            {{ code.reset }}
-          </AppButton>
-          <AppCopyButton
-            :value="draft"
-            :label="common.copy"
-            :copied-label="common.copied"
-            size="xs"
-            data-test-id="code-panel-copy"
-          />
-        </div>
-      </footer>
+          <icon-lucide-rotate-ccw class="size-3" />
+          {{ code.reset }}
+        </AppButton>
+      </CodeStatusBar>
     </template>
   </div>
 </template>

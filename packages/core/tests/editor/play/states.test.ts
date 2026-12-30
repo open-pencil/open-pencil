@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor, playIslandRoots, resolvePlayState } from '@open-pencil/core'
-import { createCodeInstance } from '@open-pencil/core/code-components'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { emptyBehaviour, findLayerByPath, layerPath } from '@open-pencil/scene-graph/behaviours'
-import { readCodeComponent } from '@open-pencil/scene-graph/code-components'
+import { createCodeInstance, readCodeComponent } from '@open-pencil/scene-graph/code-components'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { createSlide, createSlideGrid, createSlideRow } from '@open-pencil/scene-graph/slides'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'

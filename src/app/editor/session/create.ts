@@ -7,7 +7,7 @@ import { createDeferred } from '@open-pencil/std/async'
 import { errorMessage } from '@open-pencil/std/errors'
 import { createShaderRasterizer } from '@open-pencil/vue/canvas/surface'
 
-import { keepCodeInstancesDrawn } from '@/app/code/components/open'
+import { keepCodeInstancesDrawn } from '@/app/code/components/instances/open'
 import { useCollabIdentity } from '@/app/collab/identity'
 import { recordPreparationOutcome } from '@/app/diagnostics'
 import {

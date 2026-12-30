@@ -1,28 +1,26 @@
 import * as v from 'valibot'
 
 import { ComponentRenderError } from '@open-pencil/code-components'
-import type { ProjectComponent } from '@open-pencil/code-components/schema'
 import type { Editor } from '@open-pencil/core'
-import {
-  createCodeInstance,
-  setCodeInstanceLayers,
-  type CodeComponentRender
-} from '@open-pencil/core/code-components'
+import { setCodeInstanceLayers, type CodeComponentRender } from '@open-pencil/core/code-components'
 import { arrangeLayers, computeAllLayouts } from '@open-pencil/core/layout'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   codeComponentFramework,
   codeComponentSchema,
+  createCodeInstance,
   projectCodeComponent,
   type CodeComponent,
-  type CodeComponentProp
+  type CodeComponentProp,
+  type CodeModuleExport
 } from '@open-pencil/scene-graph/code-components'
 import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import { computeBounds } from '@open-pencil/scene-graph/geometry'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
-import { freePlace } from '@/app/code/components/free-place'
-import { assertEditable, renderedLayers } from '@/app/code/components/instances'
+import { assertEditable } from '@/app/code/components/instances/turns'
+import { freePlace } from '@/app/code/components/place/free'
+import { renderedLayers } from '@/app/code/components/render'
 
 /**
  * Places a component file on the current page as a code instance, its top-left corner at
@@ -60,14 +58,11 @@ const placementAt = (
   fit: Placement['fit'] = 'corner'
 ): Placement => ({ graph: editor.graph, pageId: editor.state.currentPageId, point, fit })
 
-/** A project's component as the Assets panel offers it. */
-export type OfferedComponent = Pick<ProjectComponent, 'module' | 'export'>
-
 export interface PlacedProjectComponents {
   /** The instances placed, in the order they were asked for. */
   ids: string[]
   /** The components that did not render, each with why. */
-  failed: { component: OfferedComponent; error: unknown }[]
+  failed: { component: CodeModuleExport; error: unknown }[]
 }
 
 /**
@@ -79,13 +74,13 @@ export interface PlacedProjectComponents {
  */
 export async function placeProjectComponents(
   editor: Editor,
-  offered: readonly OfferedComponent[],
+  offered: readonly CodeModuleExport[],
   center: Vector,
   { dropped = false } = {}
 ): Promise<PlacedProjectComponents> {
   const placement = placementAt(editor, center, dropped ? 'centre' : 'free')
   assertEditable(editor)
-  const rendered: RenderedComponent[] = []
+  const rendered: ReadyComponent[] = []
   const failed: PlacedProjectComponents['failed'] = []
   for (const component of offered) {
     try {
@@ -100,19 +95,19 @@ export async function placeProjectComponents(
 }
 
 /** A component and what it rendered, ready to be placed. */
-interface RenderedComponent {
+interface ReadyComponent {
   component: CodeComponent
   render: CodeComponentRender
 }
 
-async function renderComponent(component: CodeComponent): Promise<RenderedComponent> {
+async function renderComponent(component: CodeComponent): Promise<ReadyComponent> {
   // A layer keeps only a component its data can be read back from.
   const valid = v.parse(codeComponentSchema, component)
   return { component: valid, render: await renderedLayers(valid) }
 }
 
-async function renderProjectComponent(offered: OfferedComponent): Promise<RenderedComponent> {
-  const component = projectCodeComponent(offered.module, {}, offered.export)
+async function renderProjectComponent(offered: CodeModuleExport): Promise<ReadyComponent> {
+  const component = projectCodeComponent(offered)
   if (!component) throw new Error(`${offered.module} is not a Vue or React component file`)
   try {
     return await renderComponent(component)
@@ -134,13 +129,19 @@ const EMPTY_PROP_VALUES: Record<string, (name: string) => unknown> = {
   Object: () => ({})
 }
 
-/** A value for each prop among `declared` that is required, by the first type it declares. */
+/**
+ * A value for each prop among `declared` that is required and has no default to render with:
+ * the first of the values it names, else an empty one of the first type it declares.
+ */
 function requiredProps(declared: readonly CodeComponentProp[]): CodeComponent['props'] {
   const props: CodeComponent['props'] = {}
   for (const prop of declared) {
+    if (!prop.required || prop.default !== undefined) continue
     const type = prop.types.at(0)
-    if (!prop.required || type === undefined || !Object.hasOwn(EMPTY_PROP_VALUES, type)) continue
-    props[prop.name] = EMPTY_PROP_VALUES[type](prop.name)
+    if (prop.options !== undefined && prop.options.length > 0) props[prop.name] = prop.options[0]
+    else if (type !== undefined && Object.hasOwn(EMPTY_PROP_VALUES, type)) {
+      props[prop.name] = EMPTY_PROP_VALUES[type](prop.name)
+    }
   }
   return props
 }
@@ -162,7 +163,7 @@ function placedCorner({ point, fit }: Placement, box: Rect, others: readonly Rec
 async function placeRendered(
   editor: Editor,
   placement: Placement,
-  components: readonly RenderedComponent[]
+  components: readonly ReadyComponent[]
 ): Promise<string[]> {
   const { graph, pageId } = placement
   if (editor.graph !== graph || !graph.getNode(pageId)) {

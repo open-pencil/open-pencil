@@ -1,7 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   codeComponentKey,
-  codeInstanceFields,
   codeInstanceKey,
   codeSlotBoxes,
   codeSlotPlaceholderLayer,
@@ -9,7 +8,6 @@ import {
   readCodeComponent,
   readCodeSlot,
   UNDRAWN_COMPONENT_RENDER_SIZE,
-  withCodeComponent,
   withCodeRender,
   type CodeComponent,
   type CodeComponentProp,
@@ -95,23 +93,6 @@ export function staleCodeInstances(graph: SceneGraph): SceneNode[] {
 }
 
 /**
- * A new code instance for `component`, without sublayers: draw what the component rendered with
- * `setCodeInstanceLayers`.
- */
-export function createCodeInstance(
-  graph: SceneGraph,
-  parentId: string,
-  component: CodeComponent,
-  props: Partial<SceneNode> = {}
-): SceneNode {
-  return graph.createNode('COMPONENT_RENDER', parentId, {
-    ...codeInstanceFields(component),
-    ...props,
-    pluginData: withCodeComponent({ pluginData: props.pluginData ?? [] }, component)
-  })
-}
-
-/**
  * Where each slot layer goes: the place on the page of the layer that stands in for it in
  * `rendered`. The stand-ins stay among the rendered layers as empty boxes, so layout run over
  * them later keeps the room the component gave its slot content.
@@ -194,14 +175,4 @@ export function setCodeInstanceLayers(
     height: side(bounds.height),
     pluginData: withCodeRender(graph, instance, render.props, render.slots, drawnFrom)
   })
-}
-
-/** The instance's plugin data with its component's props replaced. */
-export function withCodeInstanceProps(
-  instance: SceneNode,
-  props: CodeComponent['props']
-): SceneNode['pluginData'] {
-  const component = readCodeComponent(instance)
-  if (!component) throw new Error('The layer is not a code instance')
-  return withCodeComponent(instance, { ...component, props })
 }

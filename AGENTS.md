@@ -8,7 +8,7 @@ This file holds the repository map and the rules that apply everywhere. Rules fo
 
 | Path | Owns | Guide |
 | --- | --- | --- |
-| `packages/std` | OpenPencil's own standard library beside es-toolkit, with no dependencies: deadlines, backoff, and lengths of time (`timing`), secure randomness (`random`), what was thrown (`errors`), unvalidated objects (`records`), deferreds and a mutex (`async`), array helpers safe for large inputs (`arrays`), and JSON types (`json`); every package may depend on it | `packages/std/README.md` |
+| `packages/std` | OpenPencil's own standard library beside es-toolkit, with no dependencies: deadlines, backoff, and lengths of time (`timing`), secure randomness (`random`), what was thrown (`errors`), unvalidated objects (`records`), deferreds and a mutex (`async`), array helpers safe for large inputs (`arrays`), this computer's hostnames (`hosts`), and JSON types (`json`); every package may depend on it | `packages/std/README.md` |
 | `packages/scene-graph` | Framework-neutral graph, node types, geometry, copy/snap/undo, variables, instances, hit testing, plus the shared primitives formats need: color conversion and management, CSS value parsing, text/layout direction | `packages/scene-graph/AGENTS.md` |
 | `packages/canvaskit` | CanvasKit as OpenPencil ships it: pins a release of the `open-pencil/skia` fork (PDF backend and other patches) by tag and SHA-256, fetched on install; never built here | — |
 | `packages/taffy` | Taffy, the flexbox and grid engine auto layout runs on, as OpenPencil ships it: pins a release of the `open-pencil/taffy` fork (a batched WebAssembly host and fixes waiting on upstream) by tag and SHA-256, fetched on install; never built here | — |

@@ -20,8 +20,7 @@ export function runsAsIsland(graph: SceneGraph, node: SceneNode): boolean {
 
 /**
  * The layers of a slide, or of any other layer, that hold a control or a code component and run
- * as live islands, as a
- * presentation shows them.
+ * as live islands, as a presentation shows them.
  */
 export function slideIslandRoots(graph: SceneGraph, slideId: string): string[] {
   return graph
@@ -42,7 +41,8 @@ function deckSlides(graph: SceneGraph, gridId: string): SceneNode[] {
 /**
  * The layers a previewing canvas runs as live islands: each top-level layer of the page that
  * holds an instance with a behaviour or a code component, so the controls and components inside
- * it and the layout around them run as real components. In a deck they are the slides' own top-level layers, so each slide keeps
+ * it and the layout around them run as real components. In a deck they are the slides' own
+ * top-level layers, so each slide keeps
  * its build and the deck is not one island. The canvas leaves them to the islands.
  */
 export function playIslandRoots(graph: SceneGraph, pageId: string): string[] {

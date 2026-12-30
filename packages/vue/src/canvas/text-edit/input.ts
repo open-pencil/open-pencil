@@ -7,7 +7,8 @@ import {
   generatedFrameOwner,
   generatedFrameText,
   inspectedFrame,
-  isGeneratedFrame
+  isGeneratedFrame,
+  showsDrawnLayers
 } from '@open-pencil/scene-graph/generated'
 import { maxOf } from '@open-pencil/std/arrays'
 
@@ -211,7 +212,7 @@ export function createTextEditInput(options: TextEditInputOptions) {
     const hit = getContainerDescendantHit(selectedId, cx, cy)
     // A generated frame is gone into only at a layer it embeds, such as a spec's instance; the
     // sublayers it draws are edited through it, unless it lets them be read.
-    const reads = generatedFrameKind(selectedNode)?.inspects === true
+    const reads = showsDrawnLayers(selectedNode)
     if (generated && !reads && !(hit?.parentId === selectedId && embedsLayer(selectedNode, hit)))
       return false
     editor.enterContainer(selectedId)

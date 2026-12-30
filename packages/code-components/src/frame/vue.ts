@@ -3,34 +3,26 @@ import { groupBy, mapValues } from 'es-toolkit'
 import * as Vue from 'vue'
 import * as VueJSXRuntime from 'vue/jsx-runtime'
 
+import type { CodeComponentProp, CodeSlotBox } from '@open-pencil/scene-graph/code-components'
 import { createDeferred } from '@open-pencil/std/async'
 import { toError } from '@open-pencil/std/errors'
 import { isRecord } from '@open-pencil/std/records'
 import { untilAborted } from '@open-pencil/std/timing'
 
-import type { ComponentProp, SlotBox } from '../schema'
 import {
+  plainData,
   slotElement,
   type ComponentProps,
   type FrameworkAdapter,
-  type MountedComponent
+  type MountedComponent,
+  type MountOptions,
+  type SetupContext
 } from './adapter'
 
 /** The name of a prop type's constructor, such as `String`. */
 function constructorNames(type: unknown): string[] {
   const types = Array.isArray(type) ? type : [type]
   return types.flatMap((item: unknown) => (typeof item === 'function' ? [item.name] : []))
-}
-
-/** `value` as the plain data it holds, or nothing for a value a document cannot keep. */
-function plainData(value: unknown): { default?: unknown } {
-  if (value === undefined) return {}
-  try {
-    const text = JSON.stringify(value)
-    return typeof text === 'string' ? { default: JSON.parse(text) as unknown } : {}
-  } catch {
-    return {}
-  }
 }
 
 /**
@@ -49,7 +41,7 @@ function plainDefault(value: unknown, types: readonly string[]): { default?: unk
 }
 
 /** A Vue component's runtime props: those `defineProps` or its `props` option declare. */
-function vueProps(component: unknown): ComponentProp[] {
+function vueProps(component: unknown): CodeComponentProp[] {
   const declared = isRecord(component) ? component.props : undefined
   if (Array.isArray(declared)) {
     return declared
@@ -70,7 +62,7 @@ function vueProps(component: unknown): ComponentProp[] {
 }
 
 /** Each slot's content as Vue takes it: a function that gives the slot's elements. */
-function vueSlots(slots: readonly SlotBox[]): Record<string, () => Vue.VNode[]> {
+function vueSlots(slots: readonly CodeSlotBox[]): Record<string, () => Vue.VNode[]> {
   return mapValues(
     groupBy(slots, (box) => box.slot),
     (boxes) => () => boxes.map((box) => Vue.h('div', slotElement(box)))
@@ -79,17 +71,14 @@ function vueSlots(slots: readonly SlotBox[]): Record<string, () => Vue.VNode[]> 
 
 /**
  * What a project gives every Vue component the host mounts: it is called with the app each
- * component mounts in before it mounts, to install the plugins the project's own app does.
+ * component mounts in before it mounts, and what the host knows of the component, to install the
+ * plugins the project's own app does.
  */
-export type VueSetup = (app: Vue.App) => void | Promise<void>
+export type VueSetup = (app: Vue.App, context: SetupContext) => void | Promise<void>
 
 async function mount(
   component: unknown,
-  element: Element,
-  props: ComponentProps,
-  slots: readonly SlotBox[],
-  setup?: unknown,
-  signal?: AbortSignal
+  { element, props, slots, setup, context, signal }: MountOptions
 ): Promise<MountedComponent> {
   const current = Vue.shallowRef({ props, slots })
   let failure: unknown
@@ -125,7 +114,7 @@ async function mount(
     await Vue.nextTick()
     if (failure !== undefined) throw toError(failure)
   }
-  if (typeof setup === 'function') await (setup as VueSetup)(app)
+  if (typeof setup === 'function') await (setup as VueSetup)(app, context)
   signal?.throwIfAborted()
   app.mount(element)
   try {

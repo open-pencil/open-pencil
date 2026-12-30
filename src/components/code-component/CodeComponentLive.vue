@@ -4,8 +4,9 @@ import { onScopeDispose, ref, useTemplateRef, watch } from 'vue'
 import type { ComponentHost, ComponentMount } from '@open-pencil/code-components'
 import type { HostWheel, SlotPlace } from '@open-pencil/code-components/schema'
 import {
+  codeComponentFileKey,
   codeComponentKey,
-  codeSlotPlaceholderId,
+  codeSlotPlaceholderBoxes,
   codeSlotPlaceholderLayer
 } from '@open-pencil/scene-graph/code-components'
 import { createMutex } from '@open-pencil/std/async'
@@ -29,10 +30,10 @@ const failure = ref<string | null>(null)
 /** The frame the component runs in, with the name of the host it is. */
 let host: { name: string; frame: ComponentHost } | undefined
 let mount: ComponentMount | undefined
-/** The file mounted, by its name and text or its module: other props reach it as an update. */
+/** The `codeComponentFileKey` of what is mounted: other props reach it as an update. */
 let mounted = ''
 
-const boxes = () => slots.map((box) => ({ ...box, id: codeSlotPlaceholderId(box.id) }))
+const boxes = () => codeSlotPlaceholderBoxes(slots)
 
 /**
  * What the frame passes on from the component, which keeps the keys and wheel gestures over it
@@ -75,9 +76,7 @@ async function show(container: HTMLElement) {
       mounted = ''
       host = { name, frame: createNamedHost(name, { container, ...frameEvents(container) }) }
     }
-    const file = [component.filename, component.source, component.module, component.export].join(
-      '\0'
-    )
+    const file = codeComponentFileKey(component)
     if (mount && mounted === file) {
       await mount.update(component.props, boxes())
     } else {
@@ -86,7 +85,7 @@ async function show(container: HTMLElement) {
       mount = undefined
       mounted = ''
       await previous?.unmount()
-      mount = await host.frame.mount(component, component.props, boxes())
+      mount = await host.frame.mount(component, boxes())
       mounted = file
     }
     failure.value = null

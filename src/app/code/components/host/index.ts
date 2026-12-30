@@ -4,7 +4,7 @@ import {
   type ComponentHost,
   type ComponentHostOptions
 } from '@open-pencil/code-components'
-import { codeComponentKey, type CodeComponent } from '@open-pencil/scene-graph/code-components'
+import { codeComponentFileKey, type CodeComponent } from '@open-pencil/scene-graph/code-components'
 
 import { codeComponentsDevServer } from '@/app/code/components/dev-server'
 import { hostDocument } from '@/app/code/components/host/document'
@@ -33,11 +33,9 @@ const FILE_HOST_PREFIX = 'file:'
  * the component's file. Each file has a host to itself, on the canvas and shown live alike, so
  * what one file's code does in its frame never meets another file's source or props.
  */
-export function componentHostName(
-  component: Pick<CodeComponent, 'module' | 'framework' | 'filename' | 'source'>
-): string {
-  if (component.module !== undefined) return codeComponentsDevServer.value
-  return `${FILE_HOST_PREFIX}${codeComponentKey({ ...component, props: {} })}`
+export function componentHostName(component: CodeComponent): string {
+  if (component.module !== undefined) return projectHostName()
+  return `${FILE_HOST_PREFIX}${codeComponentFileKey(component)}`
 }
 
 /** The name of the host of the project at the dev server the settings name. */

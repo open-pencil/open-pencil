@@ -1,21 +1,18 @@
 import * as v from 'valibot'
 
-import { projectComponentSchema } from '@open-pencil/code-components/schema'
-
-import type { OfferedComponent } from '@/app/code/components/place'
+import {
+  codeModuleExportSchema,
+  type CodeModuleExport
+} from '@open-pencil/scene-graph/code-components'
 
 /** What a drag of the project's components from the Assets panel carries. */
 const PROJECT_COMPONENTS_MIME = 'application/x-openpencil-project-components'
 
-const draggedSchema = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.array(v.pick(projectComponentSchema, ['module', 'export']))
-)
+const draggedSchema = v.pipe(v.string(), v.parseJson(), v.array(codeModuleExportSchema))
 
 export function dragProjectComponents(
   transfer: DataTransfer,
-  components: readonly OfferedComponent[]
+  components: readonly CodeModuleExport[]
 ): void {
   const dragged = components.map(({ module, export: name }) => ({ module, export: name }))
   transfer.setData(PROJECT_COMPONENTS_MIME, JSON.stringify(dragged))
@@ -27,7 +24,7 @@ export function hasProjectComponents(transfer: DataTransfer | null): boolean {
 }
 
 /** The components a drop brought; none for a drag of anything else, or data that is not theirs. */
-export function droppedProjectComponents(transfer: DataTransfer): OfferedComponent[] {
+export function droppedProjectComponents(transfer: DataTransfer): CodeModuleExport[] {
   const dragged = v.safeParse(draggedSchema, transfer.getData(PROJECT_COMPONENTS_MIME))
   return dragged.success ? dragged.output : []
 }

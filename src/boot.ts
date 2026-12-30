@@ -8,7 +8,7 @@ import { createOpenOverlaysPlugin } from '@open-pencil/vue/lifecycle/overlays'
 import './app.css'
 import { createRetainedScopePlugin } from '@open-pencil/vue/lifecycle/retention'
 
-import { installComponentHost } from '@/app/code/components/instances'
+import { installComponentHost } from '@/app/code/components/render'
 import { recordRuntimeError } from '@/app/diagnostics'
 import { installNativeFigArchives } from '@/app/document/io/native-fig'
 import { preloadCanvasKit } from '@/app/editor/canvas/canvaskit'

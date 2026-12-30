@@ -6,10 +6,12 @@
 import { matchesKeyboardEvent, type HotkeyChord } from '@tanstack/hotkeys'
 import * as v from 'valibot'
 
+import type { CodeComponentFramework } from '@open-pencil/scene-graph/code-components'
 import { createMutex } from '@open-pencil/std/async'
 import { errorMessage } from '@open-pencil/std/errors'
 import { isDeadline, SECOND_MS, sleep, withDeadline } from '@open-pencil/std/timing'
 
+import { ComponentRenderError } from '../error'
 import {
   HOST_CHANGED,
   HOST_ESCAPE,
@@ -19,18 +21,29 @@ import {
   HOST_WHEEL,
   hostRequestSchema,
   requestDeadline,
-  type ComponentFramework,
   type HostFrameMessage,
   type HostResult,
   type HostSuccess,
   type MountAction,
   type ProjectComponent
 } from '../schema'
-import { ComponentMountError, type FrameworkAdapter, type MountedComponent } from './adapter'
+import {
+  declaredProps,
+  type ComponentProps,
+  type FrameworkAdapter,
+  type KnownProp,
+  type MountedComponent
+} from './adapter'
 import { watchSlots } from './slots'
 import { snapshot } from './snapshot'
 
-export type { ComponentProps, FrameworkAdapter, MountedComponent } from './adapter'
+export type {
+  ComponentProps,
+  FrameworkAdapter,
+  MountedComponent,
+  MountOptions,
+  SetupContext
+} from './adapter'
 
 /** A component found for a mount request, ready for its framework. */
 export interface LoadedComponent {
@@ -40,13 +53,20 @@ export interface LoadedComponent {
   css?: string
   /** The slots its source declares, where the frame read its source. */
   slots?: string[]
+  /**
+   * The props the frame knows it takes besides what its framework reads from it: those its
+   * types name, or its project lists.
+   */
+  props?: KnownProp[]
+  /** What it renders with for each prop a request leaves out, where its project says. */
+  defaults?: ComponentProps
 }
 
 export interface ComponentFrameOptions {
   /** The element components mount in. */
   root: Element
   /** The frameworks this frame mounts with; a request for another is refused. */
-  adapters: Partial<Record<ComponentFramework, FrameworkAdapter>>
+  adapters: Partial<Record<CodeComponentFramework, FrameworkAdapter>>
   /** Finds the component a request names: compiles its source, or imports its module. */
   load(request: MountAction, adapter: FrameworkAdapter): Promise<LoadedComponent> | LoadedComponent
   /**
@@ -56,7 +76,7 @@ export interface ComponentFrameOptions {
    */
   accepts(origin: string): boolean
   /** What each framework's components mount with around them, as its adapter takes it. */
-  setup?: Partial<Record<ComponentFramework, unknown>>
+  setup?: Partial<Record<CodeComponentFramework, unknown>>
   /** The components the frame offers to be mounted, for one that runs a project's modules. */
   components?(): ProjectComponent[] | Promise<ProjectComponent[]>
 }
@@ -69,6 +89,9 @@ interface Mount {
   slots: string[]
   /** The elements that stand in for its slot content, by `id`, while it is shown live. */
   followed: string[]
+  /** The props the frame knows it takes besides what its framework reads. */
+  props: readonly KnownProp[]
+  defaults: ComponentProps
 }
 
 type Answer = Pick<HostSuccess, 'snapshot' | 'props' | 'slots' | 'components'>
@@ -182,16 +205,15 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
    * What `mount` rendered. It is read with the other mounts' compiled styles switched off, so
    * one component's rules never style another's read.
    */
-  async function answer(
-    mount: Mount,
-    reads: boolean | undefined,
-    signal: AbortSignal
-  ): Promise<Answer> {
-    if (reads ?? true) sizeToRead(mount.element)
+  async function answer(mount: Mount, reads: boolean, signal: AbortSignal): Promise<Answer> {
+    if (reads) sizeToRead(mount.element)
     await settled(mount.element, signal)
     current(signal)
-    const declared = { props: mount.component.props, slots: mount.slots }
-    if (reads === false) return declared
+    const declared = {
+      props: declaredProps(mount.component.props, mount.props),
+      slots: mount.slots
+    }
+    if (!reads) return declared
     // The newest read owns which styles apply. One still running past its deadline, when the
     // next request has entered, finds this read's styles set and leaves them as they are.
     const read = ++readCount
@@ -225,21 +247,23 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     options.root.append(element)
     let component: MountedComponent | undefined
     try {
-      component = await adapter.mount(
-        loaded.component,
+      component = await adapter.mount(loaded.component, {
         element,
-        action.props,
-        action.slots,
-        options.setup?.[action.framework],
+        props: { ...loaded.defaults, ...action.props },
+        slots: action.slots,
+        setup: options.setup?.[action.framework],
+        context: { module: action.module, export: action.export, live: !action.reads },
         signal
-      )
+      })
       current(signal)
       const mount = {
         element,
         style,
         component,
         slots: loaded.slots ?? [],
-        followed: action.reads ? [] : action.slots.map((box) => box.id)
+        followed: action.reads ? [] : action.slots.map((box) => box.id),
+        props: loaded.props ?? [],
+        defaults: loaded.defaults ?? {}
       }
       mounts.set(action.mount, mount)
       slots.follow()
@@ -255,7 +279,10 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
         style.remove()
       }
       // Its props go with the failure: one it requires and was not given may be why.
-      throw new ComponentMountError(errorMessage(error), adapter.declares?.(loaded.component) ?? [])
+      throw new ComponentRenderError(
+        errorMessage(error),
+        declaredProps(adapter.declares?.(loaded.component) ?? [], loaded.props ?? [])
+      )
     }
   }
 
@@ -272,7 +299,7 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
     if (action.action === 'mount') return mountComponent(action, signal)
     const mount = mounts.get(action.mount)
     if (!mount) throw new Error('The component is not mounted.')
-    await mount.component.update(action.props, action.slots, signal)
+    await mount.component.update({ ...mount.defaults, ...action.props }, action.slots, signal)
     if (!action.reads) mount.followed = action.slots.map((box) => box.id)
     slots.follow()
     return answer(mount, action.reads, signal)
@@ -314,7 +341,7 @@ export function serveComponentHost(options: ComponentFrameOptions): ServedCompon
             id,
             ok: false,
             error: errorMessage(error),
-            props: error instanceof ComponentMountError ? error.props : undefined
+            props: error instanceof ComponentRenderError ? error.props : undefined
           })
       )
   }

@@ -52,6 +52,7 @@
       "#code-components/*": ["./packages/code-components/src/*"],
       "@open-pencil/code-components": ["./packages/code-components/src/index.ts"],
       "@open-pencil/code-components/frame": ["./packages/code-components/src/frame/index.ts"],
+      "@open-pencil/code-components/vite": ["./packages/code-components/src/vite/index.ts"],
       "@open-pencil/code-components/*": ["./packages/code-components/src/*"],
       "#theme/*": ["./packages/theme/src/*"],
       "@open-pencil/std/*": ["./packages/std/src/*"],

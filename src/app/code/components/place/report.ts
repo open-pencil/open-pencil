@@ -1,15 +1,19 @@
-import { codeComponentName, projectCodeComponent } from '@open-pencil/scene-graph/code-components'
+import {
+  codeComponentName,
+  projectCodeComponent,
+  type CodeModuleExport
+} from '@open-pencil/scene-graph/code-components'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { errorMessage } from '@open-pencil/std/errors'
 import { messageStores } from '@open-pencil/vue/i18n'
 
-import { placeProjectComponents, type OfferedComponent } from '@/app/code/components/place'
+import { placeProjectComponents } from '@/app/code/components/place/components'
 import type { EditorStore } from '@/app/editor/session'
 import { toast } from '@/app/shell/ui'
 
-function nameOf({ module, export: name }: OfferedComponent): string {
-  const component = projectCodeComponent(module, {}, name)
-  return component ? codeComponentName(component) : module
+function nameOf(offered: CodeModuleExport): string {
+  const component = projectCodeComponent(offered)
+  return component ? codeComponentName(component) : offered.module
 }
 
 /**
@@ -19,7 +23,7 @@ function nameOf({ module, export: name }: OfferedComponent): string {
  */
 export async function addProjectComponents(
   editor: EditorStore,
-  components: readonly OfferedComponent[],
+  components: readonly CodeModuleExport[],
   point?: Vector
 ): Promise<void> {
   const view = editor.viewportCanvasCenter()
