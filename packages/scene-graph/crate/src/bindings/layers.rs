@@ -12,6 +12,7 @@ use open_pencil_fig::expand::{
 use open_pencil_fig::index::RecordId;
 use open_pencil_fig::model::{NodeChange, NodeField, NodeType};
 use open_pencil_fig::properties::{Properties, keeps};
+use typed_index_collections::TiVec;
 
 use super::fields::Field;
 use super::read::{Bindings, bindings, declared_units};
@@ -86,15 +87,8 @@ fn instance_around(
     expansion: &Expansion<'_>,
     occurrence: OccurrenceId,
 ) -> Option<OccurrenceId> {
-    let mut above = expansion.occurrences[occurrence].parent;
-    while above != OccurrenceId::NONE {
-        let at = &expansion.occurrences[above];
-        if document.index.records[at.record].ty == document.index.ids.instance {
-            return Some(above);
-        }
-        above = at.parent;
-    }
-    None
+    let mut above = expansion.ancestors(occurrence).skip(1);
+    above.find(|&at| document.index.is_instance(expansion.occurrences[at].record))
 }
 
 pub(super) fn is_text(record: &NodeChange) -> bool {
@@ -131,10 +125,9 @@ pub(super) fn layers(
     document: &Document,
     expansion: &Expansion<'_>,
     properties: &Properties<'_>,
-) -> open_pencil_fig::Result<Vec<Layer>> {
+) -> open_pencil_fig::Result<TiVec<OccurrenceId, Layer>> {
     let records = &document.index.records;
-    let ids = &document.index.ids;
-    let mut layers = Vec::with_capacity(expansion.occurrences.len());
+    let mut layers = TiVec::with_capacity(expansion.occurrences.len());
     for (occurrence, placed) in expansion.occurrences.iter_enumerated() {
         let record = properties.of(occurrence)?;
         let mut overrides = Vec::new();
@@ -181,7 +174,9 @@ pub(super) fn layers(
                                 scale_in_effects = written_scale();
                             }
                             units.extend(declared(&entry, 1.0));
-                            if records[expansion.occurrences[layer.owner].record].ty == ids.instance
+                            if document
+                                .index
+                                .is_instance(expansion.occurrences[layer.owner].record)
                             {
                                 overrides.extend(
                                     overridden_fields(&entry)
@@ -223,7 +218,7 @@ pub(super) fn layers(
             record,
             overrides,
             source: placed.record,
-            expands: (placed.component != RecordId::NONE).then_some(placed.component),
+            expands: placed.component.some(),
             derived_size,
             derived_placement,
             scale_in_effects,

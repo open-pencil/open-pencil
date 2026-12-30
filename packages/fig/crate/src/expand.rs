@@ -29,6 +29,11 @@ pub struct OccurrenceId(pub u32);
 impl OccurrenceId {
     /// No occurrence.
     pub const NONE: Self = Self(u32::MAX);
+
+    /// The occurrence, where it is one.
+    pub fn some(self) -> Option<Self> {
+        (self != Self::NONE).then_some(self)
+    }
 }
 
 impl From<usize> for OccurrenceId {
@@ -80,6 +85,13 @@ pub struct Occurrence {
     pub expands: u64,
     /// One past the last occurrence below it.
     pub end: OccurrenceId,
+}
+
+impl Occurrence {
+    /// Whether it shows a component's layers.
+    pub fn shows_component(&self) -> bool {
+        self.main != RecordId::NONE
+    }
 }
 
 /// The entry whose fields a layer applies.
@@ -409,11 +421,10 @@ impl<'a> Expansion<'a> {
         let mut record = self.index.find(component)?;
         // A chain of instances ends at a component; a damaged one may loop.
         for _ in 0..64 {
-            let current = &self.index.records[record];
-            if current.ty != self.index.ids.instance {
+            if !self.index.is_instance(record) {
                 break;
             }
-            match self.index.find(current.component) {
+            match self.index.find(self.index.records[record].component) {
                 Some(inner) => record = inner,
                 None => break,
             }
@@ -460,6 +471,8 @@ impl<'a> Expansion<'a> {
         let index = self.index;
         let r = &index.records[record];
         let ids = &index.ids;
+        let is_instance = index.is_instance(record);
+        let is_component = index.is_component(record);
         // The swapped instances this record's subtree queues come after this mark.
         let fits_from = self.fits.len();
 
@@ -497,7 +510,7 @@ impl<'a> Expansion<'a> {
             slot = NO_GUID;
         }
 
-        let entered = r.ty == ids.symbol || chosen_at.is_some();
+        let entered = is_component || chosen_at.is_some();
         if entered {
             self.entered.push(Entered {
                 component: r.guid,
@@ -559,8 +572,8 @@ impl<'a> Expansion<'a> {
                 // OpenPencil saved instances of missing components without one, some swapped for
                 // themselves, which leaves them as they are.
                 let missing_component_for_itself =
-                    r.ty == ids.instance && r.component == NO_GUID && layer.swap == r.guid;
-                if effective == NO_GUID && r.ty != ids.instance {
+                    is_instance && r.component == NO_GUID && layer.swap == r.guid;
+                if effective == NO_GUID && !is_instance {
                     self.unresolved.swaps_on_non_instances += 1;
                 } else if !missing_component_for_itself {
                     replaced |= effective != NO_GUID && effective != layer.swap;
@@ -645,7 +658,7 @@ impl<'a> Expansion<'a> {
                 if merge.is_none() {
                     self.occurrences[me].component =
                         index.find(effective).unwrap_or(RecordId::NONE);
-                    if r.component != effective && r.ty == ids.instance {
+                    if r.component != effective && is_instance {
                         self.occurrences[me].flags |= OccurrenceFlags::SWAPPED;
                     }
                 }
@@ -660,7 +673,7 @@ impl<'a> Expansion<'a> {
                 self.slots.insert(me, content);
                 self.expand_children(content, &[], descendant, rank, me);
             }
-        } else if r.ty == ids.symbol {
+        } else if is_component {
             // A component definition starts a binding scope: its defaults, then assignments.
             let mut scope: Vec<Binding> = index.definitions[r.definitions.range()]
                 .iter()
@@ -713,7 +726,7 @@ impl<'a> Expansion<'a> {
         } else {
             FieldFilter::empty()
         };
-        let swapped_root = has_base && r.component != effective && r.ty == ids.instance;
+        let swapped_root = has_base && r.component != effective && is_instance;
         let mut swapped_modes = FieldFilter::empty();
         swapped_modes.set(FieldFilter::REPLACED_MODES, swapped_root);
         let mut own = inherited | swapped_modes;
@@ -730,7 +743,7 @@ impl<'a> Expansion<'a> {
                 FieldFilter::empty(),
             );
         }
-        if merge.is_none() && r.ty == ids.instance {
+        if merge.is_none() && is_instance {
             self.assignment_lists
                 .push(groups.iter().map(|group| group.entry).collect());
             let list = self.assignment_lists.len() as u32 - 1;
@@ -747,9 +760,8 @@ impl<'a> Expansion<'a> {
         if has_base && replaced {
             // A variant takes its set's name; an instance standing in as a component keeps its own.
             let named = index.find(effective).and_then(|base| {
-                let base = &index.records[base];
-                let set = index.find(base.parent)?;
-                (base.ty != ids.instance
+                let set = index.parent(base)?;
+                (!index.is_instance(base)
                     && index.records[set].flags.contains(RecordFlags::STATE_GROUP))
                 .then_some(set)
             });
@@ -773,7 +785,7 @@ impl<'a> Expansion<'a> {
             root_keys.push(key);
         }
         // The modes an instance record sets are its claim on its own root.
-        if r.ty == ids.instance && r.component != NO_GUID {
+        if is_instance && r.component != NO_GUID {
             self.layer(
                 me,
                 me,
@@ -834,7 +846,7 @@ impl<'a> Expansion<'a> {
                 }));
         }
         // Expansion is in component space; the record's own distances are already placed.
-        if r.scale != 1.0 && r.scale.is_finite() && r.scale > 0.0 {
+        if r.scale != 1.0 {
             self.steps.push(Step::Scale {
                 owner: me,
                 factor: f64::from(r.scale),
@@ -857,7 +869,7 @@ impl<'a> Expansion<'a> {
             });
         }
         // The size the file keeps for an instance is its own content laid out.
-        if r.ty == ids.instance {
+        if is_instance {
             self.layer(
                 me,
                 me,
@@ -990,14 +1002,12 @@ impl<'a> Expansion<'a> {
 
     /// An occurrence's children in order.
     pub fn children_of(&self, occurrence: OccurrenceId) -> impl Iterator<Item = OccurrenceId> + '_ {
-        let mut child = self.occurrences[occurrence].first_child;
-        core::iter::from_fn(move || {
-            let current = child;
-            if current == OccurrenceId::NONE {
-                return None;
-            }
-            child = self.occurrences[current].next_sibling;
-            Some(current)
-        })
+        let first = self.occurrences[occurrence].first_child.some();
+        core::iter::successors(first, |&at| self.occurrences[at].next_sibling.some())
+    }
+
+    /// The occurrence and each one holding it, nearest first.
+    pub fn ancestors(&self, occurrence: OccurrenceId) -> impl Iterator<Item = OccurrenceId> + '_ {
+        core::iter::successors(Some(occurrence), |&at| self.occurrences[at].parent.some())
     }
 }

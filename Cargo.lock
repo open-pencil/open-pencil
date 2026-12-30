@@ -3930,6 +3930,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_with",
+ "typed-index-collections",
 ]
 
 [[package]]

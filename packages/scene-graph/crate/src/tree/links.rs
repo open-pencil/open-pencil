@@ -9,6 +9,7 @@ use indexmap::IndexMap;
 use open_pencil_fig::index::NO_GUID;
 use open_pencil_fig::model::GUID;
 use serde::Serialize;
+use typed_index_collections::TiVec;
 
 use super::{LayerId, Source, Tree};
 use crate::convert::{Component, Kind, PropertyDefinition, PropertyReference};
@@ -48,12 +49,12 @@ type PropertyCopies = IndexMap<Id, PropertyCopy>;
 
 struct Linker<'t, 'd> {
     tree: &'t Tree<'d>,
-    own: Vec<Own>,
+    own: TiVec<LayerId, Own>,
     copies: HashMap<LayerId, PropertyCopies>,
 }
 
-/// Every layer's links, in the order of the tree's layers.
-pub(super) fn links(tree: &Tree<'_>) -> open_pencil_fig::Result<Vec<Links>> {
+/// Every layer's links.
+pub(super) fn links(tree: &Tree<'_>) -> open_pencil_fig::Result<TiVec<LayerId, Links>> {
     let own = own_fields(tree)?;
     let mut linker = Linker {
         tree,
@@ -69,7 +70,7 @@ pub(super) fn links(tree: &Tree<'_>) -> open_pencil_fig::Result<Vec<Links>> {
     Ok(tree.ids().map(|layer| linker.links(layer)).collect())
 }
 
-fn own_fields(tree: &Tree<'_>) -> open_pencil_fig::Result<Vec<Own>> {
+fn own_fields(tree: &Tree<'_>) -> open_pencil_fig::Result<TiVec<LayerId, Own>> {
     let without_record = tree.layers().iter().map(|layer| Own {
         kind: match layer.source {
             Source::Generated(_, generated) => Some(generated.kind()),
@@ -77,10 +78,10 @@ fn own_fields(tree: &Tree<'_>) -> open_pencil_fig::Result<Vec<Own>> {
         },
         component: None,
     });
-    let mut own: Vec<Own> = without_record.collect();
+    let mut own: TiVec<LayerId, Own> = without_record.collect();
     tree.each_record(|layer, record| {
         let kind = Kind::of(record);
-        own[layer.0] = Own {
+        own[layer] = Own {
             kind,
             component: kind.map(|kind| Component::of(record, kind)),
         };
@@ -90,7 +91,7 @@ fn own_fields(tree: &Tree<'_>) -> open_pencil_fig::Result<Vec<Own>> {
 
 impl Linker<'_, '_> {
     fn kind(&self, layer: LayerId) -> Option<Kind> {
-        self.own[layer.0].kind
+        self.own[layer].kind
     }
 
     /// The set a variant belongs to.
@@ -125,7 +126,7 @@ impl Linker<'_, '_> {
     }
 
     fn definitions(&self, layer: LayerId) -> &[PropertyDefinition] {
-        self.own[layer.0]
+        self.own[layer]
             .component
             .as_ref()
             .map_or(&[], |component| &component.component_property_definitions)
@@ -135,21 +136,19 @@ impl Linker<'_, '_> {
     /// is drawn in, or, inside an instance, the instance's component. An instance's own
     /// references belong to where it is drawn.
     fn binding_variant(&self, layer: LayerId) -> Option<LayerId> {
-        let mut at = Some(layer);
-        while let Some(holder) = at {
+        for holder in self.tree.ancestors(layer) {
             if self.copies.contains_key(&holder) {
                 return Some(holder);
             }
             if holder != layer && self.kind(holder) == Some(Kind::Instance) {
                 return self.tree[holder].component;
             }
-            at = self.tree[holder].parent;
         }
         None
     }
 
     fn links(&self, layer: LayerId) -> Links {
-        let own = &self.own[layer.0];
+        let own = &self.own[layer];
         let Some(component) = &own.component else {
             return Links {
                 node_type: own.kind,

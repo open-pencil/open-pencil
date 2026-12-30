@@ -11,6 +11,7 @@ use open_pencil_fig::index::RecordId;
 use open_pencil_fig::model::NodeChange;
 use open_pencil_fig::properties::Properties;
 use open_pencil_fig::{Blobs, Document};
+use typed_index_collections::TiVec;
 
 use super::layers::{Layer, Overridden};
 use super::read::consumption_entries;
@@ -29,7 +30,7 @@ pub(super) struct Context<'a> {
     laid_out: RefCell<HashMap<RecordId, Rc<HashMap<Id, Id>>>>,
     /// The document's blobs, read when a layer first asks for one; none where they cannot be.
     blobs: OnceCell<Option<Blobs<'a>>>,
-    pub(super) layers: Vec<Layer>,
+    pub(super) layers: TiVec<OccurrenceId, Layer>,
 }
 
 impl<'a> Context<'a> {
@@ -37,7 +38,7 @@ impl<'a> Context<'a> {
         document: &'a Document,
         variables: &'a Variables,
         properties: &'a Properties<'a>,
-        layers: Vec<Layer>,
+        layers: TiVec<OccurrenceId, Layer>,
     ) -> Self {
         Self {
             document,
@@ -57,7 +58,7 @@ impl<'a> Context<'a> {
     }
 
     pub(super) fn layer(&self, occurrence: OccurrenceId) -> &Layer {
-        &self.layers[usize::from(occurrence)]
+        &self.layers[occurrence]
     }
 
     /// The layer and each layer above it, nearest first.
@@ -65,15 +66,7 @@ impl<'a> Context<'a> {
         &self,
         occurrence: OccurrenceId,
     ) -> impl Iterator<Item = OccurrenceId> + '_ {
-        let mut current = occurrence;
-        core::iter::from_fn(move || {
-            if current == OccurrenceId::NONE {
-                return None;
-            }
-            let at = current;
-            current = self.layer(at).parent;
-            Some(at)
-        })
+        core::iter::successors(Some(occurrence), |&at| self.layer(at).parent.some())
     }
 
     /// The mode a layer is in for a collection: the nearest mode set on it or above it, else
@@ -133,10 +126,11 @@ impl<'a> Context<'a> {
         let index = &self.document.index;
         let record = self.record(id);
         let mut modes = index
-            .find(index.records[id].parent)
+            .parent(id)
             .map(|parent| (*self.laid_out_modes(parent)).clone())
             .unwrap_or_default();
-        let component = (index.records[id].ty == index.ids.instance)
+        let component = index
+            .is_instance(id)
             .then(|| index.find(index.records[id].component))
             .flatten()
             .map(|component| self.record(component));

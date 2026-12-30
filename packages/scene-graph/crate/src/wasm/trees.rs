@@ -7,6 +7,7 @@ use open_pencil_fig::Document;
 use open_pencil_fig::index::guid_string;
 use open_pencil_fig::model::{ComponentPropAssignment, GUID, Matrix, NodeChange, Vector};
 use serde::{Serialize, Serializer};
+use typed_index_collections::TiVec;
 
 use super::pages::{Page, page_id};
 use crate::tree::{
@@ -42,9 +43,9 @@ pub(super) fn read(document: &Document) -> Result<Trees<'_>, Box<dyn Error>> {
 /// A tree and what it says about each layer, written as a list of [`TreeLayer`].
 struct Layers<'d> {
     tree: Tree<'d>,
-    links: Vec<Links>,
+    links: TiVec<LayerId, Links>,
     overrides: HashMap<LayerId, Overrides>,
-    sources: Vec<SourceMetadata>,
+    sources: TiVec<LayerId, SourceMetadata>,
 }
 
 impl<'d> Layers<'d> {
