@@ -2,9 +2,10 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { hasBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { DECK_TYPES } from '@open-pencil/scene-graph/generated'
 
-function containsControl(graph: SceneGraph, node: SceneNode): boolean {
-  if (hasBehaviour(graph, node)) return true
-  return graph.getChildren(node.id).some((child) => containsControl(graph, child))
+/** Whether the layer or one under it runs live: a control, or a code component. */
+function containsLiveLayer(graph: SceneGraph, node: SceneNode): boolean {
+  if (node.type === 'COMPONENT_RENDER' || hasBehaviour(graph, node)) return true
+  return graph.getChildren(node.id).some((child) => containsLiveLayer(graph, child))
 }
 
 /** Whether a layer runs as a live island: one shown that holds a control and is no component. */
@@ -13,12 +14,13 @@ export function runsAsIsland(graph: SceneGraph, node: SceneNode): boolean {
     node.visible &&
     node.type !== 'COMPONENT' &&
     node.type !== 'COMPONENT_SET' &&
-    containsControl(graph, node)
+    containsLiveLayer(graph, node)
   )
 }
 
 /**
- * The layers of a slide, or of any other layer, that hold a control and run as live islands, as a
+ * The layers of a slide, or of any other layer, that hold a control or a code component and run
+ * as live islands, as a
  * presentation shows them.
  */
 export function slideIslandRoots(graph: SceneGraph, slideId: string): string[] {
@@ -39,8 +41,8 @@ function deckSlides(graph: SceneGraph, gridId: string): SceneNode[] {
 
 /**
  * The layers a previewing canvas runs as live islands: each top-level layer of the page that
- * holds an instance with a behaviour, so the controls inside it and the layout around them run
- * as real components. In a deck they are the slides' own top-level layers, so each slide keeps
+ * holds an instance with a behaviour or a code component, so the controls and components inside
+ * it and the layout around them run as real components. In a deck they are the slides' own top-level layers, so each slide keeps
  * its build and the deck is not one island. The canvas leaves them to the islands.
  */
 export function playIslandRoots(graph: SceneGraph, pageId: string): string[] {

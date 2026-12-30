@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor, playIslandRoots, resolvePlayState } from '@open-pencil/core'
+import { createCodeInstance } from '@open-pencil/core/code-components'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { emptyBehaviour, findLayerByPath, layerPath } from '@open-pencil/scene-graph/behaviours'
+import { readCodeComponent } from '@open-pencil/scene-graph/code-components'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { createSlide, createSlideGrid, createSlideRow } from '@open-pencil/scene-graph/slides'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
@@ -55,6 +57,25 @@ describe('preview islands', () => {
   test('a top-level layer holding a control is an island; main components and empty layers are not', () => {
     const { graph, pageId, card } = switchCard()
     expect(playIslandRoots(graph, pageId)).toEqual([card.id])
+  })
+
+  test('a code component, or a layer holding one, is an island and keeps its component there', () => {
+    const { graph, pageId, card } = switchCard()
+    const component = {
+      framework: 'vue' as const,
+      filename: 'Card.vue',
+      source: '<template><div /></template>',
+      props: { label: 'Hello' }
+    }
+    const alone = createCodeInstance(graph, pageId, component)
+    const holder = graph.createNode('FRAME', pageId, { name: 'Holder' })
+    const held = createCodeInstance(graph, holder.id, component)
+    expect(playIslandRoots(graph, pageId)).toEqual([card.id, alone.id, holder.id])
+
+    const shown = resolvePlayState(graph, holder.id, new Map())
+    const copy = shown.getNode(held.id)
+    expect(copy?.type).toBe('COMPONENT_RENDER')
+    expect(copy && readCodeComponent(copy)).toEqual(component)
   })
 
   test("in a deck, a slide's own layers holding controls are islands, not the deck", () => {
