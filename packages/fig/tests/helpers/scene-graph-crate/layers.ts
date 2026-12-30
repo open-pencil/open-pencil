@@ -31,7 +31,7 @@ export function readBoundLayersWithCrate(file: Uint8Array): Promise<CrateLayers>
 }
 
 /** The fields the crate does not convert yet; a field it starts converting must leave this list. */
-export const NOT_CONVERTED: ReadonlySet<string> = new Set(['source'])
+export const NOT_CONVERTED: ReadonlySet<string> = new Set(['interactions', 'source'])
 
 /** Fields the two compute with their own sine and arctangent, which may round the last bit apart. */
 const TRIGONOMETRIC: ReadonlySet<string> = new Set(['x', 'y', 'rotation', 'skew'])

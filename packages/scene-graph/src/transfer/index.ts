@@ -9,6 +9,7 @@ export {
   type VariableTransferReferences
 } from './variables'
 export {
+  linkClonedTrees,
   remapCopiedReferences,
   resolvedReferences,
   type CopiedReferenceOptions,
