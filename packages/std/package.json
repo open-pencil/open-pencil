@@ -71,6 +71,12 @@
       "bun": "./src/async.ts",
       "import": "./dist/async.js",
       "default": "./dist/async.js"
+    },
+    "./hosts": {
+      "types": "./dist/hosts.d.ts",
+      "bun": "./src/hosts.ts",
+      "import": "./dist/hosts.js",
+      "default": "./dist/hosts.js"
     }
   },
   "publishConfig": {

@@ -47,7 +47,9 @@ export function useSelectionCapabilities() {
     canAddVariant: useSceneComputed(
       () => !!selectedNode.value && editor.canAddVariant(selectedNode.value.id)
     ),
-    canDetachInstance: computed(() => selection.isInstance.value),
+    canDetachInstance: computed(
+      () => selection.isInstance.value || selection.isCodeComponent.value
+    ),
     canDetachIcon: computed(() => selection.isIcon.value),
     canWrapInAutoLayout: computed(() => hasSelection.value),
     canToggleMask: computed(() => hasSelection.value),
