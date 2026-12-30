@@ -1,7 +1,9 @@
 import { useEventListener } from '@vueuse/core'
-import { ref, type Ref } from 'vue'
+import { ref, watch, type Ref } from 'vue'
 
 export interface StopDragOptions {
+  /** How many stops there are; a drag ends when it changes, as its index may name another stop. */
+  count: () => number
   /** Where a stop is along the bar, from 0 to 1. */
   position: (index: number) => number
   /** A stop was pressed. */
@@ -16,11 +18,19 @@ export interface StopDragOptions {
 /** Drags a gradient's stops along `bar`, which holds the pointer from the press on. */
 export function useStopDrag(
   bar: Readonly<Ref<HTMLElement | null>>,
-  { position, select, drag }: StopDragOptions
+  { count, position, select, drag }: StopDragOptions
 ) {
   const draggingIndex = ref<number | null>(null)
   let pressedAt = 0
   let moved = false
+
+  watch(
+    count,
+    () => {
+      draggingIndex.value = null
+    },
+    { flush: 'sync' }
+  )
 
   function stopPointerDown(index: number, event: PointerEvent) {
     select(index)

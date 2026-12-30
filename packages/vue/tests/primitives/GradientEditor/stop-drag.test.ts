@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { effectScope, shallowRef } from 'vue'
+import { effectScope, ref, shallowRef } from 'vue'
 
 import { asDouble } from '@open-pencil/test-support/doubles'
 
@@ -28,16 +28,18 @@ function pointer(type: string, clientX = 0): PointerEvent {
 function stopDrag(position: number) {
   const bar = new Bar()
   const positions = [position]
+  const count = ref(3)
   const scope = effectScope()
   const drag = scope.run(() =>
     useStopDrag(shallowRef(asDouble<HTMLElement>(bar)), {
+      count: () => count.value,
       position: () => positions[positions.length - 1],
       select: () => undefined,
       drag: (_, moved) => positions.push(moved)
     })
   )
   if (!drag) throw new Error('No drag')
-  return { bar, drag, positions, scope }
+  return { bar, count, drag, positions, scope }
 }
 
 test.each([
@@ -60,5 +62,16 @@ test('a press the system cancels before it moves changes nothing', () => {
   drag.stopPointerDown(1, pointer('pointerdown'))
   bar.dispatchEvent(pointer('pointercancel'))
   expect(positions).toEqual([0.5])
+  scope.stop()
+})
+
+test('a drag ends when a stop is removed, so a cancel moves no other stop', () => {
+  const { bar, count, drag, positions, scope } = stopDrag(0.5)
+  drag.stopPointerDown(1, pointer('pointerdown'))
+  bar.dispatchEvent(pointer('pointermove', 50))
+  count.value = 2
+  expect(drag.draggingIndex.value).toBeNull()
+  bar.dispatchEvent(pointer('pointercancel'))
+  expect(positions).toEqual([0.5, 0.25])
   scope.stop()
 })
