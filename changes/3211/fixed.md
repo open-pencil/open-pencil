@@ -1,0 +1,1 @@
+- Publishing a library no longer removes components on pages that weren't opened.
