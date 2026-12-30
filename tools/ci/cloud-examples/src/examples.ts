@@ -4,6 +4,8 @@ import { buildDemoBoard } from '@open-pencil/demo-tools/board'
 import { BOARD_NAME } from '@open-pencil/demo-tools/board/names'
 import { buildDemoDeck } from '@open-pencil/demo-tools/deck'
 import { DECK_NAME } from '@open-pencil/demo-tools/deck/names'
+import { buildDemoMotion } from '@open-pencil/demo-tools/motion'
+import { MOTION_NAME } from '@open-pencil/demo-tools/motion/names'
 import { buildKit } from '@open-pencil/kit-tools'
 import { SHADCN_KIT } from '@open-pencil/kit-tools/shadcn'
 
@@ -29,7 +31,7 @@ export type ExampleSource = {
 
 /**
  * The examples the gallery publishes, each a document of its own under this name. The tour, the
- * board, and the deck are built from their sources here and live only in the gallery, where the
+ * board, the deck, and the motion file are built from their sources here and live only in the gallery, where the
  * app and the docs landing open them from. The shadcn/ui kit is also a library.
  */
 export const EXAMPLES: ExampleSource[] = [
@@ -50,6 +52,23 @@ export const EXAMPLES: ExampleSource[] = [
     description:
       'A launch talk for the tour’s music player: a live shader cover, the real player with working controls, covers in a slot, light and dark from one Theme, builds, transitions, and speaker notes.',
     build: buildDemoDeck
+  },
+  {
+    name: MOTION_NAME,
+    description:
+      'Motion for a music app: phone screens, a landing hero, and an isometric stack of skewed screens on looping timelines, micro-interactions, shapes that morph, and Lottie animations brought in, recoloured, and exported.',
+    build: buildDemoMotion,
+    licensing: {
+      license: 'Apache-2.0',
+      credits: [
+        {
+          name: 'Lottie samples TwitterHeart and PinJump',
+          author: 'Airbnb',
+          url: 'https://github.com/airbnb/lottie-ios',
+          license: 'Apache-2.0'
+        }
+      ]
+    }
   },
   {
     name: 'shadcn/ui',

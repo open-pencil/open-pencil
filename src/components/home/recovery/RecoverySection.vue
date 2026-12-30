@@ -5,6 +5,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useDateFormat } from '@/app/i18n/date'
 import { useNotificationMessages } from '@/app/i18n/notifications'
+import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
 import { toast } from '@/app/shell/ui'
 import { formatStorageBytes } from '@/app/storage/format-bytes'
 import { allTabs } from '@/app/tabs'
@@ -32,12 +33,14 @@ const workspace = useRecoverableWorkspace()
 const previewURL = workspace.previewURL
 const vWorkspacePreview = workspace.previewDirective
 
-// A closed tab or another window that went away can leave a copy behind.
-watchImmediate([() => allTabs.value.length, focused], () => {
+function refresh(): void {
   void refreshRecoverableSnapshots().catch((error: unknown) => {
     console.warn('[Recovery] Failed to list snapshots:', error)
   })
-})
+}
+
+// A closed tab or another window that went away can leave a copy behind.
+watchImmediate([() => allTabs.value.length, focused], refresh)
 
 /** When and how big; a crash's copy says so first, as the start no longer asks about it. */
 function metadata(snapshot: RecoverableSnapshot): string {
@@ -56,9 +59,11 @@ async function restore(snapshot: RecoverableSnapshot): Promise<void> {
   try {
     await restoreRecoverable(snapshot.id)
   } catch (error) {
+    // The copy is listed again, or another window has it.
+    refresh()
     toast.error(
       notifications.value.operationFailed({
-        error: error instanceof Error ? error.message : recovery.value.restoreFailed
+        error: error instanceof Error ? openFailureMessage(error) : recovery.value.restoreFailed
       })
     )
   }
@@ -68,6 +73,8 @@ async function discard(snapshot: RecoverableSnapshot): Promise<void> {
   try {
     await discardRecoverable(snapshot.id)
   } catch (error) {
+    // The copy is listed again, or another window has it.
+    refresh()
     toast.error(
       notifications.value.operationFailed({
         error: error instanceof Error ? error.message : recovery.value.discardFailed

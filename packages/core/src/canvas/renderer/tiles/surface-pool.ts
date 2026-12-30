@@ -30,8 +30,13 @@ export function makeTileSurface(renderer: SkiaRenderer, size: number): Surface |
   )
 }
 
+/** Kept for the next tiles; more come back at once when many tiles waited for their programs. */
+export const MAX_IDLE_SURFACES = 8
+
 export class TileSurfacePool {
   private readonly available: Surface[] = []
+  /** The surfaces lent since the last clear: one lent before it is of no use when it returns. */
+  private lent = new WeakSet<Surface>()
   private space: ColorProfile = 'srgb'
 
   acquire(renderer: SkiaRenderer): Surface | null {
@@ -40,16 +45,21 @@ export class TileSurfacePool {
       this.clear()
       this.space = renderer.documentColorSpace
     }
-    return this.available.pop() ?? makeTileSurface(renderer, TILE_DEVICE_SIZE)
+    const surface = this.available.pop() ?? makeTileSurface(renderer, TILE_DEVICE_SIZE)
+    if (surface) this.lent.add(surface)
+    return surface
   }
 
   release(surface: Surface): void {
-    this.available.push(surface)
+    const current = this.lent.delete(surface)
+    if (current && this.available.length < MAX_IDLE_SURFACES) this.available.push(surface)
+    else surface.dispose()
   }
 
   clear(): void {
     for (const surface of this.available) surface.dispose()
     this.available.length = 0
+    this.lent = new WeakSet()
   }
 
   size(): number {

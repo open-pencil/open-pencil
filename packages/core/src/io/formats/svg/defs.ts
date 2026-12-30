@@ -7,6 +7,7 @@ import type {
   Stroke
 } from '@open-pencil/scene-graph'
 import { colorToProfileCSS, colorToSRGBHex } from '@open-pencil/scene-graph/color'
+import { svgMatrix } from '@open-pencil/scene-graph/css'
 import { computeBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import {
   gradientPoint,
@@ -23,10 +24,13 @@ import {
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { dashCycle } from '#core/canvas/strokes/draw'
+
 import type { SVGBooleanOutlines } from './boolean/outline'
 import type { ExportEffectWarning } from './effects'
 import { svg, type SVGNode } from './node'
 import { round } from './paths'
+import type { SVGTextStrokes } from './strokes'
 import type { SVGTextLayout } from './text/lines'
 
 export interface SVGExportContext {
@@ -41,10 +45,19 @@ export interface SVGExportContext {
   idPrefix?: string
   /** Paints drawn in `currentColor`, such as an icon's tinted paths, so CSS `color` sets them. */
   tint?: (node: SceneNode) => readonly ('fill' | 'stroke')[]
+  /**
+   * What to write in place of a layer's solid first fill or stroke and its opacity, wherever it is
+   * drawn, a head or cap in the stroke's colour included: CSS properties the page animates.
+   */
+  paints?: (node: SceneNode) => SVGPaintValues | undefined
   /** Measured line breaks. Without them, only explicit newlines start a new baseline. */
   textLayout?: SVGTextLayout
+  /** Texts drawn from the outlines their document saved rather than as characters in a font. */
+  savedGlyphs?: (node: SceneNode) => boolean
   /** Combined shapes of boolean operations. Without them, saved fill geometry stands in. */
   booleanOutlines?: SVGBooleanOutlines
+  /** Outlines of text strokes. Without them, the stroke geometry a file saved stands in. */
+  textStrokes?: SVGTextStrokes
   /**
    * Strokes vectors and lines on their paths, centred and without arrowheads, as the canvas
    * draws a stroke a timeline trims, rather than from the outline saved for the whole stroke.
@@ -56,6 +69,11 @@ export interface SVGExportContext {
    */
   layerIds?: { names: Map<string, number>; taken: Set<string> }
 }
+
+/** Values an export writes for a layer's solid paints and their opacity (`SVGExportContext.paints`). */
+export type SVGPaintValues = Partial<
+  Record<'fill' | 'fill-opacity' | 'stroke' | 'stroke-opacity', string>
+>
 
 export function nextDefId(ctx: SVGExportContext, prefix: string): string {
   let id = `${ctx.idPrefix ?? ''}${prefix}${ctx.defIdCounter++}`
@@ -98,8 +116,8 @@ export function formatColor(color: Color, opacity = 1, colors = SRGB_COLORS): st
 
 /**
  * A solid paint's SVG color. The canvas paints `opacity` and drops color alpha: `setAlphaf`
- * replaces it, and `.pen` stores a hex alpha in both fields. Display P3 carries that painted
- * alpha in the color. sRGB hex cannot, so `paintFillOpacity` emits it beside the color.
+ * replaces it. Display P3 carries that painted alpha in the color. sRGB hex cannot, so
+ * `paintFillOpacity` emits it beside the color.
  */
 export function formatSolidColor(color: Color, opacity: number, colors: SVGColorProfiles): string {
   if (colors.to === 'display-p3') {
@@ -212,11 +230,6 @@ function createGradientDef(
   }
 
   return null
-}
-
-/** An SVG `matrix()` for a row-major 3 × 3 transform. */
-function svgMatrix(m: Mat3): string {
-  return `matrix(${[m[0], m[3], m[1], m[4], m[2], m[5]].map((value) => round(value, 6)).join(' ')})`
 }
 
 /**
@@ -470,15 +483,26 @@ export function withDrawnStrokes(node: SceneNode, graph: SceneGraph): SceneNode 
   return { ...node, strokes: node.strokes.filter((stroke) => !skippedStroke(stroke, graph)) }
 }
 
-/** The paints SVG can draw, each with its fill attribute: a stroke goes on the last of them. */
+/** A fill attribute and the `fill-opacity` beside it. */
+type DrawnFill = { paint: string; opacity: number | string | undefined }
+
+/**
+ * The paints SVG can draw, each with its fill attribute and the `fill-opacity` beside it: a stroke
+ * goes on the last of them. The layer's solid first fill takes what `ctx.paints` writes for it.
+ */
 export function drawnFills(
   fills: readonly Fill[],
   node: SceneNode,
   ctx: SVGExportContext
-): Array<{ fill: Fill; paint: string }> {
-  return fills.flatMap((fill) => {
+): DrawnFill[] {
+  const first = node.fills.find((fill) => fill.visible)
+  const written = first?.type === 'SOLID' ? ctx.paints?.(node) : undefined
+  return fills.flatMap((fill): DrawnFill[] => {
+    if (fill === first && written?.fill !== undefined) {
+      return [{ paint: written.fill, opacity: written['fill-opacity'] }]
+    }
     const paint = resolveFill(fill, node, ctx)
-    return paint ? [{ fill, paint }] : []
+    return paint ? [{ paint, opacity: paintFillOpacity(fill, ctx.colors) }] : []
   })
 }
 
@@ -516,8 +540,7 @@ export function svgStrokeAttrs(
   if (stroke.join && stroke.join !== 'MITER') {
     attrs['stroke-linejoin'] = SVG_STROKE_JOIN[stroke.join] ?? 'miter'
   }
-  if (stroke.dashPattern && stroke.dashPattern.length > 0) {
-    attrs['stroke-dasharray'] = stroke.dashPattern.map((n) => round(n)).join(' ')
-  }
+  const dashes = dashCycle(stroke.dashPattern)
+  if (dashes.length > 0) attrs['stroke-dasharray'] = dashes.map((n) => round(n)).join(' ')
   return attrs
 }

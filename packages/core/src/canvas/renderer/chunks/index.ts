@@ -44,6 +44,7 @@ export class RenderChunkIndex {
   /** At least the largest backdrop reach of any chunk: it only grows until the index is reset. */
   private maxBackdropReach = 0
   private readonly searchResults = createChunkSearchCache()
+  private paintOrderedSearches = new WeakMap<ChunkSearch, readonly RenderChunk[]>()
 
   static build(
     graph: SceneGraph,
@@ -93,6 +94,9 @@ export class RenderChunkIndex {
   }
 
   private register(chunk: RenderChunk, graph?: SceneGraph): void {
+    // A layer moved into a split container is built there while its old chunk is still indexed.
+    const replaced = this.chunks.get(chunk.id)
+    if (replaced && replaced !== chunk) this.unregister(replaced)
     this.chunks.set(chunk.id, chunk)
     this.maxBackdropReach = Math.max(this.maxBackdropReach, chunk.backdropReach)
     const ids = this.chunkIdsByNode.get(chunk.nodeId) ?? new Set<string>()
@@ -388,6 +392,7 @@ export class RenderChunkIndex {
       const topIndex = topIndexById.get(chunk.topId)
       if (topIndex !== undefined) chunk.painterOrder = painterOrderOf(topIndex, chunk.localOrder)
     }
+    this.paintOrderedSearches = new WeakMap()
   }
 
   /** The world bounds all chunks lie in, or null for an empty page. */
@@ -426,6 +431,16 @@ export class RenderChunkIndex {
     const found = { chunks, backdropReach }
     this.searchResults.set(id, found)
     return found
+  }
+
+  inPaintOrder(search: ChunkSearch): readonly RenderChunk[] {
+    const remembered = this.paintOrderedSearches.get(search)
+    if (remembered) {
+      return remembered
+    }
+    const ordered = [...search.chunks].sort(byPainterOrder)
+    this.paintOrderedSearches.set(search, ordered)
+    return ordered
   }
 
   /** The chunks whose glass or background blur reads some of `bounds` from the canvas. */
@@ -480,6 +495,11 @@ export class RenderChunkIndex {
       const chunk = this.chunks.get(id)
       return chunk ? [chunk] : []
     })
+  }
+
+  /** Whether any chunk draws or depends on `nodeId`, without collecting them. */
+  hasChunksDependingOnNode(nodeId: string): boolean {
+    return (this.chunkIdsByDependency.get(nodeId)?.size ?? 0) > 0
   }
 
   getChunksDependingOnNode(nodeId: string): RenderChunk[] {

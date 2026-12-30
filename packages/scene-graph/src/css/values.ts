@@ -92,17 +92,40 @@ export function parseFragmentReference(reference: string | null | undefined): st
   return decode(hash.slice(1))
 }
 
+/** Calls `visit` with what each `url()` in CSS text points at, quoted or not, and where it is. */
+function walkCSSURLs(
+  css: string,
+  visit: (url: string, place: { start: number; end: number }) => void
+): void {
+  valueParser(css).walk((node) => {
+    if (node.type !== 'function' || node.value.toLowerCase() !== 'url') return true
+    const target = node.nodes.at(0)?.value
+    if (target) visit(target, { start: node.sourceIndex, end: node.sourceEndIndex })
+    return false
+  })
+}
+
 /** What each `url()` in a CSS value points at, quoted or not, such as an image's data URL. */
 export function parseCSSURLs(value: string | undefined): string[] {
   const urls: string[] = []
-  if (!value) return urls
-  valueParser(value).walk((node) => {
-    if (node.type !== 'function' || node.value.toLowerCase() !== 'url') return true
-    const target = node.nodes.at(0)?.value
-    if (target) urls.push(target)
-    return false
-  })
+  if (value) walkCSSURLs(value, (url) => urls.push(url))
   return urls
+}
+
+/**
+ * CSS text, a value or a whole stylesheet, with each `url()` replaced by the CSS `replace` gives
+ * for what it points at, or kept where that is undefined. The text around them stays as written.
+ */
+export function replaceCSSURLs(css: string, replace: (url: string) => string | undefined): string {
+  const parts: string[] = []
+  let kept = 0
+  walkCSSURLs(css, (url, { start, end }) => {
+    const replacement = replace(url)
+    if (replacement === undefined) return
+    parts.push(css.slice(kept, start), replacement)
+    kept = end
+  })
+  return parts.join('') + css.slice(kept)
 }
 
 /**
@@ -126,4 +149,28 @@ export function parsePaintFallback(value: string): string | undefined {
  */
 export function parseCSSURLReferences(value: string | undefined): string[] {
   return compact(parseCSSURLs(value).map(parseFragmentReference))
+}
+
+const CSS_WHITESPACE = new Set([' ', '\t', '\n', '\f', '\r'])
+
+/**
+ * `value` without the whitespace CSS skips at either end: space, tab, and line breaks. Other
+ * spaces, such as a non-breaking one, and a space a backslash escapes are part of the value, as
+ * CSS reads them. It scans in from each end once, so whitespace inside a long value costs nothing.
+ */
+export function trimCSSWhitespace(value: string): string {
+  let start = 0
+  let end = value.length
+  while (start < end && CSS_WHITESPACE.has(value.charAt(start))) start++
+  while (end > start && CSS_WHITESPACE.has(value.charAt(end - 1))) end--
+  // A backslash escapes the whitespace after it, which is then part of the value.
+  if (end < value.length && escapes(value, end)) end++
+  return value.slice(start, end)
+}
+
+/** Whether the character at `index` follows an unescaped backslash. */
+function escapes(value: string, index: number): boolean {
+  let backslashes = 0
+  while (index - backslashes > 0 && value.charAt(index - backslashes - 1) === '\\') backslashes++
+  return backslashes % 2 === 1
 }

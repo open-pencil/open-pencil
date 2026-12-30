@@ -1,0 +1,1 @@
+- Uncropped images set to fit in older `.pen` files are now fitted to their layer instead of filling it.

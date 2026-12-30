@@ -283,6 +283,67 @@ describe('only boxes and ellipses take a spread, as in Figma', () => {
     expectFigmaRow(values, FIGMA['rounded-inner-spread'])
   })
 
+  test('an unclipped frame or a group draws its inner shadow without the spread (red channel)', () => {
+    // Figma desktop, live: inner shadow spread 20 exports pixel for pixel as spread 0 on both.
+    const unclipped = (spread: number) =>
+      row(
+        (graph, hostId) =>
+          graph.createNode('FRAME', hostId, {
+            ...square,
+            fills: [RED],
+            clipsContent: false,
+            effects: [shadow('INNER_SHADOW', { spread })]
+          }),
+        150,
+        110,
+        290,
+        0
+      )
+    expect(unclipped(20)).toEqual(unclipped(0))
+    const group = (spread: number) =>
+      row(
+        (graph, hostId) => {
+          const node = graph.createNode('GROUP', hostId, {
+            ...square,
+            fills: [],
+            effects: [shadow('INNER_SHADOW', { spread })]
+          })
+          graph.createNode('RECTANGLE', node.id, {
+            x: 0,
+            y: 0,
+            width: 160,
+            height: 160,
+            fills: [RED]
+          })
+          return node
+        },
+        150,
+        110,
+        290,
+        0
+      )
+    expect(group(20)).toEqual(group(0))
+  })
+
+  test('an outside stroke casts its inner shadow from the silhouette, shrunk by the spread (red channel)', () => {
+    const values = row(
+      (graph, hostId) =>
+        graph.createNode('RECTANGLE', hostId, {
+          ...square,
+          fills: [RED],
+          strokes: [{ ...BLUE, weight: 8, align: 'OUTSIDE' }],
+          strokeWeight: 8,
+          strokeAlign: 'OUTSIDE',
+          effects: [shadow('INNER_SHADOW', sharp)]
+        }),
+      150,
+      104,
+      298,
+      0
+    )
+    expectFigmaRow(values, FIGMA['outside-stroke-inner-spread'])
+  })
+
   test('a star casts its drop shadow without the spread', () => {
     const values = row(
       (graph, hostId) =>

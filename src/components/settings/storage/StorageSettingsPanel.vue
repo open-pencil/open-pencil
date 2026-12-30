@@ -8,6 +8,7 @@ import { homeLocation } from '@/app/home/location'
 import { useNotificationMessages } from '@/app/i18n/notifications'
 import { useStorageSettingsFeedback } from '@/app/integrations/storage/settings/feedback'
 import { useStorageSettings } from '@/app/integrations/storage/settings/use'
+import type { StoragePreferenceField } from '@/app/integrations/storage/types'
 import { settingsDialogOpen } from '@/app/settings/dialog'
 import { useSettingsFormGuard } from '@/app/settings/navigation/use'
 import { focusInvalidField } from '@/components/settings/layout/focus'
@@ -20,6 +21,7 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppActionRow from '@/components/ui/list/AppActionRow.vue'
 import PanelDrillIn from '@/components/ui/panel/PanelDrillIn.vue'
+import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 const storage = useMessages('storage')
 const settings = useMessages('settings')
@@ -51,7 +53,7 @@ useSettingsFormGuard(
     dirty,
     busy,
     cancel,
-    crumb: { parent: () => settings.value.storage, title: () => provider.value.label }
+    crumb: { parent: () => settings.value.storage, title: () => storage.value.providerS3 }
   },
   editing
 )
@@ -60,7 +62,18 @@ function preferenceLabel(field: string) {
   if (field === 'endpoint') return storage.value.endpoint
   if (field === 'bucket') return storage.value.bucket
   if (field === 'region') return storage.value.region
+  if (field === 'addressing') return storage.value.addressing
   return field
+}
+function preferenceHint(field: StoragePreferenceField) {
+  if (field.kind === 'url') return settings.value.baseURLHint
+  if (field.id === 'addressing') return storage.value.addressingHint
+  return field.placeholder
+}
+function choiceLabel(choice: string) {
+  if (choice === 'path') return storage.value.addressingPath
+  if (choice === 'virtual-hosted') return storage.value.addressingVirtualHosted
+  return choice
 }
 function credentialLabel(field: string) {
   if (field === 'access-key-id') return storage.value.accessKeyID
@@ -120,17 +133,32 @@ async function testConnection() {
       >
         <SettingsPage>
           <div class="flex flex-col gap-3">
+            <p class="text-xs text-muted" data-test-id="storage-not-a-server">
+              {{ storage.notAServer }}
+            </p>
             <fieldset :disabled="busy" class="flex min-w-0 flex-col gap-4">
               <ProviderSettingsField
                 v-for="field in provider.preferenceFields"
                 :key="field.id"
                 v-slot="{ control }"
                 :label="preferenceLabel(field.id)"
-                :hint="field.kind === 'url' ? settings.baseURLHint : field.placeholder"
+                :hint="preferenceHint(field)"
                 :error="fieldErrors[field.id]"
                 @blur="feedback.blur(field.id)"
               >
+                <AppSelect
+                  v-if="field.kind === 'choice'"
+                  v-bind="control"
+                  :model-value="preferenceDrafts[field.id] || field.choices[0]"
+                  @update:model-value="preferenceDrafts[field.id] = $event"
+                  :options="
+                    field.choices.map((choice) => ({ value: choice, label: choiceLabel(choice) }))
+                  "
+                  :label="preferenceLabel(field.id)"
+                  :disabled="busy"
+                />
                 <ProviderSettingsInput
+                  v-else
                   v-bind="control"
                   :model-value="preferenceDrafts[field.id] ?? ''"
                   @update:model-value="preferenceDrafts[field.id] = String($event)"
@@ -213,9 +241,9 @@ async function testConnection() {
       <div class="flex flex-col gap-6">
         <SettingsSection>
           <template #title>{{ settings.storage }}</template>
-          <template #description>{{ provider.description }}</template>
+          <template #description>{{ storage.providerS3Description }}</template>
           <AppActionRow @click="edit">
-            {{ provider.label }}
+            {{ storage.providerS3 }}
             <template #description>{{
               configured ? settings.configured : settings.notConfigured
             }}</template>

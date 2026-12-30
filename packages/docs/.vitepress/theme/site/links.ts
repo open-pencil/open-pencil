@@ -10,6 +10,9 @@ export const APP_URL = 'https://cloud.openpencil.dev'
 const SECURITY_POLICY = 'https://github.com/open-pencil/open-pencil/security/policy'
 const DISCORD = 'https://discord.gg/4wXc9fuZfm'
 
+/** Donations to the project. */
+export const DONATE_URL = 'https://ko-fi.com/dannote'
+
 /**
  * The footer's link columns for a docs locale. Pages that have a translation link inside the
  * locale; the Cloud and legal pages exist only in English, so every locale links to those.
@@ -32,7 +35,8 @@ export function footerColumns(messages: SiteMessages, localeIndex: string): Foot
         { label: messages.docs, href: LINKS.docs },
         { label: messages.sdk, href: translated('/developers/sdk/') },
         { label: 'GitHub', href: LINKS.github },
-        { label: 'Discord', href: DISCORD }
+        { label: 'Discord', href: DISCORD },
+        { label: messages.donate, href: DONATE_URL }
       ]
     },
     {

@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
-
 import type { CommentThread } from '@open-pencil/scene-graph'
+
+import preview from '#storybook/preview'
 
 import CommentListItem from './CommentListItem.vue'
 import CommentPin from './CommentPin.vue'
@@ -14,7 +14,7 @@ type Args = {
   unread?: boolean
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Editor/Comments/List Item',
   component: CommentListItem,
   tags: ['autodocs'],
@@ -24,25 +24,22 @@ const meta = {
     setup: () => ({ args }),
     template: '<ul class="w-64 bg-panel"><CommentListItem v-bind="args" /></ul>'
   })
-} satisfies Meta<Args>
-
-export default meta
-type Story = StoryObj<typeof meta>
+})
 
 /** Who took part, where, and a plain preview of the Markdown. */
-export const Discussed: Story = {}
+export const Discussed = meta.story()
 
-export const Active: Story = { args: { active: true } }
+export const Active = meta.story({ args: { active: true } })
 
 /** Something in the thread the account has not read yet. */
-export const Unread: Story = { args: { unread: true } }
+export const Unread = meta.story({ args: { unread: true } })
 
-export const Resolved: Story = { args: { thread: resolved, number: 2 } }
+export const Resolved = meta.story({ args: { thread: resolved, number: 2 } })
 
-export const LongText: Story = { args: { thread: long, number: 7 } }
+export const LongText = meta.story({ args: { thread: long, number: 7 } })
 
 /** Pins as they sit on the canvas: an author's avatar, open, resolved, unread, and one being written. */
-export const Pins: StoryObj = {
+export const Pins = meta.story({
   render: () => ({
     components: { CommentPin },
     setup: () => ({ discussed }),
@@ -56,4 +53,4 @@ export const Pins: StoryObj = {
       </div>
     `
   })
-}
+})

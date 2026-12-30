@@ -117,7 +117,7 @@ export const getComponents = defineTool({
       .sort((left, right) => {
         const leftPriority = 'priority' in left ? left.priority : -1
         const rightPriority = 'priority' in right ? right.priority : -1
-        return rightPriority - leftPriority || left.name.localeCompare(right.name)
+        return rightPriority - leftPriority || left.name.localeCompare(right.name, 'en')
       })
       .slice(0, limit)
     return { count: components.length, components }

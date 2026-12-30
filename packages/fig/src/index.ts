@@ -5,12 +5,14 @@ export {
   type DocumentAssemblyOptions
 } from './document/materialize'
 export {
+  figCheckpointNewLayers,
   figCheckpointRecords,
   type FigSessionCheckpoint,
   type FigSessionResume,
   createFigDocumentSession
 } from './document/session'
 export type { SavedVariant } from './document/component/set-variants'
+export type { FigDocumentPage } from './document/read'
 export { figArchiveMetaSchema, type FigArchiveMetaJSON } from './schema'
 export {
   figArchiveKind,
@@ -26,12 +28,14 @@ export {
   type FigParseResult,
   type WriteFigArchiveInput
 } from './archive'
+export { figWriteSchema } from './archive/kiwi-schema'
 export {
   readZipDirectory,
   zipEntryContents,
   type FigRangeReader,
   type ZipEntry
 } from './zip/directory'
+export { assertReadableArchiveSize } from './zip/limits'
 export { bytesStream, readStreamBytes, zipStream, type ZipStreamEntry } from './zip/stream'
 export {
   figArchiveComponentUsePages,

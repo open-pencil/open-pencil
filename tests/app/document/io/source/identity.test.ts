@@ -33,7 +33,7 @@ function createSaveHarness(
   const actions = createSaveActions({
     state,
     version: () => 1,
-    buildFigStream,
+    buildFigStream: async () => ({ stream: await buildFigStream(), roomId: null }),
     runSave: (save) => save(),
     withSaveTarget: (plan, save) => {
       plan()
@@ -47,6 +47,9 @@ function createSaveHarness(
     setDownloadName: vi.fn(),
     getStorageBinding: () => null,
     setStorageBinding: vi.fn(),
+    getStorageSaveBase: () => null,
+    setStorageSaveBase: vi.fn(),
+    getStorageSaveRoom: () => null,
     getDocumentKeeper: () => null,
     setDocumentKeeper: vi.fn(),
     hasWritableSource: () => true,

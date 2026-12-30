@@ -13,10 +13,14 @@ export {
 export { DEFAULT_SNAPPING_PREFERENCES } from './preferences'
 export type { SnappingPreferences } from './preferences'
 export { createDocumentGraph } from './document-settings'
+export { FIND_LAYER_KINDS, findOnPage, textSearchPattern } from './find'
+export type { FindLayerKind, FindMatch, TextReplaceOptions, TextSearchOptions } from './find'
 export { gridNudge } from './nudge'
 export { figJamColoredLayers, figJamToolbarKind, type FigJamToolbarKind } from './figjam/toolbar'
 export { createDefaultEditorSharedState } from './state/shared'
 export { editedGradient, editedGradientLayout } from './handles/gradient'
+export { editedImageCrop, editedImageCropLayout } from './handles/image-crop'
+export { activatePaintEdit } from './state'
 export { editedMesh, editedMeshLayout } from './handles/mesh'
 export { meshPaintChanges } from './mesh/actions'
 export {
@@ -41,7 +45,7 @@ export {
   type ShaderHandle
 } from './handles/shader'
 export type { SelectionSpacing } from './alignment'
-export type { MovePlace } from './undo'
+export { discardDuplicates, type MovePlace } from './undo'
 export type { AttachModifiers } from './connectors/attach'
 export {
   replaceSelectionColor,
@@ -63,7 +67,7 @@ export {
   type LayerThumbnailOptions,
   type LayerThumbnailRequest
 } from './thumbnails/layers'
-export { DEFAULT_VIEWPORT_CHROME, type ViewportInsets } from './viewport/actions'
+export { DEFAULT_VIEWPORT_CHROME, NO_INSETS, type ViewportInsets } from './viewport/actions'
 export { executeAtomicTool, type AtomicToolOptions } from './history/atomic-tool'
 export {
   isEmptyDocumentChange,
@@ -90,7 +94,23 @@ export type { PastedTextLink } from './clipboard/web'
 export { pastedPropertyChanges } from './clipboard/paste/properties'
 export { resolvePasteTarget } from './clipboard/paste/target'
 export { playIslandRoots, slideIslandRoots } from './play/islands'
-export { resolvePlayState, type InstanceState } from './play/states'
+export {
+  liveFrames,
+  liveTimelineTime,
+  type FramePlay,
+  type FramePlayState,
+  type LiveFrame,
+  type LiveIsland,
+  type LiveFrames,
+  type LiveInputs
+} from './play/in-place'
+export { previewMoving, previewSeconds } from './views/preview'
+export {
+  playStateResolver,
+  resolvePlayState,
+  type InstanceState,
+  type PlayStateResolver
+} from './play/states'
 export {
   canvasRootId,
   EDIT_VIEW,
@@ -104,6 +124,7 @@ export type {
   EditorProfileInputs,
   EditorRestrictions,
   LayerEdits,
+  LiveRun,
   PathEdits
 } from './views'
 export type { ShaderRasterizer } from './shaders/types'
@@ -159,6 +180,7 @@ export type {
   EditorEventName,
   EditorEvents,
   RenderVersions,
+  RepaintRequest,
   EditorOptions,
   EditorState,
   EditorSharedState,
@@ -168,6 +190,7 @@ export type {
   ShapeHandleHover,
   BlurRampEdit,
   GradientEdit,
+  ImageCropEdit,
   MeshEdit,
   ShaderEdit,
   Tool

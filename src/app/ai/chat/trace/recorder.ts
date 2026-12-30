@@ -2,6 +2,7 @@ import { APICallError, asSchema } from 'ai'
 import type { StepResult, ToolSet, UIMessage } from 'ai'
 
 import { errorMessage } from '@open-pencil/std/errors'
+import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { scrubDiagnosticText } from '@/app/diagnostics/scrub'
 
@@ -44,7 +45,7 @@ function traceError(error: unknown): TraceError {
 }
 
 async function toolsAsset(tools: ToolSet): Promise<TraceAsset> {
-  const entries = Object.entries(tools).toSorted(([left], [right]) => left.localeCompare(right))
+  const entries = Object.entries(tools).toSorted(([left], [right]) => compareCodeUnits(left, right))
   return {
     kind: 'tools',
     tools: await Promise.all(

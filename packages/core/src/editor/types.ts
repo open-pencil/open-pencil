@@ -18,8 +18,11 @@ import type { HistoryChange } from '@open-pencil/scene-graph/undo'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
+import type { TitleButtonRef, TitleLayout } from '#core/canvas/labels/title/types'
+import type { RenderLayer } from '#core/canvas/renderer/pipeline'
 import type { RulerTheme, SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { MeasurementMode, PresenceCursor, SelectionTheme } from '#core/canvas/renderer/types'
+import type { TextMatchOverlay } from '#core/canvas/text-matches/types'
 import type { InterfaceTheme } from '#core/constants'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
 import type { createUndoReplay, EditorUndoManager, EditorUndoStep } from '#core/editor/history/step'
@@ -29,8 +32,8 @@ import type { ShaderRasterizer } from '#core/editor/shaders/types'
 import type { PenPressEvent, PenReleaseEvent } from '#core/editor/shapes/pen/gesture'
 import type { NodeEditState } from '#core/editor/vector/types'
 import type { ViewportInsets } from '#core/editor/viewport/actions'
-import type { CanvasView, EditorRestrictions } from '#core/editor/views/types'
-import type { HeldMotion, RotationPreview, ShapeHandleKind } from '#core/geometry'
+import type { CanvasView, EditorRestrictions, LiveRun } from '#core/editor/views/types'
+import type { HeldMotion, QuickAddHover, RotationPreview, ShapeHandleKind } from '#core/geometry'
 import type { IconProvider } from '#core/icons/provider'
 import type { MutationWithLayout } from '#core/layout/mutations'
 import type { TextEditor } from '#core/text/editor'
@@ -56,6 +59,7 @@ export type Tool =
   | 'COMMENT'
   | 'EYEDROPPER'
   | 'SCALE'
+  | 'ZOOM'
 
 /** The gradient whose handles the canvas shows while its paint picker is open. */
 export interface GradientEdit {
@@ -78,6 +82,17 @@ export interface MeshEdit {
   point: number | null
   /** Whether dragging a handle turns the handle across the point with it. */
   mirror: boolean
+}
+
+/** The image paint being cropped, whose whole picture the canvas shows behind its layer. */
+export interface ImageCropEdit {
+  nodeId: string
+  paint: 'fills' | 'strokes'
+  index: number
+  /** The image the crop started on; another image in the paint's place ends the crop. */
+  imageHash: string
+  /** The ratio last given to the layer, which its handles keep while the layer has it. */
+  aspectRatio: number | 'original' | 'free'
 }
 
 /** The progressive blur whose start and end handles the canvas shows while its settings are open. */
@@ -160,8 +175,15 @@ export interface EditorSharedState {
   snappingPreferences: SnappingPreferences
   /** Draw the pixel grid once zoomed in far enough, as Figma's View › Pixel grid; shown unless false. */
   showPixelGrid?: boolean
+  /** Show ruler guides and each frame's locally visible layout guides in the editor. */
+  showGuides?: boolean
   /** Draw the selection's width × height under it, as Figma does; shown unless false. */
   showSizeLabels?: boolean
+  /**
+   * What the titles above frames and components show: their marks, such as a size beside the name,
+   * and the buttons at their right end, such as Play on the frames that can play.
+   */
+  titleLayout?: TitleLayout
   /** The gradient being edited, whose handles the canvas draws and drags. */
   gradientEdit?: GradientEdit | null
   /** The progressive blur being edited, whose start and end the canvas draws and drags. */
@@ -169,10 +191,14 @@ export interface EditorSharedState {
   shaderEdit?: ShaderEdit | null
   /** The mesh gradient being edited, whose points and handles the canvas draws and drags. */
   meshEdit?: MeshEdit | null
+  /** The Crop image being edited, whose source viewport and handles the canvas draws and drags. */
+  imageCropEdit?: ImageCropEdit | null
   presenceCursors: PresenceCursor[]
   documentName: string
   /** Design check markers and highlight, shared by every canvas pane. */
   designIssues: DesignIssueOverlay | null
+  /** Where Find found its query, marked in every canvas pane; null while nothing is searched. */
+  textMatches: TextMatchOverlay | null
   /** The layer of the code element around the cursor in a code editor, shown in every pane. */
   codeFocusNodeId: string | null
   /** The deck being presented, or null when none is. */
@@ -286,6 +312,8 @@ export interface EditorViewState {
     side?: 'top' | 'right' | 'bottom' | 'left'
   } | null
   shapeHandleHover: ShapeHandleHover | null
+  /** The quick-add handle of the selected shape the pointer is near. */
+  quickAddHover: QuickAddHover | null
   /** The layer a connector end being drawn or dragged would attach to, and by which magnet. */
   connectorTarget: ConnectorTarget | null
   panX: number
@@ -305,6 +333,15 @@ export interface EditorViewState {
   focusedSlideId: string | null
   /** What this canvas shows: the design being edited, or running as a preview. */
   canvasView: CanvasView
+  /**
+   * The frames playing in place while the rest of the canvas is edited, each on its own run, by
+   * ID. Read through `liveFrames`, which leaves out the ones that cannot play now.
+   */
+  playingFrames: ReadonlyMap<string, LiveRun>
+  /** The title button under the pointer, which the canvas draws on a tint. */
+  hoveredTitleButton: TitleButtonRef | null
+  /** The layer whose title row the pointer is on, whose buttons shown on hover stay shown. */
+  hoveredTitleRow: string | null
 }
 
 export type NavigationPhase = 'idle' | 'pan' | 'zoom' | 'momentum' | 'settling'
@@ -337,9 +374,16 @@ export interface RenderVersions {
   sceneVersion: number
 }
 
+/** A repaint of the scene alone, as each frame of Motion preview needs, or of everything. */
+export interface RepaintRequest extends RenderVersions {
+  layer: Exclude<RenderLayer, 'overlays'>
+}
+
 export interface EditorEvents extends SceneGraphEvents {
   'render:requested': (versions: RenderVersions) => void
-  'repaint:requested': (versions: RenderVersions) => void
+  'repaint:requested': (request: RepaintRequest) => void
+  /** An animation over the canvas, such as a flash, moved on: only overlays are drawn again. */
+  'overlays:animated': () => void
   /**
    * A canvas drawing the editor's own state showed a frame of these versions with the whole
    * visible scene on screen, nothing left to fill in. Overlay-only canvases and split panes
@@ -351,16 +395,26 @@ export interface EditorEvents extends SceneGraphEvents {
    * visible scene are still to come. A wait for the frame tells a slow draw from a stuck one by it.
    */
   'render:progressed': (versions: RenderVersions) => void
+  /** A canvas drew the scene into a frame, whether or not tiles of it are still to come. */
+  'canvas:drawn': () => void
   'graph:replaced': (graph: SceneGraph) => void
+  /** Typing into a text ended: the edit was committed, whatever it recorded. */
+  'text:edit-ended': (nodeId: string) => void
   'document:color-space-changed': (colorSpace: ColorProfile) => void
   'document:libraries-changed': () => void
+  /**
+   * Go to main component chose a library's component, which only the library's own file edits;
+   * the host opens that file there. The document holds a read-only copy on a hidden page.
+   */
+  'component:library-main-requested': (componentId: string) => void
   'document:read-only-changed': (readOnly: boolean) => void
   /** The host's restrictions changed (`setHostRestrictions`); read them from the profile. */
   'document:restrictions-changed': () => void
   'document:kind-changed': (kind: DocumentKind) => void
   /**
    * Committed history changed: a new step was recorded, with the step; a change joined it
-   * (`'join'`); or undo, redo, or clearing ran. A host that responds to the person's edits
+   * (`'join'`); a run of edits came back to where it started and its step went (`'drop'`, with
+   * that step); or undo, redo, or clearing ran. A host that responds to the person's edits
    * responds to `'record'`, joining its response to the step (`recordEdit`'s `joinStep`); undo and
    * redo bring back a document that was already responded to.
    */
@@ -370,6 +424,11 @@ export interface EditorEvents extends SceneGraphEvents {
    * meanwhile is undone. The history is unchanged.
    */
   'edit:discarded': () => void
+  /**
+   * An edit ended without a step but kept what it changed, as one whose layers were renamed while
+   * it waited does, so the document holds changes outside the history.
+   */
+  'edit:unrecorded': () => void
   /** A press of the pen, before it acts; `cancelGesture` refuses it. */
   'pen:pressed': (event: PenPressEvent) => void
   /** The release ending a press of the pen, before it commits; `cancelGesture` takes it back. */
@@ -382,6 +441,12 @@ export interface EditorEvents extends SceneGraphEvents {
   'page:changed': (pageId: string, previousPageId: string) => void
   /** A page switch finished, its layers loaded, including one to the page already current. */
   'page:shown': (pageId: string) => void
+  /**
+   * A page's layers start loading from the file it was opened from, which may take several
+   * batches; `page:loaded` follows once the load ends, loaded or not.
+   */
+  'page:loading': (pageId: string) => void
+  'page:loaded': (pageId: string) => void
   'guides:changed': (ownerId: string, guides: readonly CanvasGuide[]) => void
   'clipboard:images-missing': (resolution: ClipboardImageResolution) => void
   'font:resolution-changed': (event: FontResolutionEvent, snapshot: FontResolutionSnapshot) => void
@@ -451,7 +516,11 @@ export interface EditorContext {
   ) => DecidedMove<T>
   /** A document change the canvas does not draw: views and saving follow, nothing is redrawn. */
   requestRefresh: () => void
-  requestRepaint: () => void
+  /**
+   * Draws the canvas again for what the document does not count as a change: everything, or one
+   * layer of it, such as the overlays for an overlay animation's next frame.
+   */
+  requestRepaint: (layer?: RenderLayer) => void
   beginInteractiveEdit: () => () => void
   onEditorEvent: <K extends EditorEventName>(event: K, handler: EditorEvents[K]) => () => void
   emitEditorEvent: <K extends EditorEventName>(

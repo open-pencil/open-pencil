@@ -26,6 +26,7 @@ export function createDefaultEditorViewState(pageId: string): EditorViewState {
     pencilState: null,
     autoLayoutHover: null,
     shapeHandleHover: null,
+    quickAddHover: null,
     connectorTarget: null,
     panX: 0,
     pageColor: { ...CANVAS_BG_COLOR },
@@ -39,7 +40,10 @@ export function createDefaultEditorViewState(pageId: string): EditorViewState {
     cursorCanvasX: null,
     cursorCanvasY: null,
     focusedSlideId: null,
-    canvasView: { id: 'edit' }
+    canvasView: { id: 'edit' },
+    playingFrames: new Map(),
+    hoveredTitleButton: null,
+    hoveredTitleRow: null
   }
 }
 
@@ -57,13 +61,16 @@ export function copyEditorViewState(source: EditorViewState): EditorViewState {
     pencilState: structuredClone(source.pencilState),
     autoLayoutHover: structuredClone(source.autoLayoutHover),
     shapeHandleHover: structuredClone(source.shapeHandleHover),
+    quickAddHover: structuredClone(source.quickAddHover),
     connectorTarget: structuredClone(source.connectorTarget),
     specInsertMenu: structuredClone(source.specInsertMenu),
     pageColor: { ...source.pageColor },
     scaleAnchor: { ...source.scaleAnchor },
     navigation: { ...source.navigation },
     nodeEditState: structuredClone(source.nodeEditState),
-    canvasView: { ...source.canvasView }
+    canvasView: { ...source.canvasView },
+    playingFrames: new Map(source.playingFrames),
+    hoveredTitleButton: source.hoveredTitleButton && { ...source.hoveredTitleButton }
   }
 }
 
@@ -74,4 +81,18 @@ export function pickEditorViewState(state: EditorState): EditorViewState {
     Reflect.set(view, key, state[key])
   }
   return copyEditorViewState(view)
+}
+
+/** Forgets what the pointer was over or doing on a canvas whose document another one replaces. */
+export function clearCanvasFeedback(state: EditorViewState): void {
+  state.hoveredNodeId = null
+  state.quickAddHover = null
+  state.transforming = false
+  state.measurementMode = 'off'
+  state.snapGuides = []
+  // Snap targets are points on the document's pages, which are gone.
+  state.snapTargets = { points: [] }
+  state.guides = { preview: null, hovered: null, selected: null, redline: null }
+  state.layoutInsertIndicator = null
+  state.dropTargetId = null
 }

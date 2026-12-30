@@ -22,7 +22,7 @@ describe('browser clipboard paste', () => {
 
   test('prefers copied OpenPencil layers over SVG text', async () => {
     const store = createEditorStore()
-    const paste = mock(async () => undefined)
+    const paste = mock(async () => [])
     store.pasteFromHTML = paste
     const clipboard = createBrowserSystemClipboard({
       write: async () => true,

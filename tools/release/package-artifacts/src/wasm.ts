@@ -178,17 +178,16 @@ async function sourcesHash(
     ])
   ]
   // Paths with forward slashes, so a module built on Windows matches its stamp elsewhere.
-  const sources = files
-    .map((file) => ({ file, name: relative(root, file).replaceAll('\\', '/') }))
-    .toSorted((a, b) => a.name.localeCompare(b.name))
+  // Sorted by code unit, as a string array sorts, so the order is the same in every locale.
+  const names = files.map((file) => relative(root, file).replaceAll('\\', '/')).toSorted()
   const hasher = new Bun.CryptoHasher('sha256')
   hasher.update(`features:${features.toSorted().join(',')}\0`)
   hasher.update(`exports:${exports ? exports.toSorted().join(',') : '*'}\0`)
   hasher.update(`${await optimizer()}\0`)
-  for (const { file, name } of sources) {
+  for (const name of names) {
     hasher.update(name)
     hasher.update('\0')
-    hasher.update(await readFile(file))
+    hasher.update(await readFile(join(root, name)))
     hasher.update('\0')
   }
   return hasher.digest('hex')

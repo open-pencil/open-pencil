@@ -3,7 +3,7 @@ import { describe, test, expect } from 'bun:test'
 import { setupTextEdit } from '#core-tests/helpers/text/edit'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { getInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { getLayerOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 describe('text edit undo in an instance', () => {
@@ -28,27 +28,13 @@ describe('text edit undo in an instance', () => {
     actions.commitTextEdit()
 
     expect(getNodeOrThrow(graph, instanceText.id).text).toBe('')
-    expect(
-      getInstanceOverride(
-        getNodeOrThrow(graph, instance.id).instanceOverrides,
-        instance.id,
-        instanceText.id,
-        'text'
-      )
-    ).toBe('')
+    expect(getLayerOverride(graph, getNodeOrThrow(graph, instanceText.id), 'text')).toBe('')
     graph.syncInstances(component.id)
     expect(getNodeOrThrow(graph, instanceText.id).text).toBe('')
 
     undo.undo()
     expect(getNodeOrThrow(graph, instanceText.id).text).toBe('Confidential')
-    expect(
-      getInstanceOverride(
-        getNodeOrThrow(graph, instance.id).instanceOverrides,
-        instance.id,
-        instanceText.id,
-        'text'
-      )
-    ).toBeUndefined()
+    expect(getLayerOverride(graph, getNodeOrThrow(graph, instanceText.id), 'text')).toBeUndefined()
 
     undo.redo()
     graph.syncInstances(component.id)
@@ -70,14 +56,7 @@ describe('text edit undo in an instance', () => {
     })
     actions.commitTextEdit()
 
-    expect(
-      getInstanceOverride(
-        getNodeOrThrow(graph, instance.id).instanceOverrides,
-        instance.id,
-        instanceText.id,
-        'text'
-      )
-    ).toBeUndefined()
+    expect(getLayerOverride(graph, getNodeOrThrow(graph, instanceText.id), 'text')).toBeUndefined()
   })
 })
 

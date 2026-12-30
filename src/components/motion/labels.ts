@@ -8,7 +8,9 @@ const MOTION_FIELDS = {
   scale: 'scale',
   scaleX: 'scaleX',
   scaleY: 'scaleY',
-  rotation: 'rotation'
+  rotation: 'rotation',
+  trimStart: 'trimStart',
+  trimEnd: 'trimEnd'
 } as const
 
 const NODE_FIELDS = { opacity: 'opacity', width: 'width', height: 'height' } as const
@@ -31,6 +33,7 @@ export function useMotionLabels() {
     const target = motionTarget(address)
     const text = messages.value
     if (!target) return address
+    if (target.kind === 'shape') return text.shape
     if (target.kind === 'motion' && Object.hasOwn(MOTION_FIELDS, target.field))
       return text[MOTION_FIELDS[target.field as keyof typeof MOTION_FIELDS]]
     if (target.kind === 'node' && Object.hasOwn(NODE_FIELDS, target.field))

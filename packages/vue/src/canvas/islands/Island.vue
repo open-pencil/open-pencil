@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, h, shallowRef, useTemplateRef, watch } from 'vue'
 
-import { resolvePlayState } from '@open-pencil/core'
-import { vectorElement } from '@open-pencil/core/io'
+import { liveTimelineTime, playStateResolver, type LiveInputs } from '@open-pencil/core'
+import { DEFAULT_FONT_FAMILY } from '@open-pencil/core/constants'
+import { maskImage, savedTextElement, vectorElement } from '@open-pencil/core/io'
 import { autoLineHeight } from '@open-pencil/core/layout'
 import { controlRoles, sceneNodeToDesignDocument } from '@open-pencil/dom-css/export'
 
 import { useEditor } from '#vue/editor/context'
+import { useEditorEvent } from '#vue/editor/events/use'
 
+import { fieldInputLayers } from './controls/fields'
 import { DIALOG_BACKDROP, dialogOpen } from './controls/overlays'
 import { islandModel } from './model'
 import { renderNode } from './render'
@@ -21,8 +24,10 @@ import { islandTransitions, useIslandMotion } from './transition'
  * root, with each control running as its Reka UI component. The design's variants draw the
  * controls' states; the document never changes.
  */
-const { rootId, revision, tokens, faded } = defineProps<{
+const { rootId, revision, tokens, faded, view } = defineProps<{
   rootId: string
+  /** The canvas the island lies over, whose own clock its timeline follows; a presentation's if unset. */
+  view?: LiveInputs
   /** Changing it starts every control again as designed. */
   revision: number
   /** The document's variables as custom properties, shared by every island of the canvas. */
@@ -45,36 +50,47 @@ const model = computed(() => {
 const controls = computed(() => model.value.controls)
 const roles = computed(() => controlRoles(controls.value))
 const motion = useIslandMotion()
-// The frame whose timeline the island's layers play on: its top-level frame on the page.
-const timelineFrame = computed(
-  () =>
-    editor.graph.closest(
-      rootId,
-      (node) => editor.graph.getNode(node.parentId ?? '')?.type === 'CANVAS'
-    )?.id ?? rootId
-)
-// A presented slide's timeline, or preview's, plays the island's layers at the moment the canvas
-// draws.
-const timeline = useIslandTimeline(
-  () => editor.presentationTime() ?? editor.playTimelineTime(timelineFrame.value)
+// A presented slide's timeline, preview's, or the one the island plays on in place, plays its
+// layers at the moment the canvas draws.
+const timeline = useIslandTimeline(() =>
+  view
+    ? liveTimelineTime(editor.graph, view, rootId)
+    : (editor.presentationTime() ?? liveTimelineTime(editor.graph, editor.state, rootId))
 )
 const transitions = computed(() =>
   motion.value ? islandTransitions(model.value.graph, rootId, controls.value.values()) : new Map()
 )
 const state = shallowRef(createIslandState(controls.value))
 watch(
-  () => [rootId, revision, [...controls.value.keys()].join('\n')],
+  // One string, as a new array would count as a change at every edit of the document, and an
+  // island playing beside an edited canvas would lose what its controls were set to.
+  () => [rootId, revision, ...controls.value.keys()].join('\n'),
   () => (state.value = createIslandState(controls.value))
 )
 
-const projection = computed(() => {
+// Text whose font arrives is set in it, where its saved outlines stood in.
+const fontsLoaded = shallowRef(0)
+useEditorEvent('font:loaded', () => fontsLoaded.value++)
+
+const showStates = computed(() => {
   void editor.state.sceneVersion
-  const graph = resolvePlayState(editor.graph, rootId, instanceStates(controls.value, state.value))
+  return playStateResolver(editor.graph, rootId)
+})
+const projection = computed(() => {
+  void fontsLoaded.value
+  const graph = showStates.value(instanceStates(controls.value, state.value))
+  const inputs = fieldInputLayers(graph, rootId, roles.value)
+  const transformedIslandRoot = new Set([rootId])
   // The island is laid where the layer is, so the layer is not placed in its parent again.
   const [root] = sceneNodeToDesignDocument(graph, rootId, {
     placeRoots: false,
+    ownStackingContexts: transformedIslandRoot,
+    plainShadowLayers: inputs,
     vectorElement,
-    canvasMetrics: { autoLineHeight }
+    maskImage,
+    // A field is typed in, so its text is always set.
+    textElement: (layers, node) => (inputs.has(node.id) ? null : savedTextElement(layers, node)),
+    canvasMetrics: { autoLineHeight, substituteFamily: DEFAULT_FONT_FAMILY }
   }).children
   return { graph, root }
 })
@@ -90,7 +106,7 @@ function Backdrop() {
   })
     ? h('div', {
         'data-island-backdrop': '',
-        style: { position: 'absolute', inset: '0', pointerEvents: 'auto', ...DIALOG_BACKDROP }
+        style: { position: 'absolute', inset: '0', pointerEvents: 'inherit', ...DIALOG_BACKDROP }
       })
     : null
 }

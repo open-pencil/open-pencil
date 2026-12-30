@@ -33,6 +33,84 @@ async function saveAndReopen(graph: SceneGraph) {
 }
 
 describe('owned node previews', () => {
+  test('undo and redo drop an open preview, which then records nothing', () => {
+    const editor = createEditor()
+    try {
+      const { id } = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+        width: 100
+      })
+      const width = () => editor.graph.getNode(id)?.width
+      editor.updateNodeWithUndo(id, { width: 200 }, 'Resize')
+
+      const undone = editor.beginNodePreview('Resize')
+      undone.update(id, { width: 300 })
+      editor.undoAction()
+      undone.update(id, { width: 310 })
+      undone.commit()
+      expect(width()).toBe(100)
+
+      const redone = editor.beginNodePreview('Resize')
+      redone.update(id, { width: 300 })
+      editor.redoAction()
+      redone.commit()
+      expect(width()).toBe(200)
+      expect(editor.undo.canRedo).toBe(false)
+      editor.undoAction()
+      expect(width()).toBe(100)
+      expect(editor.undo.canUndo).toBe(false)
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test.each(['commit', 'cancel'] as const)(
+    '%s keeps the edited marks another writer added meanwhile',
+    (end) => {
+      const editor = createEditor()
+      try {
+        const node = editor.graph.createNode('FRAME', editor.state.currentPageId)
+        node.source.editedFields = []
+        const preview = editor.beginNodePreview('Opacity')
+        preview.update(node.id, { opacity: 0.5 })
+        editor.graph.runOutsideEdits(() => editor.graph.updateNode(node.id, { itemSpacing: 8 }))
+        preview[end]()
+
+        const marks = node.source.editedFields
+        expect(marks).toContain('itemSpacing')
+        expect(marks.includes('opacity')).toBe(end === 'commit')
+      } finally {
+        editor.dispose()
+      }
+    }
+  )
+
+  test('cancel and undo go back to what another writer gave a previewed field', () => {
+    const editor = createEditor()
+    try {
+      const node = editor.graph.createNode('FRAME', editor.state.currentPageId)
+      const peerSets = (opacity: number) =>
+        editor.graph.runOutsideEdits(() => editor.graph.updateNode(node.id, { opacity }))
+
+      const cancelled = editor.beginNodePreview('Opacity')
+      cancelled.update(node.id, { opacity: 0.5 })
+      peerSets(0.8)
+      cancelled.update(node.id, { opacity: 0.4 })
+      cancelled.cancel()
+      expect(node.opacity).toBe(0.8)
+      expect(node.source.editedFields).toContain('opacity')
+
+      const committed = editor.beginNodePreview('Opacity')
+      committed.update(node.id, { opacity: 0.5 })
+      peerSets(0.7)
+      committed.update(node.id, { opacity: 0.4 })
+      committed.commit()
+      editor.undoAction()
+      expect(node.opacity).toBe(0.7)
+    } finally {
+      editor.dispose()
+    }
+  })
+
   test('publishes layout children with their layout provenance and preserves one-step undo', () => {
     const editor = createEditor()
     try {
@@ -259,6 +337,25 @@ describe('owned node previews', () => {
       expect(preview.closed).toBe(true)
       expect(editor.undo.canUndo).toBe(false)
       expect(editor.isInteractiveEditing()).toBe(false)
+    } finally {
+      editor.dispose()
+    }
+  })
+
+  test('undoing a committed preview takes back its edited marks with its values', () => {
+    const editor = createEditor()
+    try {
+      const { id } = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { x: 10 })
+      const marks = () => editor.graph.getNode(id)?.source.editedFields
+      const preview = editor.beginNodePreview('Move')
+      preview.update(id, { x: 300 })
+      preview.commit()
+      expect(marks()).toEqual(['x'])
+
+      editor.undoAction()
+
+      expect(editor.graph.getNode(id)?.x).toBe(10)
+      expect(marks()).toEqual([])
     } finally {
       editor.dispose()
     }

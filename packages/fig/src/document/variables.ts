@@ -24,7 +24,7 @@ import { extractPluginData } from '../node-change/plugin-data'
 import { easingFromKiwi } from '../node-change/variable/easing'
 import { visitVariableReferences } from '../node-change/variable/expression'
 import { formulaOperatorOfFigmaFunction } from '../node-change/variable/formula'
-import { readVariableMetadata } from '../node-change/variable/metadata'
+import { readCollectionHidden, readVariableMetadata } from '../node-change/variable/metadata'
 import {
   readLibraryModeIds,
   readModeAttribute,
@@ -153,7 +153,9 @@ function modeValues(
   const values: Record<string, VariableValue> = {}
   for (const entry of entries) {
     const modeId = guidToString(entry.modeID)
-    if (!modes.includes(modeId)) throw new Error('Unknown mode')
+    // A file can hold a value for a mode its collection no longer has; Figma ignores it. The record
+    // keeps the entry; the graph has no mode to hold it.
+    if (!modes.includes(modeId)) continue
     let value: VariableValue
     try {
       value = valueOf(entry.variableData, resolve)
@@ -197,6 +199,7 @@ function modeValues(
       throw new Error(`Expression result type does not match ${resource.variableResolvedType}`)
     values[modeId] = value
   }
+  if (Object.keys(values).length === 0) throw new Error('Missing mode values')
   return values
 }
 
@@ -420,6 +423,7 @@ export function materializeVariableResources(
       pluginData: pluginData.length > 0 ? pluginData : undefined,
       key: typeof resource.key === 'string' ? resource.key : undefined,
       version: typeof resource.version === 'string' ? resource.version : undefined,
+      ...readCollectionHidden(resource),
       ...(resource.isSoftDeleted ? { deleted: true } : {})
     })
   }

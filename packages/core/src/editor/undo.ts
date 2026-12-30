@@ -1,11 +1,14 @@
-import { isEqual } from 'es-toolkit'
+import { compact, isEqual } from 'es-toolkit'
 import { pick } from 'es-toolkit/object'
 
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { REPARENTED_SHAPE_FIELDS } from '@open-pencil/scene-graph/fields'
+import { fitEnclosingGroups, fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
+import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { ResizeSnapshot } from '@open-pencil/scene-graph/resize'
 
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 import { assertNodeEditable } from './capabilities'
 import { type DocumentChange } from './history/document-change'
@@ -18,7 +21,10 @@ import {
   type RecordEditOptions
 } from './history/edit'
 import { pushPositionUndo } from './history/position'
-import { restoreDocumentChange as applyDocumentChangeToEditor } from './history/restore'
+import {
+  keepOthersLayers,
+  restoreDocumentChange as applyDocumentChangeToEditor
+} from './history/restore'
 import {
   restorePageFromSnapshot as restorePageSnapshot,
   snapshotPage as createPageSnapshot,
@@ -27,14 +33,24 @@ import {
 import type { EditorUndoEntry } from './history/step'
 import type { EditorContext } from './types'
 
-/** A layer's place for a move: position, parent, and slot among the parent's children. */
-export type MovePlace = { x: number; y: number; parentId: string; index?: number }
+/**
+ * A layer's place for a move: position, parent, and slot among the parent's children, with the
+ * turn and size it had when the move may put it under another parent.
+ */
+export type MovePlace = {
+  x: number
+  y: number
+  parentId: string
+  index?: number
+  shape?: Partial<Pick<SceneNode, (typeof REPARENTED_SHAPE_FIELDS)[number]>>
+}
 
 type ResizeOriginal = Rect &
   Partial<
     Pick<
       SceneNode,
       | 'vectorNetwork'
+      | 'keyframeTracks'
       | 'fillGeometry'
       | 'strokeGeometry'
       | 'derivedTextGlyphs'
@@ -44,27 +60,59 @@ type ResizeOriginal = Rect &
     >
   >
 
+/** Layers a copied instance gets from its component come with the copy, even ones added since. */
+function cameWithCopies(id: string, duplicatedIds: ReadonlySet<string>): boolean {
+  const owner = parseInstanceLayerId(id)?.owner
+  return duplicatedIds.has(id) || (owner !== undefined && duplicatedIds.has(owner))
+}
+
 /**
  * Records root subtrees that were just created: redo re-creates any that are missing and selects
  * them, undo deletes them and restores the previous selection.
  */
-function collectSubtreeIds(ctx: EditorContext, id: string, into: string[]) {
-  const node = ctx.graph.getNode(id)
-  if (!node) return
-  into.push(id)
-  for (const childId of node.childIds) collectSubtreeIds(ctx, childId, into)
+function collectSubtreeIds(
+  graph: SceneGraph,
+  id: string,
+  into: Set<string>,
+  duplicatedIds?: ReadonlySet<string>
+) {
+  const node = graph.getNode(id)
+  if (!node || into.has(id) || (duplicatedIds && !cameWithCopies(id, duplicatedIds))) return
+  into.add(id)
+  for (const childId of node.childIds) collectSubtreeIds(graph, childId, into, duplicatedIds)
+}
+
+/**
+ * Deletes the copies of a drag that ended without a step, and keeps the layers undo would. It
+ * works on the graph, as a gesture also ends when its document turns read-only. The groups the
+ * kept layers went to fit them. Returns the parents to lay out again.
+ */
+export function discardDuplicates(
+  graph: SceneGraph,
+  rootIds: readonly string[],
+  duplicatedIds?: ReadonlySet<string>
+): ReadonlySet<string> {
+  const removed = new Set<string>()
+  for (const id of rootIds) collectSubtreeIds(graph, id, removed, duplicatedIds)
+  const holderIds = keepOthersLayers(graph, removed)
+  for (const id of rootIds.toReversed()) graph.deleteNode(id)
+  const fittedIds = fitEnclosingGroups(graph, holderIds)?.before.keys() ?? []
+  const aroundFitted = compact([...fittedIds].map((id) => graph.getNode(id)?.parentId))
+  return new Set([...holderIds, ...aroundFitted])
 }
 
 export function pushCreatedSubtreesUndo(
   ctx: EditorContext,
   label: string,
   rootIds: string[],
-  previousSelection: Set<string>
+  previousSelection: Set<string>,
+  placed?: ReadonlySet<string>,
+  duplicatedIds?: ReadonlySet<string>
 ) {
-  const created: string[] = []
+  const created = new Set<string>()
   const parents = new Map<string, SceneNode>()
   for (const id of rootIds) {
-    collectSubtreeIds(ctx, id, created)
+    collectSubtreeIds(ctx.graph, id, created, duplicatedIds)
     const parentId = ctx.graph.getNode(id)?.parentId
     const parent = parentId ? (parents.get(parentId) ?? ctx.graph.getNode(parentId)) : undefined
     if (!parent) continue
@@ -75,7 +123,8 @@ export function pushCreatedSubtreesUndo(
     ctx,
     { label, selection: { before: [...previousSelection], after: [...rootIds] } },
     parents,
-    created
+    created,
+    placed
   )
 }
 
@@ -94,7 +143,9 @@ export function createUndoActions(ctx: EditorContext) {
     const previous = new Map<string, SceneNode>()
     for (const [id, place] of originals) {
       const node = ctx.graph.getNode(id)
-      if (node) previous.set(id, { ...node, x: place.x, y: place.y, parentId: place.parentId })
+      if (!node) continue
+      const { x, y, parentId, shape } = place
+      previous.set(id, { ...node, ...shape, x, y, parentId })
     }
     // Each parent's children as they were: the moved layers out, then back in at the slots they
     // had, lowest slot first, so siblings keep their order.
@@ -120,8 +171,13 @@ export function createUndoActions(ctx: EditorContext) {
     recordLayerStates(ctx, { label: 'Move' }, previous)
   }
 
-  function commitDuplicateMove(rootIds: string[], previousSelection: Set<string>) {
-    pushCreatedSubtreesUndo(ctx, 'Duplicate', rootIds, previousSelection)
+  function commitDuplicateMove(
+    rootIds: string[],
+    previousSelection: Set<string>,
+    duplicatedIds?: ReadonlySet<string>
+  ) {
+    const placed = new Set(rootIds)
+    pushCreatedSubtreesUndo(ctx, 'Duplicate', rootIds, previousSelection, placed, duplicatedIds)
   }
 
   function commitResize(nodeId: string, original: ResizeOriginal) {
@@ -142,9 +198,13 @@ export function createUndoActions(ctx: EditorContext) {
     for (const childId of origChildren.keys()) assertNodeEditable(ctx.graph, childId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
+    const fit = fitPlacedBooleans(ctx.graph, origChildren)
+    const fittedAround = [...(fit?.before ?? [])].filter(
+      ([id]) => id !== nodeId && !origChildren.has(id)
+    )
     recordFieldEdits(ctx, { label: 'Resize' }, [
       { id: nodeId, before: origRect },
-      ...[...origChildren].map(([id, before]) => ({ id, before }))
+      ...[...origChildren, ...fittedAround].map(([id, before]) => ({ id, before }))
     ])
   }
 
@@ -152,7 +212,7 @@ export function createUndoActions(ctx: EditorContext) {
     assertNodeEditable(ctx.graph, nodeId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
-    const restoredPrevious = { ...previous, ...textAutoResizeChanges(node, previous) }
+    const restoredPrevious = { ...previous, ...textAutoResizeChanges(ctx.graph, node, previous) }
     const current = pick(
       node,
       Object.keys(restoredPrevious) as (keyof SceneNode)[]

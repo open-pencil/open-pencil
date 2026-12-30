@@ -1,9 +1,16 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { pageScene } from '#tests/helpers/canvas/page-scene'
+import type * as AssetScenes from '#tests/helpers/components/assets/scene'
+import { documentLayerCount } from '#tests/helpers/libraries/browser/driver'
+
+function assetScene(page: Page) {
+  return pageScene<typeof AssetScenes>(() => page, '/tests/helpers/components/assets/scene.ts')
+}
 
 async function selectedNodeSnapshot(page: Page) {
   return page.evaluate(() => {
@@ -134,20 +141,49 @@ test('assets panel groups component sets and inserts the default variant', async
     'Duplicate variant values'
   )
 
+  const sizeBefore = await documentLayerCount(page)
+
   await buttonAsset.click()
-  const details = page.getByTestId('asset-details-dialog')
-  await expect(details).toBeVisible()
-  await expect(details).toContainText('Button')
-  await expect(details.getByTestId('asset-details-preview')).toBeVisible()
-  await expect(details.getByTestId('asset-details-preview-image')).toBeVisible()
-  await expect(details.getByTestId('asset-details-description')).toContainText(
+  const browser = page.getByTestId('library-browser')
+  await expect(browser).toBeVisible()
+  await expect(browser.getByTestId('library-browser-name')).toHaveText('Button')
+  await expect(browser.getByTestId('library-browser-description')).toContainText(
     'Reusable button component'
   )
-  await expect(details.getByTestId('asset-details-library')).toContainText('lk-test-library')
-  await expect(details.getByTestId('asset-details-docs')).toBeVisible()
-  await expect(details.getByTestId('asset-details-property')).toContainText('Type')
-  await page.getByTestId('asset-details-close').click()
-  await expect(details).toBeHidden()
+  await expect(browser.getByTestId('library-browser-docs')).toContainText('Button docs')
+  await expect(browser.getByRole('img', { name: 'Button' })).toBeVisible()
+  // The playground draws the component live, on its page's color.
+  await expect(browser.getByTestId('library-browser-playground')).toHaveScreenshot(
+    'library-browser-playground.png',
+    { animations: 'disabled' }
+  )
+
+  // Two variants share Type=Secondary, so the variants stage lists every variant rather than lay
+  // the set out by its property; a variant switches the playground to it.
+  await browser.getByTestId('library-browser-stage').getByText('Variants').click()
+  const variantCells = browser.getByTestId('library-browser-variant')
+  await expect(variantCells).toHaveCount(3)
+  // Every variant is drawn under its cell on one canvas.
+  await expect(browser.getByTestId('library-browser-variants')).toHaveScreenshot(
+    'library-browser-variants.png',
+    { animations: 'disabled' }
+  )
+  await variantCells.nth(1).click()
+  await expect(browser.getByRole('combobox', { name: 'Type' })).toContainText('Secondary')
+  await browser.getByRole('combobox', { name: 'Type' }).click()
+  await page.getByRole('option', { name: 'Primary' }).click()
+  await expect(browser.getByRole('combobox', { name: 'Type' })).toContainText('Primary')
+  await browser.getByRole('combobox', { name: 'Type' }).click()
+  await page.getByRole('option', { name: 'Secondary' }).click()
+  // Trying values happens on a private copy: the document is unchanged until Insert.
+  expect(await documentLayerCount(page)).toBe(sizeBefore)
+
+  await browser.getByTestId('library-browser-insert').click()
+  await expect(browser).toBeHidden()
+  const fromBrowser = await selectedNodeSnapshot(page)
+  expect(fromBrowser?.type).toBe('INSTANCE')
+  expect(fromBrowser?.componentId).toBe(ids.secondaryId)
+  expect(fromBrowser?.childTexts).toEqual(['Secondary'])
 
   await page.getByTestId('assets-search').fill('card')
   await expect(assetItems).toHaveCount(1)
@@ -222,7 +258,9 @@ test('assets panel supports Figma-style views, component actions, and canvas dra
 
   await page.getByTestId('left-panel-assets-tab').click()
   const asset = page.locator(`[data-asset-id="${setup.componentId}"]`)
-  await expect(page.getByRole('heading', { name: 'Components' })).toBeVisible()
+  await expect(
+    page.getByTestId('assets-panel').getByRole('heading', { name: 'Components' })
+  ).toBeVisible()
   await expect(asset.locator('[data-slot="asset-thumbnail"]')).toHaveClass(/size-24/)
 
   await page.getByRole('button', { name: 'List view' }).click()
@@ -319,6 +357,65 @@ test('assets insertion accounts for entered container coordinates', async ({ pag
   canvas.assertNoErrors()
 })
 
+/** How many mounted rows hold something that leaves no room before the row under it. */
+function crowdedRows(panel: Locator) {
+  return panel.locator('[data-slot="asset-row"]').evaluateAll(
+    (rows) =>
+      rows.filter((row) => {
+        const { bottom } = row.getBoundingClientRect()
+        return [...row.children].some((child) => child.getBoundingClientRect().bottom >= bottom)
+      }).length
+  )
+}
+
+test('large asset collections mount only nearby rows in both views', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  await page.goto('/?test')
+  await canvas.waitForInit()
+  const count = 201
+  await assetScene(page).build('createAssetCollection', count)
+  await page.getByTestId('left-panel-assets-tab').click()
+  const panel = page.getByTestId('assets-panel')
+  const viewport = panel.locator('[data-slot="asset-scroll"]')
+  const items = panel.getByTestId('asset-item')
+  const first = panel.getByText('Asset 000', { exact: true })
+  const last = panel.getByText('Asset 200', { exact: true })
+  for (const view of ['Grid view', 'List view']) {
+    await panel.getByRole('button', { name: view }).click()
+    await expect(first).toBeInViewport()
+    await expect(last).toHaveCount(0)
+    expect(await items.count()).toBeLessThan(count / 2)
+    expect(await crowdedRows(panel)).toBe(0)
+    await viewport.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    await expect(last).toBeInViewport()
+    await expect(first).toHaveCount(0)
+    expect(await items.count()).toBeLessThan(count / 2)
+  }
+  await panel.getByTestId('assets-search').fill('Asset 000')
+  await expect(first).toBeInViewport()
+  await expect(items).toHaveCount(1)
+  await page.getByTestId('left-panel-layers-tab').click()
+  await expect(panel).toHaveCount(0)
+  canvas.assertNoErrors()
+})
+
+test('a jump from tall asset rows to short ones shows the rows it lands on', async ({ page }) => {
+  // Tall enough that the rows a viewport of asset rows holds fall short among page names.
+  await page.setViewportSize({ width: 1280, height: 2400 })
+  const canvas = new CanvasHelper(page)
+  await page.goto('/?test')
+  await canvas.waitForInit()
+  await assetScene(page).build('createAssetPages', 100, 30)
+  await page.getByTestId('left-panel-assets-tab').click()
+  const panel = page.getByTestId('assets-panel')
+  await expect(panel.getByText('Asset 000', { exact: true })).toBeInViewport()
+  await panel
+    .locator('[data-slot="asset-scroll"]')
+    .evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await expect(panel.getByText('Single 029', { exact: true })).toBeInViewport()
+  canvas.assertNoErrors()
+})
+
 test('demo exposes component set assets', async ({ page }) => {
   const canvas = new CanvasHelper(page)
   await page.goto('/demo')
@@ -328,10 +425,42 @@ test('demo exposes component set assets', async ({ page }) => {
   await page.getByRole('button', { name: 'List view' }).click()
   const assetsPanel = page.getByTestId('assets-panel')
 
-  await expect(assetsPanel).toContainText('Button')
-  await expect(assetsPanel).toContainText('2 variants · Variant')
-  await expect(assetsPanel).toContainText('Avatar')
-  await expect(assetsPanel).not.toContainText('Button/Primary')
+  // Each component set lists once, with its variant count, and its variants have no rows of
+  // their own.
+  const rows = assetsPanel.getByTestId('asset-item')
+  await expect(rows.first()).toBeVisible()
+  const ids = await rows.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute('data-asset-id') ?? '')
+  )
+  const listed = await page.evaluate((ids) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return ids.map((id) => {
+      const node = store.graph.getNode(id)
+      const parent = node?.parentId ? store.graph.getNode(node.parentId) : undefined
+      return {
+        id,
+        type: node?.type,
+        inSet: parent?.type === 'COMPONENT_SET',
+        variants: node?.type === 'COMPONENT_SET' ? node.childIds.length : 0,
+        // The summary names the set's variant properties, so a set without any has none.
+        summarized:
+          node?.type === 'COMPONENT_SET' &&
+          node.componentPropertyDefinitions.some((definition) => definition.type === 'VARIANT')
+      }
+    })
+  }, ids)
+  const sets = listed.filter((asset) => asset.type === 'COMPONENT_SET')
+  expect(sets.length).toBeGreaterThan(0)
+  expect(listed.filter((asset) => asset.inSet)).toEqual([])
+  for (const set of sets) {
+    const summary = rows
+      .and(page.locator(`[data-asset-id="${set.id}"]`))
+      .getByTestId('asset-variant-summary')
+    if (set.summarized) await expect(summary).toContainText(`${set.variants} variants`)
+    else await expect(summary).toHaveCount(0)
+  }
+  expect(sets.some((set) => set.summarized)).toBe(true)
 
   canvas.assertNoErrors()
 })

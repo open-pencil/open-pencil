@@ -8,11 +8,8 @@ import {
 } from '@open-pencil/core/constants'
 
 import { getMCPServerURL } from '@/app/automation/mcp/spawn'
-import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
-import { appCredentialServices } from '@/app/settings/credentials/app'
 
-import { enabledMCPConnections } from './store'
-import type { MCPConnection } from './types'
+import { mcpAgentConnections } from './headers'
 
 export type BuiltInMCPServerOptions = {
   authorizationToken: string | null
@@ -39,29 +36,12 @@ export function builtInMCPServer(options: BuiltInMCPServerOptions): McpServer {
   }
 }
 
-async function externalMCPServer(connection: MCPConnection): Promise<McpServer> {
-  const headers = []
-  if (connection.authentication.type === 'bearer') {
-    try {
-      const token = await appCredentialServices.resolver.resolve(
-        connection.authentication.credentialRef
-      )
-      if (!token) throw new Error('MCP connection needs a bearer token')
-      headers.push({ name: 'Authorization', value: `Bearer ${token}` })
-    } catch (error) {
-      recordMCPConnectionFailure({ operation: 'connect', ...describeDiagnosticError(error) })
-      throw error
-    }
-  }
-  return {
+export async function buildACPMCPServers(options: BuiltInMCPServerOptions): Promise<McpServer[]> {
+  const external = (await mcpAgentConnections()).map(({ connection, headers }): McpServer => ({
     type: 'http',
     name: connection.name,
     url: connection.transport.url,
-    headers
-  }
-}
-
-export async function buildACPMCPServers(options: BuiltInMCPServerOptions): Promise<McpServer[]> {
-  const external = await Promise.all(enabledMCPConnections.value.map(externalMCPServer))
+    headers: Object.entries(headers).map(([name, value]) => ({ name, value }))
+  }))
   return [builtInMCPServer(options), ...external]
 }

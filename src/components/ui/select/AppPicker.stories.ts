@@ -1,9 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import Picker from './examples/Picker.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Selection/Picker',
   component: Picker,
   tags: ['autodocs'],
@@ -15,12 +16,9 @@ const meta = {
       }
     }
   }
-} satisfies Meta<typeof Picker>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Default: Story = {}
+export const Default = meta.story()
 
 /** Open the components picker and wait for its search field to take focus. */
 async function openComponents(canvasElement: HTMLElement) {
@@ -32,14 +30,14 @@ async function openComponents(canvasElement: HTMLElement) {
   return { canvas, page }
 }
 
-export const Components: Story = {
+export const Components = meta.story({
   play: async ({ canvasElement }) => {
     const { page } = await openComponents(canvasElement)
     await expect(page.getAllByText('Design system')).toHaveLength(2)
   }
-}
+})
 
-export const KeyboardSearch: Story = {
+export const KeyboardSearch = meta.story({
   play: async ({ canvasElement }) => {
     const { canvas, page } = await openComponents(canvasElement)
     await userEvent.keyboard('butt')
@@ -47,9 +45,9 @@ export const KeyboardSearch: Story = {
     await userEvent.keyboard('{ArrowDown}{Enter}')
     await waitFor(() => expect(canvas.getByText(/^Chosen:/)).toHaveTextContent('Chosen: button'))
   }
-}
+})
 
-export const CompactWithFooter: Story = {
+export const CompactWithFooter = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const page = within(canvasElement.ownerDocument.body)
@@ -58,9 +56,9 @@ export const CompactWithFooter: Story = {
       expect(page.getByRole('button', { name: /Create number variable/ })).toBeVisible()
     )
   }
-}
+})
 
-export const Grid: Story = {
+export const Grid = meta.story({
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const page = within(canvasElement.ownerDocument.body)
@@ -71,4 +69,4 @@ export const Grid: Story = {
     await userEvent.keyboard('{ArrowDown}{Enter}')
     await waitFor(() => expect(canvas.getByText(/^Chosen:/)).toHaveTextContent('Chosen: star'))
   }
-}
+})

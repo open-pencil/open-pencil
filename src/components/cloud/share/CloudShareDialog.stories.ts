@@ -1,5 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { fn } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import CloudShareDialog from './CloudShareDialog.vue'
 import type { ShareLinkState, ShareMember } from './types'
@@ -32,7 +33,7 @@ const members: ShareMember[] = [
   }
 ]
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Cloud/Share Dialog',
   tags: ['autodocs'],
   args: {
@@ -61,34 +62,31 @@ const meta = {
         />
       </div>`
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const OnlyPeopleWithAccess = meta.story()
 
-export const OnlyPeopleWithAccess: Story = {}
-
-export const AnyoneWithTheLink: Story = {
+export const AnyoneWithTheLink = meta.story({
   args: { link: { access: 'link', permission: 'view', copyable: true } }
-}
+})
 
-export const LinkCopied: Story = {
+export const LinkCopied = meta.story({
   args: { link: { access: 'link', permission: 'view', copyable: true }, copied: true }
-}
+})
 
 /** On a phone the link goes out through the system share sheet instead of the clipboard. */
-export const LinkSentFromPhone: Story = {
+export const LinkSentFromPhone = meta.story({
   args: { link: { access: 'link', permission: 'view', copyable: true }, sendsLink: true }
-}
+})
 
-export const LinkMadeOnAnotherDevice: Story = {
+export const LinkMadeOnAnotherDevice = meta.story({
   args: { link: { access: 'link', permission: 'edit', copyable: false } }
-}
+})
 
-export const ViewerCannotManage: Story = {
+export const ViewerCannotManage = meta.story({
   args: {
     canManage: false,
     members: members.map((member) => ({ ...member, you: member.id === 'user-mia' })),
     link: { access: 'link', permission: 'view', copyable: true }
   }
-}
+})

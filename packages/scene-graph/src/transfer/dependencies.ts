@@ -5,6 +5,7 @@ import { transitionVariableIds } from '../behaviours/transition'
 import type { SceneGraph } from '../graph'
 import { imagePaintHashes } from '../images'
 import { overriddenBindingField } from '../instances/overrides'
+import { lottieSourceImages } from '../lottie/model'
 import { keyframeVariableIds } from '../motion/variables'
 import { shaderEffectImages } from '../shaders/model'
 import { referencedStyleIds, sharedStyleLayers } from '../shared-styles'
@@ -34,8 +35,8 @@ export interface LayerDependencies {
  * behaviour's transition, slide transition and animation follow.
  */
 export function layerVariableIds(node: SceneNode): string[] {
-  const { self, descendants } = node.instanceOverrides
-  const overridden = [...self, ...[...descendants.values()].flatMap((fields) => [...fields])]
+  const { self, layers } = node.instanceOverrides
+  const overridden = [...self, ...[...layers.values()].flatMap((fields) => [...fields])]
   const behaviour = readBehaviour(node)
   return [
     ...Object.values(node.boundVariables),
@@ -65,7 +66,8 @@ export function layerImageHashes(node: SceneNode): string[] {
         ...(run.style.textDecorationFills ?? [])
       ])
     ]),
-    ...shaderEffectImages(node.effects)
+    ...shaderEffectImages(node.effects),
+    ...lottieSourceImages(node)
   ]
 }
 

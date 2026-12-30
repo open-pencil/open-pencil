@@ -1,8 +1,11 @@
+/* eslint-disable max-lines -- Figma paint interoperability scenarios share one API and graph fixture */
 import { describe, expect, test } from 'bun:test'
 
+import { convertFills, fillToKiwiPaint } from '@open-pencil/fig/node-change'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 
 import { FigmaAPI } from '#core/figma-api'
+import { imageCropCorners, updateImageCropTransform } from '#core/geometry'
 
 const STOPS = [
   { position: 0, color: { r: 1, g: 0, b: 0, a: 1 } },
@@ -326,6 +329,99 @@ describe('an image paint', () => {
     expect(fill).not.toHaveProperty('rotation')
   })
 
+  test('round-trips every panned and rotated affine field and hash through clipboard paints', () => {
+    const { graph, figma } = api()
+    const rectangle = figma.createRectangle()
+    graph.updateNode(rectangle.id, { width: 200, height: 120 })
+    const start = {
+      m00: -0.72,
+      m01: 0.17,
+      m02: 0.61,
+      m10: 0.13,
+      m11: 0.65,
+      m12: 0.09
+    }
+    rectangle.fills = [
+      {
+        type: 'IMAGE',
+        imageHash: HASH,
+        scaleMode: 'CROP',
+        imageTransform: [
+          [start.m00, start.m01, start.m02],
+          [start.m10, start.m11, start.m12]
+        ]
+      }
+    ]
+    const moved = updateImageCropTransform(
+      start,
+      200,
+      120,
+      { kind: 'move' },
+      { x: 40, y: 35 },
+      { x: 57, y: 44 },
+      { altKey: false, ctrlKey: false, shiftKey: false }
+    )
+    const corners = imageCropCorners(moved, 200, 120)
+    const center = {
+      x: (corners[0].x + corners[2].x) / 2,
+      y: (corners[0].y + corners[2].y) / 2
+    }
+    const edited = updateImageCropTransform(
+      moved,
+      200,
+      120,
+      { kind: 'handle', handle: 'rotate' },
+      { x: center.x + 100, y: center.y },
+      { x: center.x + 86.602540378, y: center.y + 50 },
+      { altKey: false, ctrlKey: false, shiftKey: true }
+    )
+    const imagePaint: Fill = {
+      ...SCENE_PAINT,
+      type: 'IMAGE',
+      imageHash: HASH,
+      imageScaleMode: 'CROP',
+      imageTransform: edited
+    }
+    graph.updateNode(rectangle.id, {
+      fills: [imagePaint],
+      strokes: [{ ...imagePaint, weight: 8, align: 'OUTSIDE' }]
+    })
+
+    const rows = [
+      [edited.m00, edited.m01, edited.m02],
+      [edited.m10, edited.m11, edited.m12]
+    ]
+    expect(rectangle.fills[0]).toMatchObject({
+      type: 'IMAGE',
+      imageHash: HASH,
+      imageTransform: rows
+    })
+    expect(rectangle.strokes[0]).toMatchObject({
+      type: 'IMAGE',
+      imageHash: HASH,
+      imageTransform: rows
+    })
+
+    const copy = figma.createRectangle()
+    copy.fills = rectangle.fills
+    copy.strokes = rectangle.strokes
+    const copied = graph.getNode(copy.id)
+    expect(copied?.fills[0]).toMatchObject({
+      imageHash: HASH,
+      imageTransform: edited
+    })
+    expect(copied?.strokes[0]).toMatchObject({
+      imageHash: HASH,
+      imageTransform: edited
+    })
+
+    const kiwi = fillToKiwiPaint(copied?.fills[0] ?? imagePaint)
+    expect(kiwi.transform).toEqual(edited)
+    const reimported = convertFills([kiwi])[0]
+    expect(reimported.imageHash).toBe(HASH)
+    expect(reimported.imageTransform).toEqual(edited)
+  })
+
   test('refuses a missing or unknown scale mode, OpenPencil names, and a missing hash', () => {
     const rectangle = api().figma.createRectangle()
     const scaleMode = 'Invalid option: expected one of "FILL"|"FIT"|"CROP"|"TILE" at [0].scaleMode'
@@ -440,6 +536,31 @@ describe('paint types', () => {
         }
       ])
     ).toThrow(failure('Required value missing at [0].gradientStops[0].color.a'))
+  })
+
+  test('a pattern with no source reads with the source id Figma gives it', () => {
+    const { graph, figma } = api()
+    const page = graph.getPages()[0].id
+    const fill: Fill = {
+      type: 'PATTERN',
+      ...SCENE_PAINT,
+      sourceNodeId: '4294967295:4294967295',
+      patternTileType: 'RECTANGULAR'
+    }
+    const node = graph.createNode('RECTANGLE', page, { fills: [fill] })
+    expect(figma.getNodeById(node.id)?.fills).toEqual([
+      {
+        type: 'PATTERN',
+        visible: true,
+        opacity: 1,
+        blendMode: 'NORMAL',
+        sourceNodeId: '-1:-1',
+        tileType: 'RECTANGULAR',
+        scalingFactor: 1,
+        spacing: { x: 0, y: 0 },
+        horizontalAlignment: 'START'
+      }
+    ])
   })
 
   test('fills refuse a pattern, and a video names its hash by SHA-1', () => {

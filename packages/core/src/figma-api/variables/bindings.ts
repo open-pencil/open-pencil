@@ -1,5 +1,5 @@
 import { uniq } from 'es-toolkit/array'
-import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
+import { isEqual } from 'es-toolkit/predicate'
 
 import {
   TEXT_BINDABLE_FIELDS,
@@ -10,15 +10,19 @@ import {
   type Variable,
   type VariableType
 } from '@open-pencil/scene-graph'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { STROKE_WEIGHT_SIDES } from '@open-pencil/scene-graph/strokes'
 import {
   effectBindableProperties,
   effectBindingField,
   effectBindingTarget,
   effectBindingVariableType,
-  independentCornerChanges,
+  adjustLayerForNewBinding,
+  applySidesApart,
+  CORNER_RADIUS_SIDES,
   paintBindingTarget,
-  type EffectBindingProperty
+  sidesApartChanges,
+  type EffectBindingProperty,
+  type SidedField
 } from '@open-pencil/scene-graph/variables'
 
 import type { FigmaEffect, FigmaEffectBindings } from '#core/figma-api/effects'
@@ -67,12 +71,8 @@ export type FigmaBindableField = FigmaBindableNodeField | TextBindableField
 
 const FIELD_NAMES = [...Object.keys(NODE_FIELDS), ...TEXT_BINDABLE_FIELDS]
 
-const CORNER_FIELDS = [
-  'topLeftRadius',
-  'topRightRadius',
-  'bottomLeftRadius',
-  'bottomRightRadius'
-] as const
+/** The document fields Figma lists by their sides instead. */
+const WHOLE_SIDED_FIELDS: ReadonlySet<string> = new Set(['cornerRadius', 'strokeWeight'])
 
 /** Fields only an auto layout or grid container has; elsewhere Figma ignores the binding. */
 const CONTAINER_FIELDS: ReadonlySet<string> = new Set([
@@ -145,22 +145,27 @@ export function hasBindableField(node: SceneNode, field: FigmaBindableField): bo
   return true
 }
 
-/** The document fields a Figma field binds: a uniform corner radius binds every corner. */
+/** The document fields a Figma field binds: a whole radius or stroke weight binds every side. */
 function documentFields(field: FigmaBindableNodeField): readonly string[] {
-  return field === 'cornerRadius' ? CORNER_FIELDS : [NODE_FIELDS[field]]
+  const sided = SIDED_FIELDS[field]
+  return sided?.whole === field ? sided.sides : [NODE_FIELDS[field]]
 }
 
-const isCornerField = (field: string): boolean =>
-  field === 'cornerRadius' || (CORNER_FIELDS as readonly string[]).includes(field)
-
-/** Draws the layer corner by corner before a script binds or unbinds one, as Figma does. */
-function separateCorners(graph: SceneGraph, node: SceneNode): void {
-  const changes = independentCornerChanges(node)
-  if (isEmptyObject(changes)) return
-  graph.updateNode(node.id, changes)
-  recordInstanceOverride(graph, node.id, Object.keys(changes))
+/** The Figma fields that bind one value side by side, as `setBoundVariable` binds them. */
+const SIDED_FIELDS: Partial<Record<FigmaBindableNodeField, SidedField>> = {
+  cornerRadius: CORNER_RADIUS_SIDES,
+  topLeftRadius: CORNER_RADIUS_SIDES,
+  topRightRadius: CORNER_RADIUS_SIDES,
+  bottomLeftRadius: CORNER_RADIUS_SIDES,
+  bottomRightRadius: CORNER_RADIUS_SIDES,
+  strokeWeight: STROKE_WEIGHT_SIDES,
+  strokeTopWeight: STROKE_WEIGHT_SIDES,
+  strokeBottomWeight: STROKE_WEIGHT_SIDES,
+  strokeLeftWeight: STROKE_WEIGHT_SIDES,
+  strokeRightWeight: STROKE_WEIGHT_SIDES
 }
 
+/** Draws the layer side by side before a script binds or unbinds one side, as Figma does. */
 /**
  * Binds or unbinds the document fields behind a Figma node field, then shows the variable's value
  * on the layer and lays out what it moves.
@@ -171,12 +176,21 @@ export function setLayerBinding(
   field: FigmaBindableNodeField,
   variable: Variable | null
 ): void {
-  // Figma keeps the corners' own bindings when a script unbinds the radius as a whole.
-  if (field === 'cornerRadius' && !variable) return
-  if (isCornerField(field)) separateCorners(graph, node)
+  const sided = SIDED_FIELDS[field]
+  const whole = sided?.whole === field
+  // Figma keeps the sides' own bindings when a script unbinds a whole radius or weight.
+  if (whole && !variable) return
+  // Binding one side draws the sides apart through `adjustLayerForNewBinding`; unbinding one does
+  // too in Figma, and a binding of the whole value moves to the sides before they rebind.
+  if (sided && (!variable || whole))
+    applySidesApart(graph, node, sidesApartChanges(node, sided), sided)
   for (const name of documentFields(field)) {
-    if (variable) graph.bindVariable(node.id, name, variable.id)
-    else graph.unbindVariable(node.id, name)
+    if (variable) {
+      graph.bindVariable(node.id, name, variable.id)
+      adjustLayerForNewBinding(graph, node.id, name)
+    } else {
+      graph.unbindVariable(node.id, name)
+    }
   }
   reconcileVariableLayouts(graph, { subtrees: [node.id] })
 }
@@ -437,11 +451,17 @@ export function figmaBoundVariables(node: SceneNode): FigmaBoundVariables {
   const result: FigmaBoundVariables = {}
   for (const [field, id] of Object.entries(node.boundVariables)) {
     const name = FIGMA_FIELD_BY_DOCUMENT_FIELD.get(field)
-    if (name) result[name] = variableAlias(id)
+    if (name && !WHOLE_SIDED_FIELDS.has(field)) result[name] = variableAlias(id)
   }
-  // Figma lists a uniform radius by its corners; a file can bind it as one field.
-  const radius = node.boundVariables.cornerRadius
-  if (radius) for (const corner of CORNER_FIELDS) result[corner] ??= variableAlias(radius)
+  // Figma lists a whole radius or stroke weight by its sides; a file can bind it as one field.
+  for (const { whole, sides } of [CORNER_RADIUS_SIDES, STROKE_WEIGHT_SIDES]) {
+    const id = node.boundVariables[whole]
+    if (!id) continue
+    for (const side of sides) {
+      const name = FIGMA_FIELD_BY_DOCUMENT_FIELD.get(side)
+      if (name) result[name] ??= variableAlias(id)
+    }
+  }
   if (node.type === 'TEXT') {
     for (const field of TEXT_BINDABLE_FIELDS) {
       const ids = uniq([

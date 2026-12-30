@@ -2,6 +2,7 @@ import * as v from 'valibot'
 
 import type { FigUnreadVariable } from '@open-pencil/fig'
 import {
+  claimNewGuid,
   collectionPluginDataNodeChange,
   easingToKiwi,
   figmaFormulaFunction,
@@ -24,7 +25,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import { fractionalPosition, orderKeyBetween } from '@open-pencil/scene-graph/order-keys'
 import {
-  deletedVariablesOf,
+  everyVariableIdOf,
   modesDefaultFirst,
   isUnsupportedVariableValue,
   foldFormula,
@@ -53,9 +54,17 @@ export function assignVariableGuid(
     assignedGuidValues.add(id)
     return own
   }
-  const guid = { sessionID: 0, localID: localIdCounter.value++ }
-  assignedGuidValues.add(`${guid.sessionID}:${guid.localID}`)
-  return guid
+  return claimNewGuid(0, localIdCounter, assignedGuidValues)
+}
+
+export function variableResourceIds(graph: SceneGraph): string[] {
+  return [
+    ...graph.variables.keys(),
+    ...[...graph.variableCollections].flatMap(([collectionId, { modes }]) => [
+      collectionId,
+      ...modes.map(({ modeId }) => modeId)
+    ])
+  ]
 }
 
 export function assignVariableGuids(
@@ -86,11 +95,7 @@ export function assignVariableGuids(
       )
       modeIdToGuid.set(mode.modeId, modeGuid)
     }
-    // Deleted variables are written too, so they keep their GUIDs like the listed ones.
-    for (const varId of [
-      ...col.variableIds,
-      ...deletedVariablesOf(graph, colId).map((item) => item.id)
-    ]) {
+    for (const varId of everyVariableIdOf(graph, colId)) {
       const varGuid = assignVariableGuid(
         varId,
         localIdCounter,
@@ -142,12 +147,7 @@ export function assignSharedStyleGuids(
       assignedGuidValues.add(value)
       continue
     }
-    let guid: GUID
-    do {
-      guid = { sessionID: 1, localID: localIdCounter.value++ }
-    } while (assignedGuidValues.has(`${guid.sessionID}:${guid.localID}`))
-    nodeIdToGuid.set(style.id, guid)
-    assignedGuidValues.add(`${guid.sessionID}:${guid.localID}`)
+    nodeIdToGuid.set(style.id, claimNewGuid(1, localIdCounter, assignedGuidValues))
   }
 }
 
@@ -289,13 +289,12 @@ export function appendVariableNodeChanges(
       pluginData: collectionPluginDataNodeChange(collection, modeKey),
       key: collection.key,
       version: collection.version,
+      isPublishable: collection.hiddenFromPublishing ? false : undefined,
       ...(collection.deleted ? { isSoftDeleted: true } : {})
     })
-    // Deleted variables follow the listed ones: the file keeps them for the layers bound to them.
-    const variables = [
-      ...collection.variableIds.flatMap((id) => graph.variables.get(id) ?? []),
-      ...deletedVariablesOf(graph, collection.id)
-    ]
+    const variables = everyVariableIdOf(graph, collection.id).flatMap(
+      (id) => graph.variables.get(id) ?? []
+    )
     for (const variable of variables) {
       const id = variable.id
       changes.push({

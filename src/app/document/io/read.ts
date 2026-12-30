@@ -11,10 +11,13 @@ import { readFigDocument } from '@/app/document/io/fig'
 import { applyImportedDocument } from '@/app/document/io/imported-document'
 import { readReloadSource } from '@/app/document/io/reload-source'
 import { captureReloadState, restoreReloadState } from '@/app/document/io/reload-state'
+import type { ConflictChoice } from '@/app/document/io/save/conflict/prompt'
+import { readFileModified } from '@/app/document/io/source/modified'
 import type { NamedDocumentState, OpenFileOptions } from '@/app/document/io/state'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
-import { toast } from '@/app/shell/ui'
+import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
+import { toast, type ToastAction } from '@/app/shell/ui'
 
 type ReloadActionsOptions = {
   editor: Editor
@@ -22,7 +25,9 @@ type ReloadActionsOptions = {
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
   hasUnsavedChanges: () => boolean
-  markDocumentSaved: () => void
+  whenSavesSettled: () => Promise<void>
+  /** `modified` is the file's time, read before its bytes. */
+  markDocumentSaved: (modified: number | null) => void
   preparationController: EditorPreparationController
 }
 
@@ -38,6 +43,7 @@ export function createOpenActions({
     let succeeded = false
     try {
       load.update({ phase: 'reading', detail: file.name })
+      const modified = await readFileModified({ path, handle })
       await nextFrame()
       load.update({ phase: 'decoding', detail: file.name })
       const imported = await readFigDocument(file, load.signal)
@@ -47,7 +53,7 @@ export function createOpenActions({
       // Into a reused tab too, the document opens with the panels its kind starts with.
       state.showUI = resolveEditorProfile(editor.state).panelsOpen
       state.documentName = filename(file.name) ?? file.name
-      setDocumentSource(file.name, 'fig', handle, path)
+      setDocumentSource(file.name, 'fig', handle, path, modified)
       await fitCurrentPageToViewport()
       load.update({ phase: 'preparing-render', detail: state.documentName })
       editor.requestRender()
@@ -78,7 +84,7 @@ export function createOpenActions({
       toast.error(
         notificationMessages.get().openFileFailed({
           name: file.name,
-          error: errorMessage(e)
+          error: openFailureMessage(e)
         }),
         viewDiagnosticsAction()
       )
@@ -90,50 +96,106 @@ export function createOpenActions({
   return { openFigFile }
 }
 
+/** The document moved to another file, or was edited, while a reload was reading the one it had. */
+class ReloadSupersededError extends Error {
+  constructor() {
+    super('The document changed while its file was read')
+    this.name = 'ReloadSupersededError'
+  }
+}
+
 export function createReloadActions({
   editor,
   state,
   getFilePath,
   getFileHandle,
   hasUnsavedChanges,
+  whenSavesSettled,
   markDocumentSaved,
   preparationController
 }: ReloadActionsOptions) {
+  let offer: { toastId: number; action: ToastAction } | null = null
+  /** Questions about the changed file not answered yet, one per save that found it changed. */
+  let questions = 0
+
+  function withdrawReloadOffer() {
+    if (offer) toast.removeOffer(offer.toastId, offer.action)
+    offer = null
+  }
+
+  /** Tells later whether the document still has the file it has now, as Save As gives it another. */
+  function currentFile() {
+    const path = getFilePath()
+    const handle = getFileHandle()
+    return { path, handle, isCurrent: () => getFilePath() === path && getFileHandle() === handle }
+  }
+
+  /**
+   * Asks the person about the changed file in place of the offer, which returns when they cancel,
+   * as the file still differs. An answer about a file the document has since left counts as one.
+   */
+  async function askInPlaceOfOffer(ask: () => Promise<ConflictChoice>): Promise<ConflictChoice> {
+    const file = currentFile()
+    withdrawReloadOffer()
+    questions++
+    let choice: ConflictChoice
+    try {
+      choice = await ask()
+    } finally {
+      questions--
+    }
+    if (!file.isCurrent()) return 'cancel'
+    if (choice === 'cancel' && hasUnsavedChanges()) offerReload()
+    return choice
+  }
+
   /**
    * The file changed on disk while the document holds edits: they are kept, as VS Code keeps them,
    * and the person may reload, which discards them.
    */
   function offerReload() {
+    if (questions > 0) return
+    withdrawReloadOffer()
     const messages = notificationMessages.get()
-    const path = getFilePath()
-    const handle = getFileHandle()
+    const file = currentFile()
     const action = {
       label: messages.reloadDiscardingChanges,
       run: (toastId: number) => {
         toast.remove(toastId)
         // An offer for a file the document has since left, as after Save As, reloads nothing.
-        if (getFilePath() !== path || getFileHandle() !== handle) return
-        void reload()
+        if (file.isCurrent()) void reload()
       }
     }
-    toast.warning(messages.fileChangedOnDisk({ name: state.documentName }), action, {
-      sticky: true
-    })
+    const message = messages.fileChangedOnDisk({ name: state.documentName })
+    offer = { toastId: toast.warning(message, action, { sticky: true }), action }
   }
 
   async function reloadFromDisk() {
+    const file = currentFile()
+    await whenSavesSettled()
+    if (!file.isCurrent()) return
     if (hasUnsavedChanges()) {
       offerReload()
       return
     }
-    await reload()
+    // An edit made while the file is read is kept, and the reload offered instead.
+    await readAgain({ keepEdits: true })
   }
 
+  /** A save still being written holds the document as it was, so it never lands on what is read. */
   async function reload() {
+    const file = currentFile()
+    await whenSavesSettled()
+    if (file.isCurrent()) await readAgain()
+  }
+
+  async function readAgain({ keepEdits = false }: { keepEdits?: boolean } = {}) {
+    withdrawReloadOffer()
     const load = preparationController.begin({
       kind: 'document-reload',
       subject: state.documentName
     })
+    const file = currentFile()
     let succeeded = false
     try {
       const snapshot = captureReloadState(state)
@@ -141,24 +203,37 @@ export function createReloadActions({
       // and it keeps loading pages and writing its archive from the copy this thread holds.
       stopFigReaderWorker(editor.graph)
       load.update({ phase: 'reading', detail: state.documentName })
+      // One file for both reads; its time, read before the bytes, is never newer than they are.
+      const { path, handle, isCurrent } = file
+      const modified = await readFileModified({ path, handle })
       const imported = await readReloadSource({
-        filePath: getFilePath(),
-        fileHandle: getFileHandle(),
+        filePath: path,
+        fileHandle: handle,
         signal: load.signal
       })
-      if (!imported) {
+      // A save to another file meanwhile, as Save As, leaves the document attached to that one.
+      if (!imported || !isCurrent()) {
         succeeded = true
         return
       }
-      await applyImportedDocument(editor, imported, load)
-      // Saved as read, before the page it showed loads: an edit made while it loads, such as a
-      // page rename, is not in the file.
-      markDocumentSaved()
+      await applyImportedDocument(editor, imported, load, {
+        beforeReplace: () => {
+          if (!isCurrent() || (keepEdits && hasUnsavedChanges())) throw new ReloadSupersededError()
+        },
+        // Saved as read, before its shaders are drawn and the page it showed loads: an edit made
+        // meanwhile, such as a page rename, is not in the file, and a save notes its own time.
+        afterReplace: () => markDocumentSaved(modified)
+      })
       await restoreReloadState(editor, state, snapshot)
       editor.requestRender()
       succeeded = true
     } catch (error) {
       if (load.signal.aborted) return
+      if (error instanceof ReloadSupersededError) {
+        succeeded = true
+        if (file.isCurrent()) offerReload()
+        return
+      }
       const diagnostic = describeDiagnosticError(error)
       load.fail({
         code: 'decode-failed',
@@ -174,7 +249,7 @@ export function createReloadActions({
       toast.error(
         notificationMessages.get().openFileFailed({
           name: state.documentName,
-          error: errorMessage(error)
+          error: openFailureMessage(error)
         }),
         viewDiagnosticsAction()
       )
@@ -183,5 +258,5 @@ export function createReloadActions({
     }
   }
 
-  return { reloadFromDisk }
+  return { reloadFromDisk, reload, withdrawReloadOffer, askInPlaceOfOffer }
 }

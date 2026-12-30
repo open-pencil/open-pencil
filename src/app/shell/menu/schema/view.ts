@@ -64,6 +64,15 @@ export const VIEW_MENU: AppMenuGroupSchema = {
         keywords: ['tokens', 'design tokens', 'css variables', 'collections', 'modes', 'theme']
       }
     },
+    {
+      id: 'components',
+      feature: 'document',
+      label: 'Components…',
+      palette: {
+        icon: 'component',
+        keywords: ['library', 'libraries', 'assets', 'variants', 'playground', 'storybook']
+      }
+    },
     { type: 'separator' },
     {
       id: 'view-rulers',
@@ -71,6 +80,13 @@ export const VIEW_MENU: AppMenuGroupSchema = {
       label: 'Rulers',
       checkbox: true,
       shortcut: 'Shift+R'
+    },
+    {
+      id: 'view.toggleGuides',
+      feature: 'document',
+      label: 'Layout Guides',
+      checkbox: true,
+      command: 'view.toggleGuides'
     },
     {
       id: 'view-minimap',
@@ -155,6 +171,12 @@ export const VIEW_MENU: AppMenuGroupSchema = {
       palette: { keywords: ['assistant', 'agent', 'chat', 'prompt'] }
     },
     { id: 'toggle-preview', feature: 'document', label: 'Preview', shortcut: 'Mod+Alt+Enter' },
+    {
+      id: 'toggle-frame-play',
+      feature: 'document',
+      label: 'Play Selected Frame',
+      palette: { keywords: ['run', 'stop', 'interact', 'in place'] }
+    },
     { type: 'separator' },
     { id: 'profiler', label: 'Profiler', checkbox: true, target: 'browser' },
     {

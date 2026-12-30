@@ -163,7 +163,7 @@ describe('resolveVectorFramePlacement', () => {
   test('tightens the replacement frame around inset vector content', () => {
     expect(
       resolveVectorFramePlacement(
-        { x: 10, y: 20, width: 200, height: 100, rotation: 0 },
+        { x: 10, y: 20, width: 200, height: 100, rotation: 0, skew: 0 },
         { x: 25, y: 10, width: 150, height: 80 }
       )
     ).toEqual({ x: 35, y: 30, width: 150, height: 80, offsetX: 25, offsetY: 10 })
@@ -172,7 +172,7 @@ describe('resolveVectorFramePlacement', () => {
   test('keeps rotated replacements in the original coordinate box', () => {
     expect(
       resolveVectorFramePlacement(
-        { x: 10, y: 20, width: 200, height: 100, rotation: 30 },
+        { x: 10, y: 20, width: 200, height: 100, rotation: 30, skew: 0 },
         { x: 25, y: 10, width: 150, height: 80 }
       )
     ).toEqual({ x: 10, y: 20, width: 200, height: 100, offsetX: 0, offsetY: 0 })
@@ -302,6 +302,46 @@ describe('svgToVectorPaths', () => {
     expect(bounds.y).toBeCloseTo(50, 0)
     expect(bounds.width).toBeCloseTo(100, 0)
     expect(bounds.height).toBeCloseTo(100, 0)
+  })
+
+  test('keeps SVG gradient colors in document order when offsets decrease or are omitted', () => {
+    const svg = `<svg viewBox="0 0 10 10" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="g">
+          <stop offset="60%" stop-color="#f00"/>
+          <stop offset="0.2" stop-color="#0f0"/>
+          <stop stop-color="#00f"/>
+          <stop offset="120%" stop-color="#fff"/>
+        </linearGradient>
+      </defs>
+      <path d="M0 0 H10 V10 H0 Z" fill="url(#g)"/>
+    </svg>`
+    const result = svgToVectorPaths(svg, { width: 10, height: 10 })
+    const fill = expectDefined(result?.paths[0]?.fills[0], 'gradient fill')
+    expect(
+      fill.gradientStops?.map(({ position, color }) => [position, color.r, color.g, color.b])
+    ).toEqual([
+      [0.6, 1, 0, 0],
+      [0.6, 0, 1, 0],
+      [0.6, 0, 0, 1],
+      [1, 1, 1, 1]
+    ])
+  })
+
+  test('an invalid percentage does not affect later radial gradient offsets', () => {
+    const svg = `<svg viewBox="0 0 10 10" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="g">
+          <stop offset="25%" stop-color="#000"/>
+          <stop offset="bad%" stop-color="#00f"/>
+          <stop offset="75%" stop-color="#fff"/>
+        </radialGradient>
+      </defs>
+      <path d="M0 0 H10 V10 H0 Z" fill="url(#g)"/>
+    </svg>`
+    const result = svgToVectorPaths(svg, { width: 10, height: 10 })
+    const fill = expectDefined(result?.paths[0]?.fills[0], 'gradient fill')
+    expect(fill.gradientStops?.map((stop) => stop.position)).toEqual([0.25, 0.25, 0.75])
   })
 
   test('resolves objectBoundingBox linearGradient reference to a GRADIENT_LINEAR fill', () => {

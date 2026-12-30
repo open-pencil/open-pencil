@@ -7,8 +7,9 @@ import {
   DEFAULT_STROKE_WEIGHT,
   TRANSPARENT
 } from '@open-pencil/scene-graph/constants'
-import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import { localTransformFromWorld } from '@open-pencil/scene-graph/coordinate'
 import { enforcedAspectRatio, hasLayoutGridAlignment } from '@open-pencil/scene-graph/layout'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { POINT_COUNT_RANGE } from '@open-pencil/scene-graph/polygon'
@@ -17,14 +18,15 @@ import { pixelLength } from '@open-pencil/scene-graph/text'
 import { parseVariantName } from '@open-pencil/scene-graph/variant-name'
 /* eslint-disable max-lines -- kiwi↔scene conversion helpers are tightly coupled */
 
-import { isBlobIndexField } from './blobs'
 import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
 import { convertFontVariations } from './font/variations'
+import { shrinksPastPaddingAt } from './layout-version'
 import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
 import { expandPathTextLayoutBox } from './path/text-layout'
+import { preserveFigmaPayloadBlobs } from './payload'
 import {
   extractBoundVariables,
   extractExportSettings,
@@ -35,6 +37,7 @@ import {
   extractPluginRelaunchData,
   readNodeChangePluginData
 } from './plugin-data'
+import { extractRelativeSizes } from './relative-size'
 import { extractSlideSettings } from './slides'
 import { extractNodeStatus } from './status'
 import { styleRefId } from './style/refs'
@@ -43,6 +46,7 @@ import { importParagraphStyles } from './text/lines'
 import {
   convertLetterSpacing,
   convertLineHeight,
+  decorationLength,
   isFigmaAutoLineHeight,
   mapTextDecoration
 } from './text/values'
@@ -275,7 +279,7 @@ function hasFiniteLinearPart(transform: NonNullable<NodeChange['transform']>): b
 
 export function convertFigmaTransformProps(
   nc: NodeChange
-): Pick<SceneNode, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'flipX' | 'flipY'> {
+): Pick<SceneNode, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'skew' | 'flipX' | 'flipY'> {
   const width = sizeAxis(nc.size?.x)
   const height = sizeAxis(nc.size?.y)
   const transform = nc.transform
@@ -283,33 +287,20 @@ export function convertFigmaTransformProps(
   let x = finiteOrZero(transform?.m02)
   let y = finiteOrZero(transform?.m12)
   let rotation = 0
+  let skew = 0
   let flipX = false
   const type = mapNodeType(nc.type)
   // Documents and variables are not placed; every layer type is.
   if (transform && hasFiniteLinearPart(transform) && type !== 'DOCUMENT' && type !== 'VARIABLE') {
-    const t = transform
-    const det = t.m00 * t.m11 - t.m01 * t.m10
-    if (det < 0) flipX = true
-    rotation = Math.atan2(t.m10, flipX ? t.m11 : t.m00) * (180 / Math.PI)
-
-    // Reflected rotations need their angle read from the second row; treating them as ordinary
-    // rotations reverses connector instances by 180°. The Scene Graph's placement at the origin,
-    // with its own pivot and reflection, then gives the translation Figma's matrix adds.
-    const placed = getNodeLocalMatrix({
-      type,
-      x: 0,
-      y: 0,
-      width,
-      height,
-      rotation,
-      flipX,
-      flipY: false
-    })
-    x -= placed[2]
-    y -= placed[5]
+    const { m00, m01, m10, m11 } = transform
+    // A `.fig` transform says only whether a layer is mirrored, which reads as a horizontal flip.
+    flipX = m00 * m11 - m01 * m10 < 0
+    const matrix: Mat3 = [m00, m01, x, m10, m11, y, 0, 0, 1]
+    const local = localTransformFromWorld({ type, width, height, flipX }, matrix, Matrix.identity())
+    if (local) ({ x, y, rotation, skew } = local)
   }
 
-  return { x, y, width, height, rotation, flipX, flipY: false }
+  return { x, y, width, height, rotation, skew, flipX, flipY: false }
 }
 
 function convertCornerProps(
@@ -433,10 +424,10 @@ function convertTextDecorationProps(
   return {
     textDecoration: mapTextDecoration(nc.textDecoration),
     textDecorationStyle: (nc.textDecorationStyle ?? 'SOLID') as SceneNode['textDecorationStyle'],
-    textDecorationThickness: nc.textDecorationThickness?.value ?? null,
+    textDecorationThickness: decorationLength(nc.textDecorationThickness),
     textDecorationFills: convertFills(nc.textDecorationFillPaints),
     textDecorationSkipInk: nc.textDecorationSkipInk ?? true,
-    textUnderlineOffset: nc.textUnderlineOffset?.value ?? null
+    textUnderlineOffset: decorationLength(nc.textUnderlineOffset)
   }
 }
 
@@ -606,6 +597,18 @@ export function recordAspectRatio(nc: NodeChange): number | null {
   })
 }
 
+export function convertStackSizing(
+  nc: NodeChange
+): Pick<SceneNode, 'layoutMode' | 'primaryAxisSizing' | 'counterAxisSizing'> {
+  const layoutMode = mapStackMode(nc.stackMode)
+  const primaryAxisSizing =
+    nc.stackPrimarySizing === undefined &&
+    (layoutMode === 'HORIZONTAL' || layoutMode === 'VERTICAL')
+      ? 'HUG'
+      : mapStackSizing(nc.stackPrimarySizing)
+  return { layoutMode, primaryAxisSizing, counterAxisSizing: mapStackSizing(nc.stackCounterSizing) }
+}
+
 function convertLayoutProps(
   nc: NodeChange
 ): Pick<
@@ -628,16 +631,11 @@ function convertLayoutProps(
   | 'counterAxisAlignContent'
   | 'itemReverseZIndex'
   | 'strokesIncludedInLayout'
+  | 'shrinksPastPadding'
   | 'layoutDirection'
 > &
   Partial<Pick<SceneNode, 'derivedLayout'>> {
-  const layoutMode = mapStackMode(nc.stackMode)
-  const primaryAxisSizing =
-    nc.stackPrimarySizing === undefined &&
-    (layoutMode === 'HORIZONTAL' || layoutMode === 'VERTICAL')
-      ? 'HUG'
-      : mapStackSizing(nc.stackPrimarySizing)
-  const counterAxisSizing = mapStackSizing(nc.stackCounterSizing)
+  const { layoutMode, primaryAxisSizing, counterAxisSizing } = convertStackSizing(nc)
   const derivedLayout = visibleContainerDerivedLayout(
     nc,
     layoutMode,
@@ -660,9 +658,10 @@ function convertLayoutProps(
     layoutGrow: nc.stackChildPrimaryGrow ?? 0,
     layoutAlignSelf: mapAlignSelf(nc.stackChildAlignSelf),
     counterAxisAlignContent:
-      (nc.stackCounterAlignContent as string) === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
-    itemReverseZIndex: (nc.stackReverseZIndex ?? false) as boolean,
-    strokesIncludedInLayout: (nc.strokesIncludedInLayout ?? false) as boolean,
+      nc.stackCounterAlignContent === 'SPACE_BETWEEN' ? 'SPACE_BETWEEN' : 'AUTO',
+    itemReverseZIndex: nc.stackReverseZIndex ?? false,
+    strokesIncludedInLayout: nc.bordersTakeSpace ?? false,
+    shrinksPastPadding: shrinksPastPaddingAt(nc.stackLayoutVersion, layoutMode),
     layoutDirection:
       readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.layoutDirection) ?? 'AUTO',
     ...(derivedLayout ? { derivedLayout } : {})
@@ -822,14 +821,23 @@ export function nodeChangeToProps(
   blobs: Uint8Array[],
   metadata: 'source' | 'occurrence' = 'source'
 ): NodeChangeProps {
+  const { nodeType, props } = nodeChangeToLayer(record, blobs, metadata)
+  return Object.assign(props, { nodeType })
+}
+
+/** Graph creation takes the type separately, so it need not copy every field to remove it. */
+export function nodeChangeToLayer(
+  record: NodeChange,
+  blobs: Uint8Array[],
+  metadata: 'source' | 'occurrence' = 'source'
+) {
   const nc = withFiniteNumbers(record)
   const nodeType = resolveNodeType(nc)
 
   const vectorAndStrokeProps = convertVectorAndStrokeProps(nc, blobs)
   const textPathData = convertTextPathData(nc, blobs)
 
-  const props: NodeChangeProps = {
-    nodeType,
+  const props: Partial<SceneNode> = {
     name: nc.name ?? nodeType,
     source:
       metadata === 'source' ? extractSourceMetadata(nc, blobs) : extractOccurrenceMetadata(nc),
@@ -889,6 +897,7 @@ export function nodeChangeToProps(
     variableModes: extractVariableModes(nc),
     exportSettings: extractExportSettings(nc),
     status: extractNodeStatus(nc),
+    ...extractRelativeSizes(nc),
     slide: extractSlideSettings(nc),
     timeline: motionTimelineOf(nc),
     pluginData: extractPluginData(nc),
@@ -906,7 +915,7 @@ export function nodeChangeToProps(
 
   // See path/text-layout.ts — expand the layout box before node creation so
   // clipsContent parents don't shave overflowing path lettering at first paint.
-  expandPathTextLayoutBox(props, textPathData)
+  expandPathTextLayoutBox(nodeType, props, textPathData)
   // A saved OpenPencil doc carries the true textPathBox (reflow may have
   // scaled it); the expand-time reconstruction is only right for pristine
   // Figma exports. Plugin box is in pre-expansion local coords — expand's
@@ -920,7 +929,7 @@ export function nodeChangeToProps(
       height: pluginBox.height
     }
   }
-  return props
+  return { nodeType, props }
 }
 
 const COMPONENT_PROP_TYPE_MAP: Record<string, ComponentPropertyType> = {
@@ -1195,6 +1204,7 @@ function extractFigmaLayoutMetadata(nc: NodeChange): SceneNode['source']['fig'][
     stackCounterAlign: nc.stackCounterAlign,
     stackJustify: nc.stackJustify,
     stackCounterAlignItems: nc.stackCounterAlignItems,
+    stackCounterAlignContent: nc.stackCounterAlignContent,
     stackPrimaryAlignItems: nc.stackPrimaryAlignItems,
     stackPrimarySizing: nc.stackPrimarySizing,
     stackCounterSizing: nc.stackCounterSizing,
@@ -1205,8 +1215,8 @@ function extractFigmaLayoutMetadata(nc: NodeChange): SceneNode['source']['fig'][
     stackChildPrimaryGrow: nc.stackChildPrimaryGrow,
     stackChildAlignSelf: nc.stackChildAlignSelf,
     stackCounterSpacing: nc.stackCounterSpacing,
-    bordersTakeSpace: nc.bordersTakeSpace as boolean | undefined,
-    stackReverseZIndex: nc.stackReverseZIndex as boolean | undefined
+    bordersTakeSpace: nc.bordersTakeSpace,
+    stackReverseZIndex: nc.stackReverseZIndex
   }
 }
 
@@ -1259,35 +1269,6 @@ export function sortChildren(
 
     return 0
   })
-}
-
-interface PreservedFigmaBlob {
-  __openPencilFigmaBlob: Uint8Array
-}
-
-function preserveFigmaPayloadBlobs(value: unknown, blobs: Uint8Array[]): unknown {
-  if (value instanceof Uint8Array) return value
-  if (Array.isArray(value)) return value.map((item) => preserveFigmaPayloadBlobs(item, blobs))
-  if (!value || typeof value !== 'object') return value
-  const result: Record<string, unknown> = {}
-  for (const [key, child] of Object.entries(value)) {
-    if (isBlobIndexField(key) && typeof child === 'number') {
-      const blob: unknown = blobs[child]
-      if (blob == null) {
-        result[key] = child
-      } else {
-        result[key] = {
-          __openPencilFigmaBlob:
-            blob instanceof Uint8Array
-              ? blob
-              : new Uint8Array(Object.values(blob as Record<string, number>))
-        } satisfies PreservedFigmaBlob
-      }
-    } else {
-      result[key] = preserveFigmaPayloadBlobs(child, blobs)
-    }
-  }
-  return result
 }
 
 export const FIGMA_RAW_NODE_FIELD_KEYS = [

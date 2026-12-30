@@ -44,6 +44,19 @@ test('opening a tool call at the bottom keeps it in place instead of following',
   await chat.submit('Create a frame')
   const trigger = chat.assistantMessage().getByRole('button', { name: /^Done Create Shape\b/ })
   await expect(trigger).toBeVisible()
+  // The reply has finished, as regenerating it is offered only then, and the transcript has
+  // followed it to the bottom, so nothing else moves the header while the card opens.
+  await expect(chat.assistantMessage().getByTestId('chat-regenerate')).toBeVisible()
+  const viewport = page
+    .locator('[data-reka-scroll-area-viewport]')
+    .filter({ has: chat.assistantMessage() })
+  await expect
+    .poll(() =>
+      viewport.evaluate(
+        (element) => element.scrollTop + element.clientHeight >= element.scrollHeight - 2
+      )
+    )
+    .toBe(true)
   const top = async () => (await trigger.boundingBox())?.y ?? 0
   const before = await top()
 

@@ -7,7 +7,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import { colorToHex, colorToHex8 } from '@open-pencil/scene-graph/color'
 import type { Color } from '@open-pencil/scene-graph/primitives'
-import { specBlockLayers } from '@open-pencil/scene-graph/specs'
+import { isDesignSystemSpec, specBlockLayers } from '@open-pencil/scene-graph/specs'
 import {
   lookupVariable,
   resolveVariableForNode,
@@ -15,6 +15,13 @@ import {
 } from '@open-pencil/scene-graph/variables'
 
 import type { Segment } from '#core/text/markdown/read'
+
+import {
+  referencedVariable,
+  referenceText,
+  SPEC_TOKEN_REFERENCE,
+  variableReference
+} from './reference'
 
 type Style = CharacterStyleOverride
 
@@ -58,22 +65,43 @@ export function tokenValueOf(variable: Variable, value: VariableLiteral | undefi
 }
 
 /**
- * How a spec's `nodeId` reads `:token{name}`: the variable's value in the mode the spec is in,
- * a colour after a swatch in that colour, its characters bound to the variable. A reference no
- * variable answers to, or several do, shows as written.
+ * The variable a token names, or the token as written when none does: `:token{name}` names a
+ * variable by name, and `{colors.primary}` by its path, written back with its braces.
+ */
+function namedVariable(
+  graph: SceneGraph,
+  attributes: Record<string, unknown>
+): { variable: Variable } | { written: string } | null {
+  const reference = attributes[SPEC_TOKEN_REFERENCE]
+  if (typeof reference === 'string' && reference) {
+    const variable = referencedVariable(graph, reference)
+    return variable ? { variable } : { written: referenceText(reference) }
+  }
+  const name = typeof attributes.name === 'string' ? attributes.name : ''
+  if (!name) return null
+  const found = lookupVariable(graph, name)
+  return found.kind === 'found' ? { variable: found.value } : { written: name }
+}
+
+/**
+ * How a spec's `nodeId` reads `:token{name}` and `{colors.primary}`: the variable's value in the
+ * mode the spec is in, a colour after a swatch in that colour, its characters bound to the
+ * variable. A reference no variable answers to, or several do, shows as written.
  */
 export function specTokenSegments(
   graph: SceneGraph,
   nodeId: string
 ): (attributes: Record<string, unknown>, style: Style) => Segment[] {
   return (attributes, style) => {
-    const ref = typeof attributes.name === 'string' ? attributes.name : ''
-    if (!ref) return []
-    const found = lookupVariable(graph, ref)
-    if (found.kind !== 'found') {
-      return [{ text: ref, style: { ...style, boundVariables: { [SPEC_TOKEN_FIELD]: ref } } }]
+    const named = namedVariable(graph, attributes)
+    if (!named) return []
+    if ('written' in named) {
+      const { written } = named
+      return [
+        { text: written, style: { ...style, boundVariables: { [SPEC_TOKEN_FIELD]: written } } }
+      ]
     }
-    const variable = found.value
+    const { variable } = named
     const bound = { ...style, boundVariables: { [SPEC_TOKEN_FIELD]: variable.id } }
     const { text, color } = tokenValue(graph, variable, nodeId)
     if (!color) return [{ text: text || EMPTY_TOKEN, style: bound }]
@@ -93,6 +121,8 @@ export interface SpecTokenWriting {
   name: string
   /** One occurrence's characters, a colour's swatch included, which tell occurrences apart. */
   shows: string
+  /** The path it is written with as `{colors.primary}`, in place of `:token{name}`. */
+  reference?: string
 }
 
 /** The characters one occurrence of a token draws, as `specTokenSegments` draws them. */
@@ -110,21 +140,46 @@ export function specTokenRef(
   graph: SceneGraph,
   nodeId: string
 ): (token: string) => SpecTokenWriting {
-  const names = (variable: Variable): string[] => {
-    const collection = graph.variableCollections.get(variable.collectionId)
-    return collection ? [variable.name, `${collection.name}/${variable.name}`] : [variable.name]
-  }
-  const resolves = (name: string, id: string): boolean => {
-    const found = lookupVariable(graph, name)
-    return found.kind === 'found' && found.value.id === id
-  }
+  // A DESIGN.md writes its tokens as it writes references: `{colors.primary}`.
+  const spec = graph.getNode(nodeId)
+  const designSystem = spec ? isDesignSystemSpec(spec) : false
   return (token) => {
     const variable = graph.variables.get(token)
-    if (!variable) return { name: token, shows: token }
-    const name =
-      names(variable).find((candidate) => resolves(candidate, variable.id)) ?? variable.id
-    return { name, shows: tokenShows(tokenValue(graph, variable, nodeId)) }
+    if (!variable) {
+      const reference = token.startsWith('{') && token.endsWith('}') ? token.slice(1, -1) : ''
+      return reference ? { name: token, shows: token, reference } : { name: token, shows: token }
+    }
+    const name = variableTokenName(graph, variable)
+    const shows = tokenShows(tokenValue(graph, variable, nodeId))
+    const reference = designSystem ? uniqueReference(graph, variable) : null
+    return reference ? { name, shows, reference } : { name, shows }
   }
+}
+
+/**
+ * The name a token writes a variable by: its name, or its collection's name and its name where
+ * another variable shares the name, or its ID where neither names it any more, so the token reads
+ * back as the same variable.
+ */
+export function variableTokenName(graph: SceneGraph, variable: Variable): string {
+  const collection = graph.variableCollections.get(variable.collectionId)
+  const names = collection
+    ? [variable.name, `${collection.name}/${variable.name}`]
+    : [variable.name]
+  const resolves = (name: string) => {
+    const found = lookupVariable(graph, name)
+    return found.kind === 'found' && found.value.id === variable.id
+  }
+  return names.find(resolves) ?? variable.id
+}
+
+/**
+ * The `{colors.primary}` reference a variable is written as, when it reads back as that variable
+ * alone; null where another variable shares the path, which a token then names by its name.
+ */
+export function uniqueReference(graph: SceneGraph, variable: Variable): string | null {
+  const reference = variableReference(variable)
+  return reference && referencedVariable(graph, reference)?.id === variable.id ? reference : null
 }
 
 /** A variable a spec shows as a token, with its value in the spec's mode. */

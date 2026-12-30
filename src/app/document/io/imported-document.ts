@@ -4,11 +4,19 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { loadFont } from '@/app/editor/fonts'
 import type { EditorPreparationHandle as DocumentLoadSession } from '@/app/editor/preparation/types'
 
+type ApplyImportedOptions = {
+  prepare?: boolean
+  /** Runs right before the document goes in; throwing keeps the one that is open. */
+  beforeReplace?: () => void
+  /** Runs as soon as the document is in, before anyone can edit it. */
+  afterReplace?: () => void
+}
+
 export async function applyImportedDocument(
   editor: Editor,
   imported: SceneGraph,
   load?: DocumentLoadSession,
-  { prepare = true }: { prepare?: boolean } = {}
+  { prepare = true, beforeReplace, afterReplace }: ApplyImportedOptions = {}
 ) {
   const firstPage = imported.getPages()[0] as SceneNode | undefined
   const pageId = firstPage?.id ?? imported.rootId
@@ -35,6 +43,12 @@ export async function applyImportedDocument(
 
   // The outgoing document's reader worker and archive copies go with it once it is replaced: the
   // tab never returns to that graph, and a large document does not fit in a page twice.
+  try {
+    beforeReplace?.()
+  } catch (error) {
+    editor.releaseGraphResources(imported)
+    throw error
+  }
   const outgoing = editor.graph
   try {
     editor.replaceGraph(imported)
@@ -43,6 +57,7 @@ export async function applyImportedDocument(
   }
   editor.undo.clear()
   editor.clearSelection()
+  afterReplace?.()
   // The staging editor draws no shader frames: it has no rasterizer, nor a renderer to draw a
   // Shader effect's layer with. This editor has both, and draws those the page has not saved
   // before the loader gives way to it. The document is in by now, so a cancelled load stops the

@@ -18,6 +18,7 @@ import { createLibraryRequests } from './libraries'
 import { CloudAPIError } from './response'
 import { createSharingRequests } from './sharing'
 import { createVersionRequests } from './versions'
+import { createWebhookRequests } from './webhooks'
 import { createWorkspaceRequests } from './workspaces'
 
 export { CloudAPIError } from './response'
@@ -89,6 +90,7 @@ export function createCloudAPIClient(baseURL: string, options: CloudRequestOptio
       return (await contract.session.accountEntitlements()).entitlements
     },
     ...createWorkspaceRequests(contract.workspaces, contract.documents),
+    ...createWebhookRequests(contract.webhooks),
     ...createImageRequests(contract.documents, contract.publicSharing),
     ...createDocumentRequests(contract.documents, contract.sharing),
     ...createVersionRequests(contract.versions),

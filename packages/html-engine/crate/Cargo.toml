@@ -13,9 +13,9 @@ crate-type = ["cdylib", "rlib"]
 # (tables on Taffy's table layout), carrying #1279 (atomic inline baselines), #1396 (the table
 # `border` attribute) and part of #799 (`:focus-visible`) until they merge upstream.
 [dependencies]
-blitz-dom = { git = "https://github.com/open-pencil/blitz", rev = "ee168e6ee433cb485c31b4325500f26f12965c2b", default-features = false, features = ["svg", "woff", "floats"] }
-blitz-html = { git = "https://github.com/open-pencil/blitz", rev = "ee168e6ee433cb485c31b4325500f26f12965c2b" }
-blitz-traits = { git = "https://github.com/open-pencil/blitz", rev = "ee168e6ee433cb485c31b4325500f26f12965c2b" }
+blitz-dom = { git = "https://github.com/open-pencil/blitz", rev = "a9e4dfc8434367f9b2c5f1ad1d833f321c434526", default-features = false, features = ["svg", "woff", "floats"] }
+blitz-html = { git = "https://github.com/open-pencil/blitz", rev = "a9e4dfc8434367f9b2c5f1ad1d833f321c434526" }
+blitz-traits = { git = "https://github.com/open-pencil/blitz", rev = "a9e4dfc8434367f9b2c5f1ad1d833f321c434526" }
 # Stylo as Blitz builds it, for computed values Blitz resolves to used ones; keep it at Blitz's version.
 style = { version = "0.25.0", package = "stylo" }
 style_traits = { version = "0.25.0", package = "stylo_traits" }

@@ -1,5 +1,8 @@
 import type { DBSchema } from 'idb'
 
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
+import { recoveryRecord } from '@/app/document/recovery/record'
 import type {
   RecoverySnapshot,
   RecoverySnapshotInput,
@@ -8,10 +11,12 @@ import type {
 } from '@/app/document/recovery/types'
 import {
   APP_DATABASE_NAMES,
+  binaryBlob,
   binaryStorage,
   defineAppDatabase,
   connectAppDatabase,
   readStoredBinary,
+  storedBinary,
   type StoredBinary
 } from '@/app/storage/idb'
 
@@ -28,6 +33,23 @@ const recoveryDatabase = defineAppDatabase<RecoveryDatabase>({
   }
 })
 
+/** Chromium reads 2 GiB less 2 MiB of a file in one call, and not 1 MiB more. */
+const WHOLE_READ_LIMIT = 2 * 1024 ** 3 - 2 * 1024 ** 2
+
+/**
+ * v0.19 reads a copy whole, and hides older ones until a restart if that fails. A copy too large
+ * for it is kept in a list, which it takes for a damaged file.
+ */
+type StoredCopy = StoredBinary | [Blob]
+
+function storedCopy(fig: StoredBinary): StoredCopy {
+  return fig instanceof Blob && fig.size > WHOLE_READ_LIMIT ? [fig] : fig
+}
+
+function copyBlob(stored: StoredCopy): Blob {
+  return Array.isArray(stored) ? stored[0] : binaryBlob(stored)
+}
+
 interface RecoveryDatabase extends DBSchema {
   meta: {
     key: string
@@ -35,7 +57,7 @@ interface RecoveryDatabase extends DBSchema {
   }
   fig: {
     key: string
-    value: StoredBinary
+    value: StoredCopy
   }
   cover: {
     key: string
@@ -49,7 +71,7 @@ export function createIdbRecoveryStore(): RecoveryStore {
   return {
     async list() {
       const rows = await (await database.open()).getAll('meta')
-      return rows.toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+      return rows.toSorted((left, right) => compareCodeUnits(right.updatedAt, left.updatedAt))
     },
 
     async read(id: string) {
@@ -60,8 +82,9 @@ export function createIdbRecoveryStore(): RecoveryStore {
         transaction.objectStore('fig').get(id)
       ])
       await transaction.done
-      const figBytes = await readStoredBinary(stored)
-      return metadata && figBytes ? ({ ...metadata, figBytes } satisfies RecoverySnapshot) : null
+      return metadata && stored
+        ? ({ ...metadata, figBytes: copyBlob(stored) } satisfies RecoverySnapshot)
+        : null
     },
 
     async readCover(id: string) {
@@ -71,18 +94,12 @@ export function createIdbRecoveryStore(): RecoveryStore {
     async write(input: RecoverySnapshotInput) {
       const db = await database.open()
       const storeBinary = await binaryStorage()
+      const fig = storedCopy(await storedBinary(input.figBytes))
       const transaction = db.transaction(['meta', 'fig', 'cover'], 'readwrite')
-      const metadata: RecoverySnapshotMeta = {
-        id: input.id,
-        sessionId: input.sessionId,
-        documentName: input.documentName || 'Untitled',
-        updatedAt: new Date().toISOString(),
-        byteLength: input.figBytes.byteLength,
-        formatVersion: 1
-      }
+      const metadata = recoveryRecord(input)
       await Promise.all([
         transaction.objectStore('meta').put(metadata),
-        transaction.objectStore('fig').put(storeBinary(input.figBytes), input.id),
+        transaction.objectStore('fig').put(fig, input.id),
         input.cover
           ? transaction.objectStore('cover').put(storeBinary(input.cover), input.id)
           : transaction.objectStore('cover').delete(input.id),
@@ -102,12 +119,14 @@ export function createIdbRecoveryStore(): RecoveryStore {
       ])
     },
 
-    async claim(id: string, sessionId: string) {
+    async claim(id: string, sessionId: string, from: string) {
       const db = await database.open()
       const transaction = db.transaction('meta', 'readwrite')
       const metadata = await transaction.store.get(id)
-      if (metadata) await transaction.store.put({ ...metadata, sessionId })
+      if (!metadata || metadata.sessionId !== from) return false
+      await transaction.store.put({ ...metadata, sessionId })
       await transaction.done
+      return true
     },
 
     async clear() {

@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 
+import { compareCodeUnits } from '@open-pencil/std/strings'
+
 /**
  * The SHA-256 of each file the generator writes into the upstream folder, by file name, kept
  * beside the generator so a hand edit to a copied or generated file fails a test.
@@ -13,7 +15,7 @@ export function checksum(content: string): string {
 export function checksums(files: Map<string, string>): Record<string, string> {
   return Object.fromEntries(
     [...files]
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([a], [b]) => compareCodeUnits(a, b))
       .map(([file, content]) => [file, checksum(content)])
   )
 }

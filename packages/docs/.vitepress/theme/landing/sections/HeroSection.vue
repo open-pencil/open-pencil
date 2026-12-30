@@ -6,6 +6,7 @@ import IconPenTool from '~icons/lucide/pen-tool'
 import IconClaude from '~icons/simple-icons/claude'
 import IconCursor from '~icons/simple-icons/cursor'
 import IconOpenAI from '~icons/simple-icons/openai'
+import IconProductHunt from '~icons/simple-icons/producthunt'
 
 import { LINKS } from '../content/links'
 import { useLandingMessages, useLocalePath } from '../content/messages'
@@ -19,6 +20,11 @@ const localePath = useLocalePath()
 <template>
   <section class="hero">
     <div class="main">
+      <a class="launch" :href="LINKS.productHunt">
+        <IconProductHunt class="launch-logo" aria-hidden="true" />
+        {{ messages.hero.productHunt }}
+        <IconArrowRight class="launch-arrow" aria-hidden="true" />
+      </a>
       <h1>{{ messages.hero.title }}</h1>
       <p class="lede">{{ messages.hero.lede }}</p>
       <div class="landing-actions">
@@ -55,6 +61,48 @@ const localePath = useLocalePath()
   gap: 40px;
   align-items: center;
   padding-top: 72px;
+}
+
+/* A pill like the card's border and fill, so the launch reads as part of the page. */
+.launch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 28px;
+  padding: 6px 12px 6px 7px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 999px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-1);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: border-color 0.2s ease;
+}
+
+.launch:hover {
+  border-color: var(--vp-c-text-3);
+}
+
+.launch-logo {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  /* Product Hunt's own orange. */
+  color: #da552f;
+}
+
+.launch-arrow {
+  width: 14px;
+  height: 14px;
+  color: var(--vp-c-text-3);
+  transition: transform 0.2s ease;
+}
+
+.launch:hover .launch-arrow {
+  transform: translateX(3px);
 }
 
 h1 {
@@ -145,6 +193,17 @@ h1 {
 @media (max-width: 860px) {
   .hero {
     padding-top: 40px;
+  }
+}
+
+/* The narrowest phones: keep the pill on one line in every locale. */
+@media (max-width: 400px) {
+  .launch {
+    font-size: 12px;
+  }
+
+  .launch-arrow {
+    display: none;
   }
 }
 </style>

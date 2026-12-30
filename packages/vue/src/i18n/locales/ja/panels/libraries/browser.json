@@ -1,0 +1,21 @@
+{
+  "title": "コンポーネント",
+  "openBrowser": "コンポーネントを閲覧",
+  "exploreComponent": "コンポーネントを試す",
+  "browseLibrary": "ライブラリを閲覧",
+  "libraries": "ライブラリ",
+  "thisFile": "このファイル",
+  "stage": "プレビュー",
+  "playground": "プレイグラウンド",
+  "variants": "バリアント",
+  "resetProperties": "プロパティをリセット",
+  "noComponents": "コンポーネントがありません",
+  "noMatchingComponents": "一致するコンポーネントがありません",
+  "loadingLibrary": "ライブラリを読み込み中…",
+  "componentCount": {
+    "many": "コンポーネント {count} 件"
+  },
+  "variantCount": {
+    "many": "バリアント {count} 件"
+  }
+}

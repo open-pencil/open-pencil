@@ -2,12 +2,13 @@ import type { SlideNode } from '@figma/plugin-typings/plugin-api-standalone'
 
 import type { NodeType } from '@open-pencil/scene-graph'
 import { createConnector, freeEndpoint } from '@open-pencil/scene-graph/connectors'
+import { createSticky } from '@open-pencil/scene-graph/generated'
 import { slideRows } from '@open-pencil/scene-graph/slides'
 
 import type { InterfaceTheme } from '#core/constants'
 import { layerTheme, newLayerDefaults } from '#core/editor/shapes/defaults'
 import { createSVGNodes } from '#core/io/formats/svg'
-import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
+import { textAutoResizeChanges } from '#core/layout/text/auto-resize'
 
 import { graphOf } from './graph'
 import type {
@@ -23,6 +24,7 @@ import type {
   FigmaSlideNode,
   FigmaSlideRowNode,
   FigmaStarNode,
+  FigmaStickyNode,
   FigmaTextNode,
   FigmaVectorNode
 } from './node-types'
@@ -75,7 +77,7 @@ export abstract class FigmaCreateMethods extends FigmaStyleMethods {
     const graph = graphOf(this)
     const node = graph.getNode(text.id)
     const defaults = { fontSize: 12, textAutoResize: 'WIDTH_AND_HEIGHT' as const, width: 0 }
-    graph.updateNode(text.id, { ...defaults, ...textAutoResizeChanges(node, defaults) })
+    graph.updateNode(text.id, { ...defaults, ...textAutoResizeChanges(graph, node, defaults) })
     return text
   }
 
@@ -119,6 +121,11 @@ export abstract class FigmaCreateMethods extends FigmaStyleMethods {
       endCap: 'ARROW_LINES'
     })
     return this.wrapNode(node.id) as FigmaConnectorNode
+  }
+
+  /** An empty square note, as Figma's plugin API makes one in FigJam; its `text` takes the words. */
+  createSticky(): FigmaStickyNode {
+    return this.wrapNode(createSticky(graphOf(this), this.currentPageId).id) as FigmaStickyNode
   }
 
   createComponent(): FigmaComponentNode {

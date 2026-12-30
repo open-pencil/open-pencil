@@ -3,7 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
-import { designToTokens, type DesignTokensResult } from '#core/tools/codegen/tokens'
+import {
+  designToTokens,
+  importDesignTokens,
+  type DesignTokensResult
+} from '#core/tools/codegen/tokens'
 
 type Args = Parameters<typeof designToTokens.execute>[1]
 
@@ -66,6 +70,17 @@ describe('export_design_tokens', () => {
     const result = await exportTokens(themeTokens(), { format: 'dtcg' })
     if (!('files' in result)) throw new Error('Expected token files')
     expect(result.files.map((file) => file.path)).toContain('tokens.resolver.json')
+  })
+
+  test('writes a DESIGN.md for the design-md format, and reads one back', async () => {
+    const result = await run(themeTokens(), { format: 'design-md' })
+    expect(result.output).toStartWith('---\nversion: alpha\ncolors:\n')
+    expect(result.tokenCount).toBe(3)
+    const graph = new SceneGraph()
+    const imported = await importDesignTokens.execute(new FigmaAPI(graph), {
+      files: [{ path: 'DESIGN.md', text: result.output }]
+    })
+    expect(imported).toMatchObject({ added: 3, collections: ['Design'] })
   })
 
   test('filters timings and easings by their type', async () => {

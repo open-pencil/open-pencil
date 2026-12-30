@@ -11,6 +11,8 @@ import {
   resetRecoveryStoreForTests
 } from '@/app/document/recovery/store'
 
+import { copiedBytes } from '#tests/helpers/recovery/controller'
+
 /** An IndexedDB that exists but fails every open, as in some private windows. */
 class BrokenFactory extends IDBFactory {
   override open(): IDBOpenDBRequest {
@@ -45,7 +47,7 @@ describe('recovery store fallback', () => {
     })
     expect(isRecoveryStoreMemoryFallback()).toBe(true)
 
-    await store.claim('copy', 'restoring')
+    expect(await store.claim('copy', 'restoring', 'crashed')).toBe(true)
 
     expect((await store.list()).map((snapshot) => snapshot.sessionId)).toEqual(['restoring'])
   })
@@ -114,7 +116,8 @@ describe('document recovery store', () => {
       formatVersion: 1
     })
     expect(await store.list()).toEqual([metadata])
-    expect(await store.read('recovery-1')).toEqual({ ...metadata, figBytes: bytes })
+    expect(await store.read('recovery-1')).toMatchObject(metadata)
+    expect(await copiedBytes(store, 'recovery-1')).toEqual(bytes)
 
     await store.remove('recovery-1')
     expect(await store.list()).toEqual([])
@@ -130,21 +133,16 @@ describe('document recovery store', () => {
       documentName: 'Agent draft',
       figBytes: buffer.subarray(2, 5)
     })
-    const stored = await store.read('recovery-1')
-    expect(stored?.figBytes).toEqual(new Uint8Array([1, 2, 3]))
-    expect(stored?.figBytes.buffer.byteLength).toBe(3)
+    expect(await copiedBytes(store, 'recovery-1')).toEqual(new Uint8Array([1, 2, 3]))
   })
 
-  test('memory store owns input and output bytes', async () => {
+  test('memory store owns its bytes', async () => {
     const store = createMemoryRecoveryStore()
     const input = new Uint8Array(bytes)
     await store.write({ id: 'one', sessionId: 'session-1', documentName: 'Draft', figBytes: input })
     input[0] = 99
 
-    const first = await store.read('one')
-    expect(first?.figBytes[0]).toBe(1)
-    if (first) first.figBytes[0] = 88
-    expect((await store.read('one'))?.figBytes[0]).toBe(1)
+    expect(await copiedBytes(store, 'one')).toEqual(bytes)
   })
 
   test.each([
@@ -153,12 +151,13 @@ describe('document recovery store', () => {
   ])('a %s store hands a copy to another session and keeps its bytes', async (_, create) => {
     const store = create()
     await store.write({ id: 'one', sessionId: 'crashed', documentName: 'Draft', figBytes: bytes })
-    await store.claim('one', 'restoring')
-    await store.claim('gone', 'restoring')
+    expect(await store.claim('one', 'restoring', 'crashed')).toBe(true)
+    expect(await store.claim('one', 'late', 'crashed')).toBe(false)
+    expect(await store.claim('gone', 'restoring', 'crashed')).toBe(false)
 
     expect((await store.list()).map(({ id, sessionId }) => [id, sessionId])).toEqual([
       ['one', 'restoring']
     ])
-    expect((await store.read('one'))?.figBytes).toEqual(bytes)
+    expect(await copiedBytes(store, 'one')).toEqual(bytes)
   })
 })

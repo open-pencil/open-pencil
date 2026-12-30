@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { loadPageFont } from '#tests/helpers/fonts/load'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -7,6 +8,8 @@ const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
  * ligatures, and marks placed on their base letters.
  */
 test('reflows text on a path with its kerning, ligatures, and marks', async () => {
+  // The new text is shaped in Inter as its text changes, so Inter loads first.
+  await loadPageFont(editor.page, 'Inter')
   const reflowed = await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Missing editor')

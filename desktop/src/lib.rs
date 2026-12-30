@@ -27,7 +27,7 @@ use credentials::{
     credential_access_paused, credential_read, credential_remove, credential_retry_access,
     credential_status, credential_store_availability, credential_write,
 };
-use fonts::{family_font_files, font_files, read_font_file};
+use fonts::{css_generic_family, family_font_files, font_files, read_font_file};
 use launch::args;
 use menu::events::handle_menu_event;
 use menu::{
@@ -78,6 +78,10 @@ fn discovery_for_sandbox<R: tauri::Runtime>(
 #[expect(
     clippy::expect_used,
     reason = "the app cannot start without its Tauri runtime"
+)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one list of the app's plugins, state, commands, and event handlers"
 )]
 pub fn run() {
     // Before anything starts GTK or EGL, which read the variable once: WebKitGTK before 2.54.2
@@ -155,6 +159,7 @@ pub fn run() {
             host::host_write,
             host::host_kill,
             host::mcp_tokens,
+            host::directories::mcp_trust_directories,
             host::permission::permission_questions,
             host::permission::permission_answer,
             files::clipboard::clipboard_image_files,
@@ -192,16 +197,18 @@ pub fn run() {
             launch::paths::path_matches_suffix,
             font_files,
             family_font_files,
+            css_generic_family,
             read_font_file,
             icons::sf_symbols_catalogue,
             icons::sf_symbols_render,
             proxy_http_request,
             cancel_http_request,
-            files::recent::missing_recent_files,
+            files::recent::check_recent_files,
             files::recent::set_recent_files,
             set_native_menu_features,
             set_native_menu_bar_shown,
             system::accent::system_accent_color,
+            system::memory::memory_pressure,
             system::frame::set_compact_window_frame,
             #[cfg(target_os = "linux")]
             system::frame::layout::window_button_layout,
@@ -280,7 +287,14 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             let builder = builder.visible(!compact_frame);
             let window = builder.build()?;
+            #[cfg(target_os = "macos")]
+            system::zoom::install();
+            #[cfg(target_os = "macos")]
+            system::refresh_rate::install(&window)?;
             system::accent::watch(app.handle());
+            system::memory::watch(app.handle());
+            #[cfg(windows)]
+            system::memory::follow_window(&window);
             #[cfg(target_os = "linux")]
             system::frame::layout::watch(app.handle());
             #[cfg(target_os = "linux")]

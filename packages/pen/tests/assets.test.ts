@@ -160,7 +160,10 @@ describe('parsePenFile — images', () => {
     [undefined, 'FILL'],
     ['cover', 'FILL'],
     ['contain', 'FIT'],
-    ['stretch', 'CROP']
+    ['stretch', 'CROP'],
+    // What older files call cover and contain, and pen.dev 2.21 reads as them.
+    ['fill', 'FILL'],
+    ['fit', 'FIT']
   ] as const)('draws mode %s as %s', (mode, expected) => {
     const { graph, fill } = fillWith({ type: 'image', url: './image.png', mode })
     expect(fill).toMatchObject({ type: 'IMAGE', imageScaleMode: expected })
@@ -253,6 +256,11 @@ describe('parsePenFile — icons', () => {
     expect(calls).toEqual([{ name: 'lucide:heart', size: 30, color: { r: 0.8, g: 0, b: 0, a: 1 } }])
     expect(icon.fills).toEqual([])
     expect(graph.getChildren('icon').map((glyph) => [glyph.x, glyph.y])).toEqual([[33, 0]])
+  })
+
+  test('draws the glyph translucent at a hex alpha in the fill', () => {
+    const { calls } = drawn({ fill: '#CC000066' })
+    expect(calls.map((call) => call.color)).toEqual([{ r: 0.8, g: 0, b: 0, a: 0x66 / 255 }])
   })
 
   test('draws a Material Symbol from its set at the icon weight, 200 by default', () => {

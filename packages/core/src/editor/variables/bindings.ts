@@ -1,3 +1,5 @@
+import { adjustLayerForNewBinding } from '@open-pencil/scene-graph/variables'
+
 import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { reconcileVariableLayouts } from '#core/layout/variables'
@@ -16,8 +18,12 @@ export function createVariableBindingActions(ctx: EditorContext) {
     // claims it makes on the instances around the layer, as they were and as it left them.
     const label = variableId === undefined ? 'Unbind variable' : 'Bind variable'
     recordEdit(ctx, { label, selection: 'keep' }, () => {
-      if (variableId === undefined) ctx.graph.unbindVariable(nodeId, path)
-      else ctx.graph.bindVariable(nodeId, path, variableId)
+      if (variableId === undefined) {
+        ctx.graph.unbindVariable(nodeId, path)
+      } else {
+        ctx.graph.bindVariable(nodeId, path, variableId)
+        adjustLayerForNewBinding(ctx.graph, nodeId, path)
+      }
       refreshBindings(nodeId)
     })
   }

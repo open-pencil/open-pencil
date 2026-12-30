@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
 
 import { expectPathError } from '#fig-tests/helpers/errors'
+import {
+  swapThroughSlot,
+  swapThroughSlots,
+  twin
+} from '#fig-tests/helpers/instance-overrides/slot-swaps'
 import { interpretInstance } from '#fig/instance-overrides/interpret'
 import type { InstancePathDiagnostic } from '#fig/instance-overrides/occurrence/types'
 
@@ -116,4 +121,40 @@ test('an ambiguous swap address is a wrong path, not a stale one', () => {
   expect(() =>
     interpretInstance(changes, '1:4', { onUnresolvedAssignment: () => undefined })
   ).toThrow('found 2')
+})
+
+/** What a read that reports bad addresses, as opening a file does, says about the instance. */
+function reported(changes: NodeChange[]): string[] {
+  const reasons: string[] = []
+  interpretInstance(changes, '1:4', {
+    onUnresolvedAssignment: ({ reason }) => reasons.push(reason)
+  })
+  return reasons
+}
+
+test('an ambiguous swap address inside slot content is reported, and the file still opens', () => {
+  const changes = swapThroughSlot([twin(21, 20, '!'), twin(22, 20, '"')])
+  expect(reported(changes)).toEqual(['ambiguous-target'])
+  expect(() => interpretInstance(changes, '1:4')).toThrow('found 2')
+})
+
+test('a swap address the contents of two slots both hold is reported too', () => {
+  const single = swapThroughSlots([twin(21, 20)])
+  const both = swapThroughSlots([twin(21, 20), twin(31, 30)])
+
+  expect(reported(single)).toEqual([])
+  expect(reported(both)).toEqual(['ambiguous-target'])
+  expect(() => interpretInstance(both, '1:4')).toThrow('found 2')
+})
+
+test('a swap no slot content holds is reported like any missing target', () => {
+  const diagnostics: InstancePathDiagnostic[] = []
+  interpretInstance(swapThroughSlot([]), '1:4', {
+    onUnresolvedAssignment: (diagnostic) => diagnostics.push(diagnostic)
+  })
+
+  expect(diagnostics.map(({ reason, path }) => ({ reason, path }))).toEqual([
+    { reason: 'missing-target', path: [guid(7)] }
+  ])
+  expect(() => interpretInstance(swapThroughSlot([]), '1:4')).toThrow('found 0')
 })

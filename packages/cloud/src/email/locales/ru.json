@@ -143,5 +143,13 @@
   "commentSomeone": "Кто-то",
   "openComment": "Открыть комментарий",
   "commentSettings": "Эти письма приходят по вашим настройкам уведомлений. Изменить их можно в {link}.",
-  "commentSettingsLink": "настройках аккаунта"
+  "commentSettingsLink": "настройках аккаунта",
+  "webhookPausedSubject": "Вебхук в {workspace} приостановлен",
+  "webhookPausedHeading": "Вебхук приостановлен",
+  "webhookPausedPreview": "OpenPencil перестал отправлять события на {url}.",
+  "webhookPaused": "OpenPencil приостановил вебхук в рабочем пространстве «{workspace}», который отправляет события на {url}.",
+  "webhookPausedFailing": "Доставка на него не удавалась три дня подряд.",
+  "webhookPausedGone": "Адрес ответил, что его больше нет, и попросил больше не присылать запросы.",
+  "webhookPausedResume": "Ему ничего не будет отправляться, пока администратор не включит его снова в настройках вебхуков рабочего пространства в OpenPencil.",
+  "webhookPausedAction": "Открыть OpenPencil"
 }

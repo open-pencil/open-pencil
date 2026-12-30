@@ -31,7 +31,7 @@ export interface SmoothCornerSink extends PathSink {
   ): unknown
 }
 
-type SmoothCornerKey = 'topLeft' | 'topRight' | 'bottomRight' | 'bottomLeft'
+export type SmoothCornerKey = 'topLeft' | 'topRight' | 'bottomRight' | 'bottomLeft'
 
 type SmoothCorner = {
   radius: number
@@ -140,14 +140,46 @@ function degreesToRadians(degrees: number): number {
   return (degrees * Math.PI) / 180
 }
 
-function smoothCornerPathParams(corner: SmoothCorner, smoothing: number): SmoothCornerPathParams {
-  let cornerSmoothing = smoothing
-  let p = (1 + cornerSmoothing) * corner.radius
-  if (corner.radius > 0) {
-    const maxSmoothing = corner.budget / corner.radius - 1
-    cornerSmoothing = Math.min(cornerSmoothing, maxSmoothing)
-    p = Math.min(p, corner.budget)
+/** One corner as Figma draws it: its radius, its smoothing, and how far along each edge it runs. */
+export type SmoothedCorner = {
+  radius: number
+  smoothing: number
+  /** The length of each edge the corner takes: (1 + smoothing) × radius, within the edge. */
+  extent: number
+}
+
+/** A corner's smoothing, lowered to what the edge it runs along leaves room for. */
+function smoothedCorner(corner: SmoothCorner, smoothing: number): SmoothedCorner {
+  if (corner.radius <= 0) return { radius: corner.radius, smoothing, extent: 0 }
+  const fitted = Math.min(smoothing, corner.budget / corner.radius - 1)
+  return {
+    radius: corner.radius,
+    smoothing: fitted,
+    extent: Math.min((1 + smoothing) * corner.radius, corner.budget)
   }
+}
+
+/**
+ * Each corner of a `width` × `height` rectangle as Figma draws it smoothed: a radius too large for
+ * its edges shrinks as Figma's does, and so does a smoothing the edges leave no room for.
+ */
+export function smoothedCorners(
+  node: SmoothRectNode,
+  width: number,
+  height: number
+): Record<SmoothCornerKey, SmoothedCorner> {
+  const smoothing = Math.max(0, Math.min(node.cornerSmoothing, 1))
+  const corners = smoothCornerRadii(node, width, height, 0)
+  return {
+    topLeft: smoothedCorner(corners.topLeft, smoothing),
+    topRight: smoothedCorner(corners.topRight, smoothing),
+    bottomRight: smoothedCorner(corners.bottomRight, smoothing),
+    bottomLeft: smoothedCorner(corners.bottomLeft, smoothing)
+  }
+}
+
+function smoothCornerPathParams(corner: SmoothCorner, smoothing: number): SmoothCornerPathParams {
+  const { smoothing: cornerSmoothing, extent: p } = smoothedCorner(corner, smoothing)
 
   const arcMeasure = 90 * (1 - cornerSmoothing)
   const arcSectionLength = Math.sin(degreesToRadians(arcMeasure / 2)) * corner.radius * Math.sqrt(2)

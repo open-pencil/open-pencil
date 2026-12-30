@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { sep } from 'node:path'
 
 import { resolveWorkspaceRoot } from '@open-pencil/package-artifacts-tools'
 
@@ -22,7 +23,10 @@ const OWN_SUITES = [
 ]
 
 async function discover(pattern: string): Promise<string[]> {
-  return Array.fromAsync(new Bun.Glob(pattern).scan({ cwd: REPO_ROOT }))
+  // Bun returns native separators, while shard paths use forward slashes.
+  return Array.fromAsync(new Bun.Glob(pattern).scan({ cwd: REPO_ROOT }), (file) =>
+    file.split(sep).join('/')
+  )
 }
 
 test('every central and package-local test belongs to exactly one shard', async () => {
@@ -56,6 +60,7 @@ test('canonical destinations are registered before they hold files', async () =>
     'vue',
     'fig',
     'kiwi',
+    'pixso',
     'dom-css',
     'design-jsx',
     'emit',
@@ -78,6 +83,18 @@ test('quick and explicit heavy tests partition the full unit suite', async () =>
 
   expect(quick.filter((file) => heavy.includes(file))).toEqual([])
   expect([...quick, ...heavy].sort()).toEqual(all)
+})
+
+test('every test marked heavy runs with the heavy tests', async () => {
+  const marked: string[] = []
+  for (const file of await listUnitTests('all', { includeHeavy: true })) {
+    const source = await Bun.file(`${REPO_ROOT}/${file}`).text()
+    // By use, so it does not matter how a file imports the marks.
+    if (/\brunsHeavyTests\b|\bheavy(?:(?:\.\w+)*\(| as )/.test(source)) marked.push(file)
+  }
+  expect(marked.length).toBeGreaterThan(0)
+  // A quick run skips a marked test, so one missing from the heavy list would never run in CI.
+  expect(marked.filter((file) => !isHeavyUnitTest(file))).toEqual([])
 })
 
 test('unit test groups cover all declared shards', () => {

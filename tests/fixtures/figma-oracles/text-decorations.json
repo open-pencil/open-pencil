@@ -83,7 +83,10 @@
           "length": 5,
           "style": {
             "textDecoration": "UNDERLINE",
-            "textDecorationThickness": 4
+            "textDecorationThickness": {
+              "value": 4,
+              "unit": "PIXELS"
+            }
           }
         },
         {
@@ -98,7 +101,10 @@
           "length": 6,
           "style": {
             "textDecoration": "UNDERLINE",
-            "textUnderlineOffset": 8
+            "textUnderlineOffset": {
+              "value": 8,
+              "unit": "PIXELS"
+            }
           }
         },
         {
@@ -911,6 +917,342 @@
           "h": 1.636362075805664
         }
       ]
+    },
+    {
+      "name": "percent lengths",
+      "text": "Hxxn Hxxn",
+      "fontSize": 17,
+      "textDecoration": "UNDERLINE",
+      "textDecorationStyle": "SOLID",
+      "styleRuns": [
+        {
+          "start": 0,
+          "length": 9,
+          "style": {
+            "textDecorationThickness": {
+              "value": 6.25,
+              "unit": "PERCENT"
+            },
+            "textUnderlineOffset": {
+              "value": 25,
+              "unit": "PERCENT"
+            }
+          }
+        }
+      ],
+      "glyphs": [
+        {
+          "outline": 22,
+          "x": 0,
+          "y": 16.68181800842285,
+          "fontSize": 17,
+          "firstCharacter": 0,
+          "advance": 12.58096581697464
+        },
+        {
+          "outline": 23,
+          "x": 12.583984375,
+          "y": 16.68181800842285,
+          "fontSize": 17,
+          "firstCharacter": 1,
+          "advance": 9.17613673210144
+        },
+        {
+          "outline": 23,
+          "x": 21.7646484375,
+          "y": 16.68181800842285,
+          "fontSize": 17,
+          "firstCharacter": 2,
+          "advance": 9.17613673210144
+        },
+        {
+          "outline": 24,
+          "x": 30.9453125,
+          "y": 16.68181800842285,
+          "fontSize": 17,
+          "firstCharacter": 3,
+          "advance": 9.94886428117752
+        },
+        {
+          "outline": 5,
+          "x": 40.8896484375,
+          "y": 16.68181800842285,
+          "fontSize": 17,
+          "firstCharacter": 4,
+          "advance": 4.78125
+        },
+        {
+          "outline": 22,
+          "x": 45.6708984375,
+          "y": 16.68181800842285,
+          "fontSize": 17,
+          "firstCharacter": 5,
+          "advance": 12.58096581697464
+        },
+        {
+          "outline": 23,
+          "x": 58.2548828125,
+          "y": 16.68181800842285,
+          "fontSize": 17,
+          "firstCharacter": 6,
+          "advance": 9.17613673210144
+        },
+        {
+          "outline": 23,
+          "x": 67.435546875,
+          "y": 16.68181800842285,
+          "fontSize": 17,
+          "firstCharacter": 7,
+          "advance": 9.17613673210144
+        },
+        {
+          "outline": 24,
+          "x": 76.6162109375,
+          "y": 16.68181800842285,
+          "fontSize": 17,
+          "firstCharacter": 8,
+          "advance": 9.94886428117752
+        }
+      ],
+      "figmaRects": [
+        {
+          "x": 0,
+          "y": 21.25,
+          "w": 86.56507873535156,
+          "h": 1.0625
+        }
+      ]
+    },
+    {
+      "name": "percent lengths above the baseline",
+      "text": "Hxxn Hxxn",
+      "fontSize": 40,
+      "textDecoration": "UNDERLINE",
+      "textDecorationStyle": "SOLID",
+      "styleRuns": [
+        {
+          "start": 0,
+          "length": 9,
+          "style": {
+            "textDecorationThickness": {
+              "value": 10,
+              "unit": "PERCENT"
+            },
+            "textUnderlineOffset": {
+              "value": -10,
+              "unit": "PERCENT"
+            }
+          }
+        }
+      ],
+      "glyphs": [
+        {
+          "outline": 22,
+          "x": 0,
+          "y": 38.54545593261719,
+          "fontSize": 40,
+          "firstCharacter": 0,
+          "advance": 29.602272510528564
+        },
+        {
+          "outline": 23,
+          "x": 29.609375,
+          "y": 38.54545593261719,
+          "fontSize": 40,
+          "firstCharacter": 1,
+          "advance": 21.590909957885742
+        },
+        {
+          "outline": 23,
+          "x": 51.2109375,
+          "y": 38.54545593261719,
+          "fontSize": 40,
+          "firstCharacter": 2,
+          "advance": 21.590909957885742
+        },
+        {
+          "outline": 24,
+          "x": 72.8125,
+          "y": 38.54545593261719,
+          "fontSize": 40,
+          "firstCharacter": 3,
+          "advance": 23.40909242630005
+        },
+        {
+          "outline": 5,
+          "x": 96.2109375,
+          "y": 38.54545593261719,
+          "fontSize": 40,
+          "firstCharacter": 4,
+          "advance": 11.25
+        },
+        {
+          "outline": 22,
+          "x": 107.4609375,
+          "y": 38.54545593261719,
+          "fontSize": 40,
+          "firstCharacter": 5,
+          "advance": 29.602272510528564
+        },
+        {
+          "outline": 23,
+          "x": 137.0703125,
+          "y": 38.54545593261719,
+          "fontSize": 40,
+          "firstCharacter": 6,
+          "advance": 21.590909957885742
+        },
+        {
+          "outline": 23,
+          "x": 158.671875,
+          "y": 38.54545593261719,
+          "fontSize": 40,
+          "firstCharacter": 7,
+          "advance": 21.590909957885742
+        },
+        {
+          "outline": 24,
+          "x": 180.2734375,
+          "y": 38.54545593261719,
+          "fontSize": 40,
+          "firstCharacter": 8,
+          "advance": 23.40909242630005
+        }
+      ],
+      "figmaRects": [
+        {
+          "x": 97.15625,
+          "y": 35,
+          "w": 9.828125,
+          "h": 4
+        }
+      ]
+    },
+    {
+      "name": "percent lengths over two sizes",
+      "text": "Hxxn Hxxn",
+      "fontSize": 16,
+      "textDecoration": "UNDERLINE",
+      "textDecorationStyle": "SOLID",
+      "styleRuns": [
+        {
+          "start": 0,
+          "length": 5,
+          "style": {
+            "textDecorationThickness": {
+              "value": 6.25,
+              "unit": "PERCENT"
+            },
+            "textUnderlineOffset": {
+              "value": 25,
+              "unit": "PERCENT"
+            }
+          }
+        },
+        {
+          "start": 5,
+          "length": 4,
+          "style": {
+            "textDecorationThickness": {
+              "value": 6.25,
+              "unit": "PERCENT"
+            },
+            "textUnderlineOffset": {
+              "value": 25,
+              "unit": "PERCENT"
+            },
+            "fontSize": 32
+          }
+        }
+      ],
+      "glyphs": [
+        {
+          "outline": 22,
+          "x": 0,
+          "y": 31.136363983154297,
+          "fontSize": 16,
+          "firstCharacter": 0,
+          "advance": 11.840909004211426
+        },
+        {
+          "outline": 23,
+          "x": 11.84375,
+          "y": 31.136363983154297,
+          "fontSize": 16,
+          "firstCharacter": 1,
+          "advance": 8.636363983154297
+        },
+        {
+          "outline": 23,
+          "x": 20.484375,
+          "y": 31.136363983154297,
+          "fontSize": 16,
+          "firstCharacter": 2,
+          "advance": 8.636363983154297
+        },
+        {
+          "outline": 24,
+          "x": 29.125,
+          "y": 31.136363983154297,
+          "fontSize": 16,
+          "firstCharacter": 3,
+          "advance": 9.36363697052002
+        },
+        {
+          "outline": 5,
+          "x": 38.484375,
+          "y": 31.136363983154297,
+          "fontSize": 16,
+          "firstCharacter": 4,
+          "advance": 4.5
+        },
+        {
+          "outline": 22,
+          "x": 42.984375,
+          "y": 31.136363983154297,
+          "fontSize": 32,
+          "firstCharacter": 5,
+          "advance": 23.68181800842285
+        },
+        {
+          "outline": 23,
+          "x": 66.671875,
+          "y": 31.136363983154297,
+          "fontSize": 32,
+          "firstCharacter": 6,
+          "advance": 17.272727966308594
+        },
+        {
+          "outline": 23,
+          "x": 83.953125,
+          "y": 31.136363983154297,
+          "fontSize": 32,
+          "firstCharacter": 7,
+          "advance": 17.272727966308594
+        },
+        {
+          "outline": 24,
+          "x": 101.234375,
+          "y": 31.136363983154297,
+          "fontSize": 32,
+          "firstCharacter": 8,
+          "advance": 18.72727394104004
+        }
+      ],
+      "figmaRects": [
+        {
+          "x": 0,
+          "y": 35,
+          "w": 42.984375,
+          "h": 1
+        },
+        {
+          "x": 42.984375,
+          "y": 39,
+          "w": 76.9772720336914,
+          "h": 2
+        }
+      ]
     }
   ],
   "outlines": [
@@ -935,6 +1277,9 @@
     "AAFGF+0+L7rYPgKji8Y+ddHNPgO76MI+XnTXPnXRuz6ji+A+A7votD510ek+u+ioPnXR7z4DuuicPnXR9T6MLoo+ddH1PgNGF2E+ddH1PrvoPj4AAOo+A0YXHT4YXd4+RhcdPhhdzD4DRhcdPhhdvD4YXTQ+RhezPgPpoks+ddGpPkYXfT7poqM+AgAAqD5ddJk+A110zT4YXZA+ddHfPtJFez4DjC7yPowuVj6MLvI+6aIbPgOMLvI+0kXXPRhd5D7poos9Ay+61j4AAAA9jC6+PrroIjwD6aKlPowuOrxGF4U+jC46vAMvujQ+jC46vF50+T3poss8A110iT2MLno90kVXPXXRBT4C0kUHPowuGj4DuugSPowu2j3SRTM+RhetPQMAAFQ+AACAPRhdhD4AAIA9Axhdoj4AAIA9AAC0Prvosj0DddHFPqOL5j110cU+0kUXPgN10cU+GF00Pumiuz4AAEg+A110sT4AAFw+GF2cPnXRZT4C6aJbPumiez4DuugOPrrohj510dU9AACaPgOji4490kWtPqOLjj2MLso+A6OLjj110eE+6aLDPQAA9D4DXnT5PUYXAz+76Co+0kUIPwNedFk+XXQNP4wuij5ddA0/A+misz5ddA0/0kXLPhhdBD8DRhfjPqOL9j5GF+0+L7rYPgA=",
     "AAEAAJg+RhddvgN10XE+RhddvkYXRT5GF02+AxhdGD5ddD2+Rhf1PemiI74DjC66PYwuCr7SRZc9jC7avQIAABA+GF10vQPpohs+L7qYvV10LT4AAMC9A9JFPz4AAOi9jC5ePqOLAr4DXnR9Pl10Eb4AAJg+XXQRvgN10bk+XXQRvnXRzz5edOG9A3XR5T4AAKC9ddHlPrroIrwCddHlPqOLzj0CjC7iPqOLzj0DXnTdPgAAsD0vutQ+uuiCPQOMLsw+RhctPQAAvD6ji848AwAArD7pogs8L7qQPumiCzwDddFdPumiCzwAACg+uugiPQNGF+U9XXSRPaOLpj110QU+A150UT276EI+XnRRPUYXjT4DXnRRPQAAuD5GF6U9ddHXPgNedOE9ddH3PqOLJj7pogQ/AxhdXD5ddA0/XXSRPl10DT8DL7qsPl10DT8vurw+uugIPwO76Mw+XXQEP1501T5edP0+A4wu3j6MLvI+u+jiPrvo6j4C0kXnPrvo6j4C0kXnPumiCz8CGF0IP+miCz8CGF0IPwAAgLwDGF0IPwAAsL2MLgA/RhcFvgOMLvA+o4syvi+61D7poke+A110uT5GF12+AACYPkYXXb4AAaOLlj7poqs9AxhdsD7poqs9jC7CPrvo2j0DAADUPkYXBT7SRd0+XXQxPgOji+Y+ddFdPqOL5j510Y0+A6OL5j4AAKw+XnTdPkYXwz4DGF3UPowu2j6ji8I+0kXnPgMvurA+GF30PqOLlj4YXfQ+A6OLdj4YXfQ+jC5SPqOL5j4DjC4uPi+62D4AABw+XXTBPgOMLgo+jC6qPowuCj510Y0+A4wuCj5edGE+GF0cPi+6ND4Du+guPhhdCD676FI+ddHdPQPSRXc+6aKrPaOLlj7poqs9AA==",
     "AAFGF509XnRRvgJGF5096aILPwJddCE+6aILPwJddCE+u+jqPgLpois+u+jqPgNGFzU+jC7yPnXRRT5edP0+A7voVj5ddAQ/o4t2PrroCD8D0kWLPl10DT+ji6Y+XXQNPwN10ck+XXQNPy+65D7pogQ/A+mi/z7povc+GF0HP9JF1z4DuugOP7votj666A4/uuiKPgO66A4/Rhc9PhhdBz8AAPg9A+mi/z5GF209u+jkPkYXvTwDjC7KPowuOrzSRac+jC46vAMYXYw+jC46vBhdeD510cU7AwAAWD676MI8o4tGPkYXPT0DRhc1PkYXjT3pois+6aKrPQIYXSQ+6aKrPQIYXSQ+XnRRvgJGF509XnRRvgABuugiPumiiz4DuugiPgAAWD5ddDU+6aInPgMAAEg+0kXvPemiaz4vurg9A+mihz666II9XXShPrrogj0DGF28Prrogj0YXc4+6aK7PQOji+A+Rhf1Pemi6T676Co+A7vo8j7pols+u+jyPumiiz4Du+jyPkYXqT510ek+L7rAPgO76OA+o4vYPi+6zj4YXeY+Ay+6vD4YXfQ+XXShPhhd9D4D0kWHPhhd9D676Go+RhfnPgPSRUc+AADaPkYXNT4YXcI+A7roIj676Ko+uugiPumiiz4A",
-    "AAFGF5096aILPwIYXSQ+6aILPwIYXSQ+uugivQMYXSQ+L7q4vaOLEj6MLgK+A0YXAT4AACi+u+i6PS+6PL4DL7poPV50Ub7poos7XnRRvgMAAAAAXnRRvumii7tedFG+A+miC7xedFG+XnRRvF50Ub4CXnRRvF10Ab4D6aILvF10Ab666KK7XXQBvgOMLrq6XXQBvowuOjtddAG+Ay+6KD1ddAG+XnRxPRhd1L0DRhedPaOLpr1GF509uugivQJGF5096aILPwABXnTxPbroIj8D0kW/PbroIj+66Jo9jC4nPwOji249XXQrP6OLbj1ddDE/A6OLbj1ddDc/uuiaPS+6Oz8D0kW/PQAAQD9edPE9AABAPwN10RE+AABAP+miIz4vujs/A3XRNT5ddDc/ddE1Pl10MT8DddE1Pl10Kz/poiM+jC4nPwN10RE+uugiP1508T266CI/AA=="
+    "AAFGF5096aILPwIYXSQ+6aILPwIYXSQ+uugivQMYXSQ+L7q4vaOLEj6MLgK+A0YXAT4AACi+u+i6PS+6PL4DL7poPV50Ub7poos7XnRRvgMAAAAAXnRRvumii7tedFG+A+miC7xedFG+XnRRvF50Ub4CXnRRvF10Ab4D6aILvF10Ab666KK7XXQBvgOMLrq6XXQBvowuOjtddAG+Ay+6KD1ddAG+XnRxPRhd1L0DRhedPaOLpr1GF509uugivQJGF5096aILPwABXnTxPbroIj8D0kW/PbroIj+66Jo9jC4nPwOji249XXQrP6OLbj1ddDE/A6OLbj1ddDc/uuiaPS+6Oz8D0kW/PQAAQD9edPE9AABAPwN10RE+AABAP+miIz4vujs/A3XRNT5ddDc/ddE1Pl10MT8DddE1Pl10Kz/poiM+jC4nPwN10RE+uugiP1508T266CI/AA==",
+    "AAEYXbQ9AAAAAAIYXbQ9jC46PwIYXTQ+jC46PwIYXTQ+o4vOPgIYXRA/o4vOPgIYXRA/jC46PwK76CY/jC46PwK76CY/AAAAAAIYXRA/AAAAAAIYXRA/o4umPgIYXTQ+o4umPgIYXTQ+AAAAAAIYXbQ9AAAAAAA=",
+    "AAGjiw4+6aILPwKMLoo+RhelPgJGF80+6aILPwKji/4+6aILPwIYXaQ+6aKLPgKji/4+AAAAAAJGF80+AAAAAAKMLoo+L7pYPgKjiw4+AAAAAAKjiy49AAAAAAJGF10+6aKLPgKjiy496aILPwKjiw4+6aILPwA=",
+    "AAEYXSQ+AACoPgIYXSQ+AAAAAAJGF509AAAAAAJGF5096aILPwJddCE+6aILPwJddCE+6aLrPgIvuig+6aLrPgMYXTw+XXQAPxhdZD666AY/A4wuhj5ddA0/ddGlPl10DT8DjC7CPl10DT9edNc+6aIHPwMvuuw+uugBP6OL+D4YXew+A4wuAj9GF9U+jC4CP110sT4CjC4CPwAAAAACXnTZPgAAAAACXnTZPqOLrj4DXnTZPl10zz4YXcg+ddHhPgPSRbc+GF30Pl10mT4YXfQ+A7rohD4YXfQ+XnRpPl506z4DXXRJPqOL4j676DY+XnTRPgMYXSQ+GF3APhhdJD4AAKg+AA=="
   ]
 }

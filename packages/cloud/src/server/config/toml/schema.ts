@@ -149,6 +149,7 @@ export const cloudDeploymentConfigSchema = v.strictObject({
       v.strictObject({
         enabled: v.optional(v.boolean(), false),
         sign_up: v.optional(v.boolean(), true),
+        listed: v.optional(v.boolean(), true),
         minimum_password_length: v.optional(
           v.pipe(v.number(), v.integer(), v.minValue(8), v.maxValue(128)),
           8
@@ -164,6 +165,7 @@ export const cloudDeploymentConfigSchema = v.strictObject({
       {
         enabled: false,
         sign_up: true,
+        listed: true,
         minimum_password_length: 8,
         maximum_password_length: 128,
         verification_link_lifetime_minutes: 60,
@@ -265,6 +267,14 @@ export const cloudDeploymentConfigSchema = v.strictObject({
         }),
         { batch_size: 50, interval_ms: 30_000, lease_ms: 300_000, maximum_attempts: 5 }
       ),
+      webhooks: v.optional(
+        v.strictObject({
+          batch_size: v.optional(positiveIntegerSchema, 50),
+          interval_ms: v.optional(positiveIntegerSchema, 15_000),
+          lease_ms: v.optional(positiveIntegerSchema, 120_000)
+        }),
+        { batch_size: 50, interval_ms: 15_000, lease_ms: 120_000 }
+      ),
       cleanup: v.optional(
         v.strictObject({
           enabled: v.optional(v.boolean(), true),
@@ -349,6 +359,15 @@ export const cloudDeploymentConfigSchema = v.strictObject({
         '[oauth] openai_apps_challenge takes enabled = true'
       )
     )
+  ),
+  /**
+   * Optional: what workspaces' webhooks may reach. They go only to public HTTPS addresses unless
+   * `allow_private_addresses` is on, which also takes plain HTTP and the server's own network,
+   * for a server whose members are trusted with it.
+   */
+  webhooks: v.optional(
+    v.strictObject({ allow_private_addresses: v.optional(v.boolean(), false) }),
+    { allow_private_addresses: false }
   ),
   /** Optional: reports server errors to PostHog error tracking. Leave it out to send nothing. */
   error_tracking: v.optional(

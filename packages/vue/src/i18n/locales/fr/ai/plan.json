@@ -1,0 +1,11 @@
+{
+  "mode": "Mode",
+  "modeBuild": "Construire",
+  "modeBuildHint": "Effectue les modifications demandées",
+  "modePlan": "Planifier",
+  "modePlanHint": "Écrit un plan sous forme de spec sur le canevas et ne modifie rien d’autre",
+  "cardTitle": "Plan",
+  "build": "Construire",
+  "buildRequest": "Réalise le plan de {plan}.",
+  "specMissing": "La spec du plan a été supprimée."
+}

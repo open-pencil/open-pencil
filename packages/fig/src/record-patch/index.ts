@@ -8,11 +8,14 @@ import {
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import {
   ByteBuffer,
+  compileSchema,
   type RuntimeCodec,
-  type RuntimeMessage
+  type RuntimeMessage,
+  type Schema
 } from '@open-pencil/kiwi/schema-runtime'
 
 import { readFigArchiveParts, streamFigArchive, type FigImageEntry } from '../archive'
+import { figWriteSchema } from '../archive/kiwi-schema'
 import { createResourceResolver, duplicateResourceIds } from '../document/resource-reference'
 import {
   collectionModeIds,
@@ -22,7 +25,8 @@ import {
 import { mapBlobIndices } from '../node-change/blobs'
 import { guidKey } from './entry'
 import { mergeRecords, type FigRecordPatch } from './merge'
-import { archiveCodec, scanMessage } from './scan'
+import { scanMessage } from './scan'
+import { withFigmaTextBinding } from './text-binding'
 
 export {
   entryPathKey,
@@ -194,24 +198,29 @@ function concat(chunks: readonly Uint8Array[]): Uint8Array {
 }
 
 /**
- * The archive's message with the patch applied. Untouched records and blobs are copied as the
- * bytes they are and only written records are encoded, so the cost follows the edit.
+ * The archive's message with the patch applied, in `messageSchema`, which its records must read
+ * the same in. Untouched records and blobs are copied as the bytes they are, and only written
+ * records and those whose text binding Figma does not follow are encoded.
  */
 export function patchFigMessage(
-  schemaDeflated: Uint8Array,
+  messageSchema: Schema,
   dataRaw: Uint8Array,
   patch: FigRecordPatch
 ): Uint8Array {
-  const codec = archiveCodec(schemaDeflated)
+  const codec = compileSchema(messageSchema)
   const { schema } = codec
   const scanned = scanMessage(codec, dataRaw)
   const recordsPart = scanned.parts.find((part) => part.kind === 'records')
-  // Only the records an edit changed some fields of are decoded; the rest stay bytes.
-  const decode = (bytes: Uint8Array): NodeChange => {
-    if (recordsPart?.kind !== 'records') throw new Error('The archive has no records')
-    return schema.decode(schema.definition(recordsPart.type), new ByteBuffer(bytes))
-  }
-  const merged = mergeRecords(scanned.records, patch, decode)
+  if (recordsPart?.kind !== 'records') throw new Error('The archive has no records')
+  const recordType = recordsPart.type
+  const decode = (bytes: Uint8Array): NodeChange =>
+    schema.decode(schema.definition(recordType), new ByteBuffer(bytes))
+  const records = scanned.records.map((entry) =>
+    entry.bindsPropertyTextAsString
+      ? { ...entry, value: encoded(codec, recordType, withFigmaTextBinding(decode(entry.value))) }
+      : entry
+  )
+  const merged = mergeRecords(records, patch, decode)
   const blobs = (type: string) => [
     ...scanned.blobs,
     ...patch.blobs.map((bytes) => encoded(codec, type, { bytes }))
@@ -243,9 +252,10 @@ export function patchFigMessage(
 }
 
 /**
- * The archive with the patch applied, in the archive's own schema, written as its reader asks for
- * it. The document is patched and compressed before this returns; the archive's images then pass
- * through as views of `bytes`, so a save holds them once.
+ * The archive with the patch applied, in the archive's own schema with what its records need added
+ * (`figWriteSchema`), written as its reader asks for it. The document is patched and compressed
+ * before this returns; the archive's images then pass through as views of `bytes`, so a save
+ * holds them once.
  */
 export function patchFigArchive(
   bytes: ArrayBuffer,
@@ -254,11 +264,13 @@ export function patchFigArchive(
   compress?: FigDataCompressor
 ): ReadableStream<Uint8Array> {
   const parts = readFigArchiveParts(bytes)
-  const kiwiData = patchFigMessage(parts.schemaDeflated, parts.dataRaw, patch)
+  // Widening only adds types, fields, and enum values, so the records copied as bytes read the same.
+  const schema = figWriteSchema(parts.schemaDeflated)
+  const kiwiData = patchFigMessage(schema.schema, parts.dataRaw, patch)
   const archiveImages = new Set(parts.images.map(([hash]) => hash))
   return streamFigArchive({
     canvasFig: buildFigKiwi(
-      parts.schemaDeflated,
+      schema.deflated,
       kiwiData,
       parts.figKiwiVersion,
       compress,
@@ -268,8 +280,8 @@ export function patchFigArchive(
     metaJSON: input.metaJSON,
     images: [
       ...parts.images.map(([name, data]) => ({ name: `images/${name}`, data })),
-      ...parts.videos.map(([name, data]) => ({ name: `videos/${name}`, data })),
       ...input.images.filter((image) => !archiveImages.has(image.name.replace(/^images\//, '')))
-    ]
+    ],
+    videos: parts.videos
   })
 }

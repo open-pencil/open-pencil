@@ -2,7 +2,7 @@ import { uniq } from 'es-toolkit'
 
 import type { SceneGraph } from '../graph'
 import type { Variable, VariableCollection, VariableValue } from '../types'
-import { mapVariableValueReferences } from '../variables/value'
+import { isUnsupportedVariableValue, mapVariableValueReferences } from '../variables/value'
 import { requireTransferReference as mapped } from './references'
 
 export interface VariableTransferReferences {
@@ -62,7 +62,16 @@ export function prepareVariableTransfer(
   assertUniqueMappings(references.modes, 'mode')
   const value = (input: VariableValue): VariableValue =>
     mapVariableValueReferences(
-      input,
+      // An expression OpenPencil keeps unread can name a variable left out of the copy, such as a
+      // PAINT one; that reference becomes unresolved, as the reader marks one it cannot resolve.
+      isUnsupportedVariableValue(input)
+        ? {
+            ...input,
+            references: input.references.map((id) =>
+              id !== null && references.variables.has(id) ? id : null
+            )
+          }
+        : input,
       (id) => mapped(references.variables, id, 'variable alias'),
       (id) => references.modes.get(id) ?? id
     )

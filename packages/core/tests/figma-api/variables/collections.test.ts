@@ -22,6 +22,10 @@ function tokens() {
   return { api, collection, mode, size, label, flag, color }
 }
 
+function sizingOf(node: { layoutSizingHorizontal: string; layoutSizingVertical: string }) {
+  return [node.layoutSizingHorizontal, node.layoutSizingVertical]
+}
+
 /** The tokens, plus a library's Brand collection as a file keeps its copy: keyed, unpublishable. */
 function withLibrary() {
   const context = tokens()
@@ -288,6 +292,32 @@ describe('node variable bindings', () => {
     expect(rect.width).toBe(4.5)
     expect(rect.boundVariables.width).toBeUndefined()
     rect.setBoundVariable('minWidth', null)
+  })
+
+  test('setBoundVariable fixes a hugging or filling side it sizes, as Figma does', () => {
+    const { api, size } = tokens()
+    const row = api.createFrame()
+    row.layoutMode = 'HORIZONTAL'
+    row.resize(400, 100)
+    const card = api.createFrame()
+    row.appendChild(card)
+    card.layoutSizingHorizontal = 'FILL'
+    const stack = api.createFrame()
+    stack.layoutMode = 'VERTICAL'
+    row.appendChild(stack)
+    stack.layoutSizingHorizontal = 'HUG'
+    stack.layoutSizingVertical = 'HUG'
+
+    card.setBoundVariable('width', size)
+    stack.setBoundVariable('height', size)
+    stack.setBoundVariable('minWidth', size)
+
+    expect(sizingOf(card)).toEqual(['FIXED', 'FIXED'])
+    expect(card.width).toBe(4.5)
+    expect(sizingOf(stack)).toEqual(['HUG', 'FIXED'])
+    card.setBoundVariable('width', null)
+    expect(sizingOf(card)).toEqual(['FIXED', 'FIXED'])
+    expect(card.width).toBe(4.5)
   })
 
   test('shows and unbinds by corner a uniform radius a file binds as one field', () => {

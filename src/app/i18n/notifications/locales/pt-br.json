@@ -7,6 +7,7 @@
   "copiedAs": "Copiado como {format}.",
   "copiedProperties": "Propriedades copiadas.",
   "tokensLeftOut": "Ficou de fora da folha de estilos: {names}.",
+  "exportLeftOut": "Deixado de fora de {file}: partes de {layers}.",
   "designTokensLeftOut": "Ficou de fora dos design tokens: {names}.",
   "designTokensAmbiguous": "Estes estilos se referem a uma variável cujo caminho outra coleção também tem, então outras ferramentas podem ler a errada: {names}.",
   "designTokensImported": "{count} design tokens importados.",
@@ -17,6 +18,7 @@
   "xPaths": "XPaths",
   "pngClipboardUnavailable": "A exportação de PNG para a área de transferência não está disponível neste navegador.",
   "openFileFailed": "Não foi possível abrir “{name}”: {error}",
+  "fileTooLargeForMemory": "o arquivo tem {size}, mais do que cabe na memória disponível. Feche outros documentos ou programas e tente novamente.",
   "openTourFailed": "Não foi possível abrir o tour: {error}",
   "viewDiagnostics": "Ver diagnóstico",
   "importedDOMCSS": "Documento DOM/CSS importado.",
@@ -38,10 +40,11 @@
   "openQueuedFilesFailed": "Não foi possível abrir os arquivos entregues ao OpenPencil: {error}",
   "saveFailedRetry": "Tentar salvar novamente",
   "savingDocument": "Salvando o documento…",
-  "fileChangedOnDisk": "“{name}” foi alterado no disco. Suas alterações não salvas são mantidas; salvar substitui o arquivo.",
+  "fileChangedOnDisk": "“{name}” foi alterado no disco. Suas alterações não salvas são mantidas; ao salvar, você será consultado antes de substituir o arquivo.",
   "reloadDiscardingChanges": "Recarregar",
   "autosaveFailed": "Não foi possível salvar “{name}”: {error}",
   "saveFailedTitle": "Não foi possível salvar “{name}”",
   "notifySaveFailed": "Falhas ao salvar",
-  "notifySaveFailedHint": "Não foi possível salvar automaticamente um documento aberto."
+  "notifySaveFailedHint": "Não foi possível salvar automaticamente um documento aberto.",
+  "unexpectedError": "Ocorreu um erro inesperado"
 }

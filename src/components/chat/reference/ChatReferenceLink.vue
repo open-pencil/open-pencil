@@ -5,10 +5,16 @@ import { chatReference } from '@/app/ai/chat/references/link'
 import { STREAMING_WORD_CLASS } from '@/app/shell/markdown/animate'
 import { MARKDOWN_ANIMATING } from '@/components/markdown/context'
 
-import ChatReferenceChip from './ChatReferenceChip.vue'
+import ChatReferenceInline from './ChatReferenceInline.vue'
 
-/** The `chat-reference` inline component that `referenceComponents` writes into a reply. */
-const { kind, target, label } = defineProps<{ kind: string; target: string; label: string }>()
+/** The `chat-reference` element `referencePlugin` makes of a reference link in a reply. */
+const {
+  kind,
+  target,
+  label,
+  before = '',
+  after = ''
+} = defineProps<{ kind: string; target: string; label: string; before?: string; after?: string }>()
 
 // A kind the chat does not know stays plain text.
 const reference = computed(() => chatReference(kind, target, label))
@@ -17,10 +23,12 @@ const animating = inject(MARKDOWN_ANIMATING, ref(false))
 </script>
 
 <template>
-  <ChatReferenceChip
+  <ChatReferenceInline
     v-if="reference"
     :reference="reference"
+    :before="before"
+    :after="after"
     :class="animating ? STREAMING_WORD_CLASS : undefined"
   />
-  <span v-else>{{ label }}</span>
+  <span v-else>{{ before }}{{ label }}{{ after }}</span>
 </template>
