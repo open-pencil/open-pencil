@@ -1,1 +1,1 @@
-- `openpencil` commands start faster: each loads only its own code, and the HTML engine only when a file needs it.
+- When `openpencil` runs as JavaScript, each command loads only its own code, and the HTML engine only when a file needs it, so commands start faster.
