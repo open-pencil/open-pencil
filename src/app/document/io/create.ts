@@ -35,6 +35,8 @@ export function createDocumentIOActions(
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
     hasUnsavedChanges: () => sourceActions.hasUnsavedChanges(),
+    getDocumentRevision: () => sourceActions.getDocumentRevision(),
+    getLastWriteTime: sourceState.getLastWriteTime,
     whenSavesSettled: () => sourceActions.whenSavesSettled(),
     markDocumentSaved: (modified) => {
       sourceActions.markDocumentSaved()

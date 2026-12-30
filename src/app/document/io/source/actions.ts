@@ -577,6 +577,7 @@ export function createDocumentSourceActions({
     saveFigFileAs: () => saveAndTrack(saveFigFileAs),
     whenSavesSettled,
     hasUnsavedChanges: changes.hasUnsavedChanges,
+    getDocumentRevision: changes.revision,
     hasUnsavedDocumentEdits: changes.hasUnsavedDocumentEdits,
     lastEditedAt: changes.editedAt,
     markDocumentSaved,
