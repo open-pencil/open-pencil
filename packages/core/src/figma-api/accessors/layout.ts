@@ -30,6 +30,7 @@ import {
 import { graphOf } from '#core/figma-api/graph'
 import { atLeast, finiteNumberSchema } from '#core/figma-api/schema'
 import { parseFigma } from '#core/figma-api/validation'
+import { newGridTracks } from '#core/layout/grid/edit'
 
 /** A guide in Figma's plugin shape, whether it was set that way or read from a file. */
 function figmaLayoutGrid(grid: LayoutGrid): Readonly<LayoutGrid> {
@@ -70,9 +71,14 @@ export function installLayoutNodeProxyAccessors(
       },
       set(this: ProxyThis, value: LayoutMode) {
         // A grid sizes to its tracks, so Figma fixes both axes; a flow keeps the sizing it had.
+        const node = raw(this, internals)
         const sizing =
-          value === 'GRID'
-            ? { primaryAxisSizing: 'FIXED' as const, counterAxisSizing: 'FIXED' as const }
+          value === 'GRID' && node.layoutMode !== 'GRID'
+            ? {
+                primaryAxisSizing: 'FIXED' as const,
+                counterAxisSizing: 'FIXED' as const,
+                ...newGridTracks(graphOf(this), node)
+              }
             : {}
         updateNode(this, internals, { layoutMode: value, ...sizing })
       }

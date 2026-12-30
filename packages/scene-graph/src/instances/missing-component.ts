@@ -85,7 +85,9 @@ export function adoptedMissingComponent(
   const saved = layer ? savedInstanceFields(layer) : {}
   const isSwapped = !layer || !isEqual(symbolID, savedMissingComponentId(layer))
   const hasOwnValues =
-    !layer || !isEqual(copy.componentPropertyAssignments, layer.componentPropertyAssignments)
+    !layer ||
+    layer.source.editedFields.includes('componentPropertyAssignments') ||
+    !isEqual(copy.componentPropertyAssignments, layer.componentPropertyAssignments)
   const kept = omit(saved, [
     ...(isSwapped ? DERIVED_FIELDS : []),
     ...(hasOwnValues ? (['componentPropAssignments'] as const) : [])

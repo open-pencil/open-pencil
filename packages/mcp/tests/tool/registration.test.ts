@@ -490,3 +490,12 @@ describe('tools for a kind of document', () => {
     expect(await list()).not.toContain('get_deck')
   })
 })
+
+test('a tool may answer with a plain value, as a script does', async () => {
+  const { call } = await server({ get_node: 'Screens' })
+
+  const result = await call('get_node', { id: '0:1' })
+
+  expect(result.isError).toBeFalsy()
+  expect(result.content[0]?.text).toBe('"Screens"')
+})

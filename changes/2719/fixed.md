@@ -1,0 +1,1 @@
+- An external file reload preserves edits made while the replacement document is loading.

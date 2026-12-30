@@ -442,6 +442,7 @@ export interface SceneNodeToKiwiOptions {
   fontDigestMap?: Map<string, Uint8Array>
   varIdToGuid?: Map<string, GUID>
   assignedGuidValues?: Set<string>
+  missingComponents?: ReadonlySet<string>
   runtime?: FigNodeChangeExportRuntime
   componentPropertyDefinitionsById?: ReadonlyMap<string, ComponentPropertyDefinition>
   modeIdToGuid?: Map<string, GUID>
@@ -451,6 +452,7 @@ export interface SceneNodeToKiwiOptions {
   slotContentRecords?: KiwiNodeChange[]
   /** Receives layers' keyframe tracks for the internal canvas (`placeKeyframeTracks`). */
   keyframeRecords?: KiwiNodeChange[]
+  wholeInteractionClaims?: boolean
   /** Plugin data a node is written with instead of its own, by node ID. */
   pluginDataOverrides?: ReadonlyMap<string, PluginDataEntry[]>
   recordOwners?: ReadonlyMap<string, string>
@@ -472,6 +474,7 @@ export function sceneNodeToKiwi(
     fontDigestMap,
     varIdToGuid,
     assignedGuidValues,
+    missingComponents,
     runtime = EMPTY_EXPORT_RUNTIME,
     componentPropertyDefinitionsById = buildComponentPropIndex(graph),
     modeIdToGuid,
@@ -479,6 +482,7 @@ export function sceneNodeToKiwi(
     propertyCopyGuids = new Map<string, GUID>(),
     slotContentRecords,
     keyframeRecords,
+    wholeInteractionClaims,
     pluginDataOverrides,
     recordOwners,
     orderKeys,
@@ -489,6 +493,7 @@ export function sceneNodeToKiwi(
     blobs,
     nodeIdToGuid,
     assignedGuidValues,
+    missingComponents,
     fontDigestMap,
     varIdToGuid,
     modeIdToGuid,
@@ -497,6 +502,7 @@ export function sceneNodeToKiwi(
     propertyCopyGuids,
     slotContentRecords,
     keyframeRecords,
+    wholeInteractionClaims,
     pluginDataOverrides,
     recordOwners,
     orderKeys,

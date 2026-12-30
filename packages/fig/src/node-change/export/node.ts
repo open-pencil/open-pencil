@@ -32,11 +32,13 @@ import type { GUID, Matrix, Vector } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { exportCanvasGuides } from '../canvas-guides'
+import { GENERATED_FRAMES_WRITTEN_AS_FRAMES } from '../generated/frames'
 import {
   derivedOutlines,
   instanceExportAddress,
   snapshotInstanceGeometry
 } from '../instance/geometry'
+import { serializeInteractions } from '../interactions/write'
 import { serializeMotionPresets } from '../motion/presets/write'
 import { serializeKeyframeTracks, serializeMotionTimeline } from '../motion/write'
 import { modeledEffectIndexes } from '../paint'
@@ -74,6 +76,7 @@ import {
 } from './context'
 import { generatedFrameRecord, writesGeneratedFrame } from './generated'
 import { writeOwnInstanceName } from './instance-name'
+import { interactionClaimOverrides } from './interaction-claims'
 import { namesMissingComponent } from './missing-component'
 import { mergeOverrides, serializeRuntimePropertyOverrides } from './override-claims'
 import { boundPropertyGuid, variantPropertyCopies, writtenSetProperties } from './property-copies'
@@ -185,6 +188,7 @@ function applyInstancePayload(
         ) as KiwiSymbolOverridePayload[]
       )
     }
+    mergeOverrides(symbolOverrides, interactionClaimOverrides(context, node, localIdCounter))
     mergeOverrides(
       symbolOverrides,
       serializeRuntimePropertyOverrides(context, node, localIdCounter, (target) =>
@@ -799,7 +803,7 @@ export function sceneNodeToKiwiWithContext(
     node.pluginData = withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.nodeType, node.type)
     applyStateGroup(context, node, nc)
   }
-  if (node.type === 'SPEC')
+  if (GENERATED_FRAMES_WRITTEN_AS_FRAMES.has(node.type))
     node.pluginData = withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.nodeType, node.type)
   if (nc.type === 'CANVAS') nc.pageType = 'DESIGN'
   if (node.type === 'BOOLEAN_OPERATION')
@@ -822,6 +826,7 @@ export function sceneNodeToKiwiWithContext(
   applyLibrarySourcePluginData(node)
   serializeNodeStatus(node, nc)
   serializeRelativeSizes(node)
+  serializeInteractions(context, node, nc, localIdCounter)
   serializeSlide(context, node, nc, localIdCounter)
   applyTextPathBoxPluginData(node, savedInFigmaBox(node))
   applyShapeTrackPluginData(node, context.varIdToGuid)

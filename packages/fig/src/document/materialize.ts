@@ -10,7 +10,6 @@ import { isInstanceLayerId, takeOverrideValuesFromLayers } from '@open-pencil/sc
 import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
-import { remapStyleRunReferences } from '@open-pencil/scene-graph/text'
 
 import { createGeneratedLinks } from '../instance-overrides/generated-frames'
 import {
@@ -29,7 +28,7 @@ import {
   mapInstanceSourceChildren,
   type MaterializedComponentOccurrence
 } from '../instance-overrides/source-children'
-import { nodeChangeToProps } from '../node-change'
+import { nodeChangeToLayer } from '../node-change'
 import { readGeneratedFrame } from '../node-change/generated/codecs'
 import {
   keyframeTracksOf,
@@ -50,6 +49,7 @@ import { foldVariantPropertyCopies, type PropertyCopies } from './component/link
 import { keepMissingComponent, missingComponentProps } from './component/missing'
 import { linkComponentPropertyValues, resolveVariantPropertyValues } from './component/values'
 import type { ComponentConstruction } from './components'
+import { linkToLayers } from './layer-links'
 import { applyDocumentMetadata } from './metadata'
 import { createArchiveDocumentReader, createDocumentReader } from './read'
 import { mergeSavedOrder } from './saved-order'
@@ -86,26 +86,28 @@ export function materializeDocument(
 }
 
 /**
- * Own parsed archive records; do not create a second full source tree. The graph's images are
- * views of `bytes`, which nothing may write to afterwards.
+ * Own parsed archive records; do not create a second full source tree. The graph's images and
+ * videos are views of `bytes`, which nothing may write to afterwards.
  */
 export function materializeFigArchive(
   bytes: ArrayBuffer,
   options: DocumentAssemblyOptions = {}
 ): AssemblyState {
-  const { reader, blobs, images } = createArchiveDocumentReader(bytes, options.pageIds)
-  return materializeReader(reader, blobs, withArchiveImages(options, images))
+  const archive = createArchiveDocumentReader(bytes, options.pageIds)
+  return materializeReader(archive.reader, archive.blobs, withArchiveMedia(options, archive))
 }
 
 export interface ReaderAssemblyOptions extends DocumentAssemblyOptions {
   archiveImages?: ReadonlyArray<[string, Uint8Array]>
+  archiveVideos?: ReadonlyArray<[string, Uint8Array]>
 }
 
-export function withArchiveImages(
+export function withArchiveMedia(
   options: DocumentAssemblyOptions,
-  archiveImages: Array<[string, Uint8Array]>
+  archive: { images: Array<[string, Uint8Array]>; videos: Array<[string, Uint8Array]> }
 ): ReaderAssemblyOptions {
-  return options.images ? options : { ...options, archiveImages }
+  const archiveImages = options.images ? undefined : archive.images
+  return { ...options, archiveImages, archiveVideos: archive.videos }
 }
 
 export interface AssemblyState {
@@ -230,6 +232,7 @@ function createAssemblyState(
   for (const [hash, bytes] of options.archiveImages ?? []) {
     graph.images.set(hash, bytes)
   }
+  graph.videos = new Map(options.archiveVideos)
   graph.applyImportedStateDuring(
     () =>
       materializeVariableResources(graph, reader.resources, {
@@ -402,7 +405,7 @@ function assembleReader(
       for (const child of occurrence.children) createShells(child, existingId)
       return
     }
-    const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs)
+    const { nodeType, props } = nodeChangeToLayer(occurrence.properties, blobs)
     Object.assign(props, motion(occurrence.properties, props.vectorNetwork ?? null))
     Object.assign(props, missingComponentProps(occurrence))
     if (nodeType === 'DOCUMENT' || nodeType === 'VARIABLE')
@@ -558,15 +561,9 @@ function assembleReader(
   links.link(graph, layerOf)
   for (const record of slides) linkSlideAnimations(graph, record, layerOf)
   // Layers and ranges name their styles by the styles' own IDs, which the records' GUIDs are,
-  // so only links to other layers are renamed to the layers this page added.
-  for (const node of layers.created()) {
-    if (node.styleRuns.length === 0) continue
-    node.styleRuns = remapStyleRunReferences(node.styleRuns, {
-      variable: (id) => id,
-      style: (id) => id,
-      node: (id) => sources.get(id) ?? id
-    })
-  }
+  // so only links to other layers, and interactions going to them, are renamed to the layers
+  // this page added.
+  for (const node of layers.created()) linkToLayers(node, (id) => sources.get(id) ?? id)
   // These passes apply to the nodes this page added, not to the whole graph.
   const materialized = layers.created()
   state.definitionTypes ??= seedDefinitionTypes(graph)

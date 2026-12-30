@@ -44,7 +44,10 @@ test('materializes separate occurrence nodes with direct component identities an
     expectDefined(components.get('7:156')),
     expectDefined(components.get('7:156'))
   ])
-  for (const node of result.nodes.values()) expect(node.source.id).toBeNull()
+  for (const node of result.nodes.values()) {
+    expect(node.source.id).toBeNull()
+    expect(node).not.toHaveProperty('nodeType')
+  }
 })
 
 test('materialized occurrences keep the order keys Figma saved', () => {
