@@ -5,6 +5,8 @@ import { straightNetwork } from '@open-pencil/scene-graph/vector-network'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { makeSceneGraph, firstPageId } from '@open-pencil/test-support/scene'
 
+import { renderNodeSVGElement } from '#core/io/formats/svg/export'
+
 import { exportSVG, exportSVGOrThrow, paths, renderNodesToSVGOrThrow, svgOf } from '../helpers'
 
 describe('renderNodesToSVG()', () => {
@@ -541,5 +543,41 @@ describe('renderNodesToSVG()', () => {
     expect(exportedPaths).toHaveLength(2)
     expect(exportedPaths[0]).toContain('fill-rule="evenodd"')
     expect(exportedPaths[1]).not.toContain('fill-rule=')
+  })
+
+  test('empty vector network regions do not fall back to a filled rectangle', () => {
+    const graph = makeSceneGraph('Page 1')
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
+      width: 100,
+      height: 100,
+      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
+    })
+    const emptyRegionVector = graph.createNode('VECTOR', frame.id, {
+      width: 80,
+      height: 40,
+      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+      vectorNetwork: {
+        vertices: [],
+        segments: [],
+        regions: [{ windingRule: 'NONZERO', loops: [] }]
+      }
+    })
+    const emptyNetworkVector = graph.createNode('VECTOR', frame.id, {
+      width: 80,
+      height: 40,
+      fills: [{ type: 'SOLID', color: { r: 0, g: 1, b: 0, a: 1 }, opacity: 1, visible: true }],
+      vectorNetwork: {
+        vertices: [],
+        segments: [],
+        regions: []
+      }
+    })
+
+    expect(renderNodeSVGElement(graph, emptyRegionVector, {})).toBeNull()
+    expect(renderNodeSVGElement(graph, emptyNetworkVector, {})).toBeNull()
+    const exported = exportSVGOrThrow(graph, [frame.id])
+    expect(exported).not.toMatch(/#ff0000/i)
+    expect(exported).not.toMatch(/#00ff00/i)
+    expect(exported).not.toContain('width="80"')
   })
 })

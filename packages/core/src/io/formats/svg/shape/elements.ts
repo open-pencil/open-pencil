@@ -123,7 +123,7 @@ function vectorElements(
   if (!stroked) appendAll(elements, endCapElements(node, strokeAttrs, ctx))
   if (network && !ctx.centredStrokes)
     appendAll(elements, vectorArrowHeads(node, network, strokeAttrs))
-  return elements.length > 0
+  return elements.length > 0 || network
     ? elements
     : [svg('rect', { width: round(node.width), height: round(node.height), ...common })]
 }
