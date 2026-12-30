@@ -60,21 +60,17 @@ test('a file that saved a component twice opens with it in its frame', async () 
 })
 
 test.each([
-  ['unchanged', () => undefined],
-  [
-    'with another layer edited',
-    (graph: SceneGraph) => graph.updateNode(layerNamed(graph, 'Shared').id, { opacity: 0.5 })
-  ],
-  [
-    'with the component edited',
-    (graph: SceneGraph) => graph.updateNode(layerNamed(graph, 'Button').id, { opacity: 0.5 })
-  ]
-])('a file that saved a component twice saves it once %s', async (_, edit) => {
+  { edited: null, saves: 'unchanged' },
+  { edited: 'Shared', saves: 'with another layer edited' },
+  { edited: 'Button', saves: 'with the component edited' }
+])('a file that saved a component twice saves it once $saves', async ({ edited }) => {
   const { bytes, frameId, buttonId } = await savedTwice()
   const graph = await open(bytes)
-  edit(graph)
+  if (edited) graph.updateNode(layerNamed(graph, edited).id, { opacity: 0.5 })
 
   const saved = recordsOf(await exportFigFile(graph))
   expect(parentsOf(saved, 'Button')).toEqual([frameId])
   expect(parentsOf(saved, 'Label')).toEqual([buttonId])
+  const faded = saved.filter((record) => record.opacity === 0.5).map((record) => record.name)
+  expect(faded).toEqual(edited ? [edited] : [])
 })

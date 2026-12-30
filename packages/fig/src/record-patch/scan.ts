@@ -11,7 +11,7 @@ import {
 } from '@open-pencil/kiwi/schema-runtime'
 
 import { readFigArchiveParts } from '../archive'
-import { guidKey, type RecordEntry } from './entry'
+import { guidKey, withoutRepeats, type RecordEntry } from './entry'
 import { bindsPropertyTextAsString } from './text-binding'
 
 type RecordHead = Omit<RecordEntry<Uint8Array>, 'value'> & {
@@ -133,12 +133,13 @@ function archiveCodec(schemaDeflated: Uint8Array): RuntimeCodec {
   return compileSchema(decodeBinarySchema(new ByteBuffer(inflateSync(schemaDeflated))))
 }
 
-/** An encoded archive's records with only the fields the page lookups read. */
+/** The records an encoded archive is read from, with only the fields the page lookups read. */
 export function scannedRecords(bytes: ArrayBuffer): NodeChange[] {
   const parts = readFigArchiveParts(bytes)
   const codec = archiveCodec(parts.schemaDeflated)
   const scanned = scanMessage(codec, parts.dataRaw, true)
-  return scanned.records.map(
+  const current = withoutRepeats(scanned.records).filter((entry) => !entry.deleted)
+  return current.map(
     (entry) =>
       ({
         guid: entry.guid,

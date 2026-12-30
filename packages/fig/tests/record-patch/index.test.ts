@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { parseFigBuffer, readStreamBytes, writeFigArchive, writeFigContainer } from '#fig/index'
 import {
   type FigRecordFieldPatch,
   figArchiveRecordInfo,
+  figArchiveRecordPages,
   figComponentUsePages,
   figRecordPages,
   patchFigArchive,
@@ -413,6 +415,18 @@ describe('text an older OpenPencil bound to a property', () => {
     const { bytes, encoded } = saved(records)
     expect(bytes).toEqual(encoded(records))
   })
+})
+
+test('an archive finds the page of the record it reads, past a deleted one with its GUID', async () => {
+  const archive = await figArchiveOf([
+    record(0, null, { type: 'DOCUMENT' }),
+    record(1, 0, { type: 'CANVAS' }),
+    record(2, 0, { type: 'CANVAS' }),
+    record(3, 2),
+    record(3, 1),
+    record(3, 2, { phase: 'REMOVED' })
+  ])
+  expect(figArchiveRecordPages(archive, ['1:3'])).toEqual(['1:1'])
 })
 
 describe('writing the patched archive', () => {
