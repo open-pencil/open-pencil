@@ -99,7 +99,7 @@ describe.each(CARD_DOCUMENTS)(
       const snapshot = await copied(editor, 'Code')
       editor.deleteSelected()
       selectSlot(editor)
-      editor.pasteSnapshot(snapshot)
+      await editor.pasteSnapshot(snapshot)
       expect(pageLayers(graph)).toContain('COMPONENT_RENDER Code')
       expect(layersIn(graph, slotOf(graph).id)).toEqual(['RECTANGLE Default'])
       expect(pageLayers(await reopen(graph))).toEqual(pageLayers(graph))
