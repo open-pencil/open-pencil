@@ -182,7 +182,8 @@ export function takenCopyOverrides(
         : copy.id
     const target = (named: string) => {
       const followed = followedLayerId(graph, { id }, named)
-      return graph.isDescendant(followed, copy.id) ? named : followed
+      const isInCopy = followed !== copy.id && graph.isDescendant(followed, copy.id)
+      return isInCopy ? named : followed
     }
     setInstanceOverride(taken, path, field, retargetedOverride(field, value, target))
   })
