@@ -8,6 +8,7 @@
   "copiedProperties": "Eigenschaften kopiert.",
   "pngClipboardUnavailable": "Der PNG-Export in die Zwischenablage ist in diesem Browser nicht verfügbar.",
   "openFileFailed": "„{name}“ konnte nicht geöffnet werden: {error}",
+  "fileTooLargeForMemory": "Die Datei ist {size} groß und passt nicht in den verfügbaren Speicher. Schließen Sie andere Dokumente oder Programme und versuchen Sie es erneut.",
   "openTourFailed": "Die Tour konnte nicht geöffnet werden: {error}",
   "viewDiagnostics": "Diagnose anzeigen",
   "importedDOMCSS": "DOM/CSS-Dokument importiert.",
