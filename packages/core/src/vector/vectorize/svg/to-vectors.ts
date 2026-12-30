@@ -5,17 +5,15 @@
  * reflect the input pixel size. Scale path data from the SVG coordinate space
  * (viewBox, else width/height) into the target node bounds before parsing.
  */
-import svgpath from 'svgpath'
-
 import type { Fill, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { parseCSSURLs, parsePaintFallback } from '@open-pencil/scene-graph/css'
-import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
+import { computeAccurateBounds, computeBounds } from '@open-pencil/scene-graph/geometry'
 import type { IconPaint } from '@open-pencil/scene-graph/icons'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
-import type { Color, Rect, Size, Vector } from '@open-pencil/scene-graph/primitives'
+import type { Color, Rect, Size } from '@open-pencil/scene-graph/primitives'
 
 import { createPathStroke } from '#core/icons/path-style'
 import { extractSVGContent, isSVGPathShown, type SVGContent } from '#core/icons/svg'
@@ -24,13 +22,13 @@ import { parseSVGSize, parseSVGViewBox } from '#core/io/formats/svg/metadata'
 
 import { type ClipCache, type VectorizedClip, vectorizeClips } from './clips'
 import { resolveGradientFill } from './gradients'
-import { type VectorizedMask, unionPathBounds, vectorizeMasks } from './masks'
+import { type VectorizedMask, vectorizeMasks } from './masks'
 import {
   type SVGViewportMapping,
   applySVGTransformToPath,
-  mapSVGPathToViewport,
   placeSVGPath,
   resolveSVGViewportMapping,
+  svgPlacementMatrix,
   svgStrokeScale,
   svgViewportAttributes
 } from './transform'
@@ -175,7 +173,7 @@ export function vectorizeSVGContent(
         ? resolveGradientFill(paint, gradients, transform, viewport, pathBounds)
         : null
     )
-    const clips = path.clipPaths && vectorizeClips(path.clipPaths, viewport, pathBounds, clipCache)
+    const clips = path.clipPaths && vectorizeClips(path.clipPaths, viewport, [network], clipCache)
     vectorized.push({ vectorNetwork: network, ...paints, clips, elements: path.elements })
   }
 
@@ -190,13 +188,20 @@ export function vectorizeSVGContent(
         ...piece,
         runs: piece.runs.map((run) => ({ ...run, fills: resolveTextFill(run, defaultColor) }))
       })),
-      matrix: transformMatrix(text.transform, viewport),
-      clips: text.clipPaths && vectorizeClips(text.clipPaths, viewport, null, clipCache),
+      matrix: svgPlacementMatrix(text.transform, viewport),
+      clips: text.clipPaths && vectorizeClips(text.clipPaths, viewport, [], clipCache),
       elements: text.elements,
       pathIndex: text.pathIndex
     })),
     contentBounds: unionPathBounds(vectorized.filter(isSVGPathShown))
   }
+}
+
+function unionPathBounds(paths: readonly VectorizedPath[]): Rect {
+  const rects = paths
+    .map((path) => computeAccurateBounds(path.vectorNetwork))
+    .filter((bounds) => bounds.width > 0 && bounds.height > 0)
+  return computeBounds(rects)
 }
 
 /** SVG markup as vectors in `bounds`, its viewBox mapped as the outermost `<svg>` says. */
@@ -219,28 +224,6 @@ export function svgToVectorPaths(
     options?.preserveAspectRatio ? attributes : { ...attributes, preserveAspectRatio: 'none' }
   )
   return vectorizeSVGContent(content, viewport, options?.defaultColor)
-}
-
-/** The matrix taking an element's own coordinates, under `transform`, into the target space. */
-function transformMatrix(transform: string | null, viewport: SVGViewportMapping): Mat3 {
-  const points: Vector[] = []
-  svgpath(mapSVGPathToViewport(applySVGTransformToPath('M0 0M1 0M0 1', transform), viewport))
-    .abs()
-    .iterate((segment) => {
-      if (segment[0] === 'M') points.push({ x: segment[1], y: segment[2] })
-    })
-  const [origin = { x: 0, y: 0 }, unitX = { x: 1, y: 0 }, unitY = { x: 0, y: 1 }] = points
-  return [
-    unitX.x - origin.x,
-    unitY.x - origin.x,
-    origin.x,
-    unitX.y - origin.y,
-    unitY.y - origin.y,
-    origin.y,
-    0,
-    0,
-    1
-  ]
 }
 
 function resolveTextFill(run: SVGTextRun, defaultColor: string): Fill[] {

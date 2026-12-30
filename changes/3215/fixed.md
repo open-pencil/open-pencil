@@ -1,1 +1,2 @@
-- SVG import places a clip on a `<use>` where browsers do, leaves out text inside a `<clipPath>`, and no longer fails on a clip that refers to itself.
+- SVG import places a clip on a `<use>` where browsers do, turns a clip in box fractions with the shape it clips, leaves out text inside a `<clipPath>`, and no longer fails on a clip that refers to itself.
+- SVG import sizes and places shapes and text given in percentages by the viewport, as browsers do.

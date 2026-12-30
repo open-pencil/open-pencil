@@ -1,10 +1,10 @@
 import { expect } from 'bun:test'
 
-import { expectRgbaPixels } from '#core-tests/canvas/helpers'
 import { compact } from 'es-toolkit/array'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { createOffscreenRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
+import { renderNodesToPixels } from '@open-pencil/core/io/formats/raster'
 import { createSVGNodes, type SVGImportOptions } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -38,35 +38,20 @@ export function layerTree(svg: string): string[] {
 
 export type RGBA = [number, number, number, number]
 
-/** Draws imported SVG at `width` by `height` on transparency, as unpremultiplied RGBA pixels. */
-export async function createSVGRenderer(width: number, height: number) {
+/** Draws imported SVG at 1x on transparency, as unpremultiplied RGBA pixels. */
+export async function createSVGRenderer() {
   const ck = await getCanvasKit()
-  const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(width, height), 'surface'))
-  await renderer.loadFonts()
+  const renderer = expectDefined(await createOffscreenRenderer(ck), 'renderer')
   const renderSVG = async (svg: string, options?: SVGImportOptions): Promise<Uint8Array> => {
     const graph = new SceneGraph()
     const page = expectDefined(graph.getPages()[0], 'page')
     const root = expectDefined(createSVGNodes(graph, page.id, svg, options), 'imported SVG root')
     await renderer.prepareForExport(graph, page.id, [root.id])
-    renderer.pageId = page.id
-    const canvas = renderer.surface.getCanvas()
-    canvas.clear(ck.TRANSPARENT)
-    renderer.renderSceneToCanvas(canvas, graph, page.id)
-    renderer.surface.flush()
-    const image = renderer.surface.makeImageSnapshot()
-    try {
-      return expectRgbaPixels(
-        image.readPixels(0, 0, {
-          width,
-          height,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-      ).slice()
-    } finally {
-      image.delete()
-    }
+    const pixels = renderNodesToPixels(ck, renderer, graph, page.id, [root.id], {
+      scale: 1,
+      colorSpace: 'srgb'
+    })
+    return expectDefined(pixels, 'pixels').data
   }
   return { renderSVG, destroy: () => renderer.destroy() }
 }

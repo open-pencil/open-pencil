@@ -36,11 +36,8 @@ export interface Scope {
   useStack: ReadonlySet<Element>
   /** Drawn through `<use>` or inside a `<clipPath>`, so ids name the source, not this copy. */
   referenced: boolean
-  /**
-   * The viewport of the nearest nested `<svg>`, which percentages inside it refer to; unset inside
-   * the outermost, whose viewport they refer to.
-   */
-  viewport?: Partial<Size>
+  /** The viewport percentages refer to: the nearest nested `<svg>`'s, or the outermost's. */
+  viewport: Partial<Size>
 }
 
 export function elementLayer(
@@ -48,14 +45,14 @@ export function elementLayer(
   element: Element,
   kind: SVGElementLayer['kind'],
   scope: Pick<Scope, 'presentation' | 'referenced'>,
-  { clip, mask }: { clip: number | null; mask: SVGMaskInfo | null }
+  { clip, mask, hidden }: { clip: number | null; mask: SVGMaskInfo | null; hidden: boolean }
 ): SVGElementLayer {
   return {
     key: traversal.nextKey++,
     kind,
     name: scope.referenced ? null : element.getAttribute('id') || null,
     opacity: opacityValue(inlineStyles(element).get('opacity') ?? element.getAttribute('opacity')),
-    visible: presentationVisible(scope.presentation),
+    visible: !hidden && presentationVisible(scope.presentation),
     clip,
     mask
   }

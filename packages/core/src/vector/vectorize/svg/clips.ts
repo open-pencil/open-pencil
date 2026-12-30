@@ -1,11 +1,10 @@
-import svgpath from 'svgpath'
-
 import type { VectorNetwork } from '@open-pencil/scene-graph'
 import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
-import type { Rect } from '@open-pencil/scene-graph/primitives'
+import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
-import type { IconPathInfo, SVGClipPathInfo, SVGClipPathRegion } from '#core/icons/types'
+import type { IconPathInfo, SVGClipPathRegion } from '#core/icons/types'
 
+import { objectBoxMatrix } from './boxes'
 import { type SVGViewportMapping, applySVGTransformToPath, mapSVGPathToViewport } from './transform'
 
 export interface VectorizedClip {
@@ -20,48 +19,41 @@ export interface VectorizedClip {
 export type ClipCache = WeakMap<NonNullable<IconPathInfo['clipPaths']>, VectorizedClip[]>
 
 /**
- * Clip regions as networks in the target space. An objectBoundingBox clip follows the bounds of
- * what it clips, which text has only once laid out, so without bounds such a clip has no shapes.
+ * Clip regions as networks in the target space. An objectBoundingBox clip follows the box of
+ * `clipped`, what it clips. Text has a box only once laid out, so without one such a clip has no
+ * shapes.
  */
 export function vectorizeClips(
   clipPaths: NonNullable<IconPathInfo['clipPaths']>,
   viewport: SVGViewportMapping,
-  objectBounds: Rect | null,
+  clipped: readonly VectorNetwork[],
   cache: ClipCache
 ): VectorizedClip[] {
   const hasObjectBoundingBoxClip = clipPaths.some(({ units }) => units === 'objectBoundingBox')
   const cached = hasObjectBoundingBoxClip ? undefined : cache.get(clipPaths)
   if (cached) return cached
-  const clips = clipPaths.map((clipRegion) => ({
-    id: clipRegion.id,
-    visible: clipRegion.visible,
-    shapes:
-      clipRegion.units === 'objectBoundingBox' && !objectBounds
-        ? []
-        : clipRegion.paths.map((clipPath) => ({
-            network: clipNetwork(clipPath, clipRegion.units, viewport, objectBounds),
-            visible: clipPath.visible
-          }))
+  const clips = clipPaths.map((region) => ({
+    id: region.id,
+    visible: region.visible,
+    shapes: clipShapes(region, viewport, clipped)
   }))
   if (!hasObjectBoundingBoxClip) cache.set(clipPaths, clips)
   return clips
 }
 
-function clipNetwork(
-  clipPath: SVGClipPathInfo,
-  units: SVGClipPathRegion['units'],
+function clipShapes(
+  { paths, units, space }: SVGClipPathRegion,
   viewport: SVGViewportMapping,
-  objectBounds: Rect | null
-): VectorNetwork {
-  let clipData = applySVGTransformToPath(clipPath.d, clipPath.transform ?? null)
-  if (units === 'objectBoundingBox' && objectBounds) {
-    clipData = svgpath(clipData)
-      .scale(objectBounds.width, objectBounds.height)
-      .translate(objectBounds.x, objectBounds.y)
-      .toString()
-    return parseSVGPath(clipData, clipPath.fillRule, { includeOpenRegions: true })
-  }
-  return parseSVGPath(mapSVGPathToViewport(clipData, viewport), clipPath.fillRule, {
-    includeOpenRegions: true
+  clipped: readonly VectorNetwork[]
+): VectorizedClip['shapes'] {
+  const inBox = units === 'objectBoundingBox'
+  const box = inBox ? objectBoxMatrix(clipped, space, viewport) : null
+  if (inBox && !box) return []
+  return paths.map(({ d, fillRule, transform, visible }) => {
+    const drawn = applySVGTransformToPath(d, transform ?? null)
+    const network = parseSVGPath(box ? drawn : mapSVGPathToViewport(drawn, viewport), fillRule, {
+      includeOpenRegions: true
+    })
+    return { network: box ? transformVectorNetwork(box, network) : network, visible }
   })
 }

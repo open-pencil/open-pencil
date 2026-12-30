@@ -10,7 +10,7 @@ import {
 const WIDTH = 160
 const HEIGHT = 48
 
-const { renderSVG, destroy } = await createSVGRenderer(WIDTH, HEIGHT)
+const { renderSVG, destroy } = await createSVGRenderer()
 afterAll(destroy)
 
 function pixelAt(pixels: Uint8Array, x: number, y: number): RGBA {

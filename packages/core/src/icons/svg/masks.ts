@@ -56,13 +56,14 @@ const DEFAULT_EXTENT = 1.2
 /**
  * The region a `<mask>` works in, past which it hides everything (CSS Masking 1 §8.2): fractions
  * of the masked element's box, or with `maskUnits="userSpaceOnUse"` lengths under `transform`,
- * whose percentages take `viewport`. Null when it has no size to work in.
+ * whose percentages take `viewport`. `empty` when it has no size, which hides everything, and null
+ * when its size is not known.
  */
 export function maskRegion(
   mask: Element,
   transform: string | null,
   viewport: Partial<Size>
-): SVGClipPathRegion | null {
+): SVGClipPathRegion | 'empty' | null {
   const units =
     mask.getAttribute('maskUnits') === 'userSpaceOnUse' ? 'userSpaceOnUse' : 'objectBoundingBox'
   const read = (name: string, size: number | undefined, initial: number): number | null => {
@@ -77,7 +78,8 @@ export function maskRegion(
   const y = read('y', viewport.height, DEFAULT_MARGIN)
   const width = read('width', viewport.width, DEFAULT_EXTENT)
   const height = read('height', viewport.height, DEFAULT_EXTENT)
-  if (x === null || y === null || !width || !height || width < 0 || height < 0) return null
+  if (x === null || y === null || width === null || height === null) return null
+  if (width <= 0 || height <= 0) return 'empty'
   return {
     id: 'region',
     paths: [
@@ -89,6 +91,7 @@ export function maskRegion(
       }
     ],
     units,
+    space: transform,
     visible: true
   }
 }

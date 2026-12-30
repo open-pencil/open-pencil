@@ -4,6 +4,7 @@ import { dimension } from '@open-pencil/scene-graph/css'
 import { parseSVGViewBoxValue } from '@open-pencil/scene-graph/parse-path'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 
+import { num } from './presentation'
 import type { Traversal } from './scope'
 
 /**
@@ -29,4 +30,19 @@ export function outermostViewport(traversal: Traversal): Partial<Size> {
     width: viewBox?.width ?? lengthAttribute(svg, 'width') ?? undefined,
     height: viewBox?.height ?? lengthAttribute(svg, 'height') ?? undefined
   }
+}
+
+/**
+ * A coordinate or size of a shape or text as a number, a percentage taking `size`, the viewport's
+ * along its axis, where that is known.
+ */
+export function coordinate(
+  element: Element,
+  name: string,
+  size: number | undefined,
+  fallback = 0
+): number {
+  const isPercentage = element.getAttribute(name)?.trim().endsWith('%') === true
+  const resolved = isPercentage ? lengthAttribute(element, name, size) : null
+  return resolved ?? num(element, name, fallback)
 }

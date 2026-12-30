@@ -20,7 +20,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 const SIZE = 100
 
-const { renderSVG, destroy } = await createSVGRenderer(SIZE, SIZE)
+const { renderSVG, destroy } = await createSVGRenderer()
 afterAll(destroy)
 
 const RED_BOX = '<rect id="box" width="100" height="100" fill="red" mask="url(#m)"/>'
@@ -219,6 +219,88 @@ describe('SVG masks draw as browsers draw them', () => {
     expect(outside).toEqual(HIDDEN)
   })
 
+  test('hides everything through a region without a size', async () => {
+    const [middle] = await drawnAt(
+      svg('<mask id="m" width="0"><rect width="100" height="100" fill="white"/></mask>'),
+      [[50, 50]]
+    )
+    expect(middle).toEqual(HIDDEN)
+  })
+
+  test('turns a region and content in box fractions with the element they mask', async () => {
+    const half = '<rect width="0.5" height="1" fill="white"/>'
+    const box =
+      '<rect x="20" y="30" width="60" height="40" fill="red" transform="rotate(90 50 50)" mask="url(#m)"/>'
+    for (const mask of [
+      `<mask id="m" maskContentUnits="objectBoundingBox">${half}</mask>`,
+      '<mask id="m" x="0" y="0" width="0.5" height="1"><rect width="100" height="100" fill="white"/></mask>'
+    ]) {
+      const [top, bottom] = await drawnAt(svg(mask, box), [
+        [50, 35],
+        [50, 65]
+      ])
+      expectPixelNear(top, RED)
+      expect(bottom).toEqual(HIDDEN)
+    }
+  })
+
+  test('leaves out a region that a rotated element stays inside', () => {
+    const tree = layerTree(
+      svg(
+        '<mask id="m"><rect width="100" height="100" fill="white"/></mask>',
+        '<rect x="30" y="30" width="40" height="40" transform="rotate(45 50 50)" mask="url(#m)"/>'
+      )
+    )
+    expect(tree.filter((line) => line.includes('region'))).toEqual([])
+  })
+
+  test.each([
+    [
+      'a rotated element whose corners reach past it',
+      '<rect y="-50" width="100" height="150" fill="white"/>',
+      '<g transform="rotate(45 50 20)"><circle cx="50" cy="20" r="30" mask="url(#m)"/></g>'
+    ],
+    [
+      'text masked by text',
+      '<text x="5" y="60" fill="white">MMM</text>',
+      '<text x="5" y="60" mask="url(#m)">MMM</text>'
+    ],
+    [
+      'a mitered corner',
+      '<rect width="100" height="100" fill="white"/>',
+      '<path d="M35 10L50 34L65 10" fill="none" stroke="red" stroke-width="10" mask="url(#m)"/>'
+    ]
+  ])('keeps a region that may cut %s', (_, content, body) => {
+    const tree = layerTree(
+      svg(
+        `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="40">${content}</mask>`,
+        body
+      )
+    )
+    expect(tree.filter((line) => line.includes('"region"'))).toHaveLength(1)
+  })
+
+  test('ignores hidden artwork when it reads a mask and what it masks', async () => {
+    const [half] = await drawnAt(
+      svg(
+        '<mask id="m"><rect width="100" height="100" fill="white" fill-opacity="0.5"/><rect width="9" height="9" display="none"/></mask>'
+      ),
+      [[50, 50]]
+    )
+    expectPixelNear(half, [255, 0, 0, 128])
+    const [, right] = await drawnAt(
+      svg(
+        '<mask id="m" maskContentUnits="objectBoundingBox"><rect width="0.5" height="1" fill="white"/></mask>',
+        '<g mask="url(#m)"><rect width="100" height="100" fill="red"/><text display="none">x</text></g>'
+      ),
+      [
+        [25, 50],
+        [75, 50]
+      ]
+    )
+    expect(right).toEqual(HIDDEN)
+  })
+
   test('takes paint from the elements around the mask, black without any', async () => {
     const box = '<rect width="100" height="100" fill="red" mask="url(#m)"/>'
     const mask = '<mask id="m"><rect width="100" height="100"/></mask>'
@@ -307,5 +389,46 @@ describe('SVG clips', () => {
       '      VECTOR "Vector" 0,0 50x100',
       '    VECTOR "Vector" 0,0 100x100'
     ])
+  })
+
+  test('turns a clip in box fractions with the shape it clips', async () => {
+    const [top, bottom] = await drawnAt(
+      svg(
+        '<clipPath id="c" clipPathUnits="objectBoundingBox"><rect width="0.5" height="1"/></clipPath>',
+        '<rect x="20" y="30" width="60" height="40" fill="red" transform="rotate(90 50 50)" clip-path="url(#c)"/>'
+      ),
+      [
+        [50, 35],
+        [50, 65]
+      ]
+    )
+    expectPixelNear(top, RED)
+    expect(bottom).toEqual(HIDDEN)
+  })
+})
+
+describe('SVG percentages', () => {
+  test.each([
+    ['a shape', '', '<rect width="100%" height="50%" fill="red"/>'],
+    [
+      'a clip',
+      '<clipPath id="e"><rect width="100%" height="50%"/></clipPath>',
+      '<rect width="200" height="200" fill="red" clip-path="url(#e)"/>'
+    ],
+    [
+      'a mask',
+      '<mask id="e"><rect width="100%" height="50%" fill="white"/></mask>',
+      '<rect width="200" height="200" fill="red" mask="url(#e)"/>'
+    ]
+  ])('take the size of the viewport in %s', async (_, defs, body) => {
+    const [inside, below] = await drawnAt(
+      `<svg viewBox="0 0 200 200" width="100" height="100"><defs>${defs}</defs>${body}</svg>`,
+      [
+        [90, 40],
+        [90, 60]
+      ]
+    )
+    expectPixelNear(inside, RED)
+    expect(below).toEqual(HIDDEN)
   })
 })

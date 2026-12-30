@@ -99,6 +99,8 @@ export interface SVGMaskInfo {
   paths: IconPathInfo[]
   texts: SVGTextInfo[]
   contentUnits: SVGClipPathRegion['units']
+  /** The transform into the user space of the element, along whose axes its box is measured. */
+  space: string | null
   /** The mask's `x`, `y`, `width`, and `height`, past which it hides everything. */
   region: SVGClipPathRegion | null
   /** False when the `<mask>` itself is hidden, so it masks nothing, as in Figma. */
@@ -149,6 +151,8 @@ export interface SVGClipPathRegion {
   id: string
   paths: SVGClipPathInfo[]
   units: 'userSpaceOnUse' | 'objectBoundingBox'
+  /** The transform into the user space of what it clips, along whose axes its box is measured. */
+  space: string | null
   /** False when the `<clipPath>` itself is hidden: Figma's mask is then hidden and clips nothing. */
   visible: boolean
 }

@@ -2,10 +2,10 @@ import type { Element, Node } from '@xmldom/xmldom'
 
 import type { SVGTextInfo, SVGTextPiece, SVGTextRun } from '#core/icons/types'
 
+import { coordinate } from './lengths'
 import {
   isElement,
   normalizeSVGPaint,
-  num,
   opacityValue,
   presentationFor,
   type PresentationAttributes
@@ -91,10 +91,11 @@ function collapseWhitespace(piece: SVGTextPiece): SVGTextPiece {
 
 /** The pieces of a `<text>` element, split where a `<tspan>` moves the text position. */
 export function collectTextPieces(element: Element, scope: Scope): SVGTextPiece[] {
+  const { width, height } = scope.viewport
   const pieces: SVGTextPiece[] = []
   let current: SVGTextPiece = {
-    x: num(element, 'x'),
-    y: num(element, 'y'),
+    x: coordinate(element, 'x', width),
+    y: coordinate(element, 'y', height),
     direction: scope.presentation.direction,
     anchor: anchor(scope.presentation),
     runs: []
@@ -110,8 +111,12 @@ export function collectTextPieces(element: Element, scope: Scope): SVGTextPiece[
       if (MOVES.some((name) => child.hasAttribute(name))) {
         pieces.push(current)
         current = {
-          x: child.hasAttribute('x') ? num(child, 'x') : current.x + num(child, 'dx'),
-          y: child.hasAttribute('y') ? num(child, 'y') : current.y + num(child, 'dy'),
+          x: child.hasAttribute('x')
+            ? coordinate(child, 'x', width)
+            : current.x + coordinate(child, 'dx', width),
+          y: child.hasAttribute('y')
+            ? coordinate(child, 'y', height)
+            : current.y + coordinate(child, 'dy', height),
           direction: style.direction,
           anchor: anchor(style),
           runs: []

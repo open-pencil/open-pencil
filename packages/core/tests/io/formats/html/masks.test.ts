@@ -47,9 +47,15 @@ describe('CSS mask icons', () => {
     expect(paints.every((paint) => paint.color?.r === 1 && paint.color.g === 0)).toBe(true)
   })
 
-  test('keeps the colors of a mask inside the SVG an element is masked with', async () => {
-    const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><mask id='m'><path fill='white' d='M0 0h24v24H0z'/><path fill='black' d='M6 6h12v12H6z'/></mask><path fill='black' mask='url(#m)' d='M0 0h24v24H0z'/></svg>"
+  test.each([
+    ['its own', "<mask id='m'><path fill='black' d='M0 0h24v24H0z'/></mask>"],
+    ['inherited', "<mask id='m'><path d='M0 0h24v24H0z'/></mask>"],
+    [
+      'prefixed',
+      "<s:mask xmlns:s='http://www.w3.org/2000/svg' id='m'><path fill='black' d='M0 0h24v24H0z'/></s:mask>"
+    ]
+  ])('keeps the %s colors of a mask inside the SVG an element is masked with', async (_, mask) => {
+    const icon = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>${mask}<path mask='url(#m)' d='M0 0h24v24H0z'/></svg>`
     const masked = element(
       {
         ...box(24, 24),
@@ -61,7 +67,6 @@ describe('CSS mask icons', () => {
     const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
     const vectors = [...graph.getAllNodes()].filter((node) => node.type === 'VECTOR')
     expect(vectors.map(({ fills }) => fills[0]?.color)).toEqual([
-      { r: 1, g: 1, b: 1, a: 1 },
       { r: 0, g: 0, b: 0, a: 1 },
       { r: 1, g: 0, b: 0, a: 1 }
     ])

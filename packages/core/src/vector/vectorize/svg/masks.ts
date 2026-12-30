@@ -1,17 +1,20 @@
-import type { Fill } from '@open-pencil/scene-graph'
+import type { Fill, VectorNetwork } from '@open-pencil/scene-graph'
 import {
   computeAccurateBounds,
-  computeBounds,
   intersectVisualBounds,
   rectToVisualBounds,
+  strokeOverflow,
   unionVisualBounds,
   type VisualBounds
 } from '@open-pencil/scene-graph/geometry'
-import type { Color, Rect } from '@open-pencil/scene-graph/primitives'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import type { Color } from '@open-pencil/scene-graph/primitives'
+import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
 import { isSVGPathShown } from '#core/icons/svg'
 import type { SVGElementLayer, SVGMaskInfo } from '#core/icons/types'
 
+import { objectBoxMatrix } from './boxes'
 import { type VectorizedClip, vectorizeClips } from './clips'
 import type { SVGVectorizeResult, VectorizedPath } from './to-vectors'
 import type { SVGViewportMapping } from './transform'
@@ -31,14 +34,7 @@ type DrawMask = (
   viewport: SVGViewportMapping
 ) => SVGVectorizeResult
 
-export function unionPathBounds(paths: readonly Pick<VectorizedPath, 'vectorNetwork'>[]): Rect {
-  const rects = paths
-    .map((path) => computeAccurateBounds(path.vectorNetwork))
-    .filter((bounds) => bounds.width > 0 && bounds.height > 0)
-  return computeBounds(rects)
-}
-
-/** An element with a mask, and the paths and texts drawn in it. */
+/** An element with a mask, and the shown paths and texts drawn in it. */
 interface MaskedElement {
   key: number
   mask: SVGMaskInfo
@@ -58,38 +54,63 @@ function maskedElements(
       masked.set(key, entry)
       return [entry]
     })
-  for (const path of paths) for (const entry of enclosing(path.elements)) entry.paths.push(path)
-  for (const text of texts) for (const entry of enclosing(text.elements)) entry.hasText = true
+  for (const path of paths) {
+    const entries = enclosing(path.elements)
+    if (isSVGPathShown(path)) for (const entry of entries) entry.paths.push(path)
+  }
+  for (const text of texts) {
+    const entries = enclosing(text.elements)
+    if (isSVGPathShown(text)) for (const entry of entries) entry.hasText = true
+  }
   return [...masked.values()]
 }
 
-/** The unit square over `box`, which content in fractions of a box is drawn through. */
-function boxViewport({ x, y, width, height }: Rect): SVGViewportMapping {
+/** A viewport drawing content in fractions of a box through `box`, the box's matrix. */
+function boxViewport([a, c, e, b, d, f]: Mat3): SVGViewportMapping {
   return {
     space: { x: 0, y: 0, width: 1, height: 1 },
-    scaleX: width,
-    scaleY: height,
-    offsetX: x,
-    offsetY: y,
-    transform: null
+    scaleX: 1,
+    scaleY: 1,
+    offsetX: 0,
+    offsetY: 0,
+    transform: `matrix(${a} ${b} ${c} ${d} ${e} ${f})`
   }
 }
 
-/** How far the shown paths draw, strokes included, or null when none does. */
-function drawnBounds(paths: readonly VectorizedPath[]): VisualBounds | null {
+/** How far `paths` draw under `matrix`, strokes included, or null when there are none. */
+function drawnBounds(paths: readonly VectorizedPath[], matrix: Mat3): VisualBounds | null {
   let bounds: VisualBounds | null = null
-  for (const path of paths) {
-    if (!isSVGPathShown(path)) continue
-    const own = rectToVisualBounds(computeAccurateBounds(path.vectorNetwork))
-    const reach = (path.strokes.at(0)?.weight ?? 0) / 2
+  for (const { vectorNetwork, strokes } of paths) {
+    const own = rectToVisualBounds(
+      computeAccurateBounds(transformVectorNetwork(matrix, vectorNetwork))
+    )
+    const reach = strokeOverflow(strokes, undefined, vectorNetwork)
+    const reachX = reach * Math.hypot(matrix[0], matrix[1])
+    const reachY = reach * Math.hypot(matrix[3], matrix[4])
     bounds = unionVisualBounds(bounds, {
-      minX: own.minX - reach,
-      minY: own.minY - reach,
-      maxX: own.maxX + reach,
-      maxY: own.maxY + reach
+      minX: own.minX - reachX,
+      minY: own.minY - reachY,
+      maxX: own.maxX + reachX,
+      maxY: own.maxY + reachY
     })
   }
   return bounds
+}
+
+/** The matrix taking a region's rectangle, wherever its transform puts it, to the unit square. */
+function toRegionSquare({ vertices }: VectorNetwork): Mat3 | null {
+  const [origin, alongX, , alongY] = vertices
+  return Matrix.invert([
+    alongX.x - origin.x,
+    alongY.x - origin.x,
+    origin.x,
+    alongX.y - origin.y,
+    alongY.y - origin.y,
+    origin.y,
+    0,
+    0,
+    1
+  ])
 }
 
 /** Rounding a mask's region to its drawing, as exporters do, cuts off nothing that shows. */
@@ -103,22 +124,26 @@ const REGION_TOLERANCE = 0.1
 function cuttingRegion(
   { mask, paths, hasText }: MaskedElement,
   content: SVGVectorizeResult,
-  viewport: SVGViewportMapping,
-  box: Rect | null
+  viewport: SVGViewportMapping
 ): VectorizedClip | null {
   if (!mask.region) return null
-  const [region] = vectorizeClips([mask.region], viewport, box, new WeakMap())
-  if (region.shapes.length === 0) return null
-  const limit = rectToVisualBounds(computeAccurateBounds(region.shapes[0].network))
-  const masked = hasText ? null : drawnBounds(paths)
-  const masking = content.texts.length > 0 ? null : drawnBounds(content.paths)
+  const networks = hasText ? [] : paths.map((path) => path.vectorNetwork)
+  const [region] = vectorizeClips([mask.region], viewport, networks, new WeakMap())
+  const matrix = region.shapes.length > 0 ? toRegionSquare(region.shapes[0].network) : null
+  if (!matrix) return null
+  const maskHasText = content.texts.some(isSVGPathShown)
+  if (hasText && maskHasText) return region
+  const masked = hasText ? null : drawnBounds(paths, matrix)
+  const masking = maskHasText ? null : drawnBounds(content.paths.filter(isSVGPathShown), matrix)
   const shown = masked && masking ? intersectVisualBounds(masked, masking) : (masked ?? masking)
   if (!shown) return null
+  const marginX = REGION_TOLERANCE * Math.hypot(matrix[0], matrix[1])
+  const marginY = REGION_TOLERANCE * Math.hypot(matrix[3], matrix[4])
   const inside =
-    shown.minX >= limit.minX - REGION_TOLERANCE &&
-    shown.minY >= limit.minY - REGION_TOLERANCE &&
-    shown.maxX <= limit.maxX + REGION_TOLERANCE &&
-    shown.maxY <= limit.maxY + REGION_TOLERANCE
+    shown.minX >= -marginX &&
+    shown.minY >= -marginY &&
+    shown.maxX <= 1 + marginX &&
+    shown.maxY <= 1 + marginY
   return inside ? null : region
 }
 
@@ -135,7 +160,9 @@ function isWhite({ r, g, b }: Color): boolean {
  * is opaque, so such a mask is its alpha mask. The canvas, as Figma, counts the opacity of a
  * luminance mask twice, which would show a quarter of what half-opaque white shows in SVG.
  */
-function isTranslucentWhite({ paths, texts, masks }: SVGVectorizeResult): boolean {
+function isTranslucentWhite(content: SVGVectorizeResult): boolean {
+  const paths = content.paths.filter(isSVGPathShown)
+  const texts = content.texts.filter(isSVGPathShown)
   if (paths.some((path) => path.tint.length > 0)) return false
   const paints = [
     ...paths.flatMap((path) => [...path.fills, ...path.strokes]),
@@ -146,7 +173,7 @@ function isTranslucentWhite({ paths, texts, masks }: SVGVectorizeResult): boolea
   if (!paints.every((paint) => paintColors(paint).every(isWhite))) return false
   const elements = [...paths, ...texts].flatMap((drawn) => drawn.elements)
   return (
-    masks.size > 0 ||
+    content.masks.size > 0 ||
     elements.some((element) => element.opacity < 1) ||
     paints.some((paint) => paint.opacity < 1 || paintColors(paint).some((color) => color.a < 1))
   )
@@ -165,18 +192,18 @@ export function vectorizeMasks(
 ): ReadonlyMap<number, VectorizedMask> {
   const masks = new Map<number, VectorizedMask>()
   for (const masked of maskedElements(paths, texts)) {
-    const { key, mask, hasText } = masked
-    const bounds = hasText ? null : unionPathBounds(masked.paths)
-    const box = bounds && bounds.width > 0 && bounds.height > 0 ? bounds : null
+    const { key, mask } = masked
+    const networks = masked.hasText ? [] : masked.paths.map((path) => path.vectorNetwork)
     const inBox = mask.contentUnits === 'objectBoundingBox'
+    const box = inBox ? objectBoxMatrix(networks, mask.space, viewport) : null
     if (inBox && !box) continue
-    const content = draw(mask, inBox && box ? boxViewport(box) : viewport)
+    const content = draw(mask, box ? boxViewport(box) : viewport)
     if (content.paths.length === 0 && content.texts.length === 0) continue
     masks.set(key, {
       ...content,
       type: mask.type === 'LUMINANCE' && isTranslucentWhite(content) ? 'ALPHA' : mask.type,
       visible: mask.visible,
-      region: cuttingRegion(masked, content, viewport, box)
+      region: cuttingRegion(masked, content, viewport)
     })
   }
   return masks

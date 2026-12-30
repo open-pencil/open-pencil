@@ -10,7 +10,7 @@ import { parseSVGFragment } from '#core/io/formats/svg/document'
 import { parseSVGGradients, type SVGGradients } from '#core/vector/vectorize/svg/gradients'
 import { resolveSVGViewportMapping } from '#core/vector/vectorize/svg/transform'
 
-import { lengthAttribute, outermostViewport } from './svg/lengths'
+import { coordinate, lengthAttribute, outermostViewport } from './svg/lengths'
 import { maskContentPresentation, maskReference, maskRegion, maskType } from './svg/masks'
 import {
   combinedTransform,
@@ -18,12 +18,12 @@ import {
   inlineStyles,
   isElement,
   normalizeSVGPaint,
-  num,
   opacityValue,
   presentationFor,
   presentationVisible
 } from './svg/presentation'
 import { elementLayer, type Scope, type Traversal } from './svg/scope'
+import { SHAPE_NAMES, shapeToD } from './svg/shapes'
 import { textInfo } from './svg/text'
 import type {
   IconPathInfo,
@@ -41,77 +41,7 @@ interface SVGElementInput {
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
 
-const SHAPE_NAMES = new Set(['path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline'])
 const NON_RENDERED_CONTAINERS = new Set(['defs', 'clipPath', 'mask', 'symbol'])
-
-function circleToD(element: Element): string | null {
-  const cx = num(element, 'cx')
-  const cy = num(element, 'cy')
-  const r = num(element, 'r')
-  return r > 0
-    ? `M${cx - r},${cy}A${r},${r},0,1,0,${cx + r},${cy}A${r},${r},0,1,0,${cx - r},${cy}Z`
-    : null
-}
-
-function ellipseToD(element: Element): string | null {
-  const cx = num(element, 'cx')
-  const cy = num(element, 'cy')
-  const rx = num(element, 'rx')
-  const ry = num(element, 'ry')
-  return rx > 0 && ry > 0
-    ? `M${cx - rx},${cy}A${rx},${ry},0,1,0,${cx + rx},${cy}A${rx},${ry},0,1,0,${cx - rx},${cy}Z`
-    : null
-}
-
-function rectToD(element: Element): string | null {
-  const x = num(element, 'x')
-  const y = num(element, 'y')
-  const width = num(element, 'width')
-  const height = num(element, 'height')
-  if (width <= 0 || height <= 0) return null
-  const rx = Math.min(num(element, 'rx'), width / 2)
-  const ry = Math.min(num(element, 'ry', rx), height / 2)
-  if (rx > 0 || ry > 0) {
-    const arcX = rx || ry
-    const arcY = ry || rx
-    return `M${x + arcX},${y}H${x + width - arcX}A${arcX},${arcY},0,0,1,${x + width},${y + arcY}V${y + height - arcY}A${arcX},${arcY},0,0,1,${x + width - arcX},${y + height}H${x + arcX}A${arcX},${arcY},0,0,1,${x},${y + height - arcY}V${y + arcY}A${arcX},${arcY},0,0,1,${x + arcX},${y}Z`
-  }
-  return `M${x},${y}H${x + width}V${y + height}H${x}Z`
-}
-
-function pointsToD(element: Element, close: boolean): string | null {
-  const points = element.getAttribute('points')
-  if (!points) return null
-  const values = points
-    .trim()
-    .split(/[\s,]+/)
-    .map(Number)
-  if (values.length < 4 || values.length % 2 !== 0) return null
-  let path = `M${values[0]},${values[1]}`
-  for (let index = 2; index < values.length; index += 2) {
-    path += `L${values[index]},${values[index + 1]}`
-  }
-  return close ? `${path}Z` : path
-}
-
-function shapeToD(tagName: string, element: Element): string | null {
-  switch (tagName) {
-    case 'circle':
-      return circleToD(element)
-    case 'ellipse':
-      return ellipseToD(element)
-    case 'rect':
-      return rectToD(element)
-    case 'line':
-      return `M${num(element, 'x1')},${num(element, 'y1')}L${num(element, 'x2')},${num(element, 'y2')}`
-    case 'polygon':
-      return pointsToD(element, true)
-    case 'polyline':
-      return pointsToD(element, false)
-    default:
-      return null
-  }
-}
 
 function appendShapePath(
   tagName: string,
@@ -120,7 +50,8 @@ function appendShapePath(
   layer: SVGElementLayer,
   result: IconPathInfo[]
 ): void {
-  const pathData = tagName === 'path' ? element.getAttribute('d') : shapeToD(tagName, element)
+  const pathData =
+    tagName === 'path' ? element.getAttribute('d') : shapeToD(tagName, element, scope.viewport)
   if (!pathData) return
   const { presentation } = scope
   const strokeWidth = Number.parseFloat(presentation.strokeWidth)
@@ -166,8 +97,7 @@ function symbolViewBox(use: Element, target: Element, traversal: Traversal): str
 /** Where a nested `<svg>` draws its content, and the viewport its content's percentages refer to. */
 interface NestedViewport {
   transform: string | null
-  /** Unset inside the outermost `<svg>`, whose viewport percentages refer to. */
-  viewport?: Partial<Size>
+  viewport: Partial<Size>
   /** The nested `<svg>`'s viewport, which clips what it draws unless its overflow shows. */
   clip?: SVGClipPathRegion
 }
@@ -222,6 +152,7 @@ function nestedSVGViewport(
             }
           ],
           units: 'userSpaceOnUse',
+          space: parent,
           visible: true
         }
       : undefined
@@ -236,10 +167,10 @@ function nestedSVGViewport(
  * How a `<use>` moves what it draws by its `x` and `y`, which its `clip-path` and `mask` move
  * with; empty for any other element.
  */
-function useOffset(element: Element): string {
+function useOffset(element: Element, viewport: Partial<Size>): string {
   if ((element.localName || element.tagName) !== 'use') return ''
-  const x = num(element, 'x')
-  const y = num(element, 'y')
+  const x = coordinate(element, 'x', viewport.width)
+  const y = coordinate(element, 'y', viewport.height)
   return x !== 0 || y !== 0 ? `translate(${x} ${y})` : ''
 }
 
@@ -254,7 +185,7 @@ function collectUsePaths(
   const target = id ? traversal.elementsById.get(id) : null
   const placed = [
     scope.transform,
-    useOffset(element),
+    useOffset(element, scope.viewport),
     target ? symbolViewBox(element, target, traversal) : ''
   ]
   const transform = compact(placed).join(' ') || null
@@ -271,14 +202,14 @@ function collectUsePaths(
 function collectClipPath(
   value: string | null,
   parentTransform: string | null,
-  useStack: Scope['useStack'],
+  scope: Pick<Scope, 'useStack' | 'viewport'>,
   traversal: Traversal
 ): SVGClipPathRegion | null {
   const [id] = parseCSSURLReferences(value ?? undefined)
   const target = id ? traversal.elementsById.get(id) : null
   if (!target || (target.localName || target.tagName) !== 'clipPath') return null
   // A clip that leads back to itself, through its shapes or a mask, clips nothing.
-  if (useStack.has(target)) return null
+  if (scope.useStack.has(target)) return null
 
   const units =
     target.getAttribute('clipPathUnits') === 'objectBoundingBox'
@@ -292,8 +223,9 @@ function collectClipPath(
       transform: units === 'objectBoundingBox' ? null : parentTransform,
       clipPaths: [],
       elements: [],
-      useStack: new Set([...useStack, target]),
-      referenced: true
+      useStack: new Set([...scope.useStack, target]),
+      referenced: true,
+      viewport: scope.viewport
     },
     // Only a clip's shapes are read; its text is no layer of the artwork around it.
     { ...traversal, texts: [] },
@@ -308,23 +240,27 @@ function collectClipPath(
       visible: isSVGPathShown(path)
     })),
     units,
+    space: parentTransform,
     visible: presentationVisible(presentationFor(target, DEFAULT_PRESENTATION))
   }
 }
 
 /**
  * The `<mask>` an element refers to, its content placed under `transform`, the element's own user
- * space; null when it names none, or one that leads back to itself. The content is read as
- * artwork of its own, with the gradients, groups, clips, and masks it draws with.
+ * space; null when it names none, or one that leads back to itself, and `hides-all` for one whose
+ * region has no size. The content is read as artwork of its own, with the gradients, groups,
+ * clips, and masks it draws with.
  */
 function collectMask(
   element: Element,
   transform: string | null,
   scope: Pick<Scope, 'useStack' | 'viewport'>,
   traversal: Traversal
-): SVGMaskInfo | null {
+): SVGMaskInfo | 'hides-all' | null {
   const target = maskReference(element, traversal)
   if (!target || scope.useStack.has(target)) return null
+  const region = maskRegion(target, transform, scope.viewport)
+  if (region === 'empty') return 'hides-all'
   const contentUnits =
     target.getAttribute('maskContentUnits') === 'objectBoundingBox'
       ? 'objectBoundingBox'
@@ -350,7 +286,8 @@ function collectMask(
     paths,
     texts,
     contentUnits,
-    region: maskRegion(target, transform, scope.viewport ?? outermostViewport(traversal)),
+    space: transform,
+    region,
     visible: presentationVisible(presentationFor(target, DEFAULT_PRESENTATION))
   }
 }
@@ -380,14 +317,15 @@ function elementPlacement(
   if (element === traversal.viewport) return around
   const own = combinedTransform(inherited.transform, element)
   if (!isNestedSVG(element, traversal)) return { ...around, transform: own }
-  return nestedSVGViewport(own, element, inherited.viewport ?? outermostViewport(traversal))
+  return nestedSVGViewport(own, element, inherited.viewport)
 }
 
 /**
  * The mask an element shows through and the clip regions its content is drawn in: those around
- * it, its `clip-path`'s, and a nested `<svg>`'s viewport, inside its `clip-path` when it has one. `clip` is the index of the
- * element's own and `innerClip` the viewport's under it; the array is the inherited one where
- * nothing is added, which clip geometry is cached by.
+ * it, its `clip-path`'s, and a nested `<svg>`'s viewport, inside its `clip-path` when it has one.
+ * `clip` is the index of the element's own and `innerClip` the viewport's under it; the array is
+ * the inherited one where nothing is added, which clip geometry is cached by. `hidden` is set when
+ * the mask lets nothing of the element show.
  */
 function elementClipping(
   element: Element,
@@ -397,17 +335,23 @@ function elementClipping(
 ) {
   // A `<mask>`'s own `clip-path` and `mask` do nothing, as browsers draw it.
   if (isMaskRoot(element, traversal)) {
-    return { clipPaths: inherited.clipPaths, clip: null, innerClip: null, mask: null }
+    return {
+      clipPaths: inherited.clipPaths,
+      clip: null,
+      innerClip: null,
+      mask: null,
+      hidden: false
+    }
   }
   // A nested `<svg>`'s `clip-path` and `mask` are in the space they are referenced from, its
   // parent's, before its viewport moves its content.
   const nested = isNestedSVG(element, traversal)
   const own = nested ? combinedTransform(inherited.transform, element) : transform
-  const clipSpace = compact([own, useOffset(element)]).join(' ') || null
+  const clipSpace = compact([own, useOffset(element, inherited.viewport)]).join(' ') || null
   const clipPath = collectClipPath(
     element.getAttribute('clip-path'),
     clipSpace,
-    inherited.useStack,
+    inherited,
     traversal
   )
   const outerClip = clipPath ?? viewportClip ?? null
@@ -415,11 +359,14 @@ function elementClipping(
   const clipPaths = outerClip
     ? compact([...inherited.clipPaths, outerClip, innerClip])
     : inherited.clipPaths
+  const mask = collectMask(element, clipSpace, inherited, traversal)
+  const hidden = mask === 'hides-all'
   return {
     clipPaths,
     clip: outerClip ? inherited.clipPaths.length : null,
     innerClip,
-    mask: collectMask(element, clipSpace, inherited, traversal)
+    mask: hidden ? null : mask,
+    hidden
   }
 }
 
@@ -468,7 +415,12 @@ function collectPaths(
   // mask, or opacity.
   const layer = elementLayer(traversal, element, 'group', scope, clipping)
   const isLayer =
-    tagName === 'g' || nested || clip !== null || mask !== null || (layer.opacity !== 1 && !isRoot)
+    tagName === 'g' ||
+    nested ||
+    clip !== null ||
+    mask !== null ||
+    clipping.hidden ||
+    (layer.opacity !== 1 && !isRoot)
   const viewportLayer = innerClip && {
     key: traversal.nextKey++,
     kind: 'group' as const,
@@ -548,7 +500,8 @@ function collectDocument(root: Element): SVGContent {
       clipPaths: [],
       elements: [],
       useStack: new Set(),
-      referenced: false
+      referenced: false,
+      viewport: outermostViewport(traversal)
     },
     traversal,
     paths
