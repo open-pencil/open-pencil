@@ -37,6 +37,7 @@ import {
   instanceExportAddress,
   snapshotInstanceGeometry
 } from '../instance/geometry'
+import { serializeInteractions } from '../interactions/write'
 import { serializeMotionPresets } from '../motion/presets/write'
 import { serializeKeyframeTracks, serializeMotionTimeline } from '../motion/write'
 import { modeledEffectIndexes } from '../paint'
@@ -74,6 +75,7 @@ import {
 } from './context'
 import { generatedFrameRecord, writesGeneratedFrame } from './generated'
 import { writeOwnInstanceName } from './instance-name'
+import { interactionClaimOverrides } from './interaction-claims'
 import { namesMissingComponent } from './missing-component'
 import { mergeOverrides, serializeRuntimePropertyOverrides } from './override-claims'
 import { boundPropertyGuid, variantPropertyCopies, writtenSetProperties } from './property-copies'
@@ -185,6 +187,7 @@ function applyInstancePayload(
         ) as KiwiSymbolOverridePayload[]
       )
     }
+    mergeOverrides(symbolOverrides, interactionClaimOverrides(context, node, localIdCounter))
     mergeOverrides(
       symbolOverrides,
       serializeRuntimePropertyOverrides(context, node, localIdCounter, (target) =>
@@ -822,6 +825,7 @@ export function sceneNodeToKiwiWithContext(
   applyLibrarySourcePluginData(node)
   serializeNodeStatus(node, nc)
   serializeRelativeSizes(node)
+  serializeInteractions(context, node, nc, localIdCounter)
   serializeSlide(context, node, nc, localIdCounter)
   applyTextPathBoxPluginData(node, savedInFigmaBox(node))
   applyShapeTrackPluginData(node, context.varIdToGuid)

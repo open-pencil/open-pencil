@@ -314,6 +314,19 @@ describe('the HTML engine runtime', () => {
     }
   })
 
+  test("reports a presentation attribute's url() into the page as its fragment", async () => {
+    const html =
+      '<svg><g id="g" clip-path="url(#clip)"><path id="a" fill="url(#fade)" stroke="url(#edge) red" d="M0 0h1v1z"/></g></svg>'
+    for (const baseURL of [undefined, 'https://example.test/page.html']) {
+      const document = await styled(html, baseURL)
+      const style = (id: string) => elementById(document, id).computedStyle ?? {}
+
+      expect(style('g')['clip-path']).toBe('url("#clip")')
+      expect(style('a').fill).toBe('url("#fade")')
+      expect(style('a').stroke).toBe('url("#edge") rgb(255, 0, 0)')
+    }
+  })
+
   test("reports a linked stylesheet's url() into the page as its fragment", async () => {
     const runtime = createHTMLEngineRuntime({
       engine: engineWithInter,
