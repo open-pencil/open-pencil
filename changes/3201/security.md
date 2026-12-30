@@ -1,0 +1,1 @@
+- The Linux app no longer loses its D-Bus connection or runs out of memory over a single malformed or oversized D-Bus message.
