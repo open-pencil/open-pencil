@@ -1,0 +1,1 @@
+- Prototype interactions from Figma are part of the document: copied screens link to each other's copies, and instances follow their component's interactions while keeping their own changes. Preview does not play them yet.
