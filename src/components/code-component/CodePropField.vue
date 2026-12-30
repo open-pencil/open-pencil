@@ -9,8 +9,10 @@ import AppInput from '@/components/ui/input/AppInput.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
 /**
- * One prop of a code component, edited as its kind: text and JSON commit on change or Enter, a
- * number as any number field does, a boolean toggles. JSON that does not parse is not committed.
+ * The value control of one prop of a code component, in the right column of its row, as an
+ * instance property's is: text and JSON commit on change or Enter, a number as any number field
+ * does, a boolean toggles. JSON that does not parse is not committed, and JSON cleared takes the
+ * prop off, which leaves the component its default.
  */
 const { control } = defineProps<{ control: CodePropControl }>()
 const emit = defineEmits<{ update: [value: unknown] }>()
@@ -39,6 +41,11 @@ function commit() {
     emit('update', draft.value)
     return
   }
+  if (draft.value.trim() === '') {
+    invalid.value = false
+    emit('update', undefined)
+    return
+  }
   const parsed = v.safeParse(jsonSchema, draft.value)
   invalid.value = !parsed.success
   if (parsed.success) emit('update', parsed.output)
@@ -46,13 +53,14 @@ function commit() {
 </script>
 
 <template>
-  <AppSwitch
-    v-if="control.kind === 'toggle'"
-    :label="control.name"
-    :model-value="control.value === true"
-    :data-property="`code-prop-${control.name}`"
-    @update:model-value="emit('update', $event)"
-  />
+  <div v-if="control.kind === 'toggle'" class="flex">
+    <AppSwitch
+      :label="control.name"
+      :model-value="control.value === true"
+      :data-property="`code-prop-${control.name}`"
+      @update:model-value="emit('update', $event)"
+    />
+  </div>
   <NumberField
     v-else-if="control.kind === 'number'"
     :model-value="typeof control.value === 'number' ? control.value : 0"
