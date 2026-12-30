@@ -6,6 +6,7 @@ import {
   ownOverrides,
   parseInstanceLayerId
 } from '@open-pencil/scene-graph/instances'
+import { resolvedInteractions } from '@open-pencil/scene-graph/interactions'
 import { layerDependencies } from '@open-pencil/scene-graph/transfer'
 import {
   captureAppliedBoundPaints,
@@ -60,6 +61,9 @@ export function captureClipboardSnapshot(
     // A connector taken without its instance follows the layers it followed there.
     if (node.type === 'CONNECTOR' && address && !owners.has(address.owner))
       Object.assign(tree, structuredClone(resolvedEnds(graph, node)))
+    // So does what a layer taken without its instance goes to in a prototype.
+    if (node.interactions.length > 0 && address && !owners.has(address.owner))
+      tree.interactions = resolvedInteractions(graph, node)
     if (owner && address) {
       tree.source = structuredClone(adoptedMissingComponent(graph, node)) ?? tree.source
       tree.instanceOverrides = ownOverrides(

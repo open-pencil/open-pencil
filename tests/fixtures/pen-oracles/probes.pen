@@ -504,6 +504,201 @@
           ]
         },
         {
+          "type": "frame",
+          "id": "tW3sa",
+          "name": "P Shadows",
+          "x": 1440,
+          "y": 420,
+          "width": 660,
+          "height": 110,
+          "fill": "#FFFFFF",
+          "layout": "none",
+          "children": [
+            {
+              "type": "rectangle",
+              "id": "kD5pq",
+              "name": "translucent fill",
+              "x": 20,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "fill": "#3366FF55",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              }
+            },
+            {
+              "type": "ellipse",
+              "id": "mR8vb",
+              "name": "translucent ellipse",
+              "x": 125,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "fill": "#3366FF55",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              }
+            },
+            {
+              "type": "rectangle",
+              "id": "nT2xc",
+              "name": "faded layer",
+              "x": 230,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "fill": "#3366FF",
+              "opacity": 0.4,
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              }
+            },
+            {
+              "type": "rectangle",
+              "id": "pV6yd",
+              "name": "bare outline",
+              "x": 335,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "stroke": "#CC0000",
+              "strokeWidth": 4,
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              }
+            },
+            {
+              "type": "frame",
+              "id": "qX9ze",
+              "name": "translucent child",
+              "x": 440,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "layout": "none",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "rZ3wf",
+                  "name": "child",
+                  "x": 10,
+                  "y": 10,
+                  "width": 40,
+                  "height": 30,
+                  "fill": "#00AA5588"
+                }
+              ]
+            },
+            {
+              "type": "rectangle",
+              "id": "sB7ug",
+              "name": "translucent fill and outline",
+              "x": 545,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "fill": "#3366FF55",
+              "stroke": "#CC0000",
+              "strokeWidth": 4,
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "zN4st",
+          "name": "P Nested outline shadow",
+          "x": 1440,
+          "y": 560,
+          "width": 200,
+          "height": 110,
+          "fill": "#FFFFFF",
+          "layout": "none",
+          "children": [
+            {
+              "type": "frame",
+              "id": "uC4th",
+              "name": "outline child",
+              "x": 20,
+              "y": 20,
+              "width": 70,
+              "height": 60,
+              "layout": "none",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "offset": {
+                  "x": 6,
+                  "y": 8
+                },
+                "blur": 10,
+                "color": "#000000CC"
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "vD8rj",
+                  "name": "child",
+                  "x": 10,
+                  "y": 10,
+                  "width": 50,
+                  "height": 40,
+                  "stroke": "#CC0000",
+                  "strokeWidth": 4
+                }
+              ]
+            }
+          ]
+        },
+        {
           "id": "G1aH4g",
           "type": "frame",
           "x": 0,
@@ -1361,6 +1556,237 @@
                   "height": 30
                 }
               ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "wF5kh",
+          "name": "P Filled space between",
+          "x": 1440,
+          "y": 700,
+          "width": 660,
+          "height": 230,
+          "fill": "#FFFFFF",
+          "layout": "none",
+          "children": [
+            {
+              "type": "frame",
+              "id": "xG9ln",
+              "name": "both fill",
+              "x": 20,
+              "y": 20,
+              "width": 300,
+              "height": 40,
+              "fill": "#EEEEEE",
+              "gap": 8,
+              "padding": 8,
+              "justifyContent": "space_between",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "yH3mp",
+                  "name": "yH3mp",
+                  "width": "fill_container",
+                  "height": 20,
+                  "fill": "#3366FF"
+                },
+                {
+                  "type": "rectangle",
+                  "id": "zJ7nq",
+                  "name": "zJ7nq",
+                  "width": "fill_container",
+                  "height": 20,
+                  "fill": "#3366FF"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "aK2pr",
+              "name": "one fills",
+              "x": 340,
+              "y": 20,
+              "width": 300,
+              "height": 40,
+              "fill": "#EEEEEE",
+              "gap": 8,
+              "padding": 8,
+              "justifyContent": "space_between",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "bL6qs",
+                  "name": "bL6qs",
+                  "width": "fill_container",
+                  "height": 20,
+                  "fill": "#3366FF"
+                },
+                {
+                  "type": "rectangle",
+                  "id": "cM9rt",
+                  "name": "cM9rt",
+                  "width": 50,
+                  "height": 20,
+                  "fill": "#3366FF"
+                },
+                {
+                  "type": "rectangle",
+                  "id": "dN4su",
+                  "name": "dN4su",
+                  "width": 50,
+                  "height": 20,
+                  "fill": "#3366FF"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "eP8tv",
+              "name": "hidden fill",
+              "x": 20,
+              "y": 80,
+              "width": 300,
+              "height": 40,
+              "fill": "#EEEEEE",
+              "gap": 8,
+              "padding": 8,
+              "justifyContent": "space_between",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "fQ2uw",
+                  "name": "fQ2uw",
+                  "width": 50,
+                  "height": 20,
+                  "fill": "#3366FF"
+                },
+                {
+                  "type": "rectangle",
+                  "id": "gR6vx",
+                  "name": "gR6vx",
+                  "width": "fill_container",
+                  "height": 20,
+                  "fill": "#3366FF",
+                  "enabled": false
+                },
+                {
+                  "type": "rectangle",
+                  "id": "hS9wy",
+                  "name": "hS9wy",
+                  "width": 50,
+                  "height": 20,
+                  "fill": "#3366FF"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "jT4xz",
+              "name": "only heights fill",
+              "x": 340,
+              "y": 80,
+              "width": 300,
+              "height": 40,
+              "fill": "#EEEEEE",
+              "gap": 8,
+              "padding": 8,
+              "justifyContent": "space_between",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "kU8ya",
+                  "name": "kU8ya",
+                  "width": 50,
+                  "height": "fill_container",
+                  "fill": "#3366FF"
+                },
+                {
+                  "type": "rectangle",
+                  "id": "lV2zb",
+                  "name": "lV2zb",
+                  "width": 50,
+                  "height": "fill_container",
+                  "fill": "#3366FF"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "mW6ac",
+              "name": "component",
+              "x": 20,
+              "y": 140,
+              "width": 300,
+              "height": 40,
+              "fill": "#EEEEEE",
+              "gap": 8,
+              "padding": 8,
+              "justifyContent": "space_between",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "nX9bd",
+                  "name": "nX9bd",
+                  "width": "fill_container",
+                  "height": 20,
+                  "fill": "#3366FF"
+                },
+                {
+                  "type": "rectangle",
+                  "id": "oY4ce",
+                  "name": "oY4ce",
+                  "width": 50,
+                  "height": 20,
+                  "fill": "#3366FF"
+                }
+              ],
+              "reusable": true
+            },
+            {
+              "type": "ref",
+              "id": "pZ8df",
+              "ref": "mW6ac",
+              "name": "fixed by the instance",
+              "x": 340,
+              "y": 140,
+              "descendants": {
+                "nX9bd": {
+                  "width": 50
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "rA2eg",
+              "name": "column",
+              "x": 560,
+              "y": 185,
+              "width": 80,
+              "height": 36,
+              "fill": "#EEEEEE",
+              "gap": 6,
+              "padding": 4,
+              "justifyContent": "space_between",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "sB6fh",
+                  "name": "sB6fh",
+                  "width": 24,
+                  "height": "fill_container",
+                  "fill": "#3366FF"
+                },
+                {
+                  "type": "rectangle",
+                  "id": "tC9gj",
+                  "name": "tC9gj",
+                  "width": 24,
+                  "height": "fill_container",
+                  "fill": "#3366FF"
+                }
+              ],
+              "layout": "vertical"
             }
           ]
         },

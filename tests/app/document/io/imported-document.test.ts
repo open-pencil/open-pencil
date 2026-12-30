@@ -20,13 +20,47 @@ test('cancelled imported-document staging preserves the live graph', async () =>
   )
   const preparation = controller.begin({ kind: 'document-open' })
   preparation.cancel()
+  const release = spyOn(liveEditor, 'releaseGraphResources')
 
-  await expect(applyImportedDocument(liveEditor, imported, preparation)).rejects.toHaveProperty(
-    'name',
-    'AbortError'
+  try {
+    await expect(applyImportedDocument(liveEditor, imported, preparation)).rejects.toHaveProperty(
+      'name',
+      'AbortError'
+    )
+    expect(liveEditor.graph).toBe(liveGraph)
+    expect(release).toHaveBeenCalledTimes(1)
+    expect(release.mock.calls[0]?.[0] === imported).toBe(true)
+  } finally {
+    release.mockRestore()
+    liveEditor.dispose()
+  }
+})
+
+test('a staging failure before replacement releases the discarded import', async () => {
+  const liveGraph = new SceneGraph()
+  const liveEditor = createEditor({ graph: liveGraph, skipInitialGraphSetup: true })
+  const imported = new SceneGraph()
+  const controller = createEditorPreparationController(
+    createInitialAppEditorState(liveGraph.rootId)
   )
-  expect(liveEditor.graph).toBe(liveGraph)
-  liveEditor.dispose()
+  const preparation = controller.begin({ kind: 'document-open' })
+  const release = spyOn(liveEditor, 'releaseGraphResources')
+  const progress = spyOn(preparation, 'update').mockImplementation(() => {
+    throw new Error('Staging failed')
+  })
+
+  try {
+    await expect(applyImportedDocument(liveEditor, imported, preparation)).rejects.toThrow(
+      'Staging failed'
+    )
+    expect(liveEditor.graph).toBe(liveGraph)
+    expect(release).toHaveBeenCalledTimes(1)
+    expect(release.mock.calls[0]?.[0] === imported).toBe(true)
+  } finally {
+    progress.mockRestore()
+    release.mockRestore()
+    liveEditor.dispose()
+  }
 })
 
 test('prepared imported documents replace the live graph only after staging', async () => {
@@ -42,6 +76,27 @@ test('prepared imported documents replace the live graph only after staging', as
   expect(liveEditor.graph).toBe(imported)
   expect(liveEditor.state.currentPageId).toBe(page.id)
   liveEditor.dispose()
+})
+
+test('a prepared document that can no longer replace the live graph is released', async () => {
+  const liveGraph = new SceneGraph()
+  const liveEditor = createEditor({ graph: liveGraph, skipInitialGraphSetup: true })
+  const imported = new SceneGraph()
+  const release = spyOn(liveEditor, 'releaseGraphResources')
+  try {
+    await expect(
+      applyImportedDocument(liveEditor, imported, undefined, {
+        beforeReplace() {
+          throw new Error('Superseded')
+        }
+      })
+    ).rejects.toThrow('Superseded')
+    expect(liveEditor.graph).toBe(liveGraph)
+    expect(release).toHaveBeenCalledWith(imported)
+  } finally {
+    release.mockRestore()
+    liveEditor.dispose()
+  }
 })
 
 test('deferred imported documents replace the graph without staging the first page', async () => {

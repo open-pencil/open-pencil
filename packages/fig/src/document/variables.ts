@@ -1,29 +1,17 @@
 import { sortBy } from 'es-toolkit/array'
-import * as v from 'valibot'
 
-import type { NodeChange, VariableDataEntry } from '@open-pencil/kiwi/fig/codec'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type {
   SceneGraph,
   VariableFormula,
-  VariableFormulaNode,
   VariableType,
-  VariableValue,
-  VariableColorExpression
+  VariableValue
 } from '@open-pencil/scene-graph'
-import {
-  variableFormulaSchema,
-  variableColorExpressionSchema,
-  inferFormulaType,
-  isEasing,
-  MAX_FORMULA_DEPTH
-} from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { extractPluginData } from '../node-change/plugin-data'
-import { easingFromKiwi } from '../node-change/variable/easing'
 import { visitVariableReferences } from '../node-change/variable/expression'
-import { formulaOperatorOfFigmaFunction } from '../node-change/variable/formula'
 import { readCollectionHidden, readVariableMetadata } from '../node-change/variable/metadata'
 import {
   readLibraryModeIds,
@@ -33,6 +21,7 @@ import {
   withoutTokenPluginData
 } from '../node-change/variable/token'
 import { mapUnsupportedExpressionReferences } from '../node-change/variable/unsupported'
+import { UnsupportedExpressionError, variableValueFromKiwi } from '../node-change/variable/value'
 import { createResourceResolver } from './resource-reference'
 
 export interface UnsupportedVariableExpressionDiagnostic {
@@ -41,106 +30,6 @@ export interface UnsupportedVariableExpressionDiagnostic {
   reason: 'unsupported-variable-expression'
 }
 type ExpressionReporter = (diagnostic: UnsupportedVariableExpressionDiagnostic) => void
-
-class UnsupportedExpressionError extends Error {
-  override name = 'UnsupportedExpressionError'
-}
-
-function valueOf(
-  entry: VariableDataEntry,
-  resolve: ReturnType<typeof createResourceResolver>,
-  depth = 0
-): VariableValue {
-  if (depth > MAX_FORMULA_DEPTH) throw new Error('Variable expression is too deeply nested')
-  const { value, dataType, resolvedDataType } = entry
-  if (!value) throw new Error('Missing variable value')
-  const type = dataType ?? resolvedDataType
-  if (type === 'ALIAS') {
-    const aliasId = resolve(value.alias)
-    if (!aliasId) throw new Error('Unresolved variable alias')
-    return { aliasId }
-  }
-  if (type === 'COLOR' && value.colorValue) return structuredClone(value.colorValue)
-  if (type === 'BOOLEAN' && value.boolValue !== undefined) return value.boolValue
-  if (type === 'STRING' && value.textValue !== undefined) return value.textValue
-  if (type === 'FLOAT' && value.floatValue !== undefined) return value.floatValue
-  if (type === 'EASING' && value.easingValue) return easingFromKiwi(value.easingValue)
-  if (type === 'EXPRESSION') return expressionValue(entry, resolve, depth)
-  throw new Error(`Unsupported variable value ${type}`)
-}
-
-function expressionValue(
-  entry: VariableDataEntry,
-  resolve: ReturnType<typeof createResourceResolver>,
-  depth: number
-): VariableValue {
-  const value = entry.value
-  if (!value) throw new Error('Missing expression')
-  if (value.expressionValue?.expressionFunction === 'COMPOSE_COLOR')
-    return colorExpression(entry, resolve)
-  const expression = value.expressionValue
-  const operator = formulaOperatorOfFigmaFunction(expression?.expressionFunction)
-  if (!operator) {
-    if (!expression?.expressionFunction) throw new Error('Missing variable expression function')
-    throw new UnsupportedExpressionError(
-      `Unsupported variable expression ${expression.expressionFunction}`
-    )
-  }
-  const operands = (expression?.expressionArguments ?? []).map((arg) => {
-    // A formula needs every variable it uses; one the document lacks keeps the file's tree.
-    if ((arg.dataType ?? arg.resolvedDataType) === 'ALIAS' && !resolve(arg.value?.alias))
-      throw new UnsupportedExpressionError(`${operator} uses a variable this document lacks`)
-    return formulaOperand(valueOf(arg, resolve, depth + 1))
-  })
-  const node = { operator, operands }
-  // Figma writes the result type; a formula of references alone would otherwise leave it open.
-  const written = v.safeParse(
-    v.picklist(['FLOAT', 'BOOLEAN', 'STRING', 'COLOR']),
-    entry.resolvedDataType
-  )
-  const formula = v.safeParse(variableFormulaSchema, {
-    expression: 'FORMULA',
-    type: written.success ? written.output : inferredType(node),
-    value: node
-  })
-  // Operands Figma itself would not resolve are kept as written rather than refused.
-  if (!formula.success) throw new UnsupportedExpressionError(`Invalid ${operator} expression`)
-  return formula.output
-}
-
-function inferredType(node: VariableFormulaNode) {
-  try {
-    return inferFormulaType(node)
-  } catch {
-    return undefined
-  }
-}
-
-/** An operand as a formula holds it; a color expression or an easing is not one it can. */
-function formulaOperand(operand: VariableValue): VariableFormulaNode {
-  if (isEasing(operand)) throw new UnsupportedExpressionError('Formulas do not use easings')
-  if (typeof operand !== 'object' || !('expression' in operand)) return operand
-  if (operand.expression === 'FORMULA') return operand.value
-  throw new UnsupportedExpressionError(`Unsupported nested ${operand.expression} expression`)
-}
-
-function colorExpression(
-  entry: VariableDataEntry,
-  resolve: ReturnType<typeof createResourceResolver>
-): VariableColorExpression {
-  const expression = entry.value?.expressionValue
-  const args = expression?.expressionArguments
-  if (expression?.expressionFunction !== 'COMPOSE_COLOR' || args?.length !== 2)
-    throw new UnsupportedExpressionError(
-      `Unsupported variable expression ${expression?.expressionFunction}`
-    )
-  // Only literal or alias operands are supported; other functions must not be flattened.
-  if (args.some((arg) => arg.dataType === 'EXPRESSION'))
-    throw new UnsupportedExpressionError('Unsupported nested color expression')
-  const color = valueOf(args[0], resolve)
-  const opacity = valueOf(args[1], resolve)
-  return v.parse(variableColorExpressionSchema, { expression: 'COMPOSE_COLOR', color, opacity })
-}
 
 function modeValues(
   resource: NodeChange,
@@ -158,7 +47,7 @@ function modeValues(
     if (!modes.includes(modeId)) continue
     let value: VariableValue
     try {
-      value = valueOf(entry.variableData, resolve)
+      value = variableValueFromKiwi(entry.variableData, resolve)
       // Formulas compute colors, numbers, text and booleans; one held by a timing or an easing is
       // kept as the file wrote it.
       const type = resource.variableResolvedType

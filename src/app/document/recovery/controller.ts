@@ -245,6 +245,14 @@ export function createDocumentRecovery({
         persistedVersion = null
         await store.remove(id)
       }
+      // Completing an older save can interrupt an in-flight copy of newer edits.
+      if (
+        !autosaves() &&
+        isEnabled() &&
+        currentVersion() > Math.max(version, persistedVersion ?? version)
+      ) {
+        scheduleCopy()
+      }
     },
     async discardRecovery() {
       await invalidateActiveWrite()

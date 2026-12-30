@@ -38,8 +38,10 @@ editor runs after loading: layout numbers, text styles, paints, effects, and the
 layer binds, with instance overrides and saved sizes applied.
 
 `convert::layer` gives a record's layer fields as the editor's scene graph names them. It leaves out
-what needs the layers around it, such as an instance's recorded overrides, and does not lay out text
-on a path yet. `convert::bind_page` then shows the values `bindings::bound_values` found on a page's
+what needs the layers around it, such as an instance's recorded overrides.
+`convert::occurrence_layer` gives the layer one occurrence of a page makes, its outlines included:
+an outline names the document blob its path commands are in, with the transform that takes them to
+the layer. `convert::bind_page` then shows the values `bindings::bound_values` found on a page's
 layers. A frame that takes another size moves the layers in it by their constraints, and groups fit
 around theirs; a boolean whose operands change shape takes the box around them, since only a
 renderer can measure its result, and a rotated, skewed, or flipped one keeps the box it has.
