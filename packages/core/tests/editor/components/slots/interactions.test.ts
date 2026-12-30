@@ -114,6 +114,11 @@ describe.each(CARD_DOCUMENTS)(
       const expectDot = () =>
         expect(targetOf(graph, 'Go', slotId())).toBe(layerNamed(graph, 'Dot', slotId()))
       expectDot()
+      const openedBefore = await reopen(graph)
+      const openedSlot = slotOf(openedBefore).id
+      expect(targetOf(openedBefore, 'Go', openedSlot)).toBe(
+        layerNamed(openedBefore, 'Dot', openedSlot)
+      )
       editor.select([layerNamed(graph, 'Default', slotId()).id])
       editor.deleteSelected()
       expectDot()
@@ -124,8 +129,8 @@ describe.each(CARD_DOCUMENTS)(
       editor.redoAction()
       expectDot()
       const opened = await reopen(graph)
-      const go = layerNamed(opened, 'Go', slotOf(opened).id)
-      expect(opened.getNode(interactionTargetIds(go.interactions)[0])?.name).toBe('Dot')
+      const dotAnEditedSlotSaves = layerNamed(opened, 'Dot', slotOf(opened, 'Card').id)
+      expect(targetOf(opened, 'Go', slotOf(opened).id)).toBe(dotAnEditedSlotSaves)
     })
 
     test('an instance changes on the component itself stays when it is copied out', async () => {
@@ -156,16 +161,17 @@ describe.each(CARD_DOCUMENTS)(
       const snapshot = expectDefined((await editor.prepareCopy()).snapshot)
       editor.clearSelection()
       await editor.pasteSnapshot(snapshot, { x: 900, y: 900 })
-      const pasted = [...editor.state.selectedIds].map((id) => expectDefined(graph.getNode(id)))
-      const named = (name: string) => expectDefined(pasted.find((node) => node.name === name))
-      const item = named('Item')
+      const pastedIds = [...editor.state.selectedIds]
+      const named = (name: string) =>
+        expectDefined(pastedIds.map((id) => graph.getNode(id)).find((node) => node?.name === name))
       const target = (node: SceneNode) => interactionTargetIds(resolvedInteractions(graph, node))
       const expectPasted = () => {
-        expect(target(layerNamed(graph, 'Go', item.id))).toEqual([named('Dot').id])
-        expect(target(named('Jump'))).toEqual([layerNamed(graph, 'Note', item.id).id])
+        const itemId = named('Item').id
+        expect(target(layerNamed(graph, 'Go', itemId))).toEqual([named('Dot').id])
+        expect(target(named('Jump'))).toEqual([layerNamed(graph, 'Note', itemId).id])
       }
       expectPasted()
-      graph.syncInstances(expectDefined(item.componentId))
+      graph.syncInstances(expectDefined(named('Item').componentId))
       expectPasted()
       editor.undoAction()
       editor.redoAction()
