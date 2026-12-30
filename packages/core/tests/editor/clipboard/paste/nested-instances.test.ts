@@ -8,6 +8,8 @@ import {
 } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { captureClipboardSnapshot } from '#core/editor/clipboard/snapshot'
+
 test('a nested instance copied without its instance keeps what that instance overrode in it', async () => {
   const editor = createEditor()
   const { graph } = editor
@@ -153,4 +155,28 @@ test('an instance copied with a layer of its component keeps what it changed on 
   graph.syncInstances(badge.id)
   graph.syncInstances(card.id)
   expect(graph.getNode(pastedLabel)?.text).toBe('Own')
+})
+
+test('an unrelated layer with the id of a component missing from both documents is not taken for it', async () => {
+  const source = createEditor().graph
+  const page = source.getPages()[0].id
+  const [leaf, middle, card] = ['Leaf', 'Middle', 'Card'].map((name) =>
+    source.createNode('COMPONENT', page, { name })
+  )
+  source.createNode('TEXT', leaf.id, { name: 'Label', text: 'Hi' })
+  expectDefined(source.createInstance(leaf.id, middle.id, { name: 'Leaf use' }))
+  expectDefined(source.createInstance(middle.id, card.id))
+  const use = expectDefined(source.createInstance(card.id, page))
+  source.deleteNode(middle.id)
+  const snapshot = captureClipboardSnapshot(source, [use])
+
+  const editor = createEditor()
+  const { graph } = editor
+  graph.createNodeWithId(middle.id, 'FRAME', graph.getPages()[0].id, { name: 'Unrelated' })
+  await editor.pasteSnapshot(snapshot)
+  const [pastedId] = editor.state.selectedIds
+  const pastedLeafUse = expectDefined(
+    graph.flattenTree(pastedId).find(({ node }) => node.name === 'Leaf use')
+  )
+  expect(graph.getNode(expectDefined(pastedLeafUse.node.componentId))?.name).toBe('Leaf')
 })

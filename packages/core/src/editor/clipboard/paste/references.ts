@@ -212,7 +212,10 @@ export function createPastedReferences(
   }
 
   function staysInDocument(componentId: string, home?: PastedTree): boolean {
-    return treeHolding(componentId, home)?.staysInDocument ?? graph.nodes.has(componentId)
+    return (
+      treeHolding(componentId, home)?.staysInDocument ??
+      graph.getNode(componentId)?.type === 'COMPONENT'
+    )
   }
 
   /** The layer `segment` of a component, and the pasted tree it is in when that is known. */
@@ -252,7 +255,8 @@ export function createPastedReferences(
       definitionHome = isPasted ? treeHolding(segment, holder) : undefined
 
       const reached = path.slice(0, index + 1)
-      const inherited = layer?.componentId ?? null
+      const shownByComponent = layer ?? (isPasted ? undefined : copyAt(reached))
+      const inherited = shownByComponent?.componentId ?? null
       const swap = swapAt(swappers, reached)
       const id = swap?.id ?? copyAt(reached)?.componentId ?? inherited
       const isNamedByPasted = swap?.isPasted ?? (isPasted || id !== inherited)

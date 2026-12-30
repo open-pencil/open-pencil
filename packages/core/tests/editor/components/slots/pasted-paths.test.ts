@@ -106,6 +106,30 @@ function expectOwn(graph: SceneGraph, item: SceneNode, dotId: string): void {
   expect(shownIn(graph, item)).toEqual(own)
 }
 
+type NestedCopies = Awaited<ReturnType<typeof nestedCopies>>
+
+/** Copies the shown `Item` with its components, runs `beforePaste` and checks what is pasted. */
+async function expectPastedOwn(nested: NestedCopies, beforePaste?: () => void): Promise<void> {
+  const { editor, graph, board, dot, shown, componentLayers } = nested
+  editor.select([shown, board, dot, ...componentLayers].map(({ id }) => id))
+  const snapshot = expectDefined((await editor.prepareCopy()).snapshot, 'snapshot')
+  editor.clearSelection()
+  beforePaste?.()
+  await editor.pasteSnapshot(snapshot, { x: 900, y: 900 })
+  const pasted = [...editor.state.selectedIds].map((id) => expectDefined(graph.getNode(id)))
+  const [item, pastedDot] = ['Item', 'Dot'].map((name) =>
+    expectDefined(
+      pasted.find((node) => node.name === name),
+      name
+    )
+  )
+  expectOwn(graph, item, pastedDot.id)
+  editor.undoAction()
+  editor.redoAction()
+  editor.flushComponentSync()
+  expectOwn(graph, expectDefined(graph.getNode(item.id)), pastedDot.id)
+}
+
 const SUBSETS = CHAIN.reduce<ChainComponent[][]>(
   (subsets, name) => subsets.flatMap((subset) => [subset, [...subset, name]]),
   [[]]
@@ -117,26 +141,7 @@ describe.each([false, true])(
     test.each(SUBSETS.map((inBoard) => [inBoard.join(', ') || 'no component', inBoard] as const))(
       'pasted with %s anew keeps what is changed in it',
       async (_, inBoard) => {
-        const { editor, graph, board, dot, shown, componentLayers } = await nestedCopies(
-          inBoard,
-          swappedInOther
-        )
-        editor.select([shown, board, dot, ...componentLayers].map(({ id }) => id))
-        const snapshot = expectDefined((await editor.prepareCopy()).snapshot, 'snapshot')
-        editor.clearSelection()
-        await editor.pasteSnapshot(snapshot, { x: 900, y: 900 })
-        const pasted = [...editor.state.selectedIds].map((id) => expectDefined(graph.getNode(id)))
-        const [item, pastedDot] = ['Item', 'Dot'].map((name) =>
-          expectDefined(
-            pasted.find((node) => node.name === name),
-            name
-          )
-        )
-        expectOwn(graph, item, pastedDot.id)
-        editor.undoAction()
-        editor.redoAction()
-        editor.flushComponentSync()
-        expectOwn(graph, expectDefined(graph.getNode(item.id)), pastedDot.id)
+        await expectPastedOwn(await nestedCopies(inBoard, swappedInOther))
       }
     )
 
@@ -156,3 +161,9 @@ describe.each([false, true])(
     })
   }
 )
+
+test('a copy keeps what is changed in it when a component on the way was deleted since', async () => {
+  const nested = await nestedCopies(['Leaf'], false)
+  const middle = layerNamed(nested.graph, 'Middle')
+  await expectPastedOwn(nested, () => nested.graph.deleteNode(middle.id))
+})
