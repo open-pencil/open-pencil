@@ -63,6 +63,8 @@ export class NodePathCaches {
   private uncached: Path[][] = []
   private graph: SceneGraph | null = null
   private aliases = new WeakSet<SceneGraph>()
+  /** The `<nodeId>|…` keys of each node, so deleting its paths walks no other node's. */
+  private readonly keysOfNode = new Map<string, Set<string>>()
 
   constructor(limits: PathCacheLimits = {}) {
     this.vector = createPathCache(limits)
@@ -87,13 +89,34 @@ export class NodePathCaches {
   /** Stores paths built for drawing; the caller borrows them until the next `releaseUncached`. */
   store(cache: NodePathCache, key: string, paths: Path[]): void {
     if (!cache.set(key, paths)) this.uncached.push(paths)
+    else if (cache === this.strokeOutline) this.noteKey(key)
+  }
+
+  /** Remembers that the paths of `ownKey`, a node's own, are those shared under `key`. */
+  share(ownKey: string, key: string): void {
+    this.sharedKeys.set(ownKey, key)
+    this.noteKey(ownKey)
+  }
+
+  private noteKey(key: string): void {
+    const separator = key.indexOf('|')
+    if (separator === -1) return
+    const nodeId = key.slice(0, separator)
+    const keys = this.keysOfNode.get(nodeId)
+    if (keys) keys.add(key)
+    else this.keysOfNode.set(nodeId, new Set([key]))
   }
 
   /** Node IDs are scoped to a graph; paths from another graph with reused IDs are not reusable. */
   useGraph(graph: SceneGraph): void {
-    if (this.graph === graph || this.aliases.has(graph)) return
+    if (this.holds(graph)) return
     this.clear()
     this.graph = graph
+  }
+
+  /** Whether the paths kept are those of `graph`, or of the graph it was extracted from. */
+  holds(graph: SceneGraph): boolean {
+    return this.graph === graph || this.aliases.has(graph)
   }
 
   /** Lets an extracted copy (`derived`) draw with paths cached for `source` without dropping them. */
@@ -105,9 +128,11 @@ export class NodePathCaches {
   /** Deletes every path built for a node. */
   invalidate(nodeId: string): void {
     for (const cache of this.caches) cache.delete(nodeId)
-    const outlinePrefix = `${nodeId}|`
-    this.strokeOutline.deleteWhere((_, key) => key.startsWith(outlinePrefix))
-    this.sharedKeys.deleteWhere((_, key) => key.startsWith(outlinePrefix))
+    for (const key of this.keysOfNode.get(nodeId) ?? []) {
+      this.strokeOutline.delete(key)
+      this.sharedKeys.delete(key)
+    }
+    this.keysOfNode.delete(nodeId)
   }
 
   /** Deletes the paths `store` could not cache. */
@@ -121,6 +146,7 @@ export class NodePathCaches {
   clear(): void {
     for (const cache of this.caches) cache.clear()
     this.sharedKeys.clear()
+    this.keysOfNode.clear()
     this.releaseUncached()
     this.graph = null
     this.aliases = new WeakSet()

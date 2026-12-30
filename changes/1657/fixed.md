@@ -1,1 +1,1 @@
-- Keeps vector rendering correct when a replacement graph reuses node IDs.
+- Vector layers draw their own shape when another document whose layers have the same IDs was drawn before, as after opening a new version of a file.

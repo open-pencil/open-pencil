@@ -1,6 +1,7 @@
 import type { SkPicture } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
+import { NodePathCaches } from '#core/canvas/paths/cache'
 import { clearPatternTiles, invalidatePatternTargets } from '#core/canvas/patterns/tiles'
 import type { PageKey } from '#core/canvas/renderer/page-key'
 import { type SampledPicture, SamplingSlots } from '#core/canvas/renderer/sampling-slots'
@@ -71,6 +72,32 @@ export function useNodePictureGraph(r: NodePictureCache, graph: SceneGraph): voi
   if (r.nodePictureGraph === graph) return
   clearNodePictures(r)
   r.nodePictureGraph = graph
+}
+
+/**
+ * Draws `graph` with its own paths. Another document's export builds them apart, so what reads the
+ * open document's paths before its next frame, such as Flatten, still gets its own.
+ */
+export function withGraphPaths<T>(
+  r: Pick<SkiaRenderer, 'nodePaths' | 'images'>,
+  graph: SceneGraph,
+  draw: () => T
+): T {
+  const open = r.nodePaths
+  if (open.holds(graph)) return draw()
+  if (!r.images.memoryGraph || r.images.memoryGraph === graph) {
+    open.useGraph(graph)
+    return draw()
+  }
+  const own = new NodePathCaches()
+  own.useGraph(graph)
+  r.nodePaths = own
+  try {
+    return draw()
+  } finally {
+    r.nodePaths = open
+    own.clear()
+  }
 }
 
 /** Draw an export of another graph without replacing pictures belonging to the open document. */

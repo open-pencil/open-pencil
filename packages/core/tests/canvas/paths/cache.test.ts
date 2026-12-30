@@ -392,6 +392,23 @@ describe('renderer path caches', () => {
     })
   })
 
+  test('stay the open document’s while another reusing its ids is exported', () => {
+    const document = replacementGraph('upper-right')
+    const library = replacementGraph('lower-left')
+    withRenderer(document.pageId, (renderer) => {
+      const state = createDefaultEditorState(document.pageId)
+      renderer.renderFromEditorState(state, document.graph, null, 256, 256, false)
+      const cached = expectDefined(renderer.nodePaths.vector.get('reused-vector'), 'drawn path')
+
+      exportPixels(renderer, library.graph, library.pageId)
+
+      // Flatten and Outline stroke read these paths without a frame in between.
+      const node = expectDefined(document.graph.getNode('reused-vector'), 'vector')
+      expect(renderer.getVectorPaths(node)).toBe(cached)
+      expect(cached.every((path) => !path.isDeleted())).toBe(true)
+    })
+  })
+
   test('draw a layer created with a deleted layer id from its own geometry', () => {
     const { graph, pageId } = replacementGraph('upper-right')
     withRenderer(pageId, (renderer) => {
@@ -468,7 +485,8 @@ describe('renderer path caches', () => {
       const caches = [vector, vectorStroke, strokeOutline, fillGeometry, strokeGeometry]
       const built = caches.map((cache) => {
         const paths = [linePath(3)]
-        cache.set(cache === strokeOutline ? `${edited}|runs|1|NONE` : edited, paths)
+        const key = cache === strokeOutline ? `${edited}|runs|1|NONE` : edited
+        renderer.nodePaths.store(cache, key, paths)
         cache.set(other, [linePath(3)])
         return paths
       })

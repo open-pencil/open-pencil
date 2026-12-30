@@ -24,7 +24,12 @@ import { documentSurfaceFor, presentDocumentSurface } from './document-surface'
 import { navigating } from './navigation'
 import { drawChromePass, drawLabelPass, drawOverlayPass } from './overlay-pass'
 import { recordPicture } from './picture'
-import { useNodePictureGraph, withGraphNodePictures, withoutTextEdit } from './state'
+import {
+  useNodePictureGraph,
+  withGraphNodePictures,
+  withGraphPaths,
+  withoutTextEdit
+} from './state'
 import { playingTimelines } from './timeline-moments'
 import { hasTransientPreviews, renderPageWithPreviews } from './transient-previews'
 import { computeContentBounds } from './visual-bounds'
@@ -49,8 +54,6 @@ export function renderSceneToCanvas(
   pageId: string,
   overlays: RenderOverlays = {}
 ): void {
-  r.nodePaths.useGraph(graph)
-  r.nodePaths.releaseUncached()
   const prevViewport = r.worldViewport
   const previewMode = r.viewportImageRendering
   const colorSpace = r.documentColorSpace
@@ -58,14 +61,17 @@ export function renderSceneToCanvas(
   r.viewportImageRendering = false
   r.worldViewport = { x: -1e9, y: -1e9, w: 2e9, h: 2e9 }
   try {
-    withGraphNodePictures(r, graph, () =>
-      withoutTextEdit(r, () => {
-        const pageNode = graph.getNode(pageId)
-        if (pageNode) {
-          for (const childId of pageNode.childIds) r.renderNode(canvas, graph, childId, overlays)
-        }
-      })
-    )
+    withGraphPaths(r, graph, () => {
+      r.nodePaths.releaseUncached()
+      withGraphNodePictures(r, graph, () =>
+        withoutTextEdit(r, () => {
+          const pageNode = graph.getNode(pageId)
+          if (pageNode) {
+            for (const childId of pageNode.childIds) r.renderNode(canvas, graph, childId, overlays)
+          }
+        })
+      )
+    })
   } finally {
     r.worldViewport = prevViewport
     r.viewportImageRendering = previewMode
