@@ -15,6 +15,7 @@ import { openVariablesDialog } from '@/app/editor/tokens/dialog'
 import { openLibraryReview, useLibraryService } from '@/app/libraries'
 import { openLibraryBrowser } from '@/app/libraries/browser/request'
 import { instanceCommunityLibrary } from '@/app/libraries/main-component'
+import CodeComponentSection from '@/components/code-component/CodeComponentSection.vue'
 import ConnectorSection from '@/components/figjam/connector/ConnectorSection.vue'
 import ShapeWithTextSection from '@/components/figjam/shape-with-text/ShapeWithTextSection.vue'
 import StickySection from '@/components/figjam/sticky/StickySection.vue'
@@ -267,6 +268,7 @@ const communityLibrary = computed(() => {
       <LottieSection />
       <StickySection />
       <SpecSection v-if="node.type === 'SPEC'" :node-id="node.id" />
+      <CodeComponentSection v-if="node.type === 'COMPONENT_RENDER'" :node-id="node.id" />
       <ShapeWithTextSection />
       <ConnectorSection />
       <!-- A connector is placed and shaped by its ends, and styled by its line; a deck places its slides. -->

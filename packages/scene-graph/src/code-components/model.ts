@@ -1,0 +1,177 @@
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
+
+import type { SceneGraph } from '../graph'
+import { readPluginData, withoutPluginData, withPluginData } from '../plugin-data/field'
+import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
+import type { SceneNode } from '../types'
+import type { CodeComponent, CodeComponentFramework, CodeComponentProp } from './schema'
+
+type WithPluginData = Pick<SceneNode, 'pluginData'>
+
+/** The framework a component file is written for, by its extension. */
+const FRAMEWORK_BY_EXTENSION: Record<string, CodeComponentFramework> = {
+  vue: 'vue',
+  tsx: 'react',
+  jsx: 'react'
+}
+
+/** The extensions of the files a code component may be, without their dots. */
+export const CODE_COMPONENT_EXTENSIONS = Object.keys(FRAMEWORK_BY_EXTENSION)
+
+/** The framework a component file is written for, or undefined for any other file. */
+export function codeComponentFramework(filename: string): CodeComponentFramework | undefined {
+  const extension = filename.toLowerCase().split('.').pop() ?? ''
+  return Object.hasOwn(FRAMEWORK_BY_EXTENSION, extension)
+    ? FRAMEWORK_BY_EXTENSION[extension]
+    : undefined
+}
+
+/** What a code instance is called until it is named: its file's name without the extension. */
+export function codeComponentName(component: Pick<CodeComponent, 'filename'>): string {
+  return component.filename.replace(/\.[^.]+$/, '') || component.filename
+}
+
+/** The side of a code instance not drawn yet, which stands in for its component's size. */
+export const UNDRAWN_COMPONENT_RENDER_SIZE = 100
+
+/**
+ * The fields of a new code instance for `component`, before it is drawn: named by its file, with
+ * no paint of its own.
+ */
+export function codeInstanceFields(component: CodeComponent): Partial<SceneNode> {
+  return {
+    name: codeComponentName(component),
+    width: UNDRAWN_COMPONENT_RENDER_SIZE,
+    height: UNDRAWN_COMPONENT_RENDER_SIZE,
+    fills: [],
+    clipsContent: false,
+    pluginData: withCodeComponent({ pluginData: [] }, component)
+  }
+}
+
+/** A hash of everything a component's render depends on: its file, its source, and its props. */
+export function codeComponentKey(component: CodeComponent): string {
+  const { framework, filename, source, props } = component
+  return bytesToHex(sha256(utf8ToBytes(JSON.stringify([framework, filename, source, props]))))
+}
+
+/**
+ * Whether a code instance's sublayers were drawn from another source or other props than it has
+ * now, or never drawn, as when it was made where no component can render.
+ */
+export function isCodeInstanceStale(node: WithPluginData): boolean {
+  const component = readCodeComponent(node)
+  if (!component) return false
+  const drawn = readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeRender)
+  return drawn?.key !== codeComponentKey(component)
+}
+
+/**
+ * The layer's plugin data marked as drawn from the component it has now, which declared `props`
+ * when it rendered.
+ */
+export function withCodeRender(
+  node: WithPluginData,
+  props: readonly CodeComponentProp[] = []
+): SceneNode['pluginData'] {
+  const component = readCodeComponent(node)
+  if (!component) return node.pluginData
+  return withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeRender, {
+    key: codeComponentKey(component),
+    props: [...props]
+  })
+}
+
+/** How a prop of a code instance is edited: by the type its component declares, else its value's. */
+export type CodePropKind = 'text' | 'number' | 'toggle' | 'json'
+
+/** One prop of a code instance as a panel edits it. */
+export interface CodePropControl {
+  name: string
+  kind: CodePropKind
+  /** What the component renders with: the instance's value, else the declared default. */
+  value: unknown
+  /** Whether the instance sets it, rather than leaving the component its default. */
+  set: boolean
+  required: boolean
+}
+
+const KIND_BY_CONSTRUCTOR: Partial<Record<string, CodePropKind>> = {
+  String: 'text',
+  Number: 'number',
+  Boolean: 'toggle'
+}
+
+function valueKind(value: unknown): CodePropKind {
+  if (typeof value === 'string') return 'text'
+  if (typeof value === 'number') return 'number'
+  if (typeof value === 'boolean') return 'toggle'
+  return 'json'
+}
+
+/** A prop that takes one declared type is edited as it; any other as its value is. */
+function controlKind(types: readonly string[], value: unknown): CodePropKind {
+  const [only, ...rest] = types
+  const declared = rest.length === 0 ? KIND_BY_CONSTRUCTOR[only] : undefined
+  if (declared) return declared
+  return value === undefined ? 'json' : valueKind(value)
+}
+
+/**
+ * The props of a code instance as a panel edits them: those its component declared when it last
+ * rendered, in its order, then any the instance sets besides. A prop that takes only a function,
+ * as an event handler, is left out, since a document holds plain data.
+ */
+export function codePropControls(node: WithPluginData): CodePropControl[] {
+  const component = readCodeComponent(node)
+  if (!component) return []
+  const declared = readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeRender)?.props ?? []
+  const controls: CodePropControl[] = []
+  for (const prop of declared) {
+    if (prop.types.length > 0 && prop.types.every((type) => type === 'Function')) continue
+    const set = Object.hasOwn(component.props, prop.name)
+    const value = set ? component.props[prop.name] : prop.default
+    controls.push({
+      name: prop.name,
+      kind: controlKind(prop.types, value),
+      value,
+      set,
+      required: prop.required
+    })
+  }
+  const names = new Set(declared.map((prop) => prop.name))
+  for (const [name, value] of Object.entries(component.props)) {
+    if (names.has(name)) continue
+    controls.push({ name, kind: valueKind(value), value, set: true, required: false })
+  }
+  return controls
+}
+
+/** The component a code instance draws, or null for any other layer or unreadable data. */
+export function readCodeComponent(node: WithPluginData): CodeComponent | null {
+  return readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeComponent) ?? null
+}
+
+/** The layer's plugin data with the component it draws set. */
+export function withCodeComponent(
+  node: WithPluginData,
+  component: CodeComponent
+): SceneNode['pluginData'] {
+  return withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.codeComponent, component)
+}
+
+/**
+ * Makes a code instance a plain frame that keeps the layers it drew, which are then edited as any
+ * others; it no longer follows its component.
+ */
+export function detachCodeInstance(graph: SceneGraph, id: string): void {
+  const node = graph.getNode(id)
+  if (node?.type !== 'COMPONENT_RENDER') return
+  graph.willChangeNode(node)
+  node.type = 'FRAME'
+  node.pluginData = withoutPluginData(node.pluginData, [
+    OPEN_PENCIL_PLUGIN_DATA.codeComponent,
+    OPEN_PENCIL_PLUGIN_DATA.codeRender
+  ])
+}

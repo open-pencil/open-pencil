@@ -330,6 +330,9 @@ export const panelMessageDefaults = {
   colorProfileAssign: 'Assign',
   colorProfileConvert: 'Convert',
 
+  codeComponent: 'Component',
+  codeComponentNoProps: 'This component takes no props.',
+  codeComponentResetProp: 'Use the default',
   spec: 'Spec',
   specEditMarkdown: 'Edit Markdown',
   specCopyMarkdown: 'Copy Markdown',
