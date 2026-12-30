@@ -1,6 +1,6 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import {
   hasLayerOverride,
   instanceLayerId,
@@ -10,8 +10,22 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { captureClipboardSnapshot } from '#core/editor/clipboard/snapshot'
 
-test('a nested instance copied without its instance keeps what that instance overrode in it', async () => {
+const editors: Editor[] = []
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) {
+    editor.dispose()
+  }
+})
+
+function openEditor(): Editor {
   const editor = createEditor()
+  editors.push(editor)
+  return editor
+}
+
+test('a nested instance copied without its instance keeps what that instance overrode in it', async () => {
+  const editor = openEditor()
   const { graph } = editor
   const page = graph.getPages()[0].id
   const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
@@ -39,7 +53,7 @@ test('a nested instance copied without its instance keeps what that instance ove
 })
 
 test('a nested instance copied without its instance keeps those overrides in the Figma clipboard', async () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = graph.getPages()[0].id
   const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
@@ -67,7 +81,7 @@ test('a nested instance copied without its instance keeps those overrides in the
 })
 
 test('an instance pasted before the component it shows names the pasted component', async () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = graph.getPages()[0].id
   const outer = graph.createNode('COMPONENT', page, { name: 'Outer' })
@@ -89,7 +103,7 @@ test('an instance pasted before the component it shows names the pasted componen
 })
 
 test('a nested instance copied without its instance writes instances of the components inside it', async () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = graph.getPages()[0].id
   const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
@@ -111,7 +125,7 @@ test('a nested instance copied without its instance writes instances of the comp
 })
 
 test('an instance copied beside a nested instance names the component copied inside it', async () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = graph.getPages()[0].id
   const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
@@ -134,7 +148,7 @@ test('an instance copied beside a nested instance names the component copied ins
 })
 
 test('an instance copied with a layer of its component keeps what it changed on that layer', async () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = graph.getPages()[0].id
   const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
@@ -158,7 +172,7 @@ test('an instance copied with a layer of its component keeps what it changed on 
 })
 
 test('an unrelated layer with the id of a component missing from both documents is not taken for it', async () => {
-  const source = createEditor().graph
+  const source = openEditor().graph
   const page = source.getPages()[0].id
   const [leaf, middle, card] = ['Leaf', 'Middle', 'Card'].map((name) =>
     source.createNode('COMPONENT', page, { name })
@@ -170,7 +184,7 @@ test('an unrelated layer with the id of a component missing from both documents 
   source.deleteNode(middle.id)
   const snapshot = captureClipboardSnapshot(source, [use])
 
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   graph.createNodeWithId(middle.id, 'FRAME', graph.getPages()[0].id, { name: 'Unrelated' })
   await editor.pasteSnapshot(snapshot)
