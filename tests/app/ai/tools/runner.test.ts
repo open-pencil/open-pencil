@@ -355,6 +355,83 @@ test('the layer a slow edit works on pulses until the call ends, even when it fa
   expect(cleared.mock.calls).toEqual([[[hero.id]]])
 })
 
+test.each(['rename_variable', 'rename_collection'] as const)(
+  '%s is one undo step through the runner, and undo and redo restore the name',
+  async (name) => {
+    const tool = expectDefined(
+      ALL_TOOLS.find((candidate) => candidate.name === name),
+      name
+    )
+    const pageId = store.state.currentPageId
+    const figma = makeFigmaFromStore(store, pageId)
+    const collection = store.graph.createCollection('Theme')
+    const variable = store.graph.createVariable('color/primary', 'COLOR', collection.id, {
+      r: 1,
+      g: 0,
+      b: 0,
+      a: 1
+    })
+    const target = name === 'rename_variable' ? variable : collection
+    const renamed = name === 'rename_variable' ? 'color/brand' : 'Palette'
+
+    expect(
+      await runEditorTool({
+        store,
+        figma,
+        def: tool,
+        args: { id: target.id, name: renamed },
+        source: 'MCP'
+      })
+    ).toEqual({ id: target.id, name: renamed })
+    const currentName = () =>
+      name === 'rename_variable'
+        ? store.graph.variables.get(variable.id)?.name
+        : store.graph.variableCollections.get(collection.id)?.name
+    expect(currentName()).toBe(renamed)
+    expect(store.undo.peekUndo()?.label).toBe(`MCP: ${name}`)
+
+    store.undo.undo()
+    expect(currentName()).toBe(name === 'rename_variable' ? 'color/primary' : 'Theme')
+    expect(store.undo.canUndo).toBe(false)
+    store.undo.redo()
+    expect(currentName()).toBe(renamed)
+    expect(store.undo.peekUndo()?.label).toBe(`MCP: ${name}`)
+  }
+)
+
+test.each(['rename_variable', 'rename_collection'] as const)(
+  '%s leaves the document and undo stack untouched when it refuses',
+  async (name) => {
+    const tool = expectDefined(
+      ALL_TOOLS.find((candidate) => candidate.name === name),
+      name
+    )
+    const pageId = store.state.currentPageId
+    const figma = makeFigmaFromStore(store, pageId)
+    const collection = store.graph.createCollection('Theme')
+    const variable = store.graph.createVariable('color/primary', 'COLOR', collection.id, {
+      r: 1,
+      g: 0,
+      b: 0,
+      a: 1
+    })
+    const target = name === 'rename_variable' ? variable : collection
+
+    // An atomic tool rejects on an error answer; a document tool returns it.
+    const result = await runEditorTool({
+      store,
+      figma,
+      def: tool,
+      args: { id: target.id, name: '' },
+      source: 'MCP'
+    }).catch((error: unknown) => ({ error: String(error) }))
+    expect(result).toHaveProperty('error')
+    expect(store.graph.variables.get(variable.id)?.name).toBe('color/primary')
+    expect(store.graph.variableCollections.get(collection.id)?.name).toBe('Theme')
+    expect(store.undo.canUndo).toBe(false)
+  }
+)
+
 test('a quick edit does not pulse', async () => {
   const setFill = expectDefined(
     ALL_TOOLS.find((tool) => tool.name === 'set_fill'),

@@ -19,7 +19,7 @@ import type { FigmaVariableValue } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { figmaEasing, isFigmaEasingType } from '#core/figma-api/variables/easing'
 import { assertLocal, writeVariableValue } from '#core/figma-api/variables/variable'
-import { defineTool } from '#core/tools/schema'
+import { defineTool, toolFailure } from '#core/tools/schema'
 
 const VALUE_FORMATS =
   'hex for COLOR, a number for FLOAT, true or false for BOOLEAN, 250ms or 0.25s for TIMING, and for EASING a preset (EASE_IN, EASE_OUT, EASE_IN_AND_OUT, LINEAR, EASE_IN_BACK, EASE_OUT_BACK, EASE_IN_AND_OUT_BACK, GENTLE, QUICK, BOUNCY, SLOW, HOLD) or a CSS cubic-bezier()'
@@ -169,6 +169,28 @@ export const setVariable = defineTool({
     if ('error' in parsed) return parsed
     variable.setValueForMode(args.mode, parsed.value)
     return { id: args.id, mode: args.mode, value: parsed.value }
+  }
+})
+
+export const renameVariable = defineTool({
+  name: 'rename_variable',
+
+  description:
+    'Rename a variable. The name must be unique in its collection and cannot contain . { or }.',
+  execution: { kind: 'sync', mutation: 'properties' },
+  input: v.strictObject({
+    id: v.pipe(v.string(), v.description('Variable ID')),
+    name: v.pipe(v.string(), v.description('New variable name'))
+  }),
+  execute: (figma, { id, name }) => {
+    const variable = figma.variables.getVariableById(id)
+    if (!variable) return { error: `Variable "${id}" not found` }
+    try {
+      variable.name = name
+    } catch (error) {
+      return toolFailure(error)
+    }
+    return { id, name: variable.name }
   }
 })
 

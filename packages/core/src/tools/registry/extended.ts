@@ -87,6 +87,8 @@ import {
   getVariableModes,
   listCollections,
   listVariables,
+  renameCollection,
+  renameVariable,
   setVariable,
   setVariableMode
 } from '#core/tools/variables'
@@ -181,12 +183,14 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   getVariable,
   createVariable,
   setVariable,
+  renameVariable,
   deleteVariable,
   bindVariable,
   setVariableMode,
   getVariableModes,
   getCollection,
   createCollection,
+  renameCollection,
   deleteCollection,
   // Vector & export
   booleanOperation,
