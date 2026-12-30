@@ -8,6 +8,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap};
 
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 use typed_index_collections::{TiSlice, TiVec};
 
 use super::{Properties, Replay, keeps, maps};
@@ -25,6 +26,35 @@ pub struct Geometry {
     pub size: Option<[f64; 2]>,
     /// `m00, m01, m02, m10, m11, m12`.
     pub transform: Option<[f64; 6]>,
+    pub outline_scale: OutlineScale,
+}
+
+/// How much larger than its component, along x and y, a vector draws the outlines it inherits:
+/// they are saved at the component's size, and follow each scale and resize of the instances the
+/// vector is in. Outlines Figma saved for the placed layer replace them, already at its size
+/// (`packages/fig/src/instance-overrides/scale/outline.ts`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OutlineScale {
+    pub fill: [f64; 2],
+    pub stroke: [f64; 2],
+}
+
+impl Default for OutlineScale {
+    fn default() -> Self {
+        Self {
+            fill: [1.0; 2],
+            stroke: [1.0; 2],
+        }
+    }
+}
+
+impl OutlineScale {
+    fn grow(&mut self, by: [f64; 2]) {
+        for scale in [&mut self.fill, &mut self.stroke] {
+            scale[0] *= by[0];
+            scale[1] *= by[1];
+        }
+    }
 }
 
 /// The fields of an entry the replay reads; the rest are skipped in the bytes.
@@ -56,6 +86,10 @@ struct Placed {
     text_auto_resize: Option<TextAutoResize>,
     #[serde(rename = "resizeToFit")]
     resize_to_fit: Option<bool>,
+    #[serde(rename = "fillGeometry")]
+    fill_geometry: Option<IgnoredAny>,
+    #[serde(rename = "strokeGeometry")]
+    stroke_geometry: Option<IgnoredAny>,
 }
 
 /// What a resize reads of a layer besides its geometry.
@@ -296,6 +330,15 @@ impl Properties<'_> {
                     {
                         shape.transform = Some(matrix(&transform));
                     }
+                    if matches!(layer.source, Source::Derived(_)) {
+                        let scale = &mut shape.outline_scale;
+                        if placed.fill_geometry.is_some() {
+                            scale.fill = [1.0; 2];
+                        }
+                        if placed.stroke_geometry.is_some() {
+                            scale.stroke = [1.0; 2];
+                        }
+                    }
                     if let Some(mode) = placed.stack_mode.filter(|_| kept(NodeField::StackMode)) {
                         place.auto_layout =
                             !matches!(mode, StackMode::None | StackMode::Unlisted(_));
@@ -368,10 +411,14 @@ impl Properties<'_> {
                 Step::Scale { owner, factor } => {
                     let end = occurrences[owner].end;
                     let applies = |layer| self.expansion.scales(index, layer);
-                    let shapes = geometry[owner..end].iter_mut();
-                    for (layer, shape) in (owner.0..).map(OccurrenceId).zip(shapes) {
+                    let layers = (owner.0..).map(OccurrenceId);
+                    let placed = geometry[owner..end].iter_mut().zip(&placement[owner..end]);
+                    for (layer, (shape, place)) in layers.zip(placed) {
                         if !applies(layer) {
                             continue;
+                        }
+                        if place.node_type == Some(NodeType::Vector) {
+                            shape.outline_scale.grow([factor; 2]);
                         }
                         if let Some(size) = &mut shape.size {
                             size[0] *= factor;
@@ -593,6 +640,10 @@ impl Properties<'_> {
             );
             let resized = [x.size, y.size];
             self.resize(geometry, placement, at, size, resized);
+            if place.node_type == Some(NodeType::Vector) && size[0] > 0.0 && size[1] > 0.0 {
+                let grown = [0, 1].map(|axis| resized[axis] / size[axis]);
+                geometry[at].outline_scale.grow(grown);
+            }
             geometry[at].size = Some(resized);
             geometry[at].transform = Some(placed_transform(transform, x, y));
         }

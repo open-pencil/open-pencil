@@ -35,6 +35,8 @@ export function createDocumentIOActions(
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
     hasUnsavedChanges: () => sourceActions.hasUnsavedChanges(),
+    getDocumentRevision: () => sourceActions.getDocumentRevision(),
+    getLastWriteTime: sourceState.getLastWriteTime,
     whenSavesSettled: () => sourceActions.whenSavesSettled(),
     markDocumentSaved: (modified) => {
       sourceActions.markDocumentSaved()
@@ -43,7 +45,7 @@ export function createDocumentIOActions(
     preparationController
   })
   const { reloadFromDisk } = reloadActions
-  const { startWatchingFile, stopWatchingFile } = createFileWatcher({
+  const { startWatchingFile, stopWatchingFile, disposeFileWatcher } = createFileWatcher({
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
     getLastWriteTime: sourceState.getLastWriteTime,
@@ -114,7 +116,10 @@ export function createDocumentIOActions(
       ask: () => Promise<ConflictChoice>
     ): Promise<ConflictChoice> =>
       sourceActions.savesTo(file) ? reloadActions.askInPlaceOfOffer(ask) : 'cancel',
-    disposeDocumentIO: sourceActions.disposeDocumentIO,
+    disposeDocumentIO: () => {
+      disposeFileWatcher()
+      sourceActions.disposeDocumentIO()
+    },
     openFigFile,
     openDOMFile,
     importDOMText,

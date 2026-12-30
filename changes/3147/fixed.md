@@ -1,0 +1,1 @@
+- Files save again after you switch the variant of an instance with a filled slot, or delete a layer in that slot (#3147).

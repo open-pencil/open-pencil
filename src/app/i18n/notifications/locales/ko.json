@@ -18,6 +18,7 @@
   "xPaths": "XPath",
   "pngClipboardUnavailable": "이 브라우저에서는 PNG 클립보드 내보내기를 사용할 수 없습니다.",
   "openFileFailed": "“{name}”을(를) 열 수 없습니다: {error}",
+  "fileTooLargeForMemory": "파일 크기가 {size}로 사용 가능한 메모리보다 큽니다. 다른 문서나 프로그램을 닫고 다시 시도하세요.",
   "openTourFailed": "둘러보기를 열 수 없습니다: {error}",
   "viewDiagnostics": "진단 보기",
   "importedDOMCSS": "DOM/CSS 문서를 가져왔습니다.",

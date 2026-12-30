@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, h, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { liveTimelineTime, playStateResolver, type LiveInputs } from '@open-pencil/core'
 import { DEFAULT_FONT_FAMILY } from '@open-pencil/core/constants'
@@ -10,6 +10,7 @@ import { controlRoles, sceneNodeToDesignDocument } from '@open-pencil/dom-css/ex
 import { useEditor } from '#vue/editor/context'
 import { useEditorEvent } from '#vue/editor/events/use'
 
+import { useCodeComponentView, type CodeSlotPlaces } from './code-components'
 import { fieldInputLayers } from './controls/fields'
 import { DIALOG_BACKDROP, dialogOpen } from './controls/overlays'
 import { islandModel } from './model'
@@ -39,6 +40,8 @@ const { rootId, revision, tokens, faded, view } = defineProps<{
   faded?: ReadonlySet<string>
 }>()
 const editor = useEditor()
+const codeComponentView = useCodeComponentView()
+const slotPlaces = shallowReactive(new Map<string, CodeSlotPlaces>())
 
 const container = useShadowContainer(useTemplateRef<HTMLElement>('host'), [tokens])
 
@@ -124,7 +127,10 @@ function Layers() {
           state: state.value,
           transitions: transitions.value,
           hidden: faded,
-          timeline
+          timeline,
+          codeComponentView,
+          slotPlaces,
+          revision
         },
         root,
         ''

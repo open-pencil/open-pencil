@@ -8,6 +8,8 @@ import * as v from 'valibot'
 import { writeFileAtomic } from '@open-pencil/core/node/fs'
 import { repoPath } from '@open-pencil/test-support/paths'
 
+import { PROJECT_DEV_SERVER } from '#tests/helpers/components/project-host'
+
 /** Hosts a browser test reaches: the test servers. */
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -89,6 +91,9 @@ async function download(route: Route, name: string): Promise<void> {
  * serves that answer itself rather than depending on the service's current data.
  */
 export async function keepOffline(context: BrowserContext): Promise<void> {
+  // A project's dev server running on this computer is no part of the tests: the editor would list
+  // its components. A spec that wants a project serves one itself (`serveProjectComponents`).
+  await context.route(`${PROJECT_DEV_SERVER}/**`, (route) => route.abort('connectionrefused'))
   await context.route(
     (url) => url.protocol.startsWith('http') && !LOCAL_HOSTS.has(url.hostname),
     async (route) => {

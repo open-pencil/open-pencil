@@ -1,6 +1,7 @@
 //! What a layer's new size changes on it besides its box (`scaledGeometryChanges`, and what a
-//! text drops in `textCacheInvalidationChanges`). An outline keeps naming the blob it was saved
-//! in, whose bytes are for the size it had.
+//! text drops in `textCacheInvalidationChanges`).
+
+use kurbo::Affine;
 
 use super::Size;
 use crate::convert::{Kind, Layer, Placement};
@@ -31,6 +32,8 @@ impl Layer {
         let on_path = self.follows_path();
         let outlined =
             !self.vector.fill_geometry.is_empty() || !self.vector.stroke_geometry.is_empty();
+        let path = self.vector.text_path_data.is_some();
+        let network = path.then(|| self.vector.vector_network.clone());
         if let Some(scale) = scale {
             self.stretch(scale);
         }
@@ -42,7 +45,9 @@ impl Layer {
             height: start.height,
             ..placement
         } == start;
-        let keeps_path = self.vector.text_path_data.is_some() && only_sized && !outlined;
+        // Text without glyphs keeps its path while the resize changes nothing it draws.
+        let keeps_path =
+            only_sized && !outlined && network.as_ref() == Some(&self.vector.vector_network);
         if (on_path && scale.is_some()) || keeps_path {
             self.derived_layout = None;
         } else {
@@ -75,9 +80,13 @@ impl Layer {
         if !outline_only {
             self.vector.stroke_geometry.clear();
         }
+        self.vector.place_outlines(Affine::scale_non_uniform(x, y));
         // Lettering on a path scales with it, its strokes too.
         if !on_path {
             return;
+        }
+        if let Some(path) = &mut self.vector.text_path_box {
+            path.scale(x, y);
         }
         for glyph in &mut self.text.derived_text_glyphs {
             glyph.x *= x;
