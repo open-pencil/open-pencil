@@ -3,6 +3,7 @@
 import type { ExportFormatId } from './export-format'
 import type { CanvasGuide } from './guides'
 import type { InstanceOverrideState } from './instances/overrides'
+import type { Interaction } from './interactions/types'
 import type { MotionPreset } from './motion/presets'
 import type { KeyframeTrack, MotionTimeline } from './motion/types'
 import type { Color, Matrix, Rect, Vector } from './primitives'
@@ -1098,6 +1099,12 @@ export interface SceneNode {
   starInnerRadius: number
   /** The FigJam kind a SHAPE_WITH_TEXT draws; its label is the node's own text. */
   shapeWithTextType: ShapeWithTextType
+  /**
+   * What the layer does in a prototype. A copy in an instance shows its component's with its
+   * owner's claims applied (`interactions/<id>`), and a slide's move to the next is its
+   * `slide.transition` instead.
+   */
+  interactions: Interaction[]
   /** What a slide keeps besides its layers; null on other layers. */
   slide: SlideSettings | null
   /** How the layer comes onto or leaves the slide it is on while presenting; null for none. */

@@ -13,6 +13,7 @@ import {
   remapInstanceOverrideState,
   type InstanceOverrideState
 } from '@open-pencil/scene-graph/instances/overrides'
+import { mapInteractionReferences } from '@open-pencil/scene-graph/interactions'
 
 import { clipboardLayers, type ClipboardNodeTree } from '#core/editor/clipboard/snapshot'
 
@@ -129,6 +130,24 @@ export function createPastedReferences(
       : { ...end, nodeId: pastedId(end.nodeId, home) }
   }
 
+  /** The layer an interaction goes to now, as a connector's end does. */
+  function pastedTarget(id: string, home: PastedTree): string {
+    const shown = home.layers.has(id) ? undefined : shownLayers.get(id)
+    return shown?.id ?? pastedId(id, home)
+  }
+
+  function pastedInteractions(
+    { interactions }: ClipboardNodeTree,
+    definitionHome: PastedTree | undefined
+  ): SceneNode['interactions'] {
+    if (!definitionHome || definitionHome.staysInDocument) {
+      return interactions
+    }
+    return mapInteractionReferences(interactions, {
+      target: (id) => pastedTarget(id, definitionHome)
+    })
+  }
+
   function pastedEnds(
     source: ClipboardNodeTree,
     definitionHome: PastedTree | undefined
@@ -181,7 +200,8 @@ export function createPastedReferences(
         {
           node: (id) => pastedId(id, home),
           swapProperty,
-          variable: (variableId) => variableId
+          variable: (variableId) => variableId,
+          target: (id) => pastedTarget(id, home)
         }
       ).self
     const layers = [...source.instanceOverrides.layers].map(([key, fields]) => {
@@ -207,9 +227,13 @@ export function createPastedReferences(
     source: ClipboardNodeTree,
     home: PastedTree,
     scope: PasteScope | null
-  ): Pick<SceneNode, 'componentId' | 'instanceOverrides' | 'connectorStart' | 'connectorEnd'> {
+  ): Pick<
+    SceneNode,
+    'componentId' | 'instanceOverrides' | 'interactions' | 'connectorStart' | 'connectorEnd'
+  > {
     const address = parseInstanceLayerId(source.id)
-    const namesOtherLayers = source.componentId !== null || source.type === 'CONNECTOR'
+    const namesOtherLayers =
+      source.componentId !== null || source.type === 'CONNECTOR' || source.interactions.length > 0
     const isCopy = address && scope?.copied.owner === address.owner
     const { componentHome, definitionHome } =
       namesOtherLayers && isCopy
@@ -218,6 +242,7 @@ export function createPastedReferences(
     return {
       componentId: source.componentId && pastedId(source.componentId, componentHome),
       ...pastedEnds(source, definitionHome),
+      interactions: pastedInteractions(source, definitionHome),
       instanceOverrides: pastedOverrides(source, home)
     }
   }

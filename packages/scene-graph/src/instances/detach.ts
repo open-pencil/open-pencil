@@ -1,11 +1,13 @@
 import { componentPropertyDefinitions, unbindComponentProperties } from '../components/properties'
 import type { SceneGraph } from '../graph'
+import { mapInteractionReferences } from '../interactions/references'
 import type { SceneNode } from '../types'
 import { adoptCopies } from './adopt'
 import { turnCopiesIntoFrames, turnCopiesIntoInstances } from './component-copies'
-import { parseInstanceLayerId } from './layer-ids'
+import { copyLayerId, instanceScope, parseInstanceLayerId } from './layer-ids'
 import { canHoldMainComponents } from './main-placement'
 import { createInstanceOverrideState } from './overrides'
+import { trackRenames } from './renames'
 
 /**
  * Makes an instance's layers its own and turns it into a frame, whose layers no longer follow the
@@ -14,14 +16,24 @@ import { createInstanceOverrideState } from './overrides'
 function detach(graph: SceneGraph, instance: SceneNode): void {
   const definitions = componentPropertyDefinitions(graph, instance)
   const insideInstance = !!instance.parentId && !canHoldMainComponents(graph, instance.parentId)
-  if (insideInstance) {
-    turnCopiesIntoInstances(graph, graph.getChildren(instance.id))
-    turnCopiesIntoFrames(graph, instance.childIds)
-  }
-  adoptCopies(graph, instance)
+  // As an instance it names its component's layers; as a frame, the copies that become its own.
+  const copies = mapInteractionReferences(instance.interactions, {
+    target: (id) => {
+      const copy = copyLayerId(graph, instanceScope(instance), { id })
+      return graph.getNode(copy) ? copy : id
+    }
+  })
+  const { currentId } = trackRenames(graph, () => {
+    if (insideInstance) {
+      turnCopiesIntoInstances(graph, graph.getChildren(instance.id))
+      turnCopiesIntoFrames(graph, instance.childIds)
+    }
+    adoptCopies(graph, instance)
+  })
   graph.updateNode(instance.id, {
     type: 'FRAME',
     componentId: null,
+    interactions: mapInteractionReferences(copies, { target: currentId }),
     instanceOverrides: createInstanceOverrideState()
   })
   unbindComponentProperties(graph, instance.id, definitions)

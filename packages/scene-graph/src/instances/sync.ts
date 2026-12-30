@@ -36,6 +36,7 @@ import {
   type InstanceSyncContext
 } from './copies'
 import { sourceWithEffectiveComponent } from './effective-source'
+import { shownInteractions } from './interactions'
 import { copyLayerId, instanceScope, parseInstanceLayerId } from './layer-ids'
 import { ownsFillField } from './main-component'
 import { bindingOverrideField, instanceOverridesAt } from './overrides'
@@ -159,6 +160,12 @@ export function syncCopy(
     componentScale,
     updates.boundVariables ?? instChild.boundVariables,
     (key) => driven.has(key)
+  )
+  recorded.interactions = shownInteractions(
+    graph,
+    compChild,
+    updates.componentId ?? instChild.componentId,
+    overridden
   )
   const placement = copySyncedFields(graph, updates, instChild, source, {
     compParent,

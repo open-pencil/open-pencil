@@ -29,8 +29,8 @@ export interface ZipDirectoryRange {
 const END_SIGNATURE = 0x06054b50
 const CENTRAL_SIGNATURE = 0x02014b50
 const LOCAL_SIGNATURE = 0x04034b50
-const END_RECORD_BYTES = 22
-const CENTRAL_HEADER_BYTES = 46
+export const END_RECORD_BYTES = 22
+export const CENTRAL_HEADER_BYTES = 46
 export const LOCAL_HEADER_BYTES = 30
 const MAX_COMMENT_BYTES = 65_535
 /** The end record and the longest comment it may carry: where the record is searched for. */

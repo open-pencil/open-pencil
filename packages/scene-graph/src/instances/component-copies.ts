@@ -7,8 +7,12 @@ import { attachedConnectors } from '../connectors/layout'
 import { cloneNodeProps } from '../copy'
 import type { SceneGraph } from '../graph'
 import type { ConnectorEndpoint, SceneNode } from '../types'
-import { instanceLayerLineage, overrideTarget, type OverrideTarget } from './addressing'
-import { lineageOverrides } from './adopt'
+import {
+  instanceLayerLineage,
+  lineageOverrides,
+  overrideTarget,
+  type OverrideTarget
+} from './addressing'
 import { INSTANCE_ROOT_SYNC_PROPS, instanceFieldOwner, overrideClaim } from './fields'
 import {
   instanceLayerId,

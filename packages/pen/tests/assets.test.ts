@@ -160,7 +160,10 @@ describe('parsePenFile — images', () => {
     [undefined, 'FILL'],
     ['cover', 'FILL'],
     ['contain', 'FIT'],
-    ['stretch', 'CROP']
+    ['stretch', 'CROP'],
+    // What older files call cover and contain, and pen.dev 2.21 reads as them.
+    ['fill', 'FILL'],
+    ['fit', 'FIT']
   ] as const)('draws mode %s as %s', (mode, expected) => {
     const { graph, fill } = fillWith({ type: 'image', url: './image.png', mode })
     expect(fill).toMatchObject({ type: 'IMAGE', imageScaleMode: expected })

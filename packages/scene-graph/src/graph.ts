@@ -21,6 +21,7 @@ import * as HitTest from './hit-test'
 import { generateId } from './ids'
 import * as Instances from './instances'
 import { isInstanceLayerId } from './instances/layer-ids'
+import { mapInteractionReferences, resolvedInteractions } from './interactions'
 import { layoutVersionChanges } from './layout/version'
 import { LayoutWrites } from './layout/writes'
 import Matrix from './matrix'
@@ -87,7 +88,7 @@ interface RenamePlan {
   lists: ReadonlySet<SceneNode>
   /** Children that keep their ids under a renamed parent. */
   movedChildren: readonly SceneNode[]
-  /** Connectors whose ends, and texts whose links, name a renamed node, and what they become. */
+  /** Layers whose connector ends, links, or interactions name a renamed node, and what they become. */
   followers: Array<{ node: SceneNode; changes: Partial<SceneNode> }>
 }
 
@@ -1054,7 +1055,11 @@ export class SceneGraph {
       renamedNodes,
       lists,
       movedChildren,
-      followers: [...this.renamedConnectorEnds(sources), ...this.textLinks.renamed(sources)]
+      followers: [
+        ...this.renamedConnectorEnds(sources),
+        ...this.renamedInteractions(renamedNodes, sources),
+        ...this.textLinks.renamed(sources)
+      ]
     }
   }
 
@@ -1073,6 +1078,25 @@ export class SceneGraph {
         if (followed && to) changes[field] = { ...followed, nodeId: to }
       }
       return isEmptyObject(changes) ? [] : [{ node: connector, changes }]
+    })
+  }
+
+  /**
+   * The interactions of renamed layers that become layers of their own and go to one another. A
+   * link from elsewhere names a component's layer, never the copy an instance shows, so only the
+   * renamed layers can hold one that changes.
+   */
+  private renamedInteractions(
+    renamed: ReadonlySet<SceneNode>,
+    sources: ReadonlyMap<string, string>
+  ): RenamePlan['followers'] {
+    return [...renamed].flatMap((node) => {
+      if (node.interactions.length === 0) return []
+      if (isInstanceLayerId(sources.get(node.id) ?? node.id)) return []
+      const interactions = mapInteractionReferences(resolvedInteractions(this, node), {
+        target: (id) => sources.get(id) ?? id
+      })
+      return isEqual(interactions, node.interactions) ? [] : [{ node, changes: { interactions } }]
     })
   }
 

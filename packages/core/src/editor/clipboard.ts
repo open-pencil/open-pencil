@@ -15,12 +15,14 @@ import {
   mainSafeParent,
   outermostMainComponents,
   parseInstanceLayerId,
+  refreshInteractions,
   shownCopyOverrides,
   shownMainComponent,
   usedMainComponents
 } from '@open-pencil/scene-graph/instances'
 import { instanceSwapLookup } from '@open-pencil/scene-graph/instances/overrides'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
+import { linkClonedTrees } from '@open-pencil/scene-graph/transfer'
 import { keepPastedBoundPaints, type AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
 
 import { prepareClipboardImport } from '#core/clipboard/fig-import'
@@ -128,6 +130,7 @@ export function createClipboardActions(ctx: EditorContext) {
     // The topmost layer each parent's copies came from.
     const topSource = new Map<string, number>()
 
+    const clones: Array<{ sourceId: string; cloneId: string }> = []
     const placed: Rect[] = []
     for (const node of topLevel) {
       const parentId = node.parentId ?? ctx.state.currentPageId
@@ -141,7 +144,10 @@ export function createClipboardActions(ctx: EditorContext) {
       topSource.set(parentId, Math.max(topSource.get(parentId) ?? -1, sourceIndex))
       placed.push(getAxisAlignedBoundsInParent([clone], parentId, ctx.graph))
       newRootIds.push(clone.id)
+      // A main component is duplicated as an instance of it, which is no copy to link to.
+      if (clone.type === node.type) clones.push({ sourceId: node.id, cloneId: clone.id })
     }
+    linkClonedTrees(ctx.graph, clones)
 
     // Figma stacks the copies directly above the topmost layer they copy, in their own order,
     // not on top of everything in the parent.
@@ -435,6 +441,10 @@ export function createClipboardActions(ctx: EditorContext) {
         const changed = node && omitBy(resolved, (value, key) => isEqual(node[key], value))
         if (changed && !isEmptyObject(changed)) ctx.graph.updateNode(id, changed)
       }
+      refreshInteractions(
+        ctx.graph,
+        pastedLayers.flatMap(([, id]) => ctx.graph.getNode(id) ?? [])
+      )
       for (const { pastedIds } of [...dependencyTrees, ...selectedTrees]) {
         keepPastedBoundPaints(ctx.graph, pastedIds, applied)
       }

@@ -1,6 +1,7 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph } from '../graph'
+import { composedOverride } from '../interactions/claims'
 import type { SceneNode } from '../types'
 import {
   instanceLayerId,
@@ -212,4 +213,28 @@ export function instanceLayerLineage(graph: SceneGraph, node: SceneNode): SceneN
     source = instanceLayerSource(graph, source)
   }
   return lineage
+}
+
+/**
+ * What the layers a copy derives from override, nearest first: a tab's label its Tabs instance
+ * sets inside a Dialog component, say. A copy shows those values through the layers it copies.
+ * Layers from the first one `ends` accepts on are left out.
+ */
+export function lineageOverrides(
+  graph: SceneGraph,
+  copy: SceneNode,
+  ends: (source: SceneNode) => boolean = () => false
+): Map<InstanceOverrideField, unknown> {
+  const fields = new Map<InstanceOverrideField, unknown>()
+  for (const source of instanceLayerLineage(graph, copy)) {
+    if (ends(source)) break
+    const target = overrideTarget(graph, source)
+    if (!target) continue
+    for (const [field, value] of instanceOverridesAt(target.owner.instanceOverrides, target.path))
+      fields.set(
+        field,
+        fields.has(field) ? composedOverride(field, value, fields.get(field)) : value
+      )
+  }
+  return fields
 }

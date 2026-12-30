@@ -22,16 +22,18 @@ import {
   instanceLayerLineage,
   instanceLayerSource,
   isSwappedCopy,
+  lineageOverrides,
   overrideTarget,
   overriddenFields
 } from './addressing'
-import { lineageOverrides } from './adopt'
+import { isAdoptedField } from './adopt'
 import { copyScopeOf, createCopies, syncsFromComponent } from './build'
 import { keepOwnContentSize } from './content-size'
 import { sourceInTargetCoordinates } from './coordinates'
 import { groupCopyRemovals, type CopyRemovals } from './copies'
 import { canCreateInstance } from './cycles'
 import { INSTANCE_ROOT_SYNC_PROPS, isOverridableField } from './fields'
+import { interactionOverrideChanges, ownInteractions } from './interactions'
 import { parseInstanceLayerId } from './layer-ids'
 import { instanceMainComponent } from './main-component'
 import {
@@ -87,16 +89,18 @@ export {
   instanceLayerSource,
   isSwappedAt,
   isSwappedCopy,
+  lineageOverrides,
   overrideTarget,
   overriddenFields,
   setLayerOverride,
   sourceLayerId,
   type OverrideTarget
 } from './addressing'
-export { adoptCopies, lineageOverrides, ownOverrides } from './adopt'
+export { adoptCopies, ownOverrides } from './adopt'
+export { detachInstance } from './detach'
+export { refreshInteractions } from './interactions'
 export { propertyDrivenFields } from './assignments'
 export { copyLayerTrees } from './copy-trees'
-export { detachInstance } from './detach'
 export { renameKeptOverrides } from './kept-overrides'
 export { followRenames, trackRenames, type CurrentId } from './renames'
 export { renameRemovedCopies } from './copies'
@@ -254,11 +258,6 @@ function recordNestedSwap(graph: SceneGraph, instance: SceneNode, componentId: s
   graph.updateNode(target.owner.id, { instanceOverrides: overrides })
 }
 
-/** Whether adoption keeps a field: one an edit records, or a binding's own marker. */
-function isAdoptedField(field: string): boolean {
-  return isOverridableField(field) || overriddenBindingField(field) !== null
-}
-
 /**
  * A copy nested in an outer instance shows what the component it sits in set on its layers, such
  * as a tab's label, through the layers it copies: overrides the component's nested instance
@@ -330,7 +329,7 @@ export function swapInstanceComponent(
   adoptTemplateOverrides(graph, instance)
   recordNestedSwap(graph, instance, componentId)
   const source = sourceInTargetCoordinates(component, instance.componentScale, instance)
-  const own = ownSyncedProps(graph, instance, source)
+  const own = ownSyncedProps(graph, instance, component, source)
   const updates: Partial<SceneNode> = { componentId, ...own.updates }
 
   if (!keepName && (!previousComponent || instance.name === previousComponent.name))
@@ -370,6 +369,7 @@ const NO_FIELDS: ReadonlySet<string> = new Set()
 function ownSyncedProps(
   graph: SceneGraph,
   instance: SceneNode,
+  component: SceneNode,
   source: SceneNode
 ): { updates: Partial<SceneNode>; kept: (field: string) => boolean } {
   const protectedField = bindingProtection([
@@ -384,6 +384,7 @@ function ownSyncedProps(
       copyProp(updates, source, key)
     }
   }
+  updates.interactions = ownInteractions(graph, instance, component)
   keepOwnShareSizes(graph, updates, instance)
   return { updates, kept }
 }
@@ -427,7 +428,7 @@ function syncFromComponent(
   removals: CopyRemovals
 ): void {
   const source = sourceInTargetCoordinates(component, instance.componentScale, instance)
-  const { updates, kept } = ownSyncedProps(graph, instance, source)
+  const { updates, kept } = ownSyncedProps(graph, instance, component, source)
   // An instance that hugs its layers sizes to what it shows, not to the component.
   keepOwnContentSize(graph, updates, instance, source)
   updateSyncedProps(graph, instance, updates, kept)
@@ -563,9 +564,13 @@ function writeOverrideValues(
   const target = node && overrideTarget(graph, node)
   if (!target) return
   const { owner, path } = target
-
-  const changed: [string, unknown][] = []
-  for (const field of uniq([...fields])) {
+  const written = uniq([...fields])
+  const { changed, dropped }: { changed: [string, unknown][]; dropped: string[] } =
+    claim && written.includes('interactions')
+      ? interactionOverrideChanges(graph, node, owner.instanceOverrides, path)
+      : { changed: [], dropped: [] }
+  for (const field of written) {
+    if (field === 'interactions') continue
     if (!isOverridableField(field) && overriddenBindingField(field) === null) continue
     const recorded = hasOverrideAt(owner.instanceOverrides, path, field)
     if (!recorded && !claim) continue
@@ -573,11 +578,12 @@ function writeOverrideValues(
     if (!recorded || !isEqual(getOverrideAt(owner.instanceOverrides, path, field), value))
       changed.push([field, value])
   }
-  if (changed.length === 0) return
+  if (changed.length === 0 && dropped.length === 0) return
 
   // A new state rather than an edit of the old one, so a preview that captured the old state
   // puts it back on cancel. Its values are shared, as a slider records one on every frame.
   const overrides = copyInstanceOverrideState(owner.instanceOverrides)
+  for (const field of dropped) deleteInstanceOverride(overrides, path, field)
   for (const [field, value] of changed) setInstanceOverride(overrides, path, field, value)
   graph.updateNode(owner.id, { instanceOverrides: overrides })
 }

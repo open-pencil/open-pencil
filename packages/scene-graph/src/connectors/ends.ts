@@ -1,6 +1,7 @@
 import { getParentWorldMatrix } from '../coordinate'
 import type { SceneGraph } from '../graph'
-import { copyLayerId, parseInstanceLayerId } from '../instances/layer-ids'
+import { followedLayerId } from '../instances/followed-layer'
+import { parseInstanceLayerId } from '../instances/layer-ids'
 import Matrix from '../matrix'
 import type { Vector } from '../primitives'
 import type { ConnectorEndpoint, SceneNode } from '../types'
@@ -12,25 +13,15 @@ const scaledPoint = ({ x, y }: Vector, scale: number): Vector => ({ x: x * scale
 type ConnectorEnds = Pick<SceneNode, (typeof CONNECTOR_END_FIELDS)[number]>
 
 /**
- * The layer a connector's end follows, or null for a free end. A connector inside an instance
- * keeps its component's ends, so it follows the copy of their layer in the innermost instance
- * around it that shows one, and the layer itself when that is outside the component. The id may
- * name a layer that is gone.
+ * The layer a connector's end follows, or null for a free end: the one `followedLayerId` finds
+ * from the connector. The id may name a layer that is gone.
  */
 export function connectorEndId(
   graph: SceneGraph,
   connector: Pick<SceneNode, 'id'>,
   endpoint: ConnectorEndpoint | null
 ): string | null {
-  const named = endpoint?.nodeId ?? null
-  const address = named === null ? null : parseInstanceLayerId(connector.id)
-  if (named === null || !address) return named
-  for (let depth = address.path.length - 1; depth >= 0; depth--) {
-    const scope = { owner: address.owner, prefix: address.path.slice(0, depth) }
-    const copy = copyLayerId(graph, scope, { id: named })
-    if (graph.getNode(copy)) return copy
-  }
-  return named
+  return endpoint?.nodeId ? followedLayerId(graph, connector, endpoint.nodeId) : null
 }
 
 /** `endpoint` on `nodeId`, a copy of the layer it names: a pinned end keeps its point, at the copy's scale. */
