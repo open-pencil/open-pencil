@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { SelectItem, SelectItemIndicator, SelectItemText } from 'reka-ui'
-import { computed } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { useSelectUI } from '@/components/ui/select/select'
+import { useSelectPartsUI } from '@/components/ui/select/select'
 import type { ComponentUI } from '@/components/ui/types'
 import type theme from '@/theme/select/select'
 
@@ -22,7 +21,7 @@ interface AppSelectItemProps {
 
 const { value, disabled, textValue, checked, ui } = defineProps<AppSelectItemProps>()
 
-const styles = computed(() => useSelectUI(ui))
+const styles = useSelectPartsUI(() => ui)
 const common = useMessages('common')
 </script>
 

@@ -13,7 +13,10 @@ export function effectDriver(page: () => Page) {
 
   return {
     async build() {
-      const themeModule = await pageModule<typeof ThemeModule>(page(), '/src/app/shell/theme.ts')
+      const themeModule = await pageModule<typeof ThemeModule>(
+        page(),
+        '/src/app/shell/theme/index.ts'
+      )
       id = await themeModule.evaluate(async (module) => {
         module.useAppTheme().setTheme('light')
         const store = window.openPencil?.getStore?.()

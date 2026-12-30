@@ -1364,6 +1364,17 @@
         "@open-pencil/vue": "workspace:*",
       },
     },
+    "tools/generate/theme-tokens": {
+      "name": "@open-pencil/theme-tokens-tools",
+      "dependencies": {
+        "@open-pencil/package-artifacts-tools": "workspace:*",
+        "@open-pencil/theme": "workspace:*",
+        "dedent": "^1.7.2",
+      },
+      "devDependencies": {
+        "@open-pencil/test-support": "workspace:*",
+      },
+    },
     "tools/generate/visual-oracles": {
       "name": "@open-pencil/visual-oracles-tools",
       "dependencies": {
@@ -2336,6 +2347,8 @@
     "@open-pencil/test-support": ["@open-pencil/test-support@workspace:packages/test-support"],
 
     "@open-pencil/theme": ["@open-pencil/theme@workspace:packages/theme"],
+
+    "@open-pencil/theme-tokens-tools": ["@open-pencil/theme-tokens-tools@workspace:tools/generate/theme-tokens"],
 
     "@open-pencil/tools": ["@open-pencil/tools@workspace:tools"],
 

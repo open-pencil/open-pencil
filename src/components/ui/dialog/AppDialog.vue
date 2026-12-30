@@ -12,8 +12,8 @@ const {
   description,
   closeLabel,
   showClose = true,
-  size = 'md',
-  height = 'auto',
+  size,
+  height,
   ui
 } = defineProps<{
   heading?: string

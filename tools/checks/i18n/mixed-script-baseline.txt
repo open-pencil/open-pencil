@@ -914,3 +914,5 @@ ja:cloud/editor.statusEditorOutdatedStoreDetail
 zh-cn:cloud/editor.statusEditorOutdatedStoreDetail
 ja:cloud/editor.notifyEditorOutdatedHint
 zh-cn:cloud/editor.notifyEditorOutdatedHint
+ja:settings.themeImportFailed
+zh-cn:settings.themeImportFailed

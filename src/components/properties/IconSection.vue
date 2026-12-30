@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
 import { capitalize, computed, ref, watch } from 'vue'
 
 import type { IconOption } from '@open-pencil/core/icons'
@@ -22,8 +21,8 @@ import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { useAppSelectUI } from '@/components/ui/select/ui'
 import { SF_SYMBOLS_DOCS_URL } from '@/constants'
-import theme from '@/theme/select/app'
 
 const panels = useMessages('panels')
 const common = useMessages('common')
@@ -46,7 +45,7 @@ const {
   setColor,
   setColorPicking
 } = useIcon()
-const styles = tv(theme)()
+const styles = useAppSelectUI().classes
 
 /**
  * A change that draws the icon afresh, waiting for its edits to be given up: another icon, or
@@ -165,14 +164,14 @@ function setOptionColorPicking(key: string, open: boolean) {
             aria-haspopup="listbox"
             data-property="icon-name"
             :aria-label="panels.swapIcon"
-            :class="styles.trigger()"
+            :class="styles.trigger"
           >
             <IconPreview :svg="preview" class="me-1.5 size-3.5 text-surface" />
-            <span :class="styles.value()">
+            <span :class="styles.value">
               {{ iconLayerName(name) }}
               <span class="text-muted">{{ setName ?? name.slice(0, name.indexOf(':')) }}</span>
             </span>
-            <icon-lucide-chevron-down :class="styles.chevron()" />
+            <icon-lucide-chevron-down :class="styles.chevron" />
           </button>
         </template>
       </IconPicker>

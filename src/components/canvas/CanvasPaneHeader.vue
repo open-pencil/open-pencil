@@ -18,7 +18,7 @@ import { appMenuShortcut } from '@/app/shell/menu/shortcut'
 import ZoomDropdown from '@/components/editor/ZoomDropdown.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import canvasPaneHeaderTheme from '@/theme/canvas/pane-header'
 
@@ -43,7 +43,7 @@ const pageName = computed(() => {
 const canSplit = computed(() => store.visiblePaneCount.value < store.panes.maxVisiblePanes)
 const canClose = computed(() => store.visiblePaneCount.value > 1)
 const menuCls = useMenuUI({ content: 'min-w-40' })
-const itemCls = menuItem({ justify: 'start' })
+const itemMenu = useMenuUI(undefined, { justify: 'start' })
 const headerStyles = tv(canvasPaneHeaderTheme)
 const headerCls = computed(() => headerStyles({ active: isActive.value }))
 
@@ -104,13 +104,17 @@ function split(direction: SplitDirection) {
             <MenuScrollArea>
               <DropdownMenuItem
                 :disabled="!canSplit"
-                :class="itemCls"
+                :class="itemMenu.item"
                 @select="split('horizontal')"
               >
                 <icon-lucide-columns-2 :class="menuCls.icon" />
                 <span>{{ menuText.splitRight }}</span>
               </DropdownMenuItem>
-              <DropdownMenuItem :disabled="!canSplit" :class="itemCls" @select="split('vertical')">
+              <DropdownMenuItem
+                :disabled="!canSplit"
+                :class="itemMenu.item"
+                @select="split('vertical')"
+              >
                 <icon-lucide-rows-2 :class="menuCls.icon" />
                 <span>{{ menuText.splitDown }}</span>
               </DropdownMenuItem>

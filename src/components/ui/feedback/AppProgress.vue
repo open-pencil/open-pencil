@@ -3,7 +3,7 @@ import { ProgressIndicator, ProgressRoot } from 'reka-ui'
 import { computed } from 'vue'
 
 import {
-  progress as progressTheme,
+  useProgressUI,
   progressPercent,
   type ProgressAmount,
   type ProgressTone,
@@ -14,7 +14,7 @@ const {
   amount,
   label,
   ariaLabel,
-  tone = 'accent',
+  tone,
   class: className,
   ui
 } = defineProps<{
@@ -30,14 +30,9 @@ const {
 }>()
 
 const percent = computed(() => progressPercent(amount))
-const styles = computed(() => {
-  const theme = progressTheme({ tone })
-  return {
-    root: theme.root({ class: [className, ui?.root] }),
-    track: theme.track({ class: ui?.track }),
-    fill: theme.fill({ class: ui?.fill }),
-    label: theme.label({ class: ui?.label })
-  }
+const { styles } = useProgressUI({
+  variants: () => ({ tone }),
+  ui: () => ({ root: [className, ui?.root], track: ui?.track, fill: ui?.fill, label: ui?.label })
 })
 </script>
 

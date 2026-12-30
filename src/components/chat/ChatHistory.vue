@@ -16,14 +16,14 @@ import { searchFold } from '@open-pencil/std/strings'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
+import { useIconButtonUI } from '@/components/ui/button/icon-button'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { AppConfirmationDialog } from '@/components/ui/dialog'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
-import iconButtonTheme from '@/theme/button/icon-button'
 import historyTheme from '@/theme/chat/history'
 
 const chatHistoryTheme = tv(historyTheme)
@@ -47,10 +47,10 @@ const emit = defineEmits<{
   delete: [id: string]
 }>()
 const ai = useMessages('ai')
-const triggerClass = tv(iconButtonTheme)({ size: 'sm' })
+const { styles: trigger } = useIconButtonUI({ variants: () => ({ size: 'sm' }) })
 const styles = chatHistoryTheme()
 const menu = useMenuUI({ content: 'min-w-44' })
-const item = menuItem({ justify: 'start' })
+const itemMenu = useMenuUI(undefined, { justify: 'start' })
 const open = ref(false)
 const all = ref(false)
 const query = ref('')
@@ -108,7 +108,7 @@ function closeMenu(event: Event) {
     <div :class="styles.header()">
       <AppPopoverRoot v-model:open="open">
         <Tip :label="ai.chatHistory">
-          <PopoverTrigger :class="triggerClass" :disabled="disabled" :aria-label="ai.chatHistory">
+          <PopoverTrigger :class="trigger.base" :disabled="disabled" :aria-label="ai.chatHistory">
             <icon-lucide-panel-left data-direction="reading" :class="styles.icon()" />
           </PopoverTrigger>
         </Tip>
@@ -174,7 +174,7 @@ function closeMenu(event: Event) {
       <AppDropdownMenuRoot v-if="saved">
         <Tip :label="ai.chatActions">
           <DropdownMenuTrigger
-            :class="triggerClass"
+            :class="trigger.base"
             :aria-label="ai.chatActions"
             :disabled="disabled"
           >
@@ -189,15 +189,15 @@ function closeMenu(event: Event) {
             @close-auto-focus="closeMenu"
           >
             <MenuScrollArea>
-              <DropdownMenuItem :class="item" @select="rename">{{
+              <DropdownMenuItem :class="itemMenu.item" @select="rename">{{
                 ai.renameChat
               }}</DropdownMenuItem>
               <DropdownMenuItem
-                :class="item"
+                :class="itemMenu.item"
                 @select="selectedId && emit('saveTrace', selectedId)"
                 >{{ ai.saveChatTrace }}</DropdownMenuItem
               >
-              <DropdownMenuItem :class="item" @select="confirmDelete">{{
+              <DropdownMenuItem :class="itemMenu.item" @select="confirmDelete">{{
                 ai.deleteChat
               }}</DropdownMenuItem>
             </MenuScrollArea>

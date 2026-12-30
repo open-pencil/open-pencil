@@ -1,6 +1,7 @@
 import { computed } from 'vue'
 
-import { appPreferences, updateInterfaceScale } from '@/app/settings/preferences/store'
+import { updateInterfaceScale } from '@/app/settings/preferences/appearance'
+import { appPreferences } from '@/app/settings/preferences/store'
 
 /** Application chrome only: document coordinates and canvas zoom never use this preference. */
 export const interfaceScalePreference = computed({

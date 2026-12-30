@@ -8,7 +8,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`auto-layout spacing compositions in ${theme}`, async ({ page }) => {
     await page.goto('/?test')
     await new CanvasHelper(page).waitForInit()
-    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
+    const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme/index.ts')
     const id = await themeModule.evaluate(async (module, colorMode) => {
       module.useAppTheme().setTheme(colorMode)
       const editor = window.openPencil?.getStore?.()

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { FocusScope } from 'reka-ui'
-import { tv } from 'tailwind-variants'
 import { ref } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import type { ComponentUI } from '@/components/ui/types'
 import { drillInTransition } from '@/theme/motion/styles'
-import drillInTheme from '@/theme/panel/drill-in'
+import type drillInTheme from '@/theme/panel/drill-in'
+
+import { usePanelDrillInUI } from './ui'
 
 /**
  * A list with a detail view that slides in over it. Given a `parent`, a bar above the detail
@@ -26,7 +27,15 @@ const { open, back, parent, ui } = defineProps<{
 }>()
 const emit = defineEmits<{ back: []; closed: []; openAutoFocus: [event: Event] }>()
 
-const styles = tv(drillInTheme)()
+const { styles } = usePanelDrillInUI({
+  ui: () => ({
+    root: ui?.root,
+    detail: ui?.detail,
+    header: ui?.header,
+    body: ui?.body,
+    base: ui?.base
+  })
+})
 /**
  * The list stays under the detail's background while its content slides in, then hides. It is
  * inert from the moment the detail opens, and a closing detail is inert while it slides away, so
@@ -41,7 +50,7 @@ function uncover(element: Element) {
 </script>
 
 <template>
-  <div :class="styles.root({ class: ui?.root })">
+  <div :class="styles.root">
     <Transition
       v-bind="drillInTransition"
       @after-enter="covered = true"
@@ -51,10 +60,10 @@ function uncover(element: Element) {
       <FocusScope
         v-if="open"
         data-slot="detail"
-        :class="styles.detail({ class: ui?.detail })"
+        :class="styles.detail"
         @mount-auto-focus="emit('openAutoFocus', $event)"
       >
-        <div v-if="parent" data-slot="header" :class="styles.header({ class: ui?.header })">
+        <div v-if="parent" data-slot="header" :class="styles.header">
           <AppButton variant="ghost" size="sm" @click="emit('back')">
             <template #leading
               ><icon-lucide-chevron-left data-direction="reading" class="size-4"
@@ -65,12 +74,12 @@ function uncover(element: Element) {
           <span class="flex-1" />
           <slot name="actions" />
         </div>
-        <div data-slot="body" :class="styles.body({ class: ui?.body })">
+        <div data-slot="body" :class="styles.body">
           <slot name="detail" />
         </div>
       </FocusScope>
     </Transition>
-    <div v-show="!covered" :inert="open" data-slot="base" :class="styles.base({ class: ui?.base })">
+    <div v-show="!covered" :inert="open" data-slot="base" :class="styles.base">
       <slot />
     </div>
   </div>

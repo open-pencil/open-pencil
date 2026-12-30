@@ -22,7 +22,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import type { AgentChoiceCategory } from '@/app/ai/agents/acp/options'
 import { useChatChoices } from '@/app/ai/chat/document'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
@@ -45,8 +45,8 @@ const ai = useMessages('ai')
 const ui = chatAgentTheme()
 const profile = chatProfileTheme()
 const menuCls = useMenuUI({ content: 'w-64 max-w-[calc(100vw-1rem)]' })
-const itemCls = menuItem({ justify: 'start', class: 'relative ps-7' })
-const subTriggerCls = [menuCls.subTrigger, 'data-[highlighted]:bg-hover']
+const itemMenu = useMenuUI({ item: 'relative ps-7' }, { justify: 'start' })
+const subTriggerCls = computed(() => [menuCls.subTrigger, 'data-[highlighted]:bg-hover'])
 
 const { profiles, selectedProfileId, profileOf, manageModels } = useDesignProfiles()
 const profileName = computed(() => profileOf(selectedProfileId.value ?? '')?.label ?? '')
@@ -115,7 +115,7 @@ function chooseProfile(value: AcceptableValue): void {
                 v-for="entry in profiles"
                 :key="entry.value"
                 :value="entry.value"
-                :class="itemCls"
+                :class="itemMenu.item"
               >
                 <DropdownMenuItemIndicator :class="[ui.menuIndicator(), 'absolute inset-s-2']">
                   <icon-lucide-check class="size-3" />
@@ -152,7 +152,7 @@ function chooseProfile(value: AcceptableValue): void {
                             v-for="value in sub.values"
                             :key="value.id"
                             :value="value.id"
-                            :class="itemCls"
+                            :class="itemMenu.item"
                           >
                             <DropdownMenuItemIndicator
                               :class="[ui.menuIndicator(), 'absolute inset-s-2']"
@@ -175,7 +175,7 @@ function chooseProfile(value: AcceptableValue): void {
             </template>
 
             <DropdownMenuSeparator :class="menuCls.separator" />
-            <DropdownMenuItem :class="[itemCls, 'text-muted']" @select="manageModels()">
+            <DropdownMenuItem :class="[itemMenu.item, 'text-muted']" @select="manageModels()">
               <icon-lucide-settings :class="[menuCls.icon, 'absolute inset-s-2']" />
               {{ ai.manageModelsAndRoles }}
             </DropdownMenuItem>

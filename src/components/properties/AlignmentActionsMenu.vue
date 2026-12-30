@@ -22,7 +22,7 @@ import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 const { getCommand, runCommand } = useEditorCommands()
@@ -37,7 +37,7 @@ const groups = [
 ] satisfies EditorCommandId[][]
 
 const menuCls = useMenuUI({ content: 'min-w-56' })
-const itemCls = menuItem({ justify: 'between' })
+const itemMenu = useMenuUI(undefined, { justify: 'between' })
 const testId = (id: EditorCommandId) => `alignment-action-${id.replace('selection.', '')}`
 </script>
 
@@ -61,7 +61,7 @@ const testId = (id: EditorCommandId) => `alignment-action-${id.replace('selectio
               v-for="id in group"
               :key="id"
               :data-test-id="testId(id)"
-              :class="itemCls"
+              :class="itemMenu.item"
               :disabled="!getCommand(id).enabled.value"
               @select="runCommand(id)"
             >
@@ -90,7 +90,7 @@ const testId = (id: EditorCommandId) => `alignment-action-${id.replace('selectio
                       v-for="id in group"
                       :key="id"
                       :data-test-id="testId(id)"
-                      :class="itemCls"
+                      :class="itemMenu.item"
                       @select="runCommand(id)"
                     >
                       {{ getCommand(id).label }}

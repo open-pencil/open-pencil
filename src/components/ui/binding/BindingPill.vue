@@ -16,7 +16,7 @@ export interface BindingPillProps {
 </script>
 
 <script setup lang="ts">
-import { computed, normalizeClass } from 'vue'
+import { normalizeClass } from 'vue'
 
 import { useBindingFieldUI } from '@/components/ui/binding/ui'
 import Tip from '@/components/ui/overlay/Tip.vue'
@@ -31,11 +31,9 @@ const {
   ui
 } = defineProps<BindingPillProps>()
 
-const styles = computed(() =>
-  useBindingFieldUI(
-    { state: unresolved ? 'unresolved' : 'bound', disabled, derived },
-    { ...ui, pill: compact([ui?.pill, normalizeClass(className)]).join(' ') }
-  )
+const styles = useBindingFieldUI(
+  () => ({ state: unresolved ? 'unresolved' : 'bound', disabled, derived }),
+  () => ({ ...ui, pill: compact([ui?.pill, normalizeClass(className)]).join(' ') })
 )
 
 defineOptions({ inheritAttrs: false })

@@ -21,16 +21,17 @@ export interface FillSwatchSlots {
 </script>
 
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
 import { computed, normalizeClass, useAttrs } from 'vue'
 
 import { FillSwatch as FillSwatchPrimitive } from '@open-pencil/vue/primitives/Fill'
 
-import fillSwatchTheme from '@/theme/paint/fill-swatch'
+import { useFillSwatchUI } from './fill-swatch'
 
 const { fill, label, ui } = defineProps<FillSwatchProps>()
 const attrs = useAttrs()
-const styles = computed(() => tv(fillSwatchTheme)())
+const { styles } = useFillSwatchUI({
+  ui: () => ({ root: [ui?.root, normalizeClass(attrs.class)], preview: ui?.preview })
+})
 const forwardedAttrs = computed(() => {
   const { class: _class, ...rest } = attrs
   return rest
@@ -45,13 +46,10 @@ defineOptions({ inheritAttrs: false })
     v-bind="forwardedAttrs"
     :fill="fill"
     :label="label"
-    :class="styles.root({ class: [ui?.root, normalizeClass(attrs.class)] })"
+    :class="styles.root"
   >
     <slot v-bind="swatch">
-      <span
-        :class="styles.preview({ class: ui?.preview })"
-        :style="{ background: swatch.background }"
-      />
+      <span :class="styles.preview" :style="{ background: swatch.background }" />
     </slot>
   </FillSwatchPrimitive>
 </template>

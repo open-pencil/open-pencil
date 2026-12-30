@@ -14,14 +14,15 @@ export interface AppSwitchProps {
 
 <script setup lang="ts">
 import { SwitchRoot, SwitchThumb } from 'reka-ui'
-import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
 
-import theme from '@/theme/toggle/switch'
+import { useSwitchUI } from './ui'
 
-const { label, size = 'sm', state = 'idle', ui } = defineProps<AppSwitchProps>()
+const { label, size, state, ui } = defineProps<AppSwitchProps>()
 const modelValue = defineModel<boolean>({ required: true })
-const styles = computed(() => tv(theme)({ size, state }))
+const { styles } = useSwitchUI({
+  variants: () => ({ size, state }),
+  ui: () => ({ root: ui?.root, thumb: ui?.thumb })
+})
 </script>
 
 <template>
@@ -29,8 +30,8 @@ const styles = computed(() => tv(theme)({ size, state }))
     v-model="modelValue"
     :aria-label="label"
     :data-mixed="state === 'mixed' || undefined"
-    :class="styles.root({ class: ui?.root })"
+    :class="styles.root"
   >
-    <SwitchThumb :class="styles.thumb({ class: ui?.thumb })" />
+    <SwitchThumb :class="styles.thumb" />
   </SwitchRoot>
 </template>

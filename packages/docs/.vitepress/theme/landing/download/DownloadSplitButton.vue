@@ -11,7 +11,7 @@ import IconCheck from '~icons/lucide/check'
 import IconChevronDown from '~icons/lucide/chevron-down'
 import IconDownload from '~icons/lucide/download'
 
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 
 import { useLandingMessages } from '../content/messages'
 import { fill } from '../content/messages/fill'
@@ -26,8 +26,7 @@ const { main, files } = defineProps<{ main: ReleaseFile; files: ReleaseFile[] }>
 
 const messages = useLandingMessages()
 const { lang } = useData()
-const menu = useMenuUI({ content: 'min-w-60' })
-const item = menuItem({ justify: 'start', class: 'gap-2.5' })
+const menu = useMenuUI({ content: 'min-w-60', item: 'gap-2.5' }, { justify: 'start' })
 </script>
 
 <template>
@@ -45,7 +44,7 @@ const item = menuItem({ justify: 'start', class: 'gap-2.5' })
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
         <DropdownMenuContent side="bottom" align="end" :side-offset="6" :class="menu.content">
-          <DropdownMenuItem v-for="file in files" :key="file.name" as-child :class="item">
+          <DropdownMenuItem v-for="file in files" :key="file.name" as-child :class="menu.item">
             <a :href="file.url">
               <IconCheck
                 :class="[menu.icon, file.name === main.name ? '' : 'invisible']"

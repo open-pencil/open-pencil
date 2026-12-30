@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { tv } from 'tailwind-variants'
-import { computed, normalizeClass, useTemplateRef, type HTMLAttributes } from 'vue'
+import { normalizeClass, useTemplateRef, type HTMLAttributes } from 'vue'
 
 import Tip from '@/components/ui/overlay/Tip.vue'
-import theme from '@/theme/button/icon-button'
 import type { ControlSize } from '@/theme/control'
+
+import { useIconButtonUI } from './icon-button'
 
 const {
   class: className,
@@ -13,7 +13,7 @@ const {
   label,
   menu = false,
   side = 'top',
-  size = 'xs',
+  size,
   toggle = false,
   type = 'button'
 } = defineProps<{
@@ -43,9 +43,10 @@ defineExpose({
 
 defineOptions({ inheritAttrs: false })
 
-const cls = computed(() =>
-  tv(theme)({ size, menu, active, disabled, class: normalizeClass(className) })
-)
+const { styles } = useIconButtonUI({
+  variants: () => ({ size, menu, active, disabled }),
+  ui: () => ({ base: normalizeClass(className) })
+})
 </script>
 
 <template>
@@ -59,7 +60,7 @@ const cls = computed(() =>
       :aria-label="label"
       :aria-pressed="active ? 'true' : toggle ? 'false' : undefined"
       :data-state="active ? 'on' : 'off'"
-      :class="cls"
+      :class="styles.base"
     >
       <slot />
       <icon-lucide-chevron-down v-if="menu" class="size-3 shrink-0" />

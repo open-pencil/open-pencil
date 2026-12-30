@@ -22,7 +22,10 @@ test('code blocks follow light and dark themes', async ({ configuredChat: chat }
     'rgb(240, 240, 240)'
   )
 
-  const themeModule = await pageModule<typeof ThemeModule>(chat.page, '/src/app/shell/theme.ts')
+  const themeModule = await pageModule<typeof ThemeModule>(
+    chat.page,
+    '/src/app/shell/theme/index.ts'
+  )
   await themeModule.evaluate(async (themeModule) => {
     themeModule.useAppTheme().setTheme('light')
   })

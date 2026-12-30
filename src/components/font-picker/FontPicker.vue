@@ -12,7 +12,7 @@ import {
   requestLocalFontAccess
 } from '@/app/editor/fonts'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
-import { useSelectUI } from '@/components/ui/select/select'
+import { useSelectPartsUI } from '@/components/ui/select/select'
 
 const panels = useMessages('panels')
 const pickerMessages = useMessages('panels/pickers')
@@ -32,7 +32,7 @@ const emit = defineEmits<{ select: [family: string] }>()
 const cls = usePopoverUI({
   content: 'w-[var(--reka-combobox-trigger-width)] min-w-56 overflow-hidden p-0'
 })
-const selectCls = useSelectUI({
+const selectCls = useSelectPartsUI({
   trigger: 'w-full rounded px-2 py-1 text-xs',
   item: 'w-full gap-2 px-3 py-2.5 text-sm leading-tight'
 })

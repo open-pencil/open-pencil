@@ -1,13 +1,12 @@
-import { tv, type VariantProps } from 'tailwind-variants'
-
+import { defineComponentUI } from '@/components/ui/theming'
 import type { ComponentUI } from '@/components/ui/types'
 import toastTheme from '@/theme/feedback/toast'
 
 import { progressPercent, type ProgressAmount } from './progress'
 
-export const toast = tv(toastTheme)
+export const useToastUI = defineComponentUI('toast', toastTheme)
 export type ToastUI = ComponentUI<typeof toastTheme>
-export type ToastProgressState = VariantProps<typeof toast>['progress']
+export type ToastProgressState = keyof typeof toastTheme.variants.progress
 
 /** Selects the toast treatment; non-default tones are dismissible and copyable. */
 export type ToastVariant = 'default' | 'warning' | 'error'

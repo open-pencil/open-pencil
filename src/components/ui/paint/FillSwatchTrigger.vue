@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { computed, normalizeClass, useAttrs } from 'vue'
+import { normalizeClass, useAttrs } from 'vue'
 
 import type { Fill } from '@open-pencil/scene-graph'
 
 import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
 
-import { fillSwatchTrigger } from './swatch-trigger'
+import { useFillSwatchTriggerUI } from './swatch-trigger'
 
 const {
   fill,
   label,
-  size = 'sm',
+  size,
   disabled = false,
   background,
   ui
@@ -28,7 +28,14 @@ function forwardedAttrs() {
   const { class: _class, ...rest } = attrs
   return rest
 }
-const styles = computed(() => fillSwatchTrigger({ size }))
+const { styles } = useFillSwatchTriggerUI({
+  variants: () => ({ size }),
+  ui: () => ({
+    root: [ui?.root, normalizeClass(attrs.class)],
+    swatch: ui?.swatch,
+    preview: ui?.preview
+  })
+})
 </script>
 
 <template>
@@ -38,13 +45,10 @@ const styles = computed(() => fillSwatchTrigger({ size }))
     :aria-label="label"
     :disabled="disabled"
     data-slot="swatch-trigger"
-    :class="styles.root({ class: [ui?.root, normalizeClass(attrs.class)] })"
+    :class="styles.root"
   >
-    <FillSwatch v-slot="swatch" :fill="fill" :class="styles.swatch({ class: ui?.swatch })">
-      <span
-        :class="styles.preview({ class: ui?.preview })"
-        :style="{ background: background ?? swatch.background }"
-      />
+    <FillSwatch v-slot="swatch" :fill="fill" :class="styles.swatch">
+      <span :class="styles.preview" :style="{ background: background ?? swatch.background }" />
     </FillSwatch>
   </button>
 </template>

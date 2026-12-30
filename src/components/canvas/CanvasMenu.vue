@@ -8,6 +8,7 @@ import {
   ContextMenuSubContent,
   ContextMenuPortal
 } from 'reka-ui'
+import { computed } from 'vue'
 import IconChevronRight from '~icons/lucide/chevron-right'
 
 import {
@@ -26,7 +27,7 @@ import { createCanvasMenuActions } from '@/app/editor/canvas/menu/actions'
 import { useCanvasContextMenu } from '@/app/editor/canvas/menu/context'
 import { canvasMenuItemClass, canvasMenuShortcutClass } from '@/app/editor/canvas/menu/model'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
-import { menu, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 const { target } = defineProps<{
@@ -60,19 +61,18 @@ const entries = useCanvasContextMenu(
   createCanvasMenuActions(store, selectedIds)
 )
 
-const menuCls = useMenuUI({
-  content: 'min-w-56 max-w-80',
-  separator: 'my-1'
-})
-const componentMenu = menu({ tone: 'component' })
+const menuCls = useMenuUI({ content: 'min-w-56 max-w-80', separator: 'my-1' })
+const submenuCls = useMenuUI({ content: 'w-max min-w-0 max-w-80' })
+const componentMenu = useMenuUI(undefined, { tone: 'component' })
 
-const cls = {
+// Computed, so a theme that changes while the menu is open restyles every part of it.
+const cls = computed(() => ({
   menu: menuCls.content,
-  submenu: menuCls.content.replace('min-w-56', 'min-w-0 w-max'),
+  submenu: submenuCls.content,
   item: menuCls.item,
-  component: componentMenu.item(),
+  component: componentMenu.item,
   sep: menuCls.separator
-}
+}))
 
 function contextCommandTestId(id: EditorCommandId | undefined): string | undefined {
   return id ? editorCommandMetadata(id).contextTestId : undefined

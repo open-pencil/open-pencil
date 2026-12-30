@@ -11,7 +11,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import PanelField from '@/components/ui/panel/PanelField.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
@@ -48,7 +48,7 @@ const emit = defineEmits<{
 defineSlots<{ thumbnail?(props: { id: string }): unknown }>()
 const panels = useMessages('panels')
 const menu = useMenuUI({ content: 'min-w-40' })
-const item = menuItem({ justify: 'start' })
+const itemMenu = useMenuUI(undefined, { justify: 'start' })
 </script>
 
 <template>
@@ -83,12 +83,16 @@ const item = menuItem({ justify: 'start' })
         <DropdownMenuPortal>
           <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menu.content">
             <MenuScrollArea>
-              <DropdownMenuItem :class="item" :disabled="!modified" @select="emit('reset')">
+              <DropdownMenuItem
+                :class="itemMenu.item"
+                :disabled="!modified"
+                @select="emit('reset')"
+              >
                 <icon-lucide-rotate-ccw :class="menu.icon" />
                 {{ panels.resetSlot }}
               </DropdownMenuItem>
               <DropdownMenuItem
-                :class="item"
+                :class="itemMenu.item"
                 :disabled="itemCount === 0"
                 @select="emit('deleteContents')"
               >

@@ -91,9 +91,10 @@ describe('parseAppPreferences', () => {
     ).toEqual({ showOnCanvas: false, preset: 'strict', disabledRules: [] })
   })
 
-  test('keeps a preset or a custom accent and falls back to blue for anything else', () => {
+  test("keeps the theme's, a preset, or a custom accent and falls back to the theme's", () => {
     const accent = (value: unknown) =>
       parseAppPreferences({ appearance: { accent: value } }).appearance.accent
+    expect(accent(undefined)).toEqual({ kind: 'theme' })
     expect(accent({ kind: 'preset', preset: 'green' })).toEqual({ kind: 'preset', preset: 'green' })
     expect(accent({ kind: 'custom', color: '#ff6600' })).toEqual({
       kind: 'custom',

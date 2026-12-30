@@ -37,7 +37,7 @@ const emit = defineEmits<{
 const variables = useMessages('variables/panel')
 const pages = useMessages('pages')
 const menu = useMenuUI({ content: 'w-52', item: 'justify-start gap-2' })
-const dangerItem = useMenuUI({ item: 'justify-start gap-2 text-error' }).item
+const dangerMenu = useMenuUI({ item: 'justify-start gap-2 text-error' })
 </script>
 
 <template>
@@ -95,7 +95,7 @@ const dangerItem = useMenuUI({ item: 'justify-start gap-2 text-error' }).item
           </ContextMenuSub>
           <ContextMenuSeparator :class="menu.separator" />
           <ContextMenuItem
-            :class="dangerItem"
+            :class="dangerMenu.item"
             data-test-id="variables-delete-selected"
             @select="emit('remove')"
           >

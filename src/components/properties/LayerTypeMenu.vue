@@ -17,7 +17,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { NODE_ICONS } from '@/components/icons'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
+import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 // Figma's layer type menu: a frame, a group, and a section switch to one another in place.
@@ -38,7 +38,7 @@ const types = [
 const disabled = (type: LayerType) => !layerTypeOptions(store.graph, node)[type]
 
 const menuCls = useMenuUI({ content: 'min-w-36' })
-const itemCls = menuItem({ justify: 'between' })
+const itemMenu = useMenuUI(undefined, { justify: 'between' })
 </script>
 
 <template>
@@ -55,7 +55,7 @@ const itemCls = menuItem({ justify: 'between' })
           <DropdownMenuItem
             v-for="item in types"
             :key="item.type"
-            :class="itemCls"
+            :class="itemMenu.item"
             :disabled="disabled(item.type)"
             @select="item.type !== node.type && store.convertLayerType(node.id, item.type)"
           >
