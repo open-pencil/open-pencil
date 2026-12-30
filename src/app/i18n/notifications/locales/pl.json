@@ -8,6 +8,7 @@
   "copiedProperties": "Skopiowano właściwości.",
   "pngClipboardUnavailable": "Eksport PNG do schowka nie jest dostępny w tej przeglądarce.",
   "openFileFailed": "Nie udało się otworzyć „{name}”: {error}",
+  "fileTooLargeForMemory": "plik ma {size} i nie mieści się w dostępnej pamięci. Zamknij inne dokumenty lub programy i spróbuj ponownie.",
   "openTourFailed": "Nie udało się otworzyć przewodnika: {error}",
   "viewDiagnostics": "Pokaż diagnostykę",
   "importedDOMCSS": "Zaimportowano dokument DOM/CSS.",
