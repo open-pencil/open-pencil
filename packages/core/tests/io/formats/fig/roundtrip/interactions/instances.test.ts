@@ -163,6 +163,29 @@ describe('interactions of a layer in an instance', () => {
     ])
   })
 
+  test('retargeted to a layer the file lacks go on naming it, and nothing new takes its GUID', async () => {
+    const graph = button()
+    const { label, source, change } = placed(graph)
+    const link = (targetId: string): Interaction => ({
+      id: '5:7',
+      trigger: { type: 'ON_CLICK' },
+      actions: [{ type: 'LINK', navigation: 'NAVIGATE', targetId, transition: null }]
+    })
+    const first = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'First' })
+    change(source.id, [link(first.id)])
+    graph.updateNode(label.id, { interactions: [link('1:9000')] })
+    recordInstanceOverride(graph, label.id, ['interactions'])
+    expect(firstUnclaimedLocalId(graph, [])).toBe(9001)
+
+    const claim = [...recordsOf(await exportFigFile(graph)).values()]
+      .flatMap((record) => symbolOverridesOf(record))
+      .find((override) => override.prototypeInteractions !== undefined)
+    expect(claim?.prototypeInteractions).toMatchObject([
+      { event: {}, actions: [{ transitionNodeID: { sessionID: 1, localID: 9000 } }] }
+    ])
+    expect(placed(await reopen(graph)).label.interactions).toEqual([link('1:9000')])
+  })
+
   test('are the instance’s own on the instance itself', async () => {
     const graph = button()
     const { instance, component, change } = placed(graph)

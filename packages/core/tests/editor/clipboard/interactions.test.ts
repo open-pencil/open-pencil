@@ -107,6 +107,24 @@ describe('a prototype link', () => {
     expect(interactionTargetIds(label.interactions)).toEqual([selected('About').id])
   })
 
+  test('added to the component after its instance was copied is on the pasted instance', async () => {
+    const { about, home } = setup()
+    const { graph, state } = editor
+    const component = graph.createNode('COMPONENT', state.currentPageId, { name: 'Button' })
+    const source = graph.createNode('RECTANGLE', component.id)
+    const frame = graph.createNode('FRAME', state.currentPageId, { name: 'Screen' })
+    graph.createInstance(component.id, frame.id)
+    const snapshot = captureClipboardSnapshot(graph, [frame])
+    graph.updateNode(source.id, { interactions: structuredClone(home.interactions) })
+    graph.syncInstances(component.id)
+
+    await editor.pasteSnapshot(snapshot)
+    const [instance] = graph.getChildren(selected('Screen').id)
+    expect(instance.componentId).toBe(component.id)
+    const [label] = graph.getChildren(instance.id)
+    expect(interactionTargetIds(label.interactions)).toEqual([about.id])
+  })
+
   test('an instance changes is pasted going to the pasted screen', async () => {
     const { about, home } = setup()
     const { graph, state } = editor

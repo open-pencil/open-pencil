@@ -310,19 +310,31 @@ export function writeInteractions(
   ]
 }
 
+/**
+ * The layer a changed link goes to. One the document lacks keeps the GUID its file named it by,
+ * unless this write gave that to something else.
+ */
+function changedTarget(writer: Writer, id: string | null): GUID {
+  const guid = id === null ? undefined : targetGuid(writer, id)
+  if (guid) return guid
+  const missing =
+    id === null || writer.context.assignedGuidValues?.has(id) ? null : parseGuidOrNull(id)
+  return missing ?? { ...UNSET_GUID }
+}
+
 /** A change to the component's links, with no trigger, as Figma writes one. */
 function writeInteractionChange(writer: Writer, { id, links }: InteractionChange): RawRecord {
   return {
     id: interactionGuid(writer, id),
     event: {},
-    actions: links.map((link) => {
-      const target = link.targetId ? targetGuid(writer, link.targetId) : undefined
-      return withFields(undefined, {
+    actions: links.map((link) =>
+      withFields(undefined, {
         // A link the instance lets go of says so, where one it leaves alone says nothing.
-        transitionNodeID: link.targetId === undefined ? undefined : (target ?? { ...UNSET_GUID }),
+        transitionNodeID:
+          link.targetId === undefined ? undefined : changedTarget(writer, link.targetId),
         ...resetFields(link)
       })
-    }),
+    ),
     isDeleted: false,
     stateManagementVersion: 1
   }

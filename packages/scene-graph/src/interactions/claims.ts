@@ -7,7 +7,11 @@ import {
   interactionOverrideField,
   overriddenInteractionId
 } from '../instances/overrides/interactions'
-import { mapInteractionReferences, type InteractionReferenceMapper } from './references'
+import {
+  interactionTargetIds,
+  mapInteractionReferences,
+  type InteractionReferenceMapper
+} from './references'
 import type {
   Interaction,
   InteractionAction,
@@ -171,6 +175,13 @@ export function refreshedInteractionClaim(
         : link
     })
   }
+}
+
+/** The layers a claim's links go to. */
+export function interactionClaimTargetIds(claim: InteractionClaim): string[] {
+  if (claim === null) return []
+  if (!isInteractionChange(claim)) return interactionTargetIds([claim])
+  return claim.links.flatMap(({ targetId }) => (targetId ? [targetId] : []))
 }
 
 /** A copy of a claim naming other layers and variables. */

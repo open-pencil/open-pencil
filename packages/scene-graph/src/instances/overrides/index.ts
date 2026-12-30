@@ -10,7 +10,7 @@ import { isRecord } from '@open-pencil/std/records'
 import { overridePathKey, parseOverridePathKey } from '../layer-ids'
 import { overriddenInteractionId } from './interactions'
 
-export { interactionOverrideField, overriddenInteractionId } from './interactions'
+export { interactionOverrideField } from './interactions'
 export { missingComponentSwap, swappedInMissingComponent } from './missing-swap'
 
 export type InstanceOverrideField = string
