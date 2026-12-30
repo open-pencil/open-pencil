@@ -1,9 +1,8 @@
-import { useVirtualList } from '@vueuse/core'
-import { sumBy } from 'es-toolkit/math'
 import { computed, nextTick, onMounted, watch } from 'vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { remToPx } from '@/app/shell/root-font-size'
+import { useVirtualRows } from '@/components/ui/list/useVirtualRows'
 
 import { findRows, type FindRow } from './rows'
 
@@ -21,8 +20,8 @@ export function useFindList() {
   const { options, matches, index } = store.find
 
   const rows = computed(() => findRows(matches.value, store.graph, options.scope === 'document'))
-  const { list, containerProps, wrapperProps } = useVirtualList(rows, {
-    itemHeight: (at) => rowHeight(rows.value[at]),
+  const { list, containerProps, wrapperProps, rowTop } = useVirtualRows(rows, {
+    height: rowHeight,
     overscan: 10
   })
 
@@ -32,7 +31,7 @@ export function useFindList() {
     const viewport = containerProps.ref.value
     const row = rows.value.findIndex((item) => item.kind === 'match' && item.index === index.value)
     if (!viewport || row === -1) return
-    const top = sumBy(rows.value.slice(0, row), rowHeight)
+    const top = rowTop(row)
     const bottom = top + rowHeight(rows.value[row])
     if (top < viewport.scrollTop) viewport.scrollTop = top
     else if (bottom > viewport.scrollTop + viewport.clientHeight)

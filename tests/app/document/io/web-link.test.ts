@@ -1,7 +1,9 @@
 import { describe, expect, mock, test } from 'bun:test'
 
+import { FigFileTooLargeError } from '@open-pencil/core/io/formats/fig'
 import { createDeferred } from '@open-pencil/std/async'
 import { asDouble } from '@open-pencil/test-support/doubles'
+import { localeSetting } from '@open-pencil/vue/i18n'
 
 import {
   openWebLink,
@@ -10,6 +12,8 @@ import {
   withoutWebLinkParams
 } from '@/app/document/io/web-link'
 import type { FocusStore } from '@/app/editor/selection/focus'
+import { notificationMessages } from '@/app/i18n/notifications'
+import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
 
 const RAW = 'https://raw.githubusercontent.com/o/r/master/design/hikyo.pen'
 const linkedDocument = asDouble<FocusStore>({ state: { currentPageId: 'linked' } })
@@ -115,6 +119,30 @@ describe('openWebLink', () => {
     expect(notices).toEqual([])
   })
 
+  test('says in full that the file does not fit in memory', async () => {
+    const tooLarge = new FigFileTooLargeError(3 * 1024 ** 3)
+    const open = () => Promise.reject(tooLarge)
+    const notices: string[] = []
+    const german = createDeferred<unknown>()
+    const stop = notificationMessages.listen((messages) => german.resolve(messages))
+    try {
+      // Longer in German than the text of a link may be.
+      localeSetting.set('de')
+      await german.promise
+
+      await openWebLink(
+        target,
+        { selectByName: () => true, notify: (m) => notices.push(m) },
+        { open }
+      )
+
+      expect(notices).toEqual([expect.stringContaining(openFailureMessage(tooLarge))])
+    } finally {
+      stop()
+      localeSetting.set(undefined)
+    }
+  })
+
   test('notifies with the host, not the whole link, when the fetch fails', async () => {
     const open = mock(async () => {
       throw new Error('Failed to fetch')
@@ -127,6 +155,20 @@ describe('openWebLink', () => {
     expect(selectByName).not.toHaveBeenCalled()
     expect(notices).toHaveLength(1)
     expect(notices[0]).toContain('raw.githubusercontent.com')
+  })
+
+  test('cuts text the server sent', async () => {
+    const sent = 'x'.repeat(4096)
+    const notices: string[] = []
+
+    await openWebLink(
+      target,
+      { selectByName: () => true, notify: (m) => notices.push(m) },
+      { open: () => Promise.reject(new Error(sent)) }
+    )
+
+    expect(notices).toHaveLength(1)
+    expect(notices[0].length).toBeLessThan(300)
   })
 
   test('reports a failed layer search as an error, not a missing layer', async () => {

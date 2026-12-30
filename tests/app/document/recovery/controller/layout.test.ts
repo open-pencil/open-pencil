@@ -8,7 +8,7 @@ import { RECOVERY_COPY_TIMING } from '@/app/document/recovery/schedule'
 import type { RecoveryStore } from '@/app/document/recovery/types'
 
 import { settle } from '#tests/helpers/async'
-import { deferredWriteStore } from '#tests/helpers/recovery/controller'
+import { copiedBytes, deferredWriteStore } from '#tests/helpers/recovery/controller'
 
 /** A source-less document whose copies hold the layout they were made with. */
 function setupLayout(store: RecoveryStore = createMemoryRecoveryStore()) {
@@ -32,12 +32,12 @@ describe('recovery copies and layout', () => {
     const { version, layout, store, recovery } = setupLayout()
     version.value = 1
     await recovery.persistNow()
-    expect((await store.read('recovery-1'))?.figBytes[0]).toBe(0)
+    expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(0)
 
     // Text measured again once its fonts arrive is no edit, but the copy should show it.
     layout.value = 1
     await recovery.persistNow()
-    expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+    expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(1)
 
     // Saved to its source, the document needs no copy, whatever layout does next.
     await recovery.markProtectedVersion(1)
@@ -66,7 +66,7 @@ describe('recovery copies and layout', () => {
       await settle()
       jest.advanceTimersByTime(RECOVERY_COPY_TIMING.quietMs)
       await settle()
-      expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+      expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(1)
     } finally {
       recovery.disposeRecovery()
       jest.useRealTimers()
@@ -118,7 +118,7 @@ describe('recovery copies and layout', () => {
     await settle()
     writes.release()
     await copy
-    expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+    expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(1)
     recovery.disposeRecovery()
   })
 
@@ -170,7 +170,7 @@ describe('recovery copies and layout', () => {
       expect(builds).toBe(2)
       building()
       await settle()
-      expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+      expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(1)
     } finally {
       recovery.disposeRecovery()
       jest.useRealTimers()
@@ -218,13 +218,13 @@ describe('recovery copies and layout', () => {
       await settle()
       writes.release()
       await saved
-      expect((await store.read('recovery-1'))?.figBytes[0]).toBe(0)
+      expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(0)
 
       jest.advanceTimersByTime(RECOVERY_COPY_TIMING.maxWaitMs)
       await settle()
       writes.release()
       await settle()
-      expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+      expect((await copiedBytes(store, 'recovery-1'))?.[0]).toBe(1)
     } finally {
       recovery.disposeRecovery()
       jest.useRealTimers()

@@ -13,6 +13,9 @@ pub struct Glyph {
     pub commands_blob: u32,
     pub x: f64,
     pub y: f64,
+    /// How far a resize stretched the outline, where one did.
+    pub scale_x: Option<f64>,
+    pub scale_y: Option<f64>,
     pub font_size: Option<f64>,
     pub first_character: Option<u32>,
     /// In radians.
@@ -75,6 +78,8 @@ pub(super) fn glyphs(
                 commands_blob,
                 x: position.x,
                 y: position.y,
+                scale_x: None,
+                scale_y: None,
                 font_size: glyph.font_size,
                 first_character: glyph.first_character,
                 rotation: glyph.rotation,

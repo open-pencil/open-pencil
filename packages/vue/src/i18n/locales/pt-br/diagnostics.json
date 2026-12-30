@@ -111,6 +111,7 @@
   "reportFailed": "Não foi possível enviar o relatório. Verifique sua conexão e tente novamente.",
   "reportFilesFailed": "O relatório foi enviado, mas não foi possível enviar o documento.",
   "reportDocumentFailed": "Não foi possível anexar o documento. Você pode enviar o relatório sem ele.",
+  "reportDocumentTooLarge": "O documento é maior que {limit} e não pode ser anexado. Você pode enviar o relatório sem ele.",
   "reportPanic": "O OpenPencil encontrou um erro interno na última vez em que foi executado.",
   "reportCrashed": "O OpenPencil foi fechado inesperadamente após um erro.",
   "reportUnexpectedError": "Algo deu errado no OpenPencil."

@@ -1,6 +1,11 @@
 import { onScopeDispose, watch, type Ref } from 'vue'
 
-import { shaderHandleAt, shaderHandleLayout, type ShaderEdit } from '@open-pencil/core'
+import {
+  activatePaintEdit,
+  shaderHandleAt,
+  shaderHandleLayout,
+  type ShaderEdit
+} from '@open-pencil/core'
 
 import { useEditorStore } from '@/app/editor/active-store'
 
@@ -42,8 +47,13 @@ export function useShaderEditing(
     const current = store.state.shaderEdit
     const next = edit ?? (shown && sameEdit(current, shown) ? null : current)
     shown = edit
-    if (sameEdit(current, next)) return
-    store.state.shaderEdit = next
+    if (next) {
+      if (sameEdit(current, next) && !store.state.imageCropEdit) return
+      activatePaintEdit(store.state, { kind: 'shader', edit: next })
+    } else {
+      if (sameEdit(current, next)) return
+      store.state.shaderEdit = null
+    }
     store.requestRepaint()
   }
 

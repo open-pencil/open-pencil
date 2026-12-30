@@ -99,6 +99,11 @@ pub struct Layout {
     pub layout_wrap: LayoutWrap,
     /// The space between wrapped lines; `None` while it follows the item spacing.
     pub counter_axis_spacing: Option<f64>,
+    /// A grid's gaps where a variable gives them; records' own grids are not read yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid_row_gap: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid_column_gap: Option<f64>,
     pub layout_positioning: LayoutPositioning,
     pub layout_grow: f64,
     pub layout_align_self: AlignSelf,
@@ -196,6 +201,8 @@ impl Layout {
                 Some(spacing) if spacing.is_nan() => None,
                 spacing => Some(finite_or_zero(spacing)),
             },
+            grid_row_gap: None,
+            grid_column_gap: None,
             layout_positioning: match record.stack_positioning() {
                 Some(StackPositioning::Absolute) => LayoutPositioning::Absolute,
                 _ => LayoutPositioning::Auto,

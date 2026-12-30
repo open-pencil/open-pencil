@@ -12,7 +12,7 @@ const SIZE_TOLERANCE: f64 = 0.01;
 /// The largest share of its basis a relative size may take, in percent.
 const MAX_PERCENT: f64 = 10_000.0;
 /// The largest size a layout value may carry, in pixels.
-const MAX_LENGTH: f64 = 1_000_000.0;
+pub(crate) const MAX_LENGTH: f64 = 1_000_000.0;
 
 /// What a relative size is a share of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
