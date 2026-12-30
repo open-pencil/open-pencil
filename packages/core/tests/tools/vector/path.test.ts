@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
+import { outlineCommandsBlob } from '#core-tests/helpers/saved-glyphs'
+
 import { FigmaAPI } from '@open-pencil/core/figma-api'
+import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { ALL_TOOLS } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
@@ -33,6 +36,52 @@ describe('set_path', () => {
       segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
       regions: []
     })
+  })
+
+  test('clears stale baked fillGeometry and strokeGeometry so exports reflect the new path', () => {
+    const { graph, figma, id } = setup()
+    const staleBlob = outlineCommandsBlob([
+      [0, 0],
+      [50, 0],
+      [50, 50],
+      [0, 50]
+    ])
+    graph.updateNode(id, {
+      width: 50,
+      height: 50,
+      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          weight: 2,
+          opacity: 1,
+          visible: true,
+          align: 'CENTER'
+        }
+      ],
+      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: staleBlob }],
+      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: staleBlob }]
+    })
+    const path = JSON.stringify({
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 20, y: 0 },
+        { x: 20, y: 30 }
+      ],
+      segments: [
+        { start: 0, end: 1 },
+        { start: 1, end: 2 },
+        { start: 2, end: 0 }
+      ],
+      regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2]] }]
+    })
+    expect(pathSet.execute(figma, { id, path })).toEqual({ id })
+    expect(graph.getNode(id)?.fillGeometry).toEqual([])
+    expect(graph.getNode(id)?.strokeGeometry).toEqual([])
+    const svg = renderNodesToSVG(graph, graph.getPages()[0].id, [id])
+    expect(svg).toContain('20 30')
+    expect(svg).not.toContain('50 50')
   })
 
   test.each([
@@ -103,5 +152,56 @@ describe('transform_path', () => {
     const before = graph.getNode(id)?.vectorNetwork
     expect(pathTransform.execute(figma, { id })).toEqual({ error: 'Pass scale, flip, or move' })
     expect(graph.getNode(id)?.vectorNetwork).toEqual(before)
+  })
+
+  test('clears stale baked fillGeometry and strokeGeometry so exports reflect the transformed path', () => {
+    const { graph, figma, id } = setup()
+    const staleBlob = outlineCommandsBlob([
+      [0, 0],
+      [50, 0],
+      [50, 50],
+      [0, 50]
+    ])
+    graph.updateNode(id, {
+      width: 50,
+      height: 50,
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }],
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          weight: 2,
+          opacity: 1,
+          visible: true,
+          align: 'CENTER'
+        }
+      ],
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 4, y: 0 },
+          { x: 4, y: 2 }
+        ],
+        segments: [
+          { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
+          { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
+          { start: 2, end: 0, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+        ],
+        regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2]] }]
+      },
+      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: staleBlob }],
+      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: staleBlob }]
+    })
+    expect(pathTransform.execute(figma, { id, move: { dx: 10, dy: 20 } })).toEqual({
+      id,
+      scale: undefined,
+      flip: undefined,
+      move: { dx: 10, dy: 20 }
+    })
+    expect(graph.getNode(id)?.fillGeometry).toEqual([])
+    expect(graph.getNode(id)?.strokeGeometry).toEqual([])
+    const svg = renderNodesToSVG(graph, graph.getPages()[0].id, [id])
+    expect(svg).toContain('14 22')
+    expect(svg).not.toContain('50 50')
   })
 })
