@@ -146,7 +146,13 @@ function swappedRootRecord(
   const entries = replaced
     ? ownVariableEntries(source, replaced)
     : [...variableConsumptionEntries(source)]
-  const repainted = omit(source, [...REPLACED_PAINT_FIELDS, 'variableModeBySetMap'])
+  // The record lists the replaced component's interactions with its own; the instance's claims
+  // hold its own, which go over the replacement's.
+  const repainted = omit(source, [
+    ...REPLACED_PAINT_FIELDS,
+    'prototypeInteractions',
+    'variableModeBySetMap'
+  ])
   const withSwapModes = { ...repainted, ...modesKeptBySwap(source, replaced, replacement) }
   const placed = sizedByReplacement(withSwapModes, replacement, entries)
   if (!replaced) {

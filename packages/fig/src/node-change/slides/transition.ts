@@ -1,4 +1,3 @@
-import { omit } from 'es-toolkit/object'
 import * as v from 'valibot'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -17,6 +16,7 @@ import {
   type KiwiNodeChange,
   type SceneNodeToKiwiContext
 } from '../export/context'
+import { withFields } from '../fields'
 import { easingActionFields, easingFromAction, variableOf, variableRecord } from './motion'
 import { guidSchema, variableDataSchema } from './schema'
 
@@ -64,6 +64,12 @@ function timingOf(event: v.InferOutput<typeof transitionSchema>['event']): Slide
   }
 }
 
+/** The one of a slide record's interactions that is its transition, as the record holds it. */
+export function savedTransition(interactions: unknown): unknown {
+  const transition = transitionInteraction(interactions)
+  return transition && Array.isArray(interactions) ? interactions[transition.index] : undefined
+}
+
 export function extractTransition(nc: NodeChange): SlideTransition | null {
   const record = transitionInteraction(nc.prototypeInteractions)?.record
   if (!record) return null
@@ -78,16 +84,6 @@ export function extractTransition(nc: NodeChange): SlideTransition | null {
     ...(easingVariableId && { easingVariableId }),
     timing: timingOf(record.event)
   }
-}
-
-/** Fields that `defined` keeps, and that are dropped from a saved record when it has none. */
-function withFields(
-  saved: Record<string, unknown> | undefined,
-  defined: Record<string, unknown>
-): Record<string, unknown> {
-  const unset = Object.keys(defined).filter((key) => defined[key] === undefined)
-  const set = Object.fromEntries(Object.entries(defined).filter(([, value]) => value !== undefined))
-  return { ...omit(saved ?? {}, unset), ...set }
 }
 
 function eventRecord(
@@ -108,7 +104,8 @@ function eventRecord(
 }
 
 /**
- * A slide's interactions with `transition` in place of the one that moves the deck on. It targets
+ * A slide's written interactions with `transition` where its file had the one that moves the deck
+ * on. It targets
  * the slide the grid shows next, and at the end the slide itself, as Figma writes both.
  */
 export function transitionInteractions(
@@ -120,11 +117,8 @@ export function transitionInteractions(
 ): unknown[] {
   const saved = node.source.fig.rawNodeFields.prototypeInteractions
   const previous = transitionInteraction(saved)
-  const interactions: unknown[] = Array.isArray(saved) ? [...saved] : []
-  if (!transition) {
-    if (previous) interactions.splice(previous.index, 1)
-    return interactions
-  }
+  const interactions: unknown[] = [...(nc.prototypeInteractions ?? [])]
+  if (!transition) return interactions
   const target = nextSlide(context.graph, context.graph.getNode(node.id) ?? node)
   const targetGuid = target && getOrCreateNodeGuid(context, target.id, localIdCounter)
   const action = withFields(
@@ -152,6 +146,6 @@ export function transitionInteractions(
     isDeleted: false,
     stateManagementVersion: 1
   }
-  interactions.splice(previous?.index ?? interactions.length, previous ? 1 : 0, interaction)
+  interactions.splice(previous?.index ?? interactions.length, 0, interaction)
   return interactions
 }

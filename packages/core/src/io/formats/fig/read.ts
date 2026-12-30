@@ -1,3 +1,4 @@
+import { assertReadableArchiveSize } from '@open-pencil/fig'
 import type { FigPageManifestEntry } from '@open-pencil/kiwi/fig'
 import { loadFigDataDecompressor } from '@open-pencil/kiwi/fig/container'
 import type { SceneGraph } from '@open-pencil/scene-graph'
@@ -23,6 +24,7 @@ import type { FigSessionOpenRequest, FigSessionResponse } from '#core/kiwi/fig/s
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
 import { makeDuplicateResourcesLocal } from './duplicate-resources'
+import { FigFileTooLargeError, readFileBytes } from './file-bytes'
 
 export interface ParseFigFileOptions {
   populate?: 'all' | 'first-page' | 'none'
@@ -71,6 +73,12 @@ export async function parseFigFileViaWorker(
     }
     options.signal?.addEventListener('abort', abort, { once: true })
     const cleanupAbort = () => options.signal?.removeEventListener('abort', abort)
+    const fail = (error: Error) => {
+      cleanupAbort()
+      channel.port1.close()
+      worker.terminate()
+      reject(error)
+    }
 
     channel.port1.onmessage = (e: MessageEvent<FigSessionResponse>) => {
       if (e.data.type === 'page-manifest') {
@@ -79,10 +87,7 @@ export async function parseFigFileViaWorker(
       }
       if (e.data.type !== 'graph') return
       if (e.data.error || !e.data.graph) {
-        cleanupAbort()
-        channel.port1.close()
-        worker.terminate()
-        reject(new ReaderSemanticError(e.data.error ?? 'Worker failed to parse .fig file'))
+        fail(new ReaderSemanticError(e.data.error ?? 'Worker failed to parse .fig file'))
         return
       }
       try {
@@ -110,26 +115,22 @@ export async function parseFigFileViaWorker(
         }
         resolve(graph)
       } catch (error) {
-        cleanupAbort()
-        channel.port1.close()
-        worker.terminate()
-        reject(toError(error))
+        fail(toError(error))
       }
     }
     channel.port1.start()
-    worker.onerror = (err) => {
-      cleanupAbort()
-      channel.port1.close()
-      worker.terminate()
-      reject(new Error(err.message || 'Worker failed to parse .fig file'))
-    }
+    worker.onerror = (err) => fail(new Error(err.message || 'Worker failed to parse .fig file'))
     const request: FigSessionOpenRequest = {
       type: 'open',
       buffer,
       options: { populate: options.populate },
       port: channel.port2
     }
-    worker.postMessage(request, [buffer, channel.port2])
+    try {
+      worker.postMessage(request, [buffer, channel.port2])
+    } catch (error) {
+      fail(toError(error))
+    }
   })
 }
 
@@ -150,16 +151,24 @@ export async function parseFigFileInWorker(
       throw error
     }
     console.warn('Worker parsing failed, falling back to main thread:', error)
-    const archive = buffer.byteLength > 0 ? buffer : await readArchiveAgain(readAgain)
+    const archive =
+      buffer.byteLength > 0 ? buffer : await readArchiveAgain(readAgain, options.signal)
     options.signal?.throwIfAborted()
     return parseFigFileSync(archive, options)
   }
 }
 
-async function readArchiveAgain(readAgain: () => Promise<ArrayBuffer>): Promise<ArrayBuffer> {
+async function readArchiveAgain(
+  readAgain: () => Promise<ArrayBuffer>,
+  signal?: AbortSignal
+): Promise<ArrayBuffer> {
   try {
     return await readAgain()
   } catch (cause) {
+    signal?.throwIfAborted()
+    if (cause instanceof FigFileTooLargeError) {
+      throw cause
+    }
     throw new Error('The file changed while it was opening. Open it again.', { cause })
   }
 }
@@ -203,10 +212,12 @@ export async function readFigFile(
   file: File,
   options: ParseFigFileOptions = {}
 ): Promise<SceneGraph> {
+  assertReadableArchiveSize(file.size)
   options.signal?.throwIfAborted()
-  const buffer = await file.arrayBuffer()
+  const readBytes = () => readFileBytes(file, options.signal)
+  const buffer = await readBytes()
   return parseFigSource(
-    { forReader: () => buffer, forWorker: () => buffer, readAgain: () => file.arrayBuffer() },
+    { forReader: () => buffer, forWorker: () => buffer, readAgain: readBytes },
     options
   )
 }
