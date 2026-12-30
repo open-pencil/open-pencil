@@ -74,6 +74,11 @@ export const OVERRIDE_FIELDS = {
   stackVerticalPadding: { scene: ['paddingTop'], kind: 'layout-distance' },
   stackPaddingRight: { scene: ['paddingRight'], kind: 'layout-distance' },
   stackPaddingBottom: { scene: ['paddingBottom'], kind: 'layout-distance' },
+  gridColumnGap: { scene: ['gridColumnGap'], kind: 'layout-distance' },
+  gridRowGap: { scene: ['gridRowGap'], kind: 'layout-distance' },
+  // An instance can size its component's tracks but not add or remove any (desktop 126, live).
+  gridColumnsSizing: { scene: ['gridTemplateColumns'], kind: 'node' },
+  gridRowsSizing: { scene: ['gridTemplateRows'], kind: 'node' },
   textAutoResize: { scene: ['textAutoResize'], kind: 'layout-mode' },
   stackChildPrimaryGrow: { scene: ['layoutGrow'], kind: 'layout-mode' },
   stackPrimarySizing: { scene: ['primaryAxisSizing'], kind: 'layout-mode' },
@@ -221,13 +226,7 @@ export const UNCLAIMED_OVERRIDE_FIELDS = {
   layoutDirection: 'kept in OpenPencil plugin data, which claims do not carry',
   textDirection: 'kept in OpenPencil plugin data, which claims do not carry',
   relativeWidth: 'kept in OpenPencil plugin data, which claims do not carry',
-  relativeHeight: 'kept in OpenPencil plugin data, which claims do not carry',
-  // The reader and writer keep no grid layout on any record yet.
-  gridTemplateColumns: 'grid layout is not read from or written to .fig records yet',
-  gridTemplateRows: 'grid layout is not read from or written to .fig records yet',
-  gridColumnGap: 'grid layout is not read from or written to .fig records yet',
-  gridRowGap: 'grid layout is not read from or written to .fig records yet',
-  gridPosition: 'grid layout is not read from or written to .fig records yet'
+  relativeHeight: 'kept in OpenPencil plugin data, which claims do not carry'
 } as const satisfies Partial<Record<OverridableField, string>>
 
 /** Overridable fields neither claimed nor listed as unclaimed; `never` while every one is. */
@@ -271,7 +270,13 @@ export const PARENT_PLACEMENT_FIELDS = [
   'stackChildPrimaryGrow',
   'stackPositioning',
   'horizontalConstraint',
-  'verticalConstraint'
+  'verticalConstraint',
+  'gridColumnAnchor',
+  'gridRowAnchor',
+  'gridColumnSpan',
+  'gridRowSpan',
+  'gridChildHorizontalAlign',
+  'gridChildVerticalAlign'
 ] as const
 
 /** A component's fields an instance occurrence never takes from it. */

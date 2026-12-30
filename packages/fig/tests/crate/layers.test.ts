@@ -12,8 +12,14 @@ import {
   readerLayers,
   readLayersWithCrate
 } from '#fig-tests/helpers/scene-graph-crate/layers'
+import { savedGrid } from '#fig/node-change/grid/read'
 
+import type { GridTrackSize, NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { GUID } from '@open-pencil/scene-graph/primitives'
+import { guid } from '@open-pencil/test-support/fig/guid'
 import { readFixtureBytes } from '@open-pencil/test-support/paths'
+
+type GridTrackSizing = NonNullable<GridTrackSize['minSizing']>
 
 async function expectCrateConvertsAsReader(file: Uint8Array) {
   const { compared, differences } = layerDifferences(
@@ -76,6 +82,36 @@ test('the scene graph crate keeps the unit of an underline, on a text and on a r
       new Uint8Array(await figArchiveOf([...documentRecords({}), record]))
     )
   }
+})
+
+test('the scene graph crate reads grids as the reader does, and leaves one it cannot hold a frame', async () => {
+  const [column, row] = [guid(9, 1), guid(9, 2)]
+  const tracks = (id: GUID, minimum: GridTrackSizing, maximum = minimum) => ({
+    entries: [{ id, trackSize: { minSizing: minimum, maxSizing: maximum } }]
+  })
+  const grid = (index: number, fields: Partial<NodeChange>): NodeChange => ({
+    ...boundRectangle({ x: 40, y: 20 }, undefined, {}),
+    guid: guid(8, index),
+    type: 'FRAME',
+    stackMode: 'GRID',
+    gridColumns: { entries: [{ id: column, position: '!' }] },
+    gridRows: { entries: [{ id: row, position: '!' }] },
+    gridColumnsSizing: tracks(column, { type: 'FIXED', value: 60 }),
+    gridRowsSizing: tracks(row, { type: 'HUG', value: 1 }),
+    ...fields
+  })
+  const mixed = tracks(column, { type: 'HUG', value: 1 }, { type: 'FLEX', value: 1 })
+  const file = await figArchiveOf([
+    ...documentRecords({}),
+    grid(1, { gridColumnGap: 4, gridAutoTracks: 'ROWS', gridReflowEnabled: true }),
+    grid(2, { gridColumnsSizing: mixed }),
+    grid(3, { gridColumns: undefined }),
+    grid(5, { fillPaints: [{ type: 'SOLID' }] }),
+    grid(4, { gridChildHorizontalAlign: 'CENTER', gridChildVerticalAlign: 'MAX' })
+  ])
+  const layers = readerLayers(new Uint8Array(file)).pages.flatMap((page) => page.layers)
+  expect(layers.filter(({ properties }) => savedGrid(properties))).toHaveLength(3)
+  await expectCrateConvertsAsReader(new Uint8Array(file))
 })
 
 test.each([

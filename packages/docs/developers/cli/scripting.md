@@ -48,10 +48,6 @@ card.gridColumnSpan = 2
 
 `appendChild` puts a layer in the first free cell and adds a row once every cell is taken. `gridAutoTracks = 'ROWS'` keeps as many rows as the layers use, and `gridItemsPositioning = 'ROW_AUTO_FLOW'` places layers by their order.
 
-::: warning
-`.fig` files do not keep grids yet: a saved grid reopens as a plain frame, with its layers where they were but without its rows, columns, and cells.
-:::
-
 ## Variable formulas
 
 Use `openpencil.setVariableFormula(collectionName, variableName, source, modeName?)` to replace a variable's definition with a formula. It validates before changing the document and returns the resolved value. Omitting the mode name edits the collection's default mode.

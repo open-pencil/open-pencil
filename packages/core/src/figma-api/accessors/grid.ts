@@ -31,6 +31,7 @@ import { flushPendingLayout } from '#core/figma-api/pending-layout'
 import type { FigmaNodeProxy } from '#core/figma-api/proxy'
 import { atLeast } from '#core/figma-api/schema'
 import { parseFigma } from '#core/figma-api/validation'
+import { cellContent } from '#core/layout'
 import {
   gridCells,
   gridTracks,
@@ -181,7 +182,10 @@ function trackSize(
     const node = raw(target, internals)
     const tracks = gridTracks(graphOf(target), node, axis)
     if (index >= tracks.length) return
-    tracks[index] = storedTrack(size, () => gridTrackSizes(graphOf(target), node, axis)[index])
+    tracks[index] = storedTrack(
+      size,
+      () => gridTrackSizes(graphOf(target), node, axis, cellContent(graphOf(target), node))[index]
+    )
     updateNode(target, internals, { [TEMPLATE[axis]]: tracks })
   }
   return {
@@ -248,7 +252,7 @@ function sizesAccessor(internals: NodeProxyInternals, axis: GridAxis): PropertyD
           `in ${method}: Grid track sizes must be the same length as the grid ${axis} count`
         )
       if (count === 0) return
-      const current = once(() => gridTrackSizes(graph, node, axis))
+      const current = once(() => gridTrackSizes(graph, node, axis, cellContent(graph, node)))
       const tracks = sizes.map((size, index) => storedTrack(size, () => current()[index]))
       updateNode(this, internals, { [TEMPLATE[axis]]: tracks })
     }
