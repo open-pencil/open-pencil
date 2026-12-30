@@ -28,5 +28,9 @@
   "sameParentToEdit": "Выделите слои с общим родителем, прежде чем редактировать код.",
   "unknownProperty": "Неизвестное свойство OpenPencil «{name}».",
   "unknownElement": "Неизвестный элемент OpenPencil <{name}>.",
-  "invalidSyntax": "Ошибка в синтаксисе JSX."
+  "invalidSyntax": "Ошибка в синтаксисе JSX.",
+  "componentResetProps": "Сбросить свойства",
+  "componentAddSlotFrame": "Добавить фрейм в слот",
+  "renderedBy": "Отрисовано компонентом {component}",
+  "renderedHint": "Только для чтения. Чтобы изменить, поменяйте исходный код или свойства компонента."
 }
