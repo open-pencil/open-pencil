@@ -6,6 +6,12 @@ import type {
   SceneGraph,
   SceneNode
 } from '@open-pencil/scene-graph'
+import {
+  instanceLayerSource,
+  isSwappedCopy,
+  recordInstanceOverride,
+  refreshInstanceOverrideValues
+} from '@open-pencil/scene-graph/instances'
 import { flowChildren, parseAutoLayoutDirection } from '@open-pencil/scene-graph/layout'
 
 import type { PenNode, PenNumber } from './schema'
@@ -133,6 +139,34 @@ export function mapJustifyContent(value: string | undefined): LayoutAlign {
 
 export function mapAlignItems(value: string | undefined): LayoutCounterAlign {
   return ALIGN_ITEMS[value ?? 'start'] ?? 'MIN'
+}
+
+/**
+ * Packs each `space_between` frame with no free space to spread from the start: one that hugs its
+ * children, or one a child fills along its main axis. pen.dev keeps `gap` between the children, as
+ * CSS does, and auto layout drops it under space between. An instance can hug, or its children
+ * fill, where its component does not, so its alignment is recorded as an override where the two
+ * then differ.
+ */
+export function packFullSpaceBetween(graph: SceneGraph): void {
+  const spread = [...graph.getAllNodes()].filter(
+    (node) => node.layoutMode !== 'NONE' && node.primaryAxisAlign === 'SPACE_BETWEEN'
+  )
+  for (const frame of spread) {
+    const full =
+      frame.primaryAxisSizing === 'HUG' ||
+      flowChildren(graph, frame).some((child) => child.layoutGrow > 0)
+    if (full) graph.updateNode(frame.id, { primaryAxisAlign: 'MIN' })
+  }
+  for (const frame of spread) {
+    // A swapped copy takes its layout from the component swapped in, not from the layer it copies.
+    const copied = isSwappedCopy(graph, frame) ? undefined : instanceLayerSource(graph, frame)
+    const source = copied ?? graph.getNode(frame.componentId ?? '')
+    if (!source) continue
+    const differs = source.primaryAxisAlign !== frame.primaryAxisAlign
+    const record = differs ? recordInstanceOverride : refreshInstanceOverrideValues
+    record(graph, frame.id, ['primaryAxisAlign'])
+  }
 }
 
 /**
