@@ -18,12 +18,17 @@ import {
   selectSlot,
   slotOf
 } from '#core-tests/helpers/slot-card'
+import { pick } from 'es-toolkit/object'
+
 import type { Editor } from '@open-pencil/core'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 import { slotScope } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 afterEach(disposeCardEditors)
+
+const SIZE = ['width', 'height', 'cornerRadius', 'componentScale'] as const
 
 /** The bindings of the layer of that name in `Use` or `Host use`. */
 const bindings = (graph: SceneGraph, name: string, root: string) =>
@@ -154,6 +159,28 @@ describe.each(CARD_DOCUMENTS)(
       expectSwapped()
       graph.syncInstances(pastedOther.id)
       expectSwapped()
+    })
+
+    test('duplicated or pasted from a rescaled instance it keeps its size', async () => {
+      const { editor, graph, inUse, main } = await overriddenCopy()
+      graph.updateNode(main.id, { cornerRadius: 3 })
+      graph.syncInstances(main.id)
+      rescaleNodeTree(graph, layerNamed(graph, 'Use').id, 2)
+      const shown = inUse('Item')
+      const clone = expectDefined(editor.duplicateNode(shown, firstPage(graph), { x: 0, y: 900 }))
+      editor.select([shown.id])
+      const snapshot = expectDefined((await editor.prepareCopy()).snapshot, 'snapshot')
+      editor.clearSelection()
+      await editor.pasteSnapshot(snapshot, { x: 900, y: 900 })
+      const [pastedId] = editor.state.selectedIds
+      const size = (id: string) => pick(expectDefined(graph.getNode(id)), SIZE)
+      const scaled = { width: 40, height: 40, cornerRadius: 6, componentScale: 2 }
+      const expectScaled = () => {
+        expect([clone.id, pastedId].map(size)).toEqual([scaled, scaled])
+      }
+      expectScaled()
+      graph.syncInstances(main.id)
+      expectScaled()
     })
 
     test('cut and pasted on the page it keeps it too', async () => {

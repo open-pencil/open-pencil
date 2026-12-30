@@ -16,6 +16,7 @@ import {
   type OverrideTarget
 } from './addressing'
 import { retargetedOverride } from './adopt'
+import { sourceInTargetCoordinates } from './coordinates'
 import { INSTANCE_ROOT_SYNC_PROPS, instanceFieldOwner, overrideClaim } from './fields'
 import { followedLayerId } from './followed-layer'
 import { refreshInteractions } from './interactions'
@@ -89,7 +90,10 @@ export function createInstanceLike(
     return !claimed.has(field) && !(owner && claimed.has(owner))
   })
   const own = omit(cloneNodeProps(like, componentId), ['type', ...followed])
+  const component = graph.getNode(componentId)
+  const shown = component && sourceInTargetCoordinates(component, like.componentScale)
   const instance = graph.createInstance(componentId, parentId, {
+    ...(shown && pick(cloneNodeProps(shown, componentId), followed)),
     ...own,
     ...NO_COMPONENT_IDENTITY,
     instanceOverrides: overrides
