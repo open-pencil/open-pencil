@@ -13,6 +13,7 @@ import { parseCSSURLs, parsePaintFallback } from '@open-pencil/scene-graph/css'
 import { computeAccurateBounds, computeBounds } from '@open-pencil/scene-graph/geometry'
 import type { IconPaint } from '@open-pencil/scene-graph/icons'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
+import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
 import type { Color, Rect, Size, Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -93,11 +94,10 @@ function pathPaints(
       fillGradient ??
       (solid && {
         type: 'SOLID' as const,
-        color: paintColor(solid, defaultColor),
-        opacity: 1,
+        ...solidPaintColor(paintColor(solid, defaultColor)),
         visible: true
       })
-    if (fill) fills.push({ ...fill, opacity: path.fillOpacity })
+    if (fill) fills.push({ ...fill, opacity: fill.opacity * path.fillOpacity })
     // A fallback in the host's color, as `url(#p) currentColor`, follows it as a plain one does.
     if (solid === CURRENT_COLOR) tint.push('fill')
   }
@@ -111,7 +111,8 @@ function pathPaints(
       path.strokeJoin
     )
     // A gradient stroke keeps the line's weight, alignment, cap, and join.
-    strokes.push({ ...line, ...strokeGradient, opacity: path.strokeOpacity })
+    const stroke: Stroke = { ...line, ...strokeGradient }
+    strokes.push({ ...stroke, opacity: stroke.opacity * path.strokeOpacity })
     if (!strokeGradient && strokeColor === CURRENT_COLOR) tint.push('stroke')
   }
   return { fills, strokes, tint }
@@ -308,8 +309,9 @@ function transformMatrix(transform: string | null, viewport: SVGViewportMapping)
 
 function resolveTextFill(run: SVGTextRun, defaultColor: string): Fill[] {
   const color =
-    run.fill === null || run.fill === 'currentColor'
+    run.fill === null || run.fill === CURRENT_COLOR
       ? parseColor(defaultColor)
       : parseColor(run.fill)
-  return [{ type: 'SOLID', color, opacity: run.fillOpacity, visible: true }]
+  const solid = solidPaintColor(color)
+  return [{ type: 'SOLID', ...solid, opacity: solid.opacity * run.fillOpacity, visible: true }]
 }
