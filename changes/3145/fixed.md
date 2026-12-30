@@ -1,0 +1,1 @@
+- MCP scripts can return a number, text, or other plain value.
