@@ -110,6 +110,14 @@ export function treeKeepingIds(
   }
 }
 
+function isWithinCopied({ layers }: PastedTree, id: string, ancestorId: string): boolean {
+  let layer = layers.get(id)
+  while (layer && layer.id !== ancestorId) {
+    layer = layers.get(layer.parentId ?? '')
+  }
+  return layer !== undefined
+}
+
 export function copiedInstance(instance: ClipboardNodeTree): CopiedInstance {
   return { instance, copied: instanceScope(instance) }
 }
@@ -218,6 +226,20 @@ export function createPastedReferences(
     )
   }
 
+  function targetInComponent(
+    { id, isPasted, home }: ShownComponent,
+    named: string
+  ): string | undefined {
+    if (!id) {
+      return undefined
+    }
+    if (!isPasted) {
+      return graph.isWithin(named, id) ? named : undefined
+    }
+    const tree = treeHolding(id, home)
+    return tree && isWithinCopied(tree, named, id) ? pastedId(named, tree) : undefined
+  }
+
   /** The layer `segment` of a component, and the pasted tree it is in when that is known. */
   function definedIn(
     { id, isPasted, home }: ShownComponent,
@@ -271,9 +293,10 @@ export function createPastedReferences(
       }
       return isPasted ? pastedId(segment, holder) : currentId(segment)
     })
+    const innermostFirst = [...around, component].toReversed()
     const target = (named: string) => {
-      const own = around.findLast(({ id }) => id && graph.isWithin(named, id))
-      return own && !own.isPasted ? named : pastedTarget(named, home)
+      const owned = innermostFirst.map((shown) => targetInComponent(shown, named))
+      return owned.find((id) => id !== undefined) ?? pastedTarget(named, home)
     }
     return { path: followed, component, definitionHome, target }
   }
