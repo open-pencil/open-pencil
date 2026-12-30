@@ -8,6 +8,7 @@ export function blendDriver(page: () => Page) {
   return {
     showLinear: () => scenes.build('createLinearBlendScene'),
     showSoftLight: () => scenes.build('createSoftLightScene'),
-    showPassThrough: () => scenes.build('createPassThroughScene')
+    showPassThrough: () => scenes.build('createPassThroughScene'),
+    showMaskedBlend: () => scenes.build('createMaskedBlendScene')
   }
 }

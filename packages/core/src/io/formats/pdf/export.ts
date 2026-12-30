@@ -41,6 +41,8 @@ export function renderPagesToPDF(
   options: PDFExportOptions = {}
 ): PDFExportResult | null {
   const doc = new renderer.ck.PDFDocument(options.title ?? '', 'OpenPencil', PDF_RASTER_DPI)
+  const wasDrawingPDF = renderer.drawingPDF
+  renderer.drawingPDF = true
   try {
     const pages = renderer.withoutTextEdit(() =>
       drawingExport(renderer.images, null, () =>
@@ -58,6 +60,7 @@ export function renderPagesToPDF(
     if (!data) throw new Error('The PDF document was closed before its pages were written')
     return { data, pages }
   } finally {
+    renderer.drawingPDF = wasDrawingPDF
     doc.delete()
   }
 }

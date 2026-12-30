@@ -248,6 +248,7 @@ export class SkiaRenderer {
   /** The effects whose programs WebGL has built (`warmUpEffectPrograms`). */
   readonly warmEffects = new Set<WarmEffect>()
   recordingPictures = 0
+  drawingPDF = false
   readonly backdropFreeLayers: boolean[] = []
   /**
    * The page and document version last found without effects left to warm up, so a page is

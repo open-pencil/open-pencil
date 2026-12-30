@@ -1,0 +1,5 @@
+// Scales an encoded backdrop delta in dst by the mask coverage in src.a, pulling unmasked pixels
+// back to the zero-delta bias 128/255.
+half4 main(half4 src, half4 dst) {
+  return mix(half4(128.0 / 255.0), dst, src.a);
+}

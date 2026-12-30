@@ -1,0 +1,5 @@
+// Encodes (src - dst) into [1/255, 1] around 128/255 so both half-float and 8-bit layers keep
+// darkening and lightening deltas without clamping negatives and leave unchanged pixels exact.
+half4 main(half4 src, half4 dst) {
+  return half4(128.0 / 255.0) + half4(127.0 / 255.0) * (src - dst);
+}
