@@ -12,6 +12,7 @@ import { DEFAULT_FONT_FAMILY } from '@open-pencil/core/constants'
 import { maskImage, savedTextElement, vectorElement } from '@open-pencil/core/io'
 import { autoLineHeight } from '@open-pencil/core/layout'
 import { controlRoles, sceneNodeToDesignDocument } from '@open-pencil/dom-css/export'
+import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import { useEditor } from '#vue/editor/context'
 import { useEditorEvent } from '#vue/editor/events/use'
@@ -19,6 +20,7 @@ import { useEditorEvent } from '#vue/editor/events/use'
 import { useCodeComponentView, type CodeSlotPlaces } from './code-components'
 import { fieldInputLayers } from './controls/fields'
 import { DIALOG_BACKDROP, dialogOpen } from './controls/overlays'
+import { islandExtent, reaches } from './extent'
 import { usePlayInteractions } from './interactions'
 import { islandModel } from './model'
 import { renderNode } from './render'
@@ -32,7 +34,7 @@ import { changeTransitions, islandTransitions, useIslandMotion } from './transit
  * root, with each control running as its Reka UI component. The design's variants draw the
  * controls' states; the document never changes.
  */
-const { rootId, revision, tokens, faded, view, away } = defineProps<{
+const { rootId, revision, tokens, faded, view, area } = defineProps<{
   rootId: string
   /** The canvas the island lies over, whose own clock its timeline follows; a presentation's if unset. */
   view?: LiveInputs
@@ -45,8 +47,11 @@ const { rootId, revision, tokens, faded, view, away } = defineProps<{
    * not brought it on, or has taken it off, without moving what is around it.
    */
   faded?: ReadonlySet<string>
-  /** Whether the island is far from the part of the page in view, where nothing waits. */
-  away?: boolean
+  /**
+   * The part of the page near the view, outside which nothing waits; everywhere if unset. A
+   * function, so that panning does not render the island again.
+   */
+  area?: () => VisualBounds
 }>()
 const editor = useEditor()
 const codeComponentView = useCodeComponentView()
@@ -107,13 +112,14 @@ const shownLayers = computed(() => {
     new Map([...changed.value, ...instanceStates(controls.value, state.value)])
   )
 })
+const extent = computed(() => islandExtent(shownLayers.value, rootId))
 usePlayInteractions(container, {
   variants,
   rootId: () => rootId,
   revision: () => revision,
   shown: () => shownLayers.value,
   controlled: (path) => controls.value.has(path),
-  away: () => away
+  away: () => area !== undefined && !reaches(extent.value, area())
 })
 const transitions = computed(() =>
   motion.value

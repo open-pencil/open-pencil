@@ -4,15 +4,12 @@ import { isEqual } from 'es-toolkit'
 import { computed, shallowRef, watch } from 'vue'
 
 import { liveFrames, type EditorState, type LiveInputs } from '@open-pencil/core'
-import { absoluteRenderBounds, type ViewportTransform } from '@open-pencil/core/geometry'
-import {
-  intersectVisualBounds,
-  rectToVisualBounds,
-  unionVisualBounds
-} from '@open-pencil/scene-graph/geometry'
+import type { ViewportTransform } from '@open-pencil/core/geometry'
+import { rectToVisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import { useEditor } from '#vue/editor/context'
 
+import { islandExtent, reaches } from './extent'
 import Island from './Island.vue'
 import { useIslandTokens } from './tokens'
 
@@ -40,36 +37,28 @@ const live = computed(() => liveFrames(editor.graph, view))
 const tokens = useIslandTokens(computed(() => live.value.islands.length > 0))
 
 const { width, height } = useElementSize(() => canvas)
-// What each island draws, which may reach outside its layer's own box, read again on an edit.
+// Where each island reaches as designed, read again on an edit.
 const extents = computed(() => {
-  const { graph } = editor
   void editor.state.sceneVersion
-  return live.value.islands.map(({ id }) => {
-    const layer = graph.getNode(id)
-    const box = rectToVisualBounds(graph.getAbsoluteBounds(id))
-    return { id, bounds: unionVisualBounds(box, layer ? absoluteRenderBounds(graph, layer) : null) }
-  })
+  return live.value.islands.map(({ id }) => ({ id, extent: islandExtent(editor.graph, id) }))
 })
-/** The islands within a screen of the part of the page in view, so one is there before panning shows it. */
-const near = computed(() => {
+/** The part of the page in view and a screen around it, so an island is there before panning shows it. */
+const area = computed(() => {
   const { panX, panY, zoom } = placement.value
-  const area = rectToVisualBounds({
+  return rectToVisualBounds({
     x: (-panX - width.value) / zoom,
     y: (-panY - height.value) / zoom,
     width: (width.value * 3) / zoom,
     height: (height.value * 3) / zoom
   })
-  return new Set(
-    extents.value
-      .filter(({ bounds }) => bounds && intersectVisualBounds(bounds, area) !== null)
-      .map(({ id }) => id)
-  )
 })
-/** The islands that are near, and those that were, which keep their state. */
+/** The islands that reach into it, and those that did, which keep their state. */
 const reached = shallowRef<ReadonlySet<string>>(new Set())
 watch(
   () =>
-    extents.value.map(({ id }) => id).filter((id) => near.value.has(id) || reached.value.has(id)),
+    extents.value
+      .filter(({ id, extent }) => reached.value.has(id) || reaches(extent, area.value))
+      .map(({ id }) => id),
   (ids) => {
     if (!isEqual(ids, [...reached.value])) reached.value = new Set(ids)
   },
@@ -87,6 +76,8 @@ const islands = computed(() => {
     position: editor.graph.getAbsolutePosition(id)
   }))
 })
+
+const areaInView = () => area.value
 
 /** Beside an edited canvas the islands take the pointer only from Move, so every tool draws over them. */
 const interactive = computed(
@@ -125,7 +116,7 @@ function forwardWheel(event: WheelEvent) {
         :view="view"
         :revision="island.revision"
         :tokens="tokens"
-        :away="!near.has(island.id)"
+        :area="areaInView"
         :class="['absolute w-max', interactive ? 'pointer-events-auto' : 'pointer-events-none']"
         @pointerdown.capture="selectPlaying(island.id)"
         :style="{ left: `${island.position.x}px`, top: `${island.position.y}px` }"

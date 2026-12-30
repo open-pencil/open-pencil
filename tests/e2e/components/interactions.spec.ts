@@ -86,3 +86,17 @@ test('a layer drawn outside its screen, alone in view, changes when its time com
   await expect(loader).toHaveCSS('background-color', green)
   await editor.page.keyboard.press('Escape')
 })
+
+test('a layer only the variant changed to draws, far from its screen, changes in view', async () => {
+  const { screen } = await scenes.build('loaderInOpenPanel', 20_000, MINUTE_MS / SECOND_MS)
+  await panTo(0)
+  await startPreview(editor.page)
+  await layer(screen, 'Panel').click()
+  const loader = layer(screen, 'Panel/Loader')
+  await expect(loader).toHaveCSS('background-color', gray)
+  await panTo(-20_000)
+  await expect(loader).toBeInViewport()
+  await editor.page.clock.runFor(MINUTE_MS + SECOND_MS)
+  await expect(loader).toHaveCSS('background-color', green)
+  await editor.page.keyboard.press('Escape')
+})

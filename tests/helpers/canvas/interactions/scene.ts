@@ -98,6 +98,28 @@ export function loaderOutside(graph: SceneGraph, pageId: string, x: number, time
   return { screen: screenId }
 }
 
+/**
+ * A screen with a panel that opens when clicked on a loader `x` to the right, outside the screen,
+ * that goes from Start to Done after `timeout` seconds.
+ */
+export function loaderInOpenPanel(graph: SceneGraph, pageId: string, x: number, timeout: number) {
+  const [start, done] = variants(graph, pageId, 'Loader', 120, [
+    ['Start', 'gray'],
+    ['Done', 'green']
+  ])
+  changesTo(graph, start, { type: 'AFTER_TIMEOUT', timeout }, done)
+  const [closed, open] = variants(graph, pageId, 'Panel', 320, [
+    ['Closed', 'gray'],
+    ['Open', 'red']
+  ])
+  changesTo(graph, closed, { type: 'ON_CLICK' }, open)
+  graph.updateNode(open.id, { clipsContent: false })
+  graph.createInstance(start.id, open.id, { name: 'Loader', x, y: 0 })
+  const screenId = screen(graph, pageId)
+  graph.createInstance(closed.id, screenId, { name: 'Panel', x: 20, y: 20 })
+  return { screen: screenId }
+}
+
 /** A screen with a panel that opens when clicked on settings that hold a switch, drawn off. */
 export function switchInOpenPanel(graph: SceneGraph, pageId: string) {
   const [off] = variants(graph, pageId, 'Switch', 120, [
