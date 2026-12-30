@@ -102,7 +102,9 @@ watch(publishLibraryDialogOpen, async (open) => {
         idTaken.value = true
         libraryId.value = ''
       }
-      changes.value = newPublicationChanges(target)
+      const offered = await newPublicationChanges(target)
+      if (request !== opening) return
+      changes.value = offered
     }
     selectedKeys.value = new Set(changes.value.map((change) => change.asset.key))
   } catch (cause) {
