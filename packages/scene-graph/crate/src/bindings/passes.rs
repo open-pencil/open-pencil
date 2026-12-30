@@ -18,6 +18,7 @@ use super::layers::{Overridden, layers};
 use super::locked_ratio::saved_side;
 use super::read::{is_unit, text_style_bindings};
 use super::scales::{OPACITY_UNIT, Scales};
+use crate::convert::saved_path_box;
 use crate::records::id_of;
 use crate::variables::text::{variable_text, variable_truthy};
 use crate::variables::{Color, Id, Literal, Variables};
@@ -114,6 +115,16 @@ impl LayerValues {
     }
 }
 
+/// The side a size binding's value is compared with: for a text on a path, its path's box's, which
+/// OpenPencil saves apart from the box it grew to the lettering (`boundSide`).
+fn bound_side(record: &NodeChange, field: Field) -> f64 {
+    match saved_path_box(record) {
+        Some(path) if field == Field::Width => path.width,
+        Some(path) => path.height,
+        None => saved_side(record, field),
+    }
+}
+
 impl Context<'_> {
     /// Bound numbers in the mode of each variable's collection, in scene units
     /// (`applyDocumentLayoutBindings`).
@@ -168,7 +179,7 @@ impl Context<'_> {
                 bound.values.push((binding.target, value));
                 continue;
             }
-            if same_size(saved_side(&layer.record, field), value) {
+            if same_size(bound_side(&layer.record, field), value) {
                 if field == Field::Width {
                     bound.kept.width = false;
                 } else {

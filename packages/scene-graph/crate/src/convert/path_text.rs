@@ -4,7 +4,7 @@
 
 use kurbo::{Affine, Insets, Rect, Vec2};
 use open_pencil_fig::Blobs;
-use open_pencil_fig::model::NodeChange;
+use open_pencil_fig::model::{NodeChange, NodeType};
 use serde::{Deserialize, Serialize};
 
 use super::outline::saved_bounds;
@@ -35,6 +35,15 @@ impl TextPathBox {
         self.width *= x;
         self.height *= y;
     }
+}
+
+/// The box OpenPencil saved for the path of a text on one, where a resize left it, in the box the
+/// record has.
+pub(crate) fn saved_path_box(record: &NodeChange) -> Option<TextPathBox> {
+    (record.r#type() == Some(&NodeType::TextPath))
+        .then(|| plugin_data::json(record, "textPathBox"))
+        .flatten()
+        .filter(TextPathBox::is_valid)
 }
 
 /// How far a side at `past` the box's reaches out of it, with the margin where it does.
@@ -83,9 +92,7 @@ impl Layer {
         }
         let overflow = self.lettering_overflow(blobs);
         let origin = Vec2::new(overflow.x0, overflow.y0);
-        // OpenPencil saves the path's box where a resize left it, in the box the record has.
-        let saved = plugin_data::json(record, "textPathBox").filter(TextPathBox::is_valid);
-        let mut path = saved.unwrap_or(TextPathBox {
+        let mut path = saved_path_box(record).unwrap_or(TextPathBox {
             x: 0.0,
             y: 0.0,
             width: self.placement.width,
@@ -94,14 +101,8 @@ impl Layer {
         path.x += origin.x;
         path.y += origin.y;
         self.vector.text_path_box = Some(path);
-        self.placement.x -= origin.x;
-        self.placement.y -= origin.y;
-        for past in [overflow.x0, overflow.x1] {
-            self.placement.width += past;
-        }
-        for past in [overflow.y0, overflow.y1] {
-            self.placement.height += past;
-        }
+        let own = Rect::new(0.0, 0.0, self.placement.width, self.placement.height);
+        self.placement = self.placement.covering(own + overflow, false);
         if origin != Vec2::ZERO {
             self.move_lettering(origin);
         }

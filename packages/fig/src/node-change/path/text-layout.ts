@@ -4,6 +4,7 @@ import type {
   SceneNode,
   TextPathData
 } from '@open-pencil/scene-graph'
+import { placedInOwnAxes, type NodePlacement } from '@open-pencil/scene-graph/coordinate'
 import { transformGeometryPaths } from '@open-pencil/scene-graph/copy'
 import { geometryBlobBounds } from '@open-pencil/scene-graph/geometry'
 
@@ -83,7 +84,8 @@ function shiftPathTextGeometry(props: Partial<SceneNode>, dx: number, dy: number
  * during resize/cull — overflowing lettering on the left/bottom got clipped.
  *
  * Grow width/height to cover strokeGeometry + glyph pads, then shift local
- * geometry by (dx, dy) and compensate with x/y so the design does not jump.
+ * geometry by (dx, dy) and place the box so the design does not jump, along the
+ * layer's own axes where it is turned.
  */
 export function expandPathTextLayoutBox(
   nodeType: string,
@@ -104,14 +106,30 @@ export function expandPathTextLayoutBox(
     return
   }
 
-  // New origin is (oldOrigin - (overflowLeft, overflowTop)) in parent space;
-  // add the same delta to local geometry so world positions are unchanged.
+  // The origin moves by (-dx, -dy) in the layer's own axes; add the same delta to
+  // local geometry so world positions are unchanged.
   const dx = overflow.left
   const dy = overflow.top
-  props.x = (props.x ?? 0) - dx
-  props.y = (props.y ?? 0) - dy
-  props.width = width + overflow.left + overflow.right
-  props.height = height + overflow.top + overflow.bottom
+  const placement: NodePlacement = {
+    type: nodeType,
+    x: props.x ?? 0,
+    y: props.y ?? 0,
+    width,
+    height,
+    rotation: props.rotation ?? 0,
+    skew: props.skew ?? 0,
+    flipX: props.flipX ?? false,
+    flipY: props.flipY ?? false
+  }
+  Object.assign(
+    props,
+    placedInOwnAxes(placement, {
+      x: -dx,
+      y: -dy,
+      width: width + overflow.left + overflow.right,
+      height: height + overflow.top + overflow.bottom
+    })
+  )
 
   if (dx !== 0 || dy !== 0) {
     props.textPathBox = { x: dx, y: dy, width, height }

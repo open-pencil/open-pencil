@@ -8,11 +8,14 @@ import { encodeVectorNetworkBlob } from '#fig/node-change/index'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 const OTHER_WIDTH = 40
 const FRAME_WIDTH = 41
+const SAME_WIDTH = 42
 
 const PATH = encodeVectorNetworkBlob({
   vertices: [
@@ -44,6 +47,7 @@ async function shownInBoth(
   const records: NodeChange[] = [
     ...documentRecords({
       [OTHER_WIDTH]: [150, 150],
+      [SAME_WIDTH]: [100, 100],
       [FRAME_WIDTH]: [frameWidth, frameWidth]
     }),
     {
@@ -96,6 +100,10 @@ async function shownInBoth(
   return named('Lettering')
 }
 
+const savedPathBox = (box: Rect): Partial<NodeChange> => ({
+  pluginData: [{ pluginID: 'open-pencil', key: 'textPathBox', value: JSON.stringify(box) }]
+})
+
 const boxOf = ({ x, y, width, height }: SceneNode) => ({ x, y, width, height })
 
 describe('the box both readers give a text on a path', () => {
@@ -129,14 +137,37 @@ describe('the box both readers give a text on a path', () => {
     expect(boxOf(text)).toEqual({ x: 14.5, y: 30, width: 105.5, height: 52.5 })
   })
 
-  test('holds the path box OpenPencil saved, unless it is no box', async () => {
-    const saved = (box: Rect): Partial<NodeChange> => ({
-      pluginData: [{ pluginID: 'open-pencil', key: 'textPathBox', value: JSON.stringify(box) }]
+  test.each([
+    ['turned', { rotation: 30 }],
+    ['turned to its side', { rotation: 90 }],
+    ['turned and mirrored', { rotation: -50, flipX: true }],
+    ['skewed', { rotation: 20, skew: 15 }]
+  ])('grows along its own axes when %s, its lettering staying in place', async (_, turn) => {
+    const upright = { type: 'TEXT' as const, flipX: false, flipY: false, rotation: 0, skew: 0 }
+    const saved = getNodeLocalMatrix({ ...upright, ...turn, x: 20, y: 30, width: 100, height: 50 })
+    const [m00, m01, m02, m10, m11, m12] = saved
+    const glyph = { x: -30, y: 40 }
+    const text = await shownInBoth({
+      stroke: PAST_TOP_LEFT,
+      glyph,
+      fields: { transform: { m00, m01, m02, m10, m11, m12 } }
     })
+    const [shown] = text.derivedTextGlyphs ?? []
+    const [x, y] = Matrix.mapPoints(getNodeLocalMatrix(text), [shown.x, shown.y])
+    const [savedX, savedY] = Matrix.mapPoints(saved, [glyph.x, glyph.y])
+    expect(text.width).toBeGreaterThan(100)
+    expect(x).toBeCloseTo(savedX, 3)
+    expect(y).toBeCloseTo(savedY, 3)
+  })
+
+  test('holds the path box OpenPencil saved, unless it is no box', async () => {
     const box = { x: 5, y: 6, width: 80, height: 40 }
-    const kept = await shownInBoth({ glyph: { x: -2, y: 30 }, fields: saved(box) })
+    const kept = await shownInBoth({ glyph: { x: -2, y: 30 }, fields: savedPathBox(box) })
     expect(kept.textPathBox).toEqual({ ...box, x: 10.5 })
-    const flat = await shownInBoth({ glyph: { x: -2, y: 30 }, fields: saved({ ...box, width: 0 }) })
+    const flat = await shownInBoth({
+      glyph: { x: -2, y: 30 },
+      fields: savedPathBox({ ...box, width: 0 })
+    })
     expect(flat.textPathBox).toEqual({ x: 5.5, y: 0, width: 100, height: 50 })
   })
 })
@@ -155,4 +186,21 @@ test('a text on a path that binds another width takes it in both readers', async
     fields: { variableConsumptionMap: boundTo({ WIDTH: OTHER_WIDTH }) }
   })
   expect(text.width).toBe(150)
+})
+
+test.each([
+  ['Figma saved', { size: { x: 100, y: 50 } }],
+  [
+    'OpenPencil saved',
+    { size: { x: 114, y: 50 }, ...savedPathBox({ x: 14, y: 0, width: 100, height: 50 }) }
+  ]
+])('a text on a path that binds the width of its path keeps the box %s', async (_, fields) => {
+  const lettering = { stroke: PAST_BOTTOM_RIGHT, glyph: { x: 20, y: 30 } }
+  const unbound = await shownInBoth({ ...lettering, fields })
+  const text = await shownInBoth({
+    ...lettering,
+    fields: { ...fields, variableConsumptionMap: boundTo({ WIDTH: SAME_WIDTH }) }
+  })
+  expect(text.width).toBeGreaterThan(114)
+  expect(boxOf(text)).toEqual(boxOf(unbound))
 })
