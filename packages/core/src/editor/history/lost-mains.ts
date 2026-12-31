@@ -8,7 +8,6 @@ import { syncComponentsHolding } from '#core/editor/components/sync'
 import type { ChildList, DocumentChange } from './document-change'
 import { isOutdatedCopy } from './outdated-copies'
 import type { Side } from './records'
-import { collectSubtrees } from './subtree'
 
 /**
  * Main components a step takes apart rather than removes whole: ones that turn back into a frame,
@@ -77,10 +76,9 @@ export function detachFromMissingMains(
   const restored = side === 'before' ? change.deleted : change.created
   const placed = restored.filter(({ id, type }) => type === 'INSTANCE' && !isInstanceLayerId(id))
   const placedLayers = () =>
-    collectSubtrees(
-      graph,
-      placed.map(({ id }) => id)
-    )
+    placed
+      .flatMap(({ id }) => graph.getNode(id) ?? [])
+      .flatMap((instance) => [instance, ...graph.flattenTree(instance.id).map(({ node }) => node)])
   const lacksMain = (node: SceneNode) =>
     node.type === 'INSTANCE' && node.componentId !== null && !instanceMainComponent(graph, node)
   detachAll(graph, () => placedLayers().filter(lacksMain))
