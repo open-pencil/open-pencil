@@ -8,7 +8,9 @@ import type {
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 
+import { letterSpacingRoomCSS, letterSpacingToCSS } from '../css'
 import { hugs, withoutFill } from '../size'
+import { uniformLetterSpacing } from '../text'
 import { turnShift } from '../turn'
 
 /** Where a standalone page's layers sit on the canvas: the stage that fits them all. */
@@ -17,6 +19,14 @@ export interface StageBounds {
   minY: number
   width: number
   height: number
+}
+
+/** A layer's laid-out size, with the room a spaced text's lines need for the spacing that ends them. */
+function laidOutSize(source: SceneNode, axis: 'width' | 'height'): string {
+  const size = `${source[axis]}px`
+  const spacing = axis === 'width' && source.type === 'TEXT' && uniformLetterSpacing(source)
+  if (!spacing || spacing.value === 0) return size
+  return letterSpacingRoomCSS(spacing, letterSpacingToCSS(spacing), { width: size }).width
 }
 
 /**
@@ -34,7 +44,7 @@ function outOfParent(node: DesignElement, source: SceneNode): DesignStyleDeclara
   for (const axis of ['width', 'height'] as const) {
     const size = Object.hasOwn(style, axis) ? style[axis] : undefined
     const setByParent = size === undefined ? !hugs(source, axis) : size.includes('%')
-    if (setByParent && source[axis] > 0) style[axis] = `${source[axis]}px`
+    if (setByParent && source[axis] > 0) style[axis] = laidOutSize(source, axis)
   }
   return style
 }
