@@ -8,6 +8,7 @@ import {
   pixelAt,
   renderFramesWhile,
   renderUntilSettled,
+  steppedClock,
   stillController
 } from '#core-tests/canvas/renderer/tiles/helpers'
 
@@ -17,6 +18,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { SkiaRenderer } from '#core/canvas'
 import type { ImagePreview, ImagePreviewDecoder } from '#core/canvas/images/previews'
+import { TiledSceneController } from '#core/canvas/renderer/tiles'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -35,6 +37,151 @@ describe('tile page content changes', () => {
     surface.delete()
     return bytes
   }
+
+  function movedImageScene(move: string) {
+    const { graph, surface, renderer, pageId } = createGridScene(ck)
+    const hash = 'moved-red-square'
+    graph.images.set(hash, encodedSquare(1, 0, 0))
+    const reparent = move === 'parent' || move === 'batched-parent'
+    const batched = move === 'batched-parent'
+    const left = reparent
+      ? graph.createNode('FRAME', pageId, {
+          x: 0,
+          y: 400,
+          width: batched ? 2700 : 300,
+          height: 250
+        })
+      : null
+    const right = reparent
+      ? graph.createNode('FRAME', pageId, {
+          x: 1600,
+          y: 400,
+          width: batched ? 2700 : 300,
+          height: 250
+        })
+      : null
+    const blurred =
+      move === 'blurred-parent'
+        ? graph.createNode('FRAME', pageId, {
+            x: 0,
+            y: 0,
+            width: 2050,
+            height: 750,
+            fills: [],
+            effects: [
+              {
+                type: 'LAYER_BLUR',
+                visible: true,
+                radius: 2,
+                offset: { x: 0, y: 0 },
+                color: { r: 0, g: 0, b: 0, a: 0.5 },
+                spread: 0
+              }
+            ]
+          })
+        : null
+    const other =
+      batched && left
+        ? graph.createNode('RECTANGLE', left.id, {
+            x: 2400,
+            y: 60,
+            width: 40,
+            height: 40,
+            fills: color(0, 1, 0)
+          })
+        : null
+    const layer = graph.createNode('RECTANGLE', left?.id ?? blurred?.id ?? pageId, {
+      x: 100,
+      y: left ? 50 : 450,
+      width: 140,
+      height: 140,
+      fills: [
+        {
+          type: 'IMAGE',
+          imageHash: hash,
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          visible: true,
+          opacity: 1
+        }
+      ]
+    })
+    const moveLayer = (controller: TiledSceneController) => {
+      if (left && right) {
+        if (other) {
+          graph.insertChildAt(other.id, right.id, 0)
+          controller.invalidateStructure(other.id, right.id)
+          controller.invalidateStructure(other.id, left.id)
+        }
+        graph.insertChildAt(layer.id, right.id, 0)
+        controller.invalidateStructure(layer.id, right.id)
+        controller.invalidateStructure(layer.id, left.id)
+      } else {
+        graph.updateNode(layer.id, { x: 1700 })
+        controller.invalidateNode(layer.id, graph)
+      }
+    }
+    return { graph, surface, renderer, moveLayer }
+  }
+
+  test.each([
+    { zoom: 0.25, move: 'position' },
+    { zoom: 0.7, move: 'position' },
+    { zoom: 0.25, move: 'parent' },
+    { zoom: 0.7, move: 'parent' },
+    { zoom: 0.25, move: 'blurred-parent' },
+    { zoom: 0.7, move: 'blurred-parent' },
+    { zoom: 0.25, move: 'batched-parent' },
+    { zoom: 0.7, move: 'batched-parent' }
+  ])(
+    'a moved image does not reappear at its old position when zoomed to $zoom ($move)',
+    ({ zoom, move }) => {
+      const { graph, surface, renderer, moveLayer } = movedImageScene(move)
+      const clock = steppedClock()
+      const controller = new TiledSceneController({ now: clock.now })
+      const canvas = surface.getCanvas()
+      const red = ([r = 0, g = 0, b = 0]: number[]) => r > 220 && g < 30 && b < 30
+      const frame = (generation: number, navigation: number) => {
+        canvas.clear(ck.WHITE)
+        return controller.renderFrame(renderer, canvas, graph, generation, navigation)
+      }
+      try {
+        for (let i = 0; i < 32; i++) frame(1, 0)
+        expect(red(pixelAt(ck, surface, 150, 500))).toBe(true)
+        moveLayer(controller)
+        clock.step = 2
+        // Wait only until the old visible location is cleared, not for every background tile.
+        for (let i = 0; i < 24; i++) {
+          frame(2, 0)
+          if (!red(pixelAt(ck, surface, 150, 500))) break
+        }
+        expect(pixelAt(ck, surface, 150, 500)).toEqual([255, 255, 255, 255])
+        renderer.zoom = zoom
+        renderer.navigationPhase = 'zoom'
+        const oldPosition = [Math.floor(150 * zoom), Math.floor(500 * zoom)] as const
+        const newPosition = [Math.floor(1750 * zoom), Math.floor(500 * zoom)] as const
+        const oldPixels: number[][] = []
+        const unaffected = [
+          [50, 50],
+          [350, 150],
+          [750, 250],
+          [1150, 350]
+        ].map(([x, y]) => [Math.floor(x * zoom), Math.floor(y * zoom)] as const)
+        for (let i = 0; i < 24; i++) {
+          if (i === 4) renderer.navigationPhase = 'idle'
+          frame(2, 1)
+          oldPixels.push(pixelAt(ck, surface, ...oldPosition))
+          for (const point of unaffected) {
+            expect(pixelAt(ck, surface, ...point)).toEqual([51, 102, 204, 255])
+          }
+        }
+        expect(oldPixels.filter(red)).toEqual([])
+        expect(red(pixelAt(ck, surface, ...newPosition))).toBe(true)
+      } finally {
+        controller.destroy()
+        renderer.destroy()
+      }
+    }
+  )
 
   test('redraws only the tiles of an image once its preview decodes', async () => {
     const graph = new SceneGraph()

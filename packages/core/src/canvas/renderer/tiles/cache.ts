@@ -3,6 +3,7 @@ import { intersectVisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import { ResourceCache } from '#core/cache/resource'
 
+import { rememberTileEdit } from './edited-regions'
 import {
   TILE_DEVICE_SIZE,
   tileKeysForWorldBounds,
@@ -153,6 +154,8 @@ export class TileImageCache {
   private watchedEvictions: TileEvictions = { watched: 0, inUse: 0 }
   /** The tiles holding the image they showed before a change that is still being drawn. */
   private readonly held = new Set<string>()
+  /** Actual edited regions of each stale tile, kept until its old image can no longer be shown. */
+  private readonly edits = new Map<string, TileWorldBounds[]>()
   /** Where each page changed since the view last showed every change whole. */
   private readonly changed = new Map<string, TileWorldBounds>()
   /**
@@ -172,6 +175,7 @@ export class TileImageCache {
           if (entry.lastUsed > this.frameStart) this.watchedEvictions.inUse++
         }
         this.forgetLevelEntry(entry)
+        this.edits.delete(tileKeyString(entry.key))
         entry.image?.delete()
         entry.previous?.image?.delete()
         if (entry.previous) this.held.delete(tileKeyString(entry.key))
@@ -376,6 +380,7 @@ export class TileImageCache {
       replaced && differsBeforeChange(replaced)
         ? (replaced.previous ?? { image: replaced.image })
         : this.firstDrawnInChange(tile.key, replaced)
+    const edits = this.edits.get(id)
     const entry: CachedTile = {
       key: tile.key,
       image: tile.image,
@@ -402,9 +407,14 @@ export class TileImageCache {
       entry.previous?.image?.delete()
       return null
     }
-    if (previous) this.held.add(id)
+    if (previous) this.rememberHeld(id, edits)
     this.rememberLevelEntry(id, entry)
     return entry
+  }
+
+  private rememberHeld(id: string, edits: TileWorldBounds[] | undefined): void {
+    this.held.add(id)
+    if (edits) this.edits.set(id, edits)
   }
 
   /**
@@ -429,13 +439,22 @@ export class TileImageCache {
   }
 
   /**
-   * Lets go of the images held by tiles wholly inside `shown`, the world area a frame showed after
-   * every change, or of all of them without it. A tile that reaches beyond what was shown keeps
-   * its image, so a view that moves on to the rest of it still shows the change whole, until
-   * another change begins.
+   * Lets go of the images held by tiles wholly inside `shown`, or all of them without it.
+   * Once a visible area shows an edit, old images at every level overlapping the edited area
+   * must go, or the next zoom could undo the edit on screen. Keep the coverage of edits that
+   * have not yet been shown, and images awaiting only a sharper copy.
    */
-  releaseHeld(shown?: TileWorldBounds): void {
-    if (shown) this.changesShown = true
+  releaseHeld(shown?: TileWorldBounds, complete = true): void {
+    const showsEdit = (id: string) =>
+      Boolean(
+        shown &&
+        complete &&
+        this.edits.get(id)?.some((region) => intersectVisualBounds(region, shown))
+      )
+    if (shown) {
+      this.changesShown = true
+      if (complete) this.retireShownEdits(showsEdit)
+    }
     for (const id of this.held) {
       const entry = this.entries.peek(id)
       if (!entry?.previous) {
@@ -445,6 +464,7 @@ export class TileImageCache {
       const bounds = tileWorldBounds(entry.key)
       if (
         shown &&
+        !showsEdit(id) &&
         (bounds.minX < shown.minX ||
           bounds.minY < shown.minY ||
           bounds.maxX > shown.maxX ||
@@ -458,9 +478,17 @@ export class TileImageCache {
       // Set again, the same entry is weighed anew without being disposed of.
       this.entries.set(id, entry)
       this.held.delete(id)
+      if (!entry.outdated) this.edits.delete(id)
     }
     // Every change is shown whole: tiles drawn from now on show no change in progress.
     if (this.held.size === 0) this.changed.clear()
+  }
+
+  private retireShownEdits(showsEdit: (id: string) => boolean): void {
+    for (const id of this.edits.keys()) {
+      const entry = this.entries.peek(id)
+      if (entry?.outdated && !entry.refining && showsEdit(id)) this.entries.delete(id)
+    }
   }
 
   markStale(contentGeneration: number): void {
@@ -506,6 +534,7 @@ export class TileImageCache {
         if (!entry.outdated) entry.contentGeneration = contentGeneration
         continue
       }
+      if (reason === 'change') rememberTileEdit(this.edits, entry.key, bounds)
       entry.contentGeneration = contentGeneration - 1
       entry.refining = reason === 'refinement' && (!entry.outdated || entry.refining === true)
       entry.outdated = true
@@ -524,6 +553,7 @@ export class TileImageCache {
   clear(): void {
     this.changesShown = false
     this.changed.clear()
+    this.edits.clear()
     this.entries.clear()
   }
 

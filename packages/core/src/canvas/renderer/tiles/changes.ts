@@ -65,7 +65,7 @@ export class ChangePresentation {
   /** Shows the view after every change, letting go of what the tiles it shows whole held. */
   private show(presentation: VisiblePresentation, shown: TileWorldBounds) {
     this.reset()
-    this.cache.releaseHeld(shown)
+    this.cache.releaseHeld(shown, presentation.incompleteContent === 0)
     return { presentation, holding: false }
   }
 }

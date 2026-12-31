@@ -83,6 +83,60 @@ describe('tile image cache', () => {
     cache.clear()
   })
 
+  test('retires a stale level only when its edit has actually been shown', () => {
+    const cache = new TileImageCache()
+    const fine = tile(2)
+    const coarse = tile(1)
+    coarse.key.level = 0.5
+    const unrelated = tile(5)
+    cache.install(fine, 1)
+    cache.install(coarse, 1)
+    cache.install(unrelated, 1)
+    const changed = { minX: 1100, minY: 100, maxX: 1200, maxY: 200 }
+    cache.invalidateBounds('page', changed, 2)
+    const elsewhere = { minX: 0, minY: 0, maxX: 512, maxY: 512 }
+    cache.releaseHeld(elsewhere)
+    expect(cache.get(coarse.key)).toMatchObject({ outdated: true })
+    expect(coarse.image?.delete).not.toHaveBeenCalled()
+
+    const replacement = tile(2)
+    cache.install(replacement, 2)
+    cache.releaseHeld({ minX: 1024, minY: 0, maxX: 1536, maxY: 512 })
+    expect(cache.get(fine.key)?.image).toBe(replacement.image)
+    expect(cache.get(fine.key)?.previous).toBeUndefined()
+    expect(cache.get(coarse.key)).toBeNull()
+    expect(coarse.image?.delete).toHaveBeenCalledTimes(1)
+    expect(fine.image?.delete).toHaveBeenCalledTimes(1)
+    expect(cache.get(unrelated.key)?.image).toBe(unrelated.image)
+    cache.clear()
+    expect(coarse.image?.delete).toHaveBeenCalledTimes(1)
+  })
+
+  test('keeps coverage in an unedited gap, in an incomplete view, and during refinement', () => {
+    const cache = new TileImageCache()
+    const coarse = tile(0)
+    coarse.key.level = 0.5
+    const refining = tile(2)
+    cache.install(coarse, 1)
+    cache.install(refining, 1)
+    const left = { minX: 10, minY: 10, maxX: 40, maxY: 40 }
+    const right = { minX: 800, minY: 10, maxX: 830, maxY: 40 }
+    cache.invalidateBounds('page', left, 2)
+    cache.invalidateBounds('page', right, 2)
+    cache.invalidateBounds('page', { minX: 1100, minY: 10, maxX: 1130, maxY: 40 }, 2, 'refinement')
+    cache.releaseHeld({ minX: 400, minY: 0, maxX: 600, maxY: 100 })
+    expect(cache.get(coarse.key)).toMatchObject({ outdated: true })
+    cache.releaseHeld(left, false)
+    expect(cache.get(coarse.key)).toMatchObject({ outdated: true })
+    cache.releaseHeld({ minX: 1024, minY: 0, maxX: 1536, maxY: 512 })
+    expect(cache.get(refining.key)).toMatchObject({ outdated: true, refining: true })
+    cache.releaseHeld(left)
+    expect(cache.get(coarse.key)).toBeNull()
+    expect(coarse.image?.delete).toHaveBeenCalledTimes(1)
+    expect(refining.image?.delete).not.toHaveBeenCalled()
+    cache.clear()
+  })
+
   test('holds what a tile showed before the first of the changes drawn since', () => {
     const cache = new TileImageCache()
     const before = tile(0)
