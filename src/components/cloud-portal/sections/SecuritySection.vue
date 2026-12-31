@@ -207,7 +207,7 @@ function addPasskey() {
       v-if="methods && mfa"
       :methods="linkedMethods"
       :linkable="linkable"
-      :authenticator="{ available: mfa.totpAvailable, on: mfa.enabled }"
+      :authenticator="{ available: mfa.totpAvailable, on: mfa.totpEnabled }"
       :passkeys="
         passkeys.map((passkey) => ({
           id: passkey.id,

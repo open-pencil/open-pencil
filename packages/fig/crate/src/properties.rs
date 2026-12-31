@@ -67,6 +67,12 @@ const UNINHERITED: &[NodeField] = &[
     NodeField::StackPositioning,
     NodeField::HorizontalConstraint,
     NodeField::VerticalConstraint,
+    NodeField::GridColumnAnchor,
+    NodeField::GridRowAnchor,
+    NodeField::GridColumnSpan,
+    NodeField::GridRowSpan,
+    NodeField::GridChildHorizontalAlign,
+    NodeField::GridChildVerticalAlign,
 ];
 
 /// Every field a uniform scale touches, which an instance record keeps in placed space
@@ -79,6 +85,10 @@ const SCALED_FIELDS: &[NodeField] = &[
     NodeField::StackVerticalPadding,
     NodeField::StackPaddingRight,
     NodeField::StackPaddingBottom,
+    NodeField::GridRowGap,
+    NodeField::GridColumnGap,
+    NodeField::GridColumnsSizing,
+    NodeField::GridRowsSizing,
     NodeField::StrokeWeight,
     NodeField::CornerRadius,
     NodeField::RectangleTopLeftCornerRadius,

@@ -1,4 +1,5 @@
 import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
+import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 const STROKE_CAP_MAP: Record<string, SceneNode['strokeCap']> = {
@@ -21,9 +22,8 @@ export function createPathStroke(
 ): Stroke {
   return {
     type: 'SOLID',
-    color,
+    ...solidPaintColor(color),
     weight,
-    opacity: 1,
     visible: true,
     align: 'CENTER',
     cap: STROKE_CAP_MAP[strokeCap] ?? 'NONE',

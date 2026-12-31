@@ -11,8 +11,10 @@ import {
   importCanvasGuides,
   parseGuidOrNull,
   type FigNodeChangeExportRuntime,
+  type GridTrackIds,
   makeCanvasNodeChange,
   makeDocumentNodeChange,
+  savedGridTrackIds,
   savedPropertyCopyIds
 } from '@open-pencil/fig/node-change'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -34,6 +36,7 @@ import { hasMotion } from '@open-pencil/scene-graph/motion'
 import { orderKeyBetween, siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { CANVAS_BG_COLOR } from '#core/constants'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
@@ -103,7 +106,7 @@ function assignOwnLayerGuids(
 
 /**
  * The first local ID the counter can mint in sessions 0 and 1: past every reserved ID and every
- * ID that layers, their interactions, collections, modes, variables (deleted ones too), component
+ * ID that layers, their interactions, grid tracks, collections, modes, variables (deleted ones too), component
  * properties, and variants' copies of their sets' properties are saved under, or that a link to a
  * layer the document lacks still names. Only IDs within 31 bits count: the counter mints layers'
  * GUIDs too, which Figma drops past 31 bits, so a component property's GUID beyond them is
@@ -116,6 +119,7 @@ export function firstUnclaimedLocalId(graph: SceneGraph, reservedIds: Iterable<s
   }
   for (const node of graph.nodes.values()) {
     ids.push(node.source.id || node.id)
+    if (node.source.fig.layout?.stackMode === 'GRID') appendAll(ids, savedGridTrackIds(node))
     for (const interaction of node.interactions) ids.push(interaction.id)
     addMissing(interactionTargetIds(node.interactions))
     forEachInstanceOverride(node.instanceOverrides, (_, field, value) => {
@@ -356,6 +360,8 @@ export interface FigExportSetup {
   propertyIdToGuid: Map<string, GUID>
   /** The GUID each variant's copy of a set property is written with, by variant and property. */
   propertyCopyGuids: Map<string, GUID>
+  /** The IDs grids' tracks are written with, shared by every record that names them. */
+  gridTrackIds: GridTrackIds
   fontDigestMap: Map<string, Uint8Array>
   componentPropertyDefinitionsById: ReturnType<typeof buildComponentPropIndex>
   pluginDataOverrides: ReadonlyMap<string, PluginDataEntry[]>
@@ -515,6 +521,7 @@ export async function prepareFigExport(
     modeIdToGuid,
     propertyIdToGuid,
     propertyCopyGuids: new Map<string, GUID>(),
+    gridTrackIds: new Map(),
     fontDigestMap,
     componentPropertyDefinitionsById: buildComponentPropIndex(graph),
     pluginDataOverrides,
@@ -534,6 +541,7 @@ export function figExportRecordOptions(setup: FigExportSetup) {
     modeIdToGuid: setup.modeIdToGuid,
     propertyIdToGuid: setup.propertyIdToGuid,
     propertyCopyGuids: setup.propertyCopyGuids,
+    gridTrackIds: setup.gridTrackIds,
     pluginDataOverrides: setup.pluginDataOverrides,
     recordOwners: setup.recordOwners,
     runtime: setup.runtime

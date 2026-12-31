@@ -1,0 +1,1 @@
+- Imported SVGs keep the transparency of solid colors such as `rgba(255, 0, 0, 0.5)` and `transparent`, in shapes, strokes, and text, instead of drawing them opaque.
