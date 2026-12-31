@@ -17,7 +17,7 @@ import {
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { locale } from '@open-pencil/vue/i18n'
 
-import { browserWebFontFetch } from '@/app/editor/fonts/browser-fetch'
+import { browserWebFontFetch, fontListServer } from '@/app/editor/fonts/browser-fetch'
 import { appWebFontStore } from '@/app/editor/fonts/cache'
 import {
   findSystemPostScriptFace,
@@ -60,6 +60,9 @@ export const fontProviderSettings = useLocalStorage<FontProviderSettings>(
   DEFAULT_WEB_FONT_PROVIDER_SETTINGS
 )
 
+/** Google's list reaches a page only through a Cloud server. */
+const reachesGoogleFonts = isTauri() || fontListServer() !== null
+
 watch(
   [onlineFontsEnabled, fontProviderSettings],
   () => {
@@ -68,7 +71,7 @@ watch(
         ? Object.fromEntries(
             WEB_FONT_PROVIDER_IDS.map((provider) => [
               provider,
-              fontProviderSettings.value[provider] && (isTauri() || provider !== 'google')
+              fontProviderSettings.value[provider] && (reachesGoogleFonts || provider !== 'google')
             ])
           )
         : {}

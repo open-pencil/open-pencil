@@ -17,7 +17,6 @@ import { createDocumentToolService, type CallDocumentTool } from '#cloud/server/
 import { createDocumentVersionService } from '#cloud/server/documents/versions'
 import type { TransactionalEmailService } from '#cloud/server/email'
 import { reportCloudError, type CloudErrorReporter } from '#cloud/server/errors'
-import type { FetchFontList } from '#cloud/server/fonts'
 import type { InvitationDelivery, InvitationOutbox } from '#cloud/server/invitations'
 import type { ForwardedRequestId } from '#cloud/server/logging'
 import type { ObjectStore } from '#cloud/server/objects'
@@ -98,8 +97,6 @@ export type CloudServices = {
   runInBackground?: (task: Promise<unknown>) => void
   /** Told when a webhook delivery is queued, so a runtime may send it once the request finishes. */
   onWebhookQueued?: () => void
-  /** Asks a font provider for its list; the global `fetch` by default. */
-  fetchFontList?: FetchFontList
   /** Whether webhooks can go to an address written as an IP, as they can unless told otherwise. */
   webhookIPAddresses?: boolean
   /** Logs errors no route handled, and reports them when the deployment configures error tracking. */

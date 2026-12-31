@@ -82,6 +82,37 @@ describe('browser web font fetch', () => {
     ])
   })
 
+  test.each([
+    ['fails', async () => new Response('down', { status: 502 })],
+    ['is unreachable', () => Promise.reject(new TypeError('Failed to fetch'))]
+  ])(
+    'counts a list as missing when the Cloud server %s, so none is asked again',
+    async (_, answer) => {
+      const fontFetch = createBrowserWebFontFetch(
+        fetchStub(answer),
+        'https://editor.example',
+        'https://cloud.example'
+      )
+      expect((await fontFetch('https://fonts.google.com/metadata/fonts')).status).toBe(404)
+    }
+  )
+
+  test('leaves the user agent to the browser, which Google refuses pages to set', async () => {
+    const sent: (string | null)[] = []
+    const fontFetch = createBrowserWebFontFetch(
+      fetchStub(async (input) => {
+        if (input instanceof Request) sent.push(input.headers.get('user-agent'))
+        return new Response(new Uint8Array([1]))
+      })
+    )
+
+    await fontFetch('https://fonts.googleapis.com/css2?family=Roboto', {
+      headers: { 'user-agent': 'Mozilla/5.0' }
+    })
+
+    expect(sent).toEqual([null])
+  })
+
   test('passes cancellation through browser font downloads', async () => {
     const observedSignals: AbortSignal[] = []
     const fontFetch = createBrowserWebFontFetch(

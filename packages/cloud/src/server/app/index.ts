@@ -2,7 +2,6 @@ import {
   CLOUD_API_MAX_BODY_BYTES,
   CLOUD_MCP_PATH,
   CLOUD_DISCOVERY_PATH,
-  CLOUD_FONTSHARE_PATH,
   CLOUD_PROTOCOL_VERSION,
   CLOUD_SERVICES_JWKS_PATH
 } from '#cloud/contract'
@@ -132,8 +131,8 @@ export function createCloudApp(services: CloudServices) {
     .route('/', routers.accessTokens)
     .route('/', mcp)
     .route('/', createPictureRoutes(app.pictures))
-    .use(CLOUD_FONTSHARE_PATH, limiters.fontListLimiter)
-    .route('/', createFontRoutes(services.fetchFontList))
+    .use('/api/fonts/*', limiters.fontListLimiter)
+    .route('/', createFontRoutes())
     .use('/api/shares/:shareId/collaboration-ticket', limiters.publicCollaborationLimiter)
     .use('/api/public/*', limiters.publicRateLimiter)
     .use('/api/shares/*', limiters.publicRateLimiter)

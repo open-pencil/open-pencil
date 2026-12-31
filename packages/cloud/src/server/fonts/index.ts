@@ -1,1 +1,1 @@
-export { createFontRoutes, type FetchFontList } from './routes'
+export { createFontRoutes } from './routes'
