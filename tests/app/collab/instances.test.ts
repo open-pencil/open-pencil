@@ -155,6 +155,43 @@ describe('collab component instances', () => {
     )
   })
 
+  test('a variant a peer deletes keeps its own text and its instance the default for everyone', async () => {
+    await withSyncedStores(
+      async (stores) => {
+        const { graph } = stores.hostStore
+        const { label, instance } = createOwnContentMain(graph, 'Own')
+        const variant = expectDefined(label.parentId, 'variant')
+        stores.hostSync.syncAllNodesToYjs()
+        await settleAll()
+        const expectShown = (opacity: number) => {
+          for (const shown of [graph, stores.peerStore.graph]) {
+            const copy = expectDefined(shown.getChildren(instance.id)[0], 'copy')
+            expect([copy.text, copy.opacity]).toEqual(['Default', opacity])
+            expect(getNodeOrThrow(shown, label.id).text).toBe('Own')
+          }
+        }
+
+        stores.peerStore.select([variant])
+        stores.peerStore.deleteSelected()
+        await settleAll()
+        for (const shown of [graph, stores.peerStore.graph]) {
+          const { deletedFrom, componentPropertyDefinitions } = getNodeOrThrow(shown, variant)
+          expect(deletedFrom).not.toEqual([])
+          expect(componentPropertyDefinitions.map(({ id }) => id)).toEqual(['label'])
+        }
+        stores.hostStore.updateNodeWithUndo(label.id, { opacity: 0.5 })
+        await settleAll()
+        expectShown(0.5)
+
+        stores.peerStore.undoAction()
+        await settleAll()
+        expect(getNodeOrThrow(graph, variant).deletedFrom).toEqual([])
+        expectShown(0.5)
+      },
+      { bindGraphEvents: true }
+    )
+  })
+
   test('a room shared after a main’s text is replaced does not hold it, and an undo brings the default back', async () => {
     await withSyncedStores(
       async (stores) => {
