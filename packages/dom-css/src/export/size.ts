@@ -3,6 +3,7 @@ import {
   enforcedAspectRatio,
   heldHugAxes,
   keepsOwnAxes,
+  layoutSizing,
   layoutSizingInParent
 } from '@open-pencil/scene-graph/layout'
 
@@ -46,7 +47,8 @@ export function addSize(
     (!hugs(node, axis) || held.includes(axis)) &&
     !stretches(node, parent, axis) &&
     !(placed && constraintSizes(node, placed.parent, axis, preview))
-  if (sized('width') || countsOwnWidth(node, parent)) style.width = css('width', px(node.width))
+  if (sized('width') || countsOwnWidth(graph, node, parent))
+    style.width = css('width', px(node.width))
   if (sized('height')) style.height = css('height', px(node.height))
   // A relative size is its share whatever else sizes the axis: `%` of the parent, or `vw` and
   // `vh`, the top-level frame being the page's viewport. Preview sizes a share of the viewport
@@ -84,21 +86,37 @@ export function stretches(
  * row of cards that scrolls does. Its width is then what the column hugs, and a minimum of the
  * whole column, which counts for nothing while the column is measured, still fills it.
  */
-function countsOwnWidth(node: SceneNode, parent: SceneNode | undefined): boolean {
-  if (parent?.layoutMode !== 'VERTICAL' || !hugs(parent, 'width')) return false
+function countsOwnWidth(
+  graph: SceneGraph,
+  node: SceneNode,
+  parent: SceneNode | undefined
+): boolean {
+  if (parent?.layoutMode !== 'VERTICAL') return false
+  // A column that itself fills takes its width from its own parent, whatever it holds.
+  if (layoutSizing(graph, parent, 'HORIZONTAL') !== 'HUG') return false
   if (node.type === 'TEXT' || node.maxWidth !== null || node.relativeWidth !== null) return false
   return node.width > 0 && !hugs(node, 'width') && stretches(node, parent, 'width')
 }
 
+const FILLED = '100%'
+
+/** A minimum width without its parent's whole width, which `addSizeConstraints` writes to fill it. */
+export function withoutFill(minWidth: string | undefined): string | undefined {
+  if (minWidth === FILLED) return undefined
+  const filled = `max(${FILLED}, `
+  return minWidth?.startsWith(filled) ? minWidth.slice(filled.length, -1) : minWidth
+}
+
 export function addSizeConstraints(
   style: DesignStyleDeclaration,
+  graph: SceneGraph,
   node: SceneNode,
   parent: SceneNode | undefined,
   css: FieldCSS
 ): void {
   const minWidth = node.minWidth === null ? null : css('minWidth', px(node.minWidth))
-  if (countsOwnWidth(node, parent))
-    style['min-width'] = minWidth === null ? '100%' : `max(100%, ${minWidth})`
+  if (countsOwnWidth(graph, node, parent))
+    style['min-width'] = minWidth === null ? FILLED : `max(${FILLED}, ${minWidth})`
   else if (minWidth !== null) style['min-width'] = minWidth
   if (node.maxWidth !== null) style['max-width'] = css('maxWidth', px(node.maxWidth))
   if (node.minHeight !== null) style['min-height'] = css('minHeight', px(node.minHeight))

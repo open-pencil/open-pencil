@@ -211,7 +211,7 @@ describe('several fills on a layer without children', () => {
   })
 })
 
-test('a frame that draws its first child on top stacks its children in reverse', () => {
+test('a frame that draws its first child on top stacks overlapping children in reverse', () => {
   const graph = new SceneGraph()
   const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
     layoutMode: 'VERTICAL',

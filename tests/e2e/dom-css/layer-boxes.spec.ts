@@ -176,3 +176,38 @@ for (const [name, scene] of Object.entries(SCENES)) {
     expect(misplaced).toEqual([])
   })
 }
+
+test('layers exported from inside auto layout keep their size and place on the stage', async ({
+  page
+}) => {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const column = build(graph, pageId, [
+    'Column',
+    { ...COLUMN, ...HUG },
+    [
+      ['Filling', { ...box(100, 20), layoutMode: 'HORIZONTAL', layoutAlignSelf: 'STRETCH' }],
+      ['Turned', { ...box(60, 20), rotation: 90 }]
+    ]
+  ])
+  const wide = build(graph, pageId, ['Wide', { ...box(300, 40), y: 200 }])
+  computeAllLayouts(graph)
+  const ids = [...column.childIds, wide.id]
+  const { html } = await renderNodesToHTML(graph, ids, { html: 'standalone' })
+  await page.setContent(html)
+
+  const sizes = await page.evaluate(
+    (layers) =>
+      layers.map((id) => {
+        const element = document.querySelector<HTMLElement>(`[data-open-pencil-node-id="${id}"]`)
+        const { marginLeft = '', marginTop = '' } = element ? getComputedStyle(element) : {}
+        return [element?.offsetWidth, marginLeft, marginTop]
+      }),
+    ids
+  )
+  expect(sizes).toEqual([
+    [100, '0px', '0px'],
+    [60, '0px', '0px'],
+    [300, '0px', '0px']
+  ])
+})

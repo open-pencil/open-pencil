@@ -1,7 +1,13 @@
-import type { DesignDocument, DesignNode } from '#dom-css/types'
+import type {
+  DesignDocument,
+  DesignElement,
+  DesignNode,
+  DesignStyleDeclaration
+} from '#dom-css/types'
 
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 
+import { withoutFill } from '../size'
 import { turnShift } from '../turn'
 
 /** Where a standalone page's layers sit on the canvas: the stage that fits them all. */
@@ -12,6 +18,20 @@ export interface StageBounds {
   height: number
 }
 
+/**
+ * A layer's own style without what its place in its parent gave it: margins that make room in the
+ * parent's flow, and a minimum of the parent's whole width.
+ */
+function outOfParent(node: DesignElement): DesignStyleDeclaration {
+  const style = Object.fromEntries(
+    Object.entries(node.inlineStyle ?? {}).filter(([property]) => !property.startsWith('margin'))
+  )
+  const minWidth = withoutFill(style['min-width'])
+  if (minWidth === undefined) delete style['min-width']
+  else style['min-width'] = minWidth
+  return style
+}
+
 /** A top-level layer pinned where the canvas has it; the layers in it are placed by their parents. */
 function stagedNode(node: DesignNode, stage: StageBounds): DesignNode {
   if (node.type === 'text' || !node.sourceSceneNode) return node
@@ -20,7 +40,7 @@ function stagedNode(node: DesignNode, stage: StageBounds): DesignNode {
   return {
     ...node,
     inlineStyle: {
-      ...node.inlineStyle,
+      ...outOfParent(node),
       position: 'absolute',
       left: `${source.x + shift.x - stage.minX}px`,
       top: `${source.y + shift.y - stage.minY}px`

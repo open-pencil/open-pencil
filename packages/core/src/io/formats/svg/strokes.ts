@@ -1,4 +1,6 @@
 import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
+import { drawsStroke } from '@open-pencil/scene-graph/geometry'
+import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { isOpenVector } from '#core/vector/connectivity'
@@ -162,7 +164,7 @@ export function savedVectorStroke(
   strokeAttrs: Attrs,
   ctx: SVGExportContext
 ): SVGNode[] {
-  const stroke = node.strokes.find(({ visible }) => visible)
+  const stroke = node.strokes.find((paint) => isDrawnPaint(paint) && drawsStroke(node, paint))
   const sided = node.type === 'VECTOR' && stroke?.align !== 'CENTER' && !isOpenVector(node)
   if (!sided || !stroke || !outlines?.length) return strokeGeometryElements(node, strokeAttrs)
   const margin = strokeReach(stroke, node)

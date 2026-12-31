@@ -6,7 +6,14 @@ import { cropsPicture, pictureFill } from './picture'
 const DOM_CSS_PLUGIN_ID = 'open-pencil-dom-css'
 const IMAGE_SOURCE_URL_KEY = 'image-source-url'
 
+/**
+ * The address of an imported picture that could not be read. A picture painted on the layer since,
+ * drawn as its background, takes its place.
+ */
 function imageSourceURL(node: SceneNode): string | undefined {
+  const paintsBackground =
+    !pictureFill(node) && node.fills.some((fill) => fill.visible && fill.type === 'IMAGE')
+  if (paintsBackground) return undefined
   return node.pluginData.find(
     (entry) => entry.pluginId === DOM_CSS_PLUGIN_ID && entry.key === IMAGE_SOURCE_URL_KEY
   )?.value

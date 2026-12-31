@@ -179,7 +179,7 @@ function styleFromSceneNode(
     addPadding(style, node, css, extra)
   }
 
-  if (stacksFirstOnTop(node)) style.isolation = 'isolate'
+  if (stacksFirstOnTop(graph, node)) style.isolation = 'isolate'
 
   addBoxSizing(style)
   return style

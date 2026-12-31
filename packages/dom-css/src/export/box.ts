@@ -169,6 +169,6 @@ export function layerBox(
   const style: DesignStyleDeclaration = {}
   addSize(style, graph, node, parent, css, preview)
   addPositioning(style, graph, node, parent, preview, css)
-  addSizeConstraints(style, node, parent, css)
+  addSizeConstraints(style, graph, node, parent, css)
   return style
 }

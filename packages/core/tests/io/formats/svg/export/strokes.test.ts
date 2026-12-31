@@ -110,12 +110,12 @@ describe('a zero-weight stroke', () => {
 })
 
 describe("a vector's saved stroke", () => {
-  const saved = (align: Stroke['align']) =>
+  const saved = (align: Stroke['align'], under: Stroke[] = []) =>
     svgOf((graph, pageId) => [
       graph.createNode('VECTOR', pageId, {
         width: 10,
         height: 10,
-        strokes: [{ ...BLACK_STROKE, align }],
+        strokes: [...under, { ...BLACK_STROKE, align }],
         fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(3, 4) }],
         strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(5, 6) }]
       }).id
@@ -131,6 +131,11 @@ describe("a vector's saved stroke", () => {
     const svg = saved('OUTSIDE')
     expect(svg).toMatch(/<mask [^>]*>\s*<rect [^>]*fill="#fff"\/>\s*<path d="M3 4" fill="#000"\/>/)
     expect(paths(svg).at(-1)).toMatch(/d="M5 6".* mask="url\(#mask\d+\)"/)
+  })
+
+  test('follows the stroke it draws, not one that draws nothing', () => {
+    const nothing: Stroke = { ...BLACK_STROKE, align: 'OUTSIDE', weight: 0 }
+    expect(saved('CENTER', [nothing])).toBe(saved('CENTER'))
   })
 
   test('is drawn whole when centered', () => {

@@ -45,7 +45,7 @@ function makesStackingContext(motion: MotionProjection, node: SceneNode): boolea
   const { graph } = motion
   return (
     isTransformed(node) ||
-    stacksFirstOnTop(node) ||
+    stacksFirstOnTop(graph, node) ||
     node.opacity < 1 ||
     blursInCSS(node.effects) ||
     movesOrFades(node) ||
