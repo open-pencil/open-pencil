@@ -14,7 +14,12 @@ export type ReadFontList = (
 /** Lists kept at once: each of Google's, and more pages than Fontshare has. */
 const MAX_KEPT_LISTS = 8
 
-const iconFamiliesSchema = v.object({ families: v.array(v.string()) })
+const parsedList = <Entries extends v.ObjectEntries>(entries: Entries) =>
+  v.pipe(v.string(), v.parseJson(), v.object(entries))
+
+const fontshareListSchema = parsedList({ fonts: v.array(v.unknown()) })
+const googleListSchema = parsedList({ familyMetadataList: v.array(v.unknown()) })
+const iconFamiliesSchema = parsedList({ families: v.array(v.string()) })
 
 /**
  * Google's icon list without its icons: megabytes nobody reads, beside the few families fonts are
@@ -22,8 +27,15 @@ const iconFamiliesSchema = v.object({ families: v.array(v.string()) })
  */
 function iconFamilies(text: string): string | null {
   const start = text.indexOf('\n') + 1
-  const list = v.safeParse(v.pipe(v.string(), v.parseJson(), iconFamiliesSchema), text.slice(start))
+  const list = v.safeParse(iconFamiliesSchema, text.slice(start))
   return list.success ? text.slice(0, start) + JSON.stringify(list.output) : null
+}
+
+/** What to answer with for a provider's text, or null when it is no list, such as an error page. */
+const LIST_ANSWERS: Record<CloudFontListId, (text: string) => string | null> = {
+  fontshare: (text) => (v.is(fontshareListSchema, text) ? text : null),
+  google: (text) => (v.is(googleListSchema, text) ? text : null),
+  googleIcons: iconFamilies
 }
 
 /**
@@ -51,9 +63,8 @@ export function createFontListReader(
         await response.body?.cancel()
         return null
       }
-      const answer = await response.text()
-      const text = id === 'googleIcons' ? iconFamilies(answer) : answer
-      if (!text) return null
+      const text = LIST_ANSWERS[id](await response.text())
+      if (text === null) return null
       kept.delete(href)
       const [oldest] = kept.keys()
       if (oldest !== undefined && kept.size >= MAX_KEPT_LISTS) kept.delete(oldest)

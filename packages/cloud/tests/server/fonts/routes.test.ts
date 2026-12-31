@@ -86,9 +86,10 @@ describe('font lists', () => {
     }
   })
 
-  test('answer a failure, a redirect, or no answer as unavailable, and keep none', async () => {
+  test('answer a failure, an error page, a redirect, or no answer as unavailable, and keep none', async () => {
     const failures = [
       async () => new Response('down', { status: 500 }),
+      async () => new Response('<h1>Down for maintenance</h1>'),
       async () => new Response(null, { status: 302, headers: { Location: 'http://localhost/' } }),
       () => Promise.reject(new Error('unreachable'))
     ]
