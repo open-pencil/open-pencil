@@ -87,6 +87,7 @@
   },
   "devDependencies": {
     "@open-pencil/package-artifacts-tools": "workspace:*",
+    "@open-pencil/release-packages-tools": "workspace:*",
     "@open-pencil/test-support": "workspace:*",
     "@types/node": "^25.9.12",
     "@types/ws": "^8.18.2"

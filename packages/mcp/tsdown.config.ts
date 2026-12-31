@@ -1,6 +1,9 @@
+import { fileURLToPath } from 'node:url'
+
 import { defineConfig } from 'tsdown'
 
 import { libraryConfig } from '@open-pencil/package-artifacts-tools/tsdown'
+import { bundledNotices } from '@open-pencil/release-packages-tools/notices/tsdown'
 
 /** Packages that load a WebAssembly file beside their own module. */
 const WASM_PACKAGES = ['@open-pencil/canvaskit', '@open-pencil/taffy', 'harfbuzzjs']
@@ -28,6 +31,7 @@ export default defineConfig([
     sourcemap: false,
     alwaysBundle: [/./],
     neverBundle: WASM_PACKAGES,
+    plugins: [bundledNotices(fileURLToPath(new URL('../..', import.meta.url)))],
     // css-tree's own entry reads its data files beside itself; its bundled build holds them.
     alias: { 'css-tree': 'css-tree/dist/csstree.esm' }
   })
