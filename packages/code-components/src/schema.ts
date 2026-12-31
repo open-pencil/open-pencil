@@ -13,6 +13,7 @@ import {
   codeModuleExportSchema,
   codeModuleSchema,
   codePropOptionSchema,
+  codePropPresentationSchema,
   codeSlotBoxSchema
 } from '@open-pencil/scene-graph/code-components'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
@@ -245,6 +246,8 @@ export const PROP_TYPE_CONSTRUCTORS = {
 } as const
 
 const propConfigSchema = v.object({
+  /** How the editor's panel shows and edits it: its label, control, range and the like. */
+  ...codePropPresentationSchema.entries,
   /** The kind of value it takes, which says how the editor's panel edits it. */
   type: v.optional(v.picklist(['string', 'number', 'boolean', 'array', 'object'])),
   /** The values it is picked from, such as the sizes a button comes in. */

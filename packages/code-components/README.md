@@ -73,6 +73,49 @@ export const components: ComponentsConfig = {
 
 A `default` is what the component renders with on the canvas until the prop is set there, so a component that shows nothing without props is placed with something to see.
 
+The comment written before a React prop's type says how the panel shows and edits it. Its text is the prop's description, shown on hovering its name, and its tags, each on a line of its own, say the rest:
+
+```tsx
+type SwatchProps = {
+  /**
+   * The colour of the border
+   * @control color
+   * @label Accent colour
+   */
+  accent?: string
+  /**
+   * @min 0
+   * @max 64
+   * @step 4
+   * @unit px
+   */
+  gap?: number
+  /**
+   * @option sm Small
+   * @option lg Large
+   */
+  size?: 'sm' | 'lg'
+  /** @placeholder Type a title */
+  title?: string
+}
+```
+
+- `@control color` edits a string as a colour. A picked colour is given as CSS, such as `#E63366`, and one of the document's colour variables as its custom property with the colour it has now to fall back to, such as `var(--color-brand, #E63366)`, so the project's own styles answer where they define it. Use the value in styles as it is.
+- `@label` names the prop in the panel, and `@placeholder` is what an empty text field shows.
+- `@min`, `@max` and `@step` bound and step a number field, and `@unit` is shown after the number; the component still takes a number.
+- `@option` names an option, written as the value and then its name.
+
+A project says the same of any component, a Vue one included, in `components`, as `control`, `label`, `description`, `placeholder`, `min`, `max`, `step`, `unit` and `optionLabels`:
+
+```ts
+'/src/components/Swatch.vue': {
+  props: {
+    accent: { control: 'color', label: 'Accent colour' },
+    size: { options: ['sm', 'lg'], optionLabels: { sm: 'Small', lg: 'Large' } }
+  }
+}
+```
+
 The page answers only those editors: another site that framed the dev server would get no reply.
 
 The package also holds the protocol itself, for a host of another kind: `createComponentHost` is the editor's side, `serveComponentHost` from `@open-pencil/code-components/frame` the frame's, with `vueAdapter` and `reactAdapter` under `frame/vue` and `frame/react`.

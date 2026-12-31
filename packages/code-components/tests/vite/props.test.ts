@@ -10,6 +10,7 @@ import { repoPath } from '@open-pencil/test-support/paths'
 const ROOT = repoPath('packages/code-components')
 const BUTTON = repoPath('packages/code-components/tests/fixtures/Button.tsx')
 const WRAPPED = repoPath('packages/code-components/tests/fixtures/Wrapped.tsx')
+const CONTROLS = repoPath('packages/code-components/tests/fixtures/Controls.tsx')
 const FORWARDED = repoPath('packages/code-components/tests/fixtures/Forwarded.tsx')
 
 test('a React component declares the props its types name, and not what its element takes', async () => {
@@ -126,4 +127,40 @@ test("a change to the project's config changes the types its components are read
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('the comment before a prop says how the panel shows and edits it', async () => {
+  const reader = createPropsReader(ROOT)
+
+  expect(await reader.props(CONTROLS, 'Swatch')).toEqual([
+    {
+      name: 'gap',
+      required: false,
+      types: ['Number'],
+      default: 8,
+      description: 'Space between items',
+      min: 0,
+      max: 64,
+      step: 4,
+      unit: 'px'
+    },
+    {
+      name: 'accent',
+      required: false,
+      types: ['String'],
+      default: '#0090ff',
+      control: 'color',
+      label: 'Accent colour'
+    },
+    {
+      name: 'size',
+      required: false,
+      types: ['String'],
+      options: ['sm', 'lg'],
+      default: 'sm',
+      optionLabels: { sm: 'Small', lg: 'Large size' }
+    },
+    // A control the editor has none of, and a number that is none, say nothing.
+    { name: 'title', required: false, types: ['String'], default: '', placeholder: 'Type a title' }
+  ])
 })

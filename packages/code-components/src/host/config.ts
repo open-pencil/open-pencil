@@ -1,6 +1,11 @@
+import { omit } from 'es-toolkit'
+
 import type { ComponentProps } from '../frame'
 import { plainData, type KnownProp } from '../frame/adapter'
 import { PROP_TYPE_CONSTRUCTORS, type ComponentConfig } from '../schema'
+
+/** What a project says of a prop that is no part of how the editor shows it. */
+const NOT_SHOWN = ['type', 'required', 'default', 'options'] as const
 
 /**
  * What a project's `config` says of a component's props, and no more: what it leaves unsaid of
@@ -11,7 +16,7 @@ import { PROP_TYPE_CONSTRUCTORS, type ComponentConfig } from '../schema'
  */
 export function configuredProps(config: ComponentConfig | undefined): KnownProp[] {
   return Object.entries(config?.props ?? {}).map(([name, prop]) => {
-    const known: KnownProp = { name }
+    const known: KnownProp = { ...omit(prop, NOT_SHOWN), name }
     if (prop.type !== undefined) known.types = [PROP_TYPE_CONSTRUCTORS[prop.type]]
     if (prop.required !== undefined) known.required = prop.required
     if (prop.default !== undefined) {

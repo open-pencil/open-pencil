@@ -14,6 +14,7 @@ export {
   cssNameCodeSyntax,
   deriveCSSName,
   explicitCSSName,
+  parseCSSFallback,
   parseCSSName,
   tokenSlug,
   variableCSSNames,

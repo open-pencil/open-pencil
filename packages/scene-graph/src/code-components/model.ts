@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
-import { uniq } from 'es-toolkit'
+import { omit, uniq } from 'es-toolkit'
 import { parseFilename } from 'ufo'
 import * as v from 'valibot'
 
@@ -17,6 +17,7 @@ import {
   type CodeComponentProp,
   type CodeModuleExport,
   type CodePropOption,
+  type CodePropPresentation,
   type CodeSlotBox
 } from './schema'
 
@@ -295,10 +296,10 @@ export function codeSlotRows(graph: SceneGraph, node: SceneNode): CodeSlotRow[] 
 }
 
 /** How a prop of a code instance is edited: by the type its component declares, else its value's. */
-export type CodePropKind = 'text' | 'number' | 'toggle' | 'select' | 'json'
+export type CodePropKind = 'text' | 'number' | 'toggle' | 'select' | 'color' | 'json'
 
-/** One prop of a code instance as a panel edits it. */
-export interface CodePropControl {
+/** One prop of a code instance as a panel edits it, shown as its component says to show it. */
+export interface CodePropControl extends Omit<CodePropPresentation, 'control'> {
   name: string
   kind: CodePropKind
   /** What the component renders with: the instance's value, else the declared default. */
@@ -309,6 +310,9 @@ export interface CodePropControl {
   /** The values a `select` is picked from. */
   options?: readonly CodePropOption[]
 }
+
+/** What a prop declares that a control reads another way, or not at all. */
+const NOT_SHOWN = ['types', 'default', 'options', 'control'] as const
 
 const KIND_BY_CONSTRUCTOR: Partial<Record<string, CodePropKind>> = {
   String: 'text',
@@ -324,11 +328,15 @@ function valueKind(value: unknown): CodePropKind {
 }
 
 /**
- * A prop whose type names its values is picked from them; one that takes one declared type is
- * edited as it; any other as its value is.
+ * A prop whose type names its values is picked from them; a colour, which is written as text, is
+ * picked as one unless it holds something else; one that takes one declared type is edited as
+ * it; any other as its value is.
  */
 function controlKind(prop: CodeComponentProp, value: unknown): CodePropKind {
   if (prop.options !== undefined && prop.options.length > 0) return 'select'
+  if (prop.control === 'color' && (value === undefined || typeof value === 'string')) {
+    return 'color'
+  }
   const [only, ...rest] = prop.types
   const declared = rest.length === 0 ? KIND_BY_CONSTRUCTOR[only] : undefined
   if (declared) return declared
@@ -350,6 +358,7 @@ export function codePropControls(node: WithPluginData): CodePropControl[] {
     const set = Object.hasOwn(component.props, prop.name)
     const value = set ? component.props[prop.name] : prop.default
     controls.push({
+      ...omit(prop, NOT_SHOWN),
       name: prop.name,
       kind: controlKind(prop, value),
       value,

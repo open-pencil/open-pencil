@@ -82,9 +82,15 @@ async function rendering(change: Promise<void>) {
       </IconButton>
     </template>
     <div class="flex flex-col gap-1">
-      <ComponentPropertyRow v-for="control in controls" :key="control.name" :name="control.name">
+      <ComponentPropertyRow
+        v-for="control in controls"
+        :key="control.name"
+        :name="control.label ?? control.name"
+        :description="control.description"
+      >
         <CodePropField
           :control="control"
+          :node-id="nodeId"
           :apply="
             (value, coalesceKey) =>
               rendering(setCodeInstanceProp(store, nodeId, control.name, value, coalesceKey))

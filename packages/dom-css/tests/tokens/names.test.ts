@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   deriveCSSName,
+  parseCSSFallback,
   parseCSSName,
   tokenSlug,
   tokenNumberToCSS,
@@ -70,6 +71,13 @@ describe('token CSS names', () => {
     expect(parseCSSName('rounded-xs')).toBeUndefined()
     expect(parseCSSName('theme.colors.primary')).toBeUndefined()
     expect(parseCSSName('var(--a) var(--b)')).toBeUndefined()
+  })
+
+  test('read what a custom property falls back to', () => {
+    expect(parseCSSFallback('var(--ui-bg, #fff)')).toBe('#fff')
+    expect(parseCSSFallback('var(--ui-bg, rgb(0 0 0 / 50%))')).toBe('rgb(0 0 0 / 50%)')
+    expect(parseCSSFallback('var(--ui-bg)')).toBeUndefined()
+    expect(parseCSSFallback('#fff')).toBeUndefined()
   })
 
   test('give the first claimant of a WEB name that name and derive the rest', () => {

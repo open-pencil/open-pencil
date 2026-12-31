@@ -60,8 +60,36 @@ export const codeSlotBoxSchema = v.object({
 /** A value a prop is picked from: a literal its type names. */
 export const codePropOptionSchema = v.union([v.string(), v.number(), v.boolean()])
 
+/** How a prop is edited where its type does not say: a string that holds a colour. */
+export const codePropEditorSchema = v.picklist(['color'])
+
+/**
+ * How a panel shows and edits a prop, besides what its type says: what a component's author
+ * writes beside the prop, or its project lists.
+ */
+export const codePropPresentationSchema = v.object({
+  /** The control that edits it, where its type alone names another. */
+  control: v.optional(codePropEditorSchema),
+  /** The name the panel shows in place of the prop's own. */
+  label: v.optional(v.string()),
+  /** What the prop does, said to whoever hovers its name. */
+  description: v.optional(v.string()),
+  /** What an empty text field shows. */
+  placeholder: v.optional(v.string()),
+  /** The least and the most a number field takes. */
+  min: v.optional(v.number()),
+  max: v.optional(v.number()),
+  /** How far one step of a number field goes. */
+  step: v.optional(v.number()),
+  /** The unit a number is shown with, such as `px`; the component still takes the number. */
+  unit: v.optional(v.string()),
+  /** The name each option is picked by, by the option written as text: `{ sm: 'Small' }`. */
+  optionLabels: v.optional(v.record(v.string(), v.string()))
+})
+
 /** A prop as a component declares it where it runs; a framework that declares none gives none. */
 export const codeComponentPropSchema = v.object({
+  ...codePropPresentationSchema.entries,
   name: v.string(),
   /** The constructors a value may be made by, such as `String` or `Number`. */
   types: v.array(v.string()),
@@ -96,4 +124,5 @@ export type CodeModuleExport = v.InferOutput<typeof codeModuleExportSchema>
 export type CodeSlotBox = v.InferOutput<typeof codeSlotBoxSchema>
 export type CodeComponentProp = v.InferOutput<typeof codeComponentPropSchema>
 export type CodePropOption = v.InferOutput<typeof codePropOptionSchema>
+export type CodePropPresentation = v.InferOutput<typeof codePropPresentationSchema>
 export type CodeRender = v.InferOutput<typeof codeRenderSchema>
