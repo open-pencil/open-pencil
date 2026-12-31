@@ -5,16 +5,18 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { uniq } from 'es-toolkit'
+import { isEmptyObject, omitBy, uniq } from 'es-toolkit'
 import type { ComponentDoc, PropItem } from 'react-docgen-typescript'
 import type ts from 'typescript'
 import * as v from 'valibot'
 
 import {
   codePropOptionSchema,
+  codePropEditorSchema,
   DEFAULT_CODE_EXPORT,
   type CodeComponentProp,
-  type CodePropOption
+  type CodePropOption,
+  type CodePropPresentation
 } from '@open-pencil/scene-graph/code-components'
 
 import { PROP_TYPE_CONSTRUCTORS } from '../schema'
@@ -95,13 +97,78 @@ function plainDefault(
   return taken ? { default: value } : {}
 }
 
+/** A line of a comment that starts a tag, such as `@min 0`: its name, then what it says. */
+const TAG_LINE = /^@(\w+)\s*(.*)$/
+
+/** What each tag of a comment says, by its name, once for each time it is written. */
+function commentTags(comment: string): { text: string; tags: Map<string, string[]> } {
+  const text: string[] = []
+  const tags = new Map<string, string[]>()
+  for (const line of comment.split('\n')) {
+    const tag = TAG_LINE.exec(line.trim())
+    if (tag) tags.set(tag[1], [...(tags.get(tag[1]) ?? []), tag[2].trim()])
+    // What follows a tag belongs to it, and is no part of what the comment says of the prop.
+    else if (tags.size === 0) text.push(line)
+  }
+  return { text: text.join('\n').trim(), tags }
+}
+
+/** The names a comment gives options, each written as the option and then its name. */
+function optionLabels(written: readonly string[]): Record<string, string> {
+  const labels: Record<string, string> = {}
+  for (const each of written) {
+    const [option, ...name] = each.split(/\s+/)
+    if (option && name.length > 0) labels[option] = name.join(' ')
+  }
+  return labels
+}
+
+/** The number `text` writes, or nothing for text that writes none. */
+function writtenNumber(text: string | undefined): number | undefined {
+  const value = text === undefined || text === '' ? Number.NaN : Number(text)
+  return Number.isFinite(value) ? value : undefined
+}
+
+/**
+ * How the comment written before a prop says to show and edit it: its text is the prop's
+ * description, and its tags name a control, a label, a placeholder, a number's range, step and
+ * unit, and its options. A tag that says nothing the editor reads, such as a control it has
+ * none of or a number that is none, is left out.
+ */
+function presentation(comment: string): CodePropPresentation {
+  const { text, tags } = commentTags(comment)
+  const said = (name: string) => tags.get(name)?.at(-1) || undefined
+  const control = v.safeParse(codePropEditorSchema, said('control'))
+  const labels = optionLabels(tags.get('option') ?? [])
+  return omitBy(
+    {
+      control: control.success ? control.output : undefined,
+      label: said('label'),
+      description: text || undefined,
+      placeholder: said('placeholder'),
+      min: writtenNumber(said('min')),
+      max: writtenNumber(said('max')),
+      step: writtenNumber(said('step')),
+      unit: said('unit'),
+      optionLabels: isEmptyObject(labels) ? undefined : labels
+    },
+    (value) => value === undefined
+  )
+}
+
 /** The props `doc` describes, but `children`, which a React component takes as its slot. */
 export function docProps(doc: Pick<ComponentDoc, 'props'>): CodeComponentProp[] {
   return Object.values(doc.props)
     .filter((item) => item.name !== 'children')
     .map((item) => {
       const types = propTypes(item.type)
-      return { name: item.name, required: item.required, ...types, ...plainDefault(item, types) }
+      return {
+        ...presentation(item.description),
+        name: item.name,
+        required: item.required,
+        ...types,
+        ...plainDefault(item, types)
+      }
     })
 }
 

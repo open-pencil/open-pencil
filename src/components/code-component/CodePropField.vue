@@ -10,6 +10,8 @@ import AppInput from '@/components/ui/input/AppInput.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
+import CodeColorField from './CodeColorField.vue'
+
 /**
  * The value control of one prop of a code component, in the right column of its row, as an
  * instance property's is: one whose type names its values picks among them, text follows what is
@@ -17,8 +19,10 @@ import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
  * any number field does, a boolean toggles. JSON that does not parse is not committed, and JSON
  * cleared takes the prop off, which leaves the component its default.
  */
-const { control, apply } = defineProps<{
+const { control, nodeId, apply } = defineProps<{
   control: CodePropControl
+  /** The layer the prop is of. */
+  nodeId: string
   /** Sets the prop and draws the component with it; it settles once that is done or has failed. */
   apply: (value: unknown, coalesceKey?: string) => Promise<void>
 }>()
@@ -27,7 +31,10 @@ const jsonSchema = v.pipe(v.string(), v.parseJson())
 
 /** The values a select picks from, each by its place among them: they may be of several types. */
 const choices = computed(() =>
-  (control.options ?? []).map((option, index) => ({ value: index, label: String(option) }))
+  (control.options ?? []).map((option, index) => ({
+    value: index,
+    label: control.optionLabels?.[String(option)] ?? String(option)
+  }))
 )
 /** The place of the prop's value among its options; none for a value that is not one of them. */
 const chosen = computed(() => {
@@ -39,6 +46,9 @@ function text(value: unknown): string {
   if (control.kind === 'text') return typeof value === 'string' ? value : ''
   return value === undefined ? '' : JSON.stringify(value)
 }
+
+/** What the control is called where it has no visible name of its own. */
+const label = computed(() => control.label ?? control.name)
 
 const draft = ref(text(control.value))
 const invalid = ref(false)
@@ -99,7 +109,7 @@ function commit() {
 <template>
   <div v-if="control.kind === 'toggle'" class="flex">
     <AppSwitch
-      :label="control.name"
+      :label="label"
       :model-value="control.value === true"
       :data-property="`code-prop-${control.name}`"
       @update:model-value="void apply($event)"
@@ -107,26 +117,37 @@ function commit() {
   </div>
   <AppSelect
     v-else-if="control.kind === 'select'"
-    :label="control.name"
+    :label="label"
     :model-value="chosen"
     :options="choices"
     :placeholder="control.value === undefined ? '' : JSON.stringify(control.value)"
     :data-property="`code-prop-${control.name}`"
     @update:model-value="void apply(control.options?.[$event])"
   />
+  <CodeColorField
+    v-else-if="control.kind === 'color'"
+    :control="control"
+    :node-id="nodeId"
+    :apply="apply"
+  />
   <NumberField
     v-else-if="control.kind === 'number'"
     :model-value="typeof control.value === 'number' ? control.value : 0"
-    :aria-label="control.name"
+    :min="control.min"
+    :max="control.max"
+    :step="control.step"
+    :suffix="control.unit"
+    :aria-label="label"
     :data-property="`code-prop-${control.name}`"
     @commit="void apply($event)"
   />
   <AppInput
     v-else
     v-model="draft"
-    :aria-label="control.name"
+    :aria-label="label"
     size="sm"
     tone="panel"
+    :placeholder="control.placeholder"
     :state="invalid ? 'invalid' : 'idle'"
     :ui="control.kind === 'json' ? { input: 'font-mono' } : undefined"
     :data-property="`code-prop-${control.name}`"

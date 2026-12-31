@@ -242,6 +242,54 @@ test('a prop whose type names its values is picked from them, whatever it is set
   ])
 })
 
+test('a prop is shown as its component says, and a colour is picked while it holds text', () => {
+  const graph = makeSceneGraph()
+  const instance = createCodeInstance(graph, graph.getPages()[0].id, {
+    ...COMPONENT,
+    props: { tint: 4 }
+  })
+  setCodeInstanceLayers(graph, instance.id, {
+    ...rendered('Hello'),
+    props: [
+      {
+        name: 'accent',
+        types: ['String'],
+        required: false,
+        default: '#0090ff',
+        control: 'color',
+        label: 'Accent colour',
+        description: 'The colour of the border'
+      },
+      { name: 'tint', types: [], required: false, control: 'color' },
+      { name: 'gap', types: ['Number'], required: false, min: 0, max: 64, step: 4, unit: 'px' }
+    ]
+  })
+
+  expect(codePropControls(getNodeOrThrow(graph, instance.id))).toEqual([
+    {
+      name: 'accent',
+      kind: 'color',
+      value: '#0090ff',
+      set: false,
+      required: false,
+      label: 'Accent colour',
+      description: 'The colour of the border'
+    },
+    { name: 'tint', kind: 'number', value: 4, set: true, required: false },
+    {
+      name: 'gap',
+      kind: 'number',
+      value: undefined,
+      set: false,
+      required: false,
+      min: 0,
+      max: 64,
+      step: 4,
+      unit: 'px'
+    }
+  ])
+})
+
 /** What a card rendered with `slotLayerId`'s stand-in inside it, below its title. */
 function renderedWithSlot(slotLayerId: string): CodeComponentRender {
   const render = rendered('Hello')

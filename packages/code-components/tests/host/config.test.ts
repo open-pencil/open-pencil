@@ -74,3 +74,26 @@ test('a config that names a kind of value the editor does not edit is not read',
 
   expect(read.success).toBe(false)
 })
+
+test('a project says how the panel shows a prop, as a comment before it does', () => {
+  const swatch = v.parse(componentsConfigSchema, {
+    '/src/Swatch.vue': {
+      props: {
+        accent: { control: 'color', label: 'Accent colour' },
+        gap: { type: 'number', min: 0, max: 64, unit: 'px' },
+        size: { options: ['sm', 'lg'], optionLabels: { sm: 'Small' } }
+      }
+    }
+  })['/src/Swatch.vue']
+
+  expect(configuredProps(swatch)).toEqual([
+    { name: 'accent', control: 'color', label: 'Accent colour' },
+    { name: 'gap', min: 0, max: 64, unit: 'px', types: ['Number'] },
+    { name: 'size', optionLabels: { sm: 'Small' }, options: ['sm', 'lg'] }
+  ])
+  expect(
+    v.safeParse(componentsConfigSchema, {
+      '/src/Swatch.vue': { props: { accent: { control: 'slider' } } }
+    }).success
+  ).toBe(false)
+})

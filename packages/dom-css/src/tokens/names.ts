@@ -93,6 +93,19 @@ export function parseCSSName(snippet: string | undefined): string | undefined {
     : undefined
 }
 
+/**
+ * What `var(--brand, red)` falls back to where nothing defines its custom property: `red`.
+ * A snippet that is no `var()`, or one that names no fallback, has none.
+ */
+export function parseCSSFallback(snippet: string): string | undefined {
+  const nodes = valueParser(snippet).nodes.filter((node) => node.type !== 'space')
+  const [node] = nodes
+  if (nodes.length !== 1 || node.type !== 'function' || node.value !== 'var') return undefined
+  const comma = node.nodes.findIndex((child) => child.type === 'div' && child.value === ',')
+  const fallback = comma === -1 ? '' : valueParser.stringify(node.nodes.slice(comma + 1)).trim()
+  return fallback || undefined
+}
+
 /** The name `codeSyntax.WEB` gives the token, if it gives one. */
 export function explicitCSSName(variable: Variable): string | undefined {
   return parseCSSName(variable.codeSyntax?.WEB)

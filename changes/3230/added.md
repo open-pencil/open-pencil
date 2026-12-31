@@ -1,0 +1,2 @@
+- A code component's props say how they are edited: the comment before a React prop gives its description and takes `@control color`, `@label`, `@placeholder`, `@min`, `@max`, `@step`, `@unit`, and `@option`, and a project's `components` config takes the same fields for Vue and React.
+- A code component's colour prop is edited with the colour field fills use and can follow a document colour variable, which the component receives as `var(--name, colour)`.
