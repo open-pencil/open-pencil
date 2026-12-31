@@ -23,9 +23,10 @@ function detach(graph: SceneGraph, instance: SceneNode): void {
       return graph.getNode(copy) ? copy : id
     }
   })
+  let following: readonly SceneNode[] = []
   const { currentId } = trackRenames(graph, () => {
     if (insideInstance) {
-      turnCopiesIntoInstances(graph, graph.getChildren(instance.id))
+      following = turnCopiesIntoInstances(graph, graph.getChildren(instance.id))
       turnCopiesIntoFrames(graph, instance.childIds)
     }
     adoptCopies(graph, instance)
@@ -37,6 +38,9 @@ function detach(graph: SceneGraph, instance: SceneNode): void {
     instanceOverrides: createInstanceOverrideState()
   })
   unbindComponentProperties(graph, instance.id, definitions)
+  for (const { id } of following) {
+    graph.syncInstance(id)
+  }
 }
 
 /**

@@ -134,6 +134,9 @@ function takeOverSlotContent(
   }
   turnCopiesIntoFrames(graph, frame.childIds)
   assignOwnSlotContent(graph, instance, propertyId)
+  for (const { id } of following) {
+    graph.syncInstance(id)
+  }
 }
 
 /**
