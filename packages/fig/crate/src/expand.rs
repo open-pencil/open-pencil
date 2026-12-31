@@ -21,6 +21,11 @@ use crate::index::{Definition, GuidSet, Index, NO_GUID, NONE, RecordFlags, Recor
 use crate::kiwi::Span;
 use routing::SlotSearch;
 
+/// How deeply layers may nest, counting each instance's component as a level. Figma's documents
+/// nest tens of levels; expanding goes one call deeper for each, so the bound keeps a damaged or
+/// crafted file from exhausting the stack.
+pub const MAX_DEPTH: u32 = 256;
+
 /// An occurrence's position in its expansion's occurrences.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(transparent)]
@@ -210,6 +215,8 @@ pub struct Unresolved {
     pub missing_components: u32,
     /// Swaps addressed to a layer that is not an instance.
     pub swaps_on_non_instances: u32,
+    /// Layers left out because they sit deeper than `MAX_DEPTH`.
+    pub too_deep: u32,
 }
 
 /// A swap or assignment, addressed relative to the expansion that receives it.
@@ -467,9 +474,9 @@ impl<'a> Expansion<'a> {
                 .all(|later| later.chosen_at >= rank)
     }
 
-    /// Expands one record. Returns false for an instance left out because its component would
-    /// contain itself. With `merge`, the record is a component standing in as an instance's
-    /// base, whose children become that occurrence's children.
+    /// Expands one record. Returns false for a record past `MAX_DEPTH` and for an instance left
+    /// out because its component would contain itself. With `merge`, the record is a component
+    /// standing in as an instance's base, whose children become that occurrence's children.
     #[expect(
         clippy::too_many_arguments,
         clippy::too_many_lines,
@@ -485,6 +492,10 @@ impl<'a> Expansion<'a> {
         parent: OccurrenceId,
         merge: Option<OccurrenceId>,
     ) -> bool {
+        if rank > MAX_DEPTH {
+            self.unresolved.too_deep += 1;
+            return false;
+        }
         let index = self.index;
         let r = &index.records[record];
         let ids = &index.ids;

@@ -9,7 +9,7 @@ mod references;
 
 use std::collections::HashSet;
 
-use crate::expand::{Choice, Expansion};
+use crate::expand::{Choice, Expansion, MAX_DEPTH};
 use crate::index::{GuidMap, GuidSet, Index, NO_GUID, RecordId};
 use references::{References, holders};
 
@@ -200,8 +200,12 @@ impl Repair<'_> {
                     }
                 }
                 // An instance chain that leads back into itself ends without a component: the
-                // read shows it empty, and there is no definition to walk.
-                None if self.references.reaching.contains(&target) && self.is_component(target) => {
+                // read shows it empty, and there is no definition to walk. Past `MAX_DEPTH` the
+                // expansion leaves the definition out, so there is none to walk either.
+                None if self.references.reaching.contains(&target)
+                    && self.is_component(target)
+                    && self.stack.len() < MAX_DEPTH as usize =>
+                {
                     let before = self.dropped.len();
                     if let Some(at) = index.find(target) {
                         self.walk(at, if held { None } else { Some(owner) });
