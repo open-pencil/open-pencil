@@ -1,3 +1,5 @@
+import { expect } from 'bun:test'
+
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 
 import { reconcileVariableLayouts } from '#core/layout/variables'
@@ -39,4 +41,15 @@ export function placedOverSwitches(
     }
   }
   return steps
+}
+
+export function expectClose(
+  values: readonly number[],
+  expected: readonly number[],
+  digits: number
+) {
+  expect(values).toHaveLength(expected.length)
+  values.forEach((value, at) => {
+    expect(value).toBeCloseTo(expected[at], digits)
+  })
 }

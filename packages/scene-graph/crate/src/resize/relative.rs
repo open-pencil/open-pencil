@@ -6,7 +6,7 @@ use open_pencil_fig::constraints::{Axis, resized_in_place};
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::ConstraintType;
 
-use super::{Page, Placed, kept_ratio};
+use super::{Page, Placed};
 use crate::convert::{Basis, Kind, Layer, MAX_LENGTH, RelativeSize};
 
 fn is_viewport(kind: Kind) -> bool {
@@ -50,6 +50,7 @@ fn sized(axis: Axis, size: f64, constraint: &ConstraintType) -> Axis {
 pub(super) fn shared_box(
     layer: &Layer,
     placed: Placed,
+    ratio: Option<f64>,
     parent: Option<Size>,
     viewport: Option<Size>,
 ) -> Placed {
@@ -72,7 +73,7 @@ pub(super) fn shared_box(
     if let Some(height) = height {
         y = sized(y, height, &vertical);
     }
-    match (kept_ratio(layer), width, height) {
+    match (ratio, width, height) {
         (Some(ratio), Some(_), None) => y = sized(y, x.size / ratio, &vertical),
         (Some(ratio), None, Some(_)) => x = sized(x, y.size * ratio, &horizontal),
         _ => {}

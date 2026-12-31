@@ -82,14 +82,21 @@ pub struct Kept {
     pub place: bool,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BoundSides {
+    pub width: bool,
+    pub height: bool,
+    pub keep_ratio: bool,
+}
+
 /// What one layer takes from the variables it, its text style, and the styles of its text's ranges
 /// bind.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayerValues {
     pub occurrence: OccurrenceId,
-    /// The sizes its bindings give it, in the order they resize it.
-    pub sizes: Vec<BoundSize>,
+    pub size: Option<BoundSize>,
     pub kept: Kept,
+    pub sides: BoundSides,
     /// The other values its own bindings give, by target, in the order they apply.
     pub values: Vec<(Target, BoundValue)>,
     /// The values its text style's bindings give, over its own of the same fields.
@@ -102,7 +109,7 @@ pub struct LayerValues {
 impl LayerValues {
     /// The values the layer itself shows, a later one of a target over an earlier one.
     pub fn shown(&self) -> impl Iterator<Item = (Target, Cow<'_, BoundValue>)> {
-        let sizes = self.sizes.iter().flat_map(|size| {
+        let sizes = self.size.iter().flat_map(|size| {
             let sides = [(Field::Width, size.width), (Field::Height, size.height)];
             sides.into_iter().filter_map(|(field, side)| {
                 Some((Target::Field(field), Cow::Owned(BoundValue::Number(side?))))
@@ -139,6 +146,8 @@ impl Context<'_> {
             height: size_saved,
             place: layer.derived_placement,
         };
+        let locks_ratio = self.locks_ratio(occurrence);
+        let mut kept_size = BoundSize::default();
         for binding in &layer.bindings {
             let Target::Field(field) = binding.target else {
                 continue;
@@ -181,7 +190,12 @@ impl Context<'_> {
                 bound.values.push((binding.target, value));
                 continue;
             }
-            if same_size(self.bound_side(&layer.record, field), value) {
+            let stays = same_size(self.bound_side(&layer.record, field), value);
+            if stays {
+                if locks_ratio {
+                    kept_size.set(field, value);
+                    continue;
+                }
                 if field == Field::Width {
                     bound.kept.width = false;
                 } else {
@@ -189,15 +203,17 @@ impl Context<'_> {
                 }
                 continue;
             }
-            let mut size = BoundSize::default();
+            let size = bound.size.get_or_insert_default();
             size.set(field, value);
             if let Some((follower, follows)) =
                 self.size_following_locked_ratio(occurrence, field, value)
             {
                 size.set(follower, follows);
             }
-            bound.sizes.push(size);
         }
+        bound.sides = self.bound_sides(occurrence, kept_size, bound.size.unwrap_or_default());
+        bound.kept.width |= bound.sides.width;
+        bound.kept.height |= bound.sides.height;
     }
 
     /// What a text style binds, resolved in the modes of a text using it, its lengths scaled with
@@ -404,8 +420,9 @@ pub fn bound_values(
     let values = occurrences.map(|occurrence| {
         let mut bound = LayerValues {
             occurrence,
-            sizes: Vec::new(),
+            size: None,
             kept: Kept::default(),
+            sides: BoundSides::default(),
             values: Vec::new(),
             text_style: Vec::new(),
             range_styles: Vec::new(),

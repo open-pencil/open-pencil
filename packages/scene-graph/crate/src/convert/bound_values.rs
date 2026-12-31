@@ -67,7 +67,7 @@ pub fn bind_page(
     // Occurrences come parents first, so a layer is placed by its parent's size, then takes its
     // own.
     for (at, values) in expansion.occurrences.keys().zip(bound) {
-        for &size in &values.sizes {
+        if let Some(size) = values.size {
             page.resize(at, size);
         }
         if let Some(layer) = &mut page.layers[at] {

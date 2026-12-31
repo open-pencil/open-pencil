@@ -1,10 +1,12 @@
 import { omit } from 'es-toolkit/object'
 
+import type { BoundSides } from '../bound-placement'
 import { SIZE_FIELDS } from '../fields/geometry'
 import type { SceneGraph } from '../graph'
 import { hasInstanceOverride } from '../instances/enclosing-overrides'
 import { enforcedAspectRatio, sizeKeepingAspectRatio } from '../layout/aspect-ratio'
 import { layoutSizing, type LayoutSizingAxis } from '../layout/sizing'
+import type { Size } from '../primitives'
 import { resizedGeometryChanges } from '../resize'
 import type { SceneNode } from '../types'
 import type { VariableBindings } from './style-bindings'
@@ -41,6 +43,43 @@ export function isSizeField(field: string): field is SizeField {
   return field === 'width' || field === 'height'
 }
 
+function followsLockedRatio(
+  graph: SceneGraph,
+  node: SceneNode,
+  field: SizeField,
+  overridden: (field: SizeField) => boolean
+): boolean {
+  const follower = OTHER_SIZE_FIELD[field]
+  return (
+    enforcedAspectRatio(node) !== null &&
+    !(follower in node.boundVariables) &&
+    !overridden(follower) &&
+    layoutSizing(graph, node, SIZE_AXIS[follower]) === 'FIXED'
+  )
+}
+
+export function boundSides(
+  graph: SceneGraph,
+  node: SceneNode,
+  sides: readonly SizeField[],
+  sizes: readonly [before: Size, after: Size],
+  overridden: (field: SizeField) => boolean
+): BoundSides | null {
+  if (sides.length === 0) {
+    return null
+  }
+  const setsBoth = sides.length === SIZE_FIELDS.length
+  const setsRatio = !setsBoth && followsLockedRatio(graph, node, sides[0], overridden)
+  const ratio = enforcedAspectRatio(node)
+  const keepsRatio = (size: Size) =>
+    ratio !== null && Math.abs(size.width - size.height * ratio) < BOUND_SIZE_TOLERANCE
+  return {
+    width: setsRatio || sides.includes('width'),
+    height: setsRatio || sides.includes('height'),
+    keepRatio: setsBoth && sizes.every(keepsRatio)
+  }
+}
+
 export function sizeFollowingLockedRatio(
   graph: SceneGraph,
   node: SceneNode,
@@ -53,10 +92,7 @@ export function sizeFollowingLockedRatio(
   if (ratio === null || node[field] === value) {
     return {}
   }
-  if (follower in node.boundVariables || overridden(follower)) {
-    return {}
-  }
-  if (layoutSizing(graph, node, SIZE_AXIS[follower]) !== 'FIXED') {
+  if (!followsLockedRatio(graph, node, field, overridden)) {
     return {}
   }
   return { [follower]: sizeKeepingAspectRatio(ratio, field, value)[follower] }

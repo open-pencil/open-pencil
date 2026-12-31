@@ -14,13 +14,13 @@ use std::collections::HashMap;
 use kurbo::Size;
 use open_pencil_fig::Expansion;
 use open_pencil_fig::constraints::{
-    Axis, constrained, keep_locked_ratio, locked_ratio, resized_in_place,
+    Axis, constrained, keep_locked_ratio, locked_ratio, moved_by_locked_ratio, resized_in_place,
 };
 use open_pencil_fig::expand::OccurrenceId;
-use open_pencil_fig::model::TextAutoResize;
+use open_pencil_fig::model::{ConstraintType, TextAutoResize};
 use typed_index_collections::TiSlice;
 
-use crate::bindings::{BoundSize, Kept, LayerValues, same_size};
+use crate::bindings::{BoundSides, BoundSize, LayerValues, same_size};
 use crate::convert::{Constraint, Kind, Layer, LayoutMode, LayoutPositioning, Placement};
 
 /// A layer's box in its parent, and the axes a resize turned it over on.
@@ -67,41 +67,73 @@ fn kept_ratio(layer: &Layer) -> Option<f64> {
     locked_ratio(target).filter(|_| !by_content)
 }
 
+fn unstretched(constraint: ConstraintType, bound: bool) -> ConstraintType {
+    match constraint {
+        ConstraintType::Stretch if bound => ConstraintType::Min,
+        constraint => constraint,
+    }
+}
+
 /// Where a layer's constraints put it once the frame it is in goes from `before` to `after`.
-fn constrained_box(layer: &Layer, at: Placed, before: Size, after: Size) -> Placed {
+fn constrained_box(
+    layer: &Layer,
+    at: Placed,
+    before: Size,
+    after: Size,
+    sides: BoundSides,
+) -> Placed {
     let horizontal = layer.shape.horizontal_constraint.saved();
     let vertical = layer.shape.vertical_constraint.saved();
-    let (x, y) = keep_locked_ratio(
+    let follows = sides.width && sides.height && !layer.placement.is_turned();
+    let moving_ratio = kept_ratio(layer).filter(|_| follows);
+    let (move_x, move_y) = moving_ratio.map_or((0.0, 0.0), |ratio| {
+        let (h, v) = (Some(&horizontal), Some(&vertical));
+        (
+            moved_by_locked_ratio(h, v, before.height, after.height, ratio),
+            moved_by_locked_ratio(v, h, before.width, after.width, 1.0 / ratio),
+        )
+    });
+    let horizontal = unstretched(horizontal, sides.width);
+    let vertical = unstretched(vertical, sides.height);
+    let (mut x, mut y) = keep_locked_ratio(
         constrained(at.x, before.width, after.width, Some(&horizontal)),
         constrained(at.y, before.height, after.height, Some(&vertical)),
         Some(&horizontal),
         Some(&vertical),
-        kept_ratio(layer),
+        placing_ratio(layer, sides),
     );
+    x.position += move_x;
+    y.position += move_y;
     Placed { x, y }
 }
 
+fn placing_ratio(layer: &Layer, sides: BoundSides) -> Option<f64> {
+    let bound = sides.width || sides.height;
+    kept_ratio(layer).filter(|_| !bound || sides.keep_ratio)
+}
+
 /// A box with the sides the layer keeps at the size they had, held where its constraints pin it.
-fn with_kept_sides(layer: &Layer, placed: Placed, kept: Kept) -> Placed {
-    let keep = |axis: Axis, size: f64, kept: bool, constraint| {
-        if kept {
-            resized_in_place(axis, size, Some(constraint))
-        } else {
-            axis
-        }
+fn with_kept_sides(layer: &Layer, placed: Placed, bound: &LayerValues) -> Placed {
+    let keep = |axis: Axis, size: f64, kept: bool, bound: bool, constraint| match (kept, bound) {
+        (false, _) => axis,
+        (true, true) => Axis::at(axis.position, size),
+        (true, false) => resized_in_place(axis, size, Some(constraint)),
     };
+    let LayerValues { kept, sides, .. } = bound;
     let size = &layer.placement;
     Placed {
         x: keep(
             placed.x,
             size.width,
             kept.width,
+            sides.width,
             &layer.shape.horizontal_constraint.saved(),
         ),
         y: keep(
             placed.y,
             size.height,
             kept.height,
+            sides.height,
             &layer.shape.vertical_constraint.saved(),
         ),
     }
@@ -164,6 +196,20 @@ impl Resize<'_, '_> {
         start.or_else(|| Some(self.page.layer(at)?.placement))
     }
 
+    fn child_box(
+        &self,
+        at: OccurrenceId,
+        layer: &Layer,
+        place: Placed,
+        (before, after): (Size, Size),
+        basis: Option<Size>,
+    ) -> Placed {
+        let sides = self.page.bound[at].sides;
+        let placed = constrained_box(layer, place, before, after, sides);
+        let ratio = placing_ratio(layer, sides);
+        relative::shared_box(layer, placed, ratio, basis, self.viewport)
+    }
+
     /// Gives a layer another place, and nothing it draws another size.
     fn put(&mut self, at: OccurrenceId, placement: Placement) {
         if let Some(layer) = &mut self.page.layers[at] {
@@ -215,8 +261,8 @@ impl Resize<'_, '_> {
                 self.place_grouped(at, start.matrix(false), before, after);
                 continue;
             }
-            let placed = constrained_box(child, Placed::from(&start), before, after);
-            let placed = relative::shared_box(child, placed, Some(after), self.viewport);
+            let place = Placed::from(&start);
+            let placed = self.child_box(at, child, place, (before, after), Some(after));
             self.place(at, placed, None);
         }
     }
@@ -227,7 +273,7 @@ impl Resize<'_, '_> {
         let Some(layer) = self.page.layer(at) else {
             return;
         };
-        let placed = with_kept_sides(layer, placed, self.page.bound[at].kept);
+        let placed = with_kept_sides(layer, placed, &self.page.bound[at]);
         let start = layer.placement;
         let mut position = kurbo::Point::new(placed.x.position, placed.y.position);
         if let Some(to_parent) = to_parent {

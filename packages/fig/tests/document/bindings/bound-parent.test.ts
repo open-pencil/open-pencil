@@ -14,13 +14,14 @@ const WIDER = { width: 200 }
 const TALLER = { height: 160 }
 const BOTH = { ...WIDER, ...TALLER }
 
+// Figma keeps the child's size and moves it, in a frame and in an instance.
 test.each([
-  ['wider', 'STRETCH', 'MIN', WIDER, { height: 20 }, { x: 10, y: 10, width: 140, height: 70 }],
-  ['wider', 'SCALE', 'MIN', WIDER, { height: 20 }, { x: 20, y: 10, width: 80, height: 40 }],
-  ['taller', 'MIN', 'STRETCH', TALLER, { width: 40 }, { x: 10, y: 10, width: 200, height: 100 }],
-  ['taller', 'MIN', 'SCALE', TALLER, { width: 40 }, { x: 10, y: 20, width: 80, height: 40 }],
-  ['both', 'STRETCH', 'MIN', BOTH, { height: 20 }, { width: 140, height: 70 }],
-  ['both', 'MIN', 'SCALE', BOTH, { width: 40 }, { width: 80, height: 40 }]
+  ['wider', 'STRETCH', 'MIN', WIDER, { height: 20 }, { x: 10, y: 10, width: 40, height: 20 }],
+  ['wider', 'SCALE', 'MIN', WIDER, { height: 20 }, { x: 20, y: 10, width: 40, height: 20 }],
+  ['taller', 'MIN', 'STRETCH', TALLER, { width: 40 }, { x: 10, y: 10, width: 40, height: 20 }],
+  ['taller', 'MIN', 'SCALE', TALLER, { width: 40 }, { x: 10, y: 20, width: 40, height: 20 }],
+  ['both', 'STRETCH', 'MIN', BOTH, { height: 20 }, { x: 10, y: 10, width: 40, height: 20 }],
+  ['both', 'MIN', 'SCALE', BOTH, { width: 40 }, { x: 10, y: 20, width: 40, height: 20 }]
 ] satisfies [
   string,
   Constraint,
@@ -29,7 +30,7 @@ test.each([
   LockedChildCase['childBinding'],
   object
 ][])(
-  'a locked child bound to its own size keeps its ratio when its bound parent grows %s (%s/%s)',
+  'a locked child bound to its own size keeps it when its bound parent grows %s (%s/%s)',
   (_growth, horizontal, vertical, parent, childBinding, box) => {
     const child = childOfBoundParent({ parent, constraints: [horizontal, vertical], childBinding })
     expect(child).toMatchObject(box)
@@ -55,13 +56,13 @@ test('a child bound to its own width stretches with a bound parent', () => {
   expect(child).toMatchObject({ x: 10, width: 140, height: 20 })
 })
 
-test('a locked child bound within float noise of its own size keeps its ratio', () => {
+test('a locked child bound within float noise of its own size keeps it', () => {
   const child = childOfBoundParent({
     parent: WIDER,
     constraints: ['STRETCH', 'MIN'],
     child: { height: Math.fround(20.000001) }
   })
-  expect(child).toMatchObject({ width: 140, height: 70 })
+  expect(child).toMatchObject({ x: 10, width: 40 })
 })
 
 test('a locked child bound to a missing variable keeps that side when a bound parent resizes it', () => {

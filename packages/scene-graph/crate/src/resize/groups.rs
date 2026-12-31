@@ -8,7 +8,7 @@ use kurbo::{Affine, Point, Rect, Vec2};
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::StrokeAlign;
 
-use super::{Placed, Resize, Size, constrained_box, is_fitted, relative};
+use super::{Placed, Resize, Size, is_fitted};
 use crate::convert::{Kind, Layer, Placement};
 
 const FIT_TOLERANCE: f64 = 1e-9;
@@ -114,8 +114,7 @@ impl Resize<'_, '_> {
             }
             let Point { x, y } = to_frame * Point::new(start.x, start.y);
             let in_frame = Placed::from(&Placement { x, y, ..start });
-            let placed = constrained_box(layer, in_frame, before, after);
-            let placed = relative::shared_box(layer, placed, None, self.viewport);
+            let placed = self.child_box(at, layer, in_frame, (before, after), None);
             let to_group = (to_frame.determinant() != 0.0).then(|| to_frame.inverse());
             self.place(at, placed, to_group);
         }

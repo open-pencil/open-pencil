@@ -1,5 +1,6 @@
 import { pick } from 'es-toolkit/object'
 
+import { movedByLockedRatio, placingConstraints, type BoundSides } from './bound-placement'
 import { constrainedAxis, keepLockedRatio } from './constrained-axis'
 import { CONSTRAINT_PARENT_TYPES, resizedChildRect } from './constraints'
 import { getNodeLocalMatrix } from './coordinate'
@@ -18,7 +19,6 @@ import {
   placementChanged,
   type OperandPlacement
 } from './group-bounds'
-import { enforcedAspectRatio } from './layout/aspect-ratio'
 import { relativeChildRect, viewportAfterResize } from './layout/relative'
 import Matrix, { type Mat3 } from './matrix'
 import { scaledShapeTracks } from './motion/shape'
@@ -380,7 +380,8 @@ export function flipChanges(
 
 type Size = Pick<Rect, 'width' | 'height'>
 
-export type KeptSizes = ReadonlyMap<string, Partial<Size>>
+export type KeptSize = Partial<Size> & { bound?: BoundSides }
+export type KeptSizes = ReadonlyMap<string, KeptSize>
 
 /** One constrained resize: the graph, where each layer was when it began, and what it changes. */
 interface ResizePlan {
@@ -394,7 +395,7 @@ interface ResizePlan {
 
 function keptSizeRect(
   rect: ConstrainedRect,
-  kept: Partial<Size> | undefined,
+  kept: KeptSize | undefined,
   horizontal: ConstraintType,
   vertical: ConstraintType
 ): ConstrainedRect {
@@ -402,7 +403,12 @@ function keptSizeRect(
     return rect
   }
   const size = { width: kept.width ?? rect.width, height: kept.height ?? rect.height }
-  const placed: ConstrainedRect = resizedChildRect(rect, size, horizontal, vertical)
+  const placed: ConstrainedRect = resizedChildRect(
+    rect,
+    size,
+    kept.bound?.width ? 'MIN' : horizontal,
+    kept.bound?.height ? 'MIN' : vertical
+  )
   if (rect.flipsX && kept.width === undefined) {
     placed.flipsX = true
   }
@@ -427,6 +433,24 @@ function plannedOf(plan: ResizePlan, id: string): SceneNode | undefined {
 
 function mergeChanges(plan: ResizePlan, id: string, changes: Partial<SceneNode>) {
   plan.changes.set(id, { ...plan.changes.get(id), ...changes })
+}
+
+function childRect(
+  plan: ResizePlan,
+  child: SceneNode,
+  box: Rect,
+  frameBefore: Size,
+  frameAfter: Size,
+  relativeSizeParent: Size | null
+): ConstrainedRect {
+  const bound = plan.keptSizes.get(child.id)?.bound
+  const { horizontal, vertical, aspectRatio } = placingConstraints(child, bound)
+  const rect = constrainedChildRect(box, frameBefore, frameAfter, horizontal, vertical, aspectRatio)
+  const moved = movedByLockedRatio(child, bound, frameBefore, frameAfter)
+  rect.x += moved.x
+  rect.y += moved.y
+  const sharing = bound?.keepRatio === false ? { ...child, targetAspectRatio: null } : child
+  return relativeChildRect(sharing, rect, relativeSizeParent, plan.viewport)
 }
 
 /** Writes where a layer's constraints put it, then places its own children. */
@@ -481,19 +505,8 @@ function placeGroupedLayers(
     }
     const inFrame = Matrix.mapPoint(toFrame, original)
     // A group is no box to be a share of, but the viewport still is.
-    const rect = relativeChildRect(
-      child,
-      constrainedChildRect(
-        { ...inFrame, width: original.width, height: original.height },
-        frameBefore,
-        frameAfter,
-        child.horizontalConstraint,
-        child.verticalConstraint,
-        enforcedAspectRatio(child)
-      ),
-      null,
-      plan.viewport
-    )
+    const box = { ...inFrame, width: original.width, height: original.height }
+    const rect = childRect(plan, child, box, frameBefore, frameAfter, null)
     placeConstrained(plan, child, original, rect, Matrix.invert(toFrame))
   }
   fitPlannedGroup(plan, group.id)
@@ -561,19 +574,7 @@ function placeChildren(plan: ResizePlan, parentId: string, parentBefore: Size, p
     }
     const rect: ConstrainedRect = scalesChildren
       ? scaledChildRect(original, parentBefore, parentAfter)
-      : relativeChildRect(
-          child,
-          constrainedChildRect(
-            original,
-            parentBefore,
-            parentAfter,
-            child.horizontalConstraint,
-            child.verticalConstraint,
-            enforcedAspectRatio(child)
-          ),
-          parentAfter,
-          plan.viewport
-        )
+      : childRect(plan, child, original, parentBefore, parentAfter, parentAfter)
     placeConstrained(plan, child, original, rect, null)
   }
 }

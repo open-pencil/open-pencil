@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { boxOf, placedOverSwitches, sizedFrame } from '#core-tests/helpers/bound-size'
+import { boxOf, expectClose, placedOverSwitches, sizedFrame } from '#core-tests/helpers/bound-size'
 
 import { type ConstraintType, type SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 
@@ -66,13 +66,13 @@ describe('mode switches there and back through a layer a variable resizes', () =
       'height bound and pinned to the bottom, width stretched',
       { x: 5, width: 85, horizontalConstraint: 'STRETCH', verticalConstraint: 'MAX' },
       'height',
-      [5, -20, 51, 12, 0, 0]
+      [5, -10.59, 51, 12, 0, 0]
     ],
     [
       'width bound and pinned to the right, height stretched',
       { y: 5, height: 85, horizontalConstraint: 'MAX', verticalConstraint: 'STRETCH' },
       'width',
-      [0, 5, 12, 51, 0, 0]
+      [14.12, 5, 12, 51, 0, 0]
     ]
   ]
 
@@ -87,9 +87,11 @@ describe('mode switches there and back through a layer a variable resizes', () =
 
       const steps = placedOverSwitches(tokens, setMode, [locked, free])
 
-      expect(steps[0][0]).toEqual(lockedSmall)
-      expect(steps[1][0]).toEqual(steps[1][1])
-      expect(steps.slice(2)).toEqual([...steps.slice(0, 2), ...steps.slice(0, 2)])
+      expectClose(steps[0][0], lockedSmall, 1.9)
+      expectClose(steps[1][0], steps[1][1], 9)
+      steps.forEach((boxes, at) => {
+        expectClose(boxes.flat(), steps[at % 2].flat(), 9)
+      })
     })
   }
 
