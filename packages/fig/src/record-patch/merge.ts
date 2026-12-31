@@ -3,7 +3,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { orderKeyBetween } from '@open-pencil/scene-graph/order-keys'
 
-import { entryOf, isVariable, withoutRepeats, type RecordEntry } from './entry'
+import { entryOf, guidKey, isVariable, withoutRepeats, type RecordEntry } from './entry'
 import { patchedRecord, type FigRecordFieldPatch } from './fields'
 
 /**
@@ -112,6 +112,8 @@ function placeVariableRecords(
       record.parentIndex = { ...record.parentIndex, position }
       last.set(entry.parent, position)
     }
+    entry.parentIndex = record.parentIndex
+    entry.parent = guidKey(record.parentIndex?.guid)
   }
 }
 
