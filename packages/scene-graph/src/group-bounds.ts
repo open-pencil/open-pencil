@@ -1,7 +1,12 @@
 import { isEqual, uniq } from 'es-toolkit'
 
 import { movedFreeEnds } from './connectors/ends'
-import { getAxisAlignedBoundsInParent, getNodeLocalMatrix, isTransformed } from './coordinate'
+import {
+  getAxisAlignedBoundsInParent,
+  getNodeLocalMatrix,
+  isTransformed,
+  placedInOwnAxes
+} from './coordinate'
 import { copyGeometryPaths } from './copy'
 import {
   computeBounds,
@@ -210,13 +215,7 @@ function fittedBox(
   }
   if (group.type === 'BOOLEAN_OPERATION') return null
   const local = groupBounds(graph, children, group.id, { x: 0, y: 0 })
-  const [px, py] = Matrix.mapPoints(getNodeLocalMatrix(group), [local.x, local.y])
-  const sized = { ...group, width: local.width, height: local.height }
-  const [qx, qy] = Matrix.mapPoints(getNodeLocalMatrix(sized, { x: 0, y: 0 }), [0, 0])
-  return {
-    box: { x: px - qx, y: py - qy, width: local.width, height: local.height },
-    shift: { x: local.x, y: local.y }
-  }
+  return { box: placedInOwnAxes(group, local), shift: { x: local.x, y: local.y } }
 }
 
 const FIT_TOLERANCE = 1e-9

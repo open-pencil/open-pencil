@@ -1,4 +1,6 @@
 import { STYLE_LINK_FIELDS } from '#scene-graph/fields/styles'
+import { mapInteractionClaim } from '#scene-graph/interactions/claims'
+import type { Interaction, InteractionChange } from '#scene-graph/interactions/types'
 import { remapStyleRunReferences } from '#scene-graph/text/references'
 import type { SceneNode, StyleRun } from '#scene-graph/types'
 import { mapKeys, mapValues, omitBy } from 'es-toolkit/object'
@@ -6,7 +8,9 @@ import { mapKeys, mapValues, omitBy } from 'es-toolkit/object'
 import { isRecord } from '@open-pencil/std/records'
 
 import { overridePathKey, parseOverridePathKey } from '../layer-ids'
+import { overriddenInteractionId } from './interactions'
 
+export { interactionOverrideField } from './interactions'
 export { missingComponentSwap, swappedInMissingComponent } from './missing-swap'
 
 export type InstanceOverrideField = string
@@ -191,6 +195,8 @@ export interface InstanceOverrideReferenceMapper {
    * links keep naming their layers without it.
    */
   link?: (id: string) => string
+  /** The layer a recorded interaction goes to; it keeps naming its layer without it. */
+  target?: (id: string) => string
 }
 
 function isStringRecord(value: unknown): value is Record<string, string> {
@@ -219,14 +225,14 @@ function remapRecordedId(
 /**
  * A recorded value with the identities it names renamed: the component a swap or an instance
  * swap property shows, bound variables, linked styles, set modes, and the layers text links
- * name. Other values, such as text, stay as they are.
+ * and interactions name. Other values, such as text, stay as they are.
  */
 function remapOverrideValue(
   field: string,
   value: unknown,
   references: InstanceOverrideReferenceMapper
 ): unknown {
-  const { style, mode, collection, link } = references
+  const { style, mode, collection, link, target, variable } = references
   if (typeof value === 'string') return remapRecordedId(field, value, references)
   // A variable let go leaves its field unbound, as unbinding it in the instance does.
   if (field === 'boundVariables' && isStringRecord(value))
@@ -244,6 +250,8 @@ function remapOverrideValue(
       style: style ?? ((id) => id),
       node: link
     })
+  if (overriddenInteractionId(field) !== undefined && value)
+    return mapInteractionClaim(value as Interaction | InteractionChange, { target, variable })
   return structuredClone(value)
 }
 

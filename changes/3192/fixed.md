@@ -1,0 +1,2 @@
+- The desktop app signs in to a Cloud server with an email and password when the account has two-step sign-in, instead of stopping at the loading logo (#3192).
+- Signing in to Cloud in the browser with two-step sign-in opens the page you asked for, instead of the editor.

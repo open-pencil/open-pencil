@@ -1,0 +1,3 @@
+- Scripts can build grids with Figma's Plugin API: row and column counts and sizes, cells, spans, alignment, `appendChildAt`, reordering, automatic rows, and row flow.
+- `figma.commitUndo()` and `figma.triggerUndo()` take back what a script changed.
+- Scripts can create sticky notes with `figma.createSticky()`, read a component's `key`, and keep plugin data on styles, variables, and collections.

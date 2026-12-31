@@ -3,6 +3,7 @@
 import type { ExportFormatId } from './export-format'
 import type { CanvasGuide } from './guides'
 import type { InstanceOverrideState } from './instances/overrides'
+import type { Interaction } from './interactions/types'
 import type { MotionPreset } from './motion/presets'
 import type { KeyframeTrack, MotionTimeline } from './motion/types'
 import type { Color, Matrix, Rect, Vector } from './primitives'
@@ -168,6 +169,12 @@ export type NodeType =
    * the Markdown it was written as in its `specBlock` plugin data (`generated/spec.ts`).
    */
   | 'SPEC'
+  /**
+   * A code component on the canvas: a Vue or React component rendered with this layer's props,
+   * drawn as generated sublayers built from what it rendered. The component and props are its
+   * `codeComponent` plugin data (`generated/component-render.ts`).
+   */
+  | 'COMPONENT_RENDER'
   /**
    * A Figma shader's definition on the internal page, which a shader paint names: its library key,
    * version and property definitions. OpenPencil keeps it for Figma and never draws it.
@@ -620,6 +627,12 @@ export interface GridPosition {
   columnSpan: number
   rowSpan: number
 }
+/** Where a layer sits in its grid cell along one axis; `AUTO` is the cell's start. */
+export type GridChildAlign = 'AUTO' | 'MIN' | 'CENTER' | 'MAX'
+/** Whether a grid keeps as many rows as its layers use, or those it is given. */
+export type GridAutoTracks = 'NONE' | 'ROWS'
+/** Whether a grid's layers sit in cells of their own or flow row by row in layer order. */
+export type GridItemsPositioning = 'MANUAL' | 'ROW_AUTO_FLOW'
 export type LayoutAlign = 'MIN' | 'CENTER' | 'MAX' | 'SPACE_BETWEEN'
 export type LayoutCounterAlign = 'MIN' | 'CENTER' | 'MAX' | 'STRETCH' | 'BASELINE'
 export type LayoutAlignSelf = 'AUTO' | 'MIN' | 'CENTER' | 'MAX' | 'STRETCH' | 'BASELINE'
@@ -1064,6 +1077,10 @@ export interface SceneNode {
   gridColumnGap: number
   gridRowGap: number
   gridPosition: GridPosition | null
+  gridAutoTracks: GridAutoTracks
+  gridItemsPositioning: GridItemsPositioning
+  gridChildHorizontalAlign: GridChildAlign
+  gridChildVerticalAlign: GridChildAlign
 
   counterAxisAlignContent: 'AUTO' | 'SPACE_BETWEEN'
   itemReverseZIndex: boolean
@@ -1082,6 +1099,12 @@ export interface SceneNode {
   starInnerRadius: number
   /** The FigJam kind a SHAPE_WITH_TEXT draws; its label is the node's own text. */
   shapeWithTextType: ShapeWithTextType
+  /**
+   * What the layer does in a prototype. A copy in an instance shows its component's with its
+   * owner's claims applied (`interactions/<id>`), and a slide's move to the next is its
+   * `slide.transition` instead.
+   */
+  interactions: Interaction[]
   /** What a slide keeps besides its layers; null on other layers. */
   slide: SlideSettings | null
   /** How the layer comes onto or leaves the slide it is on while presenting; null for none. */
@@ -1182,9 +1205,25 @@ export type ComponentPropertyType = 'VARIANT' | 'TEXT' | 'BOOLEAN' | 'INSTANCE_S
 /** `SLOT_CONTENT` marks a frame whose children are the slot's content. */
 export type ComponentPropertyReferenceField = 'VISIBLE' | 'TEXT' | 'INSTANCE_SWAP' | 'SLOT_CONTENT'
 
+export interface OwnContent {
+  componentId: string
+  /** Of the text or visibility, so a text replaced since does not reach rooms and libraries. */
+  digest: string
+}
+
 export interface ComponentPropertyReference {
   propertyId: string
   field: ComponentPropertyReferenceField
+  /**
+   * What the layer showed in this component when its `.fig` was opened, where that is not the
+   * default. While it still does, instances without a value show the default, as in Figma.
+   */
+  ownContent?: OwnContent
+  /**
+   * `ownContent` as a published library holds it: that instances show the default, without what
+   * the layer showed. Builds that do not know it hash it like any other field.
+   */
+  showsDefault?: true
 }
 
 /** Guidance for a slot property; Figma reports a breach but still accepts the content. */
@@ -1449,6 +1488,8 @@ export interface VariableCollection {
   modes: VariableCollectionMode[]
   defaultModeId: string
   variableIds: string[]
+  /** Whether publishing the file as a library leaves the collection out; absent means it does not. */
+  hiddenFromPublishing?: boolean
   /**
    * The attribute that switches a mode with no condition of its own, `data-theme` for
    * `[data-theme="dark"]`. Absent means one named after the collection.

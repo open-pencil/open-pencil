@@ -26,6 +26,7 @@
   "preparationResolvingFallbacks": "Terminando la tipografía",
   "preparationLayout": "Calculando el diseño",
   "preparationDrawingShaders": "Dibujando sombreadores",
+  "preparationDrawingComponents": "Dibujando componentes",
   "preparationPreparingRender": "Preparando el lienzo",
   "preparationProgress": "{completed} de {total}",
   "importToCanvas": "Importar al lienzo",

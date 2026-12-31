@@ -8,6 +8,7 @@
   "copiedProperties": "プロパティをコピーしました。",
   "pngClipboardUnavailable": "このブラウザーでは PNG をクリップボードに書き出せません。",
   "openFileFailed": "「{name}」を開けませんでした: {error}",
+  "fileTooLargeForMemory": "ファイルのサイズが {size} あり、使用可能なメモリに収まりません。ほかのドキュメントやプログラムを閉じて、もう一度お試しください。",
   "openTourFailed": "ツアーを開けませんでした: {error}",
   "viewDiagnostics": "診断を表示",
   "importedDOMCSS": "DOM/CSS ドキュメントをインポートしました。",

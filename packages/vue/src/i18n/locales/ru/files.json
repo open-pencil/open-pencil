@@ -26,6 +26,7 @@
   "preparationResolvingFallbacks": "Доводка типографики",
   "preparationLayout": "Расчёт раскладки",
   "preparationDrawingShaders": "Отрисовка шейдеров",
+  "preparationDrawingComponents": "Отрисовка компонентов",
   "preparationPreparingRender": "Подготовка холста",
   "preparationProgress": "{completed} из {total}",
   "importToCanvas": "Импортировать на холст",

@@ -16,6 +16,7 @@ import {
 import {
   assignmentOverrideField,
   bindingOverrideField,
+  interactionOverrideField,
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
 import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
@@ -24,8 +25,11 @@ import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
 import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
-import { nodeChangeToProps } from '../node-change'
+import { nodeChangeToLayer } from '../node-change'
 import { readGeneratedFrame } from '../node-change/generated/codecs'
+import type { SavedGrid } from '../node-change/grid/read'
+import { isLinkChange } from '../node-change/interactions/merge'
+import { readInteractionChange, savedInteractions } from '../node-change/interactions/read'
 import { modeledEffectIndexes } from '../node-change/paint'
 import { numericVariableBindingScales } from '../node-change/variable/bindings'
 import { effectBindingScales, effectVariableBinding } from '../node-change/variable/effects'
@@ -43,10 +47,7 @@ import type { SourceChild } from './source-children'
 import { isClearedStyle } from './style/cleared'
 import { symbolDataOf } from './types'
 
-function occurrenceMetadata(
-  current: InstanceOccurrence,
-  converted: ReturnType<typeof nodeChangeToProps>
-) {
+function occurrenceMetadata(current: InstanceOccurrence, converted: Partial<SceneNode>) {
   const metadata = createDefaultSourceMetadata()
   // Figma's own sibling key, so re-export keeps the order Figma saved.
   metadata.orderKey = current.properties.parentIndex?.position ?? null
@@ -123,7 +124,7 @@ export interface MaterializedInstance {
  */
 /** Outlines inherited from a component are drawn at its size; scale them to the instance's. */
 function scaleInheritedOutlines(
-  converted: ReturnType<typeof nodeChangeToProps>,
+  converted: Partial<SceneNode>,
   occurrence: InstanceOccurrence
 ): void {
   const scale = occurrence.inheritedOutlineScale
@@ -165,6 +166,8 @@ function scaleInheritedOutlines(
 /** What an occurrence tree needs beyond the graph it is written into. */
 export interface MaterializeInstanceOptions {
   blobs?: Uint8Array[]
+  /** The grid the tree is placed in, when its parent is one. */
+  parentGrid?: SavedGrid
   /** Graph ids for occurrences a component definition already materialized. */
   sourceChildren?: ReadonlyMap<InstanceOccurrence, SourceChild>
   /** Nodes to update in place rather than create, keyed by occurrence. */
@@ -205,30 +208,29 @@ export function materializeInstance(
     sourceChildren = new Map(),
     existingNodes = new Map(),
     recordId,
-    motion
+    motion,
+    parentGrid
   } = options
   if (!graph.getNode(parentId)) throw new Error('Missing materialization parent')
-  const prepared = new Map<InstanceOccurrence, ReturnType<typeof nodeChangeToProps>>()
-  const validate = (current: InstanceOccurrence): void => {
+  const prepared = new Map<InstanceOccurrence, ReturnType<typeof nodeChangeToLayer>>()
+  const validate = (current: InstanceOccurrence, around: SavedGrid | undefined): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
-    const converted = nodeChangeToProps(current.properties, blobs, 'occurrence')
+    const layer = nodeChangeToLayer(current.properties, blobs, 'occurrence', around)
+    const { nodeType, props: converted } = layer
     if (motion)
       Object.assign(converted, motion(current.properties, converted.vectorNetwork ?? null))
     scaleInheritedOutlines(converted, current)
-    if (converted.nodeType === 'TEXT' && current.derivedSize) {
+    if (nodeType === 'TEXT' && current.derivedSize) {
       converted.derivedLayout = { width: current.derivedSize.x, height: current.derivedSize.y }
     }
-    assertMaterializableType(converted.nodeType)
+    assertMaterializableType(nodeType)
     const existing = existingNodes.get(current)
-    if (
-      existing &&
-      (graph.getNode(existing.id) !== existing || existing.type !== converted.nodeType)
-    ) {
+    if (existing && (graph.getNode(existing.id) !== existing || existing.type !== nodeType)) {
       throw new Error(`Invalid preallocated occurrence ${current.sourceId}`)
     }
-    prepared.set(current, converted)
+    prepared.set(current, layer)
     const sourceChildId = sourceChildren.get(current)?.id
-    if (sourceChildId && graph.getNode(sourceChildId)?.type !== converted.nodeType) {
+    if (sourceChildId && graph.getNode(sourceChildId)?.type !== nodeType) {
       throw new Error(`Invalid source child for ${current.sourceId}`)
     }
     if (current.mainComponentId !== null) {
@@ -237,9 +239,9 @@ export function materializeInstance(
         throw new Error(`Missing materialized component ${current.mainComponentId}`)
       }
     }
-    for (const child of current.children) validate(child)
+    for (const child of current.children) validate(child, layer.grid)
   }
-  validate(occurrence)
+  validate(occurrence, parentGrid)
   const nodes = new Map<InstanceOccurrence, SceneNode>(existingNodes)
   const applyBindingClaims = (current: InstanceOccurrence, node: SceneNode): void => {
     for (const claim of current.bindingClaims)
@@ -282,12 +284,12 @@ export function materializeInstance(
     container?: SceneNode,
     inContent = false
   ): SceneNode => {
-    const converted = prepared.get(current)
-    if (!converted) throw new Error('Missing prepared occurrence')
-    const { nodeType, ...props } = converted
+    const layer = prepared.get(current)
+    if (!layer) throw new Error('Missing prepared occurrence')
+    const { nodeType, props } = layer
     assertMaterializableType(nodeType)
-    const metadata = occurrenceMetadata(current, converted)
-    // `props` is this call's own copy, so the occurrence's identity is written onto it.
+    const metadata = occurrenceMetadata(current, props)
+    // Each occurrence is created once, so its identity is written onto its prepared `props`.
     const propsWithIdentity = Object.assign(props, {
       variableAssignmentScales: occurrenceAssignmentScales(current),
       componentScale: occurrenceScale(current),
@@ -442,6 +444,20 @@ function recordVariableModeClaims(graph: SceneGraph, target: SceneNode, claim: N
   }
 }
 
+/** An instance claims its interactions one by one: the ones it changes and adds, and removals. */
+function recordInteractionClaims(graph: SceneGraph, target: SceneNode, claim: NodeChange): void {
+  for (const saved of savedInteractions(claim.prototypeInteractions)) {
+    if (saved.record.id === undefined) continue
+    const field = interactionOverrideField(saved.id)
+    const change =
+      saved.removed || !isLinkChange(saved.record) ? null : readInteractionChange(saved)
+    if (change) setLayerOverride(graph, target, field, change)
+    // Any other change is kept as the interaction it makes, if the layer has one to change.
+    else if (saved.removed || target.interactions.some(({ id }) => id === saved.id))
+      setLayerOverride(graph, target, field)
+  }
+}
+
 /** A claimed effect carries its properties' aliases, so its bindings are part of the claim too. */
 function recordEffectBindingClaims(graph: SceneGraph, target: SceneNode, effects: unknown): void {
   if (!Array.isArray(effects)) return
@@ -490,6 +506,7 @@ function recordPropertyClaims(
       }
       recordVariableBindingClaims(graph, target, claim.properties)
       recordVariableModeClaims(graph, target, claim.properties)
+      recordInteractionClaims(graph, target, claim.properties)
     }
   }
 }

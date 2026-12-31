@@ -6,9 +6,10 @@ use std::error::Error;
 use open_pencil_fig::Document;
 use open_pencil_fig::model::NodeChange;
 use serde::Serialize;
+use typed_index_collections::TiVec;
 
 use super::pages::{Pages, pages};
-use crate::bindings::{BoundValue, Field, Target, apply, bound_values};
+use crate::bindings::{BoundValue, Field, LayerValues, Target, apply, bound_values};
 use crate::variables::Variables;
 
 #[derive(Default, Serialize)]
@@ -31,15 +32,15 @@ struct AppliedSize {
 }
 
 impl AppliedSize {
-    fn of(record: &NodeChange, values: &[(Target, BoundValue)]) -> Self {
-        let binds_size = values
-            .iter()
+    fn of(record: &NodeChange, bound: &LayerValues) -> Self {
+        let binds_size = bound
+            .shown()
             .any(|(target, _)| matches!(target, Target::Field(Field::Width | Field::Height)));
         if !binds_size {
             return Self::default();
         }
         let mut record = record.clone();
-        apply(&mut record, values);
+        apply(&mut record, bound.shown());
         let size = record.size();
         Self {
             width: size.map(|size| size.x),
@@ -52,7 +53,7 @@ impl AppliedSize {
 pub(super) fn read(document: &Document) -> Result<Pages<Vec<BoundLayer>>, Box<dyn Error>> {
     let (variables, _) = Variables::read(document)?;
     let read = pages(document, |expansion, properties| {
-        let mut layers = Vec::with_capacity(expansion.occurrences.len());
+        let mut layers = TiVec::with_capacity(expansion.occurrences.len());
         for occurrence in expansion.occurrences.keys() {
             layers.push(BoundLayer {
                 name: properties.of(occurrence)?.name().cloned(),
@@ -60,14 +61,14 @@ pub(super) fn read(document: &Document) -> Result<Pages<Vec<BoundLayer>>, Box<dy
             });
         }
         for bound in bound_values(document, expansion, properties, &variables)? {
-            let layer = &mut layers[usize::from(bound.occurrence)];
-            layer.applied = AppliedSize::of(&*properties.of(bound.occurrence)?, &bound.values);
-            let values = bound.values.into_iter();
-            layer.values = values
-                .map(|(target, value)| (target.key(), value))
+            let layer = &mut layers[bound.occurrence];
+            layer.applied = AppliedSize::of(&*properties.of(bound.occurrence)?, &bound);
+            layer.values = bound
+                .shown()
+                .map(|(target, value)| (target.key(), value.into_owned()))
                 .collect();
         }
-        Ok(layers)
+        Ok(layers.into())
     })?;
     Ok(read)
 }

@@ -26,6 +26,7 @@
   "preparationResolvingFallbacks": "Kończenie typografii",
   "preparationLayout": "Obliczanie układu",
   "preparationDrawingShaders": "Rysowanie shaderów",
+  "preparationDrawingComponents": "Rysowanie komponentów",
   "preparationPreparingRender": "Przygotowywanie kanwy",
   "preparationProgress": "{completed} z {total}",
   "importToCanvas": "Importuj na obszar roboczy",
