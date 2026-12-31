@@ -32,6 +32,7 @@ export function cloneCanvasPaneState(id: string, source: CanvasPaneState): Canva
     ...copyEditorViewState(source),
     id,
     selectedIds: new Set<string>(),
+    inspecting: false,
     hoveredNodeId: null,
     transforming: false,
     measurementMode: 'off',

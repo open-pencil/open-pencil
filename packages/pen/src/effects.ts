@@ -1,4 +1,6 @@
-import type { Effect } from '@open-pencil/scene-graph'
+import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { refreshInstanceOverrideValues } from '@open-pencil/scene-graph/instances'
+import { paintShows } from '@open-pencil/scene-graph/paints'
 
 import { mapBlendMode } from './paints'
 import type { PenEffect, PenNode } from './schema'
@@ -40,4 +42,34 @@ export function convertEffects(effect: PenNode['effect'], ctx: VarContext): Effe
   if (!effect) return []
   const effects = Array.isArray(effect) ? effect : [effect]
   return effects.flatMap((item) => convertEffect(item, ctx) ?? [])
+}
+
+/** Whether a layer draws an outline with nothing filling it, itself or in a layer it holds. */
+function drawsBareOutline(graph: SceneGraph, node: SceneNode): boolean {
+  if (node.fills.some(paintShows)) return false
+  if (node.strokes.some(paintShows)) return true
+  return graph
+    .getChildren(node.id)
+    .some((child) => child.visible && child.opacity > 0 && drawsBareOutline(graph, child))
+}
+
+/**
+ * Settles whether each drop shadow shows behind its layer, once the layers have their children.
+ * pen.dev clears a shadow only from under what the layer paints, so a translucent fill never shows
+ * it, while the inside of a bare outline does. The scene graph clears the whole shape of what the
+ * layer draws, so a layer drawing a bare outline keeps its shadow behind it.
+ *
+ * An instance that paints otherwise than its component claims no effects of its own for it: that
+ * would keep it from taking later changes to its component's shadow.
+ */
+export function settleDropShadows(graph: SceneGraph): void {
+  for (const node of graph.getAllNodes()) {
+    if (!node.effects.some((effect) => effect.type === 'DROP_SHADOW')) continue
+    const showShadowBehindNode = drawsBareOutline(graph, node)
+    const effects = node.effects.map((effect) =>
+      effect.type === 'DROP_SHADOW' ? { ...effect, showShadowBehindNode } : effect
+    )
+    graph.updateNode(node.id, { effects })
+    refreshInstanceOverrideValues(graph, node.id, ['effects'])
+  }
 }

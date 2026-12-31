@@ -1,8 +1,9 @@
-import { isEqual, mapValues, pick } from 'es-toolkit'
+import { isEqual, mapValues, pick, zip } from 'es-toolkit'
 
 import { componentPropertyDefinitions } from '../components/properties'
 import { CONNECTOR_END_FIELDS, resolvedEnds } from '../connectors/ends'
 import type { SceneGraph } from '../graph'
+import { refreshInteractions } from '../instances/interactions'
 import { isInstanceLayerId } from '../instances/layer-ids'
 import {
   instanceSwapLookup,
@@ -12,6 +13,9 @@ import {
   swapPropertyIds,
   type InstanceOverrideState
 } from '../instances/overrides'
+import { copiedReferences } from '../instances/own-content'
+import { resolvedInteractions } from '../interactions/followed'
+import { mapInteractionReferences } from '../interactions/references'
 import { remapStyleRunReferences } from '../text/references'
 import type { SceneNode } from '../types'
 
@@ -21,7 +25,7 @@ export interface ReferenceResolvers {
   component: (id: string, previous: string | null) => string
   /** The layer an override names now; `component` is the one its instance now draws. */
   layer: (id: string, component: string | null) => string
-  /** The layer a connector's end follows now. */
+  /** The layer a connector's end follows, or an interaction goes to, now. */
   endpoint: (id: string) => string
   /**
    * The layer a text link names now. Without it links keep naming their layers, as Figma's
@@ -52,7 +56,7 @@ function recordsPropertyValues(state: InstanceOverrideState): boolean {
 /**
  * `node`'s references to other layers, resolved anew: its main component, the layers its
  * overrides change and the components they swap in, the components its instance-swap properties
- * default to or are set to, and the layers its connector ends follow. `previous` is the layer
+ * default to or are set to, and the layers its connector ends and interactions name. `previous` is the layer
  * whose references these replace, so a resolver can keep what it already pointed at. Only the
  * fields whose references change are returned: every write is an update collaboration sends.
  */
@@ -71,7 +75,8 @@ export function resolvedReferences(
     node: (id) => resolve.layer(id, componentId),
     swapProperty: isSwapProperty,
     variable: resolve.variable,
-    link: resolve.link
+    link: resolve.link,
+    target: resolve.endpoint
   })
   if (!isEqual(overrides, node.instanceOverrides)) changes.instanceOverrides = overrides
   const previousDefaults = new Map(
@@ -93,6 +98,11 @@ export function resolvedReferences(
   )
   if (!isEqual(definitions, node.componentPropertyDefinitions))
     changes.componentPropertyDefinitions = definitions
+  const references = copiedReferences(node.componentPropertyReferences, (id) =>
+    resolve.layer(id, null)
+  )
+  if (!isEqual(references, node.componentPropertyReferences))
+    changes.componentPropertyReferences = references
   const assignments = mapValues(node.componentPropertyAssignments, (value, id) =>
     isSwapProperty(id)
       ? resolve.component(value, previous.componentPropertyAssignments[id] ?? null)
@@ -100,11 +110,7 @@ export function resolvedReferences(
   )
   if (!isEqual(assignments, node.componentPropertyAssignments))
     changes.componentPropertyAssignments = assignments
-  for (const field of ['connectorStart', 'connectorEnd'] as const) {
-    const endpoint = node[field]
-    const nodeId = endpoint?.nodeId ? resolve.endpoint(endpoint.nodeId) : null
-    if (endpoint && nodeId && nodeId !== endpoint.nodeId) changes[field] = { ...endpoint, nodeId }
-  }
+  Object.assign(changes, resolvedLayerLinks(node, resolve.endpoint))
   if (resolve.link) {
     const styleRuns = remapStyleRunReferences(node.styleRuns, {
       variable: (id) => id,
@@ -138,10 +144,15 @@ export function remapCopiedReferences(
     link: options.followTextLinks ? mapped : undefined,
     variable: (id) => id
   }
-  // A connector copied out of an instance follows what it did there, not its component's layers.
+  // A layer copied out of an instance names what it did there, not its component's layers.
   for (const [from, to] of mappedIds) {
     const copy = graph.getNode(to)
-    if (copy?.type !== 'CONNECTOR' || !isInstanceLayerId(from) || isInstanceLayerId(to)) continue
+    if (!copy || !isInstanceLayerId(from) || isInstanceLayerId(to)) continue
+    if (copy.interactions.length > 0) {
+      const interactions = resolvedInteractions(graph, { ...copy, id: from })
+      if (!isEqual(interactions, copy.interactions)) graph.updateNode(to, { interactions })
+    }
+    if (copy.type !== 'CONNECTOR') continue
     const ends = resolvedEnds(graph, { ...copy, id: from })
     if (!isEqual(ends, pick(copy, CONNECTOR_END_FIELDS))) graph.updateNode(to, ends)
   }
@@ -159,4 +170,53 @@ export function remapCopiedReferences(
     const changes = resolvedReferences(node, node, resolve, isSwapProperty)
     if (Object.keys(changes).length > 0) graph.updateNode(node.id, changes)
   }
+  refreshInteractions(graph, copies)
+}
+
+/** The connector ends and interactions of `node` that name another layer once `layer` maps them. */
+function resolvedLayerLinks(node: SceneNode, layer: (id: string) => string): Partial<SceneNode> {
+  const changes: Partial<SceneNode> = {}
+  for (const field of CONNECTOR_END_FIELDS) {
+    const endpoint = node[field]
+    const nodeId = endpoint?.nodeId ? layer(endpoint.nodeId) : null
+    if (endpoint && nodeId && nodeId !== endpoint.nodeId) changes[field] = { ...endpoint, nodeId }
+  }
+  const interactions = mapInteractionReferences(node.interactions, { target: layer })
+  if (!isEqual(interactions, node.interactions)) changes.interactions = interactions
+  return changes
+}
+
+/**
+ * Joins trees cloned one by one from layers copied together: a connector or interaction that
+ * names a layer of another tree takes that tree's copy of it. An instance's claims do too, but
+ * what it follows its component for stays the component's, as in Figma's paste (desktop 126).
+ */
+export function linkClonedTrees(
+  graph: SceneGraph,
+  clones: ReadonlyArray<{ sourceId: string; cloneId: string }>
+): void {
+  if (clones.length < 2) return
+  const copies = new Map<string, string>()
+  const pair = (sourceId: string, cloneId: string): void => {
+    copies.set(sourceId, cloneId)
+    const cloned = graph.getNode(cloneId)?.childIds ?? []
+    for (const [child, copy] of zip(graph.getNode(sourceId)?.childIds ?? [], cloned))
+      if (child && copy) pair(child, copy)
+  }
+  for (const { sourceId, cloneId } of clones) pair(sourceId, cloneId)
+  const layer = (named: string) => copies.get(named) ?? named
+  const cloned = [...copies.values()].flatMap((id) => graph.getNode(id) ?? [])
+  for (const node of cloned) {
+    if (isInstanceLayerId(node.id)) continue
+    const changes = resolvedLayerLinks(node, layer)
+    const instanceOverrides = remapInstanceOverrideState(node.instanceOverrides, {
+      node: (id) => id,
+      variable: (id) => id,
+      target: layer
+    })
+    if (!isEqual(instanceOverrides, node.instanceOverrides))
+      changes.instanceOverrides = instanceOverrides
+    if (Object.keys(changes).length > 0) graph.updateNode(node.id, changes)
+  }
+  refreshInteractions(graph, cloned)
 }

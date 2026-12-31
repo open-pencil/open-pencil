@@ -1,25 +1,21 @@
 //! A record's vector network and outlines (`packages/fig/src/node-change/vector/`).
 
+use kurbo::Affine;
 use open_pencil_fig::Blobs;
 use open_pencil_fig::model::{
-    NodeChange, NodeType, Path, StrokeCap, StrokeJoin, Vector as Point, VectorMirror, WindingRule,
+    NodeChange, NodeType, StrokeCap, StrokeJoin, Vector as Point, VectorMirror,
 };
 use serde::Serialize;
 use serde_with::skip_serializing_none;
 
+use super::outline::{Outline, Winding, outlines};
 use super::paint::{Fill, fills};
+use super::path_text::TextPathBox;
 use crate::records::{style_id, styles_by_id};
 use crate::variables::Id;
 
 /// The style word Figma writes on the one segment a text path starts on.
 const TEXT_PATH_START_SEGMENT: u32 = 0x01ff_ffff;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "UPPERCASE")]
-pub enum Winding {
-    NonZero,
-    EvenOdd,
-}
 
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -75,14 +71,6 @@ impl Network {
     }
 }
 
-/// An outline: its winding rule and the document blob its path commands are in.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Outline {
-    pub winding_rule: Winding,
-    pub commands_blob: u32,
-}
-
 /// The path a text runs along, in its own space.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,6 +90,8 @@ pub struct Vector {
     pub stroke_geometry: Vec<Outline>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_path_data: Option<TextPath>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_path_box: Option<TextPathBox>,
 }
 
 /// Reads a network blob's little-endian words; `None` past its end.
@@ -221,26 +211,6 @@ fn network(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Network> {
     Some(network)
 }
 
-fn outlines(paths: Option<&Vec<Path>>, blobs: &Blobs<'_>) -> Vec<Outline> {
-    paths
-        .into_iter()
-        .flatten()
-        .filter_map(|path| {
-            let commands_blob = path.commands_blob?;
-            if blobs.get(commands_blob)?.is_empty() {
-                return None;
-            }
-            Some(Outline {
-                winding_rule: match path.winding_rule {
-                    Some(WindingRule::Odd) => Winding::EvenOdd,
-                    _ => Winding::NonZero,
-                },
-                commands_blob,
-            })
-        })
-        .collect()
-}
-
 /// Gives a fill's outlines the winding rules of the network's regions, which Figma's saved
 /// outlines can disagree with.
 fn align_winding(outlines: &mut [Outline], regions: &[Region]) {
@@ -259,7 +229,7 @@ fn align_winding(outlines: &mut [Outline], regions: &[Region]) {
     }
 }
 
-fn text_path(record: &NodeChange, blobs: &Blobs<'_>) -> Option<TextPath> {
+pub(super) fn text_path(record: &NodeChange, blobs: &Blobs<'_>) -> Option<TextPath> {
     if record.r#type() != Some(&NodeType::TextPath) {
         return None;
     }
@@ -297,7 +267,16 @@ impl Vector {
             fill_geometry,
             stroke_geometry: outlines(record.stroke_geometry(), blobs),
             text_path_data: text_path(record, blobs),
+            text_path_box: None,
             vector_network,
+        }
+    }
+
+    /// Moves or stretches every outline as it is now.
+    pub(crate) fn place_outlines(&mut self, by: Affine) {
+        let strokes = &mut self.stroke_geometry;
+        for outline in self.fill_geometry.iter_mut().chain(strokes) {
+            outline.place(by);
         }
     }
 

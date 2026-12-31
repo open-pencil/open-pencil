@@ -12,7 +12,6 @@ import type { MCPConnection } from './types'
 export type PiMCPServer = {
   url: string
   headers?: Record<string, string>
-  auth: false
 }
 
 function externalPiMCPServer(
@@ -21,8 +20,7 @@ function externalPiMCPServer(
 ): PiMCPServer {
   return {
     url: connection.transport.url,
-    ...(Object.keys(headers).length ? { headers } : {}),
-    auth: false
+    ...(Object.keys(headers).length ? { headers } : {})
   }
 }
 
@@ -46,6 +44,6 @@ export async function buildPiMCPServers(options?: {
   if (authorizationToken) headers.Authorization = `Bearer ${authorizationToken}`
   return {
     ...Object.fromEntries(entries),
-    [OPEN_PENCIL_MCP_SERVER]: { url: getMCPServerURL(), headers, auth: false }
+    [OPEN_PENCIL_MCP_SERVER]: { url: getMCPServerURL(), headers }
   }
 }

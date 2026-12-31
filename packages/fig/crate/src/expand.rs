@@ -17,9 +17,14 @@ use std::collections::HashMap;
 
 use typed_index_collections::TiVec;
 
-use crate::index::{GuidSet, Index, NO_GUID, NONE, RecordFlags, RecordId, Run, Value};
+use crate::index::{Definition, GuidSet, Index, NO_GUID, NONE, RecordFlags, RecordId, Run, Value};
 use crate::kiwi::Span;
 use routing::SlotSearch;
+
+/// How deeply layers may nest, counting each instance's component as a level. Figma's documents
+/// nest tens of levels; expanding goes one call deeper for each, so the bound keeps a damaged or
+/// crafted file from exhausting the stack.
+pub const MAX_DEPTH: u32 = 256;
 
 /// An occurrence's position in its expansion's occurrences.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -198,6 +203,8 @@ pub struct Unresolved {
     pub missing_components: u32,
     /// Swaps addressed to a layer that is not an instance.
     pub swaps_on_non_instances: u32,
+    /// Layers left out because they sit deeper than `MAX_DEPTH`.
+    pub too_deep: u32,
 }
 
 /// A swap or assignment, addressed relative to the expansion that receives it.
@@ -222,6 +229,23 @@ struct Binding {
     rank: u32,
     /// The record whose assignment set it; `RecordId::NONE` for a default.
     owner: RecordId,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    Main,
+    Instance,
+}
+
+impl Reading {
+    /// Figma keeps a component's layers at the defaults of its own properties. A variant's layers
+    /// can differ from the set's, whose text and visibility only its instances then show; an
+    /// instance keeps its variant's swapped icon with the overrides in it (desktop 126).
+    fn takes_default(self, definition: &Definition, value: Value) -> bool {
+        definition.parent == NO_GUID
+            || value.slot != NO_GUID
+            || (self == Self::Instance && value.component == NO_GUID)
+    }
 }
 
 /// A component an expansion entered, and the record whose layer or default chose it.
@@ -439,9 +463,9 @@ impl<'a> Expansion<'a> {
                 .all(|later| later.chosen_at >= rank)
     }
 
-    /// Expands one record. Returns false for an instance left out because its component would
-    /// contain itself. With `merge`, the record is a component standing in as an instance's
-    /// base, whose children become that occurrence's children.
+    /// Expands one record. Returns false for a record past `MAX_DEPTH` and for an instance left
+    /// out because its component would contain itself. With `merge`, the record is a component
+    /// standing in as an instance's base, whose children become that occurrence's children.
     #[expect(
         clippy::too_many_arguments,
         clippy::too_many_lines,
@@ -457,6 +481,10 @@ impl<'a> Expansion<'a> {
         parent: OccurrenceId,
         merge: Option<OccurrenceId>,
     ) -> bool {
+        if rank > MAX_DEPTH {
+            self.unresolved.too_deep += 1;
+            return false;
+        }
         let index = self.index;
         let r = &index.records[record];
         let ids = &index.ids;
@@ -662,13 +690,19 @@ impl<'a> Expansion<'a> {
             }
         } else if r.ty == ids.symbol {
             // A component definition starts a binding scope: its defaults, then assignments.
+            let reading = if chosen_at.is_some() {
+                Reading::Instance
+            } else {
+                Reading::Main
+            };
             let mut scope: Vec<Binding> = index.definitions[r.definitions.range()]
                 .iter()
                 .filter(|definition| definition.id != NO_GUID)
                 .filter_map(|definition| {
-                    Some(Binding {
+                    let value = definition.initial?;
+                    reading.takes_default(definition, value).then_some(Binding {
                         definition: definition.id,
-                        value: definition.initial?,
+                        value,
                         rank: NONE,
                         owner: RecordId::NONE,
                     })

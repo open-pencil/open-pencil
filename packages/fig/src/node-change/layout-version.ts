@@ -12,7 +12,9 @@ export function shrinksPastPaddingAt(
   return isStackLayout(layoutMode) && (version ?? 0) < PADDING_HOLDS_SIZE_LAYOUT_VERSION
 }
 
+/** The version a frame is saved with. Grids are newer than the rule, and always have it. */
 export function layoutVersionOf(node: SceneNode): number | undefined {
+  if (node.layoutMode === 'GRID') return PADDING_HOLDS_SIZE_LAYOUT_VERSION
   return isStackLayout(node.layoutMode) && !node.shrinksPastPadding
     ? PADDING_HOLDS_SIZE_LAYOUT_VERSION
     : undefined
