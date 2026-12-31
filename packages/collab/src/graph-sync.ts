@@ -1,7 +1,7 @@
 import { isEmptyObject, isEqual, omit, pickBy } from 'es-toolkit'
 import * as Y from 'yjs'
 
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 
@@ -18,7 +18,14 @@ import {
   type SettledLoad
 } from './file-pages'
 import { hasLegacyInstanceLayers, migrateRoomInstanceLayers } from './instance-layers'
-import { decodeNodeFromYjs, DOCUMENT_NODE_FIELDS, syncEncodedNodeToYMap } from './node/codec'
+import {
+  decodeNodeFromYjs,
+  DOCUMENT_NODE_FIELDS,
+  leavesFigmaMetadataToFile,
+  sharesAddedLayerMetadata,
+  syncEncodedNodeToYMap,
+  type NodeMetadataMode
+} from './node/codec'
 import type { YImages } from './remote-changes'
 import { FILE_LOAD_ORIGIN } from './saves'
 import {
@@ -57,6 +64,11 @@ type YjsGraphSyncOptions = {
   getYimages: () => YImages | null
   /** Takes an image a layer uses to share some other way; false writes its bytes into the room. */
   shareImage?: (name: string, bytes: Uint8Array) => boolean
+  /**
+   * Whether every peer opens the same stored file, as in a Cloud document. The room then leaves
+   * out the Figma metadata and text outlines that file holds.
+   */
+  fileBacked?: boolean
   setSuppressYjsEvents: (value: boolean) => void
   /**
    * Called after the room's layers reach the graph, which may have removed some, such as the page
@@ -65,12 +77,27 @@ type YjsGraphSyncOptions = {
   onApplied?: () => void
 }
 
+function metadataMode(
+  node: SceneNode,
+  ynode: Y.Map<unknown> | undefined,
+  fromFile: boolean,
+  fileBacked: boolean
+): NodeMetadataMode {
+  if (!fileBacked) return 'full'
+  if (ynode) return sharesAddedLayerMetadata(ynode) ? 'shared' : 'file'
+  // A layer a peer adds or pastes may carry Figma metadata that no other peer's file holds.
+  if (!fromFile && (node.source.format === 'fig' || (node.derivedTextGlyphs?.length ?? 0) > 0))
+    return 'shared'
+  return 'file'
+}
+
 export function createYjsGraphSync({
   getEditor,
   getYdoc,
   getYnodes,
   getYimages,
   shareImage,
+  fileBacked = false,
   setSuppressYjsEvents,
   onApplied
 }: YjsGraphSyncOptions) {
@@ -113,15 +140,21 @@ export function createYjsGraphSync({
     return shared
   }
 
-  function writeNode(graph: SceneGraph, ynodes: YNodes, nodeId: string): void {
+  function writeNode(graph: SceneGraph, ynodes: YNodes, nodeId: string, fromFile = true): void {
     const node = graph.getNode(nodeId)
     if (!node) return
     let ynode = ynodes.get(nodeId)
+    const metadata = metadataMode(node, ynode, fromFile, fileBacked)
     if (!ynode) {
       ynode = new Y.Map()
       ynodes.set(nodeId, ynode)
     }
-    syncEncodedNodeToYMap(node, ynode, nodeId === graph.rootId ? DOCUMENT_NODE_FIELDS : [])
+    syncEncodedNodeToYMap(
+      node,
+      ynode,
+      nodeId === graph.rootId ? DOCUMENT_NODE_FIELDS : [],
+      metadata
+    )
 
     const localYimages = getYimages()
     if (!localYimages) return
@@ -160,8 +193,8 @@ export function createYjsGraphSync({
           tree.tree.deleteLayer(id)
         }
         keepSharedLayers(tree, graph, edit)
-        for (const id of edit.changed) writeNode(graph, ynodes, id)
-        for (const id of edit.placed) if (!ynodes.has(id)) writeNode(graph, ynodes, id)
+        for (const id of edit.changed) writeNode(graph, ynodes, id, load)
+        for (const id of edit.placed) if (!ynodes.has(id)) writeNode(graph, ynodes, id, load)
         writeLocalPlacement(tree, graph, ynodes, ydoc.getMap('meta'), edit)
         if (!load) markEditedLayers(ydoc, graph, ynodes, edit, deletedFromRoom)
       })
@@ -305,6 +338,13 @@ export function createYjsGraphSync({
       // same is no change, so it neither marks the document unsaved nor costs a redraw. The text
       // picture is a cache the decoder clears, so it goes along only with a real change.
       const { textPicture, ...fields } = props
+      if (fields.source && leavesFigmaMetadataToFile(ynode) && node.source.format === 'fig') {
+        fields.source = { ...fields.source, fig: node.source.fig }
+      }
+      // The graph itself clears these outlines when the change alters the text.
+      if (fileBacked && !sharesAddedLayerMetadata(ynode) && !ynode.has('derivedTextGlyphs')) {
+        delete fields.derivedTextGlyphs
+      }
       const changes = pickBy(fields, (value, key) => !isEqual(Reflect.get(node, key), value))
       if (isEmptyObject(changes)) return false
       graph.updateNode(nodeId, { ...changes, textPicture })
@@ -482,6 +522,7 @@ export function createYjsGraphSync({
     dropLayersOutsideRoom,
     settleLoad,
     syncLoadedInstances,
-    sendLoad
+    sendLoad,
+    settlePages: () => waiting.settle()
   }
 }

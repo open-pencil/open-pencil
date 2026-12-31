@@ -57,6 +57,8 @@ export interface RoomSession {
   roomHasDocument(): boolean
   /** Whether every edit the tab makes reaches the room's document; see `CollabRoom`. */
   followsRoomDocument(): boolean
+  /** Waits until the pages with collaborators’ changes are loaded, before a save writes the file. */
+  settlePages(): Promise<void>
   /** Follow peers answering this tab's state with theirs; returns the unsubscribe. */
   onSynced(handler: (peerId: string) => void): () => void
   /** Follow peers leaving the room, the relay included; returns the unsubscribe. */
@@ -228,6 +230,7 @@ export function openRoomSession({
     shareDocument: () => room.shareDocument(),
     roomHasDocument: () => room.roomHasDocument(),
     followsRoomDocument: () => room.followsRoomDocument(),
+    settlePages: () => room.settlePages(),
     onSynced: (handler) => connection.onSynced(handler),
     onPeerLeave: (handler) => connection.onPeerLeave(handler),
     onVersionsChanged: (handler) => connection.onVersionsChanged(handler),
