@@ -119,6 +119,25 @@ describe('collab room connection', () => {
     warn.mockRestore()
   })
 
+  test('brings a peer the edits made while nobody else was in the room', async () => {
+    const rooms = createMemoryRooms()
+    const host = connect(rooms.join)
+    fillLayers(host, 1)
+    const visitor = rooms.join(ROOM)
+    await rooms.settle()
+    await visitor.leave()
+    await rooms.settle()
+    fillLayers(host, 1, 1)
+
+    const guest = connect(rooms.join)
+    await rooms.settle()
+    expect([...guest.getMap('nodes').keys()].sort()).toEqual(['0:0', '0:1'])
+
+    fillLayers(host, 1, 2)
+    await rooms.settle()
+    expect(guest.getMap('nodes').has('0:2')).toBe(true)
+  })
+
   test('drops an edit past the limit and applies those under it', async () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
     const rooms = createMemoryRooms()

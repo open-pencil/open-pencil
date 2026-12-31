@@ -1,6 +1,8 @@
+import { deflateRawSync } from 'node:zlib'
+
 import * as Y from 'yjs'
 
-import { EDITED_LAYERS_MAP, encodeSyncReplyFromUpdate } from '@open-pencil/collab'
+import { EDITED_LAYERS_MAP } from '@open-pencil/collab'
 
 /**
  * A room's document as the relay holds it: encoded V2 updates, never a `Y.Doc`. A document's
@@ -137,7 +139,12 @@ export function createRoomState(initial: Uint8Array): RoomState {
     },
     encode,
     stateVector,
-    syncReply: (stateVector) => encodeSyncReplyFromUpdate(encode(), stateVector),
+    syncReply(stateVector) {
+      const current = encode()
+      // A peer new to the room lacks all of it: telling what it lacks would read the whole room.
+      const isNew = Y.decodeStateVector(stateVector).size === 0
+      return deflateRawSync(isNew ? current : Y.diffUpdateV2(current, stateVector))
+    },
     compactWith(document) {
       const current = encode()
       if (document.byteLength >= current.byteLength) return false
