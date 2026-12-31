@@ -325,9 +325,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn reads_more_than_a_pipe_holds() {
-        let (_dir, wordy) = script("wordy", "head -c 200000 /dev/zero | tr '\\0' x");
+        // Through the shell itself: a script written a moment ago can still be open for writing
+        // in a process another test started, and then it cannot be run.
         let path = std::env::var("PATH").unwrap_or_default();
-        let output = run_for_output(&wordy, &[], &path, VERSION_TIMEOUT);
+        let print = "head -c 200000 /dev/zero | tr '\\0' x";
+        let output = run_for_output(Path::new("/bin/sh"), &["-c", print], &path, VERSION_TIMEOUT);
         assert_eq!(output.map(|output| output.len()), Some(200_000));
     }
 
