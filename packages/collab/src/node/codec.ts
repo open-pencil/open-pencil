@@ -242,6 +242,7 @@ export function normalizeSourceMetadata(source: unknown): SourceMetadata {
   }
 }
 
+/** The valid paths of a layer's geometry, holding the bytes they were given rather than copies. */
 function normalizeGeometryPaths(value: unknown): GeometryPath[] {
   if (!Array.isArray(value)) return []
   const paths: GeometryPath[] = []
@@ -249,7 +250,7 @@ function normalizeGeometryPaths(value: unknown): GeometryPath[] {
     if (!isPlainObject(item) || !(item.commandsBlob instanceof Uint8Array)) continue
     paths.push({
       windingRule: item.windingRule === 'EVENODD' ? 'EVENODD' : 'NONZERO',
-      commandsBlob: new Uint8Array(item.commandsBlob)
+      commandsBlob: item.commandsBlob
     })
   }
   return paths

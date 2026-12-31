@@ -75,6 +75,22 @@ describe('node codec', () => {
     expect(changedFieldsFromYjs(own, ynode, ['opacity'])).not.toHaveProperty('opacity')
   })
 
+  test("copies a changed layer's geometry to its own bytes, however the layer is read", () => {
+    const own = createDefaultNode(() => 'vector:1', 'VECTOR')
+    const commandsBlob = Uint8Array.from([1, 0, 0, 0, 0, 2, 0, 0, 128, 63])
+    const shared: SceneNode = { ...own, fillGeometry: [{ windingRule: 'NONZERO', commandsBlob }] }
+    const ynode = peerLayer(share(new Y.Doc(), [shared]), 'vector:1')
+    expect(changedFieldsFromYjs(shared, ynode)).toBeNull()
+
+    const held = ynode.get('fillGeometry') as SceneNode['fillGeometry']
+    for (const read of [changedFieldsFromYjs(own, ynode), decodeNodeFromYjs(ynode)]) {
+      const blob = read?.fillGeometry?.[0]?.commandsBlob
+      expect(blob).toEqual(commandsBlob)
+      expect(blob?.buffer).not.toBe(held[0]?.commandsBlob.buffer)
+      expect(blob?.buffer.byteLength).toBe(commandsBlob.byteLength)
+    }
+  })
+
   test("keeps a Figma shader paint's reference in either form a peer writes", () => {
     const shader: Fill = {
       type: 'CUSTOM',

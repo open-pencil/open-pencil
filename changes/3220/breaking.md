@@ -1,0 +1,1 @@
+- `encodeSyncReplyFromUpdate` is removed from `@open-pencil/collab`: compress `Y.diffUpdateV2(update, stateVector)` with raw deflate instead, such as `deflateSync` from `fflate`.

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { roomStateFromSaved } from '#cloud/server/collaboration/relay/state'
 import * as Y from 'yjs'
 
-import { decodeRoomUpdate } from '@open-pencil/collab'
+import { decodeRoomUpdate, MAX_COLLAB_MESSAGE_BYTES } from '@open-pencil/collab'
 
 /** A client's document whose edits come out as separate V2 updates. */
 function client() {
@@ -46,7 +46,7 @@ describe('room state', () => {
     state.add(alice.edit((text) => text.insert(0, 'hello')))
     const reply = (peer: Y.Doc) => {
       const data = state.syncReply(Y.encodeStateVector(peer))
-      const update = decodeRoomUpdate(data, { limit: 1024, compressed: true })
+      const update = decodeRoomUpdate(data, { limit: MAX_COLLAB_MESSAGE_BYTES, compressed: true })
       if (!update) throw new Error('The reply is past the limit')
       Y.applyUpdateV2(peer, update)
       return peer.getText('t').toJSON()
