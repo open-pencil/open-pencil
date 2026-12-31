@@ -104,8 +104,9 @@ describe('tile image cache', () => {
     cache.releaseHeld({ minX: 1024, minY: 0, maxX: 1536, maxY: 512 })
     expect(cache.get(fine.key)?.image).toBe(replacement.image)
     expect(cache.get(fine.key)?.previous).toBeUndefined()
-    expect(cache.get(coarse.key)).toBeNull()
-    expect(coarse.image?.delete).toHaveBeenCalledTimes(1)
+    expect(cache.get(coarse.key)?.image).toBe(coarse.image)
+    expect(cache.fallbackCoverage(fine.key, [0.5], changed)).toBeNull()
+    expect(coarse.image?.delete).not.toHaveBeenCalled()
     expect(fine.image?.delete).toHaveBeenCalledTimes(1)
     expect(cache.get(unrelated.key)?.image).toBe(unrelated.image)
     cache.clear()
@@ -131,8 +132,11 @@ describe('tile image cache', () => {
     cache.releaseHeld({ minX: 1024, minY: 0, maxX: 1536, maxY: 512 })
     expect(cache.get(refining.key)).toMatchObject({ outdated: true, refining: true })
     cache.releaseHeld(left)
-    expect(cache.get(coarse.key)).toBeNull()
-    expect(coarse.image?.delete).toHaveBeenCalledTimes(1)
+    const leftKey = { pageId: 'page', level: 1, x: 0, y: 0 }
+    const rightKey = { pageId: 'page', level: 1, x: 1, y: 0 }
+    expect(cache.fallbackCoverage(leftKey, [0.5], left)).toBeNull()
+    expect(cache.fallbackCoverage(rightKey, [0.5], right)?.tiles[0]?.image).toBe(coarse.image)
+    expect(coarse.image?.delete).not.toHaveBeenCalled()
     expect(refining.image?.delete).not.toHaveBeenCalled()
     cache.clear()
   })
@@ -244,11 +248,129 @@ describe('tile fallback lookup', () => {
     coarser.clear()
   })
 
+  test('holds both sides of an unshown edit after another region was presented', () => {
+    const cache = new TileImageCache()
+    const left = tileAt(0.5, 0, 0)
+    const right = tileAt(0.5, 1, 0)
+    const fine = tileAt(1, 0, 0)
+    for (const rendered of [left, right, fine]) cache.install(rendered, 1)
+    cache.invalidateBounds('page', { minX: 10, minY: 10, maxX: 40, maxY: 40 }, 2)
+    cache.invalidateBounds('page', { minX: 1000, minY: 10, maxX: 1100, maxY: 40 }, 2)
+    const newLeft = tileAt(0.5, 0, 0)
+    cache.install(newLeft, 2)
+    cache.install(tileAt(1, 0, 0), 2)
+    cache.releaseHeld({ minX: 0, minY: 0, maxX: 512, maxY: 512 })
+    cache.invalidateBounds('page', { minX: 1800, minY: 10, maxX: 1840, maxY: 40 }, 3)
+    const crossing = { minX: 900, minY: 0, maxX: 1200, maxY: 100 }
+    const visible = [left.key, right.key].map((key) => ({ key, tile: cache.get(key) }))
+    const content = { minX: 0, minY: 0, maxX: 2048, maxY: 1024 }
+    const { presentation, holding } = new ChangePresentation(cache, () => 0).present(
+      (view) => resolveVisible(cache, visible, 'page', 0.5, content, view, crossing),
+      crossing
+    )
+    expect(holding).toBe(true)
+    expect(presentation.exact.map(({ tile }) => tile.image)).toEqual([left.image, right.image])
+    expect(left.image?.delete).not.toHaveBeenCalled()
+    cache.clear()
+    expect(left.image?.delete).toHaveBeenCalledTimes(1)
+  })
+
+  test('holds an unseen edit even when the revealed region has no other cached level', () => {
+    const cache = new TileImageCache()
+    const left = tileAt(0.5, 0, 0)
+    const right = tileAt(0.5, 1, 0)
+    cache.install(left, 1)
+    cache.install(right, 1)
+    const first = { minX: 10, minY: 10, maxX: 40, maxY: 40 }
+    const crossing = { minX: 1000, minY: 10, maxX: 1100, maxY: 40 }
+    cache.invalidateBounds('page', first, 2)
+    cache.invalidateBounds('page', crossing, 2)
+    const after = tileAt(0.5, 0, 0)
+    cache.install(after, 2)
+    cache.releaseHeld({ minX: 0, minY: 0, maxX: 512, maxY: 512 })
+    const content = { minX: 0, minY: 0, maxX: 2048, maxY: 1024 }
+    const changes = new ChangePresentation(cache, () => 0)
+    const present = () =>
+      changes.present(
+        (view) =>
+          resolveVisible(
+            cache,
+            [left.key, right.key].map((key) => ({ key, tile: cache.get(key) })),
+            'page',
+            0.5,
+            content,
+            view
+          ),
+        content
+      )
+    expect(present().holding).toBe(true)
+    const third = tileAt(0.5, 0, 0)
+    cache.invalidateBounds('page', first, 3)
+    cache.install(third, 3)
+    // The pixels revealed by the first edit must still be available to hold the next edit.
+    expect(present().holding).toBe(true)
+    expect(after.image?.delete).not.toHaveBeenCalled()
+    expect(cache.byteSize()).toBe(4 * 256 * 256 * 4)
+    cache.clear()
+    for (const rendered of [left, right, after, third]) {
+      expect(rendered.image?.delete).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  test('keeps an unedited half available as a fallback after the other half is shown', () => {
+    const cache = new TileImageCache()
+    const coarse = tileAt(0.5, 0, 0)
+    cache.install(coarse, 1)
+    cache.invalidateBounds('page', { minX: 10, minY: 10, maxX: 40, maxY: 40 }, 2)
+    cache.install(tileAt(1, 0, 0), 2)
+    cache.releaseHeld({ minX: 0, minY: 0, maxX: 512, maxY: 512 })
+    const key = { pageId: 'page', level: 1, x: 1, y: 0 }
+    const coverage = cache.fallbackCoverage(key, cache.fallbackLevels('page', 1))
+    expect(coverage?.complete).toBe(true)
+    expect(coverage?.tiles[0]?.image).toBe(coarse.image)
+    expect(coarse.image?.delete).not.toHaveBeenCalled()
+    cache.clear()
+    expect(coarse.image?.delete).toHaveBeenCalledTimes(1)
+  })
+
+  test('a partially shown edit retains its unseen portion across a subsequent edit', () => {
+    const cache = new TileImageCache()
+    const coarse = tileAt(0.5, 0, 0)
+    cache.install(coarse, 1)
+    const crossing = { minX: 500, minY: 10, maxX: 550, maxY: 40 }
+    cache.invalidateBounds('page', crossing, 2)
+    cache.install(tileAt(1, 0, 0), 2)
+    cache.releaseHeld({ minX: 0, minY: 0, maxX: 512, maxY: 512 })
+    cache.invalidateBounds('page', { minX: 505, minY: 10, maxX: 535, maxY: 40 }, 3)
+    const left = { pageId: 'page', level: 1, x: 0, y: 0 }
+    const right = { ...left, x: 1 }
+    expect(cache.fallbackCoverage(left, [0.5], { ...crossing, maxX: 512 })).toBeNull()
+    expect(cache.fallbackCoverage(right, [0.5], { ...crossing, minX: 512 })?.tiles[0]?.image).toBe(
+      coarse.image
+    )
+    cache.clear()
+  })
+
+  test('disposes an image only once its whole coverage is retired', () => {
+    const cache = new TileImageCache()
+    const coarse = tileAt(0.5, 0, 0)
+    cache.install(coarse, 1)
+    cache.invalidateBounds('page', { minX: 0, minY: 0, maxX: 1024, maxY: 1024 }, 2)
+    cache.releaseHeld({ minX: 0, minY: 0, maxX: 512, maxY: 1024 })
+    expect(coarse.image?.delete).not.toHaveBeenCalled()
+    cache.releaseHeld({ minX: 512, minY: 0, maxX: 1024, maxY: 1024 })
+    expect(cache.get(coarse.key)).toBeNull()
+    expect(coarse.image?.delete).toHaveBeenCalledTimes(1)
+    expect(cache.byteSize()).toBe(0)
+    cache.clear()
+    expect(coarse.image?.delete).toHaveBeenCalledTimes(1)
+  })
+
   test('stands in for a changed area only with tiles drawn after the change', () => {
     const cache = new TileImageCache()
     cache.install(tileAt(1, 0, 0), 1)
     cache.invalidateBounds('page', { minX: 0, minY: 0, maxX: 256, maxY: 256 }, 2)
-    const key = { pageId: 'page', level: 2, x: 1, y: 1 }
+    const key = { pageId: 'page', level: 2, x: 0, y: 0 }
     const levels = cache.fallbackLevels('page', 2)
     expect(cache.fallbackCoverage(key, levels, null, 'latest')).toMatchObject({
       complete: true,
@@ -397,6 +519,20 @@ describe('tile fallback lookup', () => {
     )
     // The complete level draws first; the two nearest partial levels layer over it, nearest last.
     expect(fallback?.map((entry) => entry.key.level)).toEqual([0.125, 4, 2])
+  })
+
+  test('a farther clipped level and two nearer partial levels still cover the whole tile', () => {
+    const cache = new TileImageCache()
+    cache.install(tileAt(0.125, 0, 0), 1)
+    cache.invalidateBounds('page', { minX: 10, minY: 10, maxX: 40, maxY: 40 }, 2)
+    cache.install(tileAt(2, 0, 0), 2)
+    cache.install(tileAt(4, 0, 0), 2)
+    cache.releaseHeld({ minX: 0, minY: 0, maxX: 512, maxY: 512 })
+    const key = { pageId: 'page', level: 1, x: 0, y: 0 }
+    const coverage = cache.fallbackCoverage(key, cache.fallbackLevels('page', 1))
+    expect(coverage?.complete).toBe(true)
+    expect(coverage?.tiles.map((entry) => entry.key.level)).toEqual([0.125, 4, 2])
+    cache.clear()
   })
 
   test('counts evictions of the levels it is asked to watch', () => {

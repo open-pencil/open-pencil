@@ -1,0 +1,163 @@
+import { beforeAll, expect, test } from 'bun:test'
+
+import { idleRenderer, pixelAt } from '#core-tests/canvas/renderer/tiles/helpers'
+
+import { getCanvasKit } from '@open-pencil/core/canvaskit'
+import { expectDefined } from '@open-pencil/test-support/assert'
+
+import { TileImageCache, type RenderedTile } from '#core/canvas/renderer/tiles'
+import { ChangePresentation } from '#core/canvas/renderer/tiles/changes'
+import { drawPresentation, resolveVisible } from '#core/canvas/renderer/tiles/presentation'
+
+let ck: Awaited<ReturnType<typeof getCanvasKit>>
+beforeAll(async () => {
+  ck = await getCanvasKit()
+})
+
+function tile(level: number, mark?: 'old' | 'removed' | 'crossing'): RenderedTile {
+  const surface = expectDefined(ck.MakeSurface(512, 512), 'tile surface')
+  const canvas = surface.getCanvas()
+  canvas.clear(mark === 'removed' ? ck.WHITE : ck.Color4f(0, 0, 1, 1))
+  if (mark) {
+    const paint = new ck.Paint()
+    paint.setColor(ck.RED)
+    const marks = {
+      removed: [100, 100, 200, 200] as const,
+      crossing: [500, 5, 512, 20] as const,
+      old: [5, 5, 20, 20] as const
+    }
+    const [left, top, right, bottom] = marks[mark]
+    const rect = ck.LTRBRect(left, top, right, bottom)
+    canvas.drawRect(rect, paint)
+    paint.delete()
+  }
+  surface.flush()
+  const image = surface.makeImageSnapshot()
+  surface.dispose()
+  return {
+    key: { pageId: 'page', level, x: 0, y: 0 },
+    image,
+    chunkCount: 1,
+    estimatedCost: 1,
+    renderMs: 1,
+    allocationMs: 0,
+    drawMs: 1,
+    flushMs: 0,
+    snapshotMs: 0
+  }
+}
+
+test('a partly retired exact tile fills unaffected pixels while a fresh level covers the edit', () => {
+  const cache = new TileImageCache()
+  const coarse = tile(0.5, 'old')
+  const fine = tile(1)
+  const { renderer, surface } = idleRenderer(ck, 'page', { width: 512, height: 512 })
+  const canvas = surface.getCanvas()
+  try {
+    cache.install(coarse, 1)
+    cache.invalidateBounds('page', { minX: 10, minY: 10, maxX: 40, maxY: 40 }, 2)
+    cache.install(fine, 2)
+    cache.releaseHeld({ minX: 0, minY: 0, maxX: 512, maxY: 512 })
+    const bounds = { minX: 0, minY: 0, maxX: 1024, maxY: 1024 }
+    const presentation = resolveVisible(
+      cache,
+      [{ key: coarse.key, tile: cache.get(coarse.key) }],
+      'page',
+      0.5,
+      bounds
+    )
+    canvas.clear(ck.WHITE)
+    canvas.save()
+    canvas.scale(0.5, 0.5)
+    drawPresentation(renderer, canvas, presentation)
+    canvas.restore()
+
+    expect(presentation.incompleteContent).toBe(0)
+    expect(pixelAt(ck, surface, 12, 12)).toEqual([0, 0, 255, 255])
+    expect(pixelAt(ck, surface, 300, 300)).toEqual([0, 0, 255, 255])
+  } finally {
+    cache.clear()
+    renderer.destroy()
+  }
+})
+
+test.each([
+  { minX: 0, minY: 0, maxX: 512, maxY: 512 },
+  { minX: 100, minY: 100, maxX: 200, maxY: 200 }
+])(
+  'a removed old footprint outside the new content bounds is not presented before clearing ($maxX)',
+  (viewport) => {
+    const cache = new TileImageCache()
+    const old = tile(1, 'removed')
+    const content = { minX: 300, minY: 300, maxX: 400, maxY: 400 }
+    const { renderer, surface } = idleRenderer(ck, 'page', { width: 512, height: 512 })
+    const canvas = surface.getCanvas()
+    try {
+      cache.install(old, 1)
+      cache.invalidateBounds('page', { minX: 100, minY: 100, maxX: 200, maxY: 200 }, 2)
+      const { presentation, holding } = new ChangePresentation(cache, () => 0).present(
+        (view) =>
+          resolveVisible(
+            cache,
+            [{ key: old.key, tile: cache.get(old.key) }],
+            'page',
+            1,
+            content,
+            view,
+            viewport
+          ),
+        viewport
+      )
+      canvas.clear(ck.WHITE)
+      drawPresentation(renderer, canvas, presentation)
+      expect(holding).toBe(false)
+      expect(pixelAt(ck, surface, 150, 150)).toEqual([255, 255, 255, 255])
+    } finally {
+      cache.clear()
+      renderer.destroy()
+    }
+  }
+)
+
+test('the held view combines revealed pixels with both sides of an unseen edit', () => {
+  const cache = new TileImageCache()
+  const oldLeft = tile(0.5, 'old')
+  const oldRight = tile(0.5)
+  const latestLeft = tile(0.5, 'crossing')
+  oldRight.key.x = 1
+  const bounds = { minX: 0, minY: 0, maxX: 2048, maxY: 1024 }
+  const { renderer, surface } = idleRenderer(ck, 'page', { width: 1024, height: 512 })
+  const canvas = surface.getCanvas()
+  try {
+    cache.install(oldLeft, 1)
+    cache.install(oldRight, 1)
+    cache.invalidateBounds('page', { minX: 10, minY: 10, maxX: 40, maxY: 40 }, 2)
+    cache.invalidateBounds('page', { minX: 1000, minY: 10, maxX: 1100, maxY: 40 }, 2)
+    cache.install(latestLeft, 2)
+    cache.releaseHeld({ minX: 0, minY: 0, maxX: 512, maxY: 512 })
+    const { presentation, holding } = new ChangePresentation(cache, () => 0).present(
+      (view) =>
+        resolveVisible(
+          cache,
+          [oldLeft.key, oldRight.key].map((key) => ({ key, tile: cache.get(key) })),
+          'page',
+          0.5,
+          bounds,
+          view
+        ),
+      bounds
+    )
+    canvas.clear(ck.WHITE)
+    canvas.save()
+    canvas.scale(0.5, 0.5)
+    drawPresentation(renderer, canvas, presentation)
+    canvas.restore()
+    expect(holding).toBe(true)
+    expect(pixelAt(ck, surface, 12, 12)).toEqual([0, 0, 255, 255])
+    expect(pixelAt(ck, surface, 506, 12)).toEqual([0, 0, 255, 255])
+    expect(pixelAt(ck, surface, 520, 12)).toEqual([0, 0, 255, 255])
+  } finally {
+    cache.clear()
+    renderer.destroy()
+  }
+})

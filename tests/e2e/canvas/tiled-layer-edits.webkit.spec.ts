@@ -65,7 +65,7 @@ test('zoomed moved layers match a fresh render through undo and redo', async ({
   const undone = await scene.tiledAndRedrawn()
   expect(undone.tiled.equals(undone.redrawn)).toBe(true)
   expect(undone.tiled.equals(moved.tiled)).toBe(false)
-  await page.evaluate(() => window.openPencil?.getStore?.().redoAction())
+  await scene.redo()
   const redone = await scene.tiledAndRedrawn()
   expect(redone.tiled.equals(redone.redrawn)).toBe(true)
   expect(redone.tiled.equals(moved.tiled)).toBe(true)

@@ -3,7 +3,12 @@ import { intersectVisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import { ResourceCache } from '#core/cache/resource'
 
-import { rememberTileEdit } from './edited-regions'
+import {
+  containsBounds,
+  rememberTileEdit,
+  retireTileEdits,
+  type TileEditedRegions
+} from './edited-regions'
 import {
   TILE_DEVICE_SIZE,
   tileKeysForWorldBounds,
@@ -13,7 +18,25 @@ import {
   type TileKey,
   type TileWorldBounds
 } from './geometry'
+import {
+  deleteTileImages,
+  releaseHeldImages,
+  revealHeldRegions,
+  tileImageBytes,
+  transferHeld,
+  type HeldTileImage,
+  type TileImagePiece
+} from './held-image'
 import type { RenderedTile } from './render'
+import {
+  combinedCoverageIsComplete,
+  differsBeforeChange,
+  isCompleteFallbackBase,
+  tileCoverage,
+  tileCovers,
+  tileHasCoverage,
+  tileInView
+} from './tile-view'
 
 export interface CachedTile {
   key: TileKey
@@ -37,7 +60,13 @@ export interface CachedTile {
    * still being drawn elsewhere in the view, so the view shows the change whole or not at all.
    * `missing` when there was no tile here before the change.
    */
-  previous?: { image: CKImage | null; missing?: boolean }
+  previous?: HeldTileImage
+  /** Regions of this image that changed, even if it is kept as a partial stand-in. */
+  edits?: TileEditedRegions
+  /** The returned view's holes; the image must not draw these world regions. */
+  excluded?: readonly TileWorldBounds[]
+  /** In the previous view, the already revealed pieces of newer images. */
+  revealed?: TileImagePiece[]
   /**
    * Whether a frame presented the tile at its own level. A full cache gives up tiles never shown
    * first: overscan, backdrop, and pyramid around views left behind, and the steps a zoom passed,
@@ -47,34 +76,15 @@ export interface CachedTile {
 }
 
 /**
- * Which tiles a lookup draws from: `current` only those drawn since the last change under them;
- * `previous` the page as it was before the changes still being drawn, a redrawn tile's held
- * image and an outdated tile as it is; `latest` the newest image of every tile; `unedited` those
- * of `current` and those that lack only a sharper image.
+ * Which tile regions a lookup draws from: `current` those unchanged since drawing or drawn
+ * after the change; `previous` retained images from before changes still being drawn; `latest`
+ * the newest image of each tile; `unedited` like `current` but allowing refining images.
+ * No view draws retired portions of an image.
  */
 export type TileView = 'current' | 'previous' | 'latest' | 'unedited'
 
 /** Why tiles are drawn again: what they show changed, or an image they show got sharper. */
 export type InvalidationReason = 'change' | 'refinement'
-
-/** The tile as `view` draws it, or null when the view has no image of it. */
-export function tileInView(tile: CachedTile, view: TileView): CachedTile | null {
-  if (view === 'current') return tile.outdated ? null : tile
-  if (view === 'unedited') return tile.outdated && !tile.refining ? null : tile
-  if (view === 'previous' && tile.previous) {
-    return tile.previous.missing ? null : { ...tile, image: tile.previous.image }
-  }
-  return tile
-}
-
-/** Whether the previous view draws something else for the tile than the current one. */
-export function differsBeforeChange(tile: CachedTile): boolean {
-  return tile.outdated === true || tile.previous !== undefined
-}
-
-function imageBytes(image: CKImage | null): number {
-  return image ? image.width() * image.height() * 4 : 0
-}
 
 const DEFAULT_MAX_TILE_BYTES = 128 * 1024 * 1024
 const MAXIMUM_TILE_CACHE_BYTES = 768 * 1024 * 1024
@@ -155,7 +165,7 @@ export class TileImageCache {
   /** The tiles holding the image they showed before a change that is still being drawn. */
   private readonly held = new Set<string>()
   /** Actual edited regions of each stale tile, kept until its old image can no longer be shown. */
-  private readonly edits = new Map<string, TileWorldBounds[]>()
+  private readonly edited = new Set<string>()
   /** Where each page changed since the view last showed every change whole. */
   private readonly changed = new Map<string, TileWorldBounds>()
   /**
@@ -175,9 +185,8 @@ export class TileImageCache {
           if (entry.lastUsed > this.frameStart) this.watchedEvictions.inUse++
         }
         this.forgetLevelEntry(entry)
-        this.edits.delete(tileKeyString(entry.key))
-        entry.image?.delete()
-        entry.previous?.image?.delete()
+        this.edited.delete(tileKeyString(entry.key))
+        deleteTileImages(entry)
         if (entry.previous) this.held.delete(tileKeyString(entry.key))
       }
     })
@@ -291,8 +300,8 @@ export class TileImageCache {
 
   /**
    * Cached tiles of other levels that stand in for `key`'s missing tile, scaled, in drawing
-   * order: the nearest level that covers all of the area first, then the nearer partial levels
-   * over it, nearest last, so the sharpest content ends on top and the complete level fills
+   * order: the nearest level that covers all of the area alone or with the nearer partial
+   * levels first, then those partial levels over it, nearest last, so the sharpest content ends on top and the complete level fills
    * whatever the partial ones miss. The area is the tile's overlap with `content`, the page's
    * bounds, so the page copy counts as complete under a tile that reaches past the page; a tile
    * off the page keeps its own area. The search passes over partial levels beyond the layered ones until it finds a complete one, so
@@ -318,9 +327,7 @@ export class TileImageCache {
     view: TileView = 'latest'
   ): { tiles: CachedTile[]; complete: boolean; beforeChange: boolean } | null {
     const bounds = tileWorldBounds(key)
-    // A tile off the page keeps its own area.
     const area = content ? (intersectVisualBounds(bounds, content) ?? bounds) : bounds
-    // Shrink by a hair so a boundary shared with the next tile does not ask for that tile too.
     const inset = {
       minX: area.minX + 1e-6,
       minY: area.minY + 1e-6,
@@ -336,24 +343,26 @@ export class TileImageCache {
       for (const candidate of tileKeysForWorldBounds(key.pageId, level, inset)) {
         const cached = this.get(candidate)
         const tile = cached && tileInView(cached, view)
-        if (tile) {
-          tiles.push(tile)
-          if (differsBeforeChange(tile)) beforeChange = true
-        } else complete = false
+        if (!tile || !tileHasCoverage(tile, area)) {
+          complete = false
+          continue
+        }
+        tiles.push(tile)
+        if (!tileCovers(tile, area)) complete = false
+        if (differsBeforeChange(tile, area)) beforeChange = true
       }
       if (tiles.length === 0) continue
-      if (complete) {
+      if (isCompleteFallbackBase(complete, tiles, partial, area)) {
         base = tiles
         break
       }
       if (partial.length < MAX_PARTIAL_FALLBACK_LAYERS) partial.push(tiles)
     }
     if (!base && partial.length === 0) return null
-    return {
-      tiles: [...(base ?? []), ...partial.reverse().flat()],
-      complete: base !== null,
-      beforeChange
-    }
+    const tiles = [...(base ?? []), ...partial.reverse().flat()]
+    // Clipped images can fill one another's holes at different levels.
+    const complete = base !== null || combinedCoverageIsComplete(tiles, area)
+    return { tiles, complete, beforeChange }
   }
 
   get(key: TileKey): CachedTile | null {
@@ -378,17 +387,17 @@ export class TileImageCache {
     const replaced = this.entries.peek(id)
     const previous =
       replaced && differsBeforeChange(replaced)
-        ? (replaced.previous ?? { image: replaced.image })
+        ? (replaced.previous ?? { image: replaced.image, edits: replaced.edits })
         : this.firstDrawnInChange(tile.key, replaced)
-    const edits = this.edits.get(id)
     const entry: CachedTile = {
       key: tile.key,
       image: tile.image,
       contentGeneration,
       lastUsed: ++this.clock,
-      bytes: imageBytes(tile.image) + imageBytes(previous?.image ?? null)
+      bytes: 0
     }
     if (previous) entry.previous = previous
+    entry.bytes = tileImageBytes(entry)
     // A tile drawn again where a frame showed it keeps its place among the shown ones.
     if (replaced?.shown) entry.shown = true
     if (Math.max(1, entry.bytes) > this.entries.capacity) {
@@ -398,23 +407,16 @@ export class TileImageCache {
     this.makeRoom(id, Math.max(1, entry.bytes) - (replaced ? Math.max(1, replaced.bytes) : 0))
     // The replaced tile hands its held image on, so disposing of it must not delete that image.
     if (replaced && previous) {
-      if (replaced.previous) replaced.previous = undefined
-      else replaced.image = null
+      transferHeld(replaced, previous)
       this.held.delete(id)
     }
     if (!this.entries.set(id, entry)) {
-      entry.image?.delete()
-      entry.previous?.image?.delete()
+      deleteTileImages(entry)
       return null
     }
-    if (previous) this.rememberHeld(id, edits)
+    if (previous) this.held.add(id)
     this.rememberLevelEntry(id, entry)
     return entry
-  }
-
-  private rememberHeld(id: string, edits: TileWorldBounds[] | undefined): void {
-    this.held.add(id)
-    if (edits) this.edits.set(id, edits)
   }
 
   /**
@@ -440,20 +442,15 @@ export class TileImageCache {
 
   /**
    * Lets go of the images held by tiles wholly inside `shown`, or all of them without it.
-   * Once a visible area shows an edit, old images at every level overlapping the edited area
-   * must go, or the next zoom could undo the edit on screen. Keep the coverage of edits that
-   * have not yet been shown, and images awaiting only a sharper copy.
+   * Once a visible area shows an edit whole, retire its shown portions at every level, or the
+   * next zoom could undo the edit on screen. Keep other coverage, including held images for
+   * unshown edits and images awaiting only a sharper copy.
    */
   releaseHeld(shown?: TileWorldBounds, complete = true): void {
-    const showsEdit = (id: string) =>
-      Boolean(
-        shown &&
-        complete &&
-        this.edits.get(id)?.some((region) => intersectVisualBounds(region, shown))
-      )
+    if (shown && !complete) return
     if (shown) {
       this.changesShown = true
-      if (complete) this.retireShownEdits(showsEdit)
+      this.retireShownEdits(shown)
     }
     for (const id of this.held) {
       const entry = this.entries.peek(id)
@@ -461,34 +458,57 @@ export class TileImageCache {
         this.held.delete(id)
         continue
       }
-      const bounds = tileWorldBounds(entry.key)
-      if (
-        shown &&
-        !showsEdit(id) &&
-        (bounds.minX < shown.minX ||
-          bounds.minY < shown.minY ||
-          bounds.maxX > shown.maxX ||
-          bounds.maxY > shown.maxY)
-      ) {
-        continue
-      }
-      entry.previous.image?.delete()
-      entry.previous = undefined
-      entry.bytes = imageBytes(entry.image)
-      // Set again, the same entry is weighed anew without being disposed of.
-      this.entries.set(id, entry)
-      this.held.delete(id)
-      if (!entry.outdated) this.edits.delete(id)
+      if (!shown || this.heldEditShown(entry, shown)) this.dropHeld(id, entry)
     }
-    // Every change is shown whole: tiles drawn from now on show no change in progress.
     if (this.held.size === 0) this.changed.clear()
   }
 
-  private retireShownEdits(showsEdit: (id: string) => boolean): void {
-    for (const id of this.edits.keys()) {
-      const entry = this.entries.peek(id)
-      if (entry?.outdated && !entry.refining && showsEdit(id)) this.entries.delete(id)
+  private heldEditShown(entry: CachedTile, shown: TileWorldBounds): boolean {
+    const edits = entry.previous?.edits
+    const retired = edits ? retireTileEdits(edits, shown) : []
+    if (edits?.pending.length) {
+      if (retired.length) {
+        revealHeldRegions(entry, retired)
+        this.entries.set(tileKeyString(entry.key), entry)
+      }
+      return false
     }
+    return Boolean(edits?.retired.length) || containsBounds(shown, tileWorldBounds(entry.key))
+  }
+
+  private dropHeld(id: string, entry: CachedTile): void {
+    releaseHeldImages(entry)
+    this.entries.set(id, entry)
+    this.held.delete(id)
+  }
+
+  private retireShownEdits(shown: TileWorldBounds): void {
+    for (const id of this.edited) {
+      const entry = this.entries.peek(id)
+      if (!entry?.edits) {
+        this.edited.delete(id)
+        continue
+      }
+      if (!retireTileEdits(entry.edits, shown).length) continue
+      if (entry.edits.pending.length === 0) this.edited.delete(id)
+      // A fully excluded image is useless; a partially excluded one still fills other levels.
+      if (
+        tileCoverage({ ...entry, excluded: entry.edits.retired }, tileWorldBounds(entry.key))
+          .length === 0
+      ) {
+        // Its previous image may still hold a region the frame has not presented.
+        if (!entry.previous) this.entries.delete(id)
+      }
+    }
+  }
+
+  private startAfterShownChange(): void {
+    this.changesShown = false
+    for (const id of this.held) {
+      const entry = this.entries.peek(id)
+      if (entry?.previous && !entry.previous.edits?.pending.length) this.dropHeld(id, entry)
+    }
+    if (this.held.size === 0) this.changed.clear()
   }
 
   markStale(contentGeneration: number): void {
@@ -510,11 +530,7 @@ export class TileImageCache {
     contentGeneration: number,
     reason: InvalidationReason = 'change'
   ): number {
-    if (this.changesShown) {
-      this.changesShown = false
-      this.releaseHeld()
-      this.changed.clear()
-    }
+    if (this.changesShown) this.startAfterShownChange()
     const changed = this.changed.get(pageId)
     this.changed.set(
       pageId,
@@ -534,7 +550,13 @@ export class TileImageCache {
         if (!entry.outdated) entry.contentGeneration = contentGeneration
         continue
       }
-      if (reason === 'change') rememberTileEdit(this.edits, entry.key, bounds)
+      if (reason === 'change') {
+        entry.edits = rememberTileEdit(entry.edits, entry.key, bounds)
+        if (entry.edits?.pending.length) this.edited.add(tileKeyString(entry.key))
+        if (entry.previous) {
+          entry.previous.edits = rememberTileEdit(entry.previous.edits, entry.key, bounds, true)
+        }
+      }
       entry.contentGeneration = contentGeneration - 1
       entry.refining = reason === 'refinement' && (!entry.outdated || entry.refining === true)
       entry.outdated = true
@@ -553,7 +575,7 @@ export class TileImageCache {
   clear(): void {
     this.changesShown = false
     this.changed.clear()
-    this.edits.clear()
+    this.edited.clear()
     this.entries.clear()
   }
 

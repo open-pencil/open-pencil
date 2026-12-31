@@ -1,4 +1,7 @@
-import { tileInView, type CachedTile, type TileImageCache, type TileView } from './cache'
+import { intersectVisualBounds } from '@open-pencil/scene-graph/geometry'
+
+import type { CachedTile, TileImageCache, TileView } from './cache'
+import { subtractRegions } from './edited-regions'
 import {
   MIN_TILE_LEVEL,
   TILE_DEVICE_SIZE,
@@ -12,6 +15,7 @@ import {
 } from './geometry'
 import { childTileKeys } from './render'
 import type { TileJob } from './scheduler'
+import { tileCoverage, tileCovers, tileInView } from './tile-view'
 
 export interface TilePlanOptions {
   pageId: string
@@ -159,12 +163,18 @@ export function standInLookup(
   let levels: number[] | undefined
   return (key) => {
     const own = cache.getIfPresent(key)
-    if (own && tileInView(own, view)) return true
-    levels ??= cache.fallbackLevels(pageId, level)
+    const tile = own && tileInView(own, view)
+    const bounds = tileWorldBounds(key)
+    const area = content ? (intersectVisualBounds(bounds, content) ?? bounds) : bounds
+    if (tile && tileCovers(tile, area)) return true
+    const fallbackLevels = (levels ??= cache.fallbackLevels(pageId, level))
     // A picture from before a change stands in too: every image that decodes changes the page, and
     // drawing each tile under one at once would stop the view again and again. One that covers
     // the tile only in part does not, or the rest of it would show as a hole.
-    return cache.fallbackCoverage(key, levels, content, view)?.complete === true
+    const holes = subtractRegions([area], tile ? tileCoverage(tile, area) : [])
+    return holes.every(
+      (hole) => cache.fallbackCoverage(key, fallbackLevels, hole, view)?.complete === true
+    )
   }
 }
 
@@ -180,7 +190,7 @@ function planVisibleJobs(options: TilePlanOptions, visible: TilePlan['visible'])
   for (const { key, tile } of visible) {
     if (tile?.contentGeneration === options.contentGeneration) continue
     const fallbackAvailable =
-      tile !== null ||
+      (tile !== null && !tile.edits?.retired.length) ||
       options.globalFallbackAvailable === true ||
       options.visibleFallback?.(key) === true
     jobs.push({
