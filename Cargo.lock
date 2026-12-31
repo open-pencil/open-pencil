@@ -3931,6 +3931,7 @@ dependencies = [
  "serde_json",
  "serde_with",
  "sha2 0.11.3",
+ "typed-index-collections",
 ]
 
 [[package]]
