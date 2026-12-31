@@ -279,7 +279,9 @@ describe('thumbnail from cached tiles', () => {
       destroy: () => undefined
     })
     scene.graph.images.set('decoding-image', new Uint8Array([1, 2, 3]))
-    previews.get(scene.graph, 'decoding-image', 256)
+    previews.requestDemands(scene.graph, 'decoding', [
+      { hash: 'decoding-image', edge: 256, priority: 0, area: 1 }
+    ])
     expect(decoding).toHaveLength(1)
     expect(previews.idle).toBe(false)
 

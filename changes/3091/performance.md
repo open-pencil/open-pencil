@@ -1,0 +1,1 @@
+- Image-heavy canvases prioritize previews for the visible viewport, drop stale decode work after navigation, and turn ready previews into CanvasKit images in bounded per-frame steps.

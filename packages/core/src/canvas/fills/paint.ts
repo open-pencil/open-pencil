@@ -10,7 +10,7 @@ import { makeDitheredGradient } from '#core/canvas/dither/render'
 import { hasImageAdjustments, makeAdjustedImageShader } from '#core/canvas/images/adjustments'
 import { withAdjustedImageForExport } from '#core/canvas/images/exporting'
 import { magnifiedImageShader } from '#core/canvas/images/magnified'
-import { previewEdge } from '#core/canvas/images/previews'
+import { previewEdgeForPixels, previewPixels } from '#core/canvas/images/previews'
 import { imageSampling, makeImageShader } from '#core/canvas/images/sampling'
 import { applyMeshFill, drawnMeshOf } from '#core/canvas/mesh/fill'
 import { applyPatternFill, applyPatternPlaceholder } from '#core/canvas/patterns/fill'
@@ -387,6 +387,15 @@ export function applyImageFill(
   return true
 }
 
+function previewForImage(r: SkiaRenderer, hash: string, node: SceneNode, graph: SceneGraph) {
+  if (!r.viewportImageRendering) return undefined
+  r.images.previewsDrawn = true
+  r.noteImageFillUser(hash, node.id)
+  const pixels = previewPixels(node, r.images.detailScale)
+  const preview = r.images.previews.select(graph, hash, previewEdgeForPixels(pixels))
+  if (preview) r.images.usedPreviewKeys.add(preview.key)
+  return preview
+}
 /** Sets `paint`'s shader to the image `fill` stores, decoded or previewed. */
 function applyStoredImage(
   r: SkiaRenderer,
@@ -402,18 +411,16 @@ function applyStoredImage(
   if (live?.surface === r.surface && live.nodeIds.has(node.id)) {
     return setImageShader(r, fill, node, graph, live.image, paint)
   }
-  if (r.viewportImageRendering) {
-    r.noteImageFillUser(hash, node.id)
-    r.images.previewsDrawn = true
-  }
   // The preview's resolution follows the detail the drawing is for: the viewport's scale, or a
-  // tile's level, whose chunk pictures record again when a finer tile needs more.
-  const preview = r.viewportImageRendering
-    ? r.images.previews.get(graph, hash, previewEdge(node, r.images.detailScale))
-    : undefined
+  // tile's level, whose chunk pictures record again when a finer tile needs more. Selection is
+  // read-only; the frame derives demands from fill users and schedules them after drawing.
+  const preview = previewForImage(r, hash, node, graph)
   if (r.viewportImageRendering && !preview) return false
   const key = preview?.key ?? hash
   const cached = r.images.cache.get(key)
+  // Preview bytes are turned into CanvasKit images before the frame under a bounded budget. Paint
+  // never starts that synchronous decode itself; the previous tile remains visible until ready.
+  if (preview && !cached) return false
   const encoded = decodedOnDemand(r, preview?.preview.bytes ?? graph.images.get(hash))
   let img = cached
   let temporary = false

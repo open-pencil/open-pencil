@@ -18,6 +18,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { SkiaRenderer } from '#core/canvas'
 import { applyImageFill } from '#core/canvas/fills/paint'
+import { materializeImagePreview } from '#core/canvas/images/materialize'
 import { imageSampling, type ImageSampling } from '#core/canvas/images/sampling'
 import { RenderChunkIndex, RenderChunkPictureCache } from '#core/canvas/renderer/chunks'
 
@@ -248,9 +249,13 @@ describe('image sampling of a preview', () => {
     const paint = new ck.Paint()
     cleanups.push(() => paint.delete())
     applyImageFill(renderer, node.fills[0], node, graph, paint)
+    renderer.images.previews.requestDemands(graph, 'sampling', [
+      { hash: 'image', edge: 128, priority: 0, area: 1 }
+    ])
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 0)
     })
+    expect(materializeImagePreview(renderer, graph)).toBe(true)
     expect(applyImageFill(renderer, node.fills[0], node, graph, paint)).toBe(true)
     const pixels = drawnPixels(node.width, node.height, (canvas) => {
       canvas.drawRect(ck.LTRBRect(0, 0, node.width, node.height), paint)
