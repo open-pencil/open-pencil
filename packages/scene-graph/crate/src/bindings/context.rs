@@ -2,15 +2,15 @@
 //! collection, what its variables resolve to there, which fields instances override on it, and
 //! whether Figma's saved size for it still holds.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use open_pencil_fig::Document;
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::index::RecordId;
 use open_pencil_fig::model::NodeChange;
 use open_pencil_fig::properties::Properties;
+use open_pencil_fig::{Blobs, Document};
 
 use super::layers::{Layer, Overridden};
 use super::read::consumption_entries;
@@ -27,6 +27,8 @@ pub(super) struct Context<'a> {
     /// saved size is asked about.
     under: RefCell<HashMap<RecordId, Rc<HashSet<Id>>>>,
     laid_out: RefCell<HashMap<RecordId, Rc<HashMap<Id, Id>>>>,
+    /// The document's blobs, read when a layer first asks for one; none where they cannot be.
+    blobs: OnceCell<Option<Blobs<'a>>>,
     pub(super) layers: Vec<Layer>,
 }
 
@@ -43,9 +45,17 @@ impl<'a> Context<'a> {
             properties,
             under: RefCell::default(),
             laid_out: RefCell::default(),
+            blobs: OnceCell::new(),
             layers,
         }
     }
+
+    pub(super) fn blobs(&self) -> Option<&Blobs<'a>> {
+        self.blobs
+            .get_or_init(|| self.document.blobs().ok())
+            .as_ref()
+    }
+
     pub(super) fn layer(&self, occurrence: OccurrenceId) -> &Layer {
         &self.layers[usize::from(occurrence)]
     }
@@ -174,14 +184,15 @@ impl<'a> Context<'a> {
     }
 
     /// Whether a width and height Figma saved for a layer stay: those of saved derived data, and
-    /// an instance's own, unless the modes it is placed in give a collection bound under it
-    /// another mode than the modes the document lays it out in (`differsFromDocument`).
+    /// an instance's own, unless a swap put another component in it (`laidOutAround`) or the modes
+    /// it is placed in give a collection bound under it another mode than the modes the document
+    /// lays it out in (`differsFromDocument`).
     pub(super) fn saved_size(&self, occurrence: OccurrenceId) -> bool {
         let layer = self.layer(occurrence);
         if layer.derived_size {
             return true;
         }
-        if !layer.instance || layer.record.size().is_none() {
+        if !layer.instance || layer.swapped || layer.record.size().is_none() {
             return false;
         }
         let mut placed: HashMap<Id, Id> = HashMap::new();

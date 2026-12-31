@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { codeInstanceDrawsNothing } from '@open-pencil/scene-graph/code-components'
 
 import { type PageKey, pageKeyFor } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays } from '#core/canvas/renderer/skia'
@@ -73,6 +74,7 @@ export class LabelCache {
   private components: CachedComponent[] = []
   private frames: CachedFrame[] = []
   private componentSets: CachedFrame[] = []
+  private emptyCodeInstances: CachedFrame[] = []
   private key: PageKey | null = null
 
   update(
@@ -93,6 +95,7 @@ export class LabelCache {
     this.components = []
     this.frames = []
     this.componentSets = []
+    this.emptyCodeInstances = []
   }
 
   getSections(
@@ -144,6 +147,15 @@ export class LabelCache {
     return collectVisibleLabels(graph, viewport, this.componentSets, () => ({}), preview)
   }
 
+  /** Every code instance in the viewport whose component draws nothing that shows. */
+  getEmptyCodeInstances(
+    graph: SceneGraph,
+    viewport: Viewport,
+    preview?: RenderOverlays['rotationPreview']
+  ): Array<{ node: SceneNode; absX: number; absY: number }> {
+    return collectVisibleLabels(graph, viewport, this.emptyCodeInstances, () => ({}), preview)
+  }
+
   getAllFrames(): readonly CachedFrame[] {
     return this.frames
   }
@@ -161,6 +173,7 @@ export class LabelCache {
     this.components = []
     this.frames = []
     this.componentSets = []
+    this.emptyCodeInstances = []
 
     const pageNode = graph.getNode(pageId ?? graph.rootId)
     if (!pageNode) return
@@ -202,6 +215,10 @@ export class LabelCache {
         if (hasFrameTitle(child, parentType)) {
           const origin = graph.getAbsolutePosition(childId)
           this.frames.push({ nodeId: childId, absX: origin.x, absY: origin.y })
+        }
+        if (child.type === 'COMPONENT_RENDER' && codeInstanceDrawsNothing(graph, childId)) {
+          const origin = graph.getAbsolutePosition(childId)
+          this.emptyCodeInstances.push({ nodeId: childId, absX: origin.x, absY: origin.y })
         }
         if (child.childIds.length > 0) this.walkChildren(graph, childId, insideSection)
       }

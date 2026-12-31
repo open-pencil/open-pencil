@@ -189,12 +189,7 @@ impl Resize<'_, '_> {
             return None;
         }
         let bounds = self.bounds(children, Affine::IDENTITY).unwrap_or_default();
-        // Its turn is about its center, so its new box is where its axes still draw the layers in
-        // the same place.
-        let corner = current.matrix(false) * bounds.origin();
-        let turned = sized(Point::ORIGIN, bounds.size());
-        let origin = corner - turned.turn(false).translation();
-        Some((sized(origin, bounds.size()), bounds.origin().to_vec2()))
+        Some((current.covering(bounds, false), bounds.origin().to_vec2()))
     }
 
     /// The box around the layers a group's box covers, in the axes `to_axes` takes its own to: the

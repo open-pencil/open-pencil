@@ -106,8 +106,9 @@ export function decodeStoredLibraryValue(value: unknown): unknown {
 }
 
 function cloneLibraryNode(node: SceneNode): SceneNode {
-  const cloned = structuredClone(node)
-  return Array.isArray(cloned.guides) ? cloned : { ...cloned, guides: [] }
+  // A revision from before layers had these leaves them out.
+  const added: Partial<SceneNode> = { guides: [], interactions: [] }
+  return { ...added, ...structuredClone(node) }
 }
 
 /**

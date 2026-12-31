@@ -324,6 +324,14 @@ function claimedLayer(graph: SceneGraph, instance: SceneNode, target: SceneNode)
   return differs ? { ...target, ...recorded } : target
 }
 
+function writtenOnlyOnOwnRecord(context: SceneNodeToKiwiContext, field: string): boolean {
+  const propertyId = overriddenAssignmentId(field)
+  const isSlot =
+    propertyId !== undefined &&
+    context.componentPropertyDefinitionsById.get(propertyId)?.type === 'SLOT'
+  return field === 'componentId' || isSlot
+}
+
 /**
  * Every override this instance records, as full-path claims, and the property values it gives
  * the nested instances it holds.
@@ -355,8 +363,7 @@ export function serializeRuntimePropertyOverrides(
     return layer
   }
   forEachExportedOverride(context.graph, instance, (target, field) => {
-    // The record names the component an instance shows; only its layers' swaps are claims.
-    if (target === instance && field === 'componentId') return
+    if (target === instance && writtenOnlyOnOwnRecord(context, field)) return
     const address = addressOf(target)
     if (!address) return
     const claim = overrideClaim(

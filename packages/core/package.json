@@ -86,6 +86,11 @@
       "import": "./dist/design-jsx/index.js",
       "default": "./dist/design-jsx/index.js"
     },
+    "./code-components": {
+      "types": "./dist/code-components/index.d.ts",
+      "import": "./dist/code-components/index.js",
+      "default": "./dist/code-components/index.js"
+    },
     "./specs": {
       "types": "./dist/specs/index.d.ts",
       "import": "./dist/specs/index.js",
@@ -136,6 +141,11 @@
       "types": "./dist/io/formats/html/import.d.ts",
       "import": "./dist/io/formats/html/import.js",
       "default": "./dist/io/formats/html/import.js"
+    },
+    "./io/formats/html/reader": {
+      "types": "./dist/io/formats/html/reader.d.ts",
+      "import": "./dist/io/formats/html/reader.js",
+      "default": "./dist/io/formats/html/reader.js"
     },
     "./io/formats/html/layers": {
       "types": "./dist/io/formats/html/layers.d.ts",

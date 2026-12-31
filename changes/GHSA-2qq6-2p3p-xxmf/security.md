@@ -1,0 +1,1 @@
+- Opening a `.pen` file whose theme axes combine into more than 256 themes is refused instead of exhausting memory.

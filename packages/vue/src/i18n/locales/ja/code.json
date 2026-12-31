@@ -28,5 +28,9 @@
   "sameParentToEdit": "コードを編集する前に、同じ親を持つレイヤーを選択してください。",
   "unknownProperty": "不明な OpenPencil プロパティ「{name}」です。",
   "unknownElement": "不明な OpenPencil 要素 <{name}> です。",
-  "invalidSyntax": "JSX の構文が正しくありません。"
+  "invalidSyntax": "JSX の構文が正しくありません。",
+  "componentResetProps": "プロパティをリセット",
+  "componentAddSlotFrame": "スロットにフレームを追加",
+  "renderedBy": "{component} がレンダリング",
+  "renderedHint": "読み取り専用です。変更するには、コンポーネントのソースまたはプロパティを変更してください。"
 }

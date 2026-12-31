@@ -65,6 +65,8 @@ function handle<T extends FigmaStyleType>(owner: StyleOwner, type: T, id: string
   const found = cache.get(id)
   if (found?.type === type) return found as StyleClasses[T]
   const made = new CLASSES[type](host(owner), id) as StyleClasses[T]
+  // As in Figma, a style takes no members it does not have.
+  Object.preventExtensions(made)
   cache.set(id, made)
   return made
 }

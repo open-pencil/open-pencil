@@ -176,6 +176,19 @@ impl TextStyle {
     }
 }
 
+/// The style of each UTF-16 unit, which runs count. Figma saves one for each code point; a file
+/// with more was saved with one for each unit (`styleIDsByUnit`).
+fn style_ids_by_unit(characters: &str, ids: &[u32]) -> Vec<u32> {
+    if ids.len() > characters.chars().count() {
+        return ids.to_vec();
+    }
+    characters
+        .chars()
+        .zip(ids)
+        .flat_map(|(point, id)| std::iter::repeat_n(*id, point.len_utf16()))
+        .collect()
+}
+
 /// The runs of characters that share a style of their own.
 pub(super) fn style_runs(record: &NodeChange) -> Vec<StyleRun> {
     let Some(text) = record.text_data() else {
@@ -193,11 +206,14 @@ pub(super) fn style_runs(record: &NodeChange) -> Vec<StyleRun> {
             styles.insert(id, style);
         }
     }
-    let mut ids = text.character_style_ids.clone().unwrap_or_default();
+    let characters = text.characters.as_deref().unwrap_or_default();
+    let mut ids = style_ids_by_unit(
+        characters,
+        text.character_style_ids.as_deref().unwrap_or_default(),
+    );
     // The scene graph keeps links on ranges only, so a link the text keeps for itself goes on
     // every character apart from those that name their own.
     if let Some(link) = record.hyperlink().and_then(hyperlink) {
-        let characters = text.characters.as_deref().unwrap_or_default();
         ids.resize(characters.encode_utf16().count(), 0);
         for style in styles.values_mut() {
             style.hyperlink.get_or_insert_with(|| link.clone());

@@ -7,6 +7,7 @@ import type {
   Stroke
 } from '@open-pencil/scene-graph'
 import { colorToProfileCSS, colorToSRGBHex } from '@open-pencil/scene-graph/color'
+import { svgMatrix } from '@open-pencil/scene-graph/css'
 import { computeBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import {
   gradientPoint,
@@ -51,6 +52,8 @@ export interface SVGExportContext {
   paints?: (node: SceneNode) => SVGPaintValues | undefined
   /** Measured line breaks. Without them, only explicit newlines start a new baseline. */
   textLayout?: SVGTextLayout
+  /** Texts drawn from the outlines their document saved rather than as characters in a font. */
+  savedGlyphs?: (node: SceneNode) => boolean
   /** Combined shapes of boolean operations. Without them, saved fill geometry stands in. */
   booleanOutlines?: SVGBooleanOutlines
   /** Outlines of text strokes. Without them, the stroke geometry a file saved stands in. */
@@ -227,11 +230,6 @@ function createGradientDef(
   }
 
   return null
-}
-
-/** An SVG `matrix()` for a row-major 3 × 3 transform. */
-function svgMatrix(m: Mat3): string {
-  return `matrix(${[m[0], m[3], m[1], m[4], m[2], m[5]].map((value) => round(value, 6)).join(' ')})`
 }
 
 /**

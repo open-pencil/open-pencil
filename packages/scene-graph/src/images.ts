@@ -141,10 +141,23 @@ export function svgDataURL(svg: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }
 
-/** An image's size in pixels, read from its header; null for bytes it cannot read. */
+/** The first Exif orientation that turns an image a quarter; the ones before keep its sides. */
+const FIRST_QUARTER_TURN_ORIENTATION = 5
+
+/** Whether an image's Exif orientation turns it a quarter, so it shows with its sides swapped. */
+export function isQuarterTurned(header: ImageHeader): boolean {
+  return (header.orientation ?? 1) >= FIRST_QUARTER_TURN_ORIENTATION
+}
+
+/**
+ * The size an image shows at, turned by its Exif orientation as the canvas and browsers turn it,
+ * read from its header; null for bytes it cannot read.
+ */
 export function imageSize(data: Uint8Array): Size | null {
   const header = imageHeader(data)
-  return header && { width: header.width, height: header.height }
+  if (!header) return null
+  const { width, height } = header
+  return isQuarterTurned(header) ? { width: height, height: width } : { width, height }
 }
 
 /**
@@ -161,6 +174,38 @@ export function coverImageTransform(
   const m00 = width / scale / imageWidth
   const m11 = height / scale / imageHeight
   return { m00, m01: 0, m02: (1 - m00) / 2, m10: 0, m11, m12: (1 - m11) / 2 }
+}
+
+/**
+ * Where a crop puts the whole image over its layer, both taken as unit squares; null when the
+ * paint is not a crop, or its transform cannot be inverted.
+ */
+export function cropPlacement(fill: Fill): Mat3 | null {
+  if (fill.imageScaleMode !== 'CROP' || !fill.imageTransform) return null
+  return MatrixMath.invert(MatrixMath.fromAffine(fill.imageTransform))
+}
+
+/** How many times its own size a tiled image is drawn at. */
+export function tileScale(fill: Fill): number {
+  return fill.scale && fill.scale > 0 ? fill.scale : 1
+}
+
+/**
+ * An image of `size` turned by its paint's `imageRotation`: the size of the box it then takes, and
+ * where the image goes in that box. Fill, Fit and Tile place the box; a crop holds its own turn.
+ */
+export function turnedImage(fill: Fill, size: Size): Size & { placement: Mat3 } {
+  const radians = ((fill.imageRotation ?? 0) * Math.PI) / 180
+  const cos = Math.abs(Math.cos(radians))
+  const sin = Math.abs(Math.sin(radians))
+  const width = size.width * cos + size.height * sin
+  const height = size.width * sin + size.height * cos
+  const placement = MatrixMath.multiply(
+    MatrixMath.translated(width / 2, height / 2),
+    MatrixMath.rotated(radians),
+    MatrixMath.translated(-size.width / 2, -size.height / 2)
+  )
+  return { width, height, placement }
 }
 
 /**
@@ -285,37 +330,27 @@ export function imageFillMatrix(
   imgH: number,
   size: Size = { width: imgW, height: imgH }
 ): Mat3 {
-  const scaleMode = fill.imageScaleMode ?? 'FILL'
-  if (scaleMode === 'CROP' && fill.imageTransform) {
-    const t = fill.imageTransform
-    const inverse = MatrixMath.invert(MatrixMath.fromAffine(t))
-    if (inverse)
-      return MatrixMath.multiply(
-        MatrixMath.scaled(node.width, node.height),
-        inverse,
-        MatrixMath.scaled(1 / imgW, 1 / imgH)
-      )
-  }
+  const crop = cropPlacement(fill)
+  if (crop)
+    return MatrixMath.multiply(
+      MatrixMath.scaled(node.width, node.height),
+      crop,
+      MatrixMath.scaled(1 / imgW, 1 / imgH)
+    )
 
-  const radians = ((fill.imageRotation ?? 0) * Math.PI) / 180
-  const cos = Math.abs(Math.cos(radians))
-  const sin = Math.abs(Math.sin(radians))
-  const turnedW = size.width * cos + size.height * sin
-  const turnedH = size.width * sin + size.height * cos
+  const { width, height, placement } = turnedImage(fill, size)
   const turned = MatrixMath.multiply(
-    MatrixMath.translated(turnedW / 2, turnedH / 2),
-    MatrixMath.rotated(radians),
-    MatrixMath.translated(-size.width / 2, -size.height / 2),
+    placement,
     MatrixMath.scaled(size.width / imgW, size.height / imgH)
   )
-  if (scaleMode === 'TILE') {
-    const scale = fill.scale && fill.scale > 0 ? fill.scale : 1
+  if (fill.imageScaleMode === 'TILE') {
+    const scale = tileScale(fill)
     return MatrixMath.multiply(MatrixMath.scaled(scale, scale), turned)
   }
-  const fit = scaleMode === 'FIT'
-  const scale = (fit ? Math.min : Math.max)(node.width / turnedW, node.height / turnedH)
+  const fit = fill.imageScaleMode === 'FIT'
+  const scale = (fit ? Math.min : Math.max)(node.width / width, node.height / height)
   return MatrixMath.multiply(
-    MatrixMath.translated((node.width - turnedW * scale) / 2, (node.height - turnedH * scale) / 2),
+    MatrixMath.translated((node.width - width * scale) / 2, (node.height - height * scale) / 2),
     MatrixMath.scaled(scale, scale),
     turned
   )

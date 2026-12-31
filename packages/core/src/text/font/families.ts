@@ -128,7 +128,7 @@ export function paragraphSourceFamilies(
 }
 
 /** `style` of `family` by the names CanvasKit draws it under: its own file, then its shards. */
-function renderFamilies(family: string, style: string): string[] {
+export function renderFamilies(family: string, style: string): string[] {
   return [
     fontManager.renderFamily(family, style),
     ...fontManager.renderShardFamilies(family, style)
