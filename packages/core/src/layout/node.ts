@@ -8,11 +8,11 @@ import {
   layoutSizingInParent,
   MAX_LAYOUT_LENGTH,
   relativeBasisSize,
-  resolveRelativeSize
+  resolveRelativeSize,
+  ownAxisAlong,
+  turnOf
 } from '@open-pencil/scene-graph/layout'
 import { type AlignContent, type AlignItems, LayoutNode } from '@open-pencil/taffy'
-
-import { ownAxisAlong, turnOf } from './turn/kind'
 
 /**
  * A layout node with auto layout's defaults where they differ from CSS's, as Figma lays layers

@@ -1,4 +1,4 @@
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneNode } from '../types'
 
 /** Turns read from a file's transform carry float noise, such as 90.0000025 for a quarter. */
 const TURN_TOLERANCE_DEGREES = 0.01
@@ -10,6 +10,7 @@ function nearMultipleOf(degrees: number, step: number): boolean {
   return Math.min(rest, step - rest) < TURN_TOLERANCE_DEGREES
 }
 
+/** How a layer is turned off its parent's axes, which its own layout then follows. */
 export function turnOf(node: Pick<SceneNode, 'rotation' | 'skew'>): Turn {
   // A skewed layer takes the box around its corners, as one turned off its axes does.
   if (node.skew !== 0) {

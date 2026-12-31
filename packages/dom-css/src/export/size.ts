@@ -2,6 +2,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   enforcedAspectRatio,
   heldHugAxes,
+  keepsOwnAxes,
   layoutSizingInParent
 } from '@open-pencil/scene-graph/layout'
 
@@ -45,7 +46,7 @@ export function addSize(
     (!hugs(node, axis) || held.includes(axis)) &&
     !stretches(node, parent, axis) &&
     !(placed && constraintSizes(node, placed.parent, axis, preview))
-  if (sized('width')) style.width = css('width', px(node.width))
+  if (sized('width') || countsOwnWidth(node, parent)) style.width = css('width', px(node.width))
   if (sized('height')) style.height = css('height', px(node.height))
   // A relative size is its share whatever else sizes the axis: `%` of the parent, or `vw` and
   // `vh`, the top-level frame being the page's viewport. Preview sizes a share of the viewport
@@ -71,18 +72,34 @@ export function stretches(
   axis: 'width' | 'height'
 ): boolean {
   const sizing = layoutSizingInParent(parent, node, axis === 'width' ? 'HORIZONTAL' : 'VERTICAL')
-  if (sizing !== 'FILL' || !parent) return false
+  if (sizing !== 'FILL' || !parent || !keepsOwnAxes(node)) return false
   if (parent.layoutMode === 'GRID') return true
   const mainAxis = parent.layoutMode === 'HORIZONTAL' ? 'width' : 'height'
   return axis !== mainAxis
 }
 
+/**
+ * Whether a layer that fills across a hugging column counts toward the hug at its own width, as
+ * auto layout counts one of a fixed size. CSS would count its content, which may run past it, as a
+ * row of cards that scrolls does. Its width is then what the column hugs, and a minimum of the
+ * whole column, which counts for nothing while the column is measured, still fills it.
+ */
+function countsOwnWidth(node: SceneNode, parent: SceneNode | undefined): boolean {
+  if (parent?.layoutMode !== 'VERTICAL' || !hugs(parent, 'width')) return false
+  if (node.type === 'TEXT' || node.maxWidth !== null || node.relativeWidth !== null) return false
+  return node.width > 0 && !hugs(node, 'width') && stretches(node, parent, 'width')
+}
+
 export function addSizeConstraints(
   style: DesignStyleDeclaration,
   node: SceneNode,
+  parent: SceneNode | undefined,
   css: FieldCSS
 ): void {
-  if (node.minWidth !== null) style['min-width'] = css('minWidth', px(node.minWidth))
+  const minWidth = node.minWidth === null ? null : css('minWidth', px(node.minWidth))
+  if (countsOwnWidth(node, parent))
+    style['min-width'] = minWidth === null ? '100%' : `max(100%, ${minWidth})`
+  else if (minWidth !== null) style['min-width'] = minWidth
   if (node.maxWidth !== null) style['max-width'] = css('maxWidth', px(node.maxWidth))
   if (node.minHeight !== null) style['min-height'] = css('minHeight', px(node.minHeight))
   if (node.maxHeight !== null) style['max-height'] = css('maxHeight', px(node.maxHeight))

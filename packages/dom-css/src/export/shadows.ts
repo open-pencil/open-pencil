@@ -1,6 +1,7 @@
 import { once } from 'es-toolkit/function'
 
 import type { ColorProfile, SceneNode } from '@open-pencil/scene-graph'
+import { isTransformed } from '@open-pencil/scene-graph/coordinate'
 import { layerTracks, motionTarget } from '@open-pencil/scene-graph/motion'
 
 import { SHADOW_CARRIER_ATTRIBUTE } from '../shadow-carrier'
@@ -42,8 +43,7 @@ function movesOrFades(node: SceneNode): boolean {
 function makesStackingContext(motion: MotionProjection, node: SceneNode): boolean {
   const { graph } = motion
   return (
-    node.rotation !== 0 ||
-    node.skew !== 0 ||
+    isTransformed(node) ||
     node.opacity < 1 ||
     blursInCSS(node.effects) ||
     movesOrFades(node) ||
