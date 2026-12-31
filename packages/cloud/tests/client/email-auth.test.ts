@@ -52,6 +52,7 @@ describe('signing in to Cloud with an email and password', () => {
 
   test('leaves the window where it is when a second step is due', async () => {
     const page = { location: { href: 'tauri://localhost/' } }
+    const realWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
     Object.defineProperty(globalThis, 'window', { value: page, configurable: true })
     try {
       const { fetch } = answering({ twoFactorRedirect: true })
@@ -60,7 +61,8 @@ describe('signing in to Cloud with an email and password', () => {
 
       expect(page.location.href).toBe('tauri://localhost/')
     } finally {
-      Reflect.deleteProperty(globalThis, 'window')
+      if (realWindow) Object.defineProperty(globalThis, 'window', realWindow)
+      else Reflect.deleteProperty(globalThis, 'window')
     }
   })
 
