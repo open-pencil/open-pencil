@@ -181,6 +181,27 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('RECTANGLE')
   })
 
+  test('holds the zoom while Mod+Space is down and transitions smoothly with Space', () => {
+    const editor = mountKeyboard()
+    const modCode = detectPlatform() === 'mac' ? 'MetaLeft' : 'ControlLeft'
+    press('KeyR')
+    // Mod+Space directly enters ZOOM and restores the previous tool on Space release.
+    expect(press('Space', { key: ' ', ...mod() })).toBe(true)
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('Space', { key: ' ', ...mod() }, 'keyup')
+    expect(editor.state.activeTool).toBe('RECTANGLE')
+
+    // Holding Space first (HAND), then pressing Mod switches to ZOOM; releasing Mod returns to HAND.
+    press('Space', { key: ' ' })
+    expect(editor.state.activeTool).toBe('HAND')
+    press(modCode, mod())
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press(modCode, {}, 'keyup')
+    expect(editor.state.activeTool).toBe('HAND')
+    press('Space', { key: ' ' }, 'keyup')
+    expect(editor.state.activeTool).toBe('RECTANGLE')
+  })
+
   test('holds the zoom by the letter Z, wherever the layout puts it', () => {
     const editor = mountKeyboard()
     press('KeyW', { key: 'z' })

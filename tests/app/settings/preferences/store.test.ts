@@ -125,6 +125,17 @@ describe('parseAppPreferences', () => {
     }
   })
 
+  test('enables scrubby zoom by default unless turned off in stored preferences', () => {
+    expect(DEFAULT_APP_PREFERENCES.navigation.scrubbyZoom).toBe(true)
+    expect(parseAppPreferences({}).navigation.scrubbyZoom).toBe(true)
+    expect(parseAppPreferences({ navigation: { scrubbyZoom: false } }).navigation.scrubbyZoom).toBe(
+      false
+    )
+    for (const scrubbyZoom of [undefined, null, 'false', 0, 1]) {
+      expect(parseAppPreferences({ navigation: { scrubbyZoom } }).navigation.scrubbyZoom).toBe(true)
+    }
+  })
+
   test('follows the installed build’s update channel unless one was chosen', () => {
     expect(parseAppPreferences({ updates: { channel: 'nightly' } }).updates.channel).toBe('nightly')
     expect(parseAppPreferences({ updates: { channel: 'stable' } }).updates.channel).toBe('stable')
