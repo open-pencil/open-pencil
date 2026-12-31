@@ -14,6 +14,12 @@ use crate::kiwi::{Reader, Result, Schema, Span};
 /// No entry.
 pub const NONE: u32 = u32::MAX;
 
+/// Whether a saved `uniformScaleFactor` is a scale: finite and above zero. An instance with any
+/// other is placed at its component's size.
+pub fn is_scale(factor: f64) -> bool {
+    factor.is_finite() && factor > 0.0
+}
+
 /// A record's position in the index's records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(transparent)]
@@ -129,7 +135,7 @@ pub struct Record {
     pub ty: u32,
     pub flags: RecordFlags,
     /// The uniform scale an instance is placed at (`symbolData.uniformScaleFactor`), else 1, as
-    /// for one that is no scale: not finite, or not above zero.
+    /// for one that is no scale ([`is_scale`]).
     pub scale: f32,
     /// The library key and version a variable, collection, or style is published under, which
     /// references from other files name it by.
@@ -837,7 +843,7 @@ impl<'a> Walk<'a> {
                         out.component = reader.guid()?;
                     } else if field == ids.sd_scale {
                         let scale = reader.float()?;
-                        if scale.is_finite() && scale > 0.0 {
+                        if is_scale(f64::from(scale)) {
                             out.scale = scale;
                         }
                     } else if field == ids.sd_overrides {

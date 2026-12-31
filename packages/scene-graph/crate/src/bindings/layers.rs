@@ -9,7 +9,7 @@ use open_pencil_fig::Document;
 use open_pencil_fig::expand::{
     Expansion, Layer as Applied, OccurrenceFlags, OccurrenceId, Source, Step,
 };
-use open_pencil_fig::index::RecordId;
+use open_pencil_fig::index::{RecordId, is_scale};
 use open_pencil_fig::model::{NodeChange, NodeField, NodeType};
 use open_pencil_fig::properties::{Properties, keeps};
 use typed_index_collections::TiVec;
@@ -137,6 +137,7 @@ pub(super) fn layers(
             record
                 .symbol_data()
                 .and_then(|symbol| symbol.uniform_scale_factor)
+                .filter(|factor| is_scale(*factor))
                 .unwrap_or(1.0)
         };
         let mut scales = Vec::new();
