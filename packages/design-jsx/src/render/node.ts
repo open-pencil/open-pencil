@@ -10,6 +10,7 @@ import { clearSlotContent } from '@open-pencil/scene-graph/slots'
 
 import type { RekaScope } from '../behaviours'
 import { renderRekaNode } from '../behaviours/render'
+import { CODE_COMPONENT_ELEMENT, drawCodeComponent } from '../code-components'
 import { componentIdNamed, renderInstanceNode } from '../components/instances'
 import { bindProperties, inferComponentSetProperties } from '../components/properties'
 import { instanceSlotFills } from '../components/slots'
@@ -436,6 +437,43 @@ async function renderSpecElement<Artwork>(
 }
 
 /**
+ * `<CodeComponent>`: the code instance with its component, its sublayers drawn by the engine's
+ * `codeComponent` service. The layers between its tags are its slot content, each in the slot its
+ * `slot` prop names or the default one. Where components cannot run it stays undrawn, to be
+ * drawn by an editor that opens the document.
+ */
+async function renderCodeComponentElement<Artwork>(
+  services: DesignJSXServices<Artwork>,
+  graph: SceneGraph,
+  tree: TreeNode,
+  parentId: string,
+  context: RenderContext | undefined,
+  render: (child: TreeNode, instanceId: string) => Promise<SceneNode>
+): Promise<SceneNode> {
+  const element = elementOwnLayer(CODE_COMPONENT_ELEMENT)
+  if (!element) throw new Error('<CodeComponent> is not defined')
+  if (tree.children.some((child) => typeof child === 'string' && child.trim() !== ''))
+    throw new Error('<CodeComponent> holds layers, not text: put the text in a <Text>')
+  const instance = renderOwnLayerElement(graph, tree, parentId, element, context)
+  try {
+    const content = tree.children.filter(isTreeNode)
+    const layers = await renderChildren(graph, content, instance.id, context, (child) =>
+      render(child, instance.id)
+    )
+    const drawn = await drawCodeComponent(services, graph, instance, content, layers)
+    if (!drawn)
+      context?.warnings.push(
+        `<CodeComponent> "${instance.name}" is not drawn here: components render in the editor, which draws it when the document opens.`
+      )
+  } catch (error) {
+    // A component that fails to compile or mount leaves no layer behind, as a failed binding.
+    graph.deleteNode(instance.id)
+    throw error
+  }
+  return instance
+}
+
+/**
  * The elements rendered their own way rather than as the layer their definition names, or null
  * for any other element.
  */
@@ -457,6 +495,16 @@ function renderOwnElement<Artwork>(
       )
     case SPEC_ELEMENT:
       return renderSpecElement(services, graph, tree, parentId, context)
+    case CODE_COMPONENT_ELEMENT:
+      return renderCodeComponentElement(
+        services,
+        graph,
+        tree,
+        parentId,
+        context,
+        (child, instanceId) =>
+          renderNode(services, graph, child, instanceId, onNode, undefined, context)
+      )
     default: {
       const element = elementOwnLayer(tree.type)
       return element

@@ -28,5 +28,9 @@
   "sameParentToEdit": "Sélectionnez des calques ayant le même parent avant de modifier le code.",
   "unknownProperty": "Propriété OpenPencil inconnue : « {name} ».",
   "unknownElement": "Élément OpenPencil inconnu : <{name}>.",
-  "invalidSyntax": "Syntaxe JSX non valide."
+  "invalidSyntax": "Syntaxe JSX non valide.",
+  "componentResetProps": "Réinitialiser les propriétés",
+  "componentAddSlotFrame": "Ajouter un cadre au slot",
+  "renderedBy": "Rendu par {component}",
+  "renderedHint": "Lecture seule. Pour le modifier, changez la source ou les propriétés du composant."
 }

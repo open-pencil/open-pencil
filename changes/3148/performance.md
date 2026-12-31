@@ -1,0 +1,1 @@
+- Pages with many nested component instances open faster.

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { combinedSet } from '#fig-tests/helpers/combined-set'
 import { propertyBinding } from '#fig-tests/helpers/component-props'
 import {
   instanceOf,
@@ -109,6 +110,17 @@ describe('the scene graph crate keeps what the reader keeps of each record', () 
       expect(kept(id).fig.rawNodeFields).not.toHaveProperty('derivedSymbolData')
     }
     expect(kept('I1:6;1:5').fig.rawNodeFields).toEqual({})
+  })
+
+  test("a variant's own icon the file lacks, not the set's default it differs from", async () => {
+    const kept = await sourcesIn(
+      combinedSet().map((saved) =>
+        saved.guid?.localID === 54 ? { ...saved, ...instanceOf(MISSING) } : saved
+      )
+    )
+    expect(kept('1:54').fig.rawNodeFields).toEqual({ symbolData: { symbolID: guid(MISSING) } })
+    expect(kept('1:44').fig.rawNodeFields).toEqual({})
+    expect(kept('I1:70;1:54').fig.rawNodeFields).toEqual({})
   })
 
   test("a variant's copies of its set's properties", async () => {

@@ -1,0 +1,1 @@
+- `.fig` files and Cloud documents that saved a pasted component twice open again instead of failing with "Duplicate source node", and the next save repairs them.

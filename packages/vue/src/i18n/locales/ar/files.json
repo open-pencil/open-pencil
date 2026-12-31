@@ -18,6 +18,7 @@
   "preparationResolvingFallbacks": "جارٍ إنهاء الطباعة",
   "preparationLayout": "جارٍ حساب التخطيط",
   "preparationDrawingShaders": "جارٍ رسم المظللات",
+  "preparationDrawingComponents": "جارٍ رسم المكوّنات",
   "preparationPreparingRender": "جارٍ تجهيز اللوحة",
   "importToCanvas": "استيراد إلى لوحة الرسم",
   "openURLHeading": "فتح من عنوان URL",

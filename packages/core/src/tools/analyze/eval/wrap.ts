@@ -1,5 +1,6 @@
 import { type Node, parse } from 'acorn'
 
+import { recordScriptUndo } from '#core/editor/history/script'
 import type { FigmaAPI } from '#core/figma-api'
 import { loadSVGStyles } from '#core/io/formats/svg/styles/engine'
 import { OpenPencilAPI } from '#core/openpencil-api'
@@ -46,14 +47,22 @@ type AsyncFunctionConstructor = new (...args: string[]) => (...args: unknown[]) 
  * Compile a script for a document: it sees the `figma` global, the Figma Plugin API, and the
  * `openpencil` global, what OpenPencil adds to it, both over the same document. The engine SVG
  * stylesheets need is loaded first, since `figma.createNodeFromSvg` returns at once, as Figma's
- * does, with no chance to load it.
+ * does, with no chance to load it. Scripts are strict, as Figma's own plugins bundled as modules
+ * are, so setting a member a node does not have, or cannot change, throws rather than passing by.
  */
 export function compileScript(code: string): (figma: FigmaAPI) => Promise<unknown> {
   const AsyncFunction = Object.getPrototypeOf(async () => undefined)
     .constructor as AsyncFunctionConstructor
-  const run = new AsyncFunction('figma', 'openpencil', wrapEvalCode(code))
+  const run = new AsyncFunction('figma', 'openpencil', `'use strict';${wrapEvalCode(code)}`)
+  // Recording costs a copy of each layer edited, so only a script that can undo pays for it.
+  const undoes = code.includes('triggerUndo')
   return async (figma) => {
     await loadSVGStyles()
-    return run(figma, new OpenPencilAPI(figma))
+    const stopRecording = undoes ? recordScriptUndo(figma, figma.currentPageId) : undefined
+    try {
+      return await run(figma, new OpenPencilAPI(figma))
+    } finally {
+      stopRecording?.()
+    }
   }
 }

@@ -6,6 +6,7 @@ export {
 export type { NodeEditCapability } from './capabilities'
 export {
   FixedLayersError,
+  InspectedLayerError,
   MoveOnlyLayersError,
   ReadOnlyDocumentError,
   RefusedEditError
@@ -45,7 +46,7 @@ export {
   type ShaderHandle
 } from './handles/shader'
 export type { SelectionSpacing } from './alignment'
-export type { MovePlace } from './undo'
+export { discardDuplicates, type MovePlace } from './undo'
 export type { AttachModifiers } from './connectors/attach'
 export {
   replaceSelectionColor,
