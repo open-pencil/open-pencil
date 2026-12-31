@@ -118,7 +118,7 @@ describe('room log', () => {
     await opened.log.save()
     const saved = await store.load(room)
     expect(saved.updates).toEqual([])
-    expect(saved.snapshot?.byteLength).toBeGreaterThan(10_000)
+    expect(saved.snapshot?.update.byteLength).toBeGreaterThan(10_000)
   })
 
   test('keeps a refused save for the next one, which writes a snapshot', async () => {
@@ -233,5 +233,28 @@ describe('room log', () => {
     alice.document.getText('t').insert(3, 'def')
     expect(log.compactWith(Y.encodeStateAsUpdateV2(alice.document))).toBe(false)
     expect(state.encode()).toBe(held)
+  })
+
+  test('opens a V2 snapshot with the updates logged after it, and saves it as V1', async () => {
+    const memory = memoryStateStore()
+    const { log } = await openLog(memory.store)
+    const alice = editor()
+    alice.type(log, 'a')
+    await log.save()
+    // A newer server folded the room as V2 before this one took over.
+    const update = Y.encodeStateAsUpdateV2(alice.document)
+    await memory.store.compact(room, 1, { format: 'v2', update })
+
+    const opened = await openRoomLog(memory.store, room, limits)
+    alice.type(opened.log, 'b')
+    await opened.log.save()
+    const reopened = await openRoomLog(memory.store, room, limits)
+    expect((await memory.store.load(room)).updates).toHaveLength(1)
+    expect(textOf(reopened.state)).toBe('ab')
+
+    alice.edit(reopened.log, (text) => text.delete(0, 1))
+    await reopened.log.save({ closing: true })
+    expect((await memory.store.load(room)).snapshot?.format).toBe('v1')
+    expect(textOf((await openRoomLog(memory.store, room, limits)).state)).toBe('b')
   })
 })
