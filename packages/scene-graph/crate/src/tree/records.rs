@@ -15,12 +15,12 @@ impl Tree<'_> {
     ) -> open_pencil_fig::Result<()> {
         for (part, expanded) in self.parts.iter().enumerate() {
             let properties = self.document.properties(&expanded.expansion)?;
-            for (at, layer) in expanded.layers.iter().enumerate() {
+            for (at, layer) in expanded.layers.iter_enumerated() {
                 let Some(layer) = *layer else { continue };
                 // A layer two expansions place is converted from the one that made it.
                 if let Source::Placed(place) = self[layer].source
                     && place.part == part
-                    && usize::from(place.occurrence) == at
+                    && place.occurrence == at
                 {
                     visit(layer, &properties.of(place.occurrence)?);
                 }
