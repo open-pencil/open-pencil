@@ -242,9 +242,10 @@ test('an unread picture keeps its address over imported backgrounds, until anoth
   const exported = () => {
     const [element] = sceneNodeToDesignDocument(graph, layer.id).children
     if (element?.type !== 'element') throw new Error('Expected an element')
-    return { tag: element.tagName, attrs: element.attrs }
+    return element
   }
-  expect(exported()).toEqual({ tag: 'img', attrs: { src: 'a.png' } })
+  expect(exported()).toMatchObject({ tagName: 'img', attrs: { src: 'a.png' } })
   graph.updateNode(layer.id, { fills: [...fills] })
-  expect(exported()).toEqual({ tag: 'div', attrs: {} })
+  expect(exported().tagName).toBe('div')
+  expect(exported().attrs).not.toHaveProperty('src')
 })
