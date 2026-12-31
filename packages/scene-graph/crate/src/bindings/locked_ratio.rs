@@ -8,6 +8,7 @@ use open_pencil_fig::model::{
 use super::context::Context;
 use super::fields::{Field, Target};
 use super::layers::is_text;
+use crate::convert::Grid;
 use crate::records::UNSIZED_LAYER_SIDE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,9 +18,11 @@ enum Axis {
 }
 
 /// The primary axis a layer lays its children out along; a grid's is horizontal.
+/// A grid the scene cannot hold is a plain frame, which has none.
 fn auto_layout_axis(record: &NodeChange) -> Option<Axis> {
     match record.stack_mode()? {
-        StackMode::Horizontal | StackMode::Grid => Some(Axis::Horizontal),
+        StackMode::Horizontal => Some(Axis::Horizontal),
+        StackMode::Grid => Grid::of(record).map(|_| Axis::Horizontal),
         StackMode::Vertical => Some(Axis::Vertical),
         _ => None,
     }
