@@ -90,7 +90,9 @@ export function createCloudAuthClient(
     baseURL: discovery.authURL,
     plugins: [
       deviceAuthorizationClient(),
-      twoFactorClient({ twoFactorPage: '/auth/two-factor' }),
+      // No `twoFactorPage`: Better Auth would load it in this window, and the desktop app has none.
+      // Callers take the second step from the `two-step` status.
+      twoFactorClient(),
       passkeyClient()
     ],
     fetchOptions: {
