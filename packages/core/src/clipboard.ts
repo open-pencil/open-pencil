@@ -34,9 +34,11 @@ import { randomInt } from '@open-pencil/std/random'
 import {
   assignComponentPropertyGuids,
   collectComponentPropertyIds,
+  partitionWholePropertyIds
+} from '#core/io/formats/fig/export/property-ids'
+import {
   firstUnclaimedLocalId,
   layerSourceGuids,
-  partitionWholePropertyIds,
   renamedBehaviourPluginData
 } from '#core/io/formats/fig/export/setup'
 import {
