@@ -83,8 +83,15 @@ export interface StoredLibraryLatestManifest {
   summary: LibrarySummary
 }
 
-/** A library's version its reader already holds, checked when it was first read, or null. */
-export type HeldLibraryRevision = (revisionId: string) => Promise<ComponentLibraryRevision | null>
+/**
+ * A library's version its reader already holds, read and checked from the file with this checksum,
+ * or null. The revision's ID alone doesn't tell: it leaves out the library's name, and two places
+ * can publish the same assets under one library ID.
+ */
+export type HeldLibraryRevision = (
+  revisionId: string,
+  checksum: string
+) => Promise<ComponentLibraryRevision | null>
 
 export interface LibraryCatalog {
   listLibraries(): Promise<LibrarySummary[]>

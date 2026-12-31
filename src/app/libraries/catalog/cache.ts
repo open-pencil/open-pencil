@@ -57,6 +57,8 @@ interface StoredLibraryRevision {
   libraryId: string
   revisionId: string
   revision: SerializedComponentLibraryRevision
+  /** The checksum of the file it was read from; none for one read from a document. */
+  checksum?: string
 }
 
 interface LocalLibraryDatabase extends DBSchema {
@@ -77,6 +79,8 @@ interface LocalLibraryDatabase extends DBSchema {
  */
 export class LibraryRevisionCache {
   readonly #database: AppDatabase<LocalLibraryDatabase>
+  /** The checksum of the file each version was read from, for one kept again without it. */
+  readonly #checksums = new WeakMap<ComponentLibraryRevision, string>()
 
   constructor(databaseName = DATABASE_NAME) {
     this.#database = connectAppDatabase({ ...libraryDatabase, name: databaseName })
@@ -104,23 +108,43 @@ export class LibraryRevisionCache {
     return deserializeLibraryRevision(stored.revision)
   }
 
+  /** A version read before from the file with `checksum`, or null. */
+  async getRevisionOfFile(
+    libraryId: string,
+    revisionId: string,
+    checksum: string
+  ): Promise<ComponentLibraryRevision | null> {
+    const database = await this.#database.open()
+    const stored = await database.get('revisions', [libraryId, revisionId])
+    if (stored?.checksum !== checksum) return null
+    const revision = deserializeLibraryRevision(stored.revision)
+    this.#checksums.set(revision, checksum)
+    return revision
+  }
+
   /** Closes this machine's connection to the cache; the next read opens it again. */
   close(): Promise<void> {
     return this.#database.close()
   }
 
-  /** Keeps a version read from its library, and with `latestAt` as the newest read there. */
+  /**
+   * Keeps a version read from its library, and with `latestAt` as the newest read there.
+   * `checksum` is that of the file it was read from.
+   */
   async cacheRevision(
     revision: ComponentLibraryRevision,
-    latestAt: LibraryLocation | null = null
+    latestAt: LibraryLocation | null = null,
+    checksum = this.#checksums.get(revision)
   ): Promise<void> {
+    if (checksum) this.#checksums.set(revision, checksum)
     const database = await this.#database.open()
     const transaction = database.transaction(['latest', 'revisions'], 'readwrite')
     const manifest = revision.manifest
     await transaction.objectStore('revisions').put({
       libraryId: manifest.libraryId,
       revisionId: manifest.revisionId,
-      revision: serializeLibraryRevision(revision)
+      revision: serializeLibraryRevision(revision),
+      checksum
     })
     if (latestAt) {
       await transaction

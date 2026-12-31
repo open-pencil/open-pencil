@@ -166,13 +166,37 @@ describe('Cloud library catalog', () => {
     )
   })
 
+  test('reads a library another workspace publishes alike by its own name', async () => {
+    const cache = isolatedLibraryCache()
+    const read = async (workspaceId: string, name: string) => {
+      const { catalog } = catalogFor(memoryWorkspace(), workspaceId)
+      const input = { libraryId: 'kit', name, graph: sourceGraph() }
+      const { revisionId } = (await catalog.publishRevision(input)).manifest
+      const service = new LibraryService(undefined, cache)
+      service.places.useWorkspaces(() => ({
+        catalog,
+        location: { kind: 'cloud', origin: 'https://cloud.example.com', workspaceId }
+      }))
+      const editor = createEditorStore()
+      await service.refresh(editor)
+      const { manifest } = await service.catalogOf(editor).getRevision('kit', revisionId)
+      editor.dispose()
+      return manifest
+    }
+    const first = await read('first', 'Kit')
+    const second = await read('second', 'Other kit')
+
+    expect(second.revisionId).toBe(first.revisionId)
+    expect([first.name, second.name]).toEqual(['Kit', 'Other kit'])
+  })
+
   test('keeps a version it read once, and reads it from this computer after a reload', async () => {
     const workspace = memoryWorkspace()
     const { catalog } = catalogFor(workspace, 'design-system')
     await catalog.publishRevision({ libraryId: 'kit', name: 'Kit', graph: sourceGraph() })
     const cache = isolatedLibraryCache()
     const kept = spyOn(cache, 'cacheRevision')
-    const read = spyOn(cache, 'getRevision')
+    const read = spyOn(cache, 'getRevisionOfFile')
     // Each has nothing in memory, as the app after a reload.
     const session = () => {
       const service = new LibraryService(undefined, cache)

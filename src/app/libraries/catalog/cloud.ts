@@ -73,8 +73,8 @@ export function cloudLibrarySummary(library: CloudLibrary): LibrarySummary {
 
 /**
  * The revision of `libraryId` a Cloud server's download names, read and checked against its
- * checksum and the library asked for. A version never changes once published, so one `held` has
- * is not parsed and hashed again, which takes far longer than checking the file.
+ * checksum and the library asked for. One `held` has from the same file is not parsed and hashed
+ * again, which takes far longer than checking the file.
  */
 export async function readCloudLibraryRevision(
   libraryId: string,
@@ -92,7 +92,10 @@ export async function readCloudLibraryRevision(
     throw error
   }
   const { revisionId } = download.library
-  return (await held?.(revisionId)) ?? decodeLibraryRevisionFile(bytes, { libraryId, revisionId })
+  return (
+    (await held?.(revisionId, download.checksum)) ??
+    decodeLibraryRevisionFile(bytes, { libraryId, revisionId })
+  )
 }
 
 /**
