@@ -1,0 +1,1 @@
+- Moved or reparented layers no longer reappear at their old position when zooming or panning the canvas.
