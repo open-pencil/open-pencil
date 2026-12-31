@@ -149,8 +149,21 @@ function themeAxes(doc: PenDocument): Axis[] {
   return Object.entries(doc.themes ?? {}).filter(([, values]) => values.length > 0)
 }
 
-/** Every combination of one value per axis, the first values first. */
+/**
+ * The most themes one group of axes may combine into. pen.dev documents combine a few axes of a
+ * few values each; past this a document would make a mode for each of millions of themes.
+ */
+const MAX_THEME_COMBINATIONS = 256
+
+/** Every combination of one value per axis, the first values first; throws past the limit. */
 function combinations(axes: Axis[]): Theme[] {
+  const count = axes.reduce((product, [, values]) => product * values.length, 1)
+  if (count > MAX_THEME_COMBINATIONS) {
+    const names = axes.map(([axis]) => axis).join(', ')
+    throw new Error(
+      `Not a supported .pen document: the theme axes ${names} combine into ${count} themes, more than ${MAX_THEME_COMBINATIONS}`
+    )
+  }
   return axes.reduce<Theme[]>(
     (themes, [axis, values]) =>
       themes.flatMap((theme) => values.map((value) => ({ ...theme, [axis]: value }))),

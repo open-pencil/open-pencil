@@ -38,6 +38,7 @@ export {
 export { assertReadableArchiveSize } from './zip/limits'
 export { bytesStream, readStreamBytes, zipStream, type ZipStreamEntry } from './zip/stream'
 export {
+  assertOpenableRecords,
   figArchiveComponentUsePages,
   figArchiveRecordInfo,
   figArchiveRecordPages,
