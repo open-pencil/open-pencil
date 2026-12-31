@@ -366,6 +366,38 @@ describe('tile fallback lookup', () => {
     expect(coarse.image?.delete).toHaveBeenCalledTimes(1)
   })
 
+  test('disposes a fully retired tile when the complete fallback frame releases its hold', () => {
+    const cache = new TileImageCache()
+    const first = tileAt(1, 0, 0)
+    const current = tileAt(1, 0, 0)
+    const fallback = tileAt(0.5, 0, 0)
+    const viewport = { minX: 0, minY: 0, maxX: 512, maxY: 512 }
+    cache.install(first, 1)
+    cache.invalidateBounds('page', { minX: 100, minY: 100, maxX: 200, maxY: 200 }, 2)
+    cache.install(current, 2)
+    cache.invalidateBounds('page', viewport, 3)
+    cache.install(fallback, 3)
+    expect(cache.get(current.key)?.previous?.image).toBe(first.image)
+    const visible = [{ key: current.key, tile: cache.get(current.key) }]
+    const change = new ChangePresentation(cache, () => 0)
+    const frame = change.present(
+      (view) => resolveVisible(cache, visible, 'page', 1, viewport, view, viewport),
+      viewport
+    )
+    expect(frame.holding).toBe(false)
+    expect(frame.presentation.incompleteContent).toBe(0)
+    expect(cache.get(current.key)).toBeNull()
+    expect(cache.size()).toBe(1)
+    expect(cache.byteSize()).toBe(256 * 256 * 4)
+    expect(first.image?.delete).toHaveBeenCalledTimes(1)
+    expect(current.image?.delete).toHaveBeenCalledTimes(1)
+    expect(fallback.image?.delete).not.toHaveBeenCalled()
+    cache.clear()
+    expect(first.image?.delete).toHaveBeenCalledTimes(1)
+    expect(current.image?.delete).toHaveBeenCalledTimes(1)
+    expect(fallback.image?.delete).toHaveBeenCalledTimes(1)
+  })
+
   test('stands in for a changed area only with tiles drawn after the change', () => {
     const cache = new TileImageCache()
     cache.install(tileAt(1, 0, 0), 1)

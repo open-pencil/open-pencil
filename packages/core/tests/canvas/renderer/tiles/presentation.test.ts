@@ -34,17 +34,7 @@ function tile(level: number, mark?: 'old' | 'removed' | 'crossing'): RenderedTil
   surface.flush()
   const image = surface.makeImageSnapshot()
   surface.dispose()
-  return {
-    key: { pageId: 'page', level, x: 0, y: 0 },
-    image,
-    chunkCount: 1,
-    estimatedCost: 1,
-    renderMs: 1,
-    allocationMs: 0,
-    drawMs: 1,
-    flushMs: 0,
-    snapshotMs: 0
-  }
+  return { ...tileMetadata(level), image }
 }
 
 test('a partly retired exact tile fills unaffected pixels while a fresh level covers the edit', () => {
@@ -156,6 +146,141 @@ test('the held view combines revealed pixels with both sides of an unseen edit',
     expect(pixelAt(ck, surface, 12, 12)).toEqual([0, 0, 255, 255])
     expect(pixelAt(ck, surface, 506, 12)).toEqual([0, 0, 255, 255])
     expect(pixelAt(ck, surface, 520, 12)).toEqual([0, 0, 255, 255])
+  } finally {
+    cache.clear()
+    renderer.destroy()
+  }
+})
+
+const UNALIGNED_MARK = { minX: 101, minY: 101, maxX: 201, maxY: 201 }
+
+function unalignedTile(level: number, old: boolean, offset = 0): RenderedTile {
+  const surface = expectDefined(ck.MakeSurface(512, 512), 'edge tile surface')
+  const canvas = surface.getCanvas()
+  canvas.clear(ck.WHITE)
+  const paint = new ck.Paint()
+  paint.setAntiAlias(true)
+  canvas.scale(level, level)
+  // A separate layer remains beside the edit, outside its sampling footprint.
+  paint.setColor(ck.BLUE)
+  canvas.drawRect(ck.LTRBRect(80, 101, 96, 201), paint)
+  if (old) {
+    paint.setColor(ck.RED)
+    const { minX, minY, maxX, maxY } = UNALIGNED_MARK
+    canvas.drawRect(ck.LTRBRect(minX + offset, minY + offset, maxX + offset, maxY + offset), paint)
+  }
+  paint.delete()
+  surface.flush()
+  const image = surface.makeImageSnapshot()
+  surface.dispose()
+  return { ...tileMetadata(level), image }
+}
+
+function tileMetadata(level: number): Omit<RenderedTile, 'image'> {
+  return {
+    key: { pageId: 'page', level, x: 0, y: 0 },
+    chunkCount: 1,
+    estimatedCost: 1,
+    renderMs: 1,
+    allocationMs: 0,
+    drawMs: 1,
+    flushMs: 0,
+    snapshotMs: 0
+  }
+}
+
+test('retired coarse texels cannot leave an outline outside an unaligned old edge', () => {
+  const cache = new TileImageCache()
+  const fresh = new TileImageCache()
+  const { renderer, surface } = idleRenderer(ck, 'page', { width: 512, height: 512 })
+  const canvas = surface.getCanvas()
+  const key = { pageId: 'page', level: 0.7, x: 0, y: 0 }
+  const viewport = { minX: 0, minY: 0, maxX: 512 / key.level, maxY: 512 / key.level }
+  const draw = (source: TileImageCache) => {
+    const presentation = resolveVisible(source, [{ key, tile: null }], 'page', key.level, viewport)
+    canvas.clear(ck.WHITE)
+    canvas.save()
+    canvas.scale(key.level, key.level)
+    drawPresentation(renderer, canvas, presentation)
+    canvas.restore()
+    return presentation
+  }
+  // The sampled destination columns lie just outside the old exact world bounds.
+  const samples = [69, 70, 141, 142, 60]
+  try {
+    fresh.install(unalignedTile(0.25, false), 2)
+    draw(fresh)
+    const expected = samples.map((x) => pixelAt(ck, surface, x, 100))
+    expect(expected[0]).toEqual([255, 255, 255, 255])
+    expect(expected[4]).toEqual([0, 0, 255, 255])
+
+    cache.install(unalignedTile(0.25, true), 1)
+    cache.invalidateBounds('page', UNALIGNED_MARK, 2)
+    cache.releaseHeld(viewport)
+    const partial = draw(cache)
+    expect(partial.incompleteContent).toBe(1)
+    expect(samples.map((x) => pixelAt(ck, surface, x, 100))).toEqual(expected)
+
+    // A newer, finer partial level covers the whole sampling footprint; the old coarse
+    // tile still fills the rest of the viewport, including unaffected content.
+    cache.install(unalignedTile(2, false), 2)
+    const complete = draw(cache)
+    expect(complete.incompleteContent).toBe(0)
+    expect(samples.map((x) => pixelAt(ck, surface, x, 100))).toEqual(expected)
+  } finally {
+    cache.clear()
+    fresh.clear()
+    renderer.destroy()
+  }
+})
+
+test('fragmented fallback holes draw the changed layer and preserve unaffected content', () => {
+  const cache = new TileImageCache()
+  const { renderer, surface } = idleRenderer(ck, 'page', { width: 512, height: 512 })
+  const canvas = surface.getCanvas()
+  const key = { pageId: 'page', level: 0.25, x: 0, y: 0 }
+  const viewport = { minX: 0, minY: 0, maxX: 2048, maxY: 2048 }
+  const draw = () => {
+    const visible = [{ key, tile: cache.get(key) }]
+    const presentation = resolveVisible(cache, visible, 'page', key.level, viewport)
+    canvas.clear(ck.WHITE)
+    canvas.save()
+    canvas.scale(key.level, key.level)
+    drawPresentation(renderer, canvas, presentation)
+    canvas.restore()
+    return presentation
+  }
+  try {
+    cache.install(unalignedTile(0.25, true), 1)
+    cache.install(unalignedTile(0.5, true), 1)
+    // 120 one-unit diagonal moves cross 30 coarse texel steps, leaving a staircase
+    // of separate holes inside the finer tile and viewport.
+    for (let i = 0; i < 120; i++) {
+      for (const n of [i, i + 1]) {
+        cache.invalidateBounds(
+          'page',
+          {
+            minX: UNALIGNED_MARK.minX + n,
+            minY: UNALIGNED_MARK.minY + n,
+            maxX: UNALIGNED_MARK.maxX + n,
+            maxY: UNALIGNED_MARK.maxY + n
+          },
+          i + 2
+        )
+      }
+      cache.releaseHeld(viewport)
+    }
+    const partial = draw()
+    expect(partial.incompleteContent).toBe(1)
+    expect(pixelAt(ck, surface, 30, 30)).toEqual([255, 255, 255, 255])
+    expect(pixelAt(ck, surface, 22, 30)).toEqual([0, 0, 255, 255])
+    cache.install(unalignedTile(0.5, true, 120), 121)
+    const complete = draw()
+    expect(complete.fallback.length).toBeGreaterThan(1)
+    expect(complete.incompleteContent).toBe(0)
+    expect(pixelAt(ck, surface, 30, 30)).toEqual([255, 255, 255, 255])
+    expect(pixelAt(ck, surface, 65, 65)).toEqual([255, 0, 0, 255])
+    expect(pixelAt(ck, surface, 22, 30)).toEqual([0, 0, 255, 255])
   } finally {
     cache.clear()
     renderer.destroy()

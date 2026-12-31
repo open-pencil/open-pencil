@@ -4,13 +4,13 @@ import { intersectVisualBounds } from '@open-pencil/scene-graph/geometry'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 
 import { type CachedTile, type TileImageCache, type TileView } from './cache'
-import { subtractRegions } from './edited-regions'
 import { TILE_DEVICE_SIZE, type TileKey, tileWorldBounds, type TileWorldBounds } from './geometry'
 import {
   differsBeforeChange,
   emptyTileCoverage,
   tileCoverage,
   tileCovers,
+  tileHoles,
   tileInView
 } from './tile-view'
 
@@ -98,7 +98,7 @@ function presentPartial(
     presentation.partialExact.push(tile)
     if (differsBeforeChange(tile, visible)) presentation.beforeChange = true
   }
-  const holes = subtractRegions([area], exact)
+  const holes = tileHoles(tile, area, exact)
   let any = exact.length > 0
   let complete = true
   for (const hole of holes) {
@@ -151,19 +151,30 @@ export function drawPresentation(
       renderer.ck.MipmapMode.None,
       paint
     )
-  const drawTile = (tile: CachedTile, filter: FilterMode, holes: TileWorldBounds[] = []) => {
+  const drawTile = (
+    tile: CachedTile,
+    filter: FilterMode,
+    holes: TileWorldBounds[] = [],
+    clip?: TileWorldBounds
+  ) => {
     const bounds = tileWorldBounds(tile.key)
     if (holes.length) canvas.save()
     for (const region of holes) clipRect(region, renderer.ck.ClipOp.Difference)
     if (tile.image) {
-      if (tile.excluded?.length) canvas.save()
-      for (const region of tile.excluded ?? []) clipRect(region, renderer.ck.ClipOp.Difference)
+      // A small fallback hole already clips the canvas. Replaying disjoint masks for
+      // every such hole costs native clip calls without changing any drawn pixels.
+      const excluded = clip
+        ? tile.excluded?.filter((region) => intersectVisualBounds(region, clip))
+        : tile.excluded
+      if (excluded?.length) canvas.save()
+      for (const region of excluded ?? []) clipRect(region, renderer.ck.ClipOp.Difference)
       drawImage(tile.image, bounds, filter)
-      if (tile.excluded?.length) canvas.restore()
+      if (excluded?.length) canvas.restore()
     }
     for (const piece of tile.revealed ?? []) {
       if (!piece.image) continue
       for (const region of piece.regions) {
+        if (clip && !intersectVisualBounds(region, clip)) continue
         canvas.save()
         clipRect(region, renderer.ck.ClipOp.Intersect)
         drawImage(piece.image, bounds, filter)
@@ -185,7 +196,7 @@ export function drawPresentation(
         const emptyOverlays = hasEmpty
           ? tiles.slice(i + 1).flatMap((tile) => emptyTileCoverage(tile, bounds))
           : []
-        drawTile(tiles[i], renderer.ck.FilterMode.Linear, emptyOverlays)
+        drawTile(tiles[i], renderer.ck.FilterMode.Linear, emptyOverlays, bounds)
       }
       canvas.restore()
     }

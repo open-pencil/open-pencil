@@ -32,7 +32,6 @@ import {
   combinedCoverageIsComplete,
   differsBeforeChange,
   isCompleteFallbackBase,
-  tileCoverage,
   tileCovers,
   tileHasCoverage,
   tileInView
@@ -65,6 +64,8 @@ export interface CachedTile {
   edits?: TileEditedRegions
   /** The returned view's holes; the image must not draw these world regions. */
   excluded?: readonly TileWorldBounds[]
+  /** Disjoint base coverage of the returned view, if it has holes. */
+  available?: readonly TileWorldBounds[]
   /** In the previous view, the already revealed pieces of newer images. */
   revealed?: TileImagePiece[]
   /**
@@ -477,6 +478,11 @@ export class TileImageCache {
   }
 
   private dropHeld(id: string, entry: CachedTile): void {
+    // An image with no remaining coverage had to stay only while it owned held pieces.
+    if (entry.edits?.available.length === 0) {
+      this.entries.delete(id)
+      return
+    }
     releaseHeldImages(entry)
     this.entries.set(id, entry)
     this.held.delete(id)
@@ -492,10 +498,7 @@ export class TileImageCache {
       if (!retireTileEdits(entry.edits, shown).length) continue
       if (entry.edits.pending.length === 0) this.edited.delete(id)
       // A fully excluded image is useless; a partially excluded one still fills other levels.
-      if (
-        tileCoverage({ ...entry, excluded: entry.edits.retired }, tileWorldBounds(entry.key))
-          .length === 0
-      ) {
+      if (entry.edits.available.length === 0) {
         // Its previous image may still hold a region the frame has not presented.
         if (!entry.previous) this.entries.delete(id)
       }

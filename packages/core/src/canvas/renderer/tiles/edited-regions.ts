@@ -6,6 +6,8 @@ import { tileWorldBounds, type TileKey, type TileWorldBounds } from './geometry'
 export interface TileEditedRegions {
   pending: TileWorldBounds[]
   retired: TileWorldBounds[]
+  /** Disjoint remaining coverage, updated only by newly retired regions. */
+  available: TileWorldBounds[]
 }
 
 export function containsBounds(outer: TileWorldBounds, inner: TileWorldBounds): boolean {
@@ -39,6 +41,59 @@ export function subtractRegions(
     if (areas.length === 0) break
   }
   return areas
+}
+
+/** The overlap of a disjoint region set with an area, with no re-subtraction of old edits. */
+export function intersectRegions(
+  regions: readonly TileWorldBounds[],
+  area: TileWorldBounds
+): TileWorldBounds[] {
+  const parts: TileWorldBounds[] = []
+  for (const region of regions) {
+    const overlap = intersectVisualBounds(region, area)
+    if (overlap) parts.push(overlap)
+  }
+  return parts
+}
+
+/** Remove one cut from disjoint coverage, returning the newly covered part of the cut. */
+export function cutCoverage(available: TileWorldBounds[], cut: TileWorldBounds) {
+  const remaining: TileWorldBounds[] = []
+  const removed: TileWorldBounds[] = []
+  for (const region of available) {
+    const overlap = intersectVisualBounds(region, cut)
+    if (overlap) {
+      removed.push(overlap)
+      for (const part of subtractBounds(region, overlap)) remaining.push(part)
+    } else remaining.push(region)
+  }
+  return { remaining, removed }
+}
+
+/** Whether a union of rectangles covers the area, without subtracting each from every hole. */
+export function regionsCover(area: TileWorldBounds, regions: readonly TileWorldBounds[]): boolean {
+  const events = intersectRegions(regions, area).flatMap((region) => [
+    { y: region.minY, region, starts: true },
+    { y: region.maxY, region, starts: false }
+  ])
+  events.sort((a, b) => a.y - b.y)
+  const active = new Set<TileWorldBounds>()
+  let y = area.minY
+  for (const event of events) {
+    if (event.y > y) {
+      let edge = area.minX
+      for (const region of [...active].sort((a, b) => a.minX - b.minX)) {
+        if (region.minX > edge) return false
+        edge = Math.max(edge, region.maxX)
+        if (edge >= area.maxX) break
+      }
+      if (edge < area.maxX) return false
+      y = event.y
+    }
+    if (event.starts) active.add(event.region)
+    else active.delete(event.region)
+  }
+  return y >= area.maxY
 }
 
 /** Combine contained regions and unions that are still rectangles. */
@@ -80,10 +135,20 @@ export function rememberTileEdit(
   bounds: TileWorldBounds,
   includeRetired = false
 ): TileEditedRegions | undefined {
-  const area = intersectVisualBounds(tileWorldBounds(key), bounds)
+  const tile = tileWorldBounds(key)
+  if (!intersectVisualBounds(tile, bounds)) return edits
+  // Rasterization colors source texels crossing an edge; linear fallback also samples
+  // half a texel beyond it. Keep that sampling footprint pending with the edit.
+  const texel = 1 / key.level
+  const area = intersectVisualBounds(tile, {
+    minX: tile.minX + Math.floor((bounds.minX - tile.minX) * key.level) * texel - texel / 2,
+    minY: tile.minY + Math.floor((bounds.minY - tile.minY) * key.level) * texel - texel / 2,
+    maxX: tile.minX + Math.ceil((bounds.maxX - tile.minX) * key.level) * texel + texel / 2,
+    maxY: tile.minY + Math.ceil((bounds.maxY - tile.minY) * key.level) * texel + texel / 2
+  })
   if (!area) return edits
-  const regions = edits ?? { pending: [], retired: [] }
-  const parts = includeRetired ? [area] : subtractRegions([area], regions.retired)
+  const regions = edits ?? { pending: [], retired: [], available: [tile] }
+  const parts = includeRetired ? [area] : intersectRegions(regions.available, area)
   for (const part of parts) includeRegion(regions.pending, part)
   return regions
 }
@@ -102,7 +167,12 @@ export function retireTileEdits(
       continue
     }
     retired.push(overlap)
-    includeRegion(edits.retired, overlap)
+    // Subtract only this newly shown portion. Earlier cuts are already accounted for.
+    const { remaining: available, removed } = cutCoverage(edits.available, overlap)
+    if (removed.length) {
+      edits.available = available
+      for (const part of removed) includeRegion(edits.retired, part)
+    }
     for (const part of subtractBounds(region, overlap)) remaining.push(part)
   }
   edits.pending = remaining

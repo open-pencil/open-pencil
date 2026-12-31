@@ -1,7 +1,7 @@
 import type { Image as CKImage } from '@open-pencil/canvaskit'
 
 import type { CachedTile } from './cache'
-import { subtractRegions, type TileEditedRegions } from './edited-regions'
+import { intersectRegions, subtractRegions, type TileEditedRegions } from './edited-regions'
 import type { TileWorldBounds } from './geometry'
 
 export interface TileImagePiece {
@@ -74,10 +74,13 @@ export function revealHeldRegions(tile: CachedTile, shown: TileWorldBounds[]): v
     }))
     .filter((piece) => piece.regions.length > 0)
   if (!tile.outdated || tile.edits || tile.refining) {
-    const available = subtractRegions(shown, [
-      ...(tile.edits?.pending ?? []),
-      ...(tile.edits?.retired ?? [])
-    ])
+    const edits = tile.edits
+    const available = edits
+      ? subtractRegions(
+          shown.flatMap((area) => intersectRegions(edits.available, area)),
+          edits.pending
+        )
+      : shown
     if (available.length) {
       const existing = pieces.find((piece) => piece.image === tile.image)
       if (existing) existing.regions = existing.regions.concat(available)

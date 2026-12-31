@@ -1,7 +1,6 @@
 import { intersectVisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import type { CachedTile, TileImageCache, TileView } from './cache'
-import { subtractRegions } from './edited-regions'
 import {
   MIN_TILE_LEVEL,
   TILE_DEVICE_SIZE,
@@ -15,7 +14,7 @@ import {
 } from './geometry'
 import { childTileKeys } from './render'
 import type { TileJob } from './scheduler'
-import { tileCoverage, tileCovers, tileInView } from './tile-view'
+import { tileCoverage, tileCovers, tileHoles, tileInView } from './tile-view'
 
 export interface TilePlanOptions {
   pageId: string
@@ -171,7 +170,7 @@ export function standInLookup(
     // A picture from before a change stands in too: every image that decodes changes the page, and
     // drawing each tile under one at once would stop the view again and again. One that covers
     // the tile only in part does not, or the rest of it would show as a hole.
-    const holes = subtractRegions([area], tile ? tileCoverage(tile, area) : [])
+    const holes = tileHoles(tile, area, tile ? tileCoverage(tile, area) : [])
     return holes.every(
       (hole) => cache.fallbackCoverage(key, fallbackLevels, hole, view)?.complete === true
     )
