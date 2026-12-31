@@ -223,6 +223,8 @@ test('a frame that draws its first child on top stacks its children in reverse',
   if (element?.type !== 'element') throw new Error('Expected an element')
   expect(styleOf(element).isolation).toBe('isolate')
   expect(
-    element.children.map((child) => child.type === 'element' && styleOf(child)['z-index'])
+    element.children.map((child) =>
+      child.type === 'element' ? styleOf(child)['z-index'] : undefined
+    )
   ).toEqual(['2', '1', undefined])
 })
