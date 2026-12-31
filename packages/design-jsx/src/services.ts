@@ -65,6 +65,12 @@ export interface DesignJSXServices<Artwork> {
    * drawn so the components they use that the render defines are drawn first.
    */
   specInstances?(markdown: string): Promise<TreeNode[]>
+  /**
+   * `<CodeComponent>`: draws what the component of the code instance `instanceId`, which
+   * rendering made, renders with its props; false where components cannot run, which leaves the
+   * instance without sublayers. An engine without it leaves every instance so.
+   */
+  codeComponent?(graph: SceneGraph, instanceId: string): Promise<boolean>
 }
 
 /** Renders `tree` within the render in flight on the graph, rather than after it. */

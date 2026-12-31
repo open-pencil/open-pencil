@@ -42,7 +42,7 @@ use crate::model::{
     StyleId, SymbolData, VariableField, Vector,
 };
 pub use claims::Claim;
-pub use geometry::Geometry;
+pub use geometry::{Geometry, OutlineScale};
 use replay::Replay;
 use scale::scale;
 pub use scale::{scaled_length, scaled_through};
@@ -67,6 +67,12 @@ const UNINHERITED: &[NodeField] = &[
     NodeField::StackPositioning,
     NodeField::HorizontalConstraint,
     NodeField::VerticalConstraint,
+    NodeField::GridColumnAnchor,
+    NodeField::GridRowAnchor,
+    NodeField::GridColumnSpan,
+    NodeField::GridRowSpan,
+    NodeField::GridChildHorizontalAlign,
+    NodeField::GridChildVerticalAlign,
 ];
 
 /// Every field a uniform scale touches, which an instance record keeps in placed space
@@ -79,6 +85,10 @@ const SCALED_FIELDS: &[NodeField] = &[
     NodeField::StackVerticalPadding,
     NodeField::StackPaddingRight,
     NodeField::StackPaddingBottom,
+    NodeField::GridRowGap,
+    NodeField::GridColumnGap,
+    NodeField::GridColumnsSizing,
+    NodeField::GridRowsSizing,
     NodeField::StrokeWeight,
     NodeField::CornerRadius,
     NodeField::RectangleTopLeftCornerRadius,
@@ -714,6 +724,12 @@ impl<'a> Properties<'a> {
         let fields = Rc::new(self.read(occurrence)?);
         self.occurrences.borrow_mut()[occurrence] = Some(fields.clone());
         Ok(fields)
+    }
+
+    /// How much larger than saved one occurrence draws the outlines it inherits.
+    #[must_use]
+    pub fn outline_scale(&self, occurrence: OccurrenceId) -> OutlineScale {
+        self.geometry[occurrence].outline_scale
     }
 
     fn replay(&self, occurrence: OccurrenceId, replay: &mut Replay) -> crate::Result<()> {

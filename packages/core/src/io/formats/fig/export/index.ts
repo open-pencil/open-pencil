@@ -1,4 +1,5 @@
 import {
+  assertOpenableRecords,
   bytesStream,
   figCheckpointRecords,
   readStreamBytes,
@@ -99,6 +100,7 @@ function appendInternalResources(context: InternalResourceContext): void {
           modeIdToGuid: context.modeIdToGuid,
           propertyIdToGuid: context.propertyIdToGuid,
           propertyCopyGuids: context.propertyCopyGuids,
+          gridTrackIds: context.gridTrackIds,
           pluginDataOverrides: context.pluginDataOverrides,
           runtime: context.runtime
         }
@@ -264,6 +266,8 @@ async function writeFigFile(
     )
     appendAll(nodeChanges, keyframeRecords)
   }
+
+  assertOpenableRecords(nodeChanges)
 
   const msg: Record<string, unknown> = {
     type: 'NODE_CHANGES',

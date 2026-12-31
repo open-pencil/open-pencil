@@ -170,6 +170,12 @@ export type NodeType =
    */
   | 'SPEC'
   /**
+   * A code component on the canvas: a Vue or React component rendered with this layer's props,
+   * drawn as generated sublayers built from what it rendered. The component and props are its
+   * `codeComponent` plugin data (`generated/component-render.ts`).
+   */
+  | 'COMPONENT_RENDER'
+  /**
    * A Figma shader's definition on the internal page, which a shader paint names: its library key,
    * version and property definitions. OpenPencil keeps it for Figma and never draws it.
    */
@@ -1199,9 +1205,25 @@ export type ComponentPropertyType = 'VARIANT' | 'TEXT' | 'BOOLEAN' | 'INSTANCE_S
 /** `SLOT_CONTENT` marks a frame whose children are the slot's content. */
 export type ComponentPropertyReferenceField = 'VISIBLE' | 'TEXT' | 'INSTANCE_SWAP' | 'SLOT_CONTENT'
 
+export interface OwnContent {
+  componentId: string
+  /** Of the text or visibility, so a text replaced since does not reach rooms and libraries. */
+  digest: string
+}
+
 export interface ComponentPropertyReference {
   propertyId: string
   field: ComponentPropertyReferenceField
+  /**
+   * What the layer showed in this component when its `.fig` was opened, where that is not the
+   * default. While it still does, instances without a value show the default, as in Figma.
+   */
+  ownContent?: OwnContent
+  /**
+   * `ownContent` as a published library holds it: that instances show the default, without what
+   * the layer showed. Builds that do not know it hash it like any other field.
+   */
+  showsDefault?: true
 }
 
 /** Guidance for a slot property; Figma reports a breach but still accepts the content. */

@@ -5,7 +5,7 @@ import { isBlobIndexField } from '#fig/node-change/blobs'
 export class BlobIndexes {
   private readonly indexes = new Map<unknown, number>()
 
-  private readonly blobs: readonly Uint8Array[]
+  readonly blobs: readonly Uint8Array[]
 
   constructor(file: Uint8Array) {
     this.blobs = parseFigBuffer(new Uint8Array(file).buffer).blobs
