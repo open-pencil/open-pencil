@@ -33,8 +33,8 @@ mod vector;
 pub use bound_fields::BoundFields;
 pub use bound_values::bind_page;
 pub use component::{
-    Component, PropertyDefinition, PropertyField, PropertyKind, PropertyReference, SlotSettings,
-    SymbolLink, VariantSpec,
+    Component, OwnContent, PropertyDefinition, PropertyField, PropertyKind, PropertyReference,
+    SlotSettings, SymbolLink, VariantSpec,
 };
 pub use effect::{Effect, Glass, Noise, Progressive, Texture};
 pub use export::{ExportColorProfile, ExportFormat, ExportSetting, ExportSide, ExportSize};
