@@ -251,8 +251,11 @@ export function bindDocumentSync({
   function apply(next: DocumentData) {
     const { graph } = editor
     const root = graph.getNode(graph.rootId)
-    const pluginData = pluginDataOf(next)
-    if (root && !isEqual(root.pluginData, pluginData)) graph.updateNode(root.id, { pluginData })
+    // Compared as the room keeps it: a file lists its plugin data in an order of its own.
+    const { entries, threads } = next
+    if (root && !isEqual(documentNodeData(root.pluginData), { entries, threads })) {
+      graph.updateNode(root.id, { pluginData: pluginDataOf(next) })
+    }
     const libraries = !isEqual(graph.enabledLibraries, next.libraries)
     if (libraries) graph.enabledLibraries = structuredClone(next.libraries)
     const colorSpace = next.colorSpace !== undefined && next.colorSpace !== graph.documentColorSpace
