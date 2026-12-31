@@ -1,0 +1,1 @@
+- Google Fonts, Bunny Fonts, and Fontshare now load in the browser; Bunny Fonts and Fontshare once turned on in Settings › Fonts.
