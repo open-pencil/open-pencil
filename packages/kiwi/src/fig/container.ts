@@ -125,6 +125,11 @@ function inflate(compressed: Uint8Array): Uint8Array {
   }
 }
 
+/**
+ * Node and Bun return a `Buffer`, whose `slice` is a view: a reader slicing byte arrays out of
+ * the message would then hand out views of the whole message, which `structuredClone` copies in
+ * full each time. A plain `Uint8Array` over the same memory slices by copying.
+ */
 function plainBytes(buffer: Uint8Array): Uint8Array {
   return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
 }

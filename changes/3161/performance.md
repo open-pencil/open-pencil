@@ -1,1 +1,1 @@
-- The CLI and the MCP server open large `.fig` files faster by decompressing them with the zlib of Node or Bun.
+- The CLI and the MCP server open large deflate-compressed `.fig` files faster by decompressing them with the zlib of Node or Bun.
