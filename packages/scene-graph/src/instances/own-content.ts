@@ -19,6 +19,19 @@ function contentDigest(content: string): string {
   return bytesToHex(sha256(utf8ToBytes(content)))
 }
 
+const checkedContent = new WeakMap<OwnContent, { content: string; matches: boolean }>()
+
+/** Every copy of a layer asks this on every sync, so the last answer is kept. */
+function stillOwnContent(ownContent: OwnContent, content: string): boolean {
+  const checked = checkedContent.get(ownContent)
+  if (checked?.content === content) {
+    return checked.matches
+  }
+  const matches = contentDigest(content) === ownContent.digest
+  checkedContent.set(ownContent, { content, matches })
+  return matches
+}
+
 function componentAround(graph: SceneGraph, layer: SceneNode): SceneNode | undefined {
   if (!layer.parentId) {
     return undefined
@@ -99,7 +112,7 @@ export function defaultOverOwnContent(
     return undefined
   }
   const content = contentOf(layer, reference)
-  if (content === undefined || contentDigest(content) !== reference.ownContent.digest) {
+  if (content === undefined || !stillOwnContent(reference.ownContent, content)) {
     return undefined
   }
   return defaultOf(graph, component, reference.propertyId)
