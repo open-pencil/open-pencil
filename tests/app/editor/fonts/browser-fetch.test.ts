@@ -62,6 +62,26 @@ describe('browser web font fetch', () => {
     await expect(fontFetch(url)).resolves.toBeInstanceOf(Response)
   })
 
+  test('asks the Cloud server for the list Fontshare keeps from pages, and nothing else', async () => {
+    const asked: string[] = []
+    const fontFetch = createBrowserWebFontFetch(
+      fetchStub(async (input) => {
+        asked.push(new Request(input).url)
+        return new Response(new Uint8Array([1]))
+      }),
+      'https://editor.example',
+      'https://cloud.example'
+    )
+
+    await fontFetch('https://api.fontshare.com/v2/fonts?offset=0&limit=100')
+    await fontFetch('https://api.fontshare.com/v2/css?f[]=chillax@400')
+
+    expect(asked).toEqual([
+      'https://cloud.example/api/fonts/fontshare?offset=0&limit=100',
+      'https://api.fontshare.com/v2/css?f[]=chillax@400'
+    ])
+  })
+
   test('passes cancellation through browser font downloads', async () => {
     const observedSignals: AbortSignal[] = []
     const fontFetch = createBrowserWebFontFetch(
