@@ -266,5 +266,17 @@ describe('scrubby zoom', () => {
     expect(editor.state.panX).toBe(99)
     expect(editor.state.panY).toBe(88)
     expect(events.at(-1)).toBe('end')
+
+    // Committing after a page switch (including a below-threshold press) must also be a no-op.
+    await editor.switchPage(pageA)
+    const clickDrag = pressScrubby(200, 150)
+    await editor.switchPage(pageB)
+    editor.state.zoom = 3
+    editor.state.panX = 77
+    editor.state.panY = 66
+    clickDrag.commit()
+    expect(editor.state.zoom).toBe(3)
+    expect(editor.state.panX).toBe(77)
+    expect(editor.state.panY).toBe(66)
   })
 })
