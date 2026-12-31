@@ -15,9 +15,10 @@ enum Axis {
     Vertical,
 }
 
+/// The primary axis a layer lays its children out along; a grid's is horizontal.
 fn auto_layout_axis(record: &NodeChange) -> Option<Axis> {
     match record.stack_mode()? {
-        StackMode::Horizontal => Some(Axis::Horizontal),
+        StackMode::Horizontal | StackMode::Grid => Some(Axis::Horizontal),
         StackMode::Vertical => Some(Axis::Vertical),
         _ => None,
     }
@@ -64,7 +65,10 @@ fn fills(parent: &NodeChange, parent_axis: Axis, record: &NodeChange, axis: Axis
     if record.stack_child_align_self() == Some(&StackCounterAlign::Stretch) {
         return true;
     }
-    aligns_self_automatically(record) && counter_axis_stretches(parent)
+    // A grid places its children in cells, which its own alignment does not stretch.
+    aligns_self_automatically(record)
+        && parent.stack_mode() != Some(&StackMode::Grid)
+        && counter_axis_stretches(parent)
 }
 
 fn hugs_sizing(sizing: Option<&StackSize>) -> bool {

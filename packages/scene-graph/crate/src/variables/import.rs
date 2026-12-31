@@ -105,7 +105,7 @@ fn function_of(data: &VariableData) -> Option<&ExpressionFunction> {
 }
 
 impl References<'_> {
-    /// One value as the scene graph holds it (`valueOf`).
+    /// One value as the scene graph holds it (`variableValueFromKiwi`).
     fn value(&self, data: &VariableData, depth: usize) -> Read<Value> {
         if depth > MAX_FORMULA_DEPTH {
             return invalid("Variable expression is too deeply nested");
@@ -371,6 +371,13 @@ fn listed_modes(resource: &NodeChange) -> Vec<&model::VariableSetMode> {
     modes
 }
 
+/// Figma saves library copies, which have a key, as unpublishable, so only a file's own collection
+/// can be hidden (`readCollectionHidden`).
+fn is_hidden_from_publishing(resource: &NodeChange) -> bool {
+    let library_copy = resource.key().is_some_and(|key| !key.is_empty());
+    resource.is_publishable() == Some(false) && !library_copy
+}
+
 /// What reading one document's variables builds up.
 struct Reader<'d> {
     references: References<'d>,
@@ -403,6 +410,7 @@ impl Reader<'_> {
                 .collect(),
             default_mode_id,
             deleted: resource.is_soft_deleted().unwrap_or_default(),
+            hidden_from_publishing: is_hidden_from_publishing(resource),
         })
     }
 

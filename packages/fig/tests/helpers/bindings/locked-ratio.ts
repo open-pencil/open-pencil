@@ -131,6 +131,28 @@ export function inAutoLayoutRow(layer: NodeChange, layout: Partial<NodeChange>):
 }
 
 const TWO_TO_ONE = { value: { x: 2, y: 1 } }
+const GRID = { stackMode: 'GRID' as const }
+
+/** A grid whose bound width has a locked ratio, with the sizing it saves. */
+const gridBindingItsWidth = (sizing: Partial<NodeChange>): NodeChange[] => [
+  ...documentRecords({ 5: [60, 60] }),
+  {
+    ...boundRectangle({ x: 40, y: 20 }, TWO_TO_ONE, { WIDTH: 5 }),
+    type: 'FRAME',
+    ...GRID,
+    ...sizing
+  }
+]
+
+/** A layer in a grid with a locked ratio that binds one size, with the fields that place it. */
+const inGrid = (size: SizeField, layer: Partial<NodeChange>, parent: Partial<NodeChange> = {}) => {
+  const [grid, child] = inAutoLayoutRow(
+    boundRectangle({ x: 40, y: 20 }, TWO_TO_ONE, { [size]: 5 }),
+    layer
+  )
+  return [...documentRecords({ 5: [60, 60] }), { ...grid, ...GRID, ...parent }, child]
+}
+
 const BOUND_HEIGHT = bindings({ HEIGHT: 5 })
 
 export const LOCKED_RATIO_DOCUMENTS: Record<string, NodeChange[]> = {
@@ -182,6 +204,21 @@ export const LOCKED_RATIO_DOCUMENTS: Record<string, NodeChange[]> = {
     ...documentRecords({ 5: [40, 40] }),
     ...inAutoLayoutRow(boundRectangle({ x: 20, y: 20 }, TWO_TO_ONE, { HEIGHT: 5 }), {})
   ],
+  'a bound width of a grid that hugs its height': gridBindingItsWidth({
+    stackPrimarySizing: 'FIXED',
+    stackCounterSizing: 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE'
+  }),
+  'a bound width of a grid with a fixed height': gridBindingItsWidth({
+    stackPrimarySizing: 'FIXED',
+    stackCounterSizing: 'FIXED'
+  }),
+  'a width filling a grid cell': inGrid('HEIGHT', { stackChildPrimaryGrow: 1 }),
+  'a height stretched in a grid cell': inGrid('WIDTH', { stackChildAlignSelf: 'STRETCH' }),
+  'a height in a grid that stretches its rows': inGrid(
+    'WIDTH',
+    {},
+    { stackCounterAlign: 'STRETCH' }
+  ),
   'a height the component binds in an instance mode': instanceRecords(
     { variableConsumptionMap: BOUND_HEIGHT },
     {}
