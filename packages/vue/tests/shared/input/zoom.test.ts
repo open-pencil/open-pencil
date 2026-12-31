@@ -239,4 +239,32 @@ describe('scrubby zoom', () => {
     expect(editor.state.panX).toBe(99)
     expect(inactiveEvents.at(-1)).toBe('end')
   })
+
+  test('switching pages mid-scrub prevents cancel or commit from overwriting the new page viewport', async () => {
+    canvas()
+    const pageA = editor.state.currentPageId
+    const pageB = editor.addPage('Page 2')
+    await editor.switchPage(pageA)
+    editor.state.zoom = 1.5
+    editor.state.panX = 40
+    editor.state.panY = -20
+    const events: string[] = []
+    const drag = pressScrubby(200, 150, {
+      navigation: {
+        move: () => events.push('move'),
+        end: () => events.push('end')
+      }
+    })
+    drag.update(at(320, 150), false)
+    await editor.switchPage(pageB)
+    editor.state.zoom = 4
+    editor.state.panX = 99
+    editor.state.panY = 88
+    drag.update(at(400, 150), false)
+    drag.cancel()
+    expect(editor.state.zoom).toBe(4)
+    expect(editor.state.panX).toBe(99)
+    expect(editor.state.panY).toBe(88)
+    expect(events.at(-1)).toBe('end')
+  })
 })

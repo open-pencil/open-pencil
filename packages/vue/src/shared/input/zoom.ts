@@ -62,6 +62,8 @@ export function startZoomDrag(
   options?: ZoomDragOptions
 ) {
   const scrubby = options?.scrubby ?? false
+  const startGraph = editor.graph
+  const startPageId = editor.state.currentPageId
   const initialZoom = editor.state.zoom
   const initialPanX = editor.state.panX
   const initialPanY = editor.state.panY
@@ -71,10 +73,19 @@ export function startZoomDrag(
   let lastSx = start.sx
   let pendingDx = 0
 
+  function isSameContext(): boolean {
+    return (
+      (options?.isActive?.() ?? true) &&
+      editor.graph === startGraph &&
+      editor.state.currentPageId === startPageId
+    )
+  }
+
   function flushScrub() {
     if (pendingDx === 0) return
     const dx = pendingDx
     pendingDx = 0
+    if (!isSameContext()) return
     const speed = options?.zoomSpeed?.() ?? 1
     const factor = Math.exp(dx * SCRUB_ZOOM_PER_PX * speed)
     options?.navigation?.move()
@@ -87,6 +98,11 @@ export function startZoomDrag(
   setDrag({
     type: 'zoom',
     update(point, alt) {
+      if (!isSameContext()) {
+        scheduler?.cancel()
+        pendingDx = 0
+        return
+      }
       end = point
       zoomOut = alt
       const wasDragged = dragged
@@ -114,6 +130,11 @@ export function startZoomDrag(
     commit() {
       scheduler?.cancel()
       editor.setMarquee(null)
+      if (!isSameContext()) {
+        pendingDx = 0
+        if (scrubby && dragged) options?.navigation?.end()
+        return
+      }
       if (!dragged) {
         const { zoom } = editor.state
         const level = zoomOut ? zoom / ZOOM_TOOL_STEP : zoom * ZOOM_TOOL_STEP
@@ -141,7 +162,7 @@ export function startZoomDrag(
       pendingDx = 0
       editor.setMarquee(null)
       if (scrubby && dragged) {
-        if (options?.isActive?.() ?? true) {
+        if (isSameContext()) {
           editor.setZoomAroundPoint(initialZoom, start.sx, start.sy)
           const dx = initialPanX - editor.state.panX
           const dy = initialPanY - editor.state.panY

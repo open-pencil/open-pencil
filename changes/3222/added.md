@@ -1,1 +1,1 @@
-- Dragging with the Zoom tool or holding `⌘+Space` / `Ctrl+Space` (or `Z`) smoothly zooms in and out horizontally around the cursor via scrubby zoom, enabled by default with a toggle in Settings → Navigation to switch back to marquee zoom.
+- Dragging on the canvas with the Zoom tool—or while holding `⌘+Space` / `Ctrl+Space` or `Z` to temporarily select it—smoothly zooms in and out horizontally around the cursor via scrubby zoom, enabled by default with a toggle in Settings → Navigation to switch back to marquee zoom.

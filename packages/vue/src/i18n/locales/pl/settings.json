@@ -47,7 +47,7 @@
   "zoomSpeed": "Szybkość powiększania",
   "zoomSpeedDescription": "Jak bardzo każdy krok kółka myszy lub gest uszczypnięcia na gładziku powiększa obszar roboczy.",
   "scrubbyZoom": "Płynne powiększanie",
-  "scrubbyZoomDescription": "Przeciągnij w prawo lub w lewo narzędziem Powiększenie, aby płynnie powiększać wokół kursora zamiast rysować ramkę.",
+  "scrubbyZoomDescription": "Przeciągnij w prawo lub w lewo narzędziem Powiększenie, aby płynnie przybliżać i oddalać wokół kursora zamiast rysować ramkę.",
   "usage": "Użycie",
   "privacy": "Prywatność",
   "diagnostics": "Diagnostyka",
