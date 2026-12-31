@@ -5,6 +5,7 @@ import { parseCSSAlignSelf, parseCSSNumber } from '@open-pencil/scene-graph/css'
 import { maxOf } from '@open-pencil/std/arrays'
 
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
+import { recordSource } from './attributes/code-source'
 import { COMPONENT_ATTRIBUTES, isMarked, isRekaPart } from './attributes/component'
 import {
   applyBorder,
@@ -277,7 +278,7 @@ function recordElement(
 ) {
   const captured = capturedLayerBox(element, node.type === 'TEXT')
   record(graph, recorded, node, captured)
-  recorded.sources.set(node.id, element)
+  recordSource(recorded.sources, node, element)
   recordCSSTransform(recorded.transforms, node.id, style, captured)
 }
 
@@ -419,7 +420,7 @@ function createTextChildLayers(
   const textDisplay = flow === 'inline' ? 'inline' : 'block'
   const text = createRichTextNode(graph, node.id, inFlow, textStyle, textDisplay, flow ?? 'none')
   record(graph, recorded, text, capturedTextBox(element))
-  recorded.sources.set(text.id, element)
+  recordSource(recorded.sources, text, element)
   if (flow === 'block') alignBlockLines(graph, node, style, true)
   return outOfFlow.flatMap((box) => {
     const layer = createDesignNode(graph, node.id, box, flow ?? 'none', recorded, style)
@@ -458,7 +459,7 @@ function createChildLayers(
     // Text the element holds directly sits in its lines; an element that became text has its own box.
     if (layer?.type === 'TEXT' && child.type === 'text') {
       record(graph, recorded, layer, textBox ?? capturedRunBox(child))
-      recorded.sources.set(layer.id, element)
+      recordSource(recorded.sources, layer, element)
       if (textHidden) layer.visible = false
     }
     if (child.type !== 'element' || !layer) continue

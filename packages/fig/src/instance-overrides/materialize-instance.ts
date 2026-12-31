@@ -27,6 +27,7 @@ import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
 import { nodeChangeToLayer } from '../node-change'
 import { readGeneratedFrame } from '../node-change/generated/codecs'
+import type { SavedGrid } from '../node-change/grid/read'
 import { isLinkChange } from '../node-change/interactions/merge'
 import { readInteractionChange, savedInteractions } from '../node-change/interactions/read'
 import { modeledEffectIndexes } from '../node-change/paint'
@@ -165,6 +166,8 @@ function scaleInheritedOutlines(
 /** What an occurrence tree needs beyond the graph it is written into. */
 export interface MaterializeInstanceOptions {
   blobs?: Uint8Array[]
+  /** The grid the tree is placed in, when its parent is one. */
+  parentGrid?: SavedGrid
   /** Graph ids for occurrences a component definition already materialized. */
   sourceChildren?: ReadonlyMap<InstanceOccurrence, SourceChild>
   /** Nodes to update in place rather than create, keyed by occurrence. */
@@ -205,13 +208,14 @@ export function materializeInstance(
     sourceChildren = new Map(),
     existingNodes = new Map(),
     recordId,
-    motion
+    motion,
+    parentGrid
   } = options
   if (!graph.getNode(parentId)) throw new Error('Missing materialization parent')
   const prepared = new Map<InstanceOccurrence, ReturnType<typeof nodeChangeToLayer>>()
-  const validate = (current: InstanceOccurrence): void => {
+  const validate = (current: InstanceOccurrence, around: SavedGrid | undefined): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
-    const layer = nodeChangeToLayer(current.properties, blobs, 'occurrence')
+    const layer = nodeChangeToLayer(current.properties, blobs, 'occurrence', around)
     const { nodeType, props: converted } = layer
     if (motion)
       Object.assign(converted, motion(current.properties, converted.vectorNetwork ?? null))
@@ -235,9 +239,9 @@ export function materializeInstance(
         throw new Error(`Missing materialized component ${current.mainComponentId}`)
       }
     }
-    for (const child of current.children) validate(child)
+    for (const child of current.children) validate(child, layer.grid)
   }
-  validate(occurrence)
+  validate(occurrence, parentGrid)
   const nodes = new Map<InstanceOccurrence, SceneNode>(existingNodes)
   const applyBindingClaims = (current: InstanceOccurrence, node: SceneNode): void => {
     for (const claim of current.bindingClaims)

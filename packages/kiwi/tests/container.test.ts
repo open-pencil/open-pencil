@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 
 import { deflateSync } from 'fflate'
 
@@ -88,6 +88,32 @@ describe('Figma FIG Kiwi container helpers', () => {
 
     expect(decompressFigKiwiData(deflated)).toEqual(dataRaw)
     await expect(decompressFigKiwiDataAsync(deflated)).resolves.toEqual(dataRaw)
+  })
+
+  test("inflates with the host's zlib where there is one, and without it elsewhere", () => {
+    const dataRaw = sampleDocument()
+    const deflated = deflateSync(dataRaw)
+    const host = spyOn(process, 'getBuiltinModule')
+
+    try {
+      const native = decompressFigKiwiData(deflated)
+      expect(host).toHaveBeenCalledWith('node:zlib')
+      expect(native).toEqual(dataRaw)
+      expect(Object.getPrototypeOf(native)).toBe(Uint8Array.prototype)
+      expect(native.slice(0, 8).buffer.byteLength).toBe(8)
+
+      host.mockReturnValue(undefined)
+      expect(decompressFigKiwiData(deflated)).toEqual(dataRaw)
+    } finally {
+      host.mockRestore()
+    }
+  })
+
+  test('refuses a deflated chunk that was cut short', () => {
+    const deflated = deflateSync(sampleDocument())
+    expect(() => decompressFigKiwiData(deflated.subarray(0, deflated.length / 2))).toThrow(
+      'Failed to decompress fig-kiwi data'
+    )
   })
 
   // Bun's own zstd where it runs, and the WebAssembly build browsers and webviews save with.

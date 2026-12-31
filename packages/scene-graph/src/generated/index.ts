@@ -1,6 +1,7 @@
 import { CONNECTOR_KIND } from '../connectors/sublayers'
 import type { SceneGraph } from '../graph'
 import type { NodeType, SceneNode } from '../types'
+import { COMPONENT_RENDER_KIND } from './component-render'
 import type { GeneratedFrameKind } from './kind'
 import { SHAPE_WITH_TEXT_KIND } from './shape-with-text'
 import { SPEC_KIND } from './spec'
@@ -19,7 +20,8 @@ const GENERATED_FRAME_KINDS = {
   SHAPE_WITH_TEXT: SHAPE_WITH_TEXT_KIND,
   STICKY: STICKY_KIND,
   CONNECTOR: CONNECTOR_KIND,
-  SPEC: SPEC_KIND
+  SPEC: SPEC_KIND,
+  COMPONENT_RENDER: COMPONENT_RENDER_KIND
 } satisfies Partial<Record<NodeType, GeneratedFrameKind>>
 
 /** The layer types that are generated frames, for tables that must cover each of them. */
@@ -62,6 +64,29 @@ export function generatedFrameOwner(graph: SceneGraph, node: SceneNode): SceneNo
     return false
   })
   return frame && !embedsLayer(frame, child) ? frame : undefined
+}
+
+/** Whether a generated frame lets the layers it draws be selected and read, never changed. */
+export function showsDrawnLayers(frame: SceneNode): boolean {
+  return generatedFrameKind(frame)?.inspects === true
+}
+
+/**
+ * The generated frame a layer is drawn by when the frame lets its sublayers be selected and read
+ * (`GeneratedFrameKind.inspects`): the layer is looked at, and never changed.
+ */
+export function inspectedFrame(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
+  const frame = generatedFrameOwner(graph, node)
+  return frame && showsDrawnLayers(frame) ? frame : undefined
+}
+
+/** Whether any of the layers is one a generated frame drew and lets be read. */
+export function holdsInspectedLayer(graph: SceneGraph, ids: Iterable<string>): boolean {
+  for (const id of ids) {
+    const node = graph.getNode(id)
+    if (node && inspectedFrame(graph, node)) return true
+  }
+  return false
 }
 
 /**

@@ -36,13 +36,11 @@ describe('Pi MCP configuration', () => {
     const servers = await buildPiMCPServers({ authorizationToken: 'built-in-token' })
     expect(servers.example).toEqual({
       url: 'https://example.com/mcp',
-      headers: { Authorization: 'Bearer external-token' },
-      auth: false
+      headers: { Authorization: 'Bearer external-token' }
     })
     expect(servers['open-pencil']).toEqual({
       url: expect.stringContaining('/mcp'),
-      headers: { [MCP_AGENT_HEADER]: 'harness', Authorization: 'Bearer built-in-token' },
-      auth: false
+      headers: { [MCP_AGENT_HEADER]: 'harness', Authorization: 'Bearer built-in-token' }
     })
   })
 })

@@ -2,6 +2,8 @@ import { isEqual } from 'es-toolkit'
 import * as v from 'valibot'
 import { computed, ref, toRaw, watch } from 'vue'
 
+import { isLoopbackHostname } from '@open-pencil/std/hosts'
+
 import { appCredentialServices } from '@/app/settings/credentials/app'
 import { credentialRef } from '@/app/settings/credentials/reference'
 import type { CredentialRef, CredentialStatus } from '@/app/settings/credentials/types'
@@ -109,9 +111,10 @@ export function validateMCPConnectionURL(value: string): URL {
     throw new Error('Enter a valid MCP server URL')
   }
   if (url.username || url.password) throw new Error('MCP server URLs cannot contain credentials')
-  const loopback =
-    url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]'
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+  if (
+    url.protocol !== 'https:' &&
+    !(url.protocol === 'http:' && isLoopbackHostname(url.hostname))
+  ) {
     throw new Error('MCP servers must use HTTPS, except on loopback addresses')
   }
   return url

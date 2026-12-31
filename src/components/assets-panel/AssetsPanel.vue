@@ -13,7 +13,11 @@ import { remToPx } from '@/app/shell/root-font-size'
 import { openExternalLink } from '@/app/shell/ui'
 import AssetThumbnail from '@/components/assets-panel/AssetThumbnail.vue'
 import { findAssetPage } from '@/components/assets-panel/page'
+import ProjectComponentRow from '@/components/assets-panel/ProjectComponentRow.vue'
+import ProjectModuleRow from '@/components/assets-panel/ProjectModuleRow.vue'
+import ProjectPlaceBar from '@/components/assets-panel/ProjectPlaceBar.vue'
 import { assetRows, type AssetView } from '@/components/assets-panel/rows'
+import { useProjectComponentList } from '@/components/assets-panel/useProjectComponentList'
 import { nodeIcon } from '@/components/icons'
 import { useLibraryEntry } from '@/components/libraries/useLibraryEntry'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -187,7 +191,11 @@ const assetGroups = computed<AssetGroup[]>(() => {
   return [...groups.values()].sort((a, b) => a.pageName.localeCompare(b.pageName, locale.value))
 })
 
-const rows = computed(() => assetRows(assetGroups.value, assetView.value))
+const project = useProjectComponentList(() => query.value)
+const rows = computed(() => [
+  ...project.rows.value,
+  ...assetRows(assetGroups.value, assetView.value)
+])
 const { list, containerProps, wrapperProps, scrollTo } = useVirtualRows(rows, {
   height: (row) => remToPx(row.height),
   overscan: 6
@@ -318,17 +326,38 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
           data-slot="asset-row"
           :style="{ height: `${row.height}rem` }"
           :class="{
-            'grid grid-cols-2 items-start gap-x-2':
-              row.heading === undefined && assetView === 'grid'
+            'grid grid-cols-2 items-start gap-x-2': row.kind === 'assets' && assetView === 'grid'
           }"
         >
           <h2
-            v-if="row.heading !== undefined"
+            v-if="row.kind === 'heading'"
             class="truncate px-1 text-2xs leading-4 font-semibold text-muted"
           >
-            {{ row.heading }}
+            {{ row.label }}
           </h2>
-          <AppContextMenuRoot v-for="asset in row.assets" :key="asset.id">
+          <ProjectModuleRow
+            v-else-if="row.kind === 'module'"
+            :label="row.label"
+            :count="row.count"
+            :open="row.open"
+            @toggle="project.toggleModule(row.module)"
+          />
+          <ProjectComponentRow
+            v-else-if="row.kind === 'component'"
+            :class="{ 'ms-4': row.nested }"
+            :name="row.component.name"
+            :detail="row.detail"
+            :selected="project.isSelected(row.component.key)"
+            :selecting="project.selected.value.length > 0"
+            :busy="project.isPlacing(row.component.key)"
+            @pick="project.pick($event, row.component)"
+            @toggle="project.toggle(row.component.key)"
+            @dragstart="project.onDragStart($event, row.component)"
+          />
+          <AppContextMenuRoot
+            v-for="asset in row.kind === 'assets' ? row.assets : []"
+            :key="asset.id"
+          >
             <AppContextMenuTrigger as-child>
               <div
                 role="button"
@@ -460,7 +489,7 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
       </div>
 
       <AppPlaceholder
-        v-if="filteredAssets.length === 0"
+        v-if="filteredAssets.length === 0 && project.count.value === 0"
         data-test-id="assets-empty"
         :label="panels.noLocalComponents"
         size="compact"
@@ -470,5 +499,12 @@ function onAssetKeydown(event: KeyboardEvent, asset: LocalAsset) {
         </template>
       </AppPlaceholder>
     </div>
+    <ProjectPlaceBar
+      v-if="project.selected.value.length > 0"
+      :count="project.selected.value.length"
+      :busy="project.placingAny.value"
+      @place="project.placeSelected()"
+      @clear="project.clearSelection()"
+    />
   </section>
 </template>
