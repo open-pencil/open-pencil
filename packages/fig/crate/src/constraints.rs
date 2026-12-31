@@ -1,7 +1,7 @@
 //! Where constraints put a layer on each axis when its parent takes another size
 //! (`packages/scene-graph/src/constrained-axis.ts`).
 
-use crate::model::ConstraintType;
+use crate::model::{ConstraintType, Vector};
 
 /// A layer's place on one axis of its parent.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -20,6 +20,12 @@ impl Axis {
             flipped: false,
         }
     }
+}
+
+/// The ratio of width to height a layer locked at the size `target` keeps, where it is a size.
+pub fn locked_ratio(target: &Vector) -> Option<f64> {
+    let is_side = |side: f64| side.is_finite() && side > 0.0;
+    (is_side(target.x) && is_side(target.y)).then(|| target.x / target.y)
 }
 
 /// `Math.round`, which takes a half up where `f64::round` takes it away from zero.

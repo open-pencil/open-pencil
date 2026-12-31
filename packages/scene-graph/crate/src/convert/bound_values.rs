@@ -2,6 +2,8 @@
 //! binding passes write them (`packages/fig/src/document/bindings/`).
 
 use open_pencil_fig::Expansion;
+use open_pencil_fig::expand::OccurrenceId;
+use typed_index_collections::TiSlice;
 
 use super::text::Length;
 use super::{Kind, Layer, TextStyle};
@@ -45,12 +47,16 @@ impl TextStyle {
     }
 }
 
-/// Shows the values `bound_values` found on the layers of the page it found them for, both by
-/// occurrence. A frame that takes another size moves the layers in it by their constraints.
+/// Shows the values `bound_values` found on the layers of the page it found them for.
+/// A frame that takes another size moves the layers in it by their constraints.
 ///
 /// # Panics
 /// Where either list is not one of every occurrence of `expansion`.
-pub fn bind_page(expansion: &Expansion<'_>, layers: &mut [Option<Layer>], bound: &[LayerValues]) {
+pub fn bind_page(
+    expansion: &Expansion<'_>,
+    layers: &mut TiSlice<OccurrenceId, Option<Layer>>,
+    bound: &TiSlice<OccurrenceId, LayerValues>,
+) {
     let occurrences = expansion.occurrences.len();
     assert_eq!((layers.len(), bound.len()), (occurrences, occurrences));
     let mut page = Page {
@@ -64,7 +70,7 @@ pub fn bind_page(expansion: &Expansion<'_>, layers: &mut [Option<Layer>], bound:
         for &size in &values.sizes {
             page.resize(at, size);
         }
-        if let Some(layer) = &mut page.layers[usize::from(at)] {
+        if let Some(layer) = &mut page.layers[at] {
             layer.bind(values);
         }
     }
