@@ -1,0 +1,1 @@
+- Reopening a Cloud document no longer marks it unsaved or uploads it again when nothing changed.
