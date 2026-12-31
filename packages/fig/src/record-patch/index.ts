@@ -5,6 +5,7 @@ import {
   type FigDataCompressor,
   type FigFileKind
 } from '@open-pencil/kiwi/fig/container'
+import { stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import {
   ByteBuffer,
   compileSchema,
@@ -24,6 +25,7 @@ import {
 import { mapBlobIndices } from '../node-change/blobs'
 import { guidKey } from './entry'
 import { mergeRecords, type FigRecordPatch } from './merge'
+import { assertOpenableRecords } from './openable'
 import { scanMessage } from './scan'
 import { withFigmaTextBinding } from './text-binding'
 
@@ -34,6 +36,7 @@ export {
   type FigRecordFieldPatch
 } from './fields'
 export { patchFigRecords, type FigRecordPatch } from './merge'
+export { assertOpenableRecords } from './openable'
 export {
   figArchiveComponentUsePages,
   figArchiveRecordPages,
@@ -222,6 +225,14 @@ export function patchFigMessage(
       : entry
   )
   const merged = mergeRecords(records, patch, decode)
+  assertOpenableRecords(
+    merged.map(({ id, type, deleted, parentIndex }) => ({
+      guid: id === undefined ? undefined : stringToGuid(id),
+      type,
+      phase: deleted ? 'REMOVED' : undefined,
+      parentIndex
+    }))
+  )
   const blobs = (type: string) => [
     ...scanned.blobs,
     ...patch.blobs.map((bytes) => encoded(codec, type, { bytes }))
