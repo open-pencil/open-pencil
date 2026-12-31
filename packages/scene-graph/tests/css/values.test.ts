@@ -62,6 +62,14 @@ describe('parseCSSDeclarations', () => {
       ['font-size', '20px'],
       ['font-family', "O'Reilly"]
     ])
+    expect(parseCSSDeclarations('--x:a"/*";font-size:20px')).toEqual([
+      ['--x', 'a"/*"'],
+      ['font-size', '20px']
+    ])
+    expect(parseCSSDeclarations("--x:/* it's */a;--y:'b\\';c'")).toEqual([
+      ['--x', 'a'],
+      ['--y', "'b\\';c'"]
+    ])
     expect(parseCSSDeclarations("content:'a;b';font-family:'Arial'")).toEqual([
       ['content', "'a;b'"],
       ['font-family', "'Arial'"]

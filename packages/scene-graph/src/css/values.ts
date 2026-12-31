@@ -67,27 +67,37 @@ export function cssLayerNodes(nodes: readonly Node[]): Node[][] {
   return layers
 }
 
+const WORD_CHARACTER = /[\p{L}\p{N}]/u
+
 /**
- * The top-level nodes of an inline `style`. A quote that directly follows a letter or a digit is a
- * letter, as in draw.io's unquoted `O'Reilly`, which `parseCSSFontFamily` reads too, not the start
- * of a string that takes the declarations after it. A letter stands in for it, so offsets are
- * those of `css`.
+ * An inline `style` with each apostrophe inside a word replaced by a letter, so offsets stay those
+ * of `css`. An apostrophe that directly follows a letter or a digit outside a string or a comment
+ * is a letter, as in draw.io's unquoted `O'Reilly`, which `parseCSSFontFamily` reads too, not the
+ * start of a string that takes the declarations after it.
  */
-function declarationNodes(css: string): Node[] {
-  const nodes = valueParser(css).nodes
-  const inWord = nodes.find((node, index) => {
-    const before = nodes.at(index - 1)
-    return (
-      node.type === 'string' &&
-      index > 0 &&
-      before?.type === 'word' &&
-      before.sourceEndIndex === node.sourceIndex &&
-      /[\p{L}\p{N}]$/u.test(before.value)
-    )
-  })
-  if (!inWord) return nodes
-  const quote = inWord.sourceIndex
-  return declarationNodes(`${css.slice(0, quote)}_${css.slice(quote + 1)}`)
+function withoutWordApostrophes(css: string): string {
+  let result = ''
+  let quote = ''
+  for (let index = 0; index < css.length; index++) {
+    const character = css[index]
+    if (quote) {
+      if (character === '\\') result += css[index++]
+      else if (character === quote) quote = ''
+    } else if (character === '/' && css[index + 1] === '*') {
+      const end = css.indexOf('*/', index + 2)
+      const next = end === -1 ? css.length : end + 2
+      result += css.slice(index, next)
+      index = next - 1
+      continue
+    } else if (character === "'" && WORD_CHARACTER.test(css[index - 1] ?? '')) {
+      result += '_'
+      continue
+    } else if (character === '"' || character === "'") {
+      quote = character
+    }
+    result += css[index] ?? ''
+  }
+  return result
 }
 
 /**
@@ -96,7 +106,7 @@ function declarationNodes(css: string): Node[] {
  */
 export function parseCSSDeclarations(css: string): [property: string, value: string][] {
   const declarations = ['']
-  for (const node of declarationNodes(css)) {
+  for (const node of valueParser(withoutWordApostrophes(css)).nodes) {
     // Copied from the source, as stringifying a function recurses through what it nests. A comment
     // leaves a space, since what stands on either side of it are two tokens.
     const text = node.type === 'comment' ? ' ' : css.slice(node.sourceIndex, node.sourceEndIndex)
