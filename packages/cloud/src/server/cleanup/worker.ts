@@ -1,4 +1,5 @@
 import type { StorageLimitNoticeResult, StorageLimitNoticeService } from '#cloud/server/quota'
+import { WEBHOOK_DELIVERY_RETENTION_MS } from '#cloud/server/webhooks/delivery'
 
 import { startPeriodicWorker } from '../worker/periodic'
 import type { DocumentCleanupResult, DocumentCleanupService } from './documents'
@@ -27,6 +28,8 @@ export type CleanupResult = {
   rateLimits: number
   /** Agent pairing codes that expired unexchanged. */
   pairingCodes: number
+  /** Webhook deliveries that settled long enough ago to forget. */
+  webhookDeliveries: number
   storageLimits: StorageLimitNoticeResult | null
 }
 
@@ -36,6 +39,7 @@ export type CleanupServices = {
   revisions?: RevisionCompactionService
   rateLimits?: { cleanupExpired(before: Date): Promise<number> }
   pairingCodes?: { cleanupExpired(now: Date): Promise<number> }
+  webhookDeliveries?: { prune(before: Date): Promise<number> }
   /** Emails accounts whose storage became full; only where the server sends email. */
   storageLimits?: Pick<StorageLimitNoticeService, 'notifyStorageLimits'>
 }
@@ -77,11 +81,22 @@ export async function runCleanup(
   const pairingCodes = cleanup.pairingCodes
     ? await cleanup.pairingCodes.cleanupExpired(new Date())
     : 0
+  const webhookDeliveries = cleanup.webhookDeliveries
+    ? await cleanup.webhookDeliveries.prune(new Date(Date.now() - WEBHOOK_DELIVERY_RETENTION_MS))
+    : 0
   // After documents, so storage they freed counts before anyone is told theirs is full.
   const storageLimits = cleanup.storageLimits
     ? await cleanup.storageLimits.notifyStorageLimits()
     : null
-  return { uploads, documents, revisions, rateLimits, pairingCodes, storageLimits }
+  return {
+    uploads,
+    documents,
+    revisions,
+    rateLimits,
+    pairingCodes,
+    webhookDeliveries,
+    storageLimits
+  }
 }
 
 export function startCleanupWorker(

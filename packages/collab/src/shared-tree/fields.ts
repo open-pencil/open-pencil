@@ -10,7 +10,11 @@ import { randomIndex } from '@open-pencil/std/random'
  * goes once no recorded parent is left; `parentId` and `childIds` are derived on each peer
  * (`src/app/collab/tree/layer-tree.ts`). The document-wide `meta` map holds the room's root and
  * name, the move clock, and the tree format. The document node's plugin data, comments,
- * libraries, and settings live in their own maps (`src/app/collab/document/sync.ts`).
+ * libraries, and settings live in their own maps (`src/app/collab/document/sync.ts`). Two maps
+ * say what a peer that opened the document's file may still have to load from it: `pages`, the
+ * pages whose layers a peer loaded from its file and sent, and `editedLayers`, the layers peers
+ * changed as no load does (`file-pages.ts`). Both only gain entries; a build that reads neither
+ * still reads the rest of the document.
  */
 export const TREE_FORMAT = 12
 export const PARENTS_FIELD = 'parents'

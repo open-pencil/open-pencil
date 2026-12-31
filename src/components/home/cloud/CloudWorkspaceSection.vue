@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computedAsync, useLocalStorage, useOnline } from '@vueuse/core'
-import { computed, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 
 import { searchFold } from '@open-pencil/std/strings'
 import { useDocumentWorkspace } from '@open-pencil/vue/document/workspace'
@@ -20,8 +20,14 @@ import {
   type StorageLocation
 } from '@/app/integrations/storage'
 import { getLocalCanvasStore, type LocalCanvasMeta } from '@/app/storage/local-store'
-import { pendingSyncCount, syncUIState, uploadProgressByCanvas } from '@/app/storage/sync'
+import {
+  pendingSyncCount,
+  readConflictedDocuments,
+  syncUIState,
+  uploadProgressByCanvas
+} from '@/app/storage/sync'
 import { createStoredDocument } from '@/app/storage/workspace/create'
+import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 import { createStorageWorkspaceSource } from '@/app/storage/workspace/source'
 import { openStorageDocumentInNewTab } from '@/app/tabs'
 import DocumentDeleteDialog from '@/components/home/document/DocumentDeleteDialog.vue'
@@ -63,16 +69,24 @@ const files = useDocumentWorkspace<StorageDocument>({
   refreshInterval: 60_000,
   previewConcurrency: 6
 })
+// A save, an upload, a conflict, or a choice changes a document's copy or its queue.
+const documentsChanged = shallowRef(0)
+onScopeDispose(onStorageWorkspaceEvent(() => documentsChanged.value++))
 // Both reads re-run when the workspace or its files change; a slower earlier read never
 // overwrites a newer one.
 const metas = computedAsync<ReadonlyMap<string, LocalCanvasMeta>>(async () => {
   const requested = location.value
   // Read before the await, so the sync engine's progress re-runs this too.
-  void [files.documents.value, syncUIState.value, pendingSyncCount.value]
+  void [files.documents.value, syncUIState.value, pendingSyncCount.value, documentsChanged.value]
   const all = await getLocalCanvasStore().listMetas(true)
   const here = all.filter((meta) => sameStorageLocation(storageLocationOf(meta), requested))
   return new Map(here.map((meta) => [meta.id, meta]))
 }, new Map())
+/** The documents whose first queued save waits on the person's choice. */
+const conflicted = computedAsync<ReadonlySet<string>>(() => {
+  void [syncUIState.value, pendingSyncCount.value, documentsChanged.value]
+  return readConflictedDocuments()
+}, new Set())
 
 const usage = computedAsync<{ usedBytes: number; totalBytes: number | null } | null>(async () => {
   void files.documents.value
@@ -115,7 +129,8 @@ const rows = computed<CloudDocumentRow[]>(() =>
     sync: cloudSyncState(
       metas.value.get(document.id) ?? null,
       uploadProgressByCanvas.value.has(document.id),
-      online.value
+      online.value,
+      conflicted.value.has(document.id)
     ),
     permission: workspace.role === 'viewer' ? 'view' : 'edit',
     libraryName: document.library?.name

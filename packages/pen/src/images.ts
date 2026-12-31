@@ -66,8 +66,8 @@ function compose(outer: Matrix, inner: Matrix): Matrix {
 const IDENTITY: Matrix = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
 
 /**
- * Where an image paint draws. `cover` and `contain` are Fill and Fit, and `stretch` a crop of the
- * whole image. pen.dev's `transform` crops the image first and fits the crop as it would a whole
+ * Where an image paint draws. `cover` and `contain`, which older files write as `fill` and `fit`,
+ * are Fill and Fit, and `stretch` a crop of the whole image. pen.dev's `transform` crops the image first and fits the crop as it would a whole
  * image; the scene graph has that as a crop of the image's window, which needs the image's size
  * when the crop is covered. A crop fitted with `contain` is drawn covered, since a crop cannot
  * leave the bars `contain` shows beside it.
@@ -81,7 +81,7 @@ function placement(
   const crop = paint.transform ? invertAffine(paint.transform) : null
   if (!crop) {
     if (mode === 'stretch') return { imageScaleMode: 'CROP', imageTransform: IDENTITY }
-    return { imageScaleMode: mode === 'contain' ? 'FIT' : 'FILL' }
+    return { imageScaleMode: mode === 'contain' || mode === 'fit' ? 'FIT' : 'FILL' }
   }
   if (mode === 'stretch' || !image.size) return { imageScaleMode: 'CROP', imageTransform: crop }
   const cropWidth = image.size.width * Math.hypot(crop.m00, crop.m10)

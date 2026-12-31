@@ -1,0 +1,1 @@
+- Recovery keeps scheduling a copy of newer edits after an earlier manual save finishes.

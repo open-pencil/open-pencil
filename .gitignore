@@ -42,7 +42,6 @@ blob-report/
 storybook-static/
 .publish/
 .npm-packages/
-.cli-programs/
 .vite/
 .turbo/
 

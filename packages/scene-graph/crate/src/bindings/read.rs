@@ -199,7 +199,7 @@ pub fn named_variable(data: &VariableData) -> Option<Id> {
 
 /// The field an entry binds and the variable it names, if it names one by GUID
 /// (`resolveVariableConsumptionEntry`). An entry the reader cannot decode binds nothing.
-fn entry_binding(entry: &VariableDataMapEntry) -> Option<Binding> {
+pub fn entry_binding(entry: &VariableDataMapEntry) -> Option<Binding> {
     let field = entry_field(entry)?;
     let linear = linear(entry.variable_data.as_deref()?, 0).ok()??;
     Some(Binding {

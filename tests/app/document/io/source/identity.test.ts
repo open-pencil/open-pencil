@@ -33,7 +33,12 @@ function createSaveHarness(
   const actions = createSaveActions({
     state,
     version: () => 1,
-    buildFigStream,
+    buildFigStream: async () => ({ stream: await buildFigStream(), roomId: null }),
+    runSave: (save) => save(),
+    withSaveTarget: (plan, save) => {
+      plan()
+      return save()
+    },
     getFilePath: () => null,
     setFilePath: vi.fn(),
     getFileHandle: () => handle,
@@ -42,6 +47,9 @@ function createSaveHarness(
     setDownloadName: vi.fn(),
     getStorageBinding: () => null,
     setStorageBinding: vi.fn(),
+    getStorageSaveBase: () => null,
+    setStorageSaveBase: vi.fn(),
+    getStorageSaveRoom: () => null,
     getDocumentKeeper: () => null,
     setDocumentKeeper: vi.fn(),
     hasWritableSource: () => true,
@@ -119,7 +127,7 @@ describe('saved document identity', () => {
     const handle = makeWritableHandle('saved.fig')
     const { actions, setSourceIdentity } = createSaveHarness(handle)
 
-    await actions.saveFigFile()
+    await actions.saveFigFileInPlace()
 
     expect(setSourceIdentity).toHaveBeenCalledWith({ handle, path: null })
   })
@@ -134,7 +142,7 @@ describe('saved document identity', () => {
     })
     const { actions, setSourceIdentity } = createSaveHarness(handle)
 
-    await expect(actions.saveFigFile()).rejects.toThrow('write failed')
+    await expect(actions.saveFigFileInPlace()).rejects.toThrow('write failed')
     expect(setSourceIdentity).not.toHaveBeenCalled()
   })
 
@@ -152,7 +160,7 @@ describe('saved document identity', () => {
       async () => new ReadableStream<Uint8Array>({ cancel: cancelled })
     )
 
-    await expect(actions.saveFigFile()).rejects.toThrow('Not allowed')
+    await expect(actions.saveFigFileInPlace()).rejects.toThrow('Not allowed')
     expect(cancelled).toHaveBeenCalledTimes(1)
   })
 })

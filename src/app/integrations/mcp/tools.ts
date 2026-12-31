@@ -1,18 +1,22 @@
-import type { CallToolResult, Tool as MCPTool } from '@modelcontextprotocol/client'
+import type {
+  CallToolResult,
+  OAuthClientProvider,
+  Tool as MCPTool
+} from '@modelcontextprotocol/client'
 import { dynamicTool, jsonSchema } from 'ai'
 import type { JSONSchema7, JSONValue, ModelMessage, ToolResultPart, ToolSet } from 'ai'
 import { compact, isEqual } from 'es-toolkit'
 
-import { IS_TAURI } from '@open-pencil/core/constants'
 import { errorMessage } from '@open-pencil/std/errors'
 import { isRecord } from '@open-pencil/std/records'
 import { compareCodeUnits } from '@open-pencil/std/strings'
 import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
 import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
-import { tauriFetch } from '@/app/tauri/http'
 
+import { loadMCPClient, mcpFetch, mcpOAuthFetch } from './client'
 import { mcpConnectionHeaders } from './headers'
+import { connectionSignIn, type MCPSavedSignIn } from './oauth/session'
 import type { MCPConnection, MCPConnectionID } from './types'
 
 /** Providers take tool names of at most 64 letters, digits, `_` and `-`. */
@@ -236,11 +240,6 @@ export function mcpTools(
   return result
 }
 
-/** The MCP client SDK, loaded once a chat or Settings first reaches an outside server. */
-export function loadMCPClient() {
-  return import('@modelcontextprotocol/client')
-}
-
 export type MCPSessionOptions = {
   /**
    * Tells the server to end the session on close, waiting at most this long before closing anyway.
@@ -248,6 +247,8 @@ export type MCPSessionOptions = {
    * session would send its connection's current token, which may belong to another URL by then.
    */
   endSessionWithinMs?: number
+  /** Signs the session's requests in with OAuth, refreshing its token when the server refuses it. */
+  authProvider?: OAuthClientProvider | MCPSavedSignIn
 }
 
 /**
@@ -258,16 +259,30 @@ export async function openMCPSession(
   url: string,
   headers: () => Promise<Record<string, string>>,
   signal?: AbortSignal,
-  { endSessionWithinMs }: MCPSessionOptions = {}
+  { endSessionWithinMs, authProvider }: MCPSessionOptions = {}
 ): Promise<MCPToolSession> {
   const { Client, StreamableHTTPClientTransport } = await loadMCPClient()
-  const send = IS_TAURI ? tauriFetch : fetch
   const client = new Client(CLIENT_INFO)
+  const send = authProvider ? mcpOAuthFetch(url) : mcpFetch
+  // Requests overlap, and a refresh or a new sign-in may come between them, so each refusal is
+  // told with the token its own request carried.
+  const sentWith = new WeakMap<Response, string>()
   const transport = new StreamableHTTPClientTransport(new URL(url), {
+    authProvider:
+      authProvider && 'refresh' in authProvider
+        ? {
+            token: () => authProvider.token(),
+            onUnauthorized: ({ response }) =>
+              authProvider.refresh({ answer: response, token: sentWith.get(response) })
+          }
+        : authProvider,
     fetch: async (target, init) => {
       const sent = new Headers(init?.headers)
       for (const [name, value] of Object.entries(await headers())) sent.set(name, value)
-      return send(target, { ...init, headers: sent })
+      const response = await send(target, { ...init, headers: sent })
+      const token = sent.get('Authorization')?.replace(/^Bearer /, '')
+      if (token) sentWith.set(response, token)
+      return response
     }
   })
   // The SDK sends `notifications/initialized` without the signal, so an abort alone can leave
@@ -299,9 +314,14 @@ export async function openMCPSession(
   }
 }
 
-/** Each request reads the token again, so one replaced in Settings applies to the session at once. */
+/**
+ * Each request reads the bearer token again, so one replaced in Settings applies to the session at
+ * once; an OAuth connection's session reads its sign-in from the credential store the same way.
+ */
 export const connectMCPTools: MCPToolConnector = (connection, signal) =>
-  openMCPSession(connection.transport.url, () => mcpConnectionHeaders(connection), signal)
+  openMCPSession(connection.transport.url, () => mcpConnectionHeaders(connection), signal, {
+    authProvider: connectionSignIn(connection)
+  })
 
 type OpenSession = { connection: MCPConnection; session: Promise<MCPToolSession> }
 

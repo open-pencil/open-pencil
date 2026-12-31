@@ -2,18 +2,19 @@
 //! collection, what its variables resolve to there, which fields instances override on it, and
 //! whether Figma's saved size for it still holds.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use open_pencil_fig::Document;
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::index::RecordId;
 use open_pencil_fig::model::NodeChange;
 use open_pencil_fig::properties::Properties;
+use open_pencil_fig::{Blobs, Document};
 
 use super::layers::{Layer, Overridden};
 use super::read::consumption_entries;
+use crate::records::id_of;
 use crate::records::modes_set;
 use crate::variables::{Id, Literal, Memo, Variables};
 
@@ -26,6 +27,8 @@ pub(super) struct Context<'a> {
     /// saved size is asked about.
     under: RefCell<HashMap<RecordId, Rc<HashSet<Id>>>>,
     laid_out: RefCell<HashMap<RecordId, Rc<HashMap<Id, Id>>>>,
+    /// The document's blobs, read when a layer first asks for one; none where they cannot be.
+    blobs: OnceCell<Option<Blobs<'a>>>,
     pub(super) layers: Vec<Layer>,
 }
 
@@ -42,9 +45,17 @@ impl<'a> Context<'a> {
             properties,
             under: RefCell::default(),
             laid_out: RefCell::default(),
+            blobs: OnceCell::new(),
             layers,
         }
     }
+
+    pub(super) fn blobs(&self) -> Option<&Blobs<'a>> {
+        self.blobs
+            .get_or_init(|| self.document.blobs().ok())
+            .as_ref()
+    }
+
     pub(super) fn layer(&self, occurrence: OccurrenceId) -> &Layer {
         &self.layers[usize::from(occurrence)]
     }
@@ -147,7 +158,7 @@ impl<'a> Context<'a> {
         let index = &self.document.index;
         let record = self.record(id);
         let mut variables = Vec::new();
-        variables_bound_by(self.variables, &record, &mut variables);
+        variables_bound_by(self.document, &record, &mut variables);
         let mut collections: HashSet<Id> = variables
             .iter()
             .flat_map(|variable| self.variables.collections_resolving(variable))
@@ -173,14 +184,15 @@ impl<'a> Context<'a> {
     }
 
     /// Whether a width and height Figma saved for a layer stay: those of saved derived data, and
-    /// an instance's own, unless the modes it is placed in give a collection bound under it
-    /// another mode than the modes the document lays it out in (`differsFromDocument`).
+    /// an instance's own, unless a swap put another component in it (`laidOutAround`) or the modes
+    /// it is placed in give a collection bound under it another mode than the modes the document
+    /// lays it out in (`differsFromDocument`).
     pub(super) fn saved_size(&self, occurrence: OccurrenceId) -> bool {
         let layer = self.layer(occurrence);
         if layer.derived_size {
             return true;
         }
-        if !layer.instance || layer.record.size().is_none() {
+        if !layer.instance || layer.swapped || layer.record.size().is_none() {
             return false;
         }
         let mut placed: HashMap<Id, Id> = HashMap::new();
@@ -215,21 +227,18 @@ impl<'a> Context<'a> {
 
 /// The variables a record's consumption maps name, its text ranges' and its overrides' too
 /// (`variablesBoundBy`).
-fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Vec<Id>) {
+fn variables_bound_by(document: &Document, record: &NodeChange, found: &mut Vec<Id>) {
     fn visit(
-        variables: &Variables,
+        document: &Document,
         data: &open_pencil_fig::model::VariableData,
         found: &mut Vec<Id>,
     ) {
         let Some(value) = data.value.as_deref() else {
             return;
         };
-        if let Some(id) = value
-            .alias
-            .as_deref()
-            .and_then(|alias| variables.reference(alias))
-        {
-            found.push(id);
+        if let Some(alias) = value.alias.as_deref() {
+            let named = document.referenced(alias.guid.as_ref(), alias.asset_ref.as_deref());
+            found.extend(named.as_ref().map(id_of));
         }
         for argument in value
             .expression_value
@@ -238,12 +247,12 @@ fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Ve
             .into_iter()
             .flatten()
         {
-            visit(variables, argument, found);
+            visit(document, argument, found);
         }
     }
     for entry in consumption_entries(record) {
         if let Some(data) = entry.variable_data.as_deref() {
-            visit(variables, data, found);
+            visit(document, data, found);
         }
     }
     for range in record
@@ -252,7 +261,7 @@ fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Ve
         .into_iter()
         .flatten()
     {
-        variables_bound_by(variables, range, found);
+        variables_bound_by(document, range, found);
     }
     for entry in record
         .symbol_data()
@@ -260,6 +269,6 @@ fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Ve
         .into_iter()
         .flatten()
     {
-        variables_bound_by(variables, entry, found);
+        variables_bound_by(document, entry, found);
     }
 }

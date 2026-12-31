@@ -10,5 +10,5 @@
     "#core/*"
   ],
   "ignoreDependencies": ["cloudflare", "@better-auth/core"],
-  "ignoreBinaries": ["figma-use", "identify", "magick", "open", "osascript"]
+  "ignoreBinaries": ["figma-use", "identify", "magick", "open", "osascript", "sysctl"]
 }

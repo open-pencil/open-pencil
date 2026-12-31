@@ -2,6 +2,7 @@ import { watch } from 'vue'
 
 import { forgetRecentStorageProfile } from '@/app/recent-files'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
+import { documentsWithQueuedSaves, hasUnsentWork } from '@/app/storage/sync'
 
 import { cloudServers } from '../servers/store'
 import { CLOUD_STORAGE_PROVIDER_ID } from './token'
@@ -15,13 +16,14 @@ export async function forgetCloudAccountCopies(serverId: string): Promise<void> 
   forgetRecentStorageProfile(CLOUD_STORAGE_PROVIDER_ID, serverId)
   const store = getLocalCanvasStore()
   const copies = await store.listMetas(true)
+  const queued = await documentsWithQueuedSaves()
   await Promise.all(
     copies
       .filter(
         (copy) =>
           copy.providerId === CLOUD_STORAGE_PROVIDER_ID &&
           copy.profileId === serverId &&
-          copy.syncStatus === 'synced' &&
+          !hasUnsentWork(copy, queued) &&
           !copy.tombstoned
       )
       .map((copy) => store.remove(copy.id, { unchangedFrom: copy }))

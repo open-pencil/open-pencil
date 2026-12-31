@@ -50,10 +50,110 @@ function markedPages(ydoc: Y.Doc): Set<string> {
   return new Set(roomPages(ydoc).keys())
 }
 
+/** The room's map of the layers peers edited, each set to `true` once (`markEditedLayers`). */
+export const EDITED_LAYERS_MAP = 'editedLayers'
+
+/**
+ * The layers peers changed in the room, as no load from a file does: their fields, their place,
+ * their deletion, or their creation. A peer that holds one of them back for a page it has not
+ * loaded from its file loads that page, since its save writes the page from the file otherwise;
+ * layers another peer only loaded match the file, and their page stays unloaded. Entries are
+ * never removed, and peers on an earlier build neither set nor read them.
+ */
+function editedLayers(ydoc: Y.Doc): Y.Map<boolean> {
+  return ydoc.getMap<boolean>(EDITED_LAYERS_MAP)
+}
+
+/**
+ * Records the layers a local edit changed that the room holds, those it deleted from the room,
+ * and the children the room holds of a layer whose child list it wrote, whose order it changed.
+ * A mark thus says the room held the layer, which a peer missing it reads as a deletion. Call
+ * inside the edit's transaction, after its writes.
+ */
+export function markEditedLayers(
+  ydoc: Y.Doc,
+  graph: SceneGraph,
+  ynodes: YNodes,
+  edit: LocalEdit,
+  deletedFromRoom: Iterable<string>
+): void {
+  const layers = editedLayers(ydoc)
+  const mark = (id: string) => {
+    if (!layers.has(id)) layers.set(id, true)
+  }
+  for (const key of ['changed', 'placed', 'reordered'] as const)
+    for (const id of edit[key]) if (ynodes.has(id)) mark(id)
+  for (const id of deletedFromRoom) mark(id)
+  for (const id of edit.reordered)
+    for (const childId of graph.getNode(id)?.childIds ?? []) if (ynodes.has(childId)) mark(childId)
+}
+
+export function isLayerEdited(ydoc: Y.Doc, id: string): boolean {
+  return editedLayers(ydoc).has(id)
+}
+
+/**
+ * Calls back with the layers the room newly records as edited, as a peer's edit or joining the
+ * room brings them. Returns the unsubscribe.
+ */
+export function observeEditedLayers(ydoc: Y.Doc, handler: (ids: string[]) => void): () => void {
+  const layers = editedLayers(ydoc)
+  const observer = (event: Y.YMapEvent<boolean>) => {
+    const added = [...event.changes.keys].filter(([, change]) => change.action === 'add')
+    if (added.length > 0) handler(added.map(([id]) => id))
+  }
+  layers.observe(observer)
+  return () => layers.unobserve(observer)
+}
+
 export interface HeldBackLayers {
-  /** Keeps a room layer out of the graph while its page has not loaded from the file. */
-  hold(id: string): void
-  release(id: string): void
+  /**
+   * Keeps a room layer out of the graph while the page that builds it has not loaded, and asks
+   * for that page when a peer edited the layer: only the load lets the edit reach a save.
+   */
+  hold(id: string, pageId: string | undefined): void
+  /**
+   * Holds a layer and the room's layers under it, which leave the graph with it, each for its
+   * room page, or the layer itself for `pageId`: a layer under a file layer that waits for its
+   * page waits with it.
+   */
+  holdSubtree(graph: SceneGraph, ynodes: YNodes, id: string, pageId?: string): void
+  /** Lets a layer go, asking for its page when a peer's edit, such as a deletion, did. */
+  release(id: string, edited?: boolean): void
+  /** Whether a layer is held. */
+  has(id: string): boolean
+  /** The page a held layer waits for. */
+  pageOf(id: string): string | undefined
+  /**
+   * Asks the file which pending page builds a layer the room places on no pending page, or no
+   * longer holds: a peer moved it off that page, or deleted it, before this peer saw it. A held
+   * layer then waits for that page, and the page loads when a peer edited the layer, so the move
+   * or the deletion reaches a save. The file is asked once per layer: which page holds a layer
+   * in it never changes.
+   */
+  locate(id: string): void
+  /**
+   * Locates the layers a load left waiting for a page that has loaded without building them, as
+   * a layer a peer moved from one page this peer has not loaded to another waits for the second:
+   * the file says which page builds it. A layer nobody moved off its page is never one of them.
+   */
+  locateUnbuilt(isPagePending: (pageId: string | undefined) => boolean): void
+  /**
+   * Follows the layers a peer's edit newly records, as joining the room records every earlier
+   * one: a file layer the room no longer holds was deleted, and its page loads, since a save
+   * writes the page from the file otherwise. A held layer's deletion asks for its page itself.
+   */
+  followEdited(ids: Iterable<string>): void
+  /**
+   * Asks the editor to load a page, once until that load ends. Only the load puts the held layers
+   * in the document, to show and save: a save writes a page this peer has not loaded from its
+   * file. It is asked after the room's change applies, since a load records what it builds and a
+   * peer's change does not. The page stays wanted until a request finds it loaded, so a load
+   * that fails, or ends with the page still in the file, is tried again by `retry`.
+   */
+  request(pageId: string): void
+  /** Asks again for the pages requested whose load has not put them in the document yet. */
+  retry(): void
   /**
    * Held layers that can join the graph now, parents before their children: those whose page
    * has loaded, and those whose parent a load just built or that join with them. A layer whose
@@ -72,23 +172,178 @@ export interface HeldBackLayers {
   ): string[]
 }
 
-export function createHeldBackLayers(): HeldBackLayers {
-  const held = new Set<string>()
+/** The file's answer to which pending page builds a layer, and whether it still counts. */
+export interface FilePageAnswer {
+  page: Promise<string | null>
+  /** False once the room, or the document the question was asked of, has closed. */
+  current: () => boolean
+}
+
+/** What held layers need of the room and of the editor's file. */
+export interface HeldBackOptions {
+  /** Starts loading a page from the file, or returns nothing when there is none to load. */
+  loadPage: (pageId: string) => Promise<void> | undefined
+  /** Asks the file which pending page builds a layer; nothing when it cannot answer. */
+  askFile: (id: string) => FilePageAnswer | undefined
+  /** Whether the file has yet to build a layer, which then waits for that load. */
+  isUnbuilt: (id: string) => boolean
+  /** Whether a peer edited a layer, as the room's `editedLayers` records. */
+  isEdited: (id: string) => boolean
+  /** Whether the room holds a layer. */
+  inRoom: (id: string) => boolean
+}
+
+export function createHeldBackLayers({
+  loadPage,
+  askFile,
+  isUnbuilt,
+  isEdited,
+  inRoom
+}: HeldBackOptions): HeldBackLayers {
+  /** Each held layer and the page it waits for. */
+  const held = new Map<string, string | undefined>()
+  const requested = new Set<string>()
+  /** Pages requested and not found loaded yet, whose loads may have failed. */
+  const wanted = new Set<string>()
+  /** Pages asked for again while their load ran, which may end with the page still unloaded. */
+  const askedAgain = new Set<string>()
+  /** Layers whose page the file was asked for and has not answered yet. */
+  const locating = new Set<string>()
+  /** The file's answers, the page that builds each layer it was asked of, null for none. */
+  const answers = new Map<string, string | null>()
+  /** Edited layers a peer deleted while held here, which the file has yet to build. */
+  const deleted = new Map<string, string | undefined>()
+
+  /**
+   * Ends a page's request with its load. A load that failed is not run again at once: the file
+   * that failed it reads the same each time, and the room's next change retries it. One that
+   * ended with the page unloaded, as a load another superseded does, runs once more when asked
+   * for meanwhile; a page that loaded needs nothing.
+   */
+  async function settleRequest(pageId: string, load: Promise<void>) {
+    try {
+      await load
+    } catch (error) {
+      console.error('[Collab] Failed to load a page the room changed:', error)
+      askedAgain.delete(pageId)
+      return
+    } finally {
+      requested.delete(pageId)
+    }
+    if (askedAgain.delete(pageId)) request(pageId)
+  }
+
+  function request(pageId: string) {
+    wanted.add(pageId)
+    if (requested.has(pageId)) {
+      askedAgain.add(pageId)
+      return
+    }
+    requested.add(pageId)
+    queueMicrotask(() => {
+      const load = loadPage(pageId)
+      if (!load) {
+        // Loaded, or nothing left to load it into: the edits that wanted it are in the document.
+        requested.delete(pageId)
+        wanted.delete(pageId)
+        return
+      }
+      void settleRequest(pageId, load)
+    })
+  }
+
+  function hold(id: string, pageId: string | undefined) {
+    held.set(id, pageId)
+    if (pageId !== undefined && isEdited(id)) request(pageId)
+  }
+
+  /** Waits for the page the file builds a layer on, or loads it for a deleted edited layer. */
+  function place(id: string, pageId: string | null) {
+    // Its page may have loaded meanwhile, which settled the layer with the room.
+    if (pageId === null || !isUnbuilt(id)) return
+    if (held.has(id)) hold(id, pageId)
+    else if (!inRoom(id) && isEdited(id)) request(pageId)
+  }
+
+  async function settleAnswer(id: string, answer: FilePageAnswer) {
+    try {
+      const pageId = await answer.page
+      if (!answer.current()) return
+      answers.set(id, pageId)
+      place(id, pageId)
+    } catch (error) {
+      console.error('[Collab] Failed to find the page of a layer the room changed:', error)
+    } finally {
+      locating.delete(id)
+    }
+  }
+
+  function locate(id: string) {
+    const known = answers.get(id)
+    if (known !== undefined) {
+      place(id, known)
+      return
+    }
+    if (locating.has(id)) return
+    const answer = askFile(id)
+    if (!answer) return
+    locating.add(id)
+    void settleAnswer(id, answer)
+  }
+
   return {
-    hold: (id) => void held.add(id),
-    release: (id) => void held.delete(id),
+    hold,
+    holdSubtree(graph, ynodes, id, pageId) {
+      const subtree = new Map<string, string | undefined>()
+      const pending = [id]
+      for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
+        const layer = ynodes.get(current)
+        if (layer) subtree.set(current, readPage(layer))
+        appendAll(pending, graph.getNode(current)?.childIds ?? [])
+      }
+      if (pageId !== undefined) subtree.set(id, pageId)
+      graph.deleteNode(id)
+      for (const [layerId, waitsFor] of subtree) hold(layerId, waitsFor)
+    },
+    release(id, edited = false) {
+      const pageId = held.get(id)
+      if (edited && pageId !== undefined) request(pageId)
+      // The page it waited for may not be the one that builds it, which then loads after it.
+      if (edited && held.has(id) && isUnbuilt(id)) deleted.set(id, pageId)
+      held.delete(id)
+    },
+    has: (id) => held.has(id),
+    pageOf: (id) => held.get(id),
+    locate,
+    followEdited(ids) {
+      for (const id of ids) {
+        if (inRoom(id) || held.has(id) || !isUnbuilt(id)) continue
+        locate(id)
+      }
+    },
+    request,
+    retry() {
+      for (const pageId of wanted) request(pageId)
+    },
+    locateUnbuilt(isPagePending) {
+      for (const [id, pageId] of [...held, ...deleted]) {
+        if (isPagePending(pageId)) continue
+        if (isUnbuilt(id)) locate(id)
+        else deleted.delete(id)
+      }
+    },
     takeReady(graph, ynodes, { parentOf, isPagePending, built }) {
       const ready = new Set<string>()
       for (let progressed = true; progressed;) {
         progressed = false
-        for (const id of held) {
+        for (const id of held.keys()) {
           const ynode = ynodes.get(id)
           if (!ynode) {
             held.delete(id)
             continue
           }
           const parent = parentOf(id)
-          if (parent === undefined || parent === null) continue
+          if (parent === undefined || parent === null || isUnbuilt(id)) continue
           const placeable = isPagePending(readPage(ynode))
             ? built.has(parent) || ready.has(parent)
             : ready.has(parent) || graph.getNode(parent) !== undefined
@@ -127,8 +382,8 @@ export interface SettledLoad extends FileLoadOutcome {
 /**
  * Splits a load between the room and this peer. A loaded layer the room holds takes the room's
  * copy, unless the room has it on another page, where a peer moved it: there it waits for that
- * page. One the room lacks on a page the room holds whole was deleted by its peers and is
- * dropped. A layer the room holds says nothing of its children: a page's load brings in the
+ * page. One the room lacks on a page the room holds whole, or one a peer edited, was deleted by
+ * its peers and is dropped. A layer the room holds says nothing of its children: a page's load brings in the
  * components it uses from other pages without their siblings, so the room may hold a frame and
  * not yet the rest of it. Anything else is new to the room and is sent, with the pages it
  * completes.
@@ -156,7 +411,10 @@ export function settleFileLoad(
       else fromRoom.add(id)
       continue
     }
-    if (page !== undefined && held.has(page)) {
+    // Lacking it, the room says a peer deleted it when its page is held whole, or when a peer
+    // edited it: the room records an edit only of a layer it held, such as a component layer a
+    // page using it brought in without the rest of its page.
+    if ((page !== undefined && held.has(page)) || isLayerEdited(ydoc, id)) {
       dropped.add(id)
       continue
     }

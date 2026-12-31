@@ -33,6 +33,9 @@ export const notificationMessageDefaults = {
   xPaths: 'XPaths',
   pngClipboardUnavailable: 'PNG clipboard export is not available in this browser.',
   openFileFailed: params('Could not open “{name}”: {error}'),
+  fileTooLargeForMemory: params(
+    'the file is {size}, more than fits in the memory available. Close other documents or programs and try again.'
+  ),
   openTourFailed: params('Could not open the tour: {error}'),
   viewDiagnostics: 'View diagnostics',
   importedDOMCSS: 'Imported DOM/CSS document.',
@@ -52,7 +55,7 @@ export const notificationMessageDefaults = {
   notifySaveFailed: 'Failed saves',
   notifySaveFailedHint: 'An open document could not be saved automatically.',
   fileChangedOnDisk: params(
-    '“{name}” changed on disk. Your unsaved changes are kept; saving replaces the file.'
+    '“{name}” changed on disk. Your unsaved changes are kept; saving asks before replacing the file.'
   ),
   reloadDiscardingChanges: 'Reload',
   storageConnected: 'Connected. Storage namespace is ready.',

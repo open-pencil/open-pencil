@@ -61,7 +61,16 @@ export async function verifyPublicImports(
   const skipped = new Set([
     '@open-pencil/mcp/stdio',
     '@open-pencil/core/runtime-assets/install',
-    '@open-pencil/cloud/runtime/cloudflare'
+    '@open-pencil/cloud/runtime/cloudflare',
+    // A project's host page, which starts answering its editor when it loads.
+    '@open-pencil/code-components/host/vue',
+    '@open-pencil/code-components/host/react',
+    '@open-pencil/code-components/host/start',
+    // A framework's adapter, which imports the framework a project installs as an optional peer.
+    '@open-pencil/code-components/frame/vue',
+    '@open-pencil/code-components/frame/react',
+    // The Vite plugin, which imports the Vite a project installs.
+    '@open-pencil/code-components/vite'
   ])
   const specifiers = manifests
     .flatMap(concreteImportSpecifiers)
@@ -101,11 +110,15 @@ export function packageBinaries(manifests: PackageManifest[]): string[] {
   return manifests.flatMap((manifest) => Object.keys(packageBinTargets(manifest))).sort()
 }
 
-/** Runs every installed command, so a published command that cannot load fails here. */
+/**
+ * Runs every installed command, so a published command that cannot load fails here; `env` adds
+ * variables to a command's run by its name.
+ */
 export async function verifyPackageBinaries(
   manifests: PackageManifest[],
   consumerDirectory: string,
-  execute: typeof runCommand = runCommand
+  execute: typeof runCommand = runCommand,
+  env: Readonly<Record<string, NodeJS.ProcessEnv>> = {}
 ): Promise<void> {
   const binaryDirectory = join(consumerDirectory, 'node_modules', '.bin')
   const requests: CommandRequest[] = RUNTIMES.flatMap((runtime) =>
@@ -113,6 +126,7 @@ export async function verifyPackageBinaries(
       command: runtime,
       args: [join(binaryDirectory, binary), BINARY_PROBES[binary] ?? '--help'],
       cwd: consumerDirectory,
+      env: binary in env ? { ...process.env, ...env[binary] } : undefined,
       timeoutMs: RUNTIME_TIMEOUT_MS
     }))
   )

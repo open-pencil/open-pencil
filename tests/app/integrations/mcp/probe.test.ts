@@ -4,6 +4,7 @@ import { SdkErrorCode, SdkHttpError, UnauthorizedError } from '@modelcontextprot
 
 import { createDeferred } from '@open-pencil/std/async'
 
+import { MCPSignInRequiredError } from '@/app/integrations/mcp/oauth/provider'
 import { testMCPConnection } from '@/app/integrations/mcp/probe'
 import type { MCPToolSession } from '@/app/integrations/mcp/tools'
 
@@ -115,6 +116,7 @@ describe('testMCPConnection', () => {
 
   test.each([
     { answer: 'an unauthorized answer', error: new UnauthorizedError(), reason: 'auth' },
+    { answer: 'a sign-in that ran out', error: new MCPSignInRequiredError(), reason: 'sign-in' },
     { answer: '403', error: httpError(403), reason: 'auth' },
     { answer: '404', error: httpError(404), reason: 'not-found' },
     { answer: '502', error: httpError(502), reason: 'server-error' },

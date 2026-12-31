@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::{borrow::Cow, io::Write};
 
 use serde_with::SerializeDisplay;
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -10,8 +10,10 @@ const DEFAULT_FIG_KIWI_VERSION: u32 = 101;
 /// Why a save's document data could not be compressed.
 #[derive(Debug, thiserror::Error, SerializeDisplay)]
 pub enum CompressError {
-    #[error("compress_fig_canvas needs a raw request body")]
-    NotRaw,
+    #[error("compress_fig_canvas needs a raw request body or a JSON byte array")]
+    InvalidBody,
+    #[error("invalid byte in compress_fig_canvas request body")]
+    InvalidByte,
     #[error("missing x-fig-schema-length")]
     NoSchemaLength,
     #[error("invalid x-fig-schema-length")]
@@ -29,29 +31,29 @@ pub enum CompressError {
 }
 
 /// Compresses a save's document data into its `canvas.fig` entry on a blocking thread, since high
-/// zstd levels take seconds. `schemaDeflated` followed by `kiwiData` arrive as one raw request
-/// body, and `x-fig-schema-length` says where the first ends. The images stay in the webview,
+/// zstd levels take seconds. `schemaDeflated` followed by `kiwiData` arrive as one byte payload,
+/// and `x-fig-schema-length` says where the first ends. The images stay in the webview,
 /// which writes the archive around the result, so they never cross IPC.
 #[tauri::command]
 pub async fn compress_fig_canvas(request: Request<'_>) -> Result<Response, CompressError> {
-    let InvokeBody::Raw(body) = request.body() else {
-        return Err(CompressError::NotRaw);
-    };
+    let body = compression_body(request.body())?;
     let headers = request.headers();
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
-    let (schema, kiwi) = split_body(body, header("x-fig-schema-length"))?;
+    let (schema, _) = split_body(&body, header("x-fig-schema-length"))?;
+    let schema_len = schema.len();
     let version = header("x-fig-version")
         .and_then(|value| value.parse::<u32>().ok())
         .unwrap_or(DEFAULT_FIG_KIWI_VERSION);
     let compression_level =
         header("x-fig-compression-level").and_then(|value| value.parse::<i32>().ok());
     let kind_header = canvas_header(header("x-fig-kind"))?;
-    let (schema_deflated, kiwi_data) = (schema.to_vec(), kiwi.to_vec());
+    let body = body.into_owned();
 
     tauri::async_runtime::spawn_blocking(move || {
+        let (schema_deflated, kiwi_data) = body.split_at(schema_len);
         write_fig_canvas(
-            &schema_deflated,
-            &kiwi_data,
+            schema_deflated,
+            kiwi_data,
             version,
             compression_level,
             kind_header,
@@ -59,6 +61,24 @@ pub async fn compress_fig_canvas(request: Request<'_>) -> Result<Response, Compr
     })
     .await?
     .map(Response::new)
+}
+
+/// Tauri's postMessage fallback delivers the same bytes as a JSON number array.
+fn compression_body(body: &InvokeBody) -> Result<Cow<'_, [u8]>, CompressError> {
+    match body {
+        InvokeBody::Raw(data) => Ok(Cow::Borrowed(data)),
+        InvokeBody::Json(serde_json::Value::Array(data)) => data
+            .iter()
+            .map(|value| {
+                value
+                    .as_u64()
+                    .and_then(|byte| u8::try_from(byte).ok())
+                    .ok_or(CompressError::InvalidByte)
+            })
+            .collect::<Result<Vec<u8>, _>>()
+            .map(Cow::Owned),
+        _ => Err(CompressError::InvalidBody),
+    }
 }
 
 /// The deflated schema and the Kiwi data a request body holds, split where its
@@ -122,7 +142,43 @@ fn chunk_length(chunk: &[u8]) -> Result<u32, CompressError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{canvas_header, split_body, write_fig_canvas, CompressError};
+    use super::{canvas_header, compression_body, split_body, write_fig_canvas, CompressError};
+    use serde_json::json;
+    use tauri::ipc::InvokeBody;
+
+    #[test]
+    fn compresses_the_same_canvas_from_raw_and_post_message_bodies() {
+        let data = vec![0, 255, 1, 128, 8, 9];
+        let raw = InvokeBody::Raw(data.clone());
+        let json = InvokeBody::Json(json!(data));
+        let compress = |body: &InvokeBody| {
+            let bytes = compression_body(body).unwrap();
+            let (schema, kiwi) = split_body(&bytes, Some("2")).unwrap();
+            write_fig_canvas(schema, kiwi, 101, None, b"fig-kiwi").unwrap()
+        };
+        assert_eq!(compression_body(&json).unwrap().as_ref(), data);
+        assert_eq!(compress(&raw), compress(&json));
+    }
+
+    #[test]
+    fn rejects_non_byte_json_bodies() {
+        for invalid in [
+            json!([-1]),
+            json!([256]),
+            json!([1.5]),
+            json!(["1"]),
+            json!([null]),
+        ] {
+            assert!(matches!(
+                compression_body(&InvokeBody::Json(invalid)),
+                Err(CompressError::InvalidByte)
+            ));
+        }
+        assert!(matches!(
+            compression_body(&InvokeBody::Json(json!({"bytes": [0]}))),
+            Err(CompressError::InvalidBody)
+        ));
+    }
 
     #[test]
     fn splits_the_body_where_the_schema_ends() {

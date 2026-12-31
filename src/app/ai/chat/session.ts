@@ -326,8 +326,9 @@ export function createChatSessionManager({
           permissionMode: runtime.role.profile.harnessPermissionMode ?? 'allow-edits'
         },
         instructions: systemPrompt(),
-        mcpServers: await buildPiMCPServers({ chat }),
-        skills: await harnessSkills()
+        skills: await harnessSkills(),
+        // Last, so nothing waits between reading the connections' sign-ins and handing them over.
+        mcpServers: await buildPiMCPServers({ chat })
       },
       harnessAuth(apiKey, account?.agentDir),
       undefined,

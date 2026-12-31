@@ -22,6 +22,8 @@ import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
 import { convertFontVariations } from './font/variations'
+import { GENERATED_FRAMES_WRITTEN_AS_FRAMES } from './generated/frames'
+import { gridCellProps, gridLayoutProps, savedGrid, type SavedGrid } from './grid/read'
 import { shrinksPastPaddingAt } from './layout-version'
 import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
@@ -38,7 +40,7 @@ import {
   readNodeChangePluginData
 } from './plugin-data'
 import { extractRelativeSizes } from './relative-size'
-import { extractSlideSettings } from './slides'
+import { extractInteractions, extractSlideSettings } from './slides'
 import { extractNodeStatus } from './status'
 import { styleRefId } from './style/refs'
 import { importStyleRuns } from './style/runs'
@@ -145,8 +147,20 @@ const NODE_TYPE_MAP: Record<string, NodeType | 'DOCUMENT' | 'VARIABLE'> = {
   SLIDE_ROW: 'SLIDE_ROW',
   SLIDE_GRID: 'SLIDE_GRID',
   CODE_COMPONENT: 'CODE_COMPONENT',
+  // A Figma code layer, whose code is a project on Figma's servers: the picture of its last
+  // render the record keeps (`recordFillPaints`), in a rectangle.
+  CODE_INSTANCE: 'RECTANGLE',
   // Map to TEXT while retaining a format-neutral text path for rendering/editing.
   TEXT_PATH: 'TEXT'
+}
+
+/**
+ * A record's fill paints. A Figma code layer has none of its own: the picture of its last render
+ * stands in for them.
+ */
+function recordFillPaints(nc: NodeChange): NodeChange['fillPaints'] {
+  if (nc.fillPaints) return nc.fillPaints
+  return nc.type === 'CODE_INSTANCE' ? nc.codeSnapshot?.paints : undefined
 }
 
 function mapNodeType(type?: string): NodeType | 'DOCUMENT' | 'VARIABLE' {
@@ -601,9 +615,9 @@ export function convertStackSizing(
   nc: NodeChange
 ): Pick<SceneNode, 'layoutMode' | 'primaryAxisSizing' | 'counterAxisSizing'> {
   const layoutMode = mapStackMode(nc.stackMode)
+  // A grid that leaves it out hugs too (desktop 126, live).
   const primaryAxisSizing =
-    nc.stackPrimarySizing === undefined &&
-    (layoutMode === 'HORIZONTAL' || layoutMode === 'VERTICAL')
+    nc.stackPrimarySizing === undefined && (layoutMode !== 'NONE' || nc.stackMode === 'GRID')
       ? 'HUG'
       : mapStackSizing(nc.stackPrimarySizing)
   return { layoutMode, primaryAxisSizing, counterAxisSizing: mapStackSizing(nc.stackCounterSizing) }
@@ -763,12 +777,12 @@ function resolveNodeType(nc: NodeChange): NodeType | 'DOCUMENT' | 'VARIABLE' {
   ) {
     return 'COMPONENT_SET'
   }
-  // A spec is written as a frame marked as one, its blocks as the frame's children.
-  if (
-    nodeType === 'FRAME' &&
-    readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.nodeType) === 'SPEC'
-  )
-    return 'SPEC'
+  // A spec or a code instance is written as a frame marked as one, its sublayers as the
+  // frame's children.
+  if (nodeType === 'FRAME') {
+    const marked = readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.nodeType)
+    if (marked && GENERATED_FRAMES_WRITTEN_AS_FRAMES.has(marked)) return marked
+  }
   if (isFrameStoredGroup(nc)) {
     return 'GROUP'
   }
@@ -821,14 +835,28 @@ export function nodeChangeToProps(
   blobs: Uint8Array[],
   metadata: 'source' | 'occurrence' = 'source'
 ): NodeChangeProps {
+  const { nodeType, props } = nodeChangeToLayer(record, blobs, metadata)
+  return Object.assign(props, { nodeType })
+}
+
+/**
+ * Graph creation takes the type separately, so it need not copy every field to remove it. A layer's
+ * cell names tracks of `parentGrid`, the grid its parent's record saves; `grid` is the layer's own.
+ */
+export function nodeChangeToLayer(
+  record: NodeChange,
+  blobs: Uint8Array[],
+  metadata: 'source' | 'occurrence' = 'source',
+  parentGrid?: SavedGrid
+) {
   const nc = withFiniteNumbers(record)
+  const grid = savedGrid(nc)
   const nodeType = resolveNodeType(nc)
 
   const vectorAndStrokeProps = convertVectorAndStrokeProps(nc, blobs)
   const textPathData = convertTextPathData(nc, blobs)
 
-  const props: NodeChangeProps = {
-    nodeType,
+  const props: Partial<SceneNode> = {
     name: nc.name ?? nodeType,
     source:
       metadata === 'source' ? extractSourceMetadata(nc, blobs) : extractOccurrenceMetadata(nc),
@@ -840,7 +868,7 @@ export function nodeChangeToProps(
     deletedFrom: deletedFrom(nc),
     blendMode: (nc.blendMode as Fill['blendMode']) ?? 'PASS_THROUGH',
     booleanOperation: mapBooleanOperation(nc),
-    fills: convertFills(nc.fillPaints),
+    fills: convertFills(recordFillPaints(nc)),
     strokes: convertStrokes(
       nc.strokePaints,
       nc.strokeWeight,
@@ -867,6 +895,8 @@ export function nodeChangeToProps(
     horizontalConstraint: mapConstraint(nc.horizontalConstraint),
     verticalConstraint: mapConstraint(nc.verticalConstraint),
     ...convertLayoutProps(nc),
+    ...gridLayoutProps(nc, grid),
+    ...gridCellProps(nc, parentGrid),
     ...vectorAndStrokeProps,
     minWidth: minimumSizeDimension(nc.minSize, 'x'),
     maxWidth: maximumSizeDimension(nc.maxSize, 'x'),
@@ -889,6 +919,7 @@ export function nodeChangeToProps(
     exportSettings: extractExportSettings(nc),
     status: extractNodeStatus(nc),
     ...extractRelativeSizes(nc),
+    interactions: extractInteractions(nc),
     slide: extractSlideSettings(nc),
     timeline: motionTimelineOf(nc),
     pluginData: extractPluginData(nc),
@@ -906,7 +937,7 @@ export function nodeChangeToProps(
 
   // See path/text-layout.ts — expand the layout box before node creation so
   // clipsContent parents don't shave overflowing path lettering at first paint.
-  expandPathTextLayoutBox(props, textPathData)
+  expandPathTextLayoutBox(nodeType, props, textPathData)
   // A saved OpenPencil doc carries the true textPathBox (reflow may have
   // scaled it); the expand-time reconstruction is only right for pristine
   // Figma exports. Plugin box is in pre-expansion local coords — expand's
@@ -920,7 +951,7 @@ export function nodeChangeToProps(
       height: pluginBox.height
     }
   }
-  return props
+  return { nodeType, props, grid }
 }
 
 const COMPONENT_PROP_TYPE_MAP: Record<string, ComponentPropertyType> = {
@@ -1312,12 +1343,18 @@ export const FIGMA_RAW_NODE_FIELD_KEYS = [
   'maxSize',
   'gridRows',
   'gridColumns',
+  'gridRowGap',
+  'gridColumnGap',
   'gridRowAnchor',
   'gridColumnAnchor',
+  'gridRowSpan',
+  'gridColumnSpan',
   'gridColumnsSizing',
   'gridRowsSizing',
   'gridChildVerticalAlign',
   'gridChildHorizontalAlign',
+  'gridAutoTracks',
+  'gridReflowEnabled',
   'textAutoResize',
   'textAlignHorizontal',
   'textAlignVertical',
@@ -1353,6 +1390,15 @@ export const FIGMA_RAW_NODE_FIELD_KEYS = [
   'sectionStatusInfo',
   'prototypeStartNodeID',
   'prototypeInteractions',
+  'prototypeStartingPoint',
+  'prototypeDevice',
+  'prototypeBackgroundColor',
+  'overlayPositionType',
+  'overlayRelativePosition',
+  'overlayBackgroundInteraction',
+  'overlayBackgroundAppearance',
+  'scrollDirection',
+  'scrollBehavior',
   'transitionInfo',
   'codeSyntax',
   'lockMode',

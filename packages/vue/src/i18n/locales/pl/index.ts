@@ -14,6 +14,7 @@ import cloudPortalPerson from './cloud/portal/person.json'
 import cloudPortalPlan from './cloud/portal/plan.json'
 import cloudPortalRequests from './cloud/portal/requests.json'
 import cloudPortalTokens from './cloud/portal/tokens.json'
+import cloudWebhooks from './cloud/webhooks.json'
 import cloudWidget from './cloud/widget.json'
 import code from './code.json'
 import collaboration from './collaboration.json'
@@ -35,6 +36,7 @@ import panels from './panels.json'
 import panelsBehaviours from './panels/behaviours.json'
 import panelsLibraries from './panels/libraries.json'
 import panelsLibrariesBrowser from './panels/libraries/browser.json'
+import panelsLibrariesProjectComponents from './panels/libraries/project-components.json'
 import panelsMotion from './panels/motion.json'
 import panelsPickers from './panels/pickers.json'
 import panelsStroke from './panels/stroke.json'
@@ -68,6 +70,7 @@ export default {
   'cloud/portal/plan': cloudPortalPlan,
   'cloud/portal/requests': cloudPortalRequests,
   'cloud/portal/tokens': cloudPortalTokens,
+  'cloud/webhooks': cloudWebhooks,
   'cloud/widget': cloudWidget,
   code,
   collaboration,
@@ -90,6 +93,7 @@ export default {
   'panels/motion': panelsMotion,
   'panels/libraries': panelsLibraries,
   'panels/libraries/browser': panelsLibrariesBrowser,
+  'panels/libraries/project-components': panelsLibrariesProjectComponents,
   'panels/pickers': panelsPickers,
   'panels/stroke': panelsStroke,
   'panels/typography': panelsTypography,

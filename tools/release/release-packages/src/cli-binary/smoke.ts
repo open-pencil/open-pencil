@@ -1,17 +1,33 @@
 #!/usr/bin/env bun
 import { execFile } from 'node:child_process'
-import { chmod, copyFile, cp, mkdtemp, rm } from 'node:fs/promises'
+import {
+  access,
+  chmod,
+  constants,
+  copyFile,
+  cp,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 
-import { programPath, selectPlatforms } from './catalog'
+import {
+  CLI_PROGRAMS_FOLDER,
+  programFile,
+  programPath,
+  selectPlatforms,
+  type CLIPlatform
+} from './catalog'
 
 /**
  * Runs a compiled CLI as someone who installed it would, in a folder holding only the program and
  * `smoke-files`, and, for Linux, in a bare container with no network, so a command that needs a file
- * the build did not embed fails here. It imports only Node's own modules: the runners that run it
- * install no packages.
+ * the build did not embed fails here. It imports only Node's and Bun's own modules: the runners
+ * that run it install no packages.
  */
 
 const COMMAND_TIMEOUT_MS = 120_000
@@ -66,23 +82,83 @@ export async function smokeCLI({ program, image }: SmokeOptions): Promise<void> 
   }
 }
 
+/** A platform's npm tarballs in `directory`: npm packs `@open-pencil/cli-<name>` as `open-pencil-cli-<name>-<version>.tgz`. */
+async function platformTarballs(platform: CLIPlatform, directory: string): Promise<string[]> {
+  const name = new RegExp(`^open-pencil-cli-${platform.name}-\\d`)
+  return (await readdir(directory)).filter((file) => name.test(file))
+}
+
+/**
+ * Unpacks a platform's npm tarball from `directory`, as `pack` names it, and returns its program,
+ * so a release runs the bytes it publishes. Fails when the tarball lacks the program or its
+ * notices, or, off Windows, ships the program without the mode that lets it run: the package has
+ * no `bin` for npm to mark.
+ */
+export async function unpackProgram(
+  platform: CLIPlatform,
+  directory: string,
+  into: string
+): Promise<string> {
+  const tarballs = await platformTarballs(platform, directory)
+  if (tarballs.length !== 1) {
+    throw new Error(
+      `Expected one ${platform.name} tarball in ${directory}; found ${tarballs.length}`
+    )
+  }
+  const archive = new Bun.Archive(await readFile(join(directory, tarballs[0])))
+  await archive.extract(into)
+  const program = join(into, 'package', programFile(platform))
+  for (const file of [program, join(dirname(program), 'THIRD-PARTY-NOTICES.md')]) {
+    await access(file).catch(() => {
+      throw new Error(`${tarballs[0]} lacks ${file.slice(into.length + 1)}`)
+    })
+  }
+  if (!platform.name.startsWith('windows')) {
+    await access(program, constants.X_OK).catch(() => {
+      throw new Error(`${tarballs[0]} ships its program without the mode that lets it run`)
+    })
+  }
+  return program
+}
+
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
-      outdir: { type: 'string', default: '.cli-programs' },
+      outdir: { type: 'string', default: CLI_PROGRAMS_FOLDER },
       platforms: { type: 'string', default: 'all' },
-      // Prints the platforms, each with its runner, for a workflow's matrix, and runs nothing.
+      // A folder of packed npm tarballs to run the programs from, instead of `outdir`; empty for none.
+      tarballs: { type: 'string' },
+      // Prints the platforms, each with its runner, for a workflow's matrix, and runs nothing. With
+      // `tarballs`, only those packed: a rebuilt tag from before the platform packages has none,
+      // and `pack` refuses a package it declares without its program.
       matrix: { type: 'boolean', default: false }
     }
   })
-  const platforms = selectPlatforms(values.platforms)
+  const selected = selectPlatforms(values.platforms)
   if (values.matrix) {
+    const packed = await Promise.all(
+      selected.map(async (platform) =>
+        values.tarballs
+          ? (await platformTarballs(platform, resolve(values.tarballs))).length > 0
+          : true
+      )
+    )
+    const platforms = selected.filter((_, index) => packed[index])
     console.log(JSON.stringify(platforms.map(({ name, runner }) => ({ name, runner }))))
     process.exit(0)
   }
-  for (const platform of platforms) {
-    const program = resolve(values.outdir, programPath(platform))
-    await smokeCLI({ program, image: platform.image || undefined })
+  // Every platform asked for runs, so a missing tarball fails in `unpackProgram`.
+  for (const platform of selected) {
+    const unpacked = values.tarballs ? await mkdtemp(join(tmpdir(), 'openpencil-tarball-')) : null
+    try {
+      const program =
+        values.tarballs && unpacked
+          ? await unpackProgram(platform, resolve(values.tarballs), unpacked)
+          : resolve(values.outdir, programPath(platform))
+      await smokeCLI({ program, image: platform.image || undefined })
+    } finally {
+      if (unpacked) await rm(unpacked, { recursive: true, force: true })
+    }
     console.log(`The ${platform.name} program runs`)
   }
 }

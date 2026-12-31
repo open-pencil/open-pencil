@@ -181,6 +181,12 @@ transport = "none"
 # [oauth]
 # enabled = true
 
+# Optional: what workspaces' webhooks may reach. They go only to public HTTPS addresses unless
+# allow_private_addresses is on, which also takes plain HTTP and this server's own network, for a
+# server whose members you trust with it.
+# [webhooks]
+# allow_private_addresses = false
+
 # Optional: reports server errors to PostHog error tracking. Leave it out to send nothing. The host
 # defaults to https://eu.i.posthog.com and the project API key to POSTHOG_PROJECT_API_KEY. Reports
 # name no account unless include_ids is set; then they carry the user's account ID and the IDs of
@@ -195,6 +201,12 @@ batch_size = 50
 interval_ms = 30000
 lease_ms = 300000
 maximum_attempts = 5
+
+[workers.webhooks]
+batch_size = 50
+interval_ms = 15000
+# At least 60000, as one request may take 30 seconds.
+lease_ms = 120000
 
 [workers.cleanup]
 enabled = true
@@ -229,3 +241,7 @@ maximum_participants = 100
 [entitlements.services]
 enabled = false
 # monthly_credit_allowance = 10000
+
+# Workspaces' webhooks, which their admins set up; on unless a plan turns them off.
+[entitlements.webhooks]
+enabled = true

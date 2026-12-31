@@ -233,6 +233,85 @@ describe('SVG import paints', () => {
     expect(vector?.fills[0]?.opacity).toBe(0.25)
     expect(vector?.strokes[0]?.opacity).toBe(0.5)
   })
+
+  test('preserves solid color alpha on fills and strokes and combines it with paint opacity', () => {
+    const graph = new SceneGraph()
+    const frame = createSVGNodes(
+      graph,
+      graph.getPages()[0].id,
+      '<svg viewBox="0 0 40 10">' +
+        '<rect id="rgba" width="10" height="10" fill="rgba(255, 0, 0, 0.5)" stroke="rgba(0, 0, 255, 0.4)"/>' +
+        '<rect id="hex8" x="10" width="10" height="10" fill="#00ff0080" stroke="#ff00ff40"/>' +
+        '<rect id="transparent" x="20" width="10" height="10" fill="transparent" stroke="transparent"/>' +
+        '<rect id="combined" x="30" width="10" height="10" fill="rgba(255, 0, 0, 0.5)" fill-opacity="0.5" stroke="rgba(0, 0, 255, 0.4)" stroke-opacity="0.5"/>' +
+        '</svg>'
+    )
+    const byName = new Map(graph.getChildren(frame?.id ?? '').map((node) => [node.name, node]))
+
+    expect(byName.get('rgba')?.fills[0]).toMatchObject({
+      type: 'SOLID',
+      color: { r: 1, g: 0, b: 0, a: 1 },
+      opacity: 0.5
+    })
+    expect(byName.get('rgba')?.strokes[0]).toMatchObject({
+      type: 'SOLID',
+      color: { r: 0, g: 0, b: 1, a: 1 },
+      opacity: 0.4
+    })
+
+    expect(byName.get('hex8')?.fills[0]).toMatchObject({
+      type: 'SOLID',
+      color: { r: 0, g: 1, b: 0, a: 1 }
+    })
+    expect(byName.get('hex8')?.fills[0]?.opacity).toBeCloseTo(128 / 255, 5)
+    expect(byName.get('hex8')?.strokes[0]).toMatchObject({
+      type: 'SOLID',
+      color: { r: 1, g: 0, b: 1, a: 1 }
+    })
+    expect(byName.get('hex8')?.strokes[0]?.opacity).toBeCloseTo(64 / 255, 5)
+
+    expect(byName.get('transparent')?.fills[0]).toMatchObject({
+      type: 'SOLID',
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 0
+    })
+    expect(byName.get('transparent')?.strokes[0]).toMatchObject({
+      type: 'SOLID',
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 0
+    })
+
+    expect(byName.get('combined')?.fills[0]).toMatchObject({
+      type: 'SOLID',
+      color: { r: 1, g: 0, b: 0, a: 1 },
+      opacity: 0.25
+    })
+    expect(byName.get('combined')?.strokes[0]).toMatchObject({
+      type: 'SOLID',
+      color: { r: 0, g: 0, b: 1, a: 1 },
+      opacity: 0.2
+    })
+  })
+
+  test('preserves gradient fill and stroke opacity alongside transparent fallbacks', () => {
+    const graph = new SceneGraph()
+    const frame = createSVGNodes(
+      graph,
+      graph.getPages()[0].id,
+      '<svg viewBox="0 0 10 10">' +
+        '<defs><linearGradient id="g">' +
+        '<stop offset="0" stop-color="rgba(255, 0, 0, 0.5)"/>' +
+        '<stop offset="1" stop-color="#0000ff"/>' +
+        '</linearGradient></defs>' +
+        '<rect width="10" height="10" fill="url(#g) transparent" fill-opacity="0.5" stroke="url(#g) transparent" stroke-opacity="0.25"/>' +
+        '</svg>'
+    )
+    const [vector] = graph.getChildren(frame?.id ?? '')
+    expect(vector?.fills[0]).toMatchObject({ type: 'GRADIENT_LINEAR', opacity: 0.5 })
+    expect(vector?.fills[0]?.gradientStops?.[0]?.color.a).toBe(0.5)
+    expect(vector?.strokes[0]).toMatchObject({ type: 'GRADIENT_LINEAR', opacity: 0.25 })
+    expect(vector?.strokes[0]?.gradientStops?.[0]?.color.a).toBe(0.5)
+  })
 })
 
 test('imports SVG files that start with an XML declaration and doctype', () => {
@@ -419,5 +498,17 @@ describe('SVG text imports as the text layers Figma makes', () => {
     )
     expect(root.type).toBe('GROUP')
     expect(texts.map((text) => text.text)).toEqual(['lots of space'])
+  })
+
+  test('preserves solid color alpha on text fills and combines it with fill-opacity', () => {
+    const { texts } = textLayers(
+      '<svg viewBox="0 0 200 90"><text x="10" y="30" fill="rgba(255, 0, 0, 0.5)">Half</text><text x="10" y="60" fill="rgba(0, 0, 255, 0.5)" fill-opacity="0.5">Quarter</text></svg>'
+    )
+    expect(texts[0]?.fills).toEqual([
+      { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 0.5, visible: true }
+    ])
+    expect(texts[1]?.fills).toEqual([
+      { type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 0.25, visible: true }
+    ])
   })
 })

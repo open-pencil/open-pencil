@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { isLayerRef, isMode, isVariable } from '@open-pencil/design-jsx'
 
+import { hostDocument } from '@/app/code/components/host/document'
 import { convertDesignJSXRoots } from '@/app/code/sandbox/convert'
 import { sandboxDocument } from '@/app/code/sandbox/document'
 import {
@@ -216,15 +217,27 @@ return __h(Frame, { fill: t.Page, mode: dark }, __h(Button.Root, null), 'Hi', fa
     })
   })
 
-  test('refuses a frame script that would close its own script element', () => {
+  test('keeps a frame script from closing its own script element', () => {
     const base = 'tauri://localhost/'
     expect(sandboxDocument({ text: 'run()' }, base)).toContain('<script>run()</script>')
-    expect(() => sandboxDocument({ text: '"</script><script>alert(1)"' }, base)).toThrow(
-      'cannot be inlined'
-    )
-    expect(() => sandboxDocument({ text: '"</SCRIPT><script>alert(1)"' }, base)).toThrow(
-      'cannot be inlined'
-    )
+    for (const end of ['</script', '</SCRIPT']) {
+      const document = sandboxDocument({ text: `"${end}><b>"` }, base)
+      expect(document).toContain(`<script>"${end.replace('/', '\\/')}><b>"</script>`)
+    }
+  })
+
+  test('a frame loads nothing but its script and what it is let load', () => {
+    const script = { src: '/assets/frame-1a2b.js' }
+    const base = 'tauri://localhost/'
+    const closed = sandboxDocument(script, base)
+    expect(closed).toContain("img-src 'none'")
+    expect(closed).toContain("worker-src 'none'")
+
+    const host = hostDocument(script, base)
+    expect(host).toContain('img-src data: blob: https:;')
+    expect(host).toContain("connect-src 'none'")
+    expect(host).toContain("worker-src 'none'")
+    expect(host).toContain('<div id="root"></div><script src=')
   })
 
   test('loads a built frame script from its file, the only script its policy allows', () => {

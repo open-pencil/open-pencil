@@ -1,8 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { parseFigBuffer, readStreamBytes, writeFigArchive, writeFigContainer } from '#fig/index'
 import {
+  type FigRecordFieldPatch,
   figArchiveRecordInfo,
+  figArchiveRecordPages,
   figComponentUsePages,
   figRecordPages,
   patchFigArchive,
@@ -20,6 +23,12 @@ import {
   initCodec,
   type NodeChange
 } from '@open-pencil/kiwi/fig/codec'
+import {
+  ByteBuffer,
+  compileSchema,
+  type RuntimeMessage,
+  type Schema
+} from '@open-pencil/kiwi/schema-runtime'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 const record = (localID: number, parent: number | null, extra: Partial<NodeChange> = {}) =>
@@ -52,6 +61,18 @@ describe('patching archive records', () => {
     expect(ids(result)).toEqual([0, 1, 2, 3, 4, 5])
     expect(result[3]).toBe(renamed)
     expect(result[4]).toBe(archive[4])
+  })
+
+  test('drops the records the reader passes over for a later live one with their GUID', () => {
+    const deleted = record(3, 2, { phase: 'REMOVED' })
+    const result = patchFigRecords([record(3, 1), ...archive, deleted], {
+      records: [],
+      fields: [{ guid: guid(3), set: { name: 'Renamed' }, unset: [] }],
+      removed: [],
+      replaceVariables: false
+    })
+    expect(ids(result)).toEqual([0, 1, 2, 3, 4, 5])
+    expect(result[3]).toEqual(record(3, 2, { name: 'Renamed' }))
   })
 
   test('merges the fields an edit changed into a record, keeping the rest of it', () => {
@@ -279,6 +300,133 @@ describe('splicing an encoded message', () => {
       'Added'
     ])
   })
+})
+
+describe('text an older OpenPencil bound to a property', () => {
+  beforeAll(() => initCodec())
+
+  const PROPERTY = guid(80)
+  const propertyText = (resolvedDataType: string) => ({
+    variableField: 'TEXT_DATA',
+    variableData: {
+      value: { propRefValue: { defId: PROPERTY } },
+      dataType: 'PROP_REF',
+      resolvedDataType
+    }
+  })
+  const variableText = {
+    variableField: 'TEXT_DATA',
+    variableData: {
+      value: { alias: { guid: guid(81) } },
+      dataType: 'ALIAS',
+      resolvedDataType: 'STRING'
+    }
+  }
+  const variableSize = {
+    variableField: 'FONT_SIZE',
+    variableData: {
+      value: { alias: { guid: guid(82) } },
+      dataType: 'ALIAS',
+      resolvedDataType: 'FLOAT'
+    }
+  }
+  const text = (localID: number, entries: object[], extra: Partial<NodeChange> = {}) =>
+    record(localID, 1, {
+      type: 'TEXT',
+      name: 'Caption',
+      editInfo: { userId: 'a' },
+      parameterConsumptionMap: { entries },
+      ...extra
+    })
+  const saved = (nodeChanges: NodeChange[], fields: FigRecordFieldPatch[] = []) => {
+    const codec = getCompiledSchema()
+    const message = { type: 'NODE_CHANGES', sessionID: 0, ackID: 0 }
+    const patch = { records: [], fields, blobs: [], removed: [], replaceVariables: false }
+    const data = codec.encodeMessage({ ...message, nodeChanges })
+    return {
+      bytes: patchFigMessage(figmaSchema, data, patch),
+      encoded: (expected: NodeChange[]) =>
+        codec.encodeMessage({ ...message, nodeChanges: expected })
+    }
+  }
+  const page = [record(0, null, { type: 'DOCUMENT' }), record(1, 0, { type: 'CANVAS' })]
+
+  test.each([
+    ['text', text(2, [variableSize, propertyText('STRING')])],
+    ['text on a path', text(2, [variableSize, propertyText('STRING')], { type: 'TEXT_PATH' })]
+  ])('takes the type Figma reads in %s no edit touched, and nothing else changes', (_, old) => {
+    const { bytes, encoded } = saved([...page, old])
+    const entries = [variableSize, propertyText('TEXT_DATA')]
+    expect(bytes).toEqual(encoded([...page, { ...old, parameterConsumptionMap: { entries } }]))
+  })
+
+  test('takes it along with the fields an edit changed', () => {
+    const { bytes, encoded } = saved(
+      [...page, text(2, [propertyText('STRING')])],
+      [{ guid: guid(2), set: { name: 'Renamed' }, unset: [] }]
+    )
+    expect(bytes).toEqual(
+      encoded([...page, text(2, [propertyText('TEXT_DATA')], { name: 'Renamed' })])
+    )
+  })
+
+  const withMapField = (name: string): Schema => {
+    const schema = structuredClone(figmaSchema)
+    schema.definitions
+      .find((definition) => definition.name === 'VariableDataMap')
+      ?.fields.push({
+        name,
+        type: 'uint',
+        isArray: false,
+        isDeprecated: false,
+        value: 2,
+        line: 0,
+        column: 0
+      })
+    return schema
+  }
+
+  test('keeps what else the archive schema holds in the map', () => {
+    const schema = withMapField('revision')
+    const codec = compileSchema(schema).schema
+    const message = codec.definition('Message')
+    const old = text(2, [propertyText('STRING')])
+    const map = { ...old.parameterConsumptionMap, revision: 7 }
+    const bb = new ByteBuffer()
+    codec.encode(
+      message,
+      {
+        type: 'NODE_CHANGES',
+        nodeChanges: [...page, { ...old, parameterConsumptionMap: map }]
+      } as object as RuntimeMessage,
+      bb
+    )
+    const patch = { records: [], blobs: [], removed: [], replaceVariables: false }
+    const patched = patchFigMessage(schema, bb.toUint8Array(), patch)
+    const written = codec.decode(message, new ByteBuffer(patched)) as { nodeChanges: NodeChange[] }
+    expect<object | undefined>(written.nodeChanges[2].parameterConsumptionMap).toEqual({
+      entries: text(2, [propertyText('TEXT_DATA')]).parameterConsumptionMap?.entries,
+      revision: 7
+    })
+  })
+
+  test('leaves the bindings Figma saves as they are', () => {
+    const records = [...page, text(2, [propertyText('TEXT_DATA')]), text(3, [variableText])]
+    const { bytes, encoded } = saved(records)
+    expect(bytes).toEqual(encoded(records))
+  })
+})
+
+test('an archive finds the page of the record it reads, past a deleted one with its GUID', async () => {
+  const archive = await figArchiveOf([
+    record(0, null, { type: 'DOCUMENT' }),
+    record(1, 0, { type: 'CANVAS' }),
+    record(2, 0, { type: 'CANVAS' }),
+    record(3, 2),
+    record(3, 1),
+    record(3, 2, { phase: 'REMOVED' })
+  ])
+  expect(figArchiveRecordPages(archive, ['1:3'])).toEqual(['1:1'])
 })
 
 describe('writing the patched archive', () => {
