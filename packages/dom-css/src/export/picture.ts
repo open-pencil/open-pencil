@@ -24,9 +24,9 @@ const factor = (value: number) => Number(value.toFixed(6))
 
 /** The layer's one visible fill when it is a picture, which the layer's own `<img>` can draw. */
 export function pictureFill(node: SceneNode): Fill | undefined {
-  const [fill, ...others] = node.fills.filter(({ visible }) => visible)
-  if (fill?.type !== 'IMAGE' || others.length > 0 || shaderOfPaint(node, fill)) return undefined
-  return fill
+  const shown = node.fills.filter(({ visible }) => visible)
+  const fill = shown.length === 1 ? shown.at(0) : undefined
+  return fill?.type === 'IMAGE' && !shaderOfPaint(node, fill) ? fill : undefined
 }
 
 /** A crop's placement (`cropPlacement`), or undefined for one that shows the picture whole. */

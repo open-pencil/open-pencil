@@ -188,3 +188,41 @@ describe('paint order', () => {
     expect(positions({ itemSpacing: 8 }, [{}, {}])).toEqual([undefined, undefined])
   })
 })
+
+describe('several fills on a layer without children', () => {
+  const COLOR = colorToFill('#ff0000')
+
+  test('a picture over a color draws both as backgrounds', () => {
+    const element = projected(COLOR, { layer: { fills: [COLOR, PICTURE] } })
+    expect(element.tagName).toBe('div')
+    expect(styleOf(element)['background-color']).toBe('#FF0000')
+    expect(styleOf(element)['background-image']).toStartWith('url(')
+  })
+
+  test('a hidden fill leaves the picture beside it as the element itself', () => {
+    const hidden = { ...COLOR, visible: false }
+    expect(projected(COLOR, { layer: { fills: [hidden, PICTURE] } }).tagName).toBe('img')
+  })
+
+  test('a hidden picture draws nothing', () => {
+    const element = projected({ ...PICTURE, visible: false })
+    expect(element.tagName).toBe('div')
+    expect(styleOf(element)['background-image']).toBeUndefined()
+  })
+})
+
+test('a frame that draws its first child on top stacks its children in reverse', () => {
+  const graph = new SceneGraph()
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+    layoutMode: 'VERTICAL',
+    itemReverseZIndex: true
+  })
+  for (const layoutPositioning of ['AUTO', 'AUTO', 'ABSOLUTE'] as const)
+    graph.createNode('RECTANGLE', frame.id, { width: 20, height: 20, layoutPositioning })
+  const [element] = sceneNodeToDesignDocument(graph, frame.id).children
+  if (element?.type !== 'element') throw new Error('Expected an element')
+  expect(styleOf(element).isolation).toBe('isolate')
+  expect(
+    element.children.map((child) => child.type === 'element' && styleOf(child)['z-index'])
+  ).toEqual(['2', '1', undefined])
+})

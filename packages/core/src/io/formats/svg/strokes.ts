@@ -1,6 +1,8 @@
 import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
+import { isOpenVector } from '#core/vector/connectivity'
+
 import { booleanOutlines } from './boolean/outline'
 import { nextDefId, strokeReach, svgStrokeAttrs } from './defs'
 import type { SVGExportContext } from './defs'
@@ -149,6 +151,30 @@ export function strokeGeometryElements(
   })
 }
 
+/**
+ * A vector's saved stroke, kept on the side of its outline the stroke aligns to: the outline Figma
+ * saves for a stroke inside or outside a shape is that of one centred on it at twice the weight.
+ * An open path has no sides.
+ */
+export function savedVectorStroke(
+  node: SceneNode,
+  outlines: readonly FillOutline[] | undefined,
+  strokeAttrs: Attrs,
+  ctx: SVGExportContext
+): SVGNode[] {
+  const stroke = node.strokes.find(({ visible }) => visible)
+  const sided = node.type === 'VECTOR' && stroke?.align !== 'CENTER' && !isOpenVector(node)
+  if (!sided || !stroke || !outlines?.length) return strokeGeometryElements(node, strokeAttrs)
+  const margin = strokeReach(stroke, node)
+  const bounds = {
+    x: -margin,
+    y: -margin,
+    width: node.width + margin * 2,
+    height: node.height + margin * 2
+  }
+  return strokeGeometryElements(node, strokeAttrs, keptToSide(stroke, bounds, outlines, ctx))
+}
+
 /** A stroke's outline, filled with the stroke's paint. */
 function strokeOutlineElement(
   { d, windingRule }: FillOutline,
@@ -165,16 +191,16 @@ function strokeOutlineElement(
   })
 }
 
-/** The clip or mask that keeps a text's stroke inside or outside its glyphs. */
+/** The clip or mask that keeps a stroke inside or outside the outlines it follows. */
 function keptToSide(
   stroke: Stroke,
   bounds: Rect,
-  glyphs: readonly FillOutline[],
+  outlines: readonly FillOutline[],
   ctx: SVGExportContext
 ): Attrs {
   if (stroke.align === 'INSIDE') {
     const clipId = nextDefId(ctx, 'clip')
-    ctx.defs.push(svgElement('clipPath', { id: clipId }, outlineClips(glyphs)))
+    ctx.defs.push(svgElement('clipPath', { id: clipId }, outlineClips(outlines)))
     return { 'clip-path': `url(#${clipId})` }
   }
   const maskId = nextDefId(ctx, 'mask')
@@ -182,7 +208,7 @@ function keptToSide(
   const y = Math.floor(bounds.y)
   const width = Math.ceil(bounds.x + bounds.width) - x
   const height = Math.ceil(bounds.y + bounds.height) - y
-  ctx.defs.push(outsideMask(maskId, { x, y, width, height }, glyphs))
+  ctx.defs.push(outsideMask(maskId, { x, y, width, height }, outlines))
   return { mask: `url(#${maskId})` }
 }
 

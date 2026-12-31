@@ -1,11 +1,8 @@
-import type {
-  DesignDocument,
-  DesignElement,
-  DesignNode,
-  DesignStyleDeclaration
-} from '#dom-css/types'
+import type { DesignDocument, DesignNode } from '#dom-css/types'
 
 import { maxOf, minOf } from '@open-pencil/std/arrays'
+
+import { turnShift } from '../turn'
 
 /** Where a standalone page's layers sit on the canvas: the stage that fits them all. */
 export interface StageBounds {
@@ -15,38 +12,19 @@ export interface StageBounds {
   height: number
 }
 
-/** The displays that place their children by layout, as auto layout and grids export. */
-const LAID_OUT = new Set(['flex', 'inline-flex', 'grid', 'inline-grid'])
-
-function stagedStyle(
-  node: DesignElement,
-  parent: DesignElement | undefined,
-  stage: StageBounds
-): DesignStyleDeclaration | undefined {
+/** A top-level layer pinned where the canvas has it; the layers in it are placed by their parents. */
+function stagedNode(node: DesignNode, stage: StageBounds): DesignNode {
+  if (node.type === 'text' || !node.sourceSceneNode) return node
   const source = node.sourceSceneNode
-  if (!source) return node.inlineStyle
-  // A layer in its parent's auto layout stays in the flow that places it, and sizes its parent
-  // when that hugs it; only a layer placed on its own is pinned where the canvas has it.
-  if (
-    parent &&
-    LAID_OUT.has(parent.inlineStyle?.display ?? '') &&
-    node.inlineStyle?.position !== 'absolute'
-  )
-    return node.inlineStyle
-  return {
-    ...node.inlineStyle,
-    position: 'absolute',
-    left: `${source.x - (parent ? 0 : stage.minX)}px`,
-    top: `${source.y - (parent ? 0 : stage.minY)}px`
-  }
-}
-
-function stagedNode(node: DesignNode, stage: StageBounds, parent?: DesignElement): DesignNode {
-  if (node.type === 'text') return node
+  const shift = turnShift(source)
   return {
     ...node,
-    inlineStyle: stagedStyle(node, parent, stage),
-    children: node.children.map((child) => stagedNode(child, stage, node))
+    inlineStyle: {
+      ...node.inlineStyle,
+      position: 'absolute',
+      left: `${source.x + shift.x - stage.minX}px`,
+      top: `${source.y + shift.y - stage.minY}px`
+    }
   }
 }
 

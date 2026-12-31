@@ -79,6 +79,17 @@ describe('motion in CSS export', () => {
     expect(style.animation?.split(', ')).toHaveLength(3)
   })
 
+  test('a mirrored layer turns the other way on its own, and as keyed around that', () => {
+    const { document, style } = exported({
+      rotation: 15,
+      flipX: true,
+      keyframeTracks: { 'motion/rotation': track('OFFSET', at(0, 0), at(1, -90)) }
+    })
+    expect(style.rotate).toBe('-15deg')
+    expect(style.transform).toBe('scaleX(-1)')
+    expect(document.keyframes?.join(' ')).toContain('rotate: 75deg')
+  })
+
   test('tracks writing one property in common share keyframes, sampled where CSS cannot ease', () => {
     const { document, style } = exported({
       keyframeTracks: {

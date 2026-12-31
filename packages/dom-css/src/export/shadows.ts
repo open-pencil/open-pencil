@@ -25,6 +25,7 @@ import { animateShadowCarrier, type MotionProjection } from './motion'
 import { buildPlay } from './motion/build'
 import { becomeContainingBlock } from './position'
 import { layerShader, shaderEffectFrameBytes } from './shaders'
+import { stacksFirstOnTop } from './spacing'
 
 function movesOrFades(node: SceneNode): boolean {
   return layerTracks(node).some(([address, track]) => {
@@ -44,6 +45,7 @@ function makesStackingContext(motion: MotionProjection, node: SceneNode): boolea
   const { graph } = motion
   return (
     isTransformed(node) ||
+    stacksFirstOnTop(node) ||
     node.opacity < 1 ||
     blursInCSS(node.effects) ||
     movesOrFades(node) ||
