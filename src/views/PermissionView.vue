@@ -7,7 +7,8 @@ import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 import { animationsEnabled } from '@/app/shell/motion'
 import { usePermissionQuestions } from '@/app/shell/permission/questions'
 import { MAX_PAGE_HEIGHT, usePermissionWindow } from '@/app/shell/permission/window'
-import { useAppTheme } from '@/app/shell/theme'
+import { activeTheme, useAppTheme } from '@/app/shell/theme'
+import { provideThemeComponents } from '@/app/shell/theme/components'
 import PermissionQuestion from '@/components/permission/PermissionQuestion.vue'
 
 const t = useMessages('permission')
@@ -21,6 +22,7 @@ useHead({
   }
 })
 useAppTheme()
+provideThemeComponents(() => activeTheme.value.components)
 
 const { questions, answer } = usePermissionQuestions()
 const current = computed(() => questions.value[0] ?? null)

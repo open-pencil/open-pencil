@@ -1,5 +1,17 @@
+import type { Page } from '@playwright/test'
+
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+
+/** Opens the editor on a new theme, from Settings › Your themes, and names it. */
+async function newTheme(page: Page, name: string): Promise<void> {
+  await page.getByTestId('settings-theme-new').click()
+  await page.getByRole('menuitem', { name: 'New theme', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'New theme' })
+    .getByRole('textbox', { name: 'Name' })
+    .fill(name)
+}
 
 test('Appearance groups theme and animation controls and uses the persisted app theme', async ({
   page
@@ -13,12 +25,12 @@ test('Appearance groups theme and animation controls and uses the persisted app 
   await expect(appearance.getByRole('combobox', { name: 'Animations', exact: true })).toBeVisible()
   const mode = appearance.getByRole('group', { name: 'Theme', exact: true })
   // Following the system, a theme is picked for each appearance.
-  await expect(appearance.getByRole('radiogroup', { name: 'Light theme' })).toBeVisible()
-  await expect(appearance.getByRole('radiogroup', { name: 'Dark theme' })).toBeVisible()
+  await expect(appearance.getByRole('combobox', { name: 'Light theme' })).toBeVisible()
+  await expect(appearance.getByRole('combobox', { name: 'Dark theme' })).toBeVisible()
   await mode.getByRole('button', { name: 'Light', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await expect(page.locator('html')).toHaveAttribute('data-theme-setting', 'light')
-  await expect(appearance.getByRole('radiogroup', { name: 'Dark theme' })).toBeHidden()
+  await expect(appearance.getByRole('combobox', { name: 'Dark theme' })).toBeHidden()
   await page.reload()
   await canvas.waitForInit()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
@@ -69,11 +81,10 @@ test('A bundled theme recolors the interface, persists, and starts the splash on
   expect(await splash()).toBe(await asDrawn(await token('--color-canvas')))
 
   await page.getByTestId('app-settings-trigger').click()
-  const midnight = page
-    .getByRole('radiogroup', { name: 'Dark theme' })
-    .getByRole('radio', { name: 'Midnight', exact: true })
-  await midnight.click()
-  await expect(midnight).toBeChecked()
+  const dark = page.getByRole('combobox', { name: 'Dark theme' })
+  await dark.click()
+  await page.getByRole('option', { name: 'Midnight', exact: true }).click()
+  await expect(dark).toHaveText('Midnight')
   await expect.poll(() => token('--color-panel')).not.toBe(builtInPanel)
   const themed = { panel: await token('--color-panel'), canvas: await token('--color-canvas') }
 
@@ -92,29 +103,51 @@ test("A theme of one's own is made in the editor, used at once, and deleted back
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
   await page.getByTestId('app-settings-trigger').click()
-  const dark = page.getByRole('radiogroup', { name: 'Dark theme' })
-  await dark.getByRole('button', { name: 'New theme' }).click()
-  await page.getByRole('menuitem', { name: 'New theme' }).click()
+  await newTheme(page, 'Night shift')
   const editor = page.getByRole('dialog', { name: 'New theme' })
-  await editor.getByRole('textbox', { name: 'Name' }).fill('Night shift')
   await editor.getByRole('button', { name: 'Round', exact: true }).click()
   await editor.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(editor).toBeHidden()
 
-  const mine = dark.getByRole('radio', { name: 'Night shift', exact: true })
-  await expect(mine).toBeChecked()
+  const dark = page.getByRole('combobox', { name: 'Dark theme' })
+  await expect(dark).toHaveText('Night shift')
   await expect
     .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--radius-md')))
     .toBe('0.75rem')
 
-  await mine.locator('..').getByRole('button', { name: 'Theme actions' }).click()
-  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  const library = page.getByTestId('settings-theme-library')
+  await library.getByRole('button', { name: /Night shift/ }).click()
+  await page
+    .getByRole('dialog', { name: 'Edit theme' })
+    .getByRole('button', { name: 'Delete' })
+    .click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
-  await expect(mine).toBeHidden()
-  await expect(dark.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
+  await expect(library.getByRole('button', { name: /Night shift/ })).toHaveCount(0)
+  await expect(dark).toHaveText('Dark')
   await expect
     .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--radius-md')))
     .toBe('')
+})
+
+test('A theme restyles the controls of the app with classes only it names', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/?test')
+  const canvas = new CanvasHelper(page)
+  await canvas.waitForInit()
+  await page.getByTestId('app-settings-trigger').click()
+  await newTheme(page, 'Spaced')
+  const editor = page.getByRole('dialog', { name: 'New theme' })
+  await editor.getByRole('tab', { name: 'Components' }).click()
+  await editor.getByRole('option', { name: /^button/ }).click()
+  await editor.getByRole('textbox', { name: 'base', exact: true }).fill('tracking-[0.125rem]')
+  await editor.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(editor).toBeHidden()
+
+  // The button that started the theme is the app's own, outside any preview.
+  const button = page.getByTestId('settings-theme-new')
+  await expect
+    .poll(() => button.evaluate((element) => getComputedStyle(element).letterSpacing))
+    .toBe('2px')
 })
 
 test('Accent color recolors the interface, persists, and a cancelled custom pick restores it', async ({
@@ -239,11 +272,9 @@ test('A theme this device cannot keep leaves the editor open and the selection a
     }
   })
   await page.getByTestId('app-settings-trigger').click()
-  const dark = page.getByRole('radiogroup', { name: 'Dark theme' })
-  await dark.getByRole('button', { name: 'New theme' }).click()
-  await page.getByRole('menuitem', { name: 'New theme' }).click()
+  const dark = page.getByRole('combobox', { name: 'Dark theme' })
+  await newTheme(page, 'Kept nowhere')
   const editor = page.getByRole('dialog', { name: 'New theme' })
-  await editor.getByRole('textbox', { name: 'Name' }).fill('Kept nowhere')
   await editor.getByRole('button', { name: 'Save', exact: true }).click()
 
   await expect(editor).toBeVisible()
@@ -255,8 +286,10 @@ test('A theme this device cannot keep leaves the editor open and the selection a
   // With the editor closed, the themes are as they were.
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(editor).toBeHidden()
-  await expect(dark.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
-  await expect(dark.getByRole('radio', { name: 'Kept nowhere' })).toHaveCount(0)
+  await expect(dark).toHaveText('Dark')
+  await expect(
+    page.getByTestId('settings-theme-library').getByRole('button', { name: /Kept nowhere/ })
+  ).toHaveCount(0)
 })
 
 test('A theme this device cannot let go stays listed and chosen, and Settings says so', async ({
@@ -267,14 +300,14 @@ test('A theme this device cannot let go stays listed and chosen, and Settings sa
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
   await page.getByTestId('app-settings-trigger').click()
-  const dark = page.getByRole('radiogroup', { name: 'Dark theme' })
-  await dark.getByRole('button', { name: 'New theme' }).click()
-  await page.getByRole('menuitem', { name: 'New theme' }).click()
-  const editor = page.getByRole('dialog', { name: 'New theme' })
-  await editor.getByRole('textbox', { name: 'Name' }).fill('Stuck')
-  await editor.getByRole('button', { name: 'Save', exact: true }).click()
-  const stuck = dark.getByRole('radio', { name: 'Stuck', exact: true })
-  await expect(stuck).toBeChecked()
+  const dark = page.getByRole('combobox', { name: 'Dark theme' })
+  await newTheme(page, 'Stuck')
+  await page
+    .getByRole('dialog', { name: 'New theme' })
+    .getByRole('button', { name: 'Save', exact: true })
+    .click()
+  await expect(dark).toHaveText('Stuck')
+  const stuck = page.getByTestId('settings-theme-library').getByRole('button', { name: /Stuck/ })
 
   await page.evaluate(() => {
     const setItem = Storage.prototype.setItem
@@ -283,9 +316,13 @@ test('A theme this device cannot let go stays listed and chosen, and Settings sa
       setItem.call(this, key, value)
     }
   })
-  await stuck.locator('..').getByRole('button', { name: 'Theme actions' }).click()
-  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await stuck.click()
+  await page
+    .getByRole('dialog', { name: 'Edit theme' })
+    .getByRole('button', { name: 'Delete' })
+    .click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
   await expect(page.getByTestId('settings-theme-failure')).toBeVisible()
-  await expect(stuck).toBeChecked()
+  await expect(stuck).toBeVisible()
+  await expect(dark).toHaveText('Stuck')
 })

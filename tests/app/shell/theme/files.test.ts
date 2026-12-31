@@ -13,7 +13,9 @@ const SEA: ThemeDefinition = {
   appearance: 'dark',
   colors: { background: '#0f2a33', accent: '#0d9488' },
   tokens: { border: '#21434f' },
-  radius: 1.5
+  radius: 1.5,
+  font: 'IBM Plex Sans',
+  components: { button: { slots: { base: 'font-semibold' }, defaultVariants: { shape: 'pill' } } }
 }
 
 describe('theme files', () => {

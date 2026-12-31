@@ -83,8 +83,14 @@ body {
   overscroll-behavior-x: none;
 }
 
+:root {
+  /* A theme names its own family here; the interface's bundled one follows as the fallback. */
+  --font-interface: 'OpenPencil Interface';
+}
+
 body {
-  font-family: 'OpenPencil Interface', Inter, system-ui, -apple-system, sans-serif;
+  font-family:
+    var(--font-interface), 'OpenPencil Interface', Inter, system-ui, -apple-system, sans-serif;
   font-size: 0.8125rem;
   color: var(--color-surface);
   background: var(--color-canvas);

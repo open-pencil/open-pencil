@@ -916,3 +916,5 @@ ja:cloud/editor.notifyEditorOutdatedHint
 zh-cn:cloud/editor.notifyEditorOutdatedHint
 ja:settings.themeImportFailed
 zh-cn:settings.themeImportFailed
+ja:settings.themeComponentsDescription
+zh-cn:settings.themeComponentsDescription
