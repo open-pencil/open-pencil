@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
+import { mod, setupKeyboardFixture } from '#vue-tests/helpers/editor/keyboard'
 import { detectPlatform } from '@tanstack/hotkeys'
 
 import { createDocumentGraph } from '@open-pencil/core'
 import type { VectorNetwork } from '@open-pencil/scene-graph'
 import { slideRows } from '@open-pencil/scene-graph/slides'
-
-import { mod, setupKeyboardFixture } from '../../helpers/editor/keyboard'
 
 const fixture = setupKeyboardFixture()
 const { mountKeyboard, press } = fixture

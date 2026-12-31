@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { mod, setupKeyboardFixture } from '#vue-tests/helpers/editor/keyboard'
 import { detectPlatform } from '@tanstack/hotkeys'
-
-import { mod, setupKeyboardFixture } from '../../helpers/editor/keyboard'
 
 const { mountKeyboard, press } = setupKeyboardFixture()
 
