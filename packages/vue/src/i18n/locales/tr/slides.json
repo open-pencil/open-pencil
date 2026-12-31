@@ -32,7 +32,7 @@
   "nextSlide": "Sonraki slayt",
   "endOfPresentation": "Sunumun sonu",
   "noNotes": "Bu slayt için not yok",
-  "buildStep": "{steps} adımdan {played}",
+  "buildStep": "Adım {played} / {steps}",
   "restartTimer": "Zamanlayıcıyı yeniden başlat",
   "previous": "Önceki",
   "next": "Sonraki",

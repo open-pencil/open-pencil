@@ -54,12 +54,12 @@
   "htmlPasteFailed": "HTML katman olarak yapıştırılamadı. {error}",
   "recentFiles": "Son dosyalar",
   "recentFilesDescription": "Bir tasarım üzerinde çalışmaya devam edin veya yeni bir tane başlatın.",
-  "noRecentFiles": "Henüz son dosya yok",
+  "noRecentFiles": "Henüz son kullanılan dosya yok",
   "noRecentFilesDescription": "Masaüstü uygulamasında açtığınız dosyalar burada görünür.",
   "noRecentFilesWorkspaceDescription": "Bir çalışma alanından açtığınız dosyalar burada görünür.",
-  "noRecentDesigns": "Son tasarım yok",
-  "noRecentBoards": "Son pano yok",
-  "noRecentSlides": "Son slayt yok",
+  "noRecentDesigns": "Son kullanılan tasarım yok",
+  "noRecentBoards": "Son kullanılan pano yok",
+  "noRecentSlides": "Son kullanılan slayt yok",
   "searchFiles": "Dosya ara…",
   "searchRecentAndStorageFiles": "Son dosyalarda ve depolamada ara…",
   "newDesign": "Yeni tasarım",
@@ -83,5 +83,10 @@
   "libraryFileType": "Kütüphane dosyası",
   "figmaFileType": "Figma dosyası",
   "figJamFileType": "FigJam panosu",
-  "figmaSlidesFileType": "Figma Slides sunumu"
+  "figmaSlidesFileType": "Figma Slides sunumu",
+  "preparationDrawingComponents": "Bileşenler çiziliyor",
+  "replaceChangedFile": "“{name}” diskte değişti. Üzerine yazılsın mı?",
+  "replaceChangedFileDescription": "Bu dosyayı açtıktan sonra başka bir program onu değiştirdi. Üzerine yazarsanız o değişiklikler, yeniden yüklerseniz sizin değişiklikleriniz kaybolur.",
+  "replaceFile": "Üzerine yaz",
+  "reloadFile": "Yeniden yükle"
 }

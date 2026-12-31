@@ -2,10 +2,10 @@
   "usageDescription": "Kaydedilen yapay zekâ isteklerinden yerel kullanım özetleri.",
   "usageRequests": "İstekler",
   "usageCompleted": "Tamamlanan",
-  "usageInputTokens": "Girdi tokenleri",
-  "usageOutputTokens": "Çıktı tokenleri",
-  "usageCachedInputTokens": "Önbelleklenen girdi tokenleri",
-  "usageCacheWriteTokens": "Önbellek yazma tokenleri",
+  "usageInputTokens": "Girdi tokenları",
+  "usageOutputTokens": "Çıktı tokenları",
+  "usageCachedInputTokens": "Önbelleklenen girdi tokenları",
+  "usageCacheWriteTokens": "Önbellek yazma tokenları",
   "usageByModel": "Modele göre",
   "usageNoData": "Kayıtlı kullanım verisi yok.",
   "usageNotReported": "Bildirilmedi",
@@ -19,7 +19,7 @@
   "acpFailed": "ACP aktarımı başarısız oldu",
   "mcpFailed": "MCP bağlantısı başarısız oldu",
   "modelStep": "Model adımı · {model}",
-  "modelStepTokens": "{input} girdi · {output} çıktı tokeni",
+  "modelStepTokens": "{input} girdi · {output} çıktı tokenı",
   "toolCompleted": "Araç: {tool}",
   "toolFailed": "Araç başarısız oldu: {tool}",
   "durationMs": "{ms} ms",
@@ -113,5 +113,6 @@
   "reportDocumentFailed": "Belge eklenemedi. Raporu belge olmadan gönderebilirsiniz.",
   "reportPanic": "OpenPencil en son çalıştığında bir iç hatayla karşılaştı.",
   "reportCrashed": "OpenPencil bir hatanın ardından beklenmedik şekilde kapandı.",
-  "reportUnexpectedError": "OpenPencil’da bir şeyler ters gitti."
+  "reportUnexpectedError": "OpenPencil’da bir şeyler ters gitti.",
+  "reportDocumentTooLarge": "Belge, {limit} sınırından büyük olduğu için eklenemiyor. Raporu belge olmadan gönderebilirsiniz."
 }

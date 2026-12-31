@@ -17,5 +17,9 @@
   "region": "Bölge",
   "accessKeyID": "Erişim anahtarı kimliği",
   "secretAccessKey": "Gizli erişim anahtarı",
-  "providerS3Description": "AWS S3, Backblaze B2, Cloudflare R2, MinIO ve uyumlu depolar"
+  "providerS3Description": "AWS S3, Backblaze B2, Cloudflare R2, MinIO ve uyumlu depolar",
+  "addressing": "Adresleme biçimi",
+  "addressingPath": "Yol biçimi (endpoint/bucket)",
+  "addressingVirtualHosted": "Sanal ana makine biçimi (bucket.endpoint)",
+  "addressingHint": "Alibaba Cloud OSS gibi sağlayıcınız yol biçimindeki istekleri reddediyorsa sanal ana makine biçimini seçin."
 }

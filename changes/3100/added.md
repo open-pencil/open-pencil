@@ -1,1 +1,1 @@
-- Turkish (`tr`) interface localization across the editor UI, app notifications, and Cloud transactional emails, selectable from the Language menu and detected automatically from Turkish browser or system locales.
+- The editor, app notifications, and Cloud emails are available in Turkish, chosen from the Language menu or picked automatically for a Turkish browser or system locale.

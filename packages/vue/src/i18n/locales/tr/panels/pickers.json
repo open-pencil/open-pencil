@@ -23,8 +23,8 @@
   "photoSearchFailed": "{service} üzerinde arama yapılamadı. Bağlantınızı ve anahtarınızı kontrol edin.",
   "insertPhotoFailed": "Fotoğraf eklenemedi.",
   "photoService": "Fotoğraf hizmeti",
-  "photoCredit": "{service} üzerinde {photographer} tarafından çekilen fotoğraf",
-  "photoKeyHeading": "{service} bağla",
+  "photoCredit": "Fotoğraf: {photographer} ({service})",
+  "photoKeyHeading": "{service} hizmetini bağla",
   "photoKeyDescription": "{service} fotoğrafları ücretsiz kullanılabilir. Buradan aramak için Ayarlar’da ücretsiz API anahtarını ekleyin.",
   "photoKeyAction": "Ayarları aç",
   "iconResultCount": {
@@ -53,7 +53,7 @@
   "iconRenderingHierarchical": "Hiyerarşik",
   "iconRenderingPalette": "Palet",
   "iconRenderingMulticolor": "Çok renkli",
-  "iconVariableValue": "Değişken değeri",
+  "iconVariableValue": "Değişken değer",
   "iconSecondaryColor": "İkincil renk",
   "iconTertiaryColor": "Üçüncül renk",
   "gradientLinear": "Doğrusal",
@@ -73,5 +73,12 @@
   "allowLocalFonts": "Yerel yazı tiplerine izin ver",
   "fontSourceLocal": "yerel",
   "fontSourceBundled": "yerleşik",
-  "fontSourceFallback": "yedek"
+  "fontSourceFallback": "yedek",
+  "cropImage": "Görseli kırp",
+  "cropZoom": "Kırpma yakınlaştırması",
+  "cropAspectRatio": "Kırpma en boy oranı",
+  "cropAspectOriginal": "Özgün",
+  "cropAspectFree": "Serbest",
+  "cropResizeToFit": "Sığacak şekilde boyutlandır",
+  "cropRotate": "Kırpmayı 90° döndür"
 }

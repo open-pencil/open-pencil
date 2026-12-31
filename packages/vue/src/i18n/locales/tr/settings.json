@@ -123,7 +123,7 @@
   "keepEditing": "Düzenlemeye devam et",
   "discard": "At",
   "storage": "Depolama",
-  "cloud": "Bulut",
+  "cloud": "Cloud",
   "mobilePanelNavigation": "Mobil panel gezinmesi",
   "notifications": "Bildirimler",
   "cache": "Önbellek",
@@ -133,5 +133,8 @@
   "cacheOther": "Diğer",
   "clearCache": "Önbelleği temizle",
   "cacheClearFailed": "Önbellek temizlenemedi.",
-  "cacheMeasureFailed": "Önbellek ölçülemedi."
+  "cacheMeasureFailed": "Önbellek ölçülemedi.",
+  "codeComponents": "Kod bileşenleri",
+  "codeComponentsDescription": "Geliştirme sunucusu {plugin} Vite eklentisini kullanan bir projenin Vue ve React bileşenlerini çizin.",
+  "codeComponentsDevServer": "Geliştirme sunucusu adresi"
 }

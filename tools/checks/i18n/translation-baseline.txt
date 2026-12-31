@@ -1050,6 +1050,7 @@ tr:panels.gridSummaryFixed
 tr:panels.iconSetNeedsNewerMacOS
 tr:panels.lottie
 tr:panels/typography.positionNormal
+tr:settings.cloud
 tr:settings.mcp
 tr:slides.sizeStandard
 tr:slides.sizeWide

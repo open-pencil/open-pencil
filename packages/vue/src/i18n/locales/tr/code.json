@@ -28,5 +28,9 @@
   "sameParentToEdit": "Kodu düzenlemeden önce aynı üst öğeye sahip katmanları seçin.",
   "unknownProperty": "Bilinmeyen OpenPencil özelliği “{name}”.",
   "unknownElement": "Bilinmeyen OpenPencil öğesi <{name}>.",
-  "invalidSyntax": "Geçersiz JSX sözdizimi."
+  "invalidSyntax": "Geçersiz JSX sözdizimi.",
+  "componentResetProps": "Özellikleri sıfırla",
+  "componentAddSlotFrame": "Yuvaya çerçeve ekle",
+  "renderedBy": "Oluşturan bileşen: {component}",
+  "renderedHint": "Salt okunur. Değiştirmek için bileşenin kaynağını veya özelliklerini değiştirin."
 }

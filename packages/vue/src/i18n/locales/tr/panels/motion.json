@@ -58,6 +58,6 @@
   "layout": "Düzen",
   "appearance": "Görünüm",
   "cornerRadius": "Köşe yarıçapı",
-  "keyField": "Oynatma imleci konumunda {field} anahtarını ekle",
+  "keyField": "Oynatma imleci konumuna {field} anahtar karesi ekle",
   "unkeyField": "{field} anahtar karesini kaldır"
 }

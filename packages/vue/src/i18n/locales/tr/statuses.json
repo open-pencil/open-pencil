@@ -18,7 +18,7 @@
   "color": "Renk",
   "newStatus": "Yeni durum",
   "deleteStatus": "Durumu sil",
-  "inUse": "{state}, {layers} üzerinde. Şunlara taşıyın:",
+  "inUse": "{state}, {layers} üzerinde. Şuraya taşıyın:",
   "noStatus": "Durum yok",
   "figmaShows": "Figma’da {status} olarak görünür",
   "readyForDev": "Geliştirmeye hazır",
