@@ -33,8 +33,8 @@ mod vector;
 pub use bound_fields::BoundFields;
 pub use bound_values::bind_page;
 pub use component::{
-    Component, PropertyDefinition, PropertyField, PropertyKind, PropertyReference, SlotSettings,
-    SymbolLink, VariantSpec,
+    Component, OwnContent, PropertyDefinition, PropertyField, PropertyKind, PropertyReference,
+    SlotSettings, SymbolLink, VariantSpec,
 };
 pub use effect::{Effect, Glass, Noise, Progressive, Texture};
 pub use export::{ExportColorProfile, ExportFormat, ExportSetting, ExportSide, ExportSize};
@@ -50,6 +50,7 @@ pub use library::{LibraryIdentity, LibrarySource};
 pub use outline::{Outline, Winding};
 pub use paint::{Fill, GradientStop, ImageFilters, ScaleMode, Shader};
 pub use path_text::TextPathBox;
+pub(crate) use path_text::saved_path_box;
 pub use placement::Placement;
 pub use plugin_data::{Direction, PluginEntry, RelaunchEntry};
 pub(crate) use relative_size::MAX_LENGTH;

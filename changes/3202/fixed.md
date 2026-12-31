@@ -1,0 +1,1 @@
+- Text on a path in a `.fig` file stays in place when it is rotated, skewed, or mirrored, and keeps its size when its width or height is bound to a variable of the same value.
