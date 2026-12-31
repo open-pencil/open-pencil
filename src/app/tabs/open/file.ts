@@ -121,14 +121,16 @@ function decideFileOpen(
     }
     if (pending) {
       const tab = getTabForStore(pending.store)
-      if (tab) switchTab(tab.id)
-      return { kind: 'pending' as const, waitForOpen: pending.join(signal) }
+      if (tab && switchTab(tab.id)) {
+        return { kind: 'pending' as const, waitForOpen: pending.join(signal) }
+      }
+      // The closed tab's read may still be ending; do not join its load.
+      fileOpenCoordinator.remove(pending)
     }
 
     const existing = await findTabByFileIdentity(getTabsSnapshot(), identity)
     signal?.throwIfAborted()
-    if (existing) {
-      switchTab(existing.id)
+    if (existing && switchTab(existing.id)) {
       if (path && isFigArchiveName(path)) {
         watchOpenedFigCover(path, existing.store)
         void refreshOpenedFigCover(path, existing.store)
