@@ -85,7 +85,8 @@ function isDeclared(subpath: string, keys: readonly string[]): boolean {
  * runs here and fails only for a consumer that resolves through `exports`.
  */
 function undeclaredSubpath(source: string): string | false {
-  const match = /^(@[^/]+\/[^/]+|[^@/][^/]*)(\/.+)?$/.exec(source)
+  // A bundler query such as `?raw` or `?url` asks how to load the file, not which file it is.
+  const match = /^(@[^/]+\/[^/]+|[^@/][^/]*)(\/[^?]+)?(?:\?.*)?$/.exec(source)
   if (!match) return false
   const [, name, rest] = match
   const keys = exportsByPackage().get(name)
