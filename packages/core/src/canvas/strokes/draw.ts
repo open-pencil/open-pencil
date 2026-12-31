@@ -17,7 +17,11 @@ import {
   triangleCapPoints
 } from '@open-pencil/scene-graph/arrow-caps'
 import type { ArrowEndpoint, ArrowWing, PlainEndCap } from '@open-pencil/scene-graph/arrow-caps'
-import { nodeCornerRadii, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
+import {
+  fittedCornerRadii,
+  nodeCornerRadii,
+  nodeHasSmoothCorners
+} from '@open-pencil/scene-graph/corners'
 import { drawsStroke, strokeAlignShare } from '@open-pencil/scene-graph/geometry'
 import { drawnImageHash } from '@open-pencil/scene-graph/images'
 import type { PathTrim } from '@open-pencil/scene-graph/motion'
@@ -120,8 +124,14 @@ export function drawDashedRRectWithSolidCorners(
   const top = inset
   const right = node.width - inset
   const bottom = node.height - inset
-  const radii = nodeCornerRadii(node).map((radius) => Math.max(0, radius - inset))
-  const [topLeft, topRight, bottomRight, bottomLeft] = radii
+  const [tl, tr, br, bl] = nodeCornerRadii(node)
+  const inside = (radius: number) => Math.max(0, radius - inset)
+  // Inset corners can ask for more than the inset sides hold, as they round less than those shrink.
+  const [topLeft, topRight, bottomRight, bottomLeft] = fittedCornerRadii(
+    right - left,
+    bottom - top,
+    [inside(tl), inside(tr), inside(br), inside(bl)]
+  )
 
   r.strokePaint.setColorComponents(color.r, color.g, color.b, color.a)
   r.strokePaint.setStrokeWidth(stroke.weight)

@@ -5,9 +5,10 @@ import type {
   DesignStyleDeclaration
 } from '#dom-css/types'
 
+import type { SceneNode } from '@open-pencil/scene-graph'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 
-import { withoutFill } from '../size'
+import { hugs, withoutFill } from '../size'
 import { turnShift } from '../turn'
 
 /** Where a standalone page's layers sit on the canvas: the stage that fits them all. */
@@ -20,15 +21,21 @@ export interface StageBounds {
 
 /**
  * A layer's own style without what its place in its parent gave it: margins that make room in the
- * parent's flow, and a minimum of the parent's whole width.
+ * parent's flow, a minimum of the parent's whole width, and a size the parent sets, which is written
+ * as it was laid out.
  */
-function outOfParent(node: DesignElement): DesignStyleDeclaration {
+function outOfParent(node: DesignElement, source: SceneNode): DesignStyleDeclaration {
   const style = Object.fromEntries(
     Object.entries(node.inlineStyle ?? {}).filter(([property]) => !property.startsWith('margin'))
   )
   const minWidth = withoutFill(style['min-width'])
   if (minWidth === undefined) delete style['min-width']
   else style['min-width'] = minWidth
+  for (const axis of ['width', 'height'] as const) {
+    const size = Object.hasOwn(style, axis) ? style[axis] : undefined
+    const setByParent = size === undefined ? !hugs(source, axis) : size.includes('%')
+    if (setByParent && source[axis] > 0) style[axis] = `${source[axis]}px`
+  }
   return style
 }
 
@@ -40,7 +47,7 @@ function stagedNode(node: DesignNode, stage: StageBounds): DesignNode {
   return {
     ...node,
     inlineStyle: {
-      ...outOfParent(node),
+      ...outOfParent(node, source),
       position: 'absolute',
       left: `${source.x + shift.x - stage.minX}px`,
       top: `${source.y + shift.y - stage.minY}px`

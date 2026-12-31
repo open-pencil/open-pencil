@@ -190,9 +190,19 @@ test('layers exported from inside auto layout keep their size and place on the s
       ['Turned', { ...box(60, 20), rotation: 90 }]
     ]
   ])
+  const fixed = build(graph, pageId, [
+    'Fixed column',
+    { ...COLUMN, width: 120, height: 60, y: 100 },
+    [['Stretched', { ...box(40, 20), layoutAlignSelf: 'STRETCH' }]]
+  ])
+  const frame = build(graph, pageId, [
+    'Frame',
+    { width: 140, height: 40, x: 150, y: 100 },
+    [['Pinned', { ...box(120, 20), x: 10, horizontalConstraint: 'STRETCH' }]]
+  ])
   const wide = build(graph, pageId, ['Wide', { ...box(300, 40), y: 200 }])
   computeAllLayouts(graph)
-  const ids = [...column.childIds, wide.id]
+  const ids = [...column.childIds, ...fixed.childIds, ...frame.childIds, wide.id]
   const { html } = await renderNodesToHTML(graph, ids, { html: 'standalone' })
   await page.setContent(html)
 
@@ -208,6 +218,8 @@ test('layers exported from inside auto layout keep their size and place on the s
   expect(sizes).toEqual([
     [100, '0px', '0px'],
     [60, '0px', '0px'],
+    [120, '0px', '0px'],
+    [120, '0px', '0px'],
     [300, '0px', '0px']
   ])
 })

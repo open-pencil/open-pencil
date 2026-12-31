@@ -228,3 +228,23 @@ test('a frame that draws its first child on top stacks overlapping children in r
     )
   ).toEqual(['2', '1', undefined])
 })
+
+test('an unread picture keeps its address over imported backgrounds, until another replaces it', () => {
+  const graph = new SceneGraph()
+  graph.images.set('photo', PNG)
+  const fills = [colorToFill('#ff0000'), PICTURE]
+  const layer = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
+    width: 20,
+    height: 20,
+    fills,
+    pluginData: [{ pluginId: 'open-pencil-dom-css', key: 'image-source-url', value: 'a.png' }]
+  })
+  const exported = () => {
+    const [element] = sceneNodeToDesignDocument(graph, layer.id).children
+    if (element?.type !== 'element') throw new Error('Expected an element')
+    return { tag: element.tagName, attrs: element.attrs }
+  }
+  expect(exported()).toEqual({ tag: 'img', attrs: { src: 'a.png' } })
+  graph.updateNode(layer.id, { fills: [...fills] })
+  expect(exported()).toEqual({ tag: 'div', attrs: {} })
+})
