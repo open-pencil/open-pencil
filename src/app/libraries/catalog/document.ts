@@ -155,18 +155,33 @@ export class DocumentLibraryCatalog implements LibraryCatalog {
     const catalog = location && this.#places.catalogFor(this.#editor, location, libraryId)
     if (catalog) {
       let revision: ComponentLibraryRevision | undefined
+      const own = { held: null as ComponentLibraryRevision | null }
       try {
-        revision = await catalog.getRevision(libraryId, revisionId)
+        revision = await catalog.getRevision(libraryId, revisionId, async (id) => {
+          own.held = await this.#held(libraryId, id)
+          return own.held
+        })
       } catch (error) {
         if (isLibraryRevisionIntegrityError(error)) throw error
         console.warn('[Libraries] Library version unavailable, reading a kept one', error)
       }
       if (revision) {
-        await this.#keep(revision, revisionId === undefined ? keptAt : null)
+        // One this computer holds is written again only to be its place's newest.
+        if (revision !== own.held || revisionId === undefined)
+          await this.#keep(revision, revisionId === undefined ? keptAt : null)
         return revision
       }
     }
     return this.#keptRevision(libraryId, revisionId, keptAt)
+  }
+
+  /** The version of a library this computer holds, or null for one it can't read back. */
+  async #held(libraryId: string, revisionId: string): Promise<ComponentLibraryRevision | null> {
+    try {
+      return await this.#cache.getRevision(libraryId, revisionId)
+    } catch {
+      return null
+    }
   }
 
   /**

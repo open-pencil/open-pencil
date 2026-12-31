@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 import 'fake-indexeddb/auto'
 import { uniq } from 'es-toolkit'
@@ -137,6 +137,73 @@ function catalogFor(workspace: ReturnType<typeof memoryWorkspace>, documentId: s
 }
 
 describe('Cloud library catalog', () => {
+  test('answers with the version its reader holds only while the library’s file is intact', async () => {
+    const workspace = memoryWorkspace()
+    const { catalog } = catalogFor(workspace, 'design-system')
+    const input = { libraryId: 'kit', name: 'Kit', graph: sourceGraph() }
+    const { revisionId } = (await catalog.publishRevision(input)).manifest
+    const held = await catalog.getRevision('kit')
+    const asked: string[] = []
+    const holds = async (id: string) => {
+      asked.push(id)
+      return held
+    }
+
+    expect(await catalog.getRevision('kit', revisionId, holds)).toBe(held)
+    expect(await catalog.getRevision('kit', undefined, holds)).toBe(held)
+    expect(asked).toEqual([revisionId, revisionId])
+    const read = await catalog.getRevision('kit', revisionId, async () => null)
+    expect(read).not.toBe(held)
+    expect(read.manifest).toEqual(held.manifest)
+
+    for (const [key, bytes] of workspace.objects) {
+      const damaged = bytes.slice()
+      damaged[0] ^= 1
+      workspace.objects.set(key, damaged)
+    }
+    await expect(catalog.getRevision('kit', revisionId, holds)).rejects.toBeInstanceOf(
+      LibraryRevisionIntegrityError
+    )
+  })
+
+  test('keeps a version it read once, and reads it from this computer after a reload', async () => {
+    const workspace = memoryWorkspace()
+    const { catalog } = catalogFor(workspace, 'design-system')
+    await catalog.publishRevision({ libraryId: 'kit', name: 'Kit', graph: sourceGraph() })
+    const cache = isolatedLibraryCache()
+    const kept = spyOn(cache, 'cacheRevision')
+    const read = spyOn(cache, 'getRevision')
+    // Each has nothing in memory, as the app after a reload.
+    const session = () => {
+      const service = new LibraryService(undefined, cache)
+      service.places.useWorkspaces(() => ({
+        catalog,
+        location: { kind: 'cloud', origin: 'https://cloud.example.com', workspaceId: WORKSPACE }
+      }))
+      return service
+    }
+    const editor = createEditorStore()
+    const first = session()
+    await first.refresh(editor)
+    await first.enable(editor, 'kit')
+    kept.mockClear()
+    read.mockClear()
+
+    const reloaded = session()
+    await reloaded.refresh(editor)
+    expect(reloaded.enabledAssets.value.map((asset) => asset.asset.key)).toEqual(['button'])
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(kept).not.toHaveBeenCalled()
+
+    // One this computer can't read back comes from its library, and is kept again.
+    read.mockRejectedValue(new Error('The database could not be opened'))
+    const uncached = session()
+    await uncached.refresh(editor)
+    expect(uncached.enabledAssets.value.map((asset) => asset.asset.key)).toEqual(['button'])
+    expect(kept).toHaveBeenCalledTimes(1)
+    editor.dispose()
+  })
+
   test('publishes a revision on a version it names, and reads back the revision', async () => {
     const workspace = memoryWorkspace()
     const { catalog, named } = catalogFor(workspace, 'brand-document')

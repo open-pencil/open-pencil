@@ -5,6 +5,7 @@ import {
 } from '@open-pencil/cloud/client'
 import type {
   ComponentLibraryRevision,
+  HeldLibraryRevision,
   LibraryCatalog,
   LibrarySummary,
   PublishLibraryInput
@@ -67,7 +68,11 @@ export class CommunityLibraryCatalog implements LibraryCatalog {
     )
   }
 
-  async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
+  async getRevision(
+    libraryId: string,
+    revisionId?: string,
+    held?: HeldLibraryRevision
+  ): Promise<ComponentLibraryRevision> {
     const server = await this.#connect()
     if (!server) throw new Error('This server has no community gallery')
     const { client, apiURL } = server
@@ -75,7 +80,8 @@ export class CommunityLibraryCatalog implements LibraryCatalog {
     return readCloudLibraryRevision(
       libraryId,
       throughCommunityRoute(download, apiURL),
-      this.#target.objectFetch
+      this.#target.objectFetch,
+      held
     )
   }
 

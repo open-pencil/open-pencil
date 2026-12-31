@@ -83,9 +83,20 @@ export interface StoredLibraryLatestManifest {
   summary: LibrarySummary
 }
 
+/** A library's version its reader already holds, checked when it was first read, or null. */
+export type HeldLibraryRevision = (revisionId: string) => Promise<ComponentLibraryRevision | null>
+
 export interface LibraryCatalog {
   listLibraries(): Promise<LibrarySummary[]>
-  getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision>
+  /**
+   * A version of a library, by default its newest. A catalog whose files take long to parse may
+   * answer with the reader's own copy from `held`, once the library's file proves intact.
+   */
+  getRevision(
+    libraryId: string,
+    revisionId?: string,
+    held?: HeldLibraryRevision
+  ): Promise<ComponentLibraryRevision>
   publishRevision(input: PublishLibraryInput): Promise<ComponentLibraryRevision>
 }
 
