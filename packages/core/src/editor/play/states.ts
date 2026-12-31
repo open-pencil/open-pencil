@@ -39,11 +39,9 @@ function variantFor(
   required: Record<string, string>,
   prefer: Record<string, string>
 ): SceneNode | undefined {
-  let current = instance.componentId ? graph.getNode(instance.componentId) : undefined
-  while (current?.type === 'INSTANCE' && current.componentId)
-    current = graph.getNode(current.componentId)
+  const current = instanceMainComponent(graph, instance)
   const set = current?.parentId ? graph.getNode(current.parentId) : undefined
-  if (current?.type !== 'COMPONENT' || set?.type !== 'COMPONENT_SET') return undefined
+  if (!current || set?.type !== 'COMPONENT_SET') return undefined
   const values = current.componentPropertyValues
   const variants = graph.getChildren(set.id).filter((variant) => variant.type === 'COMPONENT')
   const showing = (wanted: Record<string, string>) => (variant: SceneNode) =>

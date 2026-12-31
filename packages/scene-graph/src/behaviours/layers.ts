@@ -35,6 +35,11 @@ export function layerPath(graph: SceneGraph, rootId: string, nodeId: string): st
   return segments.join('/')
 }
 
+/** Whether the layer at `path` is the one at `outer` or inside it, both below the same root. */
+export function isWithinLayer(path: string, outer: string): boolean {
+  return outer === '' || path === outer || path.startsWith(`${outer}/`)
+}
+
 function parseSegment(segment: string): { name: string; twin: number | undefined } {
   const hash = segment.lastIndexOf('#')
   if (hash === -1) {

@@ -2,7 +2,7 @@
 // (desktop 126): an instance rests on one variant, "while hovering" and "while pressing" show
 // another over it for as long as they last, and only the variant shown says what happens next.
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { findLayerByPath, layerPath } from '@open-pencil/scene-graph/behaviours'
+import { findLayerByPath, isWithinLayer, layerPath } from '@open-pencil/scene-graph/behaviours'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import type {
   Interaction,
@@ -55,10 +55,6 @@ export interface PendingChange {
   layer: string
   interactionId: string
 }
-
-/** Whether the layer at `path` is the one at `outer` or inside it. */
-const isInside = (path: string, outer: string) =>
-  outer === '' || path === outer || path.startsWith(`${outer}/`)
 
 const DESIGNED: InstanceVariants = { rest: null, hovered: null, pressed: null }
 
@@ -227,7 +223,7 @@ export class PlayInteractions {
       this.set(changed, { rest: action.targetId, hovered: null, pressed: null }, action.transition)
     // The pointer is still over what it was over, so a new variant shows its hover at once.
     for (const layer of this.over)
-      if (runs.some(({ changed }) => isInside(layer, changed)))
+      if (runs.some(({ changed }) => isWithinLayer(layer, changed)))
         this.hold('hovered', 'ON_HOVER', layer)
   }
 
@@ -235,16 +231,11 @@ export class PlayInteractions {
     return findLayerByPath(this.options.shown(), this.options.rootId(), path)?.interactions ?? []
   }
 
-  /** Whether the layer at `path` and all that holds it in the island are visible. */
+  /** Whether the layer at `path` and all that holds it are visible. */
   private drawn(path: string): boolean {
     const graph = this.options.shown()
-    const rootId = this.options.rootId()
-    let layer = findLayerByPath(graph, rootId, path)
-    while (layer?.visible) {
-      if (layer.id === rootId) return true
-      layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
-    }
-    return false
+    const layer = findLayerByPath(graph, this.options.rootId(), path)
+    return !!layer && !graph.closest(layer.id, (node) => !node.visible)
   }
 
   private innermost(
@@ -303,7 +294,7 @@ export class PlayInteractions {
     write({
       instances: new Map(instances).set(path, next),
       changes: seen
-        ? [...changes.filter((change) => !isInside(change.path, path)), { path, transition }]
+        ? [...changes.filter((change) => !isWithinLayer(change.path, path)), { path, transition }]
         : changes
     })
   }

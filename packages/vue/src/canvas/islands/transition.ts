@@ -11,6 +11,7 @@ import {
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import {
   findLayerByPath,
+  isWithinLayer,
   resolveTransition,
   type ResolvedTransition
 } from '@open-pencil/scene-graph/behaviours'
@@ -95,8 +96,11 @@ export function layerTransition(
 ): Record<string, string> | undefined {
   let best: string | undefined
   for (const controlPath of transitions.keys()) {
-    const inside = controlPath === '' || path === controlPath || path.startsWith(`${controlPath}/`)
-    if (inside && (best === undefined || controlPath.length > best.length)) best = controlPath
+    if (
+      isWithinLayer(path, controlPath) &&
+      (best === undefined || controlPath.length > best.length)
+    )
+      best = controlPath
   }
   return best === undefined ? undefined : transitions.get(best)
 }
