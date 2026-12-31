@@ -7,11 +7,62 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { focusNodesByName } from '@/app/editor/selection/focus'
 import { createEditorStore } from '@/app/editor/session/create'
+import { createAppPageSwitching } from '@/app/editor/session/page-switch'
 import { toast } from '@/app/shell/ui'
 import { onTabDocumentShown, showImportedGraph } from '@/app/tabs/open/show'
 
 afterEach(() => {
   toast.toasts.value = []
+})
+
+test('a linked page waits for its code components before presentation', async () => {
+  const store = createEditorStore()
+  const page = store.graph.addPage('Linked')
+  const started = Promise.withResolvers<undefined>()
+  const drawn = Promise.withResolvers<undefined>()
+  const order: string[] = []
+  const switching = createAppPageSwitching(
+    store,
+    store.state,
+    store.preparationController,
+    async (preparation, current, pageId) => {
+      expect(pageId).toBe(page.id)
+      expect(store.state.currentPageId).toBe(page.id)
+      expect(current?.kind).toBe('page-switch')
+      preparation.update({ phase: 'drawing-components' })
+      order.push('drawing')
+      started.resolve(undefined)
+      await drawn.promise
+      order.push('drawn')
+    }
+  )
+  store.onPreparationEvent('preparation:updated', (preparation) => {
+    if (preparation.phase === 'preparing-render') {
+      order.push('presenting')
+      store.preparationController.acknowledgePresentation(store.state)
+    }
+  })
+
+  try {
+    const switched = switching.switchPage(page.id, {
+      beforePresentation: () => {
+        order.push('focused')
+      }
+    })
+    expect(
+      await Promise.race([started.promise.then(() => 'drawing'), switched.then(() => 'finished')])
+    ).toBe('drawing')
+    expect(store.state.preparation?.phase).toBe('drawing-components')
+    expect(order).toEqual(['drawing'])
+    drawn.resolve(undefined)
+    await switched
+    expect(order).toEqual(['drawing', 'drawn', 'presenting', 'focused'])
+    expect(store.state.preparation).toBeNull()
+  } finally {
+    drawn.resolve(undefined)
+    switching.clearDeferredPage()
+    store.dispose()
+  }
 })
 
 test('a page switch overtaken by another resolves instead of rejecting', async () => {

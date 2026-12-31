@@ -6,6 +6,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 import { createShaderRasterizer } from '@open-pencil/vue/canvas/surface'
 
+import { keepCodeInstancesDrawn } from '@/app/code/components/instances/open'
 import { useCollabIdentity } from '@/app/collab/identity'
 import { recordPreparationOutcome } from '@/app/diagnostics'
 import {
@@ -124,13 +125,16 @@ function buildEditorStore(initialGraph?: SceneGraph) {
     })
     preparationLifecycle.delete(failure.id)
   })
+  const codeInstances = keepCodeInstancesDrawn(editor)
   const preparationController = createEditorPreparationController(state, preparationEvents, {
     editor
   })
   const { switchPage, resumeDeferredPagePresentation, clearDeferredPage } = createAppPageSwitching(
     editor,
     state,
-    preparationController
+    preparationController,
+    (preparation, current, pageId) =>
+      codeInstances.drawBeforePresentation(preparation, current, pageId)
   )
 
   const modules = createEditorStoreModules(editor, state, io, preparationController, switchPage)
@@ -138,7 +142,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
   // ─── Public API ───────────────────────────────────────────────
   // Spread all core Editor methods, then override getters and add app-specific.
 
-  const panes = createCanvasPaneRegistry(state)
+  const panes = createCanvasPaneRegistry(state, () => editor.graph)
 
   const store = {
     ...editor,
@@ -178,6 +182,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
       clearDeferredPage()
       stopColorSpaceSync()
       recentPages.dispose()
+      codeInstances.dispose()
       layerThumbnails.dispose()
       disposeSelection()
       modules.dispose()

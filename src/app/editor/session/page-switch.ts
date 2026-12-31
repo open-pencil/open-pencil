@@ -2,6 +2,7 @@ import type { Editor } from '@open-pencil/core'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { errorMessage } from '@open-pencil/std/errors'
 
+import type { CodeInstanceDrawing } from '@/app/code/components/instances/open'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { pageProgressUnit, type EditorPreparationHandle } from '@/app/editor/preparation/types'
 import type { AppEditorState, AppSwitchPageOptions } from '@/app/editor/session/types'
@@ -11,7 +12,8 @@ import { toast } from '@/app/shell/ui'
 export function createAppPageSwitching(
   editor: Editor,
   state: AppEditorState,
-  preparationController: EditorPreparationController
+  preparationController: EditorPreparationController,
+  drawCodeInstances: CodeInstanceDrawing['drawBeforePresentation']
 ) {
   interface DeferredPagePresentation {
     graph: SceneGraph
@@ -98,6 +100,9 @@ export function createAppPageSwitching(
       preparation.signal.throwIfAborted()
       if (prepared && editor.commitPageSwitch(prepared)) {
         deferredPage = null
+        // The page's code components are drawn before it counts as shown, as its fonts are.
+        await drawCodeInstances(preparation, state.preparation, pageId)
+        preparation.signal.throwIfAborted()
         preparation.update({ phase: 'preparing-render', detail: page?.name ?? null })
         await options.beforePresentation?.()
         preparation.signal.throwIfAborted()

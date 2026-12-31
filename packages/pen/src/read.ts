@@ -5,12 +5,13 @@ import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
 import { ownLayerId } from '@open-pencil/scene-graph/instances'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 
+import { settleDropShadows } from './effects'
 import { pathNetwork } from './geometry'
 import { removeUnusedIconComponents } from './icons'
 import { createImageStore } from './images'
 import { importedComponentsInUse, withImports, withLayerIds, type PenImports } from './imports'
 import { inLayerThemes, populateInstances } from './instances'
-import { spreadAround } from './layout'
+import { packFullSpaceBetween, spreadAround } from './layout'
 import { createSceneNode, redrawIconAtLaidOutSize, type Build, type PenIconSource } from './nodes'
 import { penPages } from './pages'
 import { placeLayers } from './placement'
@@ -142,10 +143,12 @@ export function buildPenGraph(read: PenDocument, options: PenReadOptions = {}): 
     }
   }
   populateInstances(build)
+  packFullSpaceBetween(graph)
   defineVariantProperties(
     graph,
     [...build.components.values()].filter((component) => component.type === 'variants')
   )
+  settleDropShadows(graph)
 
   // Paths get their geometry at the size they were read at, so layout sees their extent: a Fill
   // path a first pass leaves at no width is not a flat line and fills on the next pass.

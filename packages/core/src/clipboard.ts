@@ -10,7 +10,9 @@ import {
   placeKeyframeTracks,
   placeSlotContent,
   relinkConnectorEnds,
+  releaseUnwrittenTargets,
   type FigNodeChangeExportRuntime,
+  type GridTrackIds,
   sceneNodeToKiwi,
   makeDocumentNodeChange,
   makeCanvasNodeChange
@@ -188,6 +190,7 @@ async function writeFigmaClipboardHTML(
   const nodeIdToGuid = new Map<string, GUID>()
   // One for every layer written, so an instance names the copy its variant's record defines.
   const propertyCopyGuids = new Map<string, GUID>()
+  const gridTrackIds: GridTrackIds = new Map()
   const assignedGuidValues = new Set<string>()
   const blobs = new FigBlobTable()
   const variableIds = new Map<string, GUID>()
@@ -229,7 +232,9 @@ async function writeFigmaClipboardHTML(
         modeIdToGuid: modeIds,
         slotContentRecords,
         keyframeRecords,
+        wholeInteractionClaims: true,
         propertyCopyGuids,
+        gridTrackIds,
         propertyIdToGuid,
         pluginDataOverrides,
         runtime
@@ -315,7 +320,9 @@ async function writeFigmaClipboardHTML(
         modeIdToGuid: modeIds,
         slotContentRecords,
         keyframeRecords,
+        wholeInteractionClaims: true,
         propertyCopyGuids,
+        gridTrackIds,
         propertyIdToGuid,
         pluginDataOverrides,
         runtime
@@ -348,6 +355,7 @@ async function writeFigmaClipboardHTML(
     graph,
     new Map([...dependencyGuids].filter(([id]) => inDependencies.has(id)))
   )
+  releaseUnwrittenTargets(nodeChanges)
   // Pair each text record with the node it was written from; instance content and slot
   // content are not emitted in traversal order.
   const textById = new Map(exportedTextNodes.map((node) => [node.id, node]))

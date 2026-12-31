@@ -9,7 +9,7 @@ import {
   populateAllFigPages,
   populateFigPage
 } from '@open-pencil/core/io/formats/fig'
-import { headlessHTMLReader } from '@open-pencil/core/io/formats/html/import'
+import { headlessHTMLReader } from '@open-pencil/core/io/formats/html/reader'
 import { measureDocumentText, measureTextHeadlessly } from '@open-pencil/core/io/formats/raster'
 import { computeAllLayouts, sizeAutoResizingText } from '@open-pencil/core/layout'
 import { resolveFileTarget, writeFileAtomic } from '@open-pencil/core/node/fs'

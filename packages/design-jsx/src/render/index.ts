@@ -4,6 +4,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { REKA_ELEMENTS } from '../behaviours'
+import { CODE_COMPONENT_ELEMENT, CODE_SLOT_PROP } from '../code-components'
 import { componentPropNames } from '../components/instances'
 import { elementBindings, elementProps, elementSchema } from '../elements'
 import { ENUM_PROPS } from '../enums'
@@ -38,8 +39,19 @@ const HELPER_BINDINGS = DESIGN_JSX_HELPERS.map(
   ({ name }) => `const ${name} = __helpers.${name}`
 ).join('\n')
 
+/** A template literal that is a whole JSX expression, kept whole, or an HTML comment. */
+const TEMPLATE_EXPRESSION_OR_HTML_COMMENT = /(\{\s*`(?:\\[\s\S]|[^`\\])*`\s*\})|<!--[\s\S]*?-->/g
+
+/**
+ * `jsxString` without its HTML comments, which JSX has none of. A template literal between
+ * braces keeps what it holds: a component file written as one is that file's text, whose own
+ * comments are its own. A backtick in an element's text is text.
+ */
 function stripHTMLComments(jsxString: string): string {
-  return jsxString.replace(/<!--[\s\S]*?-->/g, '')
+  return jsxString.replace(
+    TEMPLATE_EXPRESSION_OR_HTML_COMMENT,
+    (_, expression?: string) => expression ?? ''
+  )
 }
 
 function unsupportedPropWarnings(
@@ -56,7 +68,9 @@ function collectUnsupportedPropWarnings(
   graph: SceneGraph,
   tree: TreeNode,
   rendered: ReadonlyMap<TreeNode, SceneNode>,
-  warnings: string[]
+  warnings: string[],
+  /** Whether `tree` is slot content of a `<CodeComponent>`, which names its slot by a prop. */
+  slotContent = false
 ): void {
   const node = rendered.get(tree)
   const supported = node?.type === 'INSTANCE' ? elementProps('instance') : elementProps(tree.type)
@@ -76,6 +90,7 @@ function collectUnsupportedPropWarnings(
   // Every layer reads a grid placement inside a grid, whatever element it is.
   appendAll(warnings, elementPropWarnings(gridPropsSchema, tree.props, element))
   for (const [key, value] of Object.entries(tree.props)) {
+    if (slotContent && key === CODE_SLOT_PROP) continue
     if (!supported.has(key)) {
       if (!properties.includes(key)) {
         warnings.push(`Unsupported prop "${key}" on <${element}> is ignored.`)
@@ -94,7 +109,14 @@ function collectUnsupportedPropWarnings(
   if (tree.type === 'svg') return
 
   for (const child of tree.children) {
-    if (isTreeNode(child)) collectUnsupportedPropWarnings(graph, child, rendered, warnings)
+    if (isTreeNode(child))
+      collectUnsupportedPropWarnings(
+        graph,
+        child,
+        rendered,
+        warnings,
+        tree.type === CODE_COMPONENT_ELEMENT
+      )
   }
 }
 
