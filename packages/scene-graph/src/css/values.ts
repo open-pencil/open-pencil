@@ -67,7 +67,9 @@ export function cssLayerNodes(nodes: readonly Node[]): Node[][] {
   return layers
 }
 
-const WORD_CHARACTER = /[\p{L}\p{N}]/u
+/** A letter, a digit or a combining mark that ends the text, whole when it takes two code units. */
+const WORD_END = /[\p{L}\p{N}\p{M}]$/u
+const NAME_CHARACTER = /[\w-]/
 
 /**
  * An inline `style` with each apostrophe inside a word replaced by a letter, so offsets stay those
@@ -78,26 +80,47 @@ const WORD_CHARACTER = /[\p{L}\p{N}]/u
 function withoutWordApostrophes(css: string): string {
   let result = ''
   let quote = ''
-  for (let index = 0; index < css.length; index++) {
-    const character = css[index]
-    if (quote) {
-      if (character === '\\') result += css[index++]
-      else if (character === quote) quote = ''
-    } else if (character === '/' && css[index + 1] === '*') {
+  let index = 0
+  const copyTo = (end: number) => {
+    result += css.slice(index, end)
+    index = end
+  }
+  while (index < css.length) {
+    const character = css.charAt(index)
+    const urlEnd = quote ? -1 : unquotedURLEnd(css, index)
+    if (character === '\\') {
+      copyTo(index + 2)
+    } else if (quote) {
+      if (character === quote) quote = ''
+      copyTo(index + 1)
+    } else if (css.startsWith('/*', index)) {
       const end = css.indexOf('*/', index + 2)
-      const next = end === -1 ? css.length : end + 2
-      result += css.slice(index, next)
-      index = next - 1
-      continue
-    } else if (character === "'" && WORD_CHARACTER.test(css[index - 1] ?? '')) {
+      copyTo(end === -1 ? css.length : end + 2)
+    } else if (urlEnd !== -1) {
+      copyTo(urlEnd)
+    } else if (character === "'" && WORD_END.test(css.slice(Math.max(0, index - 2), index))) {
       result += '_'
-      continue
-    } else if (character === '"' || character === "'") {
-      quote = character
+      index++
+    } else {
+      if (character === '"' || character === "'") quote = character
+      copyTo(index + 1)
     }
-    result += css[index] ?? ''
   }
   return result
+}
+
+/**
+ * Where the unquoted `url(...)` that starts at `index` ends, or -1 when none starts there. Its
+ * address is opaque, so a `/*` or a quote inside it opens nothing.
+ */
+function unquotedURLEnd(css: string, index: number): number {
+  if (css.slice(index, index + 4).toLowerCase() !== 'url(') return -1
+  if (index > 0 && NAME_CHARACTER.test(css.charAt(index - 1))) return -1
+  let end = index + 4
+  while (CSS_WHITESPACE.has(css.charAt(end))) end++
+  if (css.charAt(end) === '"' || css.charAt(end) === "'") return -1
+  while (end < css.length && css.charAt(end) !== ')') end += css.charAt(end) === '\\' ? 2 : 1
+  return Math.min(end + 1, css.length)
 }
 
 /**

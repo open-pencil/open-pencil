@@ -46,6 +46,32 @@ describe('parseCSSDeclarations', () => {
     ])
   })
 
+  test('reads an apostrophe after a letter of two code units or a combining mark as a letter', () => {
+    expect(parseCSSDeclarations("font-family:\u{10400}'x;font-size:20px")).toEqual([
+      ['font-family', "\u{10400}'x"],
+      ['font-size', '20px']
+    ])
+    expect(parseCSSDeclarations("font-family:Cafe\u0301's;font-size:20px")).toEqual([
+      ['font-family', "Cafe\u0301's"],
+      ['font-size', '20px']
+    ])
+  })
+
+  test('opens no comment or string inside an unquoted url or after a backslash', () => {
+    expect(
+      parseCSSDeclarations("background:url(https://x.test/a/*);font-family:O'Reilly;font-size:20px")
+    ).toEqual([
+      ['background', 'url(https://x.test/a/*)'],
+      ['font-family', "O'Reilly"],
+      ['font-size', '20px']
+    ])
+    expect(parseCSSDeclarations("--x:\\';font-family:'Arial';font-size:20px")).toEqual([
+      ['--x', "\\'"],
+      ['font-family', "'Arial'"],
+      ['font-size', '20px']
+    ])
+  })
+
   test('reads an apostrophe inside an unquoted name as a letter', () => {
     expect(parseCSSDeclarations("font-family:O'Reilly;font-size:20px")).toEqual([
       ['font-family', "O'Reilly"],
