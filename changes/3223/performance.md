@@ -1,0 +1,1 @@
+- Cloud documents with large libraries reopen without freezing the page for seconds.
