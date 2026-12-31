@@ -95,5 +95,5 @@ test('a code instance that draws nothing shows as a dashed box without being sel
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('code-instance-draws-nothing')
+  await expectCanvas(editor.canvas, 'code-instance-draws-nothing', { exact: true })
 })

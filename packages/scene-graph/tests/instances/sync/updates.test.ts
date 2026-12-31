@@ -206,7 +206,7 @@ test('a copy with a stroke paint of its own keeps its component’s new weight t
   const line = graph.createNode('RECTANGLE', card.id, {
     strokes: [paint({ r: 0, g: 0, b: 1, a: 1 })]
   })
-  const instance = must(graph.createInstance(card.id, page), 'instance')
+  const instance = expectDefined(graph.createInstance(card.id, page), 'instance')
   const copy = graph.getChildren(instance.id)[0]
   graph.updateNode(copy.id, { strokes: [paint({ r: 1, g: 0, b: 0, a: 1 })] })
   recordInstanceOverride(graph, copy.id, ['strokes'])

@@ -39,7 +39,7 @@ describe('SceneGraph', () => {
 
   test('refuses an id in use, leaving the node that has it where it is', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = graph.createNode('FRAME', page, { name: 'Frame' })
     const node = rect(graph, 'Kept')
     const create = () => graph.createNodeWithId(node, 'RECTANGLE', frame.id, { name: 'Second' })
