@@ -16,6 +16,12 @@ import {
   type PresentationAttributes
 } from './presentation'
 
+/**
+ * How many elements a document may draw through references: `<use>`, `clip-path`, and `mask`. Each
+ * reference copies what it names, so a small file whose copies hold copies grows without end.
+ */
+const MAX_REFERENCED_ELEMENTS = 50_000
+
 export interface Traversal {
   /** The element whose content is read: the document's root, or the `<mask>` drawn. */
   root: Element
@@ -23,6 +29,8 @@ export interface Traversal {
   viewport: Element | null
   elementsById: ReadonlyMap<string, Element>
   nextKey: number
+  /** Elements drawn through references so far, counted across the whole document. */
+  referenced: { count: number }
   /** `<text>` elements in drawing order; each records how many paths precede it. */
   texts: SVGTextInfo[]
 }
@@ -38,6 +46,15 @@ export interface Scope {
   referenced: boolean
   /** The viewport percentages refer to: the nearest nested `<svg>`'s, or the outermost's. */
   viewport: Partial<Size>
+}
+
+/** Whether a reference to `target` draws: not from within itself, nor past the document's limit. */
+export function canReference(
+  target: Element,
+  { useStack }: Pick<Scope, 'useStack'>,
+  { referenced }: Traversal
+): boolean {
+  return !useStack.has(target) && referenced.count < MAX_REFERENCED_ELEMENTS
 }
 
 export function elementLayer(

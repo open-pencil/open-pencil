@@ -22,7 +22,7 @@ import {
   presentationFor,
   presentationVisible
 } from './svg/presentation'
-import { elementLayer, type Scope, type Traversal } from './svg/scope'
+import { canReference, elementLayer, type Scope, type Traversal } from './svg/scope'
 import { SHAPE_NAMES, shapeToD } from './svg/shapes'
 import { textInfo } from './svg/text'
 import type {
@@ -189,7 +189,7 @@ function collectUsePaths(
     target ? symbolViewBox(element, target, traversal) : ''
   ]
   const transform = compact(placed).join(' ') || null
-  if (target && !scope.useStack.has(target)) {
+  if (target && canReference(target, scope, traversal)) {
     collectPaths(
       target,
       { ...scope, transform, useStack: new Set([...scope.useStack, target]), referenced: true },
@@ -209,7 +209,7 @@ function collectClipPath(
   const target = id ? traversal.elementsById.get(id) : null
   if (!target || (target.localName || target.tagName) !== 'clipPath') return null
   // A clip that leads back to itself, through its shapes or a mask, clips nothing.
-  if (scope.useStack.has(target)) return null
+  if (!canReference(target, scope, traversal)) return null
 
   const units =
     target.getAttribute('clipPathUnits') === 'objectBoundingBox'
@@ -258,7 +258,7 @@ function collectMask(
   traversal: Traversal
 ): SVGMaskInfo | 'hides-all' | null {
   const target = maskReference(element, traversal)
-  if (!target || scope.useStack.has(target)) return null
+  if (!target || !canReference(target, scope, traversal)) return null
   const region = maskRegion(target, transform, scope.viewport)
   if (region === 'empty') return 'hides-all'
   const contentUnits =
@@ -379,6 +379,7 @@ function collectPaths(
   const tagName = element.localName || element.tagName
   const isRoot = element === traversal.root
   if (NON_RENDERED_CONTAINERS.has(tagName) && !inherited.referenced && !isRoot) return
+  if (inherited.useStack.size > 0) traversal.referenced.count++
 
   const nested = isNestedSVG(element, traversal)
   const placement = elementPlacement(element, inherited, traversal)
@@ -490,6 +491,7 @@ function collectDocument(root: Element): SVGContent {
     viewport: outermostSVG(root),
     elementsById,
     nextKey: 0,
+    referenced: { count: 0 },
     texts: []
   }
   collectPaths(

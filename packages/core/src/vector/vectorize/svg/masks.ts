@@ -81,6 +81,7 @@ function boxViewport([a, c, e, b, d, f]: Mat3): SVGViewportMapping {
 function drawnBounds(paths: readonly VectorizedPath[], matrix: Mat3): VisualBounds | null {
   let bounds: VisualBounds | null = null
   for (const { vectorNetwork, strokes } of paths) {
+    if (vectorNetwork.vertices.length === 0) continue
     const own = rectToVisualBounds(
       computeAccurateBounds(transformVectorNetwork(matrix, vectorNetwork))
     )
@@ -97,8 +98,12 @@ function drawnBounds(paths: readonly VectorizedPath[], matrix: Mat3): VisualBoun
   return bounds
 }
 
-/** The matrix taking a region's rectangle, wherever its transform puts it, to the unit square. */
+/**
+ * The matrix taking a region's rectangle, wherever its transform puts it, to the unit square; null
+ * for one its transform flattens, whose corners fall together.
+ */
 function toRegionSquare({ vertices }: VectorNetwork): Mat3 | null {
+  if (vertices.length < 4) return null
   const [origin, alongX, , alongY] = vertices
   return Matrix.invert([
     alongX.x - origin.x,

@@ -17,9 +17,11 @@ export function objectBoxMatrix(
 ): Mat3 | null {
   const placement = svgPlacementMatrix(space, viewport)
   const inverse = Matrix.invert(placement)
-  if (!inverse || networks.length === 0) return null
+  // A path without a point has no place, so it adds nothing to the box.
+  const drawn = networks.filter((network) => network.vertices.length > 0)
+  if (!inverse || drawn.length === 0) return null
   const { x, y, width, height } = computeBounds(
-    networks.map((network) => computeAccurateBounds(transformVectorNetwork(inverse, network)))
+    drawn.map((network) => computeAccurateBounds(transformVectorNetwork(inverse, network)))
   )
   if (width <= 0 || height <= 0) return null
   return Matrix.multiply(placement, [width, 0, x, 0, height, y, 0, 0, 1])

@@ -280,6 +280,31 @@ describe('SVG masks draw as browsers draw them', () => {
     expect(tree.filter((line) => line.includes('"region"'))).toHaveLength(1)
   })
 
+  test('imports a mask whose region a transform flattens', () => {
+    const tree = layerTree(
+      svg(
+        '<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="50" height="50"><rect width="90" height="90" fill="white"/></mask>',
+        '<rect width="50" height="50"/><g transform="scale(0 1)"><rect width="90" height="90" mask="url(#m)"/></g>'
+      )
+    )
+    expect(tree).toContain('  VECTOR "Vector" 0,0 50x50')
+  })
+
+  test('measures the box of a group without its empty paths', async () => {
+    const [left, right] = await drawnAt(
+      svg(
+        '<mask id="m" maskContentUnits="objectBoundingBox"><rect width="0.5" height="1" fill="white"/></mask>',
+        '<g mask="url(#m)"><path d=" "/><rect x="50" y="50" width="50" height="50" fill="red"/></g>'
+      ),
+      [
+        [60, 75],
+        [90, 75]
+      ]
+    )
+    expectPixelNear(left, RED)
+    expect(right).toEqual(HIDDEN)
+  })
+
   test('ignores hidden artwork when it reads a mask and what it masks', async () => {
     const [half] = await drawnAt(
       svg(
@@ -430,5 +455,35 @@ describe('SVG percentages', () => {
     )
     expectPixelNear(inside, RED)
     expect(below).toEqual(HIDDEN)
+  })
+})
+
+describe('SVG references', () => {
+  const LEVELS = 40
+  const nested = (level: (index: number) => string) =>
+    Array.from({ length: LEVELS }, (_, index) => level(index)).join('')
+  const shape = '<rect width="9" height="9" fill="white"/>'
+
+  test.each([
+    [
+      'masks',
+      nested((index) => {
+        const inner = index ? ` mask="url(#n${index - 1})"` : ''
+        return `<mask id="n${index}">${`<g${inner}>${shape}</g>`.repeat(2)}</mask>`
+      }),
+      `<rect id="last" width="9" height="9" mask="url(#n${LEVELS - 1})"/>`
+    ],
+    [
+      'uses',
+      nested(
+        (index) =>
+          `<g id="n${index}">${index ? `<use href="#n${index - 1}"/>`.repeat(2) : shape}</g>`
+      ),
+      `<use href="#n${LEVELS - 1}"/><rect id="last" width="9" height="9"/>`
+    ]
+  ])('stops copying %s that double at every level', (_, defs, body) => {
+    const paths = expectDefined(prepareSVGImport(svg(defs, body)), 'import').paths
+    expect(paths.at(-1)?.elements.at(-1)?.name).toBe('last')
+    expect(paths.length).toBeLessThanOrEqual(50_001)
   })
 })
