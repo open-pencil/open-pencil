@@ -1,6 +1,6 @@
 import { mapValues } from 'es-toolkit'
 
-import type { Effect, Fill } from '@open-pencil/scene-graph'
+import type { Effect, Fill, TextCase } from '@open-pencil/scene-graph'
 import type { KeyframesSpec, PresetSpec, TimelineSpec } from '@open-pencil/scene-graph/motion'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
@@ -287,7 +287,7 @@ export type VectorProps = {
 }
 export type TextProps = BaseProps
 
-/** A `<Span>`'s props: the character styles of `<Text>`, under the same names. */
+/** A `<Span>`'s props: the character styles of `<Text>`, under the same names, and a link. */
 export type SpanProps = Pick<
   StyleProps,
   | 'size'
@@ -314,6 +314,9 @@ export type SpanProps = Pick<
   textDecorationThickness?: number | `${number}%` | 'auto'
   textUnderlineOffset?: number | `${number}%` | 'auto'
   textDecorationSkipInk?: boolean
+  textCase?: Lowercase<TextCase>
+  /** The URL the characters link to. */
+  href?: string
   children?: unknown
 }
 
