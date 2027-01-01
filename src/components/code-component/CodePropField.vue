@@ -31,10 +31,13 @@ const jsonSchema = v.pipe(v.string(), v.parseJson())
 
 /** The values a select picks from, each by its place among them: they may be of several types. */
 const choices = computed(() =>
-  (control.options ?? []).map((option, index) => ({
-    value: index,
-    label: control.optionLabels?.[String(option)] ?? String(option)
-  }))
+  (control.options ?? []).map((option, index) => {
+    const written = String(option)
+    const labels = control.optionLabels
+    // An option may be named as something every object has, such as `toString`.
+    const named = labels && Object.hasOwn(labels, written)
+    return { value: index, label: named ? labels[written] : written }
+  })
 )
 /** The place of the prop's value among its options; none for a value that is not one of them. */
 const chosen = computed(() => {

@@ -20,8 +20,9 @@ export function Swatch({
   /**
    * @option sm Small
    * @option lg Large size
+   * @option "extra large" Largest
    */
-  size?: 'sm' | 'lg'
+  size?: 'sm' | 'lg' | 'extra large'
   /**
    * @placeholder Type a title
    * @control slider

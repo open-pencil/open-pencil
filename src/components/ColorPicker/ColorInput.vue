@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isEqual, omit } from 'es-toolkit'
 import { computed, normalizeClass, useAttrs } from 'vue'
 
 import type { Color } from '@open-pencil/scene-graph/primitives'
@@ -12,17 +13,27 @@ import PaintField from '@/components/inputs/PaintField.vue'
 defineOptions({ inheritAttrs: false })
 
 const attrs = useAttrs()
-// The field's class is merged by its theme, which takes a class string.
-const fieldAttrs = computed(() => ({ ...attrs, class: normalizeClass(attrs.class) }))
+// The field's class is merged by its theme, which takes a class string. Its name is the hex
+// input's, the control a name is read from.
+const fieldAttrs = computed(() => ({
+  ...omit(attrs, ['aria-label']),
+  class: normalizeClass(attrs.class)
+}))
+const hexLabel = computed(() =>
+  typeof attrs['aria-label'] === 'string' ? attrs['aria-label'] : undefined
+)
 
 const {
   editable = false,
+  unset = false,
   color,
   okhcl = null,
   tone = 'panel'
 } = defineProps<{
   color: Color
   editable?: boolean
+  /** `color` stands in for a value not set yet, so its own hex, typed, is still taken. */
+  unset?: boolean
   okhcl?: OkHCLControls | null
   /** The field it stands on, as `PaintField`'s `tone`. */
   tone?: 'panel' | 'form'
@@ -34,6 +45,12 @@ defineSlots<{
 const emit = defineEmits<{ update: [color: Color]; openChange: [open: boolean] }>()
 // The hex reads at the size of the field's other text.
 const hexSize = computed(() => (tone === 'form' ? 'text-xs' : 'text-2xs'))
+
+/** Takes a typed hex; the model passes on only a colour other than the one shown. */
+function typeHex(text: string, update: (hex: string) => Color) {
+  const typed = update(text)
+  if (unset && isEqual(typed, color)) emit('update', typed)
+}
 </script>
 
 <template>
@@ -64,7 +81,8 @@ const hexSize = computed(() => (tone === 'form' ? 'text-xs' : 'text-2xs'))
             ]"
             :value="hex"
             maxlength="6"
-            @change="actions.updateFromHex(inputValue($event))"
+            :aria-label="hexLabel"
+            @change="typeHex(inputValue($event), actions.updateFromHex)"
           />
           <span v-else :class="['min-w-0 flex-1 truncate font-mono text-muted', hexSize]">
             {{ hex }}

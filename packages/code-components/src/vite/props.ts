@@ -113,12 +113,16 @@ function commentTags(comment: string): { text: string; tags: Map<string, string[
   return { text: text.join('\n').trim(), tags }
 }
 
+/** An option and then its name: the option bare, or in quotes where it has spaces. */
+const OPTION_NAME = /^(?:"([^"]*)"|'([^']*)'|(\S+))\s+(.+)$/
+
 /** The names a comment gives options, each written as the option and then its name. */
 function optionLabels(written: readonly string[]): Record<string, string> {
   const labels: Record<string, string> = {}
   for (const each of written) {
-    const [option, ...name] = each.split(/\s+/)
-    if (option && name.length > 0) labels[option] = name.join(' ')
+    const named = OPTION_NAME.exec(each)
+    const option = named?.[1] ?? named?.[2] ?? named?.[3]
+    if (named && option) labels[option] = named[4]
   }
   return labels
 }

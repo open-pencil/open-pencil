@@ -103,7 +103,7 @@ type SwatchProps = {
 - `@control color` edits a string as a colour. A picked colour is given as CSS, such as `#E63366`, and one of the document's colour variables as its custom property with the colour it has now to fall back to, such as `var(--color-brand, #E63366)`, so the project's own styles answer where they define it. Use the value in styles as it is.
 - `@label` names the prop in the panel, and `@placeholder` is what an empty text field shows.
 - `@min`, `@max` and `@step` bound and step a number field, and `@unit` is shown after the number; the component still takes a number.
-- `@option` names an option, written as the value and then its name.
+- `@option` names an option, written as the value and then its name; a value with spaces goes in quotes, as `@option "extra large" Largest`.
 
 A project says the same of any component, a Vue one included, in `components`, as `control`, `label`, `description`, `placeholder`, `min`, `max`, `step`, `unit` and `optionLabels`:
 

@@ -35,8 +35,12 @@ const variables = useMessages('variables/panel')
 const shown = useSceneComputed(() => shownColorProp(store.graph, nodeId, control.value))
 const items = useSceneComputed(() => colorPropVariables(store.graph, nodeId))
 const label = computed(() => control.label ?? control.name)
-/** The undo step this visit to the picker joins. */
-let pickingKey = `code-prop:${randomHex(8)}`
+/** The undo step a visit to the picker joins; a hex typed in the field is a step of its own. */
+let pickingKey: string | undefined
+
+function setPicking(open: boolean) {
+  pickingKey = open ? `code-prop:${randomHex(8)}` : undefined
+}
 
 function pick(color: Color) {
   void apply(colorToHex8(color), pickingKey)
@@ -52,10 +56,11 @@ function bind(variableId: string) {
   <ColorInput
     :color="shown.color"
     editable
+    :unset="control.value === undefined"
     :aria-label="label"
     :data-property="`code-prop-${control.name}`"
     @update="pick"
-    @open-change="pickingKey = `code-prop:${randomHex(8)}`"
+    @open-change="setPicking"
   >
     <template #binding>
       <VariablePicker

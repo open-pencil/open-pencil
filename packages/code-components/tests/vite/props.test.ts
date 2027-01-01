@@ -156,9 +156,9 @@ test('the comment before a prop says how the panel shows and edits it', async ()
       name: 'size',
       required: false,
       types: ['String'],
-      options: ['sm', 'lg'],
+      options: ['sm', 'lg', 'extra large'],
       default: 'sm',
-      optionLabels: { sm: 'Small', lg: 'Large size' }
+      optionLabels: { sm: 'Small', lg: 'Large size', 'extra large': 'Largest' }
     },
     // A control the editor has none of, and a number that is none, say nothing.
     { name: 'title', required: false, types: ['String'], default: '', placeholder: 'Type a title' }

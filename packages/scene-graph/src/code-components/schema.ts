@@ -63,6 +63,9 @@ export const codePropOptionSchema = v.union([v.string(), v.number(), v.boolean()
 /** How a prop is edited where its type does not say: a string that holds a colour. */
 export const codePropEditorSchema = v.picklist(['color'])
 
+/** A number a stored prop keeps: JSON writes one that is not finite as `null`. */
+const finiteNumberSchema = v.pipe(v.number(), v.finite())
+
 /**
  * How a panel shows and edits a prop, besides what its type says: what a component's author
  * writes beside the prop, or its project lists.
@@ -77,10 +80,10 @@ export const codePropPresentationSchema = v.object({
   /** What an empty text field shows. */
   placeholder: v.optional(v.string()),
   /** The least and the most a number field takes. */
-  min: v.optional(v.number()),
-  max: v.optional(v.number()),
+  min: v.optional(finiteNumberSchema),
+  max: v.optional(finiteNumberSchema),
   /** How far one step of a number field goes. */
-  step: v.optional(v.number()),
+  step: v.optional(finiteNumberSchema),
   /** The unit a number is shown with, such as `px`; the component still takes the number. */
   unit: v.optional(v.string()),
   /** The name each option is picked by, by the option written as text: `{ sm: 'Small' }`. */

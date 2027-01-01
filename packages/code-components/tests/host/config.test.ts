@@ -96,4 +96,10 @@ test('a project says how the panel shows a prop, as a comment before it does', (
       '/src/Swatch.vue': { props: { accent: { control: 'slider' } } }
     }).success
   ).toBe(false)
+  // A range without an end is one with no `max`: JSON keeps no number that is not finite.
+  expect(
+    v.safeParse(componentsConfigSchema, {
+      '/src/Swatch.vue': { props: { gap: { max: Number.POSITIVE_INFINITY } } }
+    }).success
+  ).toBe(false)
 })
