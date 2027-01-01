@@ -1,1 +1,1 @@
-- Layers that are not rotated or mirrored, with locked proportions and a width or height set by a variable, move the way Figma moves them when a variable resizes their frame.
+- Upright layers with locked proportions and a width or height set by a variable keep to those proportions when a variable stretches their frame, instead of landing where an unlocked layer would.
