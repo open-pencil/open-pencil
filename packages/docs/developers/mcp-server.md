@@ -356,7 +356,7 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 | `get_variable_modes` | Get the mode a layer shows for each collection, its own or inherited             |
 | `get_collection`     | Get a variable collection by ID or name                                          |
 | `create_collection`  | Create a new variable collection                                                 |
-| `update_collection`  | Rename a variable collection                                                     |
+| `update_collection`  | Rename a variable collection, or add, rename, and delete its modes               |
 | `delete_collection`  | Delete a variable collection                                                     |
 
 ### Analyze

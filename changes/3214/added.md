@@ -1,1 +1,1 @@
-- AI agents can rename variables with `set_variable` and variable collections with `update_collection`.
+- AI agents can rename variables with `set_variable`, and rename variable collections and add, rename, and delete their modes with `update_collection`.

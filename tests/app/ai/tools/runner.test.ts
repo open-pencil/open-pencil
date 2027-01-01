@@ -393,6 +393,30 @@ test('renaming a variable and a collection are one undo step each', async () => 
   expect(names()).toEqual(['Spacing', 'space'])
 })
 
+test('adding, renaming and deleting modes in one call is one undo step', async () => {
+  const { collection, gap, run } = renameTargets()
+  const state = () =>
+    structuredClone({
+      modes: store.graph.variableCollections.get(collection.id)?.modes,
+      defaultModeId: store.graph.variableCollections.get(collection.id)?.defaultModeId,
+      values: store.graph.variables.get(gap.id)?.valuesByMode
+    })
+  const before = state()
+  await run('update_collection', {
+    id: collection.id,
+    add_modes: ['Compact', 'Wide'],
+    delete_modes: [collection.defaultModeId]
+  })
+  const after = state()
+  expect(after.modes?.map((mode) => mode.name)).toEqual(['Compact', 'Wide'])
+
+  store.undo.undo()
+  expect(state()).toEqual(before)
+  expect(store.undo.canUndo).toBe(false)
+  store.undo.redo()
+  expect(state()).toEqual(after)
+})
+
 test('a refused name also rolls back the value set in the same call', async () => {
   const { collection, gap, run, names } = renameTargets()
   const mode = collection.defaultModeId

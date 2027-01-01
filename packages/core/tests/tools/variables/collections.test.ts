@@ -10,7 +10,9 @@ describe('update_collection', () => {
     const graph = new SceneGraph()
     const collection = graph.createCollection('Theme')
     const figma = new FigmaAPI(graph)
-    expect(await updateCollection.execute(figma, { id: collection.id, name: 'Palette' })).toEqual({
+    expect(
+      await updateCollection.execute(figma, { id: collection.id, name: 'Palette' })
+    ).toMatchObject({
       id: collection.id,
       name: 'Palette'
     })
@@ -22,7 +24,7 @@ describe('update_collection', () => {
     const first = graph.createCollection('Theme')
     const second = graph.createCollection('Palette')
     const figma = new FigmaAPI(graph)
-    expect(await updateCollection.execute(figma, { id: second.id, name: 'Theme' })).toEqual({
+    expect(await updateCollection.execute(figma, { id: second.id, name: 'Theme' })).toMatchObject({
       id: second.id,
       name: 'Theme'
     })
@@ -61,5 +63,69 @@ describe('update_collection', () => {
       'in set_name: Cannot edit a remote variable collection'
     )
     expect(graph.variableCollections.get(collection.id)?.name).toBe('Tokens')
+  })
+
+  function theme() {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Theme')
+    const light = collection.defaultModeId
+    graph.renameMode(collection.id, light, 'Light')
+    const gap = graph.createVariable('gap', 'FLOAT', collection.id, 8)
+    const figma = new FigmaAPI(graph)
+    const update = (args: Omit<Parameters<typeof updateCollection.execute>[1], 'id'>) =>
+      updateCollection.execute(figma, { id: collection.id, ...args })
+    const modes = () => collection.modes.map((mode) => mode.name)
+    return { collection, gap, light, update, modes }
+  }
+
+  test('an added mode starts with the default values, and the answer gives its ID', async () => {
+    const { collection, gap, light, update } = theme()
+    const result = await update({ add_modes: ['Dark'] })
+    const dark = collection.modes[1].modeId
+    expect(result).toEqual({
+      id: collection.id,
+      name: 'Theme',
+      modes: [
+        { modeId: light, name: 'Light' },
+        { modeId: dark, name: 'Dark' }
+      ],
+      defaultModeId: light
+    })
+    expect(gap.valuesByMode).toEqual({ [light]: 8, [dark]: 8 })
+  })
+
+  test('modes are renamed by the names they had before the call, so two can swap', async () => {
+    const { update, modes } = theme()
+    await update({ add_modes: ['Dark'] })
+    await update({
+      rename_modes: [
+        { mode: 'Light', name: 'Dark' },
+        { mode: 'Dark', name: 'Light' }
+      ]
+    })
+    expect(modes()).toEqual(['Dark', 'Light'])
+  })
+
+  test('deleting the default mode drops its values and makes the next one the default', async () => {
+    const { collection, gap, light, update, modes } = theme()
+    await update({ add_modes: ['Dark'], delete_modes: [light] })
+    expect(modes()).toEqual(['Dark'])
+    expect(collection.defaultModeId).toBe(collection.modes[0].modeId)
+    expect(gap.valuesByMode).toEqual({ [collection.defaultModeId]: 8 })
+  })
+
+  test('a mode edit that cannot be made changes nothing else in the call', async () => {
+    const { collection, update, modes } = theme()
+    expect(await update({ name: 'Brand', delete_modes: ['Light'] })).toEqual({
+      error: 'A collection keeps at least one mode; add another with add_modes'
+    })
+    expect(await update({ name: 'Brand', delete_modes: ['Night'] })).toEqual({
+      error: 'Collection "Theme" has no mode "Night"; its modes: "Light"'
+    })
+    expect(await update({ name: 'Brand', add_modes: [' '] })).toEqual({
+      error: 'Mode name cannot be empty'
+    })
+    expect(collection.name).toBe('Theme')
+    expect(modes()).toEqual(['Light'])
   })
 })
