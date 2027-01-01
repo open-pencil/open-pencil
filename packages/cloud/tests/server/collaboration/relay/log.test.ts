@@ -218,10 +218,103 @@ describe('room log', () => {
     expect(textOf(state)).toContain('kept')
     expect(textOf(state)).toContain('!')
 
+    // The copy becomes the snapshot, and Bob's edit stays in the log after it.
     await log.save()
     const saved = await store.load(room)
-    expect(saved.updates).toEqual([])
+    expect(saved.updates).toHaveLength(1)
+    const snapshot = new Y.Doc()
+    Y.applyUpdate(snapshot, saved.snapshot?.update ?? new Uint8Array())
+    expect(snapshot.getText('t').toJSON()).toBe('kept')
     expect(textOf((await openRoomLog(store, room, limits)).state)).toBe(textOf(state))
+  })
+
+  test('keeps every edit when writing an editor’s copy as the snapshot fails', async () => {
+    const memory = memoryStateStore()
+    let refuse = false
+    const { log } = await openLog({
+      ...memory.store,
+      async compact(identity, sequence, snapshot) {
+        if (refuse) throw new Error('Object store unavailable')
+        await memory.store.compact(identity, sequence, snapshot)
+      }
+    })
+    const alice = editor()
+    alice.type(log, 'a')
+    await log.save()
+    alice.type(log, 'b')
+    const bob = editor()
+    bob.type(log, '!')
+    refuse = true
+    expect(log.compactWith(Y.encodeStateAsUpdateV2(alice.document))).toBe(true)
+    await expect(log.save()).rejects.toThrow('Object store unavailable')
+    refuse = false
+    await log.save()
+    const text = textOf((await openRoomLog(memory.store, room, limits)).state)
+    expect(text).toContain('ab')
+    expect(text).toContain('!')
+  })
+
+  describe('of a large room', () => {
+    /** A room whose snapshot is too large to merge lightly, opened anew with an editor in step. */
+    async function openLarge() {
+      const { log, store } = await openLog()
+      const alice = editor()
+      alice.type(log, 'x'.repeat(9 * 1024 * 1024))
+      await log.save()
+      return { ...(await openRoomLog(store, room, limits)), store, alice }
+    }
+
+    test('saves an editor’s copy without merging, and logs what the copy lacks', async () => {
+      const { log, state, store, alice } = await openLarge()
+      expect(log.wantsCopy()).toBe(false)
+      for (const text of ['a', 'b']) {
+        alice.type(log, text)
+        await log.save()
+      }
+      expect(log.wantsCopy()).toBe(true)
+      const bob = editor()
+      bob.type(log, '!')
+      const copy = Y.encodeStateAsUpdateV2(alice.document)
+      expect(log.compactWith(copy)).toBe(true)
+      expect(state.merged).toBe(false)
+      await log.save()
+      expect(log.wantsCopy()).toBe(false)
+      const saved = await store.load(room)
+      expect(saved.snapshot?.update).toEqual(Y.convertUpdateFormatV2ToV1(copy))
+      expect(saved.updates).toHaveLength(1)
+      const text = textOf((await openRoomLog(store, room, limits)).state)
+      expect(text).toContain('xab')
+      expect(text).toContain('!')
+    })
+
+    test('turns away a copy that lacks a deletion the room holds, and waits before wanting another', async () => {
+      const { log, store, alice } = await openLarge()
+      const stale = new Y.Doc()
+      Y.applyUpdateV2(stale, Y.encodeStateAsUpdateV2(alice.document))
+      alice.edit(log, (text) => text.delete(0, 1024 * 1024))
+      await log.save({ closing: true })
+      const opened = await openRoomLog(store, room, limits)
+      // Loading merged the deletion into the room, so a copy made before it lacks some of the room.
+      alice.type(opened.log, 'a')
+      await opened.log.save()
+      expect(opened.log.wantsCopy()).toBe(true)
+      expect(opened.log.compactWith(Y.encodeStateAsUpdateV2(stale))).toBe(false)
+      expect(opened.log.wantsCopy()).toBe(false)
+      expect(opened.state.merged).toBe(false)
+      expect(textOf(opened.state) === alice.document.getText('t').toJSON()).toBe(true)
+    })
+
+    test('keeps its log as it closes, and folds it without a copy only well past its limits', async () => {
+      const { log, store, alice } = await openLarge()
+      for (let saves = 1; saves <= 2 * limits.updates; saves += 1) {
+        alice.type(log, 'a')
+        await log.save({ closing: true })
+        expect((await store.load(room)).updates).toHaveLength(saves)
+      }
+      alice.type(log, 'a')
+      await log.save()
+      expect((await store.load(room)).updates).toEqual([])
+    })
   })
 
   test('keeps its own state when an editor’s copy would not shrink it', async () => {
