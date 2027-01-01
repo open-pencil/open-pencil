@@ -384,6 +384,16 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
 }
 
 /**
+ * Undoes or redoes a step that others may have edited the document after: instances detached since
+ * stay as they are, and those brought back without their main component are detached.
+ */
+export function replayDocumentChange(graph: SceneGraph, change: DocumentChange, side: Side): void {
+  const replayed = withoutLostInstances(graph, change, side)
+  applyDocumentChange(graph, replayed, side)
+  detachFromMissingMains(graph, replayed, side)
+}
+
+/**
  * The variables whose values the step changes, as an edit of a value or a conversion of colors
  * does, and those of a collection whose default mode or modes it changes, which they resolve in.
  * Adding, copying, or reordering variables changes none, so layers keep what they saved.
@@ -475,9 +485,7 @@ export function restoreDocumentChange(
   selection: SelectionChange = 'clear'
 ): void {
   const colorSpace = ctx.graph.documentColorSpace
-  const replayed = withoutLostInstances(ctx.graph, change, side)
-  applyDocumentChange(ctx.graph, replayed, side)
-  detachFromMissingMains(ctx.graph, replayed, side)
+  replayDocumentChange(ctx.graph, change, side)
   if (ctx.graph.documentColorSpace !== colorSpace) {
     ctx.emitEditorEvent('document:color-space-changed', ctx.graph.documentColorSpace)
   }
