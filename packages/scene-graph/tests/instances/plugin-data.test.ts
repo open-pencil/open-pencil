@@ -72,3 +72,13 @@ test('a swapped nested instance shows a claim that arrives without its plugin da
   graph.syncInstances(card.id)
   expect(values(copy())).toEqual({ a: '1', own: '2' })
 })
+
+test('a copy follows a change in which of two entries with one key comes first', () => {
+  const graph = new SceneGraph()
+  const { main, layer } = component(graph, 'Card', [entry('a', '1'), entry('a', '2')])
+  const { copy } = placed(graph, main)
+  const pluginData = [entry('a', '2'), entry('a', '1')]
+  graph.updateNode(layer.id, { pluginData })
+  graph.syncInstances(main.id)
+  expect(copy().pluginData).toEqual(pluginData)
+})

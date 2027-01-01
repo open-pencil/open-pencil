@@ -75,8 +75,9 @@ export function followedPluginData(
   const followed = claimedPluginData(inherited, recorded)
   const [current, own] = partition(copy.pluginData, isClaimablePluginData)
   if (followed.length === 0 && current.length === 0) return undefined
-  // An edit moves the entry it sets last, which changes nothing a plugin reads.
-  const ordered = (entries: PluginDataEntry[]) => sortBy(entries, ['pluginId', 'key', 'value'])
+  // An edit moves the entry it sets last, which changes nothing a plugin reads. Entries with the
+  // same key keep their order, since a plugin reads the first.
+  const ordered = (entries: PluginDataEntry[]) => sortBy(entries, ['pluginId', 'key'])
   if (isEqual(ordered(current), ordered(followed))) return undefined
   return [...followed, ...own]
 }
