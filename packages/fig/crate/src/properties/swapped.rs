@@ -1,8 +1,11 @@
 //! Which fields a swapped instance's record leaves to the component swapped in
 //! (`packages/fig/src/instance-overrides/occurrence/swapped.ts`).
 
+use std::rc::Rc;
+
 use super::{Records, SCALED_FIELDS, maps, styles};
 use crate::expand::{FieldFilter, Layer, Source};
+use crate::index::RecordId;
 use crate::model::{NodeChange, NodeField, NodeValue, VariableField};
 
 /// Fields that place a layer in its parent, which a swapped instance keeps whatever it shows
@@ -119,14 +122,25 @@ fn unedited(own: &NodeChange, original: &NodeChange) -> Vec<NodeField> {
 }
 
 impl Records<'_> {
-    /// The fields a swapped instance's record layer leaves to the replacement (`unedited`).
-    pub(super) fn swapped_unedited(&self, layer: &Layer) -> crate::Result<Vec<NodeField>> {
+    /// The fields a swapped instance's record layer leaves to the replacement (`unedited`),
+    /// compared once per record.
+    pub(super) fn swapped_unedited(&self, layer: &Layer) -> crate::Result<Rc<[NodeField]>> {
         let Source::Record(record) = layer.source else {
-            return Ok(Vec::new());
+            return Ok(Rc::default());
         };
         if !layer.only.contains(FieldFilter::REPLACED_COPIES) {
-            return Ok(Vec::new());
+            return Ok(Rc::default());
         }
+        if let Some(found) = self.unedited.borrow().get(&record) {
+            return Ok(Rc::clone(found));
+        }
+        let fields: Rc<[NodeField]> = self.compare_swapped(record)?.into();
+        let kept = Rc::clone(&fields);
+        self.unedited.borrow_mut().insert(record, kept);
+        Ok(fields)
+    }
+
+    fn compare_swapped(&self, record: RecordId) -> crate::Result<Vec<NodeField>> {
         let index = &self.document().index;
         let Some(original) = index.find(index.records[record].component) else {
             return Ok(Vec::new());

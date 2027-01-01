@@ -69,6 +69,8 @@ pub struct Records<'a> {
     /// The fields each entry gives the layers that apply it, with the fields it clears below
     /// it, by entry and filter.
     layer_fields: RefCell<HashMap<(Source, FieldFilter), Rc<LayerFields>>>,
+    /// The fields each swapped instance leaves to its replacement, by record.
+    pub(super) unedited: RefCell<HashMap<RecordId, Rc<[NodeField]>>>,
     /// Property definitions completed from those of the records above, by record.
     definitions: RefCell<HashMap<RecordId, Rc<[ComponentPropDef]>>>,
     /// Entries decoded whole, by source.
@@ -90,6 +92,7 @@ impl<'a> Records<'a> {
             prepared: RefCell::default(),
             preparing: RefCell::default(),
             layer_fields: RefCell::default(),
+            unedited: RefCell::default(),
             definitions: RefCell::default(),
             entries: RefCell::default(),
             placed: RefCell::default(),
@@ -211,7 +214,7 @@ impl<'a> Records<'a> {
         }
         cleared.retain(|&field| keeps(layer, field));
         let unedited = self.swapped_unedited(layer)?;
-        for &field in &unedited {
+        for &field in unedited.iter() {
             fields.clear(field);
         }
         cleared.retain(|field| !unedited.contains(field));
