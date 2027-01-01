@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { createHomeTab, openFileInNewTab } from '@/app/tabs'
+import { closeTab, createHomeTab, getTabForStore, openFileInNewTab } from '@/app/tabs'
 
 import { settle, useAutomationHandlerGlobals } from '#tests/helpers/automation/handlers'
 
@@ -25,6 +25,11 @@ test.each([
 ])('opens %s from bytes already read without reading them back from a Blob', async (name, read) => {
   createHomeTab()
   const store = await settle(openFileInNewTab({ name, bytes: await read() }))
-  expect(store.state.documentName).toBe(name.split('.')[0])
-  expect(blobRead).not.toHaveBeenCalled()
+  try {
+    expect(store.state.documentName).toBe(name.split('.')[0])
+    expect(blobRead).not.toHaveBeenCalled()
+  } finally {
+    const tab = getTabForStore(store)
+    if (tab) await closeTab(tab.id, 'discard')
+  }
 })
