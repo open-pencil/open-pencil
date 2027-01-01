@@ -22,9 +22,10 @@ import { becomeContainingBlock, percent } from './position'
 
 const factor = (value: number) => Number(value.toFixed(6))
 
-/** The layer's first fill when it is a picture, as the projection reads one fill. */
+/** The layer's one visible fill when it is a picture, which the layer's own `<img>` can draw. */
 export function pictureFill(node: SceneNode): Fill | undefined {
-  const fill = node.fills.at(0)
+  const shown = node.fills.filter(({ visible }) => visible)
+  const fill = shown.length === 1 ? shown.at(0) : undefined
   return fill?.type === 'IMAGE' && !shaderOfPaint(node, fill) ? fill : undefined
 }
 
@@ -41,7 +42,7 @@ function partialCrop(fill: Fill): Mat3 | undefined {
  */
 export function cropsPicture(node: SceneNode): boolean {
   const fill = pictureFill(node)
-  return node.childIds.length === 0 && fill?.visible === true && partialCrop(fill) !== undefined
+  return node.childIds.length === 0 && fill !== undefined && partialCrop(fill) !== undefined
 }
 
 /**
@@ -164,16 +165,17 @@ function croppedBackground(node: SceneNode, fill: Fill, bytes: Uint8Array): stri
 }
 
 /**
- * A picture fill of a layer with children as a background, placed as the canvas places it: Fill,
- * Fit, a crop, or tiles at their size. None for a picture the document lacks.
+ * A picture fill as a background, placed as the canvas places it: Fill, Fit, a crop, or tiles at
+ * their size. None for a picture the document lacks, or one the layer's own `<img>` draws, which a
+ * layer with children or other fills has none of.
  */
 export function backgroundPicture(
   graph: SceneGraph,
   node: SceneNode,
   fill: Fill
 ): BackgroundPicture | undefined {
-  if (fill.type !== 'IMAGE' || node.childIds.length === 0 || shaderOfPaint(node, fill))
-    return undefined
+  if (fill.type !== 'IMAGE' || shaderOfPaint(node, fill)) return undefined
+  if (node.childIds.length === 0 && pictureFill(node) === fill) return undefined
   const bytes = fill.imageHash ? graph.images.get(fill.imageHash) : undefined
   if (!bytes) return undefined
   const placed = { position: 'center', repeat: 'no-repeat' }

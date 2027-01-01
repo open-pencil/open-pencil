@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { percentLength, pixelLength } from '@open-pencil/scene-graph/text'
 
 import { renderNodesToSVG, type SVGTextLine } from '#core/io/formats/svg'
@@ -544,4 +544,37 @@ test("a run's own zero spacing is written, so it does not inherit the layer's", 
     styleRuns: [{ start: 1, length: 1, style: { letterSpacing: percentLength(0) } }]
   })
   expect(svg).toContain('<tspan letter-spacing="0">b</tspan>')
+})
+
+test('a word can turn off the italic and underline of its layer', () => {
+  const props: Partial<SceneNode> = {
+    text: 'one two',
+    italic: true,
+    textDecoration: 'UNDERLINE',
+    styleRuns: [{ start: 4, length: 3, style: { italic: false, textDecoration: 'NONE' } }]
+  }
+  for (const svg of [
+    exportText(props),
+    exportText(props, [{ start: 0, end: 7, x: 0, y: 18, width: 70 }])
+  ]) {
+    expect(textElement(svg).split('>')[0]).not.toContain('text-decoration')
+    expect(svg).toContain('font-style="italic"')
+    expect(svg).toContain('one </tspan></tspan>')
+    expect(svg).toContain('<tspan font-style="normal">two</tspan>')
+  }
+})
+
+test("the layer's underline runs on in the layer's fill under a word with its own", () => {
+  const red: Fill = { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
+  const svg = exportText({
+    text: 'one two three',
+    textDecoration: 'UNDERLINE',
+    styleRuns: [
+      { start: 4, length: 3, style: { fills: [red] } },
+      { start: 8, length: 5, style: { textDecoration: 'NONE' } }
+    ]
+  })
+  expect(svg).toContain(
+    '<tspan text-decoration="underline"><tspan>one </tspan><tspan fill="#FF0000">two</tspan><tspan> </tspan></tspan><tspan>three</tspan>'
+  )
 })

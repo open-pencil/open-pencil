@@ -395,7 +395,7 @@ describe('renderNodesToPPTX()', () => {
     expect(reported.fallback).toBe(0)
   })
 
-  test('line transparency includes the stroke paint alpha', async () => {
+  test('a line keeps its dashes and stroke paint alpha', async () => {
     const graph = makeGraph()
     const frame = makeSlideFrame(graph, 'Slide')
     graph.createNode('LINE', frame.id, {
@@ -403,7 +403,7 @@ describe('renderNodesToPPTX()', () => {
       y: 40,
       width: 200,
       height: 2,
-      strokes: [solidStroke(1, 0, 0, 0.5)]
+      strokes: [{ ...solidStroke(1, 0, 0, 0.5), dashPattern: [6, 4] }]
     })
     const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: stubRasterize
@@ -412,6 +412,7 @@ describe('renderNodesToPPTX()', () => {
     if (!data) return
     const xml = slideXML(unzipPPTX(data), 1)
     expect(xml).toContain('FF0000')
+    expect(xml).toContain('<a:prstDash val="dash"/>')
     // 50% alpha survives instead of rendering fully opaque.
     expect(xml).toContain('<a:alpha val="50000"/>')
   })
