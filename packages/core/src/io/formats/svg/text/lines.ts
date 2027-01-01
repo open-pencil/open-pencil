@@ -68,11 +68,7 @@ function textPieces(node: SceneNode): StyleRunPiece[] {
 /** One unpositioned span per style run, including uncovered text in the node's own style. */
 export function textStyleSpans(node: SceneNode, spanAttrs: SpanAttrs): SVGNode[] {
   return textPieces(node).map((piece) =>
-    svg(
-      'tspan',
-      piece.style ? spanAttrs(piece.style) : {},
-      shownTextSlice(node, piece.start, piece.end)
-    )
+    svg('tspan', spanAttrs(piece.style ?? {}), shownTextSlice(node, piece.start, piece.end))
   )
 }
 
@@ -214,7 +210,7 @@ function lineSpans(
     )) {
       if (segment.to <= segment.from) continue
       const { fallback } = segment
-      const attrs = piece.style || fallback ? spanAttrs(piece.style ?? {}, fallback) : {}
+      const attrs = spanAttrs(piece.style ?? {}, fallback)
       for (const { from, to, mirrored } of directionalPieces(
         node,
         line,

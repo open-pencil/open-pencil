@@ -545,3 +545,21 @@ test("a run's own zero spacing is written, so it does not inherit the layer's", 
   })
   expect(svg).toContain('<tspan letter-spacing="0">b</tspan>')
 })
+
+test('a word can turn off the italic and underline of its layer', () => {
+  const props: Partial<SceneNode> = {
+    text: 'one two',
+    italic: true,
+    textDecoration: 'UNDERLINE',
+    styleRuns: [{ start: 4, length: 3, style: { italic: false, textDecoration: 'NONE' } }]
+  }
+  for (const svg of [
+    exportText(props),
+    exportText(props, [{ start: 0, end: 7, x: 0, y: 18, width: 70 }])
+  ]) {
+    expect(textElement(svg).split('>')[0]).not.toContain('text-decoration')
+    expect(svg).toContain('font-style="italic"')
+    expect(svg).toContain('text-decoration="underline">one </tspan>')
+    expect(svg).toContain('<tspan font-style="normal">two</tspan>')
+  }
+})
