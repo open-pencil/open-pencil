@@ -108,6 +108,10 @@
         "vue-tsc"
       ]
     },
+    "packages/mcp": {
+      // Core reaches them at run time, and the commands' bundle leaves them out (tsdown.config.ts).
+      "ignoreDependencies": ["@open-pencil/canvaskit", "@open-pencil/taffy", "harfbuzzjs"]
+    },
     "tools/checks/vue-types": {
       // Named by `contentMappers` in its tsconfigs.
       "ignoreDependencies": ["@vue/content-mapper"]
