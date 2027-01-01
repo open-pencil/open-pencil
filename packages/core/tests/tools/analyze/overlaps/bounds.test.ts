@@ -1,16 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import type { Rect } from '@open-pencil/scene-graph/primitives'
+import { rectBlob } from '@open-pencil/test-support/geometry'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { computeOverlaps } from '#core/tools/analyze/overlaps'
 
-import { frame, pageId, rect } from './helpers'
+import { frame, rect } from './helpers'
 
 describe('analyze overlaps visible bounds', () => {
   test('large background below a small badge is not reported as overlay', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     rect(graph, 'Backdrop', page, 0, 0, 100, 100)
     rect(graph, 'Badge', page, 10, 10, 10, 10)
 
@@ -21,7 +22,7 @@ describe('analyze overlaps visible bounds', () => {
 
   test('text decoration extends visual bounds below raw height', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const t = graph.createNode('TEXT', page, {
       name: 'Underlined',
       x: 0,
@@ -41,34 +42,7 @@ describe('analyze overlaps visible bounds', () => {
 
   test('vector geometry expands bounds beyond width and height', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
-
-    function rectGeometryBlob(local: Rect) {
-      const parts = [
-        { cmd: 1, x: local.x, y: local.y },
-        { cmd: 2, x: local.x + local.width, y: local.y },
-        { cmd: 2, x: local.x + local.width, y: local.y + local.height },
-        { cmd: 2, x: local.x, y: local.y + local.height },
-        { cmd: 0 }
-      ]
-      let byteLength = 0
-      for (const part of parts) {
-        byteLength += 1
-        if (part.x !== undefined) byteLength += 8
-      }
-      const bytes = new Uint8Array(byteLength)
-      const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-      let offset = 0
-      for (const part of parts) {
-        bytes[offset++] = part.cmd
-        if (part.x !== undefined) {
-          dv.setFloat32(offset, part.x, true)
-          dv.setFloat32(offset + 4, part.y as number, true)
-          offset += 8
-        }
-      }
-      return bytes
-    }
+    const page = firstPageId(graph)
 
     const v = graph.createNode('VECTOR', page, {
       name: 'WideVector',
@@ -78,7 +52,7 @@ describe('analyze overlaps visible bounds', () => {
       height: 10,
       fillGeometry: [
         {
-          commandsBlob: rectGeometryBlob({ x: 0, y: 0, width: 200, height: 200 }),
+          commandsBlob: rectBlob({ x: 0, y: 0, width: 200, height: 200 }),
           windingRule: 'NONZERO'
         }
       ]
@@ -92,7 +66,7 @@ describe('analyze overlaps visible bounds', () => {
 
   test('ancestor clipping prevents false overlaps across the clip boundary', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
 
     const clipFrame = frame(graph, 'ClipFrame', page, 0, 0, 50, 50, true)
     rect(graph, 'ClippedChild', clipFrame.id, 40, 0, 20, 20)
@@ -111,7 +85,7 @@ describe('analyze overlaps visible bounds', () => {
 
   test('rotated clipping frame prevents false sibling overlap', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
 
     // A 90°-rotated clipping frame. Its local space [0,100]x[0,100] maps to
     // canvas [0,100]x[0,100] (a square rotated 90° around its center is the
@@ -137,7 +111,7 @@ describe('analyze overlaps visible bounds', () => {
 
   test('child of rotated non-clipping parent is detected at correct position', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
 
     // Non-clipping parent rotated 90°. A child at local (10,10,20,20)
     // maps to canvas AABB [70,90]x[10,30] after rotation. A second node
@@ -157,7 +131,7 @@ describe('analyze overlaps visible bounds', () => {
 
   test('rotated clipping frame still clips children that protrude', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
 
     // 90°-rotated clipping frame at (0,0,100,100). Its canvas-space clip is
     // [0,100]x[0,100] (a square rotated 90° around its center is the same
@@ -183,7 +157,7 @@ describe('analyze overlaps visible bounds', () => {
 
   test('a stroked rotated node expands bounds along the rotated axes', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
 
     // 10x10 rectangle at (45,45) rotated 45° around its center (50,50). Its
     // unstroked canvas AABB is [42.93, 57.07]² (half-diagonal ≈ 7.07).
@@ -224,7 +198,7 @@ describe('analyze overlaps visible bounds', () => {
     // Without the stroke, the same target must NOT overlap — proving the reach
     // into the gap is caused by the stroked bounds, not the raw node box.
     const plain = new SceneGraph()
-    const plainPage = pageId(plain)
+    const plainPage = firstPageId(plain)
     plain.createNode('RECTANGLE', plainPage, {
       name: 'RotatedPlain',
       x: 45,

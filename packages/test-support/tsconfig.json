@@ -16,6 +16,8 @@
       "@open-pencil/collab": ["../collab/src/index.ts"],
       "@open-pencil/core": ["../core/src/index.ts"],
       "@open-pencil/core/*": ["../core/src/*"],
+      "@open-pencil/fig": ["../fig/src/index.ts"],
+      "@open-pencil/fig/*": ["../fig/src/*"],
       "@open-pencil/scene-graph": ["../scene-graph/src/index.ts"],
       "@open-pencil/scene-graph/*": ["../scene-graph/src/*"]
     }

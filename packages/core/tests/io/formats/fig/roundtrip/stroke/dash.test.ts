@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 setDefaultTimeout(60_000)
 
@@ -13,11 +13,6 @@ function nodeNamed(graph: SceneGraph, name: string): SceneNode {
     collectAllNodes(graph).find((node) => node.name === name),
     `node ${name}`
   )
-}
-
-async function reImport(graph: SceneGraph): Promise<SceneGraph> {
-  const bytes = await exportFigFile(graph)
-  return parseFigFile(bytes.buffer as ArrayBuffer)
 }
 
 const BLUE = { r: 0, g: 0, b: 1, a: 1 }
@@ -46,7 +41,7 @@ describe('roundtrip: stroke dash', () => {
       ]
     })
 
-    const node = nodeNamed(await reImport(graph), 'Dashed')
+    const node = nodeNamed(await reopenFig(graph), 'Dashed')
 
     expect(node.dashPattern).toEqual([6, 4])
     expect(node.strokes[0]?.dashPattern).toEqual([6, 4])
@@ -62,7 +57,7 @@ describe('roundtrip: stroke dash', () => {
       dashPattern: [6, 4]
     })
 
-    const node = nodeNamed(await reImport(graph), 'Kept')
+    const node = nodeNamed(await reopenFig(graph), 'Kept')
 
     expect(node.dashPattern).toEqual([6, 4])
     expect(node.strokes).toEqual([])
@@ -89,7 +84,7 @@ describe('roundtrip: stroke dash', () => {
     // A document saved before the layer followed its strokes can still hold the old pattern.
     node.dashPattern = [6, 4]
 
-    const reimported = nodeNamed(await reImport(graph), 'Cleared')
+    const reimported = nodeNamed(await reopenFig(graph), 'Cleared')
 
     expect(reimported.dashPattern).toEqual([])
     expect(reimported.strokes[0]?.dashPattern).toEqual([])

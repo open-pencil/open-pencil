@@ -1,12 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { layersUnder } from '@open-pencil/test-support/fig/traversal'
-
-import { createEditor } from '#core/editor'
+import { SceneGraph } from '@open-pencil/scene-graph'
+import { openTestEditor } from '@open-pencil/test-support/editor'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { layerNamed, layersUnder } from '@open-pencil/test-support/traversal'
 
 beforeAll(initCodec)
 
@@ -34,15 +33,10 @@ async function openedPanel() {
   group.name = 'Group'
   group.appendChild(row.createInstance())
   slot.appendChild(group)
-  const input = await exportFigFile(source)
-  return parseFigFile(input.slice().buffer, { populate: 'first-page' })
+  return reopenFig(source, { populate: 'first-page' })
 }
 
-function panelOf(graph: SceneGraph): SceneNode {
-  const panel = layersUnder(graph, graph.getPages()[0].id).find((node) => node.name === 'Panel')
-  if (!panel) throw new Error('Missing Panel')
-  return panel
-}
+const panelOf = (graph: SceneGraph) => layerNamed(graph, 'Panel')
 
 /** The variant the panel shows and the layers inside it. */
 function shown(graph: SceneGraph) {
@@ -56,9 +50,7 @@ function shown(graph: SceneGraph) {
 /** Two saves in a row reopen as the open document shows. */
 async function expectSaved(graph: SceneGraph) {
   for (let save = 0; save < 2; save++) {
-    const bytes = await exportFigFile(graph)
-    const reopened = await parseFigFile(bytes.slice().buffer, { populate: 'all' })
-    expect(shown(reopened)).toEqual(shown(graph))
+    expect(shown(await reopenFig(graph, { populate: 'all' }))).toEqual(shown(graph))
   }
 }
 
@@ -95,21 +87,17 @@ describe('saving an opened file whose slot content was replaced', () => {
   test('after deleting a layer in the slot, undoing, and redoing', async () => {
     const graph = await openedPanel()
     const before = shown(graph)
-    const editor = createEditor({ graph })
-    try {
-      editor.select([groupId(graph)])
-      editor.deleteSelected()
-      const deleted = shown(graph)
-      expect(deleted.layers).not.toContain('FRAME Group')
-      await expectSaved(graph)
-      editor.undoAction()
-      expect(shown(graph)).toEqual(before)
-      await expectSaved(graph)
-      editor.redoAction()
-      expect(shown(graph)).toEqual(deleted)
-      await expectSaved(graph)
-    } finally {
-      editor.dispose()
-    }
+    const editor = openTestEditor({ graph })
+    editor.select([groupId(graph)])
+    editor.deleteSelected()
+    const deleted = shown(graph)
+    expect(deleted.layers).not.toContain('FRAME Group')
+    await expectSaved(graph)
+    editor.undoAction()
+    expect(shown(graph)).toEqual(before)
+    await expectSaved(graph)
+    editor.redoAction()
+    expect(shown(graph)).toEqual(deleted)
+    await expectSaved(graph)
   })
 })

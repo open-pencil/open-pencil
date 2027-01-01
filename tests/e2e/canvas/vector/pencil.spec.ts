@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -39,8 +40,7 @@ test('Shift+P draws freehand strokes and stays on the pencil', async () => {
     )
   }
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('pencil-live-stroke.png')
+  await expectCanvas(editor.canvas, 'pencil-live-stroke')
   await editor.page.mouse.up()
 
   // Shift draws straight along the nearer axis.

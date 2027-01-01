@@ -2,8 +2,7 @@ import { exportBounds } from '@open-pencil/core/io/formats/raster'
 import type { SceneGraph, Stroke } from '@open-pencil/scene-graph'
 import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import { teardrop, triangleAroundASplitEdge } from '@open-pencil/test-support/junction-networks'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** World x of a tile edge at device scale 1 and 2, which the tips below cross. */
 const TILE_EDGE = 512

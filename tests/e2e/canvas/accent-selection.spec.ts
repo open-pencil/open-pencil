@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test')
 
@@ -14,9 +15,8 @@ test('selection chrome, size pill and ruler badges follow the accent color', asy
 
   await canvas.drawRect(160, 140, 240, 160)
   await canvas.waitForRender()
-  canvas.assertNoErrors()
-  expect(await canvas.screenshotCanvasRegion(560, 420)).toMatchSnapshot('green-selection.png', {
-    maxDiffPixelRatio: 0,
-    threshold: 0
+  await expectCanvas(canvas, 'green-selection', {
+    region: { width: 560, height: 420 },
+    exact: true
   })
 })

@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
-import { pageId, toKiwi } from './helpers'
+import { toKiwi } from './helpers'
 
 describe('component metadata serialization', () => {
   test('writes verified Figma component metadata fields', () => {
     const graph = new SceneGraph()
-    const node = graph.createNode('COMPONENT_SET', pageId(graph), {
+    const node = graph.createNode('COMPONENT_SET', firstPageId(graph), {
       name: 'Button',
       componentKey: 'component-key',
       sourceLibraryKey: 'lk-source',
@@ -63,9 +64,9 @@ describe('component metadata serialization', () => {
 
   test('writes typed component property refs and assignments', () => {
     const graph = new SceneGraph()
-    const target = graph.createNode('COMPONENT', pageId(graph), { name: 'Target icon' })
+    const target = graph.createNode('COMPONENT', firstPageId(graph), { name: 'Target icon' })
     target.source.id = '70:1'
-    const component = graph.createNode('COMPONENT', pageId(graph), {
+    const component = graph.createNode('COMPONENT', firstPageId(graph), {
       name: 'Card',
       componentPropertyDefinitions: [
         { id: '80:1', name: 'Visible', type: 'BOOLEAN', defaultValue: 'true' },
@@ -85,7 +86,7 @@ describe('component metadata serialization', () => {
         { propertyId: '80:2', field: 'TEXT' }
       ]
     })
-    const instance = graph.createNode('INSTANCE', pageId(graph), {
+    const instance = graph.createNode('INSTANCE', firstPageId(graph), {
       componentId: component.id,
       componentPropertyAssignments: {
         '80:1': 'false',

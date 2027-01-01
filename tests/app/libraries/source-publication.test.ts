@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
   readSourceLibraryPublication,
   writeSourceLibraryPublication
 } from '@open-pencil/core/library'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 describe('source library publication identity', () => {
   test('survives a FIG export and reimport', async () => {
@@ -18,7 +18,7 @@ describe('source library publication identity', () => {
       name: 'Design system',
       catalogSource: 'local'
     })
-    const restored = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const restored = await reopenFig(graph)
     expect(readSourceLibraryPublication(restored)).toEqual({
       libraryId: 'design-system',
       revisionId: 'revision-1',

@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { instanceLayerSource } from '@open-pencil/scene-graph/instances'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 const red = { r: 1, g: 0, b: 0, a: 1 }
 const blue = { r: 0, g: 0, b: 1, a: 1 }
@@ -20,7 +20,7 @@ async function reopenedInstance() {
     fills: [{ type: 'SOLID', color: red, opacity: 1, visible: true }]
   })
   graph.createInstance(component.id, page, { x: 200 })
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const reopened = await reopenFig(graph)
   const instance = [...reopened.nodes.values()].find((node) => node.type === 'INSTANCE')
   const [layer] = reopened.getChildren(instance?.id ?? '')
   const source = layer && instanceLayerSource(reopened, layer)

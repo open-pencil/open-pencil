@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
+import { populateAllFigPages } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { liveScaledTexts, placedScaledTexts } from '@open-pencil/test-support/scaling'
 
 test.each([
@@ -14,7 +15,7 @@ test.each([
   async (inner, outer) => {
     await initCodec()
     const { graph, plain, bound } = liveScaledTexts(inner, outer)
-    const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+    const reopened = await reopenFig(graph)
     populateAllFigPages(reopened)
     reconcileVariableBindings(reopened)
     const saved = placedScaledTexts(reopened)

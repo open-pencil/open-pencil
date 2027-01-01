@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -58,8 +59,7 @@ test('the pen previews a continued path and lines the next point up with its ver
   })
   expect(state.cursor).toEqual([380, 80])
   expect(state.guides).toEqual([{ axis: 'y', position: 80, from: 200, to: 380, marks: [380, 200] }])
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('pen-continue-guide.png')
+  await expectCanvas(editor.canvas, 'pen-continue-guide')
 })
 
 // Figma desktop 126: a press on the first point closes a path of two points; the closing segment

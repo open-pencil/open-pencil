@@ -13,7 +13,7 @@ test('a deleted source node stays deleted across resume and remains undoable', a
   source.createNode('RECTANGLE', source.getPages()[0].id, { name: 'Delete me' })
   source.createNode('RECTANGLE', source.addPage('Second').id, { name: 'Other' })
   const bytes = await exportFigFile(source)
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+  const session = createFigDocumentSession(bytes.slice().buffer)
   session.loadPage(session.pages[0].id)
   const graph = session.graph
   const editor = createEditor({ graph })
@@ -23,7 +23,7 @@ test('a deleted source node stays deleted across resume and remains undoable', a
   editor.select([node.id])
   editor.deleteSelected()
   expect(graph.getNode(node.id)).toBeUndefined()
-  const resumed = createFigDocumentSession(bytes.buffer as ArrayBuffer, {}, { graph, checkpoint })
+  const resumed = createFigDocumentSession(bytes.slice().buffer, {}, { graph, checkpoint })
   resumed.loadPage(resumed.pages[1].id)
   expect(graph.getNode(node.id)).toBeUndefined()
   editor.undo.undo()
@@ -47,7 +47,7 @@ test('later page instances inherit edits to an already loaded component', async 
   source.updateNode(overriddenText.id, { text: 'Explicit' })
   recordInstanceOverride(source, overriddenText.id, ['text'])
   const bytes = await exportFigFile(source)
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+  const session = createFigDocumentSession(bytes.slice().buffer)
   session.loadPage(session.pages[0].id)
   const graph = session.graph
   const liveComponent = [...graph.getAllNodes()].find((node) => node.type === 'COMPONENT')
@@ -73,7 +73,7 @@ test('later page instances inherit edits to an already loaded component', async 
   const beforeFailure = graph.nodes.size
   graph.createNode('RECTANGLE', liveComponent.id, { name: 'Added child' })
   const retry = createFigDocumentSession(
-    bytes.buffer as ArrayBuffer,
+    bytes.slice().buffer,
     {},
     { graph, checkpoint: checkpointBeforeSecondPage }
   )
@@ -95,7 +95,7 @@ test('loading a destination page preserves an existing reparented node', async (
   source.createNode('RECTANGLE', source.getPages()[0].id, { name: 'Moved' })
   source.createNode('RECTANGLE', source.addPage('Second').id, { name: 'Other' })
   const bytes = await exportFigFile(source)
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+  const session = createFigDocumentSession(bytes.slice().buffer)
   session.loadPage(session.pages[0].id)
   const graph = session.graph
   const node = [...graph.getAllNodes()].find((node) => node.name === 'Moved')
@@ -127,7 +127,7 @@ for (const resume of [false, true]) {
     source.createInstance(component.id, firstPage.id)
     source.createInstance(component.id, secondPage.id)
     const bytes = await exportFigFile(source)
-    let session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+    let session = createFigDocumentSession(bytes.slice().buffer)
     session.loadPage(session.pages[0].id)
     const graph = session.graph
     const editor = createEditor({ graph })
@@ -142,7 +142,7 @@ for (const resume of [false, true]) {
     expect(target.visible).toBe(true)
     if (resume)
       session = createFigDocumentSession(
-        bytes.buffer as ArrayBuffer,
+        bytes.slice().buffer,
         {},
         { graph, checkpoint: session.checkpoint() }
       )

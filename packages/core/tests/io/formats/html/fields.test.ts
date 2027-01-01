@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { bound, named, VARIABLES } from '#core-tests/helpers/html/kit'
+import { bound, VARIABLES } from '#core-tests/helpers/html/kit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { FIXTURES } from '@open-pencil/test-support/paths'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { readHTMLDocument } from '#core/io/formats/html/import'
 import { fontManager } from '#core/text/font/manager'
@@ -28,7 +29,7 @@ const PAGE = `<style>
 
 function textIn(graph: SceneGraph, field: string): SceneNode {
   const text = graph
-    .flattenTree(named(graph, field).id)
+    .flattenTree(layerNamed(graph, field).id)
     .map(({ node }) => node)
     .find((node) => node.type === 'TEXT')
   if (!text) throw new Error(`No text in ${field}`)
@@ -53,14 +54,14 @@ describe('text fields', () => {
   test('start a placeholder inside the padding, centered in an input and at the top of a textarea', async () => {
     const { graph } = await readHTMLDocument(PAGE)
     const at = (field: string) => {
-      const box = graph.getAbsoluteBounds(named(graph, field).id)
+      const box = graph.getAbsoluteBounds(layerNamed(graph, field).id)
       const text = graph.getAbsoluteBounds(textIn(graph, field).id)
       return { x: text.x - box.x, y: text.y - box.y }
     }
     // Inside the 1px border and the 10px and 6px padding.
     expect(at('email')).toEqual({ x: 11, y: 7 })
     expect(at('message')).toEqual({ x: 11, y: 7 })
-    expect(named(graph, 'message').height).toBeGreaterThan(80)
+    expect(layerNamed(graph, 'message').height).toBeGreaterThan(80)
   })
 
   test("show a textarea's text once", async () => {
@@ -68,7 +69,7 @@ describe('text fields', () => {
       `<textarea id="note" style="width:240px;font:14px/20px '${FAMILY}'">Hello</textarea>`
     )
     const texts = graph
-      .flattenTree(named(graph, 'note').id)
+      .flattenTree(layerNamed(graph, 'note').id)
       .map(({ node }) => node)
       .filter((node) => node.type === 'TEXT')
     expect(texts.map(({ text }) => text)).toEqual(['Hello'])
@@ -78,7 +79,7 @@ describe('text fields', () => {
     const { graph } = await readHTMLDocument(
       `<input id="tall" value="Sam" style="width:240px;height:60px;padding:0;border:0;font:16px/20px '${FAMILY}'">`
     )
-    const box = graph.getAbsoluteBounds(named(graph, 'tall').id)
+    const box = graph.getAbsoluteBounds(layerNamed(graph, 'tall').id)
     const text = graph.getAbsoluteBounds(textIn(graph, 'tall').id)
     expect(text.y - box.y).toBe(20)
   })

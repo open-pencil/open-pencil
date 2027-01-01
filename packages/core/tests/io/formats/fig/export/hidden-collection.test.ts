@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 test('a collection hidden from publishing and its plugin data are saved and read back', async () => {
   await initCodec()
@@ -15,8 +15,7 @@ test('a collection hidden from publishing and its plugin data are saved and read
   hidden.setPluginData('token', 'own')
   api.variables.createVariableCollection('Public')
 
-  const saved = await exportFigFile(graph)
-  const read = new FigmaAPI(await parseFigFile(Uint8Array.from(saved).buffer))
+  const read = new FigmaAPI(await reopenFig(graph))
   expect(
     read.variables
       .getLocalVariableCollections()

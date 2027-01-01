@@ -7,6 +7,7 @@ import { corePackagePath } from '#core-tests/helpers/paths'
 
 import { parseFigFile, exportFigFile, type FigCanvasParts } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { heavy } from '@open-pencil/test-support/heavy'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
@@ -56,7 +57,7 @@ heavy('fig export roundtrip', () => {
 
   beforeAll(async () => {
     const buf = readFileSync(resolve(FIXTURES, 'gold-preview.fig'))
-    parsed = await parseFigFile(buf.buffer as ArrayBuffer)
+    parsed = await parseFigFile(buf.slice().buffer)
   })
 
   test('exportFigFile produces valid .fig', async () => {
@@ -69,8 +70,7 @@ heavy('fig export roundtrip', () => {
   })
 
   test('exported file can be parsed back', async () => {
-    const exported = await exportFigFile(parsed)
-    const reparsed = await parseFigFile(exported.buffer as ArrayBuffer)
+    const reparsed = await reopenFig(parsed)
     expect(reparsed).toBeInstanceOf(SceneGraph)
     expect(reparsed.getPages().length).toBeGreaterThan(0)
   })

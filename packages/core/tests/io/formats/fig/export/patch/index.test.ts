@@ -5,8 +5,6 @@ import {
   exportBothWays,
   fixtureBytes,
   guidKey,
-  layerNamed,
-  pageNamed,
   recordsOf,
   shapeOf
 } from '#core-tests/helpers/fig/patch'
@@ -21,6 +19,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed, pageNamed } from '@open-pencil/test-support/traversal'
 
 import {
   hasPendingReaderPages,

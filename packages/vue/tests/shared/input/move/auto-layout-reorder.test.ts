@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { layerNamed } from '@open-pencil/test-support/traversal'
+
 import { createMoveHarness } from './harness'
 
 // Orders from Figma desktop 126, which reorders auto layout children while they are dragged:
@@ -25,11 +27,7 @@ function rows(count = 1) {
     editor.runLayoutForNode(frame.id)
     return frame
   })
-  const named = (name: string) => {
-    const found = [...editor.graph.getAllNodes()].find((n) => n.name === name)
-    if (!found) throw new Error(`no ${name}`)
-    return found
-  }
+  const named = (name: string) => layerNamed(editor.graph, name)
   const order = () =>
     frames.map((f) => f.childIds.map((id) => editor.graph.getNode(id)?.name).join(' ')).join(' | ')
   /** Drags the selection by `dx` along the row from the centre of `grab`. */

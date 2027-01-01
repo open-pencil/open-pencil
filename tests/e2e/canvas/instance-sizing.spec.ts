@@ -1,5 +1,6 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import type * as SizingFixture from '#tests/helpers/canvas/instance-sizing'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 test.use({ viewport: { width: 900, height: 700 } })
@@ -24,6 +25,5 @@ test('Fill instances wrap inside narrower parents after component synchronizatio
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('instance-fill-sizing.png')
+  await expectCanvas(editor.canvas, 'instance-fill-sizing')
 })

@@ -1,15 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeAllLayouts, computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('nested auto layout', () => {
   test('nested horizontal frames', () => {
     const graph = new SceneGraph()
-    const outer = autoFrame(graph, pageId(graph), {
+    const outer = autoFrame(graph, firstPageId(graph), {
       width: 500,
       height: 200,
       itemSpacing: 10
@@ -37,7 +38,7 @@ describe('nested auto layout', () => {
 
   test('nested vertical inside horizontal', () => {
     const graph = new SceneGraph()
-    const outer = autoFrame(graph, pageId(graph), {
+    const outer = autoFrame(graph, firstPageId(graph), {
       width: 500,
       height: 300,
       itemSpacing: 20
@@ -66,7 +67,7 @@ describe('nested auto layout', () => {
 
   test('computeAllLayouts handles deeply nested frames', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const outer = autoFrame(graph, page, {
       layoutMode: 'VERTICAL',
       width: 300,
@@ -98,7 +99,7 @@ describe('nested auto layout', () => {
 
   test('computeAllLayouts preserves fixed children inside instances', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const outer = autoFrame(graph, page, {
       width: 500,
       height: 300,
@@ -131,7 +132,7 @@ describe('nested auto layout', () => {
 
   test('computeAllLayouts relayouts user-created instance children', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const component = graph.createNode('COMPONENT', page, {
       layoutMode: 'VERTICAL',
       primaryAxisSizing: 'FIXED',

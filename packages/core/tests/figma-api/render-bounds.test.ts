@@ -1,11 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { solidFill } from '#core-tests/helpers/figma-api'
-
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
+import { paint } from '@open-pencil/test-support/paints'
 
 // Text edits need the text's font loaded, as in Figma; this file must not rely on another's.
 beforeAll(() => registerTestFont())
@@ -17,7 +16,7 @@ describe('absoluteRenderBounds', () => {
     rect.x = 3
     rect.y = 4
     rect.resize(10, 20)
-    rect.strokes = [solidFill({ r: 1, g: 0, b: 0, a: 1 })]
+    rect.strokes = [paint({ r: 1, g: 0, b: 0, a: 1 })]
     rect.strokeWeight = 4
     rect.strokeAlign = 'OUTSIDE'
     rect.effects = [
@@ -76,7 +75,7 @@ describe('absoluteRenderBounds', () => {
     const api = new FigmaAPI(graph)
     const text = api.createText()
     text.characters = 'Lines'
-    text.fills = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+    text.fills = [paint({ r: 0, g: 0, b: 0, a: 1 })]
     text.textAutoResize = 'NONE'
     text.resize(110, 40)
     graph.updateNode(text.id, { derivedTextHeight: 150 })
@@ -102,7 +101,7 @@ describe('absoluteRenderBounds', () => {
     const rows = (textAlignVertical: SceneNode['textAlignVertical']) => {
       const text = api.createText()
       text.characters = 'Line'
-      text.fills = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+      text.fills = [paint({ r: 0, g: 0, b: 0, a: 1 })]
       text.textAutoResize = 'NONE'
       text.resize(110, 12)
       graph.updateNode(text.id, { derivedTextHeight: 20, textAlignVertical })

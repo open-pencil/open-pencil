@@ -51,7 +51,7 @@ for (const scale of [0.5, 2]) {
       graph.updateNode(root.id, { name: 'Rescaled owner' })
       await initCodec()
       const bytes = await exportFigFile(graph)
-      const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+      const parsed = parseFigBuffer(bytes.slice().buffer)
       const exported = expectDefined(
         parsed.nodeChanges.find((node) => node.name === 'Rescaled owner')
       )

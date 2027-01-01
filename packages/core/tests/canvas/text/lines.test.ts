@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import type { CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
 import { SceneGraph, type SceneNode, type StyleRun } from '@open-pencil/scene-graph'
 import { percentLength, pixelLength } from '@open-pencil/scene-graph/text'
@@ -63,18 +65,9 @@ function inkRows(layout: TextLayout): boolean[][] {
     const canvas = surface.getCanvas()
     canvas.clear(ck.WHITE)
     layout.draw(canvas, 0, 0)
-    const pixels = expectDefined(
-      canvas.readPixels(0, 0, {
-        width: SURFACE_WIDTH,
-        height,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
+    const image = surfacePixels(ck, surface)
     return Array.from({ length: height }, (_, y) =>
-      Array.from({ length: SURFACE_WIDTH }, (_, x) => pixels[(y * SURFACE_WIDTH + x) * 4] < 128)
+      Array.from({ length: SURFACE_WIDTH }, (_, x) => image.at(x, y)[0] < 128)
     )
   } finally {
     surface.delete()

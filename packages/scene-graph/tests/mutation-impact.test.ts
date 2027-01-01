@@ -5,14 +5,11 @@ import {
   collectSceneMutation,
   mutationLayoutScopeIds
 } from '@open-pencil/scene-graph/mutation-impact'
-
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 function transferSetup() {
   const graph = new SceneGraph()
-  const page = pageId(graph)
+  const page = firstPageId(graph)
   const left = graph.createNode('FRAME', page)
   const right = graph.createNode('FRAME', page)
   const child = graph.createNode('RECTANGLE', left.id)
@@ -22,7 +19,7 @@ function transferSetup() {
 describe('scene mutation impact', () => {
   test('collects created and updated nodes with current parents', async () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const { result, impact } = await collectSceneMutation(graph, () => {
       const frame = graph.createNode('FRAME', page)
       graph.updateNode(frame.id, { width: 240 })
@@ -37,7 +34,7 @@ describe('scene mutation impact', () => {
 
   test('retains the old parent when deleting', async () => {
     const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph))
+    const parent = graph.createNode('FRAME', firstPageId(graph))
     const child = graph.createNode('RECTANGLE', parent.id)
 
     const { impact } = await collectSceneMutation(graph, () => graph.deleteNode(child.id))
@@ -84,7 +81,7 @@ describe('scene mutation impact', () => {
     const { graph, left, child } = transferSetup()
     const grandchild = graph.createNode('FRAME', child.id)
 
-    const originalPageChildren = [...(graph.getNode(pageId(graph))?.childIds ?? [])]
+    const originalPageChildren = [...(graph.getNode(firstPageId(graph))?.childIds ?? [])]
     const originalLeftChildren = [...left.childIds]
     const originalLeftParentId = left.parentId
     const originalChildParentId = child.parentId
@@ -95,7 +92,7 @@ describe('scene mutation impact', () => {
     expect(left.parentId).toBe(originalLeftParentId)
     expect(left.childIds).toEqual(originalLeftChildren)
     expect(child.parentId).toBe(originalChildParentId)
-    expect(graph.getNode(pageId(graph))?.childIds).toEqual(originalPageChildren)
+    expect(graph.getNode(firstPageId(graph))?.childIds).toEqual(originalPageChildren)
     expect(grandchild.childIds).not.toContain(left.id)
   })
 
@@ -122,7 +119,7 @@ describe('scene mutation impact', () => {
       (error: unknown) => expect(error).toMatchObject({ message: 'failed' })
     )
 
-    graph.createNode('RECTANGLE', pageId(graph))
+    graph.createNode('RECTANGLE', firstPageId(graph))
     const { impact } = await collectSceneMutation(graph, () => undefined)
     expect(impact.changedNodeIds.size).toBe(0)
   })

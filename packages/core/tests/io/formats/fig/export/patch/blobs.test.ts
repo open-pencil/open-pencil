@@ -1,7 +1,6 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
 import { open } from '#core-tests/helpers/fig/archive'
-import { layerNamed } from '#core-tests/helpers/fig/patch'
 
 import { createEditor } from '@open-pencil/core'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
@@ -10,6 +9,7 @@ import { encodePathCommandsBlob } from '@open-pencil/fig/node-change'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { keepCitedBlobs } from '#core/io/formats/fig/export/patch/blobs'
 

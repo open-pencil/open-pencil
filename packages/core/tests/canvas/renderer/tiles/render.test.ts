@@ -1,12 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { expectRgbaPixels } from '#core-tests/canvas/helpers'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { imagePixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { SkiaRenderer } from '#core/canvas'
 import { RenderChunkIndex, RenderChunkPictureCache } from '#core/canvas/renderer/chunks'
 import {
   deleteRenderedTile,
@@ -26,49 +28,12 @@ beforeAll(async () => {
   ck = await getCanvasKit()
 })
 
-function color(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
-
-function pixels(image: ReturnType<typeof ck.MakeImageFromEncoded>, width: number, height: number) {
-  if (!image) throw new Error('Expected image')
-  return expectRgbaPixels(
-    image.readPixels(0, 0, {
-      width,
-      height,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    }),
-    'tile pixels'
-  )
-}
-
 function differenceRatio(a: Uint8Array, b: Uint8Array, tolerance = 8) {
   let different = 0
   for (let index = 0; index < a.length; index++) {
     if (Math.abs(a[index] - b[index]) > tolerance) different++
   }
   return different / a.length
-}
-
-function squareCommandsBlob(): Uint8Array {
-  const blob = new Uint8Array(1 + 4 * 9 + 1)
-  const view = new DataView(blob.buffer)
-  let offset = 0
-  for (const [command, x, y] of [
-    [1, 0, 0],
-    [2, 1, 0],
-    [2, 1, 1],
-    [2, 0, 1]
-  ] as const) {
-    blob[offset] = command
-    view.setFloat32(offset + 1, x, true)
-    view.setFloat32(offset + 5, y, true)
-    offset += 9
-  }
-  blob[offset] = 0
-  return blob
 }
 
 function testImageBytes(): Uint8Array {
@@ -97,7 +62,7 @@ function createParityGraph() {
     height: 180,
     clipsContent: true,
     cornerRadius: 20,
-    fills: color(0.95, 0.95, 0.98)
+    fills: [solid(0.95, 0.95, 0.98)]
   })
   const frame = graph.createNode('FRAME', clip.id, { width: 360, height: 160, fills: [] })
   for (let index = 0; index < 48; index++) {
@@ -106,7 +71,7 @@ function createParityGraph() {
       y: Math.floor(index / 12) * 36,
       width: 32,
       height: 32,
-      fills: color((index % 3) * 0.35, 0.3, 0.85 - (index % 2) * 0.3)
+      fills: [solid((index % 3) * 0.35, 0.3, 0.85 - (index % 2) * 0.3)]
     })
   }
   const translucent = graph.createNode('FRAME', page.id, {
@@ -133,7 +98,7 @@ function createParityGraph() {
     y: 5,
     width: 80,
     height: 90,
-    fills: color(0.9, 0.2, 0.4),
+    fills: [solid(0.9, 0.2, 0.4)],
     effects: [
       {
         type: 'DROP_SHADOW',
@@ -158,14 +123,14 @@ function createParityGraph() {
     width: 90,
     height: 70,
     isMask: true,
-    fills: color(0, 0, 0)
+    fills: [solid(0, 0, 0)]
   })
   graph.createNode('RECTANGLE', masked.id, {
     x: -15,
     y: -5,
     width: 150,
     height: 90,
-    fills: color(0.1, 0.8, 0.35)
+    fills: [solid(0.1, 0.8, 0.35)]
   })
   const imageHash = 'tile-parity-image'
   graph.images.set(imageHash, testImageBytes())
@@ -195,11 +160,11 @@ function createParityGraph() {
     text: 'tile',
     fontFamily: '__MissingFont__',
     fontSize: 22,
-    fills: color(0.15, 0.1, 0.75),
+    fills: [solid(0.15, 0.1, 0.75)],
     derivedTextGlyphs: [
-      { commandsBlob: squareCommandsBlob(), x: 0, y: 22, fontSize: 18 },
-      { commandsBlob: squareCommandsBlob(), x: 20, y: 22, fontSize: 18 },
-      { commandsBlob: squareCommandsBlob(), x: 40, y: 22, fontSize: 18 }
+      { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 0, y: 22, fontSize: 18 },
+      { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 20, y: 22, fontSize: 18 },
+      { commandsBlob: rectBlob(rect(0, 0, 1, 1)), x: 40, y: 22, fontSize: 18 }
     ]
   })
   return { graph, page }
@@ -214,10 +179,9 @@ describe('tile rendering', () => {
       y: 20,
       width: 80,
       height: 80,
-      fills: color(1, 0, 0)
+      fills: [solid(1, 0, 0)]
     })
-    const surface = expectDefined(ck.MakeSurface(320, 240), 'renderer surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck, 320, 240)
     renderer.pageColor = { r: 1, g: 1, b: 1, a: 1 }
     const { index } = RenderChunkIndex.build(graph, page.id)
     const pictureCache = new RenderChunkPictureCache()
@@ -232,8 +196,8 @@ describe('tile rendering', () => {
         renderTile(renderer, graph, index, key, pictureCache, surfacePool),
         'second tile'
       )
-      const firstPixels = pixels(first.image, TILE_DEVICE_SIZE, TILE_DEVICE_SIZE)
-      const secondPixels = pixels(second.image, TILE_DEVICE_SIZE, TILE_DEVICE_SIZE)
+      const firstPixels = imagePixels(ck, expectDefined(first.image, 'first image')).data
+      const secondPixels = imagePixels(ck, expectDefined(second.image, 'second image')).data
       expect(firstPixels.every((value, index) => value === secondPixels[index])).toBe(true)
       deleteRenderedTile(first)
       deleteRenderedTile(second)
@@ -241,7 +205,6 @@ describe('tile rendering', () => {
       surfacePool.clear()
       pictureCache.clear()
       index.dispose()
-      renderer.destroy()
     }
   })
 
@@ -254,11 +217,11 @@ describe('tile rendering', () => {
         y: Math.floor(index / 12) * 100,
         width: 80,
         height: 80,
-        fills: color(0.2, 0.4, 0.8)
+        fills: [solid(0.2, 0.4, 0.8)]
       })
     }
-    const surface = expectDefined(ck.MakeSurface(1280, 800), 'cancellation surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck, 1280, 800)
+    const { surface } = renderer
     // Every clock reading is 10 ms later, so each frame affords exactly one tile.
     let time = 0
     const controller = new TiledSceneController({ now: () => (time += 10) })
@@ -296,7 +259,6 @@ describe('tile rendering', () => {
       expect(idle.metrics.interruptibleCompleted).toBe(1)
     } finally {
       controller.destroy()
-      renderer.destroy()
     }
   })
 
@@ -308,17 +270,17 @@ describe('tile rendering', () => {
       y: 20,
       width: 40,
       height: 40,
-      fills: color(1, 0, 0)
+      fills: [solid(1, 0, 0)]
     })
     graph.createNode('RECTANGLE', page.id, {
       x: 540,
       y: 20,
       width: 40,
       height: 40,
-      fills: color(0, 0, 1)
+      fills: [solid(0, 0, 1)]
     })
-    const surface = expectDefined(ck.MakeSurface(640, 240), 'selective invalidation surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck, 640, 240)
+    const { surface } = renderer
     const controller = new TiledSceneController()
     renderer.pageId = page.id
     renderer.pageColor = { r: 1, g: 1, b: 1, a: 1 }
@@ -335,22 +297,19 @@ describe('tile rendering', () => {
       expect(initial.covered).toBe(true)
 
       controller.invalidateNode(changed.id)
-      graph.updateNode(changed.id, { x: 30, fills: color(0, 1, 0) })
+      graph.updateNode(changed.id, { x: 30, fills: [solid(0, 1, 0)] })
       const refreshed = controller.renderFrame(renderer, surface.getCanvas(), graph, 2, 0)
       expect(refreshed.metrics.interruptibleCompleted).toBe(1)
       expect(refreshed.covered).toBe(true)
     } finally {
       controller.destroy()
-      renderer.destroy()
     }
   })
 
   test('live controller progressively replaces fallback pixels without changing the scene', () => {
     const { graph, page } = createParityGraph()
-    const directSurface = expectDefined(ck.MakeSurface(320, 240), 'direct controller surface')
-    const tiledSurface = expectDefined(ck.MakeSurface(320, 240), 'tiled controller surface')
-    const direct = new SkiaRenderer(ck, directSurface)
-    const tiled = new SkiaRenderer(ck, tiledSurface)
+    const direct = testRenderer(ck, 320, 240)
+    const tiled = testRenderer(ck, 320, 240)
     const controller = new TiledSceneController()
     const pageColor = { r: 1, g: 1, b: 1, a: 1 }
     for (const renderer of [direct, tiled]) {
@@ -383,26 +342,21 @@ describe('tile rendering', () => {
 
       const tiledImage = tiled.surface.makeImageSnapshot()
       expect(
-        differenceRatio(pixels(directImage, 320, 240), pixels(tiledImage, 320, 240))
+        differenceRatio(imagePixels(ck, directImage).data, imagePixels(ck, tiledImage).data)
       ).toBeLessThan(0.01)
       directImage.delete()
       tiledImage.delete()
     } finally {
       controller.destroy()
-      direct.destroy()
-      tiled.destroy()
     }
   })
 
   test('composes multiple queried tiles to match direct scene rendering', () => {
     const { graph, page } = createParityGraph()
 
-    const directSurface = expectDefined(ck.MakeSurface(320, 240), 'direct surface')
-    const tiledSurface = expectDefined(ck.MakeSurface(320, 240), 'tiled surface')
-    const tileFactorySurface = expectDefined(ck.MakeSurface(320, 240), 'tile factory surface')
-    const direct = new SkiaRenderer(ck, directSurface)
-    const tiled = new SkiaRenderer(ck, tiledSurface)
-    const tileFactory = new SkiaRenderer(ck, tileFactorySurface)
+    const direct = testRenderer(ck, 320, 240)
+    const tiled = testRenderer(ck, 320, 240)
+    const tileFactory = testRenderer(ck, 320, 240)
     direct.pageColor = { r: 1, g: 1, b: 1, a: 1 }
     tiled.pageColor = { r: 1, g: 1, b: 1, a: 1 }
     tileFactory.pageColor = { r: 1, g: 1, b: 1, a: 1 }
@@ -451,7 +405,7 @@ describe('tile rendering', () => {
       const tiledImage = tiled.surface.makeImageSnapshot()
 
       expect(
-        differenceRatio(pixels(directImage, 320, 240), pixels(tiledImage, 320, 240))
+        differenceRatio(imagePixels(ck, directImage).data, imagePixels(ck, tiledImage).data)
       ).toBeLessThan(0.01)
       expect(rendered.every((tile) => tile.chunkCount <= index.size())).toBe(true)
       expect(
@@ -467,9 +421,6 @@ describe('tile rendering', () => {
       surfacePool.clear()
       pictureCache.clear()
       index.dispose()
-      direct.destroy()
-      tiled.destroy()
-      tileFactory.destroy()
     }
   })
 
@@ -481,10 +432,9 @@ describe('tile rendering', () => {
       y: 20,
       width: 40,
       height: 40,
-      fills: color(1, 0, 0)
+      fills: [solid(1, 0, 0)]
     })
-    const surface = expectDefined(ck.MakeSurface(320, 240), 'empty tile surface')
-    const renderer = new SkiaRenderer(ck, surface)
+    const renderer = testRenderer(ck, 320, 240)
     renderer.pageColor = { r: 1, g: 1, b: 1, a: 1 }
     const { index } = RenderChunkIndex.build(graph, page.id)
     const pictureCache = new RenderChunkPictureCache()
@@ -539,7 +489,7 @@ describe('tile rendering', () => {
         'mixed'
       )
       const image = expectDefined(mixed.image, 'mixed image')
-      const px = pixels(image, TILE_DEVICE_SIZE, TILE_DEVICE_SIZE)
+      const px = imagePixels(ck, image).data
       // The red square at world 20..60 lands in the top-left quadrant at half size: 10..30.
       const at = (x: number, y: number) =>
         Array.from(px.slice((y * TILE_DEVICE_SIZE + x) * 4, (y * TILE_DEVICE_SIZE + x) * 4 + 3))
@@ -550,7 +500,6 @@ describe('tile rendering', () => {
       surfacePool.clear()
       pictureCache.clear()
       index.dispose()
-      renderer.destroy()
     }
   })
 })

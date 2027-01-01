@@ -5,6 +5,7 @@ import type { DesignElement } from '#dom-css/types'
 
 import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
+import { expectElement } from '@open-pencil/test-support/dom-css'
 
 const PICTURE: Fill = {
   ...colorToFill('#000000'),
@@ -39,8 +40,7 @@ function projected(fill: Fill, options: { holds?: boolean; layer?: Partial<Scene
   const [element] = sceneNodeToDesignDocument(graph, layer.id, {
     canvasMetrics: { autoLineHeight: () => undefined }
   }).children
-  if (element?.type !== 'element') throw new Error('Expected an element')
-  return element
+  return expectElement(element)
 }
 
 const styleOf = (element: DesignElement) => element.inlineStyle ?? {}
@@ -51,9 +51,8 @@ describe('pictures', () => {
     expect(element.tagName).toBe('div')
     expect(styleOf(element)).toMatchObject({ overflow: 'hidden', isolation: 'isolate' })
     const [image] = element.children
-    if (image?.type !== 'element') throw new Error('Expected the picture')
-    expect(image.tagName).toBe('img')
-    expect(image.inlineStyle).toMatchObject({
+    expect(expectElement(image).tagName).toBe('img')
+    expect(expectElement(image).inlineStyle).toMatchObject({
       position: 'absolute',
       'z-index': '-1',
       left: '-50%',
@@ -68,8 +67,9 @@ describe('pictures', () => {
       ...CROP,
       imageTransform: { m00: -1, m01: 0, m02: 1, m10: 0, m11: 1, m12: 0 }
     }).children
-    if (image?.type !== 'element') throw new Error('Expected the picture')
-    expect(image.inlineStyle?.transform).toBe('translate(100%, 0%) matrix(-1, 0, 0, 1, 0, 0)')
+    expect(expectElement(image).inlineStyle?.transform).toBe(
+      'translate(100%, 0%) matrix(-1, 0, 0, 1, 0, 0)'
+    )
   })
 
   test('a crop of the whole picture stays an image element', () => {
@@ -148,10 +148,10 @@ test('a picture’s outline follows the variable its stroke weight is bound to',
     tokens: true,
     canvasMetrics: { autoLineHeight: () => undefined }
   }).children
-  if (element?.type !== 'element') throw new Error('Expected an element')
+  const { inlineStyle } = expectElement(element)
   expect(defaultModeId).toBeTruthy()
-  expect(element.inlineStyle?.outline).toStartWith('var(--')
-  expect(element.inlineStyle?.['outline-offset']).toMatch(/^calc\(var\(--.+\) \* -0\.5\)$/)
+  expect(inlineStyle?.outline).toStartWith('var(--')
+  expect(inlineStyle?.['outline-offset']).toMatch(/^calc\(var\(--.+\) \* -0\.5\)$/)
 })
 
 describe('paint order', () => {
@@ -165,8 +165,7 @@ describe('paint order', () => {
     for (const child of children)
       graph.createNode('RECTANGLE', parent.id, { width: 20, height: 20, ...child })
     const [element] = sceneNodeToDesignDocument(graph, parent.id).children
-    if (element?.type !== 'element') throw new Error('Expected an element')
-    return element.children.map((child) =>
+    return expectElement(element).children.map((child) =>
       child.type === 'element' ? child.inlineStyle?.position : undefined
     )
   }

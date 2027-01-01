@@ -1,7 +1,6 @@
 import { convertFills, convertStrokes } from '@open-pencil/fig/node-change'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 const SHADER = {
   type: 'CUSTOM' as const,

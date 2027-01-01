@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { createServer as createHttpServer, type ServerResponse } from 'node:http'
 import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { parseDiscoveryInfo } from '@open-pencil/mcp/discovery'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 import { readDiscoveryFile } from '#mcp/transport/discovery'
 
@@ -23,7 +23,7 @@ const VALID = {
 test.skipIf(process.platform === 'win32')(
   'discovers a live socket outside the client PID namespace',
   async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'op-mcp-'))
+    const dir = await temporaryFolder('mcp')
     const socketPath = join(dir, 'mcp.sock')
     const path = join(dir, 'discovery.json')
     const previous = process.env.OPENPENCIL_MCP_DISCOVERY_PATH
@@ -47,7 +47,6 @@ test.skipIf(process.platform === 'win32')(
           server.close(() => resolve())
         })
       }
-      await rm(dir, { recursive: true, force: true })
     }
   }
 )
@@ -56,7 +55,7 @@ test.skipIf(process.platform === 'win32')(
 test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   'keeps a server whose socket refuses access but whose TCP port answers',
   async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'op-mcp-'))
+    const dir = await temporaryFolder('mcp')
     const locked = join(dir, 'locked')
     const path = join(dir, 'discovery.json')
     const previous = process.env.OPENPENCIL_MCP_DISCOVERY_PATH
@@ -83,7 +82,6 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       else process.env.OPENPENCIL_MCP_DISCOVERY_PATH = previous
       if (http.listening) http.close()
       await chmod(locked, 0o700).catch(() => undefined)
-      await rm(dir, { recursive: true, force: true })
     }
   }
 )
@@ -92,7 +90,7 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
 test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   "does not take another service on the server's port for the server",
   async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'op-mcp-'))
+    const dir = await temporaryFolder('mcp')
     const locked = join(dir, 'locked')
     const path = join(dir, 'discovery.json')
     const previous = process.env.OPENPENCIL_MCP_DISCOVERY_PATH
@@ -125,7 +123,6 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       else process.env.OPENPENCIL_MCP_DISCOVERY_PATH = previous
       if (http.listening) http.close()
       await chmod(locked, 0o700).catch(() => undefined)
-      await rm(dir, { recursive: true, force: true })
     }
   }
 )
