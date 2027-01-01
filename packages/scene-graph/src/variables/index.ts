@@ -233,6 +233,9 @@ export function addMode(
     variable.valuesByMode[modeId] = structuredClone(
       variable.valuesByMode[sourceModeId] ?? Object.values(variable.valuesByMode)[0]
     )
+    const expression = variable.expressions?.[sourceModeId]
+    if (expression)
+      variable.expressions = { ...variable.expressions, [modeId]: structuredClone(expression) }
   }
 }
 

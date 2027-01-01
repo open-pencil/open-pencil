@@ -80,6 +80,75 @@ describe('variable value tools', () => {
   })
 })
 
+describe('set_variable with a name', () => {
+  function colors() {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Theme')
+    const red = { r: 1, g: 0, b: 0, a: 1 }
+    const primary = graph.createVariable('color/primary', 'COLOR', collection.id, red)
+    graph.createVariable('color/secondary', 'COLOR', collection.id, red)
+    return { primary, mode: collection.defaultModeId, figma: new FigmaAPI(graph) }
+  }
+
+  test('a name alone renames the variable and keeps its values', () => {
+    const { primary, mode, figma } = colors()
+    const before = structuredClone(primary.valuesByMode)
+    const renamed = { id: primary.id, name: 'color/brand' }
+    expect(setVariable.execute(figma, renamed)).toEqual(renamed)
+    // Its own name is not a duplicate.
+    expect(setVariable.execute(figma, renamed)).toEqual(renamed)
+    expect(primary.name).toBe('color/brand')
+    expect(primary.valuesByMode[mode]).toEqual(before[mode])
+  })
+
+  test('a name and a value are both written', () => {
+    const { primary, mode, figma } = colors()
+    expect(
+      setVariable.execute(figma, { id: primary.id, name: 'color/brand', mode, value: '#00ff00' })
+    ).toMatchObject({ name: 'color/brand', mode, value: { r: 0, g: 1, b: 0 } })
+    expect(primary.name).toBe('color/brand')
+    expect(primary.valuesByMode[mode]).toMatchObject({ r: 0, g: 1, b: 0 })
+  })
+
+  test('an invalid or duplicate name is refused, and a value given with it is not written', () => {
+    const { primary, mode, figma } = colors()
+    const before = structuredClone(primary.valuesByMode)
+    for (const [name, message] of [
+      ['', 'name cannot be empty'],
+      ['a.b', 'invalid variable name'],
+      ['a{b}', 'invalid variable name'],
+      ['color/secondary', 'duplicate variable name']
+    ]) {
+      expect(() => setVariable.execute(figma, { id: primary.id, name })).toThrow(message)
+      expect(() =>
+        setVariable.execute(figma, { id: primary.id, name, mode, value: '#00ff00' })
+      ).toThrow(message)
+    }
+    expect(primary.valuesByMode).toEqual(before)
+    expect(primary.name).toBe('color/primary')
+  })
+
+  test('a mode without a value, or a value without a mode, is refused', () => {
+    const { primary, mode, figma } = colors()
+    const args = { id: primary.id, name: 'color/brand' }
+    expect(setVariable.execute(figma, { ...args, mode })).toEqual({
+      error: 'Give exactly one of value, formula, or css'
+    })
+    expect(setVariable.execute(figma, { ...args, value: '#00ff00' })).toEqual({
+      error: 'Give the mode the value is for'
+    })
+    expect(primary.name).toBe('color/primary')
+  })
+
+  test('a library variable keeps its name', () => {
+    const { variable, figma } = libraryVariable()
+    expect(() => setVariable.execute(figma, { id: variable.id, name: 'space' })).toThrow(
+      'in set_name: Cannot edit a remote variable'
+    )
+    expect(variable.name).toBe('gap')
+  })
+})
+
 describe('set_variable with a formula or CSS', () => {
   function spacing() {
     const graph = new SceneGraph()

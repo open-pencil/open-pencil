@@ -88,7 +88,8 @@ import {
   listCollections,
   listVariables,
   setVariable,
-  setVariableMode
+  setVariableMode,
+  updateCollection
 } from '#core/tools/variables'
 import {
   booleanOperation,
@@ -187,6 +188,7 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   getVariableModes,
   getCollection,
   createCollection,
+  updateCollection,
   deleteCollection,
   // Vector & export
   booleanOperation,

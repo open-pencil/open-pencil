@@ -35,6 +35,7 @@ test('AI catalog includes exposed extended tools while preserving compact defaul
     'resolve_comment',
     'list_variables',
     'create_collection',
+    'update_collection',
     'create_variable',
     'set_variable',
     'bind_variable',

@@ -3,7 +3,8 @@ export {
   createCollection,
   deleteCollection,
   getCollection,
-  listCollections
+  listCollections,
+  updateCollection
 } from './variables/collections'
 export { getVariableModes, setVariableMode } from './variables/modes'
 export { getVariable, listVariables } from './variables/read'

@@ -22,7 +22,10 @@ function findCollection(graph: SceneGraph, ref: string): VariableCollection | { 
 }
 
 /** The mode of `collection` named by ID or by its one exact name, or what to say when there is none. */
-function findModeId(collection: VariableCollection, ref: string): string | { error: string } {
+export function findModeId(
+  collection: VariableCollection,
+  ref: string
+): string | { error: string } {
   const found = lookupMode(collection, ref)
   if (found.kind === 'found') return found.value.modeId
   if (found.kind === 'ambiguous') {
