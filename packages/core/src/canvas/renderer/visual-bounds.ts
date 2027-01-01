@@ -1,9 +1,16 @@
 import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { blurReach, widestBlurRadius } from '@open-pencil/scene-graph/blur'
-import { getNodeLocalMatrix, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
+import {
+  getDrawnWorldMatrix,
+  inFrontOfViewer,
+  isAffine,
+  layerTilt,
+  stretchAt
+} from '@open-pencil/scene-graph/transform3d'
 
 import { glassSampleRadius } from '#core/canvas/glass/shader'
 import { projectedNode, type RotationPreview } from '#core/geometry'
@@ -22,7 +29,7 @@ function origin(matrix: Mat3): VisualBounds {
 
 /** What a node draws itself on the page, as far as the canvas draws its effects. */
 export function worldNodeVisualBounds(graph: SceneGraph, node: SceneNode): VisualBounds {
-  const matrix = getWorldMatrix(node, graph)
+  const matrix = getDrawnWorldMatrix(node, graph)
   const local = localRenderBounds(node, 'drawn')
   return local ? mapVisualBounds(matrix, local) : origin(matrix)
 }
@@ -50,7 +57,7 @@ function unionDrawn(
   for (const nodeId of nodeIds) {
     const node = graph.getNode(nodeId)
     if (!node?.visible) continue
-    const layer = drawn(node, getWorldMatrix(node, graph))
+    const layer = drawn(node, getDrawnWorldMatrix(node, graph))
     if (isFiniteVisualBounds(layer)) bounds = unionVisualBounds(bounds, layer)
   }
   return bounds
@@ -69,11 +76,9 @@ export function computeContentBounds(
 
 /** Whether a matrix only moves what it maps, so a box stays as tight as what it holds. */
 export function isTranslation(matrix: Mat3): boolean {
-  return matrix[0] === 1 && matrix[1] === 0 && matrix[3] === 0 && matrix[4] === 1
-}
-
-function isAffine(matrix: Mat3): boolean {
-  return matrix[6] === 0 && matrix[7] === 0 && matrix[8] === 1
+  return (
+    matrix[0] === 1 && matrix[1] === 0 && matrix[3] === 0 && matrix[4] === 1 && isAffine(matrix)
+  )
 }
 
 /**
@@ -297,8 +302,11 @@ export class RenderedBoundsCache {
   }
 }
 
-function childMatrix(child: SceneNode, preview?: RotationPreview | null): Mat3 {
-  return getNodeLocalMatrix(projectedNode(child, preview))
+function childMatrix(graph: SceneGraph, child: SceneNode, preview?: RotationPreview | null): Mat3 {
+  const projected = projectedNode(child, preview)
+  const local = getNodeLocalMatrix(projected)
+  const tilt = layerTilt(graph, projected, local)
+  return tilt ? Matrix.multiply(tilt.matrix, local) : local
 }
 
 /** What a node and its visible descendants put on screen, in its parent's axes. */
@@ -308,7 +316,10 @@ export function subtreeVisualRectInParent(
   node: SceneNode,
   preview?: RotationPreview | null
 ): Rect {
-  const bounds = mapLayerBounds(childMatrix(node, preview), cache.ownAxes(graph, node, preview))
+  const bounds = mapLayerBounds(
+    childMatrix(graph, node, preview),
+    cache.ownAxes(graph, node, preview)
+  )
   return {
     x: bounds.minX,
     y: bounds.minY,
@@ -331,8 +342,27 @@ function nodeBackdropReach(graph: SceneGraph, node: SceneNode): number {
     }
   }
   if (reach === 0) return 0
-  const matrix = getWorldMatrix(node, graph)
-  return reach * Math.max(Math.hypot(matrix[0], matrix[3]), Math.hypot(matrix[1], matrix[4]))
+  return reach * largestScale(getDrawnWorldMatrix(node, graph), node)
+}
+
+/** Perspective enlarges what nears the viewer without end; no backdrop is read past this. */
+const MAX_PERSPECTIVE_SCALE = 16
+
+/** How much a matrix enlarges a layer where it enlarges it most, along either of its axes. */
+function largestScale(matrix: Mat3, { width, height }: SceneNode): number {
+  const scaleOf = (m: Mat3) => Math.max(Math.hypot(m[0], m[3]), Math.hypot(m[1], m[4]))
+  if (isAffine(matrix)) return scaleOf(matrix)
+  const corners = [
+    { x: 0, y: 0 },
+    { x: width, y: 0 },
+    { x: width, y: height },
+    { x: 0, y: height }
+  ]
+  let largest = 0
+  for (const corner of inFrontOfViewer(matrix, corners)) {
+    largest = Math.max(largest, scaleOf(stretchAt(matrix, corner)))
+  }
+  return Math.min(MAX_PERSPECTIVE_SCALE, largest)
 }
 
 /** The farthest backdrop reach of a node, or with `subtree` of it and its visible descendants. */

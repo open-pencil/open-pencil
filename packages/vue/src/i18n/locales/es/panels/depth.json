@@ -1,0 +1,15 @@
+{
+  "add": "Añadir efecto 3D",
+  "transform": "Transformación 3D",
+  "perspective": "Perspectiva",
+  "rotationX": "Rotación X",
+  "rotationY": "Rotación Y",
+  "rotationZ": "Rotación Z",
+  "depth": "Profundidad",
+  "originX": "Origen X",
+  "originY": "Origen Y",
+  "origin": "Origen",
+  "showBack": "Mostrar el reverso",
+  "imported": "Esta transformación importada se puede restablecer, pero no editar.",
+  "reset": "Restablecer transformación"
+}

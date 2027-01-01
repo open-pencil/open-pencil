@@ -1,0 +1,15 @@
+{
+  "add": "3D 효과 추가",
+  "transform": "3D 변형",
+  "perspective": "원근감",
+  "rotationX": "X축 회전",
+  "rotationY": "Y축 회전",
+  "rotationZ": "Z축 회전",
+  "depth": "깊이",
+  "originX": "기준점 X",
+  "originY": "기준점 Y",
+  "origin": "기준점",
+  "showBack": "뒷면 표시",
+  "imported": "가져온 이 변형은 초기화할 수 있지만 편집할 수는 없습니다.",
+  "reset": "변형 초기화"
+}

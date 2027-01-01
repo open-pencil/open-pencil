@@ -9,6 +9,13 @@ import {
 } from '@open-pencil/scene-graph/coordinate'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Vector, Rect } from '@open-pencil/scene-graph/primitives'
+import {
+  drawnPlace,
+  isDrawnTilted,
+  pointOnDrawnLayer,
+  projectedPolygon,
+  type DrawnPlace
+} from '@open-pencil/scene-graph/transform3d'
 
 import { motionProjectedNode, type MotionView } from './motion'
 import type { RotationPreview, ViewportTransform } from './types'
@@ -54,8 +61,20 @@ export function createSceneGeometry(
     worldMatrices.set(source.id, matrix)
     return matrix
   }
+  const isTilted = (source: SceneNode) => isDrawnTilted(reader, source)
+  const drawnPlaces = new Map<string, DrawnPlace>()
+  // 3D transforms move what is drawn and not what layout holds, so they count on screen alone.
+  const drawn = (source: SceneNode): DrawnPlace => {
+    const cached = drawnPlaces.get(source.id)
+    if (cached) return cached
+    const place = isTilted(source)
+      ? drawnPlace(reader, node(source))
+      : { matrix: worldMatrix(source), shows: true }
+    drawnPlaces.set(source.id, place)
+    return place
+  }
   const screenMatrix = (source: SceneNode, viewport: ViewportTransform) =>
-    Matrix.multiply(viewportMatrix(viewport), worldMatrix(source))
+    Matrix.multiply(viewportMatrix(viewport), drawn(source).matrix)
 
   function toLocal(source: SceneNode, point: Vector): Vector | null {
     const inverse = Matrix.invert(worldMatrix(source))
@@ -67,8 +86,18 @@ export function createSceneGeometry(
     point: Vector,
     viewport: ViewportTransform
   ): Vector | null {
-    const inverse = Matrix.invert(screenMatrix(source, viewport))
-    return inverse ? Matrix.mapPoint(inverse, point) : null
+    return pointOnDrawnLayer({ matrix: screenMatrix(source, viewport), shows: true }, point)
+  }
+
+  /** The corners of a layer as it is drawn, cut where perspective takes it past the viewer. */
+  function drawnCorners(source: SceneNode): Vector[] {
+    const { width, height } = node(source)
+    return projectedPolygon(drawn(source).matrix, [
+      { x: 0, y: 0 },
+      { x: width, y: 0 },
+      { x: width, y: height },
+      { x: 0, y: height }
+    ])
   }
 
   function reflections(source: SceneNode): Vector {
@@ -87,8 +116,15 @@ export function createSceneGeometry(
     node,
     reflections,
     worldMatrix,
+    /** Where a layer is drawn, 3D transforms included, for what shows on screen. */
     screenMatrix,
+    drawnMatrix: (source: SceneNode) => drawn(source).matrix,
+    drawnCorners,
+    /** Whether a 3D transform, its own or one holding it, draws a layer away from its layout. */
+    isTilted,
     toLocal,
+    /** Where a point of the page falls on a layer as it is drawn; null where it does not show. */
+    toDrawnLocal: (source: SceneNode, point: Vector) => pointOnDrawnLayer(drawn(source), point),
     screenToLocal,
     localMatrix: (source: SceneNode) => getNodeLocalMatrix(node(source)),
     toWorld: (source: SceneNode, point: Vector) => Matrix.mapPoint(worldMatrix(source), point),

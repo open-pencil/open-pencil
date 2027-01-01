@@ -10,7 +10,9 @@ import {
 import {
   strokeOverflow as strokeReach,
   strokeAlignShare,
-  strokeWeightOf
+  strokeWeightOf,
+  transformedRectBounds,
+  visualBoundsToRect
 } from '@open-pencil/scene-graph/geometry'
 import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { isVisibleMask } from '@open-pencil/scene-graph/masks'
@@ -19,7 +21,7 @@ import { clipsChildren, isLayerContainer } from '@open-pencil/scene-graph/node-d
 import { paintShows } from '@open-pencil/scene-graph/paints'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { textLinesReach } from '@open-pencil/scene-graph/text'
-import { maxOf, minOf } from '@open-pencil/std/arrays'
+import { isTilted, layerTilt } from '@open-pencil/scene-graph/transform3d'
 
 import { paintBooleanOperation } from '#core/canvas/boolean'
 import { renderMaskedChildIds } from '#core/canvas/masks'
@@ -137,7 +139,10 @@ function drawChildSilhouettes(
   const drawChild = (childId: string, childMode = mode) => {
     const child = graph.getNode(childId)
     if (!child || !drawsSilhouette(child)) return
+    const tilt = layerTilt(graph, child)
+    if (tilt && !tilt.shows) return
     canvas.save()
+    if (tilt) canvas.concat(tilt.matrix)
     canvas.translate(child.x, child.y)
     canvas.concat(nodeOrientationMatrix(child))
     drawSilhouette(r, canvas, graph, child, childMode, true)
@@ -244,22 +249,11 @@ function childBox(graph: SceneGraph, childId: string): Rect | null {
   if (!child || !drawsSilhouette(child)) return null
   const local = silhouetteBounds(graph, child, true)
   if (!local) return null
-  const matrix = Matrix.multiply(Matrix.translated(child.x, child.y), nodeOrientationMatrix(child))
-  const points = Matrix.mapPoints(matrix, [
-    local.x,
-    local.y,
-    local.x + local.width,
-    local.y,
-    local.x + local.width,
-    local.y + local.height,
-    local.x,
-    local.y + local.height
-  ])
-  const xs = [points[0], points[2], points[4], points[6]]
-  const ys = [points[1], points[3], points[5], points[7]]
-  const x = minOf(xs)
-  const y = minOf(ys)
-  return { x, y, width: maxOf(xs) - x, height: maxOf(ys) - y }
+  const placed = Matrix.multiply(Matrix.translated(child.x, child.y), nodeOrientationMatrix(child))
+  const tilt = layerTilt(graph, child, placed)
+  const matrix = tilt ? Matrix.multiply(tilt.matrix, placed) : placed
+  const box = transformedRectBounds(matrix, local)
+  return box.minX <= box.maxX ? visualBoundsToRect(box) : null
 }
 
 function childrenBounds(graph: SceneGraph, node: SceneNode): Rect | null {
@@ -390,7 +384,8 @@ export function separateShadowChildren(
   for (const id of node.childIds) {
     const child = graph.getNode(id)
     if (!child || !drawsSilhouette(child)) continue
-    if (child.isMask || children.length === MAX_SEPARATE_CHILDREN) return null
+    // The offset and blur of a shadow cast in a tilted child's own axes would tilt with it.
+    if (child.isMask || isTilted(child) || children.length === MAX_SEPARATE_CHILDREN) return null
     if (isLayerContainer(child) && shadowIncludesChildren(graph, child)) return null
     children.push(child)
   }

@@ -36,6 +36,8 @@ import { TextLinkIndex } from './text/link-index'
 import { newTextNameChanges, textNameChanges } from './text/name'
 import { textCacheInvalidationChanges } from './text/picture'
 import { remapCopiedReferences } from './transfer/copied'
+import { TiltedLayerIndex } from './transform3d/layers'
+import type { DrawnPoint } from './transform3d/points'
 import type {
   ColorProfile,
   DocumentKind,
@@ -131,6 +133,7 @@ export class SceneGraph {
   readonly sharedStyleIndex = new SharedStyleIndex(() => this.nodes)
   readonly componentNodeIndex = new ComponentNodeIndex(() => this.nodes)
   private readonly textLinks = new TextLinkIndex(() => this.nodes)
+  private readonly tiltedLayers = new TiltedLayerIndex(() => this.nodes)
 
   constructor(private readonly idGenerator: () => string = generateId) {
     const root = createDefaultNode(this.idGenerator, 'FRAME', {
@@ -563,12 +566,17 @@ export class SceneGraph {
     this.sharedStyleIndex.added(node)
     this.componentNodeIndex.changed(node)
     this.textLinks.changed(node)
+    this.tiltedLayers.changed(node)
     for (const observer of this.changeObservers) observer.created(node)
     this.indexIfInstance(node)
     this.emitter.emit('node:created', node)
   }
   private indexIfInstance(node: SceneNode): void {
     if (node.type === 'INSTANCE' && node.componentId) this.indexInstance(node.componentId, node.id)
+  }
+  /** Whether any layer has a 3D transform that applies, so some are drawn away from their layout. */
+  hasTiltedLayers(): boolean {
+    return this.tiltedLayers.any()
   }
   /** Publish synchronous graph events only after the supplied mutation succeeds. */
   withBufferedEvents<T>(action: () => T): T {
@@ -728,6 +736,7 @@ export class SceneGraph {
     if (node) changes = this.impliedChanges(node, changes)
     const appliedChanges = updateNodePreview(this, id, changes, (node, applied) => {
       this.layoutWrites?.countChangedInputs(node, applied)
+      if (applied.transform3d) this.tiltedLayers.changed(node)
       for (const observer of this.changeObservers) observer.previewed?.(node)
       for (const observe of this.previewObservers) observe(node, applied)
     })
@@ -839,6 +848,7 @@ export class SceneGraph {
     this.sharedStyleIndex.didChange(node, restyled)
     if (changes.type) this.componentNodeIndex.changed(node)
     if (changes.styleRuns) this.textLinks.changed(node)
+    if (changes.transform3d) this.tiltedLayers.changed(node)
     this.publishNodeUpdate(id, changes)
   }
 
@@ -1145,7 +1155,7 @@ export class SceneGraph {
     py: number,
     scopeId?: string,
     pad = 0,
-    drawn?: HitTest.DrawnPoint
+    drawn?: DrawnPoint
   ): SceneNode | null {
     return HitTest.hitTestDeep(this, px, py, scopeId, pad, drawn)
   }

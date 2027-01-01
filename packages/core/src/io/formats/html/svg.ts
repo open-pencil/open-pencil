@@ -27,7 +27,7 @@ import {
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { absoluteRenderBounds } from '#core/geometry/render-bounds'
+import { absoluteRenderBounds } from '#core/geometry/page-bounds'
 import { drawIcon, parseIconName } from '#core/icons'
 import { svgIconPaths } from '#core/icons/artwork'
 import type { IconMatcher } from '#core/icons/match'

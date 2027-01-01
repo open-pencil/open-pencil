@@ -9,7 +9,7 @@ import {
   localTransformFromWorld,
   getWorldMatrix
 } from '@open-pencil/scene-graph/coordinate'
-import { CORNER_FIELDS } from '@open-pencil/scene-graph/fields'
+import { CORNER_FIELDS, DEPTH_FIELDS } from '@open-pencil/scene-graph/fields'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import {
@@ -22,9 +22,10 @@ import {
   createPatternSourceLookup,
   resolvedPatternSourceIds
 } from '@open-pencil/scene-graph/paints'
+import { isDrawnTilted, takesPerspective } from '@open-pencil/scene-graph/transform3d'
 
 import type { SkiaRenderer } from '#core/canvas'
-import { absoluteRenderBounds } from '#core/geometry/render-bounds'
+import { exportedRenderBounds } from '#core/geometry/page-bounds'
 import { extractExportGraph, findPageId } from '#core/io/subgraph'
 import { layoutContext, withMotionLayout } from '#core/layout/motion'
 
@@ -77,7 +78,7 @@ export function exportBounds(
     for (const id of nodeIds) {
       const node = graph.getNode(id)
       // Null for a layer that draws nothing, hidden or transparent itself or in what holds it.
-      const drawn = node ? absoluteRenderBounds(graph, node) : null
+      const drawn = node ? exportedRenderBounds(graph, node) : null
       if (!node || !drawn) continue
       // A slide is its own page: the shadows that set it apart in the grid fall outside it.
       bounds = unionVisualBounds(bounds, node.type === 'SLIDE' ? boxBounds(graph, node) : drawn)
@@ -173,11 +174,12 @@ export function prepareSelectionRenderGraph(
     if (!node || !sourceNode) continue
     if (sourceNode.parentId === pageId) continue
     // The frames that clip the layer clip it in the export too, as Figma exports it: each stands
-    // in empty, with its transform, size, and corners. A skewed one stands in as well, since it
-    // stretches what it holds.
+    // in empty, with its transform, size, and corners. A skewed or tilted one stands in as well,
+    // since it stretches what it holds, and so does one whose perspective the layer is seen in.
     let parent: SceneNode = page
     let parentWorld = Matrix.identity()
-    for (const frame of standingAncestors(source, sourceNode)) {
+    const standing = standingAncestors(source, sourceNode)
+    for (const [depth, frame] of standing.entries()) {
       const world = getWorldMatrix(frame, source)
       const clip = renderGraph.createNode('FRAME', parent.id, {
         name: frame.name,
@@ -187,7 +189,10 @@ export function prepareSelectionRenderGraph(
         fills: [],
         strokes: [],
         effects: [],
-        ...pick(frame, CORNER_FIELDS)
+        ...pick(frame, CORNER_FIELDS),
+        ...pick(frame, DEPTH_FIELDS),
+        // The masks that keep a container's perspective from a layer stay behind.
+        ...(!takesPerspective(source, standing[depth + 1] ?? sourceNode) && { scene3d: null })
       })
       applyWorldTransform(clip, relativeTo(parentWorld, world))
       parent.childIds = parent === page ? withNodeAt(page.childIds, index, clip.id) : [clip.id]
@@ -239,13 +244,16 @@ function emptyStandInForParent(
 
 /**
  * The layers around `node` whose place in an export counts, outermost first: those that clip it,
- * and all of them when one is skewed, as each then holds part of the stretch.
+ * and all of them when one is skewed or any layer on the way is tilted, as each then holds part of
+ * the stretch or the perspective.
  */
 function standingAncestors(graph: SceneGraph, node: SceneNode): SceneNode[] {
   const frames: SceneNode[] = []
-  const skewed = graph.closest(node.id, (layer) => layer.id !== node.id && layer.skew !== 0)
+  const stretched =
+    isDrawnTilted(graph, node) ||
+    graph.closest(node.id, (layer) => layer.id !== node.id && layer.skew !== 0) !== undefined
   for (let parent = node.parentId ? graph.getNode(node.parentId) : undefined; parent;) {
-    if (parent.parentId && parent.type !== 'CANVAS' && (skewed || clipsChildren(parent)))
+    if (parent.parentId && parent.type !== 'CANVAS' && (stretched || clipsChildren(parent)))
       frames.unshift(parent)
     parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
   }

@@ -1,10 +1,12 @@
 import type { PDFDocument } from '@open-pencil/canvaskit'
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas'
 import { drawingExport } from '#core/canvas/images/exporting'
 import { drawAtDetail } from '#core/canvas/images/sampling'
+import type { ExportPicture } from '#core/canvas/images/state'
 import { withExportPatternTiles } from '#core/canvas/patterns/tiles'
+import { isInPerspective, layerPicture } from '#core/io/formats/raster/layer-picture'
 import { exportBounds, prepareSelectionRenderGraph } from '#core/io/formats/raster/render'
 import { extractExportGraph } from '#core/io/subgraph'
 
@@ -62,6 +64,37 @@ export function renderPagesToPDF(
   }
 }
 
+/**
+ * Pictures of the layers seen in perspective, by their id in `exportGraph`. Skia's PDF gives a
+ * stroke in perspective one width and an image one color, so these layers are drawn to pixels.
+ */
+function perspectivePictures(
+  renderer: SkiaRenderer,
+  graph: SceneGraph,
+  exportGraph: SceneGraph,
+  pageId: string,
+  nodeIds: readonly string[]
+): Map<string, ExportPicture> {
+  const pictures = new Map<string, ExportPicture>()
+  if (!graph.hasTiltedLayers()) return pictures
+  const visit = (layer: SceneNode, exported: string | null) => {
+    // Empty frames stand in for what holds an exported layer, and are drawn as that layer.
+    const own = exported ?? nodeIds.find((id) => exportGraph.isWithin(id, layer.id))
+    if (!layer.visible || !own) return
+    const within = exported || own === layer.id ? layer.id : null
+    if (!isInPerspective(exportGraph, layer)) {
+      for (const child of exportGraph.getChildren(layer.id)) visit(child, within)
+      return
+    }
+    const source = graph.getNode(within ?? own)
+    const picture = source && layerPicture(renderer, graph, source, graph.documentColorSpace)
+    const image = picture && renderer.ck.MakeImageFromEncoded(picture.data)
+    if (image) pictures.set(layer.id, { image, bounds: picture.bounds })
+  }
+  for (const layer of exportGraph.getChildren(pageId)) visit(layer, null)
+  return pictures
+}
+
 /** Draws the spec's layers on a page of their own, as PNG export draws them. */
 function drawPage(
   doc: PDFDocument,
@@ -83,15 +116,20 @@ function drawPage(
   if (!pageId) return null
   prepareSelectionRenderGraph(graph, exportGraph, pageId, spec.nodeIds)
 
+  const pictures = perspectivePictures(renderer, graph, exportGraph, pageId, spec.nodeIds)
   const canvas = doc.beginPage(width, height)
   if (!canvas) throw new Error('The PDF document was closed before its pages were drawn')
   canvas.translate(-bounds.minX, -bounds.minY)
-  const target = { canvas, rasterPixelsPerDeviceUnit: PDF_RASTER_PIXELS_PER_POINT }
-  withExportPatternTiles(renderer, exportGraph, () =>
-    drawingExport(renderer.images, target, () =>
-      renderer.renderSceneToCanvas(canvas, exportGraph, pageId)
+  const target = { canvas, rasterPixelsPerDeviceUnit: PDF_RASTER_PIXELS_PER_POINT, pictures }
+  try {
+    withExportPatternTiles(renderer, exportGraph, () =>
+      drawingExport(renderer.images, target, () =>
+        renderer.renderSceneToCanvas(canvas, exportGraph, pageId)
+      )
     )
-  )
+  } finally {
+    for (const { image } of pictures.values()) image.delete()
+  }
   doc.endPage()
   return { label: spec.label, width, height }
 }

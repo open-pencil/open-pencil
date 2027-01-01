@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import type { Effect, Fill, GlassEffectParams, SceneNode } from '@open-pencil/scene-graph'
 import { colorToHexRaw } from '@open-pencil/scene-graph/color'
@@ -10,6 +10,7 @@ import {
   useColorBindingProvider,
   type BindingTarget
 } from '@open-pencil/vue/controls/binding-provider'
+import { useDepthControls } from '@open-pencil/vue/controls/depth'
 import {
   type BlurKind,
   type EffectChange,
@@ -32,6 +33,9 @@ import {
   commitDiscretePropertyListChange,
   useBlendModeGroups
 } from '@/components/properties/blend-mode/use'
+import type { DepthEffect } from '@/components/properties/effects/depth'
+import DepthAddMenu from '@/components/properties/effects/DepthAddMenu.vue'
+import DepthEffectRows from '@/components/properties/effects/DepthEffectRows.vue'
 import NoiseSettings from '@/components/properties/effects/NoiseSettings.vue'
 import ShaderEffectRows from '@/components/properties/effects/ShaderEffectRows.vue'
 import TextureSettings from '@/components/properties/effects/TextureSettings.vue'
@@ -58,6 +62,8 @@ import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
 
 const store = useEditorStore()
 const effectsCtx = useEffectsControls()
+const depth = useDepthControls()
+const expandedDepth = ref<DepthEffect | null>(null)
 const panels = useMessages('panels')
 const common = useMessages('common')
 // An effect's preview toggles its settings; it is a swatch for shadows and an icon otherwise.
@@ -170,7 +176,12 @@ function effectPreview(effect: Effect): Fill {
     prop-key="effects"
     :label="panels.effects"
   >
-    <PanelSection :label="panels.effects" :empty="!isMixed && items.length === 0">
+    <PanelSection
+      :label="panels.effects"
+      :empty="
+        !isMixed && items.length === 0 && !depth.hasTransform.value && !depth.hasPerspective.value
+      "
+    >
       <template #actions>
         <AppSelect
           v-if="stylesVisible && !hasStyle"
@@ -183,6 +194,7 @@ function effectPreview(effect: Effect): Fill {
               ><icon-lucide-layout-grid class="size-3.5" /></IconButton
           ></template>
         </AppSelect>
+        <DepthAddMenu v-if="depth.canTurn.value" :depth="depth" @added="expandedDepth = $event" />
         <IconButton
           :label="panels.addEffect"
           @click="actions.add(effectsCtx.createDefaultEffect())"
@@ -658,6 +670,7 @@ function effectPreview(effect: Effect): Fill {
         @toggle="effectsCtx.toggleExpand($event)"
         @remove="effectsCtx.adjustExpandedAfterRemove($event)"
       />
+      <DepthEffectRows v-model:expanded="expandedDepth" :depth="depth" />
     </PanelSection>
   </PropertyListRoot>
 </template>

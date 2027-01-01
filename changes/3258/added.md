@@ -1,0 +1,2 @@
+- Turn layers in 3D from the Effects section: rotate about each axis, move closer or farther, set the origin, and hide the back. Perspective on the frame around them makes nearer edges larger.
+- 3D transforms from Figma files draw on the canvas, where layers are selected and hit where they appear, and export to PNG, PDF, and SVG.

@@ -245,7 +245,8 @@ describe('an export whose renderer cannot start', () => {
   test('starts none for stroked text it writes as text', async () => {
     const { graph, node } = await strokedText()
     const outlines = await withCanvasOutlines(graph, [node.id], async (given) => given, {
-      textStrokes: false
+      textStrokes: false,
+      layerPictures: false
     })
     expect(outlines).toEqual({})
   })

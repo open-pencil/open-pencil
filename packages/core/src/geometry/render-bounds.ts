@@ -2,7 +2,7 @@ import { compact } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { blurReach, shadowReach, widestBlurRadius } from '@open-pencil/scene-graph/blur'
-import { getNodeLocalMatrix, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import {
   geometryBlobBounds,
   rectToVisualBounds,
@@ -13,7 +13,9 @@ import {
   strokeSideReach,
   type SideWeights,
   textDecorationOverflow,
+  transformedRectBounds,
   unionVisualBounds,
+  visualBoundsToRect,
   type VisualBounds
 } from '@open-pencil/scene-graph/geometry'
 import { isVisibleMask, maskRuns } from '@open-pencil/scene-graph/masks'
@@ -22,6 +24,7 @@ import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import { paintShows } from '@open-pencil/scene-graph/paints'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { textLinesReach } from '@open-pencil/scene-graph/text'
+import { isAffine, layerTilt } from '@open-pencil/scene-graph/transform3d'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import { mayHoldEmoji } from '#core/text/emoji'
@@ -73,6 +76,11 @@ interface RenderBoundsOptions {
   preview?: RotationPreview | null
   measured?: MeasuredSubtrees
   maskRuns?: MaskRunCount
+  /**
+   * Whether 3D transforms count: they do in what the canvas and an export draw, and not in Figma's
+   * render bounds, which leave them out.
+   */
+  tilted: boolean
 }
 
 const PAINTING_CONTAINERS = new Set([
@@ -84,8 +92,12 @@ const PAINTING_CONTAINERS = new Set([
   'SLIDE'
 ])
 
-/** The axis-aligned box around `bounds` once `matrix` maps it. */
+/**
+ * The axis-aligned box around `bounds` once `matrix` maps it: under perspective around the part in
+ * front of the viewer, without finite edges when none is.
+ */
 export function mapVisualBounds(matrix: Mat3, bounds: VisualBounds): VisualBounds {
+  if (!isAffine(matrix)) return transformedRectBounds(matrix, visualBoundsToRect(bounds))
   const points = Matrix.mapPoints(matrix, [
     bounds.minX,
     bounds.minY,
@@ -346,7 +358,7 @@ export function localRenderBounds(node: SceneNode, reach: EffectReach): VisualBo
 }
 
 /** Whether a node draws at all: shown, and, as Figma counts it, not fully transparent. */
-function draws(node: SceneNode, reach: EffectReach): boolean {
+export function draws(node: SceneNode, reach: EffectReach): boolean {
   return node.visible && (reach === 'drawn' || node.opacity > 0)
 }
 
@@ -415,8 +427,12 @@ function drawnChildren(
   options: RenderBoundsOptions
 ): VisualBounds | null {
   const children = compact(node.childIds.map((childId) => graph.getNode(childId)))
-  const childMatrix = (child: SceneNode) =>
-    Matrix.multiply(matrix, getNodeLocalMatrix(projectedNode(child, options.preview)))
+  const childMatrix = (child: SceneNode) => {
+    const projected = projectedNode(child, options.preview)
+    const local = getNodeLocalMatrix(projected)
+    const tilt = options.tilted ? layerTilt(graph, projected, local) : null
+    return tilt ? Matrix.multiply(matrix, tilt.matrix, local) : Matrix.multiply(matrix, local)
+  }
   const drawnChild = (child: SceneNode) =>
     childSubtree(graph, child, childMatrix(child), clip, options)
   const drawnBetween = (from: number, to: number, into: VisualBounds | null) => {
@@ -457,13 +473,18 @@ function drawnChildren(
  * holds them. A node with effects lets in the layers whose shadow or blur can still land inside
  * `clip`.
  */
-function drawnSubtree(
+export function drawnSubtree(
   graph: SceneGraph,
   node: SceneNode,
   matrix: Mat3,
   clip: VisualBounds | null,
   options: RenderBoundsOptions
 ): VisualBounds | null {
+  // Effects reach the same way everywhere only in the layer's own axes, not under perspective.
+  if (!isAffine(matrix)) {
+    const flat = drawnSubtree(graph, node, Matrix.identity(), null, options)
+    return finiteOrNull(clipped(flat && mapVisualBounds(matrix, flat), clip))
+  }
   const { reach } = options
   const own = ownPaint(node, reach)
   let content = finiteOrNull(own && mapVisualBounds(matrix, own))
@@ -540,42 +561,7 @@ export function subtreeRenderBounds(
   graph: SceneGraph,
   node: SceneNode,
   toFrame: Mat3,
-  options: RenderBoundsOptions
+  options: Omit<RenderBoundsOptions, 'tilted'>
 ): VisualBounds | null {
-  return drawnSubtree(graph, node, toFrame, null, options)
-}
-
-/** The box the node's ancestors clip it to, in page coordinates; `null` when they hide it all. */
-function ancestorClip(graph: SceneGraph, node: SceneNode): VisualBounds | null | undefined {
-  let clip: VisualBounds | null | undefined
-  for (let current = node; ;) {
-    if (!draws(current, 'figma')) return null
-    const parent = current.parentId ? graph.getNode(current.parentId) : undefined
-    if (!parent || parent.type === 'CANVAS') return clip
-    if (clipsChildren(parent)) {
-      const box = mapVisualBounds(getWorldMatrix(parent, graph), {
-        minX: 0,
-        minY: 0,
-        maxX: parent.width,
-        maxY: parent.height
-      })
-      clip = clip ? intersectVisualBounds(clip, box) : box
-      if (!clip) return null
-    }
-    current = parent
-  }
-}
-
-/**
- * What a node draws on the page, as Figma's `absoluteRenderBounds` and exports take it: its
- * subtree's render bounds with `figma` reach, each part held to the boxes of the ancestors that
- * clip it. `null` when it draws nothing there (Figma desktop 126).
- */
-export function absoluteRenderBounds(graph: SceneGraph, node: SceneNode): VisualBounds | null {
-  const clip = ancestorClip(graph, node)
-  if (clip === null) return null
-  const bounds = drawnSubtree(graph, node, getWorldMatrix(node, graph), clip ?? null, {
-    reach: 'figma'
-  })
-  return bounds && bounds.maxX > bounds.minX && bounds.maxY > bounds.minY ? bounds : null
+  return drawnSubtree(graph, node, toFrame, null, { ...options, tilted: true })
 }

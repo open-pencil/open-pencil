@@ -5,7 +5,7 @@ import { ResourceCache } from '#core/cache/resource'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { strokeNodeShape } from '#core/canvas/strokes/draw'
 import { SECTION_HOVER_STROKE_WIDTH } from '#core/constants'
-import type { RotationPreview, SceneGeometry } from '#core/geometry'
+import { viewportMatrix, type RotationPreview, type SceneGeometry } from '#core/geometry'
 
 /** Dashes drawn each frame, by their on and off lengths at the zoom they were made for. */
 const MAX_CACHED_DASHES = 32
@@ -74,6 +74,34 @@ export function inNodeSpace(
   }
 }
 
+/**
+ * Outlines a tilted layer's corners as they are drawn, `width` screen pixels wide all round, which
+ * drawing in the layer's own axes would thin where it leans away. False for a layer that is flat.
+ */
+export function outlineTilted(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  geometry: SceneGeometry,
+  node: SceneNode,
+  paint: Paint
+): boolean {
+  if (!geometry.isTilted(node)) return false
+  const corners = geometry.drawnCorners(node)
+  if (corners.length === 0) return true
+  const builder = new r.ck.PathBuilder()
+  builder.addPolygon(
+    corners.flatMap(({ x, y }) => [x, y]),
+    true
+  )
+  const path = builder.detachAndDelete()
+  canvas.save()
+  canvas.concat(viewportMatrix(r))
+  canvas.drawPath(path, paint)
+  canvas.restore()
+  path.delete()
+  return true
+}
+
 /** Outline the bounds of the layer `nodeId`, if it exists, with `stroke`. */
 export function outlineNode(
   r: SkiaRenderer,
@@ -88,11 +116,12 @@ export function outlineNode(
   const geometry = r.sceneGeometry(graph, preview)
   // The box the layer is drawn as, an open timeline's size included.
   const drawn = geometry.node(node)
-  inNodeSpace(r, canvas, geometry, node, () =>
-    withScreenStroke(r, stroke, (paint) =>
+  withScreenStroke(r, stroke, (paint) => {
+    if (outlineTilted(r, canvas, geometry, node, paint)) return
+    inNodeSpace(r, canvas, geometry, node, () =>
       canvas.drawRect(r.ltrb(0, 0, drawn.width, drawn.height), paint)
     )
-  )
+  })
 }
 
 /** Outlines the hovered layer in its outline colour, a section with its heavier stroke. */
@@ -107,6 +136,7 @@ export function outlineHoveredNode(
   r.auxStroke.setColor(r.outlineColor(node, graph))
   r.auxStroke.setPathEffect(null)
   const geometry = r.sceneGeometry(graph, preview)
+  if (outlineTilted(r, canvas, geometry, node, r.auxStroke)) return
   canvas.save()
   canvas.concat(geometry.screenMatrix(node, r))
   // The shape the layer is drawn as, an open timeline's size and corners included.

@@ -484,7 +484,7 @@ export const tailwindJSXFormat: IOFormatAdapter<'tailwind-jsx'> = {
       target.nodeIds,
       async ({ booleanOutlines }) =>
         sceneNodesToTailwindJSX(request.graph, target.nodeIds, drawingServices(booleanOutlines)),
-      { textStrokes: false }
+      { textStrokes: false, layerPictures: false }
     )
     if (!data) throw new Error('Nothing to export')
     return {

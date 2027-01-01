@@ -1,0 +1,15 @@
+{
+  "add": "3D効果を追加",
+  "transform": "3D変形",
+  "perspective": "遠近感",
+  "rotationX": "X軸の回転",
+  "rotationY": "Y軸の回転",
+  "rotationZ": "Z軸の回転",
+  "depth": "奥行き",
+  "originX": "基点 X",
+  "originY": "基点 Y",
+  "origin": "基点",
+  "showBack": "裏面を表示",
+  "imported": "読み込んだこの変形はリセットできますが、編集はできません。",
+  "reset": "変形をリセット"
+}

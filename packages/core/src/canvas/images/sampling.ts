@@ -1,7 +1,13 @@
 import type { Image, Shader } from '@open-pencil/canvaskit'
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import {
+  getDrawnWorldMatrix,
+  inFrontOfViewer,
+  isAffine,
+  stretchAt
+} from '@open-pencil/scene-graph/transform3d'
+import { minOf } from '@open-pencil/std/arrays'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 
@@ -49,7 +55,7 @@ export function drawnWorldMatrix(
   graph: SceneGraph
 ): Mat3 {
   const drawn = r.images.drawnLayer
-  return drawn?.nodeId === node.id ? drawn.world : getWorldMatrix(node, graph)
+  return drawn?.nodeId === node.id ? drawn.world : getDrawnWorldMatrix(node, graph)
 }
 
 /** Figma keeps an export's image sharp where its pixels land on whole output pixels, even at 1:1. */
@@ -63,11 +69,11 @@ function landsOnOutputPixels(
   if (!output) {
     return false
   }
-  const [xx, xy, tx, yx, yy, ty] = Matrix.multiply(
-    output.outputFromWorld,
-    drawnWorldMatrix(r, node, graph),
-    localMatrix
-  )
+  const world = drawnWorldMatrix(r, node, graph)
+  if (!isAffine(world)) {
+    return false
+  }
+  const [xx, xy, tx, yx, yy, ty] = Matrix.multiply(output.outputFromWorld, world, localMatrix)
   const upright = isWholeScale(xx) && isWholeScale(yy) && isZero(xy) && isZero(yx)
   const quarterTurned = isZero(xx) && isZero(yy) && isWholeScale(xy) && isWholeScale(yx)
   return (upright || quarterTurned) && isWholePixel(tx) && isWholePixel(ty)
@@ -145,6 +151,20 @@ export function devicePixelsPerUnit(r: Pick<SkiaRenderer, 'images'>): number {
   return r.images.detailScale * (r.images.supersampledOutput?.renderScale ?? 1)
 }
 
+/** How wide an image's pixels are drawn where perspective draws them smallest. */
+function smallestPixelAcross(node: SceneNode, world: Mat3, localMatrix: Mat3): number {
+  const corners = [
+    { x: 0, y: 0 },
+    { x: node.width, y: 0 },
+    { x: node.width, y: node.height },
+    { x: 0, y: node.height }
+  ]
+  const steps = inFrontOfViewer(world, corners).map((corner) =>
+    smallestSingularValue(Matrix.multiply(stretchAt(world, corner), localMatrix))
+  )
+  return steps.length > 0 ? minOf(steps) : 0
+}
+
 /**
  * Figma keeps an image's pixels sharp once each spans over a device pixel, as a GPU mag filter.
  * How a device pixel blends two of them depends on the exact scale, so a picture that drew one
@@ -160,7 +180,11 @@ function magnifiedOnDevice(
   if (r.images.laidOutByShader || !drawsOriginalPixels) {
     return false
   }
-  const step = smallestSingularValue(Matrix.multiply(drawnWorldMatrix(r, node, graph), localMatrix))
+  const world = drawnWorldMatrix(r, node, graph)
+  const perspective = !isAffine(world)
+  const step = perspective
+    ? smallestPixelAcross(node, world, localMatrix)
+    : smallestSingularValue(Matrix.multiply(world, localMatrix))
   if (step <= 0) {
     return false
   }
@@ -191,9 +215,11 @@ export function imageSampling(
   if (landsOnOutputPixels(r, node, graph, localMatrix)) {
     return 'nearest'
   }
-  return magnifiedOnDevice(r, node, graph, localMatrix, drawsOriginalPixels)
-    ? 'magnified'
-    : 'smooth'
+  if (!magnifiedOnDevice(r, node, graph, localMatrix, drawsOriginalPixels)) {
+    return 'smooth'
+  }
+  // `magnifiedImageShader` averages by one scale for the whole layer, which perspective varies.
+  return isAffine(drawnWorldMatrix(r, node, graph)) ? 'magnified' : 'nearest'
 }
 
 function imageTileMode(r: SkiaRenderer, scaleMode: NonNullable<Fill['imageScaleMode']>) {

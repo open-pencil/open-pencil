@@ -1,5 +1,6 @@
 import type { Canvas, Image, Surface } from '@open-pencil/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 
 import type { ResourceCache } from '#core/cache/resource'
@@ -19,6 +20,14 @@ export interface SupersampledOutput {
 export interface ExportTarget {
   readonly canvas: Canvas
   readonly rasterPixelsPerDeviceUnit: number
+  /** Layers drawn as pictures, by id, where the target cannot draw them as they are. */
+  readonly pictures?: ReadonlyMap<string, ExportPicture>
+}
+
+/** A layer drawn already, its opacity included, and where on the page it goes. */
+export interface ExportPicture {
+  readonly image: Image
+  readonly bounds: VisualBounds
 }
 
 export interface ExportSource {

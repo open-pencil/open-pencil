@@ -89,7 +89,8 @@ describe('recorded render chunks', () => {
       context: {
         parentTransform: [1, 0, 0, 0, 1, 0, 0, 0, 1],
         clipRect: null,
-        ancestorClipIds: []
+        ancestorClipIds: [],
+        hidden: false
       },
       interruptible: true,
       painterOrder: 0,

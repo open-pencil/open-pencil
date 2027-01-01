@@ -9,6 +9,8 @@ import { clipsChildren } from './node-defaults'
 import { hitsShape, strokeReach } from './outline/hit'
 import { paintShows } from './paints/shows'
 import type { Vector } from './primitives'
+import { pathTo } from './transform3d/drawn'
+import { tiltedPoints, type DrawnPoint } from './transform3d/points'
 import type { SceneNode, NodeType } from './types'
 
 const CONTAINER_TYPES = new Set<NodeType>([
@@ -110,18 +112,13 @@ interface HitWalk {
   drawn?: DrawnPoint
 }
 
-/**
- * Where a canvas point falls on a layer as it rests, for a point on the layer where it is drawn:
- * the same spot of it, so a layer drawn moved, turned, or resized is hit where it is drawn.
- */
-export type DrawnPoint = (node: SceneNode, point: Vector) => Vector
-
 function walkOf(
+  graph: SceneGraph,
   deep: boolean,
   pad = 0,
   instanceBodies = false,
   locked = false,
-  drawn?: DrawnPoint
+  drawn: DrawnPoint | undefined = tiltedPoints(graph)
 ): HitWalk {
   return { deep, pad, instanceBodies, locked, transformCache: new Map(), drawn }
 }
@@ -326,7 +323,7 @@ export function hitTest(
   scopeId?: string
 ): SceneNode | null {
   const scope = scopeId ?? graph.rootId
-  return hitTestChildren(graph, px, py, scope, walkOf(false))
+  return hitTestChildren(graph, px, py, scope, walkOf(graph, false))
 }
 
 export function hitTestDeep(
@@ -338,7 +335,7 @@ export function hitTestDeep(
   drawn?: DrawnPoint
 ): SceneNode | null {
   const scope = scopeId ?? graph.rootId
-  return hitTestChildren(graph, px, py, scope, walkOf(true, pad, false, false, drawn))
+  return hitTestChildren(graph, px, py, scope, walkOf(graph, true, pad, false, false, drawn))
 }
 
 /**
@@ -456,20 +453,17 @@ export function hitTestSelectable(
   selectedIds: ReadonlySet<string>,
   options: SelectableHitOptions = {}
 ): SceneNode | null {
-  const { pad = 0, framesOpen = true, enteredId = null, locked = false, drawn } = options
+  const { pad = 0, framesOpen = true, enteredId = null, locked = false } = options
+  const drawn = options.drawn ?? tiltedPoints(graph)
   // A plain click: the walk takes an instance's empty area whatever its fill.
-  const deepest = hitTestChildren(graph, px, py, scopeId, walkOf(true, pad, true, locked, drawn))
+  const walk = walkOf(graph, true, pad, true, locked, drawn)
+  const deepest = hitTestChildren(graph, px, py, scopeId, walk)
   if (!deepest) {
     const scope = graph.nodes.get(scopeId)
     return scope ? frameChildAt(graph, scope, px, py, framesOpen, locked, drawn) : null
   }
 
-  const chain: SceneNode[] = []
-  for (let node: SceneNode | undefined = deepest; node && node.id !== scopeId;) {
-    chain.unshift(node)
-    node = node.parentId ? graph.nodes.get(node.parentId) : undefined
-  }
-
+  const chain = pathTo(graph, deepest, scopeId)
   const opened = openedBySelection(graph, selectedIds, scopeId, framesOpen, enteredId)
 
   for (const node of chain) {
@@ -501,7 +495,7 @@ export function hitTestOpenContainer(
   py: number,
   scopeId: string
 ): SceneNode | null {
-  const deepest = hitTestChildren(graph, px, py, scopeId, walkOf(true))
+  const deepest = hitTestChildren(graph, px, py, scopeId, walkOf(graph, true))
   for (let node: SceneNode | undefined = deepest ?? undefined; node && node.id !== scopeId;) {
     if (!opensByItself(graph, node) || ownsItsEmptyArea(graph, node)) return null
     node = node.parentId ? graph.nodes.get(node.parentId) : undefined
@@ -509,10 +503,12 @@ export function hitTestOpenContainer(
   return deepest
 }
 
-/** Whether the point lies inside the node's rotated and flipped bounds. */
+/** Whether the point lies inside the node's bounds as they are drawn: turned, flipped, and tilted. */
 export function isPointInNode(graph: SceneGraph, nodeId: string, px: number, py: number): boolean {
   const node = graph.nodes.get(nodeId)
-  return node !== undefined && containsPoint(px, py, node, graph, new Map())
+  if (!node) return false
+  const at = on({ drawn: tiltedPoints(graph) }, node, px, py)
+  return containsPoint(at.x, at.y, node, graph, new Map())
 }
 
 /** Which layers take a drop, and which are only looked through, as in Figma. */
@@ -543,15 +539,13 @@ function dropRules(options: DropTargetOptions): DropRules {
 
 function dropTargetIn(
   graph: SceneGraph,
-  px: number,
-  py: number,
   parent: SceneNode,
   excludeIds: ReadonlySet<string>,
   rules: DropRules,
-  transformCache: Map<string, boolean>
+  holds: (node: SceneNode) => boolean
 ): SceneNode | null {
   // A clipped-away part of a child is not under the cursor.
-  if (clipsChildren(parent) && !containsPoint(px, py, parent, graph, transformCache)) return null
+  if (clipsChildren(parent) && !holds(parent)) return null
 
   const order = paintOrder(parent)
   for (let i = order.length - 1; i >= 0; i--) {
@@ -562,9 +556,9 @@ function dropTargetIn(
     const target = rules.takes(child)
     if (!target && !rules.passThrough.has(child.type)) continue
 
-    const deeper = dropTargetIn(graph, px, py, child, excludeIds, rules, transformCache)
+    const deeper = dropTargetIn(graph, child, excludeIds, rules, holds)
     if (deeper) return deeper
-    if (target && containsPoint(px, py, child, graph, transformCache)) return child
+    if (target && holds(child)) return child
   }
 
   return null
@@ -594,5 +588,10 @@ export function hitTestDropTarget(
 ): SceneNode | null {
   const scope = graph.nodes.get(scopeId ?? graph.rootId)
   if (!scope) return null
-  return dropTargetIn(graph, px, py, scope, excludeIds, dropRules(options), new Map())
+  const transformCache = new Map<string, boolean>()
+  const drawn = tiltedPoints(graph)
+  return dropTargetIn(graph, scope, excludeIds, dropRules(options), (node) => {
+    const at = on({ drawn }, node, px, py)
+    return containsPoint(at.x, at.y, node, graph, transformCache)
+  })
 }

@@ -1,6 +1,7 @@
 import type { BlendMode as SkBlendMode, Canvas, CanvasKit, Paint } from '@open-pencil/canvaskit'
 import type { BlendMode } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { isAffine } from '@open-pencil/scene-graph/transform3d'
 
 import { compiledBlender, keptBlender } from '#core/canvas/renderer/shaders'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -92,6 +93,8 @@ function clipToLayerBounds(r: SkiaRenderer, canvas: Canvas, bounds: Float32Array
 
 function layerClipMargin(r: SkiaRenderer, canvas: Canvas, bounds: Float32Array): Vector | null {
   const matrix = canvas.getTotalMatrix()
+  // Under perspective a pixel spans no one length, so the layer covers its whole clip.
+  if (!isAffine(matrix)) return null
   const pixel = { x: 1 / Math.hypot(matrix[0], matrix[3]), y: 1 / Math.hypot(matrix[1], matrix[4]) }
   if (!Number.isFinite(pixel.x) || !Number.isFinite(pixel.y)) {
     return null

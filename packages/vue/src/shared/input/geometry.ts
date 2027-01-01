@@ -41,7 +41,7 @@ export function canvasToLocalPoint(
 ): { lx: number; ly: number } {
   const node = editor.graph.getNode(scopeId)
   const point = node
-    ? createSceneGeometry(editor.graph, editor.state.rotationPreview).toLocal(node, {
+    ? createSceneGeometry(editor.graph, editor.state.rotationPreview).toDrawnLocal(node, {
         x: cx,
         y: cy
       })
@@ -95,7 +95,10 @@ export function axisAlignedCursorAngle(handle: HandlePosition): number {
   return cursorAngle({ x: bx, y: by })
 }
 
-/** The resize or rotation zone of a selected layer under a canvas point, in its own frame. */
+/**
+ * The resize or rotation zone of a selected layer under a canvas point, in its own frame. A layer
+ * drawn with a 3D transform has none: its handles would pull it where layout has it.
+ */
 function transformZoneOf(
   cx: number,
   cy: number,
@@ -103,6 +106,7 @@ function transformZoneOf(
   geometry: SceneGeometry,
   zoom: number
 ): TransformZone | null {
+  if (geometry.isTilted(node)) return null
   const pointer = geometry.toLocal(node, { x: cx, y: cy })
   const zone = pointer ? transformZoneAt(pointer, selectionHandleRect(node), zoom) : null
   // A line is aimed by its two end handles, not resized: see `lineEndAt`.
@@ -137,6 +141,7 @@ export function hitTestTopRotationHandleByMatrix(
   const rect = selectionHandleRect(node)
   if (isLineLike(node) || !hasTransformHandles(rect.width * zoom, rect.height * zoom)) return false
   const geometry = createSceneGeometry(graph, preview)
+  if (geometry.isTilted(node)) return false
   const handle = geometry.toWorld(node, rotationHandleLayout(node, geometry, zoom).handle)
   const radius = HANDLE_HIT_RADIUS / zoom
   const dx = cx - handle.x

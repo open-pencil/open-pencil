@@ -29,7 +29,7 @@ import {
 } from '#core/geometry'
 import { pointAtArc, textPathStartArc } from '#core/text/path'
 
-import { inNodeSpace, outlineHoveredNode, withScreenStroke } from './outline'
+import { inNodeSpace, outlineHoveredNode, outlineTilted, withScreenStroke } from './outline'
 
 /** What the selection shows around itself: its size, and the handles the tool in use offers. */
 export function selectionHandles(
@@ -234,7 +234,7 @@ function drawTextPathSelection(
   showRotation = true
 ): void {
   const pathGeometry = selectionPath(node)
-  if (!pathGeometry) {
+  if (!pathGeometry || r.sceneGeometry(graph, preview).isTilted(node)) {
     drawNodeSelection(r, canvas, node, rotation, graph, preview, showRotation)
     return
   }
@@ -341,6 +341,8 @@ function drawSelectionRect(
   afterDraw?: (x1: number, y1: number, x2: number, y2: number) => void,
   preview?: RotationPreview | null
 ): void {
+  // A tilted layer is resized and turned by its fields, not by handles.
+  if (outlineTilted(r, canvas, r.sceneGeometry(graph, preview), node, r.selectionPaint)) return
   withNodeBounds(
     r,
     canvas,

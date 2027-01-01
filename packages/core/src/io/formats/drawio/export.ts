@@ -34,6 +34,7 @@ import { styleRunPieces } from '@open-pencil/scene-graph/text'
 import { computeContentBounds } from '#core/io/formats/raster'
 import { renderNodesToSVG, type ExportEffectWarning } from '#core/io/formats/svg'
 import type { SVGBooleanOutlines } from '#core/io/formats/svg/boolean/outline'
+import type { SVGLayerPictures } from '#core/io/formats/svg/perspective'
 import type { SVGTextStrokes } from '#core/io/formats/svg/strokes'
 
 import { droppedEffectWarnings } from './effects'
@@ -423,7 +424,7 @@ class PageWriter {
       this.graph,
       this.pageId,
       [node.id],
-      pick(this.options, ['onWarning', 'booleanOutlines', 'textStrokes'])
+      pick(this.options, ['onWarning', 'booleanOutlines', 'textStrokes', 'layerPictures'])
     )
     if (!svg) return
     const data = fromUint8Array(new TextEncoder().encode(svg))
@@ -562,6 +563,8 @@ export interface DrawIOExportOptions {
   booleanOutlines?: SVGBooleanOutlines
   /** Text strokes in those images where the canvas draws them, else from saved geometry. */
   textStrokes?: SVGTextStrokes
+  /** Draws layers seen in perspective; without it, they are drawn as nearly as SVG can. */
+  layerPictures?: SVGLayerPictures
 }
 
 /**

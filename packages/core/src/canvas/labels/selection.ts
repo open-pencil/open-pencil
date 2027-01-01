@@ -1,6 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneNode, SceneGraph } from '@open-pencil/scene-graph'
-import { rectToVisualBounds } from '@open-pencil/scene-graph/geometry'
+import { pointBounds, rectToVisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import type { SkiaRenderer, RenderOverlays } from '#core/canvas/renderer/skia'
 import {
@@ -67,9 +67,20 @@ export function drawSingleSelectionSize(
   sizeFont: NonNullable<SkiaRenderer['chromeFonts']['size']>
 ): void {
   // The size the layer is drawn at, as the open timeline animates it.
-  const drawn = r.sceneGeometry(graph, overlays.rotationPreview).node(node)
+  const geometry = r.sceneGeometry(graph, overlays.rotationPreview)
+  const drawn = geometry.node(node)
   const sizeText = `${panelNumber(drawn.width)} × ${panelNumber(drawn.height)}`
   const pillColor = r.outlineColor(node, graph)
+  const textColor = r.outlineForegroundColor(node, graph)
+  if (geometry.isTilted(node)) {
+    // Under everything a tilted layer shows, as no edge of it need be level.
+    const seen = pointBounds(geometry.drawnCorners(node))
+    if (!seen) return
+    const middle = worldXToScreen(r, (seen.minX + seen.maxX) / 2)
+    const bottom = worldYToScreen(r, seen.maxY)
+    drawSizePill(r, canvas, sizeFont, sizeText, middle, bottom, pillColor, textColor)
+    return
+  }
   const transform = frameLabelPlacement(
     node,
     graph,
@@ -82,7 +93,6 @@ export function drawSingleSelectionSize(
   canvas.save()
   canvas.concat(labelScreenMatrix(transform, r))
 
-  const textColor = r.outlineForegroundColor(node, graph)
   drawSizePill(r, canvas, sizeFont, sizeText, 0, 0, pillColor, textColor)
   canvas.restore()
 }

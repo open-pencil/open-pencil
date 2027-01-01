@@ -1,0 +1,15 @@
+{
+  "add": "Dodaj efekt 3D",
+  "transform": "Przekształcenie 3D",
+  "perspective": "Perspektywa",
+  "rotationX": "Obrót X",
+  "rotationY": "Obrót Y",
+  "rotationZ": "Obrót Z",
+  "depth": "Głębia",
+  "originX": "Punkt odniesienia X",
+  "originY": "Punkt odniesienia Y",
+  "origin": "Punkt odniesienia",
+  "showBack": "Pokaż tył",
+  "imported": "To zaimportowane przekształcenie można zresetować, ale nie edytować.",
+  "reset": "Zresetuj przekształcenie"
+}
