@@ -168,6 +168,51 @@ describe('reading token files', () => {
     expect(bundle.collections.map((collection) => collection.name)).toEqual(['other'])
   })
 
+  test('reports a missing source once even when another theme disables it', () => {
+    const bundle = readDesignTokens(
+      files({
+        'Brand/$THEMES.JSON': [
+          { name: 'Light', selectedTokenSets: { core: 'source', day: 'enabled' } },
+          { name: 'Dark', selectedTokenSets: { core: 'source', unused: 'disabled' } },
+          { name: 'Plain', selectedTokenSets: { core: 'disabled', './core': 'source' } }
+        ],
+        'Brand/day.json': { gap: { $type: 'number', $value: 4 } }
+      })
+    )
+
+    expect(bundle.issues).toEqual([
+      { kind: 'missing-file', file: 'Brand/core.json', from: 'Brand/$THEMES.JSON' }
+    ])
+  })
+
+  test('two theme files can share a source collection and an enabled set', () => {
+    const selectedTokenSets = { '../core': 'source', '../day': 'enabled' }
+    const bundle = readDesignTokens(
+      files({
+        'A/$themes.json': [{ group: 'A', name: 'Light', selectedTokenSets }],
+        'B/$themes.json': [{ group: 'B', name: 'Light', selectedTokenSets }],
+        'core.json': { unit: { $type: 'number', $value: 4 } },
+        'day.json': { gap: { $type: 'number', $value: '{unit}' } }
+      })
+    )
+
+    expect(bundle.issues).toEqual([])
+    expect(bundle.collections.map((collection) => collection.name)).toEqual(['../core', 'A', 'B'])
+  })
+
+  test('an invalid loose file does not hide a set picked without its folder', () => {
+    const bundle = readDesignTokens(
+      files({
+        '$themes.json': [{ name: 'Light', selectedTokenSets: { 'folder/day': 'enabled' } }],
+        'day.json': { gap: { $type: 'number', $value: 4 } },
+        'broken.json': '{'
+      })
+    )
+
+    expect(bundle.issues).toEqual([{ kind: 'invalid-file', file: 'broken.json' }])
+    expect(bundle.collections.map((collection) => collection.name)).toEqual(['Themes'])
+  })
+
   test('a standalone theme finds a set picked without its folder', () => {
     const bundle = readDesignTokens(
       files({
