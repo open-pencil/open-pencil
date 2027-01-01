@@ -26,7 +26,7 @@ import {
   roundedPolygonPath
 } from '#core/io/formats/svg/paths'
 import { fillOutlines, outlineElements } from '#core/io/formats/svg/regions'
-import { strokeGeometryElements } from '#core/io/formats/svg/strokes'
+import { savedVectorStroke } from '#core/io/formats/svg/strokes'
 
 import { shapeWithTextElements } from './with-text'
 
@@ -108,7 +108,7 @@ function vectorElements(
   else if (network && filled?.traced && looseSegments(network).length > 0)
     appendAll(elements, openPathElements(node, network, common, ctx, looseSegments))
   if (stroked) {
-    appendAll(elements, strokeGeometryElements(node, strokeAttrs))
+    appendAll(elements, savedVectorStroke(node, filled?.outlines, strokeAttrs, ctx))
   }
   if (!stroked) appendAll(elements, endCapElements(node, strokeAttrs, ctx))
   if (network && !ctx.centredStrokes)

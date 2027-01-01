@@ -11,7 +11,7 @@ import {
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 
-import { maskImage, savedTextElement } from '#core/io/formats/html/vectors'
+import { maskImage, savedTextElement, vectorElement } from '#core/io/formats/html/vectors'
 
 function frameWith(frame: Partial<SceneNode>, children: Partial<SceneNode>[]) {
   const graph = new SceneGraph()
@@ -188,5 +188,34 @@ describe('text whose font is missing', () => {
     const link = { start: 0, length: 1, style: { hyperlink } }
     expect(savedText({ styleRuns: [link] }).tagName).not.toBe('svg')
     expect(savedText({ derivedTextGlyphs: null }).tagName).not.toBe('svg')
+  })
+})
+
+test('a mirrored vector is mirrored once, by its element rather than in its drawing', () => {
+  const graph = new SceneGraph()
+  const layer = graph.createNode('POLYGON', graph.getPages()[0].id, {
+    width: 40,
+    height: 20,
+    flipX: true,
+    pointCount: 3,
+    fills: [colorToFill('#000000')]
+  })
+  const [element] = sceneNodeToDesignDocument(graph, layer.id, { vectorElement }).children
+  if (element?.type !== 'element') throw new Error('Expected an element')
+  expect(element.tagName).toBe('svg')
+  expect(element.inlineStyle?.transform).toBe('scaleX(-1)')
+  expect(JSON.stringify(element.children)).not.toContain('scale(')
+})
+
+test('the mask of a mirrored layer is mirrored back, so it stays where it lies', () => {
+  const [masked] = frameWith({}, [
+    { isMask: true, maskType: 'ALPHA', width: 20, fills: [colorToFill('#000000')] },
+    { flipX: true }
+  ])
+  // The mask covers the frame's left half of the layer, which is the right half of its own box.
+  expect(masked.inlineStyle).toMatchObject({
+    transform: 'scaleX(-1)',
+    'mask-position': '20px 0px',
+    'mask-size': '20px 40px'
   })
 })
