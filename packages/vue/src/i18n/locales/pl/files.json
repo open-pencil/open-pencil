@@ -28,6 +28,7 @@
   "preparationDrawingShaders": "Rysowanie shaderów",
   "preparationDrawingComponents": "Rysowanie komponentów",
   "preparationPreparingRender": "Przygotowywanie kanwy",
+  "preparationProgress": "{completed} z {total}",
   "importToCanvas": "Importuj na obszar roboczy",
   "openURLHeading": "Otwórz z adresu URL",
   "openURLDescription": "Strona internetowa otwiera się jako warstwy, a obraz lub plik projektu tak, jak jest.",

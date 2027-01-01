@@ -8,6 +8,8 @@ import {
   layersOf,
   record
 } from '#fig-tests/helpers/scene-graph-crate/documents'
+import { recordFieldValues } from '#fig-tests/helpers/schema-values'
+import { FIGMA_RAW_NODE_FIELD_KEYS } from '#fig/node-change/index'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
@@ -56,6 +58,18 @@ describe('the scene graph crate keeps what the reader keeps of each record', () 
       })
     expect(kept('I1:6;1:5').orderKey).toBe('k')
     expect(kept('1:6').fig.uniformScaleFactor).toBe(2)
+  })
+
+  test('every field the reader keeps as saved', async () => {
+    const fields = {
+      ...recordFieldValues(FIGMA_RAW_NODE_FIELD_KEYS),
+      textData: { characters: 'a' },
+      ...propertyBinding(guid(MISSING), 'VISIBLE')
+    }
+    const kept = await sourcesIn([record(3, 'FRAME', fields)])
+    expect(Object.keys(kept('1:3').fig.rawNodeFields).sort()).toEqual(
+      [...FIGMA_RAW_NODE_FIELD_KEYS].sort()
+    )
   })
 
   test('no number that means nothing, though Figma saves NaN and Infinity where they do', async () => {

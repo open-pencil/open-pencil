@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 
 import { appRuntimeConfig } from '@/app/runtime/config'
-import { appPreferences } from '@/app/settings/preferences/store'
+import { appPreferences, storedPreferences } from '@/app/settings/preferences/store'
 import { isTauri } from '@/app/tauri/env'
 
 import { resolveRecentFilesLimit } from './limit'
@@ -10,8 +10,8 @@ export const recentFilesLimit = computed({
   get: () => resolveRecentFilesLimit(appPreferences.value.files.recentLimit),
   set: (value: number) => {
     appPreferences.value = {
-      ...appPreferences.value,
-      files: { ...appPreferences.value.files, recentLimit: resolveRecentFilesLimit(value) }
+      ...storedPreferences(),
+      files: { ...storedPreferences().files, recentLimit: resolveRecentFilesLimit(value) }
     }
   }
 })

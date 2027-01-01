@@ -44,16 +44,6 @@ export const reportSystem = (report: InboxReport) =>
 export const reportBrowser = (report: InboxReport) =>
   report.browser === 'unknown' ? null : named(BROWSER_NAMES, report.browser)
 
-/** The sender's build in a few words, such as “0.16.0 · Desktop app · macOS arm64”. */
-export function reportBuild(report: InboxReport): string {
-  return compact([
-    report.version,
-    reportApp(report),
-    reportSystem(report),
-    reportBrowser(report)
-  ]).join(' · ')
-}
-
 /** A new email to the sender, its subject naming the report so the reply can be found again. */
 export function replyLink(report: InboxReport): string {
   const subject = `Your OpenPencil report ${report.id.slice(0, 8)}`

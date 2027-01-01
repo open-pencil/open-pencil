@@ -67,3 +67,22 @@ test('the first of two collections sharing a library key and version answers for
   expect(differences).toEqual([])
   expect(values).toBeGreaterThan(0)
 })
+
+test.each([
+  ["the file's own collection", {}, true],
+  ["a library's copy", { key: 'theme' }, false]
+])(
+  'the scene graph crate reads %s hidden from publishing as the reader does',
+  async (_, saved, hidden) => {
+    const [collection, variable] = colorVariableWithModes([10])
+    const records = [{ ...collection, ...saved, isPublishable: false }, variable]
+    const expected = readerVariables(records, materializeVariableResources)
+    expect('hiddenFromPublishing' in expected.collections[0]).toBe(hidden)
+    const { differences } = variableDifferences(
+      expected,
+      await readVariablesWithCrate(new Uint8Array(await figArchiveOf(records))),
+      Infinity
+    )
+    expect(differences).toEqual([])
+  }
+)

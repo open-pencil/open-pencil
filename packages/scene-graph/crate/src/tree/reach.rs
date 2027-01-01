@@ -7,7 +7,7 @@ use open_pencil_fig::model::{
     AssetRef, ComponentPropAssignment, ComponentPropDef, ComponentPropType, EffectType, GUID,
     NodeChange, PaintType,
 };
-use open_pencil_fig::{Document, Properties};
+use open_pencil_fig::{Document, Records};
 use typed_index_collections::TiVec;
 
 use crate::convert::is_component_set;
@@ -26,23 +26,26 @@ pub(super) enum Reached {
 /// The records one load needs, whatever earlier loads needed.
 pub(super) struct Reach<'d> {
     document: &'d Document,
-    records: TiVec<RecordId, Reached>,
+    records: &'d Records<'d>,
+    reached: TiVec<RecordId, Reached>,
     /// Records whose variants, were they a component set, have been considered.
     sets: TiVec<RecordId, bool>,
 }
 
 impl<'d> Reach<'d> {
-    pub(super) fn new(document: &'d Document) -> Self {
+    pub(super) fn new(records: &'d Records<'d>) -> Self {
+        let document = records.document();
         let count = document.index.records.len();
         Self {
             document,
-            records: vec![Reached::Not; count].into(),
+            records,
+            reached: vec![Reached::Not; count].into(),
             sets: vec![false; count].into(),
         }
     }
 
     pub(super) fn of(&self, record: RecordId) -> Reached {
-        self.records[record]
+        self.reached[record]
     }
 
     /// Starts a load of `roots`: what they need, themselves included.
@@ -50,11 +53,9 @@ impl<'d> Reach<'d> {
         &mut self,
         roots: impl IntoIterator<Item = RecordId>,
     ) -> open_pencil_fig::Result<()> {
-        self.records.fill(Reached::Not);
+        self.reached.fill(Reached::Not);
         self.sets.fill(false);
         let index = &self.document.index;
-        let nothing = self.document.expand_nothing();
-        let properties = self.document.properties(&nothing)?;
         let mut pending: Vec<RecordId> = roots.into_iter().collect();
         while let Some(record) = pending.pop() {
             // Figma keeps a deleted style's record for the layers that used it.
@@ -65,11 +66,11 @@ impl<'d> Reach<'d> {
             {
                 continue;
             }
-            self.records[record] = Reached::Content;
+            self.reached[record] = Reached::Content;
             self.contain(record);
             pending.extend(index.children(record));
-            self.variants(record, &properties, &mut pending)?;
-            if let Some(whole) = properties.completed(record)? {
+            self.variants(record, &mut pending)?;
+            if let Some(whole) = self.records.completed(record)? {
                 self.named(&whole, &mut pending);
             }
         }
@@ -83,7 +84,7 @@ impl<'d> Reach<'d> {
             if self.of(at) != Reached::Not {
                 break;
             }
-            self.records[at] = Reached::Container;
+            self.reached[at] = Reached::Container;
         }
     }
 
@@ -92,7 +93,6 @@ impl<'d> Reach<'d> {
     fn variants(
         &mut self,
         record: RecordId,
-        properties: &Properties<'_>,
         pending: &mut Vec<RecordId>,
     ) -> open_pencil_fig::Result<()> {
         let index = &self.document.index;
@@ -105,7 +105,8 @@ impl<'d> Reach<'d> {
         if core::mem::replace(&mut self.sets[set], true) || self.is_internal(set)? {
             return Ok(());
         }
-        if properties
+        if self
+            .records
             .prepared(set)?
             .is_some_and(|set| is_component_set(&set))
         {

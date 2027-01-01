@@ -4,7 +4,7 @@ import { defineComponent, h, mergeProps, nextTick, ref, type PropType, type VNod
 
 import type { ControlModel, ControlRole, DesignElement } from '@open-pencil/dom-css/export'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { findLayerByPath } from '@open-pencil/scene-graph/behaviours'
+import { findLayerByPath, isWithinLayer } from '@open-pencil/scene-graph/behaviours'
 
 import type { IslandRenderContext } from '#vue/canvas/islands/render'
 import type { ControlState } from '#vue/canvas/islands/state'
@@ -151,7 +151,7 @@ const OverlayRoot = defineComponent({
 /** Whether a layer holds another control, such as a Button in a trigger frame. */
 function holdsControl(island: IslandRenderContext, path: string): boolean {
   for (const [layer, role] of island.roles)
-    if (role.type === 'root' && layer.startsWith(`${path}/`)) return true
+    if (role.type === 'root' && layer !== path && isWithinLayer(layer, path)) return true
   return false
 }
 

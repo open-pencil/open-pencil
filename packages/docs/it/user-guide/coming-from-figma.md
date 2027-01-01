@@ -34,7 +34,7 @@ Le immagini nei livelli incollati vengono scaricate da Figma, quindi il file Fig
 - **Librerie.** Le librerie del team di Figma non si collegano a OpenPencil. Per condividere componenti tra file qui, [pubblica una libreria OpenPencil](/user-guide/component-libraries).
 - **Stili.** Puoi applicare e scollegare gli stili, ma non ancora crearli o modificarli. Usa le [variabili](./variables) per nuovi colori e dimensioni.
 - **Font.** L’app desktop usa i font del tuo computer. Nel browser possono usarli anche Chrome ed Edge, dopo che lo hai consentito. Vedi [Scegliere un font](./text-editing#scegliere-un-font).
-- **La prototipazione** non c’è ancora. I componenti possono [funzionare come controlli](./components#far-funzionare-un-componente-come-un-controllo) in anteprima, come un interruttore che scatta.
+- **La prototipazione** c’è solo in parte. In anteprima i componenti di Figma con interazioni «Change to» cambiano variante al passaggio del puntatore, alla pressione o al clic, ma i collegamenti tra schermate e gli overlay non vengono ancora riprodotti e non si possono aggiungere o modificare interazioni. I componenti possono anche [funzionare come controlli](./components#far-funzionare-un-componente-come-un-controllo) in anteprima, come un interruttore che scatta.
 - **La cronologia delle versioni** è disponibile per i file su [OpenPencil Cloud](/cloud/).
 
 La [Matrice funzionalità Figma](/it/reference/figma-compatibility) elenca ogni funzionalità di Figma e fino a che punto OpenPencil la supporta.

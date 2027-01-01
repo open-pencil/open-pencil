@@ -8,6 +8,7 @@ import {
   decompressFigKiwiDataAsync,
   FIG_KIWI_DEFAULT_VERSION,
   figFileKind,
+  isZstdCompressed,
   loadFigDataCompressor,
   loadFigDataDecompressor,
   loadWasmFigDataCompressor,
@@ -15,7 +16,6 @@ import {
   parseFigKiwiChunks,
   type FigDataCompressor
 } from '../src/fig/container'
-import { isZstdCompressed } from '../src/fig/protocol'
 
 /** Text that compresses better the harder zstd works, generated the same way every run. */
 function sampleDocument(): Uint8Array {
@@ -147,6 +147,17 @@ describe('Figma FIG Kiwi container helpers', () => {
 
   test('rejects non fig-kiwi data', () => {
     expect(parseFigKiwiChunks(new TextEncoder().encode('not-fig-kiwi'))).toBeNull()
+  })
+
+  test('reports a file cut short as corrupted', () => {
+    const binary = buildFigKiwi(new Uint8Array([1, 2, 3]), sampleDocument())
+    expect(() => parseFigKiwiChunks(binary.slice(0, -1))).toThrow('Corrupted .fig file')
+    // Cut inside the length of its second chunk, and of a third.
+    expect(() => parseFigKiwiChunks(binary.slice(0, 12 + 4 + 3 + 2))).toThrow('Corrupted .fig file')
+    const third = new Uint8Array([...binary, 9, 0])
+    expect(() => parseFigKiwiChunks(third)).toThrow('Corrupted .fig file')
+    // Cut between chunks, only the schema is left.
+    expect(parseFigKiwiChunks(binary.slice(0, 12 + 4 + 3))).toBeNull()
   })
 
   // Figma's "Save local copy" of a FigJam board writes `fig-jam.` where a design has `fig-kiwi`.

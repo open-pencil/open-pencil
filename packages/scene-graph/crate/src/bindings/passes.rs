@@ -6,8 +6,7 @@
 
 use std::borrow::Cow;
 
-use open_pencil_fig::Document;
-use open_pencil_fig::expand::{Expansion, OccurrenceId};
+use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::{GUID, NodeChange, Paint, StyleType};
 use open_pencil_fig::properties::{Properties, scaled_length, scaled_through};
 use serde::Serialize;
@@ -393,14 +392,12 @@ fn shown_color(paint: &Paint, color: Color) -> Option<BoundValue> {
 /// What each layer of an expansion takes from the variables bound on it, in the modes it is in, as
 /// the reader's document binding passes give it.
 pub fn bound_values(
-    document: &Document,
-    expansion: &Expansion<'_>,
     properties: &Properties<'_>,
     variables: &Variables,
 ) -> open_pencil_fig::Result<TiVec<OccurrenceId, LayerValues>> {
-    let layers = layers(document, expansion, properties)?;
-    let passes = Context::new(document, variables, properties, layers);
-    let occurrences = expansion.occurrences.keys();
+    let layers = layers(properties)?;
+    let passes = Context::new(properties.records(), variables, layers);
+    let occurrences = properties.expansion().occurrences.keys();
     let values = occurrences.map(|occurrence| {
         let mut bound = LayerValues {
             occurrence,

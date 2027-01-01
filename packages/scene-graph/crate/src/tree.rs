@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 
 use open_pencil_fig::expand::{OccurrenceFlags, OccurrenceId};
 use open_pencil_fig::index::{RecordFlags, RecordId};
-use open_pencil_fig::{Document, Expansion};
+use open_pencil_fig::{Document, Expansion, Records};
 use typed_index_collections::{TiSlice, TiVec};
 
 use copies::{Copies, Matcher};
@@ -36,11 +36,12 @@ use order::Order;
 pub use overrides::{Fields, OverriddenField, Overrides};
 use plan::{Plan, Planned};
 use reach::{Reach, Reached};
+pub use records::LayerRecords;
 pub use source::SourceMetadata;
 pub use types::Generated;
 use types::Types;
 
-use crate::variables::{Id, Variables};
+use crate::variables::Id;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
@@ -119,6 +120,17 @@ pub struct Layer {
     pub source: Source,
 }
 
+/// What a tree's layers have beside their own fields.
+#[derive(Debug, Clone)]
+pub struct Details {
+    /// What every layer says about component properties.
+    pub links: TiVec<LayerId, Links>,
+    /// What each instance changes from its component, by the instance.
+    pub overrides: HashMap<LayerId, Overrides>,
+    /// What every layer keeps of its record.
+    pub sources: TiVec<LayerId, SourceMetadata>,
+}
+
 /// An expanded page, component, or other tree, with the layer each occurrence became.
 struct Part<'d> {
     expansion: Expansion<'d>,
@@ -128,6 +140,7 @@ struct Part<'d> {
 /// The layers of the pages loaded so far.
 pub struct Tree<'d> {
     document: &'d Document,
+    records: &'d Records<'d>,
     reach: Reach<'d>,
     parts: Vec<Part<'d>>,
     layers: TiVec<LayerId, Layer>,
@@ -139,6 +152,8 @@ pub struct Tree<'d> {
     whole: HashSet<LayerId>,
     /// Pages loaded, by record.
     loaded: HashSet<RecordId>,
+    /// The part each page read whole was first expanded in, by record.
+    page_parts: HashMap<RecordId, usize>,
     /// The next counter id to try.
     next_id: u32,
 }
@@ -171,10 +186,12 @@ struct Building {
 impl<'d> Tree<'d> {
     /// The document's pages without their layers, and the styles it lists as its own, which open
     /// with it.
-    pub fn open(document: &'d Document) -> Result<Self, Error> {
+    pub fn open(records: &'d Records<'d>) -> Result<Self, Error> {
+        let document = records.document();
         let mut tree = Self {
             document,
-            reach: Reach::new(document),
+            records,
+            reach: Reach::new(records),
             parts: Vec::new(),
             layers: TiVec::new(),
             of_record: HashMap::new(),
@@ -182,6 +199,7 @@ impl<'d> Tree<'d> {
             types: Types::of(&document.schema),
             whole: HashSet::new(),
             loaded: HashSet::new(),
+            page_parts: HashMap::new(),
             next_id: 1,
         };
         // The graph's first page takes a counter id, before the file's pages replace it.
@@ -223,31 +241,6 @@ impl<'d> Tree<'d> {
         core::iter::successors(Some(layer), |&at| self[at].parent)
     }
 
-    /// What every layer says about component properties.
-    pub fn links(&self) -> open_pencil_fig::Result<TiVec<LayerId, Links>> {
-        links::links(self)
-    }
-
-    /// What each instance changes from its component, by the instance, given what `links` says
-    /// about every layer.
-    pub fn overrides(
-        &self,
-        links: &TiSlice<LayerId, Links>,
-    ) -> open_pencil_fig::Result<HashMap<LayerId, Overrides>> {
-        overrides::overrides(self, links)
-    }
-
-    /// What every layer keeps of its record, given what `links` and `overrides` say and the
-    /// document's variables.
-    pub fn sources(
-        &self,
-        links: &TiSlice<LayerId, Links>,
-        overrides: &HashMap<LayerId, Overrides>,
-        variables: &Variables,
-    ) -> open_pencil_fig::Result<TiVec<LayerId, SourceMetadata>> {
-        source::sources(self, links, overrides, variables)
-    }
-
     fn load(&mut self, needed: Vec<RecordId>, order: Order) -> Result<(), Error> {
         self.reach.start(needed)?;
         let mut load = Load::default();
@@ -273,6 +266,7 @@ impl<'d> Tree<'d> {
         }
         if let Some(expansion) = self.document.expand_page(page) {
             let root = self.push_part(expansion);
+            self.page_parts.entry(record).or_insert(root.part);
             self.read_whole(root, None, true, load);
         }
         Ok(())

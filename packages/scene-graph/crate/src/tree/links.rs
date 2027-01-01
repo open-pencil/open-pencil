@@ -12,9 +12,10 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use typed_index_collections::TiVec;
 
-use super::{LayerId, Source, Tree};
+use super::{LayerId, LayerRecords, Source, Tree};
 use crate::convert::{
-    BoundFields, Component, Kind, OwnContent, PropertyDefinition, PropertyField, PropertyReference,
+    BoundFields, ComponentProperties, Kind, OwnContent, PropertyDefinition, PropertyField,
+    PropertyReference,
 };
 use crate::records::{Entries, id_of};
 use crate::variables::Id;
@@ -44,7 +45,7 @@ pub struct PropertyCopy {
 /// A layer's fields as its record alone gives them.
 struct Own {
     kind: Option<Kind>,
-    component: Option<Component>,
+    properties: Option<ComponentProperties>,
     content: Content,
 }
 
@@ -91,8 +92,11 @@ struct Linker<'t, 'd> {
 }
 
 /// Every layer's links.
-pub(super) fn links(tree: &Tree<'_>) -> open_pencil_fig::Result<TiVec<LayerId, Links>> {
-    let own = own_fields(tree)?;
+pub(super) fn links(
+    tree: &Tree<'_>,
+    records: &LayerRecords<'_>,
+) -> open_pencil_fig::Result<TiVec<LayerId, Links>> {
+    let own = own_fields(tree, records)?;
     let mut linker = Linker {
         tree,
         own,
@@ -107,25 +111,28 @@ pub(super) fn links(tree: &Tree<'_>) -> open_pencil_fig::Result<TiVec<LayerId, L
     Ok(tree.ids().map(|layer| linker.links(layer)).collect())
 }
 
-fn own_fields(tree: &Tree<'_>) -> open_pencil_fig::Result<TiVec<LayerId, Own>> {
+fn own_fields(
+    tree: &Tree<'_>,
+    records: &LayerRecords<'_>,
+) -> open_pencil_fig::Result<TiVec<LayerId, Own>> {
     let without_record = tree.layers().iter().map(|layer| Own {
         kind: match layer.source {
             Source::Generated(_, generated) => Some(generated.kind()),
             _ => None,
         },
-        component: None,
+        properties: None,
         content: Content::default(),
     });
     let mut own: TiVec<LayerId, Own> = without_record.collect();
-    tree.each_record(|layer, record| {
+    tree.each_record(records, |layer, record| {
         let kind = Kind::of(record);
-        let component = kind.map(|kind| Component::of(record, kind));
-        let binds = component
+        let properties = kind.map(|kind| ComponentProperties::of(record, kind));
+        let binds = properties
             .as_ref()
-            .is_some_and(|component| !component.component_property_references.is_empty());
+            .is_some_and(|properties| !properties.component_property_references.is_empty());
         own[layer] = Own {
             kind,
-            component,
+            properties,
             content: kind
                 .filter(|_| binds)
                 .map_or_else(Content::default, |kind| Content::of(record, kind)),
@@ -172,9 +179,9 @@ impl Linker<'_, '_> {
 
     fn definitions(&self, layer: LayerId) -> &[PropertyDefinition] {
         self.own[layer]
-            .component
+            .properties
             .as_ref()
-            .map_or(&[], |component| &component.component_property_definitions)
+            .map_or(&[], |properties| &properties.component_property_definitions)
     }
 
     /// The variant whose properties a layer's references name: the variant itself or the one it
@@ -220,7 +227,7 @@ impl Linker<'_, '_> {
 
     fn links(&self, layer: LayerId) -> Links {
         let own = &self.own[layer];
-        let Some(component) = &own.component else {
+        let Some(properties) = &own.properties else {
             return Links {
                 node_type: own.kind,
                 component_property_definitions: Vec::new(),
@@ -230,11 +237,11 @@ impl Linker<'_, '_> {
                 property_copies: Vec::new(),
             };
         };
-        let mut definitions = component.component_property_definitions.clone();
+        let mut definitions = properties.component_property_definitions.clone();
         if let Some(copies) = self.copies.get(&layer) {
             definitions.retain(|definition| !copies.contains_key(&definition.id));
         }
-        let mut references = component.component_property_references.clone();
+        let mut references = properties.component_property_references.clone();
         if !references.is_empty()
             && let Some(copies) = self
                 .binding_variant(layer)
@@ -247,7 +254,7 @@ impl Linker<'_, '_> {
                 }
             }
         }
-        let mut assignments = component.component_property_assignments.clone();
+        let mut assignments = properties.component_property_assignments.clone();
         if !assignments.is_empty()
             && let Some(copies) = self.tree[layer]
                 .component
@@ -267,8 +274,8 @@ impl Linker<'_, '_> {
         Links {
             node_type: own.kind,
             component_property_values: self
-                .variant_values(layer, component)
-                .unwrap_or_else(|| component.component_property_values.clone()),
+                .variant_values(layer, properties)
+                .unwrap_or_else(|| properties.component_property_values.clone()),
             component_property_definitions: definitions,
             component_property_references: references,
             component_property_assignments: assignments,
@@ -281,14 +288,13 @@ impl Linker<'_, '_> {
     }
 
     /// A variant's values by the names its set gives the properties its specs name by id.
-    fn variant_values(&self, layer: LayerId, component: &Component) -> Option<Entries> {
-        if component.variant_prop_specs.is_empty() {
+    fn variant_values(&self, layer: LayerId, own: &ComponentProperties) -> Option<Entries> {
+        if own.variant_prop_specs.is_empty() {
             return None;
         }
         let properties = self.definitions(self.set_of(layer)?);
         Some(
-            component
-                .variant_prop_specs
+            own.variant_prop_specs
                 .iter()
                 .map(|spec| {
                     let property = properties

@@ -139,11 +139,3 @@ export async function openRemoteFile(
       )
   }
 }
-
-/** Reads a web address and opens what it holds; see `fetchWebAddress` and `openRemoteFile`. */
-export async function openWebAddress(
-  url: URL,
-  options: WebPageOpenOptions & { signal?: AbortSignal } = {}
-): Promise<void> {
-  await openRemoteFile(await fetchWebAddress(url, options.signal), options)
-}

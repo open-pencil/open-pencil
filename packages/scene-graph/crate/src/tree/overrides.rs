@@ -18,7 +18,7 @@ use open_pencil_fig::{Properties, properties::Claim};
 use typed_index_collections::TiSlice;
 
 use super::naming::SEPARATOR;
-use super::{LayerId, Links, Place, Source, Tree};
+use super::{LayerId, LayerRecords, Links, Place, Source, Tree};
 use crate::bindings::{Target, claimed_targets};
 use crate::convert::PropertyField;
 use crate::records::id_of;
@@ -89,6 +89,7 @@ struct Recorder<'t, 'd> {
 
 pub(super) fn overrides(
     tree: &Tree<'_>,
+    records: &LayerRecords<'_>,
     links: &TiSlice<LayerId, Links>,
 ) -> open_pencil_fig::Result<HashMap<LayerId, Overrides>> {
     let mut recorder = Recorder {
@@ -97,8 +98,8 @@ pub(super) fn overrides(
         ids: tree.ids().map(|at| (tree[at].id.as_str(), at)).collect(),
         recorded: HashMap::new(),
     };
-    for part in 0..tree.parts.len() {
-        recorder.part(part)?;
+    for (part, fields) in records.parts().iter().enumerate() {
+        recorder.part(part, fields)?;
     }
     // The layer a copy copies depends on the swaps around it, and a layer comes before those in it.
     for layer in tree.ids() {
@@ -173,10 +174,9 @@ impl Recorder<'_, '_> {
     }
 
     /// Records what one expansion's owners set on the layers it made.
-    fn part(&mut self, part: usize) -> open_pencil_fig::Result<()> {
+    fn part(&mut self, part: usize, properties: &Properties<'_>) -> open_pencil_fig::Result<()> {
         let tree = self.tree;
         let expansion = &tree.parts[part].expansion;
-        let properties = tree.document.properties(expansion)?;
         for occurrence in expansion.occurrences.keys() {
             let place = Place { part, occurrence };
             let Some(layer) = tree.layer_at(place) else {
@@ -211,7 +211,7 @@ impl Recorder<'_, '_> {
                 }
             }
             if claimed {
-                self.claims(&properties, place, layer)?;
+                self.claims(properties, place, layer)?;
             }
         }
         Ok(())

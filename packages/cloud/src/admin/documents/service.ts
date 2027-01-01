@@ -307,11 +307,6 @@ export function createAdminDocumentService(
       }
     },
 
-    /**
-     * The thumbnail a document's stored file carries at `revisionId`, read from storage in ranges
-     * as the community gallery reads its own; null when that revision is not current any more,
-     * its file is gone, or it carries none.
-     */
     /** Whether `revisionId` is still the document's saved state, so a copy of its thumbnail holds. */
     async isCurrentRevision(documentId: string, revisionId: string): Promise<boolean> {
       const row = await database
@@ -323,6 +318,11 @@ export function createAdminDocumentService(
       return row !== undefined
     },
 
+    /**
+     * The thumbnail a document's stored file carries at `revisionId`, read from storage in ranges
+     * as the community gallery reads its own; null when that revision is not current any more,
+     * its file is gone, or it carries none.
+     */
     async thumbnail(documentId: string, revisionId: string): Promise<Uint8Array | null> {
       const { objects } = options
       if (!objects) return null
