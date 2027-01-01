@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { DesignElement, DesignNode } from '@open-pencil/dom-css'
+import type { DesignElement } from '@open-pencil/dom-css'
 import {
   isShadowCarrier,
   sceneNodeToDesignDocument,
@@ -17,6 +17,7 @@ import {
   defaultLayerAnimation
 } from '@open-pencil/scene-graph/slides'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
+import { expectElement } from '@open-pencil/test-support/dom-css'
 
 const SHADOW_COLOR = { r: 0, g: 0, b: 0, a: 0.5 }
 
@@ -35,19 +36,12 @@ function shadow(radius: number, props: Partial<Effect> = {}): Effect {
 
 const multiply = (radius = 10) => shadow(radius, { blendMode: 'MULTIPLY' })
 
-function element(node: DesignNode | undefined): DesignElement {
-  if (node?.type !== 'element') {
-    throw new Error('Expected an element')
-  }
-  return node
-}
-
 function exportedNode(
   graph: SceneGraph,
   id: string,
   options: SceneGraphToDesignOptions = {}
 ): DesignElement {
-  return element(sceneNodeToDesignDocument(graph, id, options).children[0])
+  return expectElement(sceneNodeToDesignDocument(graph, id, options).children[0])
 }
 
 function exported(
@@ -83,7 +77,7 @@ function stroked(align: Stroke['align'], weight = 2): Partial<SceneNode> {
 
 const PREVIEW: SceneGraphToDesignOptions = { canvasMetrics: { autoLineHeight: () => undefined } }
 
-const carriers = (host: DesignElement) => host.children.filter(isShadowCarrier).map(element)
+const carriers = (host: DesignElement) => host.children.filter(isShadowCarrier).map(expectElement)
 
 describe('blended drop shadows in HTML export', () => {
   test('carry a blended drop shadow on a marked element of its own that blends with the page', () => {
@@ -282,8 +276,8 @@ describe('blended drop shadows a carrier cannot blend keep the plain shadow', ()
       height: 20,
       effects: [multiply()]
     })
-    return element(
-      element(exportedNode(graph, outer.id).children[0]).children.find(
+    return expectElement(
+      expectElement(exportedNode(graph, outer.id).children[0]).children.find(
         (child) => child.type === 'element' && child.sourceSceneNodeId === layer.id
       )
     )
@@ -331,12 +325,12 @@ describe('blended drop shadows a carrier cannot blend keep the plain shadow', ()
   test('on a root its host marks isolated, while children its fill lies under keep theirs', () => {
     const host = isolatedRoot({})
     expect(carriers(host)).toEqual([])
-    expect(carriers(element(host.children[0]))).toHaveLength(1)
+    expect(carriers(expectElement(host.children[0]))).toHaveLength(1)
   })
 
   test('on the first child of an isolated root that paints nothing under it', () => {
     const host = isolatedRoot({ fills: [], effects: [] })
-    expect(carriers(element(host.children[0]))).toEqual([])
+    expect(carriers(expectElement(host.children[0]))).toEqual([])
   })
 
   test('under a stroke drawn outside as a shadow, which the carrier would paint over', () => {
@@ -411,9 +405,9 @@ describe('paint order around a blended drop shadow', () => {
     const after = graph.createNode('RECTANGLE', frame.id, { width: 40, height: 40 })
     const projected = exportedNode(graph, frame.id)
     const byId = (id: string) =>
-      element(
-        [projected, ...projected.children.map(element)]
-          .flatMap((item) => [item, ...item.children.map(element)])
+      expectElement(
+        [projected, ...projected.children.map(expectElement)]
+          .flatMap((item) => [item, ...item.children.map(expectElement)])
           .find((item) => item.sourceSceneNodeId === id)
       )
     return { position: (id: string) => byId(id).inlineStyle?.position, before, inside, after }
@@ -444,7 +438,7 @@ describe('paint order around a blended drop shadow', () => {
     })
     graph.createNode('RECTANGLE', row.id, { width: 40, height: 40, effects: [multiply()] })
     graph.createNode('RECTANGLE', column.id, { width: 200, height: 20 })
-    const [holder, below] = exportedNode(graph, column.id).children.map(element)
+    const [holder, below] = exportedNode(graph, column.id).children.map(expectElement)
     expect(holder?.inlineStyle?.position).toBeUndefined()
     expect(below?.inlineStyle?.position).toBe('relative')
   })
@@ -465,7 +459,7 @@ describe('an animated blended drop shadow', () => {
       keyframeTracks: tracks
     })
     const document = sceneNodeToDesignDocument(graph, frame.id)
-    const host = element(element(document.children[0]).children[0])
+    const host = expectElement(expectElement(document.children[0]).children[0])
     return { host, carrier: carriers(host)[0], keyframes: document.keyframes ?? [] }
   }
 
@@ -513,8 +507,8 @@ describe('an animated blended drop shadow', () => {
       effects: [multiply(4)],
       animation: { ...defaultLayerAnimation(0), style: 'FADE', trigger: 'AFTER_PREVIOUS' }
     })
-    const host = element(
-      element(sceneNodeToDesignDocument(graph, slide.id).children[0]).children.find(
+    const host = expectElement(
+      expectElement(sceneNodeToDesignDocument(graph, slide.id).children[0]).children.find(
         (child) => child.type === 'element' && child.sourceSceneNodeId === node.id
       )
     )

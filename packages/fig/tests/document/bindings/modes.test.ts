@@ -6,6 +6,7 @@ import { materializeDocument } from '#fig/document/materialize'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 test('saved occurrence dimensions win over unscaled bindings without blocking spacing', () => {
   const graph = new SceneGraph()
@@ -29,8 +30,7 @@ test('saved occurrence dimensions win over unscaled bindings without blocking sp
 
 test('repeated instances resolve nested bindings using inherited collection modes', () => {
   const changes = [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+    ...pageRecords({ document: 1, page: 2 }),
     {
       guid: guid(3),
       type: 'VARIABLE_SET',
@@ -109,8 +109,7 @@ test('repeated instances resolve nested bindings using inherited collection mode
 
 test('bindings without an explicit mode resolve in the first listed mode', () => {
   const changes = [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+    ...pageRecords({ document: 1, page: 2 }),
     {
       guid: guid(3),
       type: 'VARIABLE_SET',

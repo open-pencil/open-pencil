@@ -1,6 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** What a variant of the row changes: its top and bottom padding, and its rotation. */
 export interface ValueSceneVariant {

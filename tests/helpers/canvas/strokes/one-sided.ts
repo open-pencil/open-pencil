@@ -1,7 +1,6 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** Top, right, bottom, and left stroke weights, as a frame's border weights hold them. */
 type Sides = readonly [number, number, number, number]

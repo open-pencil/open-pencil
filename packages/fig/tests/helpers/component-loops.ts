@@ -1,14 +1,9 @@
 import { createOccurrenceInterpreter } from '#fig/instance-overrides/interpret'
 import type { InstanceOccurrence } from '#fig/instance-overrides/occurrence/types'
 
-import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
 
-/**
- * Records for component loop cases, as pasted into Figma, and a reader that shows what a read
- * expands and reports.
- */
-export const guid = (localID: number): GUID => ({ sessionID: 1, localID })
 export const id = (localID: number) => `1:${localID}`
 
 export const DOCUMENT = 0
@@ -97,6 +92,6 @@ export function read(changes: NodeChange[]) {
 }
 
 export const swapAt = (path: number[], to: number) => ({
-  guidPath: { guids: path.map(guid) },
+  guidPath: { guids: path.map((localID) => guid(localID)) },
   overriddenSymbolID: guid(to)
 })

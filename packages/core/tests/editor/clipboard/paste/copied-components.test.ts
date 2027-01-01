@@ -1,24 +1,17 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import type { Editor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
 import { instanceLayerId, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
-
-const editors: Editor[] = []
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) {
-    editor.dispose()
-  }
-})
+import { openTestEditor } from '@open-pencil/test-support/editor'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { solid } from '@open-pencil/test-support/paints'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 function openEditor(graph = new SceneGraph()): Editor {
-  const editor = createEditor({ graph, getViewportSize: () => ({ width: 800, height: 600 }) })
-  editors.push(editor)
-  return editor
+  return openTestEditor({ graph, getViewportSize: () => ({ width: 800, height: 600 }) })
 }
 
 function overrideOpacity(
@@ -33,10 +26,7 @@ function overrideOpacity(
 }
 
 function namedId(graph: SceneGraph, name: string): string {
-  return expectDefined(
-    [...graph.getAllNodes()].find((node) => node.name === name),
-    name
-  ).id
+  return layerNamed(graph, name).id
 }
 
 function componentInFrame(): Editor {
@@ -108,11 +98,6 @@ async function copyNamed(editor: Editor, names: string[]) {
   return expectDefined((await editor.prepareCopy()).snapshot, 'clipboard snapshot')
 }
 
-async function reopened(graph: SceneGraph): Promise<SceneGraph> {
-  const bytes = await exportFigFile(graph)
-  return parseFigFile(bytes.slice().buffer)
-}
-
 function layerNames(graph: SceneGraph, parentId: string): string[] {
   return graph.getChildren(parentId).map((node) => node.name)
 }
@@ -177,7 +162,7 @@ describe('pasting components copied inside a selected layer', () => {
       await target.pasteSnapshot(snapshot)
 
       expect(firstPageLayers(target.graph)).toEqual(onPage)
-      expect(firstPageLayers(await reopened(target.graph))).toEqual(onPage)
+      expect(firstPageLayers(await reopenFig(target.graph))).toEqual(onPage)
     }
   )
 
@@ -191,7 +176,7 @@ describe('pasting components copied inside a selected layer', () => {
       await editor.pasteSnapshot(snapshot)
 
       expect(firstPageLayers(editor.graph)).toEqual(onPage)
-      expect(firstPageLayers(await reopened(editor.graph))).toEqual(onPage)
+      expect(firstPageLayers(await reopenFig(editor.graph))).toEqual(onPage)
     }
   )
 
@@ -219,12 +204,12 @@ describe('pasting components copied inside a selected layer', () => {
 
       const page = expectDefined(target.graph.getNode(target.state.currentPageId), 'page')
       expect(page.childIds).toEqual([])
-      expect(firstPageLayers(await reopened(target.graph))).toEqual([])
+      expect(firstPageLayers(await reopenFig(target.graph))).toEqual([])
 
       target.redoAction()
 
       expect(firstPageLayers(target.graph)).toEqual(onPage)
-      expect(firstPageLayers(await reopened(target.graph))).toEqual(onPage)
+      expect(firstPageLayers(await reopenFig(target.graph))).toEqual(onPage)
     }
   )
 
@@ -234,7 +219,7 @@ describe('pasting components copied inside a selected layer', () => {
 
     await target.pasteSnapshot(snapshot)
 
-    expect(firstPageLayers(await reopened(target.graph))).toEqual(['Badge', 'Badge use'])
+    expect(firstPageLayers(await reopenFig(target.graph))).toEqual(['Badge', 'Badge use'])
   })
 
   test('a frame copied out of a component shows its own component, not the one left inside', async () => {
@@ -296,8 +281,8 @@ describe('pasting components copied inside a selected layer', () => {
 
     await target.pasteSnapshot(snapshot)
 
-    const once = await reopened(target.graph)
-    for (const graph of [target.graph, once, await reopened(once)]) {
+    const once = await reopenFig(target.graph)
+    for (const graph of [target.graph, once, await reopenFig(once)]) {
       expect(componentParentOf(graph, 'Badge use')).toBe('Page 1')
       expect(componentParentOf(graph, 'Panel use')).toBe('Page 1')
     }
@@ -356,7 +341,7 @@ describe('pasting components copied inside a selected layer', () => {
       graph.getChildren(target.state.currentPageId).find(({ name }) => name === 'Chip')
     )
     graph.syncInstances(pastedChip.id)
-    for (const saved of [graph, await reopened(graph)]) {
+    for (const saved of [graph, await reopenFig(graph)]) {
       const swapped = expectDefined(saved.getChildren(namedId(saved, 'Panel use'))[1])
       expect(swapped.componentId).toBe(pastedChip.id)
       expect(saved.getChildren(swapped.id).map(({ opacity }) => opacity)).toEqual([0.25])
@@ -390,7 +375,7 @@ describe('pasting components copied inside a selected layer', () => {
 
     await target.pasteSnapshot(snapshot)
 
-    for (const graph of [target.graph, await reopened(target.graph)]) {
+    for (const graph of [target.graph, await reopenFig(target.graph)]) {
       const [ownBadge] = graph.getChildren(namedId(graph, 'Panel'))
       const slot = expectDefined(graph.getChildren(namedId(graph, 'Panel use'))[1])
       const slotted = expectDefined(graph.getChildren(slot.id)[0])
@@ -416,7 +401,7 @@ describe('pasting components copied inside a selected layer', () => {
 
     const uses = graph.getChildren(page).filter(({ name }) => name === 'Badge use')
     expect(uses.map(({ componentId }) => componentId)).toEqual([badge, badge])
-    expect(firstPageLayers(await reopened(graph))).toEqual(firstPageLayers(graph))
+    expect(firstPageLayers(await reopenFig(graph))).toEqual(firstPageLayers(graph))
   })
 
   test.each(['Badge', 'Dot'])(
@@ -444,7 +429,7 @@ describe('pasting components copied inside a selected layer', () => {
         await editor.pasteSnapshot(snapshot)
       }
 
-      for (const saved of [graph, await reopened(graph)]) {
+      for (const saved of [graph, await reopenFig(graph)]) {
         const layers = saved.getChildren(expectDefined(saved.getPages()[0], 'page').id)
         const restored = layers.filter(({ name }) => name === deleted)
         const uses = layers.filter(({ name }) => name === 'Use')
@@ -474,7 +459,7 @@ describe('pasting components copied inside a selected layer', () => {
     for (const name of names) {
       const { id } = graph.createNode('RECTANGLE', editor.state.currentPageId, {
         name,
-        fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+        fills: [solid(0, 0, 0)]
       })
       editor.bindVariable(id, 'fills/0/color', tone.id)
       const [fill] = expectDefined(graph.getNode(id)).fills
@@ -511,7 +496,7 @@ describe('pasting components copied inside a selected layer', () => {
     await target.pasteFromHTML(html)
 
     expect(firstPageLayers(target.graph)).toEqual(['Badge use', 'Panel use'])
-    expect(firstPageLayers(await reopened(target.graph))).toEqual(['Badge use', 'Panel use'])
+    expect(firstPageLayers(await reopenFig(target.graph))).toEqual(['Badge use', 'Panel use'])
   })
 
   test('the Figma form writes a component shown by an instance inside another copied component', async () => {
@@ -531,7 +516,7 @@ describe('pasting components copied inside a selected layer', () => {
 
     await target.pasteFromHTML(html)
 
-    for (const graph of [target.graph, await reopened(target.graph)]) {
+    for (const graph of [target.graph, await reopenFig(target.graph)]) {
       const pasted = expectDefined(graph.getNode(namedId(graph, 'Part use')))
       expect(graph.getNode(expectDefined(pasted.componentId))?.name).toBe('Part')
       expect(graph.getChildren(pasted.id).map(({ name }) => name)).toEqual(['Plate'])
@@ -554,7 +539,7 @@ describe('pasting components copied inside a selected layer', () => {
 
       await target.pasteFromHTML(html)
 
-      for (const pasted of [target.graph, await reopened(target.graph)]) {
+      for (const pasted of [target.graph, await reopenFig(target.graph)]) {
         const [page] = pasted.getPages()
         expect(firstPageLayers(pasted).toSorted()).toEqual(['Badge use', 'Icon', 'Panel use'])
         const shownIn = (name: string) => {

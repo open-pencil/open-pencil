@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createAPI, solidFill } from '#core-tests/helpers/figma-api'
+import { createAPI } from '#core-tests/helpers/figma-api'
+
+import { paint } from '@open-pencil/test-support/paints'
 
 import { graphOf } from '#core/figma-api/graph'
 interface SerializedNodeWithChildren {
@@ -13,7 +15,7 @@ describe('serialization', () => {
     const frame = api.createFrame()
     frame.name = 'Card'
     frame.resize(300, 200)
-    frame.fills = [solidFill({ r: 1, g: 1, b: 1, a: 1 })]
+    frame.fills = [paint({ r: 1, g: 1, b: 1, a: 1 })]
     const json = frame.toJSON()
     expect(json.name).toBe('Card')
     expect(json.width).toBe(300)

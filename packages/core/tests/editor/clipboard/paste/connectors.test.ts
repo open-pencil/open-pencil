@@ -1,9 +1,6 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { layerNamed } from '#core-tests/helpers/fig/patch'
-
-import { createEditor, type Editor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import type { Editor } from '@open-pencil/core'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   boundEndpoint,
@@ -12,28 +9,15 @@ import {
 } from '@open-pencil/scene-graph/connectors'
 import { createSticky, stickySublayers } from '@open-pencil/scene-graph/generated'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { childNamed } from '@open-pencil/test-support/fig/traversal'
-import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
-
-const editors: Editor[] = []
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) {
-    editor.dispose()
-  }
-})
-
-function openEditor(): Editor {
-  const editor = createEditor()
-  editors.push(editor)
-  return editor
-}
+import { openTestEditor } from '@open-pencil/test-support/editor'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { childNamed, layerNamed } from '@open-pencil/test-support/traversal'
 
 const childOf = (graph: SceneGraph, parent: SceneNode, name: string) =>
   expectDefined(childNamed(graph, parent, name), name)
 
 async function badgeInPanel(): Promise<Editor> {
-  const editor = openEditor()
+  const editor = openTestEditor()
   const { graph } = editor
   const page = editor.state.currentPageId
   const panel = graph.createNode('COMPONENT', page, { name: 'Panel', width: 700, height: 400 })
@@ -79,7 +63,7 @@ test.each([
   '$names pasted in a new document join each Link to its own layers',
   async ({ names, badges }) => {
     const snapshot = await copyNamed(await badgeInPanel(), names)
-    const target = openEditor()
+    const target = openTestEditor()
     await target.pasteSnapshot(snapshot)
 
     const expectJoined = (graph: SceneGraph) => {
@@ -100,7 +84,7 @@ test.each([
     expectJoined(target.graph)
     await Promise.resolve()
     expectJoined(target.graph)
-    expectJoined(await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(target.graph))))
+    expectJoined(await reopenFig(target.graph))
   }
 )
 
@@ -137,7 +121,7 @@ test.each([
     })
     graph.updateNode(outside.id, { name: 'Outside' })
     const snapshot = await copyNamed(editor, [first, second, third, 'Dot'])
-    const target = openEditor()
+    const target = openTestEditor()
     await target.pasteSnapshot(snapshot)
 
     const pasted = target.graph.getChildren(target.state.currentPageId)
@@ -175,7 +159,7 @@ test('a component restored by a paste joins a layer that has since left it in it
 })
 
 test('an instance pasted beside its live component keeps the end it has outside it', async () => {
-  const editor = openEditor()
+  const editor = openTestEditor()
   const { graph } = editor
   const page = editor.state.currentPageId
   const badge = graph.createNode('COMPONENT', page, { name: 'Badge', width: 300, height: 200 })

@@ -7,8 +7,9 @@ import {
   specsOf,
   variantRecords
 } from '#core-tests/helpers/fig/component-sets'
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { heavy } from '@open-pencil/test-support/heavy'
@@ -51,8 +52,7 @@ heavy('a full save of a file Figma saved', () => {
     const graph = await parseFigFile(readFixtureArrayBuffer('gold-preview.fig'))
     // Without its archive the export encodes every record, which is what this checks.
     releaseFigPopulationWorker(graph)
-    const bytes = await exportFigFile(graph)
-    const after = setProperties(parseFigBuffer(bytes.slice().buffer as ArrayBuffer).nodeChanges)
+    const after = setProperties(await savedFigRecords(graph))
 
     expect(after).toEqual(before)
     for (const { definitions, named } of after.values())

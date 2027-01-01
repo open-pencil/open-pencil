@@ -1,6 +1,9 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
+import type { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import {
   type DerivedTextGlyph,
@@ -11,6 +14,7 @@ import {
 } from '@open-pencil/scene-graph'
 import { textVerticalOffset } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { polygonBlob } from '@open-pencil/test-support/geometry'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 import { buildParagraph } from '#core/canvas/text'
@@ -25,9 +29,6 @@ import { withTextInkMeasurer } from '#core/text/ink'
 const SIZE = 128
 const FONT_SIZE = 20
 const BOX = { x: 40, y: 50, width: 40, height: 20 }
-const MOVE_TO = 1
-const LINE_TO = 2
-const CLOSE = 0
 const GLYPH_BOTTOM_EMS = -0.25
 const GLYPH_TOP_EMS = 1.25
 const LARGE_SIZE = 32
@@ -36,8 +37,8 @@ const ARABIC_WORD = '\u0628\u062C'
 const SHORT_LINE = { value: 50, unit: 'PERCENT' as const }
 
 const ck = await getCanvasKit()
-const loading = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
-const loaded = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
+const loading = testRenderer(ck, SIZE, SIZE)
+const loaded = testRenderer(ck, SIZE, SIZE)
 await loaded.loadFonts()
 await fontManager.markLoaded(
   ARABIC_FAMILY,
@@ -52,32 +53,16 @@ afterAll(() => {
   fontManager.setOnlineFontProviders(
     Object.fromEntries(providers.map((provider) => [provider, true]))
   )
-  loading.destroy()
-  loaded.destroy()
 })
-
-function rectangleCommandsBlob(bottom: number, top: number): Uint8Array {
-  const points = [
-    [0, bottom],
-    [1, bottom],
-    [1, top],
-    [0, top]
-  ]
-  const blob = new Uint8Array(points.length * 9 + 1)
-  const view = new DataView(blob.buffer)
-  for (const [index, [x, y]] of points.entries()) {
-    const offset = index * 9
-    blob[offset] = index === 0 ? MOVE_TO : LINE_TO
-    view.setFloat32(offset + 1, x, true)
-    view.setFloat32(offset + 5, y, true)
-  }
-  blob[points.length * 9] = CLOSE
-  return blob
-}
 
 function savedGlyph(placement: Partial<DerivedTextGlyph> = {}): DerivedTextGlyph {
   return {
-    commandsBlob: rectangleCommandsBlob(GLYPH_BOTTOM_EMS, GLYPH_TOP_EMS),
+    commandsBlob: polygonBlob([
+      [0, GLYPH_BOTTOM_EMS],
+      [1, GLYPH_BOTTOM_EMS],
+      [1, GLYPH_TOP_EMS],
+      [0, GLYPH_TOP_EMS]
+    ]),
     x: 0,
     y: BOX.height,
     fontSize: FONT_SIZE,
@@ -216,22 +201,8 @@ function inkedAlphas(target: SkiaRenderer, props: Partial<SceneNode>, opacity: n
     (node) => target.measureTextInk(node),
     () => target.renderSceneToCanvas(canvas, graph, page.id)
   )
-  target.surface.flush()
-  const image = target.surface.makeImageSnapshot()
-  try {
-    const rgba = expectDefined(
-      image.readPixels(0, 0, {
-        width: SIZE,
-        height: SIZE,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-    return Uint8Array.from({ length: SIZE * SIZE }, (_, pixel) => rgba[pixel * 4 + 3])
-  } finally {
-    image.delete()
-  }
+  const rgba = surfacePixels(ck, target.surface).data
+  return Uint8Array.from({ length: SIZE * SIZE }, (_, pixel) => rgba[pixel * 4 + 3])
 }
 
 function inkedExtent(target: SkiaRenderer, props: Partial<SceneNode>, opacity: number) {
@@ -296,7 +267,12 @@ const drawnCases: Array<[string, SkiaRenderer, Partial<SceneNode>]> = [
         textDecoration,
         derivedTextGlyphs: [0, 1].map((index) =>
           savedGlyph({
-            commandsBlob: rectangleCommandsBlob(0, GLYPH_TOP_EMS),
+            commandsBlob: polygonBlob([
+              [0, 0],
+              [1, 0],
+              [1, GLYPH_TOP_EMS],
+              [0, GLYPH_TOP_EMS]
+            ]),
             x: index * FONT_SIZE,
             firstCharacter: index
           })

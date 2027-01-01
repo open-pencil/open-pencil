@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import { buildFigmaClipboardHTML } from '@open-pencil/core/clipboard'
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
 import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
@@ -11,15 +11,14 @@ import {
   mapInteractionReferences
 } from '@open-pencil/scene-graph/interactions'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { captureClipboardSnapshot } from '#core/editor/clipboard/snapshot'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   const about = editor.graph.createNode('FRAME', editor.state.currentPageId, { name: 'About' })
   const home = editor.graph.createNode('FRAME', editor.state.currentPageId, {
     name: 'Home',
@@ -96,9 +95,8 @@ describe('a prototype link', () => {
     const frame = graph.createNode('FRAME', state.currentPageId, { name: 'Screen' })
     graph.createInstance(component.id, frame.id)
     const snapshot = captureClipboardSnapshot(graph, [about, frame])
-    editor.dispose()
 
-    editor = createEditor()
+    editor = openTestEditor()
     await editor.pasteSnapshot(snapshot)
     const [instance] = editor.graph.getChildren(selected('Screen').id)
     const [label] = editor.graph.getChildren(instance.id)

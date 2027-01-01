@@ -1,14 +1,13 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import { STATUS_WORKFLOW_PRESETS, writeStatusWorkflow } from '@open-pencil/scene-graph/statuses'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   const { graph } = editor
   writeStatusWorkflow(graph, STATUS_WORKFLOW_PRESETS.review)
   const section = graph.createNode('SECTION', editor.state.currentPageId, {

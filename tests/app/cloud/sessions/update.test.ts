@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import { addCloudServer, cloudServers, removeCloudServer } from '@/app/cloud/servers/store'
 import {
@@ -18,23 +18,20 @@ let minimum: string | undefined
 
 beforeEach(() => {
   minimum = undefined
-  spyOn(globalThis, 'fetch').mockImplementation(
-    fetchStub(async (input) => {
-      const url = new URL(input instanceof Request ? input.url : String(input))
-      if (url.pathname === '/.well-known/openpencil') {
-        return Response.json({
-          ...cloudDiscoveryFixture(url.origin),
-          ...(minimum ? { minimumEditorVersion: minimum } : {})
-        })
-      }
-      if (url.pathname === '/api/account/status') {
-        return Response.json({ user, state: 'active' })
-      }
-      if (url.pathname === '/api/workspaces') return Response.json({ workspaces: [] })
-      // Any other request comes from an editor the server now refuses.
-      return Response.json({ error: { code: 'editor_outdated' } }, { status: 426 })
-    })
-  )
+  stubGlobalFetch(async (url) => {
+    if (url.pathname === '/.well-known/openpencil') {
+      return Response.json({
+        ...cloudDiscoveryFixture(url.origin),
+        ...(minimum ? { minimumEditorVersion: minimum } : {})
+      })
+    }
+    if (url.pathname === '/api/account/status') {
+      return Response.json({ user, state: 'active' })
+    }
+    if (url.pathname === '/api/workspaces') return Response.json({ workspaces: [] })
+    // Any other request comes from an editor the server now refuses.
+    return Response.json({ error: { code: 'editor_outdated' } }, { status: 426 })
+  })
 })
 
 afterEach(() => {
@@ -66,17 +63,14 @@ describe('Cloud servers that need a newer editor', () => {
   test('a refusal while the server is asked again starts no other check', async () => {
     const server = await addCloudServer({ kind: 'self-hosted', url: 'https://rolling.example.com' })
     let discoveries = 0
-    spyOn(globalThis, 'fetch').mockImplementation(
-      fetchStub(async (input) => {
-        const url = new URL(input instanceof Request ? input.url : String(input))
-        if (url.pathname === '/.well-known/openpencil') {
-          discoveries += 1
-          return Response.json(cloudDiscoveryFixture(url.origin))
-        }
-        // Discovery still accepts the editor, but every account request refuses it.
-        return Response.json({ error: { code: 'editor_outdated' } }, { status: 426 })
-      })
-    )
+    stubGlobalFetch(async (url) => {
+      if (url.pathname === '/.well-known/openpencil') {
+        discoveries += 1
+        return Response.json(cloudDiscoveryFixture(url.origin))
+      }
+      // Discovery still accepts the editor, but every account request refuses it.
+      return Response.json({ error: { code: 'editor_outdated' } }, { status: 426 })
+    })
     await cloudServerFetch(server.id)('https://rolling.example.com/api/documents')
     await checkedCloudConnection(server)
     expect(discoveries).toBe(1)

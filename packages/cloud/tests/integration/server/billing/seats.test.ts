@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
+import { cloudTestConfig } from '#cloud-tests/helpers/config'
 import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
 import { CLOUD_BILLING_API_PATHS, CLOUD_BILLING_TOKEN_AUDIENCE } from '#cloud/contract'
-import { loadServicesSigningKey, parseCloudServerConfig } from '#cloud/server'
+import { loadServicesSigningKey } from '#cloud/server'
 import { createBillingTokenService, createSeatNotifier } from '#cloud/server/billing'
 import { decodeJwt, exportPKCS8, generateKeyPair } from 'jose'
 
@@ -16,16 +17,7 @@ describe('seat notices to billing', () => {
         .values({ id: accountId, name: 'Owner', email: 'owner@example.com', emailVerified: true })
         .execute()
       const { privateKey } = await generateKeyPair('ES256', { extractable: true })
-      const config = parseCloudServerConfig({
-        deployment: 'self-hosted',
-        publicURL: 'http://localhost:8787',
-        databaseURL: 'postgresql://test:test@localhost/test',
-        authSecret: 'integration-test-secret-at-least-32-characters',
-        s3Endpoint: 'http://localhost:9000',
-        s3Region: 'us-east-1',
-        s3Bucket: 'openpencil',
-        s3AccessKeyId: 'openpencil',
-        s3SecretAccessKey: 'openpencil-secret',
+      const config = cloudTestConfig({
         servicesEndpoint: 'https://services.example.com',
         servicesSigningKey: await exportPKCS8(privateKey)
       })

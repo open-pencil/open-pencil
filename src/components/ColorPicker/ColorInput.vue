@@ -4,7 +4,7 @@ import { computed, normalizeClass, useAttrs } from 'vue'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import type { OkHCLControls } from '@open-pencil/vue/controls/color-model'
 import { ColorInputRoot } from '@open-pencil/vue/primitives/ColorPicker'
-import { inputValue } from '@open-pencil/vue/shared/dom-events'
+import { inputValue, resetInputValue } from '@open-pencil/vue/shared/dom-events'
 
 import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
 import PaintField from '@/components/inputs/PaintField.vue'
@@ -64,7 +64,12 @@ const hexSize = computed(() => (tone === 'form' ? 'text-xs' : 'text-2xs'))
             ]"
             :value="hex"
             maxlength="6"
-            @change="actions.updateFromHex(inputValue($event))"
+            @change="
+              (event: Event) => {
+                actions.updateFromHex(inputValue(event))
+                resetInputValue(event, hex)
+              }
+            "
           />
           <span v-else :class="['min-w-0 flex-1 truncate font-mono text-muted', hexSize]">
             {{ hex }}

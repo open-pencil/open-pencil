@@ -1,17 +1,16 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtemp } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { runCLI } from '#cli-tests/helpers/run'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import { firstPageId, makeSceneGraph } from '@open-pencil/test-support/scene'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 setDefaultTimeout(30_000)
 
 test('a command that fails prints one line and exits with status 1, without a stack trace', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'open-pencil-failures-'))
+  const dir = await temporaryFolder('failures')
   const figPath = join(dir, 'card.fig')
   const graph = makeSceneGraph('Page')
   graph.createNode('FRAME', firstPageId(graph), { name: 'Card', width: 120, height: 80 })

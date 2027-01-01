@@ -7,6 +7,7 @@ import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
@@ -70,8 +71,7 @@ describe('slots round trip', () => {
     const before = layers(graph, page.id)
     graph.updateNode(target.id, { x: target.x + 37 })
     releaseFigPopulationWorker(graph)
-    const exported = await exportFigFile(graph)
-    const reopened = await parseFigFile(exported.slice().buffer)
+    const reopened = await reopenFig(graph)
     const reopenedPage = reopened.getPages().find((candidate) => candidate.name === 'Slots fixture')
     if (!reopenedPage) throw new Error('Missing reopened slots fixture page')
     expect(layers(reopened, reopenedPage.id)).toEqual(before)

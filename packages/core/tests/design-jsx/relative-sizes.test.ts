@@ -5,6 +5,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { syncInstances } from '@open-pencil/scene-graph/instances'
 import { layoutSizing, type LayoutSizingAxis } from '@open-pencil/scene-graph/layout'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { renderJSX } from '#core/design-jsx'
 import { computeAllLayouts } from '#core/layout'
@@ -13,11 +14,7 @@ async function rendered(jsx: string) {
   const graph = new SceneGraph()
   const [screen] = await renderJSX(graph, jsx)
   computeAllLayouts(graph)
-  const named = (name: string) => {
-    const node = [...graph.nodes.values()].find((candidate) => candidate.name === name)
-    if (!node) throw new Error(`No ${name}`)
-    return node
-  }
+  const named = (name: string) => layerNamed(graph, name)
   return { graph, screen, named }
 }
 

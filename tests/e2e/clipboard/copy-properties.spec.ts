@@ -1,6 +1,7 @@
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { getPageChildCount } from '#tests/helpers/store'
 const editor = useEditorSetup()
 
 const SOURCE = { x: 100, y: 150, width: 120, height: 80 }
@@ -46,14 +47,6 @@ function selectedLook() {
   })
 }
 
-function layerCount() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).length
-  })
-}
-
 test('Alt+Cmd+C then Alt+Cmd+V moves the look of one layer to another, in one undo step', async () => {
   const sourceId = await drawRects()
   const before = expectDefined(await selectedLook(), 'target look')
@@ -69,10 +62,10 @@ test('Alt+Cmd+C then Alt+Cmd+V moves the look of one layer to another, in one un
   await expect.poll(selectedLook).toEqual({ id: before.id, cornerRadius: 12, opacity: 0.5 })
 
   // Paste skips what Copy properties wrote, as in Figma.
-  const layers = await layerCount()
+  const layers = await getPageChildCount(editor.page)
   await editor.page.keyboard.press('ControlOrMeta+KeyV')
   await editor.canvas.waitForRender()
-  expect(await layerCount()).toBe(layers)
+  expect(await getPageChildCount(editor.page)).toBe(layers)
 
   await editor.page.keyboard.press('ControlOrMeta+KeyZ')
   await editor.canvas.waitForRender()

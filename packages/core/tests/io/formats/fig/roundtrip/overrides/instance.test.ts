@@ -1,12 +1,12 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { hasInstanceOverride, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 
 beforeAll(async () => {
@@ -30,7 +30,7 @@ test('instance style overrides come back as overrides after saving and reopening
   })
   recordInstanceOverride(graph, label.id, ['letterSpacing', 'styleRuns'])
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const reopened = await reopenFig(graph)
   const nodes = [...reopened.getAllNodes()]
   const copy = expectDefined(
     nodes.find((node) => node.type === 'INSTANCE'),
@@ -83,7 +83,7 @@ test('an arc, point count, and star inner radius an instance overrides survive s
   graph.updateNode(star.id, { starInnerRadius: 0.2 })
   recordInstanceOverride(graph, star.id, ['starInnerRadius'])
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const reopened = await reopenFig(graph)
   const copy = expectDefined([...reopened.getAllNodes()].find((node) => node.type === 'INSTANCE'))
   const [reopenedEllipse, reopenedPolygon, reopenedStar] = reopened.getChildren(copy.id)
 
@@ -111,7 +111,7 @@ test('an ellipse an instance makes whole again stays whole after saving', async 
   graph.updateNode(ellipse.id, { arcData: null })
   recordInstanceOverride(graph, ellipse.id, ['arcData'])
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const reopened = await reopenFig(graph)
   const copy = expectDefined([...reopened.getAllNodes()].find((node) => node.type === 'INSTANCE'))
   const { endingAngle } = expectDefined(reopened.getChildren(copy.id)[0].arcData)
 
@@ -135,7 +135,7 @@ test('an instance text the plugin API sets to truncate keeps truncating after re
     ['textTruncation', 'textAutoResize'].map((field) => hasInstanceOverride(graph, label.id, field))
   ).toEqual([true, false])
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const reopened = await reopenFig(graph)
   const copy = expectDefined([...reopened.getAllNodes()].find((node) => node.type === 'INSTANCE'))
   const [reopenedLabel] = reopened.getChildren(copy.id)
   expect(reopenedLabel).toMatchObject({ textAutoResize: 'NONE', textTruncation: 'ENDING' })
@@ -163,7 +163,7 @@ test('an instance that clears its component’s fill style keeps it cleared afte
   graph.updateNode(box.id, { fillStyleId: null })
   recordInstanceOverride(graph, box.id, ['fillStyleId', 'fills'])
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const reopened = await reopenFig(graph)
   const nodes = [...reopened.getAllNodes()]
   const copy = expectDefined(nodes.find((node) => node.type === 'INSTANCE'))
   const component = expectDefined(nodes.find((node) => node.type === 'COMPONENT'))
@@ -194,7 +194,7 @@ test('an instance text that sets its own leading trim keeps it after reopening',
   if (proxy.type !== 'TEXT') throw new Error('Expected the label')
   proxy.leadingTrim = 'CAP_HEIGHT'
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const reopened = await reopenFig(graph)
   const copy = expectDefined([...reopened.getAllNodes()].find((node) => node.type === 'INSTANCE'))
   const [reopenedLabel] = reopened.getChildren(copy.id)
   expect([reopenedLabel.leadingTrim, reopenedLabel.textStyleId ?? null]).toEqual([

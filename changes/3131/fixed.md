@@ -1,0 +1,18 @@
+- A text edit that only changes a range's link, case, or font face is recorded and can be undone (#3131).
+- Editing a path keeps each region's own paints (#3131).
+- Preview no longer hangs on instances whose state links loop (#3131).
+- A script that sets a layer's OkHCL color detaches the layer from its paint style (#3131).
+- Inline styles keep a semicolon inside `url()` or a quoted string, in HTML and JSX import, SVG icons, and draw.io labels (#3131).
+- A `.fig` file cut short is reported as corrupted instead of opening partly (#3131).
+- Typing an invalid hex into a fill, stroke, or gradient stop keeps the paint's color (#3131).
+- A gradient stop, an easing handle, and a comment pin go back when the system cancels the drag (#3131).
+- Script fallback fonts are looked for again after a lookup that found none (#3131).
+- The layout tools offer only the alignment, grow, and self-alignment values they can set (#3131).
+- A design JSX checklist paragraph accepts `checked` (#3131).
+- A Cloud save is retried when its error only mentions 401 or 403 in its text (#3131).
+- Changing chat, update, and file settings no longer breaks saving preferences (#3131).
+- The ChatGPT sign-in spinner respects reduced motion, and the loading screen's progress count is translated (#3131).
+- A design token archive that unpacks past 100 MB is refused (#3131).
+- Cloud keeps one administrator when two demote or suspend each other at the same moment (#3131).
+- `openpencil export` reports the size of a text export in bytes (#3131).
+- The desktop app cancels a page render asked to stop before it starts, and reads an agent companion's output while it runs (#3131).

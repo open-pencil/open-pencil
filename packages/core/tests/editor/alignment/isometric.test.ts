@@ -1,27 +1,16 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { pick } from 'es-toolkit'
 
-import { createEditor, type Editor } from '@open-pencil/core'
 import { ISOMETRIC_FACES, isometricFace, takesSkew } from '@open-pencil/core/geometry'
 import { getWorldHandles, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-
-const opened: Editor[] = []
-afterEach(() => {
-  for (const editor of opened.splice(0)) editor.dispose()
-})
-
-function openEditor(): Editor {
-  const editor = createEditor()
-  opened.push(editor)
-  return editor
-}
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 describe('isometric faces', () => {
   test('three equal squares join into a cube', () => {
-    const editor = openEditor()
+    const editor = openTestEditor()
     const { graph } = editor
     const faces = (['top', 'left', 'right'] as const).map((face) => {
       const { id } = graph.createNode('FRAME', editor.state.currentPageId, {
@@ -60,7 +49,7 @@ describe('isometric faces', () => {
   })
 
   test('hold a mirrored layer in the same outline', () => {
-    const editor = openEditor()
+    const editor = openTestEditor()
     const { graph } = editor
     for (const face of ['top', 'left', 'right'] as const) {
       const outlines = [{}, { flipX: true }, { flipY: true }, { flipX: true, flipY: true }].map(
@@ -82,7 +71,7 @@ describe('isometric faces', () => {
   })
 
   test('fit the group around a layer, and undo fits it back', () => {
-    const editor = openEditor()
+    const editor = openTestEditor()
     const { graph } = editor
     const { id } = graph.createNode('RECTANGLE', editor.state.currentPageId, {
       width: 100,
@@ -103,7 +92,7 @@ describe('isometric faces', () => {
   })
 
   test('leave a layer inside an instance to its component', () => {
-    const editor = openEditor()
+    const editor = openTestEditor()
     const { graph } = editor
     const page = editor.state.currentPageId
     const component = graph.createNode('COMPONENT', page, {})
@@ -118,7 +107,7 @@ describe('isometric faces', () => {
   })
 
   test('is one undo step, and lays flat again', () => {
-    const editor = openEditor()
+    const editor = openTestEditor()
     const { id } = editor.graph.createNode('FRAME', editor.state.currentPageId, { rotation: 10 })
     const turn = () => {
       const node = editor.graph.getNode(id)

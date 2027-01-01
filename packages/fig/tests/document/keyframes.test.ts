@@ -5,6 +5,7 @@ import { materializeDocument } from '#fig/document/materialize'
 import type { NodeChange, VariableDataEntry } from '@open-pencil/kiwi/fig/codec'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 const INTERNAL = guid(2, 20000001)
 
@@ -67,14 +68,7 @@ function track(localID: number, position: string, keyframes: NodeChange[]): Node
 /** A frame whose box moves, fades and changes colour, as Figma saves Motion (2026-12-01 capture). */
 function records(): NodeChange[] {
   return [
-    { guid: guid(0, 0), type: 'DOCUMENT', phase: 'CREATED', name: 'Document' },
-    {
-      guid: guid(1, 0),
-      type: 'CANVAS',
-      phase: 'CREATED',
-      name: 'Page',
-      parentIndex: { guid: guid(0, 0), position: '!' }
-    },
+    ...pageRecords({ sessionID: 0, name: 'Page', fields: { phase: 'CREATED' } }),
     {
       guid: INTERNAL,
       type: 'CANVAS',

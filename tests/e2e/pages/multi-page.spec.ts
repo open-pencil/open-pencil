@@ -1,6 +1,6 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { currentPageId, listPages } from '#tests/helpers/pages'
-import { getPageChildren } from '#tests/helpers/store'
+import { getPageChildCount } from '#tests/helpers/store'
 
 const editor = useEditorSetup()
 
@@ -10,10 +10,6 @@ function getPages() {
 
 function getCurrentPageId() {
   return currentPageId(editor.page)
-}
-
-async function getPageChildCount() {
-  return (await getPageChildren(editor.page)).length
 }
 
 function pagesPanel() {
@@ -65,14 +61,14 @@ test('new page is auto-selected', async () => {
 })
 
 test('new page is empty', async () => {
-  expect(await getPageChildCount()).toBe(0)
+  expect(await getPageChildCount(editor.page)).toBe(0)
 })
 
 test('drawing on new page adds nodes only to it', async () => {
   await editor.canvas.drawRect(100, 100, 80, 60)
   await editor.canvas.waitForRender()
 
-  expect(await getPageChildCount()).toBe(1)
+  expect(await getPageChildCount(editor.page)).toBe(1)
 })
 
 test('switching to first page shows its content', async () => {
@@ -85,14 +81,14 @@ test('switching to first page shows its content', async () => {
 })
 
 test('first page has no shapes (we never drew on it)', async () => {
-  expect(await getPageChildCount()).toBe(0)
+  expect(await getPageChildCount(editor.page)).toBe(0)
 })
 
 test('switching back to second page shows its shape', async () => {
   await pageItems().nth(1).click()
   await editor.canvas.waitForRender()
 
-  expect(await getPageChildCount()).toBe(1)
+  expect(await getPageChildCount(editor.page)).toBe(1)
 })
 
 test('add a third page', async () => {

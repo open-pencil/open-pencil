@@ -7,6 +7,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { appendAll } from '@open-pencil/std/arrays'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 test('selected-page assembly excludes unrelated content but keeps cross-page components', () => {
   const changes: NodeChange[] = [
@@ -60,12 +61,7 @@ async function enclosedComponentArchive(
   extra: NodeChange[] = []
 ): Promise<ArrayBuffer> {
   const records: NodeChange[] = [
-    { guid: guid(1), type: 'DOCUMENT' },
-    {
-      guid: guid(2),
-      type: 'CANVAS',
-      parentIndex: { guid: guid(1), position: '!' }
-    },
+    ...pageRecords({ document: 1, page: 2 }),
     {
       guid: guid(10),
       type: 'INSTANCE',
@@ -213,12 +209,7 @@ test.each([false, true])(
   'loads a page whose instance encloses a layer deleted inside a frame of its component (resumed: %p)',
   async (resumed) => {
     const bytes = await figArchiveOf([
-      { guid: guid(1), type: 'DOCUMENT' },
-      {
-        guid: guid(2),
-        type: 'CANVAS',
-        parentIndex: { guid: guid(1), position: '!' }
-      },
+      ...pageRecords({ document: 1, page: 2 }),
       {
         guid: guid(3),
         type: 'CANVAS',

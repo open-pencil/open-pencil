@@ -5,6 +5,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { instanceLayerId } from '@open-pencil/scene-graph/instances'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 describe('importClipboardNodes: instance children', () => {
   it('expands pasted instance children so a later component sync does not duplicate them', () => {
@@ -17,13 +18,7 @@ describe('importClipboardNodes: instance children', () => {
     // expands the child from the component under the id its path names, so the rename
     // cannot defeat a later sync.
     const nodeChanges = [
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', name: 'Doc' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        name: 'Page'
-      },
+      ...pageRecords({ sessionID: 0, name: 'Page' }),
       {
         guid: { sessionID: 1, localID: 10 },
         parentIndex: { guid: { sessionID: 0, localID: 1 }, position: '!' },

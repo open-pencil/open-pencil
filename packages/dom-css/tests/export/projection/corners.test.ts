@@ -2,25 +2,16 @@ import { describe, expect, test } from 'bun:test'
 
 import { scriptedStyle } from '#dom-css/supports'
 
-import {
-  sceneNodeToDesignDocument,
-  splitSupported,
-  type DesignElement,
-  type DesignNode
-} from '@open-pencil/dom-css/export'
+import { sceneNodeToDesignDocument, splitSupported } from '@open-pencil/dom-css/export'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
-
-function element(node: DesignNode | undefined): DesignElement {
-  if (node?.type !== 'element') throw new Error('Expected an element')
-  return node
-}
+import { expectElement } from '@open-pencil/test-support/dom-css'
 
 function exportedLayer(props: Partial<SceneNode>) {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   const card = graph.createNode('FRAME', page.id, { width: 400, height: 300, ...props })
-  return element(sceneNodeToDesignDocument(graph, card.id).children[0])
+  return expectElement(sceneNodeToDesignDocument(graph, card.id).children[0])
 }
 
 /** A layer's style for every browser, and what only those with `corner-shape` take. */
@@ -97,7 +88,7 @@ describe('smoothed corners', () => {
     ]
     const carrier = (cornerSmoothing: number) =>
       splitSupported(
-        element(exportedLayer({ cornerRadius: 40, cornerSmoothing, effects }).children[0])
+        expectElement(exportedLayer({ cornerRadius: 40, cornerSmoothing, effects }).children[0])
           .inlineStyle
       )
     expect(carrier(0.6).plain['border-radius']).toBe('inherit')
@@ -121,7 +112,7 @@ describe('smoothed corners', () => {
         keyframeTracks: { [field]: { operation: 'SET', keyframes: [at(0, from), at(1, to)] } }
       })
       const document = sceneNodeToDesignDocument(graph, card.id)
-      const { plain, supported } = splitSupported(element(document.children[0]).inlineStyle)
+      const { plain, supported } = splitSupported(expectElement(document.children[0]).inlineStyle)
       const rule = (animation: string | undefined) =>
         document.keyframes?.find((each) =>
           each.startsWith(`@keyframes ${animation?.split(' ')[0]} `)

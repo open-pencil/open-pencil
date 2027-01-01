@@ -28,6 +28,7 @@
   "preparationDrawingShaders": "Dibujando sombreadores",
   "preparationDrawingComponents": "Dibujando componentes",
   "preparationPreparingRender": "Preparando el lienzo",
+  "preparationProgress": "{completed} de {total}",
   "importToCanvas": "Importar al lienzo",
   "openURLHeading": "Abrir desde URL",
   "openURLDescription": "Una página web se abre como capas; una imagen o un archivo de diseño, tal como es.",

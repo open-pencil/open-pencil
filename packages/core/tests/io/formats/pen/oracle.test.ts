@@ -22,6 +22,7 @@ import { computeAllLayouts } from '@open-pencil/core/layout'
 import { fontManager, prepareGraphFonts, WEB_FONT_PROVIDER_IDS } from '@open-pencil/core/text'
 import { parsePenDocument, penPages } from '@open-pencil/pen'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { routeStub } from '@open-pencil/test-support/fetch'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 import { iconSetSchema } from '#core/icons/schema'
@@ -52,15 +53,15 @@ const source = await Bun.file(join(ORACLES, manifest.document)).text()
 const googleIndexSchema = v.pipe(v.string(), v.parseJson(), v.record(v.string(), v.string()))
 
 /** Google's recorded answers for the Material Symbols the probes draw, served back by URL. */
-async function recordedGoogle(input: RequestInfo | URL): Promise<Response> {
+const recordedGoogle = routeStub(async (url) => {
   const index = v.parse(
     googleIndexSchema,
     await Bun.file(join(ORACLES, 'google', 'index.json')).text()
   )
-  const file = index[input instanceof Request ? input.url : String(input)]
+  const file = index[url.href]
   if (!file) return new Response(null, { status: 404 })
   return new Response(await Bun.file(join(ORACLES, 'google', file)).arrayBuffer())
-}
+})
 
 /** Icons from the recorded Iconify sets and Google answers only. */
 function recordedIcons() {
@@ -68,9 +69,7 @@ function recordedIcons() {
     sources: [
       {
         prefixes: MATERIAL_SYMBOLS_PREFIXES,
-        provider: createMaterialSymbolsProvider(
-          Object.assign(recordedGoogle, { preconnect: fetch.preconnect })
-        )
+        provider: createMaterialSymbolsProvider(recordedGoogle)
       }
     ],
     fallback: createIconifyProvider({

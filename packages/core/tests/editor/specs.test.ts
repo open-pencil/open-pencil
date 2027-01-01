@@ -1,22 +1,16 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import type { createEditor } from '@open-pencil/core'
 import { renderTree } from '@open-pencil/core/design-jsx'
 import { readSpecMarkdown } from '@open-pencil/core/specs'
 import { Component, ComponentSet, property, Text } from '@open-pencil/design-jsx'
 import { generatedFrameOwner } from '@open-pencil/scene-graph/generated'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
-
-/** Editors a test made, disposed after it so none stays subscribed to the shared font events. */
-const editors: ReturnType<typeof createEditor>[] = []
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.dispose()
-})
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 /** A spec in a new editor, its blocks drawn from `markdown`. */
 async function setup(markdown: string) {
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = openTestEditor()
   const pageId = editor.graph.getPages()[0].id
   const spec = await editor.placeSpecMarkdown(pageId, { x: 0, y: 0 }, markdown)
   return { editor, spec }
@@ -66,8 +60,7 @@ describe('a spec block records the Markdown Comark writes from its text', () => 
 
 /** A spec holding a Secondary button, in an editor that has the Button set. */
 async function buttonSpec() {
-  const editor = createEditor()
-  editors.push(editor)
+  const editor = openTestEditor()
   await renderTree(
     editor.graph,
     ComponentSet({

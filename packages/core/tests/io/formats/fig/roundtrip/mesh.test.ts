@@ -12,7 +12,7 @@ import {
 } from '@open-pencil/scene-graph/mesh'
 import { stillContentKey } from '@open-pencil/scene-graph/paints'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 
 setDefaultTimeout(60_000)
 
@@ -42,7 +42,7 @@ function meshDocument() {
 }
 
 async function readMeshLayer(bytes: Uint8Array) {
-  const read = await parseFigFile(bytes.buffer as ArrayBuffer)
+  const read = await parseFigFile(bytes.slice().buffer)
   const layer = expectDefined(
     collectAllNodes(read).find((candidate) => candidate.name === 'Mesh'),
     'mesh layer'
