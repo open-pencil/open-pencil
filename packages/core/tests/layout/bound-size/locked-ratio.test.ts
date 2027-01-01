@@ -137,6 +137,21 @@ test.each<[string, Setup['transform']]>([
   expect(locked).toMatchObject({ ...transform })
 })
 
+test.each<[string, BoundSides, number]>([
+  ['one side resized', { width: [40, 40.002], height: [20, 20.0009] }, 23],
+  ['neither side resized', { width: [40, 40.0009], height: [20, 19.9991] }, 25]
+])('bindings a hair off the size keep the ratio by their own values, %s', (_, bound, x) => {
+  const { locked, setMode } = boundLayers({
+    frame: { width: [100, 130], height: [100, 110] },
+    size: [40, 20],
+    constraints: ['CENTER', 'SCALE'],
+    bound
+  })
+
+  setMode(1)
+  expectClose(boxOf(locked), [x, 11, 40, 20], FIGMA_DIGITS)
+})
+
 const comesBack: [string, Setup, places: [x: number, y: number][]][] = [
   [
     'whose stretch passes zero on the way back',

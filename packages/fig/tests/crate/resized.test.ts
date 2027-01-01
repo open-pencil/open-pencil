@@ -297,6 +297,23 @@ test('a locked layer keeps the size its binding gives again in both readers, as 
 })
 
 test.each([
+  ['one side resized', { WIDTH: 40.002, HEIGHT: 20.0009 }, [23, 11, 40, 20]],
+  ['neither side resized', { WIDTH: 40.0009, HEIGHT: 19.9991 }, [25, 11, 40, 20]]
+])(
+  'bindings a hair off the saved size keep the ratio by their own values in both readers, %s',
+  async (_, bound, place) => {
+    const [{ locked }] = await lockedAndFree(
+      [40, 20],
+      [['CENTER', 'SCALE']],
+      { from: [100, 100], to: [130, 110] },
+      bound
+    )
+
+    expect(locked).toEqual(place)
+  }
+)
+
+test.each([
   ['turned', { m00: 0, m01: -1, m02: 47.5, m10: 1, m11: 0, m12: 17.5 }, false],
   ['mirrored', { m00: -1, m01: 0, m02: 40, m10: 0, m11: 1, m12: 10 }, true]
 ])('a %s locked layer is not moved by its ratio in either reader', async (_, transform, flipX) => {

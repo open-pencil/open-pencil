@@ -154,15 +154,15 @@ function recordBoundSides(
   graph: SceneGraph,
   node: SceneNode,
   sizeBindings: SizeBindings,
-  keptSides: ReadonlySet<SizeField>,
+  unresized: Partial<Record<SizeField, number>>,
   overridden: (field: SizeField) => boolean
 ) {
-  const resized = sizeBindings.resizes.get(node.id)?.updates ?? {}
+  const values = { ...unresized, ...sizeBindings.resizes.get(node.id)?.updates }
   const sides = boundSides(
     graph,
     node,
-    SIZE_FIELD_NAMES.filter((side) => keptSides.has(side) || side in resized),
-    [node, { ...pick(node, SIZE_FIELD_NAMES), ...resized }],
+    SIZE_FIELD_NAMES.filter((side) => side in values),
+    [node, { ...pick(node, SIZE_FIELD_NAMES), ...values }],
     overridden
   )
   if (sides) {
@@ -196,7 +196,7 @@ export function applyDocumentLayoutBindings(
     // An instance's size overrides, recorded on its outermost instance, win over the binding.
     const overridden = (field: SizeField) => hasLayerOverride(graph, node, field)
     const locksRatio = enforcedAspectRatio(node) !== null
-    const keptSides = new Set<SizeField>()
+    const unresized: Partial<Record<SizeField, number>> = {}
     for (const field in node.boundVariables) {
       if (isSizeField(field) && saved.sizes.has(node.id)) continue
       if (isSizeField(field) && overridden(field)) continue
@@ -206,7 +206,7 @@ export function applyDocumentLayoutBindings(
       if (!updates) continue
       if (isSizeField(field) && sameSize(boundSide(node, field), effectiveValue)) {
         if (locksRatio) {
-          keptSides.add(field)
+          unresized[field] = effectiveValue
         } else {
           addSizeField(sizeBindings.leftToConstraints, node.id, field)
         }
@@ -227,7 +227,7 @@ export function applyDocumentLayoutBindings(
       }
       bindings.push(binding)
     }
-    recordBoundSides(graph, node, sizeBindings, keptSides, overridden)
+    recordBoundSides(graph, node, sizeBindings, unresized, overridden)
   }
   const parentsFirst = sortBy(bindings, [({ node }) => depthOf(graph, node)])
   for (const { node, field, updates } of parentsFirst) {
