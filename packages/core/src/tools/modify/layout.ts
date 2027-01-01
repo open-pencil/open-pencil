@@ -61,7 +61,7 @@ export const setLayout = defineTool({
     const node = figma.getNodeById(args.id)
     if (!node) return nodeNotFound(args.id)
 
-    const raw = graphOf(figma).getNode(args.id)
+    const raw = graphOf(figma).getNode(node.id)
     if (!args.direction && raw?.layoutMode === 'NONE') {
       return {
         error: 'Frame has no auto-layout. Pass direction ("HORIZONTAL" or "VERTICAL") to enable it.'

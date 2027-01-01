@@ -1,8 +1,14 @@
-import type { ClipboardNodeTree } from '#core/editor/clipboard/snapshot'
+import { clipboardLayers, type ClipboardNodeTree } from '#core/editor/clipboard/snapshot'
 
-/** A clipboard tree's layers, the root first. */
-export function clipboardLayers(tree: ClipboardNodeTree): ClipboardNodeTree[] {
-  return [tree, ...(tree.children ?? []).flatMap(clipboardLayers)]
+/** The layers of `tree` that match, none of them inside another that does. */
+export function outermostLayers(
+  tree: ClipboardNodeTree,
+  matches: (layer: ClipboardNodeTree) => boolean
+): ClipboardNodeTree[] {
+  if (matches(tree)) {
+    return [tree]
+  }
+  return (tree.children ?? []).flatMap((child) => outermostLayers(child, matches))
 }
 
 export function separateDependencies(

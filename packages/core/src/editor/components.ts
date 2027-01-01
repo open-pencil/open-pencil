@@ -11,9 +11,14 @@ import { createSlotAuthoringActions } from './components/slots/authoring'
 import { createVariantActions } from './components/variants'
 import { applyVariantProperties, variantSetProps } from './components/variants/set'
 import { recordEdit } from './history/edit'
+import { canBecomeMainComponents } from './structure/container-wrap'
 import type { EditorContext } from './types'
 
 export function createComponentActions(ctx: EditorContext) {
+  function canCreateComponentFrom(selectedNodes: readonly SceneNode[]): boolean {
+    return selectedNodes.length > 0 && canBecomeMainComponents(ctx.graph, selectedNodes)
+  }
+
   function createComponentFromSelection(
     selectedNodes: SceneNode[],
     wrapSelectionInContainer: (
@@ -22,7 +27,7 @@ export function createComponentActions(ctx: EditorContext) {
       extra?: Partial<SceneNode>
     ) => string | null
   ) {
-    if (selectedNodes.length === 0) return
+    if (!canCreateComponentFrom(selectedNodes)) return
 
     if (selectedNodes.length === 1) {
       const node = selectedNodes[0]
@@ -70,6 +75,7 @@ export function createComponentActions(ctx: EditorContext) {
   )
 
   return {
+    canCreateComponentFrom,
     createComponentFromSelection,
     createComponentSetFromComponents,
     ...instanceActions,

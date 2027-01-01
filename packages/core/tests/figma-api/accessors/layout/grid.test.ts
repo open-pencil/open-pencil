@@ -426,7 +426,7 @@ describe('hidden layers in a grid', () => {
   })
 })
 
-test('a copy inside an instance leaves the instance’s own cells and tracks alone', () => {
+test('a copy of a layer in an instance lands beside it and leaves its cells and tracks alone', () => {
   const api = createAPI()
   const component = api.createComponent()
   component.layoutMode = 'GRID'
@@ -440,5 +440,5 @@ test('a copy inside an instance leaves the instance’s own cells and tracks alo
   const before = structuredClone(own())
   const copy = instance.children[0].clone()
   expect(own()).toEqual(before)
-  expect(cell(copy)).toEqual([1, 0])
+  expect(copy.parent?.id).toBe(instance.parent?.id)
 })

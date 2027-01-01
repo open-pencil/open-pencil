@@ -34,6 +34,7 @@ import { isTreeNode } from '../tree'
 import type { TreeNode } from '../tree'
 import { isVariable } from '../variables'
 import { requireVariableId, resolveForLayer, variableModes } from '../variables/graph'
+import { createElementLayer } from './layer'
 import type { RenderOrder } from './order'
 import { applyBindings, layerMetadata, preparePropsForRender } from './props'
 import { resolvedArtworkShares, sizedToShares } from './shares'
@@ -543,7 +544,10 @@ async function renderNodeContent<Artwork>(
         context,
         context?.markdown
       )
-      const created = sizedToShares(graph, graph.createNode(nodeType, elementParentId, overrides))
+      const created = sizedToShares(
+        graph,
+        createElementLayer(graph, nodeType, elementParentId, overrides)
+      )
       context?.created.push(created.id)
       applyBindings(graph, created.id, bindings)
       placeVectorPaths(graph, created, element.props, (network) => services.vectorBounds(network))
@@ -577,7 +581,7 @@ async function renderNodeContent<Artwork>(
     context,
     context?.markdown
   )
-  const node = sizedToShares(graph, graph.createNode(nodeType, parentId, overrides))
+  const node = sizedToShares(graph, createElementLayer(graph, nodeType, parentId, overrides))
   context?.created.push(node.id)
   applyBindings(graph, node.id, bindings)
   placeVectorPaths(graph, node, tree.props, (network) => services.vectorBounds(network))

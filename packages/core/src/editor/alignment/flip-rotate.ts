@@ -71,8 +71,9 @@ export function createFlipRotateActions(ctx: EditorContext) {
       nodes.map((node) => [node.id, face ? isometricTurn(face, node) : { rotation: 0, skew: 0 }])
     )
     ctx.undo.runBatch('Isometric', () => {
-      if (!prepareSlotEdits(ctx, compact(nodes.map((node) => node.parentId)))) return
-      turnNodes(turns, 'Isometric')
+      const currentId = prepareSlotEdits(ctx, compact(nodes.map((node) => node.parentId)))
+      if (!currentId) return
+      turnNodes(new Map([...turns].map(([id, turn]) => [currentId(id), turn])), 'Isometric')
     })
   }
 

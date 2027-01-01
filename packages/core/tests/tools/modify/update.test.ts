@@ -1,4 +1,6 @@
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
+
+import { disposeCardEditors, nestedSlotCard } from '#core-tests/helpers/slot-card'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -8,6 +10,7 @@ import { updateNode } from '#core/tools/modify/update'
 
 // Text edits need the text's font loaded, as in Figma; this file must not rely on another's.
 beforeAll(() => registerTestFont())
+afterEach(disposeCardEditors)
 
 describe('update_node', () => {
   test('rotates and locks a layer', async () => {
@@ -91,4 +94,13 @@ describe('update_node', () => {
     expect(wider).toEqual({ id: text.id, updated: ['size', 'textAutoResize'] })
     expect(text.textAutoResize).toBe('HEIGHT')
   })
+})
+
+test('update_node writes to a layer named by the id it had before a slot edit', async () => {
+  const { graph, figma, idOf } = await nestedSlotCard()
+  const id = idOf('Second')
+  figma.getNodeById(idOf('Default'))?.remove()
+  expect(idOf('Second')).not.toBe(id)
+  await updateNode.execute(figma, { id, skew: 10, font_size: 30, font_weight: 700 })
+  expect(graph.getNode(idOf('Second'))).toMatchObject({ skew: 10, fontSize: 30, fontWeight: 700 })
 })

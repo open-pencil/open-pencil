@@ -50,6 +50,23 @@ import {
 } from './synced-fields'
 
 export { canCreateInstance, createsComponentCycle, cycleSafeParent } from './cycles'
+export {
+  canHoldMainComponents,
+  canMoveLayerInto,
+  isComponentOrSet,
+  layerSafeParent,
+  mainComponentsInInstances,
+  mainSafeParent,
+  outermostMainComponents,
+  putsMainInInstance
+} from './main-placement'
+export {
+  createInstanceLike,
+  shownMainComponent,
+  takenCopyOverrides,
+  turnComponentsIntoFrames,
+  turnCopiesIntoInstances
+} from './component-copies'
 export { keepUsedMainComponents, unusedKeptComponents, usedMainComponents } from './deleted'
 export { hasInstanceOverride } from './enclosing-overrides'
 export { findInstanceAncestor, instanceMainComponent } from './main-component'
@@ -75,6 +92,7 @@ export { refreshInteractions } from './interactions'
 export { propertyDrivenFields } from './assignments'
 export { copyLayerTrees } from './copy-trees'
 export { renameKeptOverrides } from './kept-overrides'
+export { followRenames, trackRenames, type CurrentId } from './renames'
 export { renameRemovedCopies } from './copies'
 export { completeGeneratedCopy } from './generated-copies'
 export { clonedLayerIds, clonedLayerOverrides } from './clone-tree'

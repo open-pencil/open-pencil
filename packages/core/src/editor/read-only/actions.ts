@@ -8,6 +8,8 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   // Reads
   'acceptingParent',
   'acceptsChildren',
+  'canAddVariant',
+  'canCreateComponentFromSelection',
   'canDistributeNodes',
   'canUngroupSelection',
   'canWrapSelectionInSection',

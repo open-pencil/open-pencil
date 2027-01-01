@@ -2,11 +2,12 @@ import * as v from 'valibot'
 
 import { nodeId, type NodeProxyInternals, type ProxyThis } from '#core/figma-api/accessors/utils'
 import { graphOf } from '#core/figma-api/graph'
+import { holdId, type HeldId } from '#core/figma-api/held-ids'
 import type { FigmaNodeProxy, NodeProxyHost } from '#core/figma-api/proxy'
 import { parseFigma } from '#core/figma-api/validation'
 
-/** Each API's selection on every page a script set one on, by layer ID. */
-const selections = new WeakMap<NodeProxyHost, Map<string, string[]>>()
+/** Each API's selection on every page a script set one on. */
+const selections = new WeakMap<NodeProxyHost, Map<string, HeldId[]>>()
 
 function hostOf(target: ProxyThis, internals: NodeProxyInternals): NodeProxyHost {
   return target[internals.api] as NodeProxyHost
@@ -24,7 +25,8 @@ export function installPageSelection(target: object, internals: NodeProxyInterna
     enumerable: true,
     get(this: ProxyThis): readonly FigmaNodeProxy[] {
       const host = hostOf(this, internals)
-      const ids = selections.get(host)?.get(nodeId(this, internals)) ?? []
+      const held = selections.get(host)?.get(nodeId(this, internals)) ?? []
+      const ids = held.map(({ current }) => current)
       return Object.freeze(ids.filter((id) => onPage(this, id)).map((id) => host.wrapNode(id)))
     },
     set(this: ProxyThis, value: unknown) {
@@ -35,8 +37,9 @@ export function installPageSelection(target: object, internals: NodeProxyInterna
           'in set_selection: The selection of a page can only include nodes in that page'
         )
       const host = hostOf(this, internals)
-      const pages = selections.get(host) ?? new Map<string, string[]>()
-      selections.set(host, pages.set(nodeId(this, internals), ids))
+      const pages = selections.get(host) ?? new Map<string, HeldId[]>()
+      const held = ids.map((id) => holdId(graphOf(this), id))
+      selections.set(host, pages.set(nodeId(this, internals), held))
     }
   })
 }

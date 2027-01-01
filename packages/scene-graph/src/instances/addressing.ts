@@ -189,11 +189,14 @@ export function componentLayerAt(
   const source = graph.getNode(tail.length === 0 ? head : instanceLayerId(head, tail))
   if (source) return source
   // A layer of an instance's own inside the component, such as slot content its component gave
-  // it, is not a copy: its path crosses the instances holding it before naming it.
+  // it, is not a copy: its path crosses the instances holding it before naming it. A path through
+  // a component, whose copy a claimed slot turned into an instance, goes on from that component.
   for (let held = 1; held < path.length; held++) {
     const [first, ...rest] = path.slice(held)
     const candidate = graph.getNode(rest.length === 0 ? first : instanceLayerId(first, rest))
-    if (candidate && isEqual(layerSegments(graph, candidate), path)) return candidate
+    if (!candidate) continue
+    const startsInComponent = graph.getNode(path[held - 1])?.type === 'COMPONENT'
+    if (startsInComponent || isEqual(layerSegments(graph, candidate), path)) return candidate
   }
   return undefined
 }
@@ -215,13 +218,16 @@ export function instanceLayerLineage(graph: SceneGraph, node: SceneNode): SceneN
 /**
  * What the layers a copy derives from override, nearest first: a tab's label its Tabs instance
  * sets inside a Dialog component, say. A copy shows those values through the layers it copies.
+ * Layers from the first one `ends` accepts on are left out.
  */
 export function lineageOverrides(
   graph: SceneGraph,
-  copy: SceneNode
+  copy: SceneNode,
+  ends: (source: SceneNode) => boolean = () => false
 ): Map<InstanceOverrideField, unknown> {
   const fields = new Map<InstanceOverrideField, unknown>()
   for (const source of instanceLayerLineage(graph, copy)) {
+    if (ends(source)) break
     const target = overrideTarget(graph, source)
     if (!target) continue
     for (const [field, value] of instanceOverridesAt(target.owner.instanceOverrides, target.path))

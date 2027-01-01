@@ -9,8 +9,9 @@ import * as v from 'valibot'
 
 import type { GridTrack, NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
+import { trackRenames } from '@open-pencil/scene-graph/instances'
 import { inLayoutFlow, MAX_GRID_TRACKS } from '@open-pencil/scene-graph/layout'
-import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
+import { slotScope } from '@open-pencil/scene-graph/slots'
 
 import {
   applyLayerChanges,
@@ -24,6 +25,7 @@ import {
   type NodeProxyInternals,
   type ProxyThis
 } from '#core/figma-api/accessors/utils'
+import { claimSlot } from '#core/figma-api/claims'
 import { graphOf } from '#core/figma-api/graph'
 import { flushPendingLayout } from '#core/figma-api/pending-layout'
 import type { FigmaNodeProxy } from '#core/figma-api/proxy'
@@ -120,7 +122,7 @@ function applyGridEdit(
   // error and changes nothing. Slot content is the instance's own, claimed on its first edit.
   const scope = slotScope(graph, frame.id)
   if (scope.kind === 'locked') return
-  if (scope.kind === 'slot') claimSlotContent(graph, scope)
+  if (scope.kind === 'slot') claimSlot(graph, scope)
   writeGridEdit(graph, frame, edit, hostFitOptions(target, internals))
 }
 
@@ -452,10 +454,14 @@ function containerMembers(internals: NodeProxyInternals): PropertyDescriptorMap 
         // The others stay where they show, though appending can reorder them.
         const cells = gridCells(graph, raw(this, internals)).set(childId, cell)
         const before = gridTracks(graph, raw(this, internals), 'row')
-        this.appendChild(child)
+        const { currentId } = trackRenames(graph, () => this.appendChild(child))
+        const currentCells = new Map([...cells].map(([id, place]) => [currentId(id), place]))
         const frame = raw(this, internals)
         // Appending may have added a row for the layer, which its own cell makes needless.
-        applyGridEdit(this, internals, frame, { frame: { gridTemplateRows: before }, cells })
+        applyGridEdit(this, internals, frame, {
+          frame: { gridTemplateRows: before },
+          cells: currentCells
+        })
       }
     }
   }

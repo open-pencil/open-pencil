@@ -80,6 +80,17 @@ function copiesBelow(graph: SceneGraph, instance: SceneNode, prefix: OverridePat
   })
 }
 
+/** A recorded value whose interaction, if it is one, goes to the layers `target` gives. */
+export function retargetedOverride(
+  field: InstanceOverrideField,
+  value: unknown,
+  target: (named: string) => string
+): unknown {
+  return overriddenInteractionId(field) !== undefined && value
+    ? mapInteractionClaim(value as Interaction | InteractionChange, { target })
+    : value
+}
+
 /**
  * A value recorded for the layer `id` as an instance of its own records it: an interaction goes to
  * the copy it means where the layer sits now.
@@ -90,11 +101,7 @@ function resolvedOverride(
   field: InstanceOverrideField,
   value: unknown
 ): unknown {
-  return overriddenInteractionId(field) !== undefined && value
-    ? mapInteractionClaim(value as Interaction | InteractionChange, {
-        target: (named) => followedLayerId(graph, { id }, named)
-      })
-    : value
+  return retargetedOverride(field, value, (named) => followedLayerId(graph, { id }, named))
 }
 
 /**

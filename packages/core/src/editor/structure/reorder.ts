@@ -1,4 +1,4 @@
-import { createsComponentCycle } from '@open-pencil/scene-graph/instances'
+import { canMoveLayerInto } from '@open-pencil/scene-graph/instances'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { prepareSlotEdits } from '#core/editor/components/slots'
@@ -35,18 +35,20 @@ export function createStructureReorderActions(ctx: EditorContext) {
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
     const origParentId = node.parentId ?? ctx.state.currentPageId
-    if (!prepareSlotEdits(ctx, [origParentId, parentId])) return
+    if (origParentId !== parentId && !canMoveLayerInto(ctx.graph, nodeId, parentId)) return
+    const currentId = prepareSlotEdits(ctx, [origParentId, parentId])
+    if (!currentId) return
 
     recordEdit(ctx, { label: 'Reorder', selection: 'keep' }, () =>
-      doReorderChild(nodeId, parentId, insertIndex)
+      doReorderChild(currentId(nodeId), currentId(parentId), insertIndex)
     )
-    fitEnclosingGroupsWithUndo(ctx, [origParentId])
+    fitEnclosingGroupsWithUndo(ctx, [currentId(origParentId)])
   }
 
   /**
    * Moves a layer to `insertIndex` among `newParentId`'s children, counted without the layer. A
    * new parent keeps the layer where it is drawn, as moving it into a frame on the canvas does, and
-   * is refused when it would put a component inside itself.
+   * is refused when it would put a component inside itself or a main component in an instance.
    */
   function reorderChildWithUndo(nodeId: string, newParentId: string, insertIndex: number) {
     // One undo step for the move, any slot it claims, and the groups it changes.
@@ -60,18 +62,22 @@ export function createStructureReorderActions(ctx: EditorContext) {
     if (!node) return
     const origParentId = node.parentId ?? ctx.state.currentPageId
     const reparents = origParentId !== newParentId
-    if (reparents && createsComponentCycle(ctx.graph, nodeId, newParentId)) return
-    if (!prepareSlotEdits(ctx, [origParentId, newParentId])) return
+    if (reparents && !canMoveLayerInto(ctx.graph, nodeId, newParentId)) return
+    const currentId = prepareSlotEdits(ctx, [origParentId, newParentId])
+    if (!currentId) return
+    const movedId = currentId(nodeId)
+    const targetId = currentId(newParentId)
+    const parentIds = [targetId, currentId(origParentId)]
     recordEdit(ctx, { label: 'Reorder', selection: 'keep' }, () => {
-      if (reparents) ctx.graph.reparentNode(nodeId, newParentId)
-      ctx.graph.insertChildAt(nodeId, newParentId, insertIndex)
+      if (reparents) ctx.graph.reparentNode(movedId, targetId)
+      ctx.graph.insertChildAt(movedId, targetId, insertIndex)
       // A new parent can change what the layer inherits, such as its layout direction.
-      if (reparents) ctx.runLayoutForNode(nodeId)
-      ctx.runLayoutForParents([newParentId, origParentId])
+      if (reparents) ctx.runLayoutForNode(movedId)
+      ctx.runLayoutForParents(parentIds)
     })
     // Groups the layer left or joined fit their layers; a stacking change can move a group's box
     // too, when a mask changes what it clips.
-    fitEnclosingGroupsWithUndo(ctx, [origParentId, newParentId])
+    fitEnclosingGroupsWithUndo(ctx, parentIds)
   }
 
   /**
@@ -99,8 +105,11 @@ export function createStructureReorderActions(ctx: EditorContext) {
     const before = ctx.graph.getNode(parentId)?.childIds
     if (!before || order.every((id, index) => id === before[index])) return
     ctx.undo.runBatch(label, () => {
-      if (!prepareSlotEdits(ctx, [parentId])) return
-      recordEdit(ctx, { label, selection: 'keep' }, () => applyChildOrder(parentId, order))
+      const currentId = prepareSlotEdits(ctx, [parentId])
+      if (!currentId) return
+      recordEdit(ctx, { label, selection: 'keep' }, () =>
+        applyChildOrder(currentId(parentId), order.map(currentId))
+      )
     })
   }
 

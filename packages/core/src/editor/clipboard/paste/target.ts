@@ -1,6 +1,14 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import { createsComponentCycle, cycleSafeParent } from '@open-pencil/scene-graph/instances'
+import {
+  canHoldMainComponents,
+  createsComponentCycle,
+  cycleSafeParent,
+  isComponentOrSet,
+  isInstanceLayerId,
+  mainSafeParent,
+  shownMainComponent
+} from '@open-pencil/scene-graph/instances'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
@@ -69,21 +77,44 @@ export function requestedPasteTarget(
   }
 }
 
+/** Layers whose components are not looked for: a set holds variants, an instance shows copies. */
+const COMPONENT_BOUNDARIES: ReadonlySet<NodeType> = new Set(['COMPONENT_SET', 'INSTANCE'])
+
 type PastedTree = SceneNode & { children?: PastedTree[] }
 
+/** Each pasted component this document holds, by its id there, and the component it pastes as. */
+export type LiveComponents = ReadonlyMap<string, string>
+
 /**
- * Whether a pasted component is one of this document's own, still in place: one deleted to the
- * internal page or copied from another document pastes as a new component.
+ * The document's own components among the pasted layers, still in place: one deleted to the
+ * internal page or copied from another document pastes as a new component. A copy an instance
+ * shows stands for the main component it copies. Going inside an instance, those within a pasted
+ * layer count too, as Figma desktop 126 pastes a frame holding one.
  */
-export function livePastedComponent(
+export function livePastedComponents(
   graph: SceneGraph,
-  node: PastedTree,
-  sameDocument: boolean
-): boolean {
-  if (!sameDocument || node.type !== 'COMPONENT') return false
-  if (graph.getNode(node.id)?.type !== 'COMPONENT') return false
-  const pageId = graph.pageOf(node.id)
-  return !pageId || !graph.getNode(pageId)?.internalOnly
+  trees: readonly PastedTree[],
+  requestedTarget: string
+): LiveComponents {
+  const live = new Map<string, string>()
+  const insideInstance = !canHoldMainComponents(graph, requestedTarget)
+  const visit = (tree: PastedTree): void => {
+    const main = isInstanceLayerId(tree.id)
+      ? shownMainComponent(graph, tree)
+      : graph.getNode(tree.id)
+    if (tree.type === 'COMPONENT' && main?.type === 'COMPONENT') {
+      const pageId = graph.pageOf(main.id)
+      if (!pageId || !graph.getNode(pageId)?.internalOnly) {
+        live.set(tree.id, main.id)
+      }
+    } else if (insideInstance && !COMPONENT_BOUNDARIES.has(tree.type)) {
+      for (const child of tree.children ?? []) {
+        visit(child)
+      }
+    }
+  }
+  for (const tree of trees) visit(tree)
+  return live
 }
 
 /**
@@ -93,9 +124,9 @@ export function livePastedComponent(
 function ownVariantSet(
   graph: SceneGraph,
   targetId: string,
-  liveComponentIds: ReadonlySet<string>
+  liveComponents: LiveComponents
 ): string | null {
-  for (const id of liveComponentIds) {
+  for (const id of liveComponents.values()) {
     if (targetId !== id && !graph.isDescendant(targetId, id)) continue
     const parentId = graph.getNode(id)?.parentId
     if (parentId && graph.getNode(parentId)?.type === 'COMPONENT_SET') return parentId
@@ -110,13 +141,14 @@ function ownVariantSet(
 function pastedComponentIds(
   graph: SceneGraph,
   trees: readonly PastedTree[],
-  liveComponentIds: ReadonlySet<string> = new Set()
+  liveComponents: LiveComponents = new Map()
 ): string[] {
   const copied = new Set<string>()
   const referenced = new Set<string>()
   const visit = (node: PastedTree) => {
-    if (liveComponentIds.has(node.id)) {
-      referenced.add(node.id)
+    const live = liveComponents.get(node.id)
+    if (live) {
+      referenced.add(live)
       return
     }
     copied.add(node.id)
@@ -125,6 +157,49 @@ function pastedComponentIds(
   }
   for (const tree of trees) visit(tree)
   return [...referenced].filter((id) => !copied.has(id) && graph.getNode(id)?.type === 'COMPONENT')
+}
+
+function bringsMainComponent(tree: PastedTree, liveComponents: LiveComponents): boolean {
+  if (tree.type === 'INSTANCE') {
+    return false
+  }
+  if (isComponentOrSet(tree)) {
+    return !liveComponents.has(tree.id)
+  }
+  return (tree.children ?? []).some((child) => bringsMainComponent(child, liveComponents))
+}
+
+/**
+ * Where a paste lands with no main component inside an instance: `requestedTarget`, or outside
+ * the instance when a pasted layer is or holds a main component, as Figma desktop 126 pastes a
+ * cut one.
+ */
+export function mainSafePasteTarget(
+  graph: SceneGraph,
+  requestedTarget: string,
+  trees: readonly PastedTree[],
+  liveComponents: LiveComponents
+): string {
+  return trees.some((tree) => bringsMainComponent(tree, liveComponents))
+    ? mainSafeParent(graph, requestedTarget)
+    : requestedTarget
+}
+
+/** Stacks layers pasted outside an instance right above the one that holds `requestedTarget`. */
+export function stackAboveRequested(
+  graph: SceneGraph,
+  created: readonly string[],
+  requestedTarget: string
+): void {
+  for (const id of created.toReversed()) {
+    const parentId = graph.getNode(id)?.parentId
+    const holder = graph.closest(requestedTarget, (node) => node.parentId === parentId)
+    if (!parentId || !holder) {
+      continue
+    }
+    const siblings = graph.getNode(parentId)?.childIds.filter((sibling) => sibling !== id) ?? []
+    graph.insertChildAt(id, parentId, siblings.indexOf(holder.id) + 1)
+  }
 }
 
 /**
@@ -136,21 +211,17 @@ export function cycleSafePasteTarget(
   graph: SceneGraph,
   requestedTarget: string,
   trees: readonly PastedTree[],
-  liveComponentIds: ReadonlySet<string>
+  liveComponents: LiveComponents
 ): string {
-  const candidateTarget = ownVariantSet(graph, requestedTarget, liveComponentIds) ?? requestedTarget
+  const candidateTarget = ownVariantSet(graph, requestedTarget, liveComponents) ?? requestedTarget
   if (graph.getNode(candidateTarget)?.type !== 'COMPONENT_SET') {
-    return cycleSafeParent(
-      graph,
-      candidateTarget,
-      pastedComponentIds(graph, trees, liveComponentIds)
-    )
+    return cycleSafeParent(graph, candidateTarget, pastedComponentIds(graph, trees, liveComponents))
   }
   const copiedIds = pastedComponentIds(graph, trees)
   if (copiedIds.every((id) => !createsComponentCycle(graph, id, candidateTarget))) {
     return candidateTarget
   }
-  const instanceIds = pastedComponentIds(graph, trees, liveComponentIds)
+  const instanceIds = pastedComponentIds(graph, trees, liveComponents)
   const safe = graph.closest(
     candidateTarget,
     (node) =>

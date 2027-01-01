@@ -1,6 +1,6 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import {
   hasLayerOverride,
   instanceLayerId,
@@ -8,8 +8,24 @@ import {
 } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-test('a nested instance copied without its instance keeps what that instance overrode in it', async () => {
+import { captureClipboardSnapshot } from '#core/editor/clipboard/snapshot'
+
+const editors: Editor[] = []
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) {
+    editor.dispose()
+  }
+})
+
+function openEditor(): Editor {
   const editor = createEditor()
+  editors.push(editor)
+  return editor
+}
+
+test('a nested instance copied without its instance keeps what that instance overrode in it', async () => {
+  const editor = openEditor()
   const { graph } = editor
   const page = graph.getPages()[0].id
   const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
@@ -37,7 +53,7 @@ test('a nested instance copied without its instance keeps what that instance ove
 })
 
 test('a nested instance copied without its instance keeps those overrides in the Figma clipboard', async () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = graph.getPages()[0].id
   const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
@@ -65,7 +81,7 @@ test('a nested instance copied without its instance keeps those overrides in the
 })
 
 test('an instance pasted before the component it shows names the pasted component', async () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = graph.getPages()[0].id
   const outer = graph.createNode('COMPONENT', page, { name: 'Outer' })
@@ -87,7 +103,7 @@ test('an instance pasted before the component it shows names the pasted componen
 })
 
 test('a nested instance copied without its instance writes instances of the components inside it', async () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = graph.getPages()[0].id
   const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
@@ -109,7 +125,7 @@ test('a nested instance copied without its instance writes instances of the comp
 })
 
 test('an instance copied beside a nested instance names the component copied inside it', async () => {
-  const editor = createEditor()
+  const editor = openEditor()
   const { graph } = editor
   const page = graph.getPages()[0].id
   const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
@@ -129,4 +145,52 @@ test('an instance copied beside a nested instance names the component copied ins
     badge.id,
     partCopyId
   ])
+})
+
+test('an instance copied with a layer of its component keeps what it changed on that layer', async () => {
+  const editor = openEditor()
+  const { graph } = editor
+  const page = graph.getPages()[0].id
+  const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
+  const label = graph.createNode('TEXT', badge.id, { name: 'Label', text: 'Hi' })
+  const card = graph.createNode('COMPONENT', page, { name: 'Card', x: 200 })
+  const nested = expectDefined(graph.createInstance(badge.id, card.id, { name: 'Badge use' }))
+  const use = expectDefined(graph.createInstance(card.id, page, { name: 'Use', y: 200 }))
+  const labelIn = (id: string) => instanceLayerId(id, [nested.id, label.id])
+  editor.updateNodeWithUndo(labelIn(use.id), { text: 'Own' })
+
+  editor.select([use.id, nested.id, label.id])
+  const { snapshot } = await editor.prepareCopy()
+  editor.select([page])
+  await editor.pasteSnapshot(expectDefined(snapshot, 'snapshot'))
+  const pasted = [...editor.state.selectedIds].find((id) => graph.getNode(id)?.name === 'Use')
+  const pastedLabel = labelIn(expectDefined(pasted))
+  expect(graph.getNode(pastedLabel)?.text).toBe('Own')
+  graph.syncInstances(badge.id)
+  graph.syncInstances(card.id)
+  expect(graph.getNode(pastedLabel)?.text).toBe('Own')
+})
+
+test('an unrelated layer with the id of a component missing from both documents is not taken for it', async () => {
+  const source = openEditor().graph
+  const page = source.getPages()[0].id
+  const [leaf, middle, card] = ['Leaf', 'Middle', 'Card'].map((name) =>
+    source.createNode('COMPONENT', page, { name })
+  )
+  source.createNode('TEXT', leaf.id, { name: 'Label', text: 'Hi' })
+  expectDefined(source.createInstance(leaf.id, middle.id, { name: 'Leaf use' }))
+  expectDefined(source.createInstance(middle.id, card.id))
+  const use = expectDefined(source.createInstance(card.id, page))
+  source.deleteNode(middle.id)
+  const snapshot = captureClipboardSnapshot(source, [use])
+
+  const editor = openEditor()
+  const { graph } = editor
+  graph.createNodeWithId(middle.id, 'FRAME', graph.getPages()[0].id, { name: 'Unrelated' })
+  await editor.pasteSnapshot(snapshot)
+  const [pastedId] = editor.state.selectedIds
+  const pastedLeafUse = expectDefined(
+    graph.flattenTree(pastedId).find(({ node }) => node.name === 'Leaf use')
+  )
+  expect(graph.getNode(expectDefined(pastedLeafUse.node.componentId))?.name).toBe('Leaf')
 })

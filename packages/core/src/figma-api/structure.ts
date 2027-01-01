@@ -11,6 +11,7 @@ import type {
 
 import type { SceneGraph, SceneNode as CoreSceneNode } from '@open-pencil/scene-graph'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
+import { canHoldMainComponents } from '@open-pencil/scene-graph/instances'
 
 import type { SkiaRenderer } from '#core/canvas'
 import { booleanOperationPaints, createBooleanOperation } from '#core/editor/structure/boolean'
@@ -29,6 +30,7 @@ import type {
   FigmaVectorNode
 } from './node-types'
 import { INTERNAL_ID, type FigmaNodeProxy } from './proxy'
+import { assertMainsStayOutOfInstances } from './slots'
 import { combineComponentsAsVariants } from './variants'
 
 /** The scene graph ID of a node a script passes, a Figma node or one of the API's proxies. */
@@ -69,6 +71,7 @@ export abstract class FigmaStructureMethods extends FigmaCreateMethods {
     const graph = graphOf(this)
     const parentId = nodeIdOf(parent)
     const members = nodes.map((node) => sceneNodeOf(graph, node))
+    assertMainsStayOutOfInstances(graph, parentId, members, 'group')
     const groupNode = wrapNodes(graph, 'GROUP', members, parentId, index)
     return this.wrapNode(groupNode.id) as FigmaGroupNode
   }
@@ -84,7 +87,11 @@ export abstract class FigmaStructureMethods extends FigmaCreateMethods {
     const graph = graphOf(this)
     const raw = graph.getNode(node[INTERNAL_ID])
     if (!raw) throw new Error('Node not found')
-    return this.wrapNode(componentFromNode(graph, raw, raw.parentId ?? this.currentPageId).id)
+    const parentId = raw.parentId ?? this.currentPageId
+    if (!canHoldMainComponents(graph, parentId)) {
+      throw new Error('in createComponentFromNode: Cannot create component from node')
+    }
+    return this.wrapNode(componentFromNode(graph, raw, parentId).id)
   }
 
   combineAsVariants(
@@ -123,6 +130,7 @@ export abstract class FigmaStructureMethods extends FigmaCreateMethods {
     const graph = graphOf(this)
     const parentId = nodeIdOf(parent)
     const members = nodes.map((node) => sceneNodeOf(graph, node))
+    assertMainsStayOutOfInstances(graph, parentId, members, operation.toLowerCase())
     const { node: group } = createBooleanOperation(
       graph,
       members,

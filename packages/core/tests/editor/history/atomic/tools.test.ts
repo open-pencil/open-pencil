@@ -1,16 +1,44 @@
 import { describe, expect, test } from 'bun:test'
 
 import { node, setup, withOtherPage } from '#core-tests/helpers/atomic-tool'
+import {
+  cardEditor,
+  disposeCardEditors,
+  fillMainSlot,
+  layerNamed,
+  slotOf
+} from '#core-tests/helpers/slot-card'
+import { getTool } from '#core-tests/helpers/tools'
 
 import { createEditor, executeAtomicTool } from '@open-pencil/core'
-import { FigmaAPI } from '@open-pencil/core/figma-api'
+import { FigmaAPI, SlotClaimError } from '@open-pencil/core/figma-api'
 import { OpenPencilAPI } from '@open-pencil/core/openpencil-api'
 import { ALL_TOOLS, type ToolDef } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { captureGraphCheckpoint } from '@open-pencil/scene-graph/checkpoint'
 import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { HEAVY_TEST_TIMEOUT_MS } from '@open-pencil/test-support/heavy'
 
 describe('atomic agent tools', () => {
+  test('a call that would turn a component a slot shows into an instance changes nothing', async () => {
+    const editor = await cardEditor()
+    try {
+      fillMainSlot(editor)
+      const { graph } = editor
+      const updateNode = getTool('update_node')
+      const args = { id: layerNamed(graph, 'Default', slotOf(graph).id).id, width: 30, x: 5 }
+      const before = captureGraphCheckpoint(graph).nodes
+      const undoStep = editor.undo.peekUndo()
+      expect(() => executeAtomicTool(editor, new FigmaAPI(graph), updateNode, args)).toThrow(
+        SlotClaimError
+      )
+      expect(captureGraphCheckpoint(graph).nodes).toEqual(before)
+      expect(editor.undo.peekUndo()).toBe(undoStep)
+    } finally {
+      disposeCardEditors()
+    }
+  })
+
   test('component edits and undo propagate through the editor synchronizer', async () => {
     const editor = createEditor()
     const figma = new FigmaAPI(editor.graph)

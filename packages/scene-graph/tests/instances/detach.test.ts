@@ -8,6 +8,7 @@ import {
   isInstanceLayerId,
   recordInstanceOverride
 } from '@open-pencil/scene-graph/instances'
+import { slotScope } from '@open-pencil/scene-graph/slots'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { observeWrites } from '../helpers/observe'
@@ -133,4 +134,44 @@ test('a detached instance keeps the auto layout version of its component', () =>
   graph.detachInstance(instance.id)
   const [row] = graph.getChildren(instance.id)
   expect([instance.shrinksPastPadding, row.shrinksPastPadding]).toEqual([true, true])
+})
+
+test('detached layers follow no property of the component, so its slot is a plain frame', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const slotted = (name: string) => {
+    const component = graph.createNode('COMPONENT', page, {
+      name,
+      componentPropertyDefinitions: [
+        { id: `${name}:slot`, name: 'Slot', type: 'SLOT', defaultValue: '' },
+        { id: `${name}:shown`, name: 'Shown', type: 'BOOLEAN', defaultValue: 'true' }
+      ]
+    })
+    const slot = graph.createNode('FRAME', component.id, {
+      name: `${name} slot`,
+      componentPropertyReferences: [{ propertyId: `${name}:slot`, field: 'SLOT_CONTENT' }]
+    })
+    return { component, slot }
+  }
+  const tag = slotted('Tag')
+  const card = slotted('Card')
+  const nested = graph.createInstance(tag.component.id, card.component.id, {
+    name: 'Nested',
+    componentPropertyReferences: [{ propertyId: 'Card:shown', field: 'VISIBLE' }]
+  })
+  const outer = graph.createInstance(slotted('Host').component.id, page)
+  if (!nested || !outer) throw new Error('No instance')
+  const [outerSlot] = graph.getChildren(outer.id)
+  const instance = graph.createInstance(card.component.id, outerSlot.id)
+  if (!instance) throw new Error('No instance')
+
+  graph.detachInstance(instance.id)
+
+  const [cardSlot, nestedCopy] = graph.getChildren(instance.id)
+  const [tagSlot] = graph.getChildren(nestedCopy.id)
+  expect(cardSlot.componentPropertyReferences).toEqual([])
+  expect(nestedCopy.componentPropertyReferences).toEqual([])
+  expect(tagSlot.componentPropertyReferences).toHaveLength(1)
+  expect(card.slot.componentPropertyReferences).toHaveLength(1)
+  expect(slotScope(graph, cardSlot.id)).toMatchObject({ kind: 'slot', frame: { id: outerSlot.id } })
 })

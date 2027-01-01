@@ -18,10 +18,11 @@ export function recordSubtreeEdit(
   ctx: EditorContext,
   label: string,
   rootIds: string | readonly string[],
-  mutate: () => void
+  mutate: () => void,
+  selection: 'keep' | 'restore' = 'keep'
 ): void {
   const roots = typeof rootIds === 'string' ? [rootIds] : rootIds
-  recordEdit(ctx, { label, selection: 'keep' }, () => {
+  recordEdit(ctx, { label, selection }, () => {
     for (const id of roots) reportSubtree(ctx, id)
     mutate()
     for (const id of roots) ctx.runLayoutForNode(id)
