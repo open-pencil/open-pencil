@@ -1,1 +1,1 @@
-- Upright layers with locked proportions and a width or height set by a variable keep to those proportions when a variable stretches their frame, instead of landing where an unlocked layer would.
+- Upright layers with locked proportions and a width or height set by a variable are placed correctly when a variable stretches their frame.
