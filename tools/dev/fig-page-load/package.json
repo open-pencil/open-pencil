@@ -5,6 +5,9 @@
   "dependencies": {
     "@open-pencil/fig": "workspace:*",
     "@open-pencil/kiwi": "workspace:*",
-    "es-toolkit": "^1.53.2"
+    "@open-pencil/package-artifacts-tools": "workspace:*",
+    "@playwright/test": "^1.65.2",
+    "es-toolkit": "^1.53.2",
+    "fflate": "^0.8.3"
   }
 }

@@ -101,6 +101,7 @@
     "tauri": "tauri",
     "build:native-test": "bun run generate:icons --target desktop && bun run build:packages && bun tauri build --debug --no-bundle --features native-test --config desktop/tauri.native-test.conf.json",
     "benchmark:fig-pages": "bun tools/dev/fig-page-load/src/cli.ts",
+    "benchmark:fig-wasm": "bun tools/dev/fig-page-load/src/wasm/cli.ts",
     "benchmark:navigation": "bun tools/dev/navigation-benchmark/src/cli.ts run",
     "test:native": "bun run build:native-test && wdio run wdio.conf.ts",
     "lint": "bun run lint:structure && oxlint -c oxlint.json --deny-warnings --type-aware --type-check src packages/*/src packages/docs/.vitepress/theme/landing --ignore-pattern 'packages/test-support/**'",
