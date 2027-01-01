@@ -297,7 +297,7 @@ export function createBetterAuthAdapter(
     const signed = await signedIn(headers)
     if (!signed) return null
     const { identity } = signed
-    if (config.enrollmentMode === 'approval' && !(await enrollment.isApproved(identity.email))) {
+    if (config.enrollmentMode === 'approval' && !(await enrollment.isApproved(identity.userId))) {
       return null
     }
     const confirmed = await assurance.confirmed({
@@ -433,9 +433,6 @@ export function createBetterAuthAdapter(
         returnHeaders: true
       })
       return answer
-    },
-    async banUser(headers, userId, reason) {
-      await auth.api.banUser({ headers, body: { userId, banReason: reason } })
     },
     async unbanUser(headers, userId) {
       await auth.api.unbanUser({ headers, body: { userId } })

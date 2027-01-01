@@ -11,8 +11,7 @@ Current ownership:
 - Complete `.fig` archive parsing through `parseFigBuffer()`
 - `.fig` archive assembly through `writeFigArchive()`, or as a stream through `streamFigArchive()`
 - Canvas payload and image resource handling
-- `readFigContainer()` / `writeFigContainer()` helpers for raw `fig-kiwi` payloads
-- `.fig` source and archive result types
+- Archive result types
 - NodeChange-to-SceneGraph property conversion, including styles, plugin metadata, text, paint, vector, and font policy, through `@open-pencil/fig/node-change`
 - Component-property, symbol-override, derived-symbol-data, and instance synchronization policy through `@open-pencil/fig/instance-overrides`
 - Effective raw-metadata precedence and invalidation over SceneGraph's format-neutral edited-field tracking

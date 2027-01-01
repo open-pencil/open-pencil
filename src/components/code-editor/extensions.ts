@@ -9,8 +9,10 @@ import {
   DESIGN_JSX_ELEMENTS,
   DESIGN_JSX_HELPERS,
   DESIGN_JSX_PROPERTIES,
-  elementPropsByName
+  elementPropsByName,
+  slotContentProps
 } from '@open-pencil/design-jsx'
+import type { MessagesOf } from '@open-pencil/vue/i18n'
 
 const ELEMENTS = DESIGN_JSX_ELEMENTS.map(({ name }) => name)
 const PROPS = DESIGN_JSX_PROPERTIES.map(({ name }) => name)
@@ -74,12 +76,31 @@ function attributeTagName(view: EditorView, attribute: SyntaxNode | null): strin
   return null
 }
 
+/** The nodes that open an element: its tag with its attributes. */
+const OPEN_TAG_NODES: ReadonlySet<string> = new Set(['JSXOpenTag', 'JSXSelfClosingTag'])
+
+/** The name of the tag of the element that holds the element an attribute is written on. */
+function parentTagName(view: EditorView, attribute: SyntaxNode | null): string | null {
+  const tag = attribute?.parent
+  // A tag, self-closing or open, is the first node of its element.
+  const element = tag?.parent
+  const opening = element?.parent?.firstChild
+  if (!opening || !OPEN_TAG_NODES.has(opening.name)) return null
+  for (let child = opening.firstChild; child; child = child.nextSibling) {
+    if (TAG_NAME_NODES.has(child.name)) return view.state.doc.sliceString(child.from, child.to)
+  }
+  return null
+}
+
 /**
  * Whether the element an attribute is written on takes it, as the renderer checks it: each
  * element its own props, and an instance or a local component whatever it is given.
  */
 function knownAttribute(view: EditorView, name: string, attribute: SyntaxNode | null): boolean {
   if (RUNTIME_PROPS.has(name)) return true
+  // What an element takes for where it is written, as slot content names its slot.
+  const parent = parentTagName(view, attribute)
+  if (parent && slotContentProps(parent).includes(name)) return true
   const tag = attributeTagName(view, attribute)
   if (!tag) return PROPERTY_SET.has(name)
   const props = elementPropsByName(tag)
@@ -88,7 +109,7 @@ function knownAttribute(view: EditorView, name: string, attribute: SyntaxNode | 
   return !/^[a-z]/.test(tag) || PROPERTY_SET.has(name)
 }
 
-function semanticDiagnostics(view: EditorView): Diagnostic[] {
+function semanticDiagnostics(view: EditorView, messages: MessagesOf<'code'>): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   const knownElements = new Set([...BUILTIN_ELEMENTS, ...localComponentNames(view)])
   const tree = syntaxTree(view.state)
@@ -102,7 +123,7 @@ function semanticDiagnostics(view: EditorView): Diagnostic[] {
           from: node.from,
           to: node.to,
           severity: 'warning',
-          message: `Unknown OpenPencil property “${name}”.`
+          message: messages.unknownProperty({ name })
         })
         return
       }
@@ -117,7 +138,7 @@ function semanticDiagnostics(view: EditorView): Diagnostic[] {
           from: node.from,
           to: node.to,
           severity: 'warning',
-          message: `Unknown OpenPencil element <${name}>.`
+          message: messages.unknownElement({ name })
         })
       }
     }
@@ -125,7 +146,7 @@ function semanticDiagnostics(view: EditorView): Diagnostic[] {
   return diagnostics
 }
 
-function syntaxDiagnostics(view: EditorView): Diagnostic[] {
+function syntaxDiagnostics(view: EditorView, messages: MessagesOf<'code'>): Diagnostic[] {
   const errors: Diagnostic[] = []
   const tree = syntaxTree(view.state)
   tree.iterate({
@@ -135,7 +156,7 @@ function syntaxDiagnostics(view: EditorView): Diagnostic[] {
           from: node.from,
           to: Math.max(node.from + 1, node.to),
           severity: 'error',
-          message: 'Invalid JSX syntax.'
+          message: messages.invalidSyntax
         })
       }
     }
@@ -143,9 +164,10 @@ function syntaxDiagnostics(view: EditorView): Diagnostic[] {
   return errors
 }
 
-export function designJSXExtensions(): Extension[] {
+/** Completion and diagnostics for Design JSX, with the diagnostics worded by `messages`. */
+export function designJSXExtensions(messages: MessagesOf<'code'>): Extension[] {
   return [
     autocompletion({ override: [completeDesignJSX] }),
-    linter((view) => [...syntaxDiagnostics(view), ...semanticDiagnostics(view)])
+    linter((view) => [...syntaxDiagnostics(view, messages), ...semanticDiagnostics(view, messages)])
   ]
 }

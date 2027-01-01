@@ -6,48 +6,50 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use open_pencil_fig::Document;
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::index::RecordId;
 use open_pencil_fig::model::NodeChange;
-use open_pencil_fig::properties::Properties;
+use open_pencil_fig::{Blobs, Document, Records};
+use typed_index_collections::TiVec;
 
-use super::fields::PaintList;
 use super::layers::{Layer, Overridden};
 use super::read::consumption_entries;
+use crate::records::id_of;
 use crate::records::modes_set;
 use crate::variables::{Id, Literal, Memo, Variables};
 
 pub(super) struct Context<'a> {
     pub(super) document: &'a Document,
     pub(super) variables: &'a Variables,
-    /// Records prepared whole, which the fig crate keeps once each.
-    properties: &'a Properties<'a>,
+    records: &'a Records<'a>,
     /// The collections bound under each record, and the modes each is laid out in, found as a
     /// saved size is asked about.
     under: RefCell<HashMap<RecordId, Rc<HashSet<Id>>>>,
     laid_out: RefCell<HashMap<RecordId, Rc<HashMap<Id, Id>>>>,
-    pub(super) layers: Vec<Layer>,
+    pub(super) blobs: &'a Blobs<'a>,
+    pub(super) layers: TiVec<OccurrenceId, Layer>,
 }
 
 impl<'a> Context<'a> {
     pub(super) fn new(
-        document: &'a Document,
+        records: &'a Records<'a>,
         variables: &'a Variables,
-        properties: &'a Properties<'a>,
-        layers: Vec<Layer>,
+        blobs: &'a Blobs<'a>,
+        layers: TiVec<OccurrenceId, Layer>,
     ) -> Self {
         Self {
-            document,
+            document: records.document(),
             variables,
-            properties,
+            records,
             under: RefCell::default(),
             laid_out: RefCell::default(),
+            blobs,
             layers,
         }
     }
+
     pub(super) fn layer(&self, occurrence: OccurrenceId) -> &Layer {
-        &self.layers[usize::from(occurrence)]
+        &self.layers[occurrence]
     }
 
     /// The layer and each layer above it, nearest first.
@@ -55,15 +57,7 @@ impl<'a> Context<'a> {
         &self,
         occurrence: OccurrenceId,
     ) -> impl Iterator<Item = OccurrenceId> + '_ {
-        let mut current = occurrence;
-        core::iter::from_fn(move || {
-            if current == OccurrenceId::NONE {
-                return None;
-            }
-            let at = current;
-            current = self.layer(at).parent;
-            Some(at)
-        })
+        core::iter::successors(Some(occurrence), |&at| self.layer(at).parent.some())
     }
 
     /// The mode a layer is in for a collection: the nearest mode set on it or above it, else
@@ -87,52 +81,27 @@ impl<'a> Context<'a> {
             .resolve_in(variable, &mode_for, &mut Memo::new())
     }
 
-    /// Whether the nearest instance at or above a layer overrides one of its fields.
+    /// Whether any instance at or above a layer overrides one of its fields (`hasInstanceOverride`).
     pub(super) fn overridden_in_instance(
         &self,
         occurrence: OccurrenceId,
         field: Overridden,
     ) -> bool {
+        let overrides = &self.layer(occurrence).overrides;
         self.ancestry(occurrence)
-            .find(|&at| self.layer(at).instance)
-            .is_some_and(|instance| {
-                self.layer(occurrence)
-                    .overrides
-                    .contains(&(instance, field))
-            })
+            .filter(|&at| self.layer(at).instance)
+            .any(|instance| overrides.contains(&(instance, field)))
     }
 
-    /// Whether a layer is an instance, or a layer an instance copies from its component, with
-    /// a paint list no instance at or above it overrides (`copiesComponentPaints`).
-    pub(super) fn copies_component_paints(
-        &self,
-        occurrence: OccurrenceId,
-        list: PaintList,
-    ) -> bool {
-        let mut copied = false;
-        for at in self.ancestry(occurrence) {
-            if !self.layer(at).instance {
-                continue;
-            }
-            copied = true;
-            if self
-                .layer(occurrence)
-                .overrides
-                .contains(&(at, Overridden::Paints(list)))
-            {
-                return false;
-            }
-        }
-        copied
+    /// Whether the layer is an instance or inside one, which draws it in that instance's
+    /// context (`isInInstance` in `document/bindings/paint.ts`).
+    pub(super) fn in_instance(&self, occurrence: OccurrenceId) -> bool {
+        self.ancestry(occurrence).any(|at| self.layer(at).instance)
     }
 
     /// A record whole, its library references resolved as the reader resolves them.
     pub(super) fn record(&self, id: RecordId) -> Rc<NodeChange> {
-        self.properties
-            .prepared(id)
-            .ok()
-            .flatten()
-            .unwrap_or_default()
+        self.records.prepared(id).ok().flatten().unwrap_or_default()
     }
 
     /// The modes a record is in where the document lays it out: those set above it, then its
@@ -144,10 +113,11 @@ impl<'a> Context<'a> {
         let index = &self.document.index;
         let record = self.record(id);
         let mut modes = index
-            .find(index.records[id].parent)
+            .parent(id)
             .map(|parent| (*self.laid_out_modes(parent)).clone())
             .unwrap_or_default();
-        let component = (index.records[id].ty == index.ids.instance)
+        let component = index
+            .is_instance(id)
             .then(|| index.find(index.records[id].component))
             .flatten()
             .map(|component| self.record(component));
@@ -169,7 +139,7 @@ impl<'a> Context<'a> {
         let index = &self.document.index;
         let record = self.record(id);
         let mut variables = Vec::new();
-        variables_bound_by(self.variables, &record, &mut variables);
+        variables_bound_by(self.document, &record, &mut variables);
         let mut collections: HashSet<Id> = variables
             .iter()
             .flat_map(|variable| self.variables.collections_resolving(variable))
@@ -195,14 +165,15 @@ impl<'a> Context<'a> {
     }
 
     /// Whether a width and height Figma saved for a layer stay: those of saved derived data, and
-    /// an instance's own, unless the modes it is placed in give a collection bound under it
-    /// another mode than the modes the document lays it out in (`differsFromDocument`).
+    /// an instance's own, unless a swap put another component in it (`laidOutAround`) or the modes
+    /// it is placed in give a collection bound under it another mode than the modes the document
+    /// lays it out in (`differsFromDocument`).
     pub(super) fn saved_size(&self, occurrence: OccurrenceId) -> bool {
         let layer = self.layer(occurrence);
         if layer.derived_size {
             return true;
         }
-        if !layer.instance || layer.record.size().is_none() {
+        if !layer.instance || layer.swapped || layer.record.size().is_none() {
             return false;
         }
         let mut placed: HashMap<Id, Id> = HashMap::new();
@@ -237,21 +208,18 @@ impl<'a> Context<'a> {
 
 /// The variables a record's consumption maps name, its text ranges' and its overrides' too
 /// (`variablesBoundBy`).
-fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Vec<Id>) {
+fn variables_bound_by(document: &Document, record: &NodeChange, found: &mut Vec<Id>) {
     fn visit(
-        variables: &Variables,
+        document: &Document,
         data: &open_pencil_fig::model::VariableData,
         found: &mut Vec<Id>,
     ) {
         let Some(value) = data.value.as_deref() else {
             return;
         };
-        if let Some(id) = value
-            .alias
-            .as_deref()
-            .and_then(|alias| variables.reference(alias))
-        {
-            found.push(id);
+        if let Some(alias) = value.alias.as_deref() {
+            let named = document.referenced(alias.guid.as_ref(), alias.asset_ref.as_deref());
+            found.extend(named.as_ref().map(id_of));
         }
         for argument in value
             .expression_value
@@ -260,12 +228,12 @@ fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Ve
             .into_iter()
             .flatten()
         {
-            visit(variables, argument, found);
+            visit(document, argument, found);
         }
     }
     for entry in consumption_entries(record) {
         if let Some(data) = entry.variable_data.as_deref() {
-            visit(variables, data, found);
+            visit(document, data, found);
         }
     }
     for range in record
@@ -274,7 +242,7 @@ fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Ve
         .into_iter()
         .flatten()
     {
-        variables_bound_by(variables, range, found);
+        variables_bound_by(document, range, found);
     }
     for entry in record
         .symbol_data()
@@ -282,6 +250,6 @@ fn variables_bound_by(variables: &Variables, record: &NodeChange, found: &mut Ve
         .into_iter()
         .flatten()
     {
-        variables_bound_by(variables, entry, found);
+        variables_bound_by(document, entry, found);
     }
 }

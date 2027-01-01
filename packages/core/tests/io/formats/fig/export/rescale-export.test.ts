@@ -30,7 +30,7 @@ for (const scale of [0.5, 2]) {
       openpencil.bindVariable(nested.id, 'paddingRight', { id: '293742:7' })
       if (literalClaim) {
         createEditor({ graph }).updateNodeWithUndo(root.id, { paddingLeft: 12 })
-        setInstanceOverride(root.instanceOverrides, root.id, root.id, 'paddingLeft', 12)
+        setInstanceOverride(root.instanceOverrides, [], 'paddingLeft', 12)
       }
       expectDefined(api.getNodeById(root.id)).rescale(scale)
       expect([
@@ -51,7 +51,7 @@ for (const scale of [0.5, 2]) {
       graph.updateNode(root.id, { name: 'Rescaled owner' })
       await initCodec()
       const bytes = await exportFigFile(graph)
-      const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+      const parsed = parseFigBuffer(bytes.slice().buffer)
       const exported = expectDefined(
         parsed.nodeChanges.find((node) => node.name === 'Rescaled owner')
       )

@@ -1,0 +1,1 @@
+- Drop shadows no longer show through translucent layers of imported `.pen` files.

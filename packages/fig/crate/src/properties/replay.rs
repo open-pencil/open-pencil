@@ -1,7 +1,7 @@
 //! One occurrence's fields, its layers applied in order (`occurrence/create.ts` and
 //! `occurrence/claims.ts` in `packages/fig/src/instance-overrides/`).
 
-use super::{Named, Properties, cleared, maps, records, styles};
+use super::{Claim, Properties, cleared, component_properties, interactions, maps, styles};
 use crate::expand::{Bound, FieldFilter, Layer, Source};
 use crate::kiwi::Span;
 use crate::model::{NodeChange, NodeField, TextData};
@@ -34,6 +34,8 @@ pub struct Replay {
     /// The latest record layer's own text, which a bound text property writes its characters into.
     own_text: Option<TextData>,
     bound: Option<Bound>,
+    /// The claims applied so far, where they are asked for.
+    pub claims: Option<Vec<Claim>>,
 }
 
 impl Replay {
@@ -44,6 +46,7 @@ impl Replay {
             name_before: None,
             own_text: None,
             bound: None,
+            claims: None,
         }
     }
 
@@ -57,19 +60,16 @@ impl Replay {
                 // The variant set's name, else the replacement's own; a replacement without a
                 // name leaves the layer none.
                 let set = match record {
-                    Some(record) => {
-                        let named: Named =
-                            properties.decode(properties.index.records[record].span)?;
-                        named.name
-                    }
+                    Some(record) => properties.records.name(record)?,
                     None => None,
                 };
                 self.props
                     .set_name(set.or_else(|| self.name_before.clone()));
             }
             Source::Assignments(list) => {
+                let sources = &properties.expansion.assignment_lists[list as usize];
                 self.props
-                    .set_component_prop_assignments(Some(properties.assignments(list)?));
+                    .set_component_prop_assignments(Some(properties.records.assignments(sources)?));
             }
             source => self.entry(properties, layer, source)?,
         }
@@ -100,9 +100,7 @@ impl Replay {
         layer: Layer,
         source: Source,
     ) -> crate::Result<()> {
-        let Some(span) = properties.span(source)? else {
-            return Ok(());
-        };
+        let (records, index) = (properties.records, properties.index());
         // A property layer, or an instance's claim on its own modes, is a claim.
         let claim =
             matches!(source, Source::Override(_)) || layer.only.contains(FieldFilter::MODES);
@@ -112,10 +110,27 @@ impl Replay {
             self.name_before = self.props.name().cloned();
         }
         let mut gone = styles::Cleared::new();
-        let mut patch = properties.layer_fields(span, &layer, &mut gone)?;
-        // An outer owner's assignment supersedes an inner owner's explicit value.
+        let Some(mut patch) = records.layer_fields(&layer, &mut gone)? else {
+            return Ok(());
+        };
+        if let (true, Source::Record(record)) =
+            (layer.only.contains(FieldFilter::REPLACED_COPIES), source)
+            && let Some(replaced) = index.find(index.records[record].component)
+            && let Some(replaced) = records.prepared(replaced)?
+        {
+            maps::drop_replaced_consumption(&mut patch, &replaced);
+        }
+        if layer.only.contains(FieldFilter::REPLACED_MODES) {
+            let replaced = index
+                .find(index.records[layer.record].component)
+                .map(|replaced| records.prepared(replaced))
+                .transpose()?
+                .flatten();
+            maps::keep_own_modes(&mut patch, replaced.as_deref(), &self.props, claim);
+        }
+        // An assignment by the same owner or an outer one supersedes the explicit value.
         if let Some(bound) = self.bound.filter(|_| claim) {
-            let superseded = |rank: Option<u32>| rank.is_some_and(|rank| rank < layer.rank);
+            let superseded = |rank: Option<u32>| rank.is_some_and(|rank| rank <= layer.rank);
             if superseded(bound.visible.map(|(_, rank)| rank)) {
                 patch.set_visible(None);
             }
@@ -126,7 +141,7 @@ impl Replay {
         if let (true, Source::Record(record)) = (own, source)
             && let Some(definitions) = patch.component_prop_defs_mut()
         {
-            records::inherit(definitions, &properties.ancestor_definitions(record)?);
+            component_properties::inherit(definitions, &records.ancestor_definitions(record)?);
         }
         // A scaled instance restores its own distances from its record as its component
         // properties bound it: the bound text, and no glyphs saved for other characters.
@@ -146,15 +161,25 @@ impl Replay {
         }
         if claim {
             styles::yield_to_text_style(&mut self.props, &mut patch, &mut gone, &|reference| {
-                properties.style(reference)
+                records.style(reference)
             });
             if patch.is_empty() && gone.is_empty() {
                 return Ok(());
             }
             // Completed from the record the claim lands on, as the reader prepares it.
             if cleared::clears_a_style(&patch) {
-                let source = properties.prepared(layer.record)?.unwrap_or_default();
+                let source = properties
+                    .records
+                    .prepared(layer.record)?
+                    .unwrap_or_default();
                 cleared::complete(&mut patch, &mut self.props, &source);
+            }
+            if let Some(claims) = &mut self.claims {
+                claims.push(Claim {
+                    owner: layer.owner,
+                    fields: patch.clone(),
+                    cleared: gone.clone(),
+                });
             }
         }
         // Variable maps merge with the ones below rather than replace them.
@@ -165,6 +190,7 @@ impl Replay {
             .then(|| maps::merge_modes(&self.props, &patch))
             .flatten();
         if claim {
+            interactions::merge(&self.props, &mut patch);
             invalidate_text(&mut self.props, &patch, &gone);
             self.has_own_name |= patch.name().is_some();
         }
@@ -184,7 +210,8 @@ impl Replay {
 
 /// A record's text with the characters a text property binds, and whether they are its own.
 fn bound_text(properties: &Properties<'_>, own: Option<TextData>, text: Span) -> (TextData, bool) {
-    let characters = crate::kiwi::text(&properties.message[text.range()]).into_owned();
+    let characters =
+        crate::kiwi::text(&properties.records.document().message[text.range()]).into_owned();
     let mut data = own.unwrap_or_default();
     let same = data.characters.as_deref() == Some(characters.as_str());
     data.characters = Some(characters);

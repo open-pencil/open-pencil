@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/scene-graph",
-  "version": "0.18.0-beta.2",
+  "version": "0.19.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -50,6 +50,12 @@
       "bun": "./src/blur.ts",
       "import": "./dist/blur.js",
       "default": "./dist/blur.js"
+    },
+    "./changed-fields": {
+      "types": "./dist/changed-fields.d.ts",
+      "bun": "./src/changed-fields.ts",
+      "import": "./dist/changed-fields.js",
+      "default": "./dist/changed-fields.js"
     },
     "./checkpoint": {
       "types": "./dist/checkpoint.d.ts",
@@ -209,9 +215,21 @@
     },
     "./instances/overrides": {
       "types": "./dist/instances/overrides.d.ts",
-      "bun": "./src/instances/overrides.ts",
+      "bun": "./src/instances/overrides/index.ts",
       "import": "./dist/instances/overrides.js",
       "default": "./dist/instances/overrides.js"
+    },
+    "./libraries": {
+      "types": "./dist/libraries/index.d.ts",
+      "bun": "./src/libraries/index.ts",
+      "import": "./dist/libraries/index.js",
+      "default": "./dist/libraries/index.js"
+    },
+    "./interactions": {
+      "types": "./dist/interactions/index.d.ts",
+      "bun": "./src/interactions/index.ts",
+      "import": "./dist/interactions/index.js",
+      "default": "./dist/interactions/index.js"
     },
     "./layout": {
       "types": "./dist/layout/index.d.ts",
@@ -381,6 +399,12 @@
       "import": "./dist/statuses/index.js",
       "default": "./dist/statuses/index.js"
     },
+    "./stretch": {
+      "types": "./dist/stretch.d.ts",
+      "bun": "./src/stretch.ts",
+      "import": "./dist/stretch.js",
+      "default": "./dist/stretch.js"
+    },
     "./strokes": {
       "types": "./dist/strokes.d.ts",
       "bun": "./src/strokes.ts",
@@ -446,6 +470,24 @@
       "bun": "./src/vector-network.ts",
       "import": "./dist/vector-network.js",
       "default": "./dist/vector-network.js"
+    },
+    "./lottie": {
+      "types": "./dist/lottie/index.d.ts",
+      "bun": "./src/lottie/index.ts",
+      "import": "./dist/lottie/index.js",
+      "default": "./dist/lottie/index.js"
+    },
+    "./code-components": {
+      "types": "./dist/code-components/index.d.ts",
+      "bun": "./src/code-components/index.ts",
+      "import": "./dist/code-components/index.js",
+      "default": "./dist/code-components/index.js"
+    },
+    "./web-page": {
+      "types": "./dist/web-page/index.d.ts",
+      "bun": "./src/web-page/index.ts",
+      "import": "./dist/web-page/index.js",
+      "default": "./dist/web-page/index.js"
     }
   },
   "publishConfig": {
@@ -479,7 +521,7 @@
   "devDependencies": {
     "@open-pencil/package-artifacts-tools": "workspace:*",
     "@open-pencil/test-support": "workspace:*",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/culori": "^4.0.1",
     "tsdown": "^0.23.8",
     "typescript": "npm:@typescript/typescript6@^6.0.2"

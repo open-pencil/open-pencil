@@ -1,6 +1,7 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { solid } from '@open-pencil/test-support/paints'
 
-import { linearGradient, solid } from '../paints'
+import { linearGradient } from '../paints'
 
 const STROKE_VARIANTS = [
   { align: 'INSIDE', cornerRadius: 0 },
@@ -123,4 +124,76 @@ export function createBooleanImageOperandScene(graph: SceneGraph, pageId: string
     height: 120,
     fills: [RING_RED]
   })
+}
+
+const SUNSET = [
+  { r: 0.96, g: 0.62, b: 0.04, a: 1 },
+  { r: 0.86, g: 0.15, b: 0.47, a: 1 },
+  { r: 0.31, g: 0.27, b: 0.9, a: 1 }
+]
+
+/**
+ * A subtraction whose box is its result: a 160 by 120 base with its right half cut away by a
+ * cutter of the same size, under a left to right gradient. Returns the cutter, whose corner radius
+ * a spec rounds to widen the result, and with it the box the gradient spans.
+ */
+export function createBooleanGradientRefitScene(graph: SceneGraph, pageId: string): string {
+  const cut = graph.createNode('BOOLEAN_OPERATION', pageId, {
+    name: 'Gradient cut',
+    x: 120,
+    y: 80,
+    width: 80,
+    height: 120,
+    booleanOperation: 'SUBTRACT',
+    fills: [linearGradient(SUNSET)]
+  })
+  graph.createNode('RECTANGLE', cut.id, { name: 'Base', width: 160, height: 120 })
+  return graph.createNode('RECTANGLE', cut.id, {
+    name: 'Cutter',
+    x: 80,
+    width: 160,
+    height: 120
+  }).id
+}
+
+export function createBooleanFilledFrameRefitScene(graph: SceneGraph, pageId: string): string {
+  const row = graph.createNode('FRAME', pageId, {
+    name: 'Row',
+    x: 20,
+    y: 40,
+    width: 160,
+    height: 120,
+    layoutMode: 'HORIZONTAL'
+  })
+  const filled = graph.createNode('FRAME', row.id, {
+    name: 'Filled frame',
+    width: 160,
+    height: 120,
+    layoutGrow: 1,
+    layoutAlignSelf: 'STRETCH'
+  })
+  const border = graph.createNode('BOOLEAN_OPERATION', filled.id, {
+    name: 'Border',
+    width: 160,
+    height: 120,
+    booleanOperation: 'SUBTRACT',
+    fills: [solid(0.23, 0.51, 0.96)]
+  })
+  graph.createNode('RECTANGLE', border.id, {
+    name: 'Outer',
+    width: 160,
+    height: 120,
+    horizontalConstraint: 'STRETCH',
+    verticalConstraint: 'STRETCH'
+  })
+  graph.createNode('RECTANGLE', border.id, {
+    name: 'Inner',
+    x: 16,
+    y: 16,
+    width: 128,
+    height: 88,
+    horizontalConstraint: 'STRETCH',
+    verticalConstraint: 'STRETCH'
+  })
+  return row.id
 }

@@ -1,6 +1,26 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import { DEFAULT_APP_PREFERENCES, parseAppPreferences } from '@/app/settings/preferences/store'
+import { toRaw } from 'vue'
+
+import {
+  changePreviewSize,
+  compactAutomatically,
+  maxAgentSteps,
+  promptSuggestions,
+  reasoningDisplay,
+  tokenUsageDisplay
+} from '@/app/ai/chat/preferences'
+import { recentFilesLimit } from '@/app/recent-files/preferences'
+import { updateAutomationSettings } from '@/app/settings/automation'
+import {
+  appPreferences,
+  DEFAULT_APP_PREFERENCES,
+  parseAppPreferences,
+  updateFileAutosave,
+  updateRecoveryEnabled,
+  updateUpdateChannel
+} from '@/app/settings/preferences/store'
+import { warmTabs } from '@/app/tabs/warm/preference'
 
 describe('parseAppPreferences', () => {
   test('defaults old and invalid interface sizes without discarding other appearance choices', () => {
@@ -28,6 +48,12 @@ describe('parseAppPreferences', () => {
     for (const recentLimit of [undefined, null, '25', 0, -1, 2.5, 1001, Infinity, Number.NaN]) {
       expect(parseAppPreferences({ files: { recentLimit } }).files.recentLimit).toBe(10)
     }
+  })
+
+  test('leaves files unsaved automatically until a document turns autosave on', () => {
+    expect(parseAppPreferences({}).files.autosave).toBe(false)
+    expect(parseAppPreferences({ files: { autosave: true } }).files.autosave).toBe(true)
+    expect(parseAppPreferences({ files: { autosave: 'yes' } }).files.autosave).toBe(false)
   })
 
   test('pings by default and treats an unreadable usage stats answer as never asked', () => {
@@ -113,6 +139,19 @@ describe('parseAppPreferences', () => {
     }
   })
 
+  test('keeps scrubby zoom off unless turned on in stored preferences', () => {
+    expect(DEFAULT_APP_PREFERENCES.navigation.scrubbyZoom).toBe(false)
+    expect(parseAppPreferences({}).navigation.scrubbyZoom).toBe(false)
+    expect(parseAppPreferences({ navigation: { scrubbyZoom: true } }).navigation.scrubbyZoom).toBe(
+      true
+    )
+    for (const scrubbyZoom of [undefined, null, 'true', 0, 1]) {
+      expect(parseAppPreferences({ navigation: { scrubbyZoom } }).navigation.scrubbyZoom).toBe(
+        false
+      )
+    }
+  })
+
   test('follows the installed build’s update channel unless one was chosen', () => {
     expect(parseAppPreferences({ updates: { channel: 'nightly' } }).updates.channel).toBe('nightly')
     expect(parseAppPreferences({ updates: { channel: 'stable' } }).updates.channel).toBe('stable')
@@ -157,5 +196,34 @@ describe('parseAppPreferences', () => {
       side: 'bottom',
       align: 'center'
     })
+  })
+})
+
+describe('updating stored preferences', () => {
+  afterEach(() => {
+    appPreferences.value = structuredClone(DEFAULT_APP_PREFERENCES)
+  })
+
+  test('turns recovery copies and file autosave on and off', () => {
+    updateRecoveryEnabled(false)
+    updateFileAutosave(true)
+    expect(appPreferences.value.recovery.enabled).toBe(false)
+    expect(appPreferences.value.files).toEqual({ ...DEFAULT_APP_PREFERENCES.files, autosave: true })
+  })
+
+  test.each<[string, () => void]>([
+    ['the update channel', () => updateUpdateChannel('stable')],
+    ['the agent step limit', () => (maxAgentSteps.value = 200)],
+    ['the reasoning display', () => (reasoningDisplay.value = 'expanded')],
+    ['the change preview size', () => (changePreviewSize.value = 'large')],
+    ['automatic compaction', () => (compactAutomatically.value = false)],
+    ['the token usage display', () => (tokenUsageDisplay.value = 'hidden')],
+    ['prompt suggestions', () => (promptSuggestions.value = false)],
+    ['the recent files limit', () => (recentFilesLimit.value = 25)],
+    ['the open tabs limit', () => (warmTabs.value = 2)],
+    ['automation settings', () => updateAutomationSettings({ recovery: { enabled: false } })]
+  ])('stores plain values that can be cloned after changing %s', (_what, change) => {
+    change()
+    expect(structuredClone(toRaw(appPreferences.value))).toEqual(appPreferences.value)
   })
 })

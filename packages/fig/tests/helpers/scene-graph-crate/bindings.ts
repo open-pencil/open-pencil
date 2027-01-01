@@ -3,7 +3,7 @@ import { spyOn } from 'bun:test'
 import { LENIENT } from '#fig-tests/helpers/fig-crate'
 import * as layoutModule from '#fig/document/bindings/layout'
 import { materializeFigArchive } from '#fig/document/materialize'
-import { isEqual } from 'es-toolkit'
+import { isEqual, union, uniq } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -12,13 +12,20 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { difference, readWithCrate } from './crate'
 
-/** Each page's layers in depth-first order, with the values their bindings give them by key. */
+/**
+ * Each page's layers in depth-first order, with the values their bindings give them by key, and
+ * for a layer that binds a size, the width and height its record holds once they are applied.
+ */
 export const crateBindingsSchema = v.object({
   pages: v.array(
     v.object({
       id: v.string(),
       layers: v.array(
-        v.object({ name: v.nullable(v.string()), values: v.record(v.string(), v.unknown()) })
+        v.object({
+          name: v.nullable(v.string()),
+          values: v.record(v.string(), v.unknown()),
+          applied: v.record(v.string(), v.unknown())
+        })
       )
     })
   )
@@ -55,13 +62,16 @@ function boundValue(node: SceneNode, key: string): unknown {
 /** The numeric text fields a text style can bind, which a styled text follows. */
 const TEXT_STYLE_NUMBERS = ['fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']
 
+const SIZES = ['width', 'height']
+
 /** The fields a layer's bindings, or its text style's, can set, with their values. */
 const boundValues = (node: SceneNode) =>
   Object.fromEntries(
-    [
+    uniq([
       ...Object.keys(node.boundVariables),
+      ...(SIZES.some((size) => size in node.boundVariables) ? SIZES : []),
       ...(node.type === 'TEXT' && node.textStyleId ? TEXT_STYLE_NUMBERS : [])
-    ].map((key) => [key, structuredClone(boundValue(node, key))])
+    ]).map((key) => [key, structuredClone(boundValue(node, key))])
   )
 
 /**
@@ -69,7 +79,7 @@ const boundValues = (node: SceneNode) =>
  * generated frame's layers, such as a sticky's text, are built from its template rather than
  * read from records, so the crate has none for them.
  */
-function layersOf(graph: SceneGraph, page: SceneNode): SceneNode[] {
+export function layersOf(graph: SceneGraph, page: SceneNode): SceneNode[] {
   const layers = [page]
   if (isGeneratedFrame(page)) return layers
   for (const id of page.childIds) {
@@ -85,7 +95,7 @@ const ignore = () => undefined
  * How an editor load reads a file, reporting what it cannot read rather than refusing the file,
  * and applying the bounds Figma saved for instance layers, as the crate does.
  */
-const READ_AS_EDITOR = {
+export const READ_AS_EDITOR = {
   ...LENIENT,
   onUnsupportedResource: ignore,
   onUnsupportedVariableExpression: ignore,
@@ -124,10 +134,9 @@ export function readerBindings(file: Uint8Array) {
 
 /**
  * Where the crate's bound values differ from the layers the reader materialized, and how many
- * of the crate's values were compared. Pages pair by their GUID: the reader leaves out Figma's
+ * bound fields were compared. Pages pair by their GUID: the reader leaves out Figma's
  * internal page. A value the crate leaves out must be one the reader's passes leave as saved,
- * which a record keeps too. Characters' ranges are not compared: the document passes resolve a
- * layer's own bindings and its text style's, and leave its ranges as saved.
+ * which a record keeps too. Ranges of a text are compared on the finished layers (`shown.ts`).
  */
 export function bindingDifferences(
   reader: ReturnType<typeof readerBindings>,
@@ -148,10 +157,13 @@ export function bindingDifferences(
         )
         break
       }
-      compared += Object.keys(theirs.values).length
+      compared += union(Object.keys(layer.after), Object.keys(theirs.values)).length
       for (const [key, value] of Object.entries(theirs.values))
         if (!isEqual(layer.after[key], value))
           differences.push(difference(`${layer.name} ${key}`, layer.after[key], value))
+      for (const [key, value] of Object.entries(theirs.applied))
+        if (!isEqual(layer.after[key], value))
+          differences.push(difference(`${layer.name} record ${key}`, layer.after[key], value))
       for (const key of Object.keys(layer.after))
         if (!isEqual(layer.before[key], layer.after[key]) && !(key in theirs.values))
           differences.push(`${layer.name} ${key}: the reader changes it, the crate does not`)

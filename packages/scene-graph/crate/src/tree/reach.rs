@@ -1,0 +1,252 @@
+//! Which records a page needs (`collectSceneDependencies` in
+//! `packages/fig/src/document/dependency-closure.ts`): its own, those of the components, slot
+//! content, styles, shaders, and pattern sources they name, and the containers above each.
+
+use open_pencil_fig::index::{RecordFlags, RecordId};
+use open_pencil_fig::model::{
+    AssetRef, ComponentPropAssignment, ComponentPropDef, ComponentPropType, EffectType, GUID,
+    NodeChange, PaintType,
+};
+use open_pencil_fig::{Document, Records};
+use typed_index_collections::TiVec;
+
+use crate::convert::is_component_set;
+
+/// How a record came to be needed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum Reached {
+    #[default]
+    Not,
+    /// A container above content, read without its other layers.
+    Container,
+    /// A record needed with everything below it.
+    Content,
+}
+
+/// The records one load needs, whatever earlier loads needed.
+pub(super) struct Reach<'d> {
+    document: &'d Document,
+    records: &'d Records<'d>,
+    reached: TiVec<RecordId, Reached>,
+    /// Records whose variants, were they a component set, have been considered.
+    sets: TiVec<RecordId, bool>,
+}
+
+impl<'d> Reach<'d> {
+    pub(super) fn new(records: &'d Records<'d>) -> Self {
+        let document = records.document();
+        let count = document.index.records.len();
+        Self {
+            document,
+            records,
+            reached: vec![Reached::Not; count].into(),
+            sets: vec![false; count].into(),
+        }
+    }
+
+    pub(super) fn of(&self, record: RecordId) -> Reached {
+        self.reached[record]
+    }
+
+    /// Starts a load of `roots`: what they need, themselves included.
+    pub(super) fn start(
+        &mut self,
+        roots: impl IntoIterator<Item = RecordId>,
+    ) -> open_pencil_fig::Result<()> {
+        self.reached.fill(Reached::Not);
+        self.sets.fill(false);
+        let index = &self.document.index;
+        let mut pending: Vec<RecordId> = roots.into_iter().collect();
+        while let Some(record) = pending.pop() {
+            // Figma keeps a deleted style's record for the layers that used it.
+            if self.of(record) == Reached::Content
+                || index.records[record]
+                    .flags
+                    .contains(RecordFlags::DELETED_STYLE)
+            {
+                continue;
+            }
+            self.reached[record] = Reached::Content;
+            self.contain(record);
+            pending.extend(index.children(record));
+            self.variants(record, &mut pending)?;
+            if let Some(whole) = self.records.completed(record)? {
+                self.named(&whole, &mut pending);
+            }
+        }
+        Ok(())
+    }
+
+    /// Marks the containers above a record, up to one marked before.
+    fn contain(&mut self, record: RecordId) {
+        let index = &self.document.index;
+        for at in index.ancestors(record).skip(1) {
+            if self.of(at) != Reached::Not {
+                break;
+            }
+            self.reached[at] = Reached::Container;
+        }
+    }
+
+    /// A variant brings the other variants of its set, which switching an instance needs, but
+    /// for a set on Figma's internal canvas: a library's copy, kept for the variants in use.
+    fn variants(
+        &mut self,
+        record: RecordId,
+        pending: &mut Vec<RecordId>,
+    ) -> open_pencil_fig::Result<()> {
+        let index = &self.document.index;
+        if !index.is_component(record) {
+            return Ok(());
+        }
+        let Some(set) = index.parent(record) else {
+            return Ok(());
+        };
+        if core::mem::replace(&mut self.sets[set], true) || self.is_internal(set)? {
+            return Ok(());
+        }
+        if self
+            .records
+            .prepared(set)?
+            .is_some_and(|set| is_component_set(&set))
+        {
+            let children = index.children(set).iter().copied();
+            pending.extend(children.filter(|&child| index.is_component(child)));
+        }
+        Ok(())
+    }
+
+    fn is_internal(&self, record: RecordId) -> open_pencil_fig::Result<bool> {
+        let index = &self.document.index;
+        let Some(page) = index.ancestors(record).find(|&at| index.is_page(at)) else {
+            return Ok(false);
+        };
+        Ok(self.document.record(page)?.internal_only() == Some(true))
+    }
+
+    /// The records a record names, and those its overrides name, at every depth.
+    fn named(&self, record: &NodeChange, found: &mut Vec<RecordId>) {
+        self.components(record, found);
+        self.styles_and_sources(record, found);
+        let symbol = record.symbol_data();
+        found.extend(self.guid(symbol.and_then(|symbol| symbol.symbol_id.as_ref())));
+        found.extend(self.guid(record.overridden_symbol_id()));
+        for nested in symbol
+            .and_then(|symbol| symbol.symbol_overrides.as_ref())
+            .into_iter()
+            .flatten()
+        {
+            self.named(nested, found);
+        }
+    }
+
+    fn guid(&self, guid: Option<&GUID>) -> Option<RecordId> {
+        self.document.index.find_guid(guid?)
+    }
+
+    fn reference(&self, guid: Option<&GUID>, asset: Option<&AssetRef>) -> Option<RecordId> {
+        match guid {
+            Some(guid) => self.guid(Some(guid)),
+            None => self.document.published(asset?),
+        }
+    }
+
+    /// The components and slot content property values name, defaults and preferred choices no
+    /// instance shows included, which later edits need.
+    fn components(&self, record: &NodeChange, found: &mut Vec<RecordId>) {
+        for definition in record.component_prop_defs().into_iter().flatten() {
+            self.definition(definition, found);
+        }
+        for ComponentPropAssignment {
+            value, var_value, ..
+        } in record.component_prop_assignments().into_iter().flatten()
+        {
+            found.extend(self.guid(value.as_ref().and_then(|value| value.guid_value.as_ref())));
+            let Some(value) = var_value.as_ref().and_then(|data| data.value.as_ref()) else {
+                continue;
+            };
+            let symbol = value.symbol_id_value.as_ref();
+            found.extend(self.guid(symbol.and_then(|symbol| symbol.guid.as_ref())));
+            let slot = value.slot_content_id_value.as_ref();
+            found.extend(self.guid(slot.and_then(|slot| slot.guid.as_ref())));
+        }
+    }
+
+    fn definition(&self, definition: &ComponentPropDef, found: &mut Vec<RecordId>) {
+        let swap = definition.r#type == Some(ComponentPropType::InstanceSwap);
+        if !swap && definition.r#type != Some(ComponentPropType::Slot) {
+            return;
+        }
+        if swap {
+            let initial = definition.initial_value.as_ref();
+            found.extend(self.guid(initial.and_then(|value| value.guid_value.as_ref())));
+            let symbol = definition
+                .var_value
+                .as_ref()
+                .and_then(|data| data.value.as_ref())
+                .and_then(|value| value.symbol_id_value.as_ref());
+            found.extend(self.guid(symbol.and_then(|symbol| symbol.guid.as_ref())));
+        }
+        let preferred = definition
+            .preferred_values
+            .as_ref()
+            .and_then(|values| values.instance_swap_values.as_ref());
+        for choice in preferred.into_iter().flatten() {
+            found.extend(self.document.published(&AssetRef {
+                key: choice.key.clone().filter(|key| !key.is_empty()),
+                version: None,
+            }));
+        }
+    }
+
+    /// The styles, shaders, and pattern sources a record names, as do its text's ranges and its
+    /// vector's regions.
+    fn styles_and_sources(&self, record: &NodeChange, found: &mut Vec<RecordId>) {
+        let ranges = record
+            .text_data()
+            .and_then(|text| text.style_override_table.as_ref());
+        let regions = record
+            .vector_data()
+            .and_then(|vector| vector.style_override_table.as_ref());
+        for styled in core::iter::once(record)
+            .chain(ranges.into_iter().flatten())
+            .chain(regions.into_iter().flatten())
+        {
+            for style in [
+                styled.style_id_for_fill(),
+                styled.style_id_for_stroke_fill(),
+                styled.style_id_for_text(),
+                styled.style_id_for_effect(),
+                styled.style_id_for_grid(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                found.extend(self.reference(style.guid.as_ref(), style.asset_ref.as_deref()));
+            }
+            let paints = [
+                styled.fill_paints(),
+                styled.stroke_paints(),
+                styled.text_decoration_fill_paints(),
+            ];
+            let mut shaders = Vec::new();
+            for paint in paints.into_iter().flatten().flatten() {
+                match paint.r#type {
+                    Some(PaintType::Pattern) => {
+                        found.extend(self.guid(paint.source_node_id.as_ref()));
+                    }
+                    Some(PaintType::Custom) => shaders.push(paint.custom_effect_id.as_deref()),
+                    _ => {}
+                }
+            }
+            for effect in styled.effects().into_iter().flatten() {
+                if effect.r#type == Some(EffectType::Custom) {
+                    shaders.push(effect.custom_effect_id.as_deref());
+                }
+            }
+            for shader in shaders.into_iter().flatten() {
+                found.extend(self.reference(shader.guid.as_ref(), shader.asset_ref.as_deref()));
+            }
+        }
+    }
+}

@@ -3,6 +3,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { CanvasGuideDriver } from '#tests/helpers/canvas/guides'
+import { getSelectedIds } from '#tests/helpers/store'
 import { toolbarToolTestId } from '#tests/helpers/test-ids'
 
 const editor = useEditorSetup()
@@ -12,13 +13,6 @@ const moveTool = () => editor.page.getByTestId(toolbarToolTestId('SELECT'))
 const list = () => editor.page.locator('[data-slot="comments-panel"]')
 const items = () => list().locator('[data-slot="comment-list-item"]')
 const pins = () => editor.page.locator('[data-slot="comment-pin"]:not([data-draft])')
-async function selectedIds() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return [...store.state.selectedIds]
-  })
-}
 async function selectedGuide() {
   return editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
@@ -49,6 +43,14 @@ test('C picks the Comment tool, which turns the sidebar into the comments list',
   await expect(items()).toHaveCount(1)
   // The new thread opens with its reply box ready.
   await expect(thread().getByRole('textbox', { name: 'Reply' })).toBeFocused()
+})
+
+test('Mod+K in a reply adds a link, not the command palette', async () => {
+  const reply = thread().getByRole('textbox', { name: 'Reply' })
+  await reply.press('ControlOrMeta+KeyK')
+  await expect(reply).toHaveValue('<url>')
+  await expect(editor.page.getByRole('dialog', { name: 'Command palette' })).toHaveCount(0)
+  await reply.fill('')
 })
 
 test('replies keep line breaks and Escape closes the thread before leaving the tool', async () => {
@@ -197,7 +199,7 @@ test('right-clicking a layer in the Comment tool selects it and opens a short la
   await expect(menu.getByTestId('context-toggle-lock')).toHaveCount(1)
   await expect(menu.getByTestId('context-hide-comments')).toHaveCount(1)
   await expect(menu.getByTestId('context-copy')).toHaveCount(0)
-  expect(await selectedIds()).toEqual([second])
+  expect(await getSelectedIds(editor.page)).toEqual([second])
   await editor.page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(commentTool()).toHaveAttribute('aria-pressed', 'true')
@@ -206,7 +208,7 @@ test('right-clicking a layer in the Comment tool selects it and opens a short la
   await editor.page.mouse.click(empty.x, empty.y, { button: 'right' })
   await expect(menu.getByTestId('context-toggle-ui')).toHaveCount(1)
   await expect(menu.getByTestId('context-toggle-visibility')).toHaveCount(0)
-  expect(await selectedIds()).toEqual([second])
+  expect(await getSelectedIds(editor.page)).toEqual([second])
   await editor.page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(editor.page.getByRole('textbox', { name: 'Add a comment' })).toHaveCount(0)

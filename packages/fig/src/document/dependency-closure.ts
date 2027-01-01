@@ -4,11 +4,12 @@ import { appendAll } from '@open-pencil/std/arrays'
 import { idOf, parentIdOf, type SourceIndex } from '../instance-overrides/source-index'
 import { isComponentSetRecord } from '../node-change/convert'
 import {
+  changeToDependencies,
   componentDependencies,
   patternSourceDependencies,
   slotContentDependencies
 } from './component/dependencies'
-import { createResourceResolver } from './resource-reference'
+import { createResourceResolver, type ResourceResolver } from './resource-reference'
 import { shaderDependencies } from './shaders/definitions'
 import { styleDependencies } from './style-dependencies'
 
@@ -24,6 +25,31 @@ export interface SceneDependencyClosure {
   /** Slot content frames instance assignments name that the archive does not contain. */
   missingSlotContentIds: ReadonlySet<string>
   externalPreferredKeys: ReadonlySet<string>
+}
+
+/**
+ * What a dependency closure reads that does not change with the pages selected, made once per
+ * document: every page load walks from it, and building it reads every record.
+ */
+export interface SceneDocument {
+  readonly index: SourceIndex
+  readonly resolveReference: ResourceResolver
+  /** Every record's ID. */
+  readonly ids: ReadonlySet<string>
+  /** The pages' records, in record order. */
+  readonly pages: readonly NodeChange[]
+}
+
+export function createSceneDocument(
+  changes: readonly NodeChange[],
+  index: SourceIndex
+): SceneDocument {
+  return {
+    index,
+    resolveReference: createResourceResolver(changes),
+    ids: new Set(index.sources.keys()),
+    pages: changes.filter((node) => node.type === 'CANVAS')
+  }
 }
 
 function validatePageSelection(
@@ -68,17 +94,15 @@ export function isDeletedStyle(record: NodeChange): boolean {
 
 /** Plan reachability without deleting records or expanding unrelated internal siblings. */
 export function collectSceneDependencies(
-  changes: readonly NodeChange[],
+  document: SceneDocument,
   pageIds: ReadonlySet<string> | undefined,
-  index: SourceIndex,
-  /** The whole record for one of `changes`, when they are headers that leave fields out. */
+  /** The whole record for one of the document's, when they are headers that leave fields out. */
   whole: (record: NodeChange) => NodeChange = (record) => record,
   /** Records read with what they depend on besides the pages, such as a variant built on demand. */
   rootIds: readonly string[] = []
 ): SceneDependencyClosure {
-  const resolveReference = createResourceResolver(changes)
-  const { sources, children } = index
-  const availableIds = new Set(sources.keys())
+  const { resolveReference, ids: availableIds } = document
+  const { sources, children } = document.index
   const contentIds = new Set<string>()
   const ancestorIds = new Set<string>()
   const externalPreferredKeys = new Set<string>()
@@ -91,7 +115,7 @@ export function collectSceneDependencies(
   // The other variants of a variant's set: switching an instance's variant, in the panel or in
   // preview, needs the whole set, while the set's page, whose other layers examples of it use,
   // does not come with it. A set on Figma's internal canvas is a copy of a library's, kept for
-  // the variants the file uses, so it stays as the file uses it. Each parent is looked at once;
+  // the variants the file uses, so only those instances show or interactions change to come. Each parent is looked at once;
   // record headers leave out what marks a set, so its whole record is read then.
   const lookedAt = new Set<string>()
   const onInternalCanvas = (record: NodeChange): boolean => {
@@ -115,12 +139,8 @@ export function collectSceneDependencies(
       sibling.type === 'SYMBOL' ? (idOf(sibling) ?? []) : []
     )
   }
-  const pending = changes
-    .filter(
-      (node) =>
-        node.type === 'CANVAS' &&
-        (pageIds ? pageIds.has(idOf(node) ?? '') : node.internalOnly !== true)
-    )
+  const pending = document.pages
+    .filter((node) => (pageIds ? pageIds.has(idOf(node) ?? '') : node.internalOnly !== true))
     .flatMap((node) => idOf(node) ?? [])
   appendAll(pending, rootIds)
   while (pending.length) {
@@ -146,6 +166,11 @@ export function collectSceneDependencies(
     const patternSources = [...patternSourceDependencies(record)].filter((source) =>
       availableIds.has(source)
     )
+    // A variant an interaction changes to is used too, and it may be the only sign of it in a
+    // library copy. Figma drops a link's target from the file at times, which leaves the link.
+    const changedTo = [...changeToDependencies(record)].filter(
+      (target) => sources.get(target)?.type === 'SYMBOL'
+    )
     // A page can hold more children than an engine takes arguments, so none are spread.
     for (const child of children.get(id) ?? []) {
       const childId = idOf(child)
@@ -157,7 +182,8 @@ export function collectSceneDependencies(
       shaderDependencies(record, resolveReference, availableIds),
       components,
       slotContent,
-      patternSources
+      patternSources,
+      changedTo
     ])
       for (const dependencyId of dependency) pending.push(dependencyId)
   }

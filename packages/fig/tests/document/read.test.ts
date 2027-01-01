@@ -5,6 +5,7 @@ import { planComponentConstruction } from '#fig/document/components'
 import { materializeDocument, materializeFigArchive } from '#fig/document/materialize'
 import { createDocumentReader } from '#fig/document/read'
 import { indexRecords } from '#fig/instance-overrides/source-index'
+import { savedStyleReference } from '#fig/node-change/style/detached'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -230,4 +231,38 @@ test('keeps the finite position of a layer whose transform has a NaN rotation', 
     height: tilted.height,
     rotation: tilted.rotation
   }).toEqual({ x: 70, y: 80, width: 40, height: 30, rotation: 0 })
+})
+
+test('copies the deleted style a record was detached from with the source records', () => {
+  const records: NodeChange[] = [
+    { guid: guid(1), type: 'DOCUMENT', phase: 'CREATED' },
+    { guid: guid(2), type: 'CANVAS', name: 'Page', parentIndex: { guid: guid(1), position: '!' } },
+    {
+      guid: guid(3),
+      type: 'CANVAS',
+      internalOnly: true,
+      parentIndex: { guid: guid(1), position: '"' }
+    },
+    {
+      guid: guid(4),
+      type: 'RECTANGLE',
+      name: 'Shadow',
+      styleType: 'EFFECT',
+      isSoftDeleted: true,
+      parentIndex: { guid: guid(3), position: '!' },
+      effects: [{ type: 'DROP_SHADOW', visible: true, radius: 4 }]
+    },
+    {
+      guid: guid(5),
+      type: 'RECTANGLE',
+      parentIndex: { guid: guid(2), position: '!' },
+      styleIdForEffect: { guid: guid(4) }
+    }
+  ] as NodeChange[]
+  const copy = expectDefined(
+    createDocumentReader(records).sourceRecords.find((record) => record.guid?.localID === 5),
+    'copied layer'
+  )
+  expect(copy.styleIdForEffect).toBeUndefined()
+  expect(savedStyleReference(copy, 'styleIdForEffect')).toEqual({ guid: guid(4) })
 })

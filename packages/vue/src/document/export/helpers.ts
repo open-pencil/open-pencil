@@ -40,6 +40,9 @@ const io = new IORegistry(BUILTIN_IO_FORMATS)
 /** Formats known by a product name rather than their extension. */
 const PRODUCT_LABELS: Partial<Record<ExportFormatId, string>> = {
   drawio: 'draw.io',
+  lottie: 'Lottie',
+  dotlottie: 'dotLottie',
+  'design-md': 'DESIGN.md',
   spec: 'Spec bundle'
 }
 
@@ -205,14 +208,6 @@ export function createExportSettingActions(editor: Editor, targetIds: ComputedRe
     addSetting,
     removeSetting,
     updateScale,
-    updateFormat,
-    addSelectionSetting: addSetting,
-    addPageSetting: addSetting,
-    removeSelectionSetting: removeSetting,
-    removePageSetting: removeSetting,
-    updateSelectionScale: updateScale,
-    updatePageScale: updateScale,
-    updateSelectionFormat: updateFormat,
-    updatePageFormat: updateFormat
+    updateFormat
   }
 }

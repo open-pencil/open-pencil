@@ -1,0 +1,14 @@
+{
+  "title": "Yeniden adlandır",
+  "layers": "{count} katmanı yeniden adlandır",
+  "preview": "Önizleme",
+  "match": "Eşleşme",
+  "to": "Yeni ad",
+  "currentName": "Geçerli ad",
+  "layerName": "Katman adı",
+  "numberAscending": "Sayı ↑",
+  "numberDescending": "Sayı ↓",
+  "startAscendingFrom": "Artan sayı başlangıcı",
+  "stopDescendingAt": "Azalan sayı bitişi",
+  "invalidPattern": "Geçersiz düzenli ifade"
+}

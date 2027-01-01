@@ -1,19 +1,18 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, ReadOnlyDocumentError, type Editor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { ReadOnlyDocumentError, type Editor } from '@open-pencil/core'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { SceneNode, VariableFormulaNode, VariableValue } from '@open-pencil/scene-graph'
 import { convertColor, fitsGamut, toExtendedSRGB } from '@open-pencil/scene-graph/color'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { MAX_FORMULA_DEPTH } from '@open-pencil/scene-graph/variables'
+import { openTestEditor } from '@open-pencil/test-support/editor'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { getPageBackgrounds, pageSourceWithBackgrounds } from '#core/figma-api/page-backgrounds'
 
 let editor: Editor
-
-afterEach(() => editor.dispose())
 
 /** Display P3 red, outside sRGB. */
 const P3_RED: Color = { r: 1, g: 0, b: 0, a: 1 }
@@ -22,7 +21,7 @@ const BLUE: Color = { r: 0.3, g: 0.5, b: 0.7, a: 1 }
 
 /** A Display P3 document with a translucent red layer, a page color, and a color variable. */
 function p3Document() {
-  editor = createEditor()
+  editor = openTestEditor()
   editor.graph.documentColorSpace = 'display-p3'
   const pageId = editor.state.currentPageId
   const layer = editor.graph.createNode('RECTANGLE', pageId, {
@@ -78,7 +77,7 @@ describe('document color profile', () => {
   })
 
   test('converting covers gradient strokes and text decoration paints', async () => {
-    editor = createEditor()
+    editor = openTestEditor()
     editor.graph.documentColorSpace = 'display-p3'
     const pageId = editor.state.currentPageId
     const paint = { type: 'SOLID' as const, color: BLUE, opacity: 1, visible: true }
@@ -105,8 +104,47 @@ describe('document color profile', () => {
     expectColor(node?.textDecorationFills[0].color, blue)
   })
 
+  test('converting covers the colors keyframes reach, and keeps their other values', async () => {
+    editor = openTestEditor()
+    editor.graph.documentColorSpace = 'display-p3'
+    const linear = { easing: 'LINEAR' as const }
+    const layer = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+      keyframeTracks: {
+        'fills/0/color': {
+          operation: 'SET',
+          keyframes: [
+            { time: 0, value: { type: 'COLOR', value: BLUE }, easing: linear },
+            { time: 1, value: { type: 'COLOR', value: P3_RED }, easing: linear }
+          ]
+        },
+        opacity: {
+          operation: 'SET',
+          keyframes: [{ time: 0, value: { type: 'FLOAT', value: 0.5 }, easing: linear }]
+        }
+      }
+    })
+    await editor.setDocumentColorSpace('srgb', 'convert')
+    const tracks = editor.graph.getNode(layer.id)?.keyframeTracks
+    const [from, to] = tracks?.['fills/0/color'].keyframes ?? []
+    expectColor(from.value.value, toExtendedSRGB(BLUE, 'display-p3'))
+    // P3 red maps to its nearest sRGB red, as a fill's does.
+    const red = to.value.value as Color
+    expect(red.r).toBeGreaterThan(0.95)
+    expect(red.g).toBeLessThan(0.2)
+    expect(fitsGamut(red)).toBe(true)
+    expect(to.time).toBe(1)
+    expect(tracks?.opacity.keyframes[0].value).toEqual({ type: 'FLOAT', value: 0.5 })
+    editor.undo.undo()
+    expect(
+      editor.graph.getNode(layer.id)?.keyframeTracks['fills/0/color'].keyframes[1].value
+    ).toEqual({
+      type: 'COLOR',
+      value: P3_RED
+    })
+  })
+
   test('converting covers a composed color variable and any page background', async () => {
-    editor = createEditor()
+    editor = openTestEditor()
     editor.graph.documentColorSpace = 'display-p3'
     const collection = editor.graph.createCollection('Theme')
     const mode = collection.modes[0].modeId
@@ -143,7 +181,7 @@ describe('document color profile', () => {
   })
 
   test('converting covers layout grids, duotone noise, formulas, and vector regions', async () => {
-    editor = createEditor()
+    editor = openTestEditor()
     editor.graph.documentColorSpace = 'display-p3'
     const pageId = editor.state.currentPageId
     const frame = editor.graph.createNode('FRAME', pageId, {
@@ -218,9 +256,8 @@ describe('document color profile', () => {
     source.updateNode(internal.id, { internalOnly: true })
     source.createNode('RECTANGLE', internal.id, { name: 'Hidden', fills: [paint] })
     source.createNode('RECTANGLE', source.addPage('Second').id, { name: 'Later', fills: [paint] })
-    const bytes = await exportFigFile(source)
-    const graph = await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
-    editor = createEditor({ graph })
+    const graph = await reopenFig(source, { populate: 'first-page' })
+    editor = openTestEditor({ graph })
     await editor.setDocumentColorSpace('srgb', 'convert')
     const blue = toExtendedSRGB(BLUE, 'display-p3')
     for (const name of ['Hidden', 'Later']) {
@@ -230,7 +267,7 @@ describe('document color profile', () => {
   })
 
   test('converting gives instances their converted colors once, still following the component', async () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const pageId = editor.state.currentPageId
     const paint = (color: Color) => [{ type: 'SOLID' as const, color, opacity: 1, visible: true }]
     const component = editor.graph.createNode('COMPONENT', pageId, { width: 10, height: 10 })
@@ -250,7 +287,7 @@ describe('document color profile', () => {
   })
 
   test("converting keeps a bound paint's own opacity, through undo and redo", async () => {
-    editor = createEditor()
+    editor = openTestEditor()
     editor.graph.documentColorSpace = 'display-p3'
     const collection = editor.graph.createCollection('Theme')
     const mode = collection.modes[0].modeId
@@ -278,7 +315,7 @@ describe('document color profile', () => {
   })
 
   test('undo puts back the color a conversion gave a bound paint, whatever mode it moved to since', async () => {
-    editor = createEditor()
+    editor = openTestEditor()
     editor.graph.documentColorSpace = 'display-p3'
     const collection = editor.graph.createCollection('Theme')
     const light = collection.modes[0].modeId
@@ -310,7 +347,7 @@ describe('document color profile', () => {
   })
 
   test('undo gives a bound paint holding a color of its own that color back', async () => {
-    editor = createEditor()
+    editor = openTestEditor()
     editor.graph.documentColorSpace = 'display-p3'
     const collection = editor.graph.createCollection('Theme')
     const accent = editor.graph.createVariable('Accent', 'COLOR', collection.id, P3_RED)

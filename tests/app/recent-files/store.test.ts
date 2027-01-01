@@ -2,12 +2,14 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
   clearRecentFiles,
-  forgetMissingRecentFiles,
+  checkRecentFiles,
   forgetRecentFile,
   recentDocumentKind,
   recentDocuments,
+  recentDocumentView,
   recentFiles,
   recentLocalFileAt,
+  rememberRecentDocumentView,
   rememberRecentFile,
   rememberRecentStorageDocument,
   type RecentDocument
@@ -128,17 +130,34 @@ describe('recent documents', () => {
       'design'
     )
     await mockTauriIPC((cmd, args) => {
-      expect(cmd).toBe('missing_recent_files')
+      expect(cmd).toBe('check_recent_files')
       expect(args).toEqual({ paths: ['/tmp/kept.fig', '/tmp/deleted.fig'] })
-      return ['/tmp/deleted.fig']
+      return ['/tmp/kept.fig', null]
     })
 
-    await forgetMissingRecentFiles()
+    await checkRecentFiles()
 
     expect(recentFiles.value.map((document) => document.name)).toEqual([
       'Remote design',
       'kept.fig'
     ])
+  })
+
+  test('merges a file recorded under its verbatim and plain Windows paths', async () => {
+    const view = { pageId: '0:1', center: { x: 10, y: 20 }, zoom: 2 }
+    rememberRecentFile('\\\\?\\C:\\figs\\f.fig', 'design')
+    rememberRecentDocumentView('local:\\\\?\\C:\\figs\\f.fig', view)
+    rememberRecentFile('\\\\?\\C:\\figs\\g.fig', 'design')
+    rememberRecentFile('C:\\figs\\g.fig', 'design')
+    await mockTauriIPC(() => ['C:\\figs\\g.fig', 'C:\\figs\\g.fig', 'C:\\figs\\f.fig'])
+
+    await checkRecentFiles()
+
+    expect(recentFiles.value.map(({ id }) => id)).toEqual([
+      'local:C:\\figs\\g.fig',
+      'local:C:\\figs\\f.fig'
+    ])
+    expect(recentDocumentView('local:C:\\figs\\f.fig')).toEqual(view)
   })
 
   test('keeps a file opened again while it was checked', async () => {
@@ -147,10 +166,10 @@ describe('recent documents', () => {
     await mockTauriIPC(() => {
       // Saved again under the same path while the check ran.
       recentDocuments.value = [{ ...checked, updatedAt: '2099-01-01T00:00:00.000Z' }]
-      return ['/tmp/restored.fig']
+      return [null]
     })
 
-    await forgetMissingRecentFiles()
+    await checkRecentFiles()
 
     expect(recentFiles.value.map((document) => document.name)).toEqual(['restored.fig'])
   })
@@ -161,7 +180,7 @@ describe('recent documents', () => {
       throw new Error('check failed')
     })
 
-    await forgetMissingRecentFiles()
+    await checkRecentFiles()
 
     expect(recentFiles.value.map((document) => document.name)).toEqual(['kept.fig'])
   })

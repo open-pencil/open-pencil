@@ -5,11 +5,10 @@ import {
   ListboxGroup,
   ListboxGroupLabel,
   ListboxItem,
-  ListboxRoot
+  ListboxRoot,
+  type AcceptableValue
 } from 'reka-ui'
-import { provide, toRef } from 'vue'
 
-import { COMMAND_PALETTE_KEY } from './context'
 import type {
   CommandPaletteGroup,
   CommandPaletteItem,
@@ -35,16 +34,9 @@ const {
 const emit = defineEmits<{ select: [item: CommandPaletteItem] }>()
 const palette = useCommandPalette(() => ({ groups, resultLimit }))
 
-provide(COMMAND_PALETTE_KEY, {
-  groups: toRef(() => groups),
-  searchTerm: palette.searchTerm,
-  isNested: palette.isNested,
-  labels: toRef(() => labels),
-  ui: toRef(() => ui),
-  navigate: palette.navigate,
-  navigateBack: palette.navigateBack,
-  select: palette.select
-})
+function highlight(value: AcceptableValue) {
+  palette.selectedId.value = typeof value === 'string' ? value : undefined
+}
 
 function select(item: CommandPaletteItem) {
   // Opening a nested step is navigation, not a selection the host should close on.
@@ -54,9 +46,10 @@ function select(item: CommandPaletteItem) {
 
 <template>
   <ListboxRoot
-    v-model="palette.selectedId.value"
+    :model-value="palette.selectedId.value"
     :class="ui?.root"
     :data-searching="palette.searchTerm.value ? '' : undefined"
+    @update:model-value="highlight"
   >
     <div v-if="palette.isNested.value" :class="ui?.back">
       <button type="button" @click="palette.navigateBack()">{{ labels.back }}</button>

@@ -25,8 +25,7 @@ test.each(['pexels', 'unsplash'])('%s resolves credentials only when searching',
     await expect(
       provider.search('forest', {
         perPage: 1,
-        orientation: 'landscape',
-        targetDim: 100
+        orientation: 'landscape'
       })
     ).rejects.toThrow('not configured')
     expect(reads).toBe(1)

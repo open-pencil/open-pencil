@@ -7,8 +7,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { getPageChildren, getPageColor, getPageTexts } from '#tests/helpers/store'
 
 const SITE = 'https://site.example.test'
@@ -65,8 +64,7 @@ test('a web page opens as layers with the stylesheet and pictures it links', asy
     }
     return route.fulfill({ status: 404, headers: OPEN })
   })
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('tabbar-tab') })
 
   const dialog = await openFromURL(page, 'site.example.test')
@@ -79,9 +77,9 @@ test('a web page opens as layers with the stylesheet and pictures it links', asy
     .toEqual([{ type: 'FRAME', width: 1440 }])
   await expect
     .poll(async () =>
-      (await getPageChildren(page, { inFrame: true })).map(({ width, fillTypes, childIds }) => ({
+      (await getPageChildren(page, { inFrame: true })).map(({ width, fills, childIds }) => ({
         width,
-        image: fillTypes.includes('IMAGE'),
+        image: fills.some((fill) => fill.type === 'IMAGE'),
         artwork: childIds.length > 0
       }))
     )
@@ -92,7 +90,8 @@ test('a web page opens as layers with the stylesheet and pictures it links', asy
       expect.objectContaining({ image: true }),
       // The SVG picture becomes the vector layers it draws, at the size the page shows it.
       { width: 40, image: false, artwork: true },
-      expect.objectContaining({ artwork: true })
+      // The paragraph, which holds only text, is a text layer of its own.
+      expect.objectContaining({ image: false, artwork: false })
     ])
   // The page behind the layers is the site's own background.
   expect(await getPageColor(page)).toMatchObject({ r: 0xf0 / 255, g: 0xf4 / 255, b: 0xf8 / 255 })
@@ -107,14 +106,15 @@ test('an address that holds a picture opens it in a new design', async ({ page }
   await page.route(`${SITE}/**`, (route) =>
     route.fulfill({ headers: { ...OPEN, 'content-type': 'image/png' }, body: png })
   )
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
 
   const dialog = await openFromURL(page, `${SITE}/photo.png`)
 
   await expect(dialog).toHaveCount(0)
   await expect
-    .poll(async () => (await getPageChildren(page)).map(({ fillTypes }) => fillTypes))
+    .poll(async () =>
+      (await getPageChildren(page)).map(({ fills }) => fills.map((fill) => fill.type))
+    )
     .toEqual([['IMAGE']])
 })
 
@@ -122,8 +122,7 @@ test('a picture that cannot be read leaves no empty design behind', async ({ pag
   await page.route(`${SITE}/**`, (route) =>
     route.fulfill({ headers: { ...OPEN, 'content-type': 'image/svg+xml' }, body: 'not an svg' })
   )
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
 
   const dialog = await openFromURL(page, `${SITE}/broken.svg`)
 
@@ -140,8 +139,7 @@ test('a page opens in the window size the dialog chose, which it remembers', asy
       body: '<style>body { margin: 0 } main { height: 50px; background: #2563eb }</style><main></main>'
     })
   )
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
 
   await page.getByTestId('menubar-file').click()
   await page.getByRole('menuitem', { name: 'Open from URL…' }).click()
@@ -187,8 +185,7 @@ test('the tab shows the page loading its files, and closing it cancels the open'
     await route.fulfill({ status: 404, headers: OPEN })
     pictureAnswered()
   })
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
 
   const dialog = await openFromURL(page, SITE)
   await requested
@@ -226,8 +223,7 @@ test('an address that holds a PDF says it cannot be opened yet', async ({ page }
   await page.route(`${SITE}/**`, (route) =>
     route.fulfill({ headers: { ...OPEN, 'content-type': 'application/pdf' }, body: '%PDF-1.7\n' })
   )
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
 
   const dialog = await openFromURL(page, `${SITE}/report.pdf`)
 
@@ -245,8 +241,7 @@ test('a site that does not let other sites read it points to the desktop app', a
   if (!address || typeof address === 'string') throw new Error('The test server has no port')
   const { port } = address
   try {
-    await page.goto('/?test')
-    await new CanvasHelper(page).waitForInit()
+    await openEditor(page)
 
     const dialog = await openFromURL(page, `http://127.0.0.1:${port}/`)
 
@@ -257,8 +252,7 @@ test('a site that does not let other sites read it points to the desktop app', a
 })
 
 test('the dialog asks for a web address', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
 
   const dialog = await openFromURL(page, 'mailto:someone@example.com')
 

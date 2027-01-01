@@ -114,6 +114,7 @@ export {
   type CollaborationRelayOptions,
   type CollaborationRoomIdentity,
   type CollaborationStateStore,
+  type RoomSnapshot,
   type SavedRoom,
   type RoomLoadRecord,
   readRelayPeerState,
@@ -339,3 +340,10 @@ export {
   type DocumentReportService,
   type DocumentReportServiceOptions
 } from './reports'
+export { startPeriodicWorker } from './worker/periodic'
+export {
+  createWebhookDeliveries,
+  WebhookTransportError,
+  type WebhookDeliveryService,
+  type WebhookTransport
+} from './webhooks'

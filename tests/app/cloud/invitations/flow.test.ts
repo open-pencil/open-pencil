@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import {
   acceptCloudInvitation,
@@ -36,16 +36,13 @@ beforeEach(() => {
       }
     }
   }
-  spyOn(globalThis, 'fetch').mockImplementation(
-    fetchStub(async (input) => {
-      const url = new URL(input instanceof Request ? input.url : String(input))
-      if (url.pathname === '/.well-known/openpencil')
-        return Response.json(cloudDiscoveryFixture(ORIGIN))
-      const answer = answers[url.pathname]
-      if (!answer) return Response.json({ error: { code: 'not_found' } }, { status: 404 })
-      return Response.json(answer.body ?? {}, { status: answer.status })
-    })
-  )
+  stubGlobalFetch(async (url) => {
+    if (url.pathname === '/.well-known/openpencil')
+      return Response.json(cloudDiscoveryFixture(ORIGIN))
+    const answer = answers[url.pathname]
+    if (!answer) return Response.json({ error: { code: 'not_found' } }, { status: 404 })
+    return Response.json(answer.body ?? {}, { status: answer.status })
+  })
 })
 
 afterEach(() => {

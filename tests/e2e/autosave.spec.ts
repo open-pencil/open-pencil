@@ -1,7 +1,7 @@
 import type { Browser } from '@playwright/test'
 
-import { expect, test, openContext, withHeldClock } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openContext, withHeldClock, openEditor } from '#tests/e2e/fixtures'
+import { openAppMenu } from '#tests/helpers/menu'
 import {
   recordNotifications,
   setWindowFocus,
@@ -20,9 +20,7 @@ async function openAutosavePage(browser: Browser, baseURL: string | undefined) {
   const page = await context.newPage()
   await page.clock.install()
   await recordNotifications(page)
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   await page.evaluate(() => {
     const root = document.documentElement
     const handle = {
@@ -30,10 +28,15 @@ async function openAutosavePage(browser: Browser, baseURL: string | undefined) {
       createWritable: async () => {
         root.dataset.writes = String(Number(root.dataset.writes ?? 0) + 1)
         if (root.dataset.failWrites) throw new Error('disk full')
-        return new WritableStream<Uint8Array>()
+        return new WritableStream<Uint8Array>({
+          close() {
+            root.dataset.modified = String(Number(root.dataset.modified ?? 0) + 1)
+          }
+        })
       },
-      // The editor reads the saved file back to note when it last changed.
-      getFile: async () => new File([], 'Plan.fig')
+      // The editor reads the saved file back to note when it last changed, which a write does.
+      getFile: async () =>
+        new File([], 'Plan.fig', { lastModified: Number(root.dataset.modified ?? 0) })
     } as FileSystemFileHandle
     window.showSaveFilePicker = async () => {
       root.dataset.pickers = String(Number(root.dataset.pickers ?? 0) + 1)
@@ -49,11 +52,15 @@ async function openAutosavePage(browser: Browser, baseURL: string | undefined) {
     pickers: () => dataset('pickers'),
     hasUnsavedChanges: () =>
       page.evaluate(() => window.openPencil?.getStore?.().hasUnsavedChanges()),
-    /** Turns on saving automatically, as the File menu does. */
-    enableAutosave: () =>
+    /** Turns on saving automatically from the File menu, which offers it once there is a file. */
+    enableAutosave: async () => {
+      const menu = await openAppMenu(page, 'File')
+      await menu.getByRole('menuitemcheckbox', { name: 'Auto-save to local file' }).click()
+    },
+    /** Turns on saving automatically for a document the File menu offers no autosave for. */
+    enableAutosaveWithoutFile: () =>
       page.evaluate(() => {
-        const store = window.openPencil?.getStore?.()
-        if (store) store.state.autosaveEnabled = true
+        window.openPencil?.getStore?.().setAutosave(true)
       }),
     /** Moves the page's clock past the editor's wait after an edit. */
     passSaveDelay: () => page.clock.runFor(EDIT_SAVE_DELAY_MS),
@@ -90,7 +97,7 @@ test('autosave writes an edit to the open file once the editor stops waiting', a
 
 test('no autosave without a file to write to', async ({ browser, baseURL }) => {
   const file = await openAutosavePage(browser, baseURL)
-  await file.enableAutosave()
+  await file.enableAutosaveWithoutFile()
 
   await file.canvas.drawRect(100, 100, 50, 50)
   await expect.poll(file.hasUnsavedChanges).toBe(true)

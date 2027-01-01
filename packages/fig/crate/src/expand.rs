@@ -11,10 +11,20 @@
     reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
 )]
 
+mod routing;
+
+use std::collections::HashMap;
+
 use typed_index_collections::TiVec;
 
-use crate::index::{GuidMap, GuidSet, Index, NO_GUID, NONE, RecordFlags, RecordId, Run, Value};
+use crate::index::{Definition, GuidSet, Index, NO_GUID, NONE, RecordFlags, RecordId, Run, Value};
 use crate::kiwi::Span;
+use routing::SlotSearch;
+
+/// How deeply layers may nest, counting each instance's component as a level. Figma's documents
+/// nest tens of levels; expanding goes one call deeper for each, so the bound keeps a damaged or
+/// crafted file from exhausting the stack.
+pub const MAX_DEPTH: u32 = 256;
 
 /// An occurrence's position in its expansion's occurrences.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -24,6 +34,11 @@ pub struct OccurrenceId(pub u32);
 impl OccurrenceId {
     /// No occurrence.
     pub const NONE: Self = Self(u32::MAX);
+
+    /// The occurrence, where it is one.
+    pub fn some(self) -> Option<Self> {
+        (self != Self::NONE).then_some(self)
+    }
 }
 
 impl From<usize> for OccurrenceId {
@@ -67,11 +82,21 @@ pub struct Occurrence {
     pub flags: OccurrenceFlags,
     /// The component record it expanded, or `RecordId::NONE`.
     pub component: RecordId,
+    /// The component definition whose layers it shows, or `RecordId::NONE`: `component`, or where
+    /// that is an instance standing in as a component, the definition at the end of the chain.
+    pub main: RecordId,
     /// The GUID of the component it expands once bindings and swaps chose it, also where the
     /// file lacks that component, or `NO_GUID`.
     pub expands: u64,
     /// One past the last occurrence below it.
     pub end: OccurrenceId,
+}
+
+impl Occurrence {
+    /// Whether it shows a component's layers.
+    pub fn shows_component(&self) -> bool {
+        self.main != RecordId::NONE
+    }
 }
 
 /// The entry whose fields a layer applies.
@@ -100,15 +125,20 @@ bitflags::bitflags! {
         /// Leaves out a component's identity and how it sits in its parent, which an instance
         /// of it does not take (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).
         const INHERITED = 1;
-        /// Leaves out the paint of a component a swap replaced.
-        const SWAPPED_PAINT = 2;
+        /// Leaves out what a swapped root copied from the component its swap replaced: that
+        /// component's paint and bindings, its size on an axis the replacement binds, and the
+        /// fields the record holds as that component has them.
+        const REPLACED_COPIES = 2;
         /// Only the distances a uniform scale multiplies, which an instance record keeps placed.
         const SCALED = 4;
         /// Only the size the file keeps for an instance.
         const SIZE = 8;
         /// Only an instance's variable modes, which it claims on its own root as an owner
-        /// claims a layer's fields (`ownLayers` in `instance-overrides/layers.ts`).
+        /// claims a layer's fields (`ownModeClaims` in `instance-overrides/layers.ts`).
         const MODES = 16;
+        /// Leaves out the modes a swapped root copied from the component its swap replaced,
+        /// keeping its own over the replacement's (`modesKeptBySwap` in `occurrence/swapped.ts`).
+        const REPLACED_MODES = 32;
         /// Only what the instance record keeps placed itself, not the component's own fields.
         const PLACED = Self::SCALED.bits() | Self::SIZE.bits() | Self::MODES.bits();
     }
@@ -143,7 +173,23 @@ pub enum Step {
     Resize {
         owner: OccurrenceId,
         record: RecordId,
+        /// Whether a `Step::Fit` follows for the owner, as a swapped instance.
+        swapped: bool,
     },
+    /// A swapped instance, once the owner that chose its replacement placed its layers,
+    /// takes the replacement's size on each axis it hugs (`fitSwappedLayer`).
+    Fit {
+        swapped: OccurrenceId,
+        record: RecordId,
+    },
+}
+
+/// A swapped instance waiting for the layers of the owner that chose its replacement.
+#[derive(Clone, Copy)]
+struct PendingFit {
+    owner_rank: u32,
+    swapped: OccurrenceId,
+    record: RecordId,
 }
 
 /// Values an occurrence takes from the component properties its record binds, each with the rank
@@ -169,6 +215,8 @@ pub struct Unresolved {
     pub missing_components: u32,
     /// Swaps addressed to a layer that is not an instance.
     pub swaps_on_non_instances: u32,
+    /// Layers left out because they sit deeper than `MAX_DEPTH`.
+    pub too_deep: u32,
 }
 
 /// A swap or assignment, addressed relative to the expansion that receives it.
@@ -181,6 +229,8 @@ struct Structural {
     assignments: Run,
     /// The entry that holds the assignments.
     entry: Source,
+    /// Set while it looks for its next segment in slot content: its place in `slot_searches`.
+    search: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -191,6 +241,23 @@ struct Binding {
     rank: u32,
     /// The record whose assignment set it; `RecordId::NONE` for a default.
     owner: RecordId,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    Main,
+    Instance,
+}
+
+impl Reading {
+    /// Figma keeps a component's layers at the defaults of its own properties. A variant's layers
+    /// can differ from the set's, whose text and visibility only its instances then show; an
+    /// instance keeps its variant's swapped icon with the overrides in it (desktop 126).
+    fn takes_default(self, definition: &Definition, value: Value) -> bool {
+        definition.parent == NO_GUID
+            || value.slot != NO_GUID
+            || (self == Self::Instance && value.component == NO_GUID)
+    }
 }
 
 /// A component an expansion entered, and the record whose layer or default chose it.
@@ -229,8 +296,13 @@ pub struct Expansion<'a> {
     /// The entries whose `componentPropAssignments` make up an instance's assignment list, in
     /// order: `Source::Record` or `Source::Override`.
     pub assignment_lists: Vec<Vec<Source>>,
+    /// The content frame each occurrence flagged as a slot shows.
+    pub slots: HashMap<OccurrenceId, RecordId>,
     pub unresolved: Unresolved,
     entered: Vec<Entered>,
+    fits: Vec<PendingFit>,
+    /// The searches of slot content for what the layers above it hold nowhere.
+    slot_searches: Vec<SlotSearch>,
     /// Instances the document's loop repair left out of their definitions (`crate::loops`).
     left_out: &'a GuidSet,
     /// Every component chosen, while a repair discovers a definition's choices.
@@ -266,6 +338,29 @@ impl<'a> Expansion<'a> {
             .unwrap_or_default()
     }
 
+    fn empty(
+        index: &'a Index,
+        left_out: &'a GuidSet,
+        page: Option<RecordId>,
+        discover: bool,
+    ) -> Self {
+        Expansion {
+            index,
+            page,
+            occurrences: TiVec::new(),
+            steps: Vec::new(),
+            bound: Vec::new(),
+            assignment_lists: Vec::new(),
+            slots: HashMap::new(),
+            unresolved: Unresolved::default(),
+            entered: Vec::new(),
+            fits: Vec::new(),
+            slot_searches: Vec::new(),
+            left_out,
+            choices: discover.then(Vec::new),
+        }
+    }
+
     fn from(
         index: &'a Index,
         left_out: &'a GuidSet,
@@ -273,18 +368,7 @@ impl<'a> Expansion<'a> {
         page: Option<RecordId>,
         discover: bool,
     ) -> Self {
-        let mut expansion = Expansion {
-            index,
-            page,
-            occurrences: TiVec::new(),
-            steps: Vec::new(),
-            bound: Vec::new(),
-            assignment_lists: Vec::new(),
-            unresolved: Unresolved::default(),
-            entered: Vec::new(),
-            left_out,
-            choices: discover.then(Vec::new),
-        };
+        let mut expansion = Expansion::empty(index, left_out, page, discover);
         expansion.expand(root, &[], Vec::new(), 0, None, OccurrenceId::NONE, None);
         expansion
     }
@@ -317,6 +401,7 @@ impl<'a> Expansion<'a> {
             next_sibling: OccurrenceId::NONE,
             flags: OccurrenceFlags::empty(),
             component: RecordId::NONE,
+            main: RecordId::NONE,
             expands: NO_GUID,
             end: OccurrenceId(0),
         });
@@ -355,11 +440,10 @@ impl<'a> Expansion<'a> {
         let mut record = self.index.find(component)?;
         // A chain of instances ends at a component; a damaged one may loop.
         for _ in 0..64 {
-            let current = &self.index.records[record];
-            if current.ty != self.index.ids.instance {
+            if !self.index.is_instance(record) {
                 break;
             }
-            match self.index.find(current.component) {
+            match self.index.find(self.index.records[record].component) {
                 Some(inner) => record = inner,
                 None => break,
             }
@@ -385,11 +469,12 @@ impl<'a> Expansion<'a> {
                 .all(|later| later.chosen_at >= rank)
     }
 
-    /// Expands one record. Returns false for an instance left out because its component would
-    /// contain itself. With `merge`, the record is a component standing in as an instance's
-    /// base, whose children become that occurrence's children.
+    /// Expands one record. Returns false for a record past `MAX_DEPTH` and for an instance left
+    /// out because its component would contain itself. With `merge`, the record is a component
+    /// standing in as an instance's base, whose children become that occurrence's children.
     #[expect(
         clippy::too_many_arguments,
+        clippy::too_many_lines,
         reason = "one recursive step carries the whole occurrence it expands"
     )]
     fn expand(
@@ -402,9 +487,17 @@ impl<'a> Expansion<'a> {
         parent: OccurrenceId,
         merge: Option<OccurrenceId>,
     ) -> bool {
+        if rank > MAX_DEPTH {
+            self.unresolved.too_deep += 1;
+            return false;
+        }
         let index = self.index;
         let r = &index.records[record];
         let ids = &index.ids;
+        let is_instance = index.is_instance(record);
+        let is_component = index.is_component(record);
+        // The swapped instances this record's subtree queues come after this mark.
+        let fits_from = self.fits.len();
 
         // The component and slot content the enclosing scope's properties bind.
         let mut component = r.component;
@@ -440,7 +533,7 @@ impl<'a> Expansion<'a> {
             slot = NO_GUID;
         }
 
-        let entered = r.ty == ids.symbol || chosen_at.is_some();
+        let entered = is_component || chosen_at.is_some();
         if entered {
             self.entered.push(Entered {
                 component: r.guid,
@@ -461,6 +554,7 @@ impl<'a> Expansion<'a> {
                     swap: entry.swap,
                     assignments: entry.assignments,
                     entry: Source::Override(at as u32),
+                    search: None,
                 });
             }
         }
@@ -498,10 +592,14 @@ impl<'a> Expansion<'a> {
                 continue;
             }
             if layer.swap != NO_GUID {
-                if effective == NO_GUID {
+                // OpenPencil saved instances of missing components without one, some swapped for
+                // themselves, which leaves them as they are.
+                let missing_component_for_itself =
+                    is_instance && r.component == NO_GUID && layer.swap == r.guid;
+                if effective == NO_GUID && !is_instance {
                     self.unresolved.swaps_on_non_instances += 1;
-                } else {
-                    replaced |= effective != layer.swap;
+                } else if !missing_component_for_itself {
+                    replaced |= effective != NO_GUID && effective != layer.swap;
                     effective = layer.swap;
                     swapped_at = Some((layer.rank, layer.owner));
                     self.component_keys(effective, &mut keys);
@@ -559,6 +657,7 @@ impl<'a> Expansion<'a> {
                             swap: NO_GUID,
                             assignments: group.assignments,
                             entry: group.entry,
+                            search: None,
                         })
                         .collect();
                     routed.extend(descendant);
@@ -582,7 +681,7 @@ impl<'a> Expansion<'a> {
                 if merge.is_none() {
                     self.occurrences[me].component =
                         index.find(effective).unwrap_or(RecordId::NONE);
-                    if r.component != effective && r.ty == ids.instance {
+                    if r.component != effective && is_instance {
                         self.occurrences[me].flags |= OccurrenceFlags::SWAPPED;
                     }
                 }
@@ -594,17 +693,24 @@ impl<'a> Expansion<'a> {
         } else if slot != NO_GUID {
             self.occurrences[me].flags |= OccurrenceFlags::SLOT;
             if let Some(content) = index.find(slot) {
+                self.slots.insert(me, content);
                 self.expand_children(content, &[], descendant, rank, me);
             }
-        } else if r.ty == ids.symbol {
+        } else if is_component {
             // A component definition starts a binding scope: its defaults, then assignments.
+            let reading = if chosen_at.is_some() {
+                Reading::Instance
+            } else {
+                Reading::Main
+            };
             let mut scope: Vec<Binding> = index.definitions[r.definitions.range()]
                 .iter()
                 .filter(|definition| definition.id != NO_GUID)
                 .filter_map(|definition| {
-                    Some(Binding {
+                    let value = definition.initial?;
+                    reading.takes_default(definition, value).then_some(Binding {
                         definition: definition.id,
-                        value: definition.initial?,
+                        value,
                         rank: NONE,
                         owner: RecordId::NONE,
                     })
@@ -638,6 +744,10 @@ impl<'a> Expansion<'a> {
             self.expand_children(record, bindings, descendant, rank, me);
         }
 
+        if merge.is_some() && !has_base {
+            self.occurrences[me].main = record;
+        }
+
         // The record is the top layer of its own root; a component standing in as a base gives
         // the instance only what an instance takes from its component.
         let inherited = if merge.is_some() {
@@ -645,9 +755,11 @@ impl<'a> Expansion<'a> {
         } else {
             FieldFilter::empty()
         };
-        let swapped_root = has_base && r.component != effective && r.ty == ids.instance;
-        let mut own = inherited;
-        own.set(FieldFilter::SWAPPED_PAINT, swapped_root);
+        let swapped_root = has_base && r.component != effective && is_instance;
+        let mut swapped_modes = FieldFilter::empty();
+        swapped_modes.set(FieldFilter::REPLACED_MODES, swapped_root);
+        let mut own = inherited | swapped_modes;
+        own.set(FieldFilter::REPLACED_COPIES, swapped_root);
         self.layer(me, me, record, rank, Source::Record(record), own);
         if merge.is_none() && (bound.visible.is_some() || bound.text.is_some()) {
             self.bound.push(bound);
@@ -660,7 +772,7 @@ impl<'a> Expansion<'a> {
                 FieldFilter::empty(),
             );
         }
-        if merge.is_none() && r.ty == ids.instance {
+        if merge.is_none() && is_instance {
             self.assignment_lists
                 .push(groups.iter().map(|group| group.entry).collect());
             let list = self.assignment_lists.len() as u32 - 1;
@@ -677,9 +789,8 @@ impl<'a> Expansion<'a> {
         if has_base && replaced {
             // A variant takes its set's name; an instance standing in as a component keeps its own.
             let named = index.find(effective).and_then(|base| {
-                let base = &index.records[base];
-                let set = index.find(base.parent)?;
-                (base.ty != ids.instance
+                let set = index.parent(base)?;
+                (!index.is_instance(base)
                     && index.records[set].flags.contains(RecordFlags::STATE_GROUP))
                 .then_some(set)
             });
@@ -703,14 +814,14 @@ impl<'a> Expansion<'a> {
             root_keys.push(key);
         }
         // The modes an instance record sets are its claim on its own root.
-        if r.ty == ids.instance && r.component != NO_GUID {
+        if is_instance && r.component != NO_GUID {
             self.layer(
                 me,
                 me,
                 record,
                 rank,
                 Source::Record(record),
-                inherited | FieldFilter::MODES,
+                inherited | FieldFilter::MODES | swapped_modes,
             );
         }
         for at in r.overrides.range() {
@@ -726,7 +837,14 @@ impl<'a> Expansion<'a> {
             match self.resolve(me, path, &root_keys) {
                 // What a component's own layers set on its root is part of the component.
                 Some(target) if target == me => {
-                    self.layer(me, me, record, rank, Source::Override(at as u32), inherited);
+                    self.layer(
+                        me,
+                        me,
+                        record,
+                        rank,
+                        Source::Override(at as u32),
+                        inherited | swapped_modes,
+                    );
                 }
                 Some(target) => {
                     let lands_on = self.occurrences[target].record;
@@ -742,8 +860,22 @@ impl<'a> Expansion<'a> {
                 None => self.unresolved.properties += 1,
             }
         }
+        // The swapped instances below whose swapping owner is this record or one it expands; a
+        // component standing in as an instance's base leaves them to that instance.
+        if merge.is_none() {
+            let queued = self.fits.split_off(fits_from);
+            let (due, waiting): (Vec<PendingFit>, _) =
+                queued.into_iter().partition(|fit| fit.owner_rank >= rank);
+            self.fits.extend(waiting);
+            // Outer instances first: a fit resizes the layers below it, whose own fits start there.
+            self.steps
+                .extend(due.into_iter().rev().map(|fit| Step::Fit {
+                    swapped: fit.swapped,
+                    record: fit.record,
+                }));
+        }
         // Expansion is in component space; the record's own distances are already placed.
-        if r.scale != 1.0 && r.scale.is_finite() && r.scale > 0.0 {
+        if r.scale != 1.0 {
             self.steps.push(Step::Scale {
                 owner: me,
                 factor: f64::from(r.scale),
@@ -754,14 +886,19 @@ impl<'a> Expansion<'a> {
                 record,
                 rank,
                 Source::Record(record),
-                inherited | FieldFilter::SCALED,
+                // A swapped instance restores only the distances it keeps (`unedited`).
+                own | FieldFilter::SCALED,
             );
         }
         if has_base {
-            self.steps.push(Step::Resize { owner: me, record });
+            self.steps.push(Step::Resize {
+                owner: me,
+                record,
+                swapped: swapped_root && merge.is_none(),
+            });
         }
         // The size the file keeps for an instance is its own content laid out.
-        if r.ty == ids.instance {
+        if is_instance {
             self.layer(
                 me,
                 me,
@@ -793,6 +930,23 @@ impl<'a> Expansion<'a> {
             }
         }
 
+        // A component expanded as an instance's base is fitted, if at all, as that instance. One
+        // its own record or a property's default chose waits for its parent at least, whose
+        // layout it fills in, not for a sibling finishing at the same rank; a read's root fits
+        // now, since no owner above it is read.
+        if swapped_root && merge.is_none() {
+            match rank.checked_sub(1) {
+                Some(parent_rank) => self.fits.push(PendingFit {
+                    owner_rank: choice_rank.min(parent_rank),
+                    swapped: me,
+                    record,
+                }),
+                None => self.steps.push(Step::Fit {
+                    swapped: me,
+                    record,
+                }),
+            }
+        }
         if merge.is_none() {
             self.occurrences[me].end = self.occurrences.next_key();
         }
@@ -812,24 +966,7 @@ impl<'a> Expansion<'a> {
         me: OccurrenceId,
     ) {
         let index = self.index;
-        let mut routed: GuidMap<RecordId, Vec<Structural>> = GuidMap::default();
-        for layer in layers {
-            let segment = index.guids[layer.path.start as usize];
-            match self.find_static(parent, segment) {
-                Some((top, direct)) => {
-                    let next = if direct {
-                        Structural {
-                            path: layer.path.tail(),
-                            ..layer
-                        }
-                    } else {
-                        layer
-                    };
-                    routed.entry(top).or_default().push(next);
-                }
-                None => self.unresolved.structural += 1,
-            }
-        }
+        let mut routed = self.route(parent, layers);
         let at_page = Some(parent) == self.page;
         for &child in index.children(parent) {
             // Slot content is placed through the instance assigning it, never as a page's layer.
@@ -853,33 +990,6 @@ impl<'a> Expansion<'a> {
     fn matches(&self, record: RecordId, guid: u64) -> bool {
         let record = &self.index.records[record];
         guid != NO_GUID && (record.guid == guid || record.override_key == guid)
-    }
-
-    /// Finds a path segment among a record's static descendants, through ordinary containers but
-    /// never into an instance. Returns the child holding the single match, and whether that child
-    /// is the match.
-    fn find_static(&self, parent: RecordId, guid: u64) -> Option<(RecordId, bool)> {
-        let index = self.index;
-        let mut found = None;
-        let mut count = 0;
-        let mut stack: Vec<(RecordId, RecordId)> = index
-            .children(parent)
-            .iter()
-            .rev()
-            .map(|&top| (top, top))
-            .collect();
-        while let Some((node, top)) = stack.pop() {
-            if self.matches(node, guid) {
-                count += 1;
-                found = Some((top, node == top));
-                continue;
-            }
-            if index.records[node].component != NO_GUID {
-                continue;
-            }
-            stack.extend(index.children(node).iter().rev().map(|&child| (child, top)));
-        }
-        if count == 1 { found } else { None }
     }
 
     /// Resolves a property layer's path from its owner to the occurrence it addresses.
@@ -921,14 +1031,12 @@ impl<'a> Expansion<'a> {
 
     /// An occurrence's children in order.
     pub fn children_of(&self, occurrence: OccurrenceId) -> impl Iterator<Item = OccurrenceId> + '_ {
-        let mut child = self.occurrences[occurrence].first_child;
-        core::iter::from_fn(move || {
-            let current = child;
-            if current == OccurrenceId::NONE {
-                return None;
-            }
-            child = self.occurrences[current].next_sibling;
-            Some(current)
-        })
+        let first = self.occurrences[occurrence].first_child.some();
+        core::iter::successors(first, |&at| self.occurrences[at].next_sibling.some())
+    }
+
+    /// The occurrence and each one holding it, nearest first.
+    pub fn ancestors(&self, occurrence: OccurrenceId) -> impl Iterator<Item = OccurrenceId> + '_ {
+        core::iter::successors(Some(occurrence), |&at| self.occurrences[at].parent.some())
     }
 }

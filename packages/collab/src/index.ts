@@ -1,6 +1,9 @@
 export type { CollabEditor, CollabEditorEvents } from './editor'
 export { bindDocumentSync, roomDocumentData, type YDocumentData } from './document/sync'
-export { bindCollabGraphEvents, createYjsGraphSync, registerYjsObservers } from './graph-sync'
+export { bindCollabGraphEvents } from './edits'
+export { EDITED_LAYERS_MAP } from './file-pages'
+export { createYjsGraphSync } from './graph-sync'
+export { registerYjsObservers } from './remote-changes'
 export { decodeNodeFromYjs, syncEncodedNodeToYMap } from './node/codec'
 export type { YRecords } from './records'
 export { trackRoomSaves, type EditCounts, type RoomSaves } from './saves'
@@ -30,7 +33,6 @@ export {
   COLLAB_ACTIONS,
   decodeRoomUpdate,
   encodeSyncReply,
-  encodeSyncReplyFromUpdate,
   MAX_COLLAB_MESSAGE_BYTES,
   RELAY_SERVER_PEER
 } from './room/protocol'
@@ -58,3 +60,4 @@ export {
   type CollabRoomTransport,
   type JoinCollabRoom
 } from './room/transport'
+export { followUpdates } from './room/updates'

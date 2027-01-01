@@ -6,35 +6,21 @@ import {
 
 import { getMCPClientToken } from '@/app/automation/mcp/client-token'
 import { getMCPServerURL } from '@/app/automation/mcp/spawn'
-import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
-import { appCredentialServices } from '@/app/settings/credentials/app'
 
-import { enabledMCPConnections } from './store'
+import { mcpAgentConnections } from './headers'
 import type { MCPConnection } from './types'
 export type PiMCPServer = {
   url: string
   headers?: Record<string, string>
-  auth: false
 }
 
-async function externalPiMCPServer(connection: MCPConnection): Promise<PiMCPServer> {
-  const headers: Record<string, string> = {}
-  if (connection.authentication.type === 'bearer') {
-    try {
-      const token = await appCredentialServices.resolver.resolve(
-        connection.authentication.credentialRef
-      )
-      if (!token) throw new Error('MCP connection needs a bearer token')
-      headers.Authorization = `Bearer ${token}`
-    } catch (error) {
-      recordMCPConnectionFailure({ operation: 'connect', ...describeDiagnosticError(error) })
-      throw error
-    }
-  }
+function externalPiMCPServer(
+  connection: MCPConnection,
+  headers: Record<string, string>
+): PiMCPServer {
   return {
     url: connection.transport.url,
-    ...(Object.keys(headers).length ? { headers } : {}),
-    auth: false
+    ...(Object.keys(headers).length ? { headers } : {})
   }
 }
 
@@ -47,10 +33,9 @@ export async function buildPiMCPServers(options?: {
     options && 'authorizationToken' in options
       ? options.authorizationToken
       : await getMCPClientToken()
-  const entries = await Promise.all(
-    enabledMCPConnections.value.map(
-      async (connection) => [connection.name, await externalPiMCPServer(connection)] as const
-    )
+  const entries = (await mcpAgentConnections()).map(
+    ({ connection, headers }) =>
+      [connection.name, externalPiMCPServer(connection, headers)] as const
   )
   // The Pi harness chat's tool calls show as its agent rather than an outside MCP client, and go
   // to its chat's document unless they name another.
@@ -59,6 +44,6 @@ export async function buildPiMCPServers(options?: {
   if (authorizationToken) headers.Authorization = `Bearer ${authorizationToken}`
   return {
     ...Object.fromEntries(entries),
-    [OPEN_PENCIL_MCP_SERVER]: { url: getMCPServerURL(), headers, auth: false }
+    [OPEN_PENCIL_MCP_SERVER]: { url: getMCPServerURL(), headers }
   }
 }

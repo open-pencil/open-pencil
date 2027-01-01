@@ -23,6 +23,7 @@ import type {
   GeometryPath,
   GradientStop,
   LayoutGrid,
+  RelativeSize,
   SceneNode,
   Stroke,
   StyleRun,
@@ -94,25 +95,15 @@ export function copyStyleRun(r: StyleRun): StyleRun {
   if (r.style.hyperlink) copy.style.hyperlink = { ...r.style.hyperlink }
   if (r.style.lineHeight) copy.style.lineHeight = { ...r.style.lineHeight }
   if (r.style.letterSpacing) copy.style.letterSpacing = { ...r.style.letterSpacing }
+  if (r.style.textDecorationThickness)
+    copy.style.textDecorationThickness = { ...r.style.textDecorationThickness }
+  if (r.style.textUnderlineOffset)
+    copy.style.textUnderlineOffset = { ...r.style.textUnderlineOffset }
   if (r.style.boundVariables) copy.style.boundVariables = { ...r.style.boundVariables }
   return copy
 }
 
 // --- Array copy functions ---
-
-const internalCopySources = new WeakMap<object, object>()
-
-/** Record immutable lineage for an internal deep copy without sharing mutable values. */
-export function markCopySource<T extends object>(source: T, copy: T): T {
-  internalCopySources.set(copy, internalCopySources.get(source) ?? source)
-  return copy
-}
-
-/** Compare internal deep copies in O(1) without traversing large paint or text payloads. */
-export function hasSameCopySource(left: object, right: object): boolean {
-  if (left === right) return true
-  return (internalCopySources.get(left) ?? left) === (internalCopySources.get(right) ?? right)
-}
 
 export function copyFills(fills: Fill[]): Fill[] {
   return fills.map(copyFill)
@@ -296,12 +287,24 @@ function copyArcData(a: ArcData): ArcData {
  */
 export type NodeCloneMode = 'deep' | 'fig-import'
 
-/** A text's line height and letter spacing, copied so a clone never shares them. */
-function copyTextLengths(src: SceneNode): Pick<SceneNode, 'lineHeight' | 'letterSpacing'> {
+/** A text's lengths with a unit, copied so a clone never shares them. */
+function copyTextLengths(
+  src: SceneNode
+): Pick<
+  SceneNode,
+  'lineHeight' | 'letterSpacing' | 'textDecorationThickness' | 'textUnderlineOffset'
+> {
   return {
     lineHeight: src.lineHeight && { ...src.lineHeight },
-    letterSpacing: { ...src.letterSpacing }
+    letterSpacing: { ...src.letterSpacing },
+    textDecorationThickness: src.textDecorationThickness && { ...src.textDecorationThickness },
+    textUnderlineOffset: src.textUnderlineOffset && { ...src.textUnderlineOffset }
   }
+}
+
+/** A relative size, copied so a clone never shares it. */
+function copyRelativeSize(size: RelativeSize | null): RelativeSize | null {
+  return size && { ...size }
 }
 
 export function cloneNodeProps(
@@ -333,13 +336,13 @@ export function cloneNodeProps(
     variableAssignmentScales: { ...src.variableAssignmentScales },
     variableModes: { ...src.variableModes },
     instanceOverrides: cloneInstanceOverrideState(src.instanceOverrides),
-    fills: copyOpt(src.fills, (value) => markCopySource(value, copyFills(value))),
+    fills: copyOpt(src.fills, copyFills),
 
-    strokes: copyOpt(src.strokes, (value) => markCopySource(value, copyStrokes(value))),
-    effects: copyOpt(src.effects, (value) => markCopySource(value, copyEffects(value))),
+    strokes: copyOpt(src.strokes, copyStrokes),
+    effects: copyOpt(src.effects, copyEffects),
     layoutGrids: copyOpt(src.layoutGrids, copyLayoutGrids),
     guides: copyOpt(src.guides, (guides) => guides.map((guide) => ({ ...guide }))),
-    styleRuns: copyOpt(src.styleRuns, (value) => markCopySource(value, copyStyleRuns(value))),
+    styleRuns: copyOpt(src.styleRuns, copyStyleRuns),
     // Generated instance descendants have no independent Figma provenance. Retaining the source
     // component's opaque raw payload here duplicates megabytes of metadata per instance.
     source: componentId === null ? structuredClone(src.source) : createDefaultSourceMetadata(),
@@ -370,13 +373,14 @@ export function cloneNodeProps(
     arcData: src.arcData ? copyArcData(src.arcData) : null,
     vectorNetwork: src.vectorNetwork ? cloneVectorNetwork(src.vectorNetwork) : null,
     textPicture: src.textPicture ? new Uint8Array(src.textPicture) : null,
-    derivedTextGlyphs: src.derivedTextGlyphs
-      ? markCopySource(src.derivedTextGlyphs, copyDerivedGlyphs(src.derivedTextGlyphs) ?? [])
-      : null,
+    derivedTextGlyphs: copyDerivedGlyphs(src.derivedTextGlyphs),
     textPathData: src.textPathData ? structuredClone(src.textPathData) : null,
     textPathBox: src.textPathBox ? { ...src.textPathBox } : null,
     gridPosition: src.gridPosition ? { ...src.gridPosition } : null,
     targetAspectRatio: src.targetAspectRatio ? { ...src.targetAspectRatio } : null,
+    relativeWidth: copyRelativeSize(src.relativeWidth),
+    relativeHeight: copyRelativeSize(src.relativeHeight),
+    interactions: structuredClone(src.interactions),
     slide: structuredClone(src.slide),
     animation: structuredClone(src.animation),
     keyframeTracks: structuredClone(src.keyframeTracks),

@@ -1,4 +1,4 @@
-import { sum } from 'es-toolkit'
+import { sortBy, sum } from 'es-toolkit'
 
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
@@ -143,4 +143,30 @@ export function packPositions(boxes: PlacedBox[], axis: Axis): Map<string, Vecto
     cursor += sizeOf(box, axis)
   }
   return placed
+}
+
+/** The edge or middle of each box that Distribute spaces evenly: left or top, centre, right or bottom. */
+export type DistributionAnchor = 'start' | 'center' | 'end'
+
+/**
+ * Where Figma's Distribute Left, Horizontal Centers, Right and their vertical counterparts put
+ * each box: in order of that edge or middle, evenly between the first and the last, each starting
+ * on a whole pixel, those two included, and keeping its place across.
+ */
+export function distributePositions(
+  boxes: PlacedBox[],
+  axis: Axis,
+  anchor: DistributionAnchor
+): Map<string, Vector> {
+  const share = { start: 0, center: 0.5, end: 1 }[anchor]
+  const anchorOf = (box: Rect) => startOf(box, axis) + sizeOf(box, axis) * share
+  const line = sortBy(boxes, [anchorOf])
+  const first = anchorOf(line[0])
+  const step = (anchorOf(line[line.length - 1]) - first) / Math.max(1, line.length - 1)
+  return new Map(
+    line.map((box, index) => {
+      const start = roundHalfUp(first + step * index - sizeOf(box, axis) * share)
+      return [box.id, { x: box.x, y: box.y, [KEY[axis]]: start }]
+    })
+  )
 }

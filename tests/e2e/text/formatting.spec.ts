@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { test, expect, openPage } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { test, expect, openPage, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 import { getSelectedNode, getEditingTextId, getNodeById } from '#tests/helpers/store'
 
 let page: Page
@@ -12,11 +12,9 @@ let canvas: CanvasHelper
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
-  page = await openPage(browser)
-  await page.goto('/?test')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  // Tall enough for the whole Typography section, which its screenshot shows.
+  page = await openPage(browser, { viewport: { width: 1280, height: 1100 } })
+  canvas = await openEditor(page, '/?test', { clear: true })
 
   await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
@@ -76,6 +74,10 @@ test('typography controls use compact labeled anatomy', async () => {
 })
 
 test('advanced typography controls update case, alignment, truncation, and features', async () => {
+  await canvas.pressKey('Escape')
+  await canvas.waitForRender()
+  await canvas.click(275, 215)
+  await canvas.waitForRender()
   const typography = page.getByRole('region', { name: 'Typography' })
   const nodeId = expectDefined(await getSelectedNode(page), 'selected text node').id
 

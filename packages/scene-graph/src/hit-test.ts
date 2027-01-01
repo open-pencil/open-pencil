@@ -1,5 +1,6 @@
 import { hitsConnectorLine } from './connectors/hit'
-import { getWorldMatrix } from './coordinate'
+import { getWorldMatrix, isTransformed } from './coordinate'
+import { showsDrawnLayers } from './generated'
 import type { SceneGraph } from './graph'
 import { paintOrder } from './layout/stacking'
 import { asMaskShape, isVisibleMask, maskRuns, type MaskRun } from './masks'
@@ -57,10 +58,7 @@ function hasTransformedAncestor(
   if (cached !== undefined) return cached
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined
   const transformed =
-    node.rotation !== 0 ||
-    node.flipX ||
-    node.flipY ||
-    (parent ? hasTransformedAncestor(parent, graph, cache) : false)
+    isTransformed(node) || (parent ? hasTransformedAncestor(parent, graph, cache) : false)
   cache.set(node.id, transformed)
   return transformed
 }
@@ -282,9 +280,25 @@ function hitTestChildren(
       continue
     }
     if (hitsLeaf(graph, at.x, at.y, child, transformCache, pad)) return child
+    if (hitsRender(graph, px, py, child, walk)) return child
   }
 
   return null
+}
+
+/**
+ * Whether a click lands on what a generated frame that lets its sublayers be read drew, as a code
+ * component's menu that opens past its box: it is hit as the frame, wherever it is drawn.
+ */
+function hitsRender(
+  graph: SceneGraph,
+  px: number,
+  py: number,
+  node: SceneNode,
+  walk: HitWalk
+): boolean {
+  if (!showsDrawnLayers(node)) return false
+  return hitTestChildren(graph, px, py, node.id, { ...walk, deep: true, locked: true }) !== null
 }
 
 /**

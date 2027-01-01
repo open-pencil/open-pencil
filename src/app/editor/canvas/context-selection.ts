@@ -1,6 +1,7 @@
 import { shallowRef, type Ref } from 'vue'
 
-import { hitTestGuides, type SkiaRenderer } from '@open-pencil/core/canvas'
+import { hitTestGuides, hitTestTitleButtons, type SkiaRenderer } from '@open-pencil/core/canvas'
+import { isImageCropDragging } from '@open-pencil/vue/shared/input'
 
 import type { EditorStore } from '@/app/editor/active-store'
 
@@ -18,12 +19,21 @@ export function createCanvasContextSelection(
   function selectAtContextPoint(event: MouseEvent) {
     const canvas = canvasRef.value
     if (!canvas) return
+    // On a Mac, the Control held to stretch a picture being cropped also asks for the menu.
+    if (isImageCropDragging(store)) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     // Overlays such as comment pins handle their own right-click.
     const target = event.target instanceof Element ? event.target : null
     if (target?.closest('[data-canvas-overlay]')) return
     const rect = canvas.getBoundingClientRect()
     const sx = event.clientX - rect.left
     const sy = event.clientY - rect.top
+    // A title's button opens a menu of its own.
+    const renderer = getOverlayRenderer()
+    if (renderer && hitTestTitleButtons(renderer.titleHits.buttons, sx, sy)) return
     const guide = hitTestGuides(
       store.graph,
       store.state.currentPageId,

@@ -1,4 +1,4 @@
-import { isEqual } from 'es-toolkit'
+import { difference, isEqual, omit } from 'es-toolkit'
 import { toRaw } from 'vue'
 
 import { resizedPathTextGlyphs, type Editor } from '@open-pencil/core'
@@ -18,12 +18,13 @@ import {
   copyGeometryPaths,
   copyStrokes
 } from '@open-pencil/scene-graph/copy'
-import { findInstanceAncestor, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { overrideTarget, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import {
   cloneInstanceOverrideState,
   type InstanceOverrideState
 } from '@open-pencil/scene-graph/instances/overrides'
 import { recapturedAspectRatio } from '@open-pencil/scene-graph/layout'
+import { SHAPE_ADDRESS } from '@open-pencil/scene-graph/motion'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import {
@@ -118,35 +119,42 @@ function resizedPlacement(
   // Control sets a lock aside even when Shift keeps the same ratio; the commit stores the size.
   d.freesLock = d.lockedAspectRatio !== null && ctrlKey
   const delta = canvasDeltaInLayer(placement, cx - d.startX, cy - d.startY)
+  // Both sides move by the drag, about the middle; no edge snaps, since the other would miss.
+  const reach = d.fromCenter ? 2 : 1
   const rect = resizedRect(
     d.handle,
     origRect,
-    delta,
+    { x: delta.x * reach, y: delta.y * reach },
     aspect,
     layerSnapSource(d, editor),
     editor,
-    ctrlKey
+    ctrlKey || d.fromCenter === true
   )
+  if (d.fromCenter) {
+    rect.x = origRect.x + (origRect.width - rect.width) / 2
+    rect.y = origRect.y + (origRect.height - rect.height) / 2
+  }
   return placeInResizedFrame(placement, origRect, rect)
 }
 
-/** The angle and flips a layer had when the drag started. */
+/** The angle, skew, and flips a layer had when the drag started. */
 function startingTurn(d: DragResize): Turn | undefined {
   const node = d.origPlacement?.node
   return node && turnOf(node)
 }
 
-type Turn = Pick<SceneNode, 'rotation' | 'flipX' | 'flipY'>
+type Turn = Pick<SceneNode, 'rotation' | 'skew' | 'flipX' | 'flipY'>
 
 function turnOf(node: Turn): Turn {
-  return { rotation: node.rotation, flipX: node.flipX, flipY: node.flipY }
+  return { rotation: node.rotation, skew: node.skew, flipX: node.flipX, flipY: node.flipY }
 }
 
-function changedNothing(d: DragResize, node: SceneNode | undefined): boolean {
+/** Whether the drag left the layer's box, angle, skew, and flips as it found them. */
+export function changedNothing(d: DragResize, node: SceneNode | undefined): boolean {
   return (!d.appliedRect || sameRect(d.appliedRect, d.origRect)) && !turnDuring(d, node)
 }
 
-/** The angle and flips the drag changed on the layer, from and to, or null when it kept them. */
+/** The angle, skew, and flips the drag changed on the layer, from and to, or null when it kept them. */
 function turnDuring(
   d: DragResize,
   node: SceneNode | undefined
@@ -157,35 +165,49 @@ function turnDuring(
   return isEqual(start, turn) ? null : { start, turn }
 }
 
-/** The layer's box and its own geometry scaled from the drag's start to `newRect`. */
-export function scaledChanges(
-  d: DragResize,
-  type: SceneNode['type'],
-  newRect: Rect
+/**
+ * A drag's shape track laid over the layer's tracks as they are now, which a collaborator may
+ * have changed meanwhile: a resize changes only the shape track, and leaves the rest as they are.
+ * Nothing for a layer with no shape track on either side.
+ */
+function withShapeTrack(
+  current: SceneNode['keyframeTracks'],
+  from: SceneNode['keyframeTracks']
 ): Partial<SceneNode> {
+  if (!(SHAPE_ADDRESS in from) && !(SHAPE_ADDRESS in current)) return {}
+  const rest = omit(current, [SHAPE_ADDRESS])
+  const shape = from[SHAPE_ADDRESS] as SceneNode['keyframeTracks'][string] | undefined
+  return { keyframeTracks: shape ? { ...rest, [SHAPE_ADDRESS]: shape } : rest }
+}
+
+/** The layer's box and its own geometry scaled from the drag's start to `newRect`. */
+export function scaledChanges(d: DragResize, node: SceneNode, newRect: Rect): Partial<SceneNode> {
   // Back at its starting size, the layer takes back the geometry it started with, which an
   // earlier step of the drag scaled.
   if (newRect.width === d.origRect.width && newRect.height === d.origRect.height) {
-    return { ...newRect, ...startingGeometry(d) }
+    return { ...newRect, ...startingGeometry(d, node) }
   }
+  const { keyframeTracks, ...scaled } = scaledGeometryChanges(
+    {
+      type: node.type,
+      vectorNetwork: d.origVectorNetwork,
+      fillGeometry: d.origFillGeometry,
+      strokeGeometry: d.origStrokeGeometry,
+      derivedTextGlyphs: d.origDerivedTextGlyphs,
+      strokes: d.origStrokes,
+      textPathData: d.origTextPathData,
+      textPathBox: d.origTextPathBox,
+      keyframeTracks: d.origKeyframeTracks
+    },
+    d.origRect.width,
+    d.origRect.height,
+    newRect.width,
+    newRect.height
+  )
   return {
     ...newRect,
-    ...scaledGeometryChanges(
-      {
-        type,
-        vectorNetwork: d.origVectorNetwork,
-        fillGeometry: d.origFillGeometry,
-        strokeGeometry: d.origStrokeGeometry,
-        derivedTextGlyphs: d.origDerivedTextGlyphs,
-        strokes: d.origStrokes,
-        textPathData: d.origTextPathData,
-        textPathBox: d.origTextPathBox
-      },
-      d.origRect.width,
-      d.origRect.height,
-      newRect.width,
-      newRect.height
-    )
+    ...scaled,
+    ...(keyframeTracks && withShapeTrack(node.keyframeTracks, keyframeTracks))
   }
 }
 
@@ -221,13 +243,20 @@ function applyConstrainedChildren(
       )
       if (reflow) Object.assign(childChanges, reflow)
     }
+    if (childChanges.keyframeTracks) {
+      const child = editor.graph.getNode(childId)
+      Object.assign(
+        childChanges,
+        withShapeTrack(child?.keyframeTracks ?? {}, childChanges.keyframeTracks)
+      )
+    }
     editor.graph.updateNodePreview(childId, childChanges)
     editor.renderer?.invalidateVectorPath(childId)
   }
 }
 
-/** The layer's own geometry as the drag found it. */
-function startingGeometry(d: DragResize): Partial<SceneNode> {
+/** The layer's own geometry as the drag found it, its shape track over its tracks as they are. */
+function startingGeometry(d: DragResize, node: SceneNode | undefined): Partial<SceneNode> {
   return {
     vectorNetwork: d.origVectorNetwork,
     fillGeometry: d.origFillGeometry,
@@ -235,7 +264,8 @@ function startingGeometry(d: DragResize): Partial<SceneNode> {
     derivedTextGlyphs: d.origDerivedTextGlyphs,
     strokes: d.origStrokes,
     textPathData: d.origTextPathData,
-    textPathBox: d.origTextPathBox
+    textPathBox: d.origTextPathBox,
+    ...withShapeTrack(node?.keyframeTracks ?? {}, d.origKeyframeTracks)
   }
 }
 
@@ -256,7 +286,7 @@ export function applyResize(
   const node = editor.graph.getNode(d.nodeId)
   if (!node) return
   d.origPlacement ??= selectionPlacement(node, editor.graph)
-  const { rotation, flipX, flipY, ...newRect } = resizedPlacement(
+  const { rotation, skew, flipX, flipY, ...newRect } = resizedPlacement(
     d,
     d.origPlacement,
     cx,
@@ -265,7 +295,7 @@ export function applyResize(
     editor,
     ctrlKey
   )
-  const changes = { ...scaledChanges(d, node.type, newRect), rotation, flipX, flipY }
+  const changes = { ...scaledChanges(d, node, newRect), rotation, skew, flipX, flipY }
   applyResizedRect(d, node, newRect, changes, editor)
   editor.requestRepaint()
 }
@@ -339,6 +369,8 @@ function snapshotResizeFinal(node: SceneNode, hadStrokeGeometry: boolean): Parti
   if (node.textPathBox) final.textPathBox = { ...node.textPathBox }
   if (node.textPathData) final.textPathData = structuredClone(node.textPathData)
   if (node.strokes.length > 0) final.strokes = copyStrokes(node.strokes)
+  // Shapes a track changes between scale with the path.
+  if (SHAPE_ADDRESS in node.keyframeTracks) final.keyframeTracks = node.keyframeTracks
   return final
 }
 
@@ -378,16 +410,17 @@ function sameRect(a: Rect, b: Rect): boolean {
  */
 function markResized(d: DragResize, rect: Rect, editor: Editor) {
   const node = editor.graph.getNode(d.nodeId)
-  if (!node || d.origEditedFields || sameRect(rect, d.origRect)) return
-  d.origEditedFields = [...node.source.editedFields]
+  if (!node || d.markedFields || sameRect(rect, d.origRect)) return
+  d.markedFields = difference(['width', 'height'], node.source.editedFields)
   markSourceFieldsEdited(node, ['width', 'height'])
 }
 
-/** A drag that ends where it began, or is cancelled, leaves the layer's edits as they were. */
+/** A drag that ends where it began, or is cancelled, takes back its own marks and no one else's. */
 function restoreEditedFields(d: DragResize, editor: Editor) {
   const node = editor.graph.getNode(d.nodeId)
-  if (node && d.origEditedFields) node.source.editedFields = d.origEditedFields
-  d.origEditedFields = undefined
+  if (node && d.markedFields)
+    node.source.editedFields = difference(node.source.editedFields, d.markedFields)
+  d.markedFields = undefined
 }
 
 function restoreResizePreview(d: DragResize, editor: Editor) {
@@ -406,7 +439,8 @@ function restoreResizePreview(d: DragResize, editor: Editor) {
       derivedTextGlyphs: orig.derivedTextGlyphs,
       strokes: orig.strokes,
       textPathData: orig.textPathData,
-      textPathBox: orig.textPathBox
+      textPathBox: orig.textPathBox,
+      ...withShapeTrack(editor.graph.getNode(childId)?.keyframeTracks ?? {}, orig.keyframeTracks)
     })
   }
 }
@@ -417,7 +451,7 @@ export function cancelResizePreview(dragState: DragResize, editor: Editor) {
   optionalEditorState(editor)?.snapGuides.splice(0)
   restoreResizePreview(d, editor)
   // The preview scaled the layer's own geometry too, which a commit would have replaced.
-  editor.graph.updateNodePreview(d.nodeId, startingGeometry(d))
+  editor.graph.updateNodePreview(d.nodeId, startingGeometry(d, editor.graph.getNode(d.nodeId)))
   if (d.origSizing) editor.graph.updateNodePreview(d.nodeId, d.origSizing)
   const turn = startingTurn(d)
   if (turn) editor.graph.updateNodePreview(d.nodeId, turn)
@@ -493,7 +527,9 @@ function keepingOnlyOwnOverrides(
 ) {
   const owners = new Map<string, InstanceOverrideState>()
   for (const id of [nodeId, ...placedIds]) {
-    const owner = findInstanceAncestor(editor.graph, id)
+    // Overrides are recorded on the outermost instance a layer sits in.
+    const node = editor.graph.getNode(id)
+    const owner = node && overrideTarget(editor.graph, node)?.owner
     if (owner && !owners.has(owner.id))
       owners.set(owner.id, cloneInstanceOverrideState(owner.instanceOverrides))
   }
@@ -558,6 +594,7 @@ function commitResizeGeometry(d: DragResize, editor: Editor) {
     if (d.origStrokes.length > 0) original.strokes = d.origStrokes
     if (d.origTextPathData) original.textPathData = d.origTextPathData
     if (d.origTextPathBox) original.textPathBox = d.origTextPathBox
+    if (SHAPE_ADDRESS in d.origKeyframeTracks) original.keyframeTracks = d.origKeyframeTracks
     editor.commitResize(d.nodeId, original)
   }
 }

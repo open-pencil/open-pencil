@@ -7,6 +7,7 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 
 import { graphOf } from '#core/figma-api/graph'
@@ -338,6 +339,55 @@ describe('styles inside instances', () => {
     expect(copy.textStyleId).toBe('')
     expect(copy.fontSize).toBe(30)
   })
+
+  test('an instance that overrides a paint style keeps the style’s new paints through a component edit and a save', async () => {
+    const figma = createAPI()
+    const graph = graphOf(figma)
+    const style = figma.createPaintStyle()
+    style.paints = solid(GREEN)
+    const component = figma.createComponent()
+    const card = figma.createRectangle()
+    card.name = 'Card'
+    card.fills = solid(RED)
+    component.appendChild(card)
+    const instance = component.createInstance()
+    const copy = instance.findOne((node) => node.name === 'Card')
+    if (!copy || copy.type !== 'RECTANGLE') throw new Error('Expected the instance’s rectangle')
+    await copy.setFillStyleIdAsync(style.id)
+
+    style.paints = solid(BLUE)
+    expect(copy.fills).toMatchObject(solid(BLUE))
+    card.opacity = 0.5
+    graph.syncInstances(component.id)
+    expect([copy.opacity, copy.fills]).toMatchObject([0.5, solid(BLUE)])
+
+    const reopened = await reopenFig(graph)
+    const saved = [...reopened.getAllNodes()].find(
+      (node) => node.name === 'Card' && node.id.startsWith('I')
+    )
+    expect(saved?.fills).toMatchObject([{ type: 'SOLID', color: { ...BLUE, a: 1 } }])
+  })
+
+  test('an instance that overrides a text style keeps the style’s new size through a component edit', async () => {
+    const figma = createAPI()
+    const graph = graphOf(figma)
+    await figma.loadFontAsync({ family: 'Inter', style: 'Regular' })
+    const style = figma.createTextStyle()
+    style.fontSize = 20
+    const component = figma.createComponent()
+    const label = figma.createText()
+    label.characters = 'Label'
+    component.appendChild(label)
+    const instance = component.createInstance()
+    const copy = instance.findOne((node) => node.type === 'TEXT')
+    if (!copy || copy.type !== 'TEXT') throw new Error('Expected the instance’s text')
+    await copy.setTextStyleIdAsync(style.id)
+
+    style.fontSize = 30
+    label.opacity = 0.5
+    graph.syncInstances(component.id)
+    expect([copy.opacity, copy.fontSize]).toEqual([0.5, 30])
+  })
 })
 
 describe('removing a style', () => {
@@ -372,8 +422,7 @@ test('a style made by a script is saved with the file and the layers that use it
   const rectangle = figma.createRectangle()
   rectangle.name = 'Card'
   await rectangle.setFillStyleIdAsync(style.id)
-  const saved = await exportFigFile(graphOf(figma))
-  const reopened = await parseFigFile(saved.slice().buffer)
+  const reopened = await reopenFig(graphOf(figma))
   const [found] = getSharedStyles(reopened, 'fill')
   expect(found?.name).toBe('Brand/Primary')
   expect(reopened.getNode(found?.nodeId ?? '')?.fills).toMatchObject([

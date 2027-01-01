@@ -1,6 +1,6 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
-import { open } from '#core-tests/helpers/fig/archive'
+import { encodeArchive, open } from '#core-tests/helpers/fig/archive'
 import {
   definitionsOf,
   KIT_PROPERTY,
@@ -8,8 +8,13 @@ import {
   setRecord,
   specsOf
 } from '#core-tests/helpers/fig/component-sets'
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 
-import { FigmaAPI, type FigmaComponentSetNode } from '@open-pencil/core/figma-api'
+import {
+  FigmaAPI,
+  type FigmaComponentNode,
+  type FigmaComponentSetNode
+} from '@open-pencil/core/figma-api'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -18,6 +23,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseVariantName } from '@open-pencil/scene-graph/variant-name'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 
 setDefaultTimeout(60_000)
@@ -41,7 +47,7 @@ function addInvalid(graph: SceneGraph): void {
 
 /** Each variant's saved specs, by property name, and its name's values. */
 function savedVariants(bytes: Uint8Array) {
-  const records = parseFigBuffer(bytes.slice().buffer as ArrayBuffer).nodeChanges
+  const records = parseFigBuffer(bytes.slice().buffer).nodeChanges
   const set = setRecord(records)
   const names = new Map(
     definitionsOf(set).map((definition) => [
@@ -68,6 +74,21 @@ function savedVariants(bytes: Uint8Array) {
   }
 }
 
+/** Reopens saved bytes and switches a new instance of the Off variant to On. */
+async function expectSwitchesOffToOn(bytes: Uint8Array): Promise<void> {
+  const figma = new FigmaAPI(await open(bytes))
+  const off = expectDefined(
+    figma.currentPage.findOne(
+      (node) => node.type === 'COMPONENT' && node.name === 'State=Off'
+    ) as FigmaComponentNode | null,
+    'off variant'
+  )
+  const instance = off.createInstance()
+  expect(instance.variantProperties).toEqual({ State: 'Off' })
+  instance.setProperties({ State: 'On' })
+  expect(instance.variantProperties).toEqual({ State: 'On' })
+}
+
 // Without the flag Figma (desktop 126) reads the set as a plain frame of loose components, and
 // an instance of one variant has no properties; it lists the values in the saved order.
 test('a set made in OpenPencil is written as a set Figma reads', async () => {
@@ -81,10 +102,51 @@ test('a set made in OpenPencil is written as a set Figma reads', async () => {
     return component
   })
   figma.combineAsVariants(variants, figma.currentPage)
-  const saved = await exportFigFile(graph)
-  const set = setRecord(parseFigBuffer(saved.slice().buffer as ArrayBuffer).nodeChanges)
+  const set = setRecord(await savedFigRecords(graph))
   expect(set.isStateGroup).toBe(true)
   expect(set.stateGroupPropertyValueOrders).toEqual([{ property: 'State', values: ['Off', 'On'] }])
+})
+
+// Figma gives properties GUIDs past 31 bits and reads them back; a full save keeps the set's
+// saved definition under its GUID, which the variants' specs name.
+test('a full save keeps an untouched set’s variants selectable under its property GUID', async () => {
+  const graph = await open(await kitStyleArchive())
+  const saved = await exportFigFile(cloneSceneGraphForFigExport(graph))
+  const { set, variants } = savedVariants(saved)
+  const state = expectDefined(definitionsOf(set)[0], 'state definition')
+  expect(state.id).toEqual(KIT_PROPERTY)
+  expect(state.preferredValues).toBeUndefined()
+  expect(variants.map((variant) => variant.specs)).toEqual([{ State: 'Off' }, { State: 'On' }])
+  expect(set.stateGroupPropertyValueOrders).toEqual([{ property: 'State', values: ['On', 'Off'] }])
+  await expectSwitchesOffToOn(saved)
+})
+
+// No two records share a GUID, so a property whose GUID a variable has takes a new one, and the
+// set's saved definition is written under it too.
+test('a full save names a property whose GUID a variable has by one new GUID', async () => {
+  const source = await open(await kitStyleArchive())
+  const variables = new FigmaAPI(source).variables
+  variables.createVariable('Size', variables.createVariableCollection('Tokens'), 'FLOAT')
+  const parsed = parseFigBuffer(
+    (await exportFigFile(cloneSceneGraphForFigExport(source))).slice().buffer
+  )
+  const variable = expectDefined(
+    parsed.nodeChanges.find((record) => record.type === 'VARIABLE')?.guid,
+    'variable guid'
+  )
+  const definition = expectDefined(definitionsOf(setRecord(parsed.nodeChanges))[0], 'definition')
+  const property = guidToString(expectDefined(definition.id, 'definition id'))
+  definition.id = variable
+  for (const record of parsed.nodeChanges)
+    for (const spec of specsOf(record))
+      if (spec.propDefId && guidToString(spec.propDefId) === property) spec.propDefId = variable
+
+  const graph = await open(encodeArchive(parsed))
+  const saved = await exportFigFile(cloneSceneGraphForFigExport(graph))
+  const { set, variants } = savedVariants(saved)
+  expect(definitionsOf(set)[0]?.id).not.toEqual(variable)
+  expect(variants.map((variant) => variant.specs)).toEqual([{ State: 'Off' }, { State: 'On' }])
+  await expectSwitchesOffToOn(saved)
 })
 
 describe('saving variants edited in a set read from a .fig', () => {

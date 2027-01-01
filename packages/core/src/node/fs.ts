@@ -1,6 +1,7 @@
 import { chmod, lstat, open, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
+import { hasErrorCode } from '@open-pencil/std/errors'
 import { randomHex } from '@open-pencil/std/random'
 
 export interface AtomicWriteOptions {
@@ -12,17 +13,16 @@ export interface AtomicWriteOptions {
    * link. `follow` writes the file the link points at, as a document saved in place should.
    */
   symlink?: 'follow' | 'replace'
+  /** Runs just before the file is replaced; what it throws leaves the old file as it is. */
+  beforeReplace?: () => Promise<void>
 }
 
-function hasCode(error: unknown, ...codes: string[]): boolean {
-  return error instanceof Error && 'code' in error && codes.includes(String(error.code))
-}
-
-async function resolveTarget(path: string): Promise<string> {
+/** The file `path` leads to through its links, or `path` itself when nothing is there. */
+export async function resolveFileTarget(path: string): Promise<string> {
   try {
     return await realpath(path)
   } catch (error) {
-    if (hasCode(error, 'ENOENT')) return path
+    if (hasErrorCode(error, 'ENOENT')) return path
     throw error
   }
 }
@@ -33,7 +33,7 @@ async function fileMode(path: string): Promise<number | undefined> {
     const stats = await lstat(path)
     return stats.isFile() ? stats.mode & 0o7777 : undefined
   } catch (error) {
-    if (hasCode(error, 'ENOENT')) return undefined
+    if (hasErrorCode(error, 'ENOENT')) return undefined
     throw error
   }
 }
@@ -48,7 +48,7 @@ export async function writeFileAtomic(
   data: string | Uint8Array,
   options: AtomicWriteOptions = {}
 ): Promise<void> {
-  const target = options.symlink === 'follow' ? await resolveTarget(path) : path
+  const target = options.symlink === 'follow' ? await resolveFileTarget(path) : path
   const existing = await fileMode(target)
   const mode = options.mode ?? existing
   const temporary = join(dirname(target), `.${basename(target)}.${randomHex(8)}.tmp`)
@@ -56,7 +56,8 @@ export async function writeFileAtomic(
   try {
     handle = await open(temporary, 'wx', mode ?? 0o666)
   } catch (error) {
-    if (existing === undefined || !hasCode(error, 'EACCES', 'EPERM')) throw error
+    if (existing === undefined || !hasErrorCode(error, 'EACCES', 'EPERM')) throw error
+    await options.beforeReplace?.()
     await writeFile(target, data)
     return
   }
@@ -69,6 +70,7 @@ export async function writeFileAtomic(
     } finally {
       await handle.close()
     }
+    await options.beforeReplace?.()
     await rename(temporary, target)
   } catch (error) {
     await unlink(temporary).catch(() => undefined)

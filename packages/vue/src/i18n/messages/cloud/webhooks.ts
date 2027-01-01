@@ -1,0 +1,100 @@
+import { count, params } from '@nanostores/i18n'
+
+/** Messages of a Cloud workspace's Webhooks tab, where its admins manage its outbound webhooks. */
+export const cloudWebhookMessageDefaults = {
+  webhooksTab: 'Webhooks',
+  webhooksDescription: 'Send a signed request to another service when something happens here.',
+  webhooksLoading: 'Loading webhooks…',
+  addWebhook: 'Add webhook',
+  webhookLimit: params('A workspace can have up to {count} webhooks.'),
+  noWebhooks: 'No webhooks yet',
+  noWebhooksDescription:
+    'Tell a chat, a tracker, or a build when documents, comments, or members change.',
+  webhookEventCount: count({ one: '{count} event', many: '{count} events' }),
+  webhookActive: 'Active',
+  webhookOff: 'Turned off',
+  webhookFailing: 'Paused, kept failing',
+  webhookGone: 'Paused, address gone',
+  webhookFailingDescription:
+    'It kept failing for three days. Turn it back on once the address works again.',
+  webhookGoneDescription:
+    'The address answered that it no longer takes requests. Turn it back on to send to it again.',
+  allWebhooks: 'All webhooks',
+  planEnded:
+    'This workspace’s plan no longer includes webhooks. You can still turn them off or delete them.',
+
+  newWebhook: 'New webhook',
+  editWebhook: 'Edit',
+  webhookURL: 'Address',
+  webhookURLHint: 'The HTTPS address that receives the requests.',
+  webhookURLInvalid: 'Enter an address that starts with https://.',
+  webhookURLRefused:
+    'This address can’t receive webhooks. Use an HTTPS address that is reachable from the internet, without a user name or password.',
+  webhookDescription: 'Description',
+  webhookDescriptionHint: 'What it’s for, such as Post to the design channel.',
+  webhookEvents: 'Events',
+  webhookEventsRequired: 'Choose at least one event.',
+  webhookIncludeCommentText: 'Include the whole comment',
+  webhookIncludeCommentTextHint: 'Otherwise comment events carry only its start.',
+  webhookEnabled: 'Send requests',
+  webhookEnabledHint: 'Turning it on also resumes a paused webhook.',
+  add: 'Add',
+
+  eventGroupDocuments: 'Documents',
+  eventGroupVersions: 'Versions',
+  eventGroupStatuses: 'Statuses',
+  eventGroupComments: 'Comments',
+  eventGroupMembers: 'Members',
+  eventGroupInvitations: 'Invitations',
+  eventDocumentCreated: 'Created',
+  eventDocumentRenamed: 'Renamed',
+  eventDocumentTrashed: 'Moved to Trash',
+  eventDocumentRestored: 'Restored from Trash',
+  eventDocumentDeleted: 'Deleted forever',
+  eventDocumentChanged: 'Content changed',
+  eventVersionCreated: 'Version saved',
+  eventStatusChanged: 'Layer status changed',
+  eventCommentCreated: 'Comment or reply added',
+  eventCommentResolved: 'Thread resolved',
+  eventCommentReopened: 'Thread reopened',
+  eventMemberAdded: 'Someone joined',
+  eventMemberRemoved: 'Someone left or was removed',
+  eventMemberRoleChanged: 'Role changed',
+  eventInvitationCreated: 'Someone was invited',
+
+  sendTest: 'Send test',
+  rotateSecret: 'Rotate secret',
+  rotateSecretHeading: 'Rotate the signing secret?',
+  rotateSecretDescription:
+    'A new secret signs requests from now on. The old one keeps signing beside it for a day, so the receiving service can switch over without missing any.',
+  rotateSecretConfirm: 'Rotate',
+  deleteWebhook: 'Delete',
+  deleteWebhookHeading: params('Delete the webhook to {address}?'),
+  deleteWebhookDescription:
+    'It stops receiving requests at once, and its deliveries are forgotten. This can’t be undone.',
+  secretHeading: 'Copy the signing secret',
+  secretDescription:
+    'Keep it with the service that receives the requests. It won’t be shown again.',
+  copySecret: 'Copy secret',
+
+  recentDeliveries: 'Recent deliveries',
+  deliveriesLoading: 'Loading deliveries…',
+  noDeliveries: 'Nothing sent yet',
+  noDeliveriesDescription: 'Send test sends a request now.',
+  deliveryEvent: 'Event',
+  deliveryStatus: 'Status',
+  deliveryTime: 'Time',
+  deliveryAttempts: 'Attempts',
+  deliveryActions: 'Actions',
+  deliveryPending: 'Pending',
+  deliveryDelivered: 'Delivered',
+  deliveryFailed: 'Failed',
+  resendDelivery: 'Resend',
+
+  failedLimit: params('A workspace can have up to {count} webhooks. Delete one to add another.'),
+  failedPaused: 'Turn this webhook on before sending to it.',
+  failedPlan: 'This workspace’s plan doesn’t include webhooks.',
+  failedForbidden: 'Only admins of this workspace can manage its webhooks.',
+  failedNotFound: 'This webhook is gone. Go back to all webhooks.',
+  failed: 'Couldn’t reach the server. Try again in a moment.'
+}

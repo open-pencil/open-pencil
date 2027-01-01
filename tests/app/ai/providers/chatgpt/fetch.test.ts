@@ -1,4 +1,6 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
+
+import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 import type { ChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
 import {
@@ -7,39 +9,11 @@ import {
   completedResponse,
   createCodexFetch
 } from '@/app/ai/providers/chatgpt/fetch'
-import { CHATGPT_TOKEN_URL, ChatGPTTokenError } from '@/app/ai/providers/chatgpt/oauth'
+import { ChatGPTTokenError } from '@/app/ai/providers/chatgpt/oauth'
 
-import { accessToken, credential, tokenResponse } from '#tests/helpers/ai/chatgpt'
+import { accessToken, chatGPTBackend as backend, credential } from '#tests/helpers/ai/chatgpt'
 
 const RESPONSES_URL = 'https://chatgpt.com/backend-api/codex/responses'
-
-interface Sent {
-  url: string
-  headers: Headers
-  body: string
-}
-
-/** Answers token refreshes with a new pair and every other request with `answer`. */
-function backend(answer: (sent: Sent) => Response) {
-  const sent: Sent[] = []
-  const refreshes: string[] = []
-  const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input)
-    const body = typeof init?.body === 'string' ? init.body : ''
-    if (url === CHATGPT_TOKEN_URL) {
-      refreshes.push(new URLSearchParams(body).get('refresh_token') ?? '')
-      return tokenResponse({
-        access_token: accessToken,
-        refresh_token: `refresh-${refreshes.length + 1}`,
-        expires_in: 3600
-      })
-    }
-    const request = { url, headers: new Headers(init?.headers), body }
-    sent.push(request)
-    return answer(request)
-  }
-  return { sent, refreshes, fetchImpl }
-}
 
 const ok = () => new Response('data: {}\n\n', { headers: { 'content-type': 'text/event-stream' } })
 
@@ -130,6 +104,69 @@ describe('Codex fetch', () => {
     expect(headers?.get('authorization')).toBe('Bearer access-1')
     expect(headers?.get('accept')).toBeNull()
     expect(headers?.get('x-openai-internal-codex-responses-lite')).toBeNull()
+  })
+
+  test('sends the sign-in to its own origin only', async () => {
+    const server = backend(() => new Response('{}'))
+    const fetch = createCodexFetch({ credential: credential(), fetch: server.fetchImpl })
+
+    // A host that merely starts with the name, another host, and the same host over plain HTTP.
+    for (const url of [
+      'https://chatgpt.com.example.org/backend-api/codex/responses',
+      'https://example.org/backend-api/codex/images/generations',
+      'http://chatgpt.com/backend-api/codex/models'
+    ]) {
+      await expect(fetch(url, { method: 'POST', body: '{}' })).rejects.toThrow(
+        'only sent to chatgpt.com'
+      )
+    }
+
+    expect(server.sent).toEqual([])
+    expect(server.refreshes).toEqual([])
+  })
+
+  test('sends an image generation body untouched, without the Responses headers', async () => {
+    const answer = { data: [{ b64_json: 'aGk=' }] }
+    const server = backend(() => Response.json(answer))
+    const fetch = createCodexFetch({ credential: credential(), fetch: server.fetchImpl })
+    const body = JSON.stringify({
+      model: 'gpt-image-2',
+      prompt: 'A lighthouse',
+      background: 'auto',
+      quality: 'auto',
+      size: 'auto'
+    })
+
+    const response = await fetch('https://chatgpt.com/backend-api/codex/images/generations', {
+      method: 'POST',
+      body
+    })
+
+    expect(server.sent[0]?.body).toBe(body)
+    expect(server.sent[0]?.headers.get('authorization')).toBe('Bearer access-1')
+    expect(server.sent[0]?.headers.get('chatgpt-account-id')).toBe('acct-1')
+    expect(server.sent[0]?.headers.get('openai-beta')).toBeNull()
+    expect(server.sent[0]?.headers.get('accept')).toBeNull()
+    expect(await response.json()).toEqual(answer)
+  })
+
+  test('refreshes once and retries when the images backend rejects the token', async () => {
+    const server = backend((sent) =>
+      sent.headers.get('authorization') === 'Bearer access-1'
+        ? new Response('', { status: 401 })
+        : Response.json({ data: [] })
+    )
+    const fetch = createCodexFetch({ credential: credential(), fetch: server.fetchImpl })
+
+    const response = await fetch('https://chatgpt.com/backend-api/codex/images/generations', {
+      method: 'POST',
+      body: '{"prompt":"x"}'
+    })
+
+    expect(response.status).toBe(200)
+    expect(server.refreshes).toEqual(['refresh-1'])
+    expect(server.sent).toHaveLength(2)
+    expect(server.sent[1]?.body).toBe('{"prompt":"x"}')
   })
 
   test('answers a non-streaming caller with the completed response', async () => {
@@ -234,5 +271,36 @@ describe('Codex fetch', () => {
       fetch: async () => new Response('', { status: 503 })
     })
     await expect(streamingRequest(fetch)).rejects.toBeInstanceOf(ChatGPTTokenError)
+  })
+  test('gives up on a token endpoint that never answers, and refreshes again next time', async () => {
+    const deadline = new AbortController()
+    const timeout = spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+    try {
+      const server = backend(ok)
+      const asked = Promise.withResolvers<AbortSignal | null | undefined>()
+      let stalled = true
+      const fetch = createCodexFetch({
+        credential: credential({ expires: 0, refresh: 'refresh-stalled' }),
+        fetch: (input, init) => {
+          if (!stalled) return server.fetchImpl(input, init)
+          asked.resolve(init?.signal)
+          return Promise.withResolvers<Response>().promise
+        }
+      })
+      const request = streamingRequest(fetch)
+      const signal = await asked.promise
+      expect(timeout).toHaveBeenCalledWith(DEADLINE_MS.slowRequest)
+
+      deadline.abort(new DOMException('The operation timed out', 'TimeoutError'))
+      await expect(request).rejects.toMatchObject({ name: 'TimeoutError' })
+      expect(signal?.aborted).toBe(true)
+
+      stalled = false
+      timeout.mockReturnValue(new AbortController().signal)
+      expect((await streamingRequest(fetch)).status).toBe(200)
+      expect(server.refreshes).toEqual(['refresh-stalled'])
+    } finally {
+      timeout.mockRestore()
+    }
   })
 })

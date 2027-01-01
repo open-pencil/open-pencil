@@ -1,14 +1,27 @@
 import type { Canvas, EmbindEnumEntity, Paint, Path } from '@open-pencil/canvaskit'
-import type { BlendMode, SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import type {
+  BlendMode,
+  SceneGraph,
+  SceneNode,
+  Stroke,
+  StrokeCap,
+  VectorNetwork
+} from '@open-pencil/scene-graph'
 import {
   arrowLinesSegments,
   circleCapRadius,
   diamondCapPoints,
   equilateralArrowPoints,
+  ownEndCaps,
+  squareCapPoints,
   triangleCapPoints
 } from '@open-pencil/scene-graph/arrow-caps'
-import type { ArrowEndpoint, ArrowWing } from '@open-pencil/scene-graph/arrow-caps'
-import { nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
+import type { ArrowEndpoint, ArrowWing, PlainEndCap } from '@open-pencil/scene-graph/arrow-caps'
+import {
+  fittedCornerRadii,
+  nodeCornerRadii,
+  nodeHasSmoothCorners
+} from '@open-pencil/scene-graph/corners'
 import { drawsStroke, strokeAlignShare } from '@open-pencil/scene-graph/geometry'
 import { drawnImageHash } from '@open-pencil/scene-graph/images'
 import type { PathTrim } from '@open-pencil/scene-graph/motion'
@@ -54,11 +67,42 @@ export function getStrokeJoinEntity(r: SkiaRenderer, join: string | undefined): 
   }
 }
 
+/**
+ * A stroke's dash pattern as Figma reads it: lengths of zero dropped, so `[0, 10]` dashes as
+ * `[10]`, and none when the rest are all zero, negative, or not finite, for a solid line. Skia reads
+ * lengths as 32-bit floats, in which a tiny one is zero and a huge sum is infinite. An odd number
+ * of lengths alternates dash and gap through two rounds of the cycle.
+ */
+export function dashCycle(dash: readonly number[] | undefined): number[] {
+  if (!dash) return []
+  const cycle = dash.filter((length) => length !== 0)
+  const pattern = paired(cycle)
+  const period = pattern.reduce((sum, length) => Math.fround(sum + Math.fround(length)), 0)
+  if (!Number.isFinite(period) || period <= 0 || cycle.some((length) => length < 0)) return []
+  return cycle
+}
+
+/** `cycle` with a gap for every dash, an odd one run twice. */
+function paired(cycle: number[]): number[] {
+  return cycle.length % 2 === 0 ? cycle : [...cycle, ...cycle]
+}
+
+/** A stroke's dashes as CanvasKit takes them, a pair for every dash, or none for a solid line. */
 export function normalizeDashPattern(dash: readonly number[] | undefined): number[] {
-  if (!dash || dash.length === 0) return []
-  // Figma permits odd-length alternating patterns; CanvasKit requires the
-  // on/off interval list to contain a pair for every cycle.
-  return dash.length % 2 === 0 ? [...dash] : [...dash, ...dash]
+  return paired(dashCycle(dash))
+}
+
+/**
+ * The round and square caps `stroke` puts on `network`'s ends one by one, over a line stroked
+ * flat, or null when the stroke's own cap draws them all.
+ */
+export function strokeEndCaps(
+  network: VectorNetwork,
+  stroke: Stroke,
+  layerCap: StrokeCap
+): PlainEndCap[] | null {
+  const dashed = normalizeDashPattern(stroke.dashPattern).length > 0
+  return ownEndCaps(network, stroke.cap ?? layerCap, dashed)
 }
 
 /** How far a stroke's middle lies inside the shape it outlines. */
@@ -72,7 +116,6 @@ export function drawDashedRRectWithSolidCorners(
   node: SceneNode,
   stroke: Stroke,
   color: Color,
-  cornerRadius: number,
   dashPhase = 0
 ): void {
   const dash = normalizeDashPattern(stroke.dashPattern)
@@ -81,7 +124,14 @@ export function drawDashedRRectWithSolidCorners(
   const top = inset
   const right = node.width - inset
   const bottom = node.height - inset
-  const radius = Math.max(0, cornerRadius - inset)
+  const [tl, tr, br, bl] = nodeCornerRadii(node)
+  const inside = (radius: number) => Math.max(0, radius - inset)
+  // Inset corners can ask for more than the inset sides hold, as they round less than those shrink.
+  const [topLeft, topRight, bottomRight, bottomLeft] = fittedCornerRadii(
+    right - left,
+    bottom - top,
+    [inside(tl), inside(tr), inside(br), inside(bl)]
+  )
 
   r.strokePaint.setColorComponents(color.r, color.g, color.b, color.a)
   r.strokePaint.setStrokeWidth(stroke.weight)
@@ -92,28 +142,28 @@ export function drawDashedRRectWithSolidCorners(
   r.strokePaint.setPathEffect(null)
 
   canvas.drawArc(
-    r.ck.LTRBRect(left, top, left + radius * 2, top + radius * 2),
+    r.ck.LTRBRect(left, top, left + topLeft * 2, top + topLeft * 2),
     180,
     90,
     false,
     r.strokePaint
   )
   canvas.drawArc(
-    r.ck.LTRBRect(right - radius * 2, top, right, top + radius * 2),
+    r.ck.LTRBRect(right - topRight * 2, top, right, top + topRight * 2),
     270,
     90,
     false,
     r.strokePaint
   )
   canvas.drawArc(
-    r.ck.LTRBRect(right - radius * 2, bottom - radius * 2, right, bottom),
+    r.ck.LTRBRect(right - bottomRight * 2, bottom - bottomRight * 2, right, bottom),
     0,
     90,
     false,
     r.strokePaint
   )
   canvas.drawArc(
-    r.ck.LTRBRect(left, bottom - radius * 2, left + radius * 2, bottom),
+    r.ck.LTRBRect(left, bottom - bottomLeft * 2, left + bottomLeft * 2, bottom),
     90,
     90,
     false,
@@ -121,10 +171,10 @@ export function drawDashedRRectWithSolidCorners(
   )
 
   withStrokeDash(r, dash, dashPhase, () => {
-    canvas.drawLine(left + radius, top, right - radius, top, r.strokePaint)
-    canvas.drawLine(right, top + radius, right, bottom - radius, r.strokePaint)
-    canvas.drawLine(right - radius, bottom, left + radius, bottom, r.strokePaint)
-    canvas.drawLine(left, bottom - radius, left, top + radius, r.strokePaint)
+    canvas.drawLine(left + topLeft, top, right - topRight, top, r.strokePaint)
+    canvas.drawLine(right, top + topRight, right, bottom - bottomRight, r.strokePaint)
+    canvas.drawLine(right - bottomRight, bottom, left + bottomLeft, bottom, r.strokePaint)
+    canvas.drawLine(left, bottom - bottomLeft, left, top + topLeft, r.strokePaint)
   })
 }
 
@@ -176,6 +226,21 @@ export function arrowHeadPath(
     return builder.detachAndDelete()
   }
   return polygonPath(r, POLYGON_HEADS[cap](x, y, angle, weight))
+}
+
+/** The area a round or square cap adds past the end of a line stroked flat. */
+export function endCapPath(
+  r: SkiaRenderer,
+  { x, y, angle, cap }: PlainEndCap,
+  weight: number
+): Path {
+  if (cap === 'SQUARE') return polygonPath(r, squareCapPoints(x, y, angle, weight))
+  const radius = weight / 2
+  const box = r.ck.LTRBRect(x - radius, y - radius, x + radius, y + radius)
+  const builder = new r.ck.PathBuilder()
+  builder.arcToOval(box, (angle * 180) / Math.PI - 90, 180, true)
+  builder.close()
+  return builder.detachAndDelete()
 }
 
 /**

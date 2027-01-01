@@ -1,14 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import {
-  blackFills,
-  derivedGlyphRenderer,
-  exportedPixels,
-  savedGlyphs
-} from '#core-tests/canvas/text/derived/helpers'
+import { derivedGlyphRenderer } from '#core-tests/canvas/text/derived/helpers'
+import { exportedPixels } from '#core-tests/helpers/pixels'
+import { savedGlyphs } from '#core-tests/helpers/saved-glyphs'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { pixelLength } from '@open-pencil/scene-graph/text'
+import { solid } from '@open-pencil/test-support/paints'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
@@ -26,14 +25,14 @@ describe('derived text underlines', () => {
       text: 'x',
       fontFamily: '__MissingFont__',
       textDecoration: 'UNDERLINE',
-      fills: blackFills(),
+      fills: [solid(0, 0, 0)],
       derivedTextGlyphs: savedGlyphs('x')
     })
 
     const { surface, renderer } = derivedGlyphRenderer(ck)
 
     try {
-      const { pixels, width } = exportedPixels(ck, renderer, graph, page.id, text.id)
+      const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id])
       // 10px text on a baseline at 12 is underlined from 13.99 to 14.67, as Figma places it.
       expect(pixels[(14 * width + 6) * 4 + 3]).toBeGreaterThan(0)
     } finally {
@@ -57,14 +56,14 @@ describe('derived text underlines', () => {
           style: { textDecoration: 'NONE' }
         }
       ],
-      fills: blackFills(),
+      fills: [solid(0, 0, 0)],
       derivedTextGlyphs: savedGlyphs('on off')
     })
 
     const { surface, renderer } = derivedGlyphRenderer(ck)
 
     try {
-      const { pixels, width } = exportedPixels(ck, renderer, graph, page.id, text.id)
+      const { data: pixels, width } = exportedPixels(ck, renderer, graph, page.id, [text.id])
       const leftUnderlineAlpha = pixels[(14 * width + 12) * 4 + 3] ?? 0
       const disabledUnderlineAlpha = pixels[(14 * width + 45) * 4 + 3] ?? 0
       expect(leftUnderlineAlpha).toBeGreaterThan(0)
@@ -84,7 +83,7 @@ describe('derived text underlines', () => {
       fontFamily: '__MissingFont__',
       textDecoration: 'UNDERLINE',
       textDecorationStyle: 'WAVY',
-      textDecorationThickness: 2,
+      textDecorationThickness: pixelLength(2),
       textDecorationFills: [
         {
           type: 'SOLID',
@@ -99,7 +98,7 @@ describe('derived text underlines', () => {
           length: 4,
           style: {
             textDecorationStyle: 'DOTTED',
-            textDecorationThickness: 3,
+            textDecorationThickness: pixelLength(3),
             textDecorationFills: [
               {
                 type: 'SOLID',
@@ -111,14 +110,14 @@ describe('derived text underlines', () => {
           }
         }
       ],
-      fills: blackFills(),
+      fills: [solid(0, 0, 0)],
       derivedTextGlyphs: savedGlyphs('red blue')
     })
 
     const { surface, renderer } = derivedGlyphRenderer(ck)
 
     try {
-      const { pixels } = exportedPixels(ck, renderer, graph, page.id, text.id)
+      const { data: pixels } = exportedPixels(ck, renderer, graph, page.id, [text.id])
       let redPixels = 0
       let bluePixels = 0
       for (let index = 0; index < pixels.length; index += 4) {

@@ -95,13 +95,23 @@ export const EDITOR_COMMAND_METADATA = {
     shortcut: 'Shift+V',
     contextTestId: 'context-flip-vertical'
   },
+  'selection.isometricTop': {},
+  'selection.isometricLeft': {},
+  'selection.isometricRight': {},
+  'selection.isometricFlat': {},
   // Figma's keys; elsewhere Ctrl+Alt+V pastes properties.
   'selection.distributeHorizontal': {
     shortcut: { mac: 'Control+Alt+H', other: 'Alt+Shift+H' }
   },
+  'selection.distributeLeft': {},
+  'selection.distributeHorizontalCenters': {},
+  'selection.distributeRight': {},
   'selection.distributeVertical': {
     shortcut: { mac: 'Control+Alt+V', other: 'Alt+Shift+V' }
   },
+  'selection.distributeTop': {},
+  'selection.distributeVerticalCenters': {},
+  'selection.distributeBottom': {},
   'selection.tidyUp': { shortcut: { mac: 'Control+Alt+T', other: 'Control+Alt+Shift+T' } },
   'selection.packHorizontal': {},
   'selection.packVertical': {},
@@ -136,6 +146,7 @@ export const EDITOR_COMMAND_METADATA = {
   },
   'selection.outlineStroke': { contextTestId: 'context-outline-stroke' },
   'selection.moveToPage': {},
+  'view.toggleGuides': { shortcut: 'Shift+G' },
   'view.zoom100': { shortcut: 'Mod+0', aliases: ['Shift+0'] },
   'view.zoomFit': { shortcut: 'Shift+1', aliases: ['Mod+1'] },
   'view.zoomSelection': { shortcut: 'Shift+2', aliases: ['Mod+2'] },

@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test, openPage } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openPage, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 import { propertySection } from '#tests/helpers/properties'
+import { getPageChildren } from '#tests/helpers/store'
 
 let page: Page
 let canvas: CanvasHelper
@@ -11,9 +12,7 @@ test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
   page = await openPage(browser)
-  await page.goto('/?test')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  canvas = await openEditor(page)
 })
 
 test.afterAll(async () => {
@@ -111,4 +110,36 @@ test('applies mixed multi-selection joins in one undo step', async () => {
   await canvas.pressKey('Meta+z')
   await canvas.waitForRender()
   expect((await selectedStrokeGeometry()).map((value) => value?.join)).toEqual(['MITER', 'MITER'])
+})
+
+test('sets and swaps arrowheads on an open pen path in the stroke panel', async () => {
+  await canvas.clearCanvas()
+  await canvas.pressKey('p')
+  await canvas.click(280, 300)
+  await canvas.click(440, 300)
+  await canvas.pressKey('Escape')
+  await canvas.waitForRender()
+  await canvas.pressKey('Meta+a')
+  const stroke = propertySection(page, 'Stroke')
+  const swap = stroke.getByRole('button', { name: 'Swap start and end points' })
+  await expect(swap).toBeDisabled()
+  await stroke.getByRole('combobox', { name: 'End point' }).click()
+  await page.getByRole('option', { name: 'Line arrow' }).click()
+  const heads = async () =>
+    (await getPageChildren(page))[0]?.vectorNetwork?.vertices.map((v) => v.strokeCap)
+  await expect.poll(heads).toEqual([undefined, 'ARROW_LINES'])
+  await swap.click()
+  await expect.poll(heads).toEqual(['ARROW_LINES', undefined])
+  await canvas.pressKey('Meta+z')
+  await expect.poll(heads).toEqual([undefined, 'ARROW_LINES'])
+  await canvas.pressKey('Meta+Shift+z')
+  await expect.poll(heads).toEqual(['ARROW_LINES', undefined])
+  await stroke.getByRole('combobox', { name: 'Start point' }).click()
+  await page.getByRole('option', { name: 'None', exact: true }).click()
+  await expect.poll(heads).toEqual([undefined, undefined])
+  await expect(swap).toBeDisabled()
+  await stroke.getByRole('combobox', { name: 'Start point' }).click()
+  await page.getByRole('option', { name: 'Round', exact: true }).click()
+  await swap.click()
+  await expect.poll(heads).toEqual([undefined, 'ROUND'])
 })

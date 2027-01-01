@@ -28,8 +28,7 @@ const [beforeEmail = '', afterEmail = ''] = t.reportDisagree({ email: '{email}' 
       {{ beforeEmail
       }}<Link :href="`mailto:${payload.contactEmail}`" :style="styles.link">{{
         payload.contactEmail
-      }}</Link
-      >{{ afterEmail }}
+      }}</Link>{{ afterEmail }}
     </EmailText>
     <EmailText v-else>{{ t.reportDisagreeAdministrators }}</EmailText>
   </BrandEmail>

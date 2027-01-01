@@ -24,6 +24,12 @@ export {
   searchResponseSchema,
   MAX_SEARCH_RESULTS,
   MAX_SEARCH_QUERY_LENGTH,
+  INSPIRATION_TAG_KINDS,
+  MAX_INSPIRATION_RESULTS,
+  inspirationRequestSchema,
+  inspirationResultSchema,
+  inspirationResponseSchema,
+  parseInspirationRequest,
   ASPECT_RATIOS,
   IMAGE_MEDIA_TYPES,
   IMAGE_QUALITIES,
@@ -48,7 +54,6 @@ export {
   CLOUD_SERVICES_TOKEN_AUDIENCE,
   cloudServicesDiscoverySchema,
   createServicesTokenSchema,
-  parseUsageQuery,
   parseSearchRequest,
   parseCreateServicesToken,
   type RoleModels,
@@ -68,6 +73,11 @@ export {
   type SearchRequestInput,
   type SearchResult,
   type SearchResponse,
+  type InspirationRequest,
+  type InspirationRequestInput,
+  type InspirationResult,
+  type InspirationResponse,
+  type InspirationTagKind,
   type AspectRatio,
   type ImageCatalog,
   type ImageMediaType,
@@ -126,10 +136,14 @@ export * from './admin'
 export {
   cloudPresenceSchema,
   collaborationPrincipalSchema,
+  collaborationReadOnlySchema,
+  collaborationTicketRequestSchema,
   collaborationTicketSchema,
   type CloudPresence,
   type CollaborationPrincipal,
-  type CollaborationTicket
+  type CollaborationReadOnly,
+  type CollaborationTicket,
+  type CollaborationTicketRequest
 } from './collaboration'
 export * from './relay'
 export {
@@ -179,6 +193,10 @@ export {
   cloudSessionSchema,
   commitImageUploadsSchema,
   commitUploadSchema,
+  MAX_SAVED_LAYER_STATUSES,
+  savedLayerStatusSchema,
+  savedLayerStatusesSchema,
+  type SavedLayerStatus,
   createDocumentSchema,
   createUploadSchema,
   documentAccessSchema,
@@ -190,6 +208,7 @@ export {
   imageUploadOfferSchema,
   objectUploadSchema,
   documentKindSchema,
+  type CloudDocumentKind,
   documentSummarySchema,
   CLOUD_DOCUMENT_CREDITS_MAX,
   documentCreditSchema,
@@ -206,12 +225,6 @@ export {
   type UpdateDocumentInput,
   workspaceUsageSchema,
   isCloudChecksum,
-  parseCommitImageUploads,
-  parseCommitUpload,
-  parseCreateDocument,
-  parseCreateUpload,
-  parseRequestImageLinks,
-  parseRequestImageUploads,
   requestImageLinksSchema,
   requestImageUploadsSchema,
   type CloudActorContract,
@@ -249,14 +262,6 @@ export {
   documentShareSchema,
   invitationContinuationSchema,
   invitationPreviewSchema,
-  parseAcceptDocumentInvitation,
-  parseCreateInvitationContinuation,
-  parseCreateDocumentInvitation,
-  parseCreateDocumentShare,
-  parsePutDocumentGrant,
-  parseRequestSharedImageLinks,
-  parseResolveDocumentShare,
-  parseUpdateDocumentShare,
   putDocumentGrantSchema,
   requestSharedImageLinksSchema,
   resolveDocumentShareSchema,
@@ -283,10 +288,6 @@ export {
   createWorkspaceInvitationSchema,
   createWorkspaceSchema,
   createdWorkspaceInvitationSchema,
-  parseCreateWorkspace,
-  parseCreateWorkspaceInvitation,
-  parseUpdateWorkspace,
-  parseUpdateWorkspaceMember,
   updateWorkspaceMemberSchema,
   updateWorkspaceSchema,
   workspaceInvitationSchema,
@@ -334,12 +335,13 @@ export * from './versions'
 export * from './libraries'
 export * from './comments'
 export * from './community'
+export * from './fonts'
 export {
   DOCUMENT_REPORT_DESCRIPTION_MAX,
   documentReportReasonSchema,
   fileDocumentReportResponseSchema,
   fileDocumentReportSchema,
-  parseFileDocumentReport,
   type DocumentReportReason,
   type FileDocumentReportInput
 } from './reports'
+export * from './webhooks'

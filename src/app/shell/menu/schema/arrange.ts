@@ -30,6 +30,36 @@ export const ARRANGE_MENU: AppMenuGroupSchema = {
       label: 'Distribute Vertical Spacing',
       command: 'selection.distributeVertical'
     },
+    {
+      id: 'selection.distributeLeft',
+      label: 'Distribute Left',
+      command: 'selection.distributeLeft'
+    },
+    {
+      id: 'selection.distributeHorizontalCenters',
+      label: 'Distribute Horizontal Centers',
+      command: 'selection.distributeHorizontalCenters'
+    },
+    {
+      id: 'selection.distributeRight',
+      label: 'Distribute Right',
+      command: 'selection.distributeRight'
+    },
+    {
+      id: 'selection.distributeTop',
+      label: 'Distribute Top',
+      command: 'selection.distributeTop'
+    },
+    {
+      id: 'selection.distributeVerticalCenters',
+      label: 'Distribute Vertical Centers',
+      command: 'selection.distributeVerticalCenters'
+    },
+    {
+      id: 'selection.distributeBottom',
+      label: 'Distribute Bottom',
+      command: 'selection.distributeBottom'
+    },
     { type: 'separator' },
     { id: 'selection.tidyUp', label: 'Tidy Up', command: 'selection.tidyUp' },
     {

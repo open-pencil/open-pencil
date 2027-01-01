@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/feedback",
-  "version": "0.18.0-beta.2",
+  "version": "0.19.0",
   "private": true,
   "license": "MIT",
   "description": "The OpenPencil feedback service on Cloudflare Workers: usage pings, opt-in usage stats, error and problem reports, and the daily metrics snapshot.",
@@ -25,10 +25,8 @@
     "@open-pencil/fig": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
     "@open-pencil/std": "workspace:*",
-    "@vue-email/components": "^0.0.21",
-    "@vue-email/render": "^0.0.9",
     "es-toolkit": "^1.53.2",
-    "hono": "^4.13.23",
+    "hono": "^5.0.2",
     "jose": "^6.2.19",
     "kysely": "^0.29.6",
     "kysely-d1": "0.4.0",
@@ -38,9 +36,9 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261011.1",
     "@open-pencil/test-support": "workspace:*",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vue-tsc": "3.3.11",
+    "vue-tsc": "3.4.1",
     "wrangler": "4.149.0"
   }
 }

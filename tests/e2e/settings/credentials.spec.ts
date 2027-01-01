@@ -1,13 +1,11 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
+import { chooseBearerAuthentication } from '#tests/helpers/mcp/settings'
 
 test('storage settings keep secrets behind the credential manager', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-storage').click()
-  const connection = page.getByRole('button', { name: /S3 storage/ })
+  const connection = page.getByRole('button', { name: /S3 bucket/ })
   await connection.click()
   await page.getByLabel('Endpoint', { exact: true }).fill('https://s3.example.com')
   await page.getByLabel('Bucket', { exact: true }).fill('designs')
@@ -42,9 +40,7 @@ test('storage settings keep secrets behind the credential manager', async ({ pag
 })
 
 test('MCP connections keep bearer tokens out of ordinary settings', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
 
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-mcp').click()
@@ -56,8 +52,8 @@ test('MCP connections keep bearer tokens out of ordinary settings', async ({ pag
   await expect(section.getByLabel('MCP server URL')).toHaveAttribute('aria-invalid', 'true')
 
   await section.getByLabel('MCP server URL').fill('https://example.com/mcp')
-  await section.getByRole('switch', { name: 'Enable for ACP agents' }).click()
-  await section.getByRole('switch', { name: 'Use bearer authentication' }).click()
+  await section.getByRole('switch', { name: 'Enable in the AI chat' }).click()
+  await chooseBearerAuthentication(page)
   await section.getByLabel('Bearer token').fill('secret-mcp-token')
   await section.getByRole('button', { name: 'Save' }).click()
 
@@ -115,9 +111,7 @@ test('MCP automation settings filter and persist tool availability', async ({ pa
       }
     })
   )
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
 
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-mcp').click()
@@ -153,9 +147,7 @@ test('MCP automation settings filter and persist tool availability', async ({ pa
 })
 
 test('model library keeps reusable profiles and role assignments', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
 
   await page.getByTestId('app-settings-trigger').click()
   await page.getByTestId('settings-section-ai').click()
@@ -193,9 +185,7 @@ test('model library keeps reusable profiles and role assignments', async ({ page
 })
 
 test('remembered browser credentials survive reload and clear centrally', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
 
   await page.getByRole('tab', { name: 'AI' }).click()
   await page.getByTestId('provider-setup-open-settings').click()
@@ -238,8 +228,7 @@ test('remembered browser credentials survive reload and clear centrally', async 
 })
 
 test('browser credential preferences live in General, not the footer', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.keyboard.press('ControlOrMeta+,')
   const panel = page.getByTestId('settings-general-panel')
   const remember = panel.getByRole('switch', { name: 'Remember API keys on this device' })

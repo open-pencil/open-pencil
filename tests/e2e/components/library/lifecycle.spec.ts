@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 import * as v from 'valibot'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
+import { saveToOriginFile } from '#tests/helpers/libraries/files'
 
 const publicationSchema = v.pipe(v.string(), v.parseJson(), v.object({ revisionId: v.string() }))
 
@@ -15,9 +15,7 @@ async function openLibraries(page: Page) {
 }
 
 test('preserves source publication identity across FIG save and reopen', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
+  await openEditor(page)
   const componentId = await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
@@ -74,7 +72,14 @@ test('preserves source publication identity across FIG save and reopen', async (
 
   await page.evaluate((bytes) => {
     const file = new File([new Uint8Array(bytes)], 'source.fig')
-    window.showOpenFilePicker = async () => [{ getFile: async () => file } as FileSystemFileHandle]
+    // A file opened to edit is written back when its library is published again.
+    window.showOpenFilePicker = async () => [
+      {
+        name: 'source.fig',
+        getFile: async () => file,
+        createWritable: async () => new WritableStream<Uint8Array>()
+      } as FileSystemFileHandle
+    ]
   }, saved)
   await page.keyboard.press('ControlOrMeta+KeyO')
   await expect
@@ -129,9 +134,7 @@ test('preserves source publication identity across FIG save and reopen', async (
 test('publishes, consumes, saves, and reopens a multidimensional library instance offline', async ({
   page
 }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
 
   await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
@@ -180,6 +183,8 @@ test('publishes, consumes, saves, and reopens a multidimensional library instanc
     }
     store.requestRender()
   })
+  // The library lives in its file, which the next tab finds it by.
+  await saveToOriginFile(page, 'e2e-design-system.fig')
 
   await openAssets(page)
   await openLibraries(page)

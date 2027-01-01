@@ -1,18 +1,15 @@
-import {
-  canvasRootId,
-  editedBlurRamp,
-  hasShaderHandles,
-  editedGradient,
-  editedMesh,
-  resolveEditorProfile,
-  type Editor
-} from '@open-pencil/core'
+import { canvasRootId, resolveEditorProfile, type Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { tryStartBlurRampDrag } from '#vue/shared/input/blur-ramp'
 import { tryStartConnectorEndDrag } from '#vue/shared/input/connector/end'
 import { tryStartConnectorLineDrag } from '#vue/shared/input/connector/line'
+import { tryStartQuickAdd } from '#vue/shared/input/connector/quick-add'
 import { tryStartGradientDrag } from '#vue/shared/input/gradient'
+import { editsPaintHandles } from '#vue/shared/input/handles/paint'
+import { tryStartShapeHandleDrag } from '#vue/shared/input/handles/shape'
+import { tryStartImageCropDrag } from '#vue/shared/input/image-crop/drag'
+import { exitImageCrop } from '#vue/shared/input/image-crop/mode'
 import { tryStartLineEndDrag } from '#vue/shared/input/line/end'
 import { tryStartMeshDrag } from '#vue/shared/input/mesh'
 import { drawnGrip, restingPoint } from '#vue/shared/input/motion'
@@ -27,17 +24,19 @@ import {
   selectionIsLocked
 } from '#vue/shared/input/select/move'
 import { tryStartShaderDrag } from '#vue/shared/input/shader'
-import { tryStartShapeHandleDrag } from '#vue/shared/input/shape-handles'
 import { createSlidesDrag, selectionIsSlides } from '#vue/shared/input/slides/drag'
 import { tryStartStickyScale } from '#vue/shared/input/sticky/scale'
 import type { DragState } from '#vue/shared/input/types'
 import { handleNodeEditDown } from '#vue/shared/input/vector'
 
+/** The layer whose drawn title or label a canvas point falls on. */
+export type LabelHitTest = (cx: number, cy: number) => SceneNode | null
+
 export interface HitTestFns {
   hitTestLayer: (cx: number, cy: number, deep: boolean) => SceneNode | null
-  hitTestSectionTitle: (cx: number, cy: number) => SceneNode | null
-  hitTestComponentLabel: (cx: number, cy: number) => SceneNode | null
-  hitTestFrameTitle: (cx: number, cy: number) => SceneNode | null
+  hitTestSectionTitle: LabelHitTest
+  hitTestComponentLabel: LabelHitTest
+  hitTestFrameTitle: LabelHitTest
 }
 
 /**
@@ -78,12 +77,8 @@ function tryStartHandleDrag(
   if (tryStartBlurRampDrag(editor, sx, sy, setDrag)) return true
   if (tryStartMeshDrag(editor, sx, sy, setDrag)) return true
   if (tryStartShaderDrag(editor, sx, sy, setDrag)) return true
-  // An open gradient's, mesh's, blur's, or shader's handles replace the layer's selection handles,
-  // which then do not respond.
-  if (editedGradient(editor.graph, editor.state.gradientEdit)) return false
-  if (editedMesh(editor.graph, editor.state.meshEdit)) return false
-  if (editedBlurRamp(editor.graph, editor.state.blurRampEdit)) return false
-  if (hasShaderHandles(editor.graph, editor.state.shaderEdit)) return false
+  if (editsPaintHandles(editor)) return false
+  if (tryStartQuickAdd(editor, sx, sy, setDrag)) return true
   if (tryStartShapeHandleDrag(editor, sx, sy, altKey, setDrag)) return true
   if (tryStartConnectorEndDrag(editor, sx, sy, setDrag)) return true
   if (tryStartConnectorLineDrag(editor, cx, cy, sx, sy, setDrag)) return true
@@ -159,6 +154,12 @@ export function handleSelectDown(
   handleTextEditClick: (cx: number, cy: number, shiftKey: boolean) => boolean,
   setDrag: (d: DragState) => void
 ) {
+  if (editor.state.imageCropEdit) {
+    if (tryStartImageCropDrag(editor, sx, sy, setDrag)) return
+    exitImageCrop(editor)
+    return
+  }
+
   // Node edit mode intercept
   if (editor.getNodeEditState()) {
     handleNodeEditDown(e, cx, cy, editor, setDrag)

@@ -36,6 +36,7 @@ import {
   noFlatKiwiModules,
   noTopLevelPrefixedTestFiles,
   nonComponentSourceDirectoriesKebabCase,
+  storyExports,
   storyTitles,
   vueComponentFilePascalCase
 } from '#lint/rules/structure.ts'
@@ -67,7 +68,6 @@ import { noOverlayContentFromOpenState, noRawOverlayRootsInApp } from '#lint/rul
 import { noLargePropertySectionComponents } from '#lint/rules/vue/size.ts'
 import {
   noHardcodedTipLabelsInVue,
-  noNativeTitleAttributesInVue,
   noRawSvgInAppVueTemplates,
   noUiHelperCallsInVueTemplates,
   noVueStyleBlocks
@@ -114,6 +114,7 @@ export const domains = {
     'no-flat-kiwi-modules': noFlatKiwiModules,
     'no-top-level-prefixed-test-files': noTopLevelPrefixedTestFiles,
     'non-component-directories-kebab-case': nonComponentSourceDirectoriesKebabCase,
+    'story-exports': storyExports,
     'story-titles': storyTitles,
     'vue-component-file-pascal-case': vueComponentFilePascalCase
   },
@@ -125,7 +126,6 @@ export const domains = {
     'no-document-query-selector': noDocumentQuerySelectorInVue,
     'no-hardcoded-tip-labels': noHardcodedTipLabelsInVue,
     'no-large-property-section-components': noLargePropertySectionComponents,
-    'no-native-title-attributes': noNativeTitleAttributesInVue,
     'no-on-unmounted-in-composition-roots': noOnUnmountedInCompositionRoots,
     'no-overlay-content-from-open-state': noOverlayContentFromOpenState,
     'no-raw-overlay-roots': noRawOverlayRootsInApp,

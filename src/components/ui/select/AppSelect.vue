@@ -8,7 +8,7 @@ import {
   SelectValue
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, ref, useSlots, watch } from 'vue'
+import { computed, ref, watch, type VNode } from 'vue'
 
 import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 
@@ -48,7 +48,13 @@ defineOptions({ inheritAttrs: false })
 const { options, groups, label, placeholder, displayLabel, placement, size, ui } =
   defineProps<AppSelectProps<T>>()
 const modelValue = defineModel<T>({ required: true })
-const slots = useSlots()
+const slots = defineSlots<{
+  trigger?(): VNode[]
+  leading?(): VNode[]
+  option?(props: { option: AppSelectOption<T> }): VNode[]
+  'option-end'?(props: { option: AppSelectOption<T> }): VNode[]
+  footer?(props: { close: () => void }): VNode[]
+}>()
 const styles = tv(theme)()
 const { open: popupOpen, portalActive } = useRetainedPopup()
 

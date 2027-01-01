@@ -31,6 +31,7 @@ const MEMBER_SEARCH_THRESHOLD = 8
  * lets administrators invite people with a role, change roles, and remove people; Invited shows
  * who hasn't joined yet, who invited them and until when, to send again or withdraw; Settings
  * renames the workspace and holds leaving and deleting apart, deleting asking for its name.
+ * Administrators of a workspace whose plan has webhooks also get Webhooks, which the `webhooks` slot fills.
  */
 const {
   workspaceName,
@@ -41,7 +42,8 @@ const {
   busy = false,
   failure = null,
   invitationLink = null,
-  resent = null
+  resent = null,
+  webhooks = false
 } = defineProps<{
   workspaceName: string
   /** The person administers the workspace. */
@@ -57,7 +59,10 @@ const {
   invitationLink?: string | null
   /** The invitation just sent again, with the new link for when the server sends no email. */
   resent?: { invitationId: string; link: string } | null
+  /** Shows the Webhooks tab, for an administrator whose plan has webhooks. */
+  webhooks?: boolean
 }>()
+defineSlots<{ webhooks?(): unknown }>()
 
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{
@@ -73,6 +78,7 @@ const emit = defineEmits<{
 
 const ui = cloudWorkspace()
 const t = useMessages('cloud/editor')
+const webhookMessages = useMessages('cloud/webhooks')
 const common = useMessages('common')
 const dates = useDateFormat()
 const tab = ref('members')
@@ -209,6 +215,9 @@ function invite() {
               <template v-if="invitations.length" #trailing>
                 <span class="text-muted tabular-nums">{{ invitations.length }}</span>
               </template>
+            </AppTabsTrigger>
+            <AppTabsTrigger v-if="canManage && webhooks" value="webhooks">
+              {{ webhookMessages.webhooksTab }}
             </AppTabsTrigger>
             <AppTabsTrigger value="settings">{{ t.settingsTab }}</AppTabsTrigger>
           </AppTabsList>
@@ -353,6 +362,14 @@ function invite() {
             >
               <template #icon><icon-lucide-mail class="size-5" /></template>
             </AppPlaceholder>
+          </AppTabsContent>
+
+          <AppTabsContent
+            v-if="canManage && webhooks"
+            value="webhooks"
+            :class="[ui.stack(), 'pt-4']"
+          >
+            <slot name="webhooks" />
           </AppTabsContent>
 
           <AppTabsContent value="settings" :class="[ui.stack(), 'pt-4']">

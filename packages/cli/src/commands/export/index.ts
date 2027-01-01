@@ -13,7 +13,7 @@ import {
   pageOptions,
   requestedPage
 } from '#cli/app/target'
-import { ok, printError } from '#cli/format'
+import { ok, printError, warn } from '#cli/format'
 import {
   cliIO as io,
   loadDocument,
@@ -45,6 +45,9 @@ const HTML_MODES = new Set(['fragment', 'standalone'])
 const HTML_ASSETS = new Set(['inline', 'external'])
 const HTML_FONTS = new Set(['assets', 'none'])
 
+/** Options `export` no longer takes, which citty would pass over and export the page anyway. */
+const REMOVED_OPTIONS = ['thumbnail', 'width', 'height']
+
 export interface ExportArgs {
   file?: string
   output?: string
@@ -59,19 +62,19 @@ export interface ExportArgs {
   assets: string
   fonts?: string
   framework: string
+  csf: string
+  preview?: string
   'design-images': boolean
   watch?: boolean
   'font-policy': string
-  thumbnail?: boolean
-  width: string
-  height: string
   'document-id'?: string
   'page-id'?: string
 }
 
 async function writeAndLog(path: string, content: string | Uint8Array) {
+  await mkdir(dirname(path), { recursive: true })
   await writeFile(path, content)
-  const size = typeof content === 'string' ? content.length : content.length
+  const size = Buffer.byteLength(content)
   console.log(ok(`Exported ${path} (${(size / 1024).toFixed(1)} KB)`))
 }
 
@@ -124,6 +127,8 @@ async function exportViaApp(format: string, args: ExportArgs) {
     format === 'HTML' ||
     format === 'FIG' ||
     format === 'PPTX' ||
+    format === 'LOTTIE' ||
+    format === 'DOTLOTTIE' ||
     format === 'STORYBOOK'
   ) {
     printError(`${format} export is only available in file mode right now.`)
@@ -165,6 +170,9 @@ async function writeExport(output: string, result: ExportResult) {
     await writeFile(assetPath, asset.content)
   }
   if (assets.length > 0) console.log(ok(`Assets: ${assets.length} files`))
+  // What the format could not write is left out of the file; say so beside it.
+  for (const warning of result.warnings ?? [])
+    console.log(warn(`${warning.nodeName}: ${warning.message}`))
 }
 
 async function prepareGraphForExport(
@@ -234,11 +242,6 @@ async function exportFromFile(format: string, args: ExportArgs) {
     args['font-policy']
   )
 
-  if (args.thumbnail) {
-    printError('Thumbnail export is not supported by the shared file export path yet.')
-    process.exit(1)
-  }
-
   // `--style tailwind` keeps the JSX spelling of the Tailwind JSX format.
   const formatId =
     format === 'JSX' && args.style === 'tailwind' ? 'tailwind-jsx' : format.toLowerCase()
@@ -258,7 +261,7 @@ async function exportFromFile(format: string, args: ExportArgs) {
 }
 
 export default defineCommand({
-  meta: { description: `Export a document to ${FORMAT_LIST}` },
+  meta: { name: 'export', description: `Export a document to ${FORMAT_LIST}` },
   args: {
     file: {
       type: 'positional',
@@ -323,6 +326,17 @@ export default defineCommand({
       description: 'Storybook framework: react, vue, or html (default: react)',
       default: 'react'
     },
+    csf: {
+      type: 'string',
+      description:
+        "Storybook story format: 3, or 4 for type-safe stories from the project's definePreview(), React and Vue only (default: 3)",
+      default: '3'
+    },
+    preview: {
+      type: 'string',
+      description:
+        "Storybook CSF 4: the import stories take the project's preview from (default: #.storybook/preview)"
+    },
     'design-images': {
       type: 'boolean',
       description: 'Storybook: render each variant to PNG for the Design panel (default: true)',
@@ -345,12 +359,15 @@ export default defineCommand({
       type: 'string',
       description: 'Raster/PDF font policy: warn, strict, or allow (default: warn)',
       default: 'warn'
-    },
-    thumbnail: { type: 'boolean', description: 'Export page thumbnail instead of full render' },
-    width: { type: 'string', description: 'Thumbnail width (default: 1920)', default: '1920' },
-    height: { type: 'string', description: 'Thumbnail height (default: 1080)', default: '1080' }
+    }
   },
   async run({ args }) {
+    const removed = REMOVED_OPTIONS.find((name) => name in args)
+    if (removed) {
+      printError(`--${removed} was removed. Use --scale to size an export.`)
+      process.exit(1)
+    }
+
     const format = args.format.toUpperCase()
     if (!ALL_FORMATS.has(format)) {
       printError(`Invalid format "${args.format}". Use ${FORMAT_LIST}.`)

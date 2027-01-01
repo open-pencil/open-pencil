@@ -8,14 +8,17 @@ import * as v from 'valibot'
 import { writeFileAtomic } from '@open-pencil/core/node/fs'
 import { repoPath } from '@open-pencil/test-support/paths'
 
+import { PROJECT_DEV_SERVER } from '#tests/helpers/components/project-host'
+
 /** Hosts a browser test reaches: the test servers. */
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /**
  * Where answers from services outside the tests are kept once downloaded, one file a request.
  * Outside the repository's sources; CI keeps the folder between runs. Delete it to download again.
+ * The name's version changes with what an entry keeps, so older entries download again.
  */
-const CACHE = repoPath('node_modules/.cache/open-pencil-network')
+const CACHE = repoPath('node_modules/.cache/open-pencil-network-v2')
 
 const cachedSchema = v.object({
   url: v.string(),
@@ -29,8 +32,11 @@ const ENDED = /Test ended|disposed|has been closed|Target closed/
 /** Requests the browser tests could neither answer from the cache nor download, in order. */
 export const blockedRequests: string[] = []
 
-/** The headers a cached answer keeps: what a browser needs to read it across origins. */
-const KEPT_HEADERS = ['content-type', 'access-control-allow-origin']
+/**
+ * The headers a cached answer keeps: what a browser needs to read it across origins, and what
+ * the Cloud API's contract requires of an answer, such as its gallery's caching.
+ */
+const KEPT_HEADERS = ['content-type', 'access-control-allow-origin', 'cache-control']
 
 /** A request's cache entry: its method, address, and body, as calls to one address differ by body. */
 function cacheName(request: Request): string {
@@ -85,6 +91,9 @@ async function download(route: Route, name: string): Promise<void> {
  * serves that answer itself rather than depending on the service's current data.
  */
 export async function keepOffline(context: BrowserContext): Promise<void> {
+  // A project's dev server running on this computer is no part of the tests: the editor would list
+  // its components. A spec that wants a project serves one itself (`serveProjectComponents`).
+  await context.route(`${PROJECT_DEV_SERVER}/**`, (route) => route.abort('connectionrefused'))
   await context.route(
     (url) => url.protocol.startsWith('http') && !LOCAL_HOSTS.has(url.hostname),
     async (route) => {
@@ -98,5 +107,16 @@ export async function keepOffline(context: BrowserContext): Promise<void> {
         await route.abort('internetdisconnected').catch(() => undefined)
       })
     }
+  )
+  // Google's fonts, which a page finds through the Cloud server, would stand in for Fontsource's in
+  // every test, so its lists are empty; a spec about them serves its own (`mockGoogleFonts`).
+  await context.route('https://cloud.openpencil.dev/api/fonts/google*', (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: route.request().url().includes('google-icons')
+        ? `)]}'\n{"families":[]}`
+        : '{"familyMetadataList":[]}'
+    })
   )
 }

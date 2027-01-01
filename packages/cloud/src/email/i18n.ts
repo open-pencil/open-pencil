@@ -13,6 +13,7 @@ import ko from './locales/ko.json'
 import pl from './locales/pl.json'
 import ptBR from './locales/pt-br.json'
 import ru from './locales/ru.json'
+import tr from './locales/tr.json'
 import zhCN from './locales/zh-cn.json'
 import { emailMessageDefaults } from './messages'
 
@@ -31,6 +32,7 @@ const TRANSLATIONS = {
   pl,
   'pt-BR': ptBR,
   ru,
+  tr,
   'zh-CN': zhCN
 } satisfies Record<string, Record<string, string>>
 

@@ -1,4 +1,5 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges,
@@ -104,6 +105,7 @@ export function createFramePresetActions(ctx: EditorContext, createShape: Create
 
     const final = computeConstrainedResizeChanges(ctx.graph, id, previous, next, originals)
     applyResize(id, next, final)
+    fitPlacedBooleans(ctx.graph, originals)
   }
 
   function resizeFrameToPreset(id: string, preset: FramePresetDimensions) {

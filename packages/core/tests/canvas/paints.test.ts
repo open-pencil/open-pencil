@@ -1,19 +1,18 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { DEFAULT_GRADIENT_TRANSFORM } from '@open-pencil/scene-graph/gradient'
-import { expectDefined } from '@open-pencil/test-support/assert'
 
 const WIDTH = 400
 const HEIGHT = 40
 
 const ck = await getCanvasKit()
-const surface = expectDefined(ck.MakeSurface(WIDTH, HEIGHT), 'surface')
-const renderer = new SkiaRenderer(ck, surface)
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, WIDTH, HEIGHT)
+const { surface } = renderer
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const BLUE = { r: 0, g: 0, b: 1, a: 1 }
 
@@ -36,23 +35,7 @@ function draw(fields: Partial<SceneNode>): Uint8Array | Float32Array {
   const canvas = surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderShape(canvas, node, graph)
-  surface.flush()
-  const image = surface.makeImageSnapshot()
-  try {
-    const pixels = expectDefined(
-      image.readPixels(0, 0, {
-        width: WIDTH,
-        height: HEIGHT,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'pixels'
-    )
-    return pixels
-  } finally {
-    image.delete()
-  }
+  return surfacePixels(ck, surface).data
 }
 
 function paintsAnything(fields: Partial<SceneNode>): boolean {

@@ -1,13 +1,11 @@
 import { isEqual } from 'es-toolkit/predicate'
 
+import { resizedChildRect } from '../constraints'
 import { TEXT_METRIC_FIELDS, TEXT_SHAPING_FIELDS } from '../fields/text'
 import type { SceneGraph } from '../graph'
 import { layoutSizing } from '../layout/sizing'
 import type { Rect } from '../primitives'
-import { resizedChildRect } from '../resize'
 import type { SceneNode } from '../types'
-
-const METRIC_FIELDS: ReadonlySet<string> = new Set(TEXT_METRIC_FIELDS)
 
 /**
  * The axes along which a copy sizes itself to its own content rather than to its component,
@@ -80,5 +78,8 @@ export function keepOwnContentSize(
  */
 export function remeasureChangedText(updates: Partial<SceneNode>, copy: SceneNode): void {
   if (copy.type !== 'TEXT' || !copy.derivedLayout) return
-  if (Object.keys(updates).some((key) => METRIC_FIELDS.has(key))) updates.derivedLayout = null
+  const remeasured = TEXT_METRIC_FIELDS.some(
+    (field) => field in updates && !isEqual(updates[field], copy[field])
+  )
+  if (remeasured) updates.derivedLayout = null
 }

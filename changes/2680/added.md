@@ -1,1 +1,0 @@
-- MCP gets `get_document_info`, which summarizes the whole document, and `get_font_status` can report every page with `scope: "document"`. `list_variables` takes a collection filter and gives each variable's value as text (#2680).

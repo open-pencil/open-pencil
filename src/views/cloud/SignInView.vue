@@ -7,9 +7,17 @@ import type { CloudSocialProvider } from '@open-pencil/cloud/client'
 
 import { usePortal } from '@/app/cloud-portal/context'
 import { usePortalFailureMessages } from '@/app/cloud-portal/failure'
-import { continuationPath, continuationURL, portalURL } from '@/app/cloud-portal/navigation'
+import {
+  continuationPath,
+  continuationURL,
+  portalURL,
+  twoStepRoute
+} from '@/app/cloud-portal/navigation'
 import { pairingPathFor, pairsAgents } from '@/app/cloud-portal/pairing'
 import PortalSignIn from '@/components/cloud-portal/auth/PortalSignIn.vue'
+
+/** The sign-in address's `method` that shows a server's unlisted password form. */
+const PASSWORD_SIGN_IN_METHOD = 'password'
 
 const portal = usePortal()
 const route = useRoute()
@@ -22,6 +30,8 @@ const authentication = computed(() => portal.discovery.authentication)
 const emailPassword = computed(() => {
   const credentials = authentication.value.emailPassword
   if (!credentials?.signIn) return null
+  // An unlisted form shows only when the address asks for it, as app reviewers' instructions do.
+  if (!credentials.listed && route.query.method !== PASSWORD_SIGN_IN_METHOD) return null
   return { signUp: credentials.signUp, minimumPasswordLength: credentials.minimumPasswordLength }
 })
 const returnsTo = computed(() => {
@@ -80,7 +90,7 @@ async function submit(input: { name: string; email: string; password: string }) 
       return
     }
     if (result.value === 'two-step') {
-      await router.push({ name: 'two-factor', query: { redirect: redirect.value } })
+      await router.push(twoStepRoute(redirect.value))
       return
     }
     await portal.refreshAccount()

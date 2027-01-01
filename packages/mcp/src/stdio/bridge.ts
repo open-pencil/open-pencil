@@ -1,22 +1,27 @@
 import { request } from 'node:http'
-import type { ClientRequest, RequestOptions } from 'node:http'
+import type { RequestOptions } from 'node:http'
 
-import { CLIENT_RPC_DEADLINE_MS, SERVER_RPC_DEADLINE_MS } from '#mcp/transport/deadlines'
+import type { JSONRPCMessage } from '@modelcontextprotocol/server'
+
+import { isRecord } from '@open-pencil/std/records'
+
+import { createMCPSession } from '#mcp/stdio/session'
+import { serverRPCDeadline } from '#mcp/transport/deadlines'
 import { readDiscoveryFile } from '#mcp/transport/discovery'
 import { getSocketPath, platformHasUnixSockets } from '#mcp/transport/paths'
 
 type StdioRPCBridgeOptions = {
   /** Override socket path (if known). Auto-discovered if omitted. */
   socketPath?: string | null
-  /** Auth token for /rpc Bearer header. */
+  /** The server's token. Auto-discovered if omitted. */
   authToken?: string | null
   reconnectDelayMs?: number
   onReady?: () => void
   onReconnect?: () => void
+  /** Takes what the server sends outside a response, such as a changed tool list. */
+  onMessage?: (message: JSONRPCMessage) => void
 }
 
-// 35s gives a 5s margin over the worst case (10s app wait + 20s RPC timeout = 30s)
-const RPC_TIMEOUT = CLIENT_RPC_DEADLINE_MS
 const DISCONNECTED_MESSAGE =
   'OpenPencil app is not connected. ' +
   'STOP and tell the user: "The OpenPencil desktop app is not running or no document is open. ' +
@@ -26,23 +31,35 @@ const DISCONNECTED_MESSAGE =
 type TransportMode = 'socket' | 'tcp'
 
 /**
- * Creates an RPC bridge that connects to the MCP server via HTTP
- * over a Unix domain socket.
- *
- * This replaces the previous WebSocket-based bridge with a simpler
- * HTTP approach that natively supports Unix domain sockets.
+ * What a connection to a socket that is out of reach fails with: a sandbox refusing it (`EPERM`,
+ * `EACCES`), or nothing there to answer (`ECONNREFUSED`, `ENOENT`). A path that holds a regular
+ * file instead of a socket fails with `ECONNREFUSED` on Linux but `ENOTSOCK` on macOS.
+ */
+const UNREACHABLE_SOCKET_CODES = new Set(['EPERM', 'EACCES', 'ECONNREFUSED', 'ENOENT', 'ENOTSOCK'])
+
+function isUnreachableSocket(error: unknown): boolean {
+  return isRecord(error) && UNREACHABLE_SOCKET_CODES.has(String(error.code))
+}
+
+/**
+ * Forwards a stdio client's MCP messages to the MCP server over HTTP, on its Unix domain socket or
+ * on TCP where the socket is out of reach.
  */
 export function createStdioRPCBridge({
   socketPath: socketPathOverride,
   authToken,
   reconnectDelayMs = 2000,
   onReady,
-  onReconnect
+  onReconnect,
+  onMessage
 }: StdioRPCBridgeOptions) {
   let resolvedSocketPath: string | null = socketPathOverride ?? null
   let resolvedHttpPort: number | null = null
   let transportMode: TransportMode | null = null
   let ready = false
+  let generation = 0
+  // A token rotation or transport reset invalidates the server's policy advertisement.
+  let policyToken: string | null | undefined
   let wasConnected = false
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined
   let connectPromise: Promise<void> | null = null
@@ -131,26 +148,35 @@ export function createStdioRPCBridge({
     transportMode = 'socket'
   }
 
+  /** Where a request goes on the transport in use, or null before one is resolved. */
+  function requestOptions(
+    method: string,
+    path: string,
+    headers: Record<string, string>
+  ): RequestOptions | null {
+    if (resolvedAuthToken) headers.Authorization = `Bearer ${resolvedAuthToken}`
+    if (transportMode === 'socket' && resolvedSocketPath) {
+      return { socketPath: resolvedSocketPath, path, method, headers }
+    }
+    if (transportMode === 'tcp' && resolvedHttpPort) {
+      return { hostname: '127.0.0.1', port: resolvedHttpPort, path, method, headers }
+    }
+    return null
+  }
+
   /**
    * Makes an HTTP request to the MCP server via socket or TCP.
    */
   function httpRequest(
     method: string,
     path: string,
-    body?: Record<string, unknown>
-  ): Promise<{ status: number; data: unknown; req: ClientRequest }> {
+    body?: Record<string, unknown>,
+    headers: Record<string, string> = {}
+  ): Promise<{ status: number; data: unknown; sessionId?: string }> {
     return new Promise((resolve, reject) => {
       const bodyJSON = body ? JSON.stringify(body) : undefined
-      const headers: Record<string, string> = {}
       if (bodyJSON) headers['Content-Type'] = 'application/json'
-      if (resolvedAuthToken) headers.Authorization = `Bearer ${resolvedAuthToken}`
-
-      let reqOpts: RequestOptions | null = null
-      if (transportMode === 'socket' && resolvedSocketPath) {
-        reqOpts = { socketPath: resolvedSocketPath, path, method, headers }
-      } else if (transportMode === 'tcp' && resolvedHttpPort) {
-        reqOpts = { hostname: '127.0.0.1', port: resolvedHttpPort, path, method, headers }
-      }
+      const reqOpts = requestOptions(method, path, headers)
 
       if (!reqOpts) {
         reject(new Error(DISCONNECTED_MESSAGE))
@@ -168,19 +194,19 @@ export function createStdioRPCBridge({
           } catch {
             data = raw
           }
-          resolve({ status: res.statusCode ?? 200, data, req })
+          const sessionId = res.headers['mcp-session-id']
+          resolve({
+            status: res.statusCode ?? 200,
+            data,
+            sessionId: typeof sessionId === 'string' ? sessionId : undefined
+          })
         })
         res.on('error', reject)
       })
 
       req.on('error', reject)
-      // Socket-level idle timeout to prevent indefinite hangs on
-      // unresponsive connections: the server's own deadline, shorter than
-      // the outer RPC_TIMEOUT, so this fires deterministically first,
-      // producing a clear "server unreachable" signal rather than racing
-      // with the outer timer. If the outer sendRPC timer already rejected,
-      // the error handler is a no-op (settled guard in attempt()).
-      req.setTimeout(SERVER_RPC_DEADLINE_MS, () => {
+      // As long as the server may take, an edit's turn and a person's answer included.
+      req.setTimeout(serverRPCDeadline(body ?? {}), () => {
         req.destroy(new Error('Socket timeout'))
       })
       if (bodyJSON) req.write(bodyJSON)
@@ -195,6 +221,8 @@ export function createStdioRPCBridge({
     reachable: boolean
     appConnected: boolean
     authFailed: boolean
+    /** The socket in use could not be connected to, while TCP may still answer. */
+    socketUnreachable?: boolean
   }> {
     try {
       const { status, data } = await httpRequest('GET', '/health')
@@ -206,9 +234,15 @@ export function createStdioRPCBridge({
         appConnected: health.status === 'ok',
         authFailed: false
       }
-    } catch {
-      if (!hasExplicitSocketPath && transportMode === 'socket') socketFailed = true
-      return { reachable: false, appConnected: false, authFailed: false }
+    } catch (error) {
+      const onSocket = transportMode === 'socket'
+      if (!hasExplicitSocketPath && onSocket) socketFailed = true
+      return {
+        reachable: false,
+        appConnected: false,
+        authFailed: false,
+        socketUnreachable: onSocket && isUnreachableSocket(error)
+      }
     }
   }
 
@@ -230,9 +264,19 @@ export function createStdioRPCBridge({
     // oxlint-disable-next-line no-unnecessary-condition
     if (closed) return
 
-    const { reachable, appConnected, authFailed } = await checkHealth()
+    let health = await checkHealth()
     // oxlint-disable-next-line no-unnecessary-condition
     if (closed) return
+    // A sandbox may let the discovery file through but refuse the socket it names. Try TCP in
+    // this attempt, so a request waiting for it is answered rather than failed. A socket the
+    // caller named stays the only way in.
+    if (health.socketUnreachable && !hasExplicitSocketPath && resolvedHttpPort) {
+      transportMode = 'tcp'
+      health = await checkHealth()
+      // oxlint-disable-next-line no-unnecessary-condition
+      if (closed) return
+    }
+    const { reachable, appConnected, authFailed } = health
     if (authFailed) {
       // Auth token is wrong — surface as an auth error rather than a generic
       // disconnect so the caller can prompt for a new token or re-read discovery.
@@ -264,7 +308,7 @@ export function createStdioRPCBridge({
     }
 
     if (reachable) {
-      // Server is up — we can send RPC requests and let the server
+      // Server is up — we can send requests and let the server
       // wait for the desktop app to connect.
       ready = true
       socketFailed = false
@@ -292,154 +336,100 @@ export function createStdioRPCBridge({
     reconnectTimer.unref()
   }
 
-  /**
-   * Sends an RPC request to the MCP server.
-   *
-   * Routes through the /rpc HTTP endpoint, which proxies
-   * the call to the connected browser.
-   *
-   * When using an auto-discovered auth token (hasExplicitAuth === false),
-   * a 401 response triggers a transparent retry: the cached token is cleared,
-   * the discovery file is re-read for a fresh token, and the request is
-   * retried once. Only if the retry also fails is the error surfaced to the
-   * caller. This makes server restarts with a new auto-generated token
-   * seamless to the AI agent.
-   */
-  function sendRPC(body: Record<string, unknown>): Promise<unknown> {
-    // If not ready, await the in-flight connect() promise first — the
-    // bridge may still be resolving transport. Only reject after that
-    // completes and we're still not ready.
-    const awaitReady = async (): Promise<void> => {
-      if (!ready && connectPromise) await connectPromise
-      if (authFailure) throw new Error('Unauthorized: check OPENPENCIL_MCP_AUTH_TOKEN')
-      if (!ready) throw new Error(DISCONNECTED_MESSAGE)
+  function transportFailed(sent: number) {
+    if (sent !== generation || closed) return
+    generation++
+    if (!hasExplicitSocketPath && transportMode === 'socket') socketFailed = true
+    transportMode = null
+    if (!hasExplicitSocketPath) resolvedSocketPath = null
+    resolvedHttpPort = null
+    policyToken = undefined
+    ready = false
+    scheduleReconnect()
+  }
+
+  async function awaitReady(): Promise<void> {
+    if (!ready && connectPromise) await connectPromise
+    if (authFailure) throw new Error('Unauthorized: check OPENPENCIL_MCP_AUTH_TOKEN')
+    if (!ready) throw new Error(DISCONNECTED_MESSAGE)
+  }
+
+  async function sessionRequest(...args: Parameters<typeof httpRequest>) {
+    const sent = generation
+    try {
+      return await httpRequest(...args)
+    } catch (error) {
+      // The server might have executed this request. Rediscover for the next one only.
+      transportFailed(sent)
+      throw error
     }
+  }
 
-    return awaitReady().then(
-      () =>
-        new Promise((resolve, reject) => {
-          let settled = false
-          const timer = setTimeout(() => {
-            if (settled) return
-            settled = true
-            reject(new Error(`RPC timeout (${Math.round(RPC_TIMEOUT / 1000)}s)`))
-          }, RPC_TIMEOUT)
+  // A stdio client owns one real HTTP MCP session. File handling, the registered tools and
+  // consent therefore belong to the same process as for a direct HTTP client.
+  const session = createMCPSession({
+    async httpRequest(method, path, body, headers) {
+      // A replacement may ignore the restriction headers that its predecessor honored.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (
+          method !== 'POST' ||
+          (body?.method !== 'initialize' && policyToken === resolvedAuthToken)
+        )
+          break
+        const token = resolvedAuthToken
+        const sent = generation
+        const health = await sessionRequest('GET', '/health')
+        if (!ready) throw new Error(DISCONNECTED_MESSAGE)
+        if (sent !== generation || token !== resolvedAuthToken) {
+          if (attempt === 1) throw new Error('MCP connection changed again during the policy check')
+          continue
+        }
+        if (health.status >= 400) return health
+        if (
+          health.status !== 200 ||
+          !isRecord(health.data) ||
+          health.data.stdioSessionPolicy !== true
+        ) {
+          policyToken = undefined
+          throw new Error('Update the OpenPencil MCP HTTP server to use the stdio bridge')
+        }
+        policyToken = token
+        break
+      }
+      return sessionRequest(method, path, body, headers)
+    },
+    requestOptions,
+    refreshAuth,
+    currentToken: () => resolvedAuthToken,
+    onMessage,
+    reconnectDelayMs
+  })
 
-          /**
-           * Performs one HTTP request attempt. `allowAuthRetry` controls whether
-           * a 401 with an auto-discovered token triggers a re-read and retry.
-           * It is set to `false` for the second attempt to prevent infinite loops.
-           */
-          function attempt(allowAuthRetry: boolean) {
-            httpRequest('POST', '/rpc', body)
-              .then(({ status, data, req }) => {
-                // If the overall RPC timeout fired while the request was in-flight,
-                // the server may have already executed the tool. Destroying the
-                // request only closes the TCP socket — it does not roll back any
-                // server-side mutation. Callers must not assume that a timeout
-                // means the operation was not executed.
-                if (settled) {
-                  req.destroy()
-                  return undefined
-                }
+  /**
+   * Reads the token again from the discovery file, which a restarted server rewrites. A token
+   * the caller set is theirs to correct, so it is never replaced.
+   */
+  async function refreshAuth(refused: string | null): Promise<boolean> {
+    if (hasExplicitAuth) return false
+    const token = (await readDiscoveryFile().catch(() => null))?.authToken
+    if (resolvedAuthToken !== refused) return resolvedAuthToken !== null
+    if (!token || token === refused) return false
+    generation++
+    resolvedAuthToken = token
+    return true
+  }
 
-                if (status === 401) {
-                  if (allowAuthRetry && !hasExplicitAuth) {
-                    // Auto-discovered token may have rotated — re-read the
-                    // discovery file for a fresh token and retry transparently.
-                    // IMPORTANT: Do NOT clear the timer here — the retry must
-                    // still be protected by the overall 35-second timeout.
-                    resolvedAuthToken = null
-                    void readDiscoveryFile()
-                      .then((info) => {
-                        if (settled) return undefined
-                        if (info?.authToken) {
-                          resolvedAuthToken = info.authToken
-                          // Keep existing transport mode (socket path / port
-                          // doesn't change on server restart — only the token
-                          // does). Retry exactly once with the new token.
-                          attempt(false)
-                          return undefined
-                        }
-                        clearTimeout(timer)
-                        authFailure = true
-                        transportMode = null
-                        if (!hasExplicitSocketPath) resolvedSocketPath = null
-                        resolvedHttpPort = null
-                        ready = false
-                        settled = true
-                        scheduleReconnect()
-                        reject(new Error('Unauthorized'))
-                        return undefined
-                      })
-                      .catch(() => {
-                        if (settled) return
-                        clearTimeout(timer)
-                        // Discovery read failed — stale transport state must be
-                        // discarded so the bridge re-resolves on reconnect.
-                        transportMode = null
-                        if (!hasExplicitSocketPath) resolvedSocketPath = null
-                        resolvedHttpPort = null
-                        ready = false
-                        settled = true
-                        scheduleReconnect()
-                        reject(new Error(DISCONNECTED_MESSAGE))
-                      })
-                    return undefined
-                  }
+  async function forwardMCP(message: JSONRPCMessage, restrictions: Record<string, string>) {
+    await awaitReady()
+    return session.forward(message, restrictions)
+  }
 
-                  // Explicit token was rejected (config error), or auto-retry
-                  // already failed — surface the error immediately.
-                  clearTimeout(timer)
-                  authFailure = true
-                  if (!hasExplicitAuth) {
-                    resolvedAuthToken = null
-                  }
-                  transportMode = null
-                  // Clear auto-discovered transport params so resolveTransport()
-                  // picks up fresh values from the discovery file on reconnect.
-                  if (!hasExplicitSocketPath) resolvedSocketPath = null
-                  resolvedHttpPort = null
-                  ready = false
-                  settled = true
-                  scheduleReconnect()
-                  reject(new Error('Unauthorized: check OPENPENCIL_MCP_AUTH_TOKEN'))
-                  return undefined
-                }
-
-                clearTimeout(timer)
-
-                if (status >= 400) {
-                  const errData = data as { error?: string }
-                  settled = true
-                  reject(new Error(errData.error ?? `RPC failed with status ${status}`))
-                  return undefined
-                }
-                settled = true
-                resolve(data)
-                return undefined
-              })
-              .catch(() => {
-                if (settled) return
-                clearTimeout(timer)
-                if (!hasExplicitSocketPath && transportMode === 'socket') {
-                  socketFailed = true
-                }
-                transportMode = null
-                // Clear auto-discovered transport params so resolveTransport()
-                // picks up fresh values from the discovery file on reconnect.
-                if (!hasExplicitSocketPath) resolvedSocketPath = null
-                resolvedHttpPort = null
-                ready = false
-                settled = true
-                scheduleReconnect()
-                reject(new Error(DISCONNECTED_MESSAGE))
-              })
-          }
-
-          attempt(true)
-        })
-    )
+  async function endMCP(): Promise<void> {
+    try {
+      await session.end()
+    } finally {
+      close()
+    }
   }
 
   /**
@@ -450,6 +440,7 @@ export function createStdioRPCBridge({
     closed = true
     clearTimeout(reconnectTimer)
     reconnectTimer = undefined
+    session.close()
     ready = false
     connectPromise = null
   }
@@ -457,5 +448,5 @@ export function createStdioRPCBridge({
   // Start connection
   connectPromise = connect()
 
-  return { sendRPC, close }
+  return { forwardMCP, endMCP, close }
 }

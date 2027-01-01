@@ -2,9 +2,10 @@ import { RELAY_CLOSE, relayServerMessages, type RelayServerFrame } from '#cloud/
 
 import { COLLAB_ACTIONS, decodeRoomUpdate, RELAY_SERVER_PEER } from '@open-pencil/collab'
 
+import { compactionDue } from './compaction'
 import type { RelayPeer, RelaySocket } from './connection'
 import type { RoomLog } from './log'
-import type { RoomState } from './state'
+import type { RoomState, SyncAnswer } from './state'
 
 /**
  * What an editor's next sync reply to the relay answers: what it holds that the room lacks, asked
@@ -51,6 +52,8 @@ export type Room = {
   identity: { documentId: string; roomEpoch: number }
   peers: Map<string, RelayPeer>
   persistTimer: ReturnType<typeof setTimeout> | null
+  /** The newest collaboration format an editor admitted to the room records the document in. */
+  format: number
   /**
    * Null until a message needs the document: peers resumed after the runtime woke the relay
    * exchange presence without it, so a wake for presence alone loads nothing from the store.
@@ -61,7 +64,15 @@ export type Room = {
 
 /** A room with no peers whose document has not been loaded. */
 export function newRoom(id: string, identity: Room['identity']): Room {
-  return { id, identity, peers: new Map(), persistTimer: null, content: null, loading: null }
+  return {
+    id,
+    identity,
+    peers: new Map(),
+    persistTimer: null,
+    format: 0,
+    content: null,
+    loading: null
+  }
 }
 
 /** Sends a frame to one socket, split into fragments as the relay sends every frame. */
@@ -88,8 +99,9 @@ export function needsDocument(namespace: string, target: string | null): boolean
 /**
  * Applies a peer's V2 update to the room, inflated first for a sync reply, closing the peer's
  * socket when it is malformed or would grow the room past `limit`. An update that only deletes
- * what the room holds always fits, so a full room can still be cleared; what it deletes is let go
- * once the room is compacted. Whether the room took it.
+ * what the room holds always fits, and one that adds only the edit marks an editor records with
+ * it fits within a reserve kept under the limit, so a full room can still be cleared; what it
+ * deletes is let go once the room is compacted. Whether the room took it.
  */
 export function applyToRoom(
   content: RoomContent,
@@ -112,16 +124,42 @@ export function applyToRoom(
 }
 
 /**
+ * Room kept free under a room's limit for the edit marks editors record with deletions: other
+ * additions stop this far short of the limit, so a full room still takes deletions with their
+ * marks, room for a few thousand of them between compactions, and marks never take a room past
+ * its limit, which an editor's whole copy must fit (`MAX_COLLAB_MESSAGE_BYTES`).
+ */
+export const DELETION_MARKS_RESERVE_BYTES = 64 * 1024
+
+/**
+ * The smallest limit that keeps the reserve, sixteen times it: a room smaller than this, as only
+ * a small self-hosted limit makes, keeps none, and a deletion with marks fits it only as any
+ * other update does.
+ */
+const DELETION_MARKS_RESERVE_FROM_BYTES = 16 * DELETION_MARKS_RESERVE_BYTES
+
+/** The size additions may bring a room of `limit` to. */
+const additionsBudget = (limit: number) =>
+  limit >= DELETION_MARKS_RESERVE_FROM_BYTES ? limit - DELETION_MARKS_RESERVE_BYTES : limit
+
+/**
  * Whether `update` leaves the room within `limit`. The room counts each update whole until it
  * merges them, which shares their bookkeeping, so a room past its limit by that count is merged
- * and measured before an update is turned away; one that only deletes what the room holds always
- * fits. Both measures read the whole room, so they run only at the limit.
+ * and measured before an update is turned away. Additions stop `DELETION_MARKS_RESERVE_BYTES`
+ * short of the limit, and a deletion that adds only the edit marks an editor records with it
+ * fits up to the limit; one that only deletes what the room holds always fits. The merge reads
+ * the whole room, so these measures run only near the limit; the marks are read from the update
+ * alone.
  */
 function fits(state: RoomState, update: PeerUpdate, limit: number) {
-  if (state.bytes + update.data.byteLength <= limit) return true
+  const size = update.data.byteLength
+  const budget = additionsBudget(limit)
+  if (state.bytes + size <= budget) return true
   state.encode()
-  if (state.bytes + update.data.byteLength <= limit) return true
-  return !update.adds && state.deletesOnlyHeld(update.data)
+  if (state.bytes + size <= budget) return true
+  if (!state.deletesOnlyHeld(update.data)) return false
+  if (!update.adds) return true
+  return update.deletes && state.bytes + size <= limit && state.addsOnlyDeletionMarks(update.data)
 }
 
 /** A peer's update as the relay read it. */
@@ -167,19 +205,19 @@ export function answerAsServer(
   limit: number
 ): boolean {
   if (namespace === COLLAB_ACTIONS.syncStep1) {
-    let reply: Uint8Array
+    let answer: SyncAnswer
     try {
-      reply = content.state.syncReply(payload)
+      answer = content.state.syncReply(payload)
     } catch {
       peer.socket.close(RELAY_CLOSE.protocol, 'Malformed state vector')
       return false
     }
-    send(peer.socket, {
-      type: 'message',
-      namespace: COLLAB_ACTIONS.syncReply,
-      from: RELAY_SERVER_PEER,
-      payload: reply
-    })
+    const answerWith = (namespace: string, payload: Uint8Array) =>
+      send(peer.socket, { type: 'message', namespace, from: RELAY_SERVER_PEER, payload })
+    // The latest edits go first, since an editor takes the reply as having all of the room, and
+    // shares its own document into a room that then holds none.
+    if (answer.latest) answerWith(COLLAB_ACTIONS.yjsUpdate, answer.latest)
+    answerWith(COLLAB_ACTIONS.syncReply, answer.reply)
     return false
   }
   if (namespace !== COLLAB_ACTIONS.syncReply) return false
@@ -187,7 +225,9 @@ export function answerAsServer(
   const answers = asked?.shift()
   if (asked?.length === 0) content.asked.delete(peer.id)
   if (answers?.kind !== 'copy') return applyToRoom(content, peer, namespace, payload, limit)
-  const compacted = compactWithCopy(content, payload, limit)
+  // Freeing what the room deleted is worth a merge; sparing one is not.
+  const merge = compactionDue(content, limit)
+  const compacted = compactWithCopy(content, payload, limit, merge)
   // A copy that did not shrink the room counts too, so the relay asks again only once it grew
   // and deleted more.
   content.compactedBytes = content.state.bytes
@@ -202,10 +242,15 @@ export function answerAsServer(
  * a copy it cannot read, or one past the room's limit, is dropped rather than held against the
  * editor; the room stays as it was.
  */
-function compactWithCopy(content: RoomContent, payload: Uint8Array, limit: number): boolean {
+function compactWithCopy(
+  content: RoomContent,
+  payload: Uint8Array,
+  limit: number,
+  merge: boolean
+): boolean {
   try {
     const copy = decodeRoomUpdate(payload, { limit, compressed: true })
-    return copy !== null && content.log.compactWith(copy)
+    return copy !== null && content.log.compactWith(copy, { merge, budget: additionsBudget(limit) })
   } catch {
     return false
   }

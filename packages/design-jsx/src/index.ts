@@ -41,8 +41,12 @@ export {
   ToggleGroup,
   Tooltip,
   type RekaElement,
+  type RekaInstanceProps,
   type RekaProps
 } from './behaviours/elements'
+
+export { slotContentProps } from './code-components'
+export { SPEC_ELEMENT } from './specs'
 
 export {
   bindPart,
@@ -73,6 +77,7 @@ export {
   resolveToTree
 } from './tree'
 
+export { componentNamesIn } from './render/order'
 export type { RenderResult } from './render/roots'
 
 export {
@@ -129,7 +134,7 @@ export { isLayerRef, ref, type LayerRef } from './refs'
 export { createElement } from './mini-react'
 
 export { buildComponent, createDesignJSXRenderer, type DesignJSXRenderer } from './render'
-export type { ArtworkPlacement, DesignJSXServices, SVGSource } from './services'
+export type { ArtworkPlacement, DesignJSXServices, NestedRender, SVGSource } from './services'
 export type { RenderOptions } from './render/types'
 export {
   DESIGN_JSX_ELEMENTS,

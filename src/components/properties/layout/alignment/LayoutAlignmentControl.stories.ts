@@ -1,12 +1,13 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { computed, ref } from 'vue'
 
 import type { LayoutAlign, LayoutCounterAlign } from '@open-pencil/scene-graph'
 
+import preview from '#storybook/preview'
+
 import LayoutAlignmentControl from './LayoutAlignmentControl.vue'
 
 const positions = ['MIN', 'CENTER', 'MAX'] as const
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Properties/Layout Alignment',
   render: () => ({
     components: { LayoutAlignmentControl },
@@ -32,6 +33,5 @@ const meta = {
     template:
       '<div class="bg-panel p-4"><LayoutAlignmentControl label="Alignment" :cells="cells" @select="select" /></div>'
   })
-} satisfies Meta
-export default meta
-export const Default: StoryObj<typeof meta> = {}
+})
+export const Default = meta.story()

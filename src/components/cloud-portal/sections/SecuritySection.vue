@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { useMessages, useLocale } from '@open-pencil/vue/i18n'
 
 import { usePortal } from '@/app/cloud-portal/context'
 import { usePortalFailureMessages } from '@/app/cloud-portal/failure'
-import { portalURL } from '@/app/cloud-portal/navigation'
+import { portalURL, twoStepRoute } from '@/app/cloud-portal/navigation'
 import { usePortalAction, usePortalLoad } from '@/app/cloud-portal/state'
 import { portalToast } from '@/app/cloud-portal/toast'
 import { formatDate } from '@/app/i18n/date'
@@ -22,6 +23,7 @@ import type { PortalSignInMethod } from '../types'
 
 /** The signed-in person's sign-in methods and second steps, with every change they can make. */
 const portal = usePortal()
+const router = useRouter()
 const messages = useMessages('cloud/portal')
 const { locale } = useLocale()
 const failures = usePortalFailureMessages()
@@ -84,26 +86,20 @@ const verifyAction = usePortalAction(async (code: string) => {
   await security.reload()
 })
 
-/**
- * Adding a passkey needs a recent sign-in, so a stale session signs in again with the password
- * first; an account that also asks for a second step has to sign in again in full.
- */
-async function addPasskeyAfterSignIn(password: string): Promise<string | null> {
-  const email = portal.account.value?.user.email ?? ''
-  const signedIn = await portal.auth.withEmail({ email, password })
-  if (!signedIn.ok) return failures.failure(signedIn.failure)
-  if (signedIn.value === 'two-step') return failures.failure('session-not-fresh')
-  const added = await portal.auth.addPasskey()
-  return added.ok ? null : failures.failure(added.failure)
-}
-
 /** A step behind the password dialog; its failure shows in the dialog while it is open. */
 const passwordAction = usePortalAction(
   async (step: PasswordStep, password: string | undefined, next: string) => {
     if (step === 'add-passkey') {
-      const failure = await addPasskeyAfterSignIn(password ?? '')
-      if (failure) {
-        passwordAction.fail(failure)
+      // Adding a passkey needs a recent sign-in, so a stale session signs in again first.
+      const email = portal.account.value?.user.email ?? ''
+      const signedIn = await portal.auth.withEmail({ email, password: password ?? '' })
+      if (signedIn.ok && signedIn.value === 'two-step') {
+        await router.push(twoStepRoute('/account/security'))
+        return
+      }
+      const added = signedIn.ok ? await portal.auth.addPasskey() : signedIn
+      if (!added.ok) {
+        passwordAction.fail(failures.failure(added.failure))
         return
       }
       passwordStep.value = null
@@ -207,7 +203,7 @@ function addPasskey() {
       v-if="methods && mfa"
       :methods="linkedMethods"
       :linkable="linkable"
-      :authenticator="{ available: mfa.totpAvailable, on: mfa.enabled }"
+      :authenticator="{ available: mfa.totpAvailable, on: mfa.totpEnabled }"
       :passkeys="
         passkeys.map((passkey) => ({
           id: passkey.id,

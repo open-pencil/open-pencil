@@ -16,7 +16,12 @@ import { savedFace } from '../font/style'
 import { convertFontVariations } from '../font/variations'
 import { convertFills } from '../paint'
 import { readNodeChangePluginData } from '../plugin-data'
-import { convertLetterSpacing, convertLineHeight, mapTextDecoration } from '../text/values'
+import {
+  convertLetterSpacing,
+  convertLineHeight,
+  decorationLength,
+  mapTextDecoration
+} from '../text/values'
 import { textRunVariableBindings } from '../variable/bindings'
 import { styleRefId } from './refs'
 
@@ -86,11 +91,11 @@ function applyTextDecorationOverride(style: CharacterStyleOverride, override: No
     style.textDecorationStyle =
       override.textDecorationStyle as CharacterStyleOverride['textDecorationStyle']
   if (override.textDecorationThickness)
-    style.textDecorationThickness = override.textDecorationThickness.value ?? null
+    style.textDecorationThickness = decorationLength(override.textDecorationThickness)
   if (override.textDecorationSkipInk !== undefined)
     style.textDecorationSkipInk = override.textDecorationSkipInk
   if (override.textUnderlineOffset)
-    style.textUnderlineOffset = override.textUnderlineOffset.value ?? null
+    style.textUnderlineOffset = decorationLength(override.textUnderlineOffset)
   if (override.textDecorationFillPaints) {
     const decorationFills = convertFills(override.textDecorationFillPaints)
     if (decorationFills.length > 0) style.textDecorationFills = decorationFills
@@ -174,14 +179,36 @@ function withTextLink(
   return Array.from({ length }, (_, index) => ids[index] ?? 0)
 }
 
+/**
+ * Figma gives a style to each code point of a text, one for an emoji or other character that takes
+ * two UTF-16 units; the model's runs count units. Files OpenPencil saved before it counted code
+ * points hold one for each unit, which is more than Figma ever saves for such a text.
+ */
+function styleIDsByUnit(characters: string, ids: number[]): number[] {
+  const points = Array.from(characters)
+  if (points.length === characters.length || ids.length > points.length) return ids
+  return points
+    .slice(0, ids.length)
+    .flatMap((point, index) => Array.from({ length: point.length }, () => ids[index]))
+}
+
+/** `ids`, one for each UTF-16 unit of `characters`, as Figma saves them: one for each code point. */
+export function styleIDsByCodePoint(characters: string, ids: number[]): number[] {
+  let unit = 0
+  return Array.from(characters, (point) => {
+    const id = ids[unit] ?? 0
+    unit += point.length
+    return id
+  })
+}
+
 export function importStyleRuns(nc: NodeChange): StyleRun[] {
   const td = nc.textData
   const link = importHyperlink(nc.hyperlink)
   const length = td?.characters.length ?? 0
   const styleMap = buildStyleMap(td?.styleOverrideTable ?? [], nc)
-  const ids = link
-    ? withTextLink(td?.characterStyleIDs ?? [], length, styleMap, link)
-    : (td?.characterStyleIDs ?? [])
+  const saved = styleIDsByUnit(td?.characters ?? '', td?.characterStyleIDs ?? [])
+  const ids = link ? withTextLink(saved, length, styleMap, link) : saved
   if (ids.length === 0 || styleMap.size === 0) return []
   return collectStyleRuns(ids, styleMap)
 }

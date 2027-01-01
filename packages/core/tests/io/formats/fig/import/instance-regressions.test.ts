@@ -3,15 +3,16 @@ import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { isInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { maxOf } from '@open-pencil/std/arrays'
 import { parseFixture } from '@open-pencil/test-support/fig/fixtures'
+import { readFixtureArrayBuffer } from '@open-pencil/test-support/paths'
 import {
   childMatching,
   childNamed,
   collectAllNodes,
   previewChild
-} from '@open-pencil/test-support/fig/traversal'
-import { readFixtureBytes } from '@open-pencil/test-support/paths'
+} from '@open-pencil/test-support/traversal'
 
 import { computeContentBounds } from '#core/io/formats/raster'
 setDefaultTimeout(60_000)
@@ -107,7 +108,7 @@ describe('derived instance layout regressions', () => {
       (node) =>
         node.name === 'Right Divider' &&
         node.width > 100 &&
-        node.componentId &&
+        isInstanceLayerId(node.id) &&
         node.source.format === null
     )
     expect(dividers).toHaveLength(3)
@@ -164,7 +165,7 @@ describe('derived instance layout regressions', () => {
   })
 
   test('propagates nested component overrides with lazy first-page import', async () => {
-    const graph = await parseFigFile(readFixtureBytes('gold-preview.fig').buffer as ArrayBuffer, {
+    const graph = await parseFigFile(readFixtureArrayBuffer('gold-preview.fig'), {
       populate: 'first-page'
     })
     computeAllLayouts(graph)

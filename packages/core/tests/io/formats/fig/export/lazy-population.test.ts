@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
 
@@ -31,7 +31,8 @@ function createEditedInstance(
   if (!instance) throw new Error(`Could not create instance: ${name}`)
   const textId = instance.childIds[0]
   graph.updateNode(textId, { text })
-  setInstanceOverride(instance.instanceOverrides, instance.id, textId, 'text', text)
+  const copy = graph.getNode(textId)
+  if (copy) setLayerOverride(graph, copy, 'text', text)
   graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
 
   return { instance, textId }
@@ -58,7 +59,7 @@ describe('FIG population export lifecycle', () => {
 
     const exported = await exportFigFile(graph)
     expect(graph.getChildren(instance.id)).toHaveLength(0)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer, { populate: 'all' })
+    const reimported = await parseFigFile(exported.slice().buffer, { populate: 'all' })
     const reimportedInstance = [...reimported.getAllNodes()].find(
       (node) => node.type === 'INSTANCE' && node.name === 'Button instance'
     )
@@ -94,7 +95,7 @@ describe('FIG population export lifecycle', () => {
     expect(graph.getNode(partial.textId)?.text).toBe('Lab')
     expect(graph.getNode(empty.textId)?.text).toBe('')
     expect(graph.getChildren(secondPage.id)[0]?.childIds).toHaveLength(0)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer, { populate: 'all' })
+    const reimported = await parseFigFile(exported.slice().buffer, { populate: 'all' })
     const reimportedPartial = [...reimported.getAllNodes()].find(
       (node) => node.type === 'INSTANCE' && node.name === 'Partially edited instance'
     )

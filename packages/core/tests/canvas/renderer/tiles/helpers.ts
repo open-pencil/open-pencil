@@ -1,20 +1,19 @@
-import type { CanvasKit, Surface } from '@open-pencil/canvaskit'
+import type { CanvasKit } from '@open-pencil/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas'
 import { TiledSceneController, type TiledSceneFrameResult } from '#core/canvas/renderer/tiles'
 
-/** An opaque solid fill list of one colour. */
-export function color(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
-}
+const VIEWPORT: Size = { width: 1280, height: 800 }
 
 /**
- * Four rows of twelve 80px squares 100px apart, and an idle renderer over a 1280 × 800 viewport
- * at zoom 1 and DPR 1 showing them on a white page.
+ * Four rows of twelve 80px squares 100px apart, and an idle renderer at zoom 1 and DPR 1
+ * showing them on a white page, over a 1280 × 800 viewport unless `viewport` gives another.
  */
-export function createGridScene(ck: CanvasKit) {
+export function createGridScene(ck: CanvasKit, viewport?: Size) {
   const graph = new SceneGraph()
   const page = expectDefined(graph.getPages()[0], 'page')
   for (let index = 0; index < 48; index++) {
@@ -23,45 +22,27 @@ export function createGridScene(ck: CanvasKit) {
       y: Math.floor(index / 12) * 100,
       width: 80,
       height: 80,
-      fills: color(0.2, 0.4, 0.8)
+      fills: [solid(0.2, 0.4, 0.8)]
     })
   }
-  return { graph, ...idleRenderer(ck, page.id), pageId: page.id }
+  return { graph, ...idleRenderer(ck, page.id, viewport), pageId: page.id }
 }
 
 /**
- * An idle renderer over a 1280 × 800 viewport at zoom 1 and DPR 1 showing `pageId` on white:
- * three columns of two 512px tiles.
+ * An idle renderer at zoom 1 and DPR 1 showing `pageId` on white, over a 1280 × 800 viewport,
+ * three columns of two 512px tiles, unless another is given.
  */
-export function idleRenderer(ck: CanvasKit, pageId: string) {
-  const surface = expectDefined(ck.MakeSurface(1280, 800), 'scheduling surface')
+export function idleRenderer(ck: CanvasKit, pageId: string, { width, height }: Size = VIEWPORT) {
+  const surface = expectDefined(ck.MakeSurface(width, height), 'scheduling surface')
   const renderer = new SkiaRenderer(ck, surface)
   renderer.pageId = pageId
   renderer.pageColor = { r: 1, g: 1, b: 1, a: 1 }
-  renderer.viewportWidth = 1280
-  renderer.viewportHeight = 800
+  renderer.viewportWidth = width
+  renderer.viewportHeight = height
   renderer.dpr = 1
   renderer.zoom = 1
   renderer.navigationPhase = 'idle'
   return { surface, renderer }
-}
-
-/** The red, green, blue, and alpha of the surface's pixel at `x`, `y`, after a flush. */
-export function pixelAt(ck: CanvasKit, surface: Surface, x: number, y: number): number[] {
-  surface.flush()
-  const image = surface.makeImageSnapshot()
-  const pixels = expectDefined(
-    image.readPixels(x, y, {
-      width: 1,
-      height: 1,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    }),
-    'pixel'
-  )
-  image.delete()
-  return Array.from(pixels as Uint8Array)
 }
 
 /** What a frame of the tiled scene draws from: it draws onto the renderer's surface. */

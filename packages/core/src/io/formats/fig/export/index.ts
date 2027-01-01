@@ -1,4 +1,5 @@
 import {
+  assertOpenableRecords,
   bytesStream,
   figCheckpointRecords,
   readStreamBytes,
@@ -7,7 +8,6 @@ import {
   type FigUnreadVariable
 } from '@open-pencil/fig'
 import {
-  isUnusedDeletedComponent,
   nameImagesForFigma,
   placeKeyframeTracks,
   placeSlotContent,
@@ -16,14 +16,17 @@ import {
 } from '@open-pencil/fig/node-change'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { readComments } from '@open-pencil/scene-graph/comments'
+import { unusedKeptComponents } from '@open-pencil/scene-graph/instances'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { figCompressionLevel } from '#core/io/formats/fig/compression'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
+import { requestOriginalArchive } from '#core/kiwi/fig/population/client'
 import { figArchive } from '#core/kiwi/fig/session/archive/access'
 import {
   hasPendingReaderPages,
@@ -31,7 +34,6 @@ import {
   populateReaderExport,
   readerCheckpoint
 } from '#core/kiwi/fig/session/document-state'
-import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 
 import { compressFigCanvas } from './compress'
 import { archiveImagesNamedForFigma, writePatchedFigFile } from './patch'
@@ -98,6 +100,7 @@ function appendInternalResources(context: InternalResourceContext): void {
           modeIdToGuid: context.modeIdToGuid,
           propertyIdToGuid: context.propertyIdToGuid,
           propertyCopyGuids: context.propertyCopyGuids,
+          gridTrackIds: context.gridTrackIds,
           pluginDataOverrides: context.pluginDataOverrides,
           runtime: context.runtime
         }
@@ -122,7 +125,8 @@ function appendInternalResources(context: InternalResourceContext): void {
  * archive and left unchanged is that archive, with only its `meta.json` renamed when
  * `documentName` differs from the name it records; a changed one is that archive with its changed
  * records patched in. The document data is encoded and compressed before this returns, and the
- * images then pass through as views, so the archive is never held whole.
+ * images and videos then pass through as views, so the archive is never held whole. An archive
+ * whose records repeat a GUID is written without the repeats.
  */
 export async function exportFigFileStream(
   sourceGraph: SceneGraph,
@@ -135,8 +139,11 @@ export async function exportFigFileStream(
   // A read that left out an instance whose component would contain itself changed the document,
   // and the archive still holds that instance.
   const repairedLoops = (readerCheckpoint(sourceGraph)?.droppedRecordIds?.length ?? 0) > 0
+  const repeatsRecords = (await figArchive(sourceGraph)?.info())?.repeatsRecords === true
   const originalArchive =
-    reuseArchive && !dropsComments && !repairedLoops ? await originalFigArchive(sourceGraph) : null
+    reuseArchive && !dropsComments && !repairedLoops && !repeatsRecords
+      ? await requestOriginalArchive(sourceGraph)
+      : null
   if (originalArchive) {
     const reused = options.documentName
       ? renameFigArchive(originalArchive, options.documentName)
@@ -191,6 +198,9 @@ async function writeFigFile(
     // past every GUID the file holds.
     recordOwners: checkpoint && figCheckpointRecords(checkpoint),
     nextLocalId: archived?.nextLocalId,
+    archiveRecordIds: archived?.slotContent.records.flatMap(({ guid }) =>
+      guid ? [guidToString(guid)] : []
+    ),
     unreadVariables: archived?.unreadVariables
   })
   const { compiled, schemaDeflated } = exportSchema(graph)
@@ -211,14 +221,13 @@ async function writeFigFile(
   const slotContentRecords: KiwiNodeChange[] = []
   const keyframeRecords: KiwiNodeChange[] = []
   const recordOptions = { ...figExportRecordOptions(setup), slotContentRecords, keyframeRecords }
+  const unusedComponents = unusedKeptComponents(graph)
   for (const { page, canvasGuid } of orderedCanvasEntries) {
     const children = graph
       .getChildren(page.id)
       .filter(
         (child) =>
-          !child.internalOnly &&
-          child.sharedStyleType === null &&
-          !isUnusedDeletedComponent(graph, child)
+          !child.internalOnly && child.sharedStyleType === null && !unusedComponents.has(child.id)
       )
     const base = countCanvasChildren(nodeChanges, canvasGuid)
     for (let i = 0; i < children.length; i++) {
@@ -258,6 +267,8 @@ async function writeFigFile(
     appendAll(nodeChanges, keyframeRecords)
   }
 
+  assertOpenableRecords(nodeChanges)
+
   const msg: Record<string, unknown> = {
     type: 'NODE_CHANGES',
     sessionID: 0,
@@ -285,7 +296,8 @@ async function writeFigFile(
     canvasFig,
     thumbnailPNG: extras.thumbnailPNG,
     metaJSON: extras.metaJSON,
-    images: extras.images
+    images: extras.images,
+    videos: graph.videos
   })
 }
 

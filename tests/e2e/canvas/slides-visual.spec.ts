@@ -1,5 +1,6 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { deckDriver } from '#tests/helpers/canvas/deck-driver'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetup('/?test&no-chrome')
 const deck = deckDriver(() => editor.page)
@@ -12,8 +13,7 @@ test('Slide view shows only its slide, clipped, with the rulers counting from it
   await deck.show(first)
   await deck.place(0.3, 40, 60)
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(900, 600)).toMatchSnapshot('slide-view.png')
+  await expectCanvas(editor.canvas, 'slide-view', { region: { width: 900, height: 600 } })
 })
 
 test('Grid view numbers its slides and outlines a selected one without handles', async () => {
@@ -22,8 +22,7 @@ test('Grid view numbers its slides and outlines a selected one without handles',
   await deck.place(0.1, 40, 60)
   await deck.select([ids[1]])
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(900, 600)).toMatchSnapshot('grid-view.png')
+  await expectCanvas(editor.canvas, 'grid-view', { region: { width: 900, height: 600 } })
 })
 
 test('a presented slide fills the screen on black, clipped, with layers its build holds back hidden', async () => {

@@ -22,7 +22,8 @@ function languageTag(user: object): string | null {
 
 /**
  * Who may join and when an account counts as enrolled: addresses are verified before an account
- * asks for approval or binds an approved invitation, and a closed deployment creates no accounts.
+ * asks for approval or binds an approved invitation, a provider's unverified address makes no
+ * account, and a closed deployment creates no accounts.
  */
 export function enrollmentOptions(
   config: CloudServerConfig,
@@ -79,9 +80,18 @@ export function enrollmentOptions(
       },
       changeEmail: { enabled: emailChangeAvailable },
       deleteUser: accountDeletionOptions(database),
-      validateUserInfo: ({ source }) => {
-        if (source.action === 'create-user' && config.enrollmentMode === 'closed') {
+      validateUserInfo: ({ user, source }) => {
+        if (source.action !== 'create-user') return undefined
+        if (config.enrollmentMode === 'closed') {
           return { error: 'enrollment_closed', errorDescription: 'Cloud enrollment is closed' }
+        }
+        // An account's address is who it is to approvals, invitations, and the admin command, so
+        // a provider that has not verified it, as GitHub may not, makes no account under it.
+        if (source.method === 'oauth' && user.emailVerified !== true) {
+          return {
+            error: 'email_not_verified',
+            errorDescription: 'Verify this email address with the provider first'
+          }
         }
         return undefined
       }

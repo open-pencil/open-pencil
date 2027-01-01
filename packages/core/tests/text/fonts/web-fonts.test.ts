@@ -5,6 +5,7 @@ import {
   WebFontResolver,
   webFontSubsetsForText
 } from '@open-pencil/core/text'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 describe('web font coverage requests', () => {
   test('normalizes coverage without splitting supplementary code points', () => {
@@ -68,31 +69,25 @@ describe('web font coverage requests', () => {
       await blocked.promise
       return new Response('{}')
     })
-    const originalFetch = globalThis.fetch
     const direct: string[] = []
-    globalThis.fetch = Object.assign(
-      async (input: RequestInfo | URL) => {
-        direct.push(input instanceof Request ? input.url : input.toString())
-        return new Response('{}')
-      },
-      { preconnect: originalFetch.preconnect }
-    )
-    try {
-      const loading = resolver.listFamilies('google')
-      await started.promise
-      await fetch('https://cloud.example.com/api/session')
-      expect(direct).toEqual(['https://cloud.example.com/api/session'])
-      expect(proxied).not.toContain('https://cloud.example.com/api/session')
-      blocked.resolve(undefined)
-      await loading
-    } finally {
-      globalThis.fetch = originalFetch
-    }
+    stubGlobalFetch((url) => {
+      direct.push(url.href)
+      return new Response('{}')
+    })
+    const loading = resolver.listFamilies('google')
+    await started.promise
+    await fetch('https://cloud.example.com/api/session')
+    expect(direct).toEqual(['https://cloud.example.com/api/session'])
+    expect(proxied).not.toContain('https://cloud.example.com/api/session')
+    blocked.resolve(undefined)
+    await loading
   })
 
   test('requests script-specific subsets instead of Latin only', () => {
     expect(webFontSubsetsForText('مرحبا')).toContain('arabic')
     expect(webFontSubsetsForText('한글')).toContain('korean')
+    expect(webFontSubsetsForText('🏆')).toContain('emoji')
+    expect(webFontSubsetsForText('7')).not.toContain('emoji')
     expect(webFontSubsetsForText('かな')).toContain('japanese')
     expect(webFontSubsetsForText('你好')).toEqual(
       expect.arrayContaining(['chinese-simplified', 'chinese-traditional', 'japanese'])

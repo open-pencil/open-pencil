@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { fetchStub, stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import {
   listCatalogModels,
@@ -114,9 +114,8 @@ describe('models.dev catalog', () => {
   })
 
   test('retries a failed shared request and shares a successful request', async () => {
-    const originalFetch = globalThis.fetch
     let requests = 0
-    globalThis.fetch = fetchStub(async () => {
+    stubGlobalFetch(() => {
       requests++
       if (requests === 1) return new Response(null, { status: 503 })
       return new Response(
@@ -125,28 +124,26 @@ describe('models.dev catalog', () => {
         })
       )
     })
-    try {
-      expect(await resolveModelsDevModel('openai', 'retryModel')).toBeNull()
-      const [first, second] = await Promise.all([
-        resolveModelsDevModel('openai', 'retryModel'),
-        resolveModelsDevModel('openai', 'retryModel')
-      ])
-      expect(first?.name).toBe('Retry model')
-      expect(second).toEqual(first)
-      expect(requests).toBe(2)
-    } finally {
-      globalThis.fetch = originalFetch
-    }
+    expect(await resolveModelsDevModel('openai', 'retryModel')).toBeNull()
+    const [first, second] = await Promise.all([
+      resolveModelsDevModel('openai', 'retryModel'),
+      resolveModelsDevModel('openai', 'retryModel')
+    ])
+    expect(first?.name).toBe('Retry model')
+    expect(second).toEqual(first)
+    expect(requests).toBe(2)
   })
 
   test('preserves vision support in offline curated models', async () => {
     const failingFetch = fetchStub(async () => new Response(null, { status: 503 }))
     const openai = await listCatalogModels('openai', failingFetch)
-    for (const id of ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna']) {
+    for (const id of ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna']) {
       expect(openai.find((model) => model.id === id)?.capabilities).toContain('vision')
     }
     const zai = await listCatalogModels('zai', failingFetch)
-    expect(zai.find((model) => model.id === 'glm-5v-turbo')?.capabilities).toContain('vision')
+    for (const id of ['glm-5.4', 'glm-5v-turbo']) {
+      expect(zai.find((model) => model.id === id)?.capabilities).toContain('vision')
+    }
   })
 
   test('returns null when the provider or model is unknown', async () => {

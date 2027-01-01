@@ -1,21 +1,18 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import {
   dismissWideGamutBanner,
   focusWideGamutScene,
   sceneBufferState,
   showWideGamutScene
 } from '#tests/helpers/canvas/color-space/driver'
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
 
 for (const colorSpace of ['srgb', 'display-p3'] as const) {
   test(`sRGB bitmap colors survive a ${colorSpace} document on an sRGB display`, async ({
     page
   }) => {
-    await page.goto('/?test&no-chrome&no-rulers')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
-    await canvas.clearCanvas()
+    const canvas = await openEditor(page, '/?test&no-chrome&no-rulers', { clear: true })
     test.skip(
       await page.evaluate(() => matchMedia('(color-gamut: p3)').matches),
       'Requires an sRGB display'
@@ -68,7 +65,11 @@ for (const colorSpace of ['srgb', 'display-p3'] as const) {
       },
       { colorSpace, samples }
     )
-    await canvas.waitForRender()
+    // A P3 document's notice moves the canvas, and the view with it: the scene goes back to the
+    // origin the samples are read at once the notice has gone.
+    if (colorSpace === 'display-p3') await dismissWideGamutBanner(page)
+    await canvas.setView({ panX: 0, panY: 0, zoom: 1 })
+    await waitForSettledScene(page)
     const shown = await readScenePixels(
       page,
       samples.map((_, index) => ({ x: 56 + index * 32, y: 56 }))
@@ -92,9 +93,7 @@ test.describe('a Display P3 document on an sRGB display', () => {
   test('draws text, gradients, shadows, noise, texture, and blends in its profile', async ({
     page
   }) => {
-    await page.goto('/?test&no-chrome&no-rulers')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page, '/?test&no-chrome&no-rulers')
     test.skip(
       await page.evaluate(() => matchMedia('(color-gamut: p3)').matches),
       'Requires an sRGB display'

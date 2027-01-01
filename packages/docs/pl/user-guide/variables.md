@@ -32,7 +32,7 @@ Po prawej stronie możesz też ustawić:
 - **Nazwa CSS**, której używa arkusz stylów. Jeśli zostawisz ją pustą, powstanie z nazwy, na przykład `--color-brand-primary`.
 - **Jednostka** dla liczb: `px`, `rem`, `%`, `ms`, `s`, `deg` albo brak.
 - **Zakresy**, czyli ustawienia, w których zmienna jest dostępna.
-- **Opis** oraz **Ukryj przy publikowaniu**, żeby zmienna nie trafiła do [bibliotek](./component-libraries).
+- **Opis** oraz **Ukryj przy publikowaniu**, żeby zmienna nie trafiła do [bibliotek](/user-guide/component-libraries).
 
 Aby zmienna przejmowała wartość innej zmiennej, kliknij przycisk zmiennej obok jej wartości i wybierz tę drugą. **Odłącz zmienną** zamienia ją z powrotem w zwykłą wartość.
 
@@ -129,6 +129,7 @@ Przycisk kopiowania nad arkuszem stylów kopiuje wszystkie kolekcje jako CSS alb
 Zmienne i style przenoszą się między OpenPencil, Figmą i kodem jako [tokeny projektowe](https://www.designtokens.org/).
 
 - **Eksport:** w menu kopiowania arkusza stylów wybierz **Eksportuj jako tokeny projektowe**. Dostaniesz plik zip z osobnym plikiem dla każdego trybu, który Figma importuje jako tryb, oraz ze stylami tekstu i efektów.
-- **Import:** kliknij **Importuj tokeny projektowe** u góry okna i wybierz pliki tokenów albo plik zip. Działają pliki z Figmy i Tokens Studio.
+- **Import:** kliknij **Importuj tokeny projektowe** u góry okna i wybierz pliki tokenów albo plik zip. Działają pliki z Figmy i Tokens Studio, a także [DESIGN.md](https://github.com/google-labs-code/design.md), którego kolory, promienie, odstępy, typografia i ruch stają się kolekcją nazwaną od jego systemu projektowego, a typografia stylami tekstu.
+- **DESIGN.md:** w menu kopiowania arkusza stylów wybierz **Kopiuj wszystkie tokeny jako DESIGN.md**, aby skopiować domyślny tryb każdej kolekcji i style tekstu jako front matter pliku DESIGN.md, gotowy do repozytorium albo dla agenta programistycznego.
 
 Przed importem okno pokazuje, dokąd trafi każda kolekcja i każdy tryb: do nowej, do istniejącej albo nigdzie. Zmienne o tej samej nazwie są aktualizowane, pozostałe są dodawane i nic nie jest usuwane. **Cofnij** wycofuje cały import.

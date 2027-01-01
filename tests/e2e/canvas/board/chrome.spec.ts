@@ -1,10 +1,12 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { boardDriver } from '#tests/helpers/canvas/board-driver'
+import { layerDriver } from '#tests/helpers/canvas/layers'
 import { stickyDriver } from '#tests/helpers/canvas/sticky-driver'
 import { openAppMenu } from '#tests/helpers/menu'
 
 const editor = useEditorSetupWithClear()
 const board = boardDriver(() => editor.page)
+const layers = layerDriver(() => editor.page)
 const sticky = stickyDriver(() => editor.page)
 
 test.beforeEach(async () => {
@@ -100,7 +102,7 @@ test('several layers wrap into a new section from the toolbar', async () => {
   ])
   await board.selectAll()
   await toolbar().locator('[data-property=toolbar-wrap-section]').click()
-  await expect.poll(board.layerTypes).toEqual(['SECTION'])
+  await expect.poll(layers.types).toEqual(['SECTION'])
 })
 
 test('the controls step aside while a note is dragged', async () => {
@@ -121,7 +123,9 @@ test('the controls step aside while a note is dragged', async () => {
 
 test('with the panels open, the note is edited from them instead', async () => {
   await sticky.add([{ x: 300, y: 200, text: 'Panels', author: 'Ada' }])
-  await editor.page.getByTestId('editor-show-ui').click()
+  await board.showPanels()
+  // The canvas made room for the panels, which moved the view.
+  await sticky.showOrigin()
   await selectNoteAt(320, 220)
 
   await expect(editor.page.getByRole('region', { name: 'Sticky note' })).toBeVisible()

@@ -1,11 +1,16 @@
-import { expect, jest, spyOn, test } from 'bun:test'
+import { expect, jest, test } from 'bun:test'
 
+import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { fetchStub } from '@open-pencil/test-support/fetch'
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import { createS3StorageAdapter } from '@/app/integrations/storage/s3/adapter'
 import { readDownloadStream } from '@/app/integrations/storage/s3/client'
-import { createStorageFetch, storageFetch } from '@/app/integrations/storage/s3/fetch'
+import {
+  createStorageFetch,
+  STORAGE_STALL_TIMEOUT_MS,
+  storageFetch
+} from '@/app/integrations/storage/s3/fetch'
 test('mid-stream cancellation discards partial bytes and stops progress', async () => {
   const abort = new AbortController()
   const progress: number[] = []
@@ -35,25 +40,22 @@ test('mid-stream cancellation discards partial bytes and stops progress', async 
 })
 
 test('external storage cancellation remains an AbortError rather than a timeout', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
-    new Promise<Response>((_resolve, reject) => {
-      init?.signal?.addEventListener(
-        'abort',
-        () => reject(new DOMException('Aborted', 'AbortError')),
-        { once: true }
-      )
-    })) as typeof fetch
+  stubGlobalFetch(
+    (_url, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          'abort',
+          () => reject(new DOMException('Aborted', 'AbortError')),
+          { once: true }
+        )
+      })
+  )
   const abort = new AbortController()
   const pending = storageFetch('https://storage.example.com/document.fig', {
     signal: abort.signal
   })
   abort.abort()
-  try {
-    await expect(pending).rejects.toHaveProperty('name', 'AbortError')
-  } finally {
-    globalThis.fetch = originalFetch
-  }
+  await expect(pending).rejects.toHaveProperty('name', 'AbortError')
 })
 
 test('pre-aborted storage downloads do not resolve credentials or start network work', async () => {
@@ -96,14 +98,8 @@ function trickle() {
 }
 
 async function withFetch(response: Response, run: () => Promise<void>) {
-  const stub = spyOn(globalThis, 'fetch').mockImplementation(
-    fetchStub(() => Promise.resolve(response))
-  )
-  try {
-    await run()
-  } finally {
-    stub.mockRestore()
-  }
+  stubGlobalFetch(() => response)
+  await run()
 }
 
 test('a slow download that keeps arriving finishes however long it takes', async () => {
@@ -135,4 +131,70 @@ test('a download that stops arriving fails as timed out', async () => {
     download.send()
     await expect(reading).rejects.toThrow('Storage request timed out')
   })
+})
+
+test('an upload whose answer never comes fails as timed out', async () => {
+  // The server takes the body and never answers; only the request's own signal ends it.
+  stubGlobalFetch(
+    (_url, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+      })
+  )
+  const uploading = createStorageFetch(20)('https://storage.example.com/document.fig', {
+    method: 'PUT',
+    body: new Uint8Array([1, 2, 3])
+  })
+  await expect(uploading).rejects.toThrow('Storage request timed out')
+})
+
+test('an upload with progress whose answer never comes fails as timed out', async () => {
+  // A browser sends the upload over XMLHttpRequest to see its progress; this one never answers.
+  const sent = createDeferred<undefined>()
+  let aborted = false
+  class SilentRequest {
+    upload: { onprogress?: unknown; onload?: unknown } = {}
+    responseType = ''
+    headers: string[] = []
+    url = ''
+    open(_method: string, url: string) {
+      this.url = url
+    }
+    setRequestHeader(name: string) {
+      this.headers.push(name)
+    }
+    abort() {
+      aborted = true
+    }
+    send() {
+      sent.resolve(undefined)
+    }
+  }
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'XMLHttpRequest')
+  Object.defineProperty(globalThis, 'XMLHttpRequest', { configurable: true, value: SilentRequest })
+  jest.useFakeTimers()
+  try {
+    const adapter = createS3StorageAdapter({
+      profileId: 'default',
+      preferences: { endpoint: 'https://storage.example.com', bucket: 'designs', region: 'auto' },
+      resolveCredential: async () => 'secret'
+    })
+    const uploading = adapter.putDocument(
+      'document',
+      new Uint8Array([1, 2, 3]),
+      { name: 'Design', updatedAt: '' },
+      () => undefined
+    )
+    await sent.promise
+    jest.advanceTimersByTime(STORAGE_STALL_TIMEOUT_MS)
+
+    // It fails, the request is cancelled, and the message names the endpoint and CORS, as a
+    // timed-out storage request does.
+    await expect(uploading).rejects.toThrow('could not reach this bucket')
+    expect(aborted).toBe(true)
+  } finally {
+    jest.useRealTimers()
+    if (original) Object.defineProperty(globalThis, 'XMLHttpRequest', original)
+    else Reflect.deleteProperty(globalThis, 'XMLHttpRequest')
+  }
 })

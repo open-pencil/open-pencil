@@ -1,15 +1,20 @@
+import { partition } from 'es-toolkit'
+
 import { figArchiveMetaJSON, type FigUnreadVariable } from '@open-pencil/fig'
 import {
   applyVariableModes,
   buildComponentPropIndex,
+  claimNewGuid,
   exportCanvasGuides,
   FigBlobTable,
   figImageEntries,
   importCanvasGuides,
   parseGuidOrNull,
   type FigNodeChangeExportRuntime,
+  type GridTrackIds,
   makeCanvasNodeChange,
   makeDocumentNodeChange,
+  savedGridTrackIds,
   savedPropertyCopyIds
 } from '@open-pencil/fig/node-change'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -21,6 +26,12 @@ import {
   renameBehaviourProperties,
   withBehaviour
 } from '@open-pencil/scene-graph/behaviours'
+import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  interactionClaimTargetIds,
+  interactionTargetIds,
+  recordedInteractionClaims
+} from '@open-pencil/scene-graph/interactions'
 import { hasMotion } from '@open-pencil/scene-graph/motion'
 import { orderKeyBetween, siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
@@ -33,8 +44,9 @@ import { applyDocumentPluginData } from '#core/io/formats/fig/document-metadata'
 import { documentThumbnailSubject, figThumbnailPageId } from '#core/io/formats/fig/thumbnail-page'
 import { settleFontDigestMap } from '#core/kiwi/fig/node-change/font/digests'
 
+import { claimMissingComponentGuids } from './missing-components'
 import { renderFigThumbnail, type FigThumbnailOptions } from './thumbnail'
-import { assignVariableGuid, assignVariableGuids } from './variables'
+import { assignVariableGuid, assignVariableGuids, variableResourceIds } from './variables'
 
 export type KiwiNodeChange = NodeChange & Record<string, unknown>
 
@@ -94,14 +106,29 @@ function assignOwnLayerGuids(
 
 /**
  * The first local ID the counter can mint in sessions 0 and 1: past every reserved ID and every
- * ID that layers, collections, modes, variables (deleted ones too), component properties, and
- * variants' copies of their sets' properties are saved under.
+ * ID that layers, their interactions, grid tracks, collections, modes, variables (deleted ones too), component
+ * properties, and variants' copies of their sets' properties are saved under, or that a link to a
+ * layer the document lacks still names. Only IDs within 31 bits count: the counter mints layers'
+ * GUIDs too, which Figma drops past 31 bits, so a component property's GUID beyond them is
+ * claimed instead and the counter steps over it (`claimNewGuid`).
  */
 export function firstUnclaimedLocalId(graph: SceneGraph, reservedIds: Iterable<string>): number {
-  const ids = [...reservedIds, ...savedPropertyCopyIds(graph), ...graph.variables.keys()]
-  for (const node of graph.nodes.values()) ids.push(node.source.id || node.id)
-  for (const [collectionId, collection] of graph.variableCollections)
-    appendAll(ids, [collectionId, ...collection.modes.map((mode) => mode.modeId)])
+  const ids = [...reservedIds, ...savedPropertyCopyIds(graph), ...variableResourceIds(graph)]
+  const addMissing = (targets: readonly string[]) => {
+    for (const id of targets) if (!graph.nodes.has(id)) ids.push(id)
+  }
+  for (const node of graph.nodes.values()) {
+    ids.push(node.source.id || node.id)
+    if (node.source.fig.layout?.stackMode === 'GRID') appendAll(ids, savedGridTrackIds(node))
+    for (const interaction of node.interactions) ids.push(interaction.id)
+    addMissing(interactionTargetIds(node.interactions))
+    forEachInstanceOverride(node.instanceOverrides, (_, field, value) => {
+      for (const [id, claim] of recordedInteractionClaims(new Map([[field, value]]))) {
+        ids.push(id)
+        addMissing(interactionClaimTargetIds(claim))
+      }
+    })
+  }
   let last = 0
   for (const id of ids) {
     const guid = parseGuidOrNull(id)
@@ -138,20 +165,22 @@ export function collectComponentPropertyIds(graph: SceneGraph): string[] {
 }
 
 /**
- * Writing into an archive, a property keeps the GUID it was read with, however large: the
- * records left as they were name it by that GUID. Otherwise a GUID past 31 bits, which Figma
- * drops from a paste, is replaced.
+ * A property keeps the GUID it was read with, however large: Figma gives properties GUIDs past
+ * 31 bits and reads them from a file or a paste, unlike a layer's. Records a save copies
+ * unchanged, such as a set's saved definitions, name the property by that GUID. One that spells
+ * no GUID, or that a layer or an earlier record already has, gets a new one. Both writers fill
+ * the property GUIDs before they write a layer, those past 31 bits before they mint any GUID
+ * (`partitionWholePropertyIds`), so nothing new takes a GUID a property keeps.
  */
-function assignComponentPropertyGuids(
+export function assignComponentPropertyGuids(
   propertyIds: readonly string[],
   localIdCounter: { value: number },
   propertyIdToGuid: Map<string, GUID>,
   assignedGuidValues: Set<string>,
-  nodeSourceGuidValues: Set<string>,
-  intoArchive: boolean
+  nodeSourceGuidValues: Set<string>
 ): void {
   for (const propertyId of propertyIds) {
-    const kept = intoArchive ? parseGuidOrNull(propertyId, { wholeParts: true }) : null
+    const kept = parseGuidOrNull(propertyId, { wholeParts: true })
     if (kept && !assignedGuidValues.has(propertyId) && !nodeSourceGuidValues.has(propertyId)) {
       assignedGuidValues.add(propertyId)
       propertyIdToGuid.set(propertyId, kept)
@@ -168,11 +197,23 @@ function assignComponentPropertyGuids(
 }
 
 /**
- * Behaviours bind component properties and, for a transition, variables by id, so they follow the
- * ids' new GUIDs. The renamed plugin data is written in place of the node's own; the document
- * keeps its ids.
+ * The property IDs that spell GUIDs past 31 bits, then the rest. A write assigns the first before
+ * it mints any GUID: they lie beyond where the counter starts (`firstUnclaimedLocalId`), and no
+ * canvas or variable keeps such a GUID. The rest follow variables, which keep a GUID both spell.
  */
-function renamedBehaviourPluginData(
+export function partitionWholePropertyIds(propertyIds: readonly string[]) {
+  return partition(
+    propertyIds,
+    (id) => parseGuidOrNull(id) === null && parseGuidOrNull(id, { wholeParts: true }) !== null
+  )
+}
+
+/**
+ * Behaviours bind component properties and, for a transition, variables by id, so they follow the
+ * ids' new GUIDs. The renamed plugin data is written in place of the node's own, by a save and a
+ * copy alike; the document keeps its ids.
+ */
+export function renamedBehaviourPluginData(
   graph: SceneGraph,
   propertyIdToGuid: Map<string, GUID>,
   varIdToGuid: Map<string, GUID>
@@ -203,8 +244,6 @@ function applyImportedCanvasFields(page: FigExportPage, canvasNc: KiwiNodeChange
       page.source.fig.rawNodeFields.backgroundPaints
     ) as NodeChange['backgroundPaints']
   }
-  if (!page.source.id) return
-  if (!('pageType' in page.source.fig.rawNodeFields)) delete canvasNc.pageType
   if (page.guides.length > 0) {
     const normalized = exportCanvasGuides(page.guides)
     const raw = page.source.fig.rawNodeFields.guides
@@ -213,6 +252,8 @@ function applyImportedCanvasFields(page: FigExportPage, canvasNc: KiwiNodeChange
         ? structuredClone(raw)
         : normalized
   }
+  if (!page.source.id) return
+  if (!('pageType' in page.source.fig.rawNodeFields)) delete canvasNc.pageType
   const strokeJoin = page.source.fig.rawNodeFields.strokeJoin
   if (typeof strokeJoin === 'string') canvasNc.strokeJoin = strokeJoin
   const strokeWeight = page.source.fig.rawNodeFields.strokeWeight
@@ -239,10 +280,8 @@ function buildCanvasEntries(
     const canvasGuid = (() => {
       if (!page.source.id) {
         return (
-          ownGuid(page.id, sourceOwners, assignedGuidValues) ?? {
-            sessionID: 0,
-            localID: localIdCounter.value++
-          }
+          ownGuid(page.id, sourceOwners, assignedGuidValues) ??
+          claimNewGuid(0, localIdCounter, assignedGuidValues)
         )
       }
 
@@ -251,7 +290,7 @@ function buildCanvasEntries(
 
       if (!assignedGuidValues.has(key)) return importedGuid
 
-      return { sessionID: 0, localID: localIdCounter.value++ }
+      return claimNewGuid(0, localIdCounter, assignedGuidValues)
     })()
     // Advance counter past any source.id-derived GUID to prevent collisions
     // with subsequently generated variable/collection GUIDs.
@@ -281,8 +320,7 @@ function buildCanvasEntries(
     (hasVariables || hasSharedStyles || hasSlotContent || writesMotion) &&
     internalCanvasGuid === null
   ) {
-    internalCanvasGuid = { sessionID: 0, localID: localIdCounter.value++ }
-    assignedGuidValues.add(`${internalCanvasGuid.sessionID}:${internalCanvasGuid.localID}`)
+    internalCanvasGuid = claimNewGuid(0, localIdCounter, assignedGuidValues)
     canvasEntries.push({
       page: { id: '', name: 'Internal Only Canvas', internalOnly: true } as FigExportPage,
       canvasGuid: internalCanvasGuid,
@@ -312,11 +350,14 @@ export interface FigExportSetup {
   internalCanvasGuid: GUID | null
   nodeIdToGuid: Map<string, GUID>
   assignedGuidValues: Set<string>
+  missingComponents: ReadonlySet<string>
   varIdToGuid: Map<string, GUID>
   modeIdToGuid: Map<string, GUID>
   propertyIdToGuid: Map<string, GUID>
   /** The GUID each variant's copy of a set property is written with, by variant and property. */
   propertyCopyGuids: Map<string, GUID>
+  /** The IDs grids' tracks are written with, shared by every record that names them. */
+  gridTrackIds: GridTrackIds
   fontDigestMap: Map<string, Uint8Array>
   componentPropertyDefinitionsById: ReturnType<typeof buildComponentPropIndex>
   pluginDataOverrides: ReadonlyMap<string, PluginDataEntry[]>
@@ -324,7 +365,7 @@ export interface FigExportSetup {
 }
 
 export interface FigExportSetupOptions {
-  /** Saved identities on pages that may not be loaded; new variable IDs must not claim them. */
+  /** Saved identities on pages that may not be loaded, which nothing else may claim. */
   archiveRecordIds?: readonly string[]
   /** The first local ID a new GUID may take, above every GUID the target archive holds. */
   nextLocalId?: number
@@ -388,6 +429,24 @@ export async function prepareFigExport(
     firstUnclaimedLocalId(graph, [...propertyIds, ...assignedGuidValues]),
     options.nextLocalId ?? 0
   )
+  const keptResourceIds = new Set(
+    [...propertyIds, ...variableResourceIds(graph)].filter((id) => !nodeSourceGuidValues.has(id))
+  )
+  const missingComponents = claimMissingComponentGuids(
+    graph,
+    assignedGuidValues,
+    keptResourceIds,
+    archiveRecordIds,
+    options.recordOwners
+  )
+  const [wholePropertyIds, laterPropertyIds] = partitionWholePropertyIds(propertyIds)
+  assignComponentPropertyGuids(
+    wholePropertyIds,
+    localIdCounter,
+    propertyIdToGuid,
+    assignedGuidValues,
+    nodeSourceGuidValues
+  )
 
   const { canvasEntries, internalCanvasGuid } = buildCanvasEntries(
     graph,
@@ -424,12 +483,11 @@ export async function prepareFigExport(
   )
 
   assignComponentPropertyGuids(
-    propertyIds,
+    laterPropertyIds,
     localIdCounter,
     propertyIdToGuid,
     assignedGuidValues,
-    nodeSourceGuidValues,
-    archived !== undefined
+    nodeSourceGuidValues
   )
   // Pages set modes as layers do, through the collection and mode GUIDs just assigned.
   for (const { page, canvasNc } of canvasEntries) {
@@ -451,10 +509,12 @@ export async function prepareFigExport(
     internalCanvasGuid,
     nodeIdToGuid,
     assignedGuidValues,
+    missingComponents,
     varIdToGuid,
     modeIdToGuid,
     propertyIdToGuid,
     propertyCopyGuids: new Map<string, GUID>(),
+    gridTrackIds: new Map(),
     fontDigestMap,
     componentPropertyDefinitionsById: buildComponentPropIndex(graph),
     pluginDataOverrides,
@@ -469,10 +529,12 @@ export function figExportRecordOptions(setup: FigExportSetup) {
     fontDigestMap: setup.fontDigestMap,
     varIdToGuid: setup.varIdToGuid,
     assignedGuidValues: setup.assignedGuidValues,
+    missingComponents: setup.missingComponents,
     componentPropertyDefinitionsById: setup.componentPropertyDefinitionsById,
     modeIdToGuid: setup.modeIdToGuid,
     propertyIdToGuid: setup.propertyIdToGuid,
     propertyCopyGuids: setup.propertyCopyGuids,
+    gridTrackIds: setup.gridTrackIds,
     pluginDataOverrides: setup.pluginDataOverrides,
     recordOwners: setup.recordOwners,
     runtime: setup.runtime

@@ -4,6 +4,7 @@ import { normalizeFigFragment } from '#fig/document/fragment'
 
 import { materializeDocument, materializeFigFragment } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 const guid = (localID: number) => ({ sessionID: 0, localID })
 test('fragment containers avoid existing IDs and retain source input', () => {
@@ -44,14 +45,7 @@ test('empty missing instances detach only under explicit fragment policy', () =>
 
 test('fragment interpretation retains hidden component dependencies without selecting them', () => {
   const source: NodeChange[] = [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
-    {
-      guid: guid(2),
-      type: 'CANVAS',
-      internalOnly: true,
-      parentIndex: { guid: guid(0), position: '"' }
-    },
+    ...pageRecords({ internal: 2, sessionID: 0 }),
     {
       guid: guid(3),
       type: 'SYMBOL',
@@ -97,6 +91,28 @@ test('fragment interpretation does not silently accept missing override dependen
   expect(() => materializeFigFragment(source, [], { missingComponent: 'detach-empty' })).toThrow(
     'Missing fragment component'
   )
+})
+
+test('fragment interpretation takes the reader handlers a document read takes', () => {
+  const source: NodeChange[] = [
+    { guid: guid(3), type: 'SYMBOL', name: 'Definition' },
+    { guid: guid(4), type: 'RECTANGLE', parentIndex: { guid: guid(3), position: '!' } },
+    {
+      guid: guid(5),
+      type: 'INSTANCE',
+      symbolData: {
+        symbolID: guid(3),
+        symbolOverrides: [{ guidPath: { guids: [guid(100)] }, visible: false }]
+      }
+    } as NodeChange
+  ]
+  expect(() => materializeFigFragment(source)).toThrow('found 0')
+  const skipped: string[] = []
+  const { rootIds } = materializeFigFragment(source, [], {
+    onUnresolvedProperty: (diagnostic) => skipped.push(diagnostic.reason)
+  })
+  expect(rootIds).toHaveLength(2)
+  expect(skipped).toEqual(['missing-target'])
 })
 
 test('synthetic containers never satisfy a missing component reference', () => {

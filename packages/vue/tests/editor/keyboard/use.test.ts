@@ -1,106 +1,13 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { detectPlatform } from '@tanstack/hotkeys'
-import { Window } from 'happy-dom'
-import { defineComponent, h } from 'vue'
+import { mod, setupKeyboardFixture } from '#vue-tests/helpers/editor/keyboard'
 
-import { createDocumentGraph, createEditor, type Editor } from '@open-pencil/core'
+import { createDocumentGraph } from '@open-pencil/core'
 import type { VectorNetwork } from '@open-pencil/scene-graph'
 import { slideRows } from '@open-pencil/scene-graph/slides'
-import { createTestRenderer, hostNode } from '@open-pencil/test-support/vue/renderer'
 
-import { provideEditor } from '#vue/editor/context'
-import { useEditorKeyboard, type EditorKeyboardOptions } from '#vue/editor/keyboard'
-
-/** The browser globals the keyboard reads, from a happy-dom window, put back after the suite. */
-const DOM_GLOBALS = [
-  'window',
-  'document',
-  'navigator',
-  'KeyboardEvent',
-  'Element',
-  'HTMLElement',
-  'HTMLInputElement',
-  'HTMLTextAreaElement',
-  'HTMLButtonElement',
-  'HTMLCanvasElement'
-] as const
-/** `Mod` on the platform the keyboard detects in the test window: Meta on Apple, Control elsewhere. */
-function mod() {
-  return detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true }
-}
-const saved = new Map<string, PropertyDescriptor | undefined>()
-let dom: Window
-
-beforeAll(() => {
-  dom = new Window()
-  for (const name of DOM_GLOBALS) {
-    saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
-    Object.defineProperty(globalThis, name, {
-      configurable: true,
-      writable: true,
-      value: name === 'window' ? dom : Reflect.get(dom, name)
-    })
-  }
-})
-
-afterAll(async () => {
-  for (const [name, descriptor] of saved) {
-    if (descriptor) Object.defineProperty(globalThis, name, descriptor)
-    else Reflect.deleteProperty(globalThis, name)
-  }
-  await dom.happyDOM.close()
-})
-
-const renderer = createTestRenderer()
-let unmount: (() => void) | null = null
-
-afterEach(() => {
-  unmount?.()
-  unmount = null
-})
-
-/** An editor with the keyboard bound to it, as a host mounts it under `provideEditor`. */
-function mountKeyboard(options: EditorKeyboardOptions = {}): Editor {
-  const editor = createEditor()
-  const Keyboard = defineComponent({
-    setup() {
-      useEditorKeyboard(options)
-      return () => h('div')
-    }
-  })
-  const app = renderer.createApp(
-    defineComponent({
-      setup() {
-        provideEditor(editor)
-        return () => h(Keyboard)
-      }
-    })
-  )
-  app.mount(hostNode())
-  unmount = () => {
-    app.unmount()
-    editor.dispose()
-  }
-  return editor
-}
-
-/** A key pressed with the canvas focused; returns whether the browser's own action was stopped. */
-function press(
-  code: string,
-  init: { key?: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } = {},
-  type: 'keydown' | 'keyup' = 'keydown'
-): boolean {
-  const event = new dom.KeyboardEvent(type, {
-    code,
-    key: init.key ?? (code.startsWith('Key') ? code.slice(3).toLowerCase() : code),
-    bubbles: true,
-    cancelable: true,
-    ...init
-  })
-  dom.dispatchEvent(event)
-  return event.defaultPrevented
-}
+const fixture = setupKeyboardFixture()
+const { mountKeyboard, press } = fixture
 
 const TRIANGLE: VectorNetwork = {
   vertices: [
@@ -127,6 +34,24 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('SELECT')
   })
 
+  test('Shift+G hides guides without editing the document or recording undo', () => {
+    const editor = mountKeyboard()
+    const page = editor.graph.getPages()[0]
+    const id = editor.addGuide(page.id, 'x', 27)
+    if (!id) throw new Error('Missing guide')
+    editor.setSelectedGuide({ ownerId: page.id, guideId: id })
+    editor.undo.clear()
+    const version = editor.state.sceneVersion
+    expect(press('KeyG', { key: 'G', shiftKey: true })).toBe(true)
+    expect(editor.state.showGuides).toBe(false)
+    expect(editor.state.guides.selected).toBeNull()
+    press('KeyG', { key: 'G', shiftKey: true })
+    expect(editor.state.showGuides).toBe(true)
+    expect(page.guides).toEqual([{ id, axis: 'x', position: 27 }])
+    expect(editor.state.sceneVersion).toBe(version)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
   test('Shift+S adds a slide in a deck and picks the Section tool in a design', () => {
     const editor = mountKeyboard()
     press('KeyS', { key: 'S', shiftKey: true })
@@ -146,6 +71,60 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('HAND')
     press('Space', { key: ' ' }, 'keyup')
     expect(editor.state.activeTool).toBe('PEN')
+  })
+
+  test('holds the zoom while Z is down and gives the tool back on release', () => {
+    const editor = mountKeyboard()
+    press('KeyR')
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('KeyZ', {}, 'keyup')
+    expect(editor.state.activeTool).toBe('RECTANGLE')
+  })
+
+  test('holds the zoom while Mod+Space is down', () => {
+    const editor = mountKeyboard()
+    press('KeyR')
+    // Mod+Space directly enters ZOOM and restores the previous tool on Space release.
+    expect(press('Space', { key: ' ', ...mod() })).toBe(true)
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('Space', { key: ' ', ...mod() }, 'keyup')
+    expect(editor.state.activeTool).toBe('RECTANGLE')
+  })
+
+  test('holds the zoom by the letter Z, wherever the layout puts it', () => {
+    const editor = mountKeyboard()
+    press('KeyW', { key: 'z' })
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('KeyW', { key: 'z' }, 'keyup')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test('gives the tool back when Z is let go with Option down, which types another letter', () => {
+    const editor = mountKeyboard()
+    press('KeyZ')
+    press('KeyZ', { key: 'Ω', altKey: true }, 'keyup')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test("does not hold the zoom while the host's ignore keeps the key", () => {
+    const editor = mountKeyboard({ ignore: () => true })
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
+  test('holds the zoom in a read-only document, and not where the host leaves it out', () => {
+    const editor = mountKeyboard()
+    editor.setReadOnly(true)
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('ZOOM')
+    press('KeyZ', {}, 'keyup')
+    editor.setReadOnly(false)
+    editor.setHostRestrictions({ tools: new Set(['SELECT', 'HAND']) })
+    press('KeyZ')
+    expect(editor.state.activeTool).toBe('SELECT')
+    press('Space', { key: ' ' })
+    expect(editor.state.activeTool).toBe('HAND')
   })
 
   test("runs undo on the editor's history and stops the browser's own", () => {
@@ -274,11 +253,16 @@ describe('useEditorKeyboard', () => {
 
   test('leaves keys typed into a text field to the field', () => {
     const editor = mountKeyboard()
-    const input = dom.document.createElement('input')
-    dom.document.body.appendChild(input)
+    const input = fixture.dom.document.createElement('input')
+    fixture.dom.document.body.appendChild(input)
     input.focus()
     input.dispatchEvent(
-      new dom.KeyboardEvent('keydown', { code: 'KeyR', key: 'r', bubbles: true, cancelable: true })
+      new fixture.dom.KeyboardEvent('keydown', {
+        code: 'KeyR',
+        key: 'r',
+        bubbles: true,
+        cancelable: true
+      })
     )
     expect(editor.state.activeTool).toBe('SELECT')
     input.remove()
@@ -286,14 +270,14 @@ describe('useEditorKeyboard', () => {
 
   test('leaves keys pressed in an open menu to the menu, and takes them once it is closing', () => {
     const editor = mountKeyboard()
-    const menu = dom.document.createElement('div')
+    const menu = fixture.dom.document.createElement('div')
     menu.setAttribute('role', 'menu')
     menu.setAttribute('data-state', 'open')
     menu.tabIndex = -1
-    dom.document.body.appendChild(menu)
+    fixture.dom.document.body.appendChild(menu)
     const pressInMenu = () =>
       menu.dispatchEvent(
-        new dom.KeyboardEvent('keydown', {
+        new fixture.dom.KeyboardEvent('keydown', {
           code: 'KeyR',
           key: 'r',
           bubbles: true,
@@ -312,20 +296,20 @@ describe('useEditorKeyboard', () => {
 
   test('keeps a key it takes from the item of a closing menu, which would act on it too', () => {
     const editor = mountKeyboard()
-    const menu = dom.document.createElement('div')
+    const menu = fixture.dom.document.createElement('div')
     menu.setAttribute('role', 'menu')
     menu.setAttribute('data-state', 'closed')
-    const item = dom.document.createElement('div')
+    const item = fixture.dom.document.createElement('div')
     item.setAttribute('role', 'menuitem')
     menu.appendChild(item)
-    dom.document.body.appendChild(menu)
+    fixture.dom.document.body.appendChild(menu)
     const itemKeys: string[] = []
     item.addEventListener('keydown', (event) => {
-      if (event instanceof dom.KeyboardEvent) itemKeys.push(event.key)
+      if (event instanceof fixture.dom.KeyboardEvent) itemKeys.push(event.key)
     })
     const pressInItem = (code: string, key: string) =>
       item.dispatchEvent(
-        new dom.KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true })
+        new fixture.dom.KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true })
       )
 
     pressInItem('KeyR', 'r')
@@ -398,17 +382,22 @@ describe('useEditorKeyboard', () => {
     const editor = mountKeyboard()
     const rect = editor.createShape('RECTANGLE', 0, 0, 40, 40)
     editor.select([rect])
-    const code = dom.document.createElement('pre')
+    const code = fixture.dom.document.createElement('pre')
     code.setAttribute('data-scroll-region', '')
     code.tabIndex = 0
-    dom.document.body.appendChild(code)
+    fixture.dom.document.body.appendChild(code)
     code.focus()
     for (const [codeName, key] of [
       ['ArrowRight', 'ArrowRight'],
       ['Delete', 'Delete']
     ]) {
       code.dispatchEvent(
-        new dom.KeyboardEvent('keydown', { code: codeName, key, bubbles: true, cancelable: true })
+        new fixture.dom.KeyboardEvent('keydown', {
+          code: codeName,
+          key,
+          bubbles: true,
+          cancelable: true
+        })
       )
     }
     expect(editor.graph.getNode(rect)?.x).toBe(0)
@@ -474,5 +463,35 @@ describe('useEditorKeyboard', () => {
     expect(press('Space', { key: ' ' })).toBe(false)
     expect(editor.state.activeTool).toBe('SELECT')
     expect(press('KeyS', mod())).toBe(true)
+  })
+
+  test('a control in a frame played in place keeps its keys, and Escape stops the frame', () => {
+    const editor = mountKeyboard()
+    const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      motionPresets: [{ kind: 'rotation', settings: {}, offset: 0 }]
+    })
+    editor.select([frame.id])
+    editor.playFrame(frame.id)
+    const island = document.createElement('div')
+    island.dataset.island = frame.id
+    const control = document.createElement('div')
+    control.tabIndex = 0
+    const field = document.createElement('input')
+    island.append(control, field)
+    document.body.append(island)
+
+    control.focus()
+    press('ArrowRight', { key: 'ArrowRight' })
+    press('KeyR', { key: 'r' })
+    expect(press('Space', { key: ' ' })).toBe(false)
+    expect(editor.graph.getNode(frame.id)?.x).toBe(0)
+    expect(editor.state.activeTool).toBe('SELECT')
+
+    // From a text field too, which keeps every other key.
+    field.focus()
+    press('Escape', { key: 'Escape' })
+    expect(editor.framePlay(frame.id).state).toBeNull()
+    expect([...editor.state.selectedIds]).toEqual([frame.id])
+    island.remove()
   })
 })

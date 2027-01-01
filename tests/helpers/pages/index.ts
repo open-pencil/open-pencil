@@ -12,12 +12,26 @@ export function addPages(page: Page, names: string[]): Promise<void> {
   }, names)
 }
 
+/** Probe: the identity and name of each page, in order. */
+export function listPages(page: Page): Promise<{ id: string; name: string }[]> {
+  return page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return store.graph.getPages().map(({ id, name }) => ({ id, name }))
+  })
+}
+
 /** Probe: the name of the page on screen. */
 export function currentPageName(page: Page): Promise<string | undefined> {
   return page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     return store?.graph.getNode(store.state.currentPageId)?.name
   })
+}
+
+/** Probe: the identity of the page being shown. */
+export function currentPageId(page: Page): Promise<string | undefined> {
+  return page.evaluate(() => window.openPencil?.getStore?.().state.currentPageId)
 }
 
 /** Driver: open a page from the Pages panel, as a user would. */

@@ -57,7 +57,7 @@ test('scaled padding edits undo and export in the declaring owner space', async 
   editor.undo.redo()
   expect(nested.paddingLeft).toBe(7)
   const bytes = await exportFigFile(graph)
-  const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer(bytes.slice().buffer)
   const saved = parsed.nodeChanges.find(
     (node) => node.type === 'INSTANCE' && node.name === 'Scaled outer'
   )

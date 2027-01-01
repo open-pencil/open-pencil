@@ -2,18 +2,31 @@ import { isEmptyObject, isEqual, pick } from 'es-toolkit'
 import { toRaw } from 'vue'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { embedsLayer, isGeneratedFrame } from '@open-pencil/scene-graph/generated'
+import { embedsLayer, isGeneratedFrame, showsDrawnLayers } from '@open-pencil/scene-graph/generated'
 import { readIcon } from '@open-pencil/scene-graph/icons'
+import { readLottie } from '@open-pencil/scene-graph/lottie'
+import { isVisibleNonZeroPaint } from '@open-pencil/scene-graph/paints'
 import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
+import { readWebPage } from '@open-pencil/scene-graph/web-page'
 
 import { LAYER_OUTLINE_FIELDS } from '#vue/primitives/LayerTree/context'
 import type {
   LayerNode,
   LayerOutline,
+  LayerRole,
   LayerRow,
   LayerSelectionMode
 } from '#vue/primitives/LayerTree/context'
+
+/** What a layer stands for beyond its kind; a slot frame stays a slot whatever else it holds. */
+export function layerRole(node: SceneNode): LayerRole | undefined {
+  if (slotPropertyId(node)) return 'slot'
+  if (readIcon(node)) return 'icon'
+  if (readWebPage(node)) return 'web-page'
+  if (readLottie(node)) return 'lottie'
+  return undefined
+}
 
 function explicitVariableModes(node: SceneNode): Record<string, string> | undefined {
   return isEmptyObject(node.variableModes) ? undefined : { ...node.variableModes }
@@ -36,7 +49,7 @@ function outlineOf(node: SceneNode): LayerOutline | undefined {
 /** A visible image paint, in fills or strokes, which Figma marks a layer's row with. */
 function showsImage(node: SceneNode): boolean {
   return [...node.fills, ...node.strokes].some(
-    (paint) => paint.type === 'IMAGE' && paint.visible && paint.opacity > 0
+    (paint) => paint.type === 'IMAGE' && isVisibleNonZeroPaint(paint)
   )
 }
 
@@ -52,8 +65,7 @@ function nodeToLayerNode(node: SceneNode): LayerNode {
     name: node.name,
     type: node.type,
     layoutMode: node.layoutMode,
-    slot: !!slotPropertyId(node),
-    icon: !!readIcon(node),
+    role: layerRole(node),
     shapeWithTextType: shapeWithTextTypeOf(node),
     outline: outlineOf(node),
     image: showsImage(node),
@@ -79,11 +91,12 @@ export function listsChildrenInFlow(node: Pick<SceneNode, 'layoutMode'>): boolea
 
 /**
  * Whether `child` of `parent` has a row: any but an internal layer, or one a generated frame
- * draws from its template; a layer the frame embeds, such as a spec's instance, is listed.
+ * draws from its template; a layer the frame embeds, such as a spec's instance, is listed, and so
+ * are the layers of a frame that lets what it drew be read, as a code component does.
  */
 function listsChild(parent: SceneNode, child: SceneNode | undefined): child is SceneNode {
   if (!child || child.internalOnly) return false
-  return !isGeneratedFrame(parent) || embedsLayer(parent, child)
+  return !isGeneratedFrame(parent) || showsDrawnLayers(parent) || embedsLayer(parent, child)
 }
 
 export function listsChildren(graph: SceneGraph, node: SceneNode): boolean {
@@ -156,12 +169,12 @@ export function indexLayerNodes(items: readonly LayerNode[]): Map<string, LayerN
 
 export function patchLayerNode(target: LayerNode, source: SceneNode): boolean {
   const outline = outlineOf(source)
+  const role = layerRole(source)
   const changed =
     target.name !== source.name ||
     target.type !== source.type ||
     target.layoutMode !== source.layoutMode ||
-    target.slot !== !!slotPropertyId(source) ||
-    target.icon !== !!readIcon(source) ||
+    target.role !== role ||
     target.shapeWithTextType !== shapeWithTextTypeOf(source) ||
     !sameOutline(target.outline, outline) ||
     target.image !== showsImage(source) ||
@@ -173,8 +186,7 @@ export function patchLayerNode(target: LayerNode, source: SceneNode): boolean {
   target.name = source.name
   target.type = source.type
   target.layoutMode = source.layoutMode
-  target.slot = !!slotPropertyId(source)
-  target.icon = !!readIcon(source)
+  target.role = role
   target.shapeWithTextType = shapeWithTextTypeOf(source)
   target.outline = outline
   target.image = showsImage(source)

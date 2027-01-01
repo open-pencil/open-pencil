@@ -1,35 +1,34 @@
 import { describe, expect, test } from 'bun:test'
 import { mkdir } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import * as v from 'valibot'
 
 import { toolNumber } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { errorMessage } from '@open-pencil/std/errors'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { startServer } from '#mcp/server'
 import { parseDiscoveryInfo } from '#mcp/transport/discovery'
 import { DESKTOP_APP_ORIGINS, parseCORSOrigins, resolveCORSOrigins } from '#mcp/transport/origins'
 
-import { connectMockBrowser, readHealth, waitForBrowserRegistration } from '../helpers/server'
+import {
+  connectMockBrowser,
+  readHealth,
+  waitForBrowserRegistration,
+  TEST_AUTH_TOKEN,
+  useSocketDir
+} from '../helpers/server'
 
-const isUnix = process.platform !== 'win32'
-const SOCKET_DIR = join(tmpdir(), `openpencil-test-server-${process.pid}`)
-const TEST_AUTH_TOKEN = 'test-auth-token'
 const NO_AUTH_TOKEN = null as string | null
-let testCounter = 0
 
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-function testSocketPath(): string | null {
-  if (!isUnix) return null
-  return join(SOCKET_DIR, `mcp-test-${process.pid}-${++testCounter}.sock`)
-}
+const nextSocketPath = useSocketDir('security')
 
 describe('MCP server CORS', () => {
   test('accepts authenticated health preflight from the configured worktree origin', async () => {
@@ -37,7 +36,7 @@ describe('MCP server CORS', () => {
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       corsOrigin: origin,
       enableEval: false,
@@ -70,7 +69,7 @@ describe('MCP server CORS', () => {
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       corsOrigin: DESKTOP_APP_ORIGINS,
       enableEval: false,
@@ -129,11 +128,10 @@ describe('MCP CORS origin configuration', () => {
 
 describe('MCP server auto-generated auth token', () => {
   test('requires auth when authToken is omitted (auto-generated)', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       enableEval: false,
       mcpRoot: null
     })
@@ -182,11 +180,10 @@ describe('MCP server auto-generated auth token', () => {
 
 describe('MCP server /rpc auth skip', () => {
   test('/rpc skips auth when authToken is explicitly null', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: NO_AUTH_TOKEN,
       enableEval: false,
       mcpRoot: null
@@ -276,11 +273,10 @@ describe('MCP numeric input coercion', () => {
 
 describe('MCP auth boundary', () => {
   test('server rejects requests with an incorrect auth token', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: 'correct-token',
       enableEval: false,
       mcpRoot: null
@@ -307,11 +303,10 @@ describe('MCP auth boundary', () => {
   })
 
   test('server rejects requests with no Authorization header when auth is enabled', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: 'correct-token',
       enableEval: false,
       mcpRoot: null
@@ -335,11 +330,10 @@ describe('MCP auth boundary', () => {
   })
 
   test('server accepts requests with authToken: null (auth disabled)', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: null,
       enableEval: false,
       mcpRoot: null
@@ -379,16 +373,15 @@ describe('MCP auth boundary', () => {
 })
 
 // ---------------------------------------------------------------------------
-// GAP-05: MCP session limits — MAX_MCP_SESSIONS=10
+// GAP-05: MCP session limits — MAX_MCP_SESSIONS=10, an idle one makes room
 // ---------------------------------------------------------------------------
 
 describe('MCP session limits', () => {
-  test('server returns 503 when MAX_MCP_SESSIONS is exceeded', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
+  test('an 11th client gets a session, and the one idle longest starts over', async () => {
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       enableEval: false,
       mcpRoot: null
@@ -414,24 +407,20 @@ describe('MCP session limits', () => {
       // Open MAX_MCP_SESSIONS (10) sessions successfully
       for (let i = 0; i < 10; i++) await openSession()
 
-      // The 11th must be rejected with 503. The MCP SDK wraps non-2xx
-      // responses in StreamableHTTPError, so we assert on the error text
-      // rather than on a successful return.
-      const overflow = new Client({ name: 'overflow', version: '0.0.0' })
-      const overflowTransport = new StreamableHTTPClientTransport(
-        new URL(`http://127.0.0.1:${httpPort}/mcp`),
-        { requestInit: { headers: { Authorization: `Bearer ${TEST_AUTH_TOKEN}` } } }
-      )
+      // Every session is idle, so the 11th takes the place of the first.
+      const latest = await openSession()
+      expect((await latest.listTools()).tools.length).toBeGreaterThan(0)
+      // The first one's session is gone: the server answers 404, and the client opens another.
+      const first = sessions[0]
+      if (!first) throw new Error('Missing session')
       let caught: unknown = null
       try {
-        await overflow.connect(overflowTransport)
-        await overflow.listTools()
+        await first.listTools()
       } catch (e) {
         caught = e
       }
       expect(caught).toBeInstanceOf(Error)
-      expect((caught as Error).message).toContain('Too many active MCP sessions')
-      await overflow.close().catch(() => undefined)
+      expect(errorMessage(caught)).toContain('MCP session not found')
     } finally {
       for (const s of sessions) await s.close().catch(() => undefined)
       await handle.close()
@@ -445,13 +434,12 @@ describe('MCP session limits', () => {
 
 describe('Discovery PID liveness', () => {
   test('readDiscoveryFile does not treat a recycled PID as live', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const { getDiscoveryPath } = await import('#mcp/transport/paths')
 
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       enableEval: false,
       mcpRoot: null

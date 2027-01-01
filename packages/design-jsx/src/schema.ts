@@ -1,6 +1,11 @@
 import { mapValues } from 'es-toolkit'
 import * as v from 'valibot'
 
+import {
+  codeExportSchema,
+  codeModuleSchema,
+  MAX_CODE_COMPONENT_SOURCE_LENGTH
+} from '@open-pencil/scene-graph/code-components'
 import { tryParseColor } from '@open-pencil/scene-graph/color'
 import { STICKY_COLORS } from '@open-pencil/scene-graph/generated'
 import {
@@ -8,7 +13,8 @@ import {
   MAX_GRID_LINE,
   MAX_GRID_SPAN,
   MAX_GRID_TRACKS,
-  MAX_LAYOUT_LENGTH
+  MAX_LAYOUT_LENGTH,
+  MAX_SKEW
 } from '@open-pencil/scene-graph/layout'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { MAX_SPEC_SOURCE_LENGTH } from '@open-pencil/scene-graph/specs'
@@ -131,6 +137,7 @@ export const layerPropsSchema = v.object({
   opacity: v.optional(finiteNumberSchema),
   rotate: v.optional(finiteNumberSchema),
   rotation: v.optional(finiteNumberSchema),
+  skew: v.optional(v.pipe(finiteNumberSchema, v.minValue(-MAX_SKEW), v.maxValue(MAX_SKEW))),
   rounded: v.optional(layoutLengthSchema),
   cornerRadius: v.optional(layoutLengthSchema),
   borderRadius: v.optional(layoutLengthSchema),
@@ -337,6 +344,19 @@ const stickyColorSchema = v.pipe(
 export const specPropsSchema = v.object({
   markdown: v.optional(v.pipe(v.string(), v.maxLength(MAX_SPEC_SOURCE_LENGTH))),
   w: v.optional(v.pipe(v.number(), v.gtValue(0), v.maxValue(MAX_LAYOUT_LENGTH))),
+  ...placedOwnLayerPropsSchema.entries
+})
+
+/**
+ * `<CodeComponent>`: the component file's name and text, the props it renders with, and the props
+ * that place it; its sublayers are what the component renders.
+ */
+export const codeComponentPropsSchema = v.object({
+  file: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(255))),
+  source: v.optional(v.pipe(v.string(), v.maxLength(MAX_CODE_COMPONENT_SOURCE_LENGTH))),
+  src: v.optional(codeModuleSchema),
+  export: v.optional(codeExportSchema),
+  props: v.optional(v.record(v.string(), v.unknown())),
   ...placedOwnLayerPropsSchema.entries
 })
 

@@ -1,40 +1,17 @@
-import * as v from 'valibot'
-
 import type { FigUnreadVariable } from '@open-pencil/fig'
 import {
+  claimNewGuid,
   collectionPluginDataNodeChange,
-  easingToKiwi,
-  figmaFormulaFunction,
   parseGuidOrNull,
-  mapUnsupportedExpressionReferences,
-  unsupportedExpressionData,
-  variableAlias,
   variableMetadataNodeChange,
-  safeColor
+  variableValueToKiwi
 } from '@open-pencil/fig/node-change'
 import type { GUID } from '@open-pencil/kiwi/fig'
-import type { NodeChange, VariableDataEntry } from '@open-pencil/kiwi/fig/codec'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
-import type {
-  SceneGraph,
-  SceneNode,
-  VariableFormulaNode,
-  VariableCollectionMode,
-  VariableValue
-} from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, VariableCollectionMode } from '@open-pencil/scene-graph'
 import { fractionalPosition, orderKeyBetween } from '@open-pencil/scene-graph/order-keys'
-import {
-  deletedVariablesOf,
-  modesDefaultFirst,
-  isUnsupportedVariableValue,
-  foldFormula,
-  formulaTypeOf,
-  isEasing,
-  formulaValueType,
-  inferFormulaType,
-  variableFormulaSchema,
-  variableColorExpressionSchema
-} from '@open-pencil/scene-graph/variables'
+import { everyVariableIdOf, modesDefaultFirst } from '@open-pencil/scene-graph/variables'
 
 /**
  * Identity allocation shared by the two writers. The document exporter and the clipboard
@@ -53,9 +30,17 @@ export function assignVariableGuid(
     assignedGuidValues.add(id)
     return own
   }
-  const guid = { sessionID: 0, localID: localIdCounter.value++ }
-  assignedGuidValues.add(`${guid.sessionID}:${guid.localID}`)
-  return guid
+  return claimNewGuid(0, localIdCounter, assignedGuidValues)
+}
+
+export function variableResourceIds(graph: SceneGraph): string[] {
+  return [
+    ...graph.variables.keys(),
+    ...[...graph.variableCollections].flatMap(([collectionId, { modes }]) => [
+      collectionId,
+      ...modes.map(({ modeId }) => modeId)
+    ])
+  ]
 }
 
 export function assignVariableGuids(
@@ -86,11 +71,7 @@ export function assignVariableGuids(
       )
       modeIdToGuid.set(mode.modeId, modeGuid)
     }
-    // Deleted variables are written too, so they keep their GUIDs like the listed ones.
-    for (const varId of [
-      ...col.variableIds,
-      ...deletedVariablesOf(graph, colId).map((item) => item.id)
-    ]) {
+    for (const varId of everyVariableIdOf(graph, colId)) {
       const varGuid = assignVariableGuid(
         varId,
         localIdCounter,
@@ -142,107 +123,8 @@ export function assignSharedStyleGuids(
       assignedGuidValues.add(value)
       continue
     }
-    let guid: GUID
-    do {
-      guid = { sessionID: 1, localID: localIdCounter.value++ }
-    } while (assignedGuidValues.has(`${guid.sessionID}:${guid.localID}`))
-    nodeIdToGuid.set(style.id, guid)
-    assignedGuidValues.add(`${guid.sessionID}:${guid.localID}`)
+    nodeIdToGuid.set(style.id, claimNewGuid(1, localIdCounter, assignedGuidValues))
   }
-}
-
-function variableValueToKiwi(
-  graph: SceneGraph,
-  value: VariableValue,
-  type: string,
-  ids: Map<string, GUID>,
-  modes?: ReadonlyMap<string, GUID>
-): VariableDataEntry {
-  if (isUnsupportedVariableValue(value)) {
-    const data = unsupportedExpressionData(value.value)
-    mapUnsupportedExpressionReferences(
-      data,
-      (_, index) => {
-        const id = value.references[index]
-        return id && graph.variables.has(id) ? variableAlias(graph, id, ids) : undefined
-      },
-      (guid, index) => modes?.get(value.modes[index] ?? '') ?? guid
-    )
-    return data
-  }
-  if (typeof value === 'object' && 'expression' in value && value.expression === 'FORMULA') {
-    const formula = v.parse(variableFormulaSchema, value)
-    if (formula.type !== type) throw new Error('Formula type does not match variable type')
-    return formulaToKiwi(graph, formula.value, ids)
-  }
-  if (typeof value === 'object' && 'expression' in value) {
-    const expression = v.parse(variableColorExpressionSchema, value)
-    if (type !== 'COLOR') throw new Error('Color expression requires a color variable')
-    return {
-      dataType: 'EXPRESSION',
-      resolvedDataType: 'COLOR',
-      value: {
-        expressionValue: {
-          expressionFunction: expression.expression,
-          expressionArguments: [
-            variableValueToKiwi(graph, expression.color, 'COLOR', ids),
-            variableValueToKiwi(graph, expression.opacity, 'FLOAT', ids)
-          ]
-        }
-      }
-    }
-  }
-  if (typeof value === 'object' && 'aliasId' in value)
-    return {
-      value: { alias: variableAlias(graph, value.aliasId, ids) },
-      dataType: 'ALIAS',
-      resolvedDataType: type
-    }
-  if (type === 'COLOR' && typeof value === 'object' && 'r' in value)
-    return { value: { colorValue: safeColor(value) }, dataType: type, resolvedDataType: type }
-  if (type === 'BOOLEAN')
-    return { value: { boolValue: !!value }, dataType: type, resolvedDataType: type }
-  if (type === 'STRING')
-    return {
-      value: { textValue: typeof value === 'string' ? value : JSON.stringify(value) },
-      dataType: type,
-      resolvedDataType: type
-    }
-  if (type === 'EASING' && isEasing(value))
-    return { value: { easingValue: easingToKiwi(value) }, dataType: type, resolvedDataType: type }
-  // A timing is a number of seconds, written as one, as Figma writes it.
-  return {
-    value: { floatValue: Number(value) },
-    dataType: 'FLOAT',
-    resolvedDataType: type === 'TIMING' ? type : 'FLOAT'
-  }
-}
-
-function formulaToKiwi(
-  graph: SceneGraph,
-  node: VariableFormulaNode,
-  ids: Map<string, GUID>
-): VariableDataEntry {
-  const typeOf = (id: string) => graph.variables.get(id)?.type
-  const formulaTypeOfId = (id: string) => formulaTypeOf(typeOf(id))
-  const known = <T>(type: T | undefined) => {
-    if (!type) throw new Error('Formula references a missing variable')
-    return type
-  }
-  return foldFormula<VariableDataEntry>(node, {
-    literal: (value) => variableValueToKiwi(graph, value, formulaValueType(value), ids),
-    reference: (id) => variableValueToKiwi(graph, { aliasId: id }, known(typeOf(id)), ids),
-    operation: (operation, operands) => ({
-      dataType: 'EXPRESSION',
-      resolvedDataType: known(inferFormulaType(operation, formulaTypeOfId)),
-      value: {
-        expressionValue: {
-          expressionFunction: figmaFormulaFunction(operation.operator),
-          expressionArguments: operands
-        }
-      }
-    })
-  })
 }
 
 /**
@@ -289,13 +171,12 @@ export function appendVariableNodeChanges(
       pluginData: collectionPluginDataNodeChange(collection, modeKey),
       key: collection.key,
       version: collection.version,
+      isPublishable: collection.hiddenFromPublishing ? false : undefined,
       ...(collection.deleted ? { isSoftDeleted: true } : {})
     })
-    // Deleted variables follow the listed ones: the file keeps them for the layers bound to them.
-    const variables = [
-      ...collection.variableIds.flatMap((id) => graph.variables.get(id) ?? []),
-      ...deletedVariablesOf(graph, collection.id)
-    ]
+    const variables = everyVariableIdOf(graph, collection.id).flatMap(
+      (id) => graph.variables.get(id) ?? []
+    )
     for (const variable of variables) {
       const id = variable.id
       changes.push({

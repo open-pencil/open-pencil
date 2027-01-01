@@ -9,7 +9,9 @@ import {
   groupIssuesByRule,
   issuesWithin,
   type DesignIssue,
-  type DesignIssueSeverity
+  type DesignIssueSeverity,
+  type IgnoredIssue,
+  type PageCheck
 } from '@/app/editor/design-check/issues'
 import type { DesignCheck } from '@/app/editor/design-check/session'
 import { appPreferences } from '@/app/settings/preferences/store'
@@ -39,6 +41,8 @@ export function useDesignCheckPanel(options: {
 
   const scope = ref<DesignCheckScope>(options.initialScope ?? 'page')
   const visibleSeverities = ref<DesignIssueSeverity[]>([...DESIGN_ISSUE_SEVERITIES])
+  /** Whether findings layers ignore are listed too, dimmed in their rules' groups. */
+  const showIgnored = ref(false)
   /** Explicit open state per rule; suggestions start collapsed, problems start open. */
   const openGroups = reactive(new Map<string, boolean>())
   /** Rows shown per rule once more than the first page was asked for, until the list changes. */
@@ -53,28 +57,32 @@ export function useDesignCheckPanel(options: {
     return current?.pageId === store.state.currentPageId ? current : null
   })
 
-  const scopedIssues = computed<DesignIssue[]>(() => {
-    const pageIssues = snapshot.value?.issues ?? []
-    if (scope.value === 'page') return pageIssues
-    if (scope.value === 'selection') {
-      return issuesWithin(pageIssues, store.graph, store.state.selectedIds)
-    }
-    return documentIssues()
-  })
+  const scopedIssues = computed<DesignIssue[]>(() => inScope((result) => result.issues))
+  const scopedIgnored = computed<IgnoredIssue[]>(() => inScope((result) => result.ignored))
 
-  /** Every checked page's issues, in page order, the current page from its live check. */
-  function documentIssues(): DesignIssue[] {
+  /** One part of the checks in scope: the current page, its selection, or every checked page. */
+  function inScope<T extends { nodeId: string }>(part: (check: PageCheck) => readonly T[]): T[] {
+    const page = snapshot.value ? [...part(snapshot.value)] : []
+    if (scope.value === 'page') return page
+    if (scope.value === 'selection') return issuesWithin(page, store.graph, store.state.selectedIds)
+    return documentChecks().flatMap((result) => part(result))
+  }
+
+  /** Every checked page's result, in page order, the current page from its live check. */
+  function documentChecks(): PageCheck[] {
     const results = check.pages.results.value
-    return store.graph
-      .getPages()
-      .flatMap((page) =>
-        page.id === store.state.currentPageId
-          ? (snapshot.value?.issues ?? [])
-          : (results.get(page.id) ?? [])
-      )
+    return store.graph.getPages().flatMap((page) => {
+      const result = page.id === store.state.currentPageId ? snapshot.value : results.get(page.id)
+      return result ? [result] : []
+    })
   }
 
   const counts = computed(() => countIssues(scopedIssues.value))
+  const ignoredCount = computed(() => scopedIgnored.value.length)
+  // With nothing left to list the filter turns off, and its chip goes until something is ignored.
+  watch(ignoredCount, (count) => {
+    if (count === 0) showIgnored.value = false
+  })
 
   // Groups and rows
 
@@ -86,10 +94,10 @@ export function useDesignCheckPanel(options: {
   const groups = computed<IssueGroupView[]>(() => {
     if (!options.active()) return []
     const context = rowContext()
-    const shown = scopedIssues.value.filter((issue) =>
-      visibleSeverities.value.includes(issue.severity)
-    )
-    return groupIssuesByRule(shown).map((group) =>
+    const visible = (entry: { severity: DesignIssueSeverity }) =>
+      visibleSeverities.value.includes(entry.severity)
+    const ignored = showIgnored.value ? scopedIgnored.value.filter(visible) : []
+    return groupIssuesByRule(scopedIssues.value.filter(visible), ignored).map((group) =>
       issueGroupView(group, isGroupOpen(group) ? rowLimit(group.ruleId) : 0, context)
     )
   })
@@ -132,6 +140,7 @@ export function useDesignCheckPanel(options: {
 
   function clearFilters() {
     visibleSeverities.value = [...DESIGN_ISSUE_SEVERITIES]
+    showIgnored.value = false
   }
 
   // Status
@@ -173,8 +182,20 @@ export function useDesignCheckPanel(options: {
 
   /** Highlights a row's layer on the canvas; layers on other pages are not on screen. */
   function hoverRow(row: IssueRowView | null) {
-    const onCanvas = row && !row.missing && row.issue.pageId === store.state.currentPageId
+    const onCanvas = row && !row.missing && row.pageId === store.state.currentPageId
     check.highlightIssue(onCanvas ? row.issue : null)
+  }
+
+  /** Ignores a row's finding; a row that leaves the list takes its canvas outline with it. */
+  function ignoreRow(row: IssueRowView) {
+    if (!showIgnored.value) hoverRow(null)
+    check.setIgnored([row.target], true)
+  }
+
+  /** Opens a row's layer; an ignored finding is not among the issues a row can focus. */
+  function openRow(row: IssueRowView) {
+    if (row.issue && !row.ignored) void check.openIssue(row.issue)
+    else void check.openLayer(row.target.nodeId)
   }
 
   /** Shows a focused issue's row, such as after a canvas marker click: unfiltered, open, in view. */
@@ -213,6 +234,8 @@ export function useDesignCheckPanel(options: {
     visibleSeverities,
     counts,
     groups,
+    showIgnored,
+    ignoredCount,
     emptyState: empty,
     documentNote,
     loading,
@@ -220,7 +243,9 @@ export function useDesignCheckPanel(options: {
     setGroupOpen,
     clearFilters,
     showMoreRows,
-    hoverRow
+    hoverRow,
+    ignoreRow,
+    openRow
   }
 }
 

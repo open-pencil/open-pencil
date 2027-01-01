@@ -19,6 +19,7 @@ export const LOCALES = [
   'pl',
   'pt-BR',
   'ru',
+  'tr',
   'zh-CN'
 ] as const
 export const DOCUMENT_FORMATS = [
@@ -46,6 +47,7 @@ export const AI_PROVIDERS = [
   'openai-compatible',
   'zai',
   'minimax',
+  'opencode-go',
   'anthropic-compatible',
   'openpencil',
   'harness:pi',
@@ -54,7 +56,8 @@ export const AI_PROVIDERS = [
   'acp:gemini-cli',
   'acp:antigravity',
   'acp:cursor',
-  'acp:grok-build'
+  'acp:grok-build',
+  'acp:opencode'
 ] as const
 
 export type Platform = (typeof PLATFORMS)[number]

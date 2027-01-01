@@ -5,10 +5,12 @@ import { materializeDocument } from '#fig/document/materialize'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
+import { instanceLayerId } from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 const BLACK_FILL: Fill = {
   type: 'SOLID',
@@ -31,7 +33,13 @@ function setup() {
   const boundFill = { fills: [BLACK_FILL], boundVariables: { 'fills/0/color': accent.id } }
   const layer = graph.createNode('RECTANGLE', page, boundFill)
   const instance = graph.createNode('INSTANCE', page)
-  const copy = graph.createNode('RECTANGLE', instance.id, boundFill)
+  // The instance's copy of the layer, named by its path.
+  const copy = graph.createNode(
+    'RECTANGLE',
+    instance.id,
+    boundFill,
+    instanceLayerId(instance.id, [layer.id])
+  )
   return { graph, layer, instance, copy }
 }
 
@@ -66,12 +74,25 @@ test("an instance's copy takes its variable's color", () => {
   expect(copy.fills[0].opacity).toBeCloseTo(0.2)
 })
 
-test('a copy whose fills the instance overrides keeps them as saved', () => {
-  const { graph, instance, copy } = setup()
-  setInstanceOverride(instance.instanceOverrides, instance.id, copy.id, 'fills', copy.fills)
+// Figma draws an instance's overridden bound paint with its variable's color too, whatever color
+// the override saved: a file whose variables changed since shows the new colors there.
+test("a copy whose fills the instance overrides takes its variable's color", () => {
+  const { graph, layer, instance, copy } = setup()
+  setInstanceOverride(instance.instanceOverrides, [layer.id], 'fills', copy.fills)
   applyDocumentPaintBindings(graph, [copy])
-  expect(copy.fills[0].color).toEqual(BLACK_FILL.color)
-  expect(copy.fills[0].opacity).toBe(0.5)
+  expect(copy.fills[0].color).toEqual({ r: 1, g: 1, b: 1, a: 1 })
+  expect(copy.fills[0].opacity).toBeCloseTo(0.2)
+})
+
+test("an instance's own overridden bound paint takes its variable's color", () => {
+  const { graph, instance, copy } = setup()
+  graph.updateNode(instance.id, { fills: copy.fills, boundVariables: copy.boundVariables })
+  const placed = graph.getNode(instance.id)
+  if (!placed) throw new Error('instance')
+  setInstanceOverride(placed.instanceOverrides, [], 'fills', placed.fills)
+  applyDocumentPaintBindings(graph, [placed])
+  expect(placed.fills[0].color).toEqual({ r: 1, g: 1, b: 1, a: 1 })
+  expect(placed.fills[0].opacity).toBeCloseTo(0.2)
 })
 
 /** A fill bound to the Accent variable, saved with its Light color. */
@@ -83,7 +104,7 @@ const boundFill = (color: Color, opacity: number) => ({
   colorVar: { dataType: 'ALIAS', value: { alias: { guid: guid(4) } } }
 })
 
-test('a read gives an instance copy its variable color in the instance mode, other bound paints keep theirs', () => {
+test('a read gives instance copies their variable color in the instance mode, the component its saved one', () => {
   const instance = (id: number, position: string, fields: Partial<NodeChange> = {}): NodeChange =>
     ({
       guid: guid(id),
@@ -97,8 +118,7 @@ test('a read gives an instance copy its variable color in the instance mode, oth
       ...fields
     }) as NodeChange
   const { graph, sources } = materializeDocument([
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+    ...pageRecords({ document: 1, page: 2 }),
     {
       guid: guid(3),
       type: 'VARIABLE_SET',
@@ -157,5 +177,5 @@ test('a read gives an instance copy its variable color in the instance mode, oth
     graph.getChildren(sources.get(`1:${instanceId}`) ?? '')[0]?.id
   expect(fill('1:6')).toMatchObject({ color: { r: 0, g: 1, b: 0, a: 1 }, opacity: 1 })
   expect(fill(copyIn(7))).toMatchObject({ color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 0.5 })
-  expect(fill(copyIn(8))).toMatchObject({ color: { r: 1, g: 1, b: 0, a: 1 }, opacity: 1 })
+  expect(fill(copyIn(8))).toMatchObject({ color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 0.5 })
 })

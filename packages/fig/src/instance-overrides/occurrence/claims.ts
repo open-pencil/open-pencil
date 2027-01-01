@@ -1,4 +1,5 @@
 import { cloneRecord } from '#fig/node-change/clone'
+import { claimedInteractionRecords } from '#fig/node-change/interactions/merge'
 import { claimedVariableMaps } from '#fig/node-change/variable/bindings'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
@@ -110,12 +111,12 @@ function applyPropertyClaim(
   target: InstanceOccurrence,
   layer: PropertyLayer
 ): void {
-  // An outer owner's assignment supersedes this owner's explicit value for the same field.
+  // An assignment by this owner or an outer one supersedes the explicit value for the same field.
   const bound = assignedFields.get(target)
   const retained = Object.fromEntries(
     Object.entries(layer.props).filter(([field]) => {
       const rank = bound?.get(field)
-      return rank === undefined || rank >= ownerRank
+      return rank === undefined || rank > ownerRank
     })
   )
   yieldToInheritedTextStyle(target, retained, index.textStyle)
@@ -125,10 +126,12 @@ function applyPropertyClaim(
   completeClearedStyleClaim(target, retained, index.sources.get(target.sourceId))
   declareVariableBindingUnits(target, retained)
   invalidateInheritedTextData(target.properties, retained)
+  const claimed = cloneRecord(retained)
   Object.assign(
     target.properties,
-    cloneRecord(retained),
-    claimedVariableMaps(target.properties, retained as NodeChange)
+    claimed,
+    claimedVariableMaps(target.properties, retained as NodeChange),
+    claimedInteractionRecords(target.properties, claimed)
   )
   if ('name' in retained) {
     target.hasOwnName = true

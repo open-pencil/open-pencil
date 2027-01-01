@@ -2,13 +2,14 @@ import type { Editor } from '@open-pencil/core'
 import { DEFAULT_TEXT_HEIGHT, DEFAULT_TEXT_WIDTH } from '@open-pencil/core/constants'
 import type { NodeType, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import { generatedFrameText, SHAPE_WITH_TEXT_SIZE } from '@open-pencil/scene-graph/generated'
+import { SHAPE_WITH_TEXT_SIZE } from '@open-pencil/scene-graph/generated'
 import Matrix from '@open-pencil/scene-graph/matrix'
 
 import { findDrawParent } from '#vue/shared/input/drop-target'
 import { gridRounding } from '#vue/shared/input/snap/resolve'
 import { TOOL_TO_NODE } from '#vue/shared/input/types'
 import type { DragDraw, DragState } from '#vue/shared/input/types'
+import { startTyping } from '#vue/shared/input/typing'
 
 /** Maps canvas points into the axes of the parent a layer is drawn in. */
 export function parentSpace(editor: Editor, parentId: string): DragDraw['toLocal'] {
@@ -21,6 +22,18 @@ export function parentSpace(editor: Editor, parentId: string): DragDraw['toLocal
   }
 }
 
+/**
+ * Where a layer drawn from a press goes: its parent, the press in that parent's axes, and the
+ * rounding both its corners take, since Figma draws layers on whole pixels.
+ */
+export function drawOrigin(type: NodeType, cx: number, cy: number, editor: Editor) {
+  const parentId = findDrawParent(cx, cy, type, editor)
+  const toLocal = parentSpace(editor, parentId)
+  const snap = gridRounding(editor)
+  const local = toLocal(cx, cy)
+  return { parentId, toLocal, snap, start: { x: snap(local.x), y: snap(local.y) } }
+}
+
 function startDraw(
   type: NodeType,
   label: string,
@@ -30,12 +43,7 @@ function startDraw(
   setDrag: (d: DragState) => void
 ) {
   editor.undo.beginBatch(label)
-  const parentId = findDrawParent(cx, cy, type, editor)
-  const toLocal = parentSpace(editor, parentId)
-  // Figma rounds both corners of a drawn layer to whole pixels.
-  const snap = gridRounding(editor)
-  const local = toLocal(cx, cy)
-  const start = { x: snap(local.x), y: snap(local.y) }
+  const { parentId, toLocal, snap, start } = drawOrigin(type, cx, cy, editor)
   const nodeId = editor.createShape(type, start.x, start.y, 0, 0, parentId)
   if (type === 'TEXT') editor.graph.updateNode(nodeId, { text: '' })
   editor.select([nodeId])
@@ -118,12 +126,6 @@ function settleDrawnSize(preview: ReturnType<Editor['beginNodePreview']>, node: 
     preview.update(node.id, { width: 100, height: 100 })
   }
   return clicked
-}
-
-/** A new text, or a new shape's label, takes typing at once, as in FigJam. */
-function startTyping(editor: Editor, node: SceneNode) {
-  const typed = node.type === 'TEXT' ? node : generatedFrameText(editor.graph, node)
-  if (typed) editor.startTextEditing(typed.id)
 }
 
 function createDraw(

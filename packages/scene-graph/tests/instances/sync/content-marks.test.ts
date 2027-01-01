@@ -8,6 +8,7 @@ import {
   rememberPaintOkHCL
 } from '@open-pencil/scene-graph/color'
 import { readIcon, readIconTint, withIcon, withIconTint } from '@open-pencil/scene-graph/icons'
+import { parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import {
   createShaderPaint,
@@ -15,23 +16,19 @@ import {
   withShaderPaints,
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const BLUE = { r: 0, g: 0, b: 1, a: 1 }
 const AURORA: ShaderPreset = { components: [{ type: 'Aurora' }] }
 const SWIRL: ShaderPreset = { components: [{ type: 'Swirl' }] }
 
-function must<T>(value: T | null | undefined, what: string): T {
-  if (value === null || value === undefined) throw new Error(`Missing ${what}`)
-  return value
-}
-
 function mark(
   graph: SceneGraph,
   node: SceneNode,
   changes: (node: SceneNode) => Partial<SceneNode>
 ) {
-  graph.updateNode(node.id, changes(must(graph.getNode(node.id), node.name)))
+  graph.updateNode(node.id, changes(expectDefined(graph.getNode(node.id), node.name)))
 }
 
 /** A Button whose Icon frame draws `lucide:home` with one tinted path, and a Swatch shader. */
@@ -51,9 +48,9 @@ function button() {
   const { paint, shader } = createShaderPaint(AURORA)
   const swatch = graph.createNode('RECTANGLE', component.id, { name: 'Swatch', fills: [paint] })
   mark(graph, swatch, (node) => ({ pluginData: withShaderPaints(node, [paint], [shader]) }))
-  const instance = must(graph.createInstance(component.id, page), 'instance')
+  const instance = expectDefined(graph.createInstance(component.id, page), 'instance')
   const copyOf = (name: string, of: SceneNode = instance) =>
-    must(
+    expectDefined(
       [...graph.getAllNodes()].find(
         (node) => node.name === name && graph.isDescendant(node.id, of.id)
       ),
@@ -61,8 +58,9 @@ function button() {
     )
   /** The copy overrides `fields`, as an edit inside the instance records it. */
   const override = (copy: SceneNode, changes: Partial<SceneNode>) => {
-    for (const field of Object.keys(changes))
-      setInstanceOverride(instance.instanceOverrides, instance.id, copy.id, field)
+    const path = expectDefined(parseInstanceLayerId(copy.id), `path of ${copy.name}`).path
+    for (const [field, value] of Object.entries(changes))
+      setInstanceOverride(instance.instanceOverrides, path, field, value)
     graph.updateNode(copy.id, changes)
   }
   return { graph, component, icon, path, swatch, shader, instance, copyOf, override }
@@ -78,7 +76,10 @@ describe('content marks in instance sync', () => {
 
   test('paint marks follow their paints, and a copy that overrides one list keeps its own', () => {
     const { graph, component, path, instance, copyOf, override } = button()
-    const other = must(graph.createInstance(component.id, graph.getPages()[0].id), 'instance')
+    const other = expectDefined(
+      graph.createInstance(component.id, graph.getPages()[0].id),
+      'instance'
+    )
     const copy = copyOf('path')
     override(copy, {
       fills: [colorToFill(BLUE)],
@@ -107,7 +108,10 @@ describe('content marks in instance sync', () => {
 
   test('a shader follows the component unless the copy has fills of its own', () => {
     const { graph, component, swatch, shader, instance, copyOf, override } = button()
-    const other = must(graph.createInstance(component.id, graph.getPages()[0].id), 'instance')
+    const other = expectDefined(
+      graph.createInstance(component.id, graph.getPages()[0].id),
+      'instance'
+    )
     const own = createShaderPaint(SWIRL)
     const copy = copyOf('Swatch')
     override(copy, {
@@ -138,15 +142,16 @@ describe('content marks in instance sync', () => {
     })
     const icon = graph.createNode('FRAME', slot.id, { name: 'Icon' })
     mark(graph, icon, (node) => ({ pluginData: withIcon(node, { name: 'lucide:home' }) }))
-    const owned = must(graph.createInstance(component.id, page), 'instance')
+    const owned = expectDefined(graph.createInstance(component.id, page), 'instance')
     graph.updateNode(owned.id, { componentPropertyAssignments: { 'card:body': '' } })
-    const plain = must(graph.createInstance(component.id, page), 'instance')
+    const plain = expectDefined(graph.createInstance(component.id, page), 'instance')
 
     mark(graph, icon, (node) => ({ pluginData: withIcon(node, { name: 'lucide:star' }) }))
     graph.syncInstances(component.id)
 
     const iconIn = (instance: SceneNode) =>
-      readIcon(must(graph.getChildren(graph.getChildren(instance.id)[0].id)[0], 'icon'))?.name
+      readIcon(expectDefined(graph.getChildren(graph.getChildren(instance.id)[0].id)[0], 'icon'))
+        ?.name
     expect(iconIn(owned)).toBe('lucide:home')
     expect(iconIn(plain)).toBe('lucide:star')
   })
@@ -157,10 +162,10 @@ describe('content marks in instance sync', () => {
     const star = graph.createNode('COMPONENT', page, { name: 'Star' })
     const heart = graph.createNode('COMPONENT', page, { name: 'Heart' })
     const menu = graph.createNode('COMPONENT', page, { name: 'Menu' })
-    const entry = must(graph.createInstance(star.id, menu.id), 'entry')
+    const entry = expectDefined(graph.createInstance(star.id, menu.id), 'entry')
     mark(graph, entry, (node) => ({ pluginData: withIcon(node, { name: 'lucide:star' }) }))
-    const instance = must(graph.createInstance(menu.id, page), 'instance')
-    const copy = must(graph.getChildren(instance.id)[0], 'copy')
+    const instance = expectDefined(graph.createInstance(menu.id, page), 'instance')
+    const copy = expectDefined(graph.getChildren(instance.id)[0], 'copy')
     graph.swapInstanceComponent(copy.id, heart.id)
     mark(graph, copy, (node) => ({ pluginData: withIcon(node, { name: 'lucide:heart' }) }))
 
@@ -168,7 +173,7 @@ describe('content marks in instance sync', () => {
     mark(graph, entry, (node) => ({ pluginData: withListingPart(node, 'label') }))
     graph.syncInstances(menu.id)
 
-    const swapped = must(graph.getNode(copy.id), 'swapped copy')
+    const swapped = expectDefined(graph.getNode(copy.id), 'swapped copy')
     expect(swapped.componentId).toBe(heart.id)
     expect(readIcon(swapped)?.name).toBe('lucide:heart')
     expect(readListingPart(swapped)).toBe('label')

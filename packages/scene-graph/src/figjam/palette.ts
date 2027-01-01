@@ -2,6 +2,7 @@ import { omit } from 'es-toolkit'
 
 import { parseColor } from '../color'
 import { BLACK, WHITE } from '../constants'
+import { isVisibleNonZeroPaint } from '../paints/shows'
 import type { Color } from '../primitives'
 import type { Fill, SceneNode, Stroke } from '../types'
 
@@ -254,9 +255,7 @@ export function figJamSectionTitleColors(
   section: Pick<SceneNode, 'strokes'>,
   colorOf: (stroke: Stroke, index: number) => Color = (stroke) => stroke.color
 ): { strokeIndex: number; background: Color; lightText: boolean } | null {
-  const strokeIndex = section.strokes.findLastIndex(
-    (stroke) => stroke.visible && stroke.opacity > 0
-  )
+  const strokeIndex = section.strokes.findLastIndex(isVisibleNonZeroPaint)
   const outline = section.strokes.at(strokeIndex)
   if (strokeIndex === -1 || !outline) return null
   const color = colorOf(outline, strokeIndex)
@@ -420,7 +419,7 @@ export function figJamSectionColorFields(
  * transparent ones, which show nothing.
  */
 function drawnPaint<P extends Fill>(paints: readonly P[]): P | undefined {
-  return paints.findLast((paint) => paint.visible && paint.opacity > 0)
+  return paints.findLast(isVisibleNonZeroPaint)
 }
 
 /** The palette colour a section is painted, by its tint. */

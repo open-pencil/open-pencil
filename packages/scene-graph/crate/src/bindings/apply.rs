@@ -1,21 +1,13 @@
 //! A layer's bound values written into its record, for consumers that read records rather than
 //! scene graph layers, as Figler's effective records did.
 
+use std::borrow::Cow;
+
 use open_pencil_fig::model::{self, NodeChange, Number, NumberUnits};
 
 use super::fields::{EffectProperty, Field, Target};
 use super::passes::BoundValue;
-use crate::records::is_modeled_effect;
-use crate::variables::Color;
-
-fn kiwi_color(color: Color) -> model::Color {
-    model::Color {
-        r: color.r,
-        g: color.g,
-        b: color.b,
-        a: color.a,
-    }
-}
+use crate::records::{UNSIZED_LAYER_SIDE, is_modeled_effect};
 
 /// The record's effects that the scene graph models, by the index bindings name them by.
 fn modeled_effect(record: &mut NodeChange, index: usize) -> Option<&mut model::Effect> {
@@ -30,13 +22,16 @@ fn set_number(record: &mut NodeChange, field: Field, value: f64) {
     match field {
         Field::Opacity => record.set_opacity(Some(value)),
         Field::Width | Field::Height => {
-            if let Some(size) = record.size_mut() {
-                if field == Field::Width {
-                    size.x = value;
-                } else {
-                    size.y = value;
-                }
+            let mut size = record.size().cloned().unwrap_or(model::Vector {
+                x: UNSIZED_LAYER_SIDE,
+                y: UNSIZED_LAYER_SIDE,
+            });
+            if field == Field::Width {
+                size.x = value;
+            } else {
+                size.y = value;
             }
+            record.set_size(Some(size));
         }
         // A position is the matrix's translation only where the layer is not rotated.
         Field::X | Field::Y => {
@@ -79,9 +74,12 @@ fn set_number(record: &mut NodeChange, field: Field, value: f64) {
 /// Writes the values a layer's bindings give it into its record: the fields, paint colors, and
 /// effect properties the scene graph would show. A bound font weight, rotation, or size limit is
 /// left to the consumer, since no record field takes it as a number.
-pub fn apply(record: &mut NodeChange, values: &[(Target, BoundValue)]) {
+pub fn apply<'a>(
+    record: &mut NodeChange,
+    values: impl IntoIterator<Item = (Target, Cow<'a, BoundValue>)>,
+) {
     for (target, value) in values {
-        match (*target, value) {
+        match (target, &*value) {
             (Target::Field(Field::Visible), BoundValue::Boolean(visible)) => {
                 record.set_visible(Some(*visible));
             }
@@ -108,7 +106,7 @@ pub fn apply(record: &mut NodeChange, values: &[(Target, BoundValue)]) {
             (Target::Field(field), BoundValue::Number(value)) => set_number(record, field, *value),
             (Target::Paint { list, index }, BoundValue::Paint { color, opacity }) => {
                 if let Some(paint) = list.of_mut(record).and_then(|paints| paints.get_mut(index)) {
-                    paint.color = Some(kiwi_color(*color));
+                    paint.color = Some((*color).into());
                     paint.opacity = Some(*opacity);
                 }
             }
@@ -118,7 +116,7 @@ pub fn apply(record: &mut NodeChange, values: &[(Target, BoundValue)]) {
                 };
                 match (property, value) {
                     (EffectProperty::Color, BoundValue::Color(color)) => {
-                        effect.color = Some(kiwi_color(*color));
+                        effect.color = Some((*color).into());
                     }
                     (EffectProperty::Radius, BoundValue::Number(radius)) => {
                         effect.radius = Some(*radius);
@@ -150,6 +148,23 @@ pub fn apply(record: &mut NodeChange, values: &[(Target, BoundValue)]) {
 mod tests {
     use super::*;
     use crate::bindings::PaintList;
+    use crate::variables::Color;
+
+    #[test]
+    fn sizes_an_unsized_record_from_the_side_the_reader_counts_it_as() {
+        let mut record = NodeChange::default();
+        apply(
+            &mut record,
+            [(
+                Target::Field(Field::Height),
+                Cow::Owned(BoundValue::Number(20.0)),
+            )],
+        );
+        assert_eq!(
+            record.size().map(|size| (size.x, size.y)),
+            Some((UNSIZED_LAYER_SIDE, 20.0))
+        );
+    }
 
     #[test]
     fn writes_fields_paints_and_text_into_the_record() {
@@ -160,39 +175,42 @@ mod tests {
             characters: Some("old".to_owned()),
             ..Default::default()
         }));
+        let values = [
+            (Target::Field(Field::Width), BoundValue::Number(24.0)),
+            (Target::Field(Field::PaddingLeft), BoundValue::Number(8.0)),
+            (Target::Field(Field::Opacity), BoundValue::Number(0.5)),
+            (
+                Target::Field(Field::LineHeight),
+                BoundValue::Length {
+                    value: 20.0,
+                    unit: "PIXELS",
+                },
+            ),
+            (
+                Target::Paint {
+                    list: PaintList::Fills,
+                    index: 0,
+                },
+                BoundValue::Paint {
+                    color: Color {
+                        r: 0.0,
+                        g: 0.0,
+                        b: 1.0,
+                        a: 1.0,
+                    },
+                    opacity: 0.5,
+                },
+            ),
+            (
+                Target::Field(Field::Text),
+                BoundValue::Text("new".to_owned()),
+            ),
+        ];
         apply(
             &mut record,
-            &[
-                (Target::Field(Field::Width), BoundValue::Number(24.0)),
-                (Target::Field(Field::PaddingLeft), BoundValue::Number(8.0)),
-                (Target::Field(Field::Opacity), BoundValue::Number(0.5)),
-                (
-                    Target::Field(Field::LineHeight),
-                    BoundValue::Length {
-                        value: 20.0,
-                        unit: "PIXELS",
-                    },
-                ),
-                (
-                    Target::Paint {
-                        list: PaintList::Fills,
-                        index: 0,
-                    },
-                    BoundValue::Paint {
-                        color: Color {
-                            r: 0.0,
-                            g: 0.0,
-                            b: 1.0,
-                            a: 1.0,
-                        },
-                        opacity: 0.5,
-                    },
-                ),
-                (
-                    Target::Field(Field::Text),
-                    BoundValue::Text("new".to_owned()),
-                ),
-            ],
+            values
+                .iter()
+                .map(|(target, value)| (*target, Cow::Borrowed(value))),
         );
         assert_eq!(
             record.size().map(|size| (size.x, size.y)),

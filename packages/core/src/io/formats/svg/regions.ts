@@ -5,7 +5,7 @@ import {
   regionSVGPaths
 } from '@open-pencil/scene-graph/vector-network'
 
-import { drawnFills, paintFillOpacity, type SVGExportContext } from './defs'
+import { drawnFills, type SVGExportContext } from './defs'
 import { svg, type SVGNode } from './node'
 import { geometryBlobToSVGPath } from './paths'
 
@@ -24,11 +24,12 @@ export interface FillOutlines {
 
 /**
  * A vector's filled outlines as the canvas draws them. Regions with paints of their own fill
- * their outlines from the fill geometry when it has one per region, or else their traced loops.
+ * their outlines from the fill geometry when it has one per region, or else their traced loops, as
+ * do the regions of a vector without fill geometry.
  */
 export function fillOutlines(node: SceneNode): FillOutlines | null {
   const network = node.vectorNetwork
-  if (network && hasRegionFills(network)) {
+  if (network?.regions.length && (hasRegionFills(network) || node.fillGeometry.length === 0)) {
     const traced = !fillGeometryMatchesRegions(node.fillGeometry, network)
     const paths = traced
       ? regionSVGPaths(network)
@@ -70,11 +71,11 @@ function paintedOutline(
     ctx
   )
   if (drawn.length === 0) return [svg('path', { ...attrs, fill: 'none' })]
-  return drawn.map(({ fill, paint }, index) =>
+  return drawn.map(({ paint, opacity }, index) =>
     svg('path', {
       ...attrs,
       fill: paint,
-      'fill-opacity': paintFillOpacity(fill, ctx.colors),
+      'fill-opacity': opacity,
       stroke: index === drawn.length - 1 ? attrs.stroke : 'none'
     })
   )

@@ -1,7 +1,7 @@
 /** @jsxImportSource @open-pencil/design-jsx */
 import { describe, expect, test } from 'bun:test'
 
-import { Frame, Paragraph, Span, Text, solid, type TreeNode } from '#design-jsx/index'
+import { Frame, Instance, Paragraph, Span, Text, solid, type TreeNode } from '#design-jsx/index'
 
 describe('JSX runtime', () => {
   test('builds the same tree as the element functions', () => {
@@ -12,6 +12,12 @@ describe('JSX runtime', () => {
     )
     expect(tree).toEqual(
       Frame({ w: 320, p: 16, fill: solid('#FFFFFF'), children: [Text({ children: 'Hello' })] })
+    )
+  })
+
+  test('types the instance tag as the Instance element', () => {
+    expect(<instance of="Pill" size="lg" properties={{ mask: 'circle' }} />).toEqual(
+      Instance({ of: 'Pill', size: 'lg', properties: { mask: 'circle' } })
     )
   })
 
@@ -37,6 +43,25 @@ describe('JSX runtime', () => {
       </Frame>
     )
     expect(tree.children).toEqual([Text({ children: 'One' }), Text({ children: 'Two' })])
+  })
+
+  test('types the links and letter case of characters and the ticks of a checklist', () => {
+    const tree = (
+      <Text>
+        <Paragraph list="checklist" checked>
+          <Span href="https://example.com" textCase="small_caps">
+            Ship
+          </Span>
+        </Paragraph>
+      </Text>
+    )
+    expect(tree.children).toEqual([
+      Paragraph({
+        list: 'checklist',
+        checked: true,
+        children: [Span({ href: 'https://example.com', textCase: 'small_caps', children: 'Ship' })]
+      })
+    ])
   })
 
   test('builds rich text from spans and paragraphs', () => {

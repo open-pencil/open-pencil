@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 
 import type * as AppTabs from '@/app/tabs'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { allowAppBoot, APP_BOOT_TIMEOUT_MS, expect, test, openEditor } from '#tests/e2e/fixtures'
+import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 import { testPath } from '#tests/helpers/paths'
 const FIXTURE = 'gold-preview.fig'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
@@ -41,14 +41,20 @@ test('documents closed in tabs are released', async ({ page }) => {
   await page.route(`**/__fixtures/${FIXTURE}`, (route) =>
     route.fulfill({ path: testPath('fixtures', FIXTURE) })
   )
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  // What is released does not depend on the document's fonts: an empty Fontsource catalog lets
+  // each copy finish preparing without downloading them.
+  await mockFontsource(page, [])
+  await openEditor(page)
   const cdp = await page.context().newCDPSession(page)
   await page.evaluate(() => Reflect.set(window, '__closedGraphs', []))
 
   // The first document replaces the empty startup tab and stays open while others close.
   await openFixtureInNewTab(page)
-  await expect.poll(() => activeTabRenderers(page)).toBeGreaterThan(0)
+  // A tab starts an editor of its own, canvas and all, within the app's startup budget.
+  allowAppBoot()
+  await expect
+    .poll(() => activeTabRenderers(page), { timeout: APP_BOOT_TIMEOUT_MS })
+    .toBeGreaterThan(0)
   const remainingRenderers = await activeTabRenderers(page)
 
   for (let cycle = 0; cycle < 3; cycle++) {
@@ -77,5 +83,8 @@ test('documents closed in tabs are released', async ({ page }) => {
     )
     .toBe(0)
   // The remaining tab's canvas remounts when it becomes active again.
-  await expect.poll(() => activeTabRenderers(page)).toBe(remainingRenderers)
+  allowAppBoot()
+  await expect
+    .poll(() => activeTabRenderers(page), { timeout: APP_BOOT_TIMEOUT_MS })
+    .toBe(remainingRenderers)
 })

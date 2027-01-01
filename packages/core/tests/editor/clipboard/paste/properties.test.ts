@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { withResolvableLinks } from '#core/editor/clipboard/paste/properties'
 
@@ -11,7 +12,7 @@ const RED = colorToFill('#ff0000')
 const GREEN = colorToFill('#00ff00')
 
 function setup() {
-  const editor = createEditor()
+  const editor = openTestEditor()
   const pageId = editor.graph.getPages()[0].id
   const source = editor.graph.createNode('RECTANGLE', pageId, {
     name: 'Source',
@@ -132,6 +133,25 @@ describe('paste properties', () => {
     expect(fillOf(editor, target.id)).toEqual(RED.color)
   })
 
+  test('a frame keeps its own auto layout version when it takes another frame’s layout', async () => {
+    const { editor, pageId } = setup()
+    const legacy = editor.graph.createNode('FRAME', pageId, {
+      layoutMode: 'HORIZONTAL',
+      paddingLeft: 9,
+      shrinksPastPadding: true
+    })
+    const current = editor.graph.createNode('FRAME', pageId, { width: 120, height: 90 })
+    const { snapshot } = await copyProperties(editor, [legacy.id])
+    editor.select([current.id])
+    await editor.pastePropertiesFromSnapshot(snapshot)
+    const pasted = getNodeOrThrow(editor.graph, current.id)
+    expect([pasted.layoutMode, pasted.paddingLeft, pasted.shrinksPastPadding]).toEqual([
+      'HORIZONTAL',
+      9,
+      false
+    ])
+  })
+
   test('variable bindings of the pasted fields replace the target’s and keep the rest', async () => {
     const { editor, source, target } = setup()
     const tokens = editor.graph.createCollection('Tokens')
@@ -170,7 +190,7 @@ describe('paste properties', () => {
 
 describe('paste properties on text', () => {
   function textSetup() {
-    const editor = createEditor()
+    const editor = openTestEditor()
     const pageId = editor.graph.getPages()[0].id
     const styled = editor.graph.createNode('TEXT', pageId, {
       text: 'Styled',

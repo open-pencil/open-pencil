@@ -1,5 +1,3 @@
-import { filename } from 'pathe/utils'
-
 import {
   compileTailwindCSS,
   htmlToDesignDocument,
@@ -24,14 +22,14 @@ import {
   networkResourceFetch,
   pageResourceFetch
 } from '#core/io/remote'
-import type { IOFormatAdapter } from '#core/io/types'
 import { faceStyleName } from '#core/text/font/names'
 
 import { createMarkedComponents } from './components'
 import { registerFallbackFont, registerLayerFonts, resolvePageFontFamilies } from './fonts'
-import { HTML_IMPORT_VIEWPORT, sceneGraphFromStyledHTML } from './layers'
+import { sceneGraphFromStyledHTML } from './layers'
 import { htmlImportPageName } from './naming'
 import { pageFaceFiles } from './page-fonts'
+import { HTML_IMPORT_VIEWPORT } from './viewport'
 
 export interface ReadHTMLOptions {
   /** A stylesheet applied after the document's own `<style>` blocks. */
@@ -221,32 +219,9 @@ export async function readHTMLDocument(
     matchIcon: options.matchIcon,
     theme: options.variables && theme(options.variables.collection),
     createComponents: options.components ? createMarkedComponents : undefined,
-    pageWindow: options.framed ? (options.viewport ?? HTML_IMPORT_VIEWPORT) : undefined
+    pageWindow: options.framed ? (options.viewport ?? HTML_IMPORT_VIEWPORT) : undefined,
+    // A page read from the web keeps its address; one from disk has none to keep.
+    pageURL: isWebPage(baseURL) ? baseURL : undefined
   })
   return { styled, graph }
-}
-
-/**
- * Reads HTML files where the HTML engine can load, as in the CLI and the MCP server. It does not
- * match inline SVG to icons by how it draws, so opening a page asks no icon service; SVG the page
- * names with `data-icon` is still that icon. `readHTMLDocument` with a matcher matches, as
- * `openpencil import` passes one.
- */
-export const headlessHTMLReader: IOFormatAdapter<'html'> = {
-  id: 'html',
-  label: 'HTML',
-  role: 'interchange-document',
-  category: 'document',
-  extensions: ['html', 'htm'],
-  mimeTypes: ['text/html'],
-  support: { readDocument: true },
-  async readDocument(input) {
-    const { graph } = await readHTMLDocument(new TextDecoder().decode(input.data), {
-      pageName: input.name ? filename(input.name) : undefined,
-      readAsset: input.readAsset
-        ? async (path) => (await input.readAsset?.(path)) ?? null
-        : undefined
-    })
-    return { graph, sourceFormat: 'html' }
-  }
 }

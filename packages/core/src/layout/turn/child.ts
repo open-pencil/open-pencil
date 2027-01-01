@@ -1,5 +1,6 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getNodeWorldBounds } from '@open-pencil/scene-graph/coordinate'
+import { type Turn, turnOf } from '@open-pencil/scene-graph/layout'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
@@ -11,9 +12,7 @@ import {
   getTextMeasurer,
   measureAutoWidthText,
   measureTextForLayout
-} from '#core/layout/text-measurement'
-
-import { type Turn, turnOf } from './kind'
+} from '#core/layout/text/measurement'
 
 type Size = Pick<SceneNode, 'width' | 'height'>
 type Limits = Pick<SceneNode, 'minWidth' | 'maxWidth' | 'minHeight' | 'maxHeight'>
@@ -33,6 +32,7 @@ function swappedLimits(child: SceneNode): Limits {
 
 const AS_LEAF = {
   rotation: 0,
+  skew: 0,
   flipX: false,
   flipY: false,
   layoutMode: 'NONE',
@@ -74,6 +74,7 @@ function turnedBounds(child: SceneNode, size: Size): Rect {
     width: size.width,
     height: size.height,
     rotation: child.rotation,
+    skew: child.skew,
     flipX: child.flipX,
     flipY: child.flipY
   })

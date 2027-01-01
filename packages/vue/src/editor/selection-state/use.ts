@@ -1,5 +1,6 @@
 import { computed } from 'vue'
 
+import { takesSkew } from '@open-pencil/core/geometry'
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import {
   canCreateSlot as canBecomeSlot,
@@ -32,6 +33,8 @@ export function useSelectionState() {
   const selectedNodeType = computed(() => selectedNode.value?.type ?? null)
 
   const isInstance = computed(() => selectedNodeType.value === 'INSTANCE')
+  /** Whether the selected layer is a code component, which detaches as an instance does. */
+  const isCodeComponent = computed(() => selectedNodeType.value === 'COMPONENT_RENDER')
   /** Whether the selection holds an icon, which can be detached into plain artwork. */
   const isIcon = useSceneComputed(() => editor.getSelectedNodes().some((node) => readIcon(node)))
   const isComponent = computed(() => selectedNodeType.value === 'COMPONENT')
@@ -71,6 +74,12 @@ export function useSelectionState() {
     () => selectedIds.value.size > 0 && editor.canUngroupSelection()
   )
 
+  /** Whether every selected layer can be laid on an isometric face. */
+  const canLayIsometric = useSceneComputed(() => {
+    const nodes = editor.getSelectedNodes()
+    return nodes.length > 0 && nodes.every((node) => takesSkew(editor.graph, node))
+  })
+
   /** Whether the selection holds layers the Auto Arrange layouts take. */
   const canAutoArrange = useSceneComputed(() => editor.canAutoArrangeNodes([...selectedIds.value]))
 
@@ -82,6 +91,7 @@ export function useSelectionState() {
     selectedCount,
     selectedNodeType,
     isInstance,
+    isCodeComponent,
     isIcon,
     isComponent,
     isGroup,
@@ -89,6 +99,7 @@ export function useSelectionState() {
     canCreateSlot,
     canUngroup,
     canAutoArrange,
+    canLayIsometric,
     thumbnailAction
   }
 }

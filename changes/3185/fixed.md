@@ -1,0 +1,1 @@
+- Icons in older `.pen` files draw as icons instead of their names in text.

@@ -11,35 +11,33 @@ import { createServer, type Plugin } from 'vite'
 
 import { COMPONENT_ATTRIBUTES } from '@open-pencil/dom-css/scene-graph'
 
+import { installBrowserGlobals } from '../dom/globals'
 import {
   createKitMarks,
   type KitAbout,
   type KitInstances,
   type KitMarks,
   type KitModules,
-  type KitSources
+  type KitSources,
+  type RenderRequest
 } from '../kit'
+import { loadModules } from '../served/load'
+import { kitModulesPlugin } from '../served/modules'
+import { renderReply } from '../served/reply'
 import { kitInstancesPlugin } from './instances'
-import { installBrowserGlobals, mountedMarkup } from './mount'
+import { mountedMarkup } from './mount'
 import { markedRadixPlugin } from './radix'
 
 /** The packages the page, the kit, and the mount must share one copy of. */
 const REACT = ['react', 'react-dom'] as const
 
-/** What the worker is asked to render: the page module, the kit's sources, and what it is. */
-export interface RenderRequest {
-  page: string
-  sources: KitSources
-  about: KitAbout
-  /** The module of the kit's `INSTANCES`, when its uses of components are to be instances. */
-  instances?: string
-}
-
-/** What the worker posts back: the page's markup, or why it could not render it. */
-export type RenderReply = { html: string } | { error: string }
-
 type KitPage = {
-  default: (marks: KitMarks, modules: KitModules, about: KitAbout) => ReactElement
+  default: (
+    marks: KitMarks,
+    modules: KitModules,
+    about: KitAbout,
+    stories: KitModules
+  ) => ReactElement
 }
 
 function isKitPage(module: Record<string, unknown>): module is KitPage {
@@ -110,6 +108,7 @@ async function render({ page, sources, about, instances }: RenderRequest): Promi
     plugins: [
       markedRadixPlugin(),
       standInsPlugin(sources.standIns),
+      kitModulesPlugin(sources.modules),
       ...(await instancesPlugin(instances, sources))
     ],
     // Radix is served through the plugin rather than loaded as a package of its own.
@@ -118,14 +117,12 @@ async function render({ page, sources, about, instances }: RenderRequest): Promi
   try {
     // Primitives check for a document as they load, so the page loads after the globals.
     installBrowserGlobals()
-    const modules: Record<string, Record<string, unknown>> = {}
-    for (const [name, path] of Object.entries(sources.modules)) {
-      modules[name] = await server.ssrLoadModule(path)
-    }
+    const modules = await loadModules(server, sources.modules)
+    const storyModules = await loadModules(server, sources.stories ?? {})
     const drawn = await server.ssrLoadModule(page)
     if (!isKitPage(drawn)) throw new Error(`${page} draws no page`)
     const marks = createKitMarks(COMPONENT_ATTRIBUTES)
-    return await mountedMarkup(drawn.default(marks, modules, about), {
+    return await mountedMarkup(drawn.default(marks, modules, about, storyModules), {
       instance: COMPONENT_ATTRIBUTES.instance,
       variant: COMPONENT_ATTRIBUTES.variant,
       hidden: COMPONENT_ATTRIBUTES.hidden
@@ -136,11 +133,5 @@ async function render({ page, sources, about, instances }: RenderRequest): Promi
 }
 
 self.onmessage = async (event: MessageEvent<RenderRequest>) => {
-  const reply: RenderReply = await render(event.data).then(
-    (html) => ({ html }),
-    (error: unknown) => ({
-      error: error instanceof Error ? (error.stack ?? error.message) : String(error)
-    })
-  )
-  postMessage(reply)
+  postMessage(await renderReply(render(event.data)))
 }

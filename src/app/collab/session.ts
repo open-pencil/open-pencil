@@ -5,6 +5,7 @@ import type * as Y from 'yjs'
 
 import {
   deriveRoomStatus,
+  followUpdates,
   openCollabRoom,
   type CollabAction,
   type JoinCollabRoom,
@@ -55,6 +56,8 @@ export interface RoomSession {
   shareDocument(): void
   /** Whether the room holds a document yet, from any peer. */
   roomHasDocument(): boolean
+  /** Whether every edit the tab makes reaches the room's document; see `CollabRoom`. */
+  followsRoomDocument(): boolean
   /** Follow peers answering this tab's state with theirs; returns the unsubscribe. */
   onSynced(handler: (peerId: string) => void): () => void
   /** Follow peers leaving the room, the relay included; returns the unsubscribe. */
@@ -106,7 +109,17 @@ export interface RoomSessionOptions {
 }
 
 function openIndexedDBCopy(roomId: string, ydoc: Y.Doc): RoomSavedCopy {
-  return new IndexeddbPersistence(`op-room-${roomId}`, ydoc)
+  const copy = new IndexeddbPersistence(`op-room-${roomId}`, ydoc)
+  // What the copy itself loads is not stored again.
+  ydoc.off('update', copy._storeUpdate)
+  const stop = followUpdates(ydoc, 'update', (origin) => origin !== copy, copy._storeUpdate)
+  return {
+    whenSynced: copy.whenSynced,
+    destroy: () => {
+      stop()
+      return copy.destroy()
+    }
+  }
 }
 
 type CursorState = { x: number; y: number; pageId: string; zoom: number }
@@ -225,6 +238,7 @@ export function openRoomSession({
     },
     shareDocument: () => room.shareDocument(),
     roomHasDocument: () => room.roomHasDocument(),
+    followsRoomDocument: () => room.followsRoomDocument(),
     onSynced: (handler) => connection.onSynced(handler),
     onPeerLeave: (handler) => connection.onPeerLeave(handler),
     onVersionsChanged: (handler) => connection.onVersionsChanged(handler),

@@ -6,6 +6,7 @@ import { toExtendedSRGB } from '@open-pencil/scene-graph/color'
 import {
   getAxisAlignedWorldBounds,
   getNodeLocalMatrix,
+  localTransformFromWorld,
   getWorldMatrix
 } from '@open-pencil/scene-graph/coordinate'
 import { CORNER_FIELDS } from '@open-pencil/scene-graph/fields'
@@ -34,6 +35,8 @@ export type ExportFormat = RasterExportFormat | 'SVG'
 
 interface NodeRasterOptions {
   scale: number
+  /** Cap both raster dimensions in pixels, shrinking the requested scale when needed. */
+  maxDimension?: number
   colorSpace?: ColorProfile
   /** Crop to the layers' boxes rather than to everything they draw, as Figma can for text. */
   useAbsoluteBounds?: boolean
@@ -126,8 +129,21 @@ export function fittedLayerRenderer(
  */
 function inPaintOrder(source: SceneGraph, pageId: string, nodeIds: readonly string[]): string[] {
   const selected = new Set(nodeIds)
+  // Walk the paths from the selected layers to the page. Their siblings can be skipped
+  // while visiting the branches in paint order, even if the siblings contain whole designs.
+  const needed = new Set(selected)
+  needed.add(pageId)
+  for (const id of selected) {
+    let parentId = source.getNode(id)?.parentId
+    while (parentId && !needed.has(parentId)) {
+      needed.add(parentId)
+      parentId = source.getNode(parentId)?.parentId
+    }
+  }
+
   const ordered: string[] = []
   const visit = (id: string): void => {
+    if (!needed.has(id)) return
     if (selected.has(id)) {
       ordered.push(id)
       return
@@ -157,16 +173,17 @@ export function prepareSelectionRenderGraph(
     if (!node || !sourceNode) continue
     if (sourceNode.parentId === pageId) continue
     // The frames that clip the layer clip it in the export too, as Figma exports it: each stands
-    // in empty, with its transform, size, and corners.
+    // in empty, with its transform, size, and corners. A skewed one stands in as well, since it
+    // stretches what it holds.
     let parent: SceneNode = page
     let parentWorld = Matrix.identity()
-    for (const frame of clippingAncestors(source, sourceNode)) {
+    for (const frame of standingAncestors(source, sourceNode)) {
       const world = getWorldMatrix(frame, source)
       const clip = renderGraph.createNode('FRAME', parent.id, {
         name: frame.name,
         width: frame.width,
         height: frame.height,
-        clipsContent: true,
+        clipsContent: clipsChildren(frame),
         fills: [],
         strokes: [],
         effects: [],
@@ -220,11 +237,16 @@ function emptyStandInForParent(
   return standIn
 }
 
-/** The frames that clip `node`, outermost first. */
-function clippingAncestors(graph: SceneGraph, node: SceneNode): SceneNode[] {
+/**
+ * The layers around `node` whose place in an export counts, outermost first: those that clip it,
+ * and all of them when one is skewed, as each then holds part of the stretch.
+ */
+function standingAncestors(graph: SceneGraph, node: SceneNode): SceneNode[] {
   const frames: SceneNode[] = []
+  const skewed = graph.closest(node.id, (layer) => layer.id !== node.id && layer.skew !== 0)
   for (let parent = node.parentId ? graph.getNode(node.parentId) : undefined; parent;) {
-    if (clipsChildren(parent)) frames.unshift(parent)
+    if (parent.parentId && parent.type !== 'CANVAS' && (skewed || clipsChildren(parent)))
+      frames.unshift(parent)
     parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
   }
   return frames
@@ -244,23 +266,7 @@ function relativeTo(parentWorld: Mat3, world: Mat3): Mat3 {
 }
 
 function applyWorldTransform(node: SceneNode, matrix: Mat3): void {
-  const determinant = matrix[0] * matrix[4] - matrix[1] * matrix[3]
-  const flipX = determinant < 0
-  const rotation = Math.atan2(matrix[3], flipX ? matrix[4] : matrix[0])
-  const cos = Math.cos(rotation)
-  const sin = Math.sin(rotation)
-  const centerX = node.width / 2
-  const centerY = node.height / 2
-  const m00 = flipX ? -cos : cos
-  const m01 = flipX ? sin : -sin
-  const m10 = sin
-  const m11 = cos
-
-  node.x = matrix[2] - centerX + m00 * centerX + m01 * centerY
-  node.y = matrix[5] - centerY + m10 * centerX + m11 * centerY
-  node.rotation = rotation * (180 / Math.PI)
-  node.flipX = flipX
-  node.flipY = false
+  Object.assign(node, localTransformFromWorld(node, matrix, Matrix.identity()))
 }
 
 export function renderNodesToImage(
@@ -317,7 +323,11 @@ function nodesRasterTarget(
   const contentH = bounds.maxY - bounds.minY
   if (contentW <= 0 || contentH <= 0) return null
 
-  const { width: pixelW, height: pixelH } = rasterSize(bounds, options.scale)
+  const limit = Math.floor(options.maxDimension ?? Infinity)
+  const scale = Math.min(options.scale, limit / Math.max(contentW, contentH))
+  const size = rasterSize(bounds, scale)
+  const pixelW = Math.min(size.width, limit)
+  const pixelH = Math.min(size.height, limit)
   if (pixelW <= 0 || pixelH <= 0) return null
 
   // Figma exports a layer by itself, without the page behind it, even when it blends. The graph
@@ -333,7 +343,7 @@ function nodesRasterTarget(
     height: pixelH,
     setup: (canvas) => {
       canvas.clear(ck.TRANSPARENT)
-      canvas.scale(options.scale, options.scale)
+      canvas.scale(scale, scale)
       canvas.translate(-bounds.minX, -bounds.minY)
     },
     colorSpace: options.colorSpace,
@@ -344,6 +354,13 @@ function nodesRasterTarget(
           extracted.graph,
           nodeIds,
           motionOf(graph, nodeIds, options.time)
+        ),
+        // Every timeline the export draws is at its moment, a Lottie frame's file included.
+        moments: new Map(
+          (extracted.pageId ? extracted.graph.getChildren(extracted.pageId) : []).map((node) => [
+            node.id,
+            options.time ?? 0
+          ])
         )
       }
     })

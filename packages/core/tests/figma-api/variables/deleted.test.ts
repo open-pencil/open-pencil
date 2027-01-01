@@ -58,6 +58,45 @@ describe('deleted variables', () => {
     expect(api.variables.createVariable('gone', collection, 'COLOR').name).toBe('gone')
   })
 
+  test('remove() deletes a variable and keeps the layers bound to it', () => {
+    const { api, collection, live } = deleted()
+    const rect = api.createRectangle()
+    rect.fills = [
+      api.variables.setBoundVariableForPaint(
+        { type: 'SOLID', color: { r: 0, g: 0, b: 0 } },
+        'color',
+        live
+      )
+    ]
+    live.remove()
+    expect(api.variables.getLocalVariables()).toEqual([])
+    expect(collection.variableIds).toEqual([])
+    expect(api.variables.getVariableById(live.id)?.name).toBe('live')
+    expect(graphOf(api).variables.get(live.id)?.deleted).toBe(true)
+    expect(rect.fills[0]).toMatchObject({
+      boundVariables: { color: { type: 'VARIABLE_ALIAS', id: live.id } }
+    })
+  })
+
+  test('remove() deletes a collection with its variables, still found by ID', () => {
+    const { api, collection, live } = deleted()
+    const rect = api.createRectangle()
+    rect.fills = [
+      api.variables.setBoundVariableForPaint(
+        { type: 'SOLID', color: { r: 0, g: 0, b: 0 } },
+        'color',
+        live
+      )
+    ]
+    collection.remove()
+    expect(api.variables.getLocalVariableCollections()).toEqual([])
+    expect(api.variables.getVariableCollectionById(collection.id)?.name).toBe('Colors')
+    expect(graphOf(api).variables.get(live.id)?.deleted).toBe(true)
+    expect(rect.fills[0]).toMatchObject({
+      boundVariables: { color: { type: 'VARIABLE_ALIAS', id: live.id } }
+    })
+  })
+
   test('a deleted collection leaves the local list but is still found by ID', () => {
     const { api, removed } = deleted()
     expect(api.variables.getLocalVariableCollections().map((item) => item.name)).toEqual(['Colors'])

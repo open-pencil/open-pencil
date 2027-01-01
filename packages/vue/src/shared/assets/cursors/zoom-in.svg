@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">
+    <feDropShadow dx="0" dy="1.25" stdDeviation="1" flood-opacity="0.5"/>
+  </filter>
+  <g filter="url(#shadow)" fill="none" stroke-linecap="round">
+    <g stroke="#fff" stroke-width="4">
+      <circle cx="16" cy="16" r="5.6"/>
+      <path d="M20.2 20.2 23.6 23.6"/>
+    </g>
+    <circle cx="16" cy="16" r="5.6" fill="#fff"/>
+    <circle cx="16" cy="16" r="5.6" stroke="#000" stroke-width="1"/>
+    <g stroke="#000" stroke-width="1.25">
+      <path d="M20.2 20.2 23.6 23.6M13 16h6M16 13v6"/>
+    </g>
+  </g>
+</svg>

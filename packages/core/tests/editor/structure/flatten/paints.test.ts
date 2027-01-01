@@ -18,6 +18,7 @@ import { computeImageHash, imageFillMatrix } from '@open-pencil/scene-graph/imag
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 afterEach(disposeFlattenEditors)
 
@@ -74,7 +75,10 @@ const IMAGE_CORNERS: Vector[] = [
   { x: 0, y: IMAGE_HEIGHT }
 ]
 
-type Placed = Pick<SceneNode, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'flipX' | 'flipY'>
+type Placed = Pick<
+  SceneNode,
+  'x' | 'y' | 'width' | 'height' | 'rotation' | 'skew' | 'flipX' | 'flipY'
+>
 
 function gradientOnPage(fill: Fill, layer: Placed): Vector[] {
   const toUnit = Matrix.fromAffine(
@@ -192,7 +196,7 @@ describe('flatten keeps paint placement', () => {
   })
 
   test('a rotated layer keeps its gradient and crop where they drew', async () => {
-    const source = { x: 50, y: 10, width: 30, height: 20, rotation: 30 }
+    const source = { x: 50, y: 10, width: 30, height: 20, rotation: 30, skew: 0 }
     const gradient = await flattenBesideEmpty({ ...source, fills: [LINEAR] })
     expectSamePoints(
       gradientOnPage(gradient.fill, gradient.vector),
@@ -230,10 +234,6 @@ describe('flatten keeps paint placement', () => {
     })
   }
 })
-
-function solid(r: number, g: number, b: number): Fill {
-  return { type: 'SOLID', color: { r, g, b, a: 1 }, opacity: 1, visible: true }
-}
 
 const RED = solid(1, 0, 0)
 const BLUE = solid(0, 0, 1)

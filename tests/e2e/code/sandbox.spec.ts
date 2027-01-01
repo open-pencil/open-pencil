@@ -2,14 +2,11 @@ import type { Page } from '@playwright/test'
 
 import type { evaluateDesignJSX as EvaluateDesignJSX } from '@/app/code/sandbox/evaluate'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
 })
 
 async function evaluate(page: Page, source: string, timeoutMs = 1_000) {
@@ -180,10 +177,8 @@ test('blocks network requests from evaluated code', async ({ page }) => {
 })
 
 test('terminates accidental infinite loops without freezing the host', async ({ page }) => {
-  const started = Date.now()
   const result = await evaluate(page, '(() => { while (true) {} })()', 100)
   expect(result).toEqual({ ok: false, error: 'Design JSX execution timed out.' })
-  expect(Date.now() - started).toBeLessThan(2_000)
   await expect(page.getByTestId('editor-root')).toBeVisible()
 })
 

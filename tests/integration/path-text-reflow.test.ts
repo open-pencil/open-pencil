@@ -12,6 +12,7 @@ import {
 import { copyGeometryPaths, copyStrokes } from '@open-pencil/scene-graph/copy'
 import type { ResizeSnapshot } from '@open-pencil/scene-graph/resize'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
 
 import { exportFigFile } from '#core/io/formats/fig/export'
@@ -78,26 +79,6 @@ function glyphBlob(): Uint8Array {
   return blob
 }
 
-function squareGeometryBlob(size: number): Uint8Array {
-  const blob = new Uint8Array(1 + 4 * 9 + 1)
-  const view = new DataView(blob.buffer)
-  const pts = [
-    [1, 0, 0],
-    [2, size, 0],
-    [2, size, size],
-    [2, 0, size]
-  ] as const
-  let o = 0
-  for (const [cmd, x, y] of pts) {
-    blob[o] = cmd
-    view.setFloat32(o + 1, x, true)
-    view.setFloat32(o + 5, y, true)
-    o += 9
-  }
-  blob[o] = 0
-  return blob
-}
-
 describe('group resize reflows path text instead of squashing it', () => {
   test('non-uniform group resize: box scales, strokeGeometry clears, glyphs carry no scale', () => {
     const graph = new SceneGraph()
@@ -113,7 +94,7 @@ describe('group resize reflows path text instead of squashing it', () => {
       fontSize: 40,
       fills: [BLACK],
       strokes: [WHITE_STROKE],
-      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: squareGeometryBlob(256) }],
+      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectBlob(rect(0, 0, 256, 256)) }],
       textPathBox: { ...box }
     })
     text.textPathData = {
@@ -163,7 +144,8 @@ describe('group resize reflows path text instead of squashing it', () => {
       })),
       strokes: copyStrokes(text.strokes),
       textPathData: structuredClone(expectDefined(text.textPathData)),
-      textPathBox: { ...box }
+      textPathBox: { ...box },
+      keyframeTracks: {}
     }
 
     const drag: DragResize = {
@@ -180,6 +162,7 @@ describe('group resize reflows path text instead of squashing it', () => {
       origStrokes: [],
       origTextPathData: null,
       origTextPathBox: null,
+      origKeyframeTracks: {},
       lockedAspectRatio: null,
       origChildren: new Map([[text.id, origChild]])
     }
@@ -236,7 +219,7 @@ describe('direct (non-group) resize reflows path text instead of squashing it', 
       fontSize: 40,
       fills: [BLACK],
       strokes: [WHITE_STROKE],
-      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: squareGeometryBlob(256) }],
+      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectBlob(rect(0, 0, 256, 256)) }],
       textPathBox: { ...box }
     })
     text.textPathData = {
@@ -286,6 +269,7 @@ describe('direct (non-group) resize reflows path text instead of squashing it', 
       origStrokes: copyStrokes(text.strokes),
       origTextPathData: structuredClone(expectDefined(text.textPathData)),
       origTextPathBox: { ...box },
+      origKeyframeTracks: {},
       lockedAspectRatio: null,
       origChildren: null
     }
@@ -342,7 +326,7 @@ describe('resize + export integration: real commit path clears stale raw payload
       fontSize: 40,
       fills: [BLACK],
       strokes: [WHITE_STROKE],
-      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: squareGeometryBlob(256) }],
+      strokeGeometry: [{ windingRule: 'NONZERO', commandsBlob: rectBlob(rect(0, 0, 256, 256)) }],
       textPathBox: { ...box }
     })
     // applyRawFigmaNodeFields only force-overwrites nc.derivedTextData from raw
@@ -385,7 +369,10 @@ describe('resize + export integration: real commit path clears stale raw payload
         }))
       },
       strokeGeometry: [
-        { windingRule: 'NONZERO', commandsBlob: { __openPencilFigmaBlob: squareGeometryBlob(256) } }
+        {
+          windingRule: 'NONZERO',
+          commandsBlob: { __openPencilFigmaBlob: rectBlob(rect(0, 0, 256, 256)) }
+        }
       ]
     }
 
@@ -415,6 +402,7 @@ describe('resize + export integration: real commit path clears stale raw payload
       origStrokes: copyStrokes(text.strokes),
       origTextPathData: structuredClone(expectDefined(text.textPathData)),
       origTextPathBox: { ...box },
+      origKeyframeTracks: {},
       lockedAspectRatio: null,
       origChildren: null
     }

@@ -7,6 +7,7 @@ import { createDeferred } from '@open-pencil/std/async'
 import { errorMessage } from '@open-pencil/std/errors'
 import { createShaderRasterizer } from '@open-pencil/vue/canvas/surface'
 
+import { keepCodeInstancesDrawn } from '@/app/code/components/instances/open'
 import { useCollabIdentity } from '@/app/collab/identity'
 import { recordPreparationOutcome } from '@/app/diagnostics'
 import {
@@ -131,16 +132,10 @@ function buildEditorStore(initialGraph?: SceneGraph) {
     })
     preparationLifecycle.delete(failure.id)
   })
+  const codeInstances = keepCodeInstancesDrawn(editor)
   const preparationController = createEditorPreparationController(state, preparationEvents, {
     editor
   })
-  const modules = createEditorStoreModules(editor, state, io, preparationController)
-
-  // ─── Public API ───────────────────────────────────────────────
-  // Spread all core Editor methods, then override getters and add app-specific.
-
-  const panes = createCanvasPaneRegistry(state)
-
   async function switchPage(pageId: string, options: AppSwitchPageOptions = {}) {
     const page = editor.graph.getNode(pageId)
     const preparation =
@@ -166,6 +161,9 @@ function buildEditorStore(initialGraph?: SceneGraph) {
       preparation.signal.throwIfAborted()
       if (prepared) {
         editor.commitPageSwitch(prepared)
+        // The page's code components are drawn before it counts as shown, as its fonts are.
+        await codeInstances.drawBeforePresentation(preparation, state.preparation, pageId)
+        preparation.signal.throwIfAborted()
         preparation.update({ phase: 'preparing-render', detail: page?.name ?? null })
         await options.beforePresentation?.()
         preparation.signal.throwIfAborted()
@@ -197,6 +195,13 @@ function buildEditorStore(initialGraph?: SceneGraph) {
       if (ownsPreparation && succeeded) preparation.complete()
     }
   }
+
+  const modules = createEditorStoreModules(editor, state, io, preparationController, switchPage)
+
+  // ─── Public API ───────────────────────────────────────────────
+  // Spread all core Editor methods, then override getters and add app-specific.
+
+  const panes = createCanvasPaneRegistry(state, () => editor.graph)
 
   const store = {
     ...editor,
@@ -234,6 +239,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
     dispose() {
       stopColorSpaceSync()
       recentPages.dispose()
+      codeInstances.dispose()
       layerThumbnails.dispose()
       disposeSelection()
       modules.dispose()

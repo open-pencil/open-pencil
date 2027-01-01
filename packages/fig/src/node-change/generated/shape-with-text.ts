@@ -104,23 +104,32 @@ function labelProps(
   return { ...props, ...SHAPE_WITH_TEXT_LABEL_LAYOUT }
 }
 
+/** The shape's paint from its background, and the layout that centres a label in its kind. */
+function shapeWithTextFields(
+  shape: SceneNode,
+  record: NodeChange,
+  blobs: Uint8Array[]
+): Partial<SceneNode> {
+  const background = generationOverridesOf(record).get(SHAPE_WITH_TEXT_SLOTS.background)
+  return {
+    ...backgroundProps(background, blobs),
+    shapeUserHeight: shape.shapeUserHeight > 0 ? shape.shapeUserHeight : shape.height,
+    ...shapeWithTextFrameFields(shape.shapeWithTextType, shape.width, shape.height)
+  }
+}
+
 /**
- * Gives an imported SHAPE_WITH_TEXT its paint from its background and its label, centred in the
- * label area of its kind. A shape without a generated label gets an empty one, which typing fills.
+ * Gives an imported SHAPE_WITH_TEXT its label. A shape without a generated label gets an empty
+ * one, which typing fills.
  */
-function readShapeWithText(
+function buildShapeWithText(
   graph: SceneGraph,
   shape: SceneNode,
   record: NodeChange,
   blobs: Uint8Array[]
 ): void {
-  const { background, label } = SHAPE_WITH_TEXT_SLOTS
+  const { label } = SHAPE_WITH_TEXT_SLOTS
   const overrides = generationOverridesOf(record)
-  graph.updateNode(shape.id, {
-    ...backgroundProps(overrides.get(background), blobs),
-    shapeUserHeight: shape.shapeUserHeight > 0 ? shape.shapeUserHeight : shape.height,
-    ...shapeWithTextFrameFields(shape.shapeWithTextType, shape.width, shape.height)
-  })
   const derived = derivedFrameEntriesOf(record).get(label)
   buildShapeWithTextLabel(graph, shape, labelProps(overrides.get(label), derived, blobs))
 }
@@ -168,6 +177,7 @@ function writeShapeWithText(
 
 /** A FigJam shape with text: its paint on a background slot, and its label as a text slot. */
 export const SHAPE_WITH_TEXT_CODEC: GeneratedFrameCodec = {
-  read: readShapeWithText,
+  fields: shapeWithTextFields,
+  build: buildShapeWithText,
   write: writeShapeWithText
 }

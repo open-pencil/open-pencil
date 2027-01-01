@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { pngHeader } from '#cloud-tests/helpers/pictures'
 import {
   createUserPictures,
   providerPictures,
@@ -9,6 +8,8 @@ import {
 } from '#cloud/server/pictures'
 import { betterAuth } from 'better-auth'
 import { UnsecuredJWT } from 'jose'
+
+import { pngHeader } from '@open-pencil/test-support/png'
 
 const PUBLIC_URL = 'https://cloud.example.com'
 const GOOGLE_PICTURE = 'https://lh3.googleusercontent.com/a/picture=s96-c'

@@ -1,9 +1,9 @@
 import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
-import { layoutSizing, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
+import { layoutSizing, layoutSizingInParent, keepsOwnAxes } from '@open-pencil/scene-graph/layout'
 import type { LayoutNode } from '@open-pencil/taffy'
 
-import { keepsOwnAxes } from './turn/kind'
+import type { SavedSizesFit } from './fills-parent'
 
 type Axis = 'width' | 'height'
 
@@ -167,5 +167,45 @@ export function setCrossAxisSizing(
         else layoutNode.style.minHeight = fixedValue
       }
       break
+  }
+}
+
+export function configureAutoLayoutChildSizing(
+  item: LayoutNode,
+  child: SceneNode,
+  parent: SceneNode,
+  widthSizing: LayoutSizing,
+  heightSizing: LayoutSizing,
+  savedSizes: SavedSizesFit
+): void {
+  const isParentRow = parent.layoutMode === 'HORIZONTAL'
+  const savedSize = child.derivedLayout?.[isParentRow ? 'width' : 'height']
+  const fixedDerivedMainAxis = savedSizes.frames() && savedSize !== undefined
+
+  if (isParentRow) {
+    if (fixedDerivedMainAxis) item.style.width = savedSize
+    else setMainAxisSizing(item, 'width', widthSizing, child.width, child.layoutGrow)
+    const keepsSize = fillKeepsSizeInHuggingParent(child, parent, 'height')
+    setCrossAxisSizing(item, 'height', heightSizing, child.height, keepsSize)
+    return
+  }
+
+  const keepsSize = fillKeepsSizeInHuggingParent(child, parent, 'width')
+  setCrossAxisSizing(item, 'width', widthSizing, child.width, keepsSize)
+  if (fixedDerivedMainAxis) item.style.height = savedSize
+  else setMainAxisSizing(item, 'height', heightSizing, child.height, child.layoutGrow)
+}
+
+export function axesSizedByOwnLayout(frame: SceneNode): { width: boolean; height: boolean } {
+  if (frame.layoutMode === 'NONE') {
+    return { width: false, height: false }
+  }
+  if (frame.layoutMode === 'GRID') {
+    return { width: false, height: frame.gridTemplateRows.length === 0 }
+  }
+  const row = frame.layoutMode === 'HORIZONTAL'
+  return {
+    width: (row ? frame.primaryAxisSizing : frame.counterAxisSizing) === 'HUG',
+    height: (row ? frame.counterAxisSizing : frame.primaryAxisSizing) === 'HUG'
   }
 }

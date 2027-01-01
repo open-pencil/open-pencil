@@ -20,6 +20,7 @@
     "noFallthroughCasesInSwitch": true,
     "paths": {
       "#vite-config/*": ["./vite/*"],
+      "#storybook/*": ["./.storybook/*"],
       "@/*": ["./src/*"],
       "#vue/*": ["./packages/vue/src/*", "./packages/vue/src/*.vue"],
       "#core/*": ["./packages/core/src/*"],
@@ -48,6 +49,11 @@
       "#std/*": ["./packages/std/src/*"],
       "#embed/*": ["./packages/embed/src/*"],
       "@open-pencil/embed": ["./packages/embed/src/index.ts"],
+      "#code-components/*": ["./packages/code-components/src/*"],
+      "@open-pencil/code-components": ["./packages/code-components/src/index.ts"],
+      "@open-pencil/code-components/frame": ["./packages/code-components/src/frame/index.ts"],
+      "@open-pencil/code-components/vite": ["./packages/code-components/src/vite/index.ts"],
+      "@open-pencil/code-components/*": ["./packages/code-components/src/*"],
       "#theme/*": ["./packages/theme/src/*"],
       "@open-pencil/std/*": ["./packages/std/src/*"],
       "#scene-graph/*": ["./packages/scene-graph/src/*"],
@@ -67,6 +73,8 @@
       "#pen/*": ["./packages/pen/src/*"],
       "@open-pencil/pen": ["./packages/pen/src/index.ts"],
       "@open-pencil/pen/*": ["./packages/pen/src/*"],
+      "#pixso/*": ["./packages/pixso/src/*"],
+      "@open-pencil/pixso": ["./packages/pixso/src/index.ts"],
       "#sketch/*": ["./packages/sketch/src/*"],
       "@open-pencil/sketch": ["./packages/sketch/src/index.ts"]
     }
@@ -77,6 +85,7 @@
     "src/**/*.vue",
     "packages/core/src/global.d.ts",
     "packages/vue/src/global.d.ts",
+    "packages/vue/src/**/*.stories.ts",
     "packages/dom-css/src/cssom.d.ts",
     "packages/dom-css/src/postcss-value-parser.d.ts",
     "packages/design-jsx/src/global.d.ts",

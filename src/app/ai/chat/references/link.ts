@@ -23,15 +23,16 @@ export interface ChatReferenceMatch {
 const SCHEME = 'openpencil://'
 const KINDS: ReadonlySet<string> = new Set<ChatReferenceKind>(['node', 'page', 'skill', 'command'])
 
-/** A link whose label holds no unescaped `]` or line break and whose URL has no space. */
-const LINK = /\[((?:\\.|[^\]\\\n])*)\]\(openpencil:\/\/([a-z]+)\/([^)\s]+)\)/g
+/** A link whose label holds no unescaped bracket or line break and whose URL has no space. */
+const LINK = /\[((?:\\.|[^[\]\\\n])*)\]\(openpencil:\/\/([a-z]+)\/([^)\s]+)\)/g
 
 function isKind(kind: string): kind is ChatReferenceKind {
   return KINDS.has(kind)
 }
 
+/** Keeps a name as it is written: Markdown would read these as formatting. */
 function escapeLabel(label: string): string {
-  return label.replace(/[\\[\]]/g, '\\$&').replace(/\s+/g, ' ')
+  return label.replace(/[\\[\]*_`~&<]/g, '\\$&').replace(/\s+/g, ' ')
 }
 
 function unescapeLabel(label: string): string {
@@ -92,23 +93,4 @@ export function withReferenceLabels(text: string): string {
     at = end
   }
   return result + text.slice(at)
-}
-
-function attribute(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
-}
-
-/**
- * The Markdown the transcript renders: each reference link becomes an inline `chat-reference`
- * component, so other links keep the renderer's own handling and its safety prompt.
- */
-export function referenceComponents(markdown: string): string {
-  let result = ''
-  let at = 0
-  for (const { reference, start, end } of findReferences(markdown)) {
-    result += markdown.slice(at, start)
-    result += `:chat-reference[${escapeLabel(reference.label)}]{kind="${reference.kind}" target="${attribute(reference.id)}" label="${attribute(reference.label)}"}`
-    at = end
-  }
-  return result + markdown.slice(at)
 }

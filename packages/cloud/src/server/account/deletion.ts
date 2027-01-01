@@ -23,11 +23,12 @@ export class AccountLastAdministratorError extends Error {
 }
 
 /**
- * Whether the account is an administrator of the deployment with no other active one, the
- * check the console makes before banning or demoting one (`src/admin/users/service.ts`).
- * Inside a transaction it locks the administrators' rows, so two of them can't both go at once.
+ * Whether the account is an administrator of the deployment with no other active one, which the
+ * console asks too before suspending or demoting one (`src/admin/users/service.ts`). With `lock`,
+ * inside the transaction that takes them out, it locks the administrators' rows, so two of them
+ * can't both go at once.
  */
-async function lastAdministrator(
+export async function lastAdministrator(
   database: Kysely<CloudDatabase> | Transaction<CloudDatabase>,
   userId: string,
   lock: boolean

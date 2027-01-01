@@ -1,22 +1,16 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 import { rangeFillsDriver } from '#tests/helpers/canvas/range-fills/driver'
 import { textDecorationDriver } from '#tests/helpers/canvas/text-decoration/driver'
 import { showNumericPrefixDirection } from '#tests/helpers/canvas/text-direction/driver'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
-async function expectCanvas(name: string) {
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot(`${name}.png`)
-}
-
 test('automatic text direction follows the letters after Arabic-Indic numbers', async () => {
   await showNumericPrefixDirection(editor.page)
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(360, 120)).toMatchSnapshot(
-    'text-arabic-numeric-prefix.png'
-  )
+  await expectCanvas(editor.canvas, 'text-arabic-numeric-prefix', {
+    region: { width: 360, height: 120 }
+  })
 })
 
 test('complex text fills preserve native paragraph layout', async () => {
@@ -85,7 +79,7 @@ test('complex text fills preserve native paragraph layout', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('complex-text-fills-as-outlines')
+  await expectCanvas(editor.canvas, 'complex-text-fills-as-outlines')
 })
 
 test('text decoration styles and OpenType features', async () => {
@@ -112,7 +106,7 @@ test('text decoration styles and OpenType features', async () => {
         y: 92,
         textDecoration: 'UNDERLINE' as const,
         textDecorationStyle: 'WAVY' as const,
-        textDecorationThickness: 2,
+        textDecorationThickness: { value: 2, unit: 'PIXELS' as const },
         textDecorationFills: [
           {
             type: 'SOLID' as const,
@@ -127,7 +121,7 @@ test('text decoration styles and OpenType features', async () => {
         y: 142,
         textDecoration: 'UNDERLINE' as const,
         textDecorationStyle: 'DOTTED' as const,
-        textDecorationThickness: 2.5,
+        textDecorationThickness: { value: 2.5, unit: 'PIXELS' as const },
         textDecorationFills: [
           {
             type: 'SOLID' as const,
@@ -175,7 +169,7 @@ test('text decoration styles and OpenType features', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('text-decoration-styles-and-opentype-features')
+  await expectCanvas(editor.canvas, 'text-decoration-styles-and-opentype-features')
 })
 
 test('decoration pieces take the colour of the character that ends them', async () => {
@@ -183,7 +177,13 @@ test('decoration pieces take the colour of the character that ends them', async 
   // breaks only around descenders, a strikethrough never, and a piece takes the colour of the
   // character whose descender ends it, or of the line's last character, wherever fills change.
   await textDecorationDriver(() => editor.page).showColours()
-  await expectCanvas('text-decoration-colours')
+  await expectCanvas(editor.canvas, 'text-decoration-colours')
+})
+
+test('underline lengths in percent follow the size of each range', async () => {
+  // Figma's rects for these lengths are in tests/fixtures/figma-oracles/text-decorations.json.
+  await textDecorationDriver(() => editor.page).showPercentLengths()
+  await expectCanvas(editor.canvas, 'percent-underline', { region: { width: 400, height: 160 } })
 })
 
 test("a range draws its own fills once, in place of the layer's", async () => {
@@ -259,5 +259,54 @@ test('text case by character range', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('text-case-by-range')
+  await expectCanvas(editor.canvas, 'text-case-by-range')
+})
+
+test('text case by language', async () => {
+  await editor.page.evaluate(async () => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const pageId = store.state.currentPageId
+    const fills = [
+      {
+        type: 'SOLID' as const,
+        color: { r: 0.08, g: 0.1, b: 0.18, a: 1 },
+        visible: true,
+        opacity: 1
+      }
+    ]
+    const rows = [
+      { text: 'istanbul izmir', textCase: 'UPPER' as const, textLanguage: 'tr' },
+      { text: 'ISPARTA IĞDIR', textCase: 'LOWER' as const, textLanguage: 'tr' },
+      {
+        text: 'file istanbul',
+        textCase: 'UPPER' as const,
+        textLanguage: 'en',
+        styleRuns: [{ start: 5, length: 8, style: { textLanguage: 'tr' } }]
+      },
+      { text: 'file in no language', textCase: 'UPPER' as const, textLanguage: null }
+    ]
+    for (const [index, row] of rows.entries()) {
+      store.graph.createNode('TEXT', pageId, {
+        name: row.text,
+        x: 100,
+        y: 80 + index * 50,
+        width: 560,
+        height: 34,
+        text: row.text,
+        fontSize: 24,
+        fontWeight: 500,
+        textAutoResize: 'HEIGHT',
+        textCase: row.textCase,
+        textLanguage: row.textLanguage,
+        styleRuns: row.styleRuns ?? [],
+        fills
+      })
+    }
+    store.clearSelection()
+    await store.loadFontsForNodes(store.graph.getPages().flatMap((page) => page.childIds))
+    store.requestRender()
+  })
+  await editor.canvas.waitForRender()
+  await expectCanvas(editor.canvas, 'text-case-by-language')
 })

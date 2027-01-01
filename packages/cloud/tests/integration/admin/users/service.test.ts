@@ -2,9 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import { ignoredSecurityNotices } from '#cloud-tests/helpers/account-authentication'
 import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
-import { pngHeader } from '#cloud-tests/helpers/pictures'
 import { createAdminAuditService, createAdminUserService } from '#cloud/server'
 import { createUserPictures } from '#cloud/server/pictures'
+
+import { pngHeader } from '@open-pencil/test-support/png'
 
 const ADMIN_ID = '11111111-1111-4111-8111-111111111111'
 const USER_ID = '22222222-2222-4222-8222-222222222222'
@@ -16,9 +17,6 @@ function complete(): Promise<void> {
 function authAdapter() {
   return {
     schemaVersion: 'test',
-    async banUser() {
-      return complete()
-    },
     async unbanUser() {
       return complete()
     },
@@ -146,9 +144,7 @@ describe('deployment admin user safety', () => {
         ])
         .execute()
       const service = createAdminUserService(runtime.database, authAdapter())
-      await expect(service.ban(new Headers(), ADMIN_ID, ADMIN_ID)).rejects.toThrow(
-        'cannot ban themselves'
-      )
+      await expect(service.ban(ADMIN_ID, ADMIN_ID)).rejects.toThrow('cannot ban themselves')
       await expect(service.setAdmin(new Headers(), 'other-admin', ADMIN_ID, false)).rejects.toThrow(
         'last deployment administrator'
       )

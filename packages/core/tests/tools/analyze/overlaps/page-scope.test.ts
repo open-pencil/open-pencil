@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import {
   analyzeOverlaps,
@@ -10,12 +11,12 @@ import {
   type AnalyzeOverlapsResult
 } from '#core/tools/analyze/overlaps'
 
-import { pageId, rect } from './helpers'
+import { rect } from './helpers'
 
 describe('analyze overlaps page scope', () => {
   test('default scope limits analysis to a single page', () => {
     const graph = new SceneGraph()
-    const page1 = pageId(graph)
+    const page1 = firstPageId(graph)
     const page2 = graph.addPage('Page 2')
 
     rect(graph, 'A', page1, 0, 0, 100, 100)
@@ -38,7 +39,7 @@ describe('analyze overlaps page scope', () => {
 
   test('missing page name returns an empty result', () => {
     const graph = new SceneGraph()
-    const page1 = pageId(graph)
+    const page1 = firstPageId(graph)
     const page2 = graph.addPage('Page 2')
 
     rect(graph, 'A', page1, 0, 0, 100, 100)
@@ -55,7 +56,7 @@ describe('analyze overlaps page scope', () => {
 
   test('ToolDef currentPage default uses page ID so duplicate page names do not leak', async () => {
     const graph = new SceneGraph()
-    const page1 = pageId(graph)
+    const page1 = firstPageId(graph)
     const page2 = graph.addPage('Page 1')
 
     rect(graph, 'A', page2.id, 0, 0, 100, 100)
@@ -82,7 +83,7 @@ describe('analyze overlaps page scope', () => {
 
   test('page_id argument disambiguates duplicate page names', () => {
     const graph = new SceneGraph()
-    const page1 = pageId(graph)
+    const page1 = firstPageId(graph)
     const page2 = graph.addPage('Page 1')
 
     rect(graph, 'A', page2.id, 0, 0, 100, 100)

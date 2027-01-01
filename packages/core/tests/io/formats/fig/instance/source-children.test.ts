@@ -1,16 +1,15 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
   interpretComponent,
   interpretInstance,
-  linkInstanceSourceChildren,
   mapInstanceSourceChildren,
   materializeInstance
 } from '@open-pencil/fig/instance-overrides'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { guid } from '@open-pencil/test-support/fig/guid'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 beforeAll(() => registerTestFont())
@@ -49,10 +48,9 @@ test('derives repeated nested child correspondence from materialized component o
   const mapping = mapInstanceSourceChildren(occurrence, components)
   const result = materializeInstance(graph, page.id, occurrence, ids, { sourceChildren: mapping })
   const [first, second] = occurrence.children
-  expect(mapping.get(first)).not.toBe(mapping.get(second))
-  expect(mapping.get(first.children[0])).toBe(mapping.get(second.children[0]))
+  expect(mapping.get(first)?.id).not.toBe(mapping.get(second)?.id)
+  expect(mapping.get(first.children[0])?.id).toBe(mapping.get(second.children[0])?.id)
   const before = graph.getChildren(result.root.id).map((node) => node.id)
-  linkInstanceSourceChildren(occurrence, result, components)
   graph.syncInstances(outerGraph.root.id)
   expect(graph.getChildren(result.root.id).map((node) => node.id)).toEqual(before)
   expect(
@@ -66,8 +64,7 @@ test('derives repeated nested child correspondence from materialized component o
   api.wrapNode(secondLabel.id).characters = 'Second occurrence'
   graph.updateNode(result.root.id, { name: 'Repeated instances acceptance' })
   await initCodec()
-  const bytes = await exportFigFile(graph)
-  const restored = await parseFigFile(bytes.buffer as ArrayBuffer)
+  const restored = await reopenFig(graph)
   const root = [...restored.getAllNodes()].find(
     (node) => node.name === 'Repeated instances acceptance'
   )

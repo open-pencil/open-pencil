@@ -62,6 +62,16 @@ describe('useColorModel', () => {
     expect(updates).toEqual([updated])
   })
 
+  test.each(['', 'zzzzzz', '12', 'ff80'.repeat(2) + '0'])(
+    'keeps the color when %p is typed as its hex',
+    (input) => {
+      const updates: Color[] = []
+      const model = useColorModel({ color: base, onUpdate: (color) => updates.push(color) })
+      expect(model.updateHex(input)).toEqual(base)
+      expect(updates).toEqual([])
+    }
+  )
+
   test('normalizes hue and clamps alpha and RGB channels', () => {
     const model = useColorModel({ color: base })
     expect(model.updateHue(-20)).toBeDefined()

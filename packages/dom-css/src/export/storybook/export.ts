@@ -2,24 +2,26 @@ import { PLACEMENT } from '#dom-css/behaviours/states/layers'
 import { tokenStylesheet } from '#dom-css/tokens/stylesheet'
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 import { compact } from 'es-toolkit/array'
-import { omit } from 'es-toolkit/object'
+import { omit, pick } from 'es-toolkit/object'
 
+import { html as markup } from '@open-pencil/emit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
+import type { ExportHTMLFile } from '../bundle/files'
 import {
   designFontRequests,
   fontFaceStylesheet,
-  type ExportHTMLFile,
   type WebFontFaceRequest,
   type WebFontFaceResolver
-} from '../bundle'
+} from '../bundle/fonts'
+import { supportedClasses } from '../bundle/styles'
 import { componentModel, type ComponentGenerator, type ComponentModel } from '../components/model'
 import { reactComponent } from '../components/react'
 import type { ComponentReferences } from '../components/references'
 import type { ComponentStyling } from '../components/styling'
 import { vueComponent } from '../components/vue'
 import { serializeHTML, serializeNode } from '../html'
-import { sceneNodeToDesignDocument, type VectorElementRenderer } from '../projection'
+import { sceneNodeToDesignDocument, type ProjectionServices } from '../projection'
 import { printComponentStories } from './component'
 import { collectGroups, type StoryGroup } from './groups'
 import {
@@ -41,6 +43,17 @@ const GENERATORS: Partial<Record<StorybookFramework, ComponentGenerator>> = {
 export interface ExportStorybookOptions {
   framework?: StorybookFramework
   /**
+   * The story format: CSF 3, by default, or CSF 4, whose stories come from the project's
+   * `definePreview()` and so check their args against the component. CSF 4 needs React or Vue:
+   * Storybook's HTML renderer has no `definePreview`.
+   */
+  format?: StoryFormat
+  /**
+   * Where CSF 4 stories import the project's preview from: `#.storybook/preview` by default, the
+   * subpath import Storybook's CSF 4 setup adds to `package.json`.
+   */
+  preview?: string
+  /**
    * How Vue and React components are styled: a stylesheet beside each, by default, or Tailwind
    * utilities in their markup, which needs Tailwind set up in the Storybook project.
    */
@@ -57,7 +70,9 @@ export interface ExportStorybookOptions {
   /** Renders a variant to PNG; each story then shows it next to the link as its design. */
   renderDesignImage?: (nodeId: string) => Promise<Uint8Array>
   /** Draws vector layers as inline SVG, from the engine's SVG export. */
-  vectorElement?: VectorElementRenderer
+  vectorElement?: ProjectionServices['vectorElement']
+  /** Draws the masks of masked layers, from the engine's SVG export. */
+  maskImage?: ProjectionServices['maskImage']
   /**
    * How each story file is written, which a caller decides, such as from rules a user wrote:
    * which stories it has and its title. Every file is written as `variants` by default.
@@ -75,6 +90,12 @@ export interface ExportStorybookOptions {
    */
   folder?: string
 }
+
+export const STORY_FORMATS = ['csf3', 'csf4'] as const
+export type StoryFormat = (typeof STORY_FORMATS)[number]
+
+/** The import CSF 4 stories take their preview from unless a caller names another. */
+export const DEFAULT_STORYBOOK_PREVIEW = '#.storybook/preview'
 
 /** How a story file shows its component: every variant, Default alone, a gallery, or not. */
 export const STORY_MODES = ['variants', 'single', 'gallery', 'none'] as const
@@ -117,13 +138,15 @@ function uniqueLayerNames(graph: SceneGraph): Set<string> {
 interface ModuleContext {
   graph: SceneGraph
   framework: StorybookFramework
+  /** Where CSF 4 stories import the project's preview from; CSF 3 without it. */
+  preview?: string
   linkPath?: string
   uniqueNames: Set<string>
   /** Export name of each story, by variant index. */
   storyNames: string[]
   /** Import path of each variant's design image, by variant index. */
   images: string[]
-  vectorElement?: VectorElementRenderer
+  drawing: Pick<ProjectionServices, 'vectorElement' | 'maskImage'>
   mode: Exclude<StoryMode, 'none'>
   /** Stylesheets every story file imports, such as the fonts its text uses. */
   styles: string[]
@@ -180,9 +203,16 @@ function standalone(document: DesignDocument): DesignDocument {
   return document
 }
 
+/** A variant's markup, with the rules its smoothed corners need beside it. */
+function storyHTML(document: DesignDocument): string {
+  const { nodes, css } = supportedClasses(document.children)
+  return `${css && markup.styleElement(css)}${serializeHTML({ ...document, children: nodes })}`
+}
+
 function storyModule(group: StoryGroup, context: ModuleContext): string {
   return printStoryModule({
     framework: context.framework,
+    preview: context.preview,
     title: group.title,
     tags: fileTags(group.page.name),
     styles: context.styles,
@@ -190,11 +220,11 @@ function storyModule(group: StoryGroup, context: ModuleContext): string {
     props: group.props,
     variants: group.variants.map((variant) => ({
       values: variant.values,
-      html: serializeHTML(
+      html: storyHTML(
         standalone(
           sceneNodeToDesignDocument(context.graph, variant.node.id, {
             includeSourceIds: false,
-            vectorElement: context.vectorElement
+            ...context.drawing
           })
         )
       )
@@ -279,7 +309,7 @@ function storyEntries(
 function generatedModels(
   graph: SceneGraph,
   entries: readonly StoryEntry[],
-  vectorElement: VectorElementRenderer | undefined
+  drawing: Pick<ProjectionServices, 'vectorElement' | 'maskImage'>
 ): Map<string, ComponentModel> {
   // Components are imported by their files' names, so the two always match. A group's item
   // component gets a file of its own, named apart from every story file.
@@ -292,7 +322,7 @@ function generatedModels(
   )
   const model = (set: SceneNode, file: string, references?: ComponentReferences) =>
     componentModel(graph, set, {
-      vectorElement,
+      ...drawing,
       references,
       name: file,
       itemName: itemNames.get(file)
@@ -353,8 +383,23 @@ async function storyTokens(graph: SceneGraph, folder: string): Promise<ExportHTM
   return css ? [{ path: `${folder}/tokens.css`, content: css }] : []
 }
 
+/** Where CSF 4 stories import the project's preview from; none for CSF 3. */
+function storyPreview(
+  framework: StorybookFramework,
+  options: ExportStorybookOptions
+): string | undefined {
+  if (options.format !== 'csf4') return undefined
+  if (framework === 'html') {
+    throw new Error(
+      "CSF 4 stories need React or Vue: Storybook's HTML renderer has no definePreview."
+    )
+  }
+  if (options.preview?.trim() === '') throw new Error('CSF 4 stories need a preview to import.')
+  return options.preview ?? DEFAULT_STORYBOOK_PREVIEW
+}
+
 /**
- * Generate one CSF3 `.stories.ts` file per component or component set, plus a
+ * Generate one CSF 3 or CSF 4 `.stories.ts` file per component or component set, plus a
  * `<Name>.design/` folder of variant images when `renderDesignImage` is given.
  */
 export async function exportStorybook(
@@ -362,6 +407,7 @@ export async function exportStorybook(
   options: ExportStorybookOptions = {}
 ): Promise<StorybookFile[]> {
   const framework = options.framework ?? 'react'
+  const preview = storyPreview(framework, options)
   const uniqueNames = uniqueLayerNames(graph)
   const files: StorybookFile[] = []
   const add = (page: SceneNode, path: string, content: string | Uint8Array) =>
@@ -378,7 +424,8 @@ export async function exportStorybook(
   // Every story file loads the document's fonts and tokens.
   const styles = shared.filter((file) => file.path.endsWith('.css')).map((file) => `./${file.path}`)
   const generate = GENERATORS[framework]
-  const models = generate ? generatedModels(graph, entries, options.vectorElement) : new Map()
+  const drawing = pick(options, ['vectorElement', 'maskImage'])
+  const models = generate ? generatedModels(graph, entries, drawing) : new Map()
 
   for (const { page, group, file, mode } of entries) {
     const component = group.set && models.get(group.set.id)
@@ -391,6 +438,7 @@ export async function exportStorybook(
         `${file}.stories.ts`,
         printComponentStories({
           storybook: STORYBOOK_PACKAGES[framework],
+          preview,
           title: group.title,
           tags: fileTags(group.page.name),
           styles,
@@ -416,8 +464,10 @@ export async function exportStorybook(
     }
     const context = {
       ...options,
+      drawing,
       graph,
       framework,
+      preview,
       uniqueNames,
       storyNames: names,
       images,

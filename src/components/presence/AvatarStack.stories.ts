@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
+import preview from '#storybook/preview'
 
 import AvatarStack from './AvatarStack.vue'
 import { room } from './examples/room'
@@ -11,7 +11,7 @@ type Args = {
   label: string
 }
 
-const meta = {
+const meta = preview.type<{ args: Args }>().meta({
   title: 'App/Collaboration/Avatar Stack',
   component: AvatarStack,
   tags: ['autodocs'],
@@ -21,21 +21,18 @@ const meta = {
     setup: () => ({ args }),
     template: '<div class="bg-panel p-4"><AvatarStack v-bind="args" /></div>'
   })
-} satisfies Meta<Args>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
+export const Room = meta.story()
 
-export const Room: Story = {}
-
-export const Large: Story = {
+export const Large = meta.story({
   args: { size: 'md' }
-}
+})
 
-export const MoreThanFit: Story = {
+export const MoreThanFit = meta.story({
   args: { max: 2 }
-}
+})
 
-export const Alone: Story = {
+export const Alone = meta.story({
   args: { people: room.slice(0, 1), label: 'In this room: Dana' }
-}
+})

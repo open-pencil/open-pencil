@@ -3,19 +3,20 @@ import { describe, expect, test } from 'bun:test'
 import { materializeDocument } from '@open-pencil/fig'
 import type { SymbolData } from '@open-pencil/fig/instance-overrides'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
+import { moveBlob } from '@open-pencil/test-support/geometry'
 
 import { canvas, doc, node } from './legacy/helpers'
 
 for (const uniformScale of [false, true]) {
   test(`uses recorded uniform scale rather than root stroke weight (scaled=${uniformScale})`, () => {
-    const guid = (localID: number) => ({ sessionID: 1, localID })
     const symbolData = {
       symbolID: guid(2),
       uniformScaleFactor: uniformScale ? 2 / 3 : 1
     } satisfies SymbolData
     const { graph, sources } = materializeDocument([
-      { guid: guid(0), type: 'DOCUMENT' },
-      { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+      ...pageRecords(),
       {
         guid: guid(2),
         type: 'SYMBOL',
@@ -45,15 +46,6 @@ for (const uniformScale of [false, true]) {
     if (!id) throw new Error('Missing instance')
     expect(graph.getChildren(id)[0].strokes[0].weight).toBeCloseTo(uniformScale ? 4 / 3 : 2)
   })
-}
-
-function pointGeometry(x: number, y: number): Uint8Array {
-  const bytes = new Uint8Array(9)
-  bytes[0] = 1
-  const view = new DataView(bytes.buffer)
-  view.setFloat32(1, x, true)
-  view.setFloat32(5, y, true)
-  return bytes
 }
 
 describe('fig import scaled instance strokes', () => {
@@ -137,7 +129,7 @@ describe('fig import scaled instance strokes', () => {
           ]
         } as Partial<NodeChange>)
       ],
-      [pointGeometry(12, 12), pointGeometry(6, 6)],
+      [moveBlob(12, 12), moveBlob(6, 6)],
       { derivedBounds: true }
     ).graph
 

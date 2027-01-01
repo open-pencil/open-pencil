@@ -6,7 +6,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 ✅ Supported — feature works end-to-end · 🟡 Partial — core behavior exists, some sub-features missing · 🔲 Not yet implemented
 :::
 
-**Coverage:** 130 of 156 Figma feature items addressed — 117 ✅ fully supported, 13 🟡 partial, 26 🔲 not yet. Last updated: 2026-11-28.
+**Coverage:** 137 of 156 Figma feature items addressed — 120 ✅ fully supported, 17 🟡 partial, 19 🔲 not yet. Last updated: 2026-12-30.
 
 ## Interface & Navigation
 
@@ -16,14 +16,14 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Layers panel (left sidebar) | ✅ | Tree view with expand/collapse, drag reorder, visibility toggle; resizable width |
 | Pages panel | ✅ | Add, delete, rename pages; per-page viewport state |
 | Properties panel (right sidebar) | ✅ | Appearance, Fill, Stroke, Effects, Typography, Layout, Layout guides, Constraints, Position, Mask, Component properties, Selection colors, Export; resizable width |
-| Zoom & pan | ✅ | <kbd>Ctrl</kbd> + scroll, pinch, <kbd>⌘</kbd><kbd>+</kbd> / <kbd>⌘</kbd><kbd>−</kbd> / <kbd>⌘</kbd><kbd>0</kbd> (100%) / <kbd>⌘</kbd><kbd>1</kbd> (fit) / <kbd>⌘</kbd><kbd>2</kbd> (selection), <kbd>Space</kbd> + drag, middle mouse, hand tool (<kbd>H</kbd>) |
+| Zoom & pan | ✅ | <kbd>Ctrl</kbd> + scroll, pinch, <kbd>⌘</kbd><kbd>+</kbd> / <kbd>⌘</kbd><kbd>−</kbd> / <kbd>⌘</kbd><kbd>0</kbd> (100%) / <kbd>⌘</kbd><kbd>1</kbd> (fit) / <kbd>⌘</kbd><kbd>2</kbd> (selection), <kbd>Space</kbd> + drag, middle mouse, hand tool (<kbd>H</kbd>), hold <kbd>Z</kbd> to zoom: click in, <kbd>⌥</kbd> click out, drag to fit an area |
 | Canvas rulers | ✅ | Top/left rulers with selection highlight bands and coordinate badges |
 | Canvas background color | ✅ | Per-page background via properties panel |
 | Canvas guides | ✅ | Drag guides from rulers onto the canvas or frames; select, move, duplicate, delete, and undo; saved in `.fig` |
 | Actions menu / command palette | ✅ | <kbd>⌘</kbd><kbd>K</kbd> opens a searchable palette of editor and app actions |
 | Context menu | ✅ | Right-click with clipboard, z-order, grouping, component, visibility, lock, move-to-page actions |
 | Keyboard shortcuts | 🟡 | Tools, editing, booleans, flatten, masks, components, align, z-order, navigation, text formatting, and the Scale tool (<kbd>K</kbd>); no Arrow or zoom tool |
-| Find and replace | 🔲 | Text search/replace across document |
+| Find and replace | ✅ | Text on a page or in the whole document, marked on the canvas |
 | Layer outlines view | 🔲 | Wireframe view of all layers |
 | Custom file thumbnails | 🔲 | Saved files preview their first page, as Figma's do without a Cover page; no thumbnail picker |
 | Nudge value settings | 🔲 | Default 1px/10px; Figma allows custom small/big nudge values |
@@ -42,7 +42,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Masks | ✅ | Use as Mask (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>M</kbd>); alpha, vector, and luminance mask types in the Mask section |
 | Layer types & hierarchy | ✅ | 19 node types, flat Map + parent-child tree |
 | Select layers | ✅ | Click, shift-click, marquee selection |
-| Alignment & position | ✅ | Position, rotation, dimensions in properties panel |
+| Alignment & position | ✅ | Position, rotation, dimensions in properties panel; a skew, which Figma keeps in the layer's transform but has no field for, opens, edits, and saves |
 | Copy & paste objects | ✅ | Standard clipboard + Figma Kiwi binary format; Copy as text/SVG/PNG/JSX |
 | Scale layers proportionally | ✅ | Shift-resize and the aspect ratio lock keep proportions; the Scale tool (<kbd>K</kbd>) and the panel's scale factor scale strokes, effects, and text too |
 | Lock & unlock layers | ✅ | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd> toggles lock; locked nodes can't be selected/moved from canvas |
@@ -51,7 +51,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Bring to front / Send to back | ✅ | ] and [ keyboard shortcuts; also in context menu |
 | Move to page | ✅ | Move selected nodes between pages via context menu |
 | Constraints (responsive resize) | ✅ | Left, right, center, stretch, and scale on each axis in the Constraints section; applied when the parent resizes, in instances too |
-| Smart selection (distribute/align) | 🟡 | Align, distribute, and Tidy up from the panel and Arrange menu; no smart selection spacing handles |
+| Smart selection (distribute/align) | 🟡 | Align, distribute spacing, and Tidy up from the panel and Arrange menu; distribute edges or centers from the Arrange menu; no smart selection spacing handles |
 | Layout guides (columns, rows, grid) | ✅ | Grids, columns, and rows on frames with count, type, margin, gutter, and color; grid styles; several frames at once |
 | Measure distances between layers | ✅ | Hold <kbd>⌥</kbd> and hover to show distances from the selection |
 | Edit objects in bulk | ✅ | Multi-selection properties panel: edit position, size, appearance, fill, stroke, effects across multiple nodes; shared values display normally, differing values show "Mixed" |
@@ -112,7 +112,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Blend modes | ✅ | Layer, fill, and effect blend modes, with pass-through for groups and frames |
 | Add images & videos | 🟡 | Drop or paste PNG, JPEG, GIF, WebP, AVIF, and SVG onto the canvas; no video |
 | Image property adjustment | ✅ | Exposure, contrast, saturation, temperature, tint, highlights, and shadows in the image fill picker |
-| Crop an image | 🟡 | The Crop mode in the image fill picker keeps a crop; no on-canvas crop handles |
+| Crop an image | ✅ | The layer's handles crop image fills and strokes over a picture that stays put; the picture moves, scales, and turns under it, with zoom, ratio presets, and Resize to fit in the image picker |
 | Eyedropper tool | ✅ | <kbd>I</kbd> or the color picker button; samples the rendered canvas with a loupe of the pixels under the pointer, <kbd>Alt</kbd> targets the stroke |
 | Mixed selection color editing | ✅ | Selection colors changes a color everywhere across a multi-selection |
 | Color models (RGB, HSL, HSB, Hex) | ✅ | Hex, RGB, HSL, HSB, and OkHCL fields with gamut warnings |
@@ -133,7 +133,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Stroke alignment | ✅ | Inside/Center/Outside with clip-based rendering matching Figma behavior |
 | Individual stroke weights per side | ✅ | Top/Right/Bottom/Left with side selector dropdown |
 | Corner radius | ✅ | Uniform and per-corner radius with independent toggle in properties panel; canvas handles on rectangles, polygons, and stars |
-| Corner smoothing (iOS-style) | ✅ | Corner smoothing slider in Appearance; smoothed corners render, dash, and round-trip as Figma's |
+| Corner smoothing (iOS-style) | ✅ | Corner smoothing field beside the radius in Appearance; smoothed corners render, dash, and round-trip as Figma's, and export to CSS as `corner-shape: superellipse()` |
 | Multiple fills/strokes per layer | ✅ | Add, remove, hide, and blend any number of fills and strokes; strokes take gradients and images |
 
 ## Auto Layout
@@ -175,15 +175,15 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Feature | Status | Notes |
 |---------|--------|-------|
 | Prototype connections | 🔲 | Not supported yet |
-| Triggers (click, hover, drag, etc.) | 🔲 | Not supported yet |
-| Actions (navigate, overlay, scroll, etc.) | 🔲 | Not supported yet |
-| Animations & transitions | 🔲 | Not supported yet |
-| Smart animate | 🔲 | Auto-animate matching layers |
+| Triggers (click, hover, drag, etc.) | 🟡 | Click, hover, press, mouse enter and leave, and delay play in preview for "Change to"; key and drag don't yet |
+| Actions (navigate, overlay, scroll, etc.) | 🟡 | "Change to" plays in preview; the others open and save but don't play yet |
+| Animations & transitions | 🟡 | Only smart animate plays; other transitions change at once |
+| Smart animate | 🟡 | Plays between a component's variants in preview |
 | Overlays | 🔲 | Modal/popover prototyping |
 | Scroll & overflow behavior | 🔲 | Scrollable frames in prototypes |
 | Prototype flows | 🔲 | Named starting points |
 | Variables in prototypes | 🔲 | Conditional logic with variables |
-| Easing & spring animations | 🔲 | Custom animation curves |
+| Easing & spring animations | 🟡 | Imported curves and springs play in smart animate between variants; you can't edit them on interactions yet |
 | Present & play prototypes | 🔲 | Fullscreen prototype viewer |
 
 ## Import & Export

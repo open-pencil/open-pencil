@@ -1,14 +1,13 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 /** Three rectangles on the page, bottom to top. */
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   const page = editor.state.currentPageId
   const [a, b, c] = [0, 1, 2].map(
     (i) =>
@@ -54,7 +53,7 @@ describe('layer state undo', () => {
   })
 
   test('renaming a text layer stops its name following its text, and undo resumes it', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const { id } = editor.graph.createNode('TEXT', editor.state.currentPageId, { text: 'Hello' })
     editor.renameNode(id, 'Title')
     expect(node(id).autoRename).toBe(false)
@@ -84,7 +83,7 @@ describe('layer state undo', () => {
   })
 
   test('moving out of an auto layout frame shrinks a hugging parent, and undo grows it back', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const row = editor.graph.createNode('FRAME', page, {
       layoutMode: 'HORIZONTAL',

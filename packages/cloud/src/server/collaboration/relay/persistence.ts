@@ -9,10 +9,16 @@ export type CollaborationRoomIdentity = {
   roomEpoch: number
 }
 
+/** The Yjs update formats a snapshot may be saved in. */
+export type RoomSnapshotFormat = 'v1' | 'v2'
+
+/** A room's whole document as one Yjs update. */
+export type RoomSnapshot = { format: RoomSnapshotFormat; update: Uint8Array }
+
 /** A room as the store keeps it: its last snapshot and the updates logged after it. */
 export type SavedRoom = {
-  snapshot: Uint8Array | null
-  /** The updates after the snapshot, in the order they were logged. */
+  snapshot: RoomSnapshot | null
+  /** The updates after the snapshot, in the order they were logged, always in the V1 format. */
   updates: Uint8Array[]
   /** The sequence of the last update the snapshot or the log holds; 0 for a new room. */
   sequence: number
@@ -31,11 +37,11 @@ export type CollaborationStateStore = {
    */
   append(room: CollaborationRoomIdentity, sequence: number, update: Uint8Array): Promise<void>
   /**
-   * Replaces the snapshot with `state`, which holds every update through `sequence`, and drops
+   * Replaces the snapshot with `snapshot`, which holds every update through `sequence`, and drops
    * those updates; running it again leaves the same room. Like `append`, it changes no room of an
    * epoch a restore replaced.
    */
-  compact(room: CollaborationRoomIdentity, sequence: number, state: Uint8Array): Promise<void>
+  compact(room: CollaborationRoomIdentity, sequence: number, snapshot: RoomSnapshot): Promise<void>
 }
 
 /**
@@ -55,8 +61,18 @@ async function holdsEpoch(
   return document?.collaborationEpoch === room.roomEpoch
 }
 
-/** A snapshot is a Yjs update, as the store hands it back. */
-const SNAPSHOT_CONTENT_TYPE = 'application/octet-stream'
+/** A snapshot's format, as its stored file's content type names it. */
+const SNAPSHOT_CONTENT_TYPES: Record<RoomSnapshotFormat, string> = {
+  v1: 'application/octet-stream',
+  v2: 'application/vnd.openpencil.room-v2'
+}
+
+/** The format a content type names. One this server does not know fails rather than be misread. */
+function snapshotFormat(contentType: string): RoomSnapshotFormat {
+  if (contentType === SNAPSHOT_CONTENT_TYPES.v1) return 'v1'
+  if (contentType === SNAPSHOT_CONTENT_TYPES.v2) return 'v2'
+  throw new Error(`Unknown room snapshot format ${contentType}`)
+}
 
 /**
  * Where a room's snapshots go. Each compaction writes a new file and points the room at it; the one
@@ -77,18 +93,27 @@ export function createCollaborationStateStore(
 ): CollaborationStateStore {
   return {
     async load(room) {
-      const snapshot = await database
+      const saved = await database
         .selectFrom('documentRoomSnapshot')
         .innerJoin('storageObject', 'storageObject.id', 'documentRoomSnapshot.snapshotObjectId')
-        .select(['storageObject.objectKey', 'documentRoomSnapshot.throughSequence'])
+        .select([
+          'storageObject.objectKey',
+          'storageObject.contentType',
+          'documentRoomSnapshot.throughSequence'
+        ])
         .where('documentRoomSnapshot.documentId', '=', room.documentId)
         .where('documentRoomSnapshot.roomEpoch', '=', room.roomEpoch)
         .executeTakeFirst()
-      const state = snapshot ? await objects.read(snapshot.objectKey) : null
-      if (snapshot && !state) {
-        throw new Error(`The snapshot of room ${room.documentId}:${room.roomEpoch} is missing`)
+      let snapshot: RoomSnapshot | null = null
+      if (saved) {
+        const format = snapshotFormat(saved.contentType)
+        const update = await objects.read(saved.objectKey)
+        if (!update) {
+          throw new Error(`The snapshot of room ${room.documentId}:${room.roomEpoch} is missing`)
+        }
+        snapshot = { format, update }
       }
-      const through = snapshot?.throughSequence ?? 0
+      const through = saved?.throughSequence ?? 0
       const updates = await database
         .selectFrom('documentRoomUpdate')
         .select(['sequence', 'data'])
@@ -98,7 +123,7 @@ export function createCollaborationStateStore(
         .orderBy('sequence')
         .execute()
       return {
-        snapshot: state,
+        snapshot,
         updates: updates.map((row) => new Uint8Array(row.data)),
         sequence: updates.at(-1)?.sequence ?? through
       }
@@ -119,27 +144,28 @@ export function createCollaborationStateStore(
       })
     },
 
-    async compact(room, sequence, state) {
+    async compact(room, sequence, { format, update }) {
       // The file is recorded before it is written and referenced only once the room points at it,
       // so a compaction that fails anywhere leaves a file nothing refers to, which the object sweep
       // removes; none is ever deleted while a room might still point at it.
       const snapshotObjectId = crypto.randomUUID()
       const objectKey = snapshotKey(room)
-      const checksum = fromUint8Array(sha256(state))
+      const contentType = SNAPSHOT_CONTENT_TYPES[format]
+      const checksum = fromUint8Array(sha256(update))
       await database
         .insertInto('storageObject')
         .values({
           id: snapshotObjectId,
           objectKey,
           checksum,
-          byteSize: state.byteLength,
-          contentType: SNAPSHOT_CONTENT_TYPE
+          byteSize: update.byteLength,
+          contentType
         })
         .execute()
       await objects.write({
         key: objectKey,
-        bytes: state,
-        contentType: SNAPSHOT_CONTENT_TYPE,
+        bytes: update,
+        contentType,
         checksum
       })
       await database.transaction().execute(async (transaction) => {

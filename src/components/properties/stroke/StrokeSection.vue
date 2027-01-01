@@ -15,6 +15,8 @@ import {
   type BindableValueActions
 } from '@open-pencil/vue/primitives/BindableValue'
 
+import { useGradientEditing } from '@/components/fill-picker/edit/gradient'
+import { useImageCropEditing } from '@/components/fill-picker/edit/image-crop'
 import FillPicker from '@/components/fill-picker/FillPicker.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
 import PaintField from '@/components/inputs/PaintField.vue'
@@ -27,7 +29,6 @@ import {
   paintBindingTargets
 } from '@/components/properties/paint/binding'
 import DeletedVariableMark from '@/components/properties/paint/DeletedVariableMark.vue'
-import { useGradientEditing } from '@/components/properties/paint/edit/gradient'
 import { createStrokeOkhclAdapter } from '@/components/properties/paint/okhcl'
 import PaintValue from '@/components/properties/paint/PaintValue.vue'
 import PropertyListRoot from '@/components/properties/PropertyListRoot.vue'
@@ -46,9 +47,11 @@ const {
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import StrokeEndpointControls from './StrokeEndpointControls.vue'
 import StrokeSettingsPopover from './StrokeSettingsPopover.vue'
 
 const strokeCtx = useStrokeControls()
+const { state: endpoints } = strokeCtx.endpoints
 const { advancedActive } = strokeCtx
 const { nodes: selectedNodes } = useNodeProps()
 /** Empty when the layers align their strokes differently, so the field reads Mixed. */
@@ -59,6 +62,7 @@ const alignValue = computed(() => {
 const colorProvider = useColorBindingProvider()
 const okhcl = useOkHCL()
 const gradients = useGradientEditing()
+const imageCrops = useImageCropEditing()
 
 /** Opening a paint's picker shows its gradient handles on the canvas; closing commits the edit. */
 function onPickerOpenChange(
@@ -71,6 +75,7 @@ function onPickerOpenChange(
   if (!open) commitPaintMutation(binding)
 }
 const panels = useMessages('panels')
+const strokeText = useMessages('panels/stroke')
 const common = useMessages('common')
 const expandedSides = ref(false)
 /** Figma strokes each side apart only on rectangles, frames, components, and instances. */
@@ -91,9 +96,13 @@ function updateStrokePaint(
   flush: () => void,
   stroke: Stroke,
   paint: Fill,
-  update: (stroke: Stroke) => void
+  update: (stroke: Stroke) => void,
+  activate: () => void
 ) {
-  applyPaintMutation(binding, flush, () => update(applyStrokePaint(stroke, paint)))
+  applyPaintMutation(binding, flush, () => {
+    update(applyStrokePaint(stroke, paint))
+    activate()
+  })
 }
 
 function updateStrokeColor(
@@ -131,7 +140,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
           @update:model-value="updateStyle"
         >
           <template #trigger>
-            <IconButton :label="panels.strokeStyle" data-property="stroke-style"
+            <IconButton :label="strokeText.strokeStyle" data-property="stroke-style"
               ><icon-lucide-layout-grid class="size-3.5"
             /></IconButton>
           </template>
@@ -145,7 +154,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
         v-if="stylesVisible && hasStyle"
         :model-value="styleValue"
         :groups="styleGroups"
-        :label="panels.strokeStyle"
+        :label="strokeText.strokeStyle"
         data-property="stroke-style"
         class="mb-1.5"
         @update:model-value="updateStyle"
@@ -188,17 +197,31 @@ function onToggleSides(nodes: readonly SceneNode[]) {
                   )
                 "
                 :layer-size="selectedNodeIds.length === 1 ? activeNode : null"
+                :crop-target="imageCrops.target(selectedNodeIds, 'strokes', index)"
                 :keep-open="gradients.pressesHandle"
                 :active-stop="gradients.stop(gradients.target(selectedNodeIds, 'strokes', index))"
                 @update:active-stop="
                   gradients.setStop(gradients.target(selectedNodeIds, 'strokes', index), $event)
                 "
                 @update="
-                  updateStrokePaint(binding.actions, flush, stroke, $event, (next) =>
-                    actions.update(index, next)
+                  updateStrokePaint(
+                    binding.actions,
+                    flush,
+                    stroke,
+                    $event,
+                    (next) => actions.update(index, next),
+                    () => gradients.activate(gradients.target(selectedNodeIds, 'strokes', index))
                   )
                 "
                 @open-change="onPickerOpenChange(selectedNodeIds, index, $event, binding.actions)"
+                @crop-update="
+                  applyPaintMutation(
+                    binding.actions,
+                    flush,
+                    () => actions.update(index, applyStrokePaint(stroke, $event)),
+                    'geometry'
+                  )
+                "
                 @commit="commitPaintMutation(binding.actions)"
                 @cancel="cancelPaintMutation(binding.actions)"
               />
@@ -245,15 +268,15 @@ function onToggleSides(nodes: readonly SceneNode[]) {
 
       <div v-if="!isMixed && items.length > 0" class="mt-1 flex items-center gap-1.5">
         <AppSelect
-          :label="panels.strokeType"
+          :label="strokeText.strokeType"
           :ui="{ trigger: 'w-22 flex-none' }"
           :model-value="alignValue"
           :placeholder="panels.mixed"
-          :options="strokeCtx.alignOptions"
+          :options="strokeCtx.alignOptions.value"
           data-property="stroke-align"
           @update:model-value="strokeCtx.updateAlign($event as Stroke['align'])"
         />
-        <Tip :label="panels.strokeWeight">
+        <Tip :label="strokeText.strokeWeight">
           <NumberField
             v-if="!sidesShown"
             class="flex-1"
@@ -271,7 +294,7 @@ function onToggleSides(nodes: readonly SceneNode[]) {
         />
         <IconButton
           v-if="sidesOffered"
-          :label="panels.strokeSides"
+          :label="strokeText.strokeSides"
           size="xs"
           class="size-6.5 shrink-0"
           :active="expandedSides"
@@ -283,6 +306,13 @@ function onToggleSides(nodes: readonly SceneNode[]) {
       </div>
 
       <StrokeSettingsPopover v-if="isMixed && advancedActive" />
+      <StrokeEndpointControls
+        v-if="endpoints"
+        :endpoints="endpoints"
+        @set="strokeCtx.endpoints.set"
+        @set-all="strokeCtx.endpoints.setAll"
+        @swap="strokeCtx.endpoints.swap"
+      />
 
       <div
         v-if="!isMixed && items.length > 0 && sidesShown"
@@ -296,6 +326,8 @@ function onToggleSides(nodes: readonly SceneNode[]) {
           :min="0"
           :data-property="`stroke-${side}-weight`"
           @update:model-value="strokeCtx.updateBorderWeight(side, $event)"
+          @commit="strokeCtx.commitBorderWeight"
+          @cancel="strokeCtx.cancelBorderWeight"
         />
       </div>
     </PanelSection>

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
+import { authenticationSelect, chooseBearerAuthentication } from '#tests/helpers/mcp/settings'
 
 async function selectMCPSection(page: Page, mobile: boolean) {
   if (mobile) {
@@ -20,9 +20,7 @@ for (const viewport of [
     page
   }) => {
     await page.setViewportSize(viewport)
-    await page.goto('/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const canvas = await openEditor(page)
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
     await selectMCPSection(page, viewport.width < 640)
     await expect(page.getByRole('heading', { name: 'Local server', exact: true })).toBeVisible()
@@ -40,13 +38,14 @@ for (const viewport of [
       page.getByText('Agents can inspect the document but cannot change it.', { exact: true })
     ).toBeVisible()
     await page.getByRole('button', { name: 'Add connection', exact: true }).click()
-    await expect(page.getByText('Enable for ACP agents', { exact: true })).toBeVisible()
-    await expect(page.getByText('Use bearer authentication', { exact: true })).toBeVisible()
-    await page.getByRole('switch', { name: 'Use bearer authentication' }).click()
+    await expect(page.getByText('Enable in the AI chat', { exact: true })).toBeVisible()
+    await expect(authenticationSelect(page)).toHaveText('None')
+    await chooseBearerAuthentication(page)
     await page.getByLabel('Bearer token', { exact: true }).fill('test-only-discarded-token')
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     await page.getByRole('button', { name: 'Add connection', exact: true }).click()
-    await page.getByRole('switch', { name: 'Use bearer authentication' }).click()
+    await expect(authenticationSelect(page)).toHaveText('None')
+    await chooseBearerAuthentication(page)
     await expect(page.getByLabel('Bearer token', { exact: true })).toHaveValue('')
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     await page.getByTestId('app-settings-done').click()
@@ -61,8 +60,7 @@ for (const viewport of [
 test('MCP connection forms validate, retain invalid drafts and reset dirty state', async ({
   page
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
   await selectMCPSection(page, false)
   await page.getByRole('button', { name: 'Add connection', exact: true }).click()
@@ -79,7 +77,7 @@ test('MCP connection forms validate, retain invalid drafts and reset dirty state
   await save.click()
   await expect(url).toHaveAttribute('aria-invalid', 'true')
   await url.fill('https://example.com/mcp')
-  await page.getByRole('switch', { name: 'Use bearer authentication' }).click()
+  await chooseBearerAuthentication(page)
   const token = page.getByLabel('Bearer token', { exact: true })
   await token.fill('test-only-unsaved-token')
   await save.click()

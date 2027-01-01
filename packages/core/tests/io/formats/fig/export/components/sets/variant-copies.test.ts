@@ -1,6 +1,6 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
-import { encodeArchive, open } from '#core-tests/helpers/fig/archive'
+import { open } from '#core-tests/helpers/fig/archive'
 import {
   boundGuid,
   definitionsOf,
@@ -11,8 +11,10 @@ import {
   type SavedCopy,
   savedCopies,
   setRecord,
-  variantRecords
+  variantRecords,
+  wideBooleanArchive
 } from '#core-tests/helpers/fig/component-sets'
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 
 import {
   FigmaAPI,
@@ -30,6 +32,7 @@ import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
 import { createSlotProperty } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 
 setDefaultTimeout(60_000)
@@ -44,9 +47,7 @@ describe("a set's properties as each variant's linked copy", () => {
   test('a set made in OpenPencil writes a copy per variant, which its layers and instances name', async () => {
     const graph = await dotSet()
 
-    const records = parseFigBuffer(
-      (await exportFigFile(graph)).slice().buffer as ArrayBuffer
-    ).nodeChanges
+    const records = await savedFigRecords(graph)
     const saved = setRecord(records)
     const property = definitionsOf(saved).find((definition) => definition.type === 'BOOL')
     const copies = variantRecords(records, saved).map((variant) => {
@@ -96,7 +97,7 @@ describe("a set's properties as each variant's linked copy", () => {
   // a variant's existing copies under their saved GUIDs, beside a copy of the new property.
   test('saving a set read from a .fig keeps its variants’ copies and adds new ones', async () => {
     const bytes = await exportFigFile(await dotSet())
-    const before = savedCopies(parseFigBuffer(bytes.slice().buffer as ArrayBuffer).nodeChanges)
+    const before = savedCopies(parseFigBuffer(bytes.slice().buffer).nodeChanges)
     const graph = await open(bytes)
     const set = expectDefined(
       new FigmaAPI(graph).currentPage.findOne(
@@ -105,9 +106,7 @@ describe("a set's properties as each variant's linked copy", () => {
       'set'
     )
     set.addComponentProperty('Label', 'TEXT', 'Label')
-    const after = savedCopies(
-      parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer).nodeChanges
-    )
+    const after = savedCopies(await savedFigRecords(graph))
     expect(after).toHaveLength(2)
     after.forEach((variant, index) => {
       expect(variant.copies['Show dot']).toBe(before[index]?.copies['Show dot'])
@@ -134,7 +133,7 @@ describe("a set's properties as each variant's linked copy", () => {
     }
     // Patched into the archive, and written in full.
     for (const saved of saves) {
-      const records = parseFigBuffer(saved.slice().buffer as ArrayBuffer).nodeChanges
+      const records = parseFigBuffer(saved.slice().buffer).nodeChanges
       const set = setRecord(records)
       const label = definitionsOf(set).find((definition) => definition.name === 'Label')
       const variants = variantRecords(records, set)
@@ -170,9 +169,7 @@ describe("a set's properties as each variant's linked copy", () => {
     )
     nested.setProperties({ [key]: false })
 
-    const records = parseFigBuffer(
-      (await exportFigFile(graph)).slice().buffer as ArrayBuffer
-    ).nodeChanges
+    const records = await savedFigRecords(graph)
     const largeCopy = savedCopies(records)[1]?.copies['Show dot']
     const placedRecord = expectDefined(
       records.find((record) => record.type === 'INSTANCE' && record.name === 'Card'),
@@ -215,9 +212,7 @@ describe("a set's properties as each variant's linked copy", () => {
       })
     }
 
-    const records = parseFigBuffer(
-      (await exportFigFile(graph)).slice().buffer as ArrayBuffer
-    ).nodeChanges
+    const records = await savedFigRecords(graph)
     expect(definitionsOf(setRecord(records)).map((definition) => definition.name)).toEqual([
       'Size',
       'Show dot'
@@ -244,7 +239,7 @@ describe("a set's properties as each variant's linked copy", () => {
       expect(graph.getNode(variant.id)?.componentPropertyDefinitions).toEqual([])
 
       const saved = await exportFigFile(graph)
-      const records = parseFigBuffer(saved.slice().buffer as ArrayBuffer).nodeChanges
+      const records = parseFigBuffer(saved.slice().buffer).nodeChanges
       const slot = definitionsOf(setRecord(records)).find(
         (definition) => definition.name === 'Thumb'
       )
@@ -281,7 +276,7 @@ describe("a set's properties as each variant's linked copy", () => {
       })
 
       const saved = await exportFigFile(graph)
-      const records = parseFigBuffer(saved.slice().buffer as ArrayBuffer).nodeChanges
+      const records = parseFigBuffer(saved.slice().buffer).nodeChanges
       expect(definitionsOf(setRecord(records)).map((definition) => definition.name)).toEqual([
         'State',
         'Show dot'
@@ -296,7 +291,7 @@ describe("a set's properties as each variant's linked copy", () => {
 
   test('a duplicated variant gives its copies GUIDs of its own', async () => {
     const bytes = await exportFigFile(await dotSet())
-    const before = savedCopies(parseFigBuffer(bytes.slice().buffer as ArrayBuffer).nodeChanges)
+    const before = savedCopies(parseFigBuffer(bytes.slice().buffer).nodeChanges)
     for (const keepArchive of [true, false]) {
       const graph = await open(bytes)
       if (!keepArchive) releaseFigArchive(graph)
@@ -314,9 +309,7 @@ describe("a set's properties as each variant's linked copy", () => {
       huge.name = 'Size=Huge'
       set.appendChild(huge)
 
-      const after = savedCopies(
-        parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer).nodeChanges
-      )
+      const after = savedCopies(await savedFigRecords(graph))
       const copies = after.map(({ copies: own }) => own['Show dot'])
       expect(new Set(copies).size).toBe(3)
       // Each variant's dot binds its own variant's copy.
@@ -339,9 +332,7 @@ describe("a set's properties as each variant's linked copy", () => {
     )
     set.addComponentProperty('Label', 'TEXT', 'Label')
 
-    const records = parseFigBuffer(
-      (await exportFigFile(graph)).slice().buffer as ArrayBuffer
-    ).nodeChanges
+    const records = await savedFigRecords(graph)
     const recordGuids = new Set(records.map((record) => guidOf(record.guid)))
     const copyIds = variantRecords(records, setRecord(records)).flatMap((variant) =>
       ((variant.componentPropDefs ?? []) as SavedCopy[]).map((copy) => guidOf(copy.id))
@@ -351,33 +342,27 @@ describe("a set's properties as each variant's linked copy", () => {
     expect(copyIds.filter((id) => recordGuids.has(id))).toEqual([])
   })
 
-  // Figma's own property GUIDs may pass 31 bits; a full save writes the set's property and the
-  // variants' copies under one GUID, and the file reads back with the property intact.
+  // Figma's own property GUIDs may pass 31 bits; a full save keeps the set's property and the
+  // variants' copies under the GUIDs the file saved, and the file reads back with them intact.
   test('a full save links copies to a property saved under a GUID past 31 bits', async () => {
-    const parsed = parseFigBuffer(
-      (await exportFigFile(await dotSet())).slice().buffer as ArrayBuffer
-    )
-    const set = setRecord(parsed.nodeChanges)
-    const property = expectDefined(
-      definitionsOf(set).find((definition) => definition.type === 'BOOL'),
-      'boolean property'
-    )
-    const saved = guidOf(property.id)
-    property.id = KIT_PROPERTY
-    for (const variant of variantRecords(parsed.nodeChanges, set))
-      for (const copy of (variant.componentPropDefs ?? []) as SavedCopy[])
-        if (guidOf(copy.parentPropDefId) === saved) copy.parentPropDefId = KIT_PROPERTY
-    const graph = await open(encodeArchive(parsed))
-    releaseFigArchive(graph)
+    const input = await wideBooleanArchive()
+    const graph = await open(input)
+    // Without its archive the export encodes every record, which is what this checks.
+    releaseFigPopulationWorker(graph)
 
     const bytes = await exportFigFile(graph)
-    const records = parseFigBuffer(bytes.slice().buffer as ArrayBuffer).nodeChanges
+    const records = parseFigBuffer(bytes.slice().buffer).nodeChanges
     const written = setRecord(records)
     const boolean = definitionsOf(written).find((definition) => definition.type === 'BOOL')
+    expect(guidOf(boolean?.id)).toBe(guidOf(KIT_PROPERTY))
     const parents = variantRecords(records, written).flatMap((variant) =>
       ((variant.componentPropDefs ?? []) as SavedCopy[]).map((copy) => guidOf(copy.parentPropDefId))
     )
-    expect(parents).toEqual([guidOf(boolean?.id), guidOf(boolean?.id)])
+    expect(parents).toEqual([guidOf(KIT_PROPERTY), guidOf(KIT_PROPERTY)])
+    // Each variant keeps the copy the file saved, which its dot still binds.
+    expect(savedCopies(records)).toEqual(
+      savedCopies(parseFigBuffer(input.slice().buffer).nodeChanges)
+    )
     const instance = expectDefined(
       new FigmaAPI(await open(bytes)).currentPage.findOne(
         (node) => node.type === 'INSTANCE'

@@ -18,6 +18,7 @@ export const notificationMessageDefaults = {
   copiedAs: params('Copied as {format}.'),
   copiedProperties: 'Copied properties.',
   tokensLeftOut: params('Left out of the stylesheet: {names}.'),
+  exportLeftOut: params('Left out of {file}: parts of {layers}.'),
   designTokensLeftOut: params('Left out of the design tokens: {names}.'),
   designTokensAmbiguous: params(
     'These styles refer to a variable whose path another collection also has, so other tools may read the wrong one: {names}.'
@@ -32,6 +33,9 @@ export const notificationMessageDefaults = {
   xPaths: 'XPaths',
   pngClipboardUnavailable: 'PNG clipboard export is not available in this browser.',
   openFileFailed: params('Could not open “{name}”: {error}'),
+  fileTooLargeForMemory: params(
+    'the file is {size}, more than fits in the memory available. Close other documents or programs and try again.'
+  ),
   openTourFailed: params('Could not open the tour: {error}'),
   viewDiagnostics: 'View diagnostics',
   importedDOMCSS: 'Imported DOM/CSS document.',
@@ -51,7 +55,7 @@ export const notificationMessageDefaults = {
   notifySaveFailed: 'Failed saves',
   notifySaveFailedHint: 'An open document could not be saved automatically.',
   fileChangedOnDisk: params(
-    '“{name}” changed on disk. Your unsaved changes are kept; saving replaces the file.'
+    '“{name}” changed on disk. Your unsaved changes are kept; saving asks before replacing the file.'
   ),
   reloadDiscardingChanges: 'Reload',
   storageConnected: 'Connected. Storage namespace is ready.',
@@ -60,7 +64,8 @@ export const notificationMessageDefaults = {
   deepLinkPickerDismissed: 'Link cancelled: no file was chosen.',
   deepLinkCancelled: params('Link cancelled: expected a file ending in “{file}”.'),
   deepLinkNodeNotFound: params('Node “{node}” was not found in “{file}”.'),
-  openQueuedFilesFailed: params('Could not open the files handed to OpenPencil: {error}')
+  openQueuedFilesFailed: params('Could not open the files handed to OpenPencil: {error}'),
+  unexpectedError: 'An unexpected error occurred'
 } as const
 
 const localeLoaders = {
@@ -74,6 +79,7 @@ const localeLoaders = {
   pl: () => import('./locales/pl.json'),
   'pt-BR': () => import('./locales/pt-br.json'),
   ru: () => import('./locales/ru.json'),
+  tr: () => import('./locales/tr.json'),
   'zh-CN': () => import('./locales/zh-cn.json')
 } satisfies Record<TranslatedLocale, () => Promise<{ default: Record<string, string> }>>
 

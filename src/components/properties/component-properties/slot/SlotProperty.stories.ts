@@ -1,10 +1,11 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
+
+import preview from '#storybook/preview'
 
 import SlotSettings from './examples/Settings.vue'
 import SlotPropertyStates from './examples/States.vue'
 
-const meta = {
+const meta = preview.meta({
   title: 'App/Editor/Properties/Slot Property',
   component: SlotPropertyStates,
   tags: ['autodocs'],
@@ -16,12 +17,9 @@ const meta = {
       }
     }
   }
-} satisfies Meta<typeof SlotPropertyStates>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Rows: Story = {}
+export const Rows = meta.story()
 
 /** The row of the named slot and the document body its popovers open in. */
 function slotRow(canvasElement: HTMLElement, name: string) {
@@ -30,34 +28,34 @@ function slotRow(canvasElement: HTMLElement, name: string) {
   return { row: within(row), page: within(canvasElement.ownerDocument.body) }
 }
 
-export const LimitsPopover: Story = {
+export const LimitsPopover = meta.story({
   play: async ({ canvasElement }) => {
     const { row, page } = slotRow(canvasElement, 'Items')
     await userEvent.click(row.getByText('3 limits'))
     await waitFor(() => expect(page.getByText('At most 3 layers')).toBeVisible())
     await waitFor(() => expect(page.getByText('1 layer is not preferred')).toBeVisible())
   }
-}
+})
 
-export const AddInstances: Story = {
+export const AddInstances = meta.story({
   play: async ({ canvasElement }) => {
     const { row, page } = slotRow(canvasElement, 'Body')
     await userEvent.click(row.getByRole('button', { name: 'Add instances' }))
     await waitFor(() => expect(page.getByText('Preferred')).toBeVisible())
     await waitFor(() => expect(page.getByText('Avatar')).toBeVisible())
   }
-}
+})
 
-export const AddPreferredOnly: Story = {
+export const AddPreferredOnly = meta.story({
   play: async ({ canvasElement }) => {
     const { row, page } = slotRow(canvasElement, 'Items')
     await userEvent.click(row.getByRole('button', { name: 'Add instances' }))
     await waitFor(() => expect(page.getByText('List item')).toBeVisible())
     await expect(page.queryByText('Avatar')).toBeNull()
   }
-}
+})
 
-export const Settings: Story = {
+export const Settings = meta.story({
   render: () => ({ components: { SlotSettings }, template: '<SlotSettings />' }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -72,4 +70,4 @@ export const Settings: Story = {
     await userEvent.click(await page.findByRole('option', { name: /Divider/ }))
     await expect(canvas.getByText('prefer divider')).toBeVisible()
   }
-}
+})

@@ -37,14 +37,21 @@ export async function openApp(page: Page, origin: string, theme: Theme) {
   await loadApp(page, origin)
 }
 
-/** Replaces the page's layers with `jsx`, selects its outer frame, and centers it at `zoom`. */
-export async function buildScene(page: Page, jsx: string, zoom = 1.4) {
-  await page.evaluate(async (source) => {
+/** Removes every layer of the open page. */
+export async function clearPage(page: Page) {
+  await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     for (const layer of store.graph.getChildren(store.state.currentPageId)) {
       store.graph.deleteNode(layer.id)
     }
+  })
+}
+
+/** Replaces the page's layers with `jsx`, selects its outer frame, and centers it at `zoom`. */
+export async function buildScene(page: Page, jsx: string, zoom = 1.4) {
+  await clearPage(page)
+  await page.evaluate(async (source) => {
     await window.openPencil?.test?.automation?.('tool', {
       name: 'render',
       args: { jsx: source, x: 0, y: 0 }
@@ -76,26 +83,28 @@ function layerId(page: Page, path: string[]): Promise<string> {
   }, path)
 }
 
-/** A layer's box on screen. */
+/** The box on screen of the layer with an ID. */
+export function nodeBox(page: Page, id: string): Promise<Rect> {
+  return page.evaluate((id) => {
+    const store = window.openPencil?.getStore?.()
+    const canvas = document.querySelector('[data-test-id="canvas-element"]')
+    const layer = store?.graph.getNode(id)
+    if (!store || !canvas || !layer) throw new Error('The layer is not on the canvas')
+    const { x, y } = store.graph.getAbsolutePosition(id)
+    const { left, top } = canvas.getBoundingClientRect()
+    const { zoom, panX, panY } = store.state
+    return {
+      x: left + x * zoom + panX,
+      y: top + y * zoom + panY,
+      width: layer.width * zoom,
+      height: layer.height * zoom
+    }
+  }, id)
+}
+
+/** The box on screen of the layer a path of names leads to. */
 export async function layerBox(page: Page, path: string[]): Promise<Rect> {
-  return page.evaluate(
-    (id) => {
-      const store = window.openPencil?.getStore?.()
-      const canvas = document.querySelector('[data-test-id="canvas-element"]')
-      const layer = store?.graph.getNode(id)
-      if (!store || !canvas || !layer) throw new Error('The layer is not on the canvas')
-      const { x, y } = store.graph.getAbsolutePosition(id)
-      const { left, top } = canvas.getBoundingClientRect()
-      const { zoom, panX, panY } = store.state
-      return {
-        x: left + x * zoom + panX,
-        y: top + y * zoom + panY,
-        width: layer.width * zoom,
-        height: layer.height * zoom
-      }
-    },
-    await layerId(page, path)
-  )
+  return nodeBox(page, await layerId(page, path))
 }
 
 export async function selectLayer(page: Page, path: string[]) {

@@ -5,6 +5,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { withIconTint } from '@open-pencil/scene-graph/icons'
 import {
   hasInstanceOverride,
+  instanceLayerSource,
   instanceMainComponent,
   syncInstance
 } from '@open-pencil/scene-graph/instances'
@@ -66,7 +67,7 @@ describe('parsePenFile — icons in components', () => {
     const component = expectDefined(instanceMainComponent(graph, glyph), 'icon component')
     expect(component.name).toBe('lucide/zap/16x16')
     expect(graph.getNode(component.parentId ?? '')?.name).toBe('Icons')
-    expect(graph.getChildren(glyph.id).map((path) => path.componentId)).toEqual(
+    expect(graph.getChildren(glyph.id).map((path) => instanceLayerSource(graph, path)?.id)).toEqual(
       graph.getChildren(component.id).map((path) => path.id)
     )
     expect(graph.getChildren(glyph.id)[0]?.fills[0]?.color).toMatchObject({ r: 0.2, g: 0.2 })
@@ -87,7 +88,7 @@ describe('parsePenFile — icons in components', () => {
     // Every layer the instance holds is a copy of a component's layer, as a .fig file needs.
     const queue = [...graph.getChildren('swapped')]
     for (const node of queue) {
-      expect(node.componentId).not.toBeNull()
+      expect(instanceLayerSource(graph, node)).toBeDefined()
       for (const child of graph.getChildren(node.id)) queue.push(child)
     }
   })
@@ -264,5 +265,45 @@ describe('parsePenFile — icons in components', () => {
 
     expect(instanceMainComponent(graph, symbol)?.name).toBe('lucide/moon/16x16')
     expect(symbol.visible).toBe(false)
+  })
+})
+
+// Read as pen.dev 2.21 reads a 2.8 file.
+describe('parsePenFile — icon_font nodes of older files', () => {
+  const legacyItem: PenNode = {
+    id: 'legacy',
+    type: 'frame',
+    reusable: true,
+    children: [
+      {
+        id: 'legacy-glyph',
+        type: 'icon_font',
+        iconFontName: 'zap',
+        iconFontFamily: 'lucide',
+        width: 16,
+        height: 16,
+        fill: '#333333'
+      }
+    ]
+  }
+
+  test('draws the glyph an instance names, in the fill colour', () => {
+    const graph = parseDocument(
+      [
+        legacyItem,
+        {
+          id: 'swapped',
+          type: 'ref',
+          ref: 'legacy',
+          descendants: { 'legacy-glyph': { iconFontName: 'star' } }
+        }
+      ],
+      { version: '2.8' },
+      { icons }
+    )
+    const glyph = getNodeOrThrow(graph, 'legacy-glyph')
+    expect(instanceMainComponent(graph, glyph)?.name).toBe('lucide/zap/16x16')
+    expect(graph.getChildren(glyph.id)[0]?.fills[0]?.color).toMatchObject({ r: 0.2, g: 0.2 })
+    expect(instanceMainComponent(graph, glyphOf(graph, 'swapped'))?.name).toBe('lucide/star/16x16')
   })
 })

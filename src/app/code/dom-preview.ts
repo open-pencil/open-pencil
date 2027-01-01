@@ -1,25 +1,28 @@
 import type { EditorUndoEntry } from '@open-pencil/core'
 import type { ComponentStyling } from '@open-pencil/dom-css/export'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { UndoStacks } from '@open-pencil/scene-graph/undo'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import { loadHTMLImporter } from '@/app/document/io/importer'
 import type { EditorStore } from '@/app/editor/active-store'
+import { appliesFontTracking, genericFontFamily } from '@/app/editor/fonts'
 
 export type DOMCodeSession = {
   originalGraph: SceneGraph
   originalPageId: string
   /** The document's history, set aside while previews replace the document, which drops it. */
-  originalHistory: { undo: EditorUndoEntry[]; redo: EditorUndoEntry[] }
+  originalHistory: UndoStacks<EditorUndoEntry>
   previewGraph: SceneGraph | null
   previewPageId: string | null
 }
 
 export function createDOMCodeSession(store: EditorStore): DOMCodeSession {
+  const { undo, redo, trimmedId } = store.undo.stacks
   return {
     originalGraph: store.graph,
     originalPageId: store.state.currentPageId,
-    originalHistory: { undo: [...store.undo.stacks.undo], redo: [...store.undo.stacks.redo] },
+    originalHistory: { undo: [...undo], redo: [...redo], trimmedId },
     previewGraph: null,
     previewPageId: null
   }
@@ -55,7 +58,9 @@ export async function previewDOMCode(
   try {
     const { sceneGraphFromStyledHTML } = await loadHTMLImporter()
     const graph = await sceneGraphFromStyledHTML(await designDocument(source, styling), {
-      pageName: 'Code preview'
+      pageName: 'Code preview',
+      genericFamily: genericFontFamily,
+      fontTracking: appliesFontTracking
     })
     const pageId = graph.getPages()[0]?.id ?? graph.rootId
     session.previewGraph = graph

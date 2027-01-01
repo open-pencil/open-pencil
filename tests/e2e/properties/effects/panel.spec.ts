@@ -2,15 +2,13 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import type * as ThemeModule from '@/app/shell/theme'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { effectDriver } from '#tests/helpers/properties/effect-driver'
 import { pageModule } from '#tests/helpers/runner/browser/handle'
 
 for (const theme of ['light', 'dark'] as const) {
   test(`inline effect settings in ${theme}`, async ({ page }) => {
-    await page.goto('/?test')
-    await new CanvasHelper(page).waitForInit()
+    await openEditor(page)
     const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
     const id = await themeModule.evaluate(async (module, mode) => {
       module.useAppTheme().setTheme(mode)
@@ -71,8 +69,7 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 test('bind a shadow’s blur and colour to variables, and detach by typing', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const id = await page.evaluate(() => {
     const editor = window.openPencil?.getStore?.()
     if (!editor) throw new Error('Editor unavailable')
@@ -137,8 +134,7 @@ test('bind a shadow’s blur and colour to variables, and detach by typing', asy
 })
 
 test('switch an effect to Glass and edit its labelled settings', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const themeModule = await pageModule<typeof ThemeModule>(page, '/src/app/shell/theme.ts')
   const id = await themeModule.evaluate(async (module) => {
     module.useAppTheme().setTheme('light')
@@ -184,8 +180,7 @@ test('switch an effect to Glass and edit its labelled settings', async ({ page }
 test('switch an effect to Noise and Texture and edit their settings as Figma lays them out', async ({
   page
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const scene = effectDriver(() => page)
   await scene.build()
   const effect = () => scene.effect()
@@ -227,8 +222,7 @@ test('switch an effect to Noise and Texture and edit their settings as Figma lay
 })
 
 test('a drop shadow shows behind transparent areas until unchecked', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const id = await page.evaluate(() => {
     const editor = window.openPencil?.getStore?.()
     if (!editor) throw new Error('Editor unavailable')
@@ -267,9 +261,7 @@ test('a drop shadow shows behind transparent areas until unchecked', async ({ pa
 })
 
 test('turn a layer blur progressive and drag where it ends', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const id = await page.evaluate(() => {
     const editor = window.openPencil?.getStore?.()
     if (!editor) throw new Error('Editor unavailable')
@@ -333,9 +325,7 @@ test('turn a layer blur progressive and drag where it ends', async ({ page }) =>
 test('each drag in a shadow’s colour picker is one undo step that Escape keeps', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   const shadow = effectDriver(() => page)
   await shadow.build()
   await canvas.clearHistory()
@@ -377,4 +367,40 @@ test('each drag in a shadow’s colour picker is one undo step that Escape keeps
   await canvas.undo()
   await expect.poll(color).toEqual(before)
   canvas.assertNoErrors()
+})
+
+test('a text layer’s shadow shows Spread disabled at 0, with Figma’s reason', async ({ page }) => {
+  await openEditor(page)
+  const ids = await page.evaluate(() => {
+    const editor = window.openPencil?.getStore?.()
+    if (!editor) throw new Error('Editor unavailable')
+    const effects = [
+      {
+        type: 'DROP_SHADOW' as const,
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        offset: { x: 0, y: 0 },
+        radius: 47,
+        spread: 12,
+        visible: true
+      }
+    ]
+    const text = editor.createShape('TEXT', 100, 100, 180, 40)
+    const rect = editor.createShape('RECTANGLE', 100, 200, 180, 120)
+    editor.updateNode(text, { effects })
+    editor.updateNode(rect, { effects })
+    editor.select([text])
+    return { text, rect }
+  })
+  const section = page.getByRole('region', { name: 'Effects', exact: true })
+  await section.getByRole('button', { name: 'Expand effect settings' }).click()
+  const reason = 'Spread is only supported for rectangles, ellipses, frames, and components'
+  const disabled = section.getByRole('spinbutton', { name: reason })
+  await expect(disabled).toBeDisabled()
+  await expect(disabled).toHaveText('0')
+
+  // The settings stay open for the next selection.
+  await page.evaluate((id) => window.openPencil?.getStore?.().select([id]), ids.rect)
+  const spread = section.getByRole('spinbutton', { name: 'Spread', exact: true })
+  await expect(spread).toBeEnabled()
+  await expect(spread).toHaveText('12')
 })

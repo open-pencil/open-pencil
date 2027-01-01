@@ -2,12 +2,14 @@ import { expect, test } from 'bun:test'
 
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { instanceLayerSource } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
+
 test('nested component swap changes descendants through source instance chains', () => {
-  const guid = (localID: number) => ({ sessionID: 1, localID })
   const changes = [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     { guid: guid(2), type: 'SYMBOL', parentIndex: { guid: guid(1), position: '!' } },
     {
       guid: guid(3),
@@ -52,7 +54,8 @@ test('nested component swap changes descendants through source instance chains',
     const nested = graph.getChildren(root)[0]
     expect(nested.componentId).toBe(expectDefined(sources.get('1:2'), 'source component 1:2'))
     expect(graph.getChildren(nested.id).map((node) => node.text)).toEqual(['Source'])
-    expect(graph.getChildren(nested.id)[0].componentId).toBe(
+    // The swapped nested instance's copy shows the layer of the component swapped in.
+    expect(instanceLayerSource(graph, graph.getChildren(nested.id)[0])?.id).toBe(
       graph.getChildren(sources.get('1:2') ?? '')[0].id
     )
   }

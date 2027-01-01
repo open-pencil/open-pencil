@@ -1,9 +1,12 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { createEditor } from '@open-pencil/core'
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 beforeAll(async () => {
   await initCodec()
@@ -13,10 +16,6 @@ beforeAll(async () => {
 const red = { r: 1, g: 0, b: 0, a: 0.25 }
 const blue = { r: 0, g: 0, b: 1, a: 0.5 }
 const green = { r: 0, g: 0.5, b: 0, a: 0.125 }
-
-async function reopen(graph: SceneGraph) {
-  return parseFigFile((await exportFigFile(graph)).slice().buffer)
-}
 
 const guidesOf = (graph: SceneGraph) =>
   new FigmaAPI(graph).currentPage.findOne((node: FigmaNodeProxy) => node.name === 'Guides')
@@ -60,7 +59,7 @@ test('layout guides set from a script or the panel save and reopen in Figma’s 
     },
     { pattern: 'GRID', sectionSize: 10, visible: true, color: green }
   ]
-  expect<unknown>(guidesOf(await reopen(graph))).toEqual([
+  expect<unknown>(guidesOf(await reopenFig(graph))).toEqual([
     {
       pattern: 'COLUMNS',
       alignment: 'STRETCH',
@@ -97,6 +96,28 @@ test('layout guides set from a script or the panel save and reopen in Figma’s 
   ])
 })
 
+test('ruler guides on a new page and frame survive save, reopen and removal', async () => {
+  const editor = createEditor()
+  try {
+    const page = editor.graph.getPages()[0]
+    const frame = editor.graph.createNode('FRAME', page.id, { name: 'Guide owner' })
+    editor.addGuide(page.id, 'x', 13)
+    editor.addGuide(frame.id, 'y', 17)
+
+    const bytes = (await exportFigFile(editor.graph)).slice().buffer
+    const savedPage = parseFigBuffer(bytes).nodeChanges.find((node) => node.type === 'CANVAS')
+    expect(savedPage?.guides).toEqual([{ axis: 'X', offset: 13 }])
+    const opened = await parseFigFile(bytes)
+    const restored = opened.getPages()[0]
+    expect(restored.guides).toMatchObject([{ axis: 'x', position: 13 }])
+    expect(opened.getChildren(restored.id)[0].guides).toMatchObject([{ axis: 'y', position: 17 }])
+    opened.updateNode(restored.id, { guides: [] })
+    expect((await reopenFig(opened)).getPages()[0].guides).toEqual([])
+  } finally {
+    editor.dispose()
+  }
+})
+
 test('a count edited on a guide read from a file is the count that saves', async () => {
   const graph = new SceneGraph()
   const frame = new FigmaAPI(graph).createFrame()
@@ -104,14 +125,14 @@ test('a count edited on a guide read from a file is the count that saves', async
   frame.layoutGrids = [
     { pattern: 'COLUMNS', alignment: 'STRETCH', gutterSize: 20, count: 5, offset: 0 }
   ]
-  const opened = await reopen(graph)
+  const opened = await reopenFig(graph)
   const node = [...opened.getAllNodes()].find((item) => item.name === 'Guides')
   if (!node) throw new Error('Missing frame')
   // The panel edits the count it shows, over the file's own.
   opened.updateNode(node.id, {
     layoutGrids: node.layoutGrids.map((grid) => ({ ...grid, count: 8 }))
   })
-  expect(guidesOf(await reopen(opened))?.map((grid) => grid.count)).toEqual([8])
+  expect(guidesOf(await reopenFig(opened))?.map((grid) => grid.count)).toEqual([8])
 })
 
 test('a grid saved without a size is Figma’s 10 px one', async () => {
@@ -120,7 +141,7 @@ test('a grid saved without a size is Figma’s 10 px one', async () => {
     name: 'Guides',
     layoutGrids: [{ pattern: 'GRID', color: blue }]
   })
-  expect<unknown>(guidesOf(await reopen(graph))).toEqual([
+  expect<unknown>(guidesOf(await reopenFig(graph))).toEqual([
     { pattern: 'GRID', sectionSize: 10, visible: true, color: blue, boundVariables: {} }
   ])
 })

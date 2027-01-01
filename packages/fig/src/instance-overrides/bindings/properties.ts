@@ -1,13 +1,8 @@
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 
-import { sameGuid } from '../source-index'
-import type {
-  ComponentPropAssignment,
-  ComponentPropDef,
-  ComponentPropRef,
-  ComponentPropValue
-} from '../types'
+import { propRefsOf, sameGuid } from '../source-index'
+import type { ComponentPropAssignment, ComponentPropDef, ComponentPropValue } from '../types'
 
 /** Values belong to one component expansion, never a document-wide property map. */
 export interface PropertyBinding {
@@ -75,10 +70,30 @@ export function instanceBindings(
   return result
 }
 
-export function componentBindings(source: NodeChange): PropertyBinding[] {
+export type ComponentReading = 'main' | 'instance'
+
+/**
+ * Figma keeps a component's layers at the defaults of its own properties. A variant's layers can
+ * differ from the set's, whose text and visibility only its instances then show; an instance
+ * keeps its variant's swapped icon with the overrides in it (desktop 126).
+ */
+function readsDefault(
+  { parentPropDefId, initialValue }: ComponentPropDef,
+  reading: ComponentReading
+): boolean {
+  if (!parentPropDefId || initialValue?.slotContentIdValue) {
+    return true
+  }
+  return reading === 'instance' && !initialValue?.guidValue
+}
+
+export function componentBindings(
+  source: NodeChange,
+  reading: ComponentReading
+): PropertyBinding[] {
   const definitions = source.componentPropDefs as ComponentPropDef[] | undefined
   return (definitions ?? []).flatMap((definition) =>
-    definition.id && definition.initialValue
+    definition.id && definition.initialValue && readsDefault(definition, reading)
       ? [
           {
             id: definition.id,
@@ -103,10 +118,7 @@ export function bindSourceProperties(
 ): NodeChange {
   // Bindings replace whole fields, never write into one, so the record's values are shared.
   const result = { ...source }
-  const refs = source.componentPropRefs as
-    | (ComponentPropRef & { isDeleted?: boolean })[]
-    | undefined
-  for (const ref of refs ?? []) {
+  for (const ref of propRefsOf(source)) {
     if (!ref.defID || ref.isDeleted) continue
     const binding = bindings.find((entry) => sameGuid(entry.id, ref.defID as GUID))
     if (!binding) continue

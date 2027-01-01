@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
-import { test, expect, openPage } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { test, expect, openPage, openEditor } from '#tests/e2e/fixtures'
+import type { CanvasHelper } from '#tests/helpers/canvas'
 
 let page: Page
 let canvas: CanvasHelper
@@ -12,10 +12,7 @@ test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async ({ browser }) => {
   page = await openPage(browser)
-  await page.goto('/?test')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+  canvas = await openEditor(page, '/?test', { clear: true })
 })
 
 test.afterAll(async () => {
@@ -127,10 +124,15 @@ test('pixel snapping preference controls fractional object movement', async () =
   })
   const box = await page.getByTestId('canvas-element').boundingBox()
   if (!box) throw new Error('No canvas')
+  // The browser drops a pointer position's fraction, so the drags run between whole pixels; the
+  // layer itself starts a quarter pixel off the grid.
+  const at = (x: number, y: number) => ({ x: Math.round(box.x) + x, y: Math.round(box.y) + y })
 
-  await page.mouse.move(box.x + 160.25, box.y + 140.25)
+  const start = at(160, 140)
+  await page.mouse.move(start.x, start.y)
   await page.mouse.down()
-  await page.mouse.move(box.x + 166.55, box.y + 147.65, { steps: 5 })
+  const first = at(166, 147)
+  await page.mouse.move(first.x, first.y, { steps: 5 })
   await page.mouse.up()
   expect(await selectedPosition()).toEqual({ x: 126.25, y: 107.25 })
 
@@ -139,12 +141,16 @@ test('pixel snapping preference controls fractional object movement', async () =
     if (!store) throw new Error('OpenPencil store not initialized')
     store.state.snappingPreferences.pixelGrid = true
   })
-  await page.mouse.move(box.x + 166.25, box.y + 147.25)
+  await page.mouse.move(first.x, first.y)
   await page.mouse.down()
-  await page.mouse.move(box.x + 172.8, box.y + 155.05, { steps: 5 })
+  const second = at(173, 155)
+  await page.mouse.move(second.x, second.y, { steps: 5 })
   expect(await snapGuides()).toEqual([])
   if (process.platform === 'darwin') {
-    expect(await canvas.screenshotCanvas()).toMatchSnapshot('pixel-rounding-without-guides.png')
+    // The rulers and the moved rectangle, apart from how wide the panels beside the canvas are.
+    expect(await canvas.screenshotCanvasRegion(600, 500)).toMatchSnapshot(
+      'pixel-rounding-without-guides.png'
+    )
   }
   await page.mouse.up()
   expect(await selectedPosition()).toEqual({ x: 133, y: 115 })

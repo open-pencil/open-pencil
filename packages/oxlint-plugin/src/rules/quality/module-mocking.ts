@@ -1,3 +1,4 @@
+import { staticMemberName } from '#oxlint-plugin/support/ast'
 import { resolveVariable } from '#oxlint-plugin/support/scope'
 import { defineRule } from '@oxlint/plugins'
 import type { ESTree, SourceCode } from '@oxlint/plugins'
@@ -34,15 +35,9 @@ function isTestFrameworkObject(
 }
 
 function moduleMockCall(sourceCode: SourceCode, callee: ESTree.Expression): boolean {
-  if (!('property' in callee) || !('object' in callee) || !('computed' in callee)) return false
+  if (callee.type !== 'MemberExpression') return false
   if (!isTestFrameworkObject(sourceCode, callee.object)) return false
-  const property = callee.property
-  let method: string | null = null
-  if (callee.computed && property.type === 'Literal' && typeof property.value === 'string') {
-    method = property.value
-  } else if (!callee.computed && property.type === 'Identifier') {
-    method = property.name
-  }
+  const method = staticMemberName(callee)
   return method !== null && moduleMockMethods.has(method)
 }
 

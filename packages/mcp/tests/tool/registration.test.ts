@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readdir, readFile, realpath, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { fromUint8Array } from 'js-base64'
@@ -12,10 +11,21 @@ import { ALL_TOOLS } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { imageDataURL } from '@open-pencil/scene-graph/images'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 import type { PathConsent } from '#mcp/consent'
 import { createMCPSessionManager } from '#mcp/server/sessions'
 import { registerTools } from '#mcp/tool/registration'
+
+/** The tools the MCP server adds beside the design tools, which answer without a document. */
+const MCP_ONLY_TOOLS = [
+  'list_documents',
+  'list_recent_documents',
+  'get_settings',
+  'update_settings',
+  'get_authoring_reference',
+  'get_codegen_prompt'
+]
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -55,7 +65,7 @@ async function server(
     pathConsent
   }: { withRoot?: boolean; open?: string[]; pathConsent?: PathConsent } = {}
 ) {
-  const root = await mkdtemp(join(tmpdir(), 'op-mcp-root-'))
+  const root = await temporaryFolder('mcp-root')
   const sent: Record<string, unknown>[] = []
   const commands: string[] = []
   const documentArgs: Record<string, unknown>[] = []
@@ -91,7 +101,6 @@ async function server(
   })
   cleanups.push(async () => {
     await manager.clear()
-    await rm(root, { recursive: true, force: true })
   })
   const connection = await manager.resolveTransport(undefined)
   if ('error' in connection) throw new Error(connection.error)
@@ -121,19 +130,46 @@ async function server(
     const message: unknown = JSON.parse(json)
     return (message as { result: ToolResult }).result
   }
-  const list = async (): Promise<string[]> => {
+  /** Each listed tool's name and the arguments its schema takes. */
+  const listTools = async (): Promise<{ name: string; args: string[] }[]> => {
     const response = await connection.handleRequest(
       request({ jsonrpc: '2.0', id: ++id, method: 'tools/list', params: {} }, sessionId)
     )
     const text = await response.text()
     const json = text.startsWith('{') ? text : (text.split('data: ')[1] ?? '')
     const message: unknown = JSON.parse(json)
-    return (message as { result: { tools: { name: string }[] } }).result.tools.map(
-      (tool) => tool.name
-    )
+    const { tools } = (
+      message as {
+        result: { tools: { name: string; inputSchema: { properties?: object } }[] }
+      }
+    ).result
+    return tools.map((tool) => ({
+      name: tool.name,
+      args: Object.keys(tool.inputSchema.properties ?? {})
+    }))
   }
-  return { root, sent, commands, documentArgs, call, list }
+  const list = async (): Promise<string[]> => (await listTools()).map((tool) => tool.name)
+  return { root, sent, commands, documentArgs, call, list, listTools }
 }
+
+describe('agent names', () => {
+  test('every tool takes agent_name, so an agent can pass its name with every call', async () => {
+    const { call, documentArgs, listTools } = await server({
+      list_recent_documents: { files: [] }
+    })
+    const tools = await listTools()
+    expect(tools.filter((tool) => !tool.args.includes('agent_name'))).toEqual([])
+    // A strict schema refuses a key it does not list, so each of these must also take it.
+    for (const name of MCP_ONLY_TOOLS) {
+      const args = name === 'update_settings' ? { settings: {} } : {}
+      const result = await call(name, { ...args, agent_name: 'Reviewer' })
+      expect({ name, isError: result.isError ?? false }).toEqual({ name, isError: false })
+    }
+    // A document the agent brings to the front shows it under its name.
+    await call('activate_document', { document_id: 'doc-1', agent_name: 'Reviewer' })
+    expect(documentArgs.at(-1)).toMatchObject({ agent: { name: 'Reviewer' } })
+  })
+})
 
 const zigzag = `M0 0${Array.from({ length: 64 }, (_, i) => ` L${(i + 1) * 3} ${(i % 2) * 20}`).join('')}`
 const node = { id: '0:1', name: 'Vector', type: 'VECTOR' }
@@ -370,7 +406,14 @@ describe('MCP path consent', () => {
     expect((await call('export_pdf', { path: 'doc.pdf' })).isError).toBeFalsy()
     expect(asked).toEqual([
       { tool: 'set_image_fill', access: 'read', path: join(real, 'photo.png'), client: 'test' },
-      { tool: 'export_pdf', access: 'write', path: join(real, 'doc.pdf'), client: 'test' }
+      {
+        tool: 'export_pdf',
+        access: 'write',
+        path: join(real, 'doc.pdf'),
+        client: 'test',
+        // What the export wrote, which the app checks the file's name against.
+        mimeType: 'application/pdf'
+      }
     ])
   })
 
@@ -445,4 +488,13 @@ describe('tools for a kind of document', () => {
     await call('list_documents', {})
     expect(await list()).not.toContain('get_deck')
   })
+})
+
+test('a tool may answer with a plain value, as a script does', async () => {
+  const { call } = await server({ get_node: 'Screens' })
+
+  const result = await call('get_node', { id: '0:1' })
+
+  expect(result.isError).toBeFalsy()
+  expect(result.content[0]?.text).toBe('"Screens"')
 })

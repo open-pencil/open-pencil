@@ -238,7 +238,6 @@ export function createDocumentLibraries(
   }
 
   return {
-    /** The workspace's libraries, each at the version it was last published at. */
     /**
      * The workspace's libraries, each at the version it was last published at. One whose document
      * is in Trash or taken down is listed unavailable, since its ID is still the document's.
@@ -258,7 +257,7 @@ export function createDocumentLibraries(
         .execute()
       return rows
         .map((row) => libraryOf(row, row.deletedAt === null && row.disabledAt === null))
-        .sort((a, b) => a.name.localeCompare(b.name))
+        .sort((a, b) => a.name.localeCompare(b.name, 'en'))
     },
 
     /** A revision of one of the workspace's libraries, its newest by default, and its file. */

@@ -23,5 +23,14 @@
   "noSelectionComponents": "Les composants {framework} sont générés pour les calques sélectionnés.",
   "writeJSX": "Écrire du JSX",
   "canvasChangedExpression": "Le canevas indique maintenant {value} ; l’expression reste telle qu’écrite.",
-  "canvasChangedOrder": "Le canevas ordonne maintenant ces calques autrement ; le code reste tel qu’écrit."
+  "canvasChangedOrder": "Le canevas ordonne maintenant ces calques autrement ; le code reste tel qu’écrit.",
+  "unlockToEdit": "Déverrouillez les calques sélectionnés et leur contenu avant de modifier le code.",
+  "sameParentToEdit": "Sélectionnez des calques ayant le même parent avant de modifier le code.",
+  "unknownProperty": "Propriété OpenPencil inconnue : « {name} ».",
+  "unknownElement": "Élément OpenPencil inconnu : <{name}>.",
+  "invalidSyntax": "Syntaxe JSX non valide.",
+  "componentResetProps": "Réinitialiser les propriétés",
+  "componentAddSlotFrame": "Ajouter un cadre au slot",
+  "renderedBy": "Rendu par {component}",
+  "renderedHint": "Lecture seule. Pour le modifier, changez la source ou les propriétés du composant."
 }

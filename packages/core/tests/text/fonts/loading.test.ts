@@ -6,11 +6,8 @@ import type { CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
 import { fontManager, isVariableFont, FontManager } from '@open-pencil/core/text'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { fetchStub } from '@open-pencil/test-support/fetch'
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
-
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
+import { firstPageId } from '@open-pencil/test-support/scene'
 function createRecordingProvider() {
   const registrations: Array<{ family: string; byteLength: number }> = []
   const provider = {
@@ -83,76 +80,6 @@ describe('FontManager loaded font cache', () => {
     expect(recording.registrations).toHaveLength(1)
   })
 
-  test('prefers local font data before downloaded cache', async () => {
-    const manager = new FontManager()
-    const recording = createRecordingProvider()
-    let cacheReads = 0
-
-    manager.attachProvider({} as CanvasKit, recording.provider)
-    manager.setHostFontLoader(async () => new ArrayBuffer(20))
-    manager.setDownloadedFontCache({
-      async read() {
-        cacheReads++
-        return new ArrayBuffer(16)
-      },
-      async write() {
-        return undefined
-      }
-    })
-
-    const data = await manager.loadFont('LocalPriority', 'Regular')
-    expect(data?.byteLength).toBe(20)
-    expect(cacheReads).toBe(0)
-  })
-
-  test('loads downloaded cache when local sources are unavailable', async () => {
-    const manager = new FontManager()
-    const recording = createRecordingProvider()
-    const data = new ArrayBuffer(16)
-    let writes = 0
-
-    manager.attachProvider({} as CanvasKit, recording.provider)
-    manager.setDownloadedFontCache({
-      async read(family, style) {
-        return family === 'DownloadedCache' && style === 'Regular' ? data : null
-      },
-      async write() {
-        writes++
-      }
-    })
-
-    await expect(manager.loadFont('DownloadedCache', 'Regular')).resolves.toBe(data)
-    expect(recording.registrations).toEqual([{ family: 'DownloadedCache', byteLength: 16 }])
-    expect(writes).toBe(0)
-  })
-
-  test('tracks character coverage restored from downloaded cache', async () => {
-    const manager = new FontManager()
-    manager.attachProvider({} as CanvasKit, createRecordingProvider().provider)
-    const cached = new ArrayBuffer(16)
-    manager.setDownloadedFontCache({
-      async read(family, style, characters) {
-        return family === 'SubsetCache' && style === 'Regular' && characters === 'A' ? cached : null
-      },
-      async write() {
-        return undefined
-      }
-    })
-
-    await expect(manager.loadFont('SubsetCache', 'Regular', 'A')).resolves.toBe(cached)
-    const originalLoadRemoteFont = manager.loadRemoteFont.bind(manager)
-    let requested = ''
-    manager.loadRemoteFont = async (_family, _style, characters) => {
-      requested = characters ?? ''
-      return cached
-    }
-    try {
-      await manager.loadFont('SubsetCache', 'Regular', 'B')
-    } finally {
-      manager.loadRemoteFont = originalLoadRemoteFont
-    }
-    expect(requested).toContain('B')
-  })
   test('forwards cancellation to fallback web-font requests', async () => {
     const manager = new FontManager()
     let remoteRequestStarted: (() => void) | null = null
@@ -184,27 +111,22 @@ describe('FontManager loaded font cache', () => {
   test('loads bundled Inter ExtraBold without network access', async () => {
     const manager = new FontManager()
     const recording = createRecordingProvider()
-    const originalFetch = globalThis.fetch
-    globalThis.fetch = fetchStub(() => {
+    stubGlobalFetch(() => {
       throw new Error('network disabled')
     })
 
-    try {
-      manager.attachProvider({} as CanvasKit, recording.provider)
-      const data = expectDefined(await manager.loadFont('Inter', 'ExtraBold'), 'Inter ExtraBold')
+    manager.attachProvider({} as CanvasKit, recording.provider)
+    const data = expectDefined(await manager.loadFont('Inter', 'ExtraBold'), 'Inter ExtraBold')
 
-      expect(data.byteLength).toBeGreaterThan(0)
-      expect(recording.registrations).toEqual([{ family: 'Inter', byteLength: data.byteLength }])
-    } finally {
-      globalThis.fetch = originalFetch
-    }
+    expect(data.byteLength).toBeGreaterThan(0)
+    expect(recording.registrations).toEqual([{ family: 'Inter', byteLength: data.byteLength }])
   })
 })
 
 describe('collectFontKeys', () => {
   test('returns empty for non-text nodes', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('RECTANGLE', pageId(graph), {
+    const id = graph.createNode('RECTANGLE', firstPageId(graph), {
       name: 'Rect',
       x: 0,
       y: 0,
@@ -216,7 +138,7 @@ describe('collectFontKeys', () => {
 
   test('includes default font (Inter) in collected keys', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('TEXT', pageId(graph), {
+    const id = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Label',
       x: 0,
       y: 0,
@@ -231,7 +153,7 @@ describe('collectFontKeys', () => {
 
   test('collects non-default font family', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('TEXT', pageId(graph), {
+    const id = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Label',
       x: 0,
       y: 0,
@@ -247,7 +169,7 @@ describe('collectFontKeys', () => {
 
   test('collects bold weight', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('TEXT', pageId(graph), {
+    const id = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Label',
       x: 0,
       y: 0,
@@ -263,7 +185,7 @@ describe('collectFontKeys', () => {
 
   test('collects italic variant', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('TEXT', pageId(graph), {
+    const id = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Label',
       x: 0,
       y: 0,
@@ -280,7 +202,7 @@ describe('collectFontKeys', () => {
 
   test('deduplicates same family+style', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     graph.createNode('TEXT', page, {
       name: 'A',
       x: 0,
@@ -308,7 +230,7 @@ describe('collectFontKeys', () => {
 
   test('collects multiple families', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     graph.createNode('TEXT', page, {
       name: 'A',
       x: 0,
@@ -338,7 +260,7 @@ describe('collectFontKeys', () => {
 
   test('walks into nested children', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = graph.createNode('FRAME', page, {
       name: 'Frame',
       x: 0,
@@ -362,7 +284,7 @@ describe('collectFontKeys', () => {
 
   test('collects fonts from style runs', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('TEXT', pageId(graph), {
+    const id = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Mixed',
       x: 0,
       y: 0,
@@ -392,7 +314,7 @@ describe('collectFontKeys', () => {
 
   test('style run inherits node font when not specified', () => {
     const graph = new SceneGraph()
-    const id = graph.createNode('TEXT', pageId(graph), {
+    const id = graph.createNode('TEXT', firstPageId(graph), {
       name: 'Partial',
       x: 0,
       y: 0,

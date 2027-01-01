@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 import { deflateSync } from 'fflate'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
-import { parseFigBuffer, writeFigArchive } from '@open-pencil/fig'
+import { parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { writeFigArchive } from '@open-pencil/fig'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import {
   getCompiledSchema,
@@ -12,10 +13,9 @@ import {
   type NodeChange
 } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
+import { guid } from '@open-pencil/test-support/fig/guid'
 
 import { readerDiagnostics } from '#core/kiwi/fig/session/document-state'
-
-const guid = (localID: number): GUID => ({ sessionID: 1, localID })
 
 function record(localID: number, type: string, parent: number | undefined, fields = {}) {
   return {
@@ -66,11 +66,7 @@ const idOf = (change: NodeChange) => (change.guid ? guidToString(change.guid) : 
 
 /** The saved records, by id. */
 const saved = async (graph: Awaited<ReturnType<typeof parseFigFile>>) =>
-  new Map(
-    parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer).nodeChanges.map(
-      (change) => [idOf(change), change]
-    )
-  )
+  new Map((await savedFigRecords(graph)).map((change) => [idOf(change), change]))
 
 test('a save drops the instance a component loop repair left out', async () => {
   const graph = await parseFigFile(await loopedFile(), { populate: 'all' })

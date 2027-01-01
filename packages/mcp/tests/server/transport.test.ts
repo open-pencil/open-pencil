@@ -1,6 +1,5 @@
 import { describe, expect, it, test, beforeAll, afterAll } from 'bun:test'
-import { stat, mkdir, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import type { WebSocket } from 'ws'
@@ -23,20 +22,16 @@ import {
   tcpRequest,
   waitForBrowserRegistration,
   type HealthResponse,
-  type MockBrowser
+  type MockBrowser,
+  TEST_AUTH_TOKEN,
+  isUnix,
+  useSocketDir
 } from '../helpers/server'
 
-const isUnix = process.platform !== 'win32'
-const SOCKET_DIR = join(tmpdir(), `openpencil-test-server-${process.pid}`)
-const SOCKET_PATH = isUnix ? join(SOCKET_DIR, 'mcp.sock') : null
-const TEST_AUTH_TOKEN = 'test-auth-token'
-let testCounter = 0
 let sharedPort = 0
 
-function testSocketPath(): string | null {
-  if (!isUnix) return null
-  return join(SOCKET_DIR, `mcp-test-${process.pid}-${++testCounter}.sock`)
-}
+const nextSocketPath = useSocketDir('transport')
+const SOCKET_PATH = nextSocketPath()
 
 // ---------------------------------------------------------------------------
 // Unified transport tests (socket + TCP)
@@ -46,7 +41,6 @@ describe('MCP server unified transport', () => {
   let handle: ServerHandle | null = null
 
   beforeAll(async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     try {
       handle = await startServer({
         httpPort: 0,
@@ -65,7 +59,6 @@ describe('MCP server unified transport', () => {
 
   afterAll(async () => {
     await handle?.close()
-    if (isUnix) await rm(SOCKET_DIR, { recursive: true, force: true })
   })
 
   describe('TCP HTTP endpoint', () => {
@@ -158,30 +151,70 @@ describe('MCP server unified transport', () => {
 // ---------------------------------------------------------------------------
 
 describe('MCP Streamable HTTP transport', () => {
-  test('failed requests cannot exhaust sessions, while valid concurrent sessions retain the cap', async () => {
+  const headers = {
+    Authorization: `Bearer ${TEST_AUTH_TOKEN}`,
+    accept: 'application/json, text/event-stream',
+    'content-type': 'application/json'
+  }
+  const init = {
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'session-regression', version: '1' }
+    }
+  }
+
+  test('an invalid stdio root cannot evict an idle session', async () => {
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
+      authToken: TEST_AUTH_TOKEN,
+      mcpRoot: process.cwd()
+    })
+    const url = 'http://127.0.0.1:' + handle.httpPort + '/mcp'
+    const body = JSON.stringify(init)
+    try {
+      const ids: string[] = []
+      for (let i = 0; i < 10; i++) {
+        const opened = await fetch(url, { method: 'POST', headers, body })
+        ids.push(expectDefined(opened.headers.get('mcp-session-id') ?? undefined, 'session id'))
+        await opened.text()
+      }
+      const denied = await fetch(url, {
+        method: 'POST',
+        body,
+        headers: {
+          ...headers,
+          'x-openpencil-stdio': '1',
+          'x-openpencil-root': encodeURIComponent(join(process.cwd(), '..'))
+        }
+      })
+      expect(denied.status).toBe(403)
+      for (const id of ids) {
+        const removed = await fetch(url, {
+          method: 'DELETE',
+          headers: { ...headers, 'mcp-session-id': id }
+        })
+        expect(removed.status).toBe(200)
+      }
+    } finally {
+      await handle.close()
+    }
+  })
+
+  test('failed requests cannot exhaust sessions, and concurrent sessions never exceed the cap', async () => {
+    const handle = await startServer({
+      httpPort: 0,
+      withTcp: true,
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       mcpRoot: null
     })
     const url = `http://127.0.0.1:${handle.httpPort}/mcp`
-    const headers = {
-      Authorization: `Bearer ${TEST_AUTH_TOKEN}`,
-      accept: 'application/json, text/event-stream',
-      'content-type': 'application/json'
-    }
-    const init = {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'initialize',
-      params: {
-        protocolVersion: '2025-06-18',
-        capabilities: {},
-        clientInfo: { name: 'session-regression', version: '1' }
-      }
-    }
     try {
       for (let i = 0; i < 12; i++) {
         for (const method of ['PUT', 'PATCH', 'HEAD']) {
@@ -210,13 +243,16 @@ describe('MCP Streamable HTTP transport', () => {
           })
         )
       )
-      expect(responses.filter((response) => response.status === 200)).toHaveLength(10)
-      const rejected = responses.filter((response) => response.status === 503)
-      expect(rejected).toHaveLength(2)
-      expect(rejected[0]?.headers.get('retry-after')).toBe('5')
+      // A session that had answered and sat idle makes room for one still opening; one refused
+      // came while every session was still opening, and says when to try again.
+      for (const response of responses) {
+        expect([200, 503]).toContain(response.status)
+        if (response.status === 503) expect(response.headers.get('retry-after')).toBe('5')
+      }
       // A probe without an ID still cannot allocate, even at capacity.
       expect((await fetch(url, { headers })).status).toBe(400)
       expect((await fetch(url, { method: 'PUT', headers })).status).toBe(405)
+      const live: number[] = []
       for (const response of responses) {
         const sessionId = response.headers.get('mcp-session-id')
         await response.text()
@@ -225,8 +261,12 @@ describe('MCP Streamable HTTP transport', () => {
           method: 'DELETE',
           headers: { ...headers, 'Mcp-Session-Id': sessionId }
         })
-        expect(deleted.status).toBe(200)
+        // A session that made room for another is gone already.
+        expect([200, 404]).toContain(deleted.status)
+        if (deleted.status === 200) live.push(deleted.status)
       }
+      expect(live.length).toBeGreaterThan(0)
+      expect(live.length).toBeLessThanOrEqual(10)
       const reconnected = await fetch(url, { method: 'POST', headers, body: JSON.stringify(init) })
       expect(reconnected.status).toBe(200)
       await reconnected.text()
@@ -236,11 +276,10 @@ describe('MCP Streamable HTTP transport', () => {
   })
 
   test('returns JSON responses for request/response calls', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: TEST_AUTH_TOKEN,
       enableEval: false,
       mcpRoot: null
@@ -287,12 +326,11 @@ describe('MCP Streamable HTTP transport', () => {
 
 describe('MCP WebSocket stdio bridge routing', () => {
   test('forwards stdio client requests to the registered desktop app', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const authToken = 'bridge-test-token'
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken,
       enableEval: false,
       mcpRoot: null
@@ -336,11 +374,10 @@ describe('MCP WebSocket stdio bridge routing', () => {
   })
 
   test('returns a disconnected response after waiting when no app is registered', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken: 'bridge-test-token',
       enableEval: false,
       mcpRoot: null,
@@ -378,12 +415,11 @@ describe('MCP WebSocket stdio bridge routing', () => {
   }, 20_000)
 
   test('notifies already-connected stdio clients when the desktop app registers later', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const authToken = 'bridge-test-token'
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken,
       enableEval: false,
       mcpRoot: null
@@ -415,12 +451,11 @@ describe('MCP WebSocket stdio bridge routing', () => {
   })
 
   test('pending request succeeds when browser connects during the wait', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const authToken = 'bridge-test-token'
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken,
       enableEval: false,
       mcpRoot: null
@@ -469,12 +504,11 @@ describe('MCP WebSocket stdio bridge routing', () => {
   }, 20_000)
 
   test('routes new requests to the latest registered desktop app after reconnect', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const authToken = 'bridge-test-token'
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: testSocketPath(),
+      socketPath: nextSocketPath(),
       authToken,
       enableEval: false,
       mcpRoot: null

@@ -3,6 +3,7 @@ import * as v from 'valibot'
 
 import {
   REPORT_BODY_MAX_BYTES,
+  REPORT_FILE_MAX_BYTES,
   reportSchema,
   type Build,
   type Report,
@@ -18,6 +19,14 @@ import { reportSteps } from './steps'
 export interface ReportAttachment {
   name: ReportFileName
   bytes: Uint8Array
+}
+
+/** Why the document cannot go with a report: its export failed, or the service refuses its size. */
+export type ReportDocumentProblem = 'failed' | 'too-large'
+
+/** Whether the service refuses a file for its size, which leaves no report to send with it. */
+export function isAttachmentTooLarge({ bytes }: ReportAttachment): boolean {
+  return bytes.byteLength > REPORT_FILE_MAX_BYTES
 }
 
 /** What the person filled in, and what the app knows about the error, before it becomes a report. */

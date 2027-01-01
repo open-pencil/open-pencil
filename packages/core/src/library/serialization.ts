@@ -3,6 +3,8 @@ import { fromUint8Array, isValid, toUint8Array } from 'js-base64'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { migrateInstanceLayers } from '@open-pencil/scene-graph/instances'
+import { isRecord } from '@open-pencil/std/records'
 
 import type { PortableSceneGraphData } from '#core/kiwi/fig/parse/portable-data'
 
@@ -40,17 +42,24 @@ export function serializeLibraryRevision(
 const MAP_TAG = 'openpencil/map'
 const OBJECT_TAG = 'openpencil/object'
 
-function encodeStoredValue(value: unknown): unknown {
+/**
+ * A value of a revision as JSON keeps it: its `Map`s (instance overrides) and byte arrays
+ * (images, geometry) tagged, since JSON keeps neither; `decodeStoredLibraryValue` reverses it.
+ */
+export function encodeStoredLibraryValue(value: unknown): unknown {
   if (value instanceof Map) {
     return {
       $openPencilType: MAP_TAG,
-      entries: [...value].map(([key, entry]) => [encodeStoredValue(key), encodeStoredValue(entry)])
+      entries: [...value].map(([key, entry]) => [
+        encodeStoredLibraryValue(key),
+        encodeStoredLibraryValue(entry)
+      ])
     }
   }
   if (value instanceof Uint8Array) return { $bytes: fromUint8Array(value) }
-  if (Array.isArray(value)) return value.map(encodeStoredValue)
+  if (Array.isArray(value)) return value.map(encodeStoredLibraryValue)
   if (value && typeof value === 'object') {
-    const encoded = mapValues(value, encodeStoredValue)
+    const encoded = mapValues(value, encodeStoredLibraryValue)
     // An object that already looks like a tag is wrapped, so decoding cannot mistake it for one.
     return '$openPencilType' in value || '$bytes' in value
       ? { $openPencilType: OBJECT_TAG, value: encoded }
@@ -64,7 +73,7 @@ function encodeStoredValue(value: unknown): unknown {
  * overrides) and byte arrays (images, geometry) tagged, since JSON keeps neither.
  */
 export function encodeStoredLibraryRevision(revision: ComponentLibraryRevision): unknown {
-  return encodeStoredValue(serializeLibraryRevision(revision))
+  return encodeStoredLibraryValue(serializeLibraryRevision(revision))
 }
 
 /** Reverses `encodeStoredLibraryRevision` on parsed JSON; the result still needs validating. */
@@ -72,13 +81,7 @@ export function decodeStoredLibraryValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(decodeStoredLibraryValue)
   if (!value || typeof value !== 'object') return value
   if ('$openPencilType' in value) {
-    if (
-      value.$openPencilType === OBJECT_TAG &&
-      'value' in value &&
-      value.value &&
-      typeof value.value === 'object' &&
-      !Array.isArray(value.value)
-    ) {
+    if (value.$openPencilType === OBJECT_TAG && 'value' in value && isRecord(value.value)) {
       return mapValues(value.value, decodeStoredLibraryValue)
     }
     if (value.$openPencilType === MAP_TAG && 'entries' in value && Array.isArray(value.entries)) {
@@ -98,11 +101,17 @@ export function decodeStoredLibraryValue(value: unknown): unknown {
 }
 
 function cloneLibraryNode(node: SceneNode): SceneNode {
-  const cloned = structuredClone(node)
-  return Array.isArray(cloned.guides) ? cloned : { ...cloned, guides: [] }
+  // A revision from before layers had these leaves them out.
+  const added: Partial<SceneNode> = { guides: [], interactions: [] }
+  return { ...added, ...structuredClone(node) }
 }
 
-export function deserializeLibraryRevision(
+/**
+ * A stored revision as it was published, whose assets hash as its manifest says. One from before
+ * copies were named by their paths still holds them under ids of their own, so only a check of
+ * the revision reads this; `deserializeLibraryRevision` gives it to everything else.
+ */
+export function deserializePublishedRevision(
   revision: SerializedComponentLibraryRevision
 ): ComponentLibraryRevision {
   const graph = new SceneGraph()
@@ -114,13 +123,17 @@ export function deserializeLibraryRevision(
   graph.variables = new Map(revision.graph.variables)
   graph.variableCollections = new Map(revision.graph.variableCollections)
   graph.documentColorSpace = revision.graph.documentColorSpace
-  graph.instanceIndex = new Map()
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.getAllNodes())
     if (node.type === 'CONNECTOR') graph.connectorIds.add(node.id)
-    if (!node.componentId) continue
-    const instances = graph.instanceIndex.get(node.componentId) ?? new Set<string>()
-    instances.add(node.id)
-    graph.instanceIndex.set(node.componentId, instances)
-  }
+  graph.reindexInstances()
   return { manifest: structuredClone(revision.manifest), graph }
+}
+
+/** A stored revision in the current model, with copies named by their paths. */
+export function deserializeLibraryRevision(
+  revision: SerializedComponentLibraryRevision
+): ComponentLibraryRevision {
+  const published = deserializePublishedRevision(revision)
+  migrateInstanceLayers(published.graph)
+  return published
 }

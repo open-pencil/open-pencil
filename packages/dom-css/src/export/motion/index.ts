@@ -1,6 +1,7 @@
+import { splitSupported, whenSupported } from '#dom-css/supports'
 import { collectionVariables, variableCSSNames } from '#dom-css/tokens/names'
 import { easingToCSS } from '#dom-css/tokens/values'
-import type { DesignElement } from '#dom-css/types'
+import type { DesignElement, DesignStyleDeclaration } from '#dom-css/types'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
@@ -8,11 +9,13 @@ import {
   keyframeEasing,
   motionTimeline,
   type Keyframe,
-  type MotionTarget
+  type MotionTarget,
+  type MotionTimeline
 } from '@open-pencil/scene-graph/motion'
 import { liveVariable } from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
 
+import { ownTurn, turnCSS, unturnedTransform } from '../turn'
 import { buildPlay, buildSteps } from './build'
 import { layerAnimationCSS } from './css'
 import type { StyleOf } from './plan'
@@ -24,7 +27,12 @@ export { BUILD_SCRIPT } from './build'
 export { layerAnimationCSS, type LayerAnimationCSS } from './css'
 export type { StyleOf } from './plan'
 export { layerMotion } from './script'
-export { animatableDrawing } from './vector'
+export {
+  animatableDrawing,
+  DRAWING_PAINT_RULES,
+  drawingPaints,
+  type DrawingPaintValues
+} from './vector'
 
 /**
  * What the projection of one document needs to animate its layers: the `@keyframes` rules its
@@ -123,31 +131,102 @@ export function animateElement(
       element = { ...element, children: staggered.children }
     }
   }
-  const resolveEasing = (keyframe: Keyframe) => keyframeEasing(motion.graph, node.id, keyframe)
   const plays = (target: MotionTarget) => {
     if (target.kind === 'paint') return shows.paints
     if (target.kind === 'motion' && target.field.startsWith('trim')) return shows.trims
     return true
   }
-  const animated = layerAnimationCSS({
-    node,
+  return playTracks(motion, node, element, styleOf, {
     timeline,
     name: animationName(node),
-    styleOf,
-    easingOf: (keyframe) => motion.easingCSS(keyframe, node.id),
-    resolveEasing,
     plays
   })
-  if (!animated) return element
+}
+
+export function animateShadowCarrier(
+  motion: MotionProjection,
+  node: SceneNode,
+  carrier: DesignElement,
+  carrierIndex: number,
+  styleOf: StyleOf
+): DesignElement {
+  if (!hasMotion(node)) {
+    return carrier
+  }
+  return playTracks(motion, node, carrier, styleOf, {
+    timeline: motionTimeline(timelineOwner(motion.graph, node)),
+    name: `${animationName(node)}-shadow-${carrierIndex + 1}`,
+    plays: (target) => target.kind !== 'motion'
+  })
+}
+
+/** A style whose round corners are superellipses too, so a script blends one shape into another. */
+function scriptedShape(style: DesignStyleDeclaration): DesignStyleDeclaration {
+  const shape = Object.hasOwn(style, 'corner-shape') ? style['corner-shape'] : 'round'
+  return { ...style, 'corner-shape': shape.replace(/\bround\b/g, 'superellipse(1)') }
+}
+
+function playTracks(
+  motion: MotionProjection,
+  node: SceneNode,
+  element: DesignElement,
+  projected: StyleOf,
+  {
+    timeline,
+    name,
+    plays
+  }: { timeline: MotionTimeline; name: string; plays: (target: MotionTarget) => boolean }
+): DesignElement {
+  const resolveEasing = (keyframe: Keyframe) => keyframeEasing(motion.graph, node.id, keyframe)
+  // Keyframes hold no condition, so these play what every browser draws.
+  const styleOf: StyleOf = (layer) => splitSupported(projected(layer)).plain
+  const animation = (variant: string, drawn: StyleOf) =>
+    layerAnimationCSS({
+      node,
+      timeline,
+      name: variant,
+      styleOf: drawn,
+      easingOf: (keyframe) => motion.easingCSS(keyframe, node.id),
+      resolveEasing,
+      plays
+    })
+  const animated = animation(name, styleOf)
+  if (!animated) {
+    return element
+  }
   const style = { ...element.inlineStyle }
+  // A smoothed corner follows the layer's radius and size, so where those move, browsers with
+  // `corner-shape` play keyframes of their own, under a name the condition gives.
+  const smoothedStyleOf: StyleOf = (layer) => {
+    const { plain, supported } = splitSupported(projected(layer))
+    return { ...plain, ...supported }
+  }
+  const smoothed = node.cornerSmoothing > 0 ? animation(`${name}-smoothed`, smoothedStyleOf) : null
+  const movesCorners = smoothed?.keyframes.some((rule) => /-radius:|corner-shape:/.test(rule))
+  if (smoothed && movesCorners) {
+    style[whenSupported('animation')] = smoothed.animation
+    appendAll(motion.keyframes, smoothed.keyframes)
+  }
   const turns = animated.keyframes.some((rule) => /\b(rotate|scale):/.test(rule))
-  if (turns && node.rotation !== 0 && style.transform === `rotate(${node.rotation}deg)`) {
-    delete style.transform
-    style.rotate = `${node.rotation}deg`
+  if (
+    turns &&
+    node.rotation !== 0 &&
+    'transform' in style &&
+    style.transform.startsWith(turnCSS(node))
+  ) {
+    const rest = unturnedTransform(node)
+    if (rest) style.transform = rest
+    else delete style.transform
+    style.rotate = `${ownTurn(node)}deg`
   }
   style.animation = animated.animation
   appendAll(motion.keyframes, animated.keyframes)
-  const played = layerMotion({ node, timeline, styleOf, easingOf: resolveEasing, plays })
+  const script = { node, timeline, easingOf: resolveEasing, plays }
+  const played = layerMotion({ ...script, styleOf })
+  const playedSmoothed = movesCorners
+    ? layerMotion({ ...script, styleOf: (layer) => scriptedShape(smoothedStyleOf(layer)) })
+    : null
+  if (played && playedSmoothed) played.smoothed = playedSmoothed
   return { ...element, inlineStyle: style, ...(played && { motion: played }) }
 }
 

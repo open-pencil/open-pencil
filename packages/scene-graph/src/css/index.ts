@@ -1,4 +1,4 @@
-export { CSS_BLEND_MODE } from './blend'
+export { CSS_BLEND_MODE, blendModeFromCSS } from './blend'
 export { parseCSSGridTracks } from './grid'
 export {
   parseCSSAlignItems,
@@ -15,26 +15,33 @@ export {
   cssFontFamilyName,
   parseCSSFontFamilies,
   parseCSSFontFamily,
+  parseCSSDecorationLength,
   parseCSSLetterSpacing,
   parseCSSLineHeight,
   resolveCSSFontFamily,
   type CSSFontFamily
 } from './text'
 export {
+  parseCSSPosition,
   parseCSSTransform,
   parseCSSTransformOrigin,
   parseCSSTransforms,
+  svgMatrix,
   type CSSTransformBox,
   type CSSTransformStyle
 } from './transform'
 export {
+  cssLayerNodes,
   dimension,
   parseCSSColor,
+  parseCSSDeclarations,
   parseCSSNumber,
   parseCSSURLReferences,
   parseCSSURLs,
+  replaceCSSURLs,
   parsePaintFallback,
   parseFragmentReference,
   splitCSSLayers,
-  splitCSSValue
+  splitCSSValue,
+  trimCSSWhitespace
 } from './values'

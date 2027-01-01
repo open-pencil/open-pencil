@@ -14,6 +14,7 @@ import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 import { settingsSelectUI } from '@/theme/settings/controls'
 
 const settings = useMessages('settings')
@@ -24,7 +25,13 @@ const zoomSpeed = computed<ZoomSpeed>({
   set: (value) => updateNavigationPreferences({ zoomSpeed: value })
 })
 
+const scrubbyZoom = computed<boolean>({
+  get: () => appPreferences.value.navigation.scrubbyZoom,
+  set: (value) => updateNavigationPreferences({ scrubbyZoom: value })
+})
+
 const defaultZoomSpeed = DEFAULT_APP_PREFERENCES.navigation.zoomSpeed
+const defaultScrubbyZoom = DEFAULT_APP_PREFERENCES.navigation.scrubbyZoom
 
 const zoomSpeedOptions = computed(() => {
   const format = new Intl.NumberFormat(locale.value)
@@ -50,6 +57,19 @@ const zoomSpeedOptions = computed(() => {
           :options="zoomSpeedOptions"
           :ui="settingsSelectUI"
           data-test-id="settings-zoom-speed"
+        />
+      </SettingsRow>
+      <SettingsRow
+        as="label"
+        :label="settings.scrubbyZoom"
+        :description="settings.scrubbyZoomDescription"
+        :modified="scrubbyZoom !== defaultScrubbyZoom"
+        @reset="scrubbyZoom = defaultScrubbyZoom"
+      >
+        <AppSwitch
+          v-model="scrubbyZoom"
+          :label="settings.scrubbyZoom"
+          data-test-id="settings-scrubby-zoom"
         />
       </SettingsRow>
     </SettingsGroup>

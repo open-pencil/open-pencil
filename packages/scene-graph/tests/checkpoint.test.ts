@@ -5,15 +5,12 @@ import {
   captureGraphCheckpoint,
   captureTouchedCheckpoint
 } from '@open-pencil/scene-graph/checkpoint'
-
-function pageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 /** About `total` layers on the first page: frames of nine rectangles each. */
 function largeGraph(total: number) {
   const graph = new SceneGraph()
-  const page = pageId(graph)
+  const page = firstPageId(graph)
   const rectangles: string[] = []
   for (let f = 0; f < total / 10; f++) {
     const frame = graph.createNode('FRAME', page)
@@ -40,7 +37,7 @@ describe('touched checkpoint', () => {
 
   test('a rollback keeps identities, indexes, and node order', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frame = graph.createNode('FRAME', page)
     const rect = graph.createNode('RECTANGLE', frame.id)
     const component = graph.createNode('COMPONENT', page)
@@ -67,7 +64,7 @@ describe('touched checkpoint', () => {
 
   test('a node event without a report fails the edit', () => {
     const graph = new SceneGraph()
-    const rect = graph.createNode('RECTANGLE', pageId(graph))
+    const rect = graph.createNode('RECTANGLE', firstPageId(graph))
     const checkpoint = captureTouchedCheckpoint(graph)
     graph.emitter.emit('node:updated', rect.id, {})
     expect(() => checkpoint.assertPropertiesOnly()).toThrow(
@@ -78,7 +75,7 @@ describe('touched checkpoint', () => {
 
   test('a changed component id fails the edit', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const component = graph.createNode('COMPONENT', page)
     const instance = graph.createInstance(component.id, page)
     if (!instance) throw new Error('Missing instance')
@@ -91,7 +88,7 @@ describe('touched checkpoint', () => {
 
   test('a rollback after an edit replaced a node restores the original as it was', () => {
     const graph = new SceneGraph()
-    const rect = graph.createNode('RECTANGLE', pageId(graph), { name: 'Original' })
+    const rect = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'Original' })
     const checkpoint = captureTouchedCheckpoint(graph)
     graph.nodes.set(rect.id, { ...structuredClone(rect), name: 'Replacement' })
     graph.updateNode(rect.id, { opacity: 0.5 })
@@ -104,7 +101,7 @@ describe('touched checkpoint', () => {
 
   test('a rollback puts a node removed and set again back in its place', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const first = graph.createNode('RECTANGLE', page)
     graph.createNode('RECTANGLE', page)
     const order = [...graph.nodes.keys()]
@@ -118,7 +115,7 @@ describe('touched checkpoint', () => {
 
   test('a rollback restores the connector list for created and deleted connectors', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const kept = graph.createNode('CONNECTOR', page)
     const checkpoint = captureTouchedCheckpoint(graph)
     graph.deleteNode(kept.id)
@@ -132,7 +129,7 @@ describe('touched checkpoint', () => {
 
   test('a rollback drops absolute positions the edit cached', () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), { x: 10 })
+    const frame = graph.createNode('FRAME', firstPageId(graph), { x: 10 })
     const rect = graph.createNode('RECTANGLE', frame.id, { x: 5 })
     expect(graph.getAbsolutePosition(rect.id).x).toBe(15)
     const checkpoint = captureTouchedCheckpoint(graph)

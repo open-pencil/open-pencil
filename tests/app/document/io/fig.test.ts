@@ -20,6 +20,16 @@ test('reads a .fig with every page left to load as it is shown', async () => {
   ).toEqual([])
 })
 
+test('opens desktop bytes without consuming the archive or loading pages', async () => {
+  const bytes = new Uint8Array(await Bun.file(repoPath('tests/fixtures/slots.fig')).arrayBuffer())
+  const graph = await readFigDocument(bytes)
+
+  const pages = graph.getPages()
+  expect(pages.length).toBeGreaterThan(0)
+  expect(pages.every((page) => isFigPagePending(graph, page.id))).toBe(true)
+  expect(bytes.byteLength).toBeGreaterThan(0)
+})
+
 test('leaves a Cover page unread until it is shown, then shows its layers', async () => {
   await initCodec()
   const source = new SceneGraph()

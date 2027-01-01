@@ -1,9 +1,7 @@
 import {
   MIXED,
-  createNodePropArrayActions,
   createNodePropScrubActions,
-  createNodePropSelectionState,
-  isNodeArrayMixed
+  createNodePropSelectionState
 } from '#vue/controls/node-props/helpers'
 import { useEditor } from '#vue/editor/context'
 
@@ -16,22 +14,15 @@ export type { MixedValue } from '#vue/controls/node-props/helpers'
 /**
  * Returns shared property-panel helpers for the current selection.
  *
- * This composable centralizes mixed-value detection, multi-selection updates,
- * array-item editing, and commit semantics used by higher-level controls.
+ * This composable centralizes mixed-value detection and the previewed, multi-selection edits used by
+ * higher-level controls.
  */
 export function useNodeProps() {
   const store = useEditor()
-  const { node, nodes, isMulti, active, activeNode, prop, merged, updateAllWithUndo } =
+  const { node, nodes, isMulti, active, activeNode, prop, merged } =
     createNodePropSelectionState(store)
 
-  function isArrayMixed(key: Parameters<typeof isNodeArrayMixed>[1]): boolean {
-    return isNodeArrayMixed(nodes.value, key)
-  }
-
-  const { targetNodes, updateArrayItem, removeArrayItem, toggleArrayVisibility } =
-    createNodePropArrayActions({ store, nodes, activeNode, isMulti })
-
-  const { updateProp, commitProp } = createNodePropScrubActions(store)
+  const { updateProp, commitProp, cancelProp } = createNodePropScrubActions(store)
 
   return {
     store,
@@ -40,15 +31,10 @@ export function useNodeProps() {
     isMulti,
     active,
     activeNode,
-    targetNodes,
     prop,
     merged,
-    updateAllWithUndo,
-    updateArrayItem,
-    removeArrayItem,
-    toggleArrayVisibility,
-    isArrayMixed,
     updateProp,
-    commitProp
+    commitProp,
+    cancelProp
   }
 }

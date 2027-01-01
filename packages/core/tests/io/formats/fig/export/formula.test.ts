@@ -7,6 +7,7 @@ import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseVariableFormula } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 test('numeric, Boolean and comparison formulas survive fresh and patched .fig saves', async () => {
   await initCodec()
@@ -39,7 +40,7 @@ test('numeric, Boolean and comparison formulas survive fresh and patched .fig sa
   })
   let current = graph
   for (let i = 0; i < 2; i++) {
-    current = await parseFigFile(Uint8Array.from(await exportFigFile(current)).buffer)
+    current = await reopenFig(current)
     const number = [...current.variables.values()].find((v) => v.name === 'derived')
     const boolean = [...current.variables.values()].find((v) => v.name === 'hidden')
     const comparison = [...current.variables.values()].find((v) => v.name === 'wide')

@@ -1,60 +1,56 @@
 #!/usr/bin/env node
+import { delimiter } from 'node:path'
+
 import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
 import { MAX_TIMER_MS } from '@open-pencil/std/timing'
 
 import { stdioPathConsent } from '#mcp/consent'
-import { resolveMCPRoot } from '#mcp/root'
-import { MCP_VERSION, startServer } from '#mcp/server'
+import { answerInfoFlags } from '#mcp/program-flags'
+import { readMCPRoots } from '#mcp/root'
+import { startServer } from '#mcp/server'
 import { readToolPolicyFromEnv } from '#mcp/tool/policy'
 import { resolveCORSOrigins } from '#mcp/transport/origins'
 
-if (process.argv.includes('--version')) {
-  process.stdout.write(`${MCP_VERSION}\n`)
-  process.exit(0)
-}
-
-if (process.argv.includes('--help') || process.argv.includes('-h')) {
-  process.stdout.write(
-    `openpencil-mcp-http\n\n` +
-      `Start the OpenPencil MCP server.\n\n` +
-      `On macOS/Linux, the server listens on a Unix domain socket by default\n` +
-      `with optional TCP for browser clients. On Windows, only TCP is available.\n\n` +
-      `Options:\n` +
-      `  --help, -h    Show this help message\n` +
-      `  --version     Print the version\n\n` +
-      `Environment variables:\n` +
-      `  PORT                         TCP port (default: ${AUTOMATION_HTTP_PORT}, set to 0 to disable TCP)\n` +
-      `  OPENPENCIL_MCP_SOCKET        Override Unix socket path (recorded in the discovery file)\n` +
-      `  OPENPENCIL_MCP_DISCOVERY_PATH Override discovery file (mcp.json) location; defaults to the\n` +
-      `                               platform path. Parent dir created 0o700. Mainly for test isolation.\n` +
-      `  OPENPENCIL_MCP_TCP           Deprecated — TCP is controlled by PORT (>0 = on, 0 = off)\n` +
-      `  OPENPENCIL_MCP_AUTH_TOKEN    Bearer token for MCP and RPC auth\n` +
-      `  OPENPENCIL_MCP_ROOT          Allowed directory for file-scoped tools (default: home directory on Windows, current working directory elsewhere)\n` +
-      `  OPENPENCIL_MCP_EVAL           Set to 1 to enable the eval tool\n` +
-      `  OPENPENCIL_MCP_SESSION_IDLE_TIMEOUT_MS\n` +
-      `                               Close sessions idle this long, in ms (default: 900000;\n` +
-      `                               0 disables). An open GET/SSE stream is not activity.\n` +
-      `  OPENPENCIL_MCP_DISABLED_TOOLS Comma-separated tool names to omit\n` +
-      `  OPENPENCIL_MCP_SCOPE         "selection" to let clients read only the selected layers\n` +
-      `                               (default: "document")\n` +
-      `  OPENPENCIL_MCP_CORS_ORIGIN   Allowed CORS origins, comma-separated.\n` +
-      `                               Defaults to the desktop app origin, since the app\n` +
-      `                               webview is the only view that calls this server.\n` +
-      `  OPENPENCIL_MCP_APP_TIMEOUT_MS  If set, close the server and remove its discovery\n` +
-      `                               file after no app is attached for this many ms. The\n` +
-      `                               grace period starts at startup and after disconnects.\n` +
-      `                               Unset/0 disables it (default) — do not set this for\n` +
-      `                               manual/CLI use, since nothing may ever register.\n` +
-      `  OPENPENCIL_MCP_APP_TOKEN     Token that only registers as the app\n` +
-      `  OPENPENCIL_MCP_TOKENLESS_CLIENTS  Set to 1 to let MCP clients connect without a token\n` +
-      `  OPENPENCIL_MCP_CONSENT       Set to stdio to ask over stdin/stdout before a tool reads\n` +
-      `                               or writes a file it was given\n` +
-      `  OPENPENCIL_MCP_EXIT_ON_STDIN_CLOSE  Set to 1 to shut down when stdin closes, so a\n` +
-      `                               parent that starts the server through a shell wrapper\n` +
-      `                               can stop it by closing the pipe. Unset for manual/CLI use.\n`
-  )
-  process.exit(0)
-}
+answerInfoFlags(
+  `openpencil-mcp-http\n\n` +
+    `Start the OpenPencil MCP server.\n\n` +
+    `On macOS/Linux, the server listens on a Unix domain socket by default\n` +
+    `with optional TCP for browser clients. On Windows, only TCP is available.\n\n` +
+    `Options:\n` +
+    `  --help, -h    Show this help message\n` +
+    `  --version     Print the version\n\n` +
+    `Environment variables:\n` +
+    `  PORT                         TCP port (default: ${AUTOMATION_HTTP_PORT}, set to 0 to disable TCP)\n` +
+    `  OPENPENCIL_MCP_SOCKET        Override Unix socket path (recorded in the discovery file)\n` +
+    `  OPENPENCIL_MCP_DISCOVERY_PATH Override discovery file (mcp.json) location; defaults to the\n` +
+    `                               platform path. Parent dir created 0o700. Mainly for test isolation.\n` +
+    `  OPENPENCIL_MCP_TCP           Deprecated — TCP is controlled by PORT (>0 = on, 0 = off)\n` +
+    `  OPENPENCIL_MCP_AUTH_TOKEN    Bearer token for MCP and RPC auth\n` +
+    `  OPENPENCIL_MCP_ROOT          Allowed directories for file-scoped tools, separated by "${delimiter}" as in PATH\n` +
+    `                               (default: home directory on Windows, current working directory elsewhere)\n` +
+    `  OPENPENCIL_MCP_EVAL           Set to 1 to enable the eval tool\n` +
+    `  OPENPENCIL_MCP_SESSION_IDLE_TIMEOUT_MS\n` +
+    `                               Close sessions idle this long, in ms (default: 900000;\n` +
+    `                               0 disables). An open GET/SSE stream is not activity.\n` +
+    `  OPENPENCIL_MCP_DISABLED_TOOLS Comma-separated tool names to omit\n` +
+    `  OPENPENCIL_MCP_SCOPE         "selection" to let clients read only the selected layers\n` +
+    `                               (default: "document")\n` +
+    `  OPENPENCIL_MCP_CORS_ORIGIN   Allowed CORS origins, comma-separated.\n` +
+    `                               Defaults to the desktop app origin, since the app\n` +
+    `                               webview is the only view that calls this server.\n` +
+    `  OPENPENCIL_MCP_APP_TIMEOUT_MS  If set, close the server and remove its discovery\n` +
+    `                               file after no app is attached for this many ms. The\n` +
+    `                               grace period starts at startup and after disconnects.\n` +
+    `                               Unset/0 disables it (default) — do not set this for\n` +
+    `                               manual/CLI use, since nothing may ever register.\n` +
+    `  OPENPENCIL_MCP_APP_TOKEN     Token that only registers as the app\n` +
+    `  OPENPENCIL_MCP_TOKENLESS_CLIENTS  Set to 1 to let MCP clients connect without a token\n` +
+    `  OPENPENCIL_MCP_CONSENT       Set to stdio to ask over stdin/stdout before a tool reads\n` +
+    `                               or writes a file it was given\n` +
+    `  OPENPENCIL_MCP_EXIT_ON_STDIN_CLOSE  Set to 1 to shut down when stdin closes, so a\n` +
+    `                               parent that starts the server through a shell wrapper\n` +
+    `                               can stop it by closing the pipe. Unset for manual/CLI use.\n`
+)
 
 const rawPortText = (process.env.PORT ?? String(AUTOMATION_HTTP_PORT)).trim()
 // Reject non-digit strings (including hex like "0x50" and partially-numeric like
@@ -91,6 +87,21 @@ const sessionIdleTimeoutMs = readTimeoutEnv('OPENPENCIL_MCP_SESSION_IDLE_TIMEOUT
 
 const toolPolicy = readToolPolicyFromEnv()
 
+const roots = readMCPRoots(process.env)
+
+// A parent that started this server through a shell wrapper cannot always kill it directly
+// (on Windows, ending `cmd /c` leaves the process it started running), but its end of the
+// stdin pipe closes with it. Watched from before the server starts: path consent already reads
+// stdin by then, so a pipe closed during startup would end unnoticed and leave the server
+// holding its port.
+const parentGone = new AbortController()
+if (process.env.OPENPENCIL_MCP_EXIT_ON_STDIN_CLOSE === '1') {
+  const onStdinClosed = () => parentGone.abort()
+  process.stdin.on('end', onStdinClosed)
+  process.stdin.on('close', onStdinClosed)
+  process.stdin.resume()
+}
+
 const handle = await startServer({
   httpPort: withTcp ? port : 0,
   withTcp,
@@ -98,7 +109,7 @@ const handle = await startServer({
   enableEval: toolPolicy.allowEval,
   disabledTools: toolPolicy.disabledTools,
   scope: toolPolicy.scope,
-  mcpRoot: resolveMCPRoot(process.env.OPENPENCIL_MCP_ROOT),
+  ...(typeof roots === 'string' ? { mcpRoot: roots } : { mcpRoots: roots }),
   // Auth token: undefined → auto-generate, empty string → disable auth,
   // non-empty → use trimmed value. Whitespace-only is rejected to prevent a
   // silent fallback to an auto-generated token when the operator intended to
@@ -144,20 +155,10 @@ const shutdown = async () => {
   process.exit(0)
 }
 
-process.on('SIGINT', () => void shutdown().catch(() => process.exit(1)))
-process.on('SIGTERM', () => void shutdown().catch(() => process.exit(1)))
+const stop = () => void shutdown().catch(() => process.exit(1))
 
-// A parent that started this server through a shell wrapper cannot always kill it directly
-// (on Windows, ending `cmd /c` leaves the process it started running), but its end of the
-// stdin pipe closes with it.
-if (process.env.OPENPENCIL_MCP_EXIT_ON_STDIN_CLOSE === '1') {
-  let stdinClosed = false
-  const onStdinClosed = () => {
-    if (stdinClosed) return
-    stdinClosed = true
-    void shutdown().catch(() => process.exit(1))
-  }
-  process.stdin.on('end', onStdinClosed)
-  process.stdin.on('close', onStdinClosed)
-  process.stdin.resume()
-}
+process.on('SIGINT', stop)
+process.on('SIGTERM', stop)
+
+if (parentGone.signal.aborted) stop()
+else parentGone.signal.addEventListener('abort', stop, { once: true })

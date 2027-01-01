@@ -3,6 +3,7 @@ import { ref } from 'vue'
 
 import type { Fill } from '@open-pencil/scene-graph'
 
+import { formatShortcut } from '#vue/editor/commands/shortcut'
 import PropertyListAdd from '#vue/primitives/PropertyList/PropertyListAdd.vue'
 import PropertyListItem from '#vue/primitives/PropertyList/PropertyListItem.vue'
 import PropertyListRemove from '#vue/primitives/PropertyList/PropertyListRemove.vue'
@@ -17,7 +18,10 @@ import PropertySectionTitle from '#vue/primitives/PropertySection/PropertySectio
 import SegmentedControlItem from '#vue/primitives/SegmentedControl/SegmentedControlItem.vue'
 import SegmentedControlRoot from '#vue/primitives/SegmentedControl/SegmentedControlRoot.vue'
 
-const alignment = ref('left')
+const alignment = ref<string | undefined>('left')
+function setAlignment(value: string | string[] | undefined) {
+  if (!Array.isArray(value)) alignment.value = value
+}
 const empty = ref(true)
 const lastAction = ref('None')
 const defaultFill: Fill = {
@@ -57,7 +61,9 @@ function toggleFill(index: number) {
       >
         <PropertySectionHeader class="flex items-center justify-between px-3 py-2">
           <PropertySectionTitle class="font-semibold">Layer</PropertySectionTitle>
-          <PropertySectionActions class="text-[var(--vp-c-text-2)]">⌘ L</PropertySectionActions>
+          <PropertySectionActions class="text-[var(--vp-c-text-2)]">{{
+            formatShortcut('Mod+L')
+          }}</PropertySectionActions>
         </PropertySectionHeader>
         <PropertySectionContent class="border-t border-[var(--vp-c-divider)] px-3 py-2">
           Section content
@@ -85,9 +91,10 @@ function toggleFill(index: number) {
 
     <div class="space-y-3">
       <SegmentedControlRoot
-        v-model="alignment"
+        :model-value="alignment"
         aria-label="Alignment"
         class="grid grid-cols-3 rounded bg-[var(--vp-c-bg-alt)] p-0.5"
+        @update:model-value="setAlignment"
       >
         <SegmentedControlItem
           v-for="value in ['left', 'center', 'right']"

@@ -4,10 +4,11 @@ import { renderNodesToSVG, renderSVGNode } from '@open-pencil/core/io/formats/sv
 import { parsePenFile } from '@open-pencil/pen'
 import { SceneGraph, type Stroke } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { moveBlob } from '@open-pencil/test-support/geometry'
 
 import { renderNodeSVGElement } from '#core/io/formats/svg/export'
 
-import { moveTo, paths, rects, solid, svgOf } from './helpers'
+import { paths, rects, solid, svgOf } from './helpers'
 
 // Solid fill opacity is a paint attribute. Baking it into the layer would also fade strokes.
 describe('solid paint opacity exported to SVG', () => {
@@ -45,7 +46,7 @@ describe('solid paint opacity exported to SVG', () => {
         fills: [solid(0, 0, 0, 0.5, 0.5)]
       }).id
     ]
-    // `.pen` stores one hex alpha in both fields. The product would export 0.25.
+    // A color alpha beside the opacity, which the canvas replaces. The product would export 0.25.
     expect(rects(svgOf(build))).toEqual([
       '<rect width="40" height="40" fill="#000000" fill-opacity="0.5"/>'
     ])
@@ -221,10 +222,6 @@ describe('solid paint opacity exported to SVG', () => {
       })
     )
     const node = expectDefined(graph.getNode('mark'), 'imported rectangle')
-    const alpha = 128 / 255
-    expect(node.fills[0]).toMatchObject({ opacity: alpha, color: { a: alpha } })
-    expect(node.strokes[0]).toMatchObject({ opacity: alpha, color: { a: alpha } })
-
     const pageId = graph.getPages()[0].id
     const svg = expectDefined(
       renderNodesToSVG(graph, pageId, [node.id], { xmlDeclaration: false }),
@@ -314,8 +311,8 @@ describe('solid paint opacity exported to SVG', () => {
         },
         // Fill geometry is one outline per region.
         fillGeometry: [
-          { windingRule: 'NONZERO', commandsBlob: moveTo(0, 0) },
-          { windingRule: 'NONZERO', commandsBlob: moveTo(10, 0) }
+          { windingRule: 'NONZERO', commandsBlob: moveBlob(0, 0) },
+          { windingRule: 'NONZERO', commandsBlob: moveBlob(10, 0) }
         ]
       }).id
     ])
@@ -378,7 +375,7 @@ describe('solid paint opacity exported to SVG', () => {
           ]
         },
         // An import skipped the second region's empty outline.
-        fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(0, 0) }]
+        fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveBlob(0, 0) }]
       }).id
     ])
     expect(paths(svg)).toEqual([

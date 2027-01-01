@@ -5,7 +5,7 @@ import type { Editor, Tool } from '@open-pencil/core'
 import { handleEyedropperDown } from '#vue/canvas/eyedropper'
 import { startPenInput, updatePenHover } from '#vue/canvas/pen/input'
 import { startPencilInput } from '#vue/canvas/pencil/input'
-import { HAND_GRAB_CURSOR } from '#vue/editor/tool-cursor'
+import { HAND_GRAB_CURSOR, ZOOM_OUT_CURSOR } from '#vue/editor/tool-cursor'
 import { attachModifiers, startConnectorDraw } from '#vue/shared/input/connector/draw'
 import { startShapeDraw, startTextDraw } from '#vue/shared/input/draw'
 import { startPanDrag } from '#vue/shared/input/pan/drag'
@@ -14,6 +14,7 @@ import type { HitTestFns } from '#vue/shared/input/select/press'
 import { placeSpec } from '#vue/shared/input/spec/place'
 import { startStickyDraw } from '#vue/shared/input/sticky/draw'
 import type { DragState } from '#vue/shared/input/types'
+import { startZoomDrag, type ZoomDragNavigation } from '#vue/shared/input/zoom'
 
 /** Where the pointer is, in canvas (`cx`, `cy`) and screen (`sx`, `sy`) coordinates. */
 export interface CanvasToolPointer {
@@ -34,12 +35,36 @@ export interface CanvasToolContext {
   handleTextEditClick: (cx: number, cy: number, shiftKey: boolean) => boolean
   /** Shows what the pointer is over while selecting: the cursor, guides, and auto layout. */
   hoverLayers: (pointer: CanvasToolPointer) => void
+  /** How far wheel, pinch, and scrubby zoom move per event; 1 is the default rate. */
+  zoomSpeed: () => number
+  /** Whether dragging with the Zoom tool scrubs zoom smoothly instead of drawing a zoom box. */
+  scrubbyZoom: () => boolean
+  /** Navigation phase lifecycle for continuous zoom scrubbing. */
+  zoomNavigation: ZoomDragNavigation
+  /** Whether this canvas is still the active pane. */
+  isEnabled: () => boolean
 }
 
-/** What a tool does on the canvas: on a press, and while the pointer moves with no drag. */
+/**
+ * What a tool does on the canvas: on a press, while the pointer moves with no drag, and when Alt
+ * goes down or up with the pointer still and no drag.
+ */
 export interface CanvasTool {
   press: (pointer: CanvasToolPointer, context: CanvasToolContext) => void
   hover?: (pointer: CanvasToolPointer, context: CanvasToolContext) => void
+  alt?: (held: boolean, context: CanvasToolContext) => void
+}
+
+/** The cursor of a tool Alt turns around: its own, or `altCursor` while Alt is held. */
+function altCursor(cursor: string) {
+  const show = (held: boolean, { cursorOverride }: CanvasToolContext) => {
+    cursorOverride.value = held ? cursor : null
+  }
+  return {
+    hover: ({ event }: CanvasToolPointer, context: CanvasToolContext) =>
+      show(event.altKey, context),
+    alt: show
+  }
 }
 
 const pan: CanvasTool = {
@@ -82,6 +107,22 @@ export const CANVAS_TOOLS: Readonly<Record<Tool, CanvasTool>> = {
     press: ({ event, cx, cy }, { editor }) => {
       if (event.button === 0) handleEyedropperDown(editor, cx, cy, event.altKey)
     }
+  },
+  // Held with Z, as in Figma: it selects nothing, and Alt turns it outward.
+  ZOOM: {
+    press: (
+      { event, cx, cy, sx, sy },
+      { editor, setDrag, zoomSpeed, scrubbyZoom, zoomNavigation, isEnabled }
+    ) => {
+      if (event.button === 0)
+        startZoomDrag({ cx, cy, sx, sy }, event.altKey, editor, setDrag, {
+          scrubby: scrubbyZoom(),
+          zoomSpeed,
+          navigation: zoomNavigation,
+          isActive: isEnabled
+        })
+    },
+    ...altCursor(ZOOM_OUT_CURSOR)
   },
   SCALE: {
     press: ({ event, cx, cy, sx, sy }, context) =>

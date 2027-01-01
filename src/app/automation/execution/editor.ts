@@ -7,6 +7,9 @@ import { ensureGraphFonts } from '@/app/editor/fonts'
 
 import { acquireDocumentEdit } from './lock'
 
+/** Why an agent edit fails when the document it was given is no longer the open one. */
+export const DOCUMENT_REPLACED = 'The document was replaced while the edit ran'
+
 /** Undo steps made through the automation bridge (MCP, CLI) start with this label. */
 export const AUTOMATION_UNDO_LABEL = 'Agent'
 
@@ -81,6 +84,9 @@ export async function recordAgentEdit<T>(
       const edited = await store.runMutationWithLayout(run, options.pageId)
       // Cancelled while it ran, such as by an MCP timeout during a download: nothing is committed.
       signal?.throwIfAborted()
+      // Replaced while it ran, as the Code panel's preview does: what it wrote is in a document no
+      // one sees, so it fails and is rolled back there rather than reporting layers that are gone.
+      if (store.graph !== graph) throw new Error(DOCUMENT_REPLACED)
       return edited
     }
   )

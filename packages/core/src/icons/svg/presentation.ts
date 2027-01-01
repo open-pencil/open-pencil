@@ -1,5 +1,7 @@
 import type { Element, Node } from '@xmldom/xmldom'
 
+import { parseCSSDeclarations } from '@open-pencil/scene-graph/css'
+
 /** SVG presentation attributes as an element inherits them, still as source strings. */
 export interface PresentationAttributes {
   /** The CSS `color` that `currentColor` paints take; empty when no element sets one. */
@@ -16,6 +18,7 @@ export interface PresentationAttributes {
   fontSize: string
   fontWeight: string
   fontStyle: string
+  direction: 'ltr' | 'rtl'
   textAnchor: string
   letterSpacing: string
   textDecoration: string
@@ -38,6 +41,7 @@ export const DEFAULT_PRESENTATION: PresentationAttributes = {
   fontSize: '',
   fontWeight: 'normal',
   fontStyle: 'normal',
+  direction: 'ltr',
   textAnchor: 'start',
   letterSpacing: 'normal',
   textDecoration: 'none',
@@ -59,13 +63,9 @@ const IMPORTANT = /\s*!\s*important\s*$/i
 export function inlineStyles(element: Pick<Element, 'getAttribute'>): ReadonlyMap<string, string> {
   const styles = new Map<string, string>()
   const important = new Set<string>()
-  for (const declaration of (element.getAttribute('style') ?? '').split(';')) {
-    const separator = declaration.indexOf(':')
-    if (separator <= 0) continue
-    const name = declaration.slice(0, separator).trim()
-    const written = declaration.slice(separator + 1).trim()
+  for (const [name, written] of parseCSSDeclarations(element.getAttribute('style') ?? '')) {
     const value = written.replace(IMPORTANT, '')
-    if (!name || !value) continue
+    if (!value) continue
     if (value !== written) important.add(name)
     else if (important.has(name)) continue
     styles.set(name, value)
@@ -93,6 +93,10 @@ export function presentationFor(
   const attribute = (name: string, value: string) =>
     inheritedAttribute(element, styles, name, value)
   const color = attribute('color', inherited.color).trim()
+  const writtenDirection = attribute('direction', inherited.direction).trim().toLowerCase()
+  let direction = inherited.direction
+  if (writtenDirection === 'ltr' || writtenDirection === 'rtl') direction = writtenDirection
+  else if (writtenDirection === 'initial') direction = 'ltr'
   return {
     // `inherit` and `currentColor` as a color both mean the parent's.
     color: isCurrentColor(color) || color.toLowerCase() === 'inherit' ? inherited.color : color,
@@ -108,6 +112,7 @@ export function presentationFor(
     fontSize: attribute('font-size', inherited.fontSize),
     fontWeight: attribute('font-weight', inherited.fontWeight),
     fontStyle: attribute('font-style', inherited.fontStyle),
+    direction,
     textAnchor: attribute('text-anchor', inherited.textAnchor),
     letterSpacing: attribute('letter-spacing', inherited.letterSpacing),
     textDecoration: attribute('text-decoration', inherited.textDecoration),

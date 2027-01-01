@@ -12,10 +12,11 @@ import type {
   DesignResourceFetch,
   DesignViewport
 } from '../types'
+import { resolveCSSAddresses, resolveDocumentAddresses } from './addresses'
 import { showFormText } from './form-text'
 import { showGeneratedContent } from './generated'
 import { recordLayout } from './layout'
-import { attachImages, backgroundImageURLs, canvasBackground, fontFaceRules } from './resources'
+import { attachImages, canvasBackground, fontFaceRules, stylesPictures } from './resources'
 
 export interface BrowserCSSRuntimeOptions {
   document?: Document
@@ -35,7 +36,7 @@ export interface BrowserCSSRuntimeOptions {
  * Styled elements, each `<img>` with the address the frame loaded its picture from, and the
  * elements whose backgrounds show pictures.
  */
-interface CopiedStyles {
+export interface CopiedStyles {
   document: DesignDocument
   images: [DesignElement, string][]
   backgrounds: DesignElement[]
@@ -85,6 +86,10 @@ const DEFAULT_COMPUTED_PROPERTIES = [
   'color',
   'column-gap',
   'content',
+  'corner-bottom-left-shape',
+  'corner-bottom-right-shape',
+  'corner-top-left-shape',
+  'corner-top-right-shape',
   'direction',
   'display',
   'fill',
@@ -122,7 +127,12 @@ const DEFAULT_COMPUTED_PROPERTIES = [
   'margin-left',
   'margin-right',
   'margin-top',
+  'mask-clip',
   'mask-image',
+  'mask-origin',
+  'mask-position',
+  'mask-repeat',
+  'mask-size',
   'max-height',
   'max-width',
   'min-height',
@@ -204,7 +214,7 @@ function styleToRecord(style: CSSStyleDeclaration): Record<string, string> | und
   return Object.keys(entries).length > 0 ? entries : undefined
 }
 
-function domNodeToDesignNode(node: Node): DesignNode | null {
+export function domNodeToDesignNode(node: Node): DesignNode | null {
   if (node.nodeType === 3) {
     const text = node.textContent ?? ''
     return text.length > 0 ? { type: 'text', text } : null
@@ -310,9 +320,19 @@ const LOAD_LIMIT_MS = DEADLINE_MS.request
  */
 const STYLESHEET_LIMIT_MS = DEADLINE_MS.slowRequest
 
+/**
+ * How long a frame is waited for before going on without it: a browser draws no frames for a
+ * page another origin holds out of sight, as a component host's is.
+ */
+const FRAME_LIMIT_MS = 100
+
 function nextFrame(view: Window): Promise<void> {
   return new Promise((resolve) => {
-    view.requestAnimationFrame(() => resolve())
+    const late = view.setTimeout(resolve, FRAME_LIMIT_MS)
+    view.requestAnimationFrame(() => {
+      view.clearTimeout(late)
+      resolve()
+    })
   })
 }
 
@@ -435,14 +455,9 @@ async function computeStylesInFrame(
     iframeDocument.open()
     iframeDocument.write(MEASURING_FRAME_DOCUMENT)
     iframeDocument.close()
-    if (baseURL) {
-      const base = iframeDocument.createElement('base')
-      base.href = baseURL
-      iframeDocument.head.append(base)
-    }
 
     const style = iframeDocument.createElement('style')
-    style.textContent = cssText
+    style.textContent = baseURL ? resolveCSSAddresses(cssText, baseURL) : cssText
     iframeDocument.head.append(style)
     // The sheets it imports, such as a page's linked stylesheets, apply once they load.
     const { sheet } = style
@@ -451,7 +466,9 @@ async function computeStylesInFrame(
     // The document's top-level nodes go straight into the body, so `body` rules and selectors
     // such as `body > header` apply to them as they do on the page they came from.
     const content = iframeDocument.body
-    content.innerHTML = serializeHTML(designDocument)
+    content.innerHTML = serializeHTML(
+      baseURL ? resolveDocumentAddresses(designDocument, baseURL) : designDocument
+    )
 
     await settle(host, iframeDocument)
     const copied = await copyComputedStyles(host, designDocument, content, options, {
@@ -470,9 +487,11 @@ interface LayoutFrame {
   origin: Element
   /** Where the stylesheet that switches transforms off goes while boxes are read. */
   styleRoot: Node & ParentNode
+  /** The element `origin` copies, which boxes placed against the viewport are measured from. */
+  viewportOrigin?: Element
 }
 
-async function copyComputedStyles(
+export async function copyComputedStyles(
   host: Window,
   designDocument: DesignDocument,
   content: Element,
@@ -515,10 +534,10 @@ async function copyComputedStyles(
     // A video shows its poster until it plays, resolved against the page's base as `src` is.
     if (domElement instanceof view.HTMLVideoElement && domElement.poster)
       images.push([designElement, domElement.poster])
-    if (backgroundImageURLs(designElement).length > 0) backgrounds.push(designElement)
+    if (stylesPictures(designElement)) backgrounds.push(designElement)
   }
   // After the styles are copied: reading layout switches transforms off for a moment.
-  if (options.layout) recordLayout(pairs, frame.origin, frame.styleRoot)
+  if (options.layout) recordLayout(pairs, frame.origin, frame.styleRoot, frame.viewportOrigin)
   showFormText(pairs, view, (style) => computedStyleToRecord(style, options))
 
   return { document: nextDocument, images, backgrounds }

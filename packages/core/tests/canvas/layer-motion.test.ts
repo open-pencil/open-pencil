@@ -1,6 +1,8 @@
-import { afterAll, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { LayerFrame } from '@open-pencil/scene-graph/slides'
@@ -12,9 +14,7 @@ import { createDefaultEditorState } from '#core/editor'
 
 const SIZE = 96
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SIZE, SIZE)
 const graph = new SceneGraph()
 const page = expectDefined(graph.getPages()[0], 'page')
 const { id } = graph.createNode('RECTANGLE', page.id, {
@@ -36,26 +36,8 @@ function pixels(frame: LayerFrame | null, points: [number, number][]) {
     ? { slideId: page.id, layers: new Map([[id, frame]]), animatingId: id }
     : null
   renderFromEditorState(renderer, state, graph, null, SIZE, SIZE, false)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    return points.map(([x, y]) =>
-      Array.from(
-        expectDefined(
-          image.readPixels(x, y, {
-            width: 1,
-            height: 1,
-            colorType: ck.ColorType.RGBA_8888,
-            alphaType: ck.AlphaType.Unpremul,
-            colorSpace: ck.ColorSpace.SRGB
-          }),
-          'pixels'
-        ).subarray(0, 3)
-      )
-    )
-  } finally {
-    image.delete()
-  }
+  const image = surfacePixels(ck, renderer.surface)
+  return points.map(([x, y]) => image.at(x, y).slice(0, 3))
 }
 
 const RED = [255, 0, 0]

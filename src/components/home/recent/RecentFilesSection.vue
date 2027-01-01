@@ -11,6 +11,7 @@ import DocumentEntry from '@/components/home/document/DocumentEntry.vue'
 import type { DocumentKindFilter } from '@/components/home/document/filter'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
+import type { AppSelectOption } from '@/components/ui/select/select'
 import { IS_TAURI } from '@/constants'
 
 /** The recent files, as a grid or a list, with the files `documents` keeps of them. */
@@ -22,7 +23,7 @@ const { workspace, documents, query } = defineProps<{
 const emit = defineEmits<{ open: [document: RecentDocument] }>()
 const view = defineModel<'grid' | 'list'>('view', { required: true })
 const kind = defineModel<DocumentKindFilter>('kind', { required: true })
-const kindOptions = computed(() => [
+const kindOptions = computed((): AppSelectOption<DocumentKindFilter>[] => [
   { value: 'all', label: files.value.allFiles },
   { value: 'design', label: files.value.createDesign },
   { value: 'board', label: files.value.createBoard },

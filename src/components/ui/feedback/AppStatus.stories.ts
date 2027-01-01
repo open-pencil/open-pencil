@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/vue3-vite'
-
 import type { StatusTone } from '@/theme/feedback/status'
+
+import preview from '#storybook/preview'
 
 import AppStatus from './AppStatus.vue'
 
@@ -12,7 +12,7 @@ const tones: Record<StatusTone, string> = {
   error: 'Error'
 }
 
-const meta = {
+const meta = preview.meta({
   title: 'Design System/Feedback/Status',
   component: AppStatus,
   render: () => ({
@@ -23,9 +23,6 @@ const meta = {
         <AppStatus v-for="[tone, label] in tones" :key="tone" :tone="tone">{{ label }}</AppStatus>
       </div>`
   })
-} satisfies Meta<typeof AppStatus>
+})
 
-export default meta
-type Story = StoryObj<typeof meta>
-
-export const Tones: Story = {}
+export const Tones = meta.story()

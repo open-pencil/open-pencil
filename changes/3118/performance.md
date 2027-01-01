@@ -1,0 +1,1 @@
+- Controls on large screens respond faster in preview, since hovering or pressing one no longer copies the components it uses.

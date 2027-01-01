@@ -45,6 +45,30 @@ With another bundler, serve these files and point Core at them before the canvas
 
 Without a locator, Core requests each file from the site root, such as `/canvaskit.wasm`. When a file is missing there, the error names it and the locator to set.
 
+### Fonts
+
+Text draws in the fonts of the user's system where the browser lets Core read them, in Core's bundled fonts, and in web fonts from Google Fonts, Fontsource, Bunny Fonts, and Fontshare. In a page, Core asks those providers only through a fetch you pass to `fontManager.setWebFontFetch`; without one it downloads nothing.
+
+Downloaded fonts last only as long as the page unless you give Core somewhere to keep them. `createIndexedDBFontStore` keeps them in the page's IndexedDB, so a face downloads once, whatever text it draws:
+
+```ts twoslash
+// @module: esnext
+// @moduleResolution: bundler
+// ---cut---
+import { createIndexedDBFontStore, fontManager } from '@open-pencil/core/text'
+
+const fonts = createIndexedDBFontStore()
+fontManager.setWebFontStore(fonts)
+
+// What it holds, for a settings page, and a way to empty it.
+const { files, bytes } = await fonts.usage()
+await fonts.clear()
+```
+
+A browser may still remove the page's storage when the disk runs low. `navigator.storage.persist()` asks it not to; call it from something the user does, such as a settings button, since Firefox asks the user first.
+
+A store is anything with `getItem`, `setItem`, `getItemRaw`, and `setItemRaw`, so an [unstorage](https://unstorage.unjs.io) instance on any driver serves too. Core keeps its entries under keys that start with `fonts:`, so the store can hold your app's own entries as well.
+
 ## Mental model
 
 There are three layers:

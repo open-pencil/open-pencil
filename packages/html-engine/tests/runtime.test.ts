@@ -144,6 +144,27 @@ describe('the HTML engine runtime', () => {
     expect(span.layout?.lines).toBeUndefined()
   })
 
+  test('records the words of each run of text on each line, and where each line starts', async () => {
+    const document = await styled(
+      `<p id="p" style="width: 220px; font: 16px/20px Inter">Swap <span id="box" style="display: inline-block; width: 60px">box</span> for text that runs on to the next line</p>`
+    )
+    const [before, , after] = elementById(document, 'p').children
+    const box = elementById(document, 'box').layout?.box
+    if (before?.type !== 'text' || after?.type !== 'text' || !box) throw new Error('Expected runs')
+    const [line] = before.lines ?? []
+    const [first, second] = after.lines ?? []
+    const start = after.lineStarts?.[1] ?? 0
+
+    // One line before the box, ending where it starts; the run after it starts on that line, past
+    // the box, and wraps from the left.
+    expect(before.lineStarts).toEqual([0])
+    expect(line.x + line.width).toBeLessThan(box.x)
+    expect(first.x).toBeGreaterThan(box.x + box.width - 1)
+    expect(second.x).toBe(line.x)
+    expect(after.text.slice(0, start).trim()).not.toBe('')
+    expect(after.text.slice(start)).toMatch(/^\S/)
+  })
+
   test('lays text out in a font registered under an alias by either name', async () => {
     const engine = await loadHTMLEngine()
     engine.resetFonts()
@@ -290,6 +311,19 @@ describe('the HTML engine runtime', () => {
 
       expect([style('a').fill, style('a')['clip-path']]).toEqual(['url("#fade")', 'url("#clip")'])
       if (baseURL) expect(style('b').fill).toBe('url("https://example.test/other.svg#fade")')
+    }
+  })
+
+  test("reports a presentation attribute's url() into the page as its fragment", async () => {
+    const html =
+      '<svg><g id="g" clip-path="url(#clip)"><path id="a" fill="url(#fade)" stroke="url(#edge) red" d="M0 0h1v1z"/></g></svg>'
+    for (const baseURL of [undefined, 'https://example.test/page.html']) {
+      const document = await styled(html, baseURL)
+      const style = (id: string) => elementById(document, id).computedStyle ?? {}
+
+      expect(style('g')['clip-path']).toBe('url("#clip")')
+      expect(style('a').fill).toBe('url("#fade")')
+      expect(style('a').stroke).toBe('url("#edge") rgb(255, 0, 0)')
     }
   })
 

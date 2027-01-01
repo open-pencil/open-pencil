@@ -6,7 +6,7 @@ Porównanie funkcji Figma Design z obecnymi możliwościami OpenPencil.
 ✅ Obsługiwane — działa w pełnym zakresie · 🟡 Częściowo — podstawowe działanie istnieje, ale brakuje części funkcji · 🔲 Brak
 :::
 
-**Pokrycie:** uwzględniono 128 ze 156 funkcji Figmy — 112 ✅ obsługiwanych, 16 🟡 częściowych i 28 🔲 niezaimplementowanych. Aktualizacja: 2026-10-27.
+**Pokrycie:** uwzględniono 137 ze 156 funkcji Figmy — 120 ✅ obsługiwanych, 17 🟡 częściowych i 19 🔲 niezaimplementowanych. Aktualizacja: 2026-12-30.
 
 ## Interfejs i nawigacja
 
@@ -156,7 +156,7 @@ Porównanie funkcji Figma Design z obecnymi możliwościami OpenPencil.
 
 ## Prototypowanie
 
-Połączenia, wyzwalacze, działania, animacje, nakładki, przewijanie, przepływy, zmienne i tryb prezentacji nie są jeszcze obsługiwane.
+Wyzwalacze, działania, animacje, Smart animate oraz krzywe i sprężyny działają częściowo: „Change to” między wariantami odtwarza się w podglądzie, także ze Smart animate. Połączenia, nakładki, przewijanie, przepływy, zmienne i tryb prezentacji nie są jeszcze obsługiwane.
 
 ## Import i eksport
 

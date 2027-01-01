@@ -6,6 +6,7 @@ export * from './okhcl'
 
 import { formatHex, formatHex8, formatRgb, differenceEuclidean } from 'culori'
 
+import { solidPaintColor } from '../paints/solid'
 import type { Color } from '../primitives'
 import type { ColorProfile } from '../types'
 import { convertColor, parseColor } from './management'
@@ -45,13 +46,6 @@ export function colorToCSS(color: Color): string {
   return formatRgb({ mode: 'rgb', r: color.r, g: color.g, b: color.b, alpha: color.a })
 }
 
-export function colorToCSSCompact(color: Color): string {
-  const { r, g, b } = colorToRgba255(color)
-  const a = Number(color.a.toFixed(3))
-  if (a >= 1) return `rgb(${r},${g},${b})`
-  return `rgba(${r},${g},${b},${a})`
-}
-
 export function rgba255ToColor(r: number, g: number, b: number, a = 1): Color {
   return { r: r / 255, g: g / 255, b: b / 255, a }
 }
@@ -61,8 +55,7 @@ export function colorToFill(color: string | Color, profile: ColorProfile = 'srgb
   const rgba = typeof color === 'string' ? parseColor(color, profile) : color
   return {
     type: 'SOLID' as const,
-    color: { r: rgba.r, g: rgba.g, b: rgba.b, a: rgba.a },
-    opacity: rgba.a,
+    ...solidPaintColor(rgba),
     visible: true
   }
 }

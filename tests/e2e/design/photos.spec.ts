@@ -122,7 +122,7 @@ test('Stock photo sends a missing key to Settings, then fills the layer with the
   // Before a search, Unsplash's editorial feed.
   await expect(dialog.getByRole('option')).toHaveCount(1)
 
-  await dialog.getByRole('textbox', { name: 'Search photos...' }).fill('mountains')
+  await dialog.getByRole('textbox', { name: 'Search photos…' }).fill('mountains')
   await expect(dialog.getByRole('option')).toHaveCount(2)
   expect(requests.unsplash).toEqual(['(picks)', 'mountains'])
   await dialog.getByRole('option').first().hover()
@@ -144,7 +144,7 @@ test('switching to a service without a key asks for that one, and its photo fill
   // Before a search, Pexels' curated photos.
   await expect(dialog.getByRole('option')).toHaveCount(1)
 
-  await dialog.getByRole('textbox', { name: 'Search photos...' }).fill('forest')
+  await dialog.getByRole('textbox', { name: 'Search photos…' }).fill('forest')
   await expect.poll(() => requests.pexels).toEqual(['(picks)', 'forest'])
   await dialog.getByRole('option').first().click()
   await expect.poll(async () => (await imageFill(page))?.imageHash).toBeTruthy()

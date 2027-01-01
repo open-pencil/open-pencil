@@ -6,18 +6,20 @@ import { attachCollaborationRelay } from '@open-pencil/cloud/runtime/node'
 import {
   createCollaborationRelay,
   signCollaborationTicket,
-  type CollaborationStateStore
+  type CollaborationStateStore,
+  type SavedRoom
 } from '@open-pencil/cloud/server'
 
 const AUTH_SECRET = 'relay-integration-secret-at-least-32-characters'
 
-/** A Cloud relay on a loopback port, keeping room state in memory; `close` stops it. */
-export async function startTestRelay() {
-  /** Each room's snapshot and the updates logged after it, by document and epoch. */
-  const rooms = new Map<
-    string,
-    { snapshot: Uint8Array | null; updates: Uint8Array[]; sequence: number }
-  >()
+/** Each room's snapshot and the updates logged after it, by document and epoch. */
+type SavedRooms = Map<string, SavedRoom>
+
+/**
+ * A Cloud relay on a loopback port, keeping room state in memory; `close` stops it. Given another
+ * relay's `rooms`, it carries on from them, as a server back after an outage does.
+ */
+export async function startTestRelay(rooms: SavedRooms = new Map()) {
   const saved = (room: { documentId: string; roomEpoch: number }) => {
     const key = `${room.documentId}:${room.roomEpoch}`
     const entry = rooms.get(key) ?? { snapshot: null, updates: [], sequence: 0 }
@@ -34,9 +36,9 @@ export async function startTestRelay() {
       entry.updates.push(update)
       entry.sequence = sequence
     },
-    compact: async (room, _sequence, state) => {
+    compact: async (room, _sequence, snapshot) => {
       const entry = saved(room)
-      entry.snapshot = state
+      entry.snapshot = snapshot
       entry.updates = []
     }
   }

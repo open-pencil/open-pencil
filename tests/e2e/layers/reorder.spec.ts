@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { layerDriver } from '#tests/helpers/canvas/layers'
 
 async function layerOrder(page: Page, parentId?: string) {
@@ -13,9 +12,7 @@ async function layerOrder(page: Page, parentId?: string) {
 }
 
 test('dragging layers reorders scene nodes', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
   await canvas.clearCanvas()
 
@@ -44,9 +41,7 @@ test('dragging layers reorders scene nodes', async ({ page }) => {
 })
 
 test('an auto layout lists and reorders its layers in flow order', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
   await canvas.clearCanvas()
 
@@ -72,9 +67,7 @@ test('an auto layout lists and reorders its layers in flow order', async ({ page
 })
 
 test('dragging a layer into a container expands it and shows the child', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
   await canvas.clearCanvas()
 

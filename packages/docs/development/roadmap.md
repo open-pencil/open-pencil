@@ -7,18 +7,30 @@ description: OpenPencil product roadmap and Figma compatibility tracking.
 
 OpenPencil is moving toward production-grade Figma compatibility while keeping design documents programmable, local-first, and fast on large files.
 
+It is also the first building block of a larger open-source platform for building products with agents, from the first design through code and deployment to the data that decides what to change next. [What I’ve been building this year](https://dannote.net/writing/what-ive-been-building-this-year/) explains how the pieces fit together.
+
+::: info
+OpenPencil moves fast, so parts of this page may be out of date. The [changelog](https://github.com/open-pencil/open-pencil/blob/master/CHANGELOG.md) and [releases](https://github.com/open-pencil/open-pencil/releases) show what has shipped.
+:::
+
 ## Current focus
 
-- Improve `.fig` import/export fidelity against real Figma files and Figma's own rendering.
+- Improve `.fig` import/export fidelity against real Figma files and Figma's own rendering, toward full compatibility.
 - Make OpenPencil Cloud dependable for teams: sync, rooms, sharing, version history, billing, and self-hosted operation that recover from interrupted writes, expired credentials, and provider failures.
-- Keep large design systems responsive in the browser and desktop app.
+- Keep large design systems responsive in the browser and desktop app, with a faster renderer written in Rust.
+- Refresh the interface with a more modern look and themes.
+- Give agents a space to brainstorm and iterate on designs: collect references, draft alternatives side by side, compare them, and refine the one you choose.
+- Send webhooks for workspace, document, membership, comment, and version events.
 - Take presentations further: templates and themes, and presenting live in a Cloud room.
+- Add design services to OpenPencil Cloud, paid from a plan's credits: image and SVG generation shipped in v0.18.0, and design references and other context for agents come next.
 - Treat the scene graph as a programmable design document: every important read, write, export, diff, and validation operation should be reachable through UI, CLI, MCP, and SDK surfaces.
 - Keep local files and local-first workflows first-class beside OpenPencil Cloud and self-hosted servers.
 
 ## Recently delivered
 
-v0.18.0-beta.1 (December 2026) shipped:
+v0.19.0 (December 2026) shipped Lottie import and export with editable keyframes, DESIGN.md design systems kept in step with the document's variables and text styles, a Plan mode for the AI chat that writes its plan as a spec on the canvas, image generation on a ChatGPT plan, a component browser with a playground for variants, properties, and slots, libraries that are simply the files that publish them, layers sized relative to their parent or the viewport, number tokens from CSS `calc()`, skew and isometric faces, find and replace, and much faster opening, saving, and panning on huge pages.
+
+v0.18.0 (December 2026) shipped:
 
 - Slide decks: Figma Slides files (`.deck`) open, edit, and save, with a filmstrip, speaker notes, slide transitions and builds, a presenter's window, and export to PDF, PowerPoint, and a standalone HTML page that presents itself.
 - Motion: Figma's keyframes, timelines, and presets, edited in a timeline under the canvas, played when presenting, and exported as CSS keyframes or Motion code in React and Vue components.
@@ -46,7 +58,7 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 
 ### Website import
 
-- Bring pages opened from a URL closer to the browser: text that wraps around floats, scaled and skewed elements, and the layout differences still measured against real sites.
+- Bring pages opened from a URL closer to the browser: text that wraps around floats, scaled elements, and the layout differences still measured against real sites.
 - Open a page at several window sizes at once, Desktop, Tablet, and Mobile, as frames side by side ([#107](https://github.com/open-pencil/open-pencil/issues/107)).
 - Open more sites in the browser app, which today opens only sites that allow it; the desktop app and `openpencil import` open any address.
 
@@ -74,8 +86,9 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 
 ### Cloud and self-hosting
 
-- Enterprise identity through standard OIDC/SSO, service accounts, and documented webhooks for workspace, document, membership, comment, and version events.
-- Workspace organization with projects, folders, templates, and search, while preserving stable document identity.
+- Documented webhooks for workspace, document, membership, comment, and version events.
+- Enterprise identity through standard OIDC/SSO and service accounts.
+- More advanced ways to organize large projects and component libraries: workspace projects, folders, templates, and search, while preserving stable document identity.
 - Retention controls, audit logs, and data-residency options for Cloud and self-hosted servers.
 - Guided self-hosted upgrades, backups, and health monitoring.
 - Let documents move between device-only, OpenPencil Cloud, self-hosted, and user-owned storage without losing identity or history.
@@ -83,9 +96,10 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 
 ### Agent workflows
 
+- Work with agents the way you would with a designer, in a space to brainstorm and iterate: collect references, draft alternatives side by side, compare them, and keep refining the one you choose.
 - Polish the official `SKILL.md` guidance for OpenPencil so agents use the full inspect → act → render/measure → compare → iterate loop instead of relying on one-shot prompting.
 - Publish tested AI workflow recipes for common tasks: create from prompt, edit a selected design, compare against a screenshot or Figma reference, fix visual regressions, extract tokens, and batch-migrate files.
-- Make structured node-tree diffs a first-class, Git-friendly review artifact for UI, CLI, MCP, SDK, and CI edits instead of relying only on screenshot comparisons.
+- Make structured node-tree diffs a first-class, Git-friendly review artifact for UI, CLI, MCP, SDK, and CI edits instead of relying only on screenshot comparisons, as the base of advanced design versioning with branches and merges in Git.
 - Expand design lint findings with expected/actual evidence and safe autofixes; measure rule precision before enabling lint rules as blocking gates.
 - Keep MCP, CLI, and SDK operations aligned so agent skills can run the same workflow in desktop, browser, CI, or headless file mode.
 
@@ -94,19 +108,25 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 - Maintain a public tool/API reference that maps editor operations to CLI commands, MCP tools, SDK APIs, and Figma Plugin API-compatible eval usage.
 - Add coverage tests that detect when a core editor capability exists in the UI but is missing from CLI/MCP/SDK, or vice versa.
 - Make `.pen` a first-class editable save target across app, CLI, MCP, and SDK workflows rather than an import-only or automation-specific format.
+- Import, preview, and edit components directly from React and Vue projects.
 - Extend HTML, CSS, Tailwind, and JSX support toward component-aware design↔code updates that preserve intentional code structure instead of regenerating whole files.
 - Provide an adapter contract for additional design sources such as Stitch and Pixso, prioritizing formats with documented or testable semantics over brittle UI scraping.
+
+### iOS companion app
+
+- Open Cloud and local documents, view and present them, follow a room live, reply to comments and mentions, and get the notifications the desktop app sends, such as an agent waiting for permission.
 
 ### Performance and scale
 
 - Keep canvas navigation and editing responsive on the largest design systems.
+- A faster renderer written in Rust.
 - Better renderer profiling surfaces for slow nodes, effects, masks, and imported files.
 
 ## Later
 
 ### Mobile
 
-- A companion app for iOS and Android: open Cloud and local documents, view and present them, follow a room live, reply to comments and mentions, and get the notifications the desktop app sends, such as an agent waiting for permission.
+- The companion app on Android, after iOS.
 - Mirror the desktop selection or a frame on a phone, as a device preview while designing for mobile.
 - Design on phones and tablets: the editor on Android (in progress, [#1593](https://github.com/open-pencil/open-pencil/pull/1593)) and iPadOS, with touch and pencil input, panels laid out for small screens, and saving through the system's document picker.
 - Share the editor, document model, and Cloud client with the desktop and web apps through Tauri's mobile targets rather than building a separate native editor.
@@ -116,11 +136,12 @@ Decks, presenting with a presenter's window, slide transitions and animations, F
 - Expand the documented Vue SDK and core package platform with complete example applications for custom editor shells, embedded design surfaces, and automation-specific UIs.
 - Ship an official VS Code/Cursor extension ([#81](https://github.com/open-pencil/open-pencil/issues/81)) for previewing and opening `.fig`/`.pen` documents, connecting to the running editor, invoking CLI/MCP workflows, and handing selections between code and canvas.
 - Define public API stability and migration expectations across the reusable npm packages.
+- Svelte support beside React and Vue for components and code export.
 
 ### Product depth
 
 - Advanced prototyping: flows between screens with triggers, state, and logic, toward a prototype that is the working app, with AI/JSX-authorable interaction definitions, on top of the component behaviours, overlays, and transitions preview already runs.
-- Motion: your own reusable animation presets, and timelines that play from prototype interactions and drive shader inputs. Keyframes, timelines, Figma's presets, easing, playback, and export shipped in v0.18.0 ([Motion](/user-guide/motion)).
+- Motion: 3D animation, your own reusable animation presets, and timelines that play from prototype interactions and drive shader inputs. Keyframes, timelines, Figma's presets, easing, playback, and export shipped in v0.18.0 ([Motion](/user-guide/motion)).
 - Interactive shader layers: animated, pointer-reactive generative backgrounds as layers, with deterministic raster export.
 - Tables and data grids: structured rows, columns, headers, resizing, merged cells, and normal scene nodes inside cells.
 - Platform polish: Windows code signing and PWA support.
@@ -202,7 +223,7 @@ Figma's design documentation groups features into these areas:
 | Masks                                                |     ✅ |      ◐ |       — |                ✅ |      ✅ | Figma schema `mask`, `maskType`, and `maskIsOutline` fields import and export; common sibling alpha/vector/luminance mask stacks render, including consecutive mask layers. UI controls and deeper Figma edge cases remain incomplete.                                                                                                           |
 | Auto layout: vertical/horizontal                     |     ✅ |     ✅ |      ✅ |                ✅ |      ✅ | Taffy-backed layout.                                                                                                                                                                                                                                                                                                                             |
 | Auto layout: wrap                                    |     ✅ |     ✅ |      ✅ |                ✅ |      ✅ | UI toggle exists.                                                                                                                                                                                                                                                                                                                                |
-| Auto layout: grid                                    |     ✅ |      ◐ |       ◐ |                ✅ |      ✅ | CSS-grid-like support is partial; newer schema fields for grid child alignment and auto tracks are not fully exposed.                                                                                                                                                                                                                            |
+| Auto layout: grid                                    |     ✅ |      ◐ |       ◐ |                ✅ |      ✅ | Rows, columns, gaps, cells, spans, alignment, automatic rows and row flow lay out as in Figma and are kept in `.fig` files. The Design panel does not show alignment in a cell, automatic rows or flow yet.                                                                                                                                      |
 | Padding / gaps / alignment                           |     ✅ |     ✅ |      ✅ |                ✅ |      ✅ | Common flex controls are exposed.                                                                                                                                                                                                                                                                                                                |
 | Hug / fill / fixed sizing                            |     ✅ |     ✅ |      ✅ |                ✅ |      ✅ | Min/max support is partial in UI.                                                                                                                                                                                                                                                                                                                |
 | Ignore auto layout / absolute positioning            |     ✅ |     ✅ |       ◐ |                ✅ |      ✅ | Mode is modeled; UI coverage is partial.                                                                                                                                                                                                                                                                                                         |
@@ -221,14 +242,14 @@ Figma's design documentation groups features into these areas:
 | Variables: collections/modes/aliases                 |     ✅ |      ◐ |       ◐ |                ✅ |      ✅ | Color/number/string/boolean/easing/timing model exists; inspector coverage is still incomplete.                                                                                                                                                                                                                                                  |
 | Variables bound to fills/strokes                     |     ✅ |     ✅ |      ✅ |                ✅ |      ✅ | Common color bindings render and edit.                                                                                                                                                                                                                                                                                                           |
 | Variables bound to text/layout/visibility/effects    |      ◐ |      ◐ |       ◐ |                 ◐ |      ✅ | Text content and numeric layout bindings resolve on read; colour, numeric, text, and visibility bindings also re-resolve when a variable or mode changes, font family ones do not. Effect bindings are not modelled.                                                                                                                             |
-| Variables in prototypes / expressions / conditionals |      — |      — |       — |                 — |       — | Depends on prototype system, which is not implemented.                                                                                                                                                                                                                                                                                           |
+| Variables in prototypes / expressions / conditionals |      ◐ |      — |       — |                 ◐ |       — | Set-variable and conditional actions open and save with their expressions; preview does not run them. |
 | Libraries / publish / update review                  |      ↩ |      — |       ◐ |                 ↩ |       — | Figma library metadata survives round-trip. OpenPencil supports its own component-library publishing, catalogs, revision previews, linked-instance updates, Cloud workspace libraries, and community libraries, not synchronization with Figma-hosted libraries.                                                                                 |
-| Prototype flows / starting points                    |      — |      — |       — |                 — |       — | Not modeled.                                                                                                                                                                                                                                                                                                                                     |
-| Prototype hotspots / triggers / actions              |      — |      — |       — |                 — |       — | Not modeled.                                                                                                                                                                                                                                                                                                                                     |
-| Prototype overlays / scroll-to                       |      — |      — |       — |                 — |       — | Not modeled.                                                                                                                                                                                                                                                                                                                                     |
+| Prototype flows / starting points                    |      ↩ |      — |       — |                 ↩ |       — | Not modeled; an imported frame's starting point is saved back. |
+| Prototype hotspots / triggers / actions              |      ◐ |      ◐ |       — |                 ◐ |       — | Triggers and actions open, save, and follow copies of the layers they link; instances merge theirs with their component's as Figma does. Preview plays those that change an instance's variant; the rest do not play, and no UI edits them. Actions OpenPencil does not model, such as setting a variable mode, are saved back as they were. |
+| Prototype overlays / scroll-to                       |      ◐ |      — |       — |                 ◐ |       — | Overlay and scroll-to links open and save. Overlay position, background, and scroll settings are not modeled: imported ones are saved back, except on components when the whole file has to be written again. |
 | Motion: keyframes, timelines, presets                |     ✅ |     ✅ |      ✅ |                ✅ |       ◐ | Keyframe tracks, timelines, and Figma's motion presets open, play when presenting, edit in the Motion tab, and save so they play in Figma. Scripts reach them through the plugin API.                                                                                                                                                            |
-| Smart animate / easing / spring / duration           |      — |      — |       — |                 — |       — | Easing and timing variables are kept, edited, and exported; a component behaviour's state transition plays them in preview and exported code. Prototype transitions and smart animate between frames are not modeled.                                                                                                                            |
-| Interactive components                               |      — |      — |       — |                 — |       — | Figma's component-level prototype connections are not supported; OpenPencil's own behaviours make components run as Reka UI controls in preview.                                                                                                                                                                                                 |
+| Smart animate / easing / spring / duration           |      — |      ◐ |       — |                 — |       — | Easing and timing variables are kept, edited, and exported; a component behaviour's state transition plays them in preview and exported code. Prototype transitions and smart animate open and save with their easing; preview plays smart animate between variants as CSS transitions, and no other prototype transition.                                                                                                                            |
+| Interactive components                               |      ◐ |      ◐ |       — |                 ◐ |       — | "Change to" links between variants open, save, and play in preview on click, hover, press, pointer, and delay triggers, by the rules of Figma's player; key, drag, and conditional ones do not play, no UI edits them, and code export leaves them out. OpenPencil's own behaviours make components run as Reka UI controls in preview. |
 | Dev Mode inspect / measurements / annotations        |      — |      ◐ |       ◐ |                 — |       ◐ | OpenPencil has CLI/MCP inspection and Option/Alt distance overlays, but not Figma Dev Mode annotations or its full UI.                                                                                                                                                                                                                           |
 | Code Connect / dev resources / ready-for-dev         |      — |      — |       — |                 — |       — | Not modeled.                                                                                                                                                                                                                                                                                                                                     |
 | Comments                                             |      — |     ✅ |      ✅ |                 — |       — | OpenPencil has its own comments pinned to layers, not Figma-compatible metadata.                                                                                                                                                                                                                                                                 |

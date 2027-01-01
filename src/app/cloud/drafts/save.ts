@@ -5,12 +5,13 @@ import { markRaw, ref, shallowRef, watch, type Raw } from 'vue'
 import { DAY_MS } from '@open-pencil/std/timing'
 import { messageStores } from '@open-pencil/vue/i18n'
 
+import { saveAskingToReplace } from '@/app/document/io/save/conflict/save'
 import { recoverySessionId } from '@/app/document/recovery/session'
 import { getRecoveryStore, isRecoveryStoreMemoryFallback } from '@/app/document/recovery/store'
 import type { EditorStore } from '@/app/editor/session'
 import { toast } from '@/app/shell/ui'
 import { createCanvasId } from '@/app/storage/id'
-import { restoreRecoverySnapshot } from '@/app/tabs'
+import { RecoveryCopyUnavailableError, restoreRecoverySnapshot } from '@/app/tabs'
 import { IS_BROWSER, IS_CLOUD_SITE } from '@/constants'
 
 import { cloudConnectOpen, openCloudConnect } from '../connect/flow'
@@ -100,7 +101,7 @@ export function saveDocument(store: EditorStore): Promise<unknown> {
     store.getStorageBinding() ||
     savedOnDevice.has(store.getRecoveryId())
   ) {
-    return store.saveFigFile()
+    return saveAskingToReplace(store)
   }
   cloudDraftSave.value = { store: markRaw(store), serverId }
   return Promise.resolve()
@@ -181,7 +182,8 @@ async function resumePendingDraft(returnedFrom: string | null): Promise<void> {
   let store: EditorStore
   try {
     store = await restoreRecoverySnapshot(draft.recoveryId)
-  } catch {
+  } catch (error) {
+    if (error instanceof RecoveryCopyUnavailableError) return
     const kept = await getRecoveryStore()
       .read(draft.recoveryId)
       .catch(() => null)

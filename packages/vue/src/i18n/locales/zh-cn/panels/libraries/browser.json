@@ -1,0 +1,21 @@
+{
+  "title": "组件",
+  "openBrowser": "浏览组件",
+  "exploreComponent": "探索组件",
+  "browseLibrary": "浏览组件库",
+  "libraries": "组件库",
+  "thisFile": "此文件",
+  "stage": "预览",
+  "playground": "试验区",
+  "variants": "变体",
+  "resetProperties": "重置属性",
+  "noComponents": "没有组件",
+  "noMatchingComponents": "没有匹配的组件",
+  "loadingLibrary": "正在加载组件库…",
+  "componentCount": {
+    "many": "{count} 个组件"
+  },
+  "variantCount": {
+    "many": "{count} 个变体"
+  }
+}

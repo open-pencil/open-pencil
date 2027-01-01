@@ -1,16 +1,17 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { createAPI, solidFill } from '#core-tests/helpers/figma-api'
+import { createAPI } from '#core-tests/helpers/figma-api'
 
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
-import { hasInstanceOverride } from '@open-pencil/scene-graph/instances'
-import { getInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { getLayerOverride, hasInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
+import { paint } from '@open-pencil/test-support/paints'
 
 import { graphOf } from '#core/figma-api/graph'
+import { updateNode } from '#core/tools/modify/update'
 
 beforeAll(() => registerTestFont())
 
@@ -195,6 +196,20 @@ test('moving default slot content claims the slot, so the component no longer mo
   expect(copy.x).toBe(40)
 })
 
+test('update_node claims default slot content only for a skew that changes', async () => {
+  const { graph, figma, card, note, slot } = slotSetup()
+  const [copy] = slot.children as FigmaNodeProxy[]
+  await updateNode.execute(figma, { id: copy.id, skew: 0 })
+  graph.updateNode(note.id, { x: 90 })
+  graph.syncInstances(card.id)
+  expect(copy.x).toBe(90)
+
+  await updateNode.execute(figma, { id: copy.id, skew: 20 })
+  graph.updateNode(note.id, { x: 30 })
+  graph.syncInstances(card.id)
+  expect(graph.getNode(copy.id)?.skew).toBe(20)
+})
+
 describe('setting fills on an instance descendant', () => {
   test('records an instance override so the change survives resync', () => {
     const api = createAPI()
@@ -204,17 +219,11 @@ describe('setting fills on an instance descendant', () => {
 
     const instance = icon.createInstance()
     const [vectorProxy] = instance.children as FigmaNodeProxy[]
-    vectorProxy.fills = [solidFill({ r: 0, g: 0, b: 1, a: 1 })]
+    vectorProxy.fills = [paint({ r: 0, g: 0, b: 1, a: 1 })]
 
-    const raw = graphOf(api).getNode(instance.id)
-    expect(
-      getInstanceOverride(
-        raw?.instanceOverrides ?? { self: new Map(), descendants: new Map() },
-        instance.id,
-        vectorProxy.id,
-        'fills'
-      )
-    ).toBe(true)
+    const graph = graphOf(api)
+    const vector = expectDefined(graph.getNode(vectorProxy.id))
+    expect(getLayerOverride(graph, vector, 'fills')).toEqual(vector.fills)
   })
 
   test('preserves text edits on an instance descendant during resync', () => {
@@ -229,17 +238,10 @@ describe('setting fills on an instance descendant', () => {
     if (!instanceText) throw new Error('instance text not found')
     instanceText.characters = 'Custom'
 
-    expect(
-      getInstanceOverride(
-        graphOf(api).getNode(instance.id)?.instanceOverrides ?? {
-          self: new Map(),
-          descendants: new Map()
-        },
-        instance.id,
-        instanceText.id,
-        'text'
-      )
-    ).toBe(true)
+    const graph = graphOf(api)
+    expect(getLayerOverride(graph, expectDefined(graph.getNode(instanceText.id)), 'text')).toBe(
+      'Custom'
+    )
 
     text.characters = 'Updated default'
     graphOf(api).syncInstances(component.id)
@@ -249,7 +251,7 @@ describe('setting fills on an instance descendant', () => {
   test('does not record an override for a node with no instance ancestor', () => {
     const api = createAPI()
     const frame = api.createFrame()
-    frame.fills = [solidFill({ r: 1, g: 0, b: 0, a: 1 })]
+    frame.fills = [paint({ r: 1, g: 0, b: 0, a: 1 })]
 
     const raw = graphOf(api).getNode(frame.id)
     expect(raw?.instanceOverrides.self.size ?? 0).toBe(0)

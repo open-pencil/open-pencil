@@ -1,9 +1,13 @@
 import { expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
+
+import { createEditor } from '@open-pencil/core'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const GREEN = { r: 0, g: 1, b: 0, a: 1 }
@@ -54,9 +58,7 @@ test('deleted variables and collections are saved deleted and read back deleted'
 
 test('a save that rewrites the variables keeps the deleted ones', async () => {
   await initCodec()
-  const imported = await parseFigFile(
-    Uint8Array.from(await exportFigFile(graphWithDeletedVariables())).buffer
-  )
+  const imported = await reopenFig(graphWithDeletedVariables())
   const accent = imported.getLiveVariables().find((variable) => variable.name === 'Accent')
   if (!accent) throw new Error('Missing Accent')
   const mode = imported.variableCollections.get(accent.collectionId)?.defaultModeId ?? ''
@@ -92,8 +94,25 @@ test('no record a save writes takes the GUID a deleted variable keeps', async ()
   const old = graph.createVariable('Old accent', 'COLOR', colors.id, RED)
   graph.removeVariable(old.id)
   graph.addVariable({ ...old, id: '0:4', deleted: true })
-  const records = parseFigBuffer(Uint8Array.from(await exportFigFile(graph)).buffer).nodeChanges
+  const records = await savedFigRecords(graph)
   const guids = records.map((record) => `${record.guid?.sessionID}:${record.guid?.localID}`)
   expect(guids).toContain('0:4')
   expect(new Set(guids).size).toBe(guids.length)
+})
+
+test('a mode removed after a variable is deleted leaves the file readable', async () => {
+  await initCodec()
+  const graph = new SceneGraph()
+  const colors = graph.createCollection('Colors')
+  const dark = graph.createMode(colors.id, 'Dark') ?? ''
+  const accent = graph.createVariable('Accent', 'COLOR', colors.id, RED)
+  const editor = createEditor({ graph })
+  editor.removeVariable(accent.id)
+  editor.removeMode(colors.id, dark)
+
+  const reopened = await reopenFig(graph)
+
+  const saved = [...reopened.variables.values()].find((variable) => variable.name === 'Accent')
+  expect(saved?.deleted).toBe(true)
+  expect(Object.keys(saved?.valuesByMode ?? {})).toEqual([colors.defaultModeId])
 })

@@ -8,12 +8,15 @@ import { decode } from 'ufo'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import { MAX_REMOTE_FILE_BYTES, readBoundedBody } from '@open-pencil/core/io/remote'
 import { errorMessage, isAbortError } from '@open-pencil/std/errors'
-import { anySignal } from '@open-pencil/std/timing'
+import { anySignal, untilAborted } from '@open-pencil/std/timing'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 import { setOpenPencilOpenFileHandler } from '@/app/browser-bridge'
 import { resolveBrowserFileURL } from '@/app/document/io/browser'
+import { readFileModified } from '@/app/document/io/source/modified'
 import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
+import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
 import { rememberRecentFile } from '@/app/recent-files'
 import { toast } from '@/app/shell/ui'
 import { getTabsSnapshot, openFileInNewTab, switchTab } from '@/app/tabs'
@@ -78,19 +81,20 @@ export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Prom
   // rather than replaced: dropping it would leave the caller unable to cancel.
   const controller = new AbortController()
   const signal = anySignal([init?.signal, controller.signal])
+  signal.throwIfAborted()
   const response = await fetch(url, { ...init, signal })
   if (!response.ok)
     throw new Error(`Failed to fetch file: ${response.status} ${response.statusText}`)
   const bytes = await readBoundedBody(response, MAX_REMOTE_FILE_BYTES, {
     onExceeded: () => controller.abort()
   })
+  signal.throwIfAborted()
   if (bytes.byteLength === 0) {
     throw new Error('Failed to fetch file: the response carried no body')
   }
   const name = fileNameFromURL(url)
   assertSupportedDesignFile(name)
-  const file = new File([bytes], name, { type: 'application/octet-stream' })
-  return openFileInNewTab(file, { path: url.href })
+  return openFileInNewTab({ name, bytes }, { path: url.href, signal: init?.signal ?? undefined })
 }
 
 function isSupportedDesignFile(fileName: string): boolean {
@@ -127,22 +131,32 @@ export async function openDesignFileBatch<T>(
       await openItem(item)
     } catch (error) {
       const name = displayName(item)
-      const detail = errorMessage(error)
+      const detail = openFailureMessage(error)
       console.error(`Failed to open ${name}:`, error)
       toast.error(notificationMessages.get().openFileFailed({ name, error: detail }))
     }
   }
 }
 
-export async function readTauriDesignFile(path: string): Promise<File> {
+/** A design file read on desktop, and when it last changed, a time never newer than its bytes. */
+export interface TauriDesignFile {
+  file: { name: string; bytes: Uint8Array }
+  modified: number | null
+}
+
+export async function readTauriDesignFile(path: string): Promise<TauriDesignFile> {
   assertSupportedDesignFile(path)
+  // Read before the bytes: a write in between leaves an older time, which a save checks against.
+  const modified = await readFileModified({ path })
   const bytes = await readFile(path)
-  return new File([bytes], basename(path) || 'file.fig')
+  return { file: { name: basename(path) || 'file.fig', bytes }, modified }
 }
 
 export async function chooseTauriOpenPaths(): Promise<string[]> {
   const paths = await open({
-    filters: [{ name: 'Design file', extensions: READABLE_DOCUMENT_EXTENSIONS }],
+    filters: [
+      { name: messageStores.files.get().designFileType, extensions: READABLE_DOCUMENT_EXTENSIONS }
+    ],
     multiple: true
   })
   if (!paths) return []
@@ -159,18 +173,22 @@ function isForbiddenPath(error: unknown): boolean {
  * recent file from before the editor reached only the files it was given. The Open dialog
  * starts at the file, so one click gives it back. Null when the person cancels.
  */
-async function readOrPickDesignFile(path: string): Promise<{ file: File; path: string } | null> {
+async function readOrPickDesignFile(
+  path: string
+): Promise<(TauriDesignFile & { path: string }) | null> {
   try {
-    return { file: await readTauriDesignFile(path), path }
+    return { ...(await readTauriDesignFile(path)), path }
   } catch (error) {
     if (!isForbiddenPath(error)) throw error
   }
   const picked = await open({
     defaultPath: path,
-    filters: [{ name: 'Design file', extensions: READABLE_DOCUMENT_EXTENSIONS }]
+    filters: [
+      { name: messageStores.files.get().designFileType, extensions: READABLE_DOCUMENT_EXTENSIONS }
+    ]
   })
   if (typeof picked !== 'string') return null
-  return { file: await readTauriDesignFile(picked), path: picked }
+  return { ...(await readTauriDesignFile(picked)), path: picked }
 }
 
 /**
@@ -180,14 +198,21 @@ async function readOrPickDesignFile(path: string): Promise<{ file: File; path: s
  */
 export async function openFileFromPath(
   path: string,
-  { askAgain = false }: { askAgain?: boolean } = {}
+  { askAgain = false, signal }: { askAgain?: boolean; signal?: AbortSignal } = {}
 ): Promise<EditorStore | undefined> {
   if (!isTauri()) return undefined
-  const read = askAgain
-    ? await readOrPickDesignFile(path)
-    : { file: await readTauriDesignFile(path), path }
+  signal?.throwIfAborted()
+  const reading = askAgain
+    ? readOrPickDesignFile(path)
+    : readTauriDesignFile(path).then((read) => ({ ...read, path }))
+  const read = await (signal ? untilAborted(reading, signal) : reading)
+  signal?.throwIfAborted()
   if (!read) return undefined
-  const store = await openFileInNewTab(read.file, { path: read.path })
+  const store = await openFileInNewTab(read.file, {
+    path: read.path,
+    modified: read.modified,
+    signal
+  })
   rememberRecentFile(read.path, store.state.documentKind)
   return store
 }
@@ -219,7 +244,7 @@ export async function openFileDialog() {
         multiple: true,
         types: [
           {
-            description: 'Design file',
+            description: messageStores.files.get().designFileType,
             // Every format the app opens, by extension, as the other pickers list them.
             accept: { 'application/octet-stream': DESIGN_FILE_SUFFIXES }
           }
@@ -241,8 +266,4 @@ export async function openFileDialog() {
   }
 
   fileDialog.open()
-}
-
-export async function importFileDialog() {
-  await openFileDialog()
 }

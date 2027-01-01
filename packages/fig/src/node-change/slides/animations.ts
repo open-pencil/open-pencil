@@ -10,19 +10,15 @@ import {
 } from '@open-pencil/scene-graph/slides'
 
 import { float32Decimal } from '../basics'
-import { getOrCreateNodeGuid, type SceneNodeToKiwiContext } from '../export/context'
+import { claimNewGuid, getOrCreateNodeGuid, type SceneNodeToKiwiContext } from '../export/context'
 import { easingActionFields, easingFromAction, variableOf, variableRecord } from './motion'
-import { guidSchema, variableDataSchema } from './schema'
+import { guidSchema, motionEntries } from './schema'
 
 const actionSchema = v.looseObject({
   transitionNodeID: guidSchema,
   animationType: v.picklist(LAYER_ANIMATION_STYLES),
   animationPhase: v.optional(v.picklist(['IN', 'OUT']), 'IN'),
-  transitionDuration: v.optional(v.number(), 0),
-  easingType: v.optional(v.string()),
-  easingFunction: v.optional(v.array(v.number())),
-  transitionDurationVar: v.optional(variableDataSchema),
-  easingVar: v.optional(variableDataSchema)
+  ...motionEntries
 })
 
 const recordSchema = v.looseObject({
@@ -76,7 +72,7 @@ export function animationRecords(
   localIdCounter: { value: number }
 ): unknown[] {
   return slideBuild(context.graph, slide.id).map((step) => ({
-    id: { sessionID: 1, localID: localIdCounter.value++ },
+    id: claimNewGuid(1, localIdCounter, context.assignedGuidValues),
     // A first step that plays as the slide appears has no click to wait for.
     event: step.onClick
       ? { interactionType: 'ON_CLICK' }

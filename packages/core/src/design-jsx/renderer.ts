@@ -81,10 +81,18 @@ function createRenderer(icons: IconProvider): DesignJSXRenderer {
     layout: layoutAuthoredNodes,
     vectorBounds: computeAccurateBounds,
     markdown: readMarkdown,
-    async spec(graph, specId, markdown) {
+    async spec(graph, specId, markdown, render) {
       // Loaded on use: a spec's instance blocks render through this renderer.
       const { renderSpecMarkdown } = await import('#core/specs')
-      await renderSpecMarkdown(graph, specId, markdown)
+      await renderSpecMarkdown(graph, specId, markdown, render)
+    },
+    async codeComponent(graph, instanceId) {
+      const { renderCodeInstance } = await import('#core/code-components')
+      return renderCodeInstance(graph, instanceId)
+    },
+    async specInstances(markdown) {
+      const { specInstanceElements } = await import('#core/specs')
+      return specInstanceElements(markdown)
     }
   })
   return {

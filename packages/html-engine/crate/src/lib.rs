@@ -11,16 +11,18 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use blitz_dom::node::SpecialElementData;
+use blitz_dom::node::{Affinity, SpecialElementData, TextLayout};
 use blitz_dom::{BaseDocument, DocumentConfig, LocalName, Node, QualName, StyleThreading, ns};
 use blitz_html::HtmlDocument;
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request};
+use blitz_traits::node_id::NodeId;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use cssparser::{ParseError, Parser, ToCss, Token, serialize_string};
 use parley::fontique::{Blob, FontInfoOverride, GenericFamily};
 use parley::{FontContext, PositionedLayoutItem};
 use serde_json::{Map, Value, json};
 use style::computed_values::border_collapse::T as BorderCollapse;
+use style::computed_values::white_space_collapse::T as WhiteSpaceCollapse;
 use style::properties::{ComputedValues, LonghandId, PropertyDeclarationId};
 use style::selector_parser::PseudoElement;
 use style::servo_arc::Arc as ServoArc;
@@ -93,6 +95,11 @@ const PROPERTIES: &[&str] = &[
     "background-clip",
     "background-origin",
     "mask-image",
+    "mask-size",
+    "mask-position",
+    "mask-origin",
+    "mask-clip",
+    "mask-repeat",
     "isolation",
     "border-top-width",
     "border-right-width",
@@ -110,6 +117,10 @@ const PROPERTIES: &[&str] = &[
     "border-top-right-radius",
     "border-bottom-right-radius",
     "border-bottom-left-radius",
+    "corner-top-left-shape",
+    "corner-top-right-shape",
+    "corner-bottom-right-shape",
+    "corner-bottom-left-shape",
     "outline-width",
     "outline-style",
     "outline-color",
@@ -297,15 +308,17 @@ pub fn fonts_reset() {
 }
 
 pub fn open(html: &str, base_url: Option<&str>, width: u32, height: u32) {
-    // Stylo keeps `:has()` behind a preference, and SVG's `stop-color` and `stop-opacity` too.
+    // Stylo keeps `:has()` behind a preference, and SVG's `stop-color` and `stop-opacity` and CSS
+    // Borders 4's `corner-shape` too.
     style_prefs::set_pref!("layout.css.has-selector.enabled", true);
     style_prefs::set_pref!("layout.css.svg-properties.enabled", true);
+    style_prefs::set_pref!("layout.css.corner-shape.enabled", true);
     let net = Arc::new(QueueNet::default());
     let config = DocumentConfig {
         viewport: Some(Viewport::new(width, height, 1.0, ColorScheme::Light)),
         base_url: base_url.map(str::to_owned),
         net_provider: Some(net.clone() as Arc<dyn NetProvider>),
-        font_ctx: Some(FONTS.with_borrow(std::clone::Clone::clone)),
+        font_ctx: Some(FONTS.with_borrow(Clone::clone)),
         style_threading: StyleThreading::Sequential,
         ..DocumentConfig::default()
     };
@@ -438,25 +451,28 @@ fn translate_in_pixels(node: &Node) -> Option<String> {
     Some(format!("{x}px {y}px {}px", z.px()))
 }
 
-fn styles(doc: &BaseDocument, node: &Node, local: &[Url]) -> Value {
+/// The values `value_of` gives `PROPERTIES`, without those the host knows: a property left at its
+/// fixed initial value, and one Stylo does not implement, which it answers with an empty value.
+fn style_entries(value_of: impl Fn(&str) -> Option<String>) -> Value {
     let defaults = default_styles();
     let mut out = Map::new();
     for property in PROPERTIES {
-        let mut value = local_urls(doc.resolved_style_value(node.id, property), local);
-        if *property == "translate" {
-            value = translate_in_pixels(node).unwrap_or(value);
-        }
-        // Stylo answers a property it does not implement with an empty value.
-        if value.is_empty() {
+        let Some(value) = value_of(property).filter(|value| !value.is_empty()) else {
             continue;
+        };
+        if defaults.get(*property).is_none_or(|d| *d != value) {
+            out.insert((*property).into(), value.into());
         }
-        // A property with a fixed initial value is left out at it; the host knows them.
-        if defaults.get(*property).is_some_and(|d| *d == value) {
-            continue;
-        }
-        out.insert((*property).into(), value.into());
     }
     Value::Object(out)
+}
+
+fn styles(doc: &BaseDocument, node: &Node, local: &[Url]) -> Value {
+    style_entries(|property| {
+        let translate = (property == "translate").then(|| translate_in_pixels(node));
+        let resolved = || local_urls(doc.resolved_style_value(node.id, property), local);
+        Some(translate.flatten().unwrap_or_else(resolved))
+    })
 }
 
 /// `value` with each `url()` that points into the document itself written as its fragment,
@@ -523,13 +539,18 @@ fn write_url(raw: &str, local: &[Url], out: &mut String) {
     out.push(')');
 }
 
+/// What Blitz resolves a `url()` in a presentation attribute against, such as `fill="url(#fade)"`:
+/// the base URL of a document without one, whatever the document's own is.
+const ATTRIBUTE_BASE: &str = "data:text/css;charset=utf-8;base64,";
+
 /// What a `url()` resolves against when it points into the document: the document's base URL,
-/// and each author stylesheet's, imported ones included. A fragment-only `url(#fade)` refers to
+/// its presentation attributes', and each author stylesheet's, imported ones included. A fragment-only `url(#fade)` refers to
 /// the document whichever stylesheet holds it, but Stylo resolves it against that stylesheet's
 /// URL and keeps only the result; a stylesheet itself is never what a paint or clip points at.
 fn local_bases(doc: &BaseDocument) -> Vec<Url> {
     let guard = doc.guard().read();
     let mut bases = vec![doc.base_url().clone()];
+    bases.extend(Url::parse(ATTRIBUTE_BASE));
     let mut sheets: Vec<ServoArc<Stylesheet>> = doc
         .author_stylesheets()
         .map(|sheet| sheet.0.clone())
@@ -576,6 +597,11 @@ fn default_styles() -> &'static HashMap<&'static str, String> {
             ("background-clip", "border-box"),
             ("background-origin", "padding-box"),
             ("mask-image", "none"),
+            ("mask-size", "auto"),
+            ("mask-position", "0% 0%"),
+            ("mask-origin", "border-box"),
+            ("mask-clip", "border-box"),
+            ("mask-repeat", "repeat"),
             ("isolation", "auto"),
             ("border-top-style", "none"),
             ("border-right-style", "none"),
@@ -589,6 +615,10 @@ fn default_styles() -> &'static HashMap<&'static str, String> {
             ("border-top-right-radius", "0px"),
             ("border-bottom-right-radius", "0px"),
             ("border-bottom-left-radius", "0px"),
+            ("corner-top-left-shape", "round"),
+            ("corner-top-right-shape", "round"),
+            ("corner-bottom-right-shape", "round"),
+            ("corner-bottom-left-shape", "round"),
             ("outline-style", "none"),
             ("outline-width", "0px"),
             ("outline-offset", "0px"),
@@ -632,6 +662,132 @@ fn default_styles() -> &'static HashMap<&'static str, String> {
         .map(|(k, v)| (k, v.to_owned()))
         .collect()
     })
+}
+
+/// A text node's words on one line of its formatting context: their left and right edges in the
+/// layout's units, and the layout offset of the first.
+struct WordsOnLine {
+    line: usize,
+    left: f32,
+    right: f32,
+    first: usize,
+}
+
+/// Whether the text of `node` keeps its spaces, as `white-space: pre`, `pre-wrap`, or
+/// `break-spaces` does, from the element it is in: its spaces then take room as its words do.
+fn keeps_spaces(doc: &BaseDocument, node: NodeId) -> bool {
+    doc.get_node(node)
+        .and_then(|text| text.parent)
+        .and_then(|parent| doc.get_node(parent))
+        .and_then(|element| element.primary_styles())
+        .is_some_and(|styles| {
+            matches!(
+                styles.get_inherited_text().white_space_collapse,
+                WhiteSpaceCollapse::Preserve
+                    | WhiteSpaceCollapse::BreakSpaces
+                    | WhiteSpaceCollapse::PreserveSpaces
+            )
+        })
+}
+
+/// The words of every text node an inline root lays out, by the node's id, each node's lines in
+/// order: one pass over the root's clusters, each found in its node through the offset map. Spaces
+/// count only in text that keeps them.
+fn words_by_node(doc: &BaseDocument, inline: &TextLayout) -> HashMap<NodeId, Vec<WordsOnLine>> {
+    let mut words: HashMap<NodeId, Vec<WordsOnLine>> = HashMap::new();
+    let mut keeps: HashMap<NodeId, bool> = HashMap::new();
+    for (index, line) in inline.layout.lines().enumerate() {
+        for item in line.items() {
+            let PositionedLayoutItem::GlyphRun(run) = item else {
+                continue;
+            };
+            let mut x = run.offset();
+            for cluster in run.run().visual_clusters() {
+                let advance = cluster.advance();
+                let range = cluster.text_range();
+                let start = range.start;
+                // White space CSS collapses; a no-break space stays a character of the word.
+                let collapsible = inline.text.get(range).is_some_and(|text| {
+                    text.chars()
+                        .all(|c| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c'))
+                });
+                let node = (!cluster.is_hard_line_break())
+                    .then(|| {
+                        inline
+                            .offset_map
+                            .source_position(start, Affinity::Downstream)
+                    })
+                    .flatten()
+                    .filter(|&(id, _)| {
+                        !collapsible || *keeps.entry(id).or_insert_with(|| keeps_spaces(doc, id))
+                    });
+                if let Some((id, _)) = node {
+                    let lines = words.entry(id).or_default();
+                    match lines.last_mut() {
+                        Some(on) if on.line == index => {
+                            on.left = on.left.min(x);
+                            on.right = on.right.max(x + advance);
+                            on.first = on.first.min(start);
+                        }
+                        _ => lines.push(WordsOnLine {
+                            line: index,
+                            left: x,
+                            right: x + advance,
+                            first: start,
+                        }),
+                    }
+                }
+                x += advance;
+            }
+        }
+    }
+    words
+}
+
+/// The boxes of a text node's words, one on each line they are on, in page pixels, as a browser's
+/// `Range.getClientRects` gives them, without the spaces at their ends unless the text keeps its
+/// spaces, each followed by where in
+/// the node's text, in UTF-16 code units as JavaScript counts them, the line's first word starts: a
+/// text node beside an inline box or a forced break holds only part of its formatting context's
+/// lines. Each inline root's words are found once, in `context`, for all the text it lays out.
+fn text_lines(doc: &BaseDocument, context: &Context, node: &Node, source: &str) -> Option<Value> {
+    let root = node
+        .with(node.layout_parent.get()?)
+        .inline_root_ancestor()?;
+    let inline = root.element_data()?.inline_layout_data.as_ref()?;
+    let mut cache = context.words.borrow_mut();
+    let words = cache
+        .entry(root.id)
+        .or_insert_with(|| words_by_node(doc, inline))
+        .get(&node.id)?;
+    let origin = root.absolute_position(0.0, 0.0);
+    let layout = root.unrounded_layout();
+    let inset = layout.padding + layout.border;
+    let (ox, oy) = (
+        origin.x + inset.left,
+        origin.y + inset.top + inline.block_offset,
+    );
+    let scale = inline.layout.scale();
+    let lines: Vec<_> = inline.layout.lines().collect();
+    let rects: Vec<Value> = words
+        .iter()
+        .filter_map(|on| {
+            let m = lines.get(on.line)?.metrics();
+            let start = inline
+                .offset_map
+                .source_position(on.first, Affinity::Downstream)
+                .and_then(|(_, byte)| source.get(..byte))
+                .map_or(0, |before| before.encode_utf16().count());
+            Some(json!([
+                ox + on.left / scale,
+                oy + m.block_min_coord / scale,
+                (on.right - on.left) / scale,
+                (m.block_max_coord - m.block_min_coord) / scale,
+                start,
+            ]))
+        })
+        .collect();
+    (!rects.is_empty()).then_some(Value::Array(rects))
 }
 
 /// The lines of an inline formatting context: their boxes, baselines, and text.
@@ -739,6 +895,40 @@ struct Context {
     local: Vec<Url>,
     /// Set when the capture reports which custom properties styles come from.
     root: Option<Root>,
+    /// The words of each inline root's text nodes, by the root's id, found once for all of them.
+    words: RefCell<HashMap<NodeId, HashMap<NodeId, Vec<WordsOnLine>>>>,
+}
+
+fn attributes(el: &blitz_dom::node::ElementData) -> Map<String, Value> {
+    let attrs = el.attrs().iter();
+    attrs
+        .map(|a| {
+            // `xlink:href` and `href` are different attributes, so the prefix stays in the key.
+            let key = match &a.name.prefix {
+                Some(prefix) => format!("{prefix}:{}", a.name.local),
+                None => a.name.local.to_string(),
+            };
+            (key, a.value.clone().into())
+        })
+        .collect()
+}
+
+/// The lines of an element's own text. Text a flex container or a grid holds among its items is
+/// laid out in anonymous blocks, which live outside the DOM; their lines are the element's own
+/// text's, as a browser reports them.
+fn own_lines(doc: &BaseDocument, node: &Node) -> Vec<Value> {
+    let anonymous = node.anonymous_blocks.iter();
+    std::iter::once(node)
+        .chain(anonymous.filter_map(|&id| doc.get_node(id)))
+        .filter_map(|block| {
+            let at = block.absolute_position(0.0, 0.0);
+            match lines(block, (at.x, at.y)) {
+                Some(Value::Array(lines)) => Some(lines),
+                _ => None,
+            }
+        })
+        .flatten()
+        .collect()
 }
 
 /// Captures a node and its subtree. `half_gutter` is half the collapsed-border gutter of the
@@ -763,6 +953,9 @@ fn capture_node(
 
     if let Some(text) = node.text_data() {
         entry.insert("text".into(), text.content.clone().into());
+        if let Some(rects) = text_lines(doc, context, node, &text.content) {
+            entry.insert("rects".into(), rects);
+        }
         out.push(Value::Object(entry));
         return;
     }
@@ -782,18 +975,7 @@ fn capture_node(
     let is_cell = display_inside(node) == Some(DisplayInside::TableCell);
     let child_gutter = collapsed_half_gutter(el).or(part_gutter.filter(|_| !is_cell));
     entry.insert("tag".into(), el.name.local.to_string().into());
-    let attrs: Map<String, Value> = el
-        .attrs()
-        .iter()
-        .map(|a| {
-            // `xlink:href` and `href` are different attributes, so the prefix stays in the key.
-            let key = match &a.name.prefix {
-                Some(prefix) => format!("{prefix}:{}", a.name.local),
-                None => a.name.local.to_string(),
-            };
-            (key, a.value.clone().into())
-        })
-        .collect();
+    let attrs = attributes(el);
     if !attrs.is_empty() {
         entry.insert("attrs".into(), Value::Object(attrs));
     }
@@ -836,28 +1018,13 @@ fn capture_node(
             .collect();
         entry.insert("fragments".into(), Value::Array(rects));
     }
-    // Text a flex container or a grid holds among its items is laid out in anonymous blocks, which
-    // live outside the DOM; their lines are the element's own text's, as a browser reports them.
-    let mut own_lines = match lines(node, (pos.x, pos.y)) {
-        Some(Value::Array(own)) => own,
-        _ => Vec::new(),
-    };
-    for anonymous in node
-        .anonymous_blocks
-        .iter()
-        .filter_map(|&id| doc.get_node(id))
-    {
-        let at = anonymous.absolute_position(0.0, 0.0);
-        if let Some(Value::Array(block)) = lines(anonymous, (at.x, at.y)) {
-            own_lines.extend(block);
-        }
-    }
+    let own_lines = own_lines(doc, node);
     if !own_lines.is_empty() {
         entry.insert("lines".into(), Value::Array(own_lines));
     }
     out.push(Value::Object(entry));
 
-    let pseudo = |id: Option<blitz_traits::node_id::NodeId>| id.and_then(|id| doc.get_node(id));
+    let pseudo = |id: Option<NodeId>| id.and_then(|id| doc.get_node(id));
     if let Some(before) = pseudo(el.before) {
         capture_pseudo(doc, context, scope, before, "::before", out, index);
     }
@@ -993,19 +1160,10 @@ fn line_height(style: &ComputedValues) -> f32 {
 /// A style's computed values of `PROPERTIES`, for a style no node has, so none are resolved
 /// against a box; those at a fixed initial value are left out, as `styles` leaves them.
 fn style_values(style: &ComputedValues) -> Value {
-    let defaults = default_styles();
-    let mut out = Map::new();
-    for property in PROPERTIES {
-        let Some(id) = references::longhand(property) else {
-            continue;
-        };
-        let value = style.computed_value_to_string(PropertyDeclarationId::Longhand(id));
-        if value.is_empty() || defaults.get(*property).is_some_and(|d| *d == value) {
-            continue;
-        }
-        out.insert((*property).into(), value.into());
-    }
-    Value::Object(out)
+    style_entries(|property| {
+        let id = PropertyDeclarationId::Longhand(references::longhand(property)?);
+        Some(style.computed_value_to_string(id))
+    })
 }
 
 fn capture_pseudo(
@@ -1061,6 +1219,7 @@ pub fn capture(references: bool) -> String {
         let context = Context {
             local: local_bases(doc),
             root,
+            words: RefCell::default(),
         };
         let scope = Scope::default();
         let root = doc.root_node();
@@ -1150,7 +1309,7 @@ mod abi {
 
     #[unsafe(no_mangle)]
     pub extern "C" fn output_ptr() -> *const u8 {
-        OUTPUT.with_borrow(std::vec::Vec::as_ptr)
+        OUTPUT.with_borrow(Vec::as_ptr)
     }
 
     /// The decoded font in the output buffer; returns its length.

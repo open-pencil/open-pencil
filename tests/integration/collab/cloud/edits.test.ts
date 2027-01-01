@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { createMemoryLocalCanvasStore } from '@/app/storage/local-store'
@@ -37,8 +37,7 @@ describe('Cloud document rooms, live order', () => {
     if (!page) throw new Error('Expected a page')
     grace.graph.createNode('RECTANGLE', page.id, { name: 'Card' })
 
-    const bytes = await exportFigFile(grace.graph)
-    const ada = createEditorStore(await parseFigFile(Uint8Array.from(bytes).buffer))
+    const ada = createEditorStore(await reopenFig(grace.graph))
     cleanups.push(() => ada.preparationController.dispose())
     const second = joinRoom(relay, ada, { documentId, name: 'Ada' })
     let synced = false
@@ -166,7 +165,7 @@ describe('Cloud document rooms, unsaved edits', () => {
     resetLocalCanvasStoreForTests(local)
     cleanups.push(() => resetLocalCanvasStoreForTests())
     const binding = { providerId: 'cloud', documentId: crypto.randomUUID() } as const
-    await local.writeCanvas({
+    const saved = await local.writeCanvas({
       id: binding.documentId,
       providerId: 'cloud',
       name: 'Poster',
@@ -185,11 +184,20 @@ describe('Cloud document rooms, unsaved edits', () => {
     })
     cleanups.push(() => read.mockRestore())
     // The tab's save landed locally, as autosave leaves it, and is still on its way.
+    // A save made in the room names it, as the tab's writes do.
+    ada.setStorageSaveBase({
+      localRevision: saved.revision,
+      remoteRevision: null,
+      roomId: session.roomId
+    })
     ada.markDocumentSaved()
     await until(() => reads > 0)
     expect(session.saves.unsaved()).toBe(true)
 
-    await local.updateMeta(binding.documentId, { syncStatus: 'synced' })
+    await local.updateMeta(binding.documentId, {
+      syncStatus: 'synced',
+      syncedRevision: saved.revision
+    })
     emitStorageWorkspaceEvent({ ...binding, kind: 'changed' })
     await until(() => !session.saves.unsaved())
   })

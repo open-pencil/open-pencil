@@ -1,8 +1,15 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 import { textOverflowDriver } from '#tests/helpers/canvas/text-overflow-driver'
+import { loadPageFont } from '#tests/helpers/fonts/load'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const texts = textOverflowDriver(() => editor.page)
+
+// The editor measures the lines when the size changes, in Inter once it has loaded.
+test.beforeEach(async () => {
+  await loadPageFont(editor.page, 'Inter')
+})
 
 // Figma 126 never clips a text layer to its box: a fixed-size box grown past by its text draws
 // the rest below it, and only a frame that clips its content cuts the text off.
@@ -12,8 +19,7 @@ test('draws a fixed-size text past its box, and a clipping frame still cuts it',
     expect(linesHeight).toBeGreaterThan(100)
   }
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('text-overflow.png')
+  await expectCanvas(editor.canvas, 'text-overflow')
 })
 
 // Figma's saved layouts put a centred text's overflow half above and half below its box, and a
@@ -25,9 +31,6 @@ for (const align of ['CENTER', 'BOTTOM'] as const) {
       expect(linesHeight).toBeGreaterThan(100)
     }
     await editor.canvas.waitForRender()
-    editor.canvas.assertNoErrors()
-    expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot(
-      `text-overflow-${align.toLowerCase()}.png`
-    )
+    await expectCanvas(editor.canvas, `text-overflow-${align.toLowerCase()}`)
   })
 }

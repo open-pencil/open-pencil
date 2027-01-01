@@ -17,14 +17,16 @@ function menuIds(isIcon: boolean) {
       isGroup: ref(false),
       isComponent: ref(false),
       isInstance: ref(false),
+      isCodeComponent: ref(false),
       isIcon: ref(isIcon),
       canCreateComponentSet: ref(false),
       canCreateSlot: ref(false),
       canUngroup: ref(false),
       canAutoArrange: ref(false),
+      canLayIsometric: ref(false),
       thumbnailAction: ref<'set' | 'restore' | null>(null)
     } as CanvasMenuOptions['selection'],
-    t: { moveToPage: 'Move to page', autoArrange: 'Auto arrange' }
+    t: { moveToPage: 'Move to page', autoArrange: 'Auto arrange', isometric: 'Isometric' }
   })
   return menu.flatMap((item) => (item.separator ? [] : [item.id]))
 }
@@ -42,11 +44,13 @@ function selection(overrides: Partial<CanvasMenuOptions['selection']> = {}) {
     isGroup: ref(false),
     isComponent: ref(false),
     isInstance: ref(false),
+    isCodeComponent: ref(false),
     isIcon: ref(false),
     canCreateComponentSet: ref(false),
     canCreateSlot: ref(false),
     canUngroup: ref(false),
     canAutoArrange: ref(false),
+    canLayIsometric: ref(false),
     thumbnailAction: ref<'set' | 'restore' | null>(null),
     ...overrides
   } as CanvasMenuOptions['selection']
@@ -60,7 +64,7 @@ function options(overrides: Partial<CanvasMenuOptions> = {}): CanvasMenuOptions 
     otherPages: [],
     moveSelectionToPage: (pageId: string) => pageId,
     selection: selection(),
-    t: { moveToPage: 'Move to page', autoArrange: 'Auto arrange' },
+    t: { moveToPage: 'Move to page', autoArrange: 'Auto arrange', isometric: 'Isometric' },
     ...overrides
   } as CanvasMenuOptions
 }
@@ -108,6 +112,22 @@ describe('buildCanvasContextMenu', () => {
     ])
   })
 
+  test('offers the isometric faces only for layers that turn', () => {
+    const menu = (canLayIsometric: boolean) =>
+      buildCanvasContextMenu(
+        options({ selection: selection({ canLayIsometric: computed(() => canLayIsometric) }) })
+      )
+    const item = menu(true).find((entry) => !entry.separator && entry.label === 'Isometric')
+    expect(item && !item.separator && item.sub ? itemIds(item.sub) : []).toEqual([
+      'selection.isometricTop',
+      'selection.isometricLeft',
+      'selection.isometricRight',
+      '---',
+      'selection.isometricFlat'
+    ])
+    expect(itemIds(menu(false))).not.toContain('Isometric')
+  })
+
   test('shows instance actions only for instances', () => {
     expect(
       itemIds(
@@ -116,6 +136,16 @@ describe('buildCanvasContextMenu', () => {
         )
       )
     ).toContain('selection.detachInstance')
+  })
+
+  test('a code component detaches as an instance does, with no main component to go to', () => {
+    const ids = itemIds(
+      buildCanvasContextMenu(
+        options({ selection: selection({ isCodeComponent: computed(() => true) }) })
+      )
+    )
+    expect(ids).toContain('selection.detachInstance')
+    expect(ids).not.toContain('selection.goToMainComponent')
   })
 
   test('offers Create slot for layers of a main component', () => {

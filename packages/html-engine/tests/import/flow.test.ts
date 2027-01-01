@@ -3,16 +3,13 @@ import { describe, expect, it } from 'bun:test'
 import { htmlToSceneGraph } from '@open-pencil/dom-css'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { engineRuntime } from '../helpers/engine'
 
 async function importHTML(html: string) {
   const graph = await htmlToSceneGraph(html, { runtime: engineRuntime() })
-  const byName = (name: string): SceneNode => {
-    const node = [...graph.getAllNodes()].find((candidate) => candidate.name === name)
-    if (!node) throw new Error(`Missing ${name}`)
-    return node
-  }
+  const byName = (name: string) => layerNamed(graph, name)
   const sizing = (node: SceneNode) => [
     layoutSizing(graph, node, 'HORIZONTAL'),
     layoutSizing(graph, node, 'VERTICAL')
@@ -215,5 +212,34 @@ describe('HTML flow as auto layout', () => {
     expect(byName('block').layoutAlignSelf).toBe('CENTER')
     expect(textIn(graph, byName('line')).textAlignHorizontal).toBe('CENTER')
     expect(byName('row').counterAxisAlign).toBe('CENTER')
+  })
+})
+
+describe('percentage sizes as relative sizes', () => {
+  it('a percentage other than 100% follows the parent; 100% fills', async () => {
+    const { byName, sizing } = await importHTML(
+      `<div id="row" style="display:flex;width:400px;height:100px">
+        <div id="half" style="width:50%;height:40px"></div>
+        <div id="full" style="width:100%"></div>
+      </div>`
+    )
+    expect(byName('half').relativeWidth).toEqual({ percent: 50, basis: 'PARENT' })
+    expect(byName('half').relativeHeight).toBeNull()
+    expect(byName('full').relativeWidth).toBeNull()
+    expect(sizing(byName('full'))[0]).toBe('FILL')
+  })
+
+  it('a content-box share with padding keeps its size, and a share past the limit is fixed', async () => {
+    const { byName, sizing } = await importHTML(
+      `<div id="column" style="width:400px">
+        <div id="padded" style="width:50%;padding:0 20px;height:40px"></div>
+        <div id="bordered" style="width:50%;padding:0 20px;box-sizing:border-box;height:40px"></div>
+        <div id="huge" style="width:10001%;height:40px"></div>
+      </div>`
+    )
+    expect(byName('padded').relativeWidth).toBeNull()
+    expect(sizing(byName('padded'))[0]).toBe('FIXED')
+    expect(byName('bordered').relativeWidth).toEqual({ percent: 50, basis: 'PARENT' })
+    expect(byName('huge').relativeWidth).toBeNull()
   })
 })
