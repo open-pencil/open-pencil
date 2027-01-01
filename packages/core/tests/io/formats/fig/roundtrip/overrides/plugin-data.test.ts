@@ -264,24 +264,28 @@ test('reset removes the outer claim and restores the nested layer data', async (
 test('undo and redo restore the first plugin override on an inherited copy', async () => {
   const graph = await parseFigFile(archive())
   const editor = createEditor({ graph })
-  const api = new FigmaAPI(graph)
-  const label = expectDefined(api.getNodeById(descendant(graph, 'Control', 2).id))
-  editor.recordEdit({ label: 'Set state' }, () =>
-    label.setSharedPluginData('shared_demo', 'state', 'own')
-  )
-  const savedState = async () => {
-    const reopened = await parseFigFile(await patch(graph))
-    const copy = descendant(reopened, 'Control', 2)
-    return expectDefined(new FigmaAPI(reopened).getNodeById(copy.id)).getSharedPluginData(
-      'shared_demo',
-      'state'
+  try {
+    const api = new FigmaAPI(graph)
+    const label = expectDefined(api.getNodeById(descendant(graph, 'Control', 2).id))
+    editor.recordEdit({ label: 'Set state' }, () =>
+      label.setSharedPluginData('shared_demo', 'state', 'own')
     )
+    const savedState = async () => {
+      const reopened = await parseFigFile(await patch(graph))
+      const copy = descendant(reopened, 'Control', 2)
+      return expectDefined(new FigmaAPI(reopened).getNodeById(copy.id)).getSharedPluginData(
+        'shared_demo',
+        'state'
+      )
+    }
+    expect(await savedState()).toBe('own')
+    editor.undo.undo()
+    expect(await savedState()).toBe('inner')
+    editor.undo.redo()
+    expect(await savedState()).toBe('own')
+  } finally {
+    editor.dispose()
   }
-  expect(await savedState()).toBe('own')
-  editor.undo.undo()
-  expect(await savedState()).toBe('inner')
-  editor.undo.redo()
-  expect(await savedState()).toBe('own')
 })
 
 test('a plugin override keeps its entries while a content mark follows the layer', async () => {

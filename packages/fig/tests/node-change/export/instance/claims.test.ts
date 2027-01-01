@@ -5,6 +5,7 @@ import { symbolDataOf } from '#fig/instance-overrides/types'
 import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { withListingPart } from '@open-pencil/scene-graph/behaviours'
 import {
   overridePathKey,
   parseInstanceLayerId,
@@ -18,6 +19,38 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 const pathOf = (copy: SceneNode) => overridePathKey(parseInstanceLayerId(copy.id)?.path ?? [])
 
 describe('exporting an instance’s claims on its layers', () => {
+  test.each(['new', ''])('exports plugin data before sync: "%s"', (value) => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const component = graph.createNode('COMPONENT', page.id)
+    const entry = { pluginId: 'demo', key: 'state', value: 'old' }
+    graph.createNode('FRAME', component.id, { overrideKey: '2:20', pluginData: [entry] })
+    const instance = expectDefined(graph.createInstance(component.id, page.id))
+    const copy = expectDefined(graph.getChildren(instance.id)[0])
+    const recorded = value ? withListingPart({ pluginData: [{ ...entry, value }] }, 'group') : []
+    setLayerOverride(graph, copy, 'pluginData', recorded)
+    if (value) graph.updateNode(copy.id, { pluginData: withListingPart(copy, 'label') })
+
+    const [change] = sceneNodeToKiwi(
+      instance,
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
+
+    const [claim] = symbolDataOf(change)?.symbolOverrides ?? []
+    expect(claim?.pluginData).toEqual(
+      value
+        ? [
+            { pluginID: 'demo', key: 'state', value },
+            { pluginID: 'open-pencil', key: 'listingPart', value: 'label' }
+          ]
+        : []
+    )
+  })
+
   test('merges edited text into an existing override path', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]

@@ -20,6 +20,11 @@ import {
   overriddenAssignmentId,
   overriddenBindingField
 } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  CONTENT_PLUGIN_DATA,
+  isPluginDataEntry,
+  withoutPluginData
+} from '@open-pencil/scene-graph/plugin-data'
 import type { GUID, Vector } from '@open-pencil/scene-graph/primitives'
 import { scaleFieldValue, scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
@@ -309,9 +314,15 @@ function claimedLayer(graph: SceneGraph, instance: SceneNode, target: SceneNode)
     instanceOverridesAt(owner.instanceOverrides, path),
     target.componentScale,
     target.boundVariables,
-    // The copy includes content marks that followed its layer since the edit.
-    (field) => field === 'pluginData' || driven.has(field) || shownPaints.has(field)
+    (field) => driven.has(field) || shownPaints.has(field)
   )
+  // Only content marks follow the copy after the owner records its plugin data.
+  if (recorded.pluginData) {
+    const marks = target.pluginData.filter((entry) =>
+      CONTENT_PLUGIN_DATA.some((field) => isPluginDataEntry(entry, field))
+    )
+    recorded.pluginData = [...withoutPluginData(recorded.pluginData, CONTENT_PLUGIN_DATA), ...marks]
+  }
   // Recorded strokes hold the line values of when they were recorded; recorded line fields since
   // win, as a new copy draws them, and a bound one shows what its variable resolves to.
   applySyncedStrokeLines(
