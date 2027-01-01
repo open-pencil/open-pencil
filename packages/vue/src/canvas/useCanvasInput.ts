@@ -435,7 +435,7 @@ export function useCanvasInput(
   useEventListener(canvasRef, 'mousedown', onMouseDown)
   useEventListener(canvasRef, 'mousemove', onMouseMove)
   useEventListener(activeWindow, 'keydown', (event: KeyboardEvent) => {
-    if (guideInput.deleteSelected(event)) return
+    if (isEnabled() && guideInput.deleteSelected(event)) return
     updateModifier(event.code, true, event.altKey)
     refreshConnectorDrag(drag.value, lastPointer.value, event, editor)
   })

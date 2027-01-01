@@ -18,6 +18,8 @@ const savedFlows = new WeakMap<SceneGraph, Map<string, string>>()
 const restructured = new WeakMap<SceneGraph, Set<string>>()
 /** Frames that last laid out without their saved geometry, for the frames around them. */
 const reflowed = new WeakMap<SceneGraph, Set<string>>()
+/** How many times a frame joined or left the two sets above. */
+const markChanges = new WeakMap<SceneGraph, number>()
 
 function graphState<T>(states: WeakMap<SceneGraph, T>, graph: SceneGraph, create: () => T): T {
   let state = states.get(graph)
@@ -26,6 +28,18 @@ function graphState<T>(states: WeakMap<SceneGraph, T>, graph: SceneGraph, create
     states.set(graph, state)
   }
   return state
+}
+
+function setMark(graph: SceneGraph, marks: Set<string>, id: string, marked: boolean): void {
+  if (marks.has(id) === marked) return
+  if (marked) marks.add(id)
+  else marks.delete(id)
+  markChanges.set(graph, savedLayoutMarkChanges(graph) + 1)
+}
+
+/** Grows whenever `keepsSavedLayout` may answer anew because of a frame laid out since. */
+export function savedLayoutMarkChanges(graph: SceneGraph): number {
+  return markChanges.get(graph) ?? 0
 }
 
 function flowOf(graph: SceneGraph, node: SceneNode): SceneNode[] {
@@ -50,7 +64,12 @@ function flowChanged(graph: SceneGraph, node: SceneNode, flow = flowOf(graph, no
  * happen, so the frame stops keeping saved geometry even if layout never ran on it before.
  */
 export function markFlowChanged(graph: SceneGraph, parentId: string): void {
-  graphState(restructured, graph, () => new Set<string>()).add(parentId)
+  setMark(
+    graph,
+    graphState(restructured, graph, () => new Set<string>()),
+    parentId,
+    true
+  )
 }
 
 /**
@@ -71,15 +90,14 @@ export function keepsSavedLayout(graph: SceneGraph, frame: SceneNode): boolean {
     flowChanged(graph, frame, flow) ||
     flow.some((child) => stale.has(child.id) || flowChanged(graph, child))
   ) {
-    stale.add(frame.id)
+    setMark(graph, stale, frame.id, true)
     return false
   }
   // A flow inside edited by now resizes this one, but a cancelled preview gives it back.
   const last = graphState(reflowed, graph, () => new Set<string>())
   const keeps =
     !hasEditedLayout(frame) && !flow.some((child) => hasEditedLayout(child) || last.has(child.id))
-  if (keeps) last.delete(frame.id)
-  else last.add(frame.id)
+  setMark(graph, last, frame.id, !keeps)
   return keeps
 }
 
