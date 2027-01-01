@@ -1,0 +1,1 @@
+- Files that use several libraries show them faster, since each library loads once.
