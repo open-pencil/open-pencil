@@ -232,6 +232,8 @@ function collectClipPath(
     { ...traversal, texts: [] },
     paths
   )
+  // Content cut short by the limit would let through the wrong artwork.
+  if (isPastReferenceLimit(traversal)) return 'hides-all'
   return {
     id,
     paths: paths.map((path) => ({
@@ -283,6 +285,7 @@ function collectMask(
     { ...traversal, root: target, texts },
     paths
   )
+  if (isPastReferenceLimit(traversal)) return 'hides-all'
   return {
     type: maskType(target),
     paths,
