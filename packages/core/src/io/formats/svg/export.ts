@@ -447,8 +447,8 @@ export function renderNodesToSVG(
 
 /**
  * One layer as an `<svg>` element sized to its box, for inlining in HTML where the box already
- * places, rotates, and fades it: the drawing starts at the layer's origin without its rotation
- * or opacity, and keeps its flips.
+ * places, turns, mirrors, and fades it: the drawing starts at the layer's origin with none of
+ * those.
  */
 export function renderNodeSVGElement(
   graph: SceneGraph,
@@ -464,7 +464,10 @@ export function renderNodeSVGElement(
 ): SVGNode | null {
   const colors = { from: graph.documentColorSpace, to: colorSpace }
   const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colors, ...services }
-  const drawn = renderNode({ ...node, x: 0, y: 0, rotation: 0, skew: 0, opacity: 1 }, ctx)
+  const drawn = renderNode(
+    { ...node, x: 0, y: 0, rotation: 0, skew: 0, flipX: false, flipY: false, opacity: 1 },
+    ctx
+  )
   if (!drawn) return null
   // A straight line has no height or width, but its stroke still needs a viewport to draw in.
   const width = Math.max(1, round(node.width))
@@ -479,7 +482,8 @@ export function renderNodeSVGElement(
 
 /**
  * What `masks` draw, as the alpha that masks `layer`, a sibling of theirs, in an SVG of its own
- * over the layer's box: `area` is where in the box it goes, before the box is turned or skewed.
+ * over the layer's box: `area` is where in the box it goes, before the box is turned, skewed, or
+ * mirrored.
  * Masks that draw nothing give an empty drawing, which hides the layer.
  */
 export function renderMaskSVG(
@@ -491,9 +495,7 @@ export function renderMaskSVG(
   const colors = { from: graph.documentColorSpace, to: graph.documentColorSpace }
   const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colors, ...services }
   const { elements, bounds } = renderMasks(masks, ctx, renderNode)
-  // A page mirrors no box: a flipped layer draws its own flip inside one.
-  const box = getNodeLocalMatrix({ ...layer, flipX: false, flipY: false })
-  const intoBox = Matrix.invert(box)
+  const intoBox = Matrix.invert(getNodeLocalMatrix(layer))
   const drawn =
     bounds && intoBox ? transformedRectBounds(intoBox, visualBoundsToRect(bounds)) : null
   const x = Math.floor(drawn?.minX ?? 0)

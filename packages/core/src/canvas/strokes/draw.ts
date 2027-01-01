@@ -17,7 +17,11 @@ import {
   triangleCapPoints
 } from '@open-pencil/scene-graph/arrow-caps'
 import type { ArrowEndpoint, ArrowWing, PlainEndCap } from '@open-pencil/scene-graph/arrow-caps'
-import { nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
+import {
+  fittedCornerRadii,
+  nodeCornerRadii,
+  nodeHasSmoothCorners
+} from '@open-pencil/scene-graph/corners'
 import { drawsStroke, strokeAlignShare } from '@open-pencil/scene-graph/geometry'
 import { drawnImageHash } from '@open-pencil/scene-graph/images'
 import type { PathTrim } from '@open-pencil/scene-graph/motion'
@@ -112,7 +116,6 @@ export function drawDashedRRectWithSolidCorners(
   node: SceneNode,
   stroke: Stroke,
   color: Color,
-  cornerRadius: number,
   dashPhase = 0
 ): void {
   const dash = normalizeDashPattern(stroke.dashPattern)
@@ -121,7 +124,14 @@ export function drawDashedRRectWithSolidCorners(
   const top = inset
   const right = node.width - inset
   const bottom = node.height - inset
-  const radius = Math.max(0, cornerRadius - inset)
+  const [tl, tr, br, bl] = nodeCornerRadii(node)
+  const inside = (radius: number) => Math.max(0, radius - inset)
+  // Inset corners can ask for more than the inset sides hold, as they round less than those shrink.
+  const [topLeft, topRight, bottomRight, bottomLeft] = fittedCornerRadii(
+    right - left,
+    bottom - top,
+    [inside(tl), inside(tr), inside(br), inside(bl)]
+  )
 
   r.strokePaint.setColorComponents(color.r, color.g, color.b, color.a)
   r.strokePaint.setStrokeWidth(stroke.weight)
@@ -132,28 +142,28 @@ export function drawDashedRRectWithSolidCorners(
   r.strokePaint.setPathEffect(null)
 
   canvas.drawArc(
-    r.ck.LTRBRect(left, top, left + radius * 2, top + radius * 2),
+    r.ck.LTRBRect(left, top, left + topLeft * 2, top + topLeft * 2),
     180,
     90,
     false,
     r.strokePaint
   )
   canvas.drawArc(
-    r.ck.LTRBRect(right - radius * 2, top, right, top + radius * 2),
+    r.ck.LTRBRect(right - topRight * 2, top, right, top + topRight * 2),
     270,
     90,
     false,
     r.strokePaint
   )
   canvas.drawArc(
-    r.ck.LTRBRect(right - radius * 2, bottom - radius * 2, right, bottom),
+    r.ck.LTRBRect(right - bottomRight * 2, bottom - bottomRight * 2, right, bottom),
     0,
     90,
     false,
     r.strokePaint
   )
   canvas.drawArc(
-    r.ck.LTRBRect(left, bottom - radius * 2, left + radius * 2, bottom),
+    r.ck.LTRBRect(left, bottom - bottomLeft * 2, left + bottomLeft * 2, bottom),
     90,
     90,
     false,
@@ -161,10 +171,10 @@ export function drawDashedRRectWithSolidCorners(
   )
 
   withStrokeDash(r, dash, dashPhase, () => {
-    canvas.drawLine(left + radius, top, right - radius, top, r.strokePaint)
-    canvas.drawLine(right, top + radius, right, bottom - radius, r.strokePaint)
-    canvas.drawLine(right - radius, bottom, left + radius, bottom, r.strokePaint)
-    canvas.drawLine(left, bottom - radius, left, top + radius, r.strokePaint)
+    canvas.drawLine(left + topLeft, top, right - topRight, top, r.strokePaint)
+    canvas.drawLine(right, top + topRight, right, bottom - bottomRight, r.strokePaint)
+    canvas.drawLine(right - bottomRight, bottom, left + bottomLeft, bottom, r.strokePaint)
+    canvas.drawLine(left, bottom - bottomLeft, left, top + topLeft, r.strokePaint)
   })
 }
 
