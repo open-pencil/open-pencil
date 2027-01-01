@@ -1,6 +1,7 @@
 import type { StrokeCap } from '@open-pencil/scene-graph'
 
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 import { strokeSceneDriver } from '#tests/helpers/canvas/strokes/driver'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -114,9 +115,7 @@ test('gradient strokes', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('gradient-strokes.png')
+  await expectCanvas(editor.canvas, 'gradient-strokes')
 })
 
 // A line has no height, or no width, and a gradient placed on a layer of that size used to throw
@@ -126,9 +125,8 @@ test('gradient strokes', async () => {
 test('gradient strokes on straight lines', async () => {
   await gradientLines.show()
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(500, 460)).toMatchSnapshot(
-    'gradient-lines.png',
-    { threshold: 0.05, maxDiffPixelRatio: 0.002 }
-  )
+  await expectCanvas(editor.canvas, 'gradient-lines', {
+    region: { width: 500, height: 460 },
+    tolerance: { threshold: 0.05, maxDiffPixelRatio: 0.002 }
+  })
 })

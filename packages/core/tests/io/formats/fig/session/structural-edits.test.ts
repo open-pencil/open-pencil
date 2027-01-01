@@ -16,7 +16,7 @@ for (const mutation of ['delete', 'reorder', 'add'] as const) {
     source.createNode('RECTANGLE', component.id, { name: 'B' })
     source.createInstance(component.id, second.id)
     const bytes = await exportFigFile(source)
-    const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+    const session = createFigDocumentSession(bytes.slice().buffer)
     session.loadPage(session.pages[0].id)
     const live = [...session.graph.getAllNodes()].find((node) => node.type === 'COMPONENT')
     if (!live) throw new Error('Missing component')

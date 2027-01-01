@@ -1,10 +1,11 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtemp, readFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { figThumbnailSize, writeFourPageFig } from '#cli-tests/helpers/fig'
 import { runCLI } from '#cli-tests/helpers/run'
+
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 
 import { loadDocument, populateWholeDocument } from '#cli/headless'
 
@@ -55,7 +56,7 @@ describe('eval CLI --page-id on a file', () => {
 
   test('saves the pages the script never loaded, and the Cover page as the thumbnail', async () => {
     const { path, pageIds } = await writeFourPageFig()
-    const output = join(await mkdtemp(join(tmpdir(), 'open-pencil-eval-pages-out-')), 'out.fig')
+    const output = join(await temporaryFolder('eval-pages-out'), 'out.fig')
 
     const { exitCode } = await runCLI([
       'eval',

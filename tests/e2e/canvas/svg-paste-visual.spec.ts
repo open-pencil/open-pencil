@@ -2,7 +2,7 @@ import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { expect, test, useEditorSetupWithClear, openContext } from '#tests/e2e/fixtures'
-import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import { expectCanvas, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { getPageTexts } from '#tests/helpers/store'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -22,8 +22,7 @@ test('pasted SVG clip paths draw through their mask groups', async () => {
   const pasted = await editor.canvas.pasteSVG(CLIPPED_SVG, 220, 160)
   expect(pasted).toBe(true)
   await waitForSettledScene(editor.page)
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('svg-clip-mask-groups.png')
+  await expectCanvas(editor.canvas, 'svg-clip-mask-groups')
 })
 
 // As Illustrator exports SVG: paints in a stylesheet, named by class.
@@ -36,10 +35,9 @@ const STYLESHEET_SVG = `<svg viewBox="0 0 200 120" width="200" height="120">
 test('pasted SVG draws the paints its stylesheet gives its shapes', async () => {
   expect(await editor.canvas.pasteSVG(STYLESHEET_SVG, 220, 160)).toBe(true)
   await waitForSettledScene(editor.page)
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(440, 300)).toMatchSnapshot(
-    'svg-stylesheet-paints.png'
-  )
+  await expectCanvas(editor.canvas, 'svg-stylesheet-paints', {
+    region: { width: 440, height: 300 }
+  })
 })
 
 // Figma 126 makes these layers 48×24, 44×24, and 35×24, the last centred on x = 100.
@@ -71,8 +69,7 @@ test('pasted SVG text measures and draws as Figma lays it out', async () => {
   const mid = layers[2]
   expect(mid.x + mid.width / 2).toBeCloseTo(100, 0)
   await waitForSettledScene(editor.page)
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('svg-text-layers.png')
+  await expectCanvas(editor.canvas, 'svg-text-layers')
 })
 
 const RTL_ANCHORS_SVG = `<svg viewBox="0 0 250 172" width="250" height="172" direction="rtl">
@@ -93,11 +90,10 @@ const RTL_ANCHORS_SVG = `<svg viewBox="0 0 250 172" width="250" height="172" dir
 test('pasted SVG draws RTL anchors and stylesheet direction around the guide', async () => {
   expect(await editor.canvas.pasteSVG(RTL_ANCHORS_SVG, 220, 160)).toBe(true)
   await waitForSettledScene(editor.page)
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(365, 255)).toMatchSnapshot(
-    'svg-rtl-text-anchors.png',
-    { maxDiffPixelRatio: 0.001 }
-  )
+  await expectCanvas(editor.canvas, 'svg-rtl-text-anchors', {
+    region: { width: 365, height: 255 },
+    tolerance: { maxDiffPixelRatio: 0.001 }
+  })
 })
 
 // Figma imports SVG text as Regular below weight 600 and as Bold from 600.
@@ -114,14 +110,13 @@ test('pasted SVG text draws Regular below weight 600 and Bold from 600', async (
     ['Semi', 700]
   ])
   await waitForSettledScene(editor.page)
-  editor.canvas.assertNoErrors()
   // Medium and SemiBold differ from Regular and Bold in under the 1% of pixels the config allows.
-  expect(await editor.canvas.screenshotCanvasRegion(340, 220)).toMatchSnapshot(
-    'svg-text-weights.png',
-    {
+  await expectCanvas(editor.canvas, 'svg-text-weights', {
+    region: { width: 340, height: 220 },
+    tolerance: {
       maxDiffPixelRatio: 0.001
     }
-  )
+  })
 })
 
 function exportedStyledText(): string {
@@ -144,8 +139,7 @@ test('exported SVG text keeps characters outside the style run', async () => {
   const pasted = await editor.canvas.pasteSVG(exportedStyledText(), 220, 160)
   expect(pasted).toBe(true)
   await waitForSettledScene(editor.page)
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('svg-export-style-runs.png')
+  await expectCanvas(editor.canvas, 'svg-export-style-runs')
 })
 
 /** Stripes under a translucent rounded panel with a background blur, as exported SVG. */

@@ -5,9 +5,10 @@ import { encodeArchive, open } from '#core-tests/helpers/fig/archive'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 
@@ -60,18 +61,15 @@ async function adjustedPhotoArchive(): Promise<Uint8Array> {
     fills: [image],
     strokes: [{ ...image, weight: 4, align: 'INSIDE' }]
   })
-  const parsed = parseFigBuffer((await exportFigFile(source)).slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer((await exportFigFile(source)).slice().buffer)
   for (const record of parsed.nodeChanges)
     for (const paint of [...(record.fillPaints ?? []), ...(record.strokePaints ?? [])])
       if (paint.type === 'IMAGE') paint.paintFilter = { ...PAINT_FILTER }
   return encodeArchive(parsed, [{ name: `images/${PHOTO_NAME}`, data: PHOTO }])
 }
 
-function photoIn(graph: SceneGraph): SceneNode {
-  return expectDefined(
-    [...graph.nodes.values()].find((node) => node.name === 'Photo'),
-    'photo layer'
-  )
+function photoIn(graph: SceneGraph) {
+  return layerNamed(graph, 'Photo')
 }
 
 describe('roundtrip: image adjustments', () => {
@@ -91,7 +89,7 @@ describe('roundtrip: image adjustments', () => {
 
       const saved = await exportFigFile(graph)
       const record = expectDefined(
-        parseFigBuffer(saved.slice().buffer as ArrayBuffer).nodeChanges.find(
+        parseFigBuffer(saved.slice().buffer).nodeChanges.find(
           (candidate) => candidate.name === 'Photo'
         ),
         'saved photo record'

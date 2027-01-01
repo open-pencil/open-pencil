@@ -54,6 +54,28 @@ export function addTestColorVariable(
   })
 }
 
+/** One collection, `col1`, with a single `m1` mode holding a grey colour variable for each id. */
+export function addTestColorVariables(graph: SceneGraph, ...ids: string[]): void {
+  graph.addCollection({
+    id: 'col1',
+    name: 'Colors',
+    modes: [{ modeId: 'm1', name: 'Light' }],
+    defaultModeId: 'm1',
+    variableIds: []
+  })
+  for (const id of ids) {
+    graph.addVariable({
+      id,
+      name: `Var ${id}`,
+      type: 'COLOR',
+      collectionId: 'col1',
+      valuesByMode: { m1: { r: 0.5, g: 0.5, b: 0.5, a: 1 } },
+      description: '',
+      hiddenFromPublishing: false
+    })
+  }
+}
+
 export function createRect(
   graph: SceneGraph,
   parentId: string,

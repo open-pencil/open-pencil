@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
 import {
   BLACK,
   RED,
@@ -12,23 +13,21 @@ import {
   channel,
   darkPixels,
   exportLayer,
-  patternOf,
-  solid
+  patternOf
 } from '#core-tests/helpers/patterns'
+import { surfacePixels, type Pixels } from '#core-tests/helpers/pixels'
 
 import { createDefaultEditorState } from '@open-pencil/core'
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { appendAll } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 const SURFACE = 100
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SURFACE, SURFACE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SURFACE, SURFACE)
 function exported(graph: SceneGraph, page: string, layer: SceneNode): Uint8Array {
   return exportLayer(ck, renderer, graph, page, layer)
 }
@@ -52,51 +51,29 @@ function outlinedScene(sourceOnOtherPage: boolean) {
   return { graph, page, source, target }
 }
 
-function drawPage(graph: SceneGraph, page: string): Uint8Array {
+function drawPage(graph: SceneGraph, page: string): Pixels {
   renderer.pageId = page
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderSceneToCanvas(canvas, graph, page)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    return Uint8Array.from(
-      expectDefined(
-        image.readPixels(0, 0, {
-          width: SURFACE,
-          height: SURFACE,
-          alphaType: ck.AlphaType.Unpremul,
-          colorType: ck.ColorType.RGBA_8888,
-          colorSpace: ck.ColorSpace.SRGB
-        }),
-        'pixels'
-      )
-    )
-  } finally {
-    image.delete()
-  }
+  return surfacePixels(ck, renderer.surface)
 }
 
-function pixelAt(pixels: Uint8Array, x: number, y: number): number[] {
-  const offset = (y * SURFACE + x) * 4
-  return Array.from(pixels.subarray(offset, offset + 4))
-}
-
-function regionAt(pixels: Uint8Array, left: number): number[] {
+function regionAt(pixels: Pixels, left: number): number[] {
   const region: number[] = []
   for (let y = 0; y < TARGET; y++) {
     for (let x = left; x < left + TARGET; x++) {
-      appendAll(region, pixelAt(pixels, x, y))
+      appendAll(region, pixels.at(x, y))
     }
   }
   return region
 }
 
-function canvasRedAt(pixels: Uint8Array, box: Pick<SceneNode, 'x' | 'y' | 'width' | 'height'>) {
+function canvasRedAt(pixels: Pixels, box: Pick<SceneNode, 'x' | 'y' | 'width' | 'height'>) {
   return Array.from({ length: box.width * box.height }, (_, index) => {
     const x = box.x + (index % box.width)
     const y = box.y + Math.floor(index / box.width)
-    return pixelAt(pixels, x, y)[0]
+    return pixels.at(x, y)[0]
   })
 }
 
@@ -106,7 +83,7 @@ function mutualSources(targetsFirst: 'A' | 'B') {
   const sources = graph.addPage('Sources').id
   const a = addOutlineSource(graph, sources)
   const b = graph.createNode('FRAME', sources, { x: 400, width: TILE, height: TILE, fills: [] })
-  graph.createNode('RECTANGLE', b.id, { x: 4, y: 4, width: 2, height: 2, fills: [solid(BLACK)] })
+  graph.createNode('RECTANGLE', b.id, { x: 4, y: 4, width: 2, height: 2, fills: [paint(BLACK)] })
   graph.createNode('RECTANGLE', a.id, {
     y: TILE - 2,
     width: TILE,
@@ -198,7 +175,7 @@ describe('pattern fills', () => {
     const target = graph.createNode('RECTANGLE', page, {
       width: TARGET,
       height: TARGET,
-      fills: [solid(WHITE), patternOf(source.id, RED)]
+      fills: [paint(WHITE), patternOf(source.id, RED)]
     })
     const red = channel(ck, exported(graph, page, target), 0)
     const green = channel(ck, exported(graph, page, target), 1)
@@ -237,7 +214,7 @@ describe('pattern fills', () => {
         x: 300,
         width: TILE,
         height: TILE,
-        fills: [solid(BLACK)],
+        fills: [paint(BLACK)],
         ...flag
       })
       const target = addTarget(graph, page, source)
@@ -261,22 +238,22 @@ describe('pattern fills', () => {
       }
     ])
     renderer.invalidateAllPictures()
-    expect(pixelAt(drawPage(graph, page), 2, 5).slice(0, 3)).toEqual([0, 0, 0])
+    expect(drawPage(graph, page).at(2, 5).slice(0, 3)).toEqual([0, 0, 0])
     const outline = source.childIds[0]
-    graph.updateNode(outline, { strokes: [{ ...solid(RED), weight: 1, align: 'INSIDE' }] })
+    graph.updateNode(outline, { strokes: [{ ...paint(RED), weight: 1, align: 'INSIDE' }] })
     renderer.invalidateNodePicture(outline)
-    expect(pixelAt(drawPage(graph, page), 2, 5).slice(0, 3)).toEqual([255, 0, 0])
+    expect(drawPage(graph, page).at(2, 5).slice(0, 3)).toEqual([255, 0, 0])
   })
 
   test('export a layer inside the source it tiles as the canvas draws it', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0].id
     const box = { x: 20, y: 20, width: 2 * TILE, height: 2 * TILE }
-    const source = addOutlineSource(graph, page, { ...box, fills: [solid(WHITE)] })
+    const source = addOutlineSource(graph, page, { ...box, fills: [paint(WHITE)] })
     const layer = graph.createNode('RECTANGLE', source.id, {
       width: box.width,
       height: box.height,
-      fills: [solid(WHITE), patternOf(source.id, WHITE)]
+      fills: [paint(WHITE), patternOf(source.id, WHITE)]
     })
     addOutline(graph, source.id, { x: 12, y: 12, width: 6, height: 6 })
     const canvas = darkPixels(canvasRedAt(drawPage(graph, page), box))

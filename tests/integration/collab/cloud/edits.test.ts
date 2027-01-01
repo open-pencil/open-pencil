@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { createMemoryLocalCanvasStore } from '@/app/storage/local-store'
@@ -37,8 +37,7 @@ describe('Cloud document rooms, live order', () => {
     if (!page) throw new Error('Expected a page')
     grace.graph.createNode('RECTANGLE', page.id, { name: 'Card' })
 
-    const bytes = await exportFigFile(grace.graph)
-    const ada = createEditorStore(await parseFigFile(Uint8Array.from(bytes).buffer))
+    const ada = createEditorStore(await reopenFig(grace.graph))
     cleanups.push(() => ada.preparationController.dispose())
     const second = joinRoom(relay, ada, { documentId, name: 'Ada' })
     let synced = false

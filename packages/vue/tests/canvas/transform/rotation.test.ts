@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import {
   cancelRotationDrag,
@@ -14,8 +15,6 @@ import type { DragRotate, DragRotateSelection, DragState } from '#vue/shared/inp
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 function place(node: SceneNode | undefined) {
   if (!node) throw new Error('missing layer')
   return {
@@ -27,7 +26,7 @@ function place(node: SceneNode | undefined) {
 
 /** Two 50×50 squares at (0,0) and (100,100), both selected: bounds (0,0)…(150,150). */
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   const page = editor.state.currentPageId
   const a = editor.graph.createNode('RECTANGLE', page, { x: 0, y: 0, width: 50, height: 50 })
   const b = editor.graph.createNode('RECTANGLE', page, { x: 100, y: 100, width: 50, height: 50 })
@@ -146,7 +145,7 @@ describe('rotating a multi-selection', () => {
 
 describe('rotating auto layout children together', () => {
   test('the layout places them while they turn as it does once they are turned', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const frame = editor.graph.createNode('FRAME', page, {
       x: 100,
@@ -181,7 +180,7 @@ describe('rotating auto layout children together', () => {
   })
 
   test('the auto layout around their parent follows them while they turn', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const outer = editor.graph.createNode('FRAME', editor.state.currentPageId, {
       x: 100,
       y: 100,
@@ -248,7 +247,7 @@ function quarterTurnOfLayer(nodeId: string) {
 }
 
 function stretchedBars(heights = [20, 30]) {
-  editor = createEditor()
+  editor = openTestEditor()
   const column = editor.graph.createNode('FRAME', editor.state.currentPageId, {
     x: 100,
     y: 100,
@@ -330,7 +329,7 @@ describe('a turn of stretched auto layout children that does not land', () => {
 
 describe('turning text layers together', () => {
   test('keeps their size and glyphs', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const glyphs = [{ commandsBlob: new Uint8Array([1]), x: 0, y: 0, fontSize: 14 }]
     const texts = [
@@ -363,7 +362,7 @@ describe('turning text layers together', () => {
 
 describe('turning a fill child of a row together with a fixed one', () => {
   test('redo lays the row out as the commit did, and undo puts it back', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const row = editor.graph.createNode('FRAME', editor.state.currentPageId, {
       x: 100,
       y: 100,
@@ -406,7 +405,7 @@ describe('turning a fill child of a row together with a fixed one', () => {
 
 describe('a layer of a read-only library component', () => {
   function layerInComponent(readOnly: boolean) {
-    editor = createEditor()
+    editor = openTestEditor()
     const component = editor.graph.createNode('COMPONENT', editor.state.currentPageId, {
       width: 150,
       height: 150,
@@ -500,7 +499,7 @@ describe('a layer of a read-only library component', () => {
 })
 
 function stretchedFramesWithPinnedLayer() {
-  editor = createEditor()
+  editor = openTestEditor()
   const column = editor.graph.createNode('FRAME', editor.state.currentPageId, {
     x: 100,
     y: 100,

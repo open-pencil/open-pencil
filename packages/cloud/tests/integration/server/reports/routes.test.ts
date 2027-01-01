@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { cloudTestConfig } from '#cloud-tests/helpers/config'
 import { adminContractClient, contractClient, outcome } from '#cloud-tests/helpers/contract'
 import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
 import { seedSharing } from '#cloud-tests/helpers/sharing'
@@ -7,21 +8,10 @@ import {
   createBetterAuthAdapter,
   createCloudApp,
   createDefaultCloudPolicy,
-  DOCUMENT_REPORT_BUDGET,
-  parseCloudServerConfig
+  DOCUMENT_REPORT_BUDGET
 } from '#cloud/server'
 
-const config = parseCloudServerConfig({
-  deployment: 'self-hosted',
-  publicURL: 'https://pencil.example.com',
-  databaseURL: 'postgresql://test:test@localhost/test',
-  authSecret: 'integration-test-secret-at-least-32-characters',
-  s3Endpoint: 'http://localhost:9000',
-  s3Region: 'us-east-1',
-  s3Bucket: 'openpencil',
-  s3AccessKeyId: 'openpencil',
-  s3SecretAccessKey: 'openpencil-secret'
-})
+const config = cloudTestConfig({ publicURL: 'https://pencil.example.com' })
 
 describe('report routes', () => {
   test('a guest reports a link, an administrator takes its document down, the link stops', async () => {

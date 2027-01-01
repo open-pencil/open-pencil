@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { compact, mapValues } from 'es-toolkit'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import {
   applySelectionResize,
@@ -19,8 +20,6 @@ import type { DragState } from '#vue/shared/input/types'
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 function box(node: SceneNode | undefined) {
   if (!node) throw new Error('missing layer')
   return { x: node.x, y: node.y, width: node.width, height: node.height }
@@ -28,7 +27,7 @@ function box(node: SceneNode | undefined) {
 
 /** Two 50×50 rectangles at (0,0) and (100,100), both selected: bounds (0,0)…(150,150). */
 function setup() {
-  editor = createEditor()
+  editor = openTestEditor()
   const page = editor.state.currentPageId
   const a = editor.graph.createNode('RECTANGLE', page, { x: 0, y: 0, width: 50, height: 50 })
   const b = editor.graph.createNode('RECTANGLE', page, { x: 100, y: 100, width: 50, height: 50 })
@@ -120,7 +119,7 @@ describe('resizing a multi-selection from its bounds', () => {
 
 describe('resizing a multi-selection inside a group', () => {
   test('the group fits its resized children', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const group = editor.graph.createNode('GROUP', page, { x: 0, y: 0, width: 150, height: 150 })
     const a = editor.graph.createNode('RECTANGLE', group.id, { x: 0, y: 0, width: 50, height: 50 })
@@ -145,7 +144,7 @@ describe('resizing a multi-selection inside a group', () => {
 describe('stretching a multi-selection with a turned layer', () => {
   /** A square turned 45° beside an upright one; the box's right edge is at x 200. */
   function turned() {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const a = editor.graph.createNode('RECTANGLE', page, {
       x: 0,
@@ -216,7 +215,7 @@ describe('dragging a multi-selection’s edge past the opposite one', () => {
 
 describe('stretching a multi-selection with a layer locked to its ratio', () => {
   test('the locked layer scales evenly from its corner, as Figma measured', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     const page = editor.state.currentPageId
     const a = editor.graph.createNode('RECTANGLE', page, {
       x: 100,
@@ -305,7 +304,7 @@ describe('the multi-selection box’s handles', () => {
 // whole edges from the box's top-left corner; a press without moving changes nothing.
 describe('resizing a fractional multi-selection on the pixel grid', () => {
   function fractional() {
-    editor = createEditor()
+    editor = openTestEditor()
     editor.state.snappingPreferences = { geometry: true, objects: false, pixelGrid: true }
     const page = editor.state.currentPageId
     const a = editor.graph.createNode('RECTANGLE', page, {
@@ -364,7 +363,7 @@ describe('resizing a fractional multi-selection on the pixel grid', () => {
 
 describe('whole-pixel layers in a resized multi-selection', () => {
   test('a level line keeps no height', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     editor.state.snappingPreferences = { geometry: true, objects: false, pixelGrid: true }
     const page = editor.state.currentPageId
     const line = editor.graph.createNode('LINE', page, { x: 0.5, y: 10.25, width: 40.5, height: 0 })
@@ -378,7 +377,7 @@ describe('whole-pixel layers in a resized multi-selection', () => {
   })
 
   test('a box that snaps to another layer keeps its outer layer on that edge', () => {
-    editor = createEditor()
+    editor = openTestEditor()
     editor.state.snappingPreferences = { geometry: true, objects: true, pixelGrid: true }
     const page = editor.state.currentPageId
     const a = editor.graph.createNode('RECTANGLE', page, { x: 0, y: 0, width: 40, height: 40 })

@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { expectRgbaPixels } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -25,21 +25,7 @@ async function renderSVG(svg: string, options?: SVGImportOptions): Promise<Uint8
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderSceneToCanvas(canvas, graph, page.id)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    return expectRgbaPixels(
-      image.readPixels(0, 0, {
-        width: WIDTH,
-        height: HEIGHT,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    ).slice()
-  } finally {
-    image.delete()
-  }
+  return surfacePixels(ck, renderer.surface).data.slice()
 }
 
 function pixelAt(pixels: Uint8Array, x: number, y: number): [number, number, number, number] {

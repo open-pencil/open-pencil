@@ -2,15 +2,15 @@ import { expect, test } from 'bun:test'
 
 import { strFromU8, unzipSync } from 'fflate'
 
-import { createEditor } from '@open-pencil/core'
 import { IORegistry, svgFormat } from '@open-pencil/core/io'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { createDocumentExportActions, type ExportTargetRequest } from '@/app/document/export/create'
 
 test('a reload during a multi-layer export does not mix document versions', async () => {
-  const editor = createEditor()
+  const editor = openTestEditor()
   const source = editor.graph
   const original = [
     ['Cover', 40],
@@ -69,6 +69,5 @@ test('a reload during a multi-layer export does not mix document versions', asyn
     expect(strFromU8(exported['Back.svg'])).toContain('width="60"')
   } finally {
     proceed.resolve(true)
-    editor.dispose()
   }
 })

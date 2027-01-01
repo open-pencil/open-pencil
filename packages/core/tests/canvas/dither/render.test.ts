@@ -1,15 +1,16 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { unpremultipliedPixels } from '#core-tests/helpers/figma-rows'
+import { testRenderer } from '#core-tests/canvas/helpers'
 import { loadInterRegular } from '#core-tests/helpers/flatten'
 import { patternOf } from '#core-tests/helpers/patterns'
+import { surfacePixels, decodePNG, type Pixels } from '#core-tests/helpers/pixels'
 
-import type { Surface } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import { SceneGraph, type Effect, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { dithers, drawingScreen, drawsGrainOn } from '#core/canvas/dither/render'
 import { drawingExport } from '#core/canvas/images/exporting'
@@ -18,10 +19,8 @@ import { sampleScenePixels } from '#core/editor/eyedropper'
 
 const ck = await getCanvasKit()
 await loadInterRegular()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
+const renderer = testRenderer(ck)
 await renderer.loadFonts()
-afterAll(() => renderer.destroy())
-
 const WIDTH = 400
 const HEIGHT = 400
 const GROUND = 30
@@ -29,13 +28,6 @@ const TILE_SHIFT = { x: 37, y: 53 }
 const PATTERN_SIZE = 61
 const DITHER_REACH = 3
 const ZOOMED_DETAIL = 8
-
-const solid = (value: number): Fill => ({
-  type: 'SOLID',
-  color: { r: value, g: value, b: value, a: 1 },
-  opacity: 1,
-  visible: true
-})
 
 const glow = (radius: number, alpha: number): Effect => ({
   type: 'DROP_SHADOW',
@@ -72,14 +64,14 @@ function buildGlowsAndFadingGradient(): GlowScene {
   const frame = graph.createNode('FRAME', pageId, {
     width: WIDTH,
     height: HEIGHT,
-    fills: [solid(GROUND / 255)]
+    fills: [solid(GROUND / 255, GROUND / 255, GROUND / 255)]
   })
   graph.createNode('RECTANGLE', frame.id, {
     x: 100,
     y: 30,
     width: 200,
     height: 20,
-    fills: [solid(1)],
+    fills: [solid(1, 1, 1)],
     effects: [glow(16, 0.16), glow(8, 0.1), glow(4, 0.08)]
   })
   graph.createNode('RECTANGLE', frame.id, {
@@ -95,21 +87,10 @@ function buildGlowsAndFadingGradient(): GlowScene {
     width: 200,
     height: 200,
     arcData: { startingAngle: 0, endingAngle: Math.PI, innerRadius: 0 },
-    fills: [solid(1)],
+    fills: [solid(1, 1, 1)],
     effects: [glow(16, 0.16)]
   })
   return { graph, pageId, frameId: frame.id }
-}
-
-type Pixels = ReturnType<typeof unpremultipliedPixels>
-
-function readSurface(surface: Surface): Pixels {
-  const image = surface.makeImageSnapshot()
-  try {
-    return unpremultipliedPixels(ck, image)
-  } finally {
-    image.delete()
-  }
 }
 
 function buildFaintPattern(): GlowScene {
@@ -158,7 +139,7 @@ const vectorPastItsBox =
       y: 150,
       width: 40,
       height: 40,
-      fills: [solid(1)],
+      fills: [solid(1, 1, 1)],
       strokes: strokes.map((stroke) => ({ ...stroke, weight: 6, align: 'OUTSIDE' as const })),
       strokeWeight: 6,
       vectorNetwork: {
@@ -182,14 +163,14 @@ const textPastItsBox =
       y: 100,
       fontFamily: 'Inter',
       fontSize: 14,
-      fills: [solid(1)],
+      fills: [solid(1, 1, 1)],
       effects: [effect],
       ...props
     })
 
 const LAYERS_PAST_THEIR_BOX: [string, BuildLayer][] = [
   ['a vector', vectorPastItsBox([])],
-  ['a vector with an outside stroke', vectorPastItsBox([solid(0.5)])],
+  ['a vector with an outside stroke', vectorPastItsBox([solid(0.5, 0.5, 0.5)])],
   [
     'text running past a fixed box',
     textPastItsBox(
@@ -215,8 +196,7 @@ function drawPlain(scene: GlowScene): Pixels {
   const surface = expectDefined(ck.MakeSurface(WIDTH, HEIGHT))
   try {
     renderer.renderSceneToCanvas(surface.getCanvas(), scene.graph, scene.pageId)
-    surface.flush()
-    return readSurface(surface)
+    return surfacePixels(ck, surface)
   } finally {
     surface.dispose()
   }
@@ -253,8 +233,7 @@ function drawWithGrain(
     } finally {
       drawer.dithering = false
     }
-    surface.flush()
-    return readSurface(surface)
+    return surfacePixels(ck, surface)
   } finally {
     surface.dispose()
   }
@@ -274,8 +253,7 @@ function drawPatternZoomedIn(scene: GlowScene, drawer: SkiaRenderer): Pixels {
     } finally {
       drawer.dithering = false
     }
-    surface.flush()
-    return readSurface(surface)
+    return surfacePixels(ck, surface)
   } finally {
     surface.dispose()
   }
@@ -291,16 +269,7 @@ function exportPNG(scene: GlowScene): Uint8Array {
   )
 }
 
-function decode(png: Uint8Array): Pixels {
-  const image = expectDefined(ck.MakeImageFromEncoded(png))
-  try {
-    return unpremultipliedPixels(ck, image)
-  } finally {
-    image.delete()
-  }
-}
-
-const red = (pixels: Pixels, x: number, y: number) => pixels[(y * WIDTH + x) * 4]
+const red = (pixels: Pixels, x: number, y: number) => pixels.at(x, y)[0]
 
 function levels(values: number[]): number {
   return new Set(values).size
@@ -371,13 +340,13 @@ describe('the screen, as Figma draws faint shadows and gradients', () => {
   })
 
   test('draws the same grain every time', () => {
-    expect(drawWithGrain(buildGlowsAndFadingGradient())).toEqual(screen)
+    expect(drawWithGrain(buildGlowsAndFadingGradient()).data).toEqual(screen.data)
   })
 
   test.each(LAYERS_PAST_THEIR_BOX)('keeps the whole shadow of %s', (_, build) => {
     const plain = drawPlain(buildLayer(build))
     const grained = drawWithGrain(buildLayer(build))
-    const alpha = (pixels: Pixels, index: number) => pixels[index * 4 + 3]
+    const alpha = (pixels: Pixels, index: number) => pixels.data[index * 4 + 3]
     const farApart = range(0, WIDTH * HEIGHT).filter(
       (index) => Math.abs(alpha(plain, index) - alpha(grained, index)) > DITHER_REACH
     )
@@ -397,7 +366,7 @@ describe('the screen, as Figma draws faint shadows and gradients', () => {
 
 describe('an export', () => {
   test('draws no grain', () => {
-    const pixels = decode(exported)
+    const pixels = decodePNG(ck, exported)
     expect(glowRowsWithGrain(pixels)).toBe(0)
     expect(gradientColumnsWithGrain(pixels)).toBe(0)
   })
@@ -420,8 +389,8 @@ describe('a pattern tile', () => {
     withFreshRenderer((sampler) => {
       const pattern = buildFaintPattern()
       samplePattern(sampler, pattern)
-      expect(drawWithGrain(pattern, undefined, sampler)).toEqual(
-        withFreshRenderer((fresh) => drawWithGrain(buildFaintPattern(), undefined, fresh))
+      expect(drawWithGrain(pattern, undefined, sampler).data).toEqual(
+        withFreshRenderer((fresh) => drawWithGrain(buildFaintPattern(), undefined, fresh).data)
       )
     })
   })
@@ -430,8 +399,8 @@ describe('a pattern tile', () => {
     withFreshRenderer((drawer) => {
       const pattern = buildFaintPattern()
       drawWithGrain(pattern, undefined, drawer)
-      expect(drawPatternZoomedIn(pattern, drawer)).toEqual(
-        withFreshRenderer((fresh) => drawPatternZoomedIn(buildFaintPattern(), fresh))
+      expect(drawPatternZoomedIn(pattern, drawer).data).toEqual(
+        withFreshRenderer((fresh) => drawPatternZoomedIn(buildFaintPattern(), fresh).data)
       )
     })
   })

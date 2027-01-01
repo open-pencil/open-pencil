@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 const paint = (r: number) => ({
   type: 'SOLID' as const,
@@ -15,13 +16,7 @@ describe('style overrides from a file', () => {
   test('an instance keeps the style it overrides a layer with after its component syncs', () => {
     const page = { guid: { sessionID: 0, localID: 1 }, position: '!' }
     const graph = materializeDocument([
-      { guid: { sessionID: 0, localID: 0 }, type: 'DOCUMENT', phase: 'CREATED' },
-      {
-        guid: { sessionID: 0, localID: 1 },
-        parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-        type: 'CANVAS',
-        phase: 'CREATED'
-      },
+      ...pageRecords({ sessionID: 0, fields: { phase: 'CREATED' } }),
       {
         guid: { sessionID: 1, localID: 1 },
         parentIndex: page,

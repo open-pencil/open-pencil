@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { autoFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { autoFrame, rect } from '#core-tests/helpers/layout'
 
 import { computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('counterAxisAlignContent', () => {
   test('SPACE_BETWEEN distributes wrapped rows evenly', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 200,
       height: 300,
       layoutWrap: 'WRAP',
@@ -31,7 +32,7 @@ describe('counterAxisAlignContent', () => {
 
   test('AUTO (default) packs wrapped rows at start', () => {
     const graph = new SceneGraph()
-    const frame = autoFrame(graph, pageId(graph), {
+    const frame = autoFrame(graph, firstPageId(graph), {
       width: 200,
       height: 300,
       layoutWrap: 'WRAP'
@@ -55,7 +56,7 @@ describe('counterAxisAlignContent', () => {
       ['MAX', 575]
     ] as const) {
       const graph = new SceneGraph()
-      const frame = autoFrame(graph, pageId(graph), {
+      const frame = autoFrame(graph, firstPageId(graph), {
         width: 100,
         height: 600,
         layoutWrap: 'WRAP',
@@ -76,7 +77,7 @@ describe('counterAxisAlignContent', () => {
       ['MAX', 440]
     ] as const) {
       const graph = new SceneGraph()
-      const frame = autoFrame(graph, pageId(graph), {
+      const frame = autoFrame(graph, firstPageId(graph), {
         width: 200,
         height: 600,
         layoutWrap: 'WRAP',

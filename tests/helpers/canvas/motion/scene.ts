@@ -1,8 +1,7 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { SHAPE_ADDRESS, type Keyframe } from '@open-pencil/scene-graph/motion'
 import { parseSVGPath } from '@open-pencil/scene-graph/parse-path'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 /** The IDs of the animated frame `createAnimatedFrame` builds. */
 export interface AnimatedFrame {

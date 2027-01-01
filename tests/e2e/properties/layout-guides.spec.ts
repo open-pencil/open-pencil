@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { layoutGuidesDriver } from '#tests/helpers/properties/layout-guides-driver'
 
 // Each case repeats a selection made in Figma desktop 126.
@@ -16,8 +15,7 @@ const COLUMNS = {
 }
 
 async function setup(page: Page, guides: (typeof COLUMNS)[][]) {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   const scene = layoutGuidesDriver(() => page)
   return { scene, ...(await scene.build(guides)) }
 }

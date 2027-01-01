@@ -1,4 +1,5 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -81,7 +82,5 @@ test('status pills beside section titles and dots after frame names, cut short w
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('status-labels.png', { maxDiffPixelRatio: 0, threshold: 0 })
+  await expectCanvas(editor.canvas, 'status-labels', { exact: true })
 })

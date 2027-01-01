@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { ROOT_GUID, pageId } from '#core-tests/io/formats/fig/serialize-fixes/helpers'
+import { toKiwi } from '#core-tests/io/formats/fig/serialize-fixes/helpers'
 
-import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('Fix 1: auto-layout child transforms', () => {
   test('auto-layout child preserves its stored transform offsets', () => {
     const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph), {
+    const parent = graph.createNode('FRAME', firstPageId(graph), {
       name: 'AutoLayout',
       x: 0,
       y: 0,
@@ -32,14 +32,7 @@ describe('Fix 1: auto-layout child transforms', () => {
     })
 
     // Serialize the parent — children are serialized recursively
-    const changes = sceneNodeToKiwi(
-      getNodeOrThrow(graph, parent.id),
-      ROOT_GUID,
-      0,
-      { value: 100 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = toKiwi(getNodeOrThrow(graph, parent.id), graph)
 
     // changes[0] = parent, changes[1] = child
     const childNc = expectDefined(
@@ -54,7 +47,7 @@ describe('Fix 1: auto-layout child transforms', () => {
 
   test('absolute-positioned child inside auto-layout keeps its real x/y', () => {
     const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph), {
+    const parent = graph.createNode('FRAME', firstPageId(graph), {
       name: 'AutoLayout',
       x: 0,
       y: 0,
@@ -73,14 +66,7 @@ describe('Fix 1: auto-layout child transforms', () => {
       layoutPositioning: 'ABSOLUTE'
     })
 
-    const changes = sceneNodeToKiwi(
-      getNodeOrThrow(graph, parent.id),
-      ROOT_GUID,
-      0,
-      { value: 100 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = toKiwi(getNodeOrThrow(graph, parent.id), graph)
 
     const absNc = expectDefined(
       changes.find((nc) => nc.name === 'AbsChild'),
@@ -94,7 +80,7 @@ describe('Fix 1: auto-layout child transforms', () => {
 
   test('child in non-auto-layout parent keeps its real x/y', () => {
     const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph), {
+    const parent = graph.createNode('FRAME', firstPageId(graph), {
       name: 'PlainFrame',
       x: 0,
       y: 0,
@@ -111,14 +97,7 @@ describe('Fix 1: auto-layout child transforms', () => {
       height: 80
     })
 
-    const changes = sceneNodeToKiwi(
-      getNodeOrThrow(graph, parent.id),
-      ROOT_GUID,
-      0,
-      { value: 100 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = toKiwi(getNodeOrThrow(graph, parent.id), graph)
 
     const childNc = expectDefined(
       changes.find((nc) => nc.name === 'Child'),
@@ -132,7 +111,7 @@ describe('Fix 1: auto-layout child transforms', () => {
 
   test('preserves imported Figma layout metadata for instance roundtrips', () => {
     const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph), {
+    const parent = graph.createNode('FRAME', firstPageId(graph), {
       name: 'Checked List',
       width: 878,
       height: 24,
@@ -159,14 +138,7 @@ describe('Fix 1: auto-layout child transforms', () => {
       stackChildPrimaryGrow: 1
     }
 
-    const changes = sceneNodeToKiwi(
-      getNodeOrThrow(graph, parent.id),
-      ROOT_GUID,
-      0,
-      { value: 100 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = toKiwi(getNodeOrThrow(graph, parent.id), graph)
 
     const parentNc = expectDefined(
       changes.find((nc) => nc.name === 'Checked List'),
@@ -188,7 +160,7 @@ describe('Fix 1: auto-layout child transforms', () => {
 
   test('horizontal auto-layout child also preserves its stored transform offsets', () => {
     const graph = new SceneGraph()
-    const parent = graph.createNode('FRAME', pageId(graph), {
+    const parent = graph.createNode('FRAME', firstPageId(graph), {
       name: 'HorizontalLayout',
       x: 0,
       y: 0,
@@ -206,14 +178,7 @@ describe('Fix 1: auto-layout child transforms', () => {
       height: 80
     })
 
-    const changes = sceneNodeToKiwi(
-      getNodeOrThrow(graph, parent.id),
-      ROOT_GUID,
-      0,
-      { value: 100 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = toKiwi(getNodeOrThrow(graph, parent.id), graph)
 
     const itemNc = expectDefined(
       changes.find((nc) => nc.name === 'Item'),

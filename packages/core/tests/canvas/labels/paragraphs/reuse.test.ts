@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import type {
   CanvasKit,
   Paragraph,
@@ -177,24 +179,9 @@ describe('label paragraph reuse', () => {
           },
           fontWeight
         )
-        surface.flush()
-        const image = surface.makeImageSnapshot()
-        try {
-          return {
-            metrics,
-            pixels: expectDefined(
-              image.readPixels(0, 0, {
-                width: 1024,
-                height: 40,
-                colorType: ck.ColorType.RGBA_8888,
-                alphaType: ck.AlphaType.Unpremul,
-                colorSpace: ck.ColorSpace.SRGB
-              }),
-              'label pixels'
-            )
-          }
-        } finally {
-          image.delete()
+        return {
+          metrics,
+          pixels: surfacePixels(ck, surface).data
         }
       }
       try {

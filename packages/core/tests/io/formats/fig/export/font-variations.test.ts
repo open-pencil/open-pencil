@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { pixelLength } from '@open-pencil/scene-graph/text'
+import { layerRecords, layerRecord } from '@open-pencil/test-support/fig/export'
 
 describe('Figma font variation export', () => {
   test('exports base and styled-run variable font axes', () => {
@@ -54,14 +54,7 @@ describe('Figma font variation export', () => {
       ]
     })
 
-    const changes = sceneNodeToKiwi(
-      text,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )
+    const changes = layerRecords(graph, text)
     const nodeChange = changes[0]
 
     expect(nodeChange.fontVariations).toEqual([
@@ -112,22 +105,8 @@ describe('Figma font variation export', () => {
       ]
     })
 
-    const smallChange = sceneNodeToKiwi(
-      allSmall,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )[0]
-    const petiteChange = sceneNodeToKiwi(
-      allPetite,
-      { sessionID: 1, localID: 1 },
-      0,
-      { value: 2 },
-      graph,
-      new FigBlobTable()
-    )[0]
+    const smallChange = layerRecord(graph, allSmall)
+    const petiteChange = layerRecord(graph, allPetite)
 
     expect(smallChange.fontVariantCaps).toBe('ALL_SMALL')
     expect(petiteChange.fontVariantCaps).toBe('ALL_PETITE')

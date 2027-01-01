@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createAPI, solidFill } from '#core-tests/helpers/figma-api'
+import { createAPI } from '#core-tests/helpers/figma-api'
 
 import type { Fill } from '@open-pencil/scene-graph'
+import { paint } from '@open-pencil/test-support/paints'
 
 describe('frozen arrays', () => {
   test('fills returns frozen clone', () => {
     const api = createAPI()
     const rect = api.createRectangle()
-    rect.fills = [solidFill({ r: 1, g: 0, b: 0, a: 1 })]
+    rect.fills = [paint({ r: 1, g: 0, b: 0, a: 1 })]
     const fills = rect.fills
     expect(Object.isFrozen(fills)).toBe(true)
     expect(() => {
@@ -19,7 +20,7 @@ describe('frozen arrays', () => {
   test('mutating returned fills does not affect node', () => {
     const api = createAPI()
     const rect = api.createRectangle()
-    rect.fills = [solidFill({ r: 1, g: 0, b: 0, a: 1 })]
+    rect.fills = [paint({ r: 1, g: 0, b: 0, a: 1 })]
     const fills = rect.fills as Fill[]
     try {
       fills[0].color.r = 0

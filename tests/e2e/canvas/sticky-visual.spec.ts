@@ -1,4 +1,5 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 import { stickyDriver } from '#tests/helpers/canvas/sticky-driver'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -17,6 +18,5 @@ test('sticky notes draw their colour, shadows, body, author, and the empty place
     }
   ])
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('sticky-notes.png')
+  await expectCanvas(editor.canvas, 'sticky-notes')
 })

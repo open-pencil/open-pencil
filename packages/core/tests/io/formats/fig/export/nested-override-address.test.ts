@@ -33,7 +33,7 @@ test('an override inside a nested instance addresses the definition child', asyn
   api.wrapNode(count.id).characters = '42'
 
   const bytes = await exportFigFile(graph)
-  const { nodeChanges } = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+  const { nodeChanges } = parseFigBuffer(bytes.slice().buffer)
   const ids = new Set(nodeChanges.flatMap((node) => (node.guid ? [guidToString(node.guid)] : [])))
   const exported = expectDefined(
     nodeChanges.find(
@@ -51,7 +51,7 @@ test('an override inside a nested instance addresses the definition child', asyn
   const definitionCount = nodeChanges.find((node) => node.type === 'TEXT' && node.name === 'count')
   expect(path[1]).toBe(guidToString(expectDefined(definitionCount?.guid, 'count guid')))
 
-  const reopened = await parseFigFile(bytes.slice().buffer as ArrayBuffer)
+  const reopened = await parseFigFile(bytes.slice().buffer)
   const reopenedInstance = expectDefined(
     [...reopened.getAllNodes()].find(
       (node) => node.type === 'INSTANCE' && node.parentId === reopened.getPages()[0].id
@@ -76,7 +76,7 @@ test('a swap of a nested instance is addressed by the nested instance record', a
   graph.swapInstanceComponent(nestedMarker.id, star.id)
 
   const bytes = await exportFigFile(graph)
-  const { nodeChanges } = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+  const { nodeChanges } = parseFigBuffer(bytes.slice().buffer)
   const exported = expectDefined(
     nodeChanges.find(
       (node) =>
@@ -104,7 +104,7 @@ test('a swap of a nested instance is addressed by the nested instance record', a
     guidToString(expectDefined(starRecord.guid, 'star guid'))
   )
 
-  const reopened = await parseFigFile(bytes.slice().buffer as ArrayBuffer)
+  const reopened = await parseFigFile(bytes.slice().buffer)
   const reopenedInstance = expectDefined(
     [...reopened.getAllNodes()].find(
       (node) => node.type === 'INSTANCE' && node.parentId === reopened.getPages()[0].id
