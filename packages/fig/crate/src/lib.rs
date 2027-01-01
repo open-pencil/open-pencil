@@ -9,9 +9,10 @@
 //! ```no_run
 //! let file = std::fs::read("design.fig")?;
 //! let document = open_pencil_fig::Document::open(&file)?;
+//! let records = document.records();
 //! for page in 0..document.index.pages.len() {
 //!     let expansion = document.expand_page(page).expect("the page exists");
-//!     let values = document.properties(&expansion)?;
+//!     let values = records.properties(&expansion)?;
 //!     for layer in expansion.occurrences.keys() {
 //!         let fields = values.of(layer)?;
 //!         println!("{:?}", fields.name());
@@ -39,7 +40,7 @@ pub use container::{Canvas, Kind};
 pub use expand::Expansion;
 pub use index::Index;
 pub use kiwi::Schema;
-pub use properties::Properties;
+pub use properties::{Properties, Records};
 
 /// The README's examples, compiled as doc tests.
 #[doc = include_str!("../README.md")]
@@ -157,12 +158,6 @@ impl Document {
         Some(Expansion::record(&self.index, self.left_out(), record))
     }
 
-    /// An expansion without layers, whose `Properties` read records on their own
-    /// (`Properties::prepared`).
-    pub fn expand_nothing(&self) -> Expansion<'_> {
-        Expansion::none(&self.index, self.left_out())
-    }
-
     /// A record whole, decoded from the message: every field the file gives it.
     pub fn record(&self, record: index::RecordId) -> Result<model::NodeChange> {
         let span = self.index.records[record].span;
@@ -186,19 +181,10 @@ impl Document {
             .map_err(|_| Error::Message)
     }
 
-    /// The field values of an expanded page's occurrences.
-    pub fn properties<'a>(&'a self, expansion: &'a Expansion<'a>) -> Result<Properties<'a>> {
-        // Records are found by position, which only this document's expansions share.
-        if !core::ptr::eq(expansion.index(), &raw const self.index) {
-            return Err(Error::NoOccurrence);
-        }
-        Properties::new(
-            expansion,
-            &self.index,
-            &self.schema,
-            &self.message,
-            self.assets(),
-        )
+    /// What the document's records hold, each read once by all the expansions read through it
+    /// ([`Records::properties`]).
+    pub fn records(&self) -> Records<'_> {
+        Records::new(self)
     }
 
     fn assets(&self) -> &properties::Assets {
@@ -241,19 +227,20 @@ mod tests {
         let other = Document::open(FILE).unwrap();
         let expansion = document.expand_page(0).unwrap();
         assert_eq!(
-            other.properties(&expansion).err(),
+            other.records().properties(&expansion).err(),
             Some(Error::NoOccurrence)
         );
-        let values = document.properties(&expansion).unwrap();
+        let records = document.records();
+        let values = records.properties(&expansion).unwrap();
         let end = expansion.occurrences.next_key();
         assert!(values.of(expand::OccurrenceId(end.0 - 1)).is_ok());
         assert_eq!(values.of(end).err(), Some(Error::NoOccurrence));
         assert_eq!(
-            values.entry(expand::Source::Override(u32::MAX)).err(),
+            records.entry(expand::Source::Override(u32::MAX)).err(),
             Some(Error::NoOccurrence)
         );
         assert_eq!(
-            values.entry(expand::Source::Derived(u32::MAX)).err(),
+            records.entry(expand::Source::Derived(u32::MAX)).err(),
             Some(Error::NoOccurrence)
         );
     }
@@ -378,7 +365,7 @@ mod tests {
         let expansion = document.expand_page(0).unwrap();
         assert_eq!(expansion.unresolved.too_deep, 1);
         assert_eq!(expansion.occurrences.len(), expand::MAX_DEPTH as usize + 1);
-        assert!(document.properties(&expansion).is_ok());
+        assert!(document.records().properties(&expansion).is_ok());
     }
 
     #[test]
@@ -391,7 +378,7 @@ mod tests {
         let document = component_chain(2_000);
         let expansion = document.expand_page(0).unwrap();
         assert!(expansion.unresolved.too_deep > 0);
-        assert!(document.properties(&expansion).is_ok());
+        assert!(document.records().properties(&expansion).is_ok());
     }
 
     #[test]

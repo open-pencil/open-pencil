@@ -122,10 +122,10 @@ fn declares_bindings(layer: &Applied) -> bool {
 
 /// Each occurrence of an expansion as the passes read it, by occurrence.
 pub(super) fn layers(
-    document: &Document,
-    expansion: &Expansion<'_>,
     properties: &Properties<'_>,
 ) -> open_pencil_fig::Result<TiVec<OccurrenceId, Layer>> {
+    let entries = properties.records();
+    let (document, expansion) = (entries.document(), properties.expansion());
     let records = &document.index.records;
     let mut layers = TiVec::with_capacity(expansion.occurrences.len());
     for (occurrence, placed) in expansion.occurrences.iter_enumerated() {
@@ -157,7 +157,7 @@ pub(super) fn layers(
                     // the units declared before keep the scales applied since.
                     Source::Record(_) if !declares_bindings(&layer) => {}
                     Source::Record(at) => {
-                        if let Some(entry) = properties.entry(layer.source)? {
+                        if let Some(entry) = entries.entry(layer.source)? {
                             let own_scale = f64::from(records[at].scale);
                             if entry.effects().is_some() {
                                 scale_in_effects = if at == placed.record {
@@ -170,7 +170,7 @@ pub(super) fn layers(
                         }
                     }
                     Source::Override(_) => {
-                        if let Some(entry) = properties.entry(layer.source)? {
+                        if let Some(entry) = entries.entry(layer.source)? {
                             if entry.effects().is_some() {
                                 scale_in_effects = written_scale();
                             }
@@ -188,7 +188,7 @@ pub(super) fn layers(
                         }
                     }
                     Source::Derived(_) => {
-                        if let Some(entry) = properties.entry(layer.source)? {
+                        if let Some(entry) = entries.entry(layer.source)? {
                             derived_size |= entry.size().is_some();
                             derived_placement |= entry.transform().is_some();
                         }
