@@ -42,6 +42,10 @@ async function openFirstPage(): Promise<Editor> {
   const uses = graph.addPage('Uses')
   graph.createInstance(button.id, uses.id, { name: 'Use button' })
   graph.createInstance(small.id, uses.id, { name: 'Use small' })
+  return openSaved(graph)
+}
+
+async function openSaved(graph: SceneGraph): Promise<Editor> {
   const opened = await parseFigFile(await exportFigFile(graph), { populate: 'first-page' })
   const editor = createEditor({ graph: opened, skipInitialGraphSetup: true })
   editor.subscribeToGraph()
@@ -178,3 +182,77 @@ test('a component no page uses is deleted for good', async () => {
   remove('Unused')(editor)
   expect(editor.graph.getNode(id)).toBeUndefined()
 })
+
+/** A page read on this thread, then a whole save, leave the page with the file's styles loaded. */
+async function loadInternalPage(editor: Editor): Promise<void> {
+  populateFigPage(editor.graph, pageNamed(editor.graph, 'Empty'))
+  releaseFigArchive(editor.graph)
+  await exportFigFile(editor.graph)
+}
+
+const paintWith = (sourceNodeId: string): Partial<SceneNode> => ({
+  fills: [
+    {
+      type: 'PATTERN',
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      visible: true,
+      sourceNodeId,
+      patternSpacing: { x: 0, y: 0 },
+      patternTileType: 'RECTANGULAR',
+      horizontalAlignment: 'START',
+      verticalAlignment: 'START'
+    }
+  ]
+})
+
+/** Ways a layer names a component without an instance of it. */
+const MENTIONS: Array<[string, (graph: SceneGraph, componentId: string) => Partial<SceneNode>]> = [
+  ['a pattern', (_graph, componentId) => paintWith(componentId)],
+  [
+    'a style painting a pattern',
+    (graph, componentId) => {
+      const style = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
+        name: 'Tiles',
+        sharedStyleType: 'FILL',
+        internalOnly: true,
+        ...paintWith(componentId)
+      })
+      style.source.id = '1:900'
+      return { fillStyleId: '1:900' }
+    }
+  ],
+  [
+    'an interaction changing to it',
+    (_graph, targetId) => ({
+      interactions: [
+        {
+          id: '5:1',
+          trigger: { type: 'ON_HOVER' },
+          actions: [{ type: 'LINK', navigation: 'CHANGE_TO', targetId, transition: null }]
+        }
+      ]
+    })
+  ]
+]
+
+test.each(MENTIONS)(
+  'a deleted component keeps its edits when the page using it by %s loads',
+  async (_, mention) => {
+    const graph = new SceneGraph()
+    const [parts] = graph.getPages()
+    const { id } = graph.createNode('COMPONENT', parts.id, { name: 'Tile', width: 100 })
+    graph.addPage('Empty')
+    const uses = graph.addPage('Uses')
+    graph.createNode('RECTANGLE', uses.id, { name: 'Layer', ...mention(graph, id) })
+    const editor = await openSaved(graph)
+    const tile = layer(editor.graph, 'Tile').id
+    editor.updateNodeWithUndo(tile, { width: 200 }, 'Resize')
+    await loadInternalPage(editor)
+    remove('Tile')(editor)
+    await editor.switchPage(pageNamed(editor.graph, 'Uses'))
+    expect(layers(editor.graph, 'Tile').map(({ id, width }) => [id, width])).toEqual([[tile, 200]])
+    editor.undo.undo()
+    expect(layers(editor.graph, 'Tile').map(({ id, width }) => [id, width])).toEqual([[tile, 200]])
+  }
+)

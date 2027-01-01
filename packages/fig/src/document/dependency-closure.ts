@@ -3,15 +3,8 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { idOf, parentIdOf, type SourceIndex } from '../instance-overrides/source-index'
 import { isComponentSetRecord } from '../node-change/convert'
-import {
-  changeToDependencies,
-  componentDependencies,
-  patternSourceDependencies,
-  slotContentDependencies
-} from './component/dependencies'
+import { recordDependencies } from './record-dependencies'
 import { createResourceResolver, type ResourceResolver } from './resource-reference'
-import { shaderDependencies } from './shaders/definitions'
-import { styleDependencies } from './style-dependencies'
 
 export interface SceneDependencyClosure {
   /** Live page trees plus explicitly referenced component and slot content trees. */
@@ -34,8 +27,6 @@ export interface SceneDependencyClosure {
 export interface SceneDocument {
   readonly index: SourceIndex
   readonly resolveReference: ResourceResolver
-  /** Every record's ID. */
-  readonly ids: ReadonlySet<string>
   /** The pages' records, in record order. */
   readonly pages: readonly NodeChange[]
 }
@@ -47,7 +38,6 @@ export function createSceneDocument(
   return {
     index,
     resolveReference: createResourceResolver(changes),
-    ids: new Set(index.sources.keys()),
     pages: changes.filter((node) => node.type === 'CANVAS')
   }
 }
@@ -101,7 +91,7 @@ export function collectSceneDependencies(
   /** Records read with what they depend on besides the pages, such as a variant built on demand. */
   rootIds: readonly string[] = []
 ): SceneDependencyClosure {
-  const { resolveReference, ids: availableIds } = document
+  const { resolveReference } = document
   const { sources, children } = document.index
   const contentIds = new Set<string>()
   const ancestorIds = new Set<string>()
@@ -157,35 +147,22 @@ export function collectSceneDependencies(
     if (isDeletedStyle(node)) continue
     contentIds.add(id)
     const record = whole(node)
-    const components = componentDependencies(record, resolveReference, (key) =>
-      externalPreferredKeys.add(key)
+    const { components, slotContent, others } = recordDependencies(
+      record,
+      sources,
+      resolveReference,
+      (key) => externalPreferredKeys.add(key)
     )
     for (const component of components) componentReferences.add(component)
-    const slotContent = slotContentDependencies(record)
     for (const content of slotContent) slotContentReferences.add(content)
-    const patternSources = [...patternSourceDependencies(record)].filter((source) =>
-      availableIds.has(source)
-    )
-    // A variant an interaction changes to is used too, and it may be the only sign of it in a
-    // library copy. Figma drops a link's target from the file at times, which leaves the link.
-    const changedTo = [...changeToDependencies(record)].filter(
-      (target) => sources.get(target)?.type === 'SYMBOL'
-    )
     // A page can hold more children than an engine takes arguments, so none are spread.
     for (const child of children.get(id) ?? []) {
       const childId = idOf(child)
       if (childId !== undefined) pending.push(childId)
     }
-    for (const dependency of [
-      setVariants(node),
-      styleDependencies(record, resolveReference, availableIds),
-      shaderDependencies(record, resolveReference, availableIds),
-      components,
-      slotContent,
-      patternSources,
-      changedTo
-    ])
+    for (const dependency of [setVariants(node), components, slotContent, ...others]) {
       for (const dependencyId of dependency) pending.push(dependencyId)
+    }
   }
   collectAncestors(sources, contentIds, ancestorIds, missingIds)
   return {

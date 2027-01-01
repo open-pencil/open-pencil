@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { createComponentNeeds, neededByUnloadedPages } from '#fig/document/component/needs'
+import { collectSceneDependencies, createSceneDocument } from '#fig/document/dependency-closure'
 import { createResourceResolver } from '#fig/document/resource-reference'
 import { createSourceIndex } from '#fig/instance-overrides/source-index'
 
@@ -9,6 +10,7 @@ import { guid } from '@open-pencil/test-support/fig/guid'
 
 const PARTS = 1
 const USES = 2
+const INTERNAL = 3
 const BUTTON = 10
 const ICON = 11
 const SET = 12
@@ -16,15 +18,41 @@ const SMALL = 13
 const LARGE = 14
 const UNUSED = 15
 const LAYER = 20
+const STYLE = 40
 
 const under = (parent: number) => ({ parentIndex: { guid: guid(parent), position: '!' } })
 const pattern: Paint[] = [{ type: 'PATTERN', sourceNodeId: guid(BUTTON) }]
+const patternStyle = { guid: guid(STYLE) }
+const changesToButton = [
+  {
+    id: guid(50),
+    event: { interactionType: 'ON_HOVER' },
+    actions: [
+      {
+        connectionType: 'INTERNAL_NODE',
+        navigationType: 'SWAP_STATE',
+        transitionNodeID: guid(BUTTON)
+      }
+    ]
+  }
+]
 
-/** Parts holds the components, a Button with an Icon inside among them; Uses holds `layer`. */
+/**
+ * Parts holds the components, a Button with an Icon inside among them, and the internal page a
+ * style painting with the Button; Uses holds `layer`.
+ */
 const document = (layer: Partial<NodeChange>) =>
   [
     { guid: guid(PARTS), type: 'CANVAS' },
     { guid: guid(USES), type: 'CANVAS' },
+    { guid: guid(INTERNAL), type: 'CANVAS', internalOnly: true },
+    {
+      guid: guid(STYLE),
+      type: 'FRAME',
+      styleType: 'FILL',
+      fillPaints: pattern,
+      ...under(INTERNAL)
+    },
     { guid: guid(BUTTON), type: 'SYMBOL', key: 'button', ...under(PARTS) },
     { guid: guid(30), type: 'INSTANCE', symbolData: { symbolID: guid(ICON) }, ...under(BUTTON) },
     { guid: guid(ICON), type: 'SYMBOL', ...under(PARTS) },
@@ -45,6 +73,18 @@ function needed(records: readonly NodeChange[], loadedPages: readonly number[]):
   }
   const loaded = new Set(loadedPages.map((page) => `1:${page}`))
   return [...neededByUnloadedPages(needs.needs(), loaded)].sort()
+}
+
+const componentsIn = (records: readonly NodeChange[], ids: Iterable<string>): string[] => {
+  const { sources } = createSourceIndex(records)
+  return [...ids].filter((id) => sources.get(id)?.type === 'SYMBOL').sort()
+}
+
+/** The components the page reader brings along with the page holding the layer. */
+function read(records: readonly NodeChange[]): string[] {
+  const scene = createSceneDocument(records, createSourceIndex(records))
+  const { contentIds } = collectSceneDependencies(scene, new Set([`1:${USES}`]))
+  return componentsIn(records, contentIds)
 }
 
 const swapValue = { varValue: { value: { symbolIdValue: { guid: guid(BUTTON) } } } }
@@ -80,17 +120,43 @@ test.each<[string, object]>([
     { vectorData: { styleOverrideTable: [{ fillPaints: pattern }] } }
   ],
   ['a pattern on some words', { textData: { styleOverrideTable: [{ fillPaints: pattern }] } }],
-  ['a pattern on an underline', { textDecorationFillPaints: pattern }]
+  ['a pattern on an underline', { textDecorationFillPaints: pattern }],
+  ['a pattern of its fill style', { styleIdForFill: patternStyle }],
+  ['a pattern of its stroke style', { styleIdForStrokeFill: patternStyle }],
+  [
+    'a pattern of a style on some words',
+    { textData: { styleOverrideTable: [{ styleIdForFill: patternStyle }] } }
+  ],
+  [
+    'a pattern of a style inside an instance',
+    { type: 'INSTANCE', symbolData: { symbolOverrides: [{ styleIdForFill: patternStyle }] } }
+  ],
+  ['an interaction changing to it', { prototypeInteractions: changesToButton }],
+  [
+    'an interaction inside an instance changing to it',
+    {
+      type: 'INSTANCE',
+      symbolData: { symbolOverrides: [{ prototypeInteractions: changesToButton }] }
+    }
+  ]
 ])('%s on an unloaded page needs its component and the ones inside it', (_, layer) => {
-  expect(needed(document(layer), [PARTS])).toEqual(['1:10', '1:11'])
+  const records = document(layer)
+  expect(read(records)).toEqual(['1:10', '1:11'])
+  expect(componentsIn(records, needed(records, [PARTS, INTERNAL]))).toEqual(['1:10', '1:11'])
 })
 
 test('a variant on an unloaded page needs its whole set', () => {
   const uses = document({ type: 'INSTANCE', symbolData: { symbolID: guid(SMALL) } })
-  expect(needed(uses, [PARTS])).toEqual(['1:12', '1:13', '1:14'])
+  expect(needed(uses, [PARTS, INTERNAL])).toEqual(['1:12', '1:13', '1:14'])
+})
+
+test('the note keeps no style that leads to no component', () => {
+  const records = document({ styleIdForFill: { guid: guid(41) } })
+  records.push({ guid: guid(41), type: 'FRAME', styleType: 'FILL', ...under(INTERNAL) })
+  expect(needed(records, [PARTS, INTERNAL])).toEqual([])
 })
 
 test('a loaded page needs nothing', () => {
   const uses = document({ type: 'INSTANCE', symbolData: { symbolID: guid(BUTTON) } })
-  expect(needed(uses, [PARTS, USES])).toEqual([])
+  expect(needed(uses, [PARTS, USES, INTERNAL])).toEqual([])
 })

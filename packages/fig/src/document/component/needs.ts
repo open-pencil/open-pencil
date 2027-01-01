@@ -1,16 +1,11 @@
 import { idOf, parentIdOf } from '#fig/instance-overrides/source-index'
 import { isComponentSetRecord } from '#fig/node-change/convert'
 
-import type { NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
-import { appendAll } from '@open-pencil/std/arrays'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 
+import { isDeletedStyle } from '../dependency-closure'
+import { recordDependencies } from '../record-dependencies'
 import type { ResourceResolver } from '../resource-reference'
-import { vectorStyleTable } from '../style-dependencies'
-import {
-  componentDependencies,
-  patternSourceDependencies,
-  slotContentDependencies
-} from './dependencies'
 
 /** Which components reading a document's pages builds, by GUID, found while the archive opens. */
 export interface ComponentNeeds {
@@ -19,23 +14,12 @@ export interface ComponentNeeds {
    * By page, component, or other layer records name, what reading it builds besides it. Each
    * target leads on to its own, as the dependency closure does.
    */
-  readonly targets: ReadonlyMap<string, readonly string[]>
+  readonly targets: ReadonlyMap<string, ReadonlySet<string>>
 }
 
-const hasPattern = (paints: readonly Paint[] | undefined): boolean =>
-  paints?.some((paint) => paint.type === 'PATTERN') ?? false
-
-function mayNameLayers(record: NodeChange): boolean {
-  return (
-    record.symbolData !== undefined ||
-    record.componentPropDefs !== undefined ||
-    record.componentPropAssignments !== undefined ||
-    [record, ...vectorStyleTable(record), ...(record.textData?.styleOverrideTable ?? [])].some(
-      ({ fillPaints, strokePaints, textDecorationFillPaints }) =>
-        [fillPaints, strokePaints, textDecorationFillPaints].some(hasPattern)
-    )
-  )
-}
+/** Styles and shader definitions, which hold no layers and matter for what they name alone. */
+const isDefinition = (record: NodeChange | undefined): boolean =>
+  record?.styleType !== undefined || record?.type === 'CODE_COMPONENT'
 
 const ignoreExternalPreferred = (): void => undefined
 
@@ -47,7 +31,7 @@ export function createComponentNeeds(
   sources: ReadonlyMap<string, NodeChange>,
   resolveReference: ResourceResolver
 ) {
-  const named: Array<[string, string[]]> = []
+  const named = new Map<string, string[]>()
   const holders = new Set<string>()
   const sets = new Set<string>()
 
@@ -77,38 +61,51 @@ export function createComponentNeeds(
       if (isSet || record.type === 'CANVAS' || record.type === 'SYMBOL') {
         holders.add(id)
       }
-      if (!mayNameLayers(record)) {
+      if (isDeletedStyle(record)) {
         return
       }
-      const targets = [
-        ...componentDependencies(record, resolveReference, ignoreExternalPreferred),
-        ...slotContentDependencies(record),
-        ...patternSourceDependencies(record)
-      ]
+      const { components, slotContent, others } = recordDependencies(
+        record,
+        sources,
+        resolveReference,
+        ignoreExternalPreferred
+      )
+      const targets: string[] = []
+      for (const dependency of [components, slotContent, ...others]) {
+        for (const target of dependency) {
+          targets.push(target)
+        }
+      }
       if (targets.length > 0) {
-        named.push([id, targets])
+        named.set(id, targets)
       }
     },
 
     needs(): ComponentNeeds {
-      for (const [, targets] of named) {
-        for (const target of targets) {
+      const leadsToLayers = (target: string): boolean =>
+        named.has(target) || !isDefinition(sources.get(target))
+      const leading: Array<[string, string[]]> = []
+      for (const [id, targets] of named) {
+        const kept = targets.filter(leadsToLayers)
+        if (kept.length > 0) {
+          leading.push([id, kept])
+        }
+        for (const target of kept) {
           holders.add(target)
         }
       }
-      const needs = new Map<string, string[]>()
+      const needs = new Map<string, Set<string>>()
       const need = (holder: string | undefined, targets: readonly string[]): void => {
         if (holder === undefined) {
           return
         }
-        const list = needs.get(holder)
-        if (list) {
-          appendAll(list, targets)
-        } else {
-          needs.set(holder, [...targets])
+        const held = needs.get(holder) ?? new Set<string>()
+        for (const target of targets) {
+          held.add(target)
         }
+        needs.set(holder, held)
       }
-      for (const [id, targets] of named) {
+      for (const [id, targets] of leading) {
         need(holderOf(id), targets)
       }
       for (const id of holders) {

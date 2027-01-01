@@ -3,7 +3,7 @@ import { forEachOverrideRecord } from '#fig/instance-overrides/types'
 import type { AssetRef, CodeComponentId, NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
-import { vectorStyleTable } from '../style-dependencies'
+import { styledRecords } from '../style-dependencies'
 
 interface ShaderPaint {
   type?: string
@@ -16,18 +16,13 @@ interface ShaderPaint {
  */
 function forEachShaderPaint(node: NodeChange, visit: (paint: ShaderPaint) => void): void {
   forEachOverrideRecord(node, (source) => {
-    for (const record of [
-      source,
-      ...(source.textData?.styleOverrideTable ?? []),
-      ...vectorStyleTable(source)
-    ]) {
-      const paints: ShaderPaint[] = [
-        ...(record.fillPaints ?? []),
-        ...(record.strokePaints ?? []),
-        ...(record.textDecorationFillPaints ?? []),
-        ...(record.effects ?? [])
-      ]
-      for (const paint of paints) if (paint.type === 'CUSTOM' && paint.customEffectId) visit(paint)
+    for (const record of styledRecords(source)) {
+      const { fillPaints, strokePaints, textDecorationFillPaints, effects } = record
+      for (const paints of [fillPaints, strokePaints, textDecorationFillPaints, effects]) {
+        for (const paint of (paints ?? []) as readonly ShaderPaint[]) {
+          if (paint.type === 'CUSTOM' && paint.customEffectId) visit(paint)
+        }
+      }
     }
   })
 }
@@ -36,7 +31,7 @@ function forEachShaderPaint(node: NodeChange, visit: (paint: ShaderPaint) => voi
 export function shaderDependencies(
   node: NodeChange,
   resolve: (reference: CodeComponentId) => string | undefined,
-  available: ReadonlySet<string>
+  available: Pick<ReadonlySet<string>, 'has'>
 ): Set<string> {
   const result = new Set<string>()
   forEachShaderPaint(node, (paint) => {
