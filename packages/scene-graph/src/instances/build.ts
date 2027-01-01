@@ -174,17 +174,17 @@ export function createCopy(
     applySyncedStrokeLines(source, props, (field) => Object.hasOwn(recorded, field))
   }
   const componentId = shownComponentId(graph, context.owner, path, source)
-  const claimed = instanceOverridesAt(context.owner.instanceOverrides, path)
+  // An empty path is the owner's own, whose overrides are not the layer's.
+  const claimed: ReadonlyMap<string, unknown> =
+    path.length > 0 ? instanceOverridesAt(context.owner.instanceOverrides, path) : new Map()
   const copy = graph.createNode(
     source.type,
     targetParent.id,
     {
       ...props,
       componentId,
-      interactions: shownInteractions(graph, source, componentId, path.length > 0 ? claimed : null),
-      ...(path.length > 0 && {
-        pluginData: claimedPluginData(props.pluginData ?? source.pluginData, claimed)
-      }),
+      interactions: shownInteractions(graph, source, componentId, claimed),
+      pluginData: claimedPluginData(source.pluginData, claimed),
       // A copy records no overrides; its owner holds them for every layer inside it.
       instanceOverrides: createInstanceOverrideState(),
       componentScale

@@ -93,6 +93,40 @@ function recordedAt(context: CopyScope, copy: SceneNode): ReadonlyMap<string, un
     : instanceOverridesAt(context.owner.instanceOverrides, path)
 }
 
+interface PluginDataSync {
+  overridden: ReadonlyMap<string, unknown>
+  kept: (field: string) => boolean
+  /** Whether the copy shows another component than its layer does. */
+  swapped: boolean
+}
+
+/**
+ * The plugin data a copy has once it follows `layer`, or undefined when it has that already. Each
+ * entry follows the layer's unless the owner claims it, and so do the marks only plugin data
+ * keeps, such as its icon or what it is in a listing, as the paints they belong to follow. A
+ * swapped copy shows another component, so it keeps its own beside what the owner claims.
+ */
+function syncedPluginData(
+  copy: SceneNode,
+  layer: SceneNode,
+  updates: Partial<SceneNode>,
+  { overridden, kept, swapped }: PluginDataSync
+): SceneNode['pluginData'] | undefined {
+  const followed = followedPluginData(copy, swapped ? copy : layer, overridden)
+  const marks = syncedContentMarks({
+    copy: followed ? { ...copy, pluginData: followed } : copy,
+    layer,
+    synced: {
+      fills: updates.fills ?? copy.fills,
+      strokes: updates.strokes ?? copy.strokes,
+      effects: updates.effects ?? copy.effects
+    },
+    kept,
+    swapped
+  })
+  return marks ?? followed
+}
+
 /**
  * Brings one copy's fields up to date with the layer it copies. An instance copy also takes the
  * component it shows. Returns whether its constraints placed it elsewhere than the layer.
@@ -174,23 +208,10 @@ export function syncCopy(
     sizesFromShownComponent: SIZE_FIELDS.filter((key) => effectiveSource[key] !== compChild[key]),
     recorded
   })
-  const swapped = effectiveSource !== compChild
-  // Each plugin-data entry follows the layer's unless the owner claims it. A swapped copy keeps
-  // what it has, as it keeps the marks of the component it shows.
-  const followed = swapped ? undefined : followedPluginData(instChild, compChild, overridden)
-  if (followed) updates.pluginData = followed
-  // So are the marks only plugin data keeps, such as its icon or what it is in a listing, as the
-  // paints they belong to follow. A swapped copy shows another component, so keeps its own.
-  const pluginData = syncedContentMarks({
-    copy: followed ? { ...instChild, pluginData: followed } : instChild,
-    layer: compChild,
-    synced: {
-      fills: updates.fills ?? instChild.fills,
-      strokes: updates.strokes ?? instChild.strokes,
-      effects: updates.effects ?? instChild.effects
-    },
+  const pluginData = syncedPluginData(instChild, compChild, updates, {
+    overridden,
     kept,
-    swapped
+    swapped: effectiveSource !== compChild
   })
   if (pluginData) updates.pluginData = pluginData
   Object.assign(updates, assignedFieldValues(graph, instChild, compChild))

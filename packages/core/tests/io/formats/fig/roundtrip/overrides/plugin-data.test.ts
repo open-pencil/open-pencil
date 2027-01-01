@@ -8,7 +8,7 @@ import { createFigDocumentSession, parseFigBuffer } from '@open-pencil/fig'
 import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import { EMPTY_EXPORT_RUNTIME } from '@open-pencil/fig/node-change'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph } from '@open-pencil/scene-graph'
 import { readListingPart, withListingPart } from '@open-pencil/scene-graph/behaviours'
 import { hasLayerOverride, isClaimablePluginData } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -424,4 +424,20 @@ test('a plugin override is listed, and an unchanged value is not', async () => {
   expect(expectDefined(api.getNodeById(copy.id)).getSharedPluginData('shared_demo', 'state')).toBe(
     'inner'
   )
+})
+
+test('an instance claims only the values it changes on itself, and a reset clears them', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page)
+  const pluginData = [{ pluginId: 'demo', key: 'state', value: 'same' }]
+  const placed = expectDefined(graph.createInstance(component.id, page, { pluginData }))
+  const instance = expectDefined(new FigmaAPI(graph).getNodeById(placed.id))
+  instance.setSharedPluginData('demo', 'state', 'same')
+  expect(placed.instanceOverrides.self.size).toBe(0)
+  instance.setPluginData('local', 'own')
+  instance.resetOverrides()
+  // Figma clears what was set on the instance itself (live, 2027-01-01).
+  expect(instance.getPluginData('local')).toBe('')
+  expect(instance.getSharedPluginData('demo', 'state')).toBe('same')
 })

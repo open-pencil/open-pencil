@@ -60,3 +60,15 @@ test('a claimed entry stays when the instance around it is swapped', () => {
   graph.swapInstanceComponent(instance.id, second.main.id)
   expect(values(copy())).toEqual({ a: 'Second', own: '1' })
 })
+
+test('a swapped nested instance shows a claim that arrives without its plugin data', () => {
+  const graph = new SceneGraph()
+  const [first, second] = [component(graph, 'First'), component(graph, 'Second')]
+  const card = graph.createNode('COMPONENT', graph.getPages()[0].id, { name: 'Card' })
+  graph.createInstance(first.main.id, card.id, { pluginData: [entry('a', '1')] })
+  const { copy } = placed(graph, card)
+  graph.swapInstanceComponent(copy().id, second.main.id)
+  setLayerOverride(graph, copy(), claim('own'), '2')
+  graph.syncInstances(card.id)
+  expect(values(copy())).toEqual({ a: '1', own: '2' })
+})

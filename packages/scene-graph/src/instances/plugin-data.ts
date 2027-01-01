@@ -29,8 +29,8 @@ function withValue(
   value: string | null
 ): PluginDataEntry[] {
   const at = entries.findIndex((entry) => entry.pluginId === pluginId && entry.key === key)
-  const before = at < 0 ? entries : entries.slice(0, at)
-  const after = (at < 0 ? [] : entries.slice(at)).filter(
+  const before = at === -1 ? entries : entries.slice(0, at)
+  const after = (at === -1 ? [] : entries.slice(at)).filter(
     (entry) => entry.pluginId !== pluginId || entry.key !== key
   )
   return [...before, ...(value === null ? [] : [{ pluginId, key, value }]), ...after]

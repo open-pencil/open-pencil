@@ -501,7 +501,7 @@ installPluginDataMethods<object>(FigmaNodeProxy.prototype, {
     const graph = graphOf(node)
     const layer = raw(node as ProxyThis, proxyInternals)
     if (!changed && isInstanceLayerId(layer.id)) return
-    const claimed = changedPluginDataFields(layer.pluginData, pluginData)
+    const claimed = changed ? changedPluginDataFields(layer.pluginData, pluginData) : []
     graph.updateNode(layer.id, { pluginData })
     recordInstanceOverride(graph, layer.id, claimed)
   }
