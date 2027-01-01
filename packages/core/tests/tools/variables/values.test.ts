@@ -110,8 +110,9 @@ describe('set_variable with a name', () => {
     expect(primary.valuesByMode[mode]).toMatchObject({ r: 0, g: 1, b: 0 })
   })
 
-  test('an invalid or duplicate name is refused', () => {
-    const { primary, figma } = colors()
+  test('an invalid or duplicate name is refused, and a value given with it is not written', () => {
+    const { primary, mode, figma } = colors()
+    const before = structuredClone(primary.valuesByMode)
     for (const [name, message] of [
       ['', 'name cannot be empty'],
       ['a.b', 'invalid variable name'],
@@ -119,7 +120,11 @@ describe('set_variable with a name', () => {
       ['color/secondary', 'duplicate variable name']
     ]) {
       expect(() => setVariable.execute(figma, { id: primary.id, name })).toThrow(message)
+      expect(() =>
+        setVariable.execute(figma, { id: primary.id, name, mode, value: '#00ff00' })
+      ).toThrow(message)
     }
+    expect(primary.valuesByMode).toEqual(before)
     expect(primary.name).toBe('color/primary')
   })
 

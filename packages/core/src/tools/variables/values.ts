@@ -20,6 +20,7 @@ import { graphOf } from '#core/figma-api/graph'
 import { figmaEasing, isFigmaEasingType } from '#core/figma-api/variables/easing'
 import {
   assertLocal,
+  assertVariableName,
   type FigmaVariable,
   writeVariableValue
 } from '#core/figma-api/variables/variable'
@@ -191,7 +192,11 @@ export const setVariable = defineTool({
       return { id, name }
     }
     if (mode === undefined) return { error: 'Give the mode the value is for' }
-    const written = writeMode(graphOf(figma), variable, mode, args)
+    const graph = graphOf(figma)
+    // The name is checked first, so a refused one leaves the value as it was.
+    if (name !== undefined)
+      assertVariableName(graph, 'set_name', name, variable.variableCollectionId, id)
+    const written = writeMode(graph, variable, mode, args)
     if ('error' in written) return written
     if (name === undefined) return { id, mode, ...written }
     variable.name = name

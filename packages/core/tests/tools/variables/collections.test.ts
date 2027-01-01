@@ -114,6 +114,16 @@ describe('update_collection', () => {
     expect(gap.valuesByMode).toEqual({ [collection.defaultModeId]: 8 })
   })
 
+  test('a mode that replaces the default keeps the CSS the default held', async () => {
+    const { collection, gap, light, update } = theme()
+    gap.expressions = { [light]: { css: 'clamp(1rem, 4vw, 2rem)', resolved: 8 } }
+    await update({ add_modes: ['Dark'], delete_modes: [light] })
+    expect(gap.expressions[collection.defaultModeId]).toEqual({
+      css: 'clamp(1rem, 4vw, 2rem)',
+      resolved: 8
+    })
+  })
+
   test('a mode edit that cannot be made changes nothing else in the call', async () => {
     const { collection, update, modes } = theme()
     expect(await update({ name: 'Brand', delete_modes: ['Light'] })).toEqual({

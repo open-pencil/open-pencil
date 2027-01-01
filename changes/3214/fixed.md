@@ -1,0 +1,1 @@
+- Adding or duplicating a variable mode keeps the CSS written for its variables, such as `clamp(1rem, 4vw, 2rem)`.
