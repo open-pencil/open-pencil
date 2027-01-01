@@ -1,0 +1,1 @@
+- Instances keep their aspect lock setting across `.fig` saves, and syncing a component preserves the space its text fills in each instance.
