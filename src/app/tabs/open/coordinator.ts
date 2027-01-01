@@ -65,7 +65,7 @@ export function createPendingFileOpen(
 type PendingOpen = ReturnType<typeof createPendingFileOpen>
 
 export function createFileOpenCoordinator() {
-  const pending: PendingOpen[] = []
+  const pending = new Set<PendingOpen>()
   let decisionTail = Promise.resolve()
 
   async function decide<T>(operation: () => Promise<T>): Promise<T> {
@@ -85,18 +85,19 @@ export function createFileOpenCoordinator() {
   async function findPending(identity: DocumentSourceIdentity): Promise<PendingOpen | null> {
     if (!hasFileIdentity(identity)) return null
     for (const candidate of pending) {
-      if (await fileIdentitiesMatch(candidate.identity, identity)) return candidate
+      if ((await fileIdentitiesMatch(candidate.identity, identity)) && pending.has(candidate)) {
+        return candidate
+      }
     }
     return null
   }
 
   function add(entry: PendingOpen) {
-    pending.push(entry)
+    pending.add(entry)
   }
 
   function remove(entry: PendingOpen) {
-    const index = pending.indexOf(entry)
-    if (index !== -1) pending.splice(index, 1)
+    pending.delete(entry)
   }
 
   return { add, decide, findPending, remove }

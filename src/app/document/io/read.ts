@@ -16,6 +16,7 @@ import { readFileModified } from '@/app/document/io/source/modified'
 import type { NamedDocumentState, OpenFileOptions } from '@/app/document/io/state'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
+import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
 import { toast, type ToastAction } from '@/app/shell/ui'
 
 type ReloadActionsOptions = {
@@ -24,6 +25,8 @@ type ReloadActionsOptions = {
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
   hasUnsavedChanges: () => boolean
+  getDocumentRevision: () => number
+  getLastWriteTime: () => number
   whenSavesSettled: () => Promise<void>
   /** `modified` is the file's time, read before its bytes. */
   markDocumentSaved: (modified: number | null) => void
@@ -83,7 +86,7 @@ export function createOpenActions({
       toast.error(
         notificationMessages.get().openFileFailed({
           name: file.name,
-          error: errorMessage(e)
+          error: openFailureMessage(e)
         }),
         viewDiagnosticsAction()
       )
@@ -97,7 +100,7 @@ export function createOpenActions({
 
 /** The document moved to another file, or was edited, while a reload was reading the one it had. */
 class ReloadSupersededError extends Error {
-  constructor() {
+  constructor(readonly offerAgain: boolean) {
     super('The document changed while its file was read')
     this.name = 'ReloadSupersededError'
   }
@@ -109,6 +112,8 @@ export function createReloadActions({
   getFilePath,
   getFileHandle,
   hasUnsavedChanges,
+  getDocumentRevision,
+  getLastWriteTime,
   whenSavesSettled,
   markDocumentSaved,
   preparationController
@@ -198,6 +203,8 @@ export function createReloadActions({
     let succeeded = false
     try {
       const snapshot = captureReloadState(state)
+      const revision = getDocumentRevision()
+      const lastWriteTime = getLastWriteTime()
       // A large document does not fit in a page twice: the open one's reader worker stops first,
       // and it keeps loading pages and writing its archive from the copy this thread holds.
       stopFigReaderWorker(editor.graph)
@@ -210,14 +217,26 @@ export function createReloadActions({
         fileHandle: handle,
         signal: load.signal
       })
-      // A save to another file meanwhile, as Save As, leaves the document attached to that one.
-      if (!imported || !isCurrent()) {
+      // A reload that keeps the open document still ends as completed: the tab holds a real
+      // document, so a save waiting for the reload runs, and asks before replacing a changed file.
+      if (!imported) {
+        succeeded = true
+        return
+      }
+      // A save meanwhile moved the document to another file, as Save As does, or wrote this one.
+      if (!isCurrent() || getLastWriteTime() !== lastWriteTime) {
+        editor.releaseGraphResources(imported)
         succeeded = true
         return
       }
       await applyImportedDocument(editor, imported, load, {
         beforeReplace: () => {
-          if (!isCurrent() || (keepEdits && hasUnsavedChanges())) throw new ReloadSupersededError()
+          if (!isCurrent() || getLastWriteTime() !== lastWriteTime) {
+            throw new ReloadSupersededError(false)
+          }
+          if ((keepEdits || getDocumentRevision() !== revision) && hasUnsavedChanges()) {
+            throw new ReloadSupersededError(true)
+          }
         },
         // Saved as read, before its shaders are drawn and the page it showed loads: an edit made
         // meanwhile, such as a page rename, is not in the file, and a save notes its own time.
@@ -230,7 +249,7 @@ export function createReloadActions({
       if (load.signal.aborted) return
       if (error instanceof ReloadSupersededError) {
         succeeded = true
-        if (file.isCurrent()) offerReload()
+        if (error.offerAgain && file.isCurrent()) offerReload()
         return
       }
       const diagnostic = describeDiagnosticError(error)
@@ -248,7 +267,7 @@ export function createReloadActions({
       toast.error(
         notificationMessages.get().openFileFailed({
           name: state.documentName,
-          error: errorMessage(error)
+          error: openFailureMessage(error)
         }),
         viewDiagnosticsAction()
       )

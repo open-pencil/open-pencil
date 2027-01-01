@@ -8,6 +8,7 @@ import type {
   MotionTimeline
 } from '@open-pencil/scene-graph/motion'
 
+import { ownTurn } from '../turn'
 import { layerAnimationPlan, type AnimationTarget, type StyleOf } from './plan'
 
 /** The CSS timing function of the stretch that arrives at `keyframe`. */
@@ -58,7 +59,7 @@ export const CSS_ANIMATION: AnimationTarget = {
   transform(node, { transform: { x, y, rotation, scaleX, scaleY }, trim }) {
     return {
       translate: `${round(x)}px ${round(y)}px`,
-      rotate: `${round(node.rotation + rotation)}deg`,
+      rotate: `${round(ownTurn(node) + rotation)}deg`,
       scale: `${round(scaleX)} ${round(scaleY)}`,
       'stroke-dasharray': trimDashes(trim?.start ?? 0, trim?.end ?? 1)
     }

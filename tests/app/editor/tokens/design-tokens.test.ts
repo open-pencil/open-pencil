@@ -5,6 +5,7 @@ import { strToU8, zipSync } from 'fflate'
 import {
   isDesignMarkdownFileName,
   isDesignTokenFileName,
+  MAX_UNPACKED_BYTES,
   readDesignTokenImport
 } from '@/app/editor/tokens/design-tokens'
 
@@ -26,6 +27,19 @@ function pickedFile(name: string, content: string, relativePath = ''): File {
   const file = new File([content], name, { type: 'application/json' })
   Object.defineProperty(file, 'webkitRelativePath', { value: relativePath })
   return file
+}
+
+/**
+ * `archive` with every entry declaring that it unpacks to `bytes`, which its central directory
+ * records at +24 of each header (signature 0x02014b50).
+ */
+function declaringUnpackedSize(archive: Uint8Array, bytes: number): Uint8Array<ArrayBuffer> {
+  const copy = Uint8Array.from(archive)
+  const view = new DataView(copy.buffer)
+  for (let offset = 0; offset + 4 <= copy.byteLength; offset++) {
+    if (view.getUint32(offset, true) === 0x02014b50) view.setUint32(offset + 24, bytes, true)
+  }
+  return copy
 }
 
 describe('readDesignTokenImport', () => {
@@ -74,6 +88,19 @@ describe('readDesignTokenImport', () => {
     ])
 
     expect(bundle.collections.map((collection) => collection.name)).toEqual(['Primitive'])
+  })
+
+  test('a zip whose token files unpack past the limit together is refused', async () => {
+    const mode = strToU8(JSON.stringify(primitiveMode))
+    const archive = declaringUnpackedSize(
+      zipSync({ 'one.tokens.json': mode, 'two.tokens.json': mode }),
+      MAX_UNPACKED_BYTES / 2 + 1
+    )
+    const refused = await readDesignTokenImport([new File([archive], 'tokens.zip')]).then(
+      () => null,
+      (error: unknown) => error
+    )
+    expect(refused).toBeInstanceOf(Error)
   })
 
   test('Markdown picked on its own reads as a DESIGN.md', async () => {

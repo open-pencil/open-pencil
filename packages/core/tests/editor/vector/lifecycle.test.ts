@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { createEditor } from '@open-pencil/core'
 import { handleVisibleVertices } from '@open-pencil/core/vector'
 import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
+import { colorToFill } from '@open-pencil/scene-graph/color'
 import { expectDefined } from '@open-pencil/test-support/assert'
 const TRIANGLE: VectorNetwork = {
   vertices: [
@@ -85,6 +86,31 @@ test('commits the open path before opening another, and keeps it open when opene
   editor.enterNodeEditMode(second.id)
   expect(editor.state.nodeEditState?.nodeId).toBe(second.id)
   expect(editor.graph.getNode(first.id)?.width).toBe(120)
+})
+
+test('keeps the paints and paint style of each region while the path is edited', () => {
+  const editor = createEditor()
+  const fills = [colorToFill({ r: 1, g: 0, b: 0, a: 1 })]
+  const vector = editor.graph.createNode('VECTOR', editor.state.currentPageId, {
+    width: 100,
+    height: 50,
+    vectorNetwork: {
+      ...TRIANGLE,
+      regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2]], fills, fillStyleId: 'S:red' }]
+    }
+  })
+  const region = () => editor.graph.getNode(vector.id)?.vectorNetwork?.regions[0]
+
+  editor.enterNodeEditMode(vector.id)
+  expectDefined(editor.state.nodeEditState?.vertices[0]).x -= 20
+  editor.exitNodeEditMode(true)
+  expect(editor.graph.getNode(vector.id)?.width).toBe(120)
+  expect(region()).toMatchObject({ fills, fillStyleId: 'S:red' })
+
+  editor.enterNodeEditMode(vector.id)
+  editor.nodeEditAddVertex(30, 0)
+  editor.exitNodeEditMode(true)
+  expect(region()).toMatchObject({ loops: [[0, 3, 1, 2]], fills, fillStyleId: 'S:red' })
 })
 
 test('does not open a library layer, which changes in its library', () => {

@@ -2,6 +2,7 @@ import type { Editor } from '@open-pencil/core'
 import { connectorScreenEnds } from '@open-pencil/core/geometry'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
+import { onlySelectedConnector } from '#vue/shared/input/connector/selected'
 import type { DragState } from '#vue/shared/input/types'
 
 /** How near a connector's end handle the pointer picks it, in screen pixels. */
@@ -14,16 +15,14 @@ export function connectorEndAt(
   sy: number
 ): { connectorId: string; end: 'connectorStart' | 'connectorEnd' } | null {
   const { state } = editor
-  if (state.selectedIds.size !== 1) return null
-  const [id] = state.selectedIds
-  const connector = editor.graph.getNode(id)
-  if (connector?.type !== 'CONNECTOR' || connector.locked) return null
+  const connector = onlySelectedConnector(editor)
+  if (!connector) return null
   const ends = connectorScreenEnds(editor.graph, connector, state, state.rotationPreview)
   if (!ends) return null
   const near = (point: Vector) =>
     Math.hypot(point.x - sx, point.y - sy) <= CONNECTOR_HANDLE_HIT_RADIUS
-  if (near(ends.end)) return { connectorId: id, end: 'connectorEnd' }
-  if (near(ends.start)) return { connectorId: id, end: 'connectorStart' }
+  if (near(ends.end)) return { connectorId: connector.id, end: 'connectorEnd' }
+  if (near(ends.start)) return { connectorId: connector.id, end: 'connectorStart' }
   return null
 }
 

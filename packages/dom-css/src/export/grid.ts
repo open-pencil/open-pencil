@@ -35,6 +35,27 @@ export function addGridContainer(
     style['align-content'] = 'start'
 }
 
+const CELL_ALIGN = { MIN: 'start', CENTER: 'center', MAX: 'end' } as const
+
+/**
+ * Where a layer sits in its cell on each axis it does not fill. CSS stretches an item with no size
+ * of its own, so one that hugs its content says it starts the cell.
+ */
+export function addCellAlignment(
+  style: DesignStyleDeclaration,
+  node: SceneNode,
+  fills: (axis: 'width' | 'height') => boolean
+): void {
+  for (const [axis, property, align] of [
+    ['width', 'justify-self', node.gridChildHorizontalAlign],
+    ['height', 'align-self', node.gridChildVerticalAlign]
+  ] as const) {
+    if (fills(axis)) continue
+    if (align !== 'AUTO') style[property] = CELL_ALIGN[align]
+    else if (!Object.hasOwn(style, axis)) style[property] = 'start'
+  }
+}
+
 /** A span sets the whole placement, so the start follows it. */
 export function addGridPlacement(style: DesignStyleDeclaration, node: SceneNode): void {
   const position = node.gridPosition

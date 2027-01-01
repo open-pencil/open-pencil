@@ -111,3 +111,4 @@ export {
 } from './viewport'
 export { shadowSpread, shadowSpreadBlocker } from './shadows'
 export type { ShadowSpreadBlocker } from './shadows'
+export { absoluteRenderBounds } from './render-bounds'

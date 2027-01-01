@@ -8,6 +8,7 @@
   "copiedProperties": "已复制属性。",
   "pngClipboardUnavailable": "此浏览器不支持将 PNG 导出到剪贴板。",
   "openFileFailed": "无法打开“{name}”：{error}",
+  "fileTooLargeForMemory": "文件大小为 {size}，超出了可用内存。请关闭其他文档或程序后重试。",
   "openTourFailed": "无法打开导览：{error}",
   "viewDiagnostics": "查看诊断",
   "importedDOMCSS": "已导入 DOM/CSS 文档。",

@@ -1,0 +1,1 @@
+export { createFontRoutes } from './routes'

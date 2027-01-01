@@ -77,6 +77,7 @@ describe('Tauri document IO helpers', () => {
   test('reads reload source bytes through plugin-fs', async () => {
     const fixture = await Bun.file(repoPath('tests/fixtures/circle-text.fig')).arrayBuffer()
     await mockTauriIPC((cmd, args) => {
+      if (cmd === 'plugin:fs|stat') return { ...EMPTY_FILE_INFO, size: fixture.byteLength }
       expect(cmd).toBe('plugin:fs|read_file')
       expect(args).toEqual({ path: '/tmp/document.fig', options: undefined })
       return [...new Uint8Array(fixture)]
@@ -88,6 +89,20 @@ describe('Tauri document IO helpers', () => {
     })
 
     expect(document?.getPages().length).toBeGreaterThan(0)
+  })
+
+  test('refuses to reload a file past 4 GiB without reading it', async () => {
+    const calls: string[] = []
+    await mockTauriIPC((cmd) => {
+      calls.push(cmd)
+      return cmd === 'plugin:fs|stat' ? { ...EMPTY_FILE_INFO, size: 2 ** 32 } : [80, 75]
+    })
+
+    await expect(
+      readReloadSource({ filePath: '/tmp/document.fig', fileHandle: null })
+    ).rejects.toThrow()
+
+    expect(calls).toEqual(['plugin:fs|stat'])
   })
 
   test('writes beside the file in gathered raw chunks and moves the copy over it once complete', async () => {

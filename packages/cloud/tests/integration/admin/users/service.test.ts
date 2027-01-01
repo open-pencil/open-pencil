@@ -17,9 +17,6 @@ function complete(): Promise<void> {
 function authAdapter() {
   return {
     schemaVersion: 'test',
-    async banUser() {
-      return complete()
-    },
     async unbanUser() {
       return complete()
     },
@@ -147,9 +144,7 @@ describe('deployment admin user safety', () => {
         ])
         .execute()
       const service = createAdminUserService(runtime.database, authAdapter())
-      await expect(service.ban(new Headers(), ADMIN_ID, ADMIN_ID)).rejects.toThrow(
-        'cannot ban themselves'
-      )
+      await expect(service.ban(ADMIN_ID, ADMIN_ID)).rejects.toThrow('cannot ban themselves')
       await expect(service.setAdmin(new Headers(), 'other-admin', ADMIN_ID, false)).rejects.toThrow(
         'last deployment administrator'
       )

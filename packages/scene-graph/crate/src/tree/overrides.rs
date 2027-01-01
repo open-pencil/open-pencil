@@ -15,9 +15,10 @@ use open_pencil_fig::expand::{FieldFilter, OccurrenceId, Source as Entry, Step};
 use open_pencil_fig::index::{NO_GUID, NONE, guid_string};
 use open_pencil_fig::model::NodeChange;
 use open_pencil_fig::{Properties, properties::Claim};
+use typed_index_collections::TiSlice;
 
 use super::naming::SEPARATOR;
-use super::{LayerId, Links, Place, Source, Tree};
+use super::{LayerId, LayerRecords, Links, Place, Source, Tree};
 use crate::bindings::{Target, claimed_targets};
 use crate::convert::PropertyField;
 use crate::records::id_of;
@@ -80,7 +81,7 @@ pub struct Overrides {
 
 struct Recorder<'t, 'd> {
     tree: &'t Tree<'d>,
-    links: &'t [Links],
+    links: &'t TiSlice<LayerId, Links>,
     /// Every layer by its id.
     ids: HashMap<&'t str, LayerId>,
     recorded: HashMap<LayerId, Overrides>,
@@ -88,7 +89,8 @@ struct Recorder<'t, 'd> {
 
 pub(super) fn overrides(
     tree: &Tree<'_>,
-    links: &[Links],
+    records: &LayerRecords<'_>,
+    links: &TiSlice<LayerId, Links>,
 ) -> open_pencil_fig::Result<HashMap<LayerId, Overrides>> {
     let mut recorder = Recorder {
         tree,
@@ -96,8 +98,8 @@ pub(super) fn overrides(
         ids: tree.ids().map(|at| (tree[at].id.as_str(), at)).collect(),
         recorded: HashMap::new(),
     };
-    for part in 0..tree.parts.len() {
-        recorder.part(part)?;
+    for (part, fields) in records.parts().iter().enumerate() {
+        recorder.part(part, fields)?;
     }
     // The layer a copy copies depends on the swaps around it, and a layer comes before those in it.
     for layer in tree.ids() {
@@ -172,10 +174,9 @@ impl Recorder<'_, '_> {
     }
 
     /// Records what one expansion's owners set on the layers it made.
-    fn part(&mut self, part: usize) -> open_pencil_fig::Result<()> {
+    fn part(&mut self, part: usize, properties: &Properties<'_>) -> open_pencil_fig::Result<()> {
         let tree = self.tree;
         let expansion = &tree.parts[part].expansion;
-        let properties = tree.document.properties(expansion)?;
         for occurrence in expansion.occurrences.keys() {
             let place = Place { part, occurrence };
             let Some(layer) = tree.layer_at(place) else {
@@ -210,7 +211,7 @@ impl Recorder<'_, '_> {
                 }
             }
             if claimed {
-                self.claims(&properties, place, layer)?;
+                self.claims(properties, place, layer)?;
             }
         }
         Ok(())
@@ -227,7 +228,7 @@ impl Recorder<'_, '_> {
                 .iter()
                 .find(|definition| definition.id == property && definition.parent != NO_GUID)
         });
-        let assignments = &self.links[layer.0].component_property_assignments;
+        let assignments = &self.links[layer].component_property_assignments;
         let own = guid_string(property);
         copied
             .filter(|_| !assignments.contains_key(&own))
@@ -305,23 +306,20 @@ impl Recorder<'_, '_> {
     /// assignment: layers that are not copies, or none where the component's layer assigns some
     /// (`recordOwnedSlots`).
     fn owned_slot(&mut self, frame: LayerId) {
-        let references = &self.links[frame.0].component_property_references;
+        let references = &self.links[frame].component_property_references;
         let slot = references
             .iter()
             .find(|reference| reference.field == PropertyField::SlotContent);
         let Some(slot) = slot.map(|reference| &reference.property_id) else {
             return;
         };
-        let mut above = self.tree[frame].parent;
-        while let Some(layer) = above
-            && !self.is_instance(layer)
-        {
-            above = self.tree[layer].parent;
-        }
-        let Some(holder) = above else { return };
+        let mut above = self.tree.ancestors(frame).skip(1);
+        let Some(holder) = above.find(|&layer| self.is_instance(layer)) else {
+            return;
+        };
         let owner = self.tree[holder].owner;
         let assigns = |layer: LayerId| {
-            self.links[layer.0]
+            self.links[layer]
                 .component_property_assignments
                 .contains_key(slot)
         };

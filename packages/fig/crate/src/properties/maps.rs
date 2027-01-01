@@ -63,19 +63,20 @@ pub fn bindings(node: &NodeChange) -> Vec<Binding> {
     unkeyed
 }
 
+/// The binding kept at a place `bindings` gave.
+pub fn binding(node: &NodeChange, Binding { parameters, entry }: Binding) -> &VariableDataMapEntry {
+    let map = if parameters {
+        node.parameter_consumption_map()
+    } else {
+        node.variable_consumption_map()
+    };
+    &entries(map)[entry]
+}
+
 /// A layer's variable bindings, as `bindings` finds them.
 pub fn consumption(node: &NodeChange) -> Vec<&VariableDataMapEntry> {
-    bindings(node)
-        .into_iter()
-        .map(|Binding { parameters, entry }| {
-            let map = if parameters {
-                node.parameter_consumption_map()
-            } else {
-                node.variable_consumption_map()
-            };
-            &entries(map)[entry]
-        })
-        .collect()
+    let found = bindings(node).into_iter();
+    found.map(|at| binding(node, at)).collect()
 }
 
 /// The parameter map a layer leaves on what it lands on: the bindings below it with its own
