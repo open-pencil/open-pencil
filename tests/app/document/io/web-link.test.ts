@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from 'bun:test'
 
 import { FigFileTooLargeError } from '@open-pencil/core/io/formats/fig'
 import { createDeferred } from '@open-pencil/std/async'
+import { asDouble } from '@open-pencil/test-support/doubles'
 import { localeSetting } from '@open-pencil/vue/i18n'
 
 import {
@@ -10,10 +11,12 @@ import {
   parseWebOpenParams,
   withoutWebLinkParams
 } from '@/app/document/io/web-link'
+import type { FocusStore } from '@/app/editor/selection/focus'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
 
 const RAW = 'https://raw.githubusercontent.com/o/r/master/design/hikyo.pen'
+const linkedDocument = asDouble<FocusStore>({ state: { currentPageId: 'linked' } })
 
 describe('parseWebOpenParams', () => {
   test('accepts an https .pen URL with a node', () => {
@@ -100,15 +103,19 @@ describe('parseWebOpenParams', () => {
 describe('openWebLink', () => {
   const target = { file: new URL(RAW), node: 'Button/Large/Default' }
 
-  test('selects the node after the document opens', async () => {
-    const open = mock(async (): Promise<void> => undefined)
+  test('selects the node in the returned document after it opens', async () => {
+    const opened = createDeferred<FocusStore>()
+    const open = mock(() => opened.promise)
     const selectByName = mock(() => true)
     const notices: string[] = []
 
-    await openWebLink(target, { selectByName, notify: (m) => notices.push(m) }, { open })
+    const link = openWebLink(target, { selectByName, notify: (m) => notices.push(m) }, { open })
 
     expect(open).toHaveBeenCalledWith(target.file)
-    expect(selectByName).toHaveBeenCalledWith('Button/Large/Default')
+    expect(selectByName).not.toHaveBeenCalled()
+    opened.resolve(linkedDocument)
+    await link
+    expect(selectByName).toHaveBeenCalledWith(linkedDocument, 'Button/Large/Default')
     expect(notices).toEqual([])
   })
 
@@ -137,7 +144,7 @@ describe('openWebLink', () => {
   })
 
   test('notifies with the host, not the whole link, when the fetch fails', async () => {
-    const open = mock(async (): Promise<void> => {
+    const open = mock(async () => {
       throw new Error('Failed to fetch')
     })
     const selectByName = mock(() => true)
@@ -165,7 +172,7 @@ describe('openWebLink', () => {
   })
 
   test('reports a failed layer search as an error, not a missing layer', async () => {
-    const open = mock(async (): Promise<void> => undefined)
+    const open = mock(async () => linkedDocument)
     const notices: [string, string][] = []
 
     await openWebLink(
@@ -185,7 +192,7 @@ describe('openWebLink', () => {
   })
 
   test('notifies when the node is missing', async () => {
-    const open = mock(async (): Promise<void> => undefined)
+    const open = mock(async () => linkedDocument)
     const notices: string[] = []
 
     await openWebLink(
@@ -204,8 +211,9 @@ describe('openWebLinkFromLocation', () => {
 
   test('strips the params before the document is fetched', async () => {
     const order: string[] = []
-    const open = mock(async (): Promise<void> => {
+    const open = mock(async () => {
       order.push('open')
+      return linkedDocument
     })
 
     await openWebLinkFromLocation(
@@ -219,7 +227,7 @@ describe('openWebLinkFromLocation', () => {
   })
 
   test('strips a refused link too, and opens nothing', async () => {
-    const open = mock(async (): Promise<void> => undefined)
+    const open = mock(async () => linkedDocument)
     const strip = mock(() => undefined)
 
     await openWebLinkFromLocation(
@@ -234,7 +242,7 @@ describe('openWebLinkFromLocation', () => {
   })
 
   test('does nothing at all when neither param is present', async () => {
-    const open = mock(async (): Promise<void> => undefined)
+    const open = mock(async () => linkedDocument)
     const strip = mock(() => undefined)
 
     await openWebLinkFromLocation(
