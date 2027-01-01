@@ -227,7 +227,8 @@ export function openCollabRoom({
       followsRoom = true
       // Pages loaded meanwhile settle with the room first, as they came before the edits made
       // to their layers, and before the file's other layers leave.
-      for (const load of sync.takeHeldBackLoads()) syncFileLoad(load)
+      const load = sync.takeHeldBackLoad()
+      if (load) syncFileLoad(load)
       suppressGraphSync = true
       try {
         // What the person drew while the room loaded is theirs; the rest is the file's copy.

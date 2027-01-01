@@ -5,7 +5,13 @@ import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { readPage, type YNodes } from './shared-tree/fields'
-import { createLocalEdit, isLocalEditEmpty, pageOf, type LocalEdit } from './shared-tree/sync'
+import {
+  createLocalEdit,
+  isLocalEditEmpty,
+  mergeLocalEdit,
+  pageOf,
+  type LocalEdit
+} from './shared-tree/sync'
 
 /**
  * Layers an editor loaded from its file while it follows a room, as a page opened from a large
@@ -24,6 +30,13 @@ export interface FileLoad {
 
 export function createFileLoad(): FileLoad {
   return { edit: createLocalEdit(), created: new Set(), pages: new Set() }
+}
+
+/** Adds what `load` brought to `into`, as one load of both would have. */
+export function mergeFileLoad(into: FileLoad, load: FileLoad): void {
+  mergeLocalEdit(into.edit, load.edit)
+  for (const id of load.created) into.created.add(id)
+  for (const page of load.pages) into.pages.add(page)
 }
 
 export function isFileLoadEmpty(load: FileLoad): boolean {
