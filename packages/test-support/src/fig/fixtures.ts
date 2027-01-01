@@ -1,11 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { collectAllNodes } from '#test-support/fig/traversal'
 import { FIXTURES, readFixtureArrayBuffer } from '#test-support/paths'
+import { collectAllNodes } from '#test-support/traversal'
 import * as v from 'valibot'
 
-import { parseFigFile, type ParseFigFileOptions } from '@open-pencil/core/io/formats/fig'
+import {
+  exportFigFile,
+  parseFigFile,
+  type ParseFigFileOptions
+} from '@open-pencil/core/io/formats/fig'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 export const VALID_NODE_TYPES = new Set<string>([
@@ -46,6 +50,14 @@ export async function parseFixture(
   options?: ParseFigFileOptions
 ): Promise<SceneGraph> {
   return parseFigFile(readFixtureArrayBuffer(name), options)
+}
+
+/** `graph` saved as a `.fig` file and opened again. */
+export async function reopenFig(
+  graph: SceneGraph,
+  options?: ParseFigFileOptions
+): Promise<SceneGraph> {
+  return parseFigFile((await exportFigFile(graph)).slice().buffer, options)
 }
 
 export async function parseGoldPreviewFixture(): Promise<{

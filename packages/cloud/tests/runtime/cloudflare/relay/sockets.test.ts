@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 
-import { asDouble } from '#cloud-tests/helpers/doubles'
 import {
   connectTestClient,
   memoryStateStore,
@@ -17,6 +16,7 @@ import { readRelayPeerState, type RelayPeerState } from '#cloud/server/collabora
 import * as Y from 'yjs'
 
 import { COLLAB_ACTIONS } from '@open-pencil/collab'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 const documentId = crypto.randomUUID()
 const room = { documentId, roomEpoch: 0 }

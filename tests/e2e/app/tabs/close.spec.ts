@@ -1,11 +1,9 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 test('keyboard switches document tabs and middle-click closes an inactive tab', async ({
   page
 }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.getByTestId('tabbar-new').click()
   const tabs = page.getByTestId('tabbar-tab')
   await tabs.first().focus()
@@ -18,8 +16,7 @@ test('keyboard switches document tabs and middle-click closes an inactive tab', 
 })
 
 test('closing an inactive document tab does not select it', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
+  await openEditor(page)
   await page.getByTestId('tabbar-new').click()
   const tabs = page.getByRole('tablist').filter({ has: page.getByTestId('tabbar-tab') })
   await expect(tabs.getByRole('tab')).toHaveCount(2)

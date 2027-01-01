@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { encodeArchive } from '#core-tests/helpers/fig/archive'
-import { layerNamed, recordsOf } from '#core-tests/helpers/fig/patch'
+import { recordsOf } from '#core-tests/helpers/fig/patch'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
@@ -10,6 +10,8 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import type { Interaction } from '@open-pencil/scene-graph/interactions'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { firstUnclaimedLocalId } from '#core/io/formats/fig/export/setup'
 
@@ -29,9 +31,6 @@ const removed = (localID: number) => ({ id: { sessionID: 5, localID }, isDeleted
 
 const urls = (node: SceneNode) =>
   node.interactions.map(({ actions: [action] }) => (action.type === 'URL' ? action.url : null))
-
-const reopen = async (graph: SceneGraph) =>
-  parseFigFile((await exportFigFile(graph)).slice().buffer)
 
 /** A placed button whose label does two things, and the instance's copy of the label. */
 function placed(graph: SceneGraph) {
@@ -111,7 +110,7 @@ describe('interactions of a layer in an instance', () => {
     })
     const graph = await parseFigFile(encodeArchive(parsed).slice().buffer)
     expect(urls(placed(graph).label)).toEqual(['b2', 'c'])
-    expect(urls(placed(await reopen(graph)).label)).toEqual(['b2', 'c'])
+    expect(urls(placed(await reopenFig(graph)).label)).toEqual(['b2', 'c'])
 
     // Back to what the component does, the instance claims nothing.
     const { label: copy, source } = placed(graph)
@@ -183,7 +182,7 @@ describe('interactions of a layer in an instance', () => {
     expect(claim?.prototypeInteractions).toMatchObject([
       { event: {}, actions: [{ transitionNodeID: { sessionID: 1, localID: 9000 } }] }
     ])
-    expect(placed(await reopen(graph)).label.interactions).toEqual([link('1:9000')])
+    expect(placed(await reopenFig(graph)).label.interactions).toEqual([link('1:9000')])
   })
 
   test('are the instance’s own on the instance itself', async () => {
@@ -192,7 +191,7 @@ describe('interactions of a layer in an instance', () => {
     change(component.id, [open(8, 'main')])
     graph.updateNode(instance.id, { interactions: [] })
     recordInstanceOverride(graph, instance.id, ['interactions'])
-    const reopened = await reopen(graph)
+    const reopened = await reopenFig(graph)
     expect(urls(placed(reopened).instance)).toEqual([])
     placed(reopened).change(placed(reopened).component.id, [open(8, 'main2'), open(9, 'new')])
     expect(urls(placed(reopened).instance)).toEqual(['new'])

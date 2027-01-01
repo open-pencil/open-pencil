@@ -1,15 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 describe('absolute position cache', () => {
   test('cached result matches uncached computation', () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), { name: 'F', x: 100, y: 200 })
+    const frame = graph.createNode('FRAME', firstPageId(graph), { name: 'F', x: 100, y: 200 })
     const child = graph.createNode('RECTANGLE', frame.id, { name: 'R', x: 10, y: 20 })
 
     const first = graph.getAbsolutePosition(child.id)
@@ -22,7 +19,7 @@ describe('absolute position cache', () => {
 
   test('cache invalidated after node position change', () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), { name: 'F', x: 50, y: 50 })
+    const frame = graph.createNode('FRAME', firstPageId(graph), { name: 'F', x: 50, y: 50 })
     const child = graph.createNode('RECTANGLE', frame.id, { name: 'R', x: 10, y: 10 })
 
     expect(graph.getAbsolutePosition(child.id)).toEqual({ x: 60, y: 60 })
@@ -34,7 +31,7 @@ describe('absolute position cache', () => {
 
   test('cache invalidated after reparenting', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const frameA = graph.createNode('FRAME', page, { name: 'A', x: 100, y: 100 })
     const frameB = graph.createNode('FRAME', page, { name: 'B', x: 300, y: 300 })
     const child = graph.createNode('RECTANGLE', frameA.id, { name: 'R', x: 10, y: 10 })
@@ -49,7 +46,7 @@ describe('absolute position cache', () => {
 
   test('nested nodes (3+ levels) get correct absolute positions', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const level1 = graph.createNode('FRAME', page, { name: 'L1', x: 10, y: 20 })
     const level2 = graph.createNode('FRAME', level1.id, { name: 'L2', x: 30, y: 40 })
     const level3 = graph.createNode('FRAME', level2.id, { name: 'L3', x: 50, y: 60 })
@@ -63,7 +60,7 @@ describe('absolute position cache', () => {
 
   test('clearAbsPosCache forces recomputation', () => {
     const graph = new SceneGraph()
-    const rect = graph.createNode('RECTANGLE', pageId(graph), { name: 'R', x: 10, y: 20 })
+    const rect = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'R', x: 10, y: 20 })
 
     const first = graph.getAbsolutePosition(rect.id)
     graph.clearAbsPosCache()
@@ -75,7 +72,7 @@ describe('absolute position cache', () => {
 
   test('sibling cache entries survive unrelated sibling update', () => {
     const graph = new SceneGraph()
-    const page = pageId(graph)
+    const page = firstPageId(graph)
     const a = graph.createNode('RECTANGLE', page, { name: 'A', x: 10, y: 10 })
     const b = graph.createNode('RECTANGLE', page, { name: 'B', x: 20, y: 20 })
 
@@ -88,7 +85,7 @@ describe('absolute position cache', () => {
 
   test('non-layout changes do NOT clear absPosCache', () => {
     const graph = new SceneGraph()
-    const rect = graph.createNode('RECTANGLE', pageId(graph), { name: 'R', x: 10, y: 20 })
+    const rect = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'R', x: 10, y: 20 })
 
     // Populate cache
     const cached = graph.getAbsolutePosition(rect.id)
@@ -122,7 +119,7 @@ describe('absolute position cache', () => {
 
   test('layout changes DO clear absPosCache', () => {
     const graph = new SceneGraph()
-    const rect = graph.createNode('RECTANGLE', pageId(graph), { name: 'R', x: 10, y: 20 })
+    const rect = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'R', x: 10, y: 20 })
 
     const cached = graph.getAbsolutePosition(rect.id)
 
@@ -143,7 +140,7 @@ describe('absolute position cache', () => {
 
   test('auto-layout property changes clear absPosCache', () => {
     const graph = new SceneGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
+    const frame = graph.createNode('FRAME', firstPageId(graph), {
       name: 'F',
       x: 0,
       y: 0,
@@ -168,7 +165,7 @@ describe('absolute position cache', () => {
 
   test('effects, fills, strokes, opacity changes do NOT clear absPosCache', () => {
     const graph = new SceneGraph()
-    const rect = graph.createNode('RECTANGLE', pageId(graph), { name: 'R', x: 10, y: 20 })
+    const rect = graph.createNode('RECTANGLE', firstPageId(graph), { name: 'R', x: 10, y: 20 })
     const cached = graph.getAbsolutePosition(rect.id)
 
     graph.updateNode(rect.id, {

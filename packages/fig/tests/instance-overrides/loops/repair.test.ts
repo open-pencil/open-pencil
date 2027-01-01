@@ -9,7 +9,6 @@ import {
   NESTED,
   OUTER_INSTANCE,
   ICON,
-  guid,
   id,
   record,
   instance,
@@ -27,6 +26,7 @@ import { parentIdOf } from '#fig/records/identity'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { guid } from '@open-pencil/test-support/fig/guid'
 
 // How the repair walks a document's definitions, which every read and save must agree with. The
 // walk is the one measured in Figma; cases Figma's editor cannot produce, such as a component

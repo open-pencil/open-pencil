@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { Fill, SceneGraph, Stroke } from '@open-pencil/scene-graph'
+import { moveBlob } from '@open-pencil/test-support/geometry'
 
-import { moveTo, paths, rects, solid, svgOf } from './helpers'
+import { paths, rects, solid, svgOf } from './helpers'
 
 const IMAGE_HASH = 'svg-paint-opacity-image'
 
@@ -135,7 +136,7 @@ describe('gradient and image paint opacity exported to SVG', () => {
             { windingRule: 'NONZERO', loops: [], fills: [gradient('GRADIENT_LINEAR', 0.5)] }
           ]
         },
-        fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveTo(0, 0) }]
+        fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: moveBlob(0, 0) }]
       }).id
     ])
     expect(paths(svg)).toEqual(['<path d="M0 0" fill="url(#grad0)" fill-opacity="0.5"/>'])

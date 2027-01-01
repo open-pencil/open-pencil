@@ -7,11 +7,8 @@ import type { SymbolData } from '@open-pencil/fig/instance-overrides'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-
-const guid = (localID: number) => ({ sessionID: 1, localID })
-const child = (parent: number, position: string) => ({
-  parentIndex: { guid: guid(parent), position }
-})
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords, childOf } from '@open-pencil/test-support/fig/page'
 
 const SIZES = { guid: guid(3) }
 const COMPACT = 10
@@ -36,8 +33,7 @@ function records({ leafPin = WIDE, nestedPin, nestedOverride }: Fixture = {}): N
     ? [{ guidPath: { guids: [guid(6)] }, ...nestedOverride }]
     : []
   return [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', name: 'Page', ...child(1, '!') },
+    ...pageRecords({ document: 1, page: 2, name: 'Page' }),
     {
       guid: guid(3),
       type: 'VARIABLE_SET',
@@ -52,16 +48,16 @@ function records({ leafPin = WIDE, nestedPin, nestedOverride }: Fixture = {}): N
       type: 'SYMBOL',
       name: 'Leaf',
       size: { x: 64, y: 10 },
-      ...child(2, 'a'),
+      ...childOf(2, 'a'),
       ...pin(leafPin)
     },
-    { guid: guid(5), type: 'SYMBOL', name: 'Card', size: { x: 100, y: 10 }, ...child(2, 'b') },
+    { guid: guid(5), type: 'SYMBOL', name: 'Card', size: { x: 100, y: 10 }, ...childOf(2, 'b') },
     {
       guid: guid(6),
       type: 'INSTANCE',
       name: 'Nested',
       size: { x: 64, y: 10 },
-      ...child(5, 'a'),
+      ...childOf(5, 'a'),
       symbolData: { symbolID: guid(20) },
       ...pin(nestedPin)
     },
@@ -70,7 +66,7 @@ function records({ leafPin = WIDE, nestedPin, nestedOverride }: Fixture = {}): N
       type: 'INSTANCE',
       name: 'Outer',
       size: { x: 100, y: 10 },
-      ...child(2, 'c'),
+      ...childOf(2, 'c'),
       symbolData: { symbolID: guid(5), symbolOverrides } as NodeChange['symbolData']
     }
   ]
@@ -204,7 +200,7 @@ function twoLevelRecords({ leafPin, swappedPin }: TwoLevelFixture): NodeChange[]
       type: 'SYMBOL',
       name: 'Plain',
       size: { x: 64, y: 10 },
-      ...child(2, 'a'),
+      ...childOf(2, 'a'),
       ...pin(leafPin)
     },
     {
@@ -212,18 +208,18 @@ function twoLevelRecords({ leafPin, swappedPin }: TwoLevelFixture): NodeChange[]
       type: 'SYMBOL',
       name: 'Swapped',
       size: { x: 64, y: 10 },
-      ...child(2, 'b'),
+      ...childOf(2, 'b'),
       ...pin(swappedPin)
     },
-    { guid: guid(30), type: 'SYMBOL', name: 'Inner', size: { x: 80, y: 10 }, ...child(2, 'c') },
-    { ...leaf, ...child(30, 'a'), symbolData: { symbolID: guid(20) } },
-    { guid: guid(5), type: 'SYMBOL', name: 'Card', size: { x: 100, y: 10 }, ...child(2, 'd') },
+    { guid: guid(30), type: 'SYMBOL', name: 'Inner', size: { x: 80, y: 10 }, ...childOf(2, 'c') },
+    { ...leaf, ...childOf(30, 'a'), symbolData: { symbolID: guid(20) } },
+    { guid: guid(5), type: 'SYMBOL', name: 'Card', size: { x: 100, y: 10 }, ...childOf(2, 'd') },
     {
       guid: guid(6),
       type: 'INSTANCE',
       name: 'Middle',
       size: { x: 80, y: 10 },
-      ...child(5, 'a'),
+      ...childOf(5, 'a'),
       symbolData: {
         symbolID: guid(30),
         symbolOverrides: [{ guidPath: { guids: [guid(31)] }, overriddenSymbolID: guid(21) }]
@@ -234,7 +230,7 @@ function twoLevelRecords({ leafPin, swappedPin }: TwoLevelFixture): NodeChange[]
       type: 'INSTANCE',
       name: 'Outer',
       size: { x: 100, y: 10 },
-      ...child(2, 'e'),
+      ...childOf(2, 'e'),
       symbolData: { symbolID: guid(5), symbolOverrides: [] } as NodeChange['symbolData']
     }
   ]

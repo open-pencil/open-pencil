@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { installedPackageEntry } from '#release/notices/npm'
 
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
+
 describe('installed package notices', () => {
   test('read a license folder beside a license file, in name order', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'notices-npm-'))
+    const directory = await temporaryFolder('notices-npm')
     await mkdir(join(directory, 'LICENSES'))
     await writeFile(
       join(directory, 'package.json'),
@@ -27,9 +28,9 @@ describe('installed package notices', () => {
   })
 
   test('skip links, so no text comes from outside the package', async () => {
-    const outside = await mkdtemp(join(tmpdir(), 'notices-outside-'))
+    const outside = await temporaryFolder('notices-outside')
     await writeFile(join(outside, 'secret'), 'Outside\n')
-    const directory = await mkdtemp(join(tmpdir(), 'notices-npm-'))
+    const directory = await temporaryFolder('notices-npm')
     await writeFile(join(directory, 'package.json'), JSON.stringify({ name: 'linked' }))
     await symlink(join(outside, 'secret'), join(directory, 'LICENSE'))
     await symlink(outside, join(directory, 'LICENSES'))

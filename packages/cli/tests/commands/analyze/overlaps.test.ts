@@ -1,6 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { requireBuiltWorkspacePackages } from '#cli-tests/helpers/paths'
@@ -9,6 +8,7 @@ import { runCLI } from '#cli-tests/helpers/run'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { repoPath } from '@open-pencil/test-support/paths'
+import { temporaryFolder } from '@open-pencil/test-support/temporary-folder'
 requireBuiltWorkspacePackages()
 
 setDefaultTimeout(30_000)
@@ -26,7 +26,7 @@ async function makeTwoPageFixture(): Promise<string> {
   graph.createNode('RECTANGLE', page2.id, { name: 'D', x: 50, y: 50, width: 100, height: 100 })
 
   const data = await exportFigFile(graph)
-  const dir = mkdtempSync(join(tmpdir(), 'overlap-cli-'))
+  const dir = await temporaryFolder('overlap-cli')
   const file = join(dir, 'two-pages.fig')
   writeFileSync(file, data)
   return file

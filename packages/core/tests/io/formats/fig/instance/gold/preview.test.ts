@@ -1,12 +1,12 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { materializeFigArchive, parseFigBuffer } from '@open-pencil/fig'
 import { interpretInstance, type InstanceOccurrence } from '@open-pencil/fig/instance-overrides'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 import { readFixtureArrayBuffer } from '@open-pencil/test-support/paths'
 beforeAll(async () => {
@@ -93,8 +93,7 @@ test('Gold Preview input resolves badge visibility and distinct avatar swaps lik
   expect(layers().map((node) => [node.id, node.childIds])).toEqual(beforeChildren)
   expect(shown.map((node) => below(node, 'Avatar').componentId)).toEqual(avatarIds)
   graph.updateNode(root.id, { name: 'Gold input acceptance' })
-  const exported = await exportFigFile(graph)
-  const restored = await parseFigFile(exported.buffer as ArrayBuffer)
+  const restored = await reopenFig(graph)
   const restoredInput = [...restored.getAllNodes()].find(
     (node) => node.type === 'INSTANCE' && node.name === 'Gold input acceptance'
   )

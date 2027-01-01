@@ -137,6 +137,8 @@ Canvas is CanvasKit (Skia WASM) on a WebGL surface, not DOM.
 
 Pixel-affecting features need committed visual coverage, not only mock or geometry assertions. Add or update a Playwright canvas snapshot for changes to fills, gradients, images, blend modes, masks, boolean geometry, corners, strokes, shadows, blur, text rendering, or demo showcase scenes. Use targeted updates such as `bun run test tests/e2e/canvas/fill-modes-visual.spec.ts --update-snapshots`, then rerun the same test without `--update-snapshots`.
 
+Unit tests read what a renderer drew through `surfacePixels`, `exportedPixels`, or `decodePNG`, which check the color type and give the pixel at a point; only a read in another alpha or color space calls `readPixels` itself (`packages/core/tests/helpers/pixels.ts`).
+
 ## Figma API
 
 `FigmaAPI` mimics Figma's Plugin API over the SceneGraph. `openpencil eval`, the AI and MCP tools, and the app bind to it. Tests live under `packages/core/tests/figma-api/` and mirror `packages/core/src/figma-api/`.

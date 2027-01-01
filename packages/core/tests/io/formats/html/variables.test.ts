@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { bound, KIT, kit, named, THEME, values, VARIABLES } from '#core-tests/helpers/html/kit'
+import { bound, KIT, kit, THEME, values, VARIABLES } from '#core-tests/helpers/html/kit'
 
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
 import { SHADOW_CARRIER_ATTRIBUTE, variableUnit } from '@open-pencil/dom-css/export'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 describe('variables from custom properties', () => {
   test('hold each mode, keep aliases, and resolve calc()', async () => {
@@ -57,21 +58,21 @@ describe('variables from custom properties', () => {
 
   test('bind the paints, radii, and shadows that name them', async () => {
     const graph = await kit()
-    const rest = named(graph, 'State=Rest')
+    const rest = layerNamed(graph, 'State=Rest')
     expect(bound(graph, rest, 'fills/0/color')).toBe('primary')
     expect(bound(graph, rest, 'cornerRadius')).toBe('radius')
     const [label] = graph.getChildren(rest.id)
     expect(bound(graph, label, 'fills/0/color')).toBe('surface')
-    const focus = named(graph, 'State=Focus')
+    const focus = layerNamed(graph, 'State=Focus')
     expect(bound(graph, focus, 'strokes/0/color')).toBe('line')
     expect(bound(graph, focus, 'effects/0/color')).toBe('primary')
   })
 
   test('are made for a translucent color, and for one that is transparent in a mode', async () => {
     const graph = await kit()
-    expect(bound(graph, named(graph, 'State=Hover'), 'fills/0/color')).toBe('primary 50%')
+    expect(bound(graph, layerNamed(graph, 'State=Hover'), 'fills/0/color')).toBe('primary 50%')
     expect(values(graph, 'primary 50%')).toMatchObject([{ a: 0.5 }, { a: 0.5 }])
-    const outline = named(graph, 'State=Outline')
+    const outline = layerNamed(graph, 'State=Outline')
     expect(bound(graph, outline, 'strokes/0/color')).toBe('transparent | line')
     expect(outline.strokes[0].opacity).toBe(0)
   })
@@ -88,8 +89,8 @@ describe('variables from custom properties', () => {
     const [page] = graph.getPages()
     graph.updateNode(page.id, { variableModes: { [id]: darkMode } })
     for (const state of ['Rest', 'Hover', 'Focus', 'Outline']) {
-      const node = named(graph, `State=${state}`)
-      const expected = named(dark.graph, `State=${state}`)
+      const node = layerNamed(graph, `State=${state}`)
+      const expected = layerNamed(dark.graph, `State=${state}`)
       const paints = (layer: SceneNode) =>
         [...layer.fills, ...layer.strokes].map(({ color, opacity }) =>
           [color.r, color.g, color.b, opacity].map((part) => Math.round(part * 255))
@@ -115,7 +116,7 @@ describe('variables from custom properties', () => {
       '<div id="own" style="--primary:red;width:9px;height:9px;background:var(--primary)"></div>',
       { cssText: ':root { --primary: blue }', variables: {} }
     )
-    expect(named(graph, 'own').boundVariables).toEqual({})
+    expect(layerNamed(graph, 'own').boundVariables).toEqual({})
   })
 
   test('leave a property set nearer to the root value unbound', async () => {
@@ -123,8 +124,8 @@ describe('variables from custom properties', () => {
       '<div id="same" style="--primary:blue;width:9px;height:9px;background:var(--primary)"></div><div id="root" style="width:9px;height:9px;background:var(--primary)"></div>',
       { cssText: ':root { --primary: blue } div { --other: 1px }', variables: {} }
     )
-    expect(named(graph, 'same').boundVariables).toEqual({})
-    expect(bound(graph, named(graph, 'root'), 'fills/0/color')).toBe('primary')
+    expect(layerNamed(graph, 'same').boundVariables).toEqual({})
+    expect(bound(graph, layerNamed(graph, 'root'), 'fills/0/color')).toBe('primary')
   })
 
   test('take the root value whatever the page sets on its elements', async () => {
@@ -154,7 +155,7 @@ describe('variables from custom properties', () => {
         variables: VARIABLES
       }
     )
-    expect(bound(graph, named(graph, 'ink'), 'fills/0/color')).toBe('ink')
+    expect(bound(graph, layerNamed(graph, 'ink'), 'fills/0/color')).toBe('ink')
   })
 
   test('compute lengths, colors, and numbers as the root does', async () => {
@@ -188,7 +189,7 @@ describe('variables from custom properties', () => {
         variables: VARIABLES
       }
     )
-    const name = bound(graph, named(graph, 'box'), 'fills/0/color')
+    const name = bound(graph, layerNamed(graph, 'box'), 'fills/0/color')
     expect(values(graph, name ?? '')).toMatchObject([{ aliasId: expect.any(String) }, { a: 0 }])
   })
 
@@ -200,7 +201,7 @@ describe('variables from custom properties', () => {
       `<div id="mask" style="width:20px;height:20px;background:var(--ink);mask:url('data:image/svg+xml,${svg}')"></div>`,
       { cssText: ':root { --ink: #112233 } .dark { --ink: white }', variables: VARIABLES }
     )
-    const [shape] = graph.getChildren(named(graph, 'mask').id)
+    const [shape] = graph.getChildren(layerNamed(graph, 'mask').id)
     expect(bound(graph, shape, 'fills/0/color')).toBe('ink')
   })
 
@@ -213,7 +214,7 @@ describe('variables from custom properties', () => {
       }
     )
     const paints = graph
-      .getChildren(named(graph, 'art').id)
+      .getChildren(layerNamed(graph, 'art').id)
       .map((layer) => bound(graph, layer, 'fills/0/color'))
     expect(paints).toEqual(['ink', undefined])
   })
@@ -227,7 +228,7 @@ describe('variables from custom properties', () => {
         variables: VARIABLES
       }
     )
-    const [path] = graph.getChildren(named(graph, 'art').id)
+    const [path] = graph.getChildren(layerNamed(graph, 'art').id)
     expect(path.fills).toHaveLength(1)
     expect(path.boundVariables).toEqual({})
   })
@@ -241,8 +242,8 @@ describe('variables from custom properties', () => {
         variables: VARIABLES
       }
     )
-    expect(bound(graph, named(graph, 'Mixed'), 'lineHeight')).toBeUndefined()
-    expect(bound(graph, named(graph, 'Pixels'), 'lineHeight')).toBe('pixels')
+    expect(bound(graph, layerNamed(graph, 'Mixed'), 'lineHeight')).toBeUndefined()
+    expect(bound(graph, layerNamed(graph, 'Pixels'), 'lineHeight')).toBe('pixels')
   })
 
   test('bind a ring that became an outside stroke', async () => {
@@ -250,7 +251,7 @@ describe('variables from custom properties', () => {
       '<div id="ring" style="width:9px;height:9px;box-shadow:0 0 #0000, 0 0 0 3px var(--ring)"></div>',
       { cssText: ':root { --ring: #112233 } .dark { --ring: white }', variables: VARIABLES }
     )
-    expect(bound(graph, named(graph, 'ring'), 'strokes/0/color')).toBe('ring')
+    expect(bound(graph, layerNamed(graph, 'ring'), 'strokes/0/color')).toBe('ring')
   })
 
   test('bind a blended shadow its carrier draws, after the shadow of its own', async () => {
@@ -262,7 +263,7 @@ describe('variables from custom properties', () => {
         variables: VARIABLES
       }
     )
-    const card = named(graph, 'card')
+    const card = layerNamed(graph, 'card')
     expect(card.effects.map((effect) => effect.blendMode)).toEqual([undefined, 'MULTIPLY'])
     expect(bound(graph, card, 'effects/0/color')).toBe('edge')
     expect(bound(graph, card, 'effects/1/color')).toBe('shade')
@@ -277,7 +278,7 @@ describe('variables from custom properties', () => {
         variables: VARIABLES
       }
     )
-    const card = named(graph, 'card')
+    const card = layerNamed(graph, 'card')
     expect(card.effects.map((effect) => effect.color.a)).toEqual([1, 0.5])
     expect(bound(graph, card, 'effects/0/color')).toBe('edge')
     expect(bound(graph, card, 'effects/1/color')).toBeUndefined()
@@ -289,8 +290,8 @@ describe('variables from custom properties', () => {
        <div id="corners" style="width:9px;height:9px;border-top-left-radius:var(--radius)"></div>`,
       { cssText: ':root { --radius: 4px } .dark { --radius: 12px }', variables: VARIABLES }
     )
-    expect(bound(graph, named(graph, 'round'), 'cornerRadius')).toBe('radius')
-    expect(bound(graph, named(graph, 'corners'), 'topLeftRadius')).toBe('radius')
+    expect(bound(graph, layerNamed(graph, 'round'), 'cornerRadius')).toBe('radius')
+    expect(bound(graph, layerNamed(graph, 'corners'), 'topLeftRadius')).toBe('radius')
   })
 
   test('bind a smoothed radius to its variable, without the scale the CSS export puts on it', async () => {
@@ -298,7 +299,7 @@ describe('variables from custom properties', () => {
       `<div id="smooth" style="width:200px;height:200px;border-radius:calc(var(--radius) * 1.178);corner-shape:superellipse(1.29)"></div>`,
       { cssText: ':root { --radius: 40px } .dark { --radius: 48px }', variables: VARIABLES }
     )
-    const layer = named(graph, 'smooth')
+    const layer = layerNamed(graph, 'smooth')
     expect(layer.cornerSmoothing).toBe(0.6)
     expect(layer.cornerRadius).toBeCloseTo(40, 1)
     expect(bound(graph, layer, 'cornerRadius')).toBe('radius')
@@ -310,7 +311,7 @@ describe('variables from custom properties', () => {
        <div id="smooth" class="op-corner" style="width:200px;height:200px;border-radius:var(--radius)"></div>`,
       { cssText: ':root { --radius: 40px } .dark { --radius: 48px }', variables: VARIABLES }
     )
-    const layer = named(graph, 'smooth')
+    const layer = layerNamed(graph, 'smooth')
     expect(layer.cornerSmoothing).toBe(0.6)
     expect(layer.cornerRadius).toBeCloseTo(40, 1)
     expect(bound(graph, layer, 'cornerRadius')).toBe('radius')
@@ -322,11 +323,11 @@ describe('variables from custom properties', () => {
        <div id="other" style="display:flex;padding:calc(var(--spacing) * 4)"></div>`,
       { cssText: ':root { --spacing: 4px } .dark { --spacing: 5px }', variables: VARIABLES }
     )
-    const row = named(graph, 'row')
+    const row = layerNamed(graph, 'row')
     expect(bound(graph, row, 'paddingTop')).toBe('spacing * 4')
     expect(bound(graph, row, 'itemSpacing')).toBe('spacing * 2 + 1')
     expect(bound(graph, row, 'width')).toBe('spacing * 20')
-    expect(named(graph, 'other').boundVariables.paddingTop).toBe(row.boundVariables.paddingTop)
+    expect(layerNamed(graph, 'other').boundVariables.paddingTop).toBe(row.boundVariables.paddingTop)
     // The variable stays a formula, so changing spacing changes it in every mode.
     const id = row.boundVariables.paddingTop ?? ''
     const [collection] = graph.variableCollections.values()
@@ -343,7 +344,7 @@ describe('variables from custom properties', () => {
       `<div style="width:200px"><div id="part" style="width:calc(var(--spacing) * 4 + 10%);height:calc(var(--spacing) * 4 + 1rem)"></div></div>`,
       { cssText: ':root { --spacing: 4px }', variables: VARIABLES }
     )
-    const part = named(graph, 'part')
+    const part = layerNamed(graph, 'part')
     expect(part.width).toBe(36)
     expect(part.boundVariables).toEqual({})
   })
@@ -353,7 +354,7 @@ describe('variables from custom properties', () => {
       `<div id="row" style="display:flex;padding:calc(var(--spacing) + 0px)"></div>`,
       { cssText: ':root { --spacing: 4px } .dark { --spacing: 5px }', variables: VARIABLES }
     )
-    expect(bound(graph, named(graph, 'row'), 'paddingTop')).toBe('spacing + 0')
+    expect(bound(graph, layerNamed(graph, 'row'), 'paddingTop')).toBe('spacing + 0')
   })
 
   test('leave a calc() nested too deeply for a formula unbound', async () => {
@@ -362,7 +363,7 @@ describe('variables from custom properties', () => {
       `<div id="row" style="display:flex;padding:${deep}"></div>`,
       { cssText: ':root { --spacing: 4px }', variables: VARIABLES }
     )
-    expect(named(graph, 'row').boundVariables.paddingTop).toBeUndefined()
+    expect(layerNamed(graph, 'row').boundVariables.paddingTop).toBeUndefined()
   })
 
   test("leave a content box's size unbound where a mode pads it", async () => {
@@ -373,7 +374,7 @@ describe('variables from custom properties', () => {
         variables: VARIABLES
       }
     )
-    expect(named(graph, 'box').boundVariables.width).toBeUndefined()
+    expect(layerNamed(graph, 'box').boundVariables.width).toBeUndefined()
   })
 
   test('bind generated content, and the window of a framed page, in every mode', async () => {
@@ -411,7 +412,7 @@ describe('variables from custom properties', () => {
       }
     )
     const paints = graph
-      .getChildren(named(graph, 'art').id)
+      .getChildren(layerNamed(graph, 'art').id)
       .map((layer) => bound(graph, layer, 'fills/0/color'))
     expect(paints).toEqual(['ink', undefined])
   })
@@ -436,7 +437,7 @@ describe('variables from custom properties', () => {
       '<div id="tip" style="position:absolute;width:9px;height:9px;background:red"></div>',
       { cssText: '#tip { opacity: 0 } .dark #tip { opacity: 1 }', variables: VARIABLES }
     )
-    expect(named(graph, 'tip')).toMatchObject({ opacity: 0 })
+    expect(layerNamed(graph, 'tip')).toMatchObject({ opacity: 0 })
   })
 
   test('keep a border transparent in one mode that another colors', async () => {
@@ -446,7 +447,7 @@ describe('variables from custom properties', () => {
       '<div id="box" style="width:9px;height:9px;background:white;border:1px solid var(--line);box-shadow:0 0 0 3px red"></div>',
       { cssText: ':root { --line: transparent } .dark { --line: #112233 }', variables: VARIABLES }
     )
-    const box = named(graph, 'box')
+    const box = layerNamed(graph, 'box')
     expect(box.strokes).toMatchObject([{ align: 'INSIDE', weight: 1 }])
     expect(box.effects).toMatchObject([{ spread: 3 }])
   })
@@ -458,9 +459,11 @@ describe('variables from custom properties', () => {
        <svg id="fixed" width="20" height="20" viewBox="0 0 20 20"><path fill="#000000" d="M0 0h9v9z"/></svg></div>`,
       { cssText: ':root { --track: 2px; --ink: #000000 }', variables: {} }
     )
-    expect(bound(graph, named(graph, 'Spaced'), 'letterSpacing')).toBe('track')
+    expect(bound(graph, layerNamed(graph, 'Spaced'), 'letterSpacing')).toBe('track')
     const paints = (id: string) =>
-      graph.getChildren(named(graph, id).id).map((layer) => bound(graph, layer, 'fills/0/color'))
+      graph
+        .getChildren(layerNamed(graph, id).id)
+        .map((layer) => bound(graph, layer, 'fills/0/color'))
     expect(paints('follows')).toEqual(['ink'])
     expect(paints('fixed')).toEqual([undefined])
   })
@@ -471,7 +474,7 @@ describe('variables from custom properties', () => {
       `<div id="bomb" style="--s0:;${steps.join(';')};width:9px;height:9px;background:var(--s18) red"></div>`,
       { variables: {} }
     )
-    expect(named(graph, 'bomb').boundVariables).toEqual({})
+    expect(layerNamed(graph, 'bomb').boundVariables).toEqual({})
   })
 
   test('name a color only by the property it is or fades', async () => {
@@ -480,8 +483,8 @@ describe('variables from custom properties', () => {
        <div id="fade" style="width:9px;height:9px;background:color-mix(in srgb, var(--a) 40%, transparent)"></div>`,
       { cssText: ':root { --a: red; --b: blue }', variables: {} }
     )
-    expect(bound(graph, named(graph, 'mix'), 'fills/0/color')).toBe('Color 1')
-    expect(bound(graph, named(graph, 'fade'), 'fills/0/color')).toBe('a 40%')
+    expect(bound(graph, layerNamed(graph, 'mix'), 'fills/0/color')).toBe('Color 1')
+    expect(bound(graph, layerNamed(graph, 'fade'), 'fills/0/color')).toBe('a 40%')
   })
 
   test('tell apart properties that hold one color', async () => {
@@ -489,8 +492,8 @@ describe('variables from custom properties', () => {
       '<div id="a" style="width:9px;height:9px;background:var(--a)"></div><div id="b" style="width:9px;height:9px;background:var(--b)"></div>',
       { cssText: ':root { --a: #eee; --b: #eee }', variables: {} }
     )
-    expect(bound(graph, named(graph, 'a'), 'fills/0/color')).toBe('a')
-    expect(bound(graph, named(graph, 'b'), 'fills/0/color')).toBe('b')
+    expect(bound(graph, layerNamed(graph, 'a'), 'fills/0/color')).toBe('a')
+    expect(bound(graph, layerNamed(graph, 'b'), 'fills/0/color')).toBe('b')
   })
 
   test('are not imported unless asked for', async () => {

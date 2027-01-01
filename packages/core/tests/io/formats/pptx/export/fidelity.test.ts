@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { renderNodesToPPTX, type PPTXExportStats } from '@open-pencil/core/io'
 import type { Effect } from '@open-pencil/scene-graph'
 import TransformMatrix from '@open-pencil/scene-graph/matrix'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { hasUnsupportedTransform, nodeBox } from '#core/io/formats/pptx/geometry'
 
@@ -11,7 +12,6 @@ import {
   inches,
   makeGraph,
   makeSlideFrame,
-  pageId,
   placements,
   slideXML,
   solidFill,
@@ -36,13 +36,13 @@ describe('PPTX fidelity fallbacks', () => {
   test('fits later frames with different dimensions into the deck layout', async () => {
     const graph = makeGraph()
     const first = makeSlideFrame(graph, 'Wide')
-    const square = graph.createNode('FRAME', pageId(graph), {
+    const square = graph.createNode('FRAME', firstPageId(graph), {
       width: 1000,
       height: 1000,
       fills: [solidFill(1, 0, 0)]
     })
 
-    const data = await renderNodesToPPTX(graph, pageId(graph), [first.id, square.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [first.id, square.id], {
       rasterize: stubRasterize
     })
     expect(data).not.toBeNull()
@@ -77,7 +77,7 @@ describe('PPTX fidelity fallbacks', () => {
     const calls: string[][] = []
     const captured: { stats: PPTXExportStats | null } = { stats: null }
 
-    await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: (ids) => {
         calls.push(ids)
         return Promise.resolve(TINY_PNG)
@@ -107,7 +107,7 @@ describe('PPTX fidelity fallbacks', () => {
       effects: [shadow({ offset: { x: 10, y: 0 }, radius: 0 })]
     })
 
-    const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: stubRasterize
     })
     expect(data).not.toBeNull()
@@ -119,7 +119,7 @@ describe('PPTX fidelity fallbacks', () => {
 
   test('preserves scale and rejects skew in decomposed transforms', () => {
     const graph = makeGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
+    const node = graph.createNode('RECTANGLE', firstPageId(graph), {
       width: 100,
       height: 50,
       fills: [solidFill(1, 0, 0)]
@@ -158,7 +158,7 @@ describe('PPTX fidelity fallbacks', () => {
     })
     const calls: string[][] = []
 
-    await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+    await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
       rasterize: (ids) => {
         calls.push(ids)
         return Promise.resolve(TINY_PNG)

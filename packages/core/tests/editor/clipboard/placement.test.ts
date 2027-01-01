@@ -1,18 +1,17 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 // Each case matches Cmd+D or Cmd+V observed in Figma desktop 126.
 
 let editor: Editor
 
-afterEach(() => editor.dispose())
-
 function setup() {
-  editor = createEditor({ getViewportSize: () => ({ width: 800, height: 600 }) })
+  editor = openTestEditor({ getViewportSize: () => ({ width: 800, height: 600 }) })
   return editor.state.currentPageId
 }
 

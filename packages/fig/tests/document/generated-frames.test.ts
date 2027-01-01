@@ -14,6 +14,7 @@ import {
 import { copyLayerId, instanceScope } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { paint } from '@open-pencil/test-support/paints'
 
 const PAGE = guid(2)
 const INTERNAL_PAGE = guid(3)
@@ -23,10 +24,6 @@ const SHAPE = 12
 const CONNECTOR = 13
 const TARGET = 14
 const INSTANCE = 20
-
-const solid = (color: SceneNode['fills'][number]['color']) => [
-  { type: 'SOLID', color, opacity: 1, visible: true }
-]
 
 /** The page and internal page, and a component on `page` holding one of each generated frame. */
 function componentRecords(page = PAGE): NodeChange[] {
@@ -39,7 +36,7 @@ function componentRecords(page = PAGE): NodeChange[] {
     fontSize,
     textData: { characters }
   })
-  const paint = { guidPath: generatedSlotPath(0), fillPaints: solid(STICKY_COLORS.pink) }
+  const stickyFill = { guidPath: generatedSlotPath(0), fillPaints: [paint(STICKY_COLORS.pink)] }
   return [
     { guid: guid(1), type: 'DOCUMENT' },
     { guid: PAGE, type: 'CANVAS', ...under(guid(1), 'a') },
@@ -49,7 +46,7 @@ function componentRecords(page = PAGE): NodeChange[] {
       guid: guid(STICKY),
       type: 'STICKY',
       size: { x: 240, y: 240 },
-      nodeGenerationData: { overrides: [paint, text(1, 'Note', 16), text(2, 'Ada', 12)] },
+      nodeGenerationData: { overrides: [stickyFill, text(1, 'Note', 16), text(2, 'Ada', 12)] },
       ...inComponent('a')
     },
     {
@@ -57,7 +54,7 @@ function componentRecords(page = PAGE): NodeChange[] {
       type: 'SHAPE_WITH_TEXT',
       shapeWithTextType: 'SQUARE',
       size: { x: 160, y: 160 },
-      nodeGenerationData: { overrides: [paint, text(1, 'Shape', 16)] },
+      nodeGenerationData: { overrides: [stickyFill, text(1, 'Shape', 16)] },
       ...inComponent('b')
     },
     {
@@ -126,7 +123,7 @@ test('a connector in a component, and its copy, keep their line and what they jo
 
 test('a copy keeps the colour its instance gives a sticky', () => {
   const symbolOverrides = [
-    { guidPath: { guids: [guid(STICKY)] }, fillPaints: solid(STICKY_COLORS.blue) }
+    { guidPath: { guids: [guid(STICKY)] }, fillPaints: [paint(STICKY_COLORS.blue)] }
   ]
   const { graph, own, copy } = read([...componentRecords(), instance({ symbolOverrides })])
   expect(own(STICKY).fills[0]?.color).toEqual(STICKY_COLORS.pink)

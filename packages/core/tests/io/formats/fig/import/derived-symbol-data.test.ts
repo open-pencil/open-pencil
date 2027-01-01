@@ -4,8 +4,9 @@ import { materializeDocument } from '@open-pencil/fig'
 import type { DerivedSymbolOverride } from '@open-pencil/fig/instance-overrides'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
-const guid = (localID: number) => ({ sessionID: 1, localID })
 function derivedChild(
   source: Partial<NodeChange>,
   derived: DerivedSymbolOverride,
@@ -13,8 +14,7 @@ function derivedChild(
   blobs: Uint8Array[] = []
 ) {
   const records: NodeChange[] = [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     { guid: guid(2), type: 'SYMBOL', parentIndex: { guid: guid(1), position: '!' } },
     {
       guid: guid(3),

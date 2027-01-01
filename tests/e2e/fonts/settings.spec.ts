@@ -1,12 +1,9 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 
 test('the font settings gear opens Settings › Fonts with the page’s font cache but no desktop fallbacks', async ({
   page
 }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  await openEditor(page)
 
   await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()

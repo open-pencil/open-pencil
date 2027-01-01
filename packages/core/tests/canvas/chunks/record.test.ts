@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, mock, test } from 'bun:test'
 
-import { asRenderer, expectRgbaPixels } from '#core-tests/canvas/helpers'
+import { asRenderer, testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { SkiaRenderer } from '#core/canvas'
 import { recordRenderChunk, RenderChunkIndex } from '#core/canvas/renderer/chunks'
@@ -32,17 +34,7 @@ function renderPixels(renderer: SkiaRenderer, graph: SceneGraph, pageId: string,
   } else {
     renderer.renderSceneToCanvas(canvas, graph, pageId)
   }
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  const pixels = image.readPixels(0, 0, {
-    width: 320,
-    height: 240,
-    colorType: ck.ColorType.RGBA_8888,
-    alphaType: ck.AlphaType.Unpremul,
-    colorSpace: ck.ColorSpace.SRGB
-  })
-  image.delete()
-  return expectRgbaPixels(pixels, 'rendered chunk pixels')
+  return surfacePixels(ck, renderer.surface).data
 }
 
 function differenceRatio(a: Uint8Array, b: Uint8Array, tolerance = 8) {
@@ -66,10 +58,6 @@ function renderPair(graph: SceneGraph, pageId: string) {
     direct.destroy()
     chunked.destroy()
   }
-}
-
-function color(r: number, g: number, b: number) {
-  return [{ type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
 }
 
 describe('recorded render chunks', () => {
@@ -131,7 +119,7 @@ describe('recorded render chunks', () => {
       rotation: 8,
       cornerRadius: 18,
       clipsContent: true,
-      fills: color(0.9, 0.9, 0.95)
+      fills: [solid(0.9, 0.9, 0.95)]
     })
     const frame = graph.createNode('FRAME', clip.id, { x: 20, y: 15, width: 300, height: 100 })
     for (let index = 0; index < 40; index++) {
@@ -140,7 +128,7 @@ describe('recorded render chunks', () => {
         y: index % 2 === 0 ? 10 : 45,
         width: 18,
         height: 18,
-        fills: color(0.1, 0.4 + (index % 3) * 0.15, 0.8)
+        fills: [solid(0.1, 0.4 + (index % 3) * 0.15, 0.8)]
       })
     }
 
@@ -154,19 +142,15 @@ describe('recorded render chunks', () => {
     for (let index = 0; index < 40; index++) {
       graph.createNode('RECTANGLE', group.id, { width: 10, height: 10 })
     }
-    const surface = expectDefined(ck.MakeSurface(320, 240), 'atomic surface')
-    const renderer = new SkiaRenderer(ck, surface)
-    try {
-      const { index } = RenderChunkIndex.build(graph, page.id)
-      const chunk = index.getChunksForNode(group.id)[0]
-      if (!chunk) throw new Error('Expected atomic chunk')
-      const recorded = recordRenderChunk(renderer, graph, chunk)
-      expect(recorded.picture).toBeDefined()
-      recorded.picture.delete()
-      index.dispose()
-    } finally {
-      renderer.destroy()
-    }
+    const renderer = testRenderer(ck, 320, 240)
+
+    const { index } = RenderChunkIndex.build(graph, page.id)
+    const chunk = index.getChunksForNode(group.id)[0]
+    if (!chunk) throw new Error('Expected atomic chunk')
+    const recorded = recordRenderChunk(renderer, graph, chunk)
+    expect(recorded.picture).toBeDefined()
+    recorded.picture.delete()
+    index.dispose()
   })
 
   test('match direct rendering for atomic opacity and blend isolation', () => {
@@ -177,7 +161,7 @@ describe('recorded render chunks', () => {
       y: 20,
       width: 240,
       height: 180,
-      fills: color(0.9, 0.2, 0.2)
+      fills: [solid(0.9, 0.2, 0.2)]
     })
     const group = graph.createNode('FRAME', page.id, {
       x: 40,
@@ -194,7 +178,7 @@ describe('recorded render chunks', () => {
         y: Math.floor(index / 10) * 28,
         width: 28,
         height: 28,
-        fills: color(0.2, 0.7, 0.9)
+        fills: [solid(0.2, 0.7, 0.9)]
       })
     }
 

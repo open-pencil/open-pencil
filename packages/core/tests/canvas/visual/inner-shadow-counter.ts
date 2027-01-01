@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -67,20 +69,7 @@ async function main() {
   canvas.clear(ck.Color4f(0, 0, 1, 1))
 
   renderer.renderSceneToCanvas(canvas, graph, pageId)
-  surface.flush()
-
-  const pixels = surface.getCanvas().readPixels(0, 0, {
-    width,
-    height,
-    colorType: ck.ColorType.RGBA_8888,
-    alphaType: ck.AlphaType.Unpremul,
-    colorSpace: ck.ColorSpace.SRGB
-  }) as Uint8Array
-
-  function getPixel(x: number, y: number) {
-    const idx = (y * width + x) * 4
-    return [pixels[idx], pixels[idx + 1], pixels[idx + 2], pixels[idx + 3]]
-  }
+  const pixels = surfacePixels(ck, surface)
 
   // Find the horizontal center line
   const centerY = Math.floor(height / 2)
@@ -91,7 +80,7 @@ async function main() {
   const transitions = []
   let lastColor = ''
   for (let x = 0; x < width; x++) {
-    const p = getPixel(x, centerY)
+    const p = pixels.at(x, centerY)
     let color = 'black'
     if (p[0] > 200) color = 'white'
     else if (p[2] > 200) color = 'blue'

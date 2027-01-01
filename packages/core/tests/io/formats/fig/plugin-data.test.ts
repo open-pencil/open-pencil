@@ -1,61 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { materializeDocument } from '@open-pencil/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { deduplicateNodeChangePluginData } from '@open-pencil/kiwi/fig/parse'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { parseFixture } from '@open-pencil/test-support/fig/fixtures'
-import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
-function doc(): NodeChange {
-  return {
-    guid: { sessionID: 0, localID: 0 },
-    type: 'DOCUMENT',
-    name: 'Document',
-    visible: true,
-    opacity: 1,
-    phase: 'CREATED',
-    transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-  } as NodeChange
-}
+import { parseFixture, reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
-function canvas(localID = 1): NodeChange {
-  return {
-    guid: { sessionID: 0, localID },
-    parentIndex: { guid: { sessionID: 0, localID: 0 }, position: '!' },
-    type: 'CANVAS',
-    name: 'Page 1',
-    visible: true,
-    opacity: 1,
-    phase: 'CREATED',
-    transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-  } as NodeChange
-}
-
-function node(
-  type: string,
-  localID: number,
-  parentLocalID: number,
-  overrides: Partial<NodeChange> = {}
-): NodeChange {
-  return {
-    guid: { sessionID: 1, localID },
-    parentIndex: {
-      guid: { sessionID: 0, localID: parentLocalID },
-      position: String.fromCharCode(33 + localID)
-    },
-    type,
-    name: `${type}_${localID}`,
-    visible: true,
-    opacity: 1,
-    phase: 'CREATED',
-    size: { x: 100, y: 100 },
-    transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 },
-    ...overrides
-  } as NodeChange
-}
+import { canvas, doc, node } from './import/legacy/helpers'
 
 describe('plugin data', () => {
   test('figma proxy supports private and shared plugin data methods', () => {
@@ -90,8 +43,7 @@ describe('plugin data', () => {
     frame.setPluginData('okhcl', '{"l":0.7,"c":0.12,"h":240}')
     frame.setSharedPluginData('tokens', 'accent', '{"ref":"brand/500"}')
 
-    const bytes = await exportFigFile(graph)
-    const parsed = await parseFigFile(uint8ArrayToArrayBuffer(bytes))
+    const parsed = await reopenFig(graph)
     const parsedFrame = [...parsed.getAllNodes()].find((node) => node.name === 'Plugin data frame')
 
     expect(parsedFrame).toBeDefined()
@@ -309,8 +261,7 @@ describe('FigmaNodeProxy plugin data split-brain regression', () => {
     // Update: old pluginData entry must be replaced, not kept alongside the new one
     proxy.setSharedPluginData('tokens', 'accent', 'v2')
 
-    const bytes = await exportFigFile(graph)
-    const parsed = await parseFigFile(uint8ArrayToArrayBuffer(bytes))
+    const parsed = await reopenFig(graph)
     const parsedPage = parsed.getPages()[0]
     const parsedFrame = parsed.getChildren(parsedPage.id)[0]
 
@@ -343,8 +294,7 @@ describe('FigmaNodeProxy plugin data split-brain regression', () => {
     // Delete by setting empty string — must purge from pluginData
     proxy.setSharedPluginData('tokens', 'accent', '')
 
-    const bytes = await exportFigFile(graph)
-    const parsed = await parseFigFile(uint8ArrayToArrayBuffer(bytes))
+    const parsed = await reopenFig(graph)
     const parsedPage = parsed.getPages()[0]
     const parsedFrame = parsed.getChildren(parsedPage.id)[0]
 

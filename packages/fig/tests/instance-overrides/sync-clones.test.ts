@@ -4,12 +4,12 @@ import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { instanceLayerSource } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 test('nested component swap changes descendants through source instance chains', () => {
-  const guid = (localID: number) => ({ sessionID: 1, localID })
   const changes = [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+    ...pageRecords(),
     { guid: guid(2), type: 'SYMBOL', parentIndex: { guid: guid(1), position: '!' } },
     {
       guid: guid(3),

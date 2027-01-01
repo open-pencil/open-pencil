@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { renderJSX } from '#core/design-jsx'
 import { FigmaAPI } from '#core/figma-api'
@@ -11,12 +12,6 @@ const X_BOX = `<Component name="XBox" w={100} h={100} bg="#FFFFFF">
     constraints={{ horizontal: "scale", vertical: "scale" }} />
   <Vector name="Pin" x={0} y={0} w={10} h={10} fill="#000000" d="M0 0 L10 0 L10 10 Z" />
 </Component>`
-
-function named(graph: SceneGraph, name: string): SceneNode {
-  const node = [...graph.getAllNodes()].find((candidate) => candidate.name === name)
-  if (!node) throw new Error(`no layer named ${name}`)
-  return node
-}
 
 function childNamed(graph: SceneGraph, parent: SceneNode, name: string): SceneNode {
   const node = graph.getChildren(parent.id).find((child) => child.name === name)
@@ -42,7 +37,7 @@ async function stretchedInstance(width: number, height: number) {
       <Instance name="Stretched" of="XBox" w="fill" h="fill" />
     </Frame>`
   )
-  const instance = named(graph, 'Stretched')
+  const instance = layerNamed(graph, 'Stretched')
   return { graph, instance, art: childNamed(graph, instance, 'Art') }
 }
 
@@ -52,7 +47,7 @@ describe('a layer that auto layout resizes scales the paths its constraints scal
     expect([instance.width, instance.height]).toEqual([300, 150])
     expect([art.width, art.height]).toEqual([300, 150])
     expect(pathExtent(art)).toEqual([300, 150])
-    const component = named(graph, 'XBox')
+    const component = layerNamed(graph, 'XBox')
     expect(pathExtent(childNamed(graph, component, 'Art'))).toEqual([100, 100])
   })
 
@@ -66,7 +61,7 @@ describe('a layer that auto layout resizes scales the paths its constraints scal
   test('the path follows the box when the layout shrinks it again', async () => {
     const { graph, art } = await stretchedInstance(300, 150)
     const figma = new FigmaAPI(graph)
-    const slot = figma.getNodeById(named(graph, 'Slot').id)
+    const slot = figma.getNodeById(layerNamed(graph, 'Slot').id)
     const vector = figma.getNodeById(art.id)
     if (slot?.type !== 'FRAME' || vector?.type !== 'VECTOR') throw new Error('missing layers')
     slot.resize(50, 80)

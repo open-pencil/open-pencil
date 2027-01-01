@@ -1,12 +1,7 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
-
-async function expectCanvas(name: string): Promise<void> {
-  await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot(`${name}.png`)
-}
 
 test('canvas labels use shaped Inter text, ellipsis, and fixed-size zoom presentation', async () => {
   await editor.page.evaluate(() => {
@@ -70,7 +65,8 @@ test('canvas labels use shaped Inter text, ellipsis, and fixed-size zoom present
     store.requestRender()
     void section
   })
-  await expectCanvas('shaped-labels-zoom-125')
+  await editor.canvas.waitForRender()
+  await expectCanvas(editor.canvas, 'shaped-labels-zoom-125')
 
   await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
@@ -81,5 +77,6 @@ test('canvas labels use shaped Inter text, ellipsis, and fixed-size zoom present
     store.clearSelection()
     store.requestRender()
   })
-  await expectCanvas('shaped-labels-zoom-200')
+  await editor.canvas.waitForRender()
+  await expectCanvas(editor.canvas, 'shaped-labels-zoom-200')
 })

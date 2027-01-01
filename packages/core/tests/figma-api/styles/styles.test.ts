@@ -7,6 +7,7 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 
 import { graphOf } from '#core/figma-api/graph'
@@ -360,7 +361,7 @@ describe('styles inside instances', () => {
     graph.syncInstances(component.id)
     expect([copy.opacity, copy.fills]).toMatchObject([0.5, solid(BLUE)])
 
-    const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+    const reopened = await reopenFig(graph)
     const saved = [...reopened.getAllNodes()].find(
       (node) => node.name === 'Card' && node.id.startsWith('I')
     )
@@ -421,8 +422,7 @@ test('a style made by a script is saved with the file and the layers that use it
   const rectangle = figma.createRectangle()
   rectangle.name = 'Card'
   await rectangle.setFillStyleIdAsync(style.id)
-  const saved = await exportFigFile(graphOf(figma))
-  const reopened = await parseFigFile(saved.slice().buffer)
+  const reopened = await reopenFig(graphOf(figma))
   const [found] = getSharedStyles(reopened, 'fill')
   expect(found?.name).toBe('Brand/Primary')
   expect(reopened.getNode(found?.nodeId ?? '')?.fills).toMatchObject([

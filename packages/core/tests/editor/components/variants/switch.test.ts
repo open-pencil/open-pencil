@@ -7,15 +7,9 @@ import {
   overriddenFields,
   setLayerOverride
 } from '@open-pencil/scene-graph/instances'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { createEditor } from '#core/editor'
-
-function must<T>(value: T | null | undefined): T {
-  if (value === null || value === undefined) {
-    throw new Error('Expected a value')
-  }
-  return value
-}
 
 function switchable(depth = 0, fanOut = 1) {
   const editor = createEditor()
@@ -48,13 +42,13 @@ function switchable(depth = 0, fanOut = 1) {
   }
   variant('Small', 0, 40)
   const large = variant('Large', 100, 80)
-  const small = must(graph.getChildren(set.id)[0])
-  const chip = must(graph.createInstance(small.id, pageId, { x: 500 }))
-  const bg = () => must(graph.getChildren(chip.id)[0])
+  const small = expectDefined(graph.getChildren(set.id)[0])
+  const chip = expectDefined(graph.createInstance(small.id, pageId, { x: 500 }))
+  const bg = () => expectDefined(graph.getChildren(chip.id)[0])
   const deepest = () => {
     let node = chip
     for (let level = 0; level < depth; level++) {
-      node = must(graph.getChildren(node.id).at(-1))
+      node = expectDefined(graph.getChildren(node.id).at(-1))
     }
     return node
   }
@@ -121,9 +115,9 @@ function withOwnLayers() {
   }
   const small = variant('Small', 0, 'Badge')
   variant('Large', 100, 'Icon')
-  const chip = must(graph.createInstance(small.id, pageId, { x: 500 }))
+  const chip = expectDefined(graph.createInstance(small.id, pageId, { x: 500 }))
   const named = (name: string) =>
-    must(graph.getChildren(chip.id).find((node) => node.name === name))
+    expectDefined(graph.getChildren(chip.id).find((node) => node.name === name))
   return { editor, chip, named }
 }
 
@@ -201,8 +195,10 @@ test('a layer the new variant draws as another type keeps its overrides', () => 
     })
     graph.createNode(type, component.id, { name: 'Shape', width: 10, height: 10 })
   }
-  const chip = must(graph.createInstance(must(graph.getChildren(set.id)[0]).id, pageId))
-  const shape = () => must(graph.getChildren(chip.id)[0])
+  const chip = expectDefined(
+    graph.createInstance(expectDefined(graph.getChildren(set.id)[0]).id, pageId)
+  )
+  const shape = () => expectDefined(graph.getChildren(chip.id)[0])
   editor.updateNodeWithUndo(shape().id, { opacity: 0.5 })
   editor.switchInstanceVariant(chip.id, 'Size', 'Large')
   expect(shape().type).toBe('ELLIPSE')
@@ -239,8 +235,10 @@ function chipDrawing(
     for (const layer of layers) {
       const node =
         layer.type === 'INSTANCE'
-          ? must(
-              graph.createInstance(must(components[layer.of ?? '']), parentId, { name: layer.name })
+          ? expectDefined(
+              graph.createInstance(expectDefined(components[layer.of ?? '']), parentId, {
+                name: layer.name
+              })
             )
           : graph.createNode(layer.type, parentId, { name: layer.name, width: 10, height: 10 })
       if (layer.children) draw(node.id, layer.children)
@@ -253,11 +251,13 @@ function chipDrawing(
     })
     draw(component.id, layers)
   }
-  const chip = must(graph.createInstance(must(graph.getChildren(set.id)[0]).id, pageId))
+  const chip = expectDefined(
+    graph.createInstance(expectDefined(graph.getChildren(set.id)[0]).id, pageId)
+  )
   const at = (...names: string[]) => {
     let node = chip
     for (const name of names) {
-      node = must(graph.getChildren(node.id).find((child) => child.name === name))
+      node = expectDefined(graph.getChildren(node.id).find((child) => child.name === name))
     }
     return node
   }
@@ -321,10 +321,10 @@ test('a layer drawn as another type keeps a binding its instance removed', () =>
   const collection = graph.createCollection('Look')
   const faded = graph.createVariable('Faded', 'FLOAT', collection.id, 0.5)
   for (const variant of graph.getChildren(
-    must(chip.componentId && graph.getNode(chip.componentId)?.parentId)
+    expectDefined(chip.componentId && graph.getNode(chip.componentId)?.parentId)
   ))
-    graph.bindVariable(must(graph.getChildren(variant.id)[0]).id, 'opacity', faded.id)
-  graph.syncInstances(must(chip.componentId))
+    graph.bindVariable(expectDefined(graph.getChildren(variant.id)[0]).id, 'opacity', faded.id)
+  graph.syncInstances(expectDefined(chip.componentId))
   // Removing the variable claims the layer's bindings, as the panel records it.
   const shape = at('Shape')
   setLayerOverride(graph, shape, 'boundVariables')
@@ -357,7 +357,7 @@ function pillSet(graph: SceneGraph, pageId: string) {
     })
     ids[shape] = variant.id
   }
-  return { pill: must(ids.Round), square: must(ids.Square) }
+  return { pill: expectDefined(ids.Round), square: expectDefined(ids.Square) }
 }
 
 test('a nested instance the other variant lacks comes back switched as it was', () => {
@@ -403,21 +403,21 @@ test('a switch lays out the auto layout around it, and undo puts the siblings ba
     counterAxisSizing: 'HUG',
     itemSpacing: 10
   })
-  const small = must(graph.getNode(must(large.parentId))).childIds[0]
-  const chip = must(graph.createInstance(must(small), row.id))
+  const small = expectDefined(graph.getNode(expectDefined(large.parentId))).childIds[0]
+  const chip = expectDefined(graph.createInstance(expectDefined(small), row.id))
   const sibling = graph.createNode('RECTANGLE', row.id, { name: 'Sibling', width: 20, height: 20 })
   editor.runLayoutForNode(row.id)
-  expect(must(graph.getNode(sibling.id)).x).toBe(50)
+  expect(expectDefined(graph.getNode(sibling.id)).x).toBe(50)
   editor.select([chip.id])
   editor.switchInstanceVariant(chip.id, 'Size', 'Large')
-  expect(must(graph.getNode(sibling.id)).x).toBe(90)
+  expect(expectDefined(graph.getNode(sibling.id)).x).toBe(90)
   editor.undo.undo()
-  expect(must(graph.getNode(chip.id)).width).toBe(40)
-  expect(must(graph.getNode(sibling.id)).x).toBe(50)
+  expect(expectDefined(graph.getNode(chip.id)).width).toBe(40)
+  expect(expectDefined(graph.getNode(sibling.id)).x).toBe(50)
   expect(editor.state.selectedIds.size).toBe(0)
   editor.undo.redo()
-  expect(must(graph.getNode(sibling.id)).x).toBe(90)
-  expect(must(graph.getNode(chip.id)).width).toBe(80)
+  expect(expectDefined(graph.getNode(sibling.id)).x).toBe(90)
+  expect(expectDefined(graph.getNode(chip.id)).width).toBe(80)
 })
 
 function variantsOf(
@@ -441,9 +441,9 @@ function variantsOf(
     })
     fill(component.id, size)
   }
-  const small = must(graph.getChildren(set.id)[0])
-  const chip = must(graph.createInstance(small.id, pageId, { x: 500 }))
-  const child = () => must(graph.getChildren(chip.id)[0])
+  const small = expectDefined(graph.getChildren(set.id)[0])
+  const chip = expectDefined(graph.createInstance(small.id, pageId, { x: 500 }))
+  const child = () => expectDefined(graph.getChildren(chip.id)[0])
   return { chip, child }
 }
 
@@ -487,7 +487,7 @@ function withNestedDot(
     height: 4
   })
   const { chip, child } = variantsOf(editor, (componentId, size) => {
-    const nested = must(graph.createInstance(dot.id, componentId, { name: 'Dot' }))
+    const nested = expectDefined(graph.createInstance(dot.id, componentId, { name: 'Dot' }))
     edit(editor, nested.id, size)
   })
   return { editor, chip, child }
@@ -519,8 +519,8 @@ test('a nested instance follows what the new variant sets on it, past its own bi
   expect(child().height).toBe(20)
   expect(child().boundVariables.width).toBe(tokens.width)
   expect(child().visible).toBe(true)
-  const large = must(editor.graph.variables.get(tokens.large))
-  const mode = must(editor.graph.variableCollections.get(large.collectionId)).defaultModeId
+  const large = expectDefined(editor.graph.variables.get(tokens.large))
+  const mode = expectDefined(editor.graph.variableCollections.get(large.collectionId)).defaultModeId
   editor.updateVariableValue(tokens.large, mode, 30)
   expect(child().height).toBe(30)
 })

@@ -1,10 +1,13 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
+
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 beforeAll(async () => {
   await initCodec()
@@ -62,8 +65,7 @@ test('exports shared styles once even when present in a normal page subtree', as
     sharedStyleType: 'TEXT',
     text: 'Ag'
   })
-  const bytes = await exportFigFile(graph)
-  const { nodeChanges } = parseFigBuffer(bytes.buffer as ArrayBuffer)
+  const nodeChanges = await savedFigRecords(graph)
   const styles = nodeChanges.filter((node) => node.name === 'Shared typography')
   expect(styles).toHaveLength(1)
   const ids = nodeChanges.map((node) => JSON.stringify(node.guid))
@@ -90,7 +92,7 @@ test('names local styles by the records it writes for them, whatever their ids',
     })
   }
 
-  const parsed = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
   for (const name of ['Imported', 'Tokens', 'Heading']) {
     const definition = parsed.nodeChanges.find((change) => change.name === name && change.styleType)
     const target = parsed.nodeChanges.find((change) => change.name === `${name} target`)
@@ -123,7 +125,7 @@ test('reopen layers and ranges with the styles made in OpenPencil they use', asy
     styleRuns: [{ start: 0, length: 5, style: { textStyleId: heading.source.id, fontSize: 28 } }]
   })
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const reopened = await reopenFig(graph)
   const styled = [...reopened.getAllNodes()].find((node) => node.name === 'Styled')
   const named = (kind: 'fill' | 'text', id: string | null | undefined) =>
     getSharedStyles(reopened, kind).find((style) => style.id === id)?.name
@@ -169,7 +171,7 @@ test('reopen a vector region with the paint style made in OpenPencil it uses', a
     }
   })
 
-  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const reopened = await reopenFig(graph)
   const styled = [...reopened.getAllNodes()].find((node) => node.name === 'Styled')
   const [region] = styled?.vectorNetwork?.regions ?? []
   expect(
@@ -195,7 +197,7 @@ test('names a library style by its key, as Figma does, on layers and ranges', as
     styleRuns: [{ start: 0, length: 5, style: { textStyleId: '1:42' } }]
   })
 
-  const parsed = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
   const styled = parsed.nodeChanges.find((change) => change.name === 'Styled')
   const library = { assetRef: { key: 'c98daa82', version: '4169:25' } }
   expect(styled?.styleIdForText).toEqual(library)
@@ -217,7 +219,7 @@ test('gives styles whose ids spell one GUID records of their own', async () => {
     style.source.id = id
   }
 
-  const parsed = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
+  const parsed = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
   const guids = ['Plain', 'Padded'].map((name) => {
     const guid = parsed.nodeChanges.find((change) => change.name === name)?.guid
     expect(guid).toBeDefined()
