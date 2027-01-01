@@ -67,6 +67,7 @@ async function server(
 ) {
   const root = await mkdtemp(join(tmpdir(), 'op-mcp-root-'))
   const sent: Record<string, unknown>[] = []
+  const toolTargets: Record<string, unknown>[] = []
   const commands: string[] = []
   const documentArgs: Record<string, unknown>[] = []
   const manager = createMCPSessionManager({
@@ -91,6 +92,7 @@ async function server(
           }
           const { args } = body as { args: { name: string; args: Record<string, unknown> } }
           sent.push(args.args)
+          toolTargets.push(args)
           const answer = results[args.name]
           // The app awaits a tool before it answers, async ones such as get_jsx included.
           const result =
@@ -150,7 +152,7 @@ async function server(
     }))
   }
   const list = async (): Promise<string[]> => (await listTools()).map((tool) => tool.name)
-  return { root, sent, commands, documentArgs, call, list, listTools }
+  return { root, sent, commands, documentArgs, toolTargets, call, list, listTools }
 }
 
 describe('agent names', () => {
@@ -466,6 +468,30 @@ describe('MCP path consent', () => {
 
     expect((await call('export_pdf', { path: 'doc.pdf' })).isError).toBe(true)
     expect(await readdir(root)).toEqual(['photo.png'])
+  })
+})
+
+describe('MCP page tools', () => {
+  test('move_page keeps its target page ID separate from the active page routing field', async () => {
+    const { call, sent, toolTargets } = await server({
+      move_page: { id: 'page-to-move', name: 'Moved', index: 1 }
+    })
+
+    const result = await call('move_page', {
+      document_id: 'document-target',
+      page_id: 'active-page',
+      target_page_id: 'page-to-move',
+      index: 1
+    })
+
+    expect(result.isError).toBeFalsy()
+    expect(toolTargets[0]).toMatchObject({
+      document_id: 'document-target',
+      page_id: 'active-page',
+      name: 'move_page',
+      args: { target_page_id: 'page-to-move', index: 1 }
+    })
+    expect(sent[0]?.page_id).toBeUndefined()
   })
 })
 

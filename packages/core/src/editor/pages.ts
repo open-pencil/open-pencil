@@ -22,6 +22,7 @@ import { prepareGraphFonts } from '#core/text/prepare'
 
 import { recordEdit } from './history/edit'
 import { createPageLayouts } from './pages/layouts'
+import { movePageInGraph } from './pages/move'
 import { createPageViewportStore } from './pages/viewports'
 import type { EditorContext } from './types'
 
@@ -396,14 +397,7 @@ export function createPageActions(
   }
 
   function movePage(pageId: string, index: number) {
-    const pages = ctx.graph.getPages()
-    const currentIndex = pages.findIndex((page) => page.id === pageId)
-    if (currentIndex === -1) return
-
-    const nextIndex = Math.max(0, Math.min(index, pages.length - 1))
-    if (nextIndex === currentIndex) return
-
-    ctx.graph.insertChildAt(pageId, ctx.graph.rootId, nextIndex)
+    movePageInGraph(ctx.graph, pageId, index)
   }
 
   function renamePage(pageId: string, name: string) {
