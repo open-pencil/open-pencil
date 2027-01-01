@@ -1,7 +1,9 @@
 //! One occurrence's fields, its layers applied in order (`occurrence/create.ts` and
 //! `occurrence/claims.ts` in `packages/fig/src/instance-overrides/`).
 
-use super::{Claim, Properties, cleared, component_properties, interactions, maps, styles};
+use super::{
+    Claim, Properties, cleared, component_properties, interactions, maps, plugin_data, styles,
+};
 use crate::expand::{Bound, FieldFilter, Layer, Source};
 use crate::kiwi::Span;
 use crate::model::{NodeChange, NodeField, TextData};
@@ -191,6 +193,7 @@ impl Replay {
             .flatten();
         if claim {
             interactions::merge(&self.props, &mut patch);
+            plugin_data::merge(&self.props, &mut patch);
             invalidate_text(&mut self.props, &patch, &gone);
             self.has_own_name |= patch.name().is_some();
         }

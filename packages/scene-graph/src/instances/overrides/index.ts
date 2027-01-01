@@ -11,6 +11,7 @@ import { overridePathKey, parseOverridePathKey } from '../layer-ids'
 import { overriddenInteractionId } from './interactions'
 
 export { interactionOverrideField } from './interactions'
+export { overriddenPluginDataEntry, pluginDataOverrideField } from './plugin-data'
 export { missingComponentSwap, swappedInMissingComponent } from './missing-swap'
 
 export type InstanceOverrideField = string

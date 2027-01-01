@@ -745,8 +745,6 @@ export function overridableNodeFields(
 ): KiwiNodeChange {
   const node = nodeToSerialize(context, source)
   const nc: KiwiNodeChange = {}
-  // Capture the claim before text and layout append their format metadata.
-  if (node.pluginData.length > 0) nc.pluginData = mergePluginData(node.pluginData)
   if (node.blendMode !== 'PASS_THROUGH') nc.blendMode = node.blendMode
   const saved = savedFieldsOf(node)
   applyNodeStateProps(node, nc)

@@ -32,6 +32,7 @@ import {
 } from './overrides'
 import { overrideValueChanges, recordedBindingChanges } from './overrides/values'
 import { hasOwnContent, referencesWithoutOwnContent } from './own-content'
+import { claimedPluginData } from './plugin-data'
 import { applySyncedStrokeLines } from './synced-fields'
 
 /**
@@ -181,6 +182,9 @@ export function createCopy(
       ...props,
       componentId,
       interactions: shownInteractions(graph, source, componentId, path.length > 0 ? claimed : null),
+      ...(path.length > 0 && {
+        pluginData: claimedPluginData(props.pluginData ?? source.pluginData, claimed)
+      }),
       // A copy records no overrides; its owner holds them for every layer inside it.
       instanceOverrides: createInstanceOverrideState(),
       componentScale

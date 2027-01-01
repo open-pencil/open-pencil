@@ -18,19 +18,16 @@ import {
 import {
   instanceOverridesAt,
   overriddenAssignmentId,
-  overriddenBindingField
+  overriddenBindingField,
+  overriddenPluginDataEntry
 } from '@open-pencil/scene-graph/instances/overrides'
-import {
-  CONTENT_PLUGIN_DATA,
-  isPluginDataEntry,
-  withoutPluginData
-} from '@open-pencil/scene-graph/plugin-data'
 import type { GUID, Vector } from '@open-pencil/scene-graph/primitives'
 import { scaleFieldValue, scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 import { paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
 import { forEachExportedOverride, instanceExportAddress } from '../instance/geometry'
+import { mergedPluginRecords } from '../plugin-data'
 import { mergeVariableConsumptionMaps, overrideVariableBindingEntry } from '../variable/bindings'
 import { mergeVariableModeClaims } from '../variable/maps'
 import { nestedPropertyAssignments } from './assignments/nested'
@@ -316,13 +313,6 @@ function claimedLayer(graph: SceneGraph, instance: SceneNode, target: SceneNode)
     target.boundVariables,
     (field) => driven.has(field) || shownPaints.has(field)
   )
-  // Only content marks follow the copy after the owner records its plugin data.
-  if (recorded.pluginData) {
-    const marks = target.pluginData.filter((entry) =>
-      CONTENT_PLUGIN_DATA.some((field) => isPluginDataEntry(entry, field))
-    )
-    recorded.pluginData = [...withoutPluginData(recorded.pluginData, CONTENT_PLUGIN_DATA), ...marks]
-  }
   // Recorded strokes hold the line values of when they were recorded; recorded line fields since
   // win, as a new copy draws them, and a bound one shows what its variable resolves to.
   applySyncedStrokeLines(
@@ -374,10 +364,18 @@ export function serializeRuntimePropertyOverrides(
     }
     return layer
   }
-  forEachExportedOverride(context.graph, instance, (target, field) => {
+  forEachExportedOverride(context.graph, instance, (target, field, value) => {
     if (target === instance && writtenOnlyOnOwnRecord(context, field)) return
     const address = addressOf(target)
     if (!address) return
+    const entry = overriddenPluginDataEntry(field)
+    if (entry) {
+      // Figma removes an entry by claiming it with an empty value.
+      const claimed = typeof value === 'string' ? value : ''
+      const pluginData = [{ pluginID: entry.pluginId, key: entry.key, value: claimed }]
+      result.push({ guidPath: { guids: address }, pluginData })
+      return
+    }
     const claim = overrideClaim(
       { context, instance, target: claimedOf(target), records, writeNodeFields },
       field,
@@ -432,6 +430,15 @@ function mergedAssignments(
   return { componentPropAssignments: [...byProperty.values()] }
 }
 
+/** An instance's record holds one list for every plugin-data entry it changes on a layer. */
+function mergedPluginClaims(
+  earlier: KiwiSymbolOverridePayload,
+  later: KiwiSymbolOverridePayload
+): Pick<KiwiSymbolOverridePayload, 'pluginData'> {
+  if (!earlier.pluginData || !later.pluginData) return {}
+  return { pluginData: mergedPluginRecords(earlier.pluginData, later.pluginData) }
+}
+
 export function mergeOverrides(
   symbolOverrides: KiwiSymbolOverridePayload[],
   newOverrides: KiwiSymbolOverridePayload[]
@@ -454,7 +461,8 @@ export function mergeOverrides(
         ...override,
         ...mergeVariableConsumptionMaps(symbolOverrides[existingIndex], override),
         ...mergeVariableModeClaims(symbolOverrides[existingIndex], override),
-        ...mergedAssignments(symbolOverrides[existingIndex], override)
+        ...mergedAssignments(symbolOverrides[existingIndex], override),
+        ...mergedPluginClaims(symbolOverrides[existingIndex], override)
       }
   }
 }

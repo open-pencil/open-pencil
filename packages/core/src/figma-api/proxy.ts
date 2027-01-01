@@ -6,6 +6,7 @@ import {
   createsComponentCycle,
   keepUsedMainComponents,
   usedMainComponents,
+  changedPluginDataFields,
   isInstanceLayerId,
   recordInstanceOverride
 } from '@open-pencil/scene-graph/instances'
@@ -499,10 +500,10 @@ installPluginDataMethods<object>(FigmaNodeProxy.prototype, {
     assertProxyEditable(node as ProxyThis, proxyInternals)
     const graph = graphOf(node)
     const layer = raw(node as ProxyThis, proxyInternals)
-    const copy = isInstanceLayerId(layer.id)
-    if (copy && !changed) return
+    if (!changed && isInstanceLayerId(layer.id)) return
+    const claimed = changedPluginDataFields(layer.pluginData, pluginData)
     graph.updateNode(layer.id, { pluginData })
-    if (copy) recordInstanceOverride(graph, layer.id, ['pluginData'])
+    recordInstanceOverride(graph, layer.id, claimed)
   }
 })
 installComponentPropertyAccessors(FigmaNodeProxy.prototype, proxyInternals)

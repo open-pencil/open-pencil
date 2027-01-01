@@ -5,13 +5,13 @@ import { symbolDataOf } from '#fig/instance-overrides/types'
 import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { withListingPart } from '@open-pencil/scene-graph/behaviours'
 import {
   overridePathKey,
   parseInstanceLayerId,
   recordInstanceOverride,
   setLayerOverride
 } from '@open-pencil/scene-graph/instances'
+import { pluginDataOverrideField } from '@open-pencil/scene-graph/instances/overrides'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -19,17 +19,18 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 const pathOf = (copy: SceneNode) => overridePathKey(parseInstanceLayerId(copy.id)?.path ?? [])
 
 describe('exporting an instance’s claims on its layers', () => {
-  test.each(['new', ''])('exports plugin data before sync: "%s"', (value) => {
+  test.each(['new', null])('writes only the plugin data it claims: %p', (value) => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
     const component = graph.createNode('COMPONENT', page.id)
     const entry = { pluginId: 'demo', key: 'state', value: 'old' }
-    graph.createNode('FRAME', component.id, { overrideKey: '2:20', pluginData: [entry] })
+    graph.createNode('FRAME', component.id, {
+      overrideKey: '2:20',
+      pluginData: [entry, { ...entry, key: 'other' }]
+    })
     const instance = expectDefined(graph.createInstance(component.id, page.id))
     const copy = expectDefined(graph.getChildren(instance.id)[0])
-    const recorded = value ? withListingPart({ pluginData: [{ ...entry, value }] }, 'group') : []
-    setLayerOverride(graph, copy, 'pluginData', recorded)
-    if (value) graph.updateNode(copy.id, { pluginData: withListingPart(copy, 'label') })
+    setLayerOverride(graph, copy, pluginDataOverrideField(entry), value)
 
     const [change] = sceneNodeToKiwi(
       instance,
@@ -41,14 +42,7 @@ describe('exporting an instance’s claims on its layers', () => {
     )
 
     const [claim] = symbolDataOf(change)?.symbolOverrides ?? []
-    expect(claim?.pluginData).toEqual(
-      value
-        ? [
-            { pluginID: 'demo', key: 'state', value },
-            { pluginID: 'open-pencil', key: 'listingPart', value: 'label' }
-          ]
-        : []
-    )
+    expect(claim?.pluginData).toEqual([{ pluginID: 'demo', key: 'state', value: value ?? '' }])
   })
 
   test('merges edited text into an existing override path', () => {

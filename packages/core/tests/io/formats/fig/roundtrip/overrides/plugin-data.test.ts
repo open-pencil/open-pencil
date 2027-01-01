@@ -11,7 +11,7 @@ import { EMPTY_EXPORT_RUNTIME } from '@open-pencil/fig/node-change'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { readListingPart, withListingPart } from '@open-pencil/scene-graph/behaviours'
-import { hasLayerOverride } from '@open-pencil/scene-graph/instances'
+import { hasLayerOverride, isClaimablePluginData } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
@@ -115,8 +115,10 @@ async function check(file: ArrayBuffer, expected: ReturnType<typeof data>) {
   const graph = await parseFigFile(file)
   const deep = descendant(graph, 'Example', 2)
   expect(deep.text).toBe('Edited')
-  expect(deep.pluginData).toEqual(
-    expected.map(({ pluginID, key, value }) => ({ pluginId: pluginID, key, value }))
+  expect(deep.pluginData.filter(isClaimablePluginData)).toEqual(
+    expected
+      .filter(({ value }) => value !== '')
+      .map(({ pluginID, key, value }) => ({ pluginId: pluginID, key, value }))
   )
   expect(descendant(graph, 'Control', 2).pluginData[0]?.value).toBe('inner')
 }
@@ -144,18 +146,83 @@ for (const [key, value] of [
     const label = expectDefined(api.getNodeById(descendant(graph, 'Example', 2).id))
     label.setSharedPluginData('shared_demo', key, value)
     const expected = data('deep').filter((entry) => entry.key !== `shared_demo/${key}`)
-    if (value) expected.push({ pluginID: 'shared_demo', key: `shared_demo/${key}`, value })
+    expected.push({ pluginID: 'shared_demo', key: `shared_demo/${key}`, value })
     await check(await patch(graph), expected)
   })
 }
 
-test('deleting the last entry keeps an empty override over the inner data', async () => {
-  const graph = await parseFigFile(archive(data('deep').slice(-1)))
-  const label = expectDefined(new FigmaAPI(graph).getNodeById(descendant(graph, 'Example', 2).id))
-  label.setSharedPluginData('shared_demo', 'state', '')
-  await check(await patch(graph), [])
+test('an override names only the entries it changes, and the rest follow the component', async () => {
+  const claimed = [
+    { pluginID: 'sample-a', key: 'state', value: 'deep' },
+    { pluginID: 'sample-b', key: 'state', value: '' }
+  ]
+  const graph = await parseFigFile(archive(claimed))
+  const copy = descendant(graph, 'Example', 2)
+  const values = (node: typeof copy) =>
+    Object.fromEntries(
+      node.pluginData
+        .filter(isClaimablePluginData)
+        .map(({ pluginId, key, value }) => [`${pluginId}:${key}`, value])
+    )
+  const shown = {
+    'sample-a:state': 'deep',
+    'shared-demo:shared-demo/state': 'inner',
+    'shared_demo:shared_demo/state': 'inner'
+  }
+  expect(values(copy)).toEqual(shown)
+
+  const api = new FigmaAPI(graph)
+  const source = expectDefined(api.getNodeById(descendant(graph, 'Panel', 2).id))
+  source.setSharedPluginData('shared_demo', 'state', 'edited')
+  source.setSharedPluginData('shared_demo', 'later', 'added')
+  graph.syncInstance(descendant(graph, 'Example', 0).id)
+  const followed = {
+    ...shown,
+    'shared_demo:shared_demo/state': 'edited',
+    'shared_demo:shared_demo/later': 'added'
+  }
+  expect(values(descendant(graph, 'Example', 2))).toEqual(followed)
+
   releaseFigPopulationWorker(graph)
-  await check((await exportFigFile(graph)).slice().buffer, [])
+  const file = (await exportFigFile(graph)).slice().buffer
+  const example = expectDefined(
+    parseFigBuffer(file).nodeChanges.find((item) => item.name === 'Example')
+  )
+  const deep = symbolOverridesOf(example).find((item) => item.guidPath?.guids?.length === 2)
+  expect(deep?.pluginData).toEqual(claimed)
+  expect(values(descendant(await parseFigFile(file), 'Example', 2))).toEqual(followed)
+})
+
+test('an empty override changes nothing', async () => {
+  const graph = await parseFigFile(archive([]))
+  expect(descendant(graph, 'Example', 2).pluginData[0]?.value).toBe('inner')
+})
+
+test('a plugin override leaves what OpenPencil keeps in plugin data to the layer', async () => {
+  const graph = await parseFigFile(archive())
+  const source = descendant(graph, 'Leaf', 1)
+  graph.updateNode(source.id, { textDirection: 'RTL' })
+  releaseFigPopulationWorker(graph)
+  const rtl = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const copy = descendant(rtl, 'Control', 2)
+  expect(copy.textDirection).toBe('RTL')
+  const api = new FigmaAPI(rtl)
+  expectDefined(api.getNodeById(copy.id)).setPluginData('local', 'own')
+  releaseFigPopulationWorker(rtl)
+  const claimed = await parseFigFile((await exportFigFile(rtl)).slice().buffer)
+  expect(descendant(claimed, 'Control', 2).textDirection).toBe('RTL')
+
+  // A direction the component drops later is not held by the copy's plugin data.
+  claimed.updateNode(descendant(claimed, 'Leaf', 1).id, { textDirection: 'LTR' })
+  claimed.syncInstance(descendant(claimed, 'Panel', 1).id)
+  claimed.syncInstance(descendant(claimed, 'Control', 0).id)
+  releaseFigPopulationWorker(claimed)
+  const reopened = await parseFigFile((await exportFigFile(claimed)).slice().buffer)
+  const last = descendant(reopened, 'Control', 2)
+  expect(last.textDirection).toBe('LTR')
+  expect(expectDefined(new FigmaAPI(reopened).getNodeById(last.id)).getPluginData('local')).toBe(
+    'own'
+  )
 })
 
 test('writing an unchanged non-final key leaves the copy without an override', async () => {
@@ -182,20 +249,26 @@ test.each([
   const label = expectDefined(new FigmaAPI(graph).getNodeById(copy.id))
   expect(label.getSharedPluginData('demo', 'state')).toBe('same')
   label.setSharedPluginData('demo', 'state', write)
-  expect(hasLayerOverride(graph, copy, 'pluginData')).toBe(claimed)
+  expect(hasLayerOverride(graph, copy, 'pluginData/demo/demo/state')).toBe(claimed)
   const patched = await patch(graph)
   releaseFigPopulationWorker(graph)
   for (const file of [patched, (await exportFigFile(graph)).slice().buffer]) {
     const records = parseFigBuffer(file).nodeChanges
     const embedded = expectDefined(records.find((item) => item.name === 'Embedded'))
-    expect(symbolOverridesOf(embedded).flatMap((item) => item.pluginData ?? [])).toEqual(inner)
+    // A repeated key reads as its first entry.
+    const [saved] = symbolOverridesOf(embedded).flatMap((item) => item.pluginData ?? [])
+    expect(saved).toEqual(inner[0])
     const control = expectDefined(records.find((item) => item.name === 'Control'))
     const entries = symbolOverridesOf(control).flatMap((item) => item.pluginData ?? [])
-    expect(entries).toEqual(claimed ? [{ pluginID: 'demo', key: 'demo/state', value: write }] : [])
+    const renamed = [
+      { pluginID: 'demo', key: 'state', value: '' },
+      { pluginID: 'demo', key: 'demo/state', value: write }
+    ]
+    expect(entries).toEqual(claimed ? renamed : [])
     const reopened = await parseFigFile(file)
     const target = descendant(reopened, 'Control', 2)
-    const saved = expectDefined(new FigmaAPI(reopened).getNodeById(target.id))
-    expect(saved.getSharedPluginData('demo', 'state')).toBe(write)
+    const label = expectDefined(new FigmaAPI(reopened).getNodeById(target.id))
+    expect(label.getSharedPluginData('demo', 'state')).toBe(write)
   }
 })
 
@@ -214,7 +287,7 @@ test('even an unchanged plugin value requires an editable copy', async () => {
   expect(() => label.setSharedPluginData('shared_demo', 'state', 'inner')).toThrow(
     ReadOnlyLibraryDefinitionError
   )
-  expect(hasLayerOverride(graph, copy, 'pluginData')).toBe(false)
+  expect(hasLayerOverride(graph, copy, 'pluginData/shared_demo/shared_demo/state')).toBe(false)
 })
 
 test('a later page keeps its instance data after a component plugin edit', () => {
@@ -290,8 +363,9 @@ test('undo and redo restore the first plugin override on an inherited copy', asy
 
 test('a plugin override keeps its entries while a content mark follows the layer', async () => {
   const graph = await parseFigFile(archive())
-  const source = descendant(graph, 'Panel', 2)
+  const source = descendant(graph, 'Leaf', 1)
   graph.updateNode(source.id, { pluginData: withListingPart(source, 'label') })
+  graph.syncInstance(descendant(graph, 'Panel', 1).id)
   graph.syncInstance(descendant(graph, 'Example', 0).id)
   const label = descendant(graph, 'Example', 2)
   expect(readListingPart(label)).toBe('label')
@@ -299,4 +373,59 @@ test('a plugin override keeps its entries while a content mark follows the layer
   releaseFigPopulationWorker(graph)
   const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
   expect(readListingPart(descendant(reopened, 'Example', 2))).toBe('label')
+})
+
+test('a later page gives its copies the plugin data its component has now', () => {
+  const session = createFigDocumentSession(
+    archiveOfRecords([
+      { guid: guid(1), type: 'DOCUMENT' },
+      layer(2, 1, 'CANVAS', 'First'),
+      layer(3, 2, 'SYMBOL', 'Component'),
+      layer(4, 3, 'FRAME', 'Box'),
+      layer(5, 1, 'CANVAS', 'Second'),
+      {
+        ...layer(6, 5, 'INSTANCE', 'Copy'),
+        symbolData: {
+          symbolID: guid(3),
+          symbolOverrides: [
+            {
+              guidPath: { guids: [guid(4)] },
+              pluginData: [{ pluginID: 'sample-a', key: 'state', value: 'own' }]
+            }
+          ]
+        } as NodeChange['symbolData']
+      }
+    ])
+  )
+  const { graph, pages } = session
+  const first = (page: number) =>
+    graph.getChildren(expectDefined(session.graphPageId(pages[page].id)))[0]
+  session.loadPage(pages[0].id)
+  const api = new FigmaAPI(graph)
+  const box = expectDefined(api.getNodeById(graph.getChildren(first(0).id)[0].id))
+  box.setSharedPluginData('shared_demo', 'state', 'edited')
+  session.loadPage(pages[1].id)
+  const copy = graph.getChildren(first(1).id)[0]
+  expect(copy.pluginData.find(({ pluginId }) => pluginId === 'sample-a')?.value).toBe('own')
+  const shown = expectDefined(api.getNodeById(copy.id))
+  expect(shown.getSharedPluginData('shared_demo', 'state')).toBe('edited')
+})
+
+test('a plugin override is listed, and an unchanged value is not', async () => {
+  const graph = await parseFigFile(archive())
+  const api = new FigmaAPI(graph)
+  const control = expectDefined(api.getNodeById(descendant(graph, 'Control', 0).id))
+  const copy = descendant(graph, 'Control', 2)
+  const listed = () =>
+    expectDefined(control.overrides)
+      .filter(({ id }) => id === copy.id)
+      .map((item) => item.overriddenFields)
+  expect(listed()).toEqual([])
+  expectDefined(api.getNodeById(copy.id)).setSharedPluginData('shared_demo', 'state', 'own')
+  expect(listed()).toEqual([['pluginData']])
+  control.resetOverrides()
+  expect(listed()).toEqual([])
+  expect(expectDefined(api.getNodeById(copy.id)).getSharedPluginData('shared_demo', 'state')).toBe(
+    'inner'
+  )
 })

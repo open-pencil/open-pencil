@@ -44,6 +44,7 @@ import { bindingOverrideField, instanceOverridesAt } from './overrides'
 import { overrideValueChanges, recordedBindingChanges } from './overrides/values'
 import { referencesWithoutOwnContent } from './own-content'
 import { fitCopiedGroup } from './placement'
+import { followedPluginData } from './plugin-data'
 import {
   copyProtection,
   isProtectedSyncField,
@@ -90,14 +91,6 @@ function recordedAt(context: CopyScope, copy: SceneNode): ReadonlyMap<string, un
   return layers.size === 0 || path.length === 0
     ? NOTHING_RECORDED
     : instanceOverridesAt(context.owner.instanceOverrides, path)
-}
-
-/** Content marks follow the layer on top of the copy's recorded plugin entries. */
-function copyWithPluginData(
-  copy: SceneNode,
-  entries: SceneNode['pluginData'] | undefined
-): SceneNode {
-  return entries ? { ...copy, pluginData: entries } : copy
 }
 
 /**
@@ -177,14 +170,19 @@ export function syncCopy(
     compParent,
     instParent,
     factor: componentScale / compChild.componentScale,
-    skip: (key) => key === 'pluginData' || kept(key),
+    skip: kept,
     sizesFromShownComponent: SIZE_FIELDS.filter((key) => effectiveSource[key] !== compChild[key]),
     recorded
   })
+  const swapped = effectiveSource !== compChild
+  // Each plugin-data entry follows the layer's unless the owner claims it. A swapped copy keeps
+  // what it has, as it keeps the marks of the component it shows.
+  const followed = swapped ? undefined : followedPluginData(instChild, compChild, overridden)
+  if (followed) updates.pluginData = followed
   // So are the marks only plugin data keeps, such as its icon or what it is in a listing, as the
   // paints they belong to follow. A swapped copy shows another component, so keeps its own.
   const pluginData = syncedContentMarks({
-    copy: copyWithPluginData(instChild, updates.pluginData),
+    copy: followed ? { ...instChild, pluginData: followed } : instChild,
     layer: compChild,
     synced: {
       fills: updates.fills ?? instChild.fills,
@@ -192,7 +190,7 @@ export function syncCopy(
       effects: updates.effects ?? instChild.effects
     },
     kept,
-    swapped: effectiveSource !== compChild
+    swapped
   })
   if (pluginData) updates.pluginData = pluginData
   Object.assign(updates, assignedFieldValues(graph, instChild, compChild))

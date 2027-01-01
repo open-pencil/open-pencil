@@ -1,1 +1,2 @@
 - Saving a `.fig` file preserves plugin data edits and deletions on nested instance layers.
+- Layers inside an instance take plugin data changes from their component, except for the entries the instance changes.
