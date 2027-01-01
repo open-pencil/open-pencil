@@ -137,7 +137,7 @@ fn axis(
 impl Grid {
     /// The grid a record saves, or `None` when it saves none or one the scene cannot hold, which
     /// stays a plain frame.
-    pub(super) fn of(record: &NodeChange) -> Option<Self> {
+    pub(crate) fn of(record: &NodeChange) -> Option<Self> {
         if !matches!(record.stack_mode(), Some(StackMode::Grid)) {
             return None;
         }

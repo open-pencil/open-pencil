@@ -2,7 +2,6 @@ import { compact, uniq } from 'es-toolkit/array'
 
 import type { ColorProfile, Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { CSS_BLEND_MODE } from '@open-pencil/scene-graph/css'
-import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
 import type { DesignStyleDeclaration } from '../types'
 import {
@@ -17,7 +16,7 @@ import {
   strokeDrawsAsShadows,
   strokeIsShadows
 } from './css'
-import { backgroundPicture, type BackgroundPicture } from './picture'
+import { backgroundPicture, pictureFill, type BackgroundPicture } from './picture'
 import { effectsAroundShaderFrame, shaderEffectFrameBytes } from './shaders'
 
 /**
@@ -161,8 +160,7 @@ const SIDE_BANDS = [
  * The layer's visible fills, painted bottom to top: its lowest solid fill as `background-color`,
  * and every gradient and every colour stacked above another fill as `background-image`, the top
  * one first, as CSS stacks them. A colour can only stack as an image, so it is written as a
- * gradient of itself. A picture is a background layer only where the layer has children; otherwise
- * it is the element's own image.
+ * gradient of itself. A picture alone on a layer without children is the element's own image.
  */
 export function addBackground(
   style: DesignStyleDeclaration,
@@ -231,8 +229,8 @@ function layerBlendMode(mode: Fill['blendMode']): string {
 }
 
 export function addImageStyle(style: DesignStyleDeclaration, node: SceneNode): void {
-  const fill = node.fills.at(0)
-  if (fill?.type !== 'IMAGE' || !fill.visible || shaderOfPaint(node, fill)) return
+  const fill = pictureFill(node)
+  if (!fill) return
   if (node.width > 0 && node.height > 0) style['aspect-ratio'] = `${node.width} / ${node.height}`
   if (fill.imageScaleMode === 'FIT') style['object-fit'] = 'contain'
   if (fill.imageScaleMode === 'FILL') style['object-fit'] = 'cover'

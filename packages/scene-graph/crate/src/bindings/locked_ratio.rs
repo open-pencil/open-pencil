@@ -9,6 +9,7 @@ use super::context::Context;
 use super::fields::{Field, Target};
 use super::layers::is_text;
 use super::passes::{BoundSides, BoundSize, same_size};
+use crate::convert::Grid;
 use crate::records::UNSIZED_LAYER_SIDE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,9 +18,12 @@ enum Axis {
     Vertical,
 }
 
+/// The primary axis a layer lays its children out along; a grid's is horizontal.
+/// A grid the scene cannot hold is a plain frame, which has none.
 fn auto_layout_axis(record: &NodeChange) -> Option<Axis> {
     match record.stack_mode()? {
         StackMode::Horizontal => Some(Axis::Horizontal),
+        StackMode::Grid => Grid::of(record).map(|_| Axis::Horizontal),
         StackMode::Vertical => Some(Axis::Vertical),
         _ => None,
     }
@@ -61,7 +65,10 @@ fn fills(parent: &NodeChange, parent_axis: Axis, record: &NodeChange, axis: Axis
     if record.stack_child_align_self() == Some(&StackCounterAlign::Stretch) {
         return true;
     }
-    aligns_self_automatically(record) && counter_axis_stretches(parent)
+    // A grid places its children in cells, which its own alignment does not stretch.
+    aligns_self_automatically(record)
+        && parent.stack_mode() != Some(&StackMode::Grid)
+        && counter_axis_stretches(parent)
 }
 
 fn hugs_sizing(sizing: Option<&StackSize>) -> bool {

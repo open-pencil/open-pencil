@@ -1,0 +1,4 @@
+- Preview and exported HTML, Tailwind, and components draw mirrored and turned layers, grid children, and frames that fill a hugging column where the canvas does.
+- Preview and exported code draw a picture over a color, and keep the order of a frame whose first layer is on top.
+- SVG export and masks draw a vector's inside or outside stroke on its own side of the shape.
+- Sections and component sets round each corner by its own radius.
