@@ -12,7 +12,7 @@ import {
 } from '@open-pencil/package-artifacts-tools'
 
 import { NPM_RELEASE_POLICY } from './policy'
-import { isNightlyVersion } from './version'
+import { npmDistTag } from './version'
 
 export interface PackagePublishConfig {
   directory: string
@@ -68,13 +68,16 @@ export function publishPackageJSON(source: PackageManifest, coreVersion: string)
     }
   }
 
-  // A nightly's packages name each other exactly, since a range would take another night's.
-  const workspaceRange = isNightlyVersion(coreVersion) ? coreVersion : `^${coreVersion}`
+  // A pre-release's packages name each other exactly: a range from a beta or a nightly also takes
+  // every later nightly, which npm would install instead. Optional ones are always exact: they are
+  // `@open-pencil/cli`'s compiled programs, each the whole CLI at its own version.
+  const workspaceRange = npmDistTag(coreVersion) ? coreVersion : `^${coreVersion}`
   for (const field of PACKAGE_FIELDS) {
     const dependencies = json[field]
     if (!dependencies) continue
+    const range = field === 'optionalDependencies' ? coreVersion : workspaceRange
     for (const [name, version] of Object.entries(dependencies)) {
-      if (version.startsWith('workspace:')) dependencies[name] = workspaceRange
+      if (version.startsWith('workspace:')) dependencies[name] = range
     }
   }
 

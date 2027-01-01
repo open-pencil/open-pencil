@@ -30,3 +30,9 @@ export function deferredRemoveStore() {
   }
   return { store, release: () => release?.() }
 }
+
+/** What a stored copy holds, or null when it is gone. */
+export async function copiedBytes(store: RecoveryStore, id: string): Promise<Uint8Array | null> {
+  const copy = await store.read(id)
+  return copy && new Uint8Array(await copy.figBytes.arrayBuffer())
+}

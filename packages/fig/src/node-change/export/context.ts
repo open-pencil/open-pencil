@@ -15,13 +15,13 @@ import type {
   PluginDataEntry,
   SceneGraph,
   SceneNode,
+  SharedStyleType,
   TextureEffectParams
 } from '@open-pencil/scene-graph'
 import { UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
 import type { Color, GUID, Matrix } from '@open-pencil/scene-graph/primitives'
 import { ownInstanceScale } from '@open-pencil/scene-graph/scaling'
 import { isFigmaShaderEffect } from '@open-pencil/scene-graph/shaders'
-import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import {
   EFFECT_BINDING_PROPERTIES,
   effectBindingField,
@@ -29,6 +29,7 @@ import {
 } from '@open-pencil/scene-graph/variables'
 
 import type { FigBlobTable } from '../blobs'
+import type { GridTrackIds } from '../grid/write'
 import { kiwiFigmaShaderFields, modeledEffectIndexes } from '../paint'
 import { variableAlias } from '../variable/bindings'
 import {
@@ -36,6 +37,7 @@ import {
   effectVariableBinding,
   kiwiEffectWithBindings
 } from '../variable/effects'
+import type { GridLayout } from './runtime'
 
 export type KiwiNodeChange = NodeChange & Record<string, unknown>
 
@@ -46,67 +48,34 @@ export interface KiwiSymbolOverridePayload {
   [key: string]: unknown
 }
 
-/** Library styles by source id, built once with the rest of the context. */
-export function buildStyleReferences(graph: SceneGraph): ReadonlyMap<string, StyleReference> {
-  const references = new Map<string, StyleReference>()
-  for (const node of graph.getAllNodes()) {
-    if (node.sharedStyleType === null || !node.source.id) continue
-    const raw = effectiveFigmaRawNodeFields(node)
-    if (typeof raw.key !== 'string') continue
-    references.set(node.source.id, {
-      assetRef: {
-        key: raw.key,
-        ...(typeof raw.version === 'string' ? { version: raw.version } : {})
-      }
-    })
-  }
-  return references
-}
-
-/**
- * The GUID a layer names a style with: the record written for the local style of that ID, or
- * the GUID the ID spells. Styles made in OpenPencil, by token import or by pasting from another
- * document, have IDs that spell no GUID, so only their records can name them.
- */
-export function styleReferenceGuid(
-  context: Pick<SceneNodeToKiwiContext, 'graph' | 'nodeIdToGuid' | 'styleNodeIds'>,
-  id: string
-): GUID {
-  if (!context.styleNodeIds) {
-    context.styleNodeIds = new Map(
-      [...sharedStyleLayers(context.graph)].map(([id, node]) => [id, node.id])
-    )
-  }
-  const styleNodeId = context.styleNodeIds.get(id)
-  const written = styleNodeId ? context.nodeIdToGuid?.get(styleNodeId) : undefined
-  return written ?? context.nodeIdToGuid?.get(id) ?? stringToGuid(id)
-}
-
 /**
  * How a layer names a style, as Figma writes it: a library style by its key, which Figma
  * resolves and keeps linked to the library, and a local one by its record.
  */
 export function exportedStyleReference(
-  context: Pick<
-    SceneNodeToKiwiContext,
-    'graph' | 'nodeIdToGuid' | 'styleNodeIds' | 'styleReferences'
-  >,
-  id: string
+  context: Pick<SceneNodeToKiwiContext, 'graph' | 'nodeIdToGuid'>,
+  id: string,
+  type: SharedStyleType
 ): StyleReference {
-  context.styleReferences ??= buildStyleReferences(context.graph)
-  return context.styleReferences.get(id) ?? { guid: styleReferenceGuid(context, id) }
+  const style = context.graph.getSharedStyleNode(id, type)
+  if (style) {
+    const { key, version } = effectiveFigmaRawNodeFields(style)
+    if (typeof key === 'string')
+      return { assetRef: { key, ...(typeof version === 'string' ? { version } : {}) } }
+  }
+  // Locally created styles can have IDs that spell no GUID. Use their written records.
+  const written = style && context.nodeIdToGuid?.get(style.id)
+  return { guid: written ?? context.nodeIdToGuid?.get(id) ?? stringToGuid(id) }
 }
 
 export interface SceneNodeToKiwiContext {
-  styleReferences?: ReadonlyMap<string, StyleReference>
-  /** Local styles' node IDs by the style IDs layers name them with, built on first use. */
-  styleNodeIds?: ReadonlyMap<string, string>
   graph: SceneGraph
   blobs: FigBlobTable
   nodeIdToGuid?: Map<string, GUID>
   /** Reverse index of assigned GUID values ("sessionID:localID") for O(1)
    *  collision detection. Populated alongside every nodeIdToGuid.set() call. */
   assignedGuidValues?: Set<string>
+  missingComponents?: ReadonlySet<string>
   fontDigestMap?: Map<string, Uint8Array>
   varIdToGuid?: Map<string, GUID>
   modeIdToGuid?: Map<string, GUID>
@@ -119,6 +88,8 @@ export interface SceneNodeToKiwiContext {
    * so the copy, its layers' references, and its instances' assignments agree.
    */
   propertyCopyGuids: Map<string, GUID>
+  /** The IDs grids' tracks are written with, shared by every record that names them. */
+  gridTrackIds: GridTrackIds
   componentPropertyDefinitionsById: ReadonlyMap<string, ComponentPropertyDefinition>
   /**
    * Writing records into the archive a document came from: the layer each archive GUID
@@ -129,6 +100,12 @@ export interface SceneNodeToKiwiContext {
   orderKeys?: ReadonlyMap<string, string>
   /** False to write a layer's record alone, as when only some records change. */
   writeChildren?: boolean
+  /**
+   * Writes an interaction an instance changes whole, not only what it changes. Figma gives the
+   * interactions it pastes new ids and leaves the ones instances name (desktop 126), so a change
+   * would paste as an interaction that does nothing.
+   */
+  wholeInteractionClaims?: boolean
   /**
    * Receives the content frames of instance slots. Figma stores them on the internal canvas,
    * so the caller re-parents the `isSlotContent` roots there after serializing its nodes.
@@ -144,6 +121,8 @@ export interface SceneNodeToKiwiContext {
   /** Nodes with their bindings resolved, kept for the length of one export. */
   resolvedNodes?: WeakMap<SceneNode, SceneNode>
   textStyles?: TextStyleLookup
+  /** A grid's tracks and cells as layout resolves them. */
+  gridLayout: (frame: SceneNode) => GridLayout
   fractionalPosition: (index: number) => string
   mapToFigmaType: (type: SceneNode['type']) => string
   fillToKiwiPaint: (fill: SceneNode['fills'][number]) => Paint

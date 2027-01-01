@@ -24,7 +24,9 @@ import { drawConnectorTarget } from '#core/canvas/overlays/connectors'
 import { drawDropTarget, drawEditingText } from '#core/canvas/overlays/feedback'
 import { drawBlurRampHandles } from '#core/canvas/overlays/handles/blur-ramp'
 import { drawGradientHandles } from '#core/canvas/overlays/handles/gradient'
+import { drawImageCropHandles } from '#core/canvas/overlays/handles/image-crop'
 import { drawMeshHandles } from '#core/canvas/overlays/handles/mesh'
+import { drawQuickAddHandles } from '#core/canvas/overlays/handles/quick-add'
 import { drawShaderHandles } from '#core/canvas/overlays/handles/shader'
 import { drawShapeHandles } from '#core/canvas/overlays/handles/shape'
 import { drawLayoutOutlines } from '#core/canvas/overlays/layout-outlines'
@@ -33,7 +35,7 @@ import { drawNodeEditOverlay } from '#core/canvas/overlays/node-edit'
 import { drawPenOverlay, drawPencilOverlay } from '#core/canvas/overlays/pen'
 import { drawPixelGrid } from '#core/canvas/overlays/pixel-grid'
 import { drawCodeFocus } from '#core/canvas/overlays/selection'
-import { drawSlotOutlines } from '#core/canvas/overlays/slots'
+import { drawEmptyCodeInstances, drawSlotOutlines } from '#core/canvas/overlays/slots'
 import type { PageKey } from '#core/canvas/renderer/page-key'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { drawRulers } from '#core/canvas/rulers'
@@ -41,6 +43,7 @@ import { drawTextMatches } from '#core/canvas/text-matches'
 import { RULER_SIZE } from '#core/constants'
 import { editedBlurRamp } from '#core/editor/handles/blur-ramp'
 import { editedGradient } from '#core/editor/handles/gradient'
+import { editedImageCrop } from '#core/editor/handles/image-crop'
 import { editedMesh } from '#core/editor/handles/mesh'
 import { hasShaderHandles } from '#core/editor/handles/shader'
 
@@ -80,9 +83,28 @@ function suppressedIssueIds(overlays: RenderOverlays): Set<string> {
   return ids
 }
 
+/** Whether the selected layer's picture is being cropped, where its handles can be dragged. */
+function hasImageCropHandles(
+  r: SkiaRenderer,
+  graph: SceneGraph,
+  selectedIds: Set<string>,
+  overlays: RenderOverlays
+): boolean {
+  const edit = overlays.imageCropEdit
+  return (
+    !overlays.playing &&
+    r.editHandles &&
+    !!edit &&
+    selectedIds.size === 1 &&
+    selectedIds.has(edit.nodeId) &&
+    editedImageCrop(graph, edit) !== null
+  )
+}
+
 /**
- * The selection and its handles, or, while a gradient, a mesh gradient, or a progressive blur is
- * edited, that paint's or blur's handles in their place, as Figma shows them. A previewing canvas shows neither.
+ * The selection and its handles, or, while a gradient, a mesh gradient, an image crop, or a progressive
+ * blur is edited, that paint's or blur's handles in their place, as Figma
+ * shows them. A previewing canvas shows neither.
  */
 function drawSelectionOrEditHandles(
   r: SkiaRenderer,
@@ -91,6 +113,10 @@ function drawSelectionOrEditHandles(
   selectedIds: Set<string>,
   overlays: RenderOverlays
 ): void {
+  if (hasImageCropHandles(r, graph, selectedIds, overlays)) {
+    drawImageCropHandles(r, canvas, graph, overlays.imageCropEdit, overlays.rotationPreview)
+    return
+  }
   if (!overlays.playing && editedGradient(graph, overlays.gradientEdit)) {
     drawGradientHandles(r, canvas, graph, overlays.gradientEdit, overlays.rotationPreview)
     return
@@ -109,6 +135,14 @@ function drawSelectionOrEditHandles(
     return
   }
   drawSelection(r, canvas, graph, selectedIds, overlays)
+  if (
+    overlays.quickAddHandles &&
+    !overlays.playing &&
+    !overlays.transforming &&
+    r.editHandles &&
+    !overlays.nodeEditState
+  )
+    drawQuickAddHandles(r, canvas, graph, selectedIds, overlays)
   if (!overlays.transforming && r.editHandles)
     drawShapeHandles(
       r,
@@ -171,6 +205,7 @@ export function drawOverlayPass(
   // Over the design and under every editing outline, as in Figma.
   if (overlays.showPixelGrid) drawPixelGrid(r, canvas)
   drawComponentSetBorders(r, canvas, graph, overlays.rotationPreview)
+  if (!overlays.playing) drawEmptyCodeInstances(r, canvas, graph, overlays.rotationPreview)
   drawCodeFocus(r, canvas, graph, overlays.codeFocusNodeId, overlays.rotationPreview)
   if (!measuring)
     drawSlotOutlines(r, canvas, graph, selectedIds, hoveredNodeId, overlays.rotationPreview)

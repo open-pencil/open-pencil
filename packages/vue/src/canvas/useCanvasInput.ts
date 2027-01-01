@@ -31,13 +31,13 @@ import { useOpenOverlays } from '#vue/lifecycle/overlays'
 import { resolveAutoLayoutHover } from '#vue/shared/input/auto-layout/hover'
 import { createClickCounter } from '#vue/shared/input/click-count'
 import { refreshConnectorDrag } from '#vue/shared/input/connector/draw'
+import { followCanvas, hoverHandles } from '#vue/shared/input/handles/hover'
 import { handleMoveUp } from '#vue/shared/input/move/drag'
 import { usePanDragNavigation } from '#vue/shared/input/pan/drag'
 import { setupPanZoom } from '#vue/shared/input/pan/zoom'
 import { commitResizePreview } from '#vue/shared/input/resize/apply'
 import { commitSelectionResize } from '#vue/shared/input/resize/selection'
 import { updateHoverCursor } from '#vue/shared/input/select/hover'
-import { resolveShapeHandleHover } from '#vue/shared/input/shape-handles'
 import { useSpaceHeld } from '#vue/shared/input/space-key'
 import type { DragState } from '#vue/shared/input/types'
 
@@ -122,16 +122,12 @@ export function useCanvasInput(
       mode === 'deep' || hoverDeep()
     )
     editor.setAutoLayoutHover(autoLayoutHoverAt(pointer.cx, pointer.cy, mode))
-    editor.setShapeHandleHover(shapeHandleHoverAt(pointer.sx, pointer.sy, altHeld))
+    hoverHandles(editor, pointer, altHeld)
   }
 
   // Handles that edit, which a read-only document does not offer.
   function autoLayoutHoverAt(cx: number, cy: number, mode: typeof editor.state.measurementMode) {
     return mode === 'off' && editsLayers() ? resolveAutoLayoutHover(cx, cy, editor) : null
-  }
-
-  function shapeHandleHoverAt(sx: number, sy: number, altKey: boolean) {
-    return editsLayers() ? resolveShapeHandleHover(editor, sx, sy, altKey) : null
   }
 
   /** `altKey`: whether either Alt is down after the key, which one Alt let go of leaves on. */
@@ -213,7 +209,7 @@ export function useCanvasInput(
 
   /**
    * Only a plain press of the select tool takes a double-click on its press: a drawing tool, a
-   * vector being edited, and a Shift-press that adds to the selection keep their own press.
+   * vector or picture being edited, and a Shift-press that adds to the selection keep their own press.
    */
   function takesMultiClick(e: MouseEvent): boolean {
     return (
@@ -221,7 +217,7 @@ export function useCanvasInput(
       !e.shiftKey &&
       editor.state.activeTool === 'SELECT' &&
       !editor.state.editingTextId &&
-      !editor.state.nodeEditState &&
+      !(editor.state.nodeEditState || editor.state.imageCropEdit) &&
       profile().pointer !== 'pan'
     )
   }
@@ -282,17 +278,20 @@ export function useCanvasInput(
     return editsLayers() && tool !== 'COMMENT' && tool !== 'ZOOM'
   }
 
+  /** The button that started the drag; another one pressed or released during it does nothing. */
+  let heldButton = 0
+
   function onMouseDown(e: MouseEvent) {
     onActivate?.()
-    if (!isEnabled()) return
+    if (!isEnabled() || ignoresButton(e)) return
+    heldButton = e.button
     // A canvas that only pans, as a preview's does, leaves its controls to the islands above it.
     const panOnly = profile().pointer === 'pan'
     if (panOnly && e.button === 0 && editor.state.activeTool !== 'HAND') {
       e.preventDefault()
       return
     }
-    // Safari treats an unprevented press as the start of a text selection drag and freezes the
-    // cursor until the pointer leaves the canvas; the canvas handles its own drags.
+    // Unprevented, a press starts a text selection drag in Safari, which freezes the cursor.
     if (e.button === 0) e.preventDefault()
     editor.setMeasurementMode('off')
     const openValueEdit = valueEdit.edit.value
@@ -322,14 +321,12 @@ export function useCanvasInput(
     pressCanvasTool({ event: e, cx, cy, sx, sy }, toolContext)
   }
 
-  /**
-   * Whether a plain press with the Select tool lands on a checklist box, which ticks it. Typing
-   * reads its own presses, and vector editing keeps its presses for its points.
-   */
+  /** Whether a plain Select press ticks a checklist box; typing, vectors, and crops keep theirs. */
   function pressesChecklistBox(e: MouseEvent, cx: number, cy: number): boolean {
     if (e.button !== 0 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return false
-    const { activeTool, editingTextId, nodeEditState } = editor.state
-    if (activeTool !== 'SELECT' || !editsLayers() || editingTextId || nodeEditState) return false
+    const { activeTool, editingTextId, nodeEditState, imageCropEdit } = editor.state
+    if (activeTool !== 'SELECT' || !editsLayers()) return false
+    if (editingTextId || nodeEditState || imageCropEdit) return false
     return tickChecklistBoxAt(cx, cy)
   }
 
@@ -349,13 +346,15 @@ export function useCanvasInput(
     if (!drag.value) {
       const { cx, cy, sx, sy } = coords
       updateNodeEditHover(editor, cx, cy)
-      editor.setShapeHandleHover(shapeHandleHoverAt(sx, sy, e.altKey))
+      hoverHandles(editor, { sx, sy }, e.altKey)
       hoverCanvasTool({ event: e, ...coords }, toolContext)
     }
 
     if (drag.value?.type === 'pan') panNavigation.move()
     if (drag.value) moveCanvasDrag(drag.value, e, () => getCoords(e), dragMoveContext)
   }
+
+  const ignoresButton = (e: MouseEvent) => !!drag.value && e.button !== 0 && e.button !== heldButton
 
   function onMouseUp() {
     if (!drag.value) return
@@ -395,7 +394,7 @@ export function useCanvasInput(
     editor.setSnapGuides([])
     editor.setLayoutInsertIndicator(null)
     editor.setDropTarget(null)
-    editor.setShapeHandleHover(null)
+    hoverHandles(editor, null)
     guideInput.clearHoverAndPreview()
   }
 
@@ -439,7 +438,6 @@ export function useCanvasInput(
   useEventListener(canvasRef, 'dblclick', onDblClick)
   useEventListener(canvasRef, 'mousedown', onMouseDown)
   useEventListener(canvasRef, 'mousemove', onMouseMove)
-  useEventListener(canvasRef, 'mouseup', onMouseUp)
   useEventListener(activeWindow, 'keydown', (event: KeyboardEvent) => {
     // Guide deletion listens on the window separately from the editor's shortcut guard.
     if (
@@ -514,17 +512,13 @@ export function useCanvasInput(
     if (!drag.value) {
       editor.setHoveredNode(null)
       editor.setHoveredGuide(null)
-      editor.setShapeHandleHover(null)
+      hoverHandles(editor, null)
     }
   })
-  useEventListener(
-    activeWindow,
-    'mouseup',
-    () => {
-      if (drag.value) onMouseUp()
-    },
-    { capture: true }
-  )
+  function onMouseRelease(e: MouseEvent) {
+    if (drag.value && !ignoresButton(e)) onMouseUp()
+  }
+  useEventListener(activeWindow, 'mouseup', onMouseRelease, { capture: true })
 
   // A host that refused the gesture in progress (`cancelGesture`): the drag is undone as Escape
   // undoes it, its preview put back.
@@ -539,6 +533,10 @@ export function useCanvasInput(
     // A zoom drag outlives the Z that started it, as in Figma: letting Z go finishes it on release.
     if (drag.value?.type === 'zoom') return
     cancelPointerInteraction()
+  })
+  const stopViewportListener = editor.onEditorEvent('viewport:changed', () => {
+    if (!isEnabled() || !pointerInside.value || drag.value) return
+    if (followCanvas(editor, lastPointer.value, altHeld, cursorOverride.value)) refreshMeasurement()
   })
   // Undo or redo mid-drag in vector edit mode: history commits the drag's change so far as a step
   // first, so undo takes the drag back. The drag ends there, kept off the path history restored.
@@ -574,6 +572,7 @@ export function useCanvasInput(
     stopGestureListener()
     stopRotationListener()
     stopToolListener()
+    stopViewportListener()
     stopHistoryListener()
     stopReadOnlyListener()
     stopRestrictionsListener()

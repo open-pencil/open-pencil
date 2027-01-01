@@ -20,13 +20,15 @@ function detachThroughScript(editor: Editor, nodeId: string): void {
   })
 }
 
+/** A layer as undo and redo must bring it back; null once a detach has given it a new id. */
 function layerState(editor: Editor, id: string) {
-  const node = expectDefined(editor.graph.getNode(id))
+  const node = editor.graph.getNode(id)
+  if (!node) return null
   return {
     type: node.type,
     componentId: node.componentId,
     children: [...node.childIds],
-    overridden: [...node.instanceOverrides.descendants.keys()],
+    overridden: [...node.instanceOverrides.layers.keys()],
     indexed: editor.graph.getInstances(node.componentId ?? '').some((each) => each.id === id)
   }
 }

@@ -58,6 +58,8 @@ function writer(options: Partial<Parameters<typeof createDocumentWriter>[0]> = {
     getFilePath: () => '/tmp/document.fig',
     getFileHandle: () => null,
     getStorageBinding: () => null,
+    getStorageSaveBase: () => null,
+    setStorageSaveBase: () => undefined,
     getDocumentKeeper: () => null,
     getDownloadName: () => null,
     setSavedVersion: () => undefined,
@@ -75,6 +77,7 @@ describe('Tauri document IO helpers', () => {
   test('reads reload source bytes through plugin-fs', async () => {
     const fixture = await Bun.file(repoPath('tests/fixtures/circle-text.fig')).arrayBuffer()
     await mockTauriIPC((cmd, args) => {
+      if (cmd === 'plugin:fs|stat') return { ...EMPTY_FILE_INFO, size: fixture.byteLength }
       expect(cmd).toBe('plugin:fs|read_file')
       expect(args).toEqual({ path: '/tmp/document.fig', options: undefined })
       return [...new Uint8Array(fixture)]
@@ -86,6 +89,20 @@ describe('Tauri document IO helpers', () => {
     })
 
     expect(document?.getPages().length).toBeGreaterThan(0)
+  })
+
+  test('refuses to reload a file past 4 GiB without reading it', async () => {
+    const calls: string[] = []
+    await mockTauriIPC((cmd) => {
+      calls.push(cmd)
+      return cmd === 'plugin:fs|stat' ? { ...EMPTY_FILE_INFO, size: 2 ** 32 } : [80, 75]
+    })
+
+    await expect(
+      readReloadSource({ filePath: '/tmp/document.fig', fileHandle: null })
+    ).rejects.toThrow()
+
+    expect(calls).toEqual(['plugin:fs|stat'])
   })
 
   test('writes beside the file in gathered raw chunks and moves the copy over it once complete', async () => {
@@ -108,6 +125,7 @@ describe('Tauri document IO helpers', () => {
         args: [1, 2, 3],
         options: { headers: { path: encodeURIComponent(partial), options: '{"append":false}' } }
       },
+      { cmd: 'plugin:fs|stat', args: { path: partial }, options: undefined },
       {
         cmd: 'plugin:fs|rename',
         args: { oldPath: partial, newPath: '/tmp/document.fig' },
@@ -217,33 +235,35 @@ describe('Tauri document IO helpers', () => {
     expect(savedVersions).toEqual([17])
   })
 
-  test('chooses a Tauri save path through plugin-dialog', async () => {
+  test('suggests the name the document has in the save dialog', async () => {
     await mockSaves((cmd, args) => {
       expect(cmd).toBe('plugin:dialog|save')
       expect(args).toEqual({
         options: {
-          defaultPath: 'Untitled.fig',
+          defaultPath: 'Landing page.fig',
           filters: [{ name: 'Figma file', extensions: ['fig'] }]
         }
       })
-      return '/tmp/Untitled.fig'
+      return '/tmp/Landing page.fig'
     })
 
-    await expect(chooseTauriFigSavePath('design')).resolves.toBe('/tmp/Untitled.fig')
+    await expect(chooseTauriFigSavePath('Landing page', 'design')).resolves.toBe(
+      '/tmp/Landing page.fig'
+    )
   })
 
   test('saves slides as a Figma Slides .deck', async () => {
     await mockSaves((_cmd, args) => {
       expect(args).toEqual({
         options: {
-          defaultPath: 'Untitled.deck',
+          defaultPath: 'Pitch.deck',
           filters: [{ name: 'Figma Slides deck', extensions: ['deck'] }]
         }
       })
-      return '/tmp/Untitled.deck'
+      return '/tmp/Pitch.deck'
     })
 
-    expect(await chooseTauriFigSavePath('slides')).toBe('/tmp/Untitled.deck')
+    expect(await chooseTauriFigSavePath('Pitch', 'slides')).toBe('/tmp/Pitch.deck')
   })
 
   test('saves a board as a FigJam .jam', async () => {
@@ -251,13 +271,34 @@ describe('Tauri document IO helpers', () => {
       expect(cmd).toBe('plugin:dialog|save')
       expect(args).toEqual({
         options: {
-          defaultPath: 'Untitled.jam',
+          defaultPath: 'Retro.jam',
           filters: [{ name: 'FigJam board', extensions: ['jam'] }]
         }
       })
-      return '/tmp/Untitled.jam'
+      return '/tmp/Retro.jam'
     })
 
-    await expect(chooseTauriFigSavePath('board')).resolves.toBe('/tmp/Untitled.jam')
+    await expect(chooseTauriFigSavePath('Retro', 'board')).resolves.toBe('/tmp/Retro.jam')
+  })
+})
+
+describe('the time a desktop save leaves', () => {
+  test('is that of the file it wrote, not of one another program put there since', async () => {
+    const times = new Map<string, number>()
+    const { promise, resolve } = Promise.withResolvers<number | undefined>()
+    await mockSaves((cmd, args, options) => {
+      if (cmd === 'plugin:fs|lstat') return EMPTY_FILE_INFO
+      if (cmd === 'plugin:fs|write_file') times.set(pathOf(options), 1000)
+      if (cmd === 'plugin:fs|stat') {
+        const { path } = v.parse(v.object({ path: v.string() }), args)
+        return { ...EMPTY_FILE_INFO, mtime: times.get(path) ?? null }
+      }
+      if (cmd === 'plugin:fs|rename') times.set('/tmp/document.fig', 2000)
+      return null
+    })
+    const write = writer({ onWriteSuccess: (_version, written) => resolve(written) })
+
+    expect(await write(streamOf([1]), 1)).toBe(true)
+    expect(await promise).toBe(1000)
   })
 })

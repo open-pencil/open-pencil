@@ -1,1 +1,0 @@
-- Gaps, line height, letter spacing, automatic text sizes, and stroke caps and joins show icons of what they set in the Design panel.

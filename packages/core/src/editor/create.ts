@@ -41,6 +41,7 @@ import { createFindActions } from './find/actions'
 import { createGraphEventSubscription } from './graph-events'
 import { createGraphReadActions } from './graph-reads'
 import { createGuideActions } from './guides'
+import { observeImageCropEdit } from './handles/image-crop'
 import { createUndoReplay, undoChangeRules, type UndoChange } from './history/step'
 import { createIconActions } from './icons'
 import { createDesignIssueActions } from './issues'
@@ -64,6 +65,7 @@ import { createEditorSignals } from './signals'
 import { createSlideActions } from './slides'
 import { createSpecEditing } from './specs/editing'
 import { createDefaultEditorState, endPaintEdits } from './state'
+import { clearCanvasFeedback } from './state/view'
 import { createStatusActions } from './statuses'
 import { createStickyActions } from './stickies'
 import { createStructureActions } from './structure'
@@ -90,7 +92,7 @@ export function createEditor(options?: EditorOptions) {
   const state: EditorState = options?.state ?? createDefaultEditorState(_graph.getPages()[0].id)
   state.documentKind = _graph.documentKind
   state.activeTool = offeredTool(state, state.activeTool)
-  const signals = createEditorSignals(state)
+  const signals = createEditorSignals(state, () => _graph, endLayerEdits)
   const {
     emitEditorEvent,
     onEditorEvent,
@@ -157,7 +159,8 @@ export function createEditor(options?: EditorOptions) {
     getRenderers: () => _renderers,
     scheduleComponentSync,
     requestRender,
-    emitEditorEvent
+    emitEditorEvent,
+    history: undo
   })
 
   if (!skipInitialGraphSetup) {
@@ -213,7 +216,7 @@ export function createEditor(options?: EditorOptions) {
   const selection = createSelectionActions(ctx)
   const shaderFrames = createShaderFrames(ctx, options)
   const meshFrames = createMeshFrames(ctx)
-  const pages = createPageActions(ctx, shaderFrames)
+  const pages = createPageActions(ctx, shaderFrames, () => readOnly.refusal('deletePage', []))
   const designIssues = createDesignIssueActions(ctx)
   const structure = createStructureActions(ctx)
   const components = createComponentActions(ctx)
@@ -300,6 +303,7 @@ export function createEditor(options?: EditorOptions) {
   })
   function endLayerEdits() {
     nodes.flushNudge()
+    connectorDrawing.connectorCancel()
     nodes.cancelNodePreviews()
     if (state.editingTextId) text.commitTextEdit()
   }
@@ -329,7 +333,10 @@ export function createEditor(options?: EditorOptions) {
   onEditorEvent('node:updated', invalidateEditedText)
   onEditorEvent('node:previewUpdated', invalidateEditedText)
 
+  observeImageCropEdit(ctx)
+
   function replaceGraph(newGraph: SceneGraph) {
+    connectorDrawing.connectorCancel()
     nodes.cancelNodePreviews()
     // A pen path belongs to the document it was drawn in.
     if (state.penState) shapes.penCancel()
@@ -343,15 +350,7 @@ export function createEditor(options?: EditorOptions) {
     const previousPageId = state.currentPageId
     state.currentPageId = _graph.getPages()[0]?.id ?? _graph.rootId
     setSelectedIds(new Set())
-    state.hoveredNodeId = null
-    state.transforming = false
-    state.measurementMode = 'off'
-    state.snapGuides = []
-    // Snap targets are points on the document's pages, which are gone.
-    state.snapTargets = { points: [] }
-    state.guides = { preview: null, hovered: null, selected: null, redline: null }
-    state.layoutInsertIndicator = null
-    state.dropTargetId = null
+    clearCanvasFeedback(state)
     pages.clearPageViewports()
     for (const renderer of _renderers) renderer.tiledScene.invalidateStructure()
     emitEditorEvent('graph:replaced', _graph)
@@ -362,6 +361,7 @@ export function createEditor(options?: EditorOptions) {
   }
 
   function dispose() {
+    connectorDrawing.connectorCancel()
     canvas.releaseTextMeasurer()
     nodes.cancelNodePreviews()
     signals.clearInteractiveEdits()
@@ -370,8 +370,7 @@ export function createEditor(options?: EditorOptions) {
     stopUnblockEvents()
     meshFrames.disposeMeshFrames()
     unsubscribeFromGraph()
-    // A presentation's, a build preview's, a playing timeline's, and a preview's frames would go
-    // on drawing.
+    // Presentations, build previews, playing timelines, and previews would go on drawing.
     presenting.stopPresenting()
     presenting.stopBuildPreview()
     canvasViews.clearMotionPlayhead()
@@ -414,6 +413,7 @@ export function createEditor(options?: EditorOptions) {
     requestRefresh,
     textSelectionChanged: signals.textSelectionChanged,
     requestRepaint,
+    reportDrawn: signals.reportDrawn,
     reportPresented: signals.reportPresented,
     reportProgress: signals.reportProgress,
     onEditorEvent,

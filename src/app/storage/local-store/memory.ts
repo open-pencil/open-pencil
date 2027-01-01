@@ -1,10 +1,13 @@
+import type { StorageLayerStatus } from '@/app/integrations/storage/types'
 import {
   buildIndexMeta,
   buildWriteMeta,
+  checkWriteOver,
+  metaUpdateApplies,
   sameLocalCanvasState,
   sortAndFilterMetas
 } from '@/app/storage/local-store/meta'
-import type { LocalCanvasStore } from '@/app/storage/local-store/store'
+import type { KeptCanvasSave, LocalCanvasStore } from '@/app/storage/local-store/store'
 import type { LocalCanvasMeta, LocalCanvasWriteInput } from '@/app/storage/local-store/types'
 
 /** In-memory store for unit tests and environments without IndexedDB. */
@@ -12,7 +15,12 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
   const metas = new Map<string, LocalCanvasMeta>()
   const figs = new Map<string, Uint8Array>()
   const thumbs = new Map<string, Uint8Array>()
-  const covers = new Map<string, { revision: number; bytes: Uint8Array }>()
+  const extras = new Map<
+    string,
+    { revision: number; cover: Uint8Array | null; statuses?: StorageLayerStatus[] }
+  >()
+  /** Kept saves by document, then by local revision. */
+  const kept = new Map<string, Map<number, KeptCanvasSave>>()
 
   return {
     async listMetas(includeTombstones = false) {
@@ -33,19 +41,24 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
       return bytes ? new Uint8Array(bytes) : null
     },
 
-    async readCover(id: string, revision: number) {
-      const cover = covers.get(id)
-      return cover?.revision === revision ? new Uint8Array(cover.bytes) : null
+    async readRevisionExtras(id: string, revision: number) {
+      const kept = extras.get(id)
+      if (kept?.revision !== revision) return { cover: null }
+      return {
+        cover: kept.cover && new Uint8Array(kept.cover),
+        statuses: kept.statuses && structuredClone(kept.statuses)
+      }
     },
 
     async writeCanvas(input: LocalCanvasWriteInput) {
-      const existing = metas.get(input.id) ?? null
-      figs.set(
-        input.id,
+      // Read before the copy is: a write that lands meanwhile is what this one checks against.
+      const fig =
         input.figBytes instanceof Blob
           ? new Uint8Array(await input.figBytes.arrayBuffer())
           : new Uint8Array(input.figBytes)
-      )
+      const existing = metas.get(input.id) ?? null
+      checkWriteOver(input, existing)
+      figs.set(input.id, fig)
 
       let hasThumb = existing?.hasThumb ?? false
       if (input.thumbBytes != null) {
@@ -60,10 +73,14 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
 
       const meta = buildWriteMeta(input, existing, hasThumb)
       metas.set(input.id, meta)
-      if (input.coverBytes?.byteLength) {
-        covers.set(input.id, { revision: meta.revision, bytes: new Uint8Array(input.coverBytes) })
+      if (input.coverBytes?.byteLength || input.statuses) {
+        extras.set(input.id, {
+          revision: meta.revision,
+          cover: input.coverBytes?.byteLength ? new Uint8Array(input.coverBytes) : null,
+          statuses: input.statuses && structuredClone(input.statuses)
+        })
       } else {
-        covers.delete(input.id)
+        extras.delete(input.id)
       }
       return meta
     },
@@ -90,10 +107,7 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
 
     async updateMeta(id: string, patch: Partial<LocalCanvasMeta>, options) {
       const existing = metas.get(id)
-      if (
-        !existing ||
-        (options?.expectedRevision != null && existing.revision !== options.expectedRevision)
-      ) {
+      if (!existing || !metaUpdateApplies(existing, options)) {
         return null
       }
       const next = { ...existing, ...patch, id: existing.id }
@@ -123,14 +137,53 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
       return meta
     },
 
+    async keepSave(id: string, revision: number) {
+      const meta = metas.get(id)
+      const fig = figs.get(id)
+      if (meta?.revision !== revision || !meta.hasFig || !fig) return false
+      const saved = extras.get(id)
+      const own = saved?.revision === revision ? saved : undefined
+      const saves = kept.get(id) ?? new Map<number, KeptCanvasSave>()
+      saves.set(revision, {
+        fig: new Uint8Array(fig),
+        cover: own?.cover ? new Uint8Array(own.cover) : null,
+        statuses: own?.statuses && structuredClone(own.statuses)
+      })
+      kept.set(id, saves)
+      return true
+    },
+
+    async readKeptSave(id: string, revision: number) {
+      const save = kept.get(id)?.get(revision)
+      if (!save) return null
+      return {
+        fig: new Uint8Array(save.fig),
+        cover: save.cover ? new Uint8Array(save.cover) : null,
+        statuses: save.statuses && structuredClone(save.statuses)
+      }
+    },
+
+    async dropKeptSaves(id: string, revision?: number) {
+      if (revision === undefined) kept.delete(id)
+      else kept.get(id)?.delete(revision)
+      if (kept.get(id)?.size === 0) kept.delete(id)
+    },
+
+    async listKeptSaves() {
+      return [...kept].flatMap(([id, saves]) =>
+        [...saves.keys()].map((revision) => ({ id, revision }))
+      )
+    },
+
     async remove(id: string, options) {
       const expected = options?.unchangedFrom
       const existing = metas.get(id)
       if (expected && (!existing || !sameLocalCanvasState(existing, expected))) return false
+      kept.delete(id)
       metas.delete(id)
       figs.delete(id)
       thumbs.delete(id)
-      covers.delete(id)
+      extras.delete(id)
       return true
     },
 
@@ -138,7 +191,8 @@ export function createMemoryLocalCanvasStore(): LocalCanvasStore {
       metas.clear()
       figs.clear()
       thumbs.clear()
-      covers.clear()
+      extras.clear()
+      kept.clear()
     }
   }
 }

@@ -1,2 +1,0 @@
-- Frames that can play show ▶ beside their name on the canvas. It runs their controls, motion, and shaders in place while you keep editing around them, and several frames can play at once.
-- Settings › Editor sets what the canvas shows beside the names of frames and components: the status, the size, and buttons such as Export as PNG and Add to chat, in the order you choose, with each button shown always, on hover, or not at all.

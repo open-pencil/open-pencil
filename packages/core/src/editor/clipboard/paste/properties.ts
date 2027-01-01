@@ -8,10 +8,11 @@ import {
   CORNER_FIELDS,
   PAINT_FIELDS,
   STROKE_FIELDS,
+  STYLE_LINK_FIELDS,
   TEXT_STYLE_FIELDS
 } from '@open-pencil/scene-graph/fields'
 import { copyImages, imagePaintHashes } from '@open-pencil/scene-graph/images'
-import { STYLE_LINK_FIELDS, sharedStyleRefKey } from '@open-pencil/scene-graph/shared-styles'
+import { sharedStyleRefKey } from '@open-pencil/scene-graph/shared-styles'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { importClipboardDependenciesWithUndo } from '#core/editor/clipboard/dependencies'

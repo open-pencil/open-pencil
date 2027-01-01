@@ -1,1 +1,0 @@
-- HTML, Vue, React, and Tailwind exports keep corner smoothing as CSS `corner-shape: superellipse()`, and HTML import reads it back.

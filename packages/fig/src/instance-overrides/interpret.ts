@@ -45,12 +45,15 @@ import {
   createInterpreterIndex,
   findStaticSegment,
   idOf,
+  isSlotFrame,
   recordMatches,
+  recordTree,
   resolvesInSourceComponent,
   terminalComponent,
+  tooDeepLayers,
   type InterpreterIndex
 } from './source-index'
-import { assignedSlotContent, uniformScaleOf } from './types'
+import { assignedSlotContent, MAX_LAYER_DEPTH, uniformScaleOf } from './types'
 
 /**
  * Figma's instance model reduces to three things: an instance expands its component's
@@ -153,7 +156,6 @@ function discoverChoices(
   return choices
 }
 
-/** The record whose layer or default chose a component, and its rank in the read. */
 /** Where the swapped layers an occurrence's subtree queued begin, and whether it fits them. */
 interface FitsBelow {
   fitsFrom: number
@@ -216,12 +218,14 @@ function interpretRoot(
   /**
    * An address that resolves to nothing is a record Figma kept after deleting the node it
    * named, and a swap is no different: its replacement can be present while the layer it
-   * replaced is gone. An ambiguous address means the path is wrong, which stays fatal.
+   * replaced is gone. An ambiguous address means the path is wrong, which stays fatal, except in
+   * slot content: the search there is the reader's own, so it never keeps a file from opening.
    */
   const unresolvedStructural = (layer: StructuralLayer, cause: SegmentError): void => {
     if (cause.count === 0 && isStaleLayer(layer)) return
     const error = pathError(layer.owner.id, layer.owner.mainComponentId, layer.declaredPath, cause)
-    if (cause.count !== 0 || !options.onUnresolvedAssignment) throw error
+    const fatal = cause.count !== 0 && !layer.slotSearch
+    if (fatal || !options.onUnresolvedAssignment) throw error
     layer.owner.unresolved.push({
       ...error.diagnostic,
       assignments: structuredClone(layer.assignments)
@@ -234,21 +238,59 @@ function interpretRoot(
     layers: readonly StructuralLayer[]
   ): Map<string, StructuralLayer[]> => {
     const routed = new Map<string, StructuralLayer[]>()
+    const route = (childId: string, layer: StructuralLayer) => {
+      const bucket = routed.get(childId)
+      if (bucket) bucket.push(layer)
+      else routed.set(childId, [layer])
+    }
     for (const layer of layers) {
       const [segment] = layer.path
       const { count, topChild } = findStaticSegment(index, id, segment)
       if (!topChild?.guid) {
-        unresolvedStructural(layer, new SegmentError(count, segment))
+        // A layer of slot content is found once the slot frame holding it knows its content.
+        // One slot branch finding nothing was speculative, unless every branch does; two
+        // matches are a wrong path.
+        const slots = count === 0 ? slotFramesBelow(id) : []
+        const search = layer.slotSearch
+        if (slots.length > 0) {
+          const shared = search ?? { open: 0, found: false }
+          shared.open += search ? slots.length - 1 : slots.length
+          for (const childId of slots) route(childId, { ...layer, slotSearch: shared })
+        } else if (count !== 0 || !search) {
+          unresolvedStructural(layer, new SegmentError(count, segment))
+        } else {
+          search.open -= 1
+          if (search.open === 0 && !search.found)
+            unresolvedStructural(layer, new SegmentError(count, segment))
+        }
         continue
       }
-      const childId = guidToString(topChild.guid)
+      if (layer.slotSearch) {
+        // A second slot branch holding it makes the address as ambiguous as two matches in one.
+        if (layer.slotSearch.found) {
+          unresolvedStructural(layer, new SegmentError(2, segment))
+          continue
+        }
+        layer.slotSearch.found = true
+      }
       const direct = recordMatches(topChild, segment)
-      const next = { ...layer, path: direct ? layer.path.slice(1) : layer.path }
-      const bucket = routed.get(childId)
-      if (bucket) bucket.push(next)
-      else routed.set(childId, [next])
+      route(guidToString(topChild.guid), {
+        ...layer,
+        path: direct ? layer.path.slice(1) : layer.path,
+        slotSearch: undefined
+      })
     }
     return routed
+  }
+
+  /** The direct children of `id` that are, or hold outside any instance, a slot frame. */
+  const slotFramesBelow = (id: string): string[] => {
+    const shape = recordTree(index)
+    const holdsSlot = (record: NodeChange): boolean =>
+      isSlotFrame(record) || (!shape.isInstance(record) && shape.childrenOf(record).some(holdsSlot))
+    return (children.get(id) ?? []).flatMap((child) =>
+      child.guid && holdsSlot(child) ? [guidToString(child.guid)] : []
+    )
   }
 
   /** Bind the record's fields from the enclosing component scope, recording provenance. */
@@ -380,7 +422,8 @@ function interpretRoot(
       } else if (record.slotContent) {
         subtree = expandSlotContent(record.slotContent, root.descendant, rank, modes)
       } else {
-        subtree = expandChildren(id, source, bindings, root.groups, root.descendant, rank, modes)
+        const scoped = childBindings(source, bindings, root.groups, chosenAt)
+        subtree = expandIndexedChildren(id, scoped, root.descendant, rank, modes)
       }
       const expanded = expandedComponentOf(subtree.base, root.effective)
       const placed = placedRootRecord(sources, raw, source, expanded, record.claims)
@@ -423,6 +466,12 @@ function interpretRoot(
     }
   }
 
+  /** Expand a record one level down; instances whose components nest past the limit fail. */
+  const expandNested = (...args: Parameters<typeof expand>): InstanceOccurrence | null => {
+    if (args[3] > MAX_LAYER_DEPTH) throw tooDeepLayers()
+    return expand(...args)
+  }
+
   /**
    * The component expansion receives the assignments as its own root layers and the
    * descendant layers unchanged: both address the same subtree.
@@ -456,32 +505,26 @@ function interpretRoot(
         path: [],
         assignments: group.assignments
       }))
-    const base = expand(componentId, [], [...rootLayers, ...crossing], rank + 1, modes, chosenAt)
+    const layers = [...rootLayers, ...crossing]
+    const base = expandNested(componentId, [], layers, rank + 1, modes, chosenAt)
     // An instance standing in for a component can lead back into itself; it then shows nothing.
     if (!base) return { base: null, children: [], dangling: true }
     return { base, children: base.children }
   }
 
   /** A component definition starts a binding scope; ordinary containers pass theirs through. */
-  const expandChildren = (
-    id: string,
+  const childBindings = (
     source: NodeChange,
     bindings: readonly PropertyBinding[],
     groups: readonly AssignmentGroup[],
-    descendant: readonly StructuralLayer[],
-    rank: number,
-    modes: ModeScope
-  ): Subtree => {
-    const scoped =
-      source.type === 'SYMBOL'
-        ? groups.reduce(
-            (result, group) =>
-              instanceBindings(result, group.assignments, group.rank, group.ownerId),
-            componentBindings(source)
-          )
-        : bindings
-    return expandIndexedChildren(id, scoped, descendant, rank, modes)
-  }
+    chosenAt: number | undefined
+  ): readonly PropertyBinding[] =>
+    source.type === 'SYMBOL'
+      ? groups.reduce(
+          (result, group) => instanceBindings(result, group.assignments, group.rank, group.ownerId),
+          componentBindings(source, chosenAt === undefined ? 'main' : 'instance')
+        )
+      : bindings
 
   /**
    * Slot content is the instance's own layers, saved under a content frame. Component
@@ -507,7 +550,7 @@ function interpretRoot(
       if (!child.guid) throw new Error('Indexed child has no GUID')
       const childId = guidToString(child.guid)
       if (handling.dropped().has(childId)) return []
-      return expand(childId, bindings, routed.get(childId) ?? [], rank + 1, modes) ?? []
+      return expandNested(childId, bindings, routed.get(childId) ?? [], rank + 1, modes) ?? []
     })
     return { base: null, children: expanded }
   }

@@ -1,8 +1,12 @@
 import { expect, test } from 'bun:test'
 
 import type { SessionConfigOption, SessionUpdate } from '@agentclientprotocol/sdk/unstable'
+import { Chat } from '@ai-sdk/vue'
+import type { UIMessage } from 'ai'
+import { watch } from 'vue'
 
 import { ACP_AGENTS } from '@open-pencil/core/constants'
+import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import type { AgentChoices } from '@/app/ai/agents/acp/options'
@@ -489,4 +493,53 @@ test('a session reports the options its agent changed while OpenPencil’s tools
   await send(chat, 'first')
   expect(offered.map((reported) => reported?.thought_level?.current)).toEqual(['ultra'])
   await chat.destroy()
+})
+
+test('stopping a running OpenCode script leaves it in the chat with its code', async () => {
+  const call = { toolCallId: 'script', kind: 'other', title: 'execute' } as const
+  const rawInput = { code: 'return await tools["open-pencil"].render({});' }
+  const agents = fakeAgents({
+    turn: 'running',
+    updates: [
+      {
+        update: {
+          ...call,
+          sessionUpdate: 'tool_call',
+          name: 'execute',
+          status: 'pending',
+          rawInput: {}
+        }
+      },
+      {
+        update: { ...call, sessionUpdate: 'tool_call_update', status: 'in_progress', rawInput }
+      },
+      {
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Running' }
+        }
+      }
+    ]
+  })
+  const { transport: agentChat } = transport(agents)
+  const chat = new Chat<UIMessage>({ transport: agentChat })
+  const running = createDeferred<undefined>()
+  const unwatch = watch(
+    () =>
+      chat.messages.at(-1)?.parts.some((part) => part.type === 'text' && part.text === 'Running'),
+    (reached) => reached && running.resolve(undefined),
+    { flush: 'sync', deep: true }
+  )
+  const sending = chat.sendMessage({ text: 'Draw' })
+  try {
+    await running.promise
+    await chat.stop()
+    await sending
+  } finally {
+    unwatch()
+    await agentChat.destroy()
+  }
+  expect(chat.messages.at(-1)?.parts).toContainEqual(
+    expect.objectContaining({ type: 'tool-execute', state: 'input-available', input: rawInput })
+  )
 })

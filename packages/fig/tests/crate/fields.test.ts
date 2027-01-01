@@ -3,7 +3,10 @@ import { describe, test } from 'bun:test'
 import { propertyBinding } from '#fig-tests/helpers/component-props'
 import { expectSameFields, readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
-import { nestedScaledText } from '#fig-tests/helpers/instance-overrides/nested-scale'
+import {
+  NESTED_SCALE_OUTER,
+  nestedScaledText
+} from '#fig-tests/helpers/instance-overrides/nested-scale'
 import { parseFigBuffer } from '#fig/archive/index'
 import { symbolDataOf, type SymbolOverride } from '#fig/instance-overrides/types'
 import { isEqual } from 'es-toolkit'
@@ -165,6 +168,17 @@ describe('field values from the Rust reader', () => {
       expectSameFields(await readFieldsWithBoth(readFixtureBytes(name)))
     })
   }
+
+  test("keep a scaled instance's own size limits as its record saves them", async () => {
+    const records = nestedScaledText({ fontSize: 10, letterSpacing: 1, lineHeight: 12 }, 1, 2)
+    const placed = records.find((record) => record.guid === NESTED_SCALE_OUTER)
+    if (!placed) throw new Error('No placed instance')
+    Object.assign(placed, {
+      minSize: { value: { x: 80, y: 40 } },
+      maxSize: { value: { x: 900, y: 600 } }
+    })
+    expectSameFields(await readFieldsWithBoth(new Uint8Array(await figArchiveOf(records))))
+  })
 
   test("scale a text's lengths at float32 through nested instances", async () => {
     const records = nestedScaledText(

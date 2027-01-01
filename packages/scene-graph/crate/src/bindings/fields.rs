@@ -129,7 +129,42 @@ impl Field {
         }
     }
 
-    /// A field a bound number sets (`NUMERIC_FIELDS`); text, visibility, and the font family
+    /// Every field of a layer a bound number sets (`NUMERIC_FIELDS`).
+    pub const NUMERIC: [Self; 31] = [
+        Self::CornerRadius,
+        Self::TopLeftRadius,
+        Self::TopRightRadius,
+        Self::BottomLeftRadius,
+        Self::BottomRightRadius,
+        Self::StrokeWeight,
+        Self::BorderTopWeight,
+        Self::BorderBottomWeight,
+        Self::BorderLeftWeight,
+        Self::BorderRightWeight,
+        Self::ItemSpacing,
+        Self::PaddingLeft,
+        Self::PaddingTop,
+        Self::PaddingRight,
+        Self::PaddingBottom,
+        Self::CounterAxisSpacing,
+        Self::GridRowGap,
+        Self::GridColumnGap,
+        Self::Opacity,
+        Self::Width,
+        Self::Height,
+        Self::MinWidth,
+        Self::MaxWidth,
+        Self::MinHeight,
+        Self::MaxHeight,
+        Self::X,
+        Self::Y,
+        Self::Rotation,
+        Self::FontSize,
+        Self::LetterSpacing,
+        Self::LineHeight,
+    ];
+
+    /// A field a bound number sets, a text style's weight included; text, visibility, and the font family
     /// take other values.
     pub fn is_numeric(self) -> bool {
         !matches!(self, Self::Text | Self::Visible | Self::FontFamily)

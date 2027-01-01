@@ -1,1 +1,0 @@
-- Diagnostics no longer keep the message of a failed agent script, and no longer count a script that failed or a request that could not connect as an OpenPencil error.

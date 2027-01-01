@@ -18,16 +18,17 @@ function fileTypeName(kind: DocumentKind): string {
   return names[kind]
 }
 
-export async function chooseTauriFigSavePath(kind: DocumentKind) {
+/** Asks where to save a document, suggesting the name it already has. */
+export async function chooseTauriFigSavePath(name: string, kind: DocumentKind) {
   return save({
-    defaultPath: documentFileName('Untitled', kind),
+    defaultPath: documentFileName(name, kind),
     filters: [{ name: fileTypeName(kind), extensions: [DOCUMENT_EXTENSIONS[kind]] }]
   })
 }
 
-export function chooseBrowserFigSaveHandle(kind: DocumentKind) {
+export function chooseBrowserFigSaveHandle(name: string, kind: DocumentKind) {
   return pickBrowserSaveFile({
-    suggestedName: documentFileName('Untitled', kind),
+    suggestedName: documentFileName(name, kind),
     types: [
       {
         description: fileTypeName(kind),

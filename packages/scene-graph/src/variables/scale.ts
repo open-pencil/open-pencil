@@ -1,4 +1,5 @@
 import type { SceneGraph } from '../graph'
+import { instanceLayerLineage, overrideTarget } from '../instances/addressing'
 import { bindingOverrideField, hasInstanceOverride } from '../instances/overrides'
 import {
   type InstanceScaleLevel,
@@ -9,6 +10,27 @@ import { isTextStyleLength } from '../scaling/node'
 import { scaledAtFloat32, scaledThroughFloat32 } from '../scaling/precision'
 import type { SceneNode } from '../types'
 import { effectBindingTarget } from './fields'
+
+/**
+ * Whether an instance around `node` declares `field` for it. An instance records what it overrides
+ * at the layer's path; a copy of a nested instance declares what the instance it copies records,
+ * so the copy's lineage is searched as well.
+ */
+function declaresOverride(
+  graph: SceneGraph,
+  node: SceneNode,
+  field: string
+): (instance: SceneNode) => boolean {
+  const owners = new Set<string>()
+  for (const layer of [node, ...instanceLayerLineage(graph, node)]) {
+    const target = overrideTarget(graph, layer)
+    if (target && hasInstanceOverride(target.owner.instanceOverrides, target.path, field))
+      owners.add(target.owner.id)
+  }
+  return (instance) =>
+    owners.size > 0 &&
+    [instance, ...instanceLayerLineage(graph, instance)].some((layer) => owners.has(layer.id))
+}
 
 /**
  * The levels of the instances a binding of `field` takes, innermost first: that of the instance
@@ -24,12 +46,8 @@ function bindingScaleLevels(
   field: string
 ): InstanceScaleLevel[] {
   const levels = instanceScaleLevels(graph, node)
-  const override = bindingOverrideField(field)
-  const declaring = levels.findLastIndex(
-    ({ instance }) =>
-      instance !== null &&
-      hasInstanceOverride(instance.instanceOverrides, instance.id, node.id, override)
-  )
+  const declares = declaresOverride(graph, node, bindingOverrideField(field))
+  const declaring = levels.findLastIndex(({ instance }) => instance !== null && declares(instance))
   return levels.slice(Math.max(0, declaring))
 }
 

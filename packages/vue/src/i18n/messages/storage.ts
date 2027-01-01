@@ -16,6 +16,11 @@ export const storageMessageDefaults = {
   endpoint: 'Endpoint',
   bucket: 'Bucket',
   region: 'Region',
+  addressing: 'Addressing style',
+  addressingPath: 'Path-style (endpoint/bucket)',
+  addressingVirtualHosted: 'Virtual-hosted (bucket.endpoint)',
+  addressingHint:
+    'Choose virtual-hosted if your provider rejects path-style requests, as Alibaba Cloud OSS does.',
   accessKeyID: 'Access key ID',
   secretAccessKey: 'Secret access key',
   providerS3Description: 'AWS S3, Backblaze B2, Cloudflare R2, MinIO, and compatible storage'

@@ -1,1 +1,0 @@
-- Corner smoothing sits beside the corner radius in Appearance, and under the corners once they are set one by one.

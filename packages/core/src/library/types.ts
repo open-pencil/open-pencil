@@ -2,7 +2,20 @@ import type { SceneGraph, SceneNode, VariableCollection } from '@open-pencil/sce
 
 import type { LibraryThumbnailRenderer } from './thumbnails'
 
-export const COMPONENT_LIBRARY_SCHEMA_VERSION = 2 as const
+/**
+ * The revision format this build writes. 3 records instance overrides by layer path, which builds
+ * that read only 2 would misread, so they refuse it instead.
+ */
+export const COMPONENT_LIBRARY_SCHEMA_VERSION = 3 as const
+
+/** The revision formats this build reads: 2, whose overrides are keyed by copy ids, migrates. */
+export const READABLE_LIBRARY_SCHEMA_VERSIONS = [2, COMPONENT_LIBRARY_SCHEMA_VERSION] as const
+
+/**
+ * The format a revision was published in, which it keeps once read: its ID hashes it, so a
+ * catalog checks a format-2 revision against the version it was published with.
+ */
+export type LibrarySchemaVersion = (typeof READABLE_LIBRARY_SCHEMA_VERSIONS)[number]
 
 /** What a library publishes: components and sets to insert, shared styles, and variable collections. */
 export type LibraryAssetType = 'COMPONENT' | 'COMPONENT_SET' | 'STYLE' | 'VARIABLE_COLLECTION'
@@ -22,7 +35,7 @@ export interface LibraryAssetDescriptor {
 }
 
 export interface ComponentLibraryManifest {
-  schemaVersion: typeof COMPONENT_LIBRARY_SCHEMA_VERSION
+  schemaVersion: LibrarySchemaVersion
   libraryId: string
   name: string
   revisionId: string
@@ -66,7 +79,7 @@ export interface LibrarySummary {
 }
 
 export interface StoredLibraryLatestManifest {
-  schemaVersion: typeof COMPONENT_LIBRARY_SCHEMA_VERSION
+  schemaVersion: LibrarySchemaVersion
   summary: LibrarySummary
 }
 

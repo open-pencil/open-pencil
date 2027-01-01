@@ -83,4 +83,31 @@ describe('references between copied library layers', () => {
     materializeLibraryAsset(consumer, revision, 'card')
     expect(linked(consumer)).toEqual({ name: 'Target', inCard: true })
   })
+
+  test('leave a component unchanged when a link inside it is all that is renumbered', async () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const first = graph.createNode('COMPONENT', page.id, { name: 'First', componentKey: 'first' })
+    const button = graph.createNode('COMPONENT', page.id, {
+      name: 'Button',
+      componentKey: 'button'
+    })
+    const end = graph.createNode('RECTANGLE', button.id)
+    graph.updateNode(button.id, {
+      interactions: [
+        {
+          id: '5:1',
+          trigger: { type: 'ON_CLICK' },
+          actions: [{ type: 'LINK', navigation: 'SCROLL_TO', targetId: end.id, transition: null }]
+        }
+      ]
+    })
+    const hash = async () => {
+      const revision = await createLibraryRevision({ libraryId: 'ds', name: 'DS', graph })
+      return revision.manifest.assets.find(({ key }) => key === 'button')?.contentHash
+    }
+    const before = await hash()
+    graph.createNode('RECTANGLE', first.id)
+    expect(await hash()).toBe(before)
+  })
 })

@@ -1,1 +1,0 @@
-- Undo and redo pressed while a value or a keyframe is being dragged drop the drag, instead of the drag overwriting what they changed.

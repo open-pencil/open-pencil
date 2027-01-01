@@ -8,9 +8,13 @@ import {
   fitBooleansAroundLayers,
   type GroupFitOptions
 } from '@open-pencil/scene-graph/group-bounds'
-import { bindingOverrideFields, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  bindingOverrideFields,
+  recordInstanceOverride,
+  refreshInstanceOverrideValues
+} from '@open-pencil/scene-graph/instances'
 import { styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
-import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
+import { claimSlotContent, slotScope, type SlotScope } from '@open-pencil/scene-graph/slots'
 import { regionFillChanges } from '@open-pencil/scene-graph/vector-network'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
@@ -68,7 +72,17 @@ export function assertProxyEditable(target: ProxyThis, internals: NodeProxyInter
  * claimed first, as Figma does on the first edit, so a later sync leaves it alone. A layer of a
  * read-only library definition is refused before anything is claimed.
  */
-export function prepareFollowedFieldEdit(
+export function prepareFollowedFieldEdit(...edit: Parameters<typeof followedFieldScope>): void {
+  const [scene] = edit
+  const scope = followedFieldScope(...edit)
+  if (scope?.kind === 'slot') claimSlotContent(scene, scope)
+}
+
+/**
+ * The slot scope an edit to a field a layer always takes from its component is made in, refusing it
+ * as `prepareFollowedFieldEdit` does but claiming nothing, for a setter with more to check first.
+ */
+export function followedFieldScope(
   scene: SceneGraph,
   node: SceneNode,
   setter: string | null,
@@ -84,15 +98,21 @@ export function prepareFollowedFieldEdit(
     | 'keyframe-track'
     | 'animation-style'
     | 'timeline'
-): void {
+    | 'grid-row-span'
+    | 'grid-column-span'
+    | 'grid-child-horizontal-align'
+    | 'grid-child-vertical-align'
+    | 'grid-auto-tracks'
+    | 'grid-items-positioning'
+): SlotScope | null {
   assertNodeEditable(scene, node.id)
-  if (!node.parentId) return
+  if (!node.parentId) return null
   const scope = slotScope(scene, node.parentId)
   if (scope.kind === 'locked') {
     const message = `This property cannot be overridden in an instance: ${property}`
     throw new Error(setter ? `in set_${setter}: ${message}` : message)
   }
-  if (scope.kind === 'slot') claimSlotContent(scene, scope)
+  return scope
 }
 
 /** Fields whose change can move a node's bounds or drop it from its group's, so groups refit. */
@@ -165,7 +185,8 @@ export function fieldAccessor<F extends keyof SceneNode>(
  * Changes a layer as the plugin API's setters do: auto-sizing text measures its new content, a
  * vector's regions take its new fills, an edit to a style's fields leaves the style, overrides
  * record only what changed, and the groups around a moved or resized layer refit. A change that
- * follows the layer's source, such as a style it uses, records no override.
+ * follows the layer's source, such as a style it uses, records no override, but updates the values
+ * of fields the layer's instance already overrides.
  */
 export function applyLayerChanges(
   g: SceneGraph,
@@ -191,6 +212,7 @@ export function applyLayerChanges(
   const claimed = before ? [...changed, ...bindingOverrideFields(before, edit)] : changed
   g.updateNode(id, edit)
   if (recordOverrides) recordInstanceOverride(g, id, claimed)
+  else refreshInstanceOverrideValues(g, id, claimed)
   // A group follows where its layers sit; a boolean's result follows any change to its layers.
   if (Object.keys(edit).some((key) => GEOMETRY_FIELDS.has(key))) {
     fitGroupsAround(g, g.getNode(id)?.parentId, fitOptions)

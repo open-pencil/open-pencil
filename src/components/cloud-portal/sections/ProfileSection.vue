@@ -10,7 +10,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { usePortal } from '@/app/cloud-portal/context'
 import { usePortalAccountDeletion } from '@/app/cloud-portal/deletion'
 import { usePortalFailureMessages } from '@/app/cloud-portal/failure'
-import { portalURL } from '@/app/cloud-portal/navigation'
+import { portalURL, twoStepRoute } from '@/app/cloud-portal/navigation'
 import { usePortalAction, usePortalLoad } from '@/app/cloud-portal/state'
 import { portalToast } from '@/app/cloud-portal/toast'
 import { useDateFormat } from '@/app/i18n/date'
@@ -155,7 +155,7 @@ const confirmPassword = usePortalAction(async (password: string) => {
     return
   }
   if (signedIn.value === 'two-step') {
-    confirmPassword.fail(failures.failure('session-not-fresh'))
+    await router.push(twoStepRoute('/account'))
     return
   }
   await requestEmail(pendingEmail)

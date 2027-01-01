@@ -1,6 +1,8 @@
 import * as Y from 'yjs'
 
-import { encodeSyncReplyFromUpdate } from '@open-pencil/collab'
+import { EDITED_LAYERS_MAP, encodeSyncReplyFromUpdate } from '@open-pencil/collab'
+
+import type { RoomSnapshot } from './persistence'
 
 /**
  * A room's document as the relay holds it: encoded V2 updates, never a `Y.Doc`. A document's
@@ -26,6 +28,12 @@ export type RoomState = {
    * wait in it and count like any other update.
    */
   deletesOnlyHeld(update: Uint8Array): boolean
+  /**
+   * Whether all `update` adds is the edit marks an editor records with a deletion: first `true`
+   * flags on the edited-layers map, each key once, no more of them than the structures it
+   * deletes. Reads only the update.
+   */
+  addsOnlyDeletionMarks(update: Uint8Array): boolean
   /** Takes a peer's V2 update, which `read` must already have accepted. */
   add(update: Uint8Array): void
   /** Everything the room holds, as one V2 update. */
@@ -43,9 +51,19 @@ export type RoomState = {
   compactWith(document: Uint8Array): boolean
 }
 
-/** The room's state from its saved V1 snapshot and the V1 updates logged after it. */
-export function roomStateFromSaved(snapshot: Uint8Array | null, updates: Uint8Array[]): RoomState {
-  const [first, ...rest] = snapshot ? [snapshot, ...updates] : updates
+/** The room's state from its saved snapshot and the V1 updates logged after it. */
+export function roomStateFromSaved(
+  snapshot: RoomSnapshot | null,
+  updates: Uint8Array[]
+): RoomState {
+  if (snapshot?.format === 'v2') {
+    // The snapshot is held as it was saved. Converting a room, or merging its log in before
+    // something reads it, takes several times the room's size in memory.
+    const state = createRoomState(snapshot.update)
+    if (updates.length > 0) state.add(Y.convertUpdateFormatV1ToV2(Y.mergeUpdates(updates)))
+    return state
+  }
+  const [first, ...rest] = snapshot ? [snapshot.update, ...updates] : updates
   // A document with nothing in it, made here: a Worker may not make one while its module loads.
   if (!first) return createRoomState(Y.encodeStateAsUpdateV2(new Y.Doc()))
   // One merge first, so the conversion holds one copy of the room beside its result.
@@ -111,6 +129,20 @@ export function createRoomState(initial: Uint8Array): RoomState {
         deletions.every((deletion) => deletion.clock + deletion.len <= (clocks.get(client) ?? 0))
       )
     },
+    addsOnlyDeletionMarks(update) {
+      const { structs, ds } = Y.decodeUpdateV2(update)
+      const keys = new Set<string>()
+      for (const struct of structs) {
+        const key = deletionMarkKey(struct)
+        if (key === null || keys.has(key)) return false
+        keys.add(key)
+      }
+      let deleted = 0
+      for (const deletions of ds.clients.values()) {
+        for (const deletion of deletions) deleted += deletion.len
+      }
+      return keys.size > 0 && keys.size <= deleted
+    },
     add(update) {
       recent.push(update)
       bytes += update.byteLength
@@ -130,9 +162,31 @@ export function createRoomState(initial: Uint8Array): RoomState {
   }
 }
 
-/** A room's state as its store saves it: one V1 update, the format rooms were always saved in. */
-export const savedState = (state: RoomState) => Y.convertUpdateFormatV2ToV1(state.encode())
+/**
+ * A room's state as its store saves it. Every server reads V1; one released before V2 snapshots
+ * could be read would misread them, so V2 is written only once no deployment rolls back to one.
+ */
+export const savedState = (state: RoomState): RoomSnapshot => ({
+  format: 'v1',
+  update: Y.convertUpdateFormatV2ToV1(state.encode())
+})
 
 /** Updates as the room's log keeps them: one V1 update for each save. */
 export const savedUpdates = (updates: Uint8Array[]) =>
   Y.convertUpdateFormatV2ToV1(Y.mergeUpdatesV2(updates))
+
+/**
+ * The key of an edit mark as an editor first records it: a `true` flag set on the edited-layers
+ * map with no earlier entry beside it. A decoded update names a root type by its name, where a
+ * document holds the type. Null for any other structure.
+ */
+function deletionMarkKey(struct: Y.Item | Y.GC | Y.Skip): string | null {
+  if (!(struct instanceof Y.Item)) return null
+  const parent: unknown = struct.parent
+  const key = struct.parentSub
+  if (parent !== EDITED_LAYERS_MAP || typeof key !== 'string') return null
+  if (struct.origin !== null || struct.rightOrigin !== null) return null
+  const content = struct.content
+  if (!(content instanceof Y.ContentAny) || content.getContent().length !== 1) return null
+  return content.getContent()[0] === true ? key : null
+}

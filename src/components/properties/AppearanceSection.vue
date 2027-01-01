@@ -105,6 +105,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             binding-path="opacity"
             @update:model-value="actions.updateProp('opacity', $event / 100)"
             @commit="(v: number, p: number) => actions.commitProp('opacity', v / 100, p / 100)"
+            @cancel="actions.cancelProp('opacity')"
           >
             <template #icon>
               <icon-lucide-blend class="size-3" />
@@ -120,6 +121,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             :max="100"
             @update:model-value="actions.updateProp('opacity', $event / 100)"
             @commit="(v: number, p: number) => actions.commitProp('opacity', v / 100, p / 100)"
+            @cancel="actions.cancelProp('opacity')"
           >
             <template #icon>
               <icon-lucide-blend class="size-3" />
@@ -141,6 +143,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             :binding-paths="cornerRadiusBindingPaths"
             @update:model-value="actions.updateUniformRadius"
             @commit="actions.commitUniformRadius"
+            @cancel="actions.cancelUniformRadius"
           >
             <template #icon>
               <icon-lucide-square-round-corner class="size-3" />
@@ -155,6 +158,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             :min="0"
             @update:model-value="actions.updateUniformRadius"
             @commit="actions.commitUniformRadius"
+            @cancel="actions.cancelUniformRadius"
           >
             <template #icon>
               <icon-lucide-square-round-corner class="size-3" />
@@ -168,6 +172,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
           :disabled="cornerRadiusDisabled"
           @update="actions.updateCornerProp('cornerSmoothing', $event / 100)"
           @commit="(v, p) => actions.commitCornerProp('cornerSmoothing', v / 100, p / 100)"
+          @cancel="actions.cancelCornerProp('cornerSmoothing')"
         />
         <template #actions>
           <IconButton
@@ -197,6 +202,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             binding-path="topLeftRadius"
             @update:model-value="actions.updateCornerProp('topLeftRadius', $event)"
             @commit="(v: number, p: number) => actions.commitCornerProp('topLeftRadius', v, p)"
+            @cancel="actions.cancelCornerProp('topLeftRadius')"
           >
             <template #icon><icon-tabler-radius-top-left class="size-3" /></template>
           </VariableNumberField>
@@ -208,6 +214,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             binding-path="topRightRadius"
             @update:model-value="actions.updateCornerProp('topRightRadius', $event)"
             @commit="(v: number, p: number) => actions.commitCornerProp('topRightRadius', v, p)"
+            @cancel="actions.cancelCornerProp('topRightRadius')"
           >
             <template #icon><icon-tabler-radius-top-right class="size-3" /></template>
           </VariableNumberField>
@@ -219,6 +226,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             binding-path="bottomLeftRadius"
             @update:model-value="actions.updateCornerProp('bottomLeftRadius', $event)"
             @commit="(v: number, p: number) => actions.commitCornerProp('bottomLeftRadius', v, p)"
+            @cancel="actions.cancelCornerProp('bottomLeftRadius')"
           >
             <template #icon><icon-tabler-radius-bottom-left class="size-3" /></template>
           </VariableNumberField>
@@ -230,6 +238,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             binding-path="bottomRightRadius"
             @update:model-value="actions.updateCornerProp('bottomRightRadius', $event)"
             @commit="(v: number, p: number) => actions.commitCornerProp('bottomRightRadius', v, p)"
+            @cancel="actions.cancelCornerProp('bottomRightRadius')"
           >
             <template #icon><icon-tabler-radius-bottom-right class="size-3" /></template>
           </VariableNumberField>
@@ -238,6 +247,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             :percent="cornerSmoothingPercent"
             @update="actions.updateCornerProp('cornerSmoothing', $event / 100)"
             @commit="(v, p) => actions.commitCornerProp('cornerSmoothing', v / 100, p / 100)"
+            @cancel="actions.cancelCornerProp('cornerSmoothing')"
           />
           <template #actions>
             <IconButton
@@ -262,6 +272,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             data-property="pointCount"
             @update:model-value="actions.updateProp('pointCount', Math.round($event))"
             @commit="(v: number, p: number) => actions.commitProp('pointCount', Math.round(v), p)"
+            @cancel="actions.cancelProp('pointCount')"
           >
             <template #icon>
               <icon-lucide-asterisk class="size-3" />
@@ -281,6 +292,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
             @commit="
               (v: number, p: number) => actions.commitProp('starInnerRadius', v / 100, p / 100)
             "
+            @cancel="actions.cancelProp('starInnerRadius')"
           >
             <template #icon>
               <icon-lucide-star class="size-3" />

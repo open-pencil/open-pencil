@@ -3,6 +3,7 @@ import { compact, uniq } from 'es-toolkit/array'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { resolveComponentPropertyValue } from '@open-pencil/scene-graph/components'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
+import { publishedReferences, rememberPublishedContent } from '@open-pencil/scene-graph/instances'
 import { getNodeExplicitVariableModeId } from '@open-pencil/scene-graph/variables'
 
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
@@ -11,7 +12,7 @@ import { extractPageContext, findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 
 import { isLibraryComponentAsset } from './asset-keys'
-import { libraryDependencyRoots } from './materialize'
+import { copyLibraryTrees, libraryDependencyRoots, libraryLayerProps } from './materialize'
 import type { ComponentLibraryRevision } from './types'
 import { libraryAssetKeyForComponent } from './update/instances'
 import { assetComponent } from './variants'
@@ -30,20 +31,18 @@ function copyPreviewDefinitions(
   pageId: string
 ): Map<string, string> {
   const mapped = new Map<string, string>()
-  const copy = (node: SceneNode, parentId: string): string => {
-    const existing = mapped.get(node.id)
-    if (existing) return existing
-    const created = target.createNode(node.type, parentId, cloneNodeProps(node, node.componentId))
-    mapped.set(node.id, created.id)
-    for (const child of source.getChildren(node.id)) copy(child, created.id)
-    return created.id
-  }
-  for (const component of components) copy(component, pageId)
-  for (const [sourceId, targetId] of mapped) {
-    const componentId = source.getNode(sourceId)?.componentId
-    const remapped = componentId ? mapped.get(componentId) : null
-    if (remapped) target.updateNode(targetId, { componentId: remapped })
-  }
+  copyLibraryTrees(
+    source,
+    target,
+    components.map((component) => component.id),
+    pageId,
+    mapped,
+    (node) => ({
+      ...libraryLayerProps(node),
+      componentPropertyReferences: publishedReferences(source, node)
+    })
+  )
+  rememberPublishedContent(target, mapped.values())
   return mapped
 }
 
@@ -231,6 +230,7 @@ export function createComponentPreview(
     uniq([root.id, ...extras, ...(explored ? [explored.id] : [])]),
     { componentSets: true, shareTables: true }
   )
+  rememberPublishedContent(graph, graph.nodes.keys())
   if (explored) {
     // The copy is the preview's own, so it moves onto the stage as it is, values and content
     // included, at the size it has where it is.

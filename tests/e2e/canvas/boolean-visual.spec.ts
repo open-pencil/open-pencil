@@ -93,14 +93,16 @@ test('boolean operation fills blend as the same fills on an ellipse', async () =
 
 test('a gradient spans the result of a boolean an operand edit widens', async () => {
   const cutterId = await scenes.showGradientRefit()
-  await editor.page.evaluate((id) => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    store.updateNodeWithUndo(id, { cornerRadius: 60 }, 'Round cutter')
-    store.clearSelection()
-  }, cutterId)
+  await scenes.roundCutter(cutterId)
   await waitForSettledScene(editor.page)
   // A gradient mapped to the stale box only shifts hues inside the shape, which the default
   // threshold and the whole canvas's pixel count both absorb.
   await expectCanvas('boolean-gradient-refit', { threshold: 0.1 }, { width: 320, height: 240 })
+})
+
+test('a boolean border follows its constraints as a row fills its frame', async () => {
+  const rowId = await scenes.showFilledFrameRefit()
+  await scenes.widenRow(rowId)
+  await waitForSettledScene(editor.page)
+  await expectCanvas('boolean-filled-frame-refit', undefined, { width: 320, height: 240 })
 })

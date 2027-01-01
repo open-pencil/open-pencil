@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { instanceLayerId } from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { pageId, rect } from './helpers'
@@ -33,6 +34,21 @@ describe('SceneGraph', () => {
     expect(graph.nodes.size).toBe(countBefore + 1)
     expect(graph.getNode(imported.id)?.name).toBe('Imported node')
     expect(graph.getNode(created.id)?.name).toBe('Fresh node')
+  })
+
+  test('refuses an id in use, leaving the node that has it where it is', () => {
+    const graph = new SceneGraph()
+    const page = pageId(graph)
+    const frame = graph.createNode('FRAME', page, { name: 'Frame' })
+    const node = rect(graph, 'Kept')
+    const create = () => graph.createNodeWithId(node, 'RECTANGLE', frame.id, { name: 'Second' })
+
+    expect(create).toThrow(`Node id ${node} is in use`)
+    expect(graph.getNode(node)).toMatchObject({ name: 'Kept', parentId: page })
+    expect(graph.getChildren(frame.id)).toEqual([])
+
+    graph.deleteNode(node)
+    expect(create()).toMatchObject({ id: node, parentId: frame.id })
   })
 
   test('create and delete', () => {
@@ -366,7 +382,7 @@ describe('SceneGraph', () => {
     expect(node.name).toBe('Updated')
   })
 
-  test('create instance clones children with componentId mapping', () => {
+  test('create instance names its copies after itself and the layers they copy', () => {
     const graph = new SceneGraph()
     const comp = graph.createNode('COMPONENT', pageId(graph), {
       name: 'Btn',
@@ -380,7 +396,8 @@ describe('SceneGraph', () => {
     expect(instance.componentId).toBe(comp.id)
     const instChildren = graph.getChildren(instance.id)
     expect(instChildren).toHaveLength(1)
-    expect(instChildren[0].componentId).toBe(child.id)
+    expect(instChildren[0].id).toBe(instanceLayerId(instance.id, [child.id]))
+    expect(instChildren[0].componentId).toBeNull()
     expect(instChildren[0].name).toBe('BG')
   })
 
@@ -421,7 +438,7 @@ describe('SceneGraph', () => {
     graph.updateNode(instance.id, {
       instanceOverrides: {
         self: new Map(),
-        descendants: new Map([[instLabel.id, new Map([['text', 'Custom']])]])
+        layers: new Map([[comp.childIds[0], new Map([['text', 'Custom']])]])
       }
     })
 

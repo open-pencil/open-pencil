@@ -1,7 +1,10 @@
 import { readBehaviour, renameBehaviourProperties, withBehaviour } from '../behaviours/model'
 import { mapTransitionVariables, transitionVariableIds } from '../behaviours/transition'
 import { cloneNodeProps } from '../copy'
+import { parseOverridePathKey } from '../instances/layer-ids'
 import { overriddenBindingField, remapInstanceOverrideState } from '../instances/overrides'
+import { transferredReference } from '../instances/own-content'
+import { interactionVariableIds, mapInteractionReferences } from '../interactions'
 import { keyframeVariableIds, mapKeyframeVariables } from '../motion/variables'
 import { referencedStyleIds } from '../shared-styles'
 import { mapSlideVariables, slideVariableIds } from '../slides/motion'
@@ -18,6 +21,7 @@ export function semanticTransferReferences(node: SceneNode): string[] {
     ...(node.componentId ? [node.componentId] : []),
     ...Object.values(node.boundVariables),
     ...(behaviour ? transitionVariableIds(behaviour) : []),
+    ...interactionVariableIds(node.interactions),
     ...slideVariableIds(node),
     ...keyframeVariableIds(node),
     ...runs.variables,
@@ -30,15 +34,13 @@ export function semanticTransferReferences(node: SceneNode): string[] {
         ? [definition.defaultValue]
         : [])
     ]),
-    ...node.instanceOverrides.descendants.keys(),
+    ...[...node.instanceOverrides.layers.keys()].flatMap(parseOverridePathKey),
     ...[
       ...node.instanceOverrides.self,
-      ...[...node.instanceOverrides.descendants.values()].flatMap((fields) => [...fields])
+      ...[...node.instanceOverrides.layers.values()].flatMap((fields) => [...fields])
     ].flatMap(([field, value]) =>
       typeof value === 'string' &&
-      (field === 'componentId' ||
-        field === 'sourceComponentId' ||
-        overriddenBindingField(field) !== null)
+      (field === 'componentId' || overriddenBindingField(field) !== null)
         ? [value]
         : []
     )
@@ -73,6 +75,8 @@ export function prepareNodeTransfer(
     : (id: string) => required(refs.variables, id, 'variable')
   const property = (id: string) => required(refs.properties, id, 'property')
   const style = (id: string) => required(refs.styles, id, 'style')
+  // A text link to a layer the transfer leaves behind keeps naming it.
+  const link = (id: string) => refs.nodes.get(id) ?? id
   const propertyValue = (id: string, value: string): string => {
     const type = refs.propertyTypes.get(id)
     if (!type) throw new Error(`Missing property transfer type: ${id}`)
@@ -88,7 +92,15 @@ export function prepareNodeTransfer(
     node,
     variable,
     collection: (id) => refs.collections.get(id),
-    property: (id) => refs.properties.get(id)
+    property: (id) => refs.properties.get(id),
+    swapProperty: (id) => refs.propertyTypes.get(id) === 'INSTANCE_SWAP',
+    // A value kept for a layer a variant switch removed may name a component nothing brings
+    // along; it keeps naming it, as a text link to a layer left behind does.
+    swapValue: (id) => refs.nodes.get(id) ?? id,
+    style: (id) => refs.styles.get(id) ?? id,
+    mode: (id) => refs.modes.get(id) ?? id,
+    link,
+    target: link
   })
   Object.assign(
     result,
@@ -97,8 +109,7 @@ export function prepareNodeTransfer(
       collection: (id) => required(refs.collections, id, 'collection'),
       mode: (id) => required(refs.modes, id, 'mode'),
       style,
-      // A link to a layer the transfer leaves behind keeps naming it.
-      layer: (id) => refs.nodes.get(id) ?? id
+      layer: link
     })
   )
   // A connector keeps the layers it was attached to when they are left behind; the end becomes
@@ -115,7 +126,7 @@ export function prepareNodeTransfer(
   // A reference to a property that neither the transfer nor its destination defines names nothing.
   result.componentPropertyReferences = source.componentPropertyReferences.flatMap((reference) => {
     const propertyId = refs.properties.get(reference.propertyId)
-    return propertyId ? [{ ...reference, propertyId }] : []
+    return propertyId ? [transferredReference(reference, propertyId, refs.nodes)] : []
   })
   result.componentPropertyAssignments = values(source.componentPropertyAssignments)
   // A behaviour's bindings follow the properties the copy brings, as references do, and its
@@ -136,6 +147,12 @@ export function prepareNodeTransfer(
       result,
       mapSlideVariables(source, (id) => refs.variables.get(id))
     )
+  // An interaction goes to the copy of its layer, and keeps naming one left behind.
+  if (source.interactions.length > 0)
+    result.interactions = mapInteractionReferences(source.interactions, {
+      target: link,
+      variable: (id) => refs.variables.get(id)
+    })
   // So do a layer's keyframes.
   if (keyframeVariableIds(source).length > 0)
     Object.assign(

@@ -1,6 +1,7 @@
-import { readFile as tauriRead } from '@tauri-apps/plugin-fs'
+import { stat, readFile as tauriRead } from '@tauri-apps/plugin-fs'
 
 import { parseFigFile, readFigFile } from '@open-pencil/core/io/formats/fig'
+import { assertReadableArchiveSize } from '@open-pencil/fig'
 
 import { isTauri } from '@/app/tauri/env'
 
@@ -13,6 +14,8 @@ export type ReloadSourceOptions = {
 export async function readReloadSource({ filePath, fileHandle, signal }: ReloadSourceOptions) {
   signal?.throwIfAborted()
   if (filePath && isTauri()) {
+    assertReadableArchiveSize((await stat(filePath)).size)
+    signal?.throwIfAborted()
     const bytes = await tauriRead(filePath)
     signal?.throwIfAborted()
     // Parsed from the bytes as read: copying them into a Blob and a File first held the file

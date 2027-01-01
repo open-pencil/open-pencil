@@ -16,6 +16,7 @@ export {
   type CollaborationRelayOptions,
   type CollaborationRoomIdentity,
   type CollaborationStateStore,
+  type RoomSnapshot,
   type SavedRoom,
   type RoomLoadRecord,
   readRelayPeerState,

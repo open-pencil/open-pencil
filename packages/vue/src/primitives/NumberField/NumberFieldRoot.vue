@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { matchesKeyboardEvent } from '@tanstack/hotkeys'
 import { useEventListener, watchImmediate } from '@vueuse/core'
 import { computed, nextTick, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 
@@ -9,6 +10,7 @@ import {
   stepNumberValue
 } from '#vue/controls/number-expression'
 import type { NumberExpressionError } from '#vue/controls/number-expression'
+import { useOverlayOpen } from '#vue/lifecycle/overlays'
 import { useRetainedActivity } from '#vue/lifecycle/retention/context'
 import { useOptionalBindableValue } from '#vue/primitives/BindableValue/context'
 import { provideNumberField } from '#vue/primitives/NumberField/context'
@@ -49,6 +51,10 @@ const enclosingBinding = useOptionalBindableValue<number>()
 const binding = inheritBinding ? enclosingBinding : undefined
 const editing = ref(false)
 const scrubbing = ref(false)
+/** The Escape that cancelled a drag is still down, and its key repeats are not the canvas's. */
+const escapeHeld = ref(false)
+// The canvas captures Escape on the window before a drag can install its listener.
+useOverlayOpen(() => scrubbing.value || escapeHeld.value)
 const draftValue = ref('')
 const inputRef = ref<HTMLInputElement | null>(null)
 const invalidReason = ref<NumberExpressionError | null>(null)
@@ -88,6 +94,8 @@ let stopMove: (() => void) | undefined
 let stopUp: (() => void) | undefined
 let stopCancel: (() => void) | undefined
 let stopLost: (() => void) | undefined
+let stopEscape: (() => void) | undefined
+let stopEscapeHold: (() => void) | undefined
 let scrubTarget: Element | undefined
 let scrubPointerId: number | undefined
 
@@ -217,16 +225,52 @@ function stopScrubListeners() {
   stopUp?.()
   stopCancel?.()
   stopLost?.()
+  stopEscape?.()
   stopMove = undefined
   stopUp = undefined
   stopCancel = undefined
   stopLost = undefined
+  stopEscape = undefined
   if (scrubTarget && scrubPointerId != null && scrubTarget.hasPointerCapture(scrubPointerId)) {
     scrubTarget.releasePointerCapture(scrubPointerId)
   }
   scrubTarget = undefined
   scrubPointerId = undefined
   if (typeof document !== 'undefined') document.body.style.cursor = ''
+}
+
+function releaseEscape() {
+  stopEscapeHold?.()
+  stopEscapeHold = undefined
+  escapeHeld.value = false
+}
+
+/** Keeps the key repeats of the Escape that cancelled a drag from closing or deselecting anything. */
+function holdEscape() {
+  releaseEscape()
+  escapeHeld.value = true
+  const stops = [
+    useEventListener(
+      'keydown',
+      (key: KeyboardEvent) => {
+        if (key.code !== 'Escape' || !key.repeat) return
+        key.preventDefault()
+        key.stopPropagation()
+      },
+      { capture: true }
+    ),
+    useEventListener(
+      'keyup',
+      (key: KeyboardEvent) => {
+        if (key.code === 'Escape') releaseEscape()
+      },
+      { capture: true }
+    ),
+    useEventListener('blur', releaseEscape)
+  ]
+  stopEscapeHold = () => {
+    for (const stop of stops) stop()
+  }
 }
 
 function startScrub(event: PointerEvent) {
@@ -286,6 +330,18 @@ function startScrub(event: PointerEvent) {
   stopCancel = useEventListener(listenerTarget, 'pointercancel', (cancelEvent: PointerEvent) => {
     if (cancelEvent.pointerId === event.pointerId) finish(true)
   })
+  // The pointer has capture but the input need not have focus.
+  stopEscape = useEventListener(
+    'keydown',
+    (key: KeyboardEvent) => {
+      if (!hasMoved || !matchesKeyboardEvent(key, 'Escape')) return
+      key.preventDefault()
+      key.stopPropagation()
+      holdEscape()
+      finish(true)
+    },
+    { capture: true }
+  )
   // Taken away before the release, as Escape in a picker does, the scrub puts its value back:
   // the release may land elsewhere and never reach the field. The document hears it too when
   // the field was removed meanwhile.
@@ -433,6 +489,7 @@ watch(
 
 function cancelDetachedInteraction() {
   stopScrubListeners()
+  releaseEscape()
   if (editing.value || scrubbing.value) {
     restoreInteractionValue()
     editing.value = false

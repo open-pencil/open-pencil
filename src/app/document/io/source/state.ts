@@ -2,6 +2,7 @@ import { shallowRef } from 'vue'
 
 import type { DocumentKeeper, DocumentSourceIdentity } from '@/app/document/io/types'
 import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
+import type { StorageSaveBase } from '@/app/storage/sync/types'
 import { isTauri } from '@/app/tauri/env'
 
 export function createDocumentSourceState() {
@@ -12,6 +13,11 @@ export function createDocumentSourceState() {
   let sourceIdentity: DocumentSourceIdentity = { handle: null, path: null }
   // Reactive too, so the status beside the name follows a document saved to storage.
   const storageBinding = shallowRef<StorageDocumentBinding | null>(null)
+  // What the stored document's content in this tab was made from; see `StorageSaveBase`.
+  /** Observable, so a room's saver can tell the saves it made. */
+  const storageSaveBase = shallowRef<StorageSaveBase | null>(null)
+  // Which room a storage save is written for, as the tab's room says; see `StorageSaveBase`.
+  let storageSaveRoom: (() => string | null) | null = null
   const keeper = shallowRef<DocumentKeeper | null>(null)
   let savedVersion = 0
   let lastWriteTime = 0
@@ -38,7 +44,16 @@ export function createDocumentSourceState() {
     },
     getStorageBinding: () => storageBinding.value,
     setStorageBinding: (binding: StorageDocumentBinding | null) => {
+      if (binding !== storageBinding.value) storageSaveBase.value = null
       storageBinding.value = binding
+    },
+    getStorageSaveBase: () => storageSaveBase.value,
+    setStorageSaveBase: (base: StorageSaveBase | null) => {
+      storageSaveBase.value = base
+    },
+    getStorageSaveRoom: () => storageSaveRoom?.() ?? null,
+    setStorageSaveRoom: (read: (() => string | null) | null) => {
+      storageSaveRoom = read
     },
     getDocumentKeeper: () => keeper.value,
     setDocumentKeeper: (next: DocumentKeeper | null) => {

@@ -17,6 +17,9 @@ import type { MinimapTile } from './useMinimapThumbnails'
 /** How long the page and the view rest before the picture is taken, and between two tries. */
 const REST_MS = 250
 
+/** How long edits that leave no such rest, as an agent's writes, go before a picture is due. */
+const EDITING_MS = 1000
+
 /**
  * The whole page as one picture for the minimap, taken from the tiles the canvas has drawn rather
  * than from the scene, whose blurs and images would hold up the window while they are drawn again
@@ -33,6 +36,8 @@ export function useMinimapPage(
 
   /** The page last measured to have no picture in the tiles, however long they are drawn. */
   const unpicturedPageId = ref<string | null>(null)
+  // Only for the page measured: another one waits for its own picture rather than draw its layers.
+  const unpictured = computed(() => unpicturedPageId.value === view().currentPageId)
   let measured = false
   let empty = false
 
@@ -46,8 +51,8 @@ export function useMinimapPage(
     empty = bounds === null
     const drawsNothing =
       bounds !== null && (bounds.maxX <= bounds.minX || bounds.maxY <= bounds.minY)
-    const unpictured = bounds !== null && (drawsNothing || !tilesCanHoldPage(bounds))
-    unpicturedPageId.value = unpictured ? currentPageId : null
+    const hasNoPicture = bounds !== null && (drawsNothing || !tilesCanHoldPage(bounds))
+    unpicturedPageId.value = hasNoPicture ? currentPageId : null
   }
 
   /** Whether there is nothing left to wait for. */
@@ -55,7 +60,11 @@ export function useMinimapPage(
     const wanted = size()
     if (!wanted) return true
     measure()
-    if (empty || unpicturedPageId.value !== null) return true
+    return empty || unpictured.value || takePicture(wanted)
+  }
+
+  /** Takes the picture if the tiles hold the page as it is now. */
+  function takePicture(wanted: Size): boolean {
     const pageId = view().currentPageId
     for (const renderer of store.canvasRenderers) {
       const thumbnail = readCachedThumbnail(
@@ -69,6 +78,7 @@ export function useMinimapPage(
       const canvas = document.createElement('canvas')
       paintThumbnail(canvas, thumbnail.pixels)
       taken.value = { pageId, picture: { thumbnail, canvas } }
+      unpicturedPageId.value = null
       return true
     }
     return false
@@ -76,10 +86,40 @@ export function useMinimapPage(
 
   const { start: takeOnceRested } = useTimeoutFn(
     () => {
-      if (!take()) takeOnceRested()
+      if (take()) stopEditing()
+      else takeOnceRested()
     },
     REST_MS,
     { immediate: false }
+  )
+
+  // While edits go on, the tiles hold the whole page only from the frame that finishes its copy
+  // until the next edit, so once a picture is due each frame is asked for one.
+  let due = false
+  const editing = useTimeoutFn(
+    () => {
+      due = true
+    },
+    EDITING_MS,
+    { immediate: false }
+  )
+  function stopEditing(): void {
+    editing.stop()
+    due = false
+  }
+  onScopeDispose(
+    store.onEditorEvent('canvas:drawn', () => {
+      if (!due) return
+      const wanted = size()
+      // Edits can make a page measured as too large fit, so the tiles are asked all the same.
+      if (!wanted || takePicture(wanted)) due = false
+    })
+  )
+  watch(
+    () => store.state.canvasVersion,
+    () => {
+      if (!due && !editing.isPending.value) editing.start()
+    }
   )
 
   watch(
@@ -116,7 +156,5 @@ export function useMinimapPage(
   const picture = computed(() =>
     taken.value?.pageId === view().currentPageId ? taken.value.picture : null
   )
-  // Only for the page measured: another one waits for its own picture rather than draw its layers.
-  const unpictured = computed(() => unpicturedPageId.value === view().currentPageId)
   return { picture, unpictured }
 }

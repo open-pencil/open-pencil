@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, mock, test } from 'bun:test'
+import { beforeAll, describe, expect, mock, spyOn, test } from 'bun:test'
 
 import {
   color,
@@ -108,7 +108,9 @@ describe('tile page content changes', () => {
       expect(ready).toEqual([hash])
 
       // The next frame invalidates only that node's tiles and renders them again.
+      const invalidated = spyOn(controller, 'invalidateNode')
       renderer.flushDecodedPreviews(graph)
+      expect(invalidated).toHaveBeenCalledWith(node.id, graph, 'refinement')
       canvas.clear(ck.WHITE)
       result = renderFramesWhile(controller, { renderer, graph }, 10, isPending)
       expect(result.covered).toBe(true)

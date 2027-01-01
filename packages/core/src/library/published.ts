@@ -11,14 +11,10 @@ import {
 import { ensureLibraryAssetKeys } from './asset-keys'
 import { createLibraryRevision } from './revision'
 import { storedLibraryRevisionSchema } from './schema'
-import {
-  deserializeLibraryRevision,
-  encodeStoredLibraryValue,
-  serializeLibraryRevision
-} from './serialization'
+import { encodeStoredLibraryValue, serializeLibraryRevision } from './serialization'
 import { readSourceLibraryPublication, writeSourceLibraryPublication } from './source-publication'
 import type { ComponentLibraryRevision, PublishLibraryInput } from './types'
-import { LibraryRevisionIntegrityError, validateLibraryRevision } from './validation'
+import { LibraryRevisionIntegrityError, readLibraryRevision } from './validation'
 
 const { publishedLibraryRevision } = OPEN_PENCIL_PLUGIN_DATA
 
@@ -71,12 +67,7 @@ export async function readPublishedLibraryRevision(
     if (!bytes) throw new LibraryRevisionIntegrityError(`Published library image missing: ${hash}`)
     return [name, bytes]
   })
-  const revision = deserializeLibraryRevision({
-    ...parsed.output,
-    graph: { ...parsed.output.graph, images }
-  })
-  await validateLibraryRevision(revision)
-  return revision
+  return readLibraryRevision({ ...parsed.output, graph: { ...parsed.output.graph, images } })
 }
 
 /**

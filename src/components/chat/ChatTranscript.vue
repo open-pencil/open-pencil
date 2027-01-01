@@ -227,7 +227,7 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
 
         <div v-if="sending !== null" class="flex justify-end" data-test-id="chat-sending-message">
           <div
-            class="max-w-[85%] rounded-xl rounded-ee-md bg-accent px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-on-accent"
+            class="max-w-[85%] rounded-xl rounded-ee-md bg-accent px-3 py-2 text-xs leading-relaxed break-words whitespace-pre-wrap text-on-accent"
           >
             <ChatReferenceText :text="sending" />
           </div>

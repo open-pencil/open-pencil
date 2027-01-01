@@ -1,2 +1,0 @@
-- HTML import takes the corner radius a page draws when a stylesheet rule overrides the one in an element's `style` attribute.
-- Exported components keep a variant's corners when it has four radii and the resting one has a single radius, or the other way round.

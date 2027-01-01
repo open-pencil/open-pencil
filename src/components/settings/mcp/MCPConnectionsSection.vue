@@ -7,6 +7,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { mcpConnectionSettings } from '@/app/integrations/mcp'
 import { useMCPConnectionForm } from '@/app/integrations/mcp/settings/form'
 import { useMCPConnectionTest } from '@/app/integrations/mcp/settings/probe'
+import { useMCPConnectionSignIn } from '@/app/integrations/mcp/settings/sign-in'
 import { useMCPConnectionSettings } from '@/app/integrations/mcp/settings/use'
 import { useSettingsFormGuard } from '@/app/settings/navigation/use'
 import SettingsLink from '@/components/settings/layout/SettingsLink.vue'
@@ -31,24 +32,41 @@ const settings = useMessages('settings')
 const editorElement = useTemplateRef('editorElement')
 const form = useMCPConnectionForm(settings, automation)
 const { draft, errors: fieldErrors } = form
-const connection = useMCPConnectionSettings(draft, tokenDraft, automation)
+const signIn = useMCPConnectionSignIn(draft)
+const connection = useMCPConnectionSettings(draft, tokenDraft, automation, undefined, signIn)
 const { tokenStatus, error, saveResult, clearCredential } = connection
 const connectionTest = useMCPConnectionTest({
   draft,
   token: tokenDraft,
   tokenStatus,
   credentialCleared: connection.credentialCleared,
+  grant: signIn.grant,
+  grantURL: connection.grantURL,
   saved: connection.savedConnection
 })
+/** Whether the editor's connection has the sign-in its URL needs, made now or saved for that URL. */
+const signedIn = computed(
+  () => signIn.grant.value?.tokens !== undefined || connection.signedInAt(draft.value.url)
+)
 watch(
-  () => Boolean(tokenDraft.value.trim() || tokenStatus.value === 'configured'),
+  () =>
+    draft.value.authenticationType === 'oauth'
+      ? signedIn.value
+      : Boolean(tokenDraft.value.trim() || tokenStatus.value === 'configured'),
   form.setCredentialReady,
   { immediate: true, flush: 'sync' }
 )
 const dirty = computed(
-  () => form.dirty.value || tokenDraft.value.length > 0 || connection.credentialCleared.value
+  () =>
+    form.dirty.value ||
+    tokenDraft.value.length > 0 ||
+    connection.credentialCleared.value ||
+    signIn.grant.value !== null
 )
 const busy = computed(() => connection.busy.value || form.isSubmitting.value)
+const refreshing = computed(
+  () => connectionTest.testing.value && draft.value.authenticationType === 'oauth'
+)
 useSettingsFormGuard(
   {
     dirty,
@@ -84,7 +102,8 @@ const submit = form.handleSubmit(async () => {
   if ((await connection.save()) === 'saved') cancel()
 })
 async function save() {
-  if (busy.value) return
+  // A test may refresh the sign-in, which Save must not write as it was before.
+  if (busy.value || refreshing.value) return
   await submit()
   await editorElement.value?.focusInvalid()
 }
@@ -113,6 +132,8 @@ async function remove() {
         v-model:draft="draft"
         v-model:token="tokenDraft"
         :token-status="tokenStatus"
+        :signed-in="signedIn"
+        :sign-in-status="signIn.status.value"
         :error="error"
         :save-result="saveResult"
         :field-errors="fieldErrors"
@@ -126,6 +147,9 @@ async function remove() {
         @blur-field="form.blur"
         @remove="deleteOpen = true"
         @clear="clearCredential"
+        @sign-in="signIn.signIn"
+        @reopen-sign-in="signIn.reopen"
+        @cancel-sign-in="signIn.cancel"
       />
     </template>
     <SettingsPage>

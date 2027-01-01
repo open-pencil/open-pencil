@@ -14,8 +14,10 @@
     reason = "positions within an expansion, and a GUID's halves"
 )]
 
+mod claims;
 mod cleared;
 mod geometry;
+mod interactions;
 mod maps;
 mod records;
 mod references;
@@ -23,6 +25,7 @@ mod replay;
 mod scale;
 mod styles;
 
+pub(crate) use references::Assets;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -36,16 +39,20 @@ use crate::index::{Index, NO_GUID, RecordFlags, RecordId};
 use crate::kiwi::{Schema, Span, from_message, from_message_where};
 use crate::model::{
     ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, NodeValue,
-    StyleId, VariableField, Vector,
+    StyleId, SymbolData, VariableField, Vector,
 };
-pub use geometry::Geometry;
+pub use claims::Claim;
+pub use geometry::{Geometry, OutlineScale};
 use replay::Replay;
 use scale::scale;
 pub use scale::{scaled_length, scaled_through};
 
 /// A component's identity and how it sits in its parent, which an instance does not take from
-/// it (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).
+/// it (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`), nor what an instance
+/// standing in for a component says about its own (`createOccurrence`).
 const UNINHERITED: &[NodeField] = &[
+    NodeField::SymbolData,
+    NodeField::SymbolDataTag,
     NodeField::ComponentKey,
     NodeField::SourceLibraryKey,
     NodeField::PublishId,
@@ -60,6 +67,12 @@ const UNINHERITED: &[NodeField] = &[
     NodeField::StackPositioning,
     NodeField::HorizontalConstraint,
     NodeField::VerticalConstraint,
+    NodeField::GridColumnAnchor,
+    NodeField::GridRowAnchor,
+    NodeField::GridColumnSpan,
+    NodeField::GridRowSpan,
+    NodeField::GridChildHorizontalAlign,
+    NodeField::GridChildVerticalAlign,
 ];
 
 /// Every field a uniform scale touches, which an instance record keeps in placed space
@@ -72,6 +85,10 @@ const SCALED_FIELDS: &[NodeField] = &[
     NodeField::StackVerticalPadding,
     NodeField::StackPaddingRight,
     NodeField::StackPaddingBottom,
+    NodeField::GridRowGap,
+    NodeField::GridColumnGap,
+    NodeField::GridColumnsSizing,
+    NodeField::GridRowsSizing,
     NodeField::StrokeWeight,
     NodeField::CornerRadius,
     NodeField::RectangleTopLeftCornerRadius,
@@ -81,8 +98,15 @@ const SCALED_FIELDS: &[NodeField] = &[
     NodeField::FontSize,
     NodeField::LineHeight,
     NodeField::LetterSpacing,
+    NodeField::ParagraphSpacing,
+    NodeField::ParagraphIndent,
+    NodeField::ListSpacing,
+    NodeField::TextDecorationThickness,
+    NodeField::TextUnderlineOffset,
     NodeField::TextData,
     NodeField::DerivedTextData,
+    NodeField::MinSize,
+    NodeField::MaxSize,
     NodeField::DashPattern,
     NodeField::Effects,
     NodeField::Size,
@@ -109,23 +133,14 @@ const STRUCTURAL_FIELDS: &[NodeField] = &[
     NodeField::ComponentPropAssignments,
 ];
 
-/// The fields preparing a record writes besides its style references: what the styles it names
-/// give it, the bindings a deleted text style leaves it, and property references from its map.
+/// The fields preparing a record writes besides its style references and a text style's fields:
+/// what the other styles it names give it, the bindings a deleted text style leaves it, and
+/// property references from its map.
 const PREPARED_FIELDS: &[NodeField] = &[
     NodeField::FillPaints,
     NodeField::StrokePaints,
     NodeField::Effects,
     NodeField::LayoutGrids,
-    NodeField::FontSize,
-    NodeField::FontName,
-    NodeField::LineHeight,
-    NodeField::LetterSpacing,
-    NodeField::TextDecoration,
-    NodeField::TextCase,
-    NodeField::ParagraphSpacing,
-    NodeField::ParagraphIndent,
-    NodeField::ListSpacing,
-    NodeField::LeadingTrim,
     NodeField::ParameterConsumptionMap,
     NodeField::ComponentPropRefs,
 ];
@@ -249,7 +264,14 @@ pub fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
     let kept = (!only.contains(FieldFilter::INHERITED) || !UNINHERITED.contains(&field))
         && (!only.contains(FieldFilter::REPLACED_COPIES)
-            || !matches!(field, NodeField::FillPaints | NodeField::StyleIdForFill))
+            || !matches!(
+                field,
+                NodeField::FillPaints
+                    | NodeField::StyleIdForFill
+                    // The record lists the replaced component's interactions with its own, which
+                    // its claims hold.
+                    | NodeField::PrototypeInteractions
+            ))
         && (!only.contains(FieldFilter::SCALED) || SCALED_FIELDS.contains(&field))
         && (!only.contains(FieldFilter::SIZE) || field == NodeField::Size)
         && (!only.contains(FieldFilter::MODES) || field == NodeField::VariableModeBySetMap);
@@ -300,7 +322,7 @@ pub struct Properties<'a> {
     scale_start: Vec<u32>,
     scales: Vec<u32>,
     geometry: TiVec<OccurrenceId, Geometry>,
-    assets: references::Assets<'a>,
+    assets: &'a Assets,
     /// The model's field for each field of the file's `NodeChange`, by position.
     node_fields: Vec<Option<NodeField>>,
     /// Whole records prepared as the reader prepares them, by record: styles, and the records
@@ -318,11 +340,13 @@ pub struct Properties<'a> {
 }
 
 impl<'a> Properties<'a> {
-    pub fn new(
+    /// Made by `Document::properties`, which keeps the asset index this reads.
+    pub(crate) fn new(
         expansion: &'a Expansion<'a>,
         index: &'a Index,
         schema: &'a Schema,
         message: &'a [u8],
+        assets: &'a Assets,
     ) -> crate::Result<Self> {
         let count = expansion.occurrences.len();
         let group = |key: &dyn Fn(&Step) -> Option<OccurrenceId>| {
@@ -364,7 +388,7 @@ impl<'a> Properties<'a> {
             scale_start,
             scales,
             geometry: TiVec::new(),
-            assets: references::Assets::new(index, message),
+            assets,
             node_fields: schema.definitions[index.ids.node_change]
                 .fields
                 .iter()
@@ -449,7 +473,12 @@ impl<'a> Properties<'a> {
         .map_err(|_| Error::Message)?;
         self.prepare(&mut fields, derived, Some(cleared));
         // Only the fields preparing reads or writes can be ones the layer does not apply.
-        for &field in styles::REFERENCES.iter().chain(PREPARED_FIELDS) {
+        let prepared = [
+            styles::REFERENCES,
+            styles::TEXT_STYLE_FIELDS,
+            PREPARED_FIELDS,
+        ];
+        for &field in prepared.into_iter().flatten() {
             if !keeps(layer, field) {
                 fields.clear(field);
             }
@@ -506,7 +535,7 @@ impl<'a> Properties<'a> {
             }
         }
         // A scaled record saves its lengths in placed units, not the component's.
-        if f64::from(self.index.records[record].scale) != 1.0 {
+        if self.index.records[record].scale != 1.0 {
             fields.retain(|field| !SCALED_FIELDS.contains(field));
         }
         Ok(fields)
@@ -530,7 +559,7 @@ impl<'a> Properties<'a> {
             records::normalize(entry);
         }
         references::Resolver {
-            assets: &self.assets,
+            assets: self.assets,
             index: self.index,
         }
         .resolve(entry);
@@ -560,6 +589,28 @@ impl<'a> Properties<'a> {
         Ok(Some(prepared))
     }
 
+    /// A record prepared, with its property definitions that name a parent definition completed
+    /// from its ancestors'.
+    pub fn completed(&self, record: RecordId) -> crate::Result<Option<Rc<NodeChange>>> {
+        let prepared = self.prepared(record)?;
+        let inherits = prepared.as_ref().is_some_and(|whole| {
+            let definitions = whole.component_prop_defs().into_iter().flatten();
+            definitions
+                .into_iter()
+                .any(|definition| definition.parent_prop_def_id.is_some())
+        });
+        if !inherits {
+            return Ok(prepared);
+        }
+        let ancestors = self.ancestor_definitions(record)?;
+        Ok(prepared.map(|mut whole| {
+            if let Some(definitions) = Rc::make_mut(&mut whole).component_prop_defs_mut() {
+                records::inherit(definitions, &ancestors);
+            }
+            whole
+        }))
+    }
+
     /// The style a reference names, by its GUID or else its library key, prepared
     /// (`referencedStyle`). A style the file cannot decode names nothing, and neither does a
     /// record that is no style, which is never prepared: a chain of layers naming each other
@@ -578,11 +629,11 @@ impl<'a> Properties<'a> {
         self.prepared(record).ok().flatten()
     }
 
-    /// An instance's complete assignment list, leaving out assignments of slot content the file
-    /// no longer has, which fall back to their component's content.
-    fn assignments(&self, list: u32) -> crate::Result<Vec<ComponentPropAssignment>> {
+    /// The assignments entries hold, leaving out those of slot content the file no longer has,
+    /// which fall back to their component's content.
+    fn assignments(&self, sources: &[Source]) -> crate::Result<Vec<ComponentPropAssignment>> {
         let mut assignments = Vec::new();
-        for &source in &self.expansion.assignment_lists[list as usize] {
+        for &source in sources {
             let Some(span) = self.span(source)? else {
                 continue;
             };
@@ -604,13 +655,7 @@ impl<'a> Properties<'a> {
 
     /// The completed property definitions of a record's ancestors, nearest first.
     fn ancestor_definitions(&self, record: RecordId) -> crate::Result<Vec<Vec<ComponentPropDef>>> {
-        let mut chain = Vec::new();
-        let mut at = self.index.find(self.index.records[record].parent);
-        // Records hold no parent cycles (`Error::ParentCycle`), so the chain ends.
-        while let Some(ancestor) = at {
-            chain.push(ancestor);
-            at = self.index.find(self.index.records[ancestor].parent);
-        }
+        let chain: Vec<RecordId> = self.index.ancestors(record).skip(1).collect();
         // Outermost first, so each is completed from the ones above it.
         let mut completed: Vec<Vec<ComponentPropDef>> = Vec::new();
         for &ancestor in chain.iter().rev() {
@@ -624,6 +669,12 @@ impl<'a> Properties<'a> {
         Ok(completed)
     }
 
+    /// The steps that put a layer on an occurrence, by position.
+    fn layers_of(&self, occurrence: OccurrenceId) -> &[u32] {
+        let at = usize::from(occurrence);
+        &self.layers[self.layer_start[at] as usize..self.layer_start[at + 1] as usize]
+    }
+
     /// The steps one occurrence's fields come from, in the order they happened: its layers, and
     /// the scales of the instances it is inside.
     pub fn steps(&self, occurrence: OccurrenceId) -> crate::Result<Vec<Step>> {
@@ -631,16 +682,10 @@ impl<'a> Properties<'a> {
         if occurrence >= expansion.occurrences.next_key() {
             return Err(Error::NoOccurrence);
         }
-        let at = usize::from(occurrence);
-        let mut steps: Vec<u32> =
-            self.layers[self.layer_start[at] as usize..self.layer_start[at + 1] as usize].to_vec();
-        let mut owner = occurrence;
-        while owner != OccurrenceId::NONE {
-            let o = usize::from(owner);
-            steps.extend_from_slice(
-                &self.scales[self.scale_start[o] as usize..self.scale_start[o + 1] as usize],
-            );
-            owner = expansion.occurrences[owner].parent;
+        let mut steps = self.layers_of(occurrence).to_vec();
+        for owner in expansion.ancestors(occurrence).map(usize::from) {
+            let scales = self.scale_start[owner] as usize..self.scale_start[owner + 1] as usize;
+            steps.extend_from_slice(&self.scales[scales]);
         }
         steps.sort_unstable();
         Ok(steps
@@ -675,9 +720,13 @@ impl<'a> Properties<'a> {
         Ok(fields)
     }
 
-    fn read(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
-        let expansion = self.expansion;
-        let mut replay = Replay::new();
+    /// How much larger than saved one occurrence draws the outlines it inherits.
+    #[must_use]
+    pub fn outline_scale(&self, occurrence: OccurrenceId) -> OutlineScale {
+        self.geometry[occurrence].outline_scale
+    }
+
+    fn replay(&self, occurrence: OccurrenceId, replay: &mut Replay) -> crate::Result<()> {
         for step in self.steps(occurrence)? {
             match step {
                 Step::Layer(layer) => replay.layer(self, layer)?,
@@ -685,6 +734,13 @@ impl<'a> Properties<'a> {
                 Step::Resize { .. } | Step::Fit { .. } => {}
             }
         }
+        Ok(())
+    }
+
+    fn read(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
+        let expansion = self.expansion;
+        let mut replay = Replay::new();
+        self.replay(occurrence, &mut replay)?;
         let mut props = replay.props;
 
         // Sizes and positions come from the page-wide replay.
@@ -704,10 +760,13 @@ impl<'a> Properties<'a> {
         );
         // An instance names the component it finally expands, though the file may lack it.
         let guid = expansion.occurrences[occurrence].expands;
-        if guid != NO_GUID
-            && let Some(data) = props.symbol_data_mut()
-        {
-            data.symbol_id = Some(GUID::unpacked(guid));
+        if guid != NO_GUID {
+            if props.symbol_data_mut().is_none() {
+                props.set_symbol_data(Some(SymbolData::default()));
+            }
+            if let Some(data) = props.symbol_data_mut() {
+                data.symbol_id = Some(GUID::unpacked(guid));
+            }
         }
         Ok(props)
     }

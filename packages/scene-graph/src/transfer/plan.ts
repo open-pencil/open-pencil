@@ -1,4 +1,5 @@
 import type { SceneGraph } from '../graph'
+import { instanceLayerId, isInstanceLayerId, parseInstanceLayerId } from '../instances/layer-ids'
 import { sharedStyleLayers } from '../shared-styles'
 import type { ComponentPropertyType, SceneNode, Variable, VariableCollection } from '../types'
 import {
@@ -8,6 +9,7 @@ import {
   type LibraryReuse
 } from './library'
 import { prepareNodeTransfer } from './nodes'
+import { requireTransferReference } from './references'
 import { prepareVariableTransfer, type VariableTransferReferences } from './variables'
 
 export interface GraphTransferInput {
@@ -128,7 +130,17 @@ export function prepareGraphTransfer(input: GraphTransferInput) {
     for (const child of node.childIds) visit(child)
   }
   for (const id of [...input.dependencyPageIds, ...input.rootIds]) visit(id)
-  const nodes = new Map(ordered.map((node) => [node.id, allocate()]))
+  const nodes = new Map(
+    ordered.flatMap((node) => (isInstanceLayerId(node.id) ? [] : [[node.id, allocate()] as const]))
+  )
+  // A copy inside an instance is named by its instance and the component layers its path names,
+  // so it takes their new ids rather than one of its own.
+  const renamed = (id: string) => requireTransferReference(nodes, id, 'node')
+  for (const node of ordered) {
+    const address = parseInstanceLayerId(node.id)
+    if (address)
+      nodes.set(node.id, instanceLayerId(renamed(address.owner), address.path.map(renamed)))
+  }
   const variables = new Map(
     [...source.variables.keys()].map((id) => [id, reuse.variables.get(id) ?? allocate()])
   )

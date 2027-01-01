@@ -28,5 +28,9 @@
   "sameParentToEdit": "Zaznacz warstwy z tym samym elementem nadrzędnym przed edycją kodu.",
   "unknownProperty": "Nieznana właściwość OpenPencil „{name}”.",
   "unknownElement": "Nieznany element OpenPencil <{name}>.",
-  "invalidSyntax": "Nieprawidłowa składnia JSX."
+  "invalidSyntax": "Nieprawidłowa składnia JSX.",
+  "componentResetProps": "Resetuj właściwości",
+  "componentAddSlotFrame": "Dodaj ramkę do slotu",
+  "renderedBy": "Wyrenderowane przez {component}",
+  "renderedHint": "Tylko do odczytu. Aby to zmienić, zmień kod źródłowy lub właściwości komponentu."
 }

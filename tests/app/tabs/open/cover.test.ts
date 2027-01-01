@@ -17,7 +17,7 @@ import {
   refreshOpenedFigCover
 } from '@/app/tabs/open/cover'
 
-import { drawTiles, pageRenderer } from '#tests/helpers/tabs/page-tiles'
+import { drawTileFrame, drawTiles, pageRenderer } from '#tests/helpers/tabs/page-tiles'
 
 let ck: Awaited<ReturnType<typeof getCanvasKit>>
 const cleanups: Array<() => void> = []
@@ -204,6 +204,27 @@ describe('cover from the shown canvas', () => {
 
     expect(await coverFromShownTiles(document, renderer, pageId, wait)).toBeNull()
     expect(counted.steps).toBe(20)
+  })
+
+  test('gives the cover from tiles that come with the last wait', async () => {
+    const { document, renderer, pageId } = openedDocument({ drawn: false })
+    const { wait, counted } = steppedWait((step) => {
+      if (step === 20) drawTiles(renderer, document.graph)
+    })
+
+    expect(await coverFromShownTiles(document, renderer, pageId, wait)).toBeInstanceOf(Uint8Array)
+    expect(counted.steps).toBe(20)
+  })
+
+  test('composes the cover at once while a zoom still draws the tiles of its level', async () => {
+    const { document, renderer, pageId } = openedDocument({ drawn: true })
+    renderer.navigationPhase = 'zoom'
+    renderer.zoom = 0.4
+    expect(drawTileFrame(renderer, document.graph).covered).toBe(false)
+    const { wait, counted } = steppedWait()
+
+    expect(await coverFromShownTiles(document, renderer, pageId, wait)).toBeInstanceOf(Uint8Array)
+    expect(counted.steps).toBe(0)
   })
 
   test('gives none at once while the document has unsaved changes', async () => {

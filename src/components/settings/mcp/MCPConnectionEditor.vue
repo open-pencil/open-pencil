@@ -9,6 +9,7 @@ import type {
   MCPConnectionTestResult
 } from '@/app/integrations/mcp/probe'
 import type { MCPConnectionFieldErrors } from '@/app/integrations/mcp/settings/form'
+import type { MCPSignInStatus } from '@/app/integrations/mcp/settings/sign-in'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 import type { SettingsSaveResult } from '@/app/settings/save-result'
 import { focusInvalidField } from '@/components/settings/layout/focus'
@@ -21,12 +22,16 @@ import ProviderSettingsField from '@/components/settings/provider/ProviderSettin
 import ProviderSettingsInput from '@/components/settings/provider/ProviderSettingsInput.vue'
 import ProviderSettingsKeyField from '@/components/settings/provider/ProviderSettingsKeyField.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import AppSelect from '@/components/ui/select/AppSelect.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
+import { settingsSelectUI } from '@/theme/settings/controls'
 
 const draft = defineModel<MCPConnectionDraft>('draft', { required: true })
 const token = defineModel<string>('token', { required: true })
 const {
   tokenStatus,
+  signedIn = false,
+  signInStatus = 'idle',
   busy,
   error,
   saveResult,
@@ -36,6 +41,9 @@ const {
   testError = ''
 } = defineProps<{
   tokenStatus: CredentialStatus
+  /** Whether an OAuth connection has a sign-in for its URL, made now or saved. */
+  signedIn?: boolean
+  signInStatus?: MCPSignInStatus
   busy: boolean
   error: string
   saveResult?: SettingsSaveResult | null
@@ -51,11 +59,32 @@ defineEmits<{
   remove: []
   clear: []
   blurField: [field: 'name' | 'url' | 'credential']
+  signIn: []
+  reopenSignIn: []
+  cancelSignIn: []
 }>()
 const automation = useMessages('automation')
 const common = useMessages('common')
 const credentials = useMessages('credentials')
 const settings = useMessages('settings')
+const authenticationOptions = computed(() => [
+  { value: 'none' as const, label: automation.value.authenticationNone },
+  { value: 'bearer' as const, label: automation.value.bearerToken },
+  { value: 'oauth' as const, label: automation.value.authenticationOAuth }
+])
+const signingIn = computed(() => signInStatus === 'waiting')
+const signInError = computed(() => {
+  switch (signInStatus) {
+    case 'blocked':
+      return automation.value.signInBlocked
+    case 'expired':
+      return automation.value.signInExpired
+    case 'failed':
+      return automation.value.signInFailed
+    default:
+      return undefined
+  }
+})
 const testStatus = computed(() => {
   if (testing) return 'testing'
   if (testError) return 'error'
@@ -64,6 +93,7 @@ const testStatus = computed(() => {
 })
 const testFailureMessages = computed<Record<MCPConnectionTestFailure, string>>(() => ({
   'missing-token': automation.value.connectionTestMissingToken,
+  'sign-in': automation.value.connectionTestSignIn,
   auth: automation.value.connectionTestAuthFailed,
   'not-found': automation.value.connectionTestNotFound,
   'server-error': automation.value.connectionTestServerError,
@@ -93,7 +123,7 @@ defineExpose({ focusInvalid: () => focusInvalidField(formElement.value) })
   >
     <SettingsPage>
       <div class="flex flex-col gap-3">
-        <fieldset :disabled="busy" class="flex min-w-0 flex-col gap-3">
+        <fieldset :disabled="busy || signingIn" class="flex min-w-0 flex-col gap-3">
           <ProviderSettingsField
             v-slot="{ control }"
             :label="automation.connectionName"
@@ -134,12 +164,13 @@ defineExpose({ focusInvalid: () => focusInvalidField(formElement.value) })
                 :disabled="busy"
               />
             </SettingsRow>
-            <SettingsRow :label="automation.bearerAuthentication">
-              <AppSwitch
-                :model-value="draft.authenticationType === 'bearer'"
-                :label="automation.bearerAuthentication"
+            <SettingsRow :label="automation.connectionAuthentication">
+              <AppSelect
+                v-model="draft.authenticationType"
+                :label="automation.connectionAuthentication"
+                :options="authenticationOptions"
+                :ui="settingsSelectUI"
                 :disabled="busy"
-                @update:model-value="draft.authenticationType = $event ? 'bearer' : 'none'"
               />
             </SettingsRow>
           </SettingsGroup>
@@ -165,10 +196,46 @@ defineExpose({ focusInvalid: () => focusInvalidField(formElement.value) })
             @blur="$emit('blurField', 'credential')"
           />
         </fieldset>
+        <SettingsGroup v-if="draft.authenticationType === 'oauth'">
+          <SettingsRow
+            :label="automation.signInAccount"
+            :description="
+              signingIn
+                ? automation.signInWaiting
+                : signedIn
+                  ? automation.signInDone
+                  : automation.signInHint
+            "
+          >
+            <div class="flex items-center gap-2">
+              <template v-if="signingIn">
+                <AppButton variant="link" @click="$emit('reopenSignIn')">{{
+                  automation.signInReopen
+                }}</AppButton>
+                <AppButton @click="$emit('cancelSignIn')">{{ common.cancel }}</AppButton>
+              </template>
+              <AppButton
+                v-else
+                variant="outline"
+                :disabled="busy || !draft.url.trim()"
+                @click="$emit('signIn')"
+                >{{ signedIn ? automation.signInAgain : automation.signIn }}</AppButton
+              >
+            </div>
+          </SettingsRow>
+        </SettingsGroup>
+        <p v-if="signInError" role="alert" class="text-xs text-error">{{ signInError }}</p>
+        <p
+          v-if="draft.authenticationType === 'oauth' && fieldErrors.credential"
+          role="alert"
+          class="text-xs text-error"
+        >
+          {{ fieldErrors.credential }}
+        </p>
         <ProviderConnectionTestButton
           :status="testStatus"
           :message="testMessage"
-          :disabled="busy"
+          :disabled="busy || signingIn"
           @test="$emit('test')"
         />
         <SettingsSaveFeedback :error="error" :result="saveResult" />
@@ -180,9 +247,14 @@ defineExpose({ focusInvalid: () => focusInvalidField(formElement.value) })
       </template>
       <template #footer>
         <AppButton :disabled="busy" @click="$emit('cancel')">{{ common.cancel }}</AppButton>
-        <AppButton type="submit" color="primary" variant="solid" :loading="busy">{{
-          common.save
-        }}</AppButton>
+        <AppButton
+          type="submit"
+          color="primary"
+          variant="solid"
+          :loading="busy"
+          :disabled="signingIn || (testing && draft.authenticationType === 'oauth')"
+          >{{ common.save }}</AppButton
+        >
       </template>
     </SettingsPage>
   </form>

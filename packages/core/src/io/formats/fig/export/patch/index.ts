@@ -14,7 +14,6 @@ import {
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
-import { repairDoubledCopies } from '@open-pencil/scene-graph/instances'
 import { hasMotion } from '@open-pencil/scene-graph/motion'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
@@ -55,6 +54,7 @@ import {
 import { archiveRecords, type ArchiveRecords } from './archived'
 import { keepCitedBlobs } from './blobs'
 import { narrowToChangedFields, type RecordWriter } from './fields'
+import { addGrids } from './grids'
 import { addKeptComponents, keptUsedOnUnloadedPages } from './kept'
 import { recordOwner } from './owner'
 import { addAnimatedSlides, addTransitionSlides } from './slides'
@@ -247,6 +247,7 @@ function planRecords(
   }
   for (const id of changes.touched) add(id)
   for (const id of archived.newLayers) if (graph.nodes.has(id)) add(id)
+  addGrids(graph, changes, add)
   addSetVariants(graph, changes, add)
   addModeChangeUsers(graph, add)
   addComponentInstances(graph, records, add)
@@ -316,8 +317,6 @@ async function loadComponentUsePages(
   for (const pageId of pages) {
     if (!populateFigPage(graph, pageId)) continue
     loaded = true
-    // As opening the page does: an instance holding a layer's copy twice cannot be written.
-    graph.runOutsideEdits(() => repairDoubledCopies(graph, pageId))
   }
   return loaded
 }

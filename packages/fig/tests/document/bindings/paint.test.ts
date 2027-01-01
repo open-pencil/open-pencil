@@ -5,6 +5,7 @@ import { materializeDocument } from '#fig/document/materialize'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
+import { instanceLayerId } from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
@@ -31,7 +32,13 @@ function setup() {
   const boundFill = { fills: [BLACK_FILL], boundVariables: { 'fills/0/color': accent.id } }
   const layer = graph.createNode('RECTANGLE', page, boundFill)
   const instance = graph.createNode('INSTANCE', page)
-  const copy = graph.createNode('RECTANGLE', instance.id, boundFill)
+  // The instance's copy of the layer, named by its path.
+  const copy = graph.createNode(
+    'RECTANGLE',
+    instance.id,
+    boundFill,
+    instanceLayerId(instance.id, [layer.id])
+  )
   return { graph, layer, instance, copy }
 }
 
@@ -69,8 +76,8 @@ test("an instance's copy takes its variable's color", () => {
 // Figma draws an instance's overridden bound paint with its variable's color too, whatever color
 // the override saved: a file whose variables changed since shows the new colors there.
 test("a copy whose fills the instance overrides takes its variable's color", () => {
-  const { graph, instance, copy } = setup()
-  setInstanceOverride(instance.instanceOverrides, instance.id, copy.id, 'fills', copy.fills)
+  const { graph, layer, instance, copy } = setup()
+  setInstanceOverride(instance.instanceOverrides, [layer.id], 'fills', copy.fills)
   applyDocumentPaintBindings(graph, [copy])
   expect(copy.fills[0].color).toEqual({ r: 1, g: 1, b: 1, a: 1 })
   expect(copy.fills[0].opacity).toBeCloseTo(0.2)
@@ -81,7 +88,7 @@ test("an instance's own overridden bound paint takes its variable's color", () =
   graph.updateNode(instance.id, { fills: copy.fills, boundVariables: copy.boundVariables })
   const placed = graph.getNode(instance.id)
   if (!placed) throw new Error('instance')
-  setInstanceOverride(placed.instanceOverrides, placed.id, placed.id, 'fills', placed.fills)
+  setInstanceOverride(placed.instanceOverrides, [], 'fills', placed.fills)
   applyDocumentPaintBindings(graph, [placed])
   expect(placed.fills[0].color).toEqual({ r: 1, g: 1, b: 1, a: 1 })
   expect(placed.fills[0].opacity).toBeCloseTo(0.2)

@@ -1,12 +1,44 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import { rect } from '#core-tests/helpers/layout'
+import { fr, gridFrame, rect } from '#core-tests/helpers/layout'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor as createBareEditor, type Editor } from '@open-pencil/core'
 import { computeAllLayouts } from '@open-pencil/core/layout'
+import { getLayerOverride, instanceLayerId } from '@open-pencil/scene-graph/instances'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
+const editors: Editor[] = []
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
+
+function createEditor(): Editor {
+  const editor = createBareEditor()
+  editors.push(editor)
+  return editor
+}
+
 describe('structure state actions', () => {
+  test('a layer shown again in a grid takes its cell back from the one in it, and undo returns it', () => {
+    const editor = createEditor()
+    const { graph } = editor
+    const grid = gridFrame(graph, editor.state.currentPageId, [fr(), fr()], [fr()], {
+      width: 200,
+      height: 100
+    })
+    const cell = { row: 1, column: 1, rowSpan: 1, columnSpan: 1 }
+    const hidden = rect(graph, grid.id, 20, 10, { visible: false, gridPosition: cell })
+    const other = rect(graph, grid.id, 20, 10, { gridPosition: { ...cell } })
+    computeAllLayouts(graph)
+    const places = () => [hidden, other].map(({ id }) => getNodeOrThrow(graph, id).x)
+
+    editor.toggleNodeVisibility(hidden.id)
+    expect(places()).toEqual([0, 100])
+    editor.undoAction()
+    expect([places()[1], getNodeOrThrow(graph, hidden.id).visible]).toEqual([0, false])
+  })
+
   test('hiding a layer refits its group, and undo puts the group back', () => {
     const editor = createEditor()
     const page = editor.state.currentPageId
@@ -67,5 +99,25 @@ describe('structure state actions', () => {
 
     expect(getNodeOrThrow(editor.graph, instance.id).height).toBe(80)
     expect(getNodeOrThrow(editor.graph, bottom.id).y).toBe(40)
+  })
+
+  test('hiding a layer inside an instance records the visibility it has after the change', () => {
+    const editor = createEditor()
+    const page = editor.state.currentPageId
+    const component = editor.graph.createNode('COMPONENT', page, { width: 100, height: 100 })
+    const shape = rect(editor.graph, component.id, 40, 40)
+    const instance = editor.graph.createInstance(component.id, page)
+    if (!instance) throw new Error('Expected instance')
+    const copy = instanceLayerId(instance.id, [shape.id])
+
+    editor.toggleNodeVisibility(copy)
+    expect(getLayerOverride(editor.graph, getNodeOrThrow(editor.graph, copy), 'visible')).toBe(
+      false
+    )
+    editor.undo.undo()
+    editor.undo.redo()
+    expect(getLayerOverride(editor.graph, getNodeOrThrow(editor.graph, copy), 'visible')).toBe(
+      false
+    )
   })
 })

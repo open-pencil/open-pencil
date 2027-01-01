@@ -1,2 +1,0 @@
-- Opening or editing a page full of blurs and images holds up the window far less while the minimap and the tab's hover preview are drawn.
-- Panning and zooming over pages full of blurs and images is smoother: areas that take long to draw stay blurry until the view rests instead of stopping it.

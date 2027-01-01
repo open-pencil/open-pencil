@@ -80,7 +80,11 @@ export function createSharingProcedures(
       accepted: await sharing.acceptInvitation(context.actor, input.params.invitationId, input.body)
     })),
     collaborationTicket: routes.collaborationTicket.handler(async ({ context, input }) => ({
-      ticket: await collaboration.issueUserTicket(context.actor, input.params.documentId)
+      ticket: await collaboration.issueUserTicket(
+        context.actor,
+        input.params.documentId,
+        input.body
+      )
     }))
   })
 }

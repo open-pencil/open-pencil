@@ -8,94 +8,107 @@ use std::sync::Arc;
 
 use super::{maps, records};
 use crate::index::{Index, RecordId};
-use crate::model::{AssetRef, GUID, NodeChange, NodeValue, VariableData};
+use crate::model::{AssetRef, GUID, NodeChange, NodeValue, PrototypeAction, VariableData};
 
 /// How deeply a variable expression may nest (`MAX_EXPRESSION_DEPTH`).
 const MAX_EXPRESSION_DEPTH: u32 = 64;
 
-/// A key's records by version (empty for none): one record, or `None` where two share a version.
-type Versions<'a> = Vec<(&'a [u8], Option<RecordId>)>;
-
-/// The records a file publishes under a library key.
-pub struct Assets<'a> {
-    /// Records by key, then by version; the reader refuses a version two records share.
-    versions: HashMap<&'a [u8], Versions<'a>>,
-    /// The last record with each key, and each key and version, as styles are looked up.
-    by_key: HashMap<&'a [u8], RecordId>,
-    by_key_version: HashMap<(&'a [u8], &'a [u8]), RecordId>,
+/// The records with one library key.
+struct Published {
+    versions: Vec<Version>,
+    /// The last record with the key, as a style without its version is looked up.
+    last: RecordId,
 }
 
-impl<'a> Assets<'a> {
-    pub fn new(index: &Index, message: &'a [u8]) -> Self {
-        let mut assets = Assets {
-            versions: HashMap::new(),
-            by_key: HashMap::new(),
-            by_key_version: HashMap::new(),
-        };
+/// The records with one library key and version, which is empty for none.
+struct Version {
+    version: Box<[u8]>,
+    /// The first record with it, which a reference means: records sharing a key and version are
+    /// one library asset.
+    first: RecordId,
+    /// The last record with it, as styles are looked up.
+    last: RecordId,
+}
+
+/// Whether a reference names a version; an empty one is none.
+fn is_versioned(asset: &AssetRef) -> bool {
+    let version = asset.version.as_deref();
+    version.is_some_and(|version| !version.is_empty())
+}
+
+/// The records a file publishes under a library key.
+pub struct Assets(HashMap<Box<[u8]>, Published>);
+
+impl Assets {
+    pub fn new(index: &Index, message: &[u8]) -> Self {
+        let mut assets: HashMap<Box<[u8]>, Published> = HashMap::new();
         for (at, record) in index.records.iter_enumerated() {
             let Some(key) = record.key else {
                 continue;
             };
-            let key = &message[key.range()];
             let version = record.version.map(|version| &message[version.range()]);
-            let versions = assets.versions.entry(key).or_default();
-            let exact = version.unwrap_or_default();
-            match versions.iter_mut().find(|(known, _)| *known == exact) {
-                Some((_, found)) if *found != Some(at) => *found = None,
-                Some(_) => {}
-                None => versions.push((exact, Some(at))),
-            }
-            assets.by_key.insert(key, at);
-            if let Some(version) = version {
-                assets.by_key_version.insert((key, version), at);
+            let version = version.unwrap_or_default();
+            let published = assets
+                .entry(message[key.range()].into())
+                .or_insert_with(|| Published {
+                    versions: Vec::new(),
+                    last: at,
+                });
+            published.last = at;
+            match published
+                .versions
+                .iter_mut()
+                .find(|known| *known.version == *version)
+            {
+                Some(known) => known.last = at,
+                None => published.versions.push(Version {
+                    version: version.into(),
+                    first: at,
+                    last: at,
+                }),
             }
         }
-        assets
+        Self(assets)
     }
 
-    /// The record an asset reference names, for a binding (`createResourceResolver`): its exact
-    /// version, else the one without a version, else the only one.
-    fn resolve(&self, asset: &AssetRef) -> Option<RecordId> {
-        let versions = self.versions.get(asset.key.as_deref()?.as_bytes())?;
+    /// The records an asset reference's key names, with those of its exact version if it has one.
+    fn find(&self, asset: &AssetRef) -> Option<(&Published, Option<&Version>)> {
+        let published = self.0.get(asset.key.as_deref()?.as_bytes())?;
         let version = asset.version.as_deref().unwrap_or_default().as_bytes();
-        let find = |wanted: &[u8]| {
-            versions
-                .iter()
-                .find(|(known, _)| *known == wanted)
-                .and_then(|(_, record)| *record)
-        };
-        if !version.is_empty() {
-            return find(version);
-        }
-        let only = match versions.as_slice() {
-            [(_, record)] => *record,
+        let exact = published
+            .versions
+            .iter()
+            .find(|known| *known.version == *version);
+        Some((published, exact))
+    }
+
+    /// The record an asset reference names (`createResourceResolver`): its exact version, else
+    /// the one without a version, else the only version.
+    pub fn resolve(&self, asset: &AssetRef) -> Option<RecordId> {
+        let (published, exact) = self.find(asset)?;
+        let only = match published.versions.as_slice() {
+            [version] if !is_versioned(asset) => Some(version),
             _ => None,
         };
-        find(b"").or(only)
+        exact.or(only).map(|version| version.first)
     }
 
     /// The record a style reference names by key (`referencedStyle`): its exact version, else the
     /// last record with its key.
     pub fn style(&self, asset: &AssetRef) -> Option<RecordId> {
-        let key = asset.key.as_deref()?.as_bytes();
-        let version = asset
-            .version
-            .as_deref()
-            .filter(|version| !version.is_empty());
-        version
-            .and_then(|version| self.by_key_version.get(&(key, version.as_bytes())))
-            .or_else(|| self.by_key.get(key))
-            .copied()
+        let (published, exact) = self.find(asset)?;
+        let exact = exact.filter(|_| is_versioned(asset));
+        Some(exact.map_or(published.last, |version| version.last))
     }
 }
 
 /// What resolving references reads: the file's published records and its index.
-pub struct Resolver<'r, 'a> {
-    pub assets: &'r Assets<'a>,
+pub struct Resolver<'r> {
+    pub assets: &'r Assets,
     pub index: &'r Index,
 }
 
-impl Resolver<'_, '_> {
+impl Resolver<'_> {
     /// Gives a reference without a GUID the GUID of the record its asset reference names.
     fn give(&self, guid: &mut Option<GUID>, asset: Option<&AssetRef>) {
         if guid.is_some() {
@@ -137,6 +150,31 @@ impl Resolver<'_, '_> {
         }
     }
 
+    /// What an action's times follow, the variable it sets, and those its value and conditions
+    /// read, inside conditions too (`partAliases`).
+    fn action(&self, action: &mut PrototypeAction) {
+        self.alias(action.transition_duration_var.as_deref_mut());
+        self.alias(action.easing_var.as_deref_mut());
+        if let Some(target) = action
+            .target_variable
+            .as_deref_mut()
+            .and_then(|target| target.id.as_deref_mut())
+        {
+            self.give(&mut target.guid, target.asset_ref.as_deref());
+        }
+        if let Some(data) = action.target_variable_data.as_deref_mut() {
+            self.aliases(data, 0);
+        }
+        for block in action.conditional_actions.iter_mut().flatten() {
+            if let Some(condition) = block.condition.as_deref_mut() {
+                self.aliases(condition, 0);
+            }
+            for action in block.actions.iter_mut().flatten() {
+                self.action(action);
+            }
+        }
+    }
+
     /// Gives every library reference a record holds, in its own fields and in its text's ranges,
     /// its vector's regions, and its overrides, the GUID of the record it names, where the file
     /// has it (`createRecordNormalizer`).
@@ -172,7 +210,7 @@ impl Resolver<'_, '_> {
                         self.alias(effect.y_var.as_deref_mut());
                     }
                 }
-                // Transitions' and layer animations' timing (`motionVariableAliases`).
+                // Interactions and layer animations (`motionVariableAliases`).
                 NodeValue::PrototypeInteractions(interactions)
                 | NodeValue::ObjectAnimations(interactions) => {
                     for interaction in Arc::make_mut(interactions) {
@@ -180,8 +218,7 @@ impl Resolver<'_, '_> {
                             self.alias(event.transition_timeout_var.as_deref_mut());
                         }
                         for action in interaction.actions.iter_mut().flatten() {
-                            self.alias(action.transition_duration_var.as_deref_mut());
-                            self.alias(action.easing_var.as_deref_mut());
+                            self.action(action);
                         }
                     }
                 }

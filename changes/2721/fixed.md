@@ -1,2 +1,0 @@
-- Open an Unsaved work copy once when its card is clicked twice, and open different copies in tabs of their own.
-- Keep an Unsaved work copy that is open in one window from being opened or discarded in another.

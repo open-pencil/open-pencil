@@ -33,7 +33,7 @@ import type { PenPressEvent, PenReleaseEvent } from '#core/editor/shapes/pen/ges
 import type { NodeEditState } from '#core/editor/vector/types'
 import type { ViewportInsets } from '#core/editor/viewport/actions'
 import type { CanvasView, EditorRestrictions, LiveRun } from '#core/editor/views/types'
-import type { HeldMotion, RotationPreview, ShapeHandleKind } from '#core/geometry'
+import type { HeldMotion, QuickAddHover, RotationPreview, ShapeHandleKind } from '#core/geometry'
 import type { IconProvider } from '#core/icons/provider'
 import type { MutationWithLayout } from '#core/layout/mutations'
 import type { TextEditor } from '#core/text/editor'
@@ -82,6 +82,17 @@ export interface MeshEdit {
   point: number | null
   /** Whether dragging a handle turns the handle across the point with it. */
   mirror: boolean
+}
+
+/** The image paint being cropped, whose whole picture the canvas shows behind its layer. */
+export interface ImageCropEdit {
+  nodeId: string
+  paint: 'fills' | 'strokes'
+  index: number
+  /** The image the crop started on; another image in the paint's place ends the crop. */
+  imageHash: string
+  /** The ratio last given to the layer, which its handles keep while the layer has it. */
+  aspectRatio: number | 'original' | 'free'
 }
 
 /** The progressive blur whose start and end handles the canvas shows while its settings are open. */
@@ -180,6 +191,8 @@ export interface EditorSharedState {
   shaderEdit?: ShaderEdit | null
   /** The mesh gradient being edited, whose points and handles the canvas draws and drags. */
   meshEdit?: MeshEdit | null
+  /** The Crop image being edited, whose source viewport and handles the canvas draws and drags. */
+  imageCropEdit?: ImageCropEdit | null
   presenceCursors: PresenceCursor[]
   documentName: string
   /** Design check markers and highlight, shared by every canvas pane. */
@@ -234,6 +247,11 @@ export interface PencilState {
 export interface EditorViewState {
   currentPageId: string
   selectedIds: Set<string>
+  /**
+   * Whether the selection holds a layer a generated frame drew and lets be read, such as one a
+   * code component rendered: layers do not change while it does (`resolveEditorProfile`).
+   */
+  inspecting: boolean
   marquee: Rect | null
   snapGuides: SnapGuide[]
   /**
@@ -299,6 +317,8 @@ export interface EditorViewState {
     side?: 'top' | 'right' | 'bottom' | 'left'
   } | null
   shapeHandleHover: ShapeHandleHover | null
+  /** The quick-add handle of the selected shape the pointer is near. */
+  quickAddHover: QuickAddHover | null
   /** The layer a connector end being drawn or dragged would attach to, and by which magnet. */
   connectorTarget: ConnectorTarget | null
   panX: number
@@ -380,6 +400,8 @@ export interface EditorEvents extends SceneGraphEvents {
    * visible scene are still to come. A wait for the frame tells a slow draw from a stuck one by it.
    */
   'render:progressed': (versions: RenderVersions) => void
+  /** A canvas drew the scene into a frame, whether or not tiles of it are still to come. */
+  'canvas:drawn': () => void
   'graph:replaced': (graph: SceneGraph) => void
   /** Typing into a text ended: the edit was committed, whatever it recorded. */
   'text:edit-ended': (nodeId: string) => void
@@ -407,6 +429,11 @@ export interface EditorEvents extends SceneGraphEvents {
    * meanwhile is undone. The history is unchanged.
    */
   'edit:discarded': () => void
+  /**
+   * An edit ended without a step but kept what it changed, as one whose layers were renamed while
+   * it waited does, so the document holds changes outside the history.
+   */
+  'edit:unrecorded': () => void
   /** A press of the pen, before it acts; `cancelGesture` refuses it. */
   'pen:pressed': (event: PenPressEvent) => void
   /** The release ending a press of the pen, before it commits; `cancelGesture` takes it back. */

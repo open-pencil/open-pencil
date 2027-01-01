@@ -1,9 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import {
-  instanceMainComponent,
-  keepUsedMainComponents,
-  repairDoubledCopies
-} from '@open-pencil/scene-graph/instances'
+import { instanceMainComponent, keepUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import {
@@ -16,6 +12,7 @@ import {
   createFigPopulationWorker
 } from '#core/kiwi/fig/population/client'
 import {
+  isReaderLayerPending,
   isReaderPagePending,
   pendingReaderPageOfNode,
   recoverReaderPage
@@ -23,6 +20,7 @@ import {
 import { computeAllLayouts } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
+import { recordEdit } from './history/edit'
 import { createPageLayouts } from './pages/layouts'
 import { createPageViewportStore } from './pages/viewports'
 import type { EditorContext } from './types'
@@ -90,7 +88,12 @@ export function componentSetsUsed(graph: SceneGraph, pageId: string): string[] {
   return [...sets]
 }
 
-export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
+/** `deleteRefusal` is why `deletePage` would be refused now, checked again after its page loads. */
+export function createPageActions(
+  ctx: EditorContext,
+  drawing: PageDrawing,
+  deleteRefusal: () => Error | null
+) {
   const pageViewportStore = createPageViewportStore(ctx)
   const pageLayouts = createPageLayouts(ctx)
   function syncPageColor() {
@@ -127,26 +130,6 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     return populationWorkerInstance
   }
 
-  // Pages checked for instances holding a layer's copy twice, per document.
-  const repairedPages = new WeakMap<SceneGraph, Set<string>>()
-
-  /**
-   * Removes the extra copies a document can hold when an instance has two of one layer, once per
-   * page: the document cannot be saved with them. The repair is a change to save, not an edit to
-   * undo.
-   */
-  function repairPage(pageId: string): void {
-    const graph = ctx.graph
-    let repaired = repairedPages.get(graph)
-    if (!repaired) {
-      repaired = new Set()
-      repairedPages.set(graph, repaired)
-    }
-    if (repaired.has(pageId)) return
-    repaired.add(pageId)
-    graph.runOutsideEdits(() => repairDoubledCopies(graph, pageId))
-  }
-
   /** `switchGeneration` is null for a lookup, which no page switch can supersede. */
   async function populatePage(
     pageId: string,
@@ -155,10 +138,7 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
   ): Promise<boolean | null> {
     throwIfAborted(signal)
     // A page the reader has loaded, or one made here, has nothing to load.
-    if (!isReaderPagePending(ctx.graph, pageId)) {
-      repairPage(pageId)
-      return false
-    }
+    if (!isReaderPagePending(ctx.graph, pageId)) return false
     ctx.emitEditorEvent('page:loading', pageId)
     // A load the caller stops waiting for goes on in the worker, whose layers still apply here;
     // the page has loaded once they all have.
@@ -203,11 +183,10 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
       worker?.terminate()
       populationWorkerInstance = undefined
     }
-    const populated =
+    return (
       workerResult ??
       (isReaderPagePending(ctx.graph, pageId) && recoverReaderPage(ctx.graph, pageId))
-    repairPage(pageId)
-    return populated
+    )
   }
 
   /** Loads the fonts the layers under `rootIds` use, with fallbacks for their scripts. */
@@ -263,7 +242,7 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     throwIfAborted(options.signal)
     if (generation !== pageSwitchGeneration) return null
     // Frames are drawn at the size layout gives each layer.
-    await drawing?.drawPageShaderFrames(pageId, options)
+    await drawing.drawPageShaderFrames(pageId, options)
     throwIfAborted(options.signal)
     return generation === pageSwitchGeneration ? { pageId, generation } : null
   }
@@ -387,13 +366,27 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     return page.id
   }
 
-  function deletePage(pageId: string) {
-    const pages = ctx.graph.getPages()
-    if (pages.length <= 1) return
+  /** Waits only for a page whose layers its file has not loaded yet: the undo step holds them. */
+  async function deletePage(pageId: string): Promise<void> {
+    const graph = ctx.graph
+    const page = graph.getNode(pageId)
+    const pending = isReaderPagePending(graph, pageId)
+    if (pending) {
+      await loadPageNodes(pageId)
+      // While it loads the document can be replaced, or the page deleted and even brought back.
+      if (graph !== ctx.graph || graph.getNode(pageId) !== page) return
+      // The editor's guard only checked the call as it started.
+      const refused = deleteRefusal()
+      if (refused) throw refused
+    }
+    const pages = graph.getPages()
     const idx = pages.findIndex((p) => p.id === pageId)
-    // A main component that instances on other pages use moves to the internal page.
-    keepUsedMainComponents(ctx.graph, [pageId])
-    ctx.graph.deleteNode(pageId)
+    if (idx === -1 || pages.length <= 1) return
+    recordEdit(ctx, { label: 'Delete page', selection: 'keep', ownStep: pending }, () => {
+      // A main component that instances on other pages use moves to the internal page.
+      keepUsedMainComponents(ctx.graph, [pageId])
+      ctx.graph.deleteNode(pageId)
+    })
     pageViewportStore.deletePageViewport(pageId)
     if (ctx.state.currentPageId === pageId) {
       const newIdx = Math.min(idx, pages.length - 2)
@@ -437,8 +430,17 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     return isReaderPagePending(ctx.graph, pageId)
   }
 
+  /**
+   * Whether the file the document was opened from holds a layer with this ID that has not loaded
+   * yet, which loading its page builds.
+   */
+  function isLayerPending(nodeId: string): boolean {
+    return isReaderLayerPending(ctx.graph, nodeId)
+  }
+
   return {
     isPagePending,
+    isLayerPending,
     loadPageNodes,
     pageHoldingNode,
     preparePageNodes,

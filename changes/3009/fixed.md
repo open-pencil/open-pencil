@@ -1,1 +1,0 @@
-- An imported `<img>` or video poster keeps its background color and backgrounds under its picture, where they show through its clear parts, and a `background-position` keyword such as `top right` or a lone `top` places a background on the axis it names.

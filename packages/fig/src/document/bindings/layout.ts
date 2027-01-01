@@ -8,13 +8,14 @@ import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
-import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { hasLayerOverride } from '@open-pencil/scene-graph/instances'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges,
   type KeptSizes
 } from '@open-pencil/scene-graph/resize'
 import {
+  BOUND_SIZE_TOLERANCE,
   boundNumberAtScale,
   isSizeField,
   sizeFollowingLockedRatio,
@@ -22,10 +23,9 @@ import {
 } from '@open-pencil/scene-graph/variables'
 
 const SIZE_FIELD_NAMES: readonly SizeField[] = ['width', 'height']
-const FLOAT32_SIZE_NOISE = 1e-3
 
 function sameSize(before: number, after: number | undefined): boolean {
-  return after === undefined || Math.abs(after - before) < FLOAT32_SIZE_NOISE
+  return after === undefined || Math.abs(after - before) < BOUND_SIZE_TOLERANCE
 }
 
 type BoundSizes = Map<string, Partial<Pick<SceneNode, 'width' | 'height'>>>
@@ -35,6 +35,14 @@ function addSizeField(fields: SizeFieldsById, id: string, field: SizeField) {
   const forNode = fields.get(id) ?? new Set<SizeField>()
   forNode.add(field)
   fields.set(id, forNode)
+}
+
+/**
+ * The size a binding's value is compared with. A text on a path was grown to its lettering as it
+ * was read, and its variable gives the size of the box its path is in.
+ */
+function boundSide(node: SceneNode, field: SizeField): number {
+  return node.textPathBox?.[field] ?? node[field]
 }
 
 interface SizeBindings {
@@ -120,21 +128,6 @@ function resizeWithConstraints(
   fitPlacedBooleans(graph, originals)
 }
 
-function sizesOverriddenBy(materialized: readonly SceneNode[]): SizeFieldsById {
-  // An instance and the descendants its overrides name materialize together, so the owners
-  // that matter for these nodes are among them.
-  const sizesOverridden: SizeFieldsById = new Map()
-  for (const owner of materialized) {
-    if (owner.type !== 'INSTANCE') continue
-    forEachInstanceOverride(owner.instanceOverrides, (id, field) => {
-      if (isSizeField(field)) {
-        addSizeField(sizesOverridden, id || owner.id, field)
-      }
-    })
-  }
-  return sizesOverridden
-}
-
 /** The number a node's bound variable gives a field in the node's modes, at its binding's scale. */
 function boundNumber(
   graph: SceneGraph,
@@ -155,7 +148,6 @@ export function applyDocumentLayoutBindings(
   materialized: readonly SceneNode[],
   layoutScales: ReadonlyMap<string, number> = new Map()
 ): void {
-  const sizesOverridden = sizesOverriddenBy(materialized)
   const bindings: LayoutBinding[] = []
   const sizeBindings: SizeBindings = { leftToConstraints: new Map() }
   for (const node of materialized) {
@@ -168,8 +160,8 @@ export function applyDocumentLayoutBindings(
       ...effectBindingScales(node.variableBindingScales)
     }
     graph.updateNode(node.id, { variableBindingScales: scales })
-    const sizes = sizesOverridden.get(node.id)
-    const overridden = (field: SizeField) => sizes?.has(field) ?? false
+    // An instance's size overrides, recorded on its outermost instance, win over the binding.
+    const overridden = (field: SizeField) => hasLayerOverride(graph, node, field)
     for (const field in node.boundVariables) {
       if (isSizeField(field) && saved.sizes.has(node.id)) continue
       if (isSizeField(field) && overridden(field)) continue
@@ -177,7 +169,7 @@ export function applyDocumentLayoutBindings(
       if (effectiveValue === undefined) continue
       const updates = resolvedNumericBindingUpdate(field, effectiveValue)
       if (!updates) continue
-      if (isSizeField(field) && sameSize(node[field], effectiveValue)) {
+      if (isSizeField(field) && sameSize(boundSide(node, field), effectiveValue)) {
         addSizeField(sizeBindings.leftToConstraints, node.id, field)
         continue
       }

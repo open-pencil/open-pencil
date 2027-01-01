@@ -6,6 +6,7 @@ import { segmentSpring } from '@open-pencil/scene-graph/motion'
 import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-graph/motion'
 import { easingBezier } from '@open-pencil/scene-graph/variables'
 
+import { ownTurn } from '../turn'
 import { CSS_ANIMATION, trimContinuous } from './css'
 import { layerAnimationPlan, type AnimationStop, type AnimationTarget, type StyleOf } from './plan'
 
@@ -37,7 +38,7 @@ export const MOTION_ANIMATION: AnimationTarget = {
     return {
       x: round(x),
       y: round(y),
-      rotate: round(node.rotation + rotation),
+      rotate: round(ownTurn(node) + rotation),
       scaleX: round(scaleX),
       scaleY: round(scaleY),
       'stroke-dasharray': CSS_ANIMATION.transform(node, layer)['stroke-dasharray'] ?? 'none'
@@ -115,7 +116,10 @@ export function layerMotion(options: {
           value.times.push(round(next.time / duration - wait, 6))
         } else value.ease.push(easeOf(stop, next, easingOf))
       }
-      values[property.includes('-') ? camelCase(property) : property] = value
+      // Motion takes CSS properties camel-cased, and custom properties by their own names.
+      values[
+        property.includes('-') && !property.startsWith('--') ? camelCase(property) : property
+      ] = value
     }
   }
   return {
@@ -123,6 +127,6 @@ export function layerMotion(options: {
     loop: timeline.loop,
     autoplay: timeline.autoplay,
     values,
-    rotate: node.rotation
+    rotate: ownTurn(node)
   }
 }

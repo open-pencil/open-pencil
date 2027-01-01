@@ -1,1 +1,0 @@
-- `reserve` and `reserveInTransaction` of `createStorageQuotaService` from `@open-pencil/cloud/server` take the uploads to reserve storage for as a list: write `uploads: [{ uploadId, bytes }]` for `uploadId, bytes`.

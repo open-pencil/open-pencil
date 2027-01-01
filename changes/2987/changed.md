@@ -1,1 +1,0 @@
-- Variable modes are set from an **Apply variable mode** button in the Page and Appearance headers, as in Figma, and the panel lists only the modes that are set instead of a row for every collection.

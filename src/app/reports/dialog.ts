@@ -13,7 +13,12 @@ import { showsDocument } from '@/app/tabs'
 import { currentBuild } from '@/app/telemetry/build'
 import { sharingState } from '@/app/telemetry/state'
 
-import { buildReport, type ReportAttachment } from './build'
+import {
+  buildReport,
+  isAttachmentTooLarge,
+  type ReportAttachment,
+  type ReportDocumentProblem
+} from './build'
 import { sendReport, type ReportSendFailure } from './send'
 import {
   reportDialogError,
@@ -59,7 +64,7 @@ export function useReportDialog() {
   const activity = shallowRef<DiagnosticEvent[]>([])
   const attachment = shallowRef<ReportAttachment | null>(null)
   const preparingDocument = ref(false)
-  const documentFailed = ref(false)
+  const documentProblem = ref<ReportDocumentProblem | null>(null)
   /** Set once the report went through but a file did not, so Send uploads only the files. */
   const delivered = shallowRef<ReportReceipt | null>(null)
   let exportRequest = 0
@@ -88,14 +93,16 @@ export function useReportDialog() {
     // Only the latest export counts: an earlier one may be of the tab that was active before.
     const request = ++exportRequest
     attachment.value = null
-    documentFailed.value = false
+    documentProblem.value = null
     preparingDocument.value = attach && store !== null
     if (!attach || !store) return
     try {
       const file = await documentAttachment(store)
-      if (request === exportRequest) attachment.value = file
+      if (request !== exportRequest) return
+      if (isAttachmentTooLarge(file)) documentProblem.value = 'too-large'
+      else attachment.value = file
     } catch {
-      if (request === exportRequest) documentFailed.value = true
+      if (request === exportRequest) documentProblem.value = 'failed'
     } finally {
       if (request === exportRequest) preparingDocument.value = false
     }
@@ -167,7 +174,7 @@ export function useReportDialog() {
     attachDocument,
     hasDocument,
     preparingDocument,
-    documentFailed,
+    documentProblem,
     report,
     preview,
     sending,

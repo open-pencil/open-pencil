@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { referencesWithoutOwnContent } from '@open-pencil/scene-graph/instances'
 import { figmaTextAutoResize } from '@open-pencil/scene-graph/text'
 
 import { figmaNodeType } from './accessors/basic'
@@ -45,7 +46,7 @@ function appendComponentProperties(obj: Record<string, unknown>, n: SceneNode): 
     obj.componentPropertyDefinitions = n.componentPropertyDefinitions
   }
   if (n.componentPropertyReferences.length > 0)
-    obj.componentPropertyReferences = n.componentPropertyReferences
+    obj.componentPropertyReferences = referencesWithoutOwnContent(n)
   if (n.type === 'INSTANCE' && Object.keys(n.componentPropertyAssignments).length > 0)
     obj.componentPropertyAssignments = n.componentPropertyAssignments
 }

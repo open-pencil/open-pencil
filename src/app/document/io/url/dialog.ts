@@ -5,6 +5,7 @@ import { errorMessage, isAbortError } from '@open-pencil/std/errors'
 import { messageStores } from '@open-pencil/vue/i18n'
 
 import { notificationMessages } from '@/app/i18n/notifications'
+import { openFailureMessage } from '@/app/i18n/notifications/open-failure'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { toast } from '@/app/shell/ui'
 
@@ -46,7 +47,9 @@ export async function submitOpenURL(text: string, signal: AbortSignal): Promise<
     // Closing the tab cancels the open, which is no failure.
     if (isAbortError(error)) return
     toast.error(
-      notificationMessages.get().openFileFailed({ name: remote.title, error: errorMessage(error) })
+      notificationMessages
+        .get()
+        .openFileFailed({ name: remote.title, error: openFailureMessage(error) })
     )
   })
   return null

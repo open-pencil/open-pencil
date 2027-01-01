@@ -95,7 +95,7 @@ test('distinguishes an equal-to-default Boolean assignment from a component defa
   const child = {
     componentPropRefs: [{ defID: id, componentPropNodeField: 'VISIBLE' }]
   } as NodeChange
-  const defaults = componentBindings(component)
+  const defaults = componentBindings(component, 'instance')
   const inheritedClaims: BoundPropertyClaim[] = []
   const assignedClaims: BoundPropertyClaim[] = []
   const inherited = bindSourceProperties(child, defaults, (claim) => inheritedClaims.push(claim))

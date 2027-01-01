@@ -1,10 +1,9 @@
 import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
-import { layoutSizing, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
+import { layoutSizing, layoutSizingInParent, keepsOwnAxes } from '@open-pencil/scene-graph/layout'
 import type { LayoutNode } from '@open-pencil/taffy'
 
 import { derivedMainAxisFitsParent } from './fills-parent'
-import { keepsOwnAxes } from './turn/kind'
 
 type Axis = 'width' | 'height'
 
@@ -196,4 +195,18 @@ export function configureAutoLayoutChildSizing(
   setCrossAxisSizing(item, 'width', widthSizing, child.width, keepsSize)
   if (fixedDerivedMainAxis) item.style.height = child.derivedLayout?.height ?? child.height
   else setMainAxisSizing(item, 'height', heightSizing, child.height, child.layoutGrow)
+}
+
+export function axesSizedByOwnLayout(frame: SceneNode): { width: boolean; height: boolean } {
+  if (frame.layoutMode === 'NONE') {
+    return { width: false, height: false }
+  }
+  if (frame.layoutMode === 'GRID') {
+    return { width: false, height: frame.gridTemplateRows.length === 0 }
+  }
+  const row = frame.layoutMode === 'HORIZONTAL'
+  return {
+    width: (row ? frame.primaryAxisSizing : frame.counterAxisSizing) === 'HUG',
+    height: (row ? frame.counterAxisSizing : frame.primaryAxisSizing) === 'HUG'
+  }
 }

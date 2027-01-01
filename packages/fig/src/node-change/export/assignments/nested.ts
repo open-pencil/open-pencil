@@ -1,8 +1,8 @@
 import { compact, isEqual, isPlainObject } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
-import { copiedComponentLayerId } from '@open-pencil/scene-graph/instances/overrides'
+import { hasLayerOverride, instanceLayerSource } from '@open-pencil/scene-graph/instances'
+import { assignmentOverrideField } from '@open-pencil/scene-graph/instances/overrides'
 import { scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
 import { instanceSlotFrames, slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { effectBindingTarget } from '@open-pencil/scene-graph/variables'
@@ -127,16 +127,12 @@ function slotFrames(graph: SceneGraph, instance: SceneNode): Map<string, SceneNo
   )
 }
 
-/** The layer a nested instance copies: its component's, or the one a swap left in its owner. */
-function nestedSource(
+function claimedByOutermostInstance(
   graph: SceneGraph,
-  owner: SceneNode,
-  nested: SceneNode
-): SceneNode | undefined {
-  // A swap replaces the nested instance's component and keeps the one it copied in the owner.
-  const sourceOwner = (nested.parentId && findInstanceAncestor(graph, nested.parentId)) || owner
-  const sourceId = copiedComponentLayerId(sourceOwner.instanceOverrides, sourceOwner.id, nested)
-  return sourceId ? graph.getNode(sourceId) : undefined
+  nested: SceneNode,
+  propertyId: string
+): boolean {
+  return hasLayerOverride(graph, nested, assignmentOverrideField(propertyId))
 }
 
 /** Whether a nested instance's slot holds something other than what the instance it copies shows. */
@@ -168,21 +164,23 @@ function slotDiffersFromSource(
  * The component property values a copy gives an instance it holds, which Figma stores on an
  * override at that instance's path. A copy keeps the nested instance's slot content as its own
  * layers, and its text, boolean, and swap values on the instance; only those that differ from
- * what the instance it copies shows are written, so a copy left as it was writes none.
+ * what the instance it copies shows are written, so a copy left as it was writes none. Slot
+ * content the outermost instance records as an override is written with its other claims.
  */
 export function nestedPropertyAssignments(
   context: SceneNodeToKiwiContext,
-  owner: SceneNode,
   nested: SceneNode,
   localIdCounter: { value: number }
 ) {
-  const source = nestedSource(context.graph, owner, nested)
+  // A swap replaces the nested instance's component and keeps the layer it copies.
+  const source = instanceLayerSource(context.graph, nested)
   const frames = slotFrames(context.graph, nested)
   return compact(
     Object.entries(nested.componentPropertyAssignments).map(([propertyId, value]) => {
       const definition = context.componentPropertyDefinitionsById.get(propertyId)
       if (!definition) return null
       if (definition.type === 'SLOT') {
+        if (claimedByOutermostInstance(context.graph, nested, propertyId)) return null
         const frame = frames.get(propertyId)
         if (!frame || !slotDiffersFromSource(context, source, frame, propertyId)) return null
       } else {

@@ -2,14 +2,16 @@ import * as v from 'valibot'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
+import { ownLayerId } from '@open-pencil/scene-graph/instances'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 
+import { settleDropShadows } from './effects'
 import { pathNetwork } from './geometry'
 import { removeUnusedIconComponents } from './icons'
 import { createImageStore } from './images'
-import { importedComponentsInUse, withImports, type PenImports } from './imports'
+import { importedComponentsInUse, withImports, withLayerIds, type PenImports } from './imports'
 import { inLayerThemes, populateInstances } from './instances'
-import { spreadAround } from './layout'
+import { packFullSpaceBetween, spreadAround } from './layout'
 import { createSceneNode, redrawIconAtLaidOutSize, type Build, type PenIconSource } from './nodes'
 import { penPages } from './pages'
 import { placeLayers } from './placement'
@@ -87,15 +89,24 @@ export function parsePenDocument(json: string): PenDocument {
   return parsed.output
 }
 
-/** Builds the scene graph of a document `parsePenDocument` read. */
-export function buildPenGraph(doc: PenDocument, options: PenReadOptions = {}): SceneGraph {
+/**
+ * Builds the scene graph of a document `parsePenDocument` read. Its layers keep their pen.dev
+ * IDs, escaped where one could read as a path inside an instance (`ownLayerId`).
+ */
+export function buildPenGraph(read: PenDocument, options: PenReadOptions = {}): SceneGraph {
   const graph = new SceneGraph()
+  const doc = withLayerIds(read, ownLayerId)
 
   for (const page of graph.getPages(true)) {
     graph.deleteNode(page.id)
   }
 
-  const imports = options.imports ?? new Map<string, PenDocument>()
+  const imports = new Map(
+    [...(options.imports ?? [])].map(([alias, imported]) => [
+      alias,
+      withLayerIds(imported, ownLayerId)
+    ])
+  )
   const build: Build = {
     graph,
     ctx: buildVarContext(graph, withImports(doc, imports)),
@@ -111,7 +122,8 @@ export function buildPenGraph(doc: PenDocument, options: PenReadOptions = {}): S
     iconComponents: new Map(),
     iconPageId: null,
     replaced: new Set(),
-    copying: new Set()
+    copying: new Set(),
+    copiedFrom: new Map()
   }
   const importedComponents = new Map<string, PenNode>()
   for (const imported of imports.values()) collectComponents(imported.children, importedComponents)
@@ -131,10 +143,12 @@ export function buildPenGraph(doc: PenDocument, options: PenReadOptions = {}): S
     }
   }
   populateInstances(build)
+  packFullSpaceBetween(graph)
   defineVariantProperties(
     graph,
     [...build.components.values()].filter((component) => component.type === 'variants')
   )
+  settleDropShadows(graph)
 
   // Paths get their geometry at the size they were read at, so layout sees their extent: a Fill
   // path a first pass leaves at no width is not a flat line and fills on the next pass.

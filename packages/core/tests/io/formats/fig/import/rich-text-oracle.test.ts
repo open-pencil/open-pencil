@@ -6,6 +6,7 @@ import * as v from 'valibot'
 import { nodeChangeToProps, sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import type { NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { pixelLength } from '@open-pencil/scene-graph/text'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 const oracleLengthSchema = v.object({ unit: v.string(), value: v.number() })
@@ -112,9 +113,9 @@ describe('Figma rich text oracle', () => {
     expect(props.text).toBe(oracle.characters)
     expect(props.textDecoration).toBe('UNDERLINE')
     expect(props.textDecorationStyle).toBe('WAVY')
-    expect(props.textDecorationThickness).toBe(2)
+    expect(props.textDecorationThickness).toEqual(pixelLength(2))
     expect(props.textDecorationFills?.[0]?.color).toEqual({ r: 1, g: 0, b: 0, a: 1 })
-    expect(props.textUnderlineOffset).toBe(5)
+    expect(props.textUnderlineOffset).toEqual(pixelLength(5))
     expect(props.textDecorationSkipInk).toBe(false)
     expect(props.leadingTrim).toBe('CAP_HEIGHT')
     expect(props.styleRuns).toEqual([
@@ -124,9 +125,9 @@ describe('Figma rich text oracle', () => {
         style: {
           textDecoration: 'UNDERLINE',
           textDecorationStyle: 'DOTTED',
-          textDecorationThickness: 3,
+          textDecorationThickness: pixelLength(3),
           textDecorationSkipInk: false,
-          textUnderlineOffset: 5,
+          textUnderlineOffset: pixelLength(5),
           textDecorationFills: [
             {
               type: 'SOLID',
@@ -148,7 +149,7 @@ describe('Figma rich text oracle', () => {
     const text = graph.createNode('TEXT', page.id, {
       text: oracle.characters,
       textDecoration: 'UNDERLINE',
-      textUnderlineOffset: oracle.textDecorationOffset.value,
+      textUnderlineOffset: pixelLength(oracle.textDecorationOffset.value),
       textDecorationSkipInk: oracle.textDecorationSkipInk
     })
 

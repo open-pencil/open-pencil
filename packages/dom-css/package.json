@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/dom-css",
-  "version": "0.19.0-beta.1",
+  "version": "0.19.0",
   "license": "MIT",
   "type": "module",
   "imports": {
@@ -23,6 +23,12 @@
       "bun": "./src/browser.ts",
       "import": "./dist/browser.js",
       "default": "./dist/browser.js"
+    },
+    "./runtime/live": {
+      "types": "./dist/runtime/live.d.ts",
+      "bun": "./src/runtime/live.ts",
+      "import": "./dist/runtime/live.js",
+      "default": "./dist/runtime/live.js"
     },
     "./export": {
       "types": "./dist/export.d.ts",
