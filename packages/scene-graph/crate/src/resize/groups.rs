@@ -8,7 +8,7 @@ use kurbo::{Affine, Point, Rect, Vec2};
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::StrokeAlign;
 
-use super::{Placed, Resize, Size, constrained_box, is_fitted, relative};
+use super::{GroupAxes, Placed, Resize, Size, is_fitted};
 use crate::convert::{Kind, Layer, Placement};
 
 const FIT_TOLERANCE: f64 = 1e-9;
@@ -91,12 +91,12 @@ impl Layer {
 }
 
 impl Resize<'_, '_> {
-    /// Places the layers in a group, whose axes `to_frame` takes to those of the frame that went
-    /// from `before` to `after`.
+    /// Places the layers in a group with these `axes`, in a frame that went from `before` to
+    /// `after`.
     pub(super) fn place_grouped(
         &mut self,
         group: OccurrenceId,
-        to_frame: Affine,
+        axes: GroupAxes,
         before: Size,
         after: Size,
     ) {
@@ -109,13 +109,13 @@ impl Resize<'_, '_> {
             };
             let start = layer.placement;
             if is_fitted(layer.node_type) {
-                self.place_grouped(at, to_frame * start.matrix(false), before, after);
+                self.place_grouped(at, axes.holding(&start), before, after);
                 continue;
             }
+            let to_frame = axes.to_frame;
             let Point { x, y } = to_frame * Point::new(start.x, start.y);
             let in_frame = Placed::from(&Placement { x, y, ..start });
-            let placed = constrained_box(layer, in_frame, before, after);
-            let placed = relative::shared_box(layer, placed, None, self.viewport);
+            let placed = self.child_box(at, layer, in_frame, (before, after), Some(axes));
             let to_group = (to_frame.determinant() != 0.0).then(|| to_frame.inverse());
             self.place(at, placed, to_group);
         }

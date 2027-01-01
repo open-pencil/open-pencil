@@ -76,6 +76,29 @@ fn stretched(position: f64, size: f64, stretched: f64) -> Axis {
     }
 }
 
+fn pinned_share(constraint: Option<&ConstraintType>) -> f64 {
+    match constraint {
+        Some(ConstraintType::Max) => 1.0,
+        Some(ConstraintType::Center) => 0.5,
+        _ => 0.0,
+    }
+}
+
+/// Figma turns a layer over where its stretch passes zero, then loses its place; this never does.
+pub fn moved_by_locked_ratio(
+    follower: Option<&ConstraintType>,
+    stretched: Option<&ConstraintType>,
+    parent_before: f64,
+    parent_after: f64,
+    follower_per_stretched: f64,
+) -> f64 {
+    if stretched != Some(&ConstraintType::Stretch) {
+        return 0.0;
+    }
+    let shrunk = round_half_up(parent_before) - round_half_up(parent_after);
+    shrunk * follower_per_stretched * pinned_share(follower)
+}
+
 fn follows_parent(constraint: Option<&ConstraintType>) -> bool {
     matches!(
         constraint,

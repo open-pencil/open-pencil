@@ -3,9 +3,12 @@ import { expect, test } from 'bun:test'
 import { documentRecords, PAGE } from '#fig-tests/helpers/bindings/locked-ratio'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { boundTo, expectSameShown } from '#fig-tests/helpers/scene-graph-crate/shown'
+import { mapValues, pickBy } from 'es-toolkit/object'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import Matrix from '@open-pencil/scene-graph/matrix'
 import { guid } from '@open-pencil/test-support/fig/guid'
 import { solid } from '@open-pencil/test-support/paints'
 
@@ -45,14 +48,14 @@ async function resizedInBoth(
   layers: NodeChange[],
   frame: Partial<NodeChange> = {},
   to: [width: number, height: number] = [161, 125],
-  binds: NonNullable<Parameters<typeof boundTo>[0]> = { WIDTH, HEIGHT }
+  binds: NonNullable<Parameters<typeof boundTo>[0]> = { WIDTH, HEIGHT },
+  sides: Record<number, number> = { [CHILD]: 30, [SAME]: 40 }
 ): Promise<(name: string) => SceneNode> {
   const records: NodeChange[] = [
     ...documentRecords({
       [WIDTH]: [to[0], 1],
       [HEIGHT]: [to[1], 1],
-      [CHILD]: [30, 1],
-      [SAME]: [40, 1]
+      ...mapValues(sides, (side) => [side, 1])
     }),
     {
       guid: guid(FRAME),
@@ -139,6 +142,259 @@ test('a layer that binds its own size keeps it in both readers, unless it is the
   expect(shown('Layer 63')).toMatchObject({ width: 10, height: 55 })
 })
 
+type Pair = readonly [(typeof CONSTRAINTS)[number], (typeof CONSTRAINTS)[number]]
+
+/** The boxes both readers give a locked layer and its unlocked twin at 10, 10. */
+async function lockedAndFree(
+  size: readonly [width: number, height: number],
+  pairs: readonly Pair[],
+  frame: { from: readonly [number, number]; to: [number, number] },
+  bound: { WIDTH?: number; HEIGHT?: number },
+  start = { transform: at(10, 10), flipX: false }
+) {
+  const [x, y] = size
+  const variables = { WIDTH: CHILD, HEIGHT: SAME } as const
+  const binds = pickBy(variables, (_, side) => bound[side] !== undefined)
+  const layers = pairs.flatMap((pair, index) => {
+    const fields = {
+      size: { x, y },
+      transform: start.transform,
+      ...constrained(...pair),
+      variableConsumptionMap: boundTo(binds)
+    }
+    return [
+      layer(100 + index, FRAME, { ...fields, targetAspectRatio: { value: { x, y } } }),
+      layer(200 + index, FRAME, fields)
+    ]
+  })
+  const shown = await resizedInBoth(
+    layers,
+    { size: { x: frame.from[0], y: frame.from[1] } },
+    frame.to,
+    { WIDTH, HEIGHT },
+    { [CHILD]: bound.WIDTH ?? x, [SAME]: bound.HEIGHT ?? y }
+  )
+  const boxOf = (id: number) => {
+    const { x, y, width, height } = shown(`Layer ${id}`)
+    return [x, y, width, height].map((value) => Math.round(value * 100) / 100)
+  }
+  for (const index of pairs.keys()) {
+    expect(shown(`Layer ${100 + index}`)).toMatchObject({
+      flipX: start.flipX,
+      flipY: false
+    })
+  }
+  return pairs.map((_, index) => ({ locked: boxOf(100 + index), free: boxOf(200 + index) }))
+}
+
+// Measured in Figma, which switches the frame from 100x100 to 130x110 by a mode.
+test.each([
+  [
+    'width',
+    { WIDTH: 34 },
+    [34, 51],
+    [
+      [
+        ['CENTER', 'SCALE'],
+        [23.5, 11],
+        [25, 11, 34, 49.5]
+      ],
+      [
+        ['SCALE', 'SCALE'],
+        [13, 11],
+        [13, 11, 34, 49.5]
+      ],
+      [
+        ['STRETCH', 'CENTER'],
+        [10, -7.5],
+        [10, 15, 34, 45]
+      ],
+      [
+        ['STRETCH', 'MAX'],
+        [10, -25],
+        [10, 20, 34, 45]
+      ],
+      [
+        ['CENTER', 'STRETCH'],
+        [21.67, 10],
+        [25, 10, 34, 55]
+      ],
+      [
+        ['MAX', 'STRETCH'],
+        [33.33, 10],
+        [40, 10, 34, 55]
+      ]
+    ]
+  ],
+  [
+    'width and height',
+    { WIDTH: 34, HEIGHT: 51 },
+    [34, 51],
+    [
+      [
+        ['STRETCH', 'MAX'],
+        [10, -25],
+        [10, 20, 34, 51]
+      ],
+      [
+        ['MAX', 'STRETCH'],
+        [33.33, 10],
+        [40, 10, 34, 51]
+      ]
+    ]
+  ],
+  [
+    'width and height, which break the ratio,',
+    { WIDTH: 34, HEIGHT: 60 },
+    [34, 60],
+    [
+      [
+        ['STRETCH', 'MAX'],
+        [10, -25],
+        [10, 20, 34, 60]
+      ],
+      [
+        ['MAX', 'STRETCH'],
+        [33.33, 10],
+        [40, 10, 34, 60]
+      ]
+    ]
+  ]
+] as const)(
+  'a locked ratio places a layer that binds its %s as Figma does in both readers',
+  async (_, bound, size, places) => {
+    const shown = await lockedAndFree(
+      [30, 45],
+      places.map(([pair]) => pair),
+      { from: [100, 100], to: [130, 110] },
+      bound
+    )
+
+    expect(shown).toEqual(
+      places.map(([, at, free]) => ({ locked: [...at, ...size], free: [...free] }))
+    )
+  }
+)
+
+test('a locked layer keeps the size its binding gives again in both readers, as in Figma', async () => {
+  const pairs = [
+    ['STRETCH', 'MAX'],
+    ['MAX', 'STRETCH'],
+    ['MIN', 'SCALE']
+  ] as const
+  const placed = (bound: Parameters<typeof lockedAndFree>[3]) =>
+    lockedAndFree([30, 45], pairs, { from: [100, 100], to: [130, 110] }, bound)
+
+  const byWidth = await placed({ WIDTH: 30 })
+  const byHeight = await placed({ HEIGHT: 45 })
+
+  const places = [
+    [10, -25, 30, 45],
+    [33.33, 10, 30, 45],
+    [10, 11, 30, 45]
+  ]
+  expect(byWidth.map(({ locked }) => locked)).toEqual(places)
+  expect(byHeight.map(({ locked }) => locked)).toEqual(places)
+})
+
+test.each([
+  ['one side resized', { WIDTH: 40.002, HEIGHT: 20.0009 }, [23, 11, 40, 20]],
+  ['neither side resized', { WIDTH: 40.0009, HEIGHT: 19.9991 }, [25, 11, 40, 20]],
+  ['only the width bound', { WIDTH: 40.0005 }, [23, 11, 40, 20]],
+  ['only the height bound', { HEIGHT: 20.0005 }, [23, 11, 40, 20]]
+])(
+  'bindings a hair off the saved size keep the ratio by their own values in both readers, %s',
+  async (_, bound, place) => {
+    const [{ locked }] = await lockedAndFree(
+      [40, 20],
+      [['CENTER', 'SCALE']],
+      { from: [100, 100], to: [130, 110] },
+      bound
+    )
+
+    expect(locked).toEqual(place)
+  }
+)
+
+test.each([
+  ['turned', { m00: 0, m01: -1, m02: 47.5, m10: 1, m11: 0, m12: 17.5 }, false],
+  ['mirrored', { m00: -1, m01: 0, m02: 40, m10: 0, m11: 1, m12: 10 }, true]
+])('a %s locked layer is not moved by its ratio in either reader', async (_, transform, flipX) => {
+  const pairs = [
+    ['STRETCH', 'MAX'],
+    ['MAX', 'STRETCH']
+  ] as const
+
+  const shown = await lockedAndFree(
+    [30, 45],
+    pairs,
+    { from: [100, 100], to: [130, 110] },
+    { WIDTH: 34 },
+    { transform, flipX }
+  )
+
+  expect(shown.map(({ locked }) => locked)).toEqual([
+    [10, 20, 34, 51],
+    [40, 10, 34, 51]
+  ])
+})
+
+// The places the layout gives the same switches (`packages/core/tests/layout/bound-size`).
+test.each([
+  [
+    'on the way there',
+    [15, 30],
+    ['STRETCH', 'MAX'],
+    [100, 100],
+    [80, 90],
+    { WIDTH: 12 },
+    [10, 40, 12, 24]
+  ],
+  [
+    'on the way back',
+    [16, 32],
+    ['STRETCH', 'MAX'],
+    [130, 110],
+    [100, 100],
+    { WIDTH: 20 },
+    [10, 60, 20, 40]
+  ],
+  [
+    'along the height',
+    [32, 16],
+    ['MAX', 'STRETCH'],
+    [110, 130],
+    [100, 100],
+    { HEIGHT: 20 },
+    [60, 10, 40, 20]
+  ],
+  [
+    'on both axes',
+    [15, 30],
+    ['STRETCH', 'STRETCH'],
+    [100, 100],
+    [80, 60],
+    { WIDTH: 12 },
+    [10, 10, 12, 24]
+  ],
+  [
+    'to nothing',
+    [20, 40],
+    ['STRETCH', 'MAX'],
+    [100, 100],
+    [80, 90],
+    { WIDTH: 16 },
+    [10, 40, 16, 32]
+  ]
+] as const)(
+  'a locked layer that would stretch past zero %s is not turned over in either reader',
+  async (_, size, pair, from, to, bound, place) => {
+    const [{ locked }] = await lockedAndFree(size, [pair], { from, to: [...to] }, bound)
+
+    expect(locked).toEqual([...place])
+  }
+)
+
 test('auto layout leaves its own layers and moves the ones placed by themselves in both readers', async () => {
   const shown = await resizedInBoth(
     [
@@ -189,6 +445,46 @@ test('groups fit around the layers in them in both readers', async () => {
   expect(shown('Layer 60').strokeGeometry).toHaveLength(1)
   expect(shown('Layer 80')).toMatchObject({ width: 0, height: 0 })
   expect(shown('Layer 90')).toMatchObject({ x: 71, y: 53, width: 10, height: 10 })
+})
+
+test('an upright locked layer is moved by its ratio in a group unless the group is turned, in both readers', async () => {
+  const locked: Partial<NodeChange> = {
+    size: { x: 30, y: 45 },
+    transform: at(0, 0),
+    targetAspectRatio: { value: { x: 30, y: 45 } },
+    variableConsumptionMap: boundTo({ WIDTH: CHILD }),
+    ...constrained('STRETCH', 'MAX')
+  }
+  const box = { ...group, size: { x: 30, y: 45 } }
+  const shown = await resizedInBoth(
+    [
+      layer(60, FRAME, { ...box, transform: at(10, 10) }),
+      layer(61, 60, locked),
+      layer(70, FRAME, { ...box, transform: turned(180, 40, 55) }),
+      layer(71, 70, locked),
+      layer(80, FRAME, { ...box, transform: turned(180, 40, 55) }),
+      layer(81, 80, { ...box, transform: at(0, 0) }),
+      layer(82, 81, locked)
+    ],
+    { size: { x: 100, y: 100 } },
+    [130, 110],
+    { WIDTH, HEIGHT },
+    { [CHILD]: 34 }
+  )
+  const boxOf = (name: string) => {
+    const { x, y, width, height } = shown(name)
+    return [x, y, width, height].map(Math.round)
+  }
+  const originOf = (name: string) => {
+    const { x, y } = Matrix.mapPoint(getNodeLocalMatrix(shown(name)), { x: 0, y: 0 })
+    return [x, y].map(Math.round)
+  }
+  expect(originOf('Layer 60')).toEqual([10, -25])
+  expect(originOf('Layer 70')).toEqual([40, 65])
+  expect(originOf('Layer 80')).toEqual([40, 65])
+  for (const name of ['Layer 61', 'Layer 71', 'Layer 82']) {
+    expect(boxOf(name)).toEqual([0, 0, 34, 51])
+  }
 })
 
 test('booleans move with their operands, or fit around them, in both readers', async () => {

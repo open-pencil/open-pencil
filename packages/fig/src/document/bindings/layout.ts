@@ -4,31 +4,35 @@ import {
 } from '#fig/node-change/variable/bindings'
 import { effectBindingScales } from '#fig/node-change/variable/effects'
 import { sortBy } from 'es-toolkit/array'
+import { pick } from 'es-toolkit/object'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { fitPlacedBooleans } from '@open-pencil/scene-graph/group-bounds'
 import { hasLayerOverride } from '@open-pencil/scene-graph/instances'
+import { enforcedAspectRatio } from '@open-pencil/scene-graph/layout'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges,
+  type KeptSize,
   type KeptSizes
 } from '@open-pencil/scene-graph/resize'
 import {
   BOUND_SIZE_TOLERANCE,
   boundNumberAtScale,
+  boundSides,
   isSizeField,
   sizeFollowingLockedRatio,
+  type BoundSides,
   type SizeField
 } from '@open-pencil/scene-graph/variables'
 
-const SIZE_FIELD_NAMES: readonly SizeField[] = ['width', 'height']
+const SIZE_FIELD_NAMES = ['width', 'height'] as const satisfies readonly SizeField[]
 
 function sameSize(before: number, after: number | undefined): boolean {
   return after === undefined || Math.abs(after - before) < BOUND_SIZE_TOLERANCE
 }
 
-type BoundSizes = Map<string, Partial<Pick<SceneNode, 'width' | 'height'>>>
 type SizeFieldsById = Map<string, Set<SizeField>>
 
 function addSizeField(fields: SizeFieldsById, id: string, field: SizeField) {
@@ -47,6 +51,8 @@ function boundSide(node: SceneNode, field: SizeField): number {
 
 interface SizeBindings {
   leftToConstraints: SizeFieldsById
+  resizes: Map<string, LayoutBinding>
+  bound: Map<string, BoundSides>
 }
 
 export interface SavedBoxes {
@@ -80,16 +86,19 @@ function keptSizes(
   sizeBindings: SizeBindings,
   savedSizes: ReadonlySet<string>
 ): KeptSizes {
-  const kept: BoundSizes = new Map()
+  const kept = new Map<string, KeptSize>()
   for (const [id, original] of originals) {
     const bound = graph.getNode(id)?.boundVariables ?? {}
     const leftToConstraints = sizeBindings.leftToConstraints.get(id)
+    const sides = sizeBindings.bound.get(id)
     const keptFields = savedSizes.has(id)
       ? SIZE_FIELD_NAMES
-      : SIZE_FIELD_NAMES.filter((field) => field in bound && !leftToConstraints?.has(field))
+      : SIZE_FIELD_NAMES.filter(
+          (field) => sides?.[field] || (field in bound && !leftToConstraints?.has(field))
+        )
     const size = Object.fromEntries(keptFields.map((field) => [field, original[field]]))
     if (!isEmptyObject(size)) {
-      kept.set(id, size)
+      kept.set(id, { ...size, ...(sides && { bound: sides }) })
     }
   }
   return kept
@@ -141,6 +150,26 @@ function boundNumber(
   return field === 'opacity' ? value : boundNumberAtScale(graph, node, field, value, scales[field])
 }
 
+function recordBoundSides(
+  graph: SceneGraph,
+  node: SceneNode,
+  sizeBindings: SizeBindings,
+  unresized: Partial<Record<SizeField, number>>,
+  overridden: (field: SizeField) => boolean
+) {
+  const values = { ...unresized, ...sizeBindings.resizes.get(node.id)?.updates }
+  const sides = boundSides(
+    graph,
+    node,
+    SIZE_FIELD_NAMES.filter((side) => side in values),
+    [node, { ...pick(node, SIZE_FIELD_NAMES), ...values }],
+    overridden
+  )
+  if (sides) {
+    sizeBindings.bound.set(node.id, sides)
+  }
+}
+
 /** Apply resolved scalar layout values after hierarchy and explicit modes exist. */
 export function applyDocumentLayoutBindings(
   graph: SceneGraph,
@@ -149,7 +178,11 @@ export function applyDocumentLayoutBindings(
   layoutScales: ReadonlyMap<string, number> = new Map()
 ): void {
   const bindings: LayoutBinding[] = []
-  const sizeBindings: SizeBindings = { leftToConstraints: new Map() }
+  const sizeBindings: SizeBindings = {
+    leftToConstraints: new Map(),
+    resizes: new Map(),
+    bound: new Map()
+  }
   for (const node of materialized) {
     const scales = {
       ...numericVariableBindingScales(
@@ -162,6 +195,8 @@ export function applyDocumentLayoutBindings(
     graph.updateNode(node.id, { variableBindingScales: scales })
     // An instance's size overrides, recorded on its outermost instance, win over the binding.
     const overridden = (field: SizeField) => hasLayerOverride(graph, node, field)
+    const locksRatio = enforcedAspectRatio(node) !== null
+    const unresized: Partial<Record<SizeField, number>> = {}
     for (const field in node.boundVariables) {
       if (isSizeField(field) && saved.sizes.has(node.id)) continue
       if (isSizeField(field) && overridden(field)) continue
@@ -169,18 +204,32 @@ export function applyDocumentLayoutBindings(
       if (effectiveValue === undefined) continue
       const updates = resolvedNumericBindingUpdate(field, effectiveValue)
       if (!updates) continue
-      if (isSizeField(field) && sameSize(boundSide(node, field), effectiveValue)) {
-        addSizeField(sizeBindings.leftToConstraints, node.id, field)
-        continue
-      }
       if (isSizeField(field)) {
         Object.assign(
           updates,
           sizeFollowingLockedRatio(graph, node, field, effectiveValue, overridden)
         )
       }
-      bindings.push({ node, field, updates })
+      if (isSizeField(field) && sameSize(boundSide(node, field), effectiveValue)) {
+        if (locksRatio) {
+          Object.assign(unresized, updates)
+        } else {
+          addSizeField(sizeBindings.leftToConstraints, node.id, field)
+        }
+        continue
+      }
+      const binding: LayoutBinding = { node, field, updates }
+      if (isSizeField(field)) {
+        const resize = sizeBindings.resizes.get(node.id)
+        if (resize) {
+          Object.assign(resize.updates, updates)
+          continue
+        }
+        sizeBindings.resizes.set(node.id, binding)
+      }
+      bindings.push(binding)
     }
+    recordBoundSides(graph, node, sizeBindings, unresized, overridden)
   }
   const parentsFirst = sortBy(bindings, [({ node }) => depthOf(graph, node)])
   for (const { node, field, updates } of parentsFirst) {

@@ -50,8 +50,10 @@ export {
   withEffectBindingsShifted,
   type PaintBindingList
 } from './fields'
+export type { BoundSides } from '../bound-placement'
 export {
   BOUND_SIZE_TOLERANCE,
+  boundSides,
   boundSizeValue,
   isSizeField,
   keepingBoundStrokeWeight,

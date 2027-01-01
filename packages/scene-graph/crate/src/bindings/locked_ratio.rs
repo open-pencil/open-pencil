@@ -8,6 +8,7 @@ use open_pencil_fig::model::{
 use super::context::Context;
 use super::fields::{Field, Target};
 use super::layers::is_text;
+use super::passes::{BoundSides, BoundSize, same_size};
 use crate::convert::Grid;
 use crate::records::UNSIZED_LAYER_SIDE;
 
@@ -129,12 +130,42 @@ fn other_size(field: Field) -> Option<(Field, Axis)> {
 }
 
 impl Context<'_> {
-    pub(super) fn size_following_locked_ratio(
+    pub(super) fn locks_ratio(&self, occurrence: OccurrenceId) -> bool {
+        enforced_ratio(&self.layer(occurrence).record).is_some()
+    }
+
+    pub(super) fn bound_sides(
         &self,
         occurrence: OccurrenceId,
-        field: Field,
-        value: f64,
-    ) -> Option<(Field, f64)> {
+        kept: BoundSize,
+        resized: BoundSize,
+    ) -> BoundSides {
+        let record = &self.layer(occurrence).record;
+        let width = resized.width.or(kept.width);
+        let height = resized.height.or(kept.height);
+        let follows = |field| self.ratio_follower(occurrence, field).is_some();
+        match (width, height) {
+            (Some(width), Some(height)) => {
+                let saved_width = saved_side(record, Field::Width);
+                let saved_height = saved_side(record, Field::Height);
+                let keep_ratio = enforced_ratio(record).is_some_and(|ratio| {
+                    same_size(saved_width, saved_height * ratio) && same_size(width, height * ratio)
+                });
+                BoundSides {
+                    width: true,
+                    height: true,
+                    keep_ratio,
+                }
+            }
+            (width, height) => BoundSides {
+                width: width.is_some() || height.is_some() && follows(Field::Height),
+                height: height.is_some() || width.is_some() && follows(Field::Width),
+                keep_ratio: false,
+            },
+        }
+    }
+
+    fn ratio_follower(&self, occurrence: OccurrenceId, field: Field) -> Option<(Field, f64)> {
         let (follower, follower_axis) = other_size(field)?;
         let layer = self.layer(occurrence);
         let record = &layer.record;
@@ -148,9 +179,16 @@ impl Context<'_> {
         }
         let parent = layer.parent.some();
         let parent = parent.map(|parent| &*self.layer(parent).record);
-        if !is_fixed(parent, record, follower_axis) {
-            return None;
-        }
+        is_fixed(parent, record, follower_axis).then_some((follower, ratio))
+    }
+
+    pub(super) fn size_following_locked_ratio(
+        &self,
+        occurrence: OccurrenceId,
+        field: Field,
+        value: f64,
+    ) -> Option<(Field, f64)> {
+        let (follower, ratio) = self.ratio_follower(occurrence, field)?;
         let followed = if field == Field::Width {
             value / ratio
         } else {
