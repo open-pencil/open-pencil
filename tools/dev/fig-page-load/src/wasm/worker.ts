@@ -1,3 +1,5 @@
+import { errorMessage } from '@open-pencil/std/errors'
+
 import type { Opening, Report, Step } from './types'
 
 /** What `packages/scene-graph/crate/examples/wasm_timing.rs` exports. */
@@ -35,6 +37,6 @@ async function open({ page, check, keep }: Opening): Promise<Report> {
 addEventListener('message', (event: MessageEvent<Opening>) => {
   void open(event.data).then(
     (report) => postMessage(report),
-    (error: unknown) => postMessage({ steps: [], error: String(error) } satisfies Report)
+    (error: unknown) => postMessage({ steps: [], error: errorMessage(error) } satisfies Report)
   )
 })

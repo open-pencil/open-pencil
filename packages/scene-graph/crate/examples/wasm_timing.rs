@@ -100,5 +100,6 @@ pub unsafe extern "C" fn run(
     let document = Browser.timed("open", || Document::open(&file).unwrap());
     drop(file);
     steps::read(&Browser, &document, Options { page, check, keep });
+    drop(document);
     Browser.report("freed", 0.0);
 }

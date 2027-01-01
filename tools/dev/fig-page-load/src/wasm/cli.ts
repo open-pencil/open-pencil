@@ -5,7 +5,9 @@ import { parseArgs } from 'node:util'
 
 import { chromium, webkit, type Browser } from '@playwright/test'
 import { median } from 'es-toolkit/math'
-import { unzipSync } from 'fflate'
+
+import { readFigCanvas } from '@open-pencil/fig'
+import { MINUTE_MS, withDeadline } from '@open-pencil/std/timing'
 
 import { buildModule, buildWorker } from './build'
 import type { Opening, Report } from './types'
@@ -43,31 +45,27 @@ if (
   process.exit(1)
 }
 
-/** The canvas alone, as a host passes it, so a file's images do not count towards the memory. */
-function canvasOf(bytes: Uint8Array): Uint8Array {
-  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return bytes
-  const entries = unzipSync(bytes, { filter: ({ name }) => name === 'canvas.fig' })
-  const canvas = entries['canvas.fig']
-  if (!canvas) throw new Error('The file has no canvas.fig')
-  return canvas
-}
+/** How long one reading may take; the largest files take seconds. */
+const READING_MS = 5 * MINUTE_MS
 
 /** Reads the page in a worker of a fresh tab. */
 async function measure(browser: Browser, url: string, opening: Opening): Promise<Report> {
   const tab = await browser.newPage()
   try {
     await tab.goto(url)
-    const report = await tab.evaluate(
-      (asked) =>
-        new Promise<Report>((resolve, reject) => {
-          const worker = new Worker('/worker.js')
-          worker.onmessage = (event: MessageEvent<Report>) => resolve(event.data)
-          worker.onerror = (event) => reject(new Error(event.message))
-          // A worker takes no target origin, unlike a window.
-          // oxlint-disable-next-line unicorn/require-post-message-target-origin
-          worker.postMessage(asked)
-        }),
-      opening
+    const report = await withDeadline(READING_MS, () =>
+      tab.evaluate(
+        (asked) =>
+          new Promise<Report>((resolve, reject) => {
+            const worker = new Worker('/worker.js')
+            worker.onmessage = (event: MessageEvent<Report>) => resolve(event.data)
+            worker.onerror = (event) => reject(new Error(event.message))
+            // A worker takes no target origin, unlike a window.
+            // oxlint-disable-next-line unicorn/require-post-message-target-origin
+            worker.postMessage(asked)
+          }),
+        opening
+      )
     )
     if (report.error) throw new Error(report.error)
     return report
@@ -76,7 +74,8 @@ async function measure(browser: Browser, url: string, opening: Opening): Promise
   }
 }
 
-const canvas = canvasOf(await readFile(file))
+// The canvas alone, as a host passes it, so a file's images do not count towards the memory.
+const canvas = readFigCanvas(new Uint8Array(await readFile(file)))
 const [module, worker] = await Promise.all([buildModule(values.level), buildWorker()])
 const served: Record<string, [BodyInit, string]> = {
   '/': ['<!doctype html>', 'text/html'],
