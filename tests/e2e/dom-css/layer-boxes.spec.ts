@@ -116,6 +116,35 @@ const SCENES: Record<string, Layer> = {
       ],
       ['Footer', { ...box(120, 20) }]
     ]
+  ],
+  'frames narrower than their padding': [
+    'Row',
+    { width: 100, height: 40, layoutMode: 'HORIZONTAL', itemSpacing: 2, primaryAxisAlign: 'MAX' },
+    [
+      ['Before', box(40, 20)],
+      [
+        'Bar',
+        {
+          ...box(8, 40),
+          layoutMode: 'HORIZONTAL',
+          primaryAxisAlign: 'CENTER',
+          paddingLeft: 10,
+          paddingRight: 10
+        },
+        []
+      ],
+      [
+        'Short bar',
+        {
+          ...box(8, 12),
+          layoutMode: 'VERTICAL',
+          paddingTop: 4,
+          paddingBottom: 16,
+          paddingLeft: 2
+        },
+        []
+      ]
+    ]
   ]
 }
 

@@ -5,6 +5,7 @@ import type { DesignNode, DesignStyleDeclaration } from '../types'
 import { borderWidths } from './css'
 import type { FieldCSS } from './paint-style'
 import { becomeContainingBlock } from './position'
+import { hugs } from './size'
 
 const px = (value: number) => `${value}px`
 
@@ -40,6 +41,28 @@ function adjusted(value: string, literal: number, stroke: number, overlap: numbe
 }
 
 /**
+ * A frame's padding by side, fitted to an axis the frame fixes at less than its padding. A CSS box
+ * is never smaller than its padding, which would draw such a frame larger than it is, so the
+ * padding gives way where the frame's alignment keeps its content where it was.
+ */
+function fittedPadding(node: SceneNode): Sides {
+  const fit = (axis: 'width' | 'height', start: number, end: number): [number, number] => {
+    const size = node[axis]
+    if (hugs(node, axis) || start + end <= size) return [start, end]
+    const along = (node.layoutMode === 'HORIZONTAL') === (axis === 'width')
+    const align = along ? node.primaryAxisAlign : node.counterAxisAlign
+    let kept = start
+    if (align === 'MAX') kept = size - end
+    else if (align === 'CENTER') kept = (size + start - end) / 2
+    kept = Math.min(Math.max(kept, 0), size)
+    return [kept, size - kept]
+  }
+  const [left, right] = fit('width', node.paddingLeft, node.paddingRight)
+  const [top, bottom] = fit('height', node.paddingTop, node.paddingBottom)
+  return { top, right, bottom, left }
+}
+
+/**
  * A frame's padding, each side changed by `extra`: room a stroke takes or gives back, and the
  * overlap a negative gap takes back at the end. Sides compare by their CSS, so a token and a
  * literal of the same size stay separate.
@@ -50,9 +73,12 @@ export function addPadding(
   css: FieldCSS,
   extra: PaddingExtra = NO_EXTRA
 ): void {
-  const [top, right, bottom, left] = PADDING_SIDES.map(([field, side]) =>
-    adjusted(css(field, px(node[field])), node[field], extra.stroke[side], extra.overlap[side])
-  )
+  const fitted = fittedPadding(node)
+  const [top, right, bottom, left] = PADDING_SIDES.map(([field, side]) => {
+    const size = fitted[side]
+    const value = size === node[field] ? css(field, px(size)) : px(size)
+    return adjusted(value, size, extra.stroke[side], extra.overlap[side])
+  })
   const zero = px(0)
   if ([top, right, bottom, left].every((value) => value === zero)) return
 
