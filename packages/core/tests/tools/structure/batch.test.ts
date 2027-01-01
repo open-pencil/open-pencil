@@ -44,6 +44,16 @@ describe('batch_update', () => {
     expect(undo.canUndo).toBe(false)
   })
 
+  test('aligns the children of a frame by baseline', () => {
+    const { figma, editor } = setup()
+    const frame = figma.createFrame()
+    const operations = JSON.stringify([
+      { id: frame.id, props: { direction: 'HORIZONTAL', counter_align: 'BASELINE' } }
+    ])
+    executeAtomicTool(editor, figma, batchUpdate, { operations })
+    expect(frame.counterAxisAlignItems).toBe('BASELINE')
+  })
+
   test.each([
     ['a missing layer', 'missing', {}, 'Node "missing" not found'],
     ['a value of the wrong type', 'self', { spacing: 'wide' }, 'at 1.props.spacing'],
@@ -53,6 +63,13 @@ describe('batch_update', () => {
       { counter_align: 'middle' },
       'at 1.props.counter_align'
     ],
+    [
+      'an alignment a frame cannot take',
+      'self',
+      { counter_align: 'STRETCH' },
+      'at 1.props.counter_align'
+    ],
+    ['a grow share other than 0 or 1', 'self', { grow: 2 }, 'at 1.props.grow'],
     ['a prop it does not take', 'self', { fill: '#f00' }, 'at 1.props.fill']
   ])('changes nothing when one operation names %s', (_, target, props, message) => {
     const { figma, editor, undo, rectangle } = setup()

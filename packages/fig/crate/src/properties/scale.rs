@@ -1,7 +1,7 @@
 //! Distances an instance's uniform scale multiplies (`packages/fig/src/instance-overrides/scale/`).
 
 use crate::model::{
-    GUIDGridTrackSizeMap, GridTrackSizingType, NodeChange, Number, NumberUnits, Vector,
+    GUIDGridTrackSizeMap, GridTrackSizingType, NodeChange, Number, NumberUnits, Vector, unshared,
 };
 
 /// A length times an instance's scale, as Figma computes it: both at single precision, and the
@@ -71,12 +71,10 @@ fn times_fixed_tracks(sizes: Option<&mut GUIDGridTrackSizeMap>, factor: f64) {
     let tracks = sizes.into_iter().flat_map(|sizes| &mut sizes.entries);
     for track in tracks
         .flatten()
-        .filter_map(|entry| entry.track_size.as_mut())
+        .filter_map(|entry| unshared(&mut entry.track_size))
     {
-        for sizing in [&mut track.min_sizing, &mut track.max_sizing]
-            .into_iter()
-            .flatten()
-        {
+        let sizings = [&mut track.min_sizing, &mut track.max_sizing];
+        for sizing in sizings.into_iter().filter_map(unshared) {
             if sizing.r#type == Some(GridTrackSizingType::Fixed) {
                 times(&mut sizing.value, factor);
             }

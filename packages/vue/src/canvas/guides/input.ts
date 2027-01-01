@@ -4,6 +4,9 @@ import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { computeGuideRedline, hitTestGuides } from '@open-pencil/core/canvas'
 import { RULER_SIZE } from '@open-pencil/core/constants'
 
+import { isEditing } from '#vue/editor/keyboard/focus'
+import { overlayHoldsKeys } from '#vue/editor/keyboard/overlays'
+import { useOpenOverlays } from '#vue/lifecycle/overlays'
 import { isPastPointerDragThreshold } from '#vue/shared/input/drag-threshold'
 import type { DragGuide, DragState } from '#vue/shared/input/types'
 
@@ -31,6 +34,7 @@ export function createGuideInput({
   cancelGuideDrag,
   setCursor
 }: GuideInputOptions) {
+  const overlays = useOpenOverlays()
   /** The pointer is over a ruler strip, whose cursor offers a new guide. */
   let overRuler = false
 
@@ -241,6 +245,8 @@ export function createGuideInput({
     if (event.code !== 'Delete' && event.code !== 'Backspace') return false
     const selected = editor.state.guides.selected
     if (!selected || editor.state.showGuides === false || editor.state.editingTextId) return false
+    // The canvas listens for this key itself, past the guard the editor's shortcuts have.
+    if (event.isComposing || isEditing(event) || overlayHoldsKeys(event, overlays)) return false
     if (editor.graph.pageOf(selected.ownerId) !== editor.state.currentPageId) return false
     if (resolveEditorProfile(editor.state).layerEdits !== 'all') return false
     if (!editor.removeGuide(selected.ownerId, selected.guideId)) return false

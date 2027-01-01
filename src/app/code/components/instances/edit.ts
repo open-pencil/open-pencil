@@ -113,15 +113,6 @@ export function setCodeInstanceSource(editor: Editor, id: string, source: string
   }))
 }
 
-/** Renders a code instance again with `props` in place of those it has. */
-export function setCodeInstanceProps(
-  editor: Editor,
-  id: string,
-  props: CodeComponent['props']
-): Promise<void> {
-  return changeCodeInstanceProps(editor, id, () => props)
-}
-
 /**
  * Sets one prop of a code instance and renders it again; `undefined` takes the prop off, which
  * leaves the component its default. Calls that share a `coalesceKey`, as a field's while someone

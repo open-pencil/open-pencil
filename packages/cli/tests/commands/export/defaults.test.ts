@@ -342,3 +342,25 @@ test('export CLI creates the folders its output path names', async () => {
   expect(exitCode).toBe(0)
   expect(await Bun.file(output).text()).toContain('<svg')
 })
+
+test.each(['--thumbnail', '--width=640', '--height=480'])(
+  'export CLI refuses the removed %s and writes nothing',
+  async (option) => {
+    const { dir, figPath } = await createFigFixture()
+    const output = join(dir, 'card.svg')
+
+    const { stderr, exitCode } = await runCLI([
+      'export',
+      figPath,
+      '-f',
+      'svg',
+      '-o',
+      output,
+      option
+    ])
+
+    expect(exitCode).toBe(1)
+    expect(stderr).toContain(`${option.split('=')[0]} was removed`)
+    expect(await Bun.file(output).exists()).toBe(false)
+  }
+)

@@ -170,26 +170,12 @@ export function createImportRule(
   name: string,
   checkImport: (sourceRel: string, specifier: string, resolved: string | null) => string | null
 ): Rule {
-  return {
-    name,
-    check(root) {
-      const diagnostics: Diagnostic[] = []
-      for (const file of collectFiles(root)) {
-        const sourceRel = relativePath(root.path, file)
-        const content = readFileSync(file, 'utf8')
-        for (const imported of importsIn(content)) {
-          const resolved = resolveImport(sourceRel, imported.specifier)
-          const message = checkImport(sourceRel, imported.specifier, resolved)
-          if (!message) continue
-          diagnostics.push({
-            message,
-            location: { path: file, line: imported.line, column: imported.column }
-          })
-        }
-      }
-      return { diagnostics }
-    }
-  }
+  return createTextRule(name, (sourceRel, content) =>
+    importsIn(content).flatMap(({ specifier, line, column }) => {
+      const message = checkImport(sourceRel, specifier, resolveImport(sourceRel, specifier))
+      return message ? [{ message, line, column }] : []
+    })
+  )
 }
 
 /** A file's name without its test kind and extension: `email-runtime.test.ts` is `email-runtime`. */

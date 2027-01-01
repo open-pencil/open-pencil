@@ -30,8 +30,11 @@ describe('native titles in Vue templates', () => {
     expect(nativeTitles('src/components/metrics/Chart.vue', content)).toHaveLength(1)
   })
 
-  test('only checks app and SDK Vue files', () => {
-    expect(nativeTitles('packages/docs/Example.vue', sfc(`<div title="Hint" />`))).toEqual([])
+  test('checks the Vue files of the app and of every package, only under src', () => {
+    const hint = sfc(`<div title="Hint" />`)
+    expect(nativeTitles('packages/vue/src/Example.vue', hint)).toHaveLength(1)
+    expect(nativeTitles('packages/comark/src/Example.vue', hint)).toHaveLength(1)
+    expect(nativeTitles('packages/docs/Example.vue', hint)).toEqual([])
     expect(nativeTitles('src/app/example.ts', 'const title = 1')).toEqual([])
   })
 })

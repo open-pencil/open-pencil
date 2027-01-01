@@ -63,16 +63,10 @@ export type LocalCanvasStore = {
 }
 
 let singleton: LocalCanvasStore | null = null
-let usingMemoryFallback = false
-
-export function isLocalCanvasStoreMemoryFallback(): boolean {
-  return usingMemoryFallback
-}
 
 /** Reset singleton (tests). */
 export function resetLocalCanvasStoreForTests(store?: LocalCanvasStore) {
   singleton = store ?? null
-  usingMemoryFallback = false
 }
 
 /**
@@ -84,13 +78,11 @@ export function getLocalCanvasStore(): LocalCanvasStore {
   try {
     if (typeof indexedDB !== 'undefined') {
       singleton = createIdbLocalCanvasStore()
-      usingMemoryFallback = false
       return singleton
     }
   } catch (error) {
     console.warn('[Storage] IndexedDB local store unavailable, using memory:', error)
   }
   singleton = createMemoryLocalCanvasStore()
-  usingMemoryFallback = true
   return singleton
 }

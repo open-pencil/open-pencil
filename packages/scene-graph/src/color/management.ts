@@ -148,16 +148,6 @@ export function linearSRGBMatrix(profile: ColorProfile): number[] {
 /** Display P3's matrix, made once: renderers convert every paint they draw through it. */
 const P3_TO_LINEAR_SRGB = linearSRGBMatrix('display-p3')
 
-/**
- * A CSS color in any space, mapped into sRGB the way CSS maps out-of-gamut colors: by reducing
- * chroma in OKLCH, so a Display P3 red becomes the nearest sRGB red, not a clipped one. A missing
- * (`none`) component reads as zero. Null when `input` is not a color.
- */
-export function parseDisplayableColor(input: string): Color | null {
-  const parsed = parse(input)
-  return parsed ? insideProfile(parsed, 'srgb') : null
-}
-
 /** Syntaxes CSS reads as sRGB numbers: hex, `rgb()`, `hsl()`, `hwb()`, names, `color(srgb …)`. */
 const SRGB_SYNTAX_MODES = new Set(['rgb', 'hsl', 'hwb'])
 

@@ -16,9 +16,10 @@ an open-source design editor, whose tests compare the two on every page of their
 ```rust,no_run
 let file = std::fs::read("design.fig")?;
 let document = open_pencil_fig::Document::open(&file)?;
+let records = document.records();
 for page in 0..document.index.pages.len() {
     let expansion = document.expand_page(page).expect("the page exists");
-    let values = document.properties(&expansion)?;
+    let values = records.properties(&expansion)?;
     for layer in expansion.occurrences.keys() {
         let fields = values.of(layer)?;
         println!("{:?}", fields.name());

@@ -15,7 +15,7 @@ import {
   type CloudAdminUserFilter,
   type CloudAdminUserMethod
 } from '#cloud/contract'
-import { createAccountDeletionService } from '#cloud/server/account/deletion'
+import { createAccountDeletionService, lastAdministrator } from '#cloud/server/account/deletion'
 import {
   createSignInActivity,
   type AuthenticationEmailService,
@@ -27,7 +27,7 @@ import type { UserPictureService } from '#cloud/server/pictures'
 import { dateString } from '#cloud/server/sharing/contracts'
 import { APIError } from 'better-auth'
 import { countBy, groupBy, keyBy } from 'es-toolkit'
-import { NoResultError, type ExpressionBuilder, type Kysely } from 'kysely'
+import { NoResultError, type ExpressionBuilder, type Kysely, type Transaction } from 'kysely'
 
 /** The sign-ins a person's page lists. */
 const DETAIL_SIGN_INS = 20
@@ -115,9 +115,10 @@ export function createAdminUserService(
     actorId: string,
     action: string,
     userId: string,
-    metadata: Record<string, unknown> = {}
+    metadata: Record<string, unknown> = {},
+    executor: Kysely<CloudDatabase> | Transaction<CloudDatabase> = database
   ): Promise<void> {
-    await database
+    await executor
       .insertInto('adminAuditEvent')
       .values({
         id: crypto.randomUUID(),
@@ -141,32 +142,33 @@ export function createAdminUserService(
     }
   }
 
-  async function requireSafeTarget(
+  /**
+   * Makes a change that takes another account out of administration, in the transaction that locks
+   * and counts administrators, so two taking each other out at once can't leave none. Better Auth's
+   * own endpoints write on another connection, outside the lock, so `change` writes the rows itself.
+   */
+  async function takeOut(
     actorId: string,
     userId: string,
-    action: 'ban' | 'demote'
+    action: 'ban' | 'demote',
+    change: (transaction: Transaction<CloudDatabase>, userId: string) => Promise<void>
   ): Promise<void> {
-    refuseSelf(actorId, userId, action)
-    const target = await database
-      .selectFrom('user')
-      .select('role')
-      .where('id', '=', userId)
-      .executeTakeFirst()
-    if (target?.role !== 'admin') return
-    const count = await database
-      .selectFrom('user')
-      .select(({ fn }) => fn.countAll<number>().as('count'))
-      .where('role', '=', 'admin')
-      .where((expression) =>
-        expression.or([expression('banned', '=', false), expression('banned', 'is', null)])
-      )
-      .executeTakeFirstOrThrow()
-    if (Number(count.count) <= 1) {
-      throw new AdminDomainError(
-        'last_admin_required',
-        'Cannot remove the last deployment administrator'
-      )
-    }
+    await database.transaction().execute(async (transaction) => {
+      // The ID as stored: PostgreSQL matches a UUID in any case, and the checks compare it as text.
+      const { id } = await transaction
+        .selectFrom('user')
+        .select('id')
+        .where('id', '=', userId)
+        .executeTakeFirstOrThrow()
+      refuseSelf(actorId, id, action)
+      if (await lastAdministrator(transaction, id, true)) {
+        throw new AdminDomainError(
+          'last_admin_required',
+          'Cannot remove the last deployment administrator'
+        )
+      }
+      await change(transaction, id)
+    })
   }
 
   /** What the list shows about each account beyond its own row. */
@@ -323,10 +325,22 @@ export function createAdminUserService(
       }
     },
 
-    async ban(headers: Headers, actorId: string, userId: string, reason?: string): Promise<void> {
-      await requireSafeTarget(actorId, userId, 'ban')
-      await auth.banUser(headers, userId, reason)
-      await audit(actorId, 'user.banned', userId, reason ? { reason } : {})
+    /** Suspends an account until it is unbanned, and ends its sessions. */
+    async ban(actorId: string, userId: string, reason?: string): Promise<void> {
+      await takeOut(actorId, userId, 'ban', async (transaction, id) => {
+        await transaction
+          .updateTable('user')
+          .set({
+            banned: true,
+            banReason: reason || 'No reason',
+            banExpires: null,
+            updatedAt: new Date()
+          })
+          .where('id', '=', id)
+          .execute()
+        await transaction.deleteFrom('session').where('userId', '=', id).execute()
+        await audit(actorId, 'user.banned', id, reason ? { reason } : {}, transaction)
+      })
     },
     async unban(headers: Headers, actorId: string, userId: string): Promise<void> {
       await auth.unbanUser(headers, userId)
@@ -342,8 +356,18 @@ export function createAdminUserService(
       userId: string,
       enabled: boolean
     ): Promise<void> {
-      if (!enabled) await requireSafeTarget(actorId, userId, 'demote')
-      if (enabled && options.requireMFA) {
+      if (!enabled) {
+        await takeOut(actorId, userId, 'demote', async (transaction, id) => {
+          await transaction
+            .updateTable('user')
+            .set({ role: 'user', updatedAt: new Date() })
+            .where('id', '=', id)
+            .execute()
+          await audit(actorId, 'user.admin-revoked', id, {}, transaction)
+        })
+        return
+      }
+      if (options.requireMFA) {
         const user = await database
           .selectFrom('user')
           .select('twoFactorEnabled')
@@ -361,8 +385,8 @@ export function createAdminUserService(
           )
         }
       }
-      await auth.setRole(headers, userId, enabled ? 'admin' : 'user')
-      await audit(actorId, enabled ? 'user.admin-granted' : 'user.admin-revoked', userId)
+      await auth.setRole(headers, userId, 'admin')
+      await audit(actorId, 'user.admin-granted', userId)
     },
 
     /**

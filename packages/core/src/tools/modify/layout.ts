@@ -14,7 +14,7 @@ import { applyLayerChanges } from '#core/figma-api/accessors/utils'
 import { graphOf } from '#core/figma-api/graph'
 import { OpenPencilAPI } from '#core/openpencil-api'
 import {
-  layoutFactor,
+  layoutGrow,
   layoutSpacing,
   nodeIdInputSchema,
   defineTool,
@@ -46,7 +46,7 @@ export const setLayout = defineTool({
     ),
     counter_align: v.optional(
       v.pipe(
-        v.picklist(['MIN', 'CENTER', 'MAX', 'STRETCH']),
+        v.picklist(['MIN', 'CENTER', 'MAX', 'BASELINE']),
         v.description('Cross axis alignment (only changes if provided)')
       )
     ),
@@ -146,10 +146,10 @@ export const setLayoutChild = defineTool({
     sizing_vertical: v.optional(
       v.pipe(v.picklist(['FIXED', 'HUG', 'FILL']), v.description('Vertical sizing mode'))
     ),
-    grow: v.optional(layoutFactor('Flex grow factor (0 = fixed, 1 = grow)')),
+    grow: v.optional(layoutGrow()),
     align_self: v.optional(
       v.pipe(
-        v.picklist(['INHERIT', 'MIN', 'CENTER', 'MAX', 'STRETCH', 'BASELINE']),
+        v.picklist(['INHERIT', 'MIN', 'CENTER', 'MAX', 'STRETCH']),
         v.description('Self alignment override (cross-axis)')
       )
     ),

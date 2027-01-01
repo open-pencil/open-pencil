@@ -21,7 +21,3 @@ export const cloudLanguageTagSchema = v.pipe(
 
 /** The language an account's email is written in, as the app last said it uses. */
 export const cloudLocaleUpdateSchema = v.object({ locale: cloudLanguageTagSchema })
-
-export function parseCloudLocaleUpdate(input: unknown) {
-  return v.parse(cloudLocaleUpdateSchema, input)
-}

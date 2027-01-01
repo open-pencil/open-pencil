@@ -14,6 +14,16 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 use serde::{Deserialize, Deserializer, Serialize};
+/// Reads a message straight into its `Arc`, where serde's own reading boxes it first.
+fn shared<'a, D: Deserializer<'a>, T: Deserialize<'a>>(
+    deserializer: D,
+) -> Result<Option<Arc<T>>, D::Error> {
+    Ok(Option::deserialize(deserializer)?.map(Arc::new))
+}
+/// The value behind an `Arc` to change, copied first where another record holds it too.
+pub fn unshared<T: Clone>(value: &mut Option<Arc<T>>) -> Option<&mut T> {
+    value.as_mut().map(Arc::make_mut)
+}
 /// An enum member's name, borrowed from the file where it can be.
 struct Name<'a>(Cow<'a, str>);
 impl<'a> Deserialize<'a> for Name<'a> {
@@ -1300,8 +1310,12 @@ pub struct GeoBundleParamBinding {
     pub param_key: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub component: Option<u32>,
-    #[serde(rename = "varValue", skip_serializing_if = "Option::is_none")]
-    pub var_value: Option<Box<VariableData>>,
+    #[serde(
+        rename = "varValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub var_value: Option<Arc<VariableData>>,
 }
 impl GeoBundleParamBinding {
     /// Sets every field `other` sets to `other`'s value.
@@ -2228,12 +2242,20 @@ pub struct ColorStop {
 pub struct ColorStopVar {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<Color>,
-    #[serde(rename = "colorVar", skip_serializing_if = "Option::is_none")]
-    pub color_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "colorVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub color_var: Option<Arc<VariableData>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<f64>,
-    #[serde(rename = "authoredColor", skip_serializing_if = "Option::is_none")]
-    pub authored_color: Option<Box<AuthoredColor>>,
+    #[serde(
+        rename = "authoredColor",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub authored_color: Option<Arc<AuthoredColor>>,
 }
 impl ColorStopVar {
     /// Sets every field `other` sets to `other`'s value.
@@ -2307,8 +2329,12 @@ pub struct AuthoredColor {
     pub c3: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub c4: Option<f64>,
-    #[serde(rename = "spotFallbackColor", skip_serializing_if = "Option::is_none")]
-    pub spot_fallback_color: Option<Box<AuthoredColor>>,
+    #[serde(
+        rename = "spotFallbackColor",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub spot_fallback_color: Option<Arc<AuthoredColor>>,
 }
 impl AuthoredColor {
     /// Sets every field `other` sets to `other`'s value.
@@ -2339,8 +2365,12 @@ impl AuthoredColor {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct AuthoredColorStop {
-    #[serde(rename = "authoredColor", skip_serializing_if = "Option::is_none")]
-    pub authored_color: Option<Box<AuthoredColor>>,
+    #[serde(
+        rename = "authoredColor",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub authored_color: Option<Arc<AuthoredColor>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<f64>,
 }
@@ -3713,12 +3743,20 @@ pub struct Paint {
     pub stops: Option<Vec<ColorStop>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transform: Option<Matrix>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub image: Option<Box<Image>>,
-    #[serde(rename = "imageThumbnail", skip_serializing_if = "Option::is_none")]
-    pub image_thumbnail: Option<Box<Image>>,
-    #[serde(rename = "animatedImage", skip_serializing_if = "Option::is_none")]
-    pub animated_image: Option<Box<Image>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub image: Option<Arc<Image>>,
+    #[serde(
+        rename = "imageThumbnail",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub image_thumbnail: Option<Arc<Image>>,
+    #[serde(
+        rename = "animatedImage",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub animated_image: Option<Arc<Image>>,
     #[serde(rename = "animationFrame", skip_serializing_if = "Option::is_none")]
     pub animation_frame: Option<u32>,
     #[serde(rename = "imageScaleMode", skip_serializing_if = "Option::is_none")]
@@ -3731,30 +3769,58 @@ pub struct Paint {
     pub scale: Option<f64>,
     #[serde(rename = "filterColorAdjust", skip_serializing_if = "Option::is_none")]
     pub filter_color_adjust: Option<FilterColorAdjust>,
-    #[serde(rename = "paintFilter", skip_serializing_if = "Option::is_none")]
-    pub paint_filter: Option<Box<PaintFilterMessage>>,
+    #[serde(
+        rename = "paintFilter",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub paint_filter: Option<Arc<PaintFilterMessage>>,
     #[serde(rename = "emojiCodePoints", skip_serializing_if = "Option::is_none")]
     pub emoji_code_points: Option<Vec<u32>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub video: Option<Box<Video>>,
-    #[serde(rename = "videoFillPlayback", skip_serializing_if = "Option::is_none")]
-    pub video_fill_playback: Option<Box<VideoFillPlayback>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub video: Option<Arc<Video>>,
+    #[serde(
+        rename = "videoFillPlayback",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub video_fill_playback: Option<Arc<VideoFillPlayback>>,
     #[serde(rename = "originalImageWidth", skip_serializing_if = "Option::is_none")]
     pub original_image_width: Option<u32>,
     #[serde(rename = "originalImageHeight", skip_serializing_if = "Option::is_none")]
     pub original_image_height: Option<u32>,
-    #[serde(rename = "opacityVar", skip_serializing_if = "Option::is_none")]
-    pub opacity_var: Option<Box<VariableData>>,
-    #[serde(rename = "colorVar", skip_serializing_if = "Option::is_none")]
-    pub color_var: Option<Box<VariableData>>,
-    #[serde(rename = "imageVar", skip_serializing_if = "Option::is_none")]
-    pub image_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "opacityVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub opacity_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "colorVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub color_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "imageVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub image_var: Option<Arc<VariableData>>,
     #[serde(rename = "stopsVar", skip_serializing_if = "Option::is_none")]
     pub stops_var: Option<Vec<ColorStopVar>>,
-    #[serde(rename = "gradientVar", skip_serializing_if = "Option::is_none")]
-    pub gradient_var: Option<Box<VariableData>>,
-    #[serde(rename = "paintVar", skip_serializing_if = "Option::is_none")]
-    pub paint_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "gradientVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub gradient_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "paintVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub paint_var: Option<Arc<VariableData>>,
     #[serde(rename = "thumbHashBase64", skip_serializing_if = "Option::is_none")]
     pub thumb_hash_base64: Option<String>,
     #[serde(rename = "thumbHash", skip_serializing_if = "Option::is_none")]
@@ -3781,21 +3847,33 @@ pub struct Paint {
     pub density: Option<f64>,
     #[serde(rename = "noiseSize", skip_serializing_if = "Option::is_none")]
     pub noise_size: Option<Vector>,
-    #[serde(rename = "customEffectId", skip_serializing_if = "Option::is_none")]
-    pub custom_effect_id: Option<Box<CodeComponentId>>,
+    #[serde(
+        rename = "customEffectId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub custom_effect_id: Option<Arc<CodeComponentId>>,
     #[serde(
         rename = "componentPropAssignments",
         skip_serializing_if = "Option::is_none"
     )]
     pub component_prop_assignments: Option<Vec<ComponentPropAssignment>>,
-    #[serde(rename = "timingInfo", skip_serializing_if = "Option::is_none")]
-    pub timing_info: Option<Box<TimingInfo>>,
+    #[serde(
+        rename = "timingInfo",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub timing_info: Option<Arc<TimingInfo>>,
     #[serde(rename = "interpolationColorSpace", skip_serializing_if = "Option::is_none")]
     pub interpolation_color_space: Option<InterpolationColorSpace>,
     #[serde(rename = "interpolationHueMethod", skip_serializing_if = "Option::is_none")]
     pub interpolation_hue_method: Option<InterpolationHueMethod>,
-    #[serde(rename = "authoredColor", skip_serializing_if = "Option::is_none")]
-    pub authored_color: Option<Box<AuthoredColor>>,
+    #[serde(
+        rename = "authoredColor",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub authored_color: Option<Arc<AuthoredColor>>,
     #[serde(rename = "authoredStops", skip_serializing_if = "Option::is_none")]
     pub authored_stops: Option<Vec<AuthoredColorStop>>,
 }
@@ -4354,8 +4432,12 @@ pub struct HyperlinkBox {
     pub url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "cmsTarget", skip_serializing_if = "Option::is_none")]
-    pub cms_target: Option<Box<CMSItemPageTarget>>,
+    #[serde(
+        rename = "cmsTarget",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub cms_target: Option<Arc<CMSItemPageTarget>>,
     #[serde(rename = "openInNewTab", skip_serializing_if = "Option::is_none")]
     pub open_in_new_tab: Option<bool>,
     #[serde(rename = "hyperlinkID", skip_serializing_if = "Option::is_none")]
@@ -4679,8 +4761,8 @@ impl SymbolData {
 pub struct GUIDPathMapping {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<GUID>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub path: Option<Box<GUIDPath>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub path: Option<Arc<GUIDPath>>,
 }
 impl GUIDPathMapping {
     /// Sets every field `other` sets to `other`'s value.
@@ -4797,8 +4879,12 @@ impl AssetIdMap {
 pub struct AssetIdEntry {
     #[serde(rename = "assetKey", skip_serializing_if = "Option::is_none")]
     pub asset_key: Option<String>,
-    #[serde(rename = "assetId", skip_serializing_if = "Option::is_none")]
-    pub asset_id: Option<Box<AssetId>>,
+    #[serde(
+        rename = "assetId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_id: Option<Arc<AssetId>>,
 }
 impl AssetIdEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -4835,18 +4921,42 @@ impl AssetRef {
 pub struct AssetId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
-    #[serde(rename = "stateGroupId", skip_serializing_if = "Option::is_none")]
-    pub state_group_id: Option<Box<StateGroupId>>,
-    #[serde(rename = "styleId", skip_serializing_if = "Option::is_none")]
-    pub style_id: Option<Box<StyleId>>,
-    #[serde(rename = "symbolId", skip_serializing_if = "Option::is_none")]
-    pub symbol_id: Option<Box<SymbolId>>,
-    #[serde(rename = "variableId", skip_serializing_if = "Option::is_none")]
-    pub variable_id: Option<Box<VariableID>>,
-    #[serde(rename = "variableSetId", skip_serializing_if = "Option::is_none")]
-    pub variable_set_id: Option<Box<VariableSetID>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
+    #[serde(
+        rename = "stateGroupId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub state_group_id: Option<Arc<StateGroupId>>,
+    #[serde(
+        rename = "styleId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub style_id: Option<Arc<StyleId>>,
+    #[serde(
+        rename = "symbolId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub symbol_id: Option<Arc<SymbolId>>,
+    #[serde(
+        rename = "variableId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_id: Option<Arc<VariableID>>,
+    #[serde(
+        rename = "variableSetId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_set_id: Option<Arc<VariableSetID>>,
 }
 impl AssetId {
     /// Sets every field `other` sets to `other`'s value.
@@ -4879,8 +4989,12 @@ impl AssetId {
 pub struct StateGroupId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl StateGroupId {
     /// Sets every field `other` sets to `other`'s value.
@@ -4898,8 +5012,12 @@ impl StateGroupId {
 pub struct StyleId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl StyleId {
     /// Sets every field `other` sets to `other`'s value.
@@ -4917,8 +5035,12 @@ impl StyleId {
 pub struct SymbolId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl SymbolId {
     /// Sets every field `other` sets to `other`'s value.
@@ -4936,8 +5058,12 @@ impl SymbolId {
 pub struct VariableID {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl VariableID {
     /// Sets every field `other` sets to `other`'s value.
@@ -4955,8 +5081,12 @@ impl VariableID {
 pub struct VariableOverrideId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl VariableOverrideId {
     /// Sets every field `other` sets to `other`'s value.
@@ -4974,8 +5104,12 @@ impl VariableOverrideId {
 pub struct VariableSetID {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl VariableSetID {
     /// Sets every field `other` sets to `other`'s value.
@@ -4993,8 +5127,12 @@ impl VariableSetID {
 pub struct ThemeID {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl ThemeID {
     /// Sets every field `other` sets to `other`'s value.
@@ -5012,8 +5150,12 @@ impl ThemeID {
 pub struct CodeLibraryId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl CodeLibraryId {
     /// Sets every field `other` sets to `other`'s value.
@@ -5031,8 +5173,12 @@ impl CodeLibraryId {
 pub struct CodeFileId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl CodeFileId {
     /// Sets every field `other` sets to `other`'s value.
@@ -5050,8 +5196,12 @@ impl CodeFileId {
 pub struct CodeComponentId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl CodeComponentId {
     /// Sets every field `other` sets to `other`'s value.
@@ -5069,10 +5219,18 @@ impl CodeComponentId {
 pub struct CanvasNodeId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "symbolId", skip_serializing_if = "Option::is_none")]
-    pub symbol_id: Option<Box<SymbolId>>,
-    #[serde(rename = "stateGroupId", skip_serializing_if = "Option::is_none")]
-    pub state_group_id: Option<Box<StateGroupId>>,
+    #[serde(
+        rename = "symbolId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub symbol_id: Option<Arc<SymbolId>>,
+    #[serde(
+        rename = "stateGroupId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub state_group_id: Option<Arc<StateGroupId>>,
 }
 impl CanvasNodeId {
     /// Sets every field `other` sets to `other`'s value.
@@ -5300,19 +5458,32 @@ impl CollaborativePlainText {
 pub struct ResponsiveTextStyleVariant {
     #[serde(rename = "minWidth", skip_serializing_if = "Option::is_none")]
     pub min_width: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fields: Option<Box<NodeChange>>,
-    #[serde(rename = "variableFontSize", skip_serializing_if = "Option::is_none")]
-    pub variable_font_size: Option<Box<VariableData>>,
-    #[serde(rename = "variableLineHeight", skip_serializing_if = "Option::is_none")]
-    pub variable_line_height: Option<Box<VariableData>>,
-    #[serde(rename = "variableLetterSpacing", skip_serializing_if = "Option::is_none")]
-    pub variable_letter_spacing: Option<Box<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub fields: Option<Arc<NodeChange>>,
+    #[serde(
+        rename = "variableFontSize",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_font_size: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "variableLineHeight",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_line_height: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "variableLetterSpacing",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_letter_spacing: Option<Arc<VariableData>>,
     #[serde(
         rename = "variableParagraphSpacing",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
     )]
-    pub variable_paragraph_spacing: Option<Box<VariableData>>,
+    pub variable_paragraph_spacing: Option<Arc<VariableData>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
@@ -5378,8 +5549,12 @@ impl<'a> Deserialize<'a> for FlappType {
 pub struct SlideThemeProps {
     #[serde(rename = "themeVersion", skip_serializing_if = "Option::is_none")]
     pub theme_version: Option<String>,
-    #[serde(rename = "variableSetId", skip_serializing_if = "Option::is_none")]
-    pub variable_set_id: Option<Box<VariableSetID>>,
+    #[serde(
+        rename = "variableSetId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_set_id: Option<Arc<VariableSetID>>,
     #[serde(rename = "textStyleIds", skip_serializing_if = "Option::is_none")]
     pub text_style_ids: Option<Vec<StyleId>>,
     #[serde(
@@ -5392,8 +5567,12 @@ pub struct SlideThemeProps {
         skip_serializing_if = "Option::is_none"
     )]
     pub is_border_color_manually_selected: Option<bool>,
-    #[serde(rename = "subscribedThemeRef", skip_serializing_if = "Option::is_none")]
-    pub subscribed_theme_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "subscribedThemeRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub subscribed_theme_ref: Option<Arc<AssetRef>>,
     #[serde(rename = "schemaVersion", skip_serializing_if = "Option::is_none")]
     pub schema_version: Option<u32>,
     #[serde(rename = "isGeneratedFromDesign", skip_serializing_if = "Option::is_none")]
@@ -5446,10 +5625,18 @@ impl SlideThemeMap {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SlideThemeMapEntry {
-    #[serde(rename = "themeId", skip_serializing_if = "Option::is_none")]
-    pub theme_id: Option<Box<ThemeID>>,
-    #[serde(rename = "themeProps", skip_serializing_if = "Option::is_none")]
-    pub theme_props: Option<Box<SlideThemeProps>>,
+    #[serde(
+        rename = "themeId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub theme_id: Option<Arc<ThemeID>>,
+    #[serde(
+        rename = "themeProps",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub theme_props: Option<Arc<SlideThemeProps>>,
 }
 impl SlideThemeMapEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -5553,9 +5740,10 @@ impl SharedComponentMasterData {
 pub struct InstanceOverrideStash {
     #[serde(
         rename = "overridePathOfSwappedInstance",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
     )]
-    pub override_path_of_swapped_instance: Option<Box<GUIDPath>>,
+    pub override_path_of_swapped_instance: Option<Arc<GUIDPath>>,
     #[serde(rename = "componentKey", skip_serializing_if = "Option::is_none")]
     pub component_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5581,9 +5769,10 @@ impl InstanceOverrideStash {
 pub struct InstanceOverrideStashV2 {
     #[serde(
         rename = "overridePathOfSwappedInstance",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
     )]
-    pub override_path_of_swapped_instance: Option<Box<GUIDPath>>,
+    pub override_path_of_swapped_instance: Option<Arc<GUIDPath>>,
     #[serde(rename = "localSymbolID", skip_serializing_if = "Option::is_none")]
     pub local_symbol_id: Option<GUID>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5607,8 +5796,12 @@ impl InstanceOverrideStashV2 {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct ImportedCodeFileEntry {
-    #[serde(rename = "codeFileId", skip_serializing_if = "Option::is_none")]
-    pub code_file_id: Option<Box<CodeFileId>>,
+    #[serde(
+        rename = "codeFileId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub code_file_id: Option<Arc<CodeFileId>>,
 }
 impl ImportedCodeFileEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -5762,16 +5955,36 @@ pub struct Effect {
     pub spread: Option<f64>,
     #[serde(rename = "showShadowBehindNode", skip_serializing_if = "Option::is_none")]
     pub show_shadow_behind_node: Option<bool>,
-    #[serde(rename = "radiusVar", skip_serializing_if = "Option::is_none")]
-    pub radius_var: Option<Box<VariableData>>,
-    #[serde(rename = "colorVar", skip_serializing_if = "Option::is_none")]
-    pub color_var: Option<Box<VariableData>>,
-    #[serde(rename = "spreadVar", skip_serializing_if = "Option::is_none")]
-    pub spread_var: Option<Box<VariableData>>,
-    #[serde(rename = "xVar", skip_serializing_if = "Option::is_none")]
-    pub x_var: Option<Box<VariableData>>,
-    #[serde(rename = "yVar", skip_serializing_if = "Option::is_none")]
-    pub y_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "radiusVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub radius_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "colorVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub color_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "spreadVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub spread_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "xVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub x_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "yVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub y_var: Option<Arc<VariableData>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<u32>,
     #[serde(rename = "repeatType", skip_serializing_if = "Option::is_none")]
@@ -5794,10 +6007,18 @@ pub struct Effect {
     pub color: Option<Color>,
     #[serde(rename = "secondaryColor", skip_serializing_if = "Option::is_none")]
     pub secondary_color: Option<Color>,
-    #[serde(rename = "authoredColor", skip_serializing_if = "Option::is_none")]
-    pub authored_color: Option<Box<AuthoredColor>>,
-    #[serde(rename = "secondaryAuthoredColor", skip_serializing_if = "Option::is_none")]
-    pub secondary_authored_color: Option<Box<AuthoredColor>>,
+    #[serde(
+        rename = "authoredColor",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub authored_color: Option<Arc<AuthoredColor>>,
+    #[serde(
+        rename = "secondaryAuthoredColor",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub secondary_authored_color: Option<Arc<AuthoredColor>>,
     #[serde(rename = "noiseSize", skip_serializing_if = "Option::is_none")]
     pub noise_size: Option<Vector>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5824,49 +6045,121 @@ pub struct Effect {
     pub reflection_distance: Option<f64>,
     #[serde(rename = "refractionIntensity", skip_serializing_if = "Option::is_none")]
     pub refraction_intensity: Option<f64>,
-    #[serde(rename = "refractionRadiusVar", skip_serializing_if = "Option::is_none")]
-    pub refraction_radius_var: Option<Box<VariableData>>,
-    #[serde(rename = "specularAngleVar", skip_serializing_if = "Option::is_none")]
-    pub specular_angle_var: Option<Box<VariableData>>,
-    #[serde(rename = "specularIntensityVar", skip_serializing_if = "Option::is_none")]
-    pub specular_intensity_var: Option<Box<VariableData>>,
-    #[serde(rename = "chromaticAberrationVar", skip_serializing_if = "Option::is_none")]
-    pub chromatic_aberration_var: Option<Box<VariableData>>,
-    #[serde(rename = "splayVar", skip_serializing_if = "Option::is_none")]
-    pub splay_var: Option<Box<VariableData>>,
-    #[serde(rename = "refractionIntensityVar", skip_serializing_if = "Option::is_none")]
-    pub refraction_intensity_var: Option<Box<VariableData>>,
-    #[serde(rename = "customEffectId", skip_serializing_if = "Option::is_none")]
-    pub custom_effect_id: Option<Box<CodeComponentId>>,
+    #[serde(
+        rename = "refractionRadiusVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub refraction_radius_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "specularAngleVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub specular_angle_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "specularIntensityVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub specular_intensity_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "chromaticAberrationVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub chromatic_aberration_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "splayVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub splay_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "refractionIntensityVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub refraction_intensity_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "customEffectId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub custom_effect_id: Option<Arc<CodeComponentId>>,
     #[serde(
         rename = "componentPropAssignments",
         skip_serializing_if = "Option::is_none"
     )]
     pub component_prop_assignments: Option<Vec<ComponentPropAssignment>>,
-    #[serde(rename = "timingInfo", skip_serializing_if = "Option::is_none")]
-    pub timing_info: Option<Box<TimingInfo>>,
+    #[serde(
+        rename = "timingInfo",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub timing_info: Option<Arc<TimingInfo>>,
     #[serde(rename = "customEffectUseBackdrop", skip_serializing_if = "Option::is_none")]
     pub custom_effect_use_backdrop: Option<bool>,
-    #[serde(rename = "startRadiusVar", skip_serializing_if = "Option::is_none")]
-    pub start_radius_var: Option<Box<VariableData>>,
-    #[serde(rename = "startOffsetXVar", skip_serializing_if = "Option::is_none")]
-    pub start_offset_x_var: Option<Box<VariableData>>,
-    #[serde(rename = "startOffsetYVar", skip_serializing_if = "Option::is_none")]
-    pub start_offset_y_var: Option<Box<VariableData>>,
-    #[serde(rename = "endOffsetXVar", skip_serializing_if = "Option::is_none")]
-    pub end_offset_x_var: Option<Box<VariableData>>,
-    #[serde(rename = "endOffsetYVar", skip_serializing_if = "Option::is_none")]
-    pub end_offset_y_var: Option<Box<VariableData>>,
-    #[serde(rename = "noiseSizeXVar", skip_serializing_if = "Option::is_none")]
-    pub noise_size_x_var: Option<Box<VariableData>>,
-    #[serde(rename = "noiseSizeYVar", skip_serializing_if = "Option::is_none")]
-    pub noise_size_y_var: Option<Box<VariableData>>,
-    #[serde(rename = "densityVar", skip_serializing_if = "Option::is_none")]
-    pub density_var: Option<Box<VariableData>>,
-    #[serde(rename = "effectOpacityVar", skip_serializing_if = "Option::is_none")]
-    pub effect_opacity_var: Option<Box<VariableData>>,
-    #[serde(rename = "secondaryColorVar", skip_serializing_if = "Option::is_none")]
-    pub secondary_color_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "startRadiusVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub start_radius_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "startOffsetXVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub start_offset_x_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "startOffsetYVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub start_offset_y_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "endOffsetXVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub end_offset_x_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "endOffsetYVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub end_offset_y_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "noiseSizeXVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub noise_size_x_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "noiseSizeYVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub noise_size_y_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "densityVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub density_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "effectOpacityVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub effect_opacity_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "secondaryColorVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub secondary_color_var: Option<Arc<VariableData>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<GUID>,
 }
@@ -6285,8 +6578,8 @@ impl TransformFnValue {
 pub struct TransformFn {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub r#type: Option<TransformFnType>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<TransformFnValue>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<TransformFnValue>>,
 }
 impl TransformFn {
     /// Sets every field `other` sets to `other`'s value.
@@ -6302,8 +6595,12 @@ impl TransformFn {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct TransformSchemaValue {
-    #[serde(rename = "fixedOrderTransform3d", skip_serializing_if = "Option::is_none")]
-    pub fixed_order_transform3d: Option<Box<FixedOrderTransform3d>>,
+    #[serde(
+        rename = "fixedOrderTransform3d",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub fixed_order_transform3d: Option<Arc<FixedOrderTransform3d>>,
     #[serde(rename = "transformFunctions", skip_serializing_if = "Option::is_none")]
     pub transform_functions: Option<Vec<TransformFn>>,
 }
@@ -6323,8 +6620,8 @@ impl TransformSchemaValue {
 pub struct Transform3d {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub r#type: Option<TransformSchemaType>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<TransformSchemaValue>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<TransformSchemaValue>>,
     #[serde(rename = "backfaceHidden", skip_serializing_if = "Option::is_none")]
     pub backface_hidden: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6778,8 +7075,12 @@ pub struct ExportSettings {
     pub pdf_print: Option<bool>,
     #[serde(rename = "mp4VideoCodecFamily", skip_serializing_if = "Option::is_none")]
     pub mp4_video_codec_family: Option<ExportMp4VideoCodecFamily>,
-    #[serde(rename = "frameRateRatio", skip_serializing_if = "Option::is_none")]
-    pub frame_rate_ratio: Option<Box<FrameRate>>,
+    #[serde(
+        rename = "frameRateRatio",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub frame_rate_ratio: Option<Arc<FrameRate>>,
 }
 impl ExportSettings {
     /// Sets every field `other` sets to `other`'s value.
@@ -6889,14 +7190,30 @@ pub struct LayoutGrid {
     pub color: Option<Color>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pattern: Option<LayoutGridPattern>,
-    #[serde(rename = "numSectionsVar", skip_serializing_if = "Option::is_none")]
-    pub num_sections_var: Option<Box<VariableData>>,
-    #[serde(rename = "offsetVar", skip_serializing_if = "Option::is_none")]
-    pub offset_var: Option<Box<VariableData>>,
-    #[serde(rename = "sectionSizeVar", skip_serializing_if = "Option::is_none")]
-    pub section_size_var: Option<Box<VariableData>>,
-    #[serde(rename = "gutterSizeVar", skip_serializing_if = "Option::is_none")]
-    pub gutter_size_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "numSectionsVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub num_sections_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "offsetVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub offset_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "sectionSizeVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub section_size_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "gutterSizeVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub gutter_size_var: Option<Arc<VariableData>>,
 }
 impl LayoutGrid {
     /// Sets every field `other` sets to `other`'s value.
@@ -7172,12 +7489,20 @@ pub struct Stroke {
     pub stroke_id: Option<i32>,
     #[serde(rename = "strokeWeight", skip_serializing_if = "Option::is_none")]
     pub stroke_weight: Option<f64>,
-    #[serde(rename = "strokeWeightVar", skip_serializing_if = "Option::is_none")]
-    pub stroke_weight_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "strokeWeightVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub stroke_weight_var: Option<Arc<VariableData>>,
     #[serde(rename = "strokePaint", skip_serializing_if = "Option::is_none")]
     pub stroke_paint: Option<Vec<Paint>>,
-    #[serde(rename = "styleIdForStrokeFill", skip_serializing_if = "Option::is_none")]
-    pub style_id_for_stroke_fill: Option<Box<StyleId>>,
+    #[serde(
+        rename = "styleIdForStrokeFill",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub style_id_for_stroke_fill: Option<Arc<StyleId>>,
     #[serde(rename = "strokeAlign", skip_serializing_if = "Option::is_none")]
     pub stroke_align: Option<StrokeAlign>,
     #[serde(rename = "strokeCap", skip_serializing_if = "Option::is_none")]
@@ -7190,8 +7515,12 @@ pub struct Stroke {
     pub miter_limit: Option<f64>,
     #[serde(rename = "dashPattern", skip_serializing_if = "Option::is_none")]
     pub dash_pattern: Option<Vec<f64>>,
-    #[serde(rename = "pathTrim", skip_serializing_if = "Option::is_none")]
-    pub path_trim: Option<Box<OptionalVector>>,
+    #[serde(
+        rename = "pathTrim",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub path_trim: Option<Arc<OptionalVector>>,
     #[serde(rename = "strokeOffset", skip_serializing_if = "Option::is_none")]
     pub stroke_offset: Option<f64>,
     #[serde(rename = "isDeleted", skip_serializing_if = "Option::is_none")]
@@ -7426,8 +7755,12 @@ pub struct PluginRelaunchData {
     pub command: Option<String>,
     #[serde(rename = "isDeleted", skip_serializing_if = "Option::is_none")]
     pub is_deleted: Option<bool>,
-    #[serde(rename = "customToolId", skip_serializing_if = "Option::is_none")]
-    pub custom_tool_id: Option<Box<CodeComponentId>>,
+    #[serde(
+        rename = "customToolId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub custom_tool_id: Option<Arc<CodeComponentId>>,
 }
 impl PluginRelaunchData {
     /// Sets every field `other` sets to `other`'s value.
@@ -7914,8 +8247,8 @@ pub struct AnnotationCategory {
     pub id: Option<GUID>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preset: Option<AnnotationCategoryPreset>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub custom: Option<Box<AnnotationCategoryCustom>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub custom: Option<Arc<AnnotationCategoryCustom>>,
 }
 impl AnnotationCategory {
     /// Sets every field `other` sets to `other`'s value.
@@ -8029,8 +8362,12 @@ pub struct AnnotationMeasurement {
     pub inner_offset_relative: Option<f64>,
     #[serde(rename = "outerOffsetFixed", skip_serializing_if = "Option::is_none")]
     pub outer_offset_fixed: Option<f64>,
-    #[serde(rename = "toNodeStablePath", skip_serializing_if = "Option::is_none")]
-    pub to_node_stable_path: Option<Box<GUIDPath>>,
+    #[serde(
+        rename = "toNodeStablePath",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub to_node_stable_path: Option<Arc<GUIDPath>>,
     #[serde(rename = "freeText", skip_serializing_if = "Option::is_none")]
     pub free_text: Option<String>,
 }
@@ -8205,10 +8542,18 @@ pub struct EditInfo {
     pub created_at: Option<u32>,
     #[serde(rename = "createdUserId", skip_serializing_if = "Option::is_none")]
     pub created_user_id: Option<String>,
-    #[serde(rename = "createAttribution", skip_serializing_if = "Option::is_none")]
-    pub create_attribution: Option<Box<ChangeAttribution>>,
-    #[serde(rename = "lastEditAttribution", skip_serializing_if = "Option::is_none")]
-    pub last_edit_attribution: Option<Box<ChangeAttribution>>,
+    #[serde(
+        rename = "createAttribution",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub create_attribution: Option<Arc<ChangeAttribution>>,
+    #[serde(
+        rename = "lastEditAttribution",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub last_edit_attribution: Option<Arc<ChangeAttribution>>,
 }
 impl EditInfo {
     /// Sets every field `other` sets to `other`'s value.
@@ -8614,10 +8959,10 @@ impl GitRepoRef {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SourceControlConfig {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub origin: Option<Box<GitRepoRef>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub upstream: Option<Box<GitRepoRef>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub origin: Option<Arc<GitRepoRef>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub upstream: Option<Arc<GitRepoRef>>,
 }
 impl SourceControlConfig {
     /// Sets every field `other` sets to `other`'s value.
@@ -8734,8 +9079,8 @@ impl CodeSnapshot {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct PreviewRasterSnapshot {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub paint: Option<Box<Paint>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub paint: Option<Arc<Paint>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<Vector>,
     #[serde(rename = "contentKey", skip_serializing_if = "Option::is_none")]
@@ -8758,8 +9103,8 @@ impl PreviewRasterSnapshot {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct CodeOutputLayer {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub node: Option<Box<NodeChange>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub node: Option<Arc<NodeChange>>,
     #[serde(rename = "sourceNodeId", skip_serializing_if = "Option::is_none")]
     pub source_node_id: Option<GUID>,
 }
@@ -9018,8 +9363,8 @@ pub struct CookieBannerSettings {
     pub trigger_component_type: Option<TriggerComponentType>,
     #[serde(rename = "policyUrl", skip_serializing_if = "Option::is_none")]
     pub policy_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<Box<CookieBannerText>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub text: Option<Arc<CookieBannerText>>,
     #[serde(rename = "policyLink", skip_serializing_if = "Option::is_none")]
     pub policy_link: Option<GUID>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -9200,8 +9545,12 @@ pub struct ResponsiveSetSettings {
     pub add_bypass_links: Option<bool>,
     #[serde(rename = "ignoreReducedMotion", skip_serializing_if = "Option::is_none")]
     pub ignore_reduced_motion: Option<bool>,
-    #[serde(rename = "cookieBanner", skip_serializing_if = "Option::is_none")]
-    pub cookie_banner: Option<Box<CookieBannerSettings>>,
+    #[serde(
+        rename = "cookieBanner",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub cookie_banner: Option<Arc<CookieBannerSettings>>,
 }
 impl ResponsiveSetSettings {
     /// Sets every field `other` sets to `other`'s value.
@@ -9298,8 +9647,12 @@ impl<'a> Deserialize<'a> for ResponsiveScalingMode {
 pub struct CMSSelector {
     #[serde(rename = "cmsCollectionId", skip_serializing_if = "Option::is_none")]
     pub cms_collection_id: Option<String>,
-    #[serde(rename = "filterCriteria", skip_serializing_if = "Option::is_none")]
-    pub filter_criteria: Option<Box<CMSFilterCritera>>,
+    #[serde(
+        rename = "filterCriteria",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub filter_criteria: Option<Arc<CMSFilterCritera>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sorts: Option<Vec<CMSSelectorSort>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -9521,8 +9874,12 @@ impl CMSRichTextStyleMap {
 pub struct CMSRichTextStyleEntry {
     #[serde(rename = "styleClass", skip_serializing_if = "Option::is_none")]
     pub style_class: Option<CMSRichTextStyleClass>,
-    #[serde(rename = "textDescriptor", skip_serializing_if = "Option::is_none")]
-    pub text_descriptor: Option<Box<CMSRichTextDescriptor>>,
+    #[serde(
+        rename = "textDescriptor",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub text_descriptor: Option<Arc<CMSRichTextDescriptor>>,
 }
 impl CMSRichTextStyleEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -9581,8 +9938,12 @@ impl<'a> Deserialize<'a> for CMSRichTextStyleClass {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct CMSRichTextDescriptor {
-    #[serde(rename = "textStyleId", skip_serializing_if = "Option::is_none")]
-    pub text_style_id: Option<Box<StyleId>>,
+    #[serde(
+        rename = "textStyleId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub text_style_id: Option<Arc<StyleId>>,
     #[serde(rename = "fontNameVariants", skip_serializing_if = "Option::is_none")]
     pub font_name_variants: Option<Vec<FontName>>,
 }
@@ -9675,8 +10036,12 @@ impl InheritedVariablesData {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct InheritedVariableEntry {
-    #[serde(rename = "variableId", skip_serializing_if = "Option::is_none")]
-    pub variable_id: Option<Box<VariableID>>,
+    #[serde(
+        rename = "variableId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_id: Option<Arc<VariableID>>,
 }
 impl InheritedVariableEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -9714,8 +10079,8 @@ pub struct ManagedStringData {
     pub context: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locale: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub content: Option<Box<ManagedStringNode>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub content: Option<Arc<ManagedStringNode>>,
     #[serde(rename = "contentSchema", skip_serializing_if = "Option::is_none")]
     pub content_schema: Option<ManagedStringContentSchema>,
 }
@@ -9791,14 +10156,30 @@ impl<'a> Deserialize<'a> for ManagedStringNodeType {
 pub struct ManagedStringNode {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub r#type: Option<ManagedStringNodeType>,
-    #[serde(rename = "textNodeData", skip_serializing_if = "Option::is_none")]
-    pub text_node_data: Option<Box<ManagedStringTextNodeData>>,
-    #[serde(rename = "concatenateNodeData", skip_serializing_if = "Option::is_none")]
-    pub concatenate_node_data: Option<Box<ManagedStringConcatenateAstNodeData>>,
-    #[serde(rename = "pluralNodeData", skip_serializing_if = "Option::is_none")]
-    pub plural_node_data: Option<Box<ManagedStringPluralAstNodeData>>,
-    #[serde(rename = "placeholderNodeData", skip_serializing_if = "Option::is_none")]
-    pub placeholder_node_data: Option<Box<ManagedStringPlaceholderAstNodeData>>,
+    #[serde(
+        rename = "textNodeData",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub text_node_data: Option<Arc<ManagedStringTextNodeData>>,
+    #[serde(
+        rename = "concatenateNodeData",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub concatenate_node_data: Option<Arc<ManagedStringConcatenateAstNodeData>>,
+    #[serde(
+        rename = "pluralNodeData",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub plural_node_data: Option<Arc<ManagedStringPluralAstNodeData>>,
+    #[serde(
+        rename = "placeholderNodeData",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub placeholder_node_data: Option<Arc<ManagedStringPlaceholderAstNodeData>>,
 }
 impl ManagedStringNode {
     /// Sets every field `other` sets to `other`'s value.
@@ -9906,8 +10287,8 @@ impl ManagedStringPluralAstNodeData {
 pub struct ManagedStringPluralTypeMapEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<ManagedStringPluralType>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<ManagedStringNode>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<ManagedStringNode>>,
 }
 impl ManagedStringPluralTypeMapEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -9975,8 +10356,12 @@ impl ManagedStringPlaceholderAstNodeData {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct CooperRevertData {
-    #[serde(rename = "originalValues", skip_serializing_if = "Option::is_none")]
-    pub original_values: Option<Box<NodeChange>>,
+    #[serde(
+        rename = "originalValues",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub original_values: Option<Arc<NodeChange>>,
 }
 impl CooperRevertData {
     /// Sets every field `other` sets to `other`'s value.
@@ -10047,8 +10432,12 @@ pub struct VideoFillPlayback {
     pub volume: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mute: Option<bool>,
-    #[serde(rename = "volumeVar", skip_serializing_if = "Option::is_none")]
-    pub volume_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "volumeVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub volume_var: Option<Arc<VariableData>>,
     #[serde(rename = "sourceVideoDurationMs", skip_serializing_if = "Option::is_none")]
     pub source_video_duration_ms: Option<u32>,
 }
@@ -10292,8 +10681,12 @@ impl VariableDataMap {
 pub struct VariableDataMapEntry {
     #[serde(rename = "nodeField", skip_serializing_if = "Option::is_none")]
     pub node_field: Option<u32>,
-    #[serde(rename = "variableData", skip_serializing_if = "Option::is_none")]
-    pub variable_data: Option<Box<VariableData>>,
+    #[serde(
+        rename = "variableData",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_data: Option<Arc<VariableData>>,
     #[serde(rename = "variableField", skip_serializing_if = "Option::is_none")]
     pub variable_field: Option<VariableField>,
 }
@@ -10593,12 +10986,20 @@ impl VariableModeBySetMap {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct VariableModeBySetMapEntry {
-    #[serde(rename = "variableSetID", skip_serializing_if = "Option::is_none")]
-    pub variable_set_id: Option<Box<VariableSetID>>,
+    #[serde(
+        rename = "variableSetID",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_set_id: Option<Arc<VariableSetID>>,
     #[serde(rename = "variableModeID", skip_serializing_if = "Option::is_none")]
     pub variable_mode_id: Option<GUID>,
-    #[serde(rename = "variableSetExtensionID", skip_serializing_if = "Option::is_none")]
-    pub variable_set_extension_id: Option<Box<VariableSetID>>,
+    #[serde(
+        rename = "variableSetExtensionID",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_set_extension_id: Option<Arc<VariableSetID>>,
 }
 impl VariableModeBySetMapEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -10775,8 +11176,12 @@ impl GUIDGridTrackSizeMap {
 pub struct GUIDGridTrackSizeMapEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<GUID>,
-    #[serde(rename = "trackSize", skip_serializing_if = "Option::is_none")]
-    pub track_size: Option<Box<GridTrackSize>>,
+    #[serde(
+        rename = "trackSize",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub track_size: Option<Arc<GridTrackSize>>,
 }
 impl GUIDGridTrackSizeMapEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -10792,10 +11197,18 @@ impl GUIDGridTrackSizeMapEntry {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct GridTrackSize {
-    #[serde(rename = "minSizing", skip_serializing_if = "Option::is_none")]
-    pub min_sizing: Option<Box<GridTrackSizingFunction>>,
-    #[serde(rename = "maxSizing", skip_serializing_if = "Option::is_none")]
-    pub max_sizing: Option<Box<GridTrackSizingFunction>>,
+    #[serde(
+        rename = "minSizing",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub min_sizing: Option<Arc<GridTrackSizingFunction>>,
+    #[serde(
+        rename = "maxSizing",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub max_sizing: Option<Arc<GridTrackSizingFunction>>,
 }
 impl GridTrackSize {
     /// Sets every field `other` sets to `other`'s value.
@@ -10959,8 +11372,8 @@ impl AgendaMetadataMap {
 pub struct AgendaMetadataMapEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<GUID>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub data: Option<Box<AgendaMetadata>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub data: Option<Arc<AgendaMetadata>>,
 }
 impl AgendaMetadataMapEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -10982,12 +11395,24 @@ pub struct AgendaMetadata {
     pub r#type: Option<AgendaItemType>,
     #[serde(rename = "targetNodeID", skip_serializing_if = "Option::is_none")]
     pub target_node_id: Option<GUID>,
-    #[serde(rename = "timerInfo", skip_serializing_if = "Option::is_none")]
-    pub timer_info: Option<Box<AgendaTimerInfo>>,
-    #[serde(rename = "voteInfo", skip_serializing_if = "Option::is_none")]
-    pub vote_info: Option<Box<AgendaVoteInfo>>,
-    #[serde(rename = "musicInfo", skip_serializing_if = "Option::is_none")]
-    pub music_info: Option<Box<AgendaMusicInfo>>,
+    #[serde(
+        rename = "timerInfo",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub timer_info: Option<Arc<AgendaTimerInfo>>,
+    #[serde(
+        rename = "voteInfo",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub vote_info: Option<Arc<AgendaVoteInfo>>,
+    #[serde(
+        rename = "musicInfo",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub music_info: Option<Arc<AgendaMusicInfo>>,
 }
 impl AgendaMetadata {
     /// Sets every field `other` sets to `other`'s value.
@@ -11178,12 +11603,20 @@ impl<'a> Deserialize<'a> for ComponentPropNodeField {
 pub struct ComponentPropAssignment {
     #[serde(rename = "defID", skip_serializing_if = "Option::is_none")]
     pub def_id: Option<GUID>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<ComponentPropValue>>,
-    #[serde(rename = "varValue", skip_serializing_if = "Option::is_none")]
-    pub var_value: Option<Box<VariableData>>,
-    #[serde(rename = "legacyDerivedTextData", skip_serializing_if = "Option::is_none")]
-    pub legacy_derived_text_data: Option<Box<DerivedTextData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<ComponentPropValue>>,
+    #[serde(
+        rename = "varValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub var_value: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "legacyDerivedTextData",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub legacy_derived_text_data: Option<Arc<DerivedTextData>>,
 }
 impl ComponentPropAssignment {
     /// Sets every field `other` sets to `other`'s value.
@@ -11209,8 +11642,12 @@ pub struct ComponentPropDef {
     pub id: Option<GUID>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    #[serde(rename = "initialValue", skip_serializing_if = "Option::is_none")]
-    pub initial_value: Option<Box<ComponentPropValue>>,
+    #[serde(
+        rename = "initialValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub initial_value: Option<Arc<ComponentPropValue>>,
     #[serde(rename = "sortPosition", skip_serializing_if = "Option::is_none")]
     pub sort_position: Option<String>,
     #[serde(rename = "parentPropDefId", skip_serializing_if = "Option::is_none")]
@@ -11219,18 +11656,38 @@ pub struct ComponentPropDef {
     pub r#type: Option<ComponentPropType>,
     #[serde(rename = "isDeleted", skip_serializing_if = "Option::is_none")]
     pub is_deleted: Option<bool>,
-    #[serde(rename = "preferredValues", skip_serializing_if = "Option::is_none")]
-    pub preferred_values: Option<Box<ComponentPropPreferredValues>>,
-    #[serde(rename = "varValue", skip_serializing_if = "Option::is_none")]
-    pub var_value: Option<Box<VariableData>>,
-    #[serde(rename = "parameterConfig", skip_serializing_if = "Option::is_none")]
-    pub parameter_config: Option<Box<ParameterConfig>>,
+    #[serde(
+        rename = "preferredValues",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub preferred_values: Option<Arc<ComponentPropPreferredValues>>,
+    #[serde(
+        rename = "varValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub var_value: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "parameterConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub parameter_config: Option<Arc<ParameterConfig>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    #[serde(rename = "slotPropConfig", skip_serializing_if = "Option::is_none")]
-    pub slot_prop_config: Option<Box<SlotPropConfig>>,
-    #[serde(rename = "colorArrayConfig", skip_serializing_if = "Option::is_none")]
-    pub color_array_config: Option<Box<ColorArrayConfig>>,
+    #[serde(
+        rename = "slotPropConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub slot_prop_config: Option<Arc<SlotPropConfig>>,
+    #[serde(
+        rename = "colorArrayConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub color_array_config: Option<Arc<ColorArrayConfig>>,
     #[serde(rename = "visibleWhen", skip_serializing_if = "Option::is_none")]
     pub visible_when: Option<Vec<ComponentPropVisibilityClause>>,
 }
@@ -11286,32 +11743,72 @@ impl ComponentPropDef {
 pub struct ComponentPropValue {
     #[serde(rename = "boolValue", skip_serializing_if = "Option::is_none")]
     pub bool_value: Option<bool>,
-    #[serde(rename = "textValue", skip_serializing_if = "Option::is_none")]
-    pub text_value: Option<Box<TextData>>,
+    #[serde(
+        rename = "textValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub text_value: Option<Arc<TextData>>,
     #[serde(rename = "guidValue", skip_serializing_if = "Option::is_none")]
     pub guid_value: Option<GUID>,
     #[serde(rename = "floatValue", skip_serializing_if = "Option::is_none")]
     pub float_value: Option<f64>,
-    #[serde(rename = "easingData", skip_serializing_if = "Option::is_none")]
-    pub easing_data: Option<Box<EasingData>>,
+    #[serde(
+        rename = "easingData",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub easing_data: Option<Arc<EasingData>>,
     #[serde(rename = "vectorValue", skip_serializing_if = "Option::is_none")]
     pub vector_value: Option<Vector>,
-    #[serde(rename = "lineValue", skip_serializing_if = "Option::is_none")]
-    pub line_value: Option<Box<Line>>,
-    #[serde(rename = "circleValue", skip_serializing_if = "Option::is_none")]
-    pub circle_value: Option<Box<Circle>>,
-    #[serde(rename = "rotation3DValue", skip_serializing_if = "Option::is_none")]
-    pub rotation3d_value: Option<Box<Rotation3D>>,
-    #[serde(rename = "circlePointValue", skip_serializing_if = "Option::is_none")]
-    pub circle_point_value: Option<Box<CirclePoint>>,
-    #[serde(rename = "gradientValue", skip_serializing_if = "Option::is_none")]
-    pub gradient_value: Option<Box<Gradient>>,
-    #[serde(rename = "colorPointValue", skip_serializing_if = "Option::is_none")]
-    pub color_point_value: Option<Box<ColorPoint>>,
-    #[serde(rename = "colorArrayValue", skip_serializing_if = "Option::is_none")]
-    pub color_array_value: Option<Box<ColorArray>>,
-    #[serde(rename = "paintValue", skip_serializing_if = "Option::is_none")]
-    pub paint_value: Option<Box<Paint>>,
+    #[serde(
+        rename = "lineValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub line_value: Option<Arc<Line>>,
+    #[serde(
+        rename = "circleValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub circle_value: Option<Arc<Circle>>,
+    #[serde(
+        rename = "rotation3DValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub rotation3d_value: Option<Arc<Rotation3D>>,
+    #[serde(
+        rename = "circlePointValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub circle_point_value: Option<Arc<CirclePoint>>,
+    #[serde(
+        rename = "gradientValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub gradient_value: Option<Arc<Gradient>>,
+    #[serde(
+        rename = "colorPointValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub color_point_value: Option<Arc<ColorPoint>>,
+    #[serde(
+        rename = "colorArrayValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub color_array_value: Option<Arc<ColorArray>>,
+    #[serde(
+        rename = "paintValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub paint_value: Option<Arc<Paint>>,
 }
 impl ComponentPropValue {
     /// Sets every field `other` sets to `other`'s value.
@@ -11373,12 +11870,20 @@ pub struct TimelineData {
     pub playback_style: Option<PlaybackStyle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub autoplay: Option<bool>,
-    #[serde(rename = "keyframeSnappingFps", skip_serializing_if = "Option::is_none")]
-    pub keyframe_snapping_fps: Option<Box<FrameRate>>,
+    #[serde(
+        rename = "keyframeSnappingFps",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub keyframe_snapping_fps: Option<Arc<FrameRate>>,
     #[serde(rename = "quantizePlayback", skip_serializing_if = "Option::is_none")]
     pub quantize_playback: Option<bool>,
-    #[serde(rename = "durationUsVar", skip_serializing_if = "Option::is_none")]
-    pub duration_us_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "durationUsVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub duration_us_var: Option<Arc<VariableData>>,
 }
 impl TimelineData {
     /// Sets every field `other` sets to `other`'s value.
@@ -11428,8 +11933,8 @@ impl TimelineDefinitionsMap {
 pub struct TimelineDefinitionsMapEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<GUID>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub data: Option<Box<TimelineData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub data: Option<Arc<TimelineData>>,
 }
 impl TimelineDefinitionsMapEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -11470,8 +11975,12 @@ pub struct TimelineBindingData {
     pub disabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub autoplay: Option<bool>,
-    #[serde(rename = "playbackStyleInParent", skip_serializing_if = "Option::is_none")]
-    pub playback_style_in_parent: Option<Box<PlaybackStyleData>>,
+    #[serde(
+        rename = "playbackStyleInParent",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub playback_style_in_parent: Option<Arc<PlaybackStyleData>>,
 }
 impl TimelineBindingData {
     /// Sets every field `other` sets to `other`'s value.
@@ -11507,10 +12016,10 @@ impl TimelineAssignmentsMap {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct TimelineAssignmentsMapEntry {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub key: Option<Box<TimelineAssignmentKey>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<TimelineBindingData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub key: Option<Arc<TimelineAssignmentKey>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<TimelineBindingData>>,
 }
 impl TimelineAssignmentsMapEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -11680,30 +12189,70 @@ impl ComponentPropVisibilityValue {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct ParameterConfig {
-    #[serde(rename = "numberPropConfig", skip_serializing_if = "Option::is_none")]
-    pub number_prop_config: Option<Box<NumberPropConfig>>,
+    #[serde(
+        rename = "numberPropConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub number_prop_config: Option<Arc<NumberPropConfig>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub control: Option<ParameterConfigControl>,
-    #[serde(rename = "sliderConfig", skip_serializing_if = "Option::is_none")]
-    pub slider_config: Option<Box<SliderConfig>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub label: Option<Box<VariableData>>,
-    #[serde(rename = "inputConfig", skip_serializing_if = "Option::is_none")]
-    pub input_config: Option<Box<InputConfig>>,
-    #[serde(rename = "selectConfig", skip_serializing_if = "Option::is_none")]
-    pub select_config: Option<Box<SelectConfig>>,
-    #[serde(rename = "pointConfig", skip_serializing_if = "Option::is_none")]
-    pub point_config: Option<Box<PointConfig>>,
-    #[serde(rename = "lineConfig", skip_serializing_if = "Option::is_none")]
-    pub line_config: Option<Box<LineConfig>>,
-    #[serde(rename = "pointRadiusConfig", skip_serializing_if = "Option::is_none")]
-    pub point_radius_config: Option<Box<PointRadiusConfig>>,
-    #[serde(rename = "rotation3DConfig", skip_serializing_if = "Option::is_none")]
-    pub rotation3d_config: Option<Box<Rotation3DConfig>>,
-    #[serde(rename = "circlePointConfig", skip_serializing_if = "Option::is_none")]
-    pub circle_point_config: Option<Box<CirclePointConfig>>,
-    #[serde(rename = "colorPointConfig", skip_serializing_if = "Option::is_none")]
-    pub color_point_config: Option<Box<ColorPointConfig>>,
+    #[serde(
+        rename = "sliderConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub slider_config: Option<Arc<SliderConfig>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub label: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "inputConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub input_config: Option<Arc<InputConfig>>,
+    #[serde(
+        rename = "selectConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub select_config: Option<Arc<SelectConfig>>,
+    #[serde(
+        rename = "pointConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub point_config: Option<Arc<PointConfig>>,
+    #[serde(
+        rename = "lineConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub line_config: Option<Arc<LineConfig>>,
+    #[serde(
+        rename = "pointRadiusConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub point_radius_config: Option<Arc<PointRadiusConfig>>,
+    #[serde(
+        rename = "rotation3DConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub rotation3d_config: Option<Arc<Rotation3DConfig>>,
+    #[serde(
+        rename = "circlePointConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub circle_point_config: Option<Arc<CirclePointConfig>>,
+    #[serde(
+        rename = "colorPointConfig",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub color_point_config: Option<Arc<ColorPointConfig>>,
     #[serde(rename = "showDividerAbove", skip_serializing_if = "Option::is_none")]
     pub show_divider_above: Option<bool>,
 }
@@ -11782,12 +12331,12 @@ impl<'a> Deserialize<'a> for ParameterConfigControl {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct InputConfig {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub unit: Option<Box<VariableData>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub min: Option<Box<VariableData>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max: Option<Box<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub unit: Option<Arc<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub min: Option<Arc<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub max: Option<Arc<VariableData>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
 }
@@ -11811,14 +12360,14 @@ impl InputConfig {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SliderConfig {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub min: Option<Box<VariableData>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max: Option<Box<VariableData>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub step: Option<Box<VariableData>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub unit: Option<Box<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub min: Option<Arc<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub max: Option<Arc<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub step: Option<Arc<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub unit: Option<Arc<VariableData>>,
 }
 impl SliderConfig {
     /// Sets every field `other` sets to `other`'s value.
@@ -12078,8 +12627,8 @@ impl CirclePointConfig {
 pub struct ColorPoint {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub point: Option<Vector>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub color: Option<Box<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub color: Option<Arc<VariableData>>,
 }
 impl ColorPoint {
     /// Sets every field `other` sets to `other`'s value.
@@ -12130,8 +12679,8 @@ impl Gradient {
 pub struct GradientStop {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub color: Option<Box<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub color: Option<Arc<VariableData>>,
 }
 impl GradientStop {
     /// Sets every field `other` sets to `other`'s value.
@@ -12171,8 +12720,8 @@ impl GradientParameterValue {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SelectOption {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<VariableData>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -12267,12 +12816,12 @@ impl SlotPropConfig {
 pub struct NumberPropConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub control: Option<ParameterConfigControl>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub min: Option<Box<VariableData>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max: Option<Box<VariableData>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub step: Option<Box<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub min: Option<Arc<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub max: Option<Arc<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub step: Option<Arc<VariableData>>,
 }
 impl NumberPropConfig {
     /// Sets every field `other` sets to `other`'s value.
@@ -13117,8 +13666,8 @@ impl<'a> Deserialize<'a> for DirectionalityIntent {
 pub struct PrototypeInteraction {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<GUID>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub event: Option<Box<PrototypeEvent>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub event: Option<Arc<PrototypeEvent>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<PrototypeAction>>,
     #[serde(rename = "isDeleted", skip_serializing_if = "Option::is_none")]
@@ -13155,16 +13704,24 @@ pub struct PrototypeEvent {
     pub interaction_maintained: Option<bool>,
     #[serde(rename = "interactionDuration", skip_serializing_if = "Option::is_none")]
     pub interaction_duration: Option<f64>,
-    #[serde(rename = "keyTrigger", skip_serializing_if = "Option::is_none")]
-    pub key_trigger: Option<Box<KeyTrigger>>,
+    #[serde(
+        rename = "keyTrigger",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub key_trigger: Option<Arc<KeyTrigger>>,
     #[serde(rename = "voiceEventPhrase", skip_serializing_if = "Option::is_none")]
     pub voice_event_phrase: Option<String>,
     #[serde(rename = "transitionTimeout", skip_serializing_if = "Option::is_none")]
     pub transition_timeout: Option<f64>,
     #[serde(rename = "mediaHitTime", skip_serializing_if = "Option::is_none")]
     pub media_hit_time: Option<f64>,
-    #[serde(rename = "transitionTimeoutVar", skip_serializing_if = "Option::is_none")]
-    pub transition_timeout_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "transitionTimeoutVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub transition_timeout_var: Option<Arc<VariableData>>,
 }
 impl PrototypeEvent {
     /// Sets every field `other` sets to `other`'s value.
@@ -13198,10 +13755,14 @@ impl PrototypeEvent {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct PrototypeVariableTarget {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<Box<VariableID>>,
-    #[serde(rename = "nodeFieldAlias", skip_serializing_if = "Option::is_none")]
-    pub node_field_alias: Option<Box<NodeFieldAlias>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub id: Option<Arc<VariableID>>,
+    #[serde(
+        rename = "nodeFieldAlias",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub node_field_alias: Option<Arc<NodeFieldAlias>>,
 }
 impl PrototypeVariableTarget {
     /// Sets every field `other` sets to `other`'s value.
@@ -13219,8 +13780,8 @@ impl PrototypeVariableTarget {
 pub struct ConditionalActions {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<PrototypeAction>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub condition: Option<Box<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub condition: Option<Arc<VariableData>>,
 }
 impl ConditionalActions {
     /// Sets every field `other` sets to `other`'s value.
@@ -13244,10 +13805,18 @@ pub struct PrototypeAction {
     pub transition_duration: Option<f64>,
     #[serde(rename = "easingType", skip_serializing_if = "Option::is_none")]
     pub easing_type: Option<EasingType>,
-    #[serde(rename = "transitionDurationVar", skip_serializing_if = "Option::is_none")]
-    pub transition_duration_var: Option<Box<VariableData>>,
-    #[serde(rename = "easingVar", skip_serializing_if = "Option::is_none")]
-    pub easing_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "transitionDurationVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub transition_duration_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "easingVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub easing_var: Option<Arc<VariableData>>,
     #[serde(rename = "transitionTimeout", skip_serializing_if = "Option::is_none")]
     pub transition_timeout: Option<f64>,
     #[serde(
@@ -13295,18 +13864,38 @@ pub struct PrototypeAction {
     pub connection_url: Option<String>,
     #[serde(rename = "openUrlInNewTab", skip_serializing_if = "Option::is_none")]
     pub open_url_in_new_tab: Option<bool>,
-    #[serde(rename = "linkParam", skip_serializing_if = "Option::is_none")]
-    pub link_param: Option<Box<VariableData>>,
-    #[serde(rename = "cmsTarget", skip_serializing_if = "Option::is_none")]
-    pub cms_target: Option<Box<CMSItemPageTarget>>,
+    #[serde(
+        rename = "linkParam",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub link_param: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "cmsTarget",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub cms_target: Option<Arc<CMSItemPageTarget>>,
     #[serde(rename = "targetVariableID", skip_serializing_if = "Option::is_none")]
     pub target_variable_id: Option<GUID>,
-    #[serde(rename = "targetVariableValue", skip_serializing_if = "Option::is_none")]
-    pub target_variable_value: Option<Box<VariableAnyValue>>,
-    #[serde(rename = "targetVariable", skip_serializing_if = "Option::is_none")]
-    pub target_variable: Option<Box<PrototypeVariableTarget>>,
-    #[serde(rename = "targetVariableData", skip_serializing_if = "Option::is_none")]
-    pub target_variable_data: Option<Box<VariableData>>,
+    #[serde(
+        rename = "targetVariableValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub target_variable_value: Option<Arc<VariableAnyValue>>,
+    #[serde(
+        rename = "targetVariable",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub target_variable: Option<Arc<PrototypeVariableTarget>>,
+    #[serde(
+        rename = "targetVariableData",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub target_variable_data: Option<Arc<VariableData>>,
     #[serde(rename = "mediaAction", skip_serializing_if = "Option::is_none")]
     pub media_action: Option<MediaAction>,
     #[serde(
@@ -13324,25 +13913,34 @@ pub struct PrototypeAction {
     pub conditions: Option<Vec<VariableData>>,
     #[serde(rename = "conditionalActions", skip_serializing_if = "Option::is_none")]
     pub conditional_actions: Option<Vec<ConditionalActions>>,
-    #[serde(rename = "targetVariableSetID", skip_serializing_if = "Option::is_none")]
-    pub target_variable_set_id: Option<Box<VariableSetID>>,
+    #[serde(
+        rename = "targetVariableSetID",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub target_variable_set_id: Option<Arc<VariableSetID>>,
     #[serde(rename = "targetVariableModeID", skip_serializing_if = "Option::is_none")]
     pub target_variable_mode_id: Option<GUID>,
     #[serde(rename = "targetVariableSetKey", skip_serializing_if = "Option::is_none")]
     pub target_variable_set_key: Option<String>,
     #[serde(
         rename = "variableSetTargetExtensionId",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
     )]
-    pub variable_set_target_extension_id: Option<Box<VariableSetID>>,
+    pub variable_set_target_extension_id: Option<Arc<VariableSetID>>,
     #[serde(rename = "animationType", skip_serializing_if = "Option::is_none")]
     pub animation_type: Option<AnimationType>,
     #[serde(rename = "animationTargetId", skip_serializing_if = "Option::is_none")]
     pub animation_target_id: Option<GUID>,
     #[serde(rename = "animationPhase", skip_serializing_if = "Option::is_none")]
     pub animation_phase: Option<AnimationPhase>,
-    #[serde(rename = "animationState", skip_serializing_if = "Option::is_none")]
-    pub animation_state: Option<Box<AnimationState>>,
+    #[serde(
+        rename = "animationState",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub animation_state: Option<Arc<AnimationState>>,
     #[serde(rename = "simpleLink", skip_serializing_if = "Option::is_none")]
     pub simple_link: Option<bool>,
     #[serde(rename = "animationTimelineAction", skip_serializing_if = "Option::is_none")]
@@ -13657,8 +14255,12 @@ pub struct Hyperlink {
     pub url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "cmsTarget", skip_serializing_if = "Option::is_none")]
-    pub cms_target: Option<Box<CMSItemPageTarget>>,
+    #[serde(
+        rename = "cmsTarget",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub cms_target: Option<Arc<CMSItemPageTarget>>,
     #[serde(rename = "openInNewTab", skip_serializing_if = "Option::is_none")]
     pub open_in_new_tab: Option<bool>,
 }
@@ -14303,74 +14905,180 @@ pub struct VariableAnyValue {
     pub text_value: Option<String>,
     #[serde(rename = "floatValue", skip_serializing_if = "Option::is_none")]
     pub float_value: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub alias: Option<Box<VariableID>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub alias: Option<Arc<VariableID>>,
     #[serde(rename = "colorValue", skip_serializing_if = "Option::is_none")]
     pub color_value: Option<Color>,
-    #[serde(rename = "expressionValue", skip_serializing_if = "Option::is_none")]
-    pub expression_value: Option<Box<Expression>>,
-    #[serde(rename = "mapValue", skip_serializing_if = "Option::is_none")]
-    pub map_value: Option<Box<VariableMap>>,
-    #[serde(rename = "symbolIdValue", skip_serializing_if = "Option::is_none")]
-    pub symbol_id_value: Option<Box<SymbolId>>,
-    #[serde(rename = "fontStyleValue", skip_serializing_if = "Option::is_none")]
-    pub font_style_value: Option<Box<VariableFontStyle>>,
-    #[serde(rename = "textDataValue", skip_serializing_if = "Option::is_none")]
-    pub text_data_value: Option<Box<TextData>>,
-    #[serde(rename = "nodeFieldAliasValue", skip_serializing_if = "Option::is_none")]
-    pub node_field_alias_value: Option<Box<NodeFieldAlias>>,
-    #[serde(rename = "cmsAliasValue", skip_serializing_if = "Option::is_none")]
-    pub cms_alias_value: Option<Box<CMSAlias>>,
-    #[serde(rename = "propRefValue", skip_serializing_if = "Option::is_none")]
-    pub prop_ref_value: Option<Box<PropRefValue>>,
-    #[serde(rename = "imageValue", skip_serializing_if = "Option::is_none")]
-    pub image_value: Option<Box<ImageParameterValue>>,
-    #[serde(rename = "managedStringAliasValue", skip_serializing_if = "Option::is_none")]
-    pub managed_string_alias_value: Option<Box<ManagedStringAlias>>,
-    #[serde(rename = "linkValue", skip_serializing_if = "Option::is_none")]
-    pub link_value: Option<Box<Hyperlink>>,
-    #[serde(rename = "jsRuntimeAliasValue", skip_serializing_if = "Option::is_none")]
-    pub js_runtime_alias_value: Option<Box<JsRuntimeAlias>>,
-    #[serde(rename = "slotContentIdValue", skip_serializing_if = "Option::is_none")]
-    pub slot_content_id_value: Option<Box<SlotContentId>>,
-    #[serde(rename = "keyframeTrackIdValue", skip_serializing_if = "Option::is_none")]
-    pub keyframe_track_id_value: Option<Box<KeyframeTrackId>>,
+    #[serde(
+        rename = "expressionValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub expression_value: Option<Arc<Expression>>,
+    #[serde(
+        rename = "mapValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub map_value: Option<Arc<VariableMap>>,
+    #[serde(
+        rename = "symbolIdValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub symbol_id_value: Option<Arc<SymbolId>>,
+    #[serde(
+        rename = "fontStyleValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub font_style_value: Option<Arc<VariableFontStyle>>,
+    #[serde(
+        rename = "textDataValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub text_data_value: Option<Arc<TextData>>,
+    #[serde(
+        rename = "nodeFieldAliasValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub node_field_alias_value: Option<Arc<NodeFieldAlias>>,
+    #[serde(
+        rename = "cmsAliasValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub cms_alias_value: Option<Arc<CMSAlias>>,
+    #[serde(
+        rename = "propRefValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub prop_ref_value: Option<Arc<PropRefValue>>,
+    #[serde(
+        rename = "imageValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub image_value: Option<Arc<ImageParameterValue>>,
+    #[serde(
+        rename = "managedStringAliasValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub managed_string_alias_value: Option<Arc<ManagedStringAlias>>,
+    #[serde(
+        rename = "linkValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub link_value: Option<Arc<Hyperlink>>,
+    #[serde(
+        rename = "jsRuntimeAliasValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub js_runtime_alias_value: Option<Arc<JsRuntimeAlias>>,
+    #[serde(
+        rename = "slotContentIdValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub slot_content_id_value: Option<Arc<SlotContentId>>,
+    #[serde(
+        rename = "keyframeTrackIdValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub keyframe_track_id_value: Option<Arc<KeyframeTrackId>>,
     #[serde(
         rename = "keyframeTrackParameterValue",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
     )]
-    pub keyframe_track_parameter_value: Option<Box<KeyframeTrackParameterValue>>,
-    #[serde(rename = "easingValue", skip_serializing_if = "Option::is_none")]
-    pub easing_value: Option<Box<EasingData>>,
+    pub keyframe_track_parameter_value: Option<Arc<KeyframeTrackParameterValue>>,
+    #[serde(
+        rename = "easingValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub easing_value: Option<Arc<EasingData>>,
     #[serde(rename = "vectorValue", skip_serializing_if = "Option::is_none")]
     pub vector_value: Option<Vector>,
-    #[serde(rename = "colorArrayValue", skip_serializing_if = "Option::is_none")]
-    pub color_array_value: Option<Box<ColorArray>>,
-    #[serde(rename = "lineValue", skip_serializing_if = "Option::is_none")]
-    pub line_value: Option<Box<Line>>,
-    #[serde(rename = "circleValue", skip_serializing_if = "Option::is_none")]
-    pub circle_value: Option<Box<Circle>>,
-    #[serde(rename = "rotation3DValue", skip_serializing_if = "Option::is_none")]
-    pub rotation3d_value: Option<Box<Rotation3D>>,
-    #[serde(rename = "circlePointValue", skip_serializing_if = "Option::is_none")]
-    pub circle_point_value: Option<Box<CirclePoint>>,
-    #[serde(rename = "gradientValue", skip_serializing_if = "Option::is_none")]
-    pub gradient_value: Option<Box<Gradient>>,
-    #[serde(rename = "colorPointValue", skip_serializing_if = "Option::is_none")]
-    pub color_point_value: Option<Box<ColorPoint>>,
-    #[serde(rename = "gradientParameterValue", skip_serializing_if = "Option::is_none")]
-    pub gradient_parameter_value: Option<Box<GradientParameterValue>>,
-    #[serde(rename = "paintValue", skip_serializing_if = "Option::is_none")]
-    pub paint_value: Option<Box<Paint>>,
-    #[serde(rename = "lengthValue", skip_serializing_if = "Option::is_none")]
-    pub length_value: Option<Box<Length>>,
+    #[serde(
+        rename = "colorArrayValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub color_array_value: Option<Arc<ColorArray>>,
+    #[serde(
+        rename = "lineValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub line_value: Option<Arc<Line>>,
+    #[serde(
+        rename = "circleValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub circle_value: Option<Arc<Circle>>,
+    #[serde(
+        rename = "rotation3DValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub rotation3d_value: Option<Arc<Rotation3D>>,
+    #[serde(
+        rename = "circlePointValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub circle_point_value: Option<Arc<CirclePoint>>,
+    #[serde(
+        rename = "gradientValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub gradient_value: Option<Arc<Gradient>>,
+    #[serde(
+        rename = "colorPointValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub color_point_value: Option<Arc<ColorPoint>>,
+    #[serde(
+        rename = "gradientParameterValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub gradient_parameter_value: Option<Arc<GradientParameterValue>>,
+    #[serde(
+        rename = "paintValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub paint_value: Option<Arc<Paint>>,
+    #[serde(
+        rename = "lengthValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub length_value: Option<Arc<Length>>,
     #[serde(
         rename = "transitionParameterValue",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
     )]
-    pub transition_parameter_value: Option<Box<TransitionParameterValue>>,
-    #[serde(rename = "unitNumberValue", skip_serializing_if = "Option::is_none")]
-    pub unit_number_value: Option<Box<UnitNumber>>,
+    pub transition_parameter_value: Option<Arc<TransitionParameterValue>>,
+    #[serde(
+        rename = "unitNumberValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub unit_number_value: Option<Arc<UnitNumber>>,
 }
 impl VariableAnyValue {
     /// Sets every field `other` sets to `other`'s value.
@@ -14591,8 +15299,8 @@ impl Expression {
 pub struct VariableMapValue {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<VariableData>>,
     #[serde(rename = "guidKey", skip_serializing_if = "Option::is_none")]
     pub guid_key: Option<GUID>,
 }
@@ -14641,12 +15349,24 @@ impl ColorArray {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct VariableFontStyle {
-    #[serde(rename = "asString", skip_serializing_if = "Option::is_none")]
-    pub as_string: Option<Box<VariableData>>,
-    #[serde(rename = "asFloat", skip_serializing_if = "Option::is_none")]
-    pub as_float: Option<Box<VariableData>>,
-    #[serde(rename = "asVariations", skip_serializing_if = "Option::is_none")]
-    pub as_variations: Option<Box<VariableData>>,
+    #[serde(
+        rename = "asString",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub as_string: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "asFloat",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub as_float: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "asVariations",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub as_variations: Option<Arc<VariableData>>,
 }
 impl VariableFontStyle {
     /// Sets every field `other` sets to `other`'s value.
@@ -14665,12 +15385,20 @@ impl VariableFontStyle {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct ImageParameterValue {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub image: Option<Box<Image>>,
-    #[serde(rename = "imageThumbnail", skip_serializing_if = "Option::is_none")]
-    pub image_thumbnail: Option<Box<Image>>,
-    #[serde(rename = "animatedImage", skip_serializing_if = "Option::is_none")]
-    pub animated_image: Option<Box<Image>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub image: Option<Arc<Image>>,
+    #[serde(
+        rename = "imageThumbnail",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub image_thumbnail: Option<Arc<Image>>,
+    #[serde(
+        rename = "animatedImage",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub animated_image: Option<Arc<Image>>,
     #[serde(rename = "altText", skip_serializing_if = "Option::is_none")]
     pub alt_text: Option<String>,
     #[serde(rename = "originalImageHeight", skip_serializing_if = "Option::is_none")]
@@ -14752,8 +15480,12 @@ impl AiCanvasPrompt {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct NodeFieldAlias {
-    #[serde(rename = "stablePathToNode", skip_serializing_if = "Option::is_none")]
-    pub stable_path_to_node: Option<Box<GUIDPath>>,
+    #[serde(
+        rename = "stablePathToNode",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub stable_path_to_node: Option<Arc<GUIDPath>>,
     #[serde(rename = "nodeField", skip_serializing_if = "Option::is_none")]
     pub node_field: Option<NodeFieldAliasType>,
     #[serde(rename = "indexOrKey", skip_serializing_if = "Option::is_none")]
@@ -14857,8 +15589,12 @@ impl PropRefValue {
 pub struct ManagedStringId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl ManagedStringId {
     /// Sets every field `other` sets to `other`'s value.
@@ -14907,8 +15643,12 @@ impl SlotContentId {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct ManagedStringAlias {
-    #[serde(rename = "managedStringId", skip_serializing_if = "Option::is_none")]
-    pub managed_string_id: Option<Box<ManagedStringId>>,
+    #[serde(
+        rename = "managedStringId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub managed_string_id: Option<Arc<ManagedStringId>>,
     #[serde(rename = "placeholderValues", skip_serializing_if = "Option::is_none")]
     pub placeholder_values: Option<Vec<ManagedStringPlaceholderMapEntry>>,
 }
@@ -14928,8 +15668,12 @@ impl ManagedStringAlias {
 pub struct KeyframeTrackId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl KeyframeTrackId {
     /// Sets every field `other` sets to `other`'s value.
@@ -14947,8 +15691,12 @@ impl KeyframeTrackId {
 pub struct AnimationPresetId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl AnimationPresetId {
     /// Sets every field `other` sets to `other`'s value.
@@ -14966,8 +15714,12 @@ impl AnimationPresetId {
 pub struct ToolId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl ToolId {
     /// Sets every field `other` sets to `other`'s value.
@@ -14985,8 +15737,12 @@ impl ToolId {
 pub struct CustomEffectId {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "assetRef", skip_serializing_if = "Option::is_none")]
-    pub asset_ref: Option<Box<AssetRef>>,
+    #[serde(
+        rename = "assetRef",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub asset_ref: Option<Arc<AssetRef>>,
 }
 impl CustomEffectId {
     /// Sets every field `other` sets to `other`'s value.
@@ -15075,8 +15831,8 @@ impl TextElementDelayBehaviour {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct VariableData {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<VariableAnyValue>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<VariableAnyValue>>,
     #[serde(rename = "dataType", skip_serializing_if = "Option::is_none")]
     pub data_type: Option<VariableDataType>,
     #[serde(rename = "resolvedDataType", skip_serializing_if = "Option::is_none")]
@@ -15105,8 +15861,12 @@ pub struct VariableSetMode {
     pub name: Option<String>,
     #[serde(rename = "sortPosition", skip_serializing_if = "Option::is_none")]
     pub sort_position: Option<String>,
-    #[serde(rename = "parentVariableSetId", skip_serializing_if = "Option::is_none")]
-    pub parent_variable_set_id: Option<Box<VariableSetID>>,
+    #[serde(
+        rename = "parentVariableSetId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub parent_variable_set_id: Option<Arc<VariableSetID>>,
     #[serde(rename = "parentModeId", skip_serializing_if = "Option::is_none")]
     pub parent_mode_id: Option<GUID>,
 }
@@ -15149,8 +15909,12 @@ impl VariableDataValues {
 pub struct VariableDataValuesEntry {
     #[serde(rename = "modeID", skip_serializing_if = "Option::is_none")]
     pub mode_id: Option<GUID>,
-    #[serde(rename = "variableData", skip_serializing_if = "Option::is_none")]
-    pub variable_data: Option<Box<VariableData>>,
+    #[serde(
+        rename = "variableData",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_data: Option<Arc<VariableData>>,
 }
 impl VariableDataValuesEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -15258,28 +16022,64 @@ pub struct KeyframeAnyValue {
     pub float_value: Option<f64>,
     #[serde(rename = "colorValue", skip_serializing_if = "Option::is_none")]
     pub color_value: Option<Color>,
-    #[serde(rename = "textDataValue", skip_serializing_if = "Option::is_none")]
-    pub text_data_value: Option<Box<TextData>>,
+    #[serde(
+        rename = "textDataValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub text_data_value: Option<Arc<TextData>>,
     #[serde(rename = "vectorValue", skip_serializing_if = "Option::is_none")]
     pub vector_value: Option<Vector>,
     #[serde(rename = "boolValue", skip_serializing_if = "Option::is_none")]
     pub bool_value: Option<bool>,
-    #[serde(rename = "circleValue", skip_serializing_if = "Option::is_none")]
-    pub circle_value: Option<Box<Circle>>,
-    #[serde(rename = "lineValue", skip_serializing_if = "Option::is_none")]
-    pub line_value: Option<Box<Line>>,
-    #[serde(rename = "circlePointValue", skip_serializing_if = "Option::is_none")]
-    pub circle_point_value: Option<Box<CirclePoint>>,
-    #[serde(rename = "colorPointValue", skip_serializing_if = "Option::is_none")]
-    pub color_point_value: Option<Box<ColorPoint>>,
-    #[serde(rename = "gradientParameterValue", skip_serializing_if = "Option::is_none")]
-    pub gradient_parameter_value: Option<Box<GradientParameterValue>>,
-    #[serde(rename = "paintValue", skip_serializing_if = "Option::is_none")]
-    pub paint_value: Option<Box<Paint>>,
-    #[serde(rename = "rotation3DValue", skip_serializing_if = "Option::is_none")]
-    pub rotation3d_value: Option<Box<Rotation3D>>,
-    #[serde(rename = "unitNumberValue", skip_serializing_if = "Option::is_none")]
-    pub unit_number_value: Option<Box<UnitNumber>>,
+    #[serde(
+        rename = "circleValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub circle_value: Option<Arc<Circle>>,
+    #[serde(
+        rename = "lineValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub line_value: Option<Arc<Line>>,
+    #[serde(
+        rename = "circlePointValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub circle_point_value: Option<Arc<CirclePoint>>,
+    #[serde(
+        rename = "colorPointValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub color_point_value: Option<Arc<ColorPoint>>,
+    #[serde(
+        rename = "gradientParameterValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub gradient_parameter_value: Option<Arc<GradientParameterValue>>,
+    #[serde(
+        rename = "paintValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub paint_value: Option<Arc<Paint>>,
+    #[serde(
+        rename = "rotation3DValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub rotation3d_value: Option<Arc<Rotation3D>>,
+    #[serde(
+        rename = "unitNumberValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub unit_number_value: Option<Arc<UnitNumber>>,
 }
 impl KeyframeAnyValue {
     /// Sets every field `other` sets to `other`'s value.
@@ -15386,8 +16186,8 @@ impl<'a> Deserialize<'a> for KeyframeValueType {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct KeyframeValueData {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<KeyframeAnyValue>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<KeyframeAnyValue>>,
     #[serde(rename = "valueType", skip_serializing_if = "Option::is_none")]
     pub value_type: Option<KeyframeValueType>,
 }
@@ -15430,8 +16230,12 @@ impl<'a> Deserialize<'a> for KeyframeTrackParameterType {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct ManualKeyframeTrackParameter {
-    #[serde(rename = "keyframeTrackId", skip_serializing_if = "Option::is_none")]
-    pub keyframe_track_id: Option<Box<KeyframeTrackId>>,
+    #[serde(
+        rename = "keyframeTrackId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub keyframe_track_id: Option<Arc<KeyframeTrackId>>,
     #[serde(rename = "timelineDefId", skip_serializing_if = "Option::is_none")]
     pub timeline_def_id: Option<GUID>,
 }
@@ -15449,10 +16253,18 @@ impl ManualKeyframeTrackParameter {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct AnimationPresetKeyframeTrackParameter {
-    #[serde(rename = "animationPresetId", skip_serializing_if = "Option::is_none")]
-    pub animation_preset_id: Option<Box<AnimationPresetId>>,
-    #[serde(rename = "keyframeTrackId", skip_serializing_if = "Option::is_none")]
-    pub keyframe_track_id: Option<Box<KeyframeTrackId>>,
+    #[serde(
+        rename = "animationPresetId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub animation_preset_id: Option<Arc<AnimationPresetId>>,
+    #[serde(
+        rename = "keyframeTrackId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub keyframe_track_id: Option<Arc<KeyframeTrackId>>,
     #[serde(rename = "timelineDefId", skip_serializing_if = "Option::is_none")]
     pub timeline_def_id: Option<GUID>,
 }
@@ -15473,10 +16285,14 @@ impl AnimationPresetKeyframeTrackParameter {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct KeyframeTrackAnyParameter {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub manual: Option<Box<ManualKeyframeTrackParameter>>,
-    #[serde(rename = "animationPreset", skip_serializing_if = "Option::is_none")]
-    pub animation_preset: Option<Box<AnimationPresetKeyframeTrackParameter>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub manual: Option<Arc<ManualKeyframeTrackParameter>>,
+    #[serde(
+        rename = "animationPreset",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub animation_preset: Option<Arc<AnimationPresetKeyframeTrackParameter>>,
     #[serde(rename = "animationStyleBindingId", skip_serializing_if = "Option::is_none")]
     pub animation_style_binding_id: Option<GUID>,
 }
@@ -15497,8 +16313,8 @@ impl KeyframeTrackAnyParameter {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct KeyframeTrackParameter {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<KeyframeTrackAnyParameter>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<KeyframeTrackAnyParameter>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub r#type: Option<KeyframeTrackParameterType>,
 }
@@ -15530,12 +16346,20 @@ impl KeyframeTrackParameterValue {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct TransitionParameterValue {
-    #[serde(rename = "startValue", skip_serializing_if = "Option::is_none")]
-    pub start_value: Option<Box<KeyframeValueData>>,
-    #[serde(rename = "endValue", skip_serializing_if = "Option::is_none")]
-    pub end_value: Option<Box<KeyframeValueData>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub easing: Option<Box<EasingData>>,
+    #[serde(
+        rename = "startValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub start_value: Option<Arc<KeyframeValueData>>,
+    #[serde(
+        rename = "endValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub end_value: Option<Arc<KeyframeValueData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub easing: Option<Arc<EasingData>>,
     #[serde(rename = "offsetUs", skip_serializing_if = "Option::is_none")]
     pub offset_us: Option<i64>,
     #[serde(rename = "durationUs", skip_serializing_if = "Option::is_none")]
@@ -15588,8 +16412,12 @@ impl AnimationPresets {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct AnimationPresetData {
-    #[serde(rename = "animationPresetId", skip_serializing_if = "Option::is_none")]
-    pub animation_preset_id: Option<Box<AnimationPresetId>>,
+    #[serde(
+        rename = "animationPresetId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub animation_preset_id: Option<Arc<AnimationPresetId>>,
     #[serde(rename = "timelineDefId", skip_serializing_if = "Option::is_none")]
     pub timeline_def_id: Option<GUID>,
     #[serde(rename = "sortPosition", skip_serializing_if = "Option::is_none")]
@@ -15612,8 +16440,12 @@ impl AnimationPresetData {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct StyleAnimation {
-    #[serde(rename = "animationPresetId", skip_serializing_if = "Option::is_none")]
-    pub animation_preset_id: Option<Box<AnimationPresetId>>,
+    #[serde(
+        rename = "animationPresetId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub animation_preset_id: Option<Arc<AnimationPresetId>>,
 }
 impl StyleAnimation {
     /// Sets every field `other` sets to `other`'s value.
@@ -15630,8 +16462,12 @@ pub struct StyleIdForAnimation {
     pub id: Option<GUID>,
     #[serde(rename = "timelineDefId", skip_serializing_if = "Option::is_none")]
     pub timeline_def_id: Option<GUID>,
-    #[serde(rename = "animationStyleId", skip_serializing_if = "Option::is_none")]
-    pub animation_style_id: Option<Box<StyleId>>,
+    #[serde(
+        rename = "animationStyleId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub animation_style_id: Option<Arc<StyleId>>,
     #[serde(rename = "timelineOffset", skip_serializing_if = "Option::is_none")]
     pub timeline_offset: Option<i64>,
     #[serde(
@@ -15641,8 +16477,12 @@ pub struct StyleIdForAnimation {
     pub generated_animation_presets: Option<Vec<GeneratedAnimationPreset>>,
     #[serde(rename = "sortPosition", skip_serializing_if = "Option::is_none")]
     pub sort_position: Option<String>,
-    #[serde(rename = "timelineOffsetVar", skip_serializing_if = "Option::is_none")]
-    pub timeline_offset_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "timelineOffsetVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub timeline_offset_var: Option<Arc<VariableData>>,
 }
 impl StyleIdForAnimation {
     /// Sets every field `other` sets to `other`'s value.
@@ -15673,8 +16513,12 @@ impl StyleIdForAnimation {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct GeneratedAnimationPreset {
-    #[serde(rename = "animationPresetId", skip_serializing_if = "Option::is_none")]
-    pub animation_preset_id: Option<Box<AnimationPresetId>>,
+    #[serde(
+        rename = "animationPresetId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub animation_preset_id: Option<Arc<AnimationPresetId>>,
 }
 impl GeneratedAnimationPreset {
     /// Sets every field `other` sets to `other`'s value.
@@ -15720,10 +16564,18 @@ impl ToolNodePropAssignment {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct ToolData {
-    #[serde(rename = "toolId", skip_serializing_if = "Option::is_none")]
-    pub tool_id: Option<Box<ToolId>>,
-    #[serde(rename = "backingCodeComponentId", skip_serializing_if = "Option::is_none")]
-    pub backing_code_component_id: Option<Box<CodeComponentId>>,
+    #[serde(
+        rename = "toolId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub tool_id: Option<Arc<ToolId>>,
+    #[serde(
+        rename = "backingCodeComponentId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub backing_code_component_id: Option<Arc<CodeComponentId>>,
     #[serde(
         rename = "componentPropAssignments",
         skip_serializing_if = "Option::is_none"
@@ -15830,10 +16682,18 @@ impl SpringParams {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct TransitionEasingAnyValue {
-    #[serde(rename = "springEasing", skip_serializing_if = "Option::is_none")]
-    pub spring_easing: Option<Box<SpringParams>>,
-    #[serde(rename = "bezierEasing", skip_serializing_if = "Option::is_none")]
-    pub bezier_easing: Option<Box<BezierHandles>>,
+    #[serde(
+        rename = "springEasing",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub spring_easing: Option<Arc<SpringParams>>,
+    #[serde(
+        rename = "bezierEasing",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub bezier_easing: Option<Arc<BezierHandles>>,
 }
 impl TransitionEasingAnyValue {
     /// Sets every field `other` sets to `other`'s value.
@@ -15851,8 +16711,12 @@ impl TransitionEasingAnyValue {
 pub struct EasingData {
     #[serde(rename = "easingType", skip_serializing_if = "Option::is_none")]
     pub easing_type: Option<EasingType>,
-    #[serde(rename = "easingValue", skip_serializing_if = "Option::is_none")]
-    pub easing_value: Option<Box<TransitionEasingAnyValue>>,
+    #[serde(
+        rename = "easingValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub easing_value: Option<Arc<TransitionEasingAnyValue>>,
 }
 impl EasingData {
     /// Sets every field `other` sets to `other`'s value.
@@ -15872,16 +16736,28 @@ pub struct TransitionOverride {
     pub id: Option<GUID>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration: Option<f64>,
-    #[serde(rename = "durationVar", skip_serializing_if = "Option::is_none")]
-    pub duration_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "durationVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub duration_var: Option<Arc<VariableData>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delay: Option<f64>,
-    #[serde(rename = "delayVar", skip_serializing_if = "Option::is_none")]
-    pub delay_var: Option<Box<VariableData>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub easing: Option<Box<EasingData>>,
-    #[serde(rename = "easingVar", skip_serializing_if = "Option::is_none")]
-    pub easing_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "delayVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub delay_var: Option<Arc<VariableData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub easing: Option<Arc<EasingData>>,
+    #[serde(
+        rename = "easingVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub easing_var: Option<Arc<VariableData>>,
     #[serde(rename = "createdAtMs", skip_serializing_if = "Option::is_none")]
     pub created_at_ms: Option<u64>,
     #[serde(rename = "interactionIDs", skip_serializing_if = "Option::is_none")]
@@ -15929,8 +16805,12 @@ impl TransitionOverride {
 pub struct TransitionOverrideData {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub all: Option<Vec<TransitionOverride>>,
-    #[serde(rename = "propertyOverrides", skip_serializing_if = "Option::is_none")]
-    pub property_overrides: Option<Box<TransitionOverridePropMap>>,
+    #[serde(
+        rename = "propertyOverrides",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub property_overrides: Option<Arc<TransitionOverridePropMap>>,
 }
 impl TransitionOverrideData {
     /// Sets every field `other` sets to `other`'s value.
@@ -16277,13 +17157,18 @@ pub struct TransitionOverridePropMapEntry {
     pub prop: Option<TransitionOverrideProp>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overrides: Option<Vec<TransitionOverride>>,
-    #[serde(rename = "bindingLocation", skip_serializing_if = "Option::is_none")]
-    pub binding_location: Option<Box<TransitionOverrideBindingLocation>>,
+    #[serde(
+        rename = "bindingLocation",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub binding_location: Option<Arc<TransitionOverrideBindingLocation>>,
     #[serde(
         rename = "nodeContentsBindingLocation",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
     )]
-    pub node_contents_binding_location: Option<Box<NodeContentsKeyframeBindingLocation>>,
+    pub node_contents_binding_location: Option<Arc<NodeContentsKeyframeBindingLocation>>,
 }
 impl TransitionOverridePropMapEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -17048,8 +17933,8 @@ impl<'a> Deserialize<'a> for ARIAAttributeDataType {
 pub struct ARIAAttributeData {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub r#type: Option<ARIAAttributeDataType>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<ARIAAttributeAnyValue>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<ARIAAttributeAnyValue>>,
 }
 impl ARIAAttributeData {
     /// Sets every field `other` sets to `other`'s value.
@@ -17081,8 +17966,8 @@ impl ARIAAttributesMap {
 pub struct ARIAAttributesMapEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attribute: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<ARIAAttributeData>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<ARIAAttributeData>>,
 }
 impl ARIAAttributesMapEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -17100,8 +17985,12 @@ impl ARIAAttributesMapEntry {
 pub struct HandoffStatusMapEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guid: Option<GUID>,
-    #[serde(rename = "handoffStatus", skip_serializing_if = "Option::is_none")]
-    pub handoff_status: Option<Box<SectionStatusInfo>>,
+    #[serde(
+        rename = "handoffStatus",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub handoff_status: Option<Arc<SectionStatusInfo>>,
 }
 impl HandoffStatusMapEntry {
     /// Sets every field `other` sets to `other`'s value.
@@ -17379,8 +18268,8 @@ impl FirstDraftKit {
 pub struct FirstDraftData {
     #[serde(rename = "generationId", skip_serializing_if = "Option::is_none")]
     pub generation_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub kit: Option<Box<FirstDraftKit>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub kit: Option<Arc<FirstDraftKit>>,
 }
 impl FirstDraftData {
     /// Sets every field `other` sets to `other`'s value.
@@ -17511,8 +18400,12 @@ pub struct PlatformShapeDefinition {
     pub property_map_entries: Option<Vec<PlatformShapePropertyMapEntry>>,
     #[serde(rename = "behaviorType", skip_serializing_if = "Option::is_none")]
     pub behavior_type: Option<PlatformShapeBehaviorType>,
-    #[serde(rename = "thumbnailNode", skip_serializing_if = "Option::is_none")]
-    pub thumbnail_node: Option<Box<GUIDPath>>,
+    #[serde(
+        rename = "thumbnailNode",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub thumbnail_node: Option<Arc<GUIDPath>>,
 }
 impl PlatformShapeDefinition {
     /// Sets every field `other` sets to `other`'s value.
@@ -17531,24 +18424,32 @@ impl PlatformShapeDefinition {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct NodeBehaviors {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub link: Option<Box<LinkBehavior>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub appear: Option<Box<AppearBehavior>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub hover: Option<Box<HoverBehavior>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub press: Option<Box<PressBehavior>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub focus: Option<Box<FocusBehavior>>,
-    #[serde(rename = "scrollParallax", skip_serializing_if = "Option::is_none")]
-    pub scroll_parallax: Option<Box<ScrollParallaxBehavior>>,
-    #[serde(rename = "scrollTransform", skip_serializing_if = "Option::is_none")]
-    pub scroll_transform: Option<Box<ScrollTransformBehavior>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<Box<CursorBehavior>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub marquee: Option<Box<MarqueeBehavior>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub link: Option<Arc<LinkBehavior>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub appear: Option<Arc<AppearBehavior>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub hover: Option<Arc<HoverBehavior>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub press: Option<Arc<PressBehavior>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub focus: Option<Arc<FocusBehavior>>,
+    #[serde(
+        rename = "scrollParallax",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub scroll_parallax: Option<Arc<ScrollParallaxBehavior>>,
+    #[serde(
+        rename = "scrollTransform",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub scroll_transform: Option<Arc<ScrollTransformBehavior>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub cursor: Option<Arc<CursorBehavior>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub marquee: Option<Arc<MarqueeBehavior>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<Vec<CodeBehavior>>,
 }
@@ -17598,10 +18499,18 @@ pub struct BehaviorTransition {
     pub transition_duration: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delay: Option<f64>,
-    #[serde(rename = "transitionDurationVar", skip_serializing_if = "Option::is_none")]
-    pub transition_duration_var: Option<Box<VariableData>>,
-    #[serde(rename = "delayVar", skip_serializing_if = "Option::is_none")]
-    pub delay_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "transitionDurationVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub transition_duration_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "delayVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub delay_var: Option<Arc<VariableData>>,
 }
 impl BehaviorTransition {
     /// Sets every field `other` sets to `other`'s value.
@@ -17691,18 +18600,38 @@ pub struct AppearBehavior {
     pub direction: Option<RelativeDirection>,
     #[serde(rename = "otherLayer", skip_serializing_if = "Option::is_none")]
     pub other_layer: Option<GUID>,
-    #[serde(rename = "enterTransition", skip_serializing_if = "Option::is_none")]
-    pub enter_transition: Option<Box<BehaviorTransition>>,
-    #[serde(rename = "enterState", skip_serializing_if = "Option::is_none")]
-    pub enter_state: Option<Box<NodeChange>>,
-    #[serde(rename = "exitTransition", skip_serializing_if = "Option::is_none")]
-    pub exit_transition: Option<Box<BehaviorTransition>>,
-    #[serde(rename = "exitState", skip_serializing_if = "Option::is_none")]
-    pub exit_state: Option<Box<NodeChange>>,
+    #[serde(
+        rename = "enterTransition",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub enter_transition: Option<Arc<BehaviorTransition>>,
+    #[serde(
+        rename = "enterState",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub enter_state: Option<Arc<NodeChange>>,
+    #[serde(
+        rename = "exitTransition",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub exit_transition: Option<Arc<BehaviorTransition>>,
+    #[serde(
+        rename = "exitState",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub exit_state: Option<Arc<NodeChange>>,
     #[serde(rename = "playsOnce", skip_serializing_if = "Option::is_none")]
     pub plays_once: Option<bool>,
-    #[serde(rename = "playsOnceVar", skip_serializing_if = "Option::is_none")]
-    pub plays_once_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "playsOnceVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub plays_once_var: Option<Arc<VariableData>>,
     #[serde(rename = "isDeleted", skip_serializing_if = "Option::is_none")]
     pub is_deleted: Option<bool>,
 }
@@ -17744,10 +18673,10 @@ impl AppearBehavior {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct HoverBehavior {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub transition: Option<Box<BehaviorTransition>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub state: Option<Box<NodeChange>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub transition: Option<Arc<BehaviorTransition>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub state: Option<Arc<NodeChange>>,
     #[serde(rename = "isDeleted", skip_serializing_if = "Option::is_none")]
     pub is_deleted: Option<bool>,
 }
@@ -17768,10 +18697,10 @@ impl HoverBehavior {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct PressBehavior {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub transition: Option<Box<BehaviorTransition>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub state: Option<Box<NodeChange>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub transition: Option<Arc<BehaviorTransition>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub state: Option<Arc<NodeChange>>,
     #[serde(rename = "isDeleted", skip_serializing_if = "Option::is_none")]
     pub is_deleted: Option<bool>,
 }
@@ -17792,10 +18721,10 @@ impl PressBehavior {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct FocusBehavior {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub transition: Option<Box<BehaviorTransition>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub state: Option<Box<NodeChange>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub transition: Option<Arc<BehaviorTransition>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub state: Option<Arc<NodeChange>>,
     #[serde(rename = "isDeleted", skip_serializing_if = "Option::is_none")]
     pub is_deleted: Option<bool>,
 }
@@ -17822,8 +18751,12 @@ pub struct ScrollParallaxBehavior {
     pub speed: Option<f64>,
     #[serde(rename = "relativeToPage", skip_serializing_if = "Option::is_none")]
     pub relative_to_page: Option<bool>,
-    #[serde(rename = "speedVar", skip_serializing_if = "Option::is_none")]
-    pub speed_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "speedVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub speed_var: Option<Arc<VariableData>>,
     #[serde(rename = "isDeleted", skip_serializing_if = "Option::is_none")]
     pub is_deleted: Option<bool>,
 }
@@ -17879,18 +18812,30 @@ pub struct ScrollTransformBehavior {
     pub trigger: Option<ScrollTransformBehaviorTrigger>,
     #[serde(rename = "otherLayer", skip_serializing_if = "Option::is_none")]
     pub other_layer: Option<GUID>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub transition: Option<Box<BehaviorTransition>>,
-    #[serde(rename = "fromState", skip_serializing_if = "Option::is_none")]
-    pub from_state: Option<Box<NodeChange>>,
-    #[serde(rename = "toState", skip_serializing_if = "Option::is_none")]
-    pub to_state: Option<Box<NodeChange>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub transition: Option<Arc<BehaviorTransition>>,
+    #[serde(
+        rename = "fromState",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub from_state: Option<Arc<NodeChange>>,
+    #[serde(
+        rename = "toState",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub to_state: Option<Arc<NodeChange>>,
     #[serde(rename = "playsOnce", skip_serializing_if = "Option::is_none")]
     pub plays_once: Option<bool>,
     #[serde(rename = "playsOnceVar", skip_serializing_if = "Option::is_none")]
     pub plays_once_var: Option<bool>,
-    #[serde(rename = "playsOnceVar2", skip_serializing_if = "Option::is_none")]
-    pub plays_once_var2: Option<Box<VariableData>>,
+    #[serde(
+        rename = "playsOnceVar2",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub plays_once_var2: Option<Arc<VariableData>>,
     #[serde(rename = "isDeleted", skip_serializing_if = "Option::is_none")]
     pub is_deleted: Option<bool>,
 }
@@ -17964,12 +18909,24 @@ pub struct MarqueeBehavior {
     pub speed: Option<f64>,
     #[serde(rename = "shouldLoopInfinitely", skip_serializing_if = "Option::is_none")]
     pub should_loop_infinitely: Option<bool>,
-    #[serde(rename = "speedVar", skip_serializing_if = "Option::is_none")]
-    pub speed_var: Option<Box<VariableData>>,
-    #[serde(rename = "shouldLoopInfinitelyVar", skip_serializing_if = "Option::is_none")]
-    pub should_loop_infinitely_var: Option<Box<VariableData>>,
-    #[serde(rename = "pauseOnHover", skip_serializing_if = "Option::is_none")]
-    pub pause_on_hover: Option<Box<VariableData>>,
+    #[serde(
+        rename = "speedVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub speed_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "shouldLoopInfinitelyVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub should_loop_infinitely_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "pauseOnHover",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub pause_on_hover: Option<Arc<VariableData>>,
     #[serde(rename = "isDeleted", skip_serializing_if = "Option::is_none")]
     pub is_deleted: Option<bool>,
 }
@@ -18002,8 +18959,12 @@ impl MarqueeBehavior {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct CodeBehavior {
-    #[serde(rename = "codeComponentId", skip_serializing_if = "Option::is_none")]
-    pub code_component_id: Option<Box<CodeComponentId>>,
+    #[serde(
+        rename = "codeComponentId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub code_component_id: Option<Arc<CodeComponentId>>,
     #[serde(
         rename = "componentPropAssignments",
         skip_serializing_if = "Option::is_none"
@@ -18064,8 +19025,12 @@ impl BehaviorTimingValue {
 pub struct BehaviorPropAssignment {
     #[serde(rename = "propId", skip_serializing_if = "Option::is_none")]
     pub prop_id: Option<String>,
-    #[serde(rename = "timelineReference", skip_serializing_if = "Option::is_none")]
-    pub timeline_reference: Option<Box<BehaviorTimelineReference>>,
+    #[serde(
+        rename = "timelineReference",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub timeline_reference: Option<Arc<BehaviorTimelineReference>>,
     #[serde(rename = "enumValue", skip_serializing_if = "Option::is_none")]
     pub enum_value: Option<String>,
     #[serde(rename = "nodeReference", skip_serializing_if = "Option::is_none")]
@@ -18078,12 +19043,24 @@ pub struct BehaviorPropAssignment {
     pub boolean_value: Option<bool>,
     #[serde(rename = "colorValue", skip_serializing_if = "Option::is_none")]
     pub color_value: Option<Color>,
-    #[serde(rename = "timingValue", skip_serializing_if = "Option::is_none")]
-    pub timing_value: Option<Box<BehaviorTimingValue>>,
-    #[serde(rename = "easingValue", skip_serializing_if = "Option::is_none")]
-    pub easing_value: Option<Box<EasingData>>,
-    #[serde(rename = "variableBinding", skip_serializing_if = "Option::is_none")]
-    pub variable_binding: Option<Box<VariableData>>,
+    #[serde(
+        rename = "timingValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub timing_value: Option<Arc<BehaviorTimingValue>>,
+    #[serde(
+        rename = "easingValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub easing_value: Option<Arc<EasingData>>,
+    #[serde(
+        rename = "variableBinding",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_binding: Option<Arc<VariableData>>,
     #[serde(rename = "vec2Value", skip_serializing_if = "Option::is_none")]
     pub vec2_value: Option<Vector>,
 }
@@ -18184,8 +19161,12 @@ impl CustomEffects {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct CustomEffectData {
-    #[serde(rename = "customEffectId", skip_serializing_if = "Option::is_none")]
-    pub custom_effect_id: Option<Box<CustomEffectId>>,
+    #[serde(
+        rename = "customEffectId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub custom_effect_id: Option<Arc<CustomEffectId>>,
 }
 impl CustomEffectData {
     /// Sets every field `other` sets to `other`'s value.
@@ -18249,10 +19230,18 @@ impl LinkBehavior {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct VariableIdOrVariableOverrideId {
-    #[serde(rename = "variableId", skip_serializing_if = "Option::is_none")]
-    pub variable_id: Option<Box<VariableID>>,
-    #[serde(rename = "variableOverrideId", skip_serializing_if = "Option::is_none")]
-    pub variable_override_id: Option<Box<VariableOverrideId>>,
+    #[serde(
+        rename = "variableId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_id: Option<Arc<VariableID>>,
+    #[serde(
+        rename = "variableOverrideId",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub variable_override_id: Option<Arc<VariableOverrideId>>,
 }
 impl VariableIdOrVariableOverrideId {
     /// Sets every field `other` sets to `other`'s value.
@@ -18268,8 +19257,12 @@ impl VariableIdOrVariableOverrideId {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct SlideThemeData {
-    #[serde(rename = "themeID", skip_serializing_if = "Option::is_none")]
-    pub theme_id: Option<Box<ThemeID>>,
+    #[serde(
+        rename = "themeID",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub theme_id: Option<Arc<ThemeID>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
 }
@@ -18467,8 +19460,8 @@ impl NodeChatCompressionState {
 pub struct AIChatContentPart {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub r#type: Option<AIChatContentPartType>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<AIChatContentPartAnyValue>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<AIChatContentPartAnyValue>>,
 }
 impl AIChatContentPart {
     /// Sets every field `other` sets to `other`'s value.
@@ -18847,8 +19840,8 @@ impl ImageImportMap {
 pub struct ImageImport {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub image: Option<Box<Image>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub image: Option<Arc<Image>>,
 }
 impl ImageImport {
     /// Sets every field `other` sets to `other`'s value.
@@ -19037,10 +20030,18 @@ impl PlaybackPingPongStyle {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct PlaybackStyleAnyValue {
-    #[serde(rename = "loopValue", skip_serializing_if = "Option::is_none")]
-    pub loop_value: Option<Box<PlaybackLoopStyle>>,
-    #[serde(rename = "pingPongValue", skip_serializing_if = "Option::is_none")]
-    pub ping_pong_value: Option<Box<PlaybackPingPongStyle>>,
+    #[serde(
+        rename = "loopValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub loop_value: Option<Arc<PlaybackLoopStyle>>,
+    #[serde(
+        rename = "pingPongValue",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub ping_pong_value: Option<Arc<PlaybackPingPongStyle>>,
 }
 impl PlaybackStyleAnyValue {
     /// Sets every field `other` sets to `other`'s value.
@@ -19058,8 +20059,8 @@ impl PlaybackStyleAnyValue {
 pub struct PlaybackStyleData {
     #[serde(rename = "styleType", skip_serializing_if = "Option::is_none")]
     pub style_type: Option<PlaybackStyle>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Box<PlaybackStyleAnyValue>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "shared")]
+    pub value: Option<Arc<PlaybackStyleAnyValue>>,
 }
 impl PlaybackStyleData {
     /// Sets every field `other` sets to `other`'s value.
@@ -19136,10 +20137,18 @@ pub struct AudioFill {
     pub time_signature_denominator: Option<u32>,
     #[serde(rename = "beatConfidence", skip_serializing_if = "Option::is_none")]
     pub beat_confidence: Option<f64>,
-    #[serde(rename = "volumeVar", skip_serializing_if = "Option::is_none")]
-    pub volume_var: Option<Box<VariableData>>,
-    #[serde(rename = "timelineOffsetVar", skip_serializing_if = "Option::is_none")]
-    pub timeline_offset_var: Option<Box<VariableData>>,
+    #[serde(
+        rename = "volumeVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub volume_var: Option<Arc<VariableData>>,
+    #[serde(
+        rename = "timelineOffsetVar",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "shared"
+    )]
+    pub timeline_offset_var: Option<Arc<VariableData>>,
 }
 impl AudioFill {
     /// Sets every field `other` sets to `other`'s value.

@@ -85,6 +85,7 @@
   "figJamFileType": "FigJam panosu",
   "figmaSlidesFileType": "Figma Slides sunumu",
   "preparationDrawingComponents": "Bileşenler çiziliyor",
+  "preparationProgress": "{completed} / {total}",
   "replaceChangedFile": "“{name}” diskte değişti. Üzerine yazılsın mı?",
   "replaceChangedFileDescription": "Bu dosyayı açtıktan sonra başka bir program onu değiştirdi. Üzerine yazarsanız o değişiklikler, yeniden yüklerseniz sizin değişiklikleriniz kaybolur.",
   "replaceFile": "Üzerine yaz",

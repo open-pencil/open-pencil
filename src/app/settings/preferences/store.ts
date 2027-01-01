@@ -439,6 +439,7 @@ export const appPreferences = useLocalStorage<AppPreferences>(
 function stored(): AppPreferences {
   return toRaw(appPreferences.value)
 }
+export { stored as storedPreferences }
 
 export function updateAnimationPreference(animations: AnimationPreference): void {
   appPreferences.value = {
@@ -581,14 +582,13 @@ export function updateStartupUpdateCheck(checkOnStartup: boolean): void {
 
 export function updateUpdateChannel(channel: UpdateChannelPreference): void {
   appPreferences.value = {
-    ...appPreferences.value,
-    updates: { ...appPreferences.value.updates, channel }
+    ...stored(),
+    updates: { ...stored().updates, channel }
   }
 }
 
 export function updatePromptPreferences(changes: Partial<PromptPreferences>): void {
-  // Raw, so the stored value holds plain objects rather than reactive views of them.
-  const current = toRaw(appPreferences.value)
+  const current = stored()
   appPreferences.value = {
     ...current,
     prompts: { ...current.prompts, design: { ...current.prompts.design }, ...changes }
