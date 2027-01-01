@@ -7,6 +7,8 @@ import { exportFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { heldInstances } from '@open-pencil/test-support/heap'
+import { HEAVY_TEST_TIMEOUT_MS } from '@open-pencil/test-support/heavy'
 
 import { parseFigFileViaWorker } from '#core/io/formats/fig/read'
 import { serializeSceneGraph, deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
@@ -18,6 +20,7 @@ import {
 import { applyFigPopulationDelta } from '#core/kiwi/fig/population/delta'
 import {
   registerReaderRecovery,
+  releaseReaderRecovery,
   updateReaderRecovery,
   recoverReaderPage
 } from '#core/kiwi/fig/session/document-state'
@@ -172,3 +175,28 @@ test('a worker-opened document tells the layers its unloaded pages build from an
     releaseFigPopulationWorker(graph)
   }
 }, 20000)
+
+test(
+  'a document kept after its reader is released does not hold the archive',
+  async () => {
+    await initCodec()
+    class ReleasedArchive {
+      readonly marker = true
+    }
+    const source = new SceneGraph()
+    source.addPage('Second')
+    const bytes = (await exportFigFile(source)).slice().buffer
+    const checkpoint = openReaderSession(bytes, 'first-page').checkpoint()
+    const graph = new SceneGraph()
+    registerReaderRecovery(
+      graph,
+      Object.assign(bytes.slice(), { marker: new ReleasedArchive() }),
+      checkpoint
+    )
+    releaseReaderRecovery(graph)
+
+    expect([...heldInstances('SceneGraph', ['ReleasedArchive'])]).toEqual([])
+    expect(graph.isNeededByUnloadedLayers('1:1')).toBe(false)
+  },
+  HEAVY_TEST_TIMEOUT_MS
+)

@@ -46,10 +46,11 @@ export function registerReaderWorkerStop(graph: SceneGraph, stop: () => void): v
   workerStops.set(graph, stop)
 }
 
+/** Asks the state by its graph: a question holding the state would keep a released archive. */
 function registerState(graph: SceneGraph, state: ReaderState): void {
   states.set(graph, state)
   graph.isNeededByUnloadedLayers = (componentId) => {
-    const needed = unloadedNeeds(state)
+    const needed = unloadedNeeds(states.get(graph))
     return needed.size > 0 && holdsNeeded(graph, componentId, needed)
   }
 }
@@ -77,11 +78,11 @@ function holdsNeeded(graph: SceneGraph, id: string, needed: ReadonlySet<string>)
  * ID, which is their record's GUID. A load would read one deleted for good back from the file,
  * without what was edited since it opened.
  */
-function unloadedNeeds(state: ReaderState): ReadonlySet<string> {
-  const { session, checkpoint, componentNeeds } = state
-  if (!componentNeeds) {
+function unloadedNeeds(state: ReaderState | undefined): ReadonlySet<string> {
+  if (!state?.componentNeeds) {
     return new Set()
   }
+  const { session, checkpoint, componentNeeds } = state
   const loaded = session?.loadedPageIds ?? new Set(checkpoint?.loadedPageIds)
   if (state.neededUnloaded?.loadedPages !== loaded.size) {
     const ids = neededByUnloadedPages(componentNeeds, loaded)
