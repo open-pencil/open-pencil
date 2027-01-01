@@ -32,26 +32,6 @@ type Alignment =
   | 'tidyUp'
   | 'distributeHorizontal'
   | 'distributeVertical'
-  | 'distributeLeft'
-  | 'distributeHorizontalCenters'
-  | 'distributeRight'
-  | 'distributeTop'
-  | 'distributeVerticalCenters'
-  | 'distributeBottom'
-
-const ALIGNMENT_COMMANDS = [
-  'tidyUp',
-  'distributeHorizontal',
-  'distributeVertical',
-  'distributeLeft',
-  'distributeHorizontalCenters',
-  'distributeRight',
-  'distributeTop',
-  'distributeVerticalCenters',
-  'distributeBottom'
-] as const
-
-type AlignmentCommand = (typeof ALIGNMENT_COMMANDS)[number]
 
 const ALIGNMENTS = {
   left: ['horizontal', 'min'],
@@ -69,18 +49,14 @@ const options = computed<ToolbarOption<Alignment>[]>(() => [
   { value: 'top', label: panels.value.alignTop, icon: IconAlignStartHorizontal },
   { value: 'centerY', label: panels.value.alignCenterVertically, icon: IconAlignCenterHorizontal },
   { value: 'bottom', label: panels.value.alignBottom, icon: IconAlignEndHorizontal },
-  ...ALIGNMENT_COMMANDS.flatMap((id) => {
+  ...(['tidyUp', 'distributeHorizontal', 'distributeVertical'] as const).flatMap((id) => {
     const command = getCommand(`selection.${id}`)
     return command.enabled.value ? [{ value: id, label: command.label }] : []
   })
 ])
 
-function isAlignmentCommand(value: Alignment): value is AlignmentCommand {
-  return ALIGNMENT_COMMANDS.some((command) => command === value)
-}
-
 function align(value: Alignment) {
-  if (isAlignmentCommand(value)) {
+  if (value === 'tidyUp' || value === 'distributeHorizontal' || value === 'distributeVertical') {
     runCommand(`selection.${value}`)
     return
   }
@@ -97,7 +73,7 @@ function align(value: Alignment) {
     <ToolbarOptions :label="panels.alignment" :options="options" :selected="null" @select="align" />
   </ToolbarMenu>
   <IconButton
-    v-if="getCommand('selection.wrapInSection').enabled"
+    v-if="getCommand('selection.wrapInSection').enabled.value"
     size="md"
     :label="getCommand('selection.wrapInSection').label"
     data-property="toolbar-wrap-section"

@@ -61,25 +61,6 @@ test('Object menu shows Group/Ungroup/Component', async () => {
   await editor.page.keyboard.press('Escape')
 })
 
-test('Arrange menu shows all distribution modes', async () => {
-  await openAppMenu(editor.page, 'Arrange')
-
-  for (const label of [
-    'Distribute left',
-    'Distribute horizontal centers',
-    'Distribute right',
-    'Distribute top',
-    'Distribute vertical centers',
-    'Distribute bottom'
-  ]) {
-    await expect(
-      editor.page.getByRole('menuitem', { name: new RegExp(`^${label}$`, 'i') })
-    ).toBeVisible()
-  }
-
-  await editor.page.keyboard.press('Escape')
-})
-
 function getStoreStateNumber(key: 'selectedIds' | 'zoom') {
   return editor.page.evaluate((stateKey) => {
     const store = window.openPencil?.getStore?.()

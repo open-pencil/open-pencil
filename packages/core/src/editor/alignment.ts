@@ -9,7 +9,13 @@ import { compareCodeUnits } from '@open-pencil/std/strings'
 
 import { createArrangeActions } from '#core/editor/alignment/arrange'
 import { createFlipRotateActions } from '#core/editor/alignment/flip-rotate'
-import { packPositions, tidyPositions, type PlacedBox } from '#core/editor/alignment/tidy'
+import {
+  distributePositions,
+  packPositions,
+  tidyPositions,
+  type DistributionAnchor,
+  type PlacedBox
+} from '#core/editor/alignment/tidy'
 
 import { collectNodePositions, commitPositionChange } from './history/position'
 import type { EditorContext } from './types'
@@ -88,92 +94,12 @@ function parentLocalDelta(ctx: EditorContext, node: SceneNode, worldDelta: Vecto
   return { x: target.x - origin.x, y: target.y - origin.y }
 }
 
-export type DistributionMode = 'spacing' | 'start' | 'center' | 'end'
-type AnchorDistributionMode = Exclude<DistributionMode, 'spacing'>
-
-function distributionAnchor(
-  bounds: { boundX: number; boundY: number; width: number; height: number },
-  axis: 'horizontal' | 'vertical',
-  mode: AnchorDistributionMode
-): number {
-  const coordinate = axis === 'horizontal' ? bounds.boundX : bounds.boundY
-  const size = axis === 'horizontal' ? bounds.width : bounds.height
-  if (mode === 'start') return coordinate
-  if (mode === 'center') return coordinate + size / 2
-  return coordinate + size
-}
-
-function nodeDepth(ctx: EditorContext, node: SceneNode): number {
-  let depth = 0
-  let parentId = node.parentId
-  while (parentId) {
-    depth++
-    parentId = ctx.graph.getNode(parentId)?.parentId ?? null
-  }
-  return depth
-}
-
-function distributeAnchoredNodes(
-  ctx: EditorContext,
-  nodes: SceneNode[],
-  axis: 'horizontal' | 'vertical',
-  mode: AnchorDistributionMode,
-  bounds: Map<string, ReturnType<typeof getAbsolutePositionFull>>
-) {
-  const sorted = [...nodes].sort((a, b) => {
-    const aBounds = bounds.get(a.id)
-    const bBounds = bounds.get(b.id)
-    if (!aBounds || !bBounds) return compareCodeUnits(a.id, b.id)
-    const aAnchor = distributionAnchor(aBounds, axis, mode)
-    const bAnchor = distributionAnchor(bBounds, axis, mode)
-    return aAnchor - bAnchor || compareCodeUnits(a.id, b.id)
-  })
-  const first = sorted[0]
-  const last = sorted.at(-1)
-  if (!last) return
-
-  const firstBounds = bounds.get(first.id)
-  const lastBounds = bounds.get(last.id)
-  if (!firstBounds || !lastBounds) return
-
-  const start = distributionAnchor(firstBounds, axis, mode)
-  const end = distributionAnchor(lastBounds, axis, mode)
-  const step = (end - start) / (sorted.length - 1)
-  const targets = new Map(sorted.map((node, index) => [node.id, start + step * index] as const))
-  const depths = new Map(nodes.map((node) => [node.id, nodeDepth(ctx, node)] as const))
-
-  for (const node of sorted.toSorted((a, b) => (depths.get(a.id) ?? 0) - (depths.get(b.id) ?? 0))) {
-    const liveNode = ctx.graph.getNode(node.id)
-    const target = targets.get(node.id)
-    if (!liveNode || target == null) continue
-    const liveBounds = getAbsolutePositionFull(liveNode, ctx.graph)
-    const distance = target - distributionAnchor(liveBounds, axis, mode)
-    const localDelta = parentLocalDelta(
-      ctx,
-      liveNode,
-      axis === 'horizontal' ? { x: distance, y: 0 } : { x: 0, y: distance }
-    )
-    if (!localDelta) continue
-    ctx.graph.updateNode(node.id, {
-      x: liveNode.x + localDelta.x,
-      y: liveNode.y + localDelta.y
-    })
-  }
-}
-
 function distributeMultipleNodes(
   ctx: EditorContext,
   nodes: SceneNode[],
-  axis: 'horizontal' | 'vertical',
-  mode: DistributionMode
+  axis: 'horizontal' | 'vertical'
 ) {
   const bounds = new Map(nodes.map((node) => [node.id, getAbsolutePositionFull(node, ctx.graph)]))
-
-  if (mode !== 'spacing') {
-    distributeAnchoredNodes(ctx, nodes, axis, mode, bounds)
-    return
-  }
-
   const coordinate = axis === 'horizontal' ? 'boundX' : 'boundY'
   const size = axis === 'horizontal' ? 'width' : 'height'
   const sorted = [...nodes].sort((a, b) => {
@@ -342,21 +268,26 @@ export function createAlignmentActions(ctx: EditorContext) {
     ctx.requestRender()
   }
 
+  /** Spaces layers evenly: the gaps between them, or the same edge or middle of each. */
   function distributeNodes(
     nodeIds: string[],
     axis: 'horizontal' | 'vertical',
-    mode: DistributionMode = 'spacing'
+    mode: 'spacing' | DistributionAnchor = 'spacing'
   ) {
     const nodes = nodeIds
       .map((id) => ctx.graph.getNode(id))
       .filter((node): node is SceneNode => node != null)
     if (!canDistributeNodes(nodeIds)) return
+    if (mode !== 'spacing') {
+      placeBoxes(nodeIds, 'Distribute', (boxes) => distributePositions(boxes, axis, mode))
+      return
+    }
 
     const originals = collectNodePositions(
       ctx,
       nodes.map((node) => node.id)
     )
-    distributeMultipleNodes(ctx, nodes, axis, mode)
+    distributeMultipleNodes(ctx, nodes, axis)
     commitPositionChange(ctx, 'Distribute', originals)
     ctx.requestRender()
   }

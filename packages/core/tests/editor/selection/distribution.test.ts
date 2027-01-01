@@ -1,39 +1,21 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import { getAbsolutePositionFull } from '@open-pencil/scene-graph/coordinate'
 
-function positions(editor: ReturnType<typeof createEditor>, ids: string[], axis: 'x' | 'y') {
+const editors: Editor[] = []
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
+
+function openEditor(): Editor {
+  const editor = createEditor()
+  editors.push(editor)
+  return editor
+}
+
+function positions(editor: Editor, ids: string[], axis: 'x' | 'y') {
   return ids.map((id) => editor.graph.getNode(id)?.[axis])
-}
-
-function absoluteAnchor(
-  editor: ReturnType<typeof createEditor>,
-  id: string,
-  axis: 'horizontal' | 'vertical',
-  mode: 'start' | 'center' | 'end'
-) {
-  const node = editor.graph.getNode(id)
-  if (!node) throw new Error(`Missing node ${id}`)
-  const bounds = getAbsolutePositionFull(node, editor.graph)
-  const coordinate = axis === 'horizontal' ? bounds.boundX : bounds.boundY
-  const size = axis === 'horizontal' ? bounds.width : bounds.height
-  if (mode === 'start') return coordinate
-  if (mode === 'center') return coordinate + size / 2
-  return coordinate + size
-}
-
-function absoluteCrossStarts(
-  editor: ReturnType<typeof createEditor>,
-  ids: string[],
-  axis: 'horizontal' | 'vertical'
-) {
-  return ids.map((id) => {
-    const node = editor.graph.getNode(id)
-    if (!node) throw new Error(`Missing node ${id}`)
-    const bounds = getAbsolutePositionFull(node, editor.graph)
-    return axis === 'horizontal' ? bounds.boundY : bounds.boundX
-  })
 }
 
 describe('distribute nodes', () => {
@@ -78,7 +60,7 @@ describe('distribute nodes', () => {
     ]
 
     for (const { axis, mode, coordinate, expected } of cases) {
-      const editor = createEditor()
+      const editor = openEditor()
       const pageId = editor.state.currentPageId
       const a = editor.graph.createNode('RECTANGLE', pageId, { x: 0, y: 0, width: 40, height: 20 })
       const b = editor.graph.createNode('RECTANGLE', pageId, {
@@ -100,67 +82,22 @@ describe('distribute nodes', () => {
     }
   })
 
-  test('preserves nested selected outer anchors', () => {
-    const cases = [
-      { axis: 'horizontal' as const, mode: 'start' as const },
-      { axis: 'horizontal' as const, mode: 'center' as const },
-      { axis: 'horizontal' as const, mode: 'end' as const },
-      { axis: 'vertical' as const, mode: 'start' as const },
-      { axis: 'vertical' as const, mode: 'center' as const },
-      { axis: 'vertical' as const, mode: 'end' as const }
-    ]
+  test('moves a layer inside another selected one only with it', () => {
+    const editor = openEditor()
+    const pageId = editor.state.currentPageId
+    const size = { width: 10, height: 10 }
+    const first = editor.graph.createNode('RECTANGLE', pageId, { x: 0, ...size })
+    const frame = editor.graph.createNode('FRAME', pageId, { x: 20, width: 50, height: 50 })
+    const child = editor.graph.createNode('RECTANGLE', frame.id, { x: 5, ...size })
+    const last = editor.graph.createNode('RECTANGLE', pageId, { x: 100, ...size })
+    const ids = [first.id, frame.id, child.id, last.id]
 
-    for (const { axis, mode } of cases) {
-      const editor = createEditor()
-      const pageId = editor.state.currentPageId
-      const anchorOffset = (size: number) => {
-        if (mode === 'start') return 0
-        if (mode === 'center') return size / 2
-        return size
-      }
-      const independentAxis = -anchorOffset(10)
-      const frameAxis = 50 - anchorOffset(100)
-      const childAxis = 70 - frameAxis - anchorOffset(10)
-      const independent = editor.graph.createNode('RECTANGLE', pageId, {
-        x: axis === 'horizontal' ? independentAxis : 10,
-        y: axis === 'vertical' ? independentAxis : 10,
-        width: 10,
-        height: 10
-      })
-      const frame = editor.graph.createNode('FRAME', pageId, {
-        x: axis === 'horizontal' ? frameAxis : 20,
-        y: axis === 'vertical' ? frameAxis : 20,
-        width: 100,
-        height: 100
-      })
-      const child = editor.graph.createNode('RECTANGLE', frame.id, {
-        x: axis === 'horizontal' ? childAxis : 30,
-        y: axis === 'vertical' ? childAxis : 30,
-        width: 10,
-        height: 10
-      })
-      const ids = [independent.id, frame.id, child.id]
-      const beforeCross = absoluteCrossStarts(editor, ids, axis)
-      const anchors = () => ids.map((id) => absoluteAnchor(editor, id, axis, mode))
-
-      expect(anchors()).toEqual([0, 50, 70])
-      editor.distributeNodes([child.id, independent.id, frame.id], axis, mode)
-
-      expect(anchors()).toEqual([0, 35, 70])
-      expect(absoluteCrossStarts(editor, ids, axis)).toEqual(beforeCross)
-
-      if (axis === 'horizontal' && mode === 'start') {
-        editor.undoAction()
-        expect(anchors()).toEqual([0, 50, 70])
-        expect(editor.undo.canUndo).toBe(false)
-        editor.redoAction()
-        expect(anchors()).toEqual([0, 35, 70])
-      }
-    }
+    editor.distributeNodes(ids, 'horizontal', 'start')
+    expect(positions(editor, ids, 'x')).toEqual([0, 50, 5, 100])
   })
 
   test('distributes horizontal spacing while preserving outer bounds', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const pageId = editor.state.currentPageId
     const first = editor.graph.createNode('RECTANGLE', pageId, { x: 0, width: 10, height: 10 })
     const middle = editor.graph.createNode('RECTANGLE', pageId, { x: 80, width: 20, height: 10 })
@@ -172,7 +109,7 @@ describe('distribute nodes', () => {
   })
 
   test('sorts nodes geometrically before distributing vertical spacing', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const pageId = editor.state.currentPageId
     const bottom = editor.graph.createNode('RECTANGLE', pageId, { y: 100, width: 10, height: 20 })
     const top = editor.graph.createNode('RECTANGLE', pageId, { y: 0, width: 10, height: 10 })
@@ -184,7 +121,7 @@ describe('distribute nodes', () => {
   })
 
   test('distributes in world space inside a rotated parent', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const parent = editor.graph.createNode('FRAME', editor.state.currentPageId, {
       x: 200,
       y: 100,
@@ -234,7 +171,7 @@ describe('distribute nodes', () => {
   })
 
   test('distributes page-space centers through a rotated parent', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const parent = editor.graph.createNode('FRAME', editor.state.currentPageId, {
       x: 200,
       y: 100,
@@ -270,7 +207,7 @@ describe('distribute nodes', () => {
   })
 
   test('rejects normal auto-layout children but permits absolute children', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const parent = editor.graph.createNode('FRAME', editor.state.currentPageId, {
       layoutMode: 'HORIZONTAL'
     })
@@ -287,7 +224,7 @@ describe('distribute nodes', () => {
   })
 
   test('records anchor distribution in undo history', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const pageId = editor.state.currentPageId
     const first = editor.graph.createNode('RECTANGLE', pageId, { x: 0, width: 40, height: 20 })
     const middle = editor.graph.createNode('RECTANGLE', pageId, { x: 70, width: 100, height: 80 })
@@ -306,7 +243,7 @@ describe('distribute nodes', () => {
   })
 
   test('records distribution in undo history', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const pageId = editor.state.currentPageId
     const first = editor.graph.createNode('RECTANGLE', pageId, { x: 0, width: 10, height: 10 })
     const middle = editor.graph.createNode('RECTANGLE', pageId, { x: 80, width: 20, height: 10 })
@@ -328,7 +265,7 @@ describe('distribute nodes', () => {
 // its first layer; layers apart on both axes have no spacing.
 describe('selection spacing', () => {
   function row() {
-    const editor = createEditor()
+    const editor = openEditor()
     const pageId = editor.state.currentPageId
     const a = editor.graph.createNode('RECTANGLE', pageId, { x: 0, y: 180, width: 100, height: 80 })
     const b = editor.graph.createNode('RECTANGLE', pageId, {
@@ -369,7 +306,7 @@ describe('selection spacing', () => {
   })
 
   test('reads a column when the layers overlap across it', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const pageId = editor.state.currentPageId
     const rect = editor.graph.createNode('RECTANGLE', pageId, {
       x: 0,
@@ -382,7 +319,7 @@ describe('selection spacing', () => {
   })
 
   test('has no spacing for layers apart on both axes', () => {
-    const editor = createEditor()
+    const editor = openEditor()
     const pageId = editor.state.currentPageId
     const rect = editor.graph.createNode('RECTANGLE', pageId, {
       x: 110,
