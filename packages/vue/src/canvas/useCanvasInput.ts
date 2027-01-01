@@ -24,10 +24,7 @@ import { createTransformInputActions } from '#vue/canvas/transform/actions'
 import { finishMarquee } from '#vue/canvas/transform/marquee'
 import { commitRotationDrag } from '#vue/canvas/transform/rotation'
 import { handleNodeEditPointerUp, updateNodeEditHover } from '#vue/canvas/vector-input/input'
-import { isEditing } from '#vue/editor/keyboard/focus'
-import { overlayHoldsKeys } from '#vue/editor/keyboard/overlays'
 import { useActiveWindow } from '#vue/lifecycle/active-window'
-import { useOpenOverlays } from '#vue/lifecycle/overlays'
 import { resolveAutoLayoutHover } from '#vue/shared/input/auto-layout/hover'
 import { createClickCounter } from '#vue/shared/input/click-count'
 import { refreshConnectorDrag } from '#vue/shared/input/connector/draw'
@@ -431,7 +428,6 @@ export function useCanvasInput(
 
   // Keys reach this canvas only while its tab is in front.
   const activeWindow = useActiveWindow()
-  const overlays = useOpenOverlays()
   useEventListener(canvasRef, 'pointerdown', onPointerDown)
   useEventListener(canvasRef, 'pointerup', onPointerUp)
   useEventListener(canvasRef, 'pointercancel', onPointerCancel)
@@ -439,16 +435,7 @@ export function useCanvasInput(
   useEventListener(canvasRef, 'mousedown', onMouseDown)
   useEventListener(canvasRef, 'mousemove', onMouseMove)
   useEventListener(activeWindow, 'keydown', (event: KeyboardEvent) => {
-    // Guide deletion listens on the window separately from the editor's shortcut guard.
-    if (
-      editor.state.guides.selected &&
-      isEnabled() &&
-      !event.isComposing &&
-      !isEditing(event) &&
-      !overlayHoldsKeys(event, overlays) &&
-      guideInput.deleteSelected(event)
-    )
-      return
+    if (isEnabled() && guideInput.deleteSelected(event)) return
     updateModifier(event.code, true, event.altKey)
     refreshConnectorDrag(drag.value, lastPointer.value, event, editor)
   })
