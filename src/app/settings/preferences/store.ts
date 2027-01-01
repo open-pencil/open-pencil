@@ -255,7 +255,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   editing: {
     snapping: { ...DEFAULT_SNAPPING_PREFERENCES }
   },
-  navigation: { zoomSpeed: 1, scrubbyZoom: true, showMinimap: true },
+  navigation: { zoomSpeed: 1, scrubbyZoom: false, showMinimap: true },
   designCheck: { showOnCanvas: false, preset: 'recommended', disabledRules: [] },
   comments: {
     showOnCanvas: true,

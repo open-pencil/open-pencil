@@ -125,14 +125,16 @@ describe('parseAppPreferences', () => {
     }
   })
 
-  test('enables scrubby zoom by default unless turned off in stored preferences', () => {
-    expect(DEFAULT_APP_PREFERENCES.navigation.scrubbyZoom).toBe(true)
-    expect(parseAppPreferences({}).navigation.scrubbyZoom).toBe(true)
-    expect(parseAppPreferences({ navigation: { scrubbyZoom: false } }).navigation.scrubbyZoom).toBe(
-      false
+  test('keeps scrubby zoom off unless turned on in stored preferences', () => {
+    expect(DEFAULT_APP_PREFERENCES.navigation.scrubbyZoom).toBe(false)
+    expect(parseAppPreferences({}).navigation.scrubbyZoom).toBe(false)
+    expect(parseAppPreferences({ navigation: { scrubbyZoom: true } }).navigation.scrubbyZoom).toBe(
+      true
     )
-    for (const scrubbyZoom of [undefined, null, 'false', 0, 1]) {
-      expect(parseAppPreferences({ navigation: { scrubbyZoom } }).navigation.scrubbyZoom).toBe(true)
+    for (const scrubbyZoom of [undefined, null, 'true', 0, 1]) {
+      expect(parseAppPreferences({ navigation: { scrubbyZoom } }).navigation.scrubbyZoom).toBe(
+        false
+      )
     }
   })
 

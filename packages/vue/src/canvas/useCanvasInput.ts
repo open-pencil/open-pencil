@@ -56,7 +56,7 @@ export function useCanvasInput(
   onActivate?: () => void,
   isEnabled: () => boolean = () => true,
   zoomSpeed: () => number = () => 1,
-  scrubbyZoom: () => boolean = () => true
+  scrubbyZoom: () => boolean = () => false
 ) {
   const drag = ref<DragState | null>(null)
   const profile = () => resolveEditorProfile(editor.state)
