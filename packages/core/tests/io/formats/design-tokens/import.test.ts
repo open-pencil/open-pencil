@@ -274,6 +274,26 @@ describe('reading token files', () => {
     ])
   })
 
+  test("a Tokens Studio folder's $metadata.json is not a mode of the sets no theme uses", () => {
+    const bundle = readDesignTokens(
+      files({
+        'tokens/$metadata.json': { tokenSetOrder: ['day', 'extra'] },
+        'tokens/$themes.json': [{ name: 'Light', selectedTokenSets: { day: 'enabled' } }],
+        'tokens/day.json': { gap: { $type: 'number', $value: 4 } },
+        'tokens/extra.json': { unit: { $type: 'number', $value: 8 } }
+      })
+    )
+
+    expect(bundle.issues).toEqual([])
+    expect(
+      bundle.collections.map(({ name, modes }) => [name, modes.map((mode) => mode.name)])
+    ).toEqual([
+      ['Themes', ['Light']],
+      ['tokens', ['extra']]
+    ])
+    expect(bundle.collections[1].modes[0].isDefault).toBe(true)
+  })
+
   test('reports an invalid standalone theme without losing other token files', () => {
     const bundle = readDesignTokens(
       files({ '$themes.json': [42], 'ok.json': { gap: { $type: 'number', $value: 4 } } })

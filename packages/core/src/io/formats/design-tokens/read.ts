@@ -154,6 +154,11 @@ function isThemesFile(path: string): boolean {
   return basename(path).toLowerCase() === '$themes.json'
 }
 
+/** Tokens Studio's `$metadata.json`, which lists the sets beside it and holds no tokens. */
+function isMetadataFile(path: string): boolean {
+  return basename(path).toLowerCase() === '$metadata.json'
+}
+
 /** The folder a picked file sits in, or `''` for a file picked on its own. */
 function folderOf(path: string): string {
   const folder = dirname(path)
@@ -359,6 +364,7 @@ export function readDesignTokens(
   const reader: Reader = { documents: new Map(), used: new Set(), issues: [] }
   for (const file of files) {
     const path = pickedPath(file.path)
+    if (isMetadataFile(path)) continue
     const schema = isThemesFile(path) ? themesFileSchema : documentSchema
     const result = v.safeParse(schema, file.text)
     if (result.success) reader.documents.set(path, result.output)
