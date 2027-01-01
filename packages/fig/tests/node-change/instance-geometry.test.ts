@@ -27,11 +27,10 @@ test('a custom text writer receives the export context for instance glyphs', () 
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
   const component = graph.createNode('COMPONENT', page)
-  graph.createNode('TEXT', component.id, { text: 'A' })
+  graph.createNode('TEXT', component.id, { text: 'B' })
   const owner = expectDefined(graph.createInstance(component.id, page))
   const copy = graph.getChildren(owner.id)[0]
   graph.updateNode(copy.id, {
-    text: 'B',
     derivedTextGlyphs: [{ x: 0, y: 12, fontSize: 16, commandsBlob: new Uint8Array([0]) }]
   })
   const blobs = new FigBlobTable()

@@ -5,6 +5,7 @@ import type { GUID } from '@open-pencil/kiwi/fig'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { TEXT_SHAPING_FIELDS } from '@open-pencil/scene-graph/fields'
 import {
+  hasLayerOverride,
   instanceLayerId,
   instanceLayerSource,
   instanceScope,
@@ -138,6 +139,32 @@ const GLYPH_SOURCE_FIELDS = [
   'textAutoResize'
 ] as const
 
+/**
+ * Whether the file gives a copy the characters it shows: its source's, or ones an override, a
+ * text property, or a variable sets. Glyphs for any others would draw over the component's text
+ * once the file is reopened.
+ */
+function savesShownText(graph: SceneGraph, copy: SceneNode, source: SceneNode): boolean {
+  return (
+    copy.text === source.text ||
+    hasLayerOverride(graph, copy, 'text') ||
+    Object.hasOwn(copy.boundVariables, 'text') ||
+    copy.componentPropertyReferences.some(({ field }) => field === 'TEXT')
+  )
+}
+
+/** Whether a copy's glyphs differ from the ones a reader gives it from its component's layer. */
+function drawsOwnGlyphs(graph: SceneGraph, copy: SceneNode): boolean {
+  if (!copy.derivedTextGlyphs?.length) return false
+  const source = instanceLayerSource(graph, copy)
+  if (!source) return true
+  if (!savesShownText(graph, copy, source)) return false
+  return (
+    GLYPH_SOURCE_FIELDS.some((field) => !isEqual(copy[field], source[field])) ||
+    !isEqual(copy.derivedTextGlyphs, source.derivedTextGlyphs)
+  )
+}
+
 /** Derived geometry is a snapshot, not an authored size or position claim. */
 export function snapshotInstanceGeometry(
   graph: SceneGraph,
@@ -174,16 +201,8 @@ export function snapshotInstanceGeometry(
         // An edit clears the glyphs. Even identical characters can wrap differently
         // in the instance, so only inherit a matching layout from the component.
         if (child.derivedTextGlyphs === null) delete entry.derivedTextData
-        else if (savedText && !entry.derivedTextData && child.derivedTextGlyphs.length > 0) {
-          const source = instanceLayerSource(graph, child)
-          if (
-            !source ||
-            GLYPH_SOURCE_FIELDS.some((field) => !isEqual(child[field], source[field])) ||
-            !isEqual(child.derivedTextGlyphs, source.derivedTextGlyphs)
-          ) {
-            entry.derivedTextData = savedText(child)
-          }
-        }
+        else if (savedText && !entry.derivedTextData && drawsOwnGlyphs(graph, child))
+          entry.derivedTextData = savedText(child)
       }
       entries.set(id, entry)
       visit(child)
