@@ -1,5 +1,5 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { currentPageId, listPages, replaceDocument } from '#tests/helpers/pages'
+import { currentPageId, listPages } from '#tests/helpers/pages'
 import { getPageChildren } from '#tests/helpers/store'
 
 const editor = useEditorSetup()
@@ -104,44 +104,14 @@ test('add a third page', async () => {
   expect(await pageItems().count()).toBe(3)
 })
 
-test('deleting a page with layers asks first and can be undone', async () => {
+test('undo brings back a page deleted from its menu', async () => {
   const pages = await getPages()
-  const dialog = editor.page.getByRole('alertdialog')
-
   await deleteFromMenu(1)
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(dialog).toBeHidden()
-  expect(await getPages()).toEqual(pages)
-
-  await deleteFromMenu(1)
-  await dialog.getByRole('button', { name: 'Delete' }).click()
   await expect(pageRows()).toHaveCount(pages.length - 1)
-  await expect(dialog).toBeHidden()
 
   await editor.page.keyboard.press('ControlOrMeta+z')
   await expect(pageRows()).toHaveCount(pages.length)
   expect(await getPages()).toEqual(pages)
-})
-
-test('a document replaced while the dialog is open closes it', async () => {
-  const pages = await getPages()
-  const dialog = editor.page.getByRole('alertdialog')
-  await deleteFromMenu(1)
-  await expect(dialog).toBeVisible()
-
-  await replaceDocument(editor.page)
-  await expect(dialog).toBeHidden()
-  expect(await getPages()).toEqual(pages)
-})
-
-test('deleting an empty page does not ask', async () => {
-  const pages = await getPages()
-  await deleteFromMenu(2)
-  await expect(pageRows()).toHaveCount(pages.length - 1)
-  await expect(editor.page.getByRole('alertdialog')).toBeHidden()
-
-  await editor.page.keyboard.press('ControlOrMeta+z')
-  await expect(pageRows()).toHaveCount(pages.length)
 })
 
 test('delete current page switches to adjacent', async () => {

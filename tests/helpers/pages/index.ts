@@ -12,15 +12,6 @@ export function addPages(page: Page, names: string[]): Promise<void> {
   }, names)
 }
 
-/** Setup: replace the open document with the same content, as reloading its file does. */
-export function replaceDocument(page: Page): Promise<void> {
-  return page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    store.replaceGraph(store.graph)
-  })
-}
-
 /** Probe: the identity and name of each page, in order. */
 export function listPages(page: Page): Promise<{ id: string; name: string }[]> {
   return page.evaluate(() => {

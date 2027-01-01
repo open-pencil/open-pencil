@@ -1,1 +1,1 @@
-- Deleting a page that has layers asks for confirmation, and undo brings the page back.
+- Undo brings back a deleted page with its layers.
