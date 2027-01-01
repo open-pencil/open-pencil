@@ -180,6 +180,16 @@ describe("a stroke beside a vector's regions", () => {
     )
   })
 
+  test('is masked around the path when it lies outside the layer box', () => {
+    const moved = { ...one, vertices: square(100, 0, 20) }
+    const mask = stroked({ align: 'OUTSIDE' }, moved).match(
+      /<mask [^>]* x="(-?\d+)"[^>]* width="(\d+)"/
+    )
+    const [x, width] = [Number(mask?.[1]), Number(mask?.[2])]
+    expect(x).toBeLessThanOrEqual(98)
+    expect(x + width).toBeGreaterThanOrEqual(122)
+  })
+
   test('keeps its own weight on a border they share, as one translucent shape', () => {
     const still = { x: 0, y: 0 }
     const ends = [

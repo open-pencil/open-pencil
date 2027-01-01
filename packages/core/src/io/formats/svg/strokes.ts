@@ -1,5 +1,9 @@
 import type { SceneNode, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
-import { drawsStroke, vectorStrokeMode } from '@open-pencil/scene-graph/geometry'
+import {
+  computeAccurateBounds,
+  drawsStroke,
+  vectorStrokeMode
+} from '@open-pencil/scene-graph/geometry'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import { addStrokeRunToPath, strokeRuns, svgPathSink } from '@open-pencil/scene-graph/paths'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
@@ -170,22 +174,28 @@ export function savedVectorStroke(
   const stroke = node.strokes.find((paint) => isDrawnPaint(paint) && drawsStroke(node, paint))
   const sided = node.type === 'VECTOR' && stroke?.align !== 'CENTER' && !isOpenVector(node)
   if (!sided || !stroke || !outlines?.length) return strokeGeometryElements(node, strokeAttrs)
-  return strokeGeometryElements(node, strokeAttrs, vectorStrokeSide(node, stroke, outlines, ctx))
+  const box = { x: 0, y: 0, width: node.width, height: node.height }
+  return strokeGeometryElements(
+    node,
+    strokeAttrs,
+    vectorStrokeSide(node, box, stroke, outlines, ctx)
+  )
 }
 
-/** The clip or mask that keeps a vector's stroke on its side of `outlines`. */
+/** The clip or mask that keeps a vector's stroke on its side of `outlines`, which `box` holds. */
 function vectorStrokeSide(
   node: SceneNode,
+  box: Rect,
   stroke: Stroke,
   outlines: readonly FillOutline[],
   ctx: SVGExportContext
 ): Attrs {
   const margin = strokeReach(stroke, node)
   const bounds = {
-    x: -margin,
-    y: -margin,
-    width: node.width + margin * 2,
-    height: node.height + margin * 2
+    x: box.x - margin,
+    y: box.y - margin,
+    width: box.width + margin * 2,
+    height: box.height + margin * 2
   }
   return keptToSide(stroke, bounds, outlines, ctx)
 }
@@ -219,7 +229,9 @@ export function sidedRegionStroke(
   if (!stroke || stroke.align === 'CENTER') return null
   if (vectorStrokeMode(node, network, stroke, node.strokeCap) !== 'outline') return null
 
-  const side = vectorStrokeSide(node, stroke, outlines, ctx)
+  // The path, not the layer's box, which an edit of the path may leave behind.
+  const box = computeAccurateBounds(network)
+  const side = vectorStrokeSide(node, box, stroke, outlines, ctx)
   const line = { fill: 'none', ...strokeAttrs, 'stroke-linecap': undefined }
   const doubled = { ...line, 'stroke-width': round(stroke.weight * 2) }
   const shared = borderPath(network, (regions) => regions > 1)
