@@ -145,9 +145,10 @@ function restart() {
   shownSession = session.value
   overlaySessions.clear()
   shownAt.clear()
+  play.restart(startId)
+  // After the run before is left, which keeps where its screen was.
   scrolled.clear()
   lastScrolled.clear()
-  play.restart(startId)
   islandKey.value++
   emit('screen', startId)
 }

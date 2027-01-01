@@ -63,10 +63,8 @@ onDeactivated(leave)
     <AppButton
       size="xs"
       variant="soft"
-      :class="[
-        'absolute top-4 inset-e-4',
-        { 'pointer-events-none opacity-0 focus-visible:opacity-100': !windowed }
-      ]"
+      :data-windowed="windowed || undefined"
+      class="absolute top-4 inset-e-4 not-data-windowed:pointer-events-none not-data-windowed:not-focus-visible:opacity-0"
       @click="leave"
     >
       {{ messages.leaveFullScreen }}

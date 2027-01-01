@@ -1,8 +1,7 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { LinkAction, LinkNavigation } from '@open-pencil/scene-graph/interactions'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
-
-import { solid } from '../paints'
+import { solid } from '@open-pencil/test-support/paints'
 
 const RED = solid(1, 0, 0)
 const GREEN = solid(0, 0.8, 0)

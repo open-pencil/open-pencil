@@ -197,14 +197,22 @@ test('in full screen a link scrolls a long page, and a menu opens beside what op
 test('where the browser refuses full screen, a button leaves the preview', async () => {
   await scenes.build('long')
   await play()
-  await editor.page.evaluate(() => {
-    const refuse = () => Promise.reject(new TypeError('Refused'))
-    for (const name of ['requestFullscreen', 'webkitRequestFullscreen'])
-      Object.defineProperty(Element.prototype, name, { configurable: true, value: refuse })
-  })
-  await editor.page.getByRole('button', { name: 'Preview full screen' }).click()
-  await editor.page.getByRole('button', { name: 'Leave full screen' }).click()
-  await expect(editor.page.getByTestId('full-screen-preview')).toHaveCount(0)
+  // On a closer prototype than the browser's own methods, which deleting brings back.
+  const names = ['requestFullscreen', 'webkitRequestFullscreen']
+  await editor.page.evaluate((refused) => {
+    const value = () => Promise.reject(new TypeError('Refused'))
+    for (const name of refused)
+      Object.defineProperty(HTMLDivElement.prototype, name, { configurable: true, value })
+  }, names)
+  try {
+    await editor.page.getByRole('button', { name: 'Preview full screen' }).click()
+    await editor.page.getByRole('button', { name: 'Leave full screen' }).click()
+    await expect(editor.page.getByTestId('full-screen-preview')).toHaveCount(0)
+  } finally {
+    await editor.page.evaluate((refused) => {
+      for (const name of refused) Reflect.deleteProperty(HTMLDivElement.prototype, name)
+    }, names)
+  }
 })
 
 test('a screen or overlay that is leaving goes nowhere by itself', async () => {

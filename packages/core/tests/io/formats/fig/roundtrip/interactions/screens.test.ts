@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test'
 
 import { open } from '#core-tests/helpers/fig/archive'
-import { layerNamed } from '#core-tests/helpers/fig/patch'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { OverlaySettings } from '@open-pencil/scene-graph/interactions'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 const sheet: OverlaySettings = {
   position: 'BOTTOM_CENTER',
