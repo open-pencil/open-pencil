@@ -2,7 +2,7 @@
 //! collection, what its variables resolve to there, which fields instances override on it, and
 //! whether Figma's saved size for it still holds.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -26,8 +26,7 @@ pub(super) struct Context<'a> {
     /// saved size is asked about.
     under: RefCell<HashMap<RecordId, Rc<HashSet<Id>>>>,
     laid_out: RefCell<HashMap<RecordId, Rc<HashMap<Id, Id>>>>,
-    /// The document's blobs, read when a layer first asks for one; none where they cannot be.
-    blobs: OnceCell<Option<Blobs<'a>>>,
+    pub(super) blobs: &'a Blobs<'a>,
     pub(super) layers: TiVec<OccurrenceId, Layer>,
 }
 
@@ -35,6 +34,7 @@ impl<'a> Context<'a> {
     pub(super) fn new(
         records: &'a Records<'a>,
         variables: &'a Variables,
+        blobs: &'a Blobs<'a>,
         layers: TiVec<OccurrenceId, Layer>,
     ) -> Self {
         Self {
@@ -43,15 +43,9 @@ impl<'a> Context<'a> {
             records,
             under: RefCell::default(),
             laid_out: RefCell::default(),
-            blobs: OnceCell::new(),
+            blobs,
             layers,
         }
-    }
-
-    pub(super) fn blobs(&self) -> Option<&Blobs<'a>> {
-        self.blobs
-            .get_or_init(|| self.document.blobs().ok())
-            .as_ref()
     }
 
     pub(super) fn layer(&self, occurrence: OccurrenceId) -> &Layer {
