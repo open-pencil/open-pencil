@@ -27,7 +27,8 @@ function duplicates(bytes: Uint8Array): string[] {
     resources: [],
     slotContent: [],
     blobs: [],
-    imageHashes: []
+    imageHashes: [],
+    componentNeeds: { pageIds: [], targets: new Map() }
   }).duplicateResources
 }
 

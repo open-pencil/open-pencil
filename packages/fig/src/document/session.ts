@@ -14,6 +14,7 @@ import { createSavedVariants, type SavedVariant } from './component/set-variants
 import type { SceneDependencyClosure } from './dependency-closure'
 import { keepContainerOrder, loadPageTransaction } from './load-transaction'
 import {
+  isComponentBuilt,
   materializeReader,
   withArchiveMedia,
   type AssemblyState,
@@ -140,7 +141,7 @@ export function createFigDocumentSession(
   const savedVariants = createSavedVariants({
     sets: () => archive.reader.componentSetVariants,
     layerOf: () => state.sources,
-    isBuilt: (id) => state.components.has(id),
+    isBuilt: (id) => isComponentBuilt(state, id),
     header: (id) => archive.reader.recordHeader(id)
   })
   /** The page a record sits on in the file. */
@@ -189,7 +190,7 @@ export function createFigDocumentSession(
     accept: () => void = () => undefined,
     onProgress?: () => void
   ): boolean => {
-    const pending = ids.filter((id) => !state.components.has(id))
+    const pending = ids.filter((id) => !isComponentBuilt(state, id))
     if (pending.length === 0) {
       return true
     }
@@ -256,7 +257,8 @@ export function createFigDocumentSession(
         resources: archive.reader.resources,
         slotContent: archive.reader.slotContent,
         blobs: archive.blobs,
-        imageHashes: archive.images.map(([hash]) => hash)
+        imageHashes: archive.images.map(([hash]) => hash),
+        componentNeeds: archive.componentNeeds
       })
       return recordInfo
     },

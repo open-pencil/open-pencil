@@ -45,6 +45,7 @@ import {
   resolveDocumentBindingReferences,
   type BindingReferenceDiagnostic
 } from './bindings/references'
+import { createComponentNeeds, type ComponentNeeds } from './component/needs'
 import { indexComponentSetVariants } from './component/set-variants'
 import { planComponentConstruction } from './components'
 import { DecodedMap } from './decoded-map'
@@ -59,6 +60,7 @@ import {
   inheritFromAncestors,
   linkedPropertyCopies
 } from './property-inheritance'
+import { createResourceResolver } from './resource-reference'
 import { savedSlotContent } from './slot-content'
 import { STYLE_REFERENCE_FIELDS, vectorStyleTable } from './style-dependencies'
 import { createDocumentVariables, type DocumentVariables } from './variables'
@@ -106,6 +108,7 @@ export function createArchiveDocumentReader(bytes: ArrayBuffer, pageIds?: Readon
     blobs: parsed.blobs,
     images: parsed.images,
     videos: parsed.videos,
+    componentNeeds: records.componentNeeds,
     /** The archive's record headers, which carry the identities patching numbers from. */
     records: parsed.nodeChanges
   }
@@ -257,7 +260,9 @@ function decodeRecord(header: NodeChange): NodeChange {
  * record is then prepared as that read prepares it: bindings resolved, property definitions
  * inherited from its ancestors, and style references applied.
  */
-function archiveRecords(headers: readonly NodeChange[]): ReaderRecords {
+function archiveRecords(
+  headers: readonly NodeChange[]
+): ReaderRecords & { componentNeeds: ComponentNeeds } {
   const records = currentRecords(headers)
   const index = createSourceIndex(records)
   const normalize = createBindingNormalizer(records)
@@ -268,10 +273,12 @@ function archiveRecords(headers: readonly NodeChange[]): ReaderRecords {
     const header = index.sources.get(id)
     return header && parentIdOf(header)
   })
+  const needs = createComponentNeeds(index.sources, createResourceResolver(records))
   for (const header of records) {
     const record = decodeRecord(header)
     normalize(record, (diagnostic) => bindingDiagnostics.push(diagnostic))
     references.add(record)
+    needs.add(record)
   }
   const found: LoopReferences = {
     reaching: references.reaching(),
@@ -336,6 +343,7 @@ function archiveRecords(headers: readonly NodeChange[]): ReaderRecords {
     records,
     index,
     bindingDiagnostics,
+    componentNeeds: needs.needs(),
     loopReferences: () => found,
     scope: () => {
       const decoded = new Map<NodeChange, NodeChange>()

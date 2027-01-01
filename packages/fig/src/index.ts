@@ -11,6 +11,7 @@ export {
   type FigSessionResume,
   createFigDocumentSession
 } from './document/session'
+export { neededByUnloadedPages, type ComponentNeeds } from './document/component/needs'
 export type { SavedVariant } from './document/component/set-variants'
 export type { FigDocumentPage } from './document/read'
 export { figArchiveMetaSchema, type FigArchiveMetaJSON } from './schema'

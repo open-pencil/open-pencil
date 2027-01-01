@@ -187,7 +187,12 @@ async function openLazilyAndDeleteTheComponent() {
   const bytes = (await exportFigFile(source)).slice().buffer as ArrayBuffer
   const backend = openReaderSession(bytes, 'first-page')
   const graph = deserializeSceneGraph(serializeSceneGraph(backend.graph))
-  registerReaderRecovery(graph, bytes, structuredClone(backend.checkpoint()))
+  registerReaderRecovery(
+    graph,
+    bytes,
+    structuredClone(backend.checkpoint()),
+    backend.session.archiveRecordInfo()
+  )
   opened = graph
   const button = graph.getChildren(graph.getPages()[0].id).find((node) => node.name === 'Button')
   if (!button) throw new Error('Missing component')
