@@ -138,10 +138,12 @@ export function createFigDocumentSession(
   const loaded = new Set<string>(resume?.checkpoint.loadedPageIds)
   const edits = watchGraphEdits(state.graph, resume !== undefined)
   let recordInfo: FigArchiveRecordInfo | undefined
+  const isDeleted = (layerId: string | undefined): boolean =>
+    layerId !== undefined && !state.graph.getNode(layerId)
   const savedVariants = createSavedVariants({
     sets: () => archive.reader.componentSetVariants,
     layerOf: () => state.sources,
-    isBuilt: (id) => isComponentBuilt(state, id),
+    isBuilt: (id) => isComponentBuilt(state, id) || isDeleted(state.sources.get(id)),
     header: (id) => archive.reader.recordHeader(id)
   })
   /** The page a record sits on in the file. */
@@ -161,9 +163,7 @@ export function createFigDocumentSession(
    * instances still use is built on the internal page instead (`materializeReader`).
    */
   const deletedFromUnloadedPage = (sourceId: string, layerId: string | undefined): boolean =>
-    layerId !== undefined &&
-    !state.graph.getNode(layerId) &&
-    !loaded.has(savedPageOf(sourceId) ?? '')
+    isDeleted(layerId) && !loaded.has(savedPageOf(sourceId) ?? '')
   let slotContentIds: ReadonlySet<string> | undefined
   /** Whether a record is slot content, whose layer is in the instance showing it. */
   const isSlotContent = (id: string): boolean => {

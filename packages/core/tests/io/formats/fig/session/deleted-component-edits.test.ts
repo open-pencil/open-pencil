@@ -256,3 +256,31 @@ test.each(MENTIONS)(
     expect(layers(editor.graph, 'Tile').map(({ id, width }) => [id, width])).toEqual([[tile, 200]])
   }
 )
+
+test('a deleted variant is not offered as one the file still has to build', async () => {
+  const graph = new SceneGraph()
+  const [parts] = graph.getPages()
+  const set = graph.createNode('COMPONENT_SET', parts.id, {
+    name: 'Set',
+    componentPropertyDefinitions: [
+      { id: 'prop:size', name: 'Size', type: 'VARIANT', defaultValue: 'Small' }
+    ]
+  })
+  const [small] = ['Small', 'Large'].map((size) =>
+    graph.createNode('COMPONENT', set.id, {
+      name: `Size=${size}`,
+      componentPropertyValues: { Size: size }
+    })
+  )
+  graph.createInstance(small.id, parts.id, { name: 'Use small' })
+  graph.addPage('Empty')
+  const editor = await openSaved(graph)
+  const instance = layer(editor.graph, 'Use small').id
+  const offered = () => editor.getVariantOptionAvailability(instance, 'Size')
+  expect(offered().map(({ value }) => value)).toEqual(['Small', 'Large'])
+  remove('Size=Large')(editor)
+  expect(offered()).toEqual([{ value: 'Small', available: true }])
+  expect(editor.switchInstanceVariant(instance, 'Size', 'Large').kind).toBe('unavailable')
+  await editor.switchPage(pageNamed(editor.graph, 'Empty'))
+  expect(offered()).toEqual([{ value: 'Small', available: true }])
+})
