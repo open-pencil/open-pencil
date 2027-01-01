@@ -1,0 +1,1 @@
+- Motion turns layers in 3D: key each rotation, the depth, and a frame's perspective in the Motion tab. Keyframes from Figma play, and export to CSS and to Motion for React and Vue.

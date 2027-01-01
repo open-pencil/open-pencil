@@ -1,0 +1,2 @@
+- Rotation keyframes from Figma files turn a layer as far as Figma does, and rotation keyframes saved from OpenPencil turn it as far in Figma.
+- Exported code draws a turned layer that its timeline stretches as the canvas does.
