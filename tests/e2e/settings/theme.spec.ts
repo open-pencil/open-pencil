@@ -150,6 +150,47 @@ test('A theme restyles the controls of the app with classes only it names', asyn
     .toBe('2px')
 })
 
+test('A theme file imported from disk is listed, used, and restyles the controls of the app', async ({
+  page
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/?test')
+  const canvas = new CanvasHelper(page)
+  await canvas.waitForInit()
+  await page.getByTestId('app-settings-trigger').click()
+  const file = {
+    type: 'open-pencil-theme',
+    version: 1,
+    theme: {
+      name: 'Imported',
+      appearance: 'dark',
+      colors: { accent: '#0d9488' },
+      components: { button: { defaultVariants: { shape: 'pill' } } }
+    }
+  }
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByTestId('settings-theme-new').click()
+  await page.getByRole('menuitem', { name: 'Import from file…' }).click()
+  await (
+    await chooser
+  ).setFiles({
+    name: 'imported.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(file))
+  })
+
+  await expect(page.getByRole('combobox', { name: 'Dark theme' })).toHaveText('Imported')
+  await expect(
+    page.getByTestId('settings-theme-library').getByRole('button', { name: /Imported/ })
+  ).toBeVisible()
+  const button = page.getByTestId('settings-theme-new')
+  await expect
+    .poll(() =>
+      button.evaluate((element) => Number.parseFloat(getComputedStyle(element).borderRadius))
+    )
+    .toBeGreaterThan(100)
+})
+
 test('Accent color recolors the interface, persists, and a cancelled custom pick restores it', async ({
   page
 }) => {
