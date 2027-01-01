@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { percentLength, pixelLength } from '@open-pencil/scene-graph/text'
 
 import { renderNodesToSVG, type SVGTextLine } from '#core/io/formats/svg'
@@ -559,7 +559,22 @@ test('a word can turn off the italic and underline of its layer', () => {
   ]) {
     expect(textElement(svg).split('>')[0]).not.toContain('text-decoration')
     expect(svg).toContain('font-style="italic"')
-    expect(svg).toContain('text-decoration="underline">one </tspan>')
+    expect(svg).toContain('one </tspan></tspan>')
     expect(svg).toContain('<tspan font-style="normal">two</tspan>')
   }
+})
+
+test("the layer's underline runs on in the layer's fill under a word with its own", () => {
+  const red: Fill = { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
+  const svg = exportText({
+    text: 'one two three',
+    textDecoration: 'UNDERLINE',
+    styleRuns: [
+      { start: 4, length: 3, style: { fills: [red] } },
+      { start: 8, length: 5, style: { textDecoration: 'NONE' } }
+    ]
+  })
+  expect(svg).toContain(
+    '<tspan text-decoration="underline"><tspan>one </tspan><tspan fill="#FF0000">two</tspan><tspan> </tspan></tspan><tspan>three</tspan>'
+  )
 })

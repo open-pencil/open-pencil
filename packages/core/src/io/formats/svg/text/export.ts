@@ -128,7 +128,8 @@ function renderUnmeasuredText(
   node: SceneNode,
   attrs: Record<string, string | number | undefined>,
   spanAttrs: SpanAttrs,
-  direction: 'LTR' | 'RTL'
+  direction: 'LTR' | 'RTL',
+  decoration: string | undefined
 ): SVGNode {
   const x = textXForNode(node, direction)
   const y = node.fontSize || 14
@@ -138,7 +139,7 @@ function renderUnmeasuredText(
     return svg(
       'text',
       { ...attrs, 'xml:space': 'preserve' },
-      ...laidOutTextSpans(node, newlineLines, spanAttrs)
+      ...laidOutTextSpans(node, newlineLines, spanAttrs, decoration)
     )
   }
 
@@ -146,7 +147,7 @@ function renderUnmeasuredText(
     return svg(
       'text',
       { x, y, ...attrs, 'xml:space': 'preserve' },
-      ...textStyleSpans(node, spanAttrs)
+      ...textStyleSpans(node, spanAttrs, decoration)
     )
   }
 
@@ -167,9 +168,10 @@ export function renderTextNode(
   let textDecoration: 'underline' | 'line-through' | undefined
   if (node.textDecoration === 'UNDERLINE') textDecoration = 'underline'
   else if (node.textDecoration === 'STRIKETHROUGH') textDecoration = 'line-through'
-  // A tspan cannot cancel a line drawn by its parent. Draw it on the spans that keep it.
-  const decorateSpans =
-    textDecoration && node.styleRuns.some(({ style }) => style.textDecoration !== undefined)
+  // A tspan cannot cancel a line drawn by its parent, so only the spans that keep it draw it.
+  const spanDecoration = node.styleRuns.some(({ style }) => style.textDecoration !== undefined)
+    ? textDecoration
+    : undefined
   const letterSpacing = textLengthPixels(node.letterSpacing, node.fontSize)
 
   const attrs: Record<string, string | number | undefined> = {
@@ -182,12 +184,10 @@ export function renderTextNode(
     // Laid-out spans each start at their own left edge, so they take no direction or anchor.
     direction: direction === 'RTL' && !laidOut ? 'rtl' : undefined,
     'text-anchor': laidOut ? undefined : textAnchorForNode(node, direction),
-    'text-decoration': decorateSpans ? undefined : textDecoration,
+    'text-decoration': spanDecoration ? undefined : textDecoration,
     'letter-spacing': letterSpacing ? round(letterSpacing) : undefined
   }
   const spanAttrs = (style: CharacterStyleOverride, fallback?: SVGFallbackFace) => ({
-    'text-decoration':
-      decorateSpans && style.textDecoration === undefined ? textDecoration : undefined,
     ...styleOverrideToTspanAttrs(style, ctx, fillOpacity, node),
     ...spanFontAttrs(fallback)
   })
@@ -197,9 +197,9 @@ export function renderTextNode(
     return svg(
       'text',
       { ...attrs, 'xml:space': 'preserve' },
-      ...laidOutTextSpans(node, laidOut, spanAttrs)
+      ...laidOutTextSpans(node, laidOut, spanAttrs, spanDecoration)
     )
   }
 
-  return renderUnmeasuredText(node, attrs, spanAttrs, direction)
+  return renderUnmeasuredText(node, attrs, spanAttrs, direction, spanDecoration)
 }
