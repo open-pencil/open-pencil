@@ -17,6 +17,7 @@ mod overrides;
 mod plan;
 mod reach;
 mod records;
+mod rows;
 mod source;
 #[cfg(test)]
 mod tests;
@@ -37,6 +38,7 @@ pub use overrides::{Fields, OverriddenField, Overrides};
 use plan::{Plan, Planned};
 use reach::{Reach, Reached};
 pub use records::LayerRecords;
+pub use rows::TreeRow;
 pub use source::SourceMetadata;
 pub use types::Generated;
 use types::Types;

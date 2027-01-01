@@ -15,7 +15,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 import { isRecord } from '@open-pencil/std/records'
 
 import { BlobIndexes } from './blobs'
-import { difference, readWithCrate } from './crate'
+import { difference, expectSamePacked, readWithCrate } from './crate'
 
 /** What the crate gives each layer so far: its place in the tree, its component links, what it
  * keeps of its record, and the fields it overrides, compared beside them. */
@@ -57,6 +57,8 @@ export type Tree = Trees['all']
 /** The layers a `.fig` file opens as, each page alone and all in turn, as the crate builds them. */
 export async function readTreesWithCrate(file: Uint8Array): Promise<Trees> {
   const trees = await readWithCrate(file, 'read_trees', crateTreesSchema)
+  const packed = [...trees.pages.map(({ layers }) => layers), trees.all]
+  await expectSamePacked(file, 'pack_trees', packed)
   const blobs = new BlobIndexes(file)
   const numbered = (tree: Tree) =>
     tree.map((layer) => ({ ...layer, source: crateSource(layer.source, blobs) }))

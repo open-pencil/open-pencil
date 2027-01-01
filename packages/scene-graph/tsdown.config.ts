@@ -50,6 +50,7 @@ export default defineConfig(
       'order-keys': './src/order-keys.ts',
       'slides/index': './src/slides/index.ts',
       'outline/index': './src/outline/index.ts',
+      'packed/index': './src/packed/index.ts',
       'paints/index': './src/paints/index.ts',
       'parse-path': './src/parse-path.ts',
       'plugin-data/index': './src/plugin-data/index.ts',

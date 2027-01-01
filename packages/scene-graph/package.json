@@ -297,6 +297,12 @@
       "import": "./dist/paints/index.js",
       "default": "./dist/paints/index.js"
     },
+    "./packed": {
+      "types": "./dist/packed/index.d.ts",
+      "bun": "./src/packed/index.ts",
+      "import": "./dist/packed/index.js",
+      "default": "./dist/packed/index.js"
+    },
     "./parse-path": {
       "types": "./dist/parse-path.d.ts",
       "bun": "./src/parse-path.ts",

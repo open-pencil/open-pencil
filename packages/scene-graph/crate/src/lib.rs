@@ -10,6 +10,7 @@
 
 pub mod bindings;
 pub mod convert;
+pub mod packed;
 mod records;
 mod resize;
 pub mod tree;

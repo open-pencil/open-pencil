@@ -38,13 +38,13 @@ export async function buildModule(level: string): Promise<Uint8Array> {
   return readFile(join(target, TARGET, 'wasm', 'examples', `${EXAMPLE}.wasm`))
 }
 
-/** The script of the worker that runs the module. */
-export async function buildWorker(): Promise<string> {
+/** One of the scripts beside this, for a browser. */
+export async function buildScript(name: 'page' | 'worker'): Promise<string> {
   const { outputs } = await Bun.build({
-    entrypoints: [fileURLToPath(new URL('worker.ts', import.meta.url))],
+    entrypoints: [fileURLToPath(new URL(`${name}.ts`, import.meta.url))],
     target: 'browser'
   })
-  const [worker] = outputs
-  if (!worker) throw new Error('The worker did not build')
-  return worker.text()
+  const [script] = outputs
+  if (!script) throw new Error(`The ${name} script did not build`)
+  return script.text()
 }
