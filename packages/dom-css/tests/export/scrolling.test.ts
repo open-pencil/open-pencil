@@ -56,6 +56,17 @@ describe('a screen of a prototype', () => {
     expect(scroller.inlineStyle).not.toHaveProperty('overflow-y')
   })
 
+  it('draws a fixed layer laid out with the rest over those after it', () => {
+    const { shown, scroller } = screen({ scrollDirection: 'VERTICAL', layoutMode: 'VERTICAL' }, [
+      { name: 'Header', scrollBehavior: 'FIXED' },
+      { name: 'Post' }
+    ])
+    const [header, post] = elements(scroller.children)
+    expect(header.inlineStyle).toMatchObject({ position: 'sticky', 'z-index': '2' })
+    expect(post.inlineStyle).not.toHaveProperty('z-index')
+    expect(shown.inlineStyle?.isolation).toBe('isolate')
+  })
+
   it('sticks a layer placed by hand without moving the others', () => {
     const { scroller } = screen({ scrollDirection: 'VERTICAL' }, [
       { name: 'Header', x: 20, y: 30, scrollBehavior: 'STICKY' }

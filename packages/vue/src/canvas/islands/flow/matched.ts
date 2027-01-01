@@ -114,6 +114,9 @@ export function useLayerFades(
         height: `${box.height}px`,
         pointerEvents: 'none'
       })
+      // A control in it is a picture of the one that was there.
+      leaving.setAttribute('inert', '')
+      leaving.setAttribute('aria-hidden', 'true')
       holder.append(leaving)
       const fade = leaving.animate({ opacity: [opacity, '0'] }, { ...options, fill: 'forwards' })
       fade.addEventListener('finish', () => leaving.remove())

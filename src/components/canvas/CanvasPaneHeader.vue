@@ -51,6 +51,12 @@ function activatePane() {
   store.setActivePane(paneId)
 }
 
+/** The button may have been reached with the keyboard, which makes no pane active. */
+function previewFullScreen() {
+  activatePane()
+  store.startFullScreenPreview()
+}
+
 function split(direction: SplitDirection) {
   activatePane()
   store.splitPane(paneId, direction)
@@ -82,11 +88,7 @@ function split(direction: SplitDirection) {
       <IconButton :label="editor.resetPreview" size="xs" @click="store.resetPlay()">
         <icon-lucide-rotate-ccw :class="headerCls.icon()" />
       </IconButton>
-      <IconButton
-        :label="editor.previewFullScreen"
-        size="xs"
-        @click="store.startFullScreenPreview()"
-      >
+      <IconButton :label="editor.previewFullScreen" size="xs" @click="previewFullScreen">
         <icon-lucide-maximize :class="headerCls.icon()" />
       </IconButton>
       <IconButton

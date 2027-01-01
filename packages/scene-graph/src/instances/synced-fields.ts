@@ -63,6 +63,8 @@ export function copyProp(
     setSceneProp(target, key, source.gridPosition ? { ...source.gridPosition } : null)
   } else if (key === 'targetAspectRatio') {
     setSceneProp(target, key, source.targetAspectRatio ? { ...source.targetAspectRatio } : null)
+  } else if (key === 'overlay') {
+    setSceneProp(target, key, structuredClone(source.overlay))
   } else if (key === 'booleanOperation') {
     setSceneProp(target, key, source.booleanOperation ?? 'UNION')
   } else {

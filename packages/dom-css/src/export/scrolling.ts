@@ -1,6 +1,7 @@
 import type { ScrollDirection } from '@open-pencil/scene-graph/interactions'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
+import { px } from './css'
 import { becomeContainingBlock } from './position'
 
 /** Marks the element a frame scrolls its layers in: the frame's own, or one inside it. */
@@ -31,8 +32,6 @@ const stylesWhere = (
   keeps: (property: string) => boolean
 ): DesignStyleDeclaration =>
   Object.fromEntries(Object.entries(style).filter(([property]) => keeps(property)))
-
-const px = (value: number) => `${Number(value.toFixed(3))}px`
 
 /**
  * A layer its frame places by hand, kept in the flow so it can stick to the frame's top edge: its
@@ -85,13 +84,25 @@ function withStickyLayers(element: DesignElement): DesignElement {
   }
 }
 
-/** One laid out with the rest keeps its room there, and its place on the screen. */
-function heldInFlow(child: DesignNode): DesignNode {
-  if (!isElement(child) || behaviorOf(child) !== 'FIXED' || isPlaced(child)) return child
-  const { x = 0, y = 0 } = child.sourceSceneNode ?? {}
+const isFixed = (child: DesignNode) => behaviorOf(child) === 'FIXED'
+
+/**
+ * The fixed layers of a frame over those that scroll, whatever order they are stacked in. One laid
+ * out with the rest keeps its room there, and its place on the screen.
+ */
+function withFixedLayers(element: DesignElement): DesignElement {
+  if (!element.children.some(isFixed)) return element
+  const above = { 'z-index': String(element.children.length) }
   return {
-    ...child,
-    inlineStyle: { ...child.inlineStyle, position: 'sticky', top: px(y), left: px(x) }
+    ...element,
+    inlineStyle: { ...element.inlineStyle, isolation: 'isolate' },
+    children: element.children.map((child) => {
+      if (!isElement(child) || !isFixed(child)) return child
+      const style = { ...child.inlineStyle, ...above }
+      if (isPlaced(child)) return { ...child, inlineStyle: style }
+      const { x = 0, y = 0 } = child.sourceSceneNode ?? {}
+      return { ...child, inlineStyle: { ...style, position: 'sticky', top: px(y), left: px(x) } }
+    })
   }
 }
 
@@ -103,7 +114,7 @@ function withOwnScroller(element: DesignElement, direction: ScrollDirection): De
     ...element,
     attrs: { ...element.attrs, [SCROLLER]: '' },
     inlineStyle: { ...style, ...SCROLLING[direction] },
-    children: element.children.map(heldInFlow)
+    children: element.children
   }
 }
 
@@ -115,7 +126,7 @@ function withInnerScroller(element: DesignElement, direction: ScrollDirection): 
   const { overflow: _, ...style } = element.inlineStyle ?? {}
   const box = stylesWhere(style, (property) => !INSIDE.test(property))
   becomeContainingBlock(box)
-  const stays = (child: DesignNode) => behaviorOf(child) === 'FIXED' && isPlaced(child)
+  const stays = (child: DesignNode) => isFixed(child) && isPlaced(child)
   const clips = direction !== 'NONE' || 'overflow' in (element.inlineStyle ?? {})
   const scroller: DesignElement = {
     type: 'element',
@@ -129,7 +140,7 @@ function withInnerScroller(element: DesignElement, direction: ScrollDirection): 
       'min-height': '0px',
       'box-sizing': 'border-box'
     },
-    children: element.children.filter((child) => !stays(child)).map(heldInFlow)
+    children: element.children.filter((child) => !stays(child))
   }
   return {
     ...element,
@@ -161,14 +172,14 @@ function withScrollingLayers(element: DesignElement, inside: boolean): DesignEle
   )
   const same = children.every((child, index) => child === element.children[index])
   const shown = same ? element : { ...element, children }
-  return inside ? withStickyLayers(shown) : shown
+  return inside ? withFixedLayers(withStickyLayers(shown)) : shown
 }
 
 function withScrolling(element: DesignElement, inside: boolean): DesignElement {
   const direction = element.sourceSceneNode?.scrollDirection ?? 'NONE'
   const laid = withScrollingLayers(element, inside || direction !== 'NONE')
   if (direction !== 'NONE') {
-    const layered = laid.children.some((child) => behaviorOf(child) === 'FIXED' && isPlaced(child))
+    const layered = laid.children.some((child) => isFixed(child) && isPlaced(child))
     return layered ? withInnerScroller(laid, direction) : withOwnScroller(laid, direction)
   }
   // `hidden` would make the box what its sticky layers stick to, though it never scrolls.

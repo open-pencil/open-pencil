@@ -117,6 +117,7 @@ export function scrolling(graph: SceneGraph, pageId: string) {
   onClick(graph, tabs, link(target, 'SCROLL_TO'))
   onClick(graph, box(post, 'Back', 10, 10), { type: 'BACK' })
   onClick(graph, box(post, 'Home', 60, 10), link(feed))
+  onClick(graph, box(feed, 'Out', 150, 160, { scrollBehavior: 'FIXED' }), { type: 'BACK' })
   return { feed: feed.id, post: post.id }
 }
 
@@ -147,4 +148,33 @@ export function cards(graph: SceneGraph, pageId: string) {
   box(list, 'Tab', 0, 150, { fills: [GREEN], scrollBehavior: 'FIXED' })
   box(details, 'Tab', 150, 150, { fills: [GREEN] })
   return { list: list.id, details: details.id }
+}
+
+/** A page taller than the window, with a link to its end, which opens a menu under itself. */
+export function long(graph: SceneGraph, pageId: string) {
+  const { screen, box } = screens(graph, pageId)
+  const page = screen('Page', { height: 3000 })
+  const menu = screen('Menu', {
+    width: 100,
+    height: 40,
+    fills: [GREEN],
+    overlay: { position: 'MANUAL', closesOutside: true, background: null }
+  })
+  const end = box(page, 'End', 10, 1500)
+  onClick(graph, box(page, 'Down', 10, 10), link(end, 'SCROLL_TO'))
+  onClick(graph, end, link(menu, 'OVERLAY', { overlayPosition: { x: 0, y: 50 } }))
+  return { page: page.id }
+}
+
+/** A splash that goes to Late by itself after half a second, unless left for Home before. */
+export function splash(graph: SceneGraph, pageId: string) {
+  const { screen, box } = screens(graph, pageId)
+  const [start, home, late] = [screen('Splash'), screen('Home'), screen('Late')]
+  graph.updateNode(start.id, {
+    interactions: [
+      { id: '6:1', trigger: { type: 'AFTER_TIMEOUT', timeout: 0.5 }, actions: [link(late)] }
+    ]
+  })
+  onClick(graph, box(start, 'Skip', 10, 10), link(home, 'NAVIGATE', linear('PUSH_FROM_RIGHT')))
+  return { home: home.id }
 }

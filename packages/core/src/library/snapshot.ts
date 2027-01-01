@@ -11,7 +11,7 @@ import {
   pathStartsWith,
   publishedReferences
 } from '@open-pencil/scene-graph/instances'
-import { mapInteractionReferences } from '@open-pencil/scene-graph/interactions'
+import { mapInteractionReferences, SCREEN_DEFAULTS } from '@open-pencil/scene-graph/interactions'
 import { contentPluginData } from '@open-pencil/scene-graph/plugin-data'
 import { ownsSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
 import {
@@ -218,12 +218,16 @@ function libraryInteractions(graph: SceneGraph, { interactions }: SceneNode): un
   })
 }
 
+const isScreenField = (key: string): key is keyof typeof SCREEN_DEFAULTS => key in SCREEN_DEFAULTS
+
 /** A field as an asset's content compares it. */
 function libraryField(graph: SceneGraph, node: SceneNode, key: string, value: unknown): unknown {
   // Plugin content such as a behaviour is part of the asset; its bookkeeping is not.
   if (key === 'pluginData') return contentPluginData(node.pluginData)
   if (key === 'fontStyle') return libraryStyleName(node)
   if (key === 'interactions') return libraryInteractions(graph, node)
+  // Left out as designed, as in revisions from before layers had them.
+  if (isScreenField(key) && value === SCREEN_DEFAULTS[key]) return undefined
   return normalizedLibraryField(key, value)
 }
 

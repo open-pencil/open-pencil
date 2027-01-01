@@ -17,6 +17,7 @@ import {
 } from '@open-pencil/scene-graph/instances'
 import { instanceSwapLookup } from '@open-pencil/scene-graph/instances/overrides'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
+import { markSourceFieldsEdited } from '@open-pencil/scene-graph/source-metadata'
 import { layerImageHashes, linkClonedTrees } from '@open-pencil/scene-graph/transfer'
 import { keepPastedBoundPaints, type AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
 
@@ -325,6 +326,11 @@ export function createClipboardActions(ctx: EditorContext) {
         ...pastedReferences(source, tree, scope),
         childIds: []
       })
+      const pasted = ctx.graph.getNode(id)
+      if (pasted?.flowStart) {
+        pasted.flowStart = null
+        markSourceFieldsEdited(pasted, ['flowStart'])
+      }
       for (const child of children) createNodeTree(child, id, tree, next)
       return id
     }

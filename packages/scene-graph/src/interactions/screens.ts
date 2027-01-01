@@ -48,3 +48,16 @@ export interface FlowStart {
   /** Where the flow is in the page's list, as a fractional order key. */
   order: string
 }
+
+/** How a layer that says nothing of it scrolls, opens over others, and starts a flow. */
+export const SCREEN_DEFAULTS = {
+  scrollDirection: 'NONE',
+  scrollBehavior: 'SCROLLS',
+  overlay: null,
+  flowStart: null
+} as const satisfies {
+  scrollDirection: ScrollDirection
+  scrollBehavior: ScrollBehavior
+  overlay: OverlaySettings | null
+  flowStart: FlowStart | null
+}

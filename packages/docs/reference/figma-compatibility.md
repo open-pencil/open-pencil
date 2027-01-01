@@ -177,11 +177,11 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Prototype connections | 🟡 | Links between screens play in preview; no editing yet |
 | Triggers (click, hover, drag, etc.) | 🟡 | Click, hover, press, mouse enter and leave, and delay play in preview; key and drag don't yet |
 | Actions (navigate, overlay, scroll, etc.) | 🟡 | Navigate, Back, overlays, scroll to, open link, and "Change to" play in preview; variables and conditions don't yet |
-| Animations & transitions | 🟡 | Every transition plays between screens and overlays; between variants only smart animate does |
+| Animations & transitions | 🟡 | Transitions play between screens and overlays, without matched layers moving along in a push, slide, or move; between variants only smart animate plays |
 | Smart animate | 🟡 | Plays between screens and between a component's variants in preview |
 | Overlays | 🟡 | Open, swap, and close in preview with their position and background; no editing yet |
 | Scroll & overflow behavior | 🟡 | Scrolling frames and fixed and sticky layers work in preview; no editing yet |
-| Prototype flows | 🟡 | Full-screen preview starts where the first flow starts; no editing yet |
+| Prototype flows | 🟡 | Full-screen preview starts from the selected frame, or where the first flow starts when nothing is selected; no editing yet |
 | Variables in prototypes | 🔲 | Conditional logic with variables |
 | Easing & spring animations | 🟡 | Imported curves and springs play in preview; you can't edit them on interactions yet |
 | Present & play prototypes | ✅ | In place on the canvas, or full screen |

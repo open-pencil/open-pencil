@@ -91,6 +91,12 @@ export class PlayInteractions {
   /** The layers whose hover or press keeps an overlay open. */
   private readonly holding = { hovered: new Set<string>(), pressed: new Set<string>() }
 
+  /**
+   * The layers whose hover or press holds a variant. Screens share what was changed, and each lets
+   * go only of its own.
+   */
+  private readonly held = { hovered: new Set<string>(), pressed: new Set<string>() }
+
   /** The timed links followed since the screen was shown, each of which is followed once. */
   private readonly done = new Set<string>()
 
@@ -191,8 +197,7 @@ export class PlayInteractions {
       if (this.changesOf(layer, interaction).length === 0) this.done.add(key)
       return [{ layer, interaction }]
     })
-    this.rest(runs.flatMap(({ layer, interaction }) => this.changesOf(layer, interaction)))
-    for (const { layer, interaction } of runs) this.follow(layer, interaction)
+    this.make(runs)
   }
 
   /**
@@ -211,8 +216,14 @@ export class PlayInteractions {
   }
 
   private run(path: string, interaction: Interaction): void {
-    this.rest(this.changesOf(path, interaction))
-    this.follow(path, interaction)
+    this.make([{ layer: path, interaction }])
+  }
+
+  /** Follows first, as a variant changed to may not draw the layer that leads somewhere. */
+  private make(runs: readonly { layer: string; interaction: Interaction }[]): void {
+    const changes = runs.flatMap(({ layer, interaction }) => this.changesOf(layer, interaction))
+    for (const { layer, interaction } of runs) this.follow(layer, interaction)
+    this.rest(changes)
   }
 
   /** What an interaction leads to, in order; of several screens it goes to, the last. */
@@ -288,6 +299,7 @@ export class PlayInteractions {
         const changed = this.target(path, action)
         if (changed === undefined || action.targetId === null) continue
         const { transition, targetId: componentId } = action
+        this.held[slot].add(path)
         this.set(
           changed,
           { ...this.variants(changed), [slot]: { componentId, layer: path, transition } },
@@ -306,8 +318,10 @@ export class PlayInteractions {
     }
     for (const [path, variants] of this.options.read().instances) {
       const held = variants[slot]
-      if (held && ends(held.layer)) this.set(path, { ...variants, [slot]: null }, held.transition)
+      if (held && this.held[slot].has(held.layer) && ends(held.layer))
+        this.set(path, { ...variants, [slot]: null }, held.transition)
     }
+    for (const layer of this.held[slot]) if (ends(layer)) this.held[slot].delete(layer)
   }
 
   private variants(path: string): InstanceVariants {

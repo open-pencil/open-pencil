@@ -4,6 +4,7 @@ import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import {
   currentVisit,
+  flowScreen,
   overlayFrame,
   overlayPlace,
   overlaySettings,
@@ -23,13 +24,13 @@ import {
 import { colorToCSS } from '@open-pencil/scene-graph/color'
 import { nodeCornerRadii } from '@open-pencil/scene-graph/corners'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
-import type { Size, Vector } from '@open-pencil/scene-graph/primitives'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 
 import Island from '#vue/canvas/islands/Island.vue'
 import {
   createIslandSession,
   type IslandSession,
-  type ScrollMemory
+  type ScrollPlaces
 } from '#vue/canvas/islands/session'
 import { useIslandMotion } from '#vue/canvas/islands/transition'
 import { useEditor } from '#vue/editor/context'
@@ -52,6 +53,7 @@ const {
   area,
   clips = false,
   interactive = true,
+  active = true,
   viewport = null,
   scroller = null
 } = defineProps<{
@@ -68,6 +70,8 @@ const {
   clips?: boolean
   /** Whether it takes the pointer, rather than a tool that draws over it. */
   interactive?: boolean
+  /** Whether Escape is its to take, among the prototypes playing beside each other. */
+  active?: boolean
   /** What shows the screen where it is smaller than it, which overlays are placed in. */
   viewport?: Size | null
   /** What scrolls around a screen larger than the viewport. */
@@ -96,15 +100,20 @@ let shownSession = session.value
 const shownAt = new Map<number, number>()
 // An overlay may hold a layer named as one of the screen's, and both are on show.
 const overlaySessions = new Map<string, IslandSession>()
-const scrolls: ScrollMemory = new Map()
+/** How far each visit and overlay was scrolled, by key, which Back returns to. */
+const scrolled = new Map<number, ScrollPlaces>()
+/** How far each screen was when it was last shown, which a link that keeps it starts from. */
+const lastScrolled = new Map<string, ScrollPlaces>()
+let keepsScroll = false
 
 /** Where the whole screen's own place is kept among those of its parts. */
 const WHOLE_SCREEN = 'screen:'
 
-function keepScroll(screenId: string) {
-  if (!scroller) return
-  const parts = scrolls.get(screenId) ?? new Map<string, Vector>()
-  scrolls.set(screenId, parts.set(WHOLE_SCREEN, { x: scroller.scrollLeft, y: scroller.scrollTop }))
+function placesOf({ key, screenId }: Pick<FlowVisit, 'key' | 'screenId'>): ScrollPlaces {
+  const known = scrolled.get(key)
+  const places = known ?? new Map(keepsScroll ? lastScrolled.get(screenId) : undefined)
+  if (!known) scrolled.set(key, places)
+  return places
 }
 
 function write(next: FlowState) {
@@ -113,13 +122,16 @@ function write(next: FlowState) {
   if (after.key !== before.key) {
     leavingKey.value = islandKey.value
     if (!(moves.value && next.move?.transition.style === 'SMART_ANIMATE')) islandKey.value++
-    keepScroll(before.screenId)
+    if (scroller)
+      placesOf(before).set(WHOLE_SCREEN, { x: scroller.scrollLeft, y: scroller.scrollTop })
     leavingSession.value = shownSession
     shownSession = session.value
     emit('screen', after.screenId)
   }
-  for (const { key } of [after, ...next.overlays])
-    if (!shownAt.has(key)) shownAt.set(key, previewSeconds())
+  for (const showing of [after, ...next.overlays]) {
+    if (!shownAt.has(showing.key)) shownAt.set(showing.key, previewSeconds())
+    lastScrolled.set(showing.screenId, placesOf(showing))
+  }
   flow.value = next
   if (next.move && !moves.value) play.settle(next.move.key)
 }
@@ -131,7 +143,8 @@ function restart() {
   shownSession = session.value
   overlaySessions.clear()
   shownAt.clear()
-  scrolls.clear()
+  scrolled.clear()
+  lastScrolled.clear()
   play.restart(startId)
   islandKey.value++
   emit('screen', startId)
@@ -146,7 +159,7 @@ const position = useFlowMotion(
 watch(
   () => currentVisit(flow.value).key,
   () => {
-    const place = scrolls.get(currentVisit(flow.value).screenId)?.get(WHOLE_SCREEN)
+    const place = placesOf(currentVisit(flow.value)).get(WHOLE_SCREEN)
     scroller?.scrollTo({ left: place?.x ?? 0, top: place?.y ?? 0, behavior: 'instant' })
   },
   { flush: 'post' }
@@ -269,13 +282,18 @@ function sessionOf({ screenId }: FlowOverlay): IslandSession {
   return made
 }
 
-/** Where an element is on the stage, in the design's pixels. */
+/** Where an element is in the part of the screen in view, in the design's pixels. */
 function placeOf(element: Element) {
   const around = stage.value?.getBoundingClientRect()
   if (!stage.value || !around) return { x: 0, y: 0 }
   const scale = around.width / stage.value.offsetWidth || 1
   const at = element.getBoundingClientRect()
-  return { x: (at.left - around.left) / scale, y: (at.top - around.top) / scale }
+  // Overlays lie over that part, whose corner is the window's once the screen scrolls past it.
+  const window = scroller?.getBoundingClientRect() ?? around
+  return {
+    x: (at.left - Math.max(around.left, window.left)) / scale,
+    y: (at.top - Math.max(around.top, window.top)) / scale
+  }
 }
 
 const OPENED_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:'])
@@ -294,14 +312,13 @@ function follow(
   if (action.type === 'BACK') play.back()
   else if (action.type === 'CLOSE') play.close()
   else if (action.type === 'URL') openPage(action.url)
-  else {
+  else if (action.targetId !== null && flowScreen(editor.graph, action.targetId)) {
     // A link starts its screen from the top unless it says otherwise, as links of files from
     // before Figma let them choose do.
-    const startsOver = action.resetScroll ?? !action.preserveScroll
-    if (action.targetId !== null && startsOver) scrolls.delete(action.targetId)
+    keepsScroll = !(action.resetScroll ?? !action.preserveScroll)
     if (action.resetComponents && action.navigation === 'NAVIGATE')
       session.value = createIslandSession()
-    if (action.resetComponents && action.targetId !== null) overlaySessions.delete(action.targetId)
+    if (action.resetComponents) overlaySessions.delete(action.targetId)
     play.follow(action, { layerId: id, at: placeOf(element), heldBy })
   }
 }
@@ -321,14 +338,15 @@ const controlOpen = () =>
 /** Whether the overlay that has the pointer closes on a click outside it. */
 const closable = computed(
   () =>
+    active &&
     overlays.value.findLast(({ overlay, closing }) => overlay.heldBy === null && !closing)?.settings
-      .closesOutside ?? false
+      .closesOutside === true
 )
 // Figma's player has no key for it; a page's overlays close with Escape, before the editor's
 // Escape leaves preview, and after the overlay of a control in them.
 useOverlayOpen(closable)
 useEventListener(useActiveWindow(), 'keydown', (event: KeyboardEvent) => {
-  if (event.key !== 'Escape' || controlOpen()) return
+  if (event.key !== 'Escape' || !active || controlOpen()) return
   if (closable.value) play.outside()
   else emit('leave')
 })
@@ -361,7 +379,8 @@ useEventListener(useActiveWindow(), 'keydown', (event: KeyboardEvent) => {
         :area="isFirst(screen.visit) ? area : undefined"
         :clock="isFirst(screen.visit) ? undefined : clockOf(screen.visit.key)"
         :session="screen.leaving ? leavingSession : session"
-        :scrolls="scrolls"
+        :scrolls="placesOf(screen.visit)"
+        :leaving="screen.leaving"
         :change="smart"
         :inert="screen.leaving || covered"
         :follow="follow"
@@ -402,7 +421,7 @@ useEventListener(useActiveWindow(), 'keydown', (event: KeyboardEvent) => {
             :tokens="tokens"
             :clock="clockOf(item.overlay.key)"
             :session="sessionOf(item.overlay)"
-            :scrolls="scrolls"
+            :scrolls="placesOf(item.overlay)"
             :inert="item.inert"
             :follow="follow"
             :let-go="letGo"

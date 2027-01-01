@@ -41,7 +41,7 @@ import { useScrollMemory, useScrollTo } from './flow/scrolling'
 import { usePlayInteractions } from './interactions'
 import { islandModel } from './model'
 import { renderNode } from './render'
-import { createIslandSession, type IslandSession, type ScrollMemory } from './session'
+import { createIslandSession, type IslandSession, type ScrollPlaces } from './session'
 import { useShadowContainer } from './shadow'
 import { atRest, createIslandState, instanceStates, type ControlState } from './state'
 import { useIslandTimeline } from './timeline'
@@ -70,6 +70,7 @@ const {
   scrolls,
   change = null,
   inert = false,
+  leaving = false,
   follow,
   letGo
 } = defineProps<{
@@ -94,8 +95,8 @@ const {
   clock?: PreviewMotion
   /** What the screens of a prototype share; an island on its own keeps its own. */
   session?: IslandSession
-  /** How far each screen's parts are scrolled. */
-  scrolls?: ScrollMemory
+  /** How far the screen's parts are scrolled, kept for when it is shown again. */
+  scrolls?: ScrollPlaces
   /**
    * How the layers two screens share move from one to the other, while `rootId` changes from the
    * first to the second; the ones only one of them has fade.
@@ -103,6 +104,8 @@ const {
   change?: ResolvedMotion | null
   /** Whether something over the island has the pointer. */
   inert?: boolean
+  /** Whether another screen is taking its place, so nothing on it leads anywhere any more. */
+  leaving?: boolean
   /** Goes where a layer, in `element`, leads; without it links lead nowhere. */
   follow?: (
     action: FollowedAction,
@@ -162,16 +165,18 @@ const state = shallowRef(heldState(atRest(session.controls)))
 watch(
   // One string, as a new array would count as a change at every edit of the document, and an
   // island playing beside an edited canvas would lose what its controls were set to.
-  () =>
-    [rootId, revision, ...[...controls.value].flatMap(([path, { kind }]) => [path, kind])].join(
-      '\n'
-    ),
-  () => (state.value = heldState(new Map([...session.controls, ...state.value])))
-)
-// A screen whose link starts its components over has nothing to share with the one before.
-watch(
-  () => session,
-  () => (state.value = heldState(atRest(session.controls)))
+  [
+    () =>
+      [rootId, revision, ...[...controls.value].flatMap(([path, { kind }]) => [path, kind])].join(
+        '\n'
+      ),
+    () => session
+  ],
+  ([, now], [, before]) => {
+    // A screen whose link starts its components over shares nothing with the one before.
+    const held = now === before ? new Map([...now.controls, ...state.value]) : atRest(now.controls)
+    state.value = heldState(held)
+  }
 )
 // Declared after, so starting again holds nothing.
 watch(
@@ -202,7 +207,7 @@ const isScreen = computed(
     shownLayers.value.getNode(rootId)?.type !== 'COMPONENT_RENDER'
 )
 const extent = computed(() => islandExtent(shownLayers.value, rootId))
-const scrollTo = useScrollTo()
+const scrollTo = useScrollTo(() => [scrolls, leaving])
 const elementAt = (path: string) =>
   container.value?.querySelector(`[data-layer="${CSS.escape(path)}"]`)
 
@@ -215,11 +220,7 @@ function scrollToLayer({ targetId, scrollOffset, transition }: LinkAction, from:
   if (element) scrollTo(element, scrollOffset ?? { x: 0, y: 0 }, plays || null)
 }
 
-useScrollMemory(
-  container,
-  () => rootId,
-  () => scrolls
-)
+useScrollMemory(container, () => scrolls)
 useLayerFades(
   container,
   () => rootId,
@@ -235,14 +236,14 @@ usePlayInteractions(container, {
   revision: () => revision,
   shown: () => shownLayers.value,
   controlled: (path) => controls.value.has(path),
-  away: () => area !== undefined && !reaches(extent.value, area()),
+  away: () => leaving || (area !== undefined && !reaches(extent.value, area())),
   inert: () => inert,
   links: follow && {
     graph: () => editor.graph,
     follow: (action, path, heldBy) => {
       const layer = findLayerByPath(shownLayers.value, rootId, path)
       const element = elementAt(path)
-      if (!layer || !element) return
+      if (!layer || !element || leaving) return
       if (action.type === 'LINK' && action.navigation === 'SCROLL_TO')
         scrollToLayer(action, layer.id)
       else follow(action, { id: layer.id, element }, heldBy)

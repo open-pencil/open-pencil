@@ -10,7 +10,7 @@ import {
   type ResolvedMotion
 } from '@open-pencil/scene-graph/variables'
 
-import type { ScrollMemory } from '#vue/canvas/islands/session'
+import type { ScrollPlaces } from '#vue/canvas/islands/session'
 
 /** Marks what scrolls around a whole screen, where the window is smaller than it. */
 export const SCREEN_SCROLLER = 'data-screen-scroller'
@@ -22,30 +22,23 @@ const scrolledLayer = (scroller: HTMLElement) =>
 /** Keeps how far each part of a screen is scrolled, and puts it back when the screen is shown. */
 export function useScrollMemory(
   container: Readonly<Ref<HTMLElement | null>>,
-  screenId: () => string,
-  memory: () => ScrollMemory | undefined
+  places: () => ScrollPlaces | undefined
 ) {
   // Scrolling does not bubble, so it is heard on its way down.
   useEventListener(
     container,
     'scroll',
     ({ target }) => {
-      const kept = memory()
-      if (!kept || !(target instanceof HTMLElement) || !target.hasAttribute(SCROLLER)) return
-      const screen = kept.get(screenId()) ?? new Map<string, Vector>()
-      kept.set(
-        screenId(),
-        screen.set(scrolledLayer(target), { x: target.scrollLeft, y: target.scrollTop })
-      )
+      if (target instanceof HTMLElement && target.hasAttribute(SCROLLER))
+        places()?.set(scrolledLayer(target), { x: target.scrollLeft, y: target.scrollTop })
     },
     { capture: true, passive: true }
   )
   watch(
-    [container, screenId],
-    ([element, id]) => {
-      const places = memory()?.get(id)
+    [container, places],
+    ([element, kept]) => {
       for (const scroller of element?.querySelectorAll<HTMLElement>(`[${SCROLLER}]`) ?? []) {
-        const place = places?.get(scrolledLayer(scroller))
+        const place = kept?.get(scrolledLayer(scroller))
         scroller.scrollTo({ left: place?.x ?? 0, top: place?.y ?? 0, behavior: 'instant' })
       }
     },
@@ -53,18 +46,28 @@ export function useScrollMemory(
   )
 }
 
+/** Which ways an element scrolls: a screen's own box may hold its layers without scrolling them. */
+export function scrollsAlong(element: Element): { x: boolean; y: boolean } {
+  const { overflowX, overflowY } = getComputedStyle(element)
+  return { x: overflowX === 'auto', y: overflowY === 'auto' }
+}
+
 function scrollerOf(element: Element): HTMLElement | null {
   const inside = element.parentElement?.closest<HTMLElement>(`[${SCROLLER}]`)
-  if (inside) return inside
+  if (inside) {
+    const { x, y } = scrollsAlong(inside)
+    return x || y ? inside : scrollerOf(inside)
+  }
   const root = element.getRootNode()
   return root instanceof ShadowRoot ? root.host.closest<HTMLElement>(`[${SCREEN_SCROLLER}]`) : null
 }
 
-/** Scrolls what holds a layer until the layer is at its top left, as far as it goes. */
-export function useScrollTo() {
+/** Scrolls what holds a layer until the layer is at its top left, as far as it goes, unless `showing` changes first. */
+export function useScrollTo(showing: () => unknown) {
   let frame = 0
   const stop = () => cancelAnimationFrame(frame)
   onScopeDispose(stop)
+  watch(showing, stop)
   return (element: Element, offset: Vector, motion: ResolvedMotion | null) => {
     stop()
     const scroller = scrollerOf(element)

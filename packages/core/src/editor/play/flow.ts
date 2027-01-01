@@ -82,8 +82,19 @@ export const startedFlow = (screenId: string): FlowState => ({
 /** A frame links go to: one at the top of a page, or in a section there. */
 export function flowScreen(graph: SceneGraph, screenId: string | null): SceneNode | undefined {
   const node = screenId === null ? undefined : graph.getNode(screenId)
-  const parent = node?.parentId ? graph.getNode(node.parentId) : undefined
-  return node && (parent?.type === 'CANVAS' || parent?.type === 'SECTION') ? node : undefined
+  return node && isScreen(graph, node) ? node : undefined
+}
+
+function isScreen(graph: SceneGraph, { parentId }: SceneNode): boolean {
+  const parent = parentId ? graph.getNode(parentId) : undefined
+  return parent?.type === 'CANVAS' || parent?.type === 'SECTION'
+}
+
+/** The layers at the top of a page, those in its sections and the sections in them included. */
+function topLayers(graph: SceneGraph, parentId: string): SceneNode[] {
+  return graph
+    .getChildren(parentId)
+    .flatMap((node) => (node.type === 'SECTION' ? topLayers(graph, node.id) : node))
 }
 
 /**
@@ -95,15 +106,11 @@ export function flowStartId(
   pageId: string,
   selected: Iterable<string>
 ): string | null {
-  for (const id of selected)
-    for (let at: string | null = id; at !== null; at = graph.getNode(at)?.parentId ?? null) {
-      const screen = flowScreen(graph, at)
-      if (screen && isPresentedFrame(screen)) return at
-    }
-  const frames = graph
-    .getChildren(pageId)
-    .flatMap((node) => (node.type === 'SECTION' ? graph.getChildren(node.id) : node))
-    .filter(isPresentedFrame)
+  for (const id of selected) {
+    const screen = graph.closest(id, (node) => isScreen(graph, node) && isPresentedFrame(node))
+    if (screen) return screen.id
+  }
+  const frames = topLayers(graph, pageId).filter(isPresentedFrame)
   const starts = frames.flatMap(({ id, flowStart }) =>
     flowStart ? { id, order: flowStart.order } : []
   )

@@ -4,6 +4,7 @@ import { fromUint8Array, isValid, toUint8Array } from 'js-base64'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { migrateInstanceLayers } from '@open-pencil/scene-graph/instances'
+import { SCREEN_DEFAULTS } from '@open-pencil/scene-graph/interactions'
 import { isRecord } from '@open-pencil/std/records'
 
 import type { PortableSceneGraphData } from '#core/kiwi/fig/parse/portable-data'
@@ -102,7 +103,11 @@ export function decodeStoredLibraryValue(value: unknown): unknown {
 
 function cloneLibraryNode(node: SceneNode): SceneNode {
   // A revision from before layers had these leaves them out.
-  const added: Partial<SceneNode> = { guides: [], interactions: [] }
+  const added: Partial<SceneNode> = {
+    guides: [],
+    interactions: [],
+    ...SCREEN_DEFAULTS
+  }
   return { ...added, ...structuredClone(node) }
 }
 

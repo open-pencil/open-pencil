@@ -8,6 +8,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { useOverlayOpen } from '@open-pencil/vue/lifecycle/overlays'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import AppButton from '@/components/ui/button/AppButton.vue'
 
 /**
  * A prototype played on its own, filling the screen, from the frame it was started on. Escape, or
@@ -55,6 +56,13 @@ onDeactivated(leave)
       :run="store.state.fullScreenPreview.run"
       @leave="leave"
     />
-    <button type="button" :aria-label="messages.leaveFullScreen" class="sr-only" @click="leave" />
+    <AppButton
+      size="xs"
+      variant="soft"
+      class="pointer-events-none absolute top-4 inset-e-4 opacity-0 focus-visible:opacity-100"
+      @click="leave"
+    >
+      {{ messages.leaveFullScreen }}
+    </AppButton>
   </div>
 </template>

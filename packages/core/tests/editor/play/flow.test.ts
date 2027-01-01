@@ -2,17 +2,19 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   currentVisit,
+  DESIGNED_VARIANTS,
+  type FlowMove,
   flowMovePosition,
+  flowStartId,
+  type FollowedAction,
   overlayFrame,
   overlayPlace,
   PlayFlow,
   PlayInteractions,
-  DESIGNED_VARIANTS,
   playIslandRoots,
+  type PlayVariants,
   screenFrames,
-  startedFlow,
-  type FlowMove,
-  type FollowedAction
+  startedFlow
 } from '@open-pencil/core'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import type {
@@ -255,6 +257,36 @@ describe('what a screen leads to', () => {
     expect(player.timed()).toHaveLength(1)
   })
 
+  test('is followed from the layer it is on before a variant without that layer is shown', () => {
+    const { graph, pageId, a, b } = screen()
+    const [withNext, without] = ['With', 'Without'].map((name) =>
+      graph.createNode('COMPONENT', graph.createNode('COMPONENT_SET', pageId, {}).id, { name })
+    )
+    graph.updateNode(without.id, { parentId: withNext.parentId })
+    const next = graph.createNode('RECTANGLE', withNext.id, { name: 'Next' })
+    const changes: LinkAction = { ...link(without), navigation: 'CHANGE_TO' }
+    graph.updateNode(next.id, {
+      interactions: [{ id: '1:1', trigger: CLICK, actions: [changes, link(b)] }]
+    })
+    graph.createInstance(withNext.id, a.id, { name: 'Panel' })
+    let variants: PlayVariants = DESIGNED_VARIANTS
+    const before: number[] = []
+    const player = new PlayInteractions({
+      rootId: () => a.id,
+      shown: () => graph,
+      read: () => variants,
+      write: (next) => (variants = next),
+      controlled: () => false,
+      links: {
+        graph: () => graph,
+        follow: () => before.push(variants.instances.size),
+        letGo: () => undefined
+      }
+    })
+    player.click(['', 'Panel', 'Panel/Next'])
+    expect(before).toEqual([0])
+  })
+
   test('makes a frame live, as does one that scrolls', () => {
     const { graph, pageId, a, b, c, act } = screen()
     expect(playIslandRoots(graph, pageId)).toEqual([])
@@ -264,4 +296,18 @@ describe('what a screen leads to', () => {
     graph.deleteNode(b.id)
     expect(playIslandRoots(graph, pageId)).toEqual([c.id])
   })
+})
+
+test('a prototype starts from the selection, else a flow start however deep in sections', () => {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const outer = graph.createNode('SECTION', pageId, {})
+  const inner = graph.createNode('SECTION', outer.id, {})
+  const first = graph.createNode('FRAME', pageId, {})
+  const start = graph.createNode('FRAME', inner.id, {
+    flowStart: { name: 'Flow 1', description: '', order: 'a' }
+  })
+  const layer = graph.createNode('FRAME', first.id, {})
+  expect(flowStartId(graph, pageId, [])).toBe(start.id)
+  expect(flowStartId(graph, pageId, [layer.id])).toBe(first.id)
 })

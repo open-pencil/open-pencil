@@ -21,5 +21,5 @@ export const createIslandSession = (): IslandSession => ({
   controls: new Map()
 })
 
-/** How far each part of each screen has been scrolled, by screen and layer path. */
-export type ScrollMemory = Map<string, Map<string, Vector>>
+/** How far each part of a screen has been scrolled while it was shown, by layer path. */
+export type ScrollPlaces = Map<string, Vector>

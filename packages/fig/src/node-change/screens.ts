@@ -2,6 +2,8 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   DEFAULT_OVERLAY,
+  OVERLAY_POSITIONS,
+  SCROLL_DIRECTIONS,
   type FlowStart,
   type OverlaySettings,
   type ScrollBehavior
@@ -22,6 +24,12 @@ const SCROLL_BEHAVIOR_RECORDS = {
   STICKY: 'STICKY_SCROLLS'
 } as const satisfies Record<ScrollBehavior, NonNullable<NodeChange['scrollBehavior']>>
 
+const RECORDED_BEHAVIORS = Object.values(SCROLL_BEHAVIOR_RECORDS)
+
+/** A record's value, or `fallback` for one a newer schema added, which the file names itself. */
+const known = <T extends string>(values: readonly T[], value: T | undefined, fallback: T): T =>
+  value !== undefined && values.includes(value) ? value : fallback
+
 /** Null for a record that says nothing of overlays, which opens as Figma's default does. */
 function overlaySettings(nc: NodeChange): OverlaySettings | null {
   const {
@@ -32,7 +40,7 @@ function overlaySettings(nc: NodeChange): OverlaySettings | null {
   if (!position && !interaction && !appearance) return null
   const shown = appearance?.backgroundType === 'SOLID_COLOR' && appearance.backgroundColor
   return {
-    position: position ?? DEFAULT_OVERLAY.position,
+    position: known(OVERLAY_POSITIONS, position, DEFAULT_OVERLAY.position),
     closesOutside: interaction === 'CLOSE_ON_CLICK_OUTSIDE',
     background: shown ? safeColor(shown) : null
   }
@@ -52,8 +60,8 @@ export function extractScreenProps(
   nc: NodeChange
 ): Pick<SceneNode, 'scrollDirection' | 'scrollBehavior' | 'overlay' | 'flowStart'> {
   return {
-    scrollDirection: nc.scrollDirection ?? 'NONE',
-    scrollBehavior: SCROLL_BEHAVIORS[nc.scrollBehavior ?? 'SCROLLS'],
+    scrollDirection: known(SCROLL_DIRECTIONS, nc.scrollDirection, 'NONE'),
+    scrollBehavior: SCROLL_BEHAVIORS[known(RECORDED_BEHAVIORS, nc.scrollBehavior, 'SCROLLS')],
     overlay: overlaySettings(nc),
     flowStart: flowStart(nc)
   }
