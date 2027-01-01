@@ -2,8 +2,7 @@ import { readFileSync } from 'node:fs'
 
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { loadSceneFonts } from '#tests/helpers/canvas/page-scene'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 
@@ -19,9 +18,7 @@ test('draws a token run with its swatch, and a tokens table by mode', async ({ p
       axes: { wght: { min: 100, max: 700, default: 400 } }
     }
   ])
-  await page.goto('/?test&no-chrome&no-rulers&navigation-benchmark')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page, '/?test&no-chrome&no-rulers&navigation-benchmark')
   const texts = await page.evaluate(async () => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Missing editor')

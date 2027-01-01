@@ -1,4 +1,4 @@
-import { unpremultipliedPixels } from '#core-tests/helpers/figma-rows'
+import { decodePNG } from '#core-tests/helpers/pixels'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import type { SkiaRenderer } from '@open-pencil/core/canvas'
@@ -6,13 +6,10 @@ import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 import type { Effect, Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 export const TILE = 10
 export const TARGET = 40
-
-export function solid(color: Color): Fill {
-  return { type: 'SOLID', color, opacity: 1, visible: true }
-}
 
 export const WHITE = { r: 1, g: 1, b: 1, a: 1 }
 export const BLACK = { r: 0, g: 0, b: 0, a: 1 }
@@ -58,7 +55,7 @@ export function addOutline(
     ...box,
     fills: [],
     strokeWeight: 1,
-    strokes: [{ ...solid(BLACK), weight: 1, align: 'INSIDE' }]
+    strokes: [{ ...paint(BLACK), weight: 1, align: 'INSIDE' }]
   })
 }
 
@@ -71,19 +68,14 @@ export function addTarget(
   return graph.createNode('RECTANGLE', parentId, {
     width: TARGET,
     height: TARGET,
-    fills: [solid(WHITE), patternOf(source.id)],
+    fills: [paint(WHITE), patternOf(source.id)],
     effects
   })
 }
 
 export function channel(ck: CanvasKit, png: Uint8Array, index: number): number[] {
-  const image = expectDefined(ck.MakeImageFromEncoded(png), 'image')
-  try {
-    const pixels = unpremultipliedPixels(ck, image)
-    return Array.from({ length: image.width() * image.height() }, (_, i) => pixels[i * 4 + index])
-  } finally {
-    image.delete()
-  }
+  const { width, height, data } = decodePNG(ck, png)
+  return Array.from({ length: width * height }, (_, i) => data[i * 4 + index])
 }
 
 export function exportLayer(

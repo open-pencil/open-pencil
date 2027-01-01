@@ -61,7 +61,7 @@ function network(points: readonly (readonly [number, number])[]): VectorNetwork 
 async function save(graph: SceneGraph) {
   await initCodec()
   const bytes = await exportFigFile(graph)
-  return parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
+  return parseFigBuffer(bytes.slice().buffer)
 }
 
 function open({ nodeChanges, blobs }: Awaited<ReturnType<typeof save>>): SceneGraph {

@@ -3,8 +3,8 @@ import { expect, test } from 'bun:test'
 import { nodeChangeToProps } from '@open-pencil/fig/node-change'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { parseFixture } from '@open-pencil/test-support/fig/fixtures'
-import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
 import { heavy, HEAVY_TEST_TIMEOUT_MS } from '@open-pencil/test-support/heavy'
+import { collectAllNodes } from '@open-pencil/test-support/traversal'
 heavy('Figma group reclassification on import', () => {
   test('FRAME with resizeToFit imports as GROUP', () => {
     const props = nodeChangeToProps(

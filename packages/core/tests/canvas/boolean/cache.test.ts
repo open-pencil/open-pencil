@@ -4,6 +4,7 @@ import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { rectBlob, rect } from '@open-pencil/test-support/geometry'
 
 import { makeBooleanOperationPath, makeBooleanSourcePath } from '#core/canvas/boolean'
 import { NodePathCaches } from '#core/canvas/paths/cache'
@@ -42,23 +43,6 @@ function pathOpsOnRepeatedBuild(build: (graph: SceneGraph, hostId: string) => st
   })
 }
 
-function squareBlob(left: number, top: number, side: number): Uint8Array {
-  const corners = [
-    [left, top],
-    [left + side, top],
-    [left + side, top + side],
-    [left, top + side]
-  ]
-  const blob = new Uint8Array(corners.length * 9 + 1)
-  const view = new DataView(blob.buffer)
-  corners.forEach(([x, y], index) => {
-    blob[index * 9] = index === 0 ? 1 : 2
-    view.setFloat32(index * 9 + 1, x, true)
-    view.setFloat32(index * 9 + 5, y, true)
-  })
-  return blob
-}
-
 function squareNetwork(): VectorNetwork {
   const corners = [
     { x: 0, y: 0 },
@@ -94,8 +78,8 @@ function unionWithOverlappingRegionsOperand(graph: SceneGraph, hostId: string): 
     fills: [SOLID_RED],
     vectorNetwork: { vertices: [], segments: [], regions: [] },
     fillGeometry: [
-      { windingRule: 'NONZERO', commandsBlob: squareBlob(0, 0, 100) },
-      { windingRule: 'NONZERO', commandsBlob: squareBlob(50, 50, 100) }
+      { windingRule: 'NONZERO', commandsBlob: rectBlob(rect(0, 0, 100, 100)) },
+      { windingRule: 'NONZERO', commandsBlob: rectBlob(rect(50, 50, 100, 100)) }
     ]
   })
 }

@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { createEditorWithRenderer } from '#core-tests/helpers/flatten'
-import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
+import { createEditorWithRenderer, disposeFlattenEditors } from '#core-tests/helpers/flatten'
 
 import { FigmaAPI, type FigmaInstanceNode } from '@open-pencil/core/figma-api'
 import type { SceneGraph } from '@open-pencil/scene-graph'
@@ -9,12 +8,14 @@ import { boundEndpoint } from '@open-pencil/scene-graph/connectors'
 import { instanceLayerId, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { interactionTargetIds, type Interaction } from '@open-pencil/scene-graph/interactions'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
+import { solid } from '@open-pencil/test-support/paints'
 
-afterEach(disposeEditors)
+afterEach(disposeFlattenEditors)
 
 /** A Button component with a label on the first page, and an instance of it on a second. */
 function buttonAndInstance() {
-  const editor = openEditor()
+  const editor = openTestEditor()
   const { graph } = editor
   const page = editor.state.currentPageId
   const button = graph.createNode('COMPONENT', page, { name: 'Button', x: 40, y: 60 })
@@ -55,7 +56,7 @@ test('deleting a used main component keeps it on the internal page, as Figma doe
 })
 
 test('a deleted frame keeps the used component set inside it whole', () => {
-  const editor = openEditor()
+  const editor = openTestEditor()
   const { graph } = editor
   const page = editor.state.currentPageId
   const frame = graph.createNode('FRAME', page, { name: 'Panel' })
@@ -73,7 +74,7 @@ test('a deleted frame keeps the used component set inside it whole', () => {
 })
 
 test('a component only the deleted layers use is deleted with them', () => {
-  const editor = openEditor()
+  const editor = openTestEditor()
   const { graph } = editor
   const frame = graph.createNode('FRAME', editor.state.currentPageId, { name: 'Holder' })
   const lonely = graph.createNode('COMPONENT', frame.id, { name: 'Lonely' })
@@ -289,7 +290,7 @@ test('outlining a boolean keeps the used main component inside it', async () => 
   const boolean = getNodeOrThrow(graph, ids.pebble).parentId ?? 'no parent'
   expect(getNodeOrThrow(graph, boolean).type).toBe('BOOLEAN_OPERATION')
   graph.updateNode(boolean, {
-    fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+    fills: [solid(1, 0, 0)]
   })
   editor.outlineStrokeSelected()
   expect(graph.getNode(boolean)).toBeUndefined()
@@ -330,7 +331,7 @@ test('outlining deletes a component when another outlined boolean holds its only
     editor.booleanOperationSelected('UNION')
     const boolean = getNodeOrThrow(graph, id).parentId ?? 'no parent'
     graph.updateNode(boolean, {
-      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+      fills: [solid(1, 0, 0)]
     })
     return boolean
   })

@@ -1,13 +1,12 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 import { createEditor, type Editor } from '@open-pencil/core'
-import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { createLinter, lintIgnoresOf } from '@open-pencil/core/lint'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { OPEN_PENCIL_PLUGIN_ID } from '@open-pencil/scene-graph/plugin-data'
 import { expectDefined } from '@open-pencil/test-support/assert'
-import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 const EMPTY_FRAME = 'no-empty-frames'
 
@@ -126,7 +125,7 @@ describe('ignores in a .fig file', () => {
   test('stay on the layer they were made on', async () => {
     const { graph, ignoring, kept } = twoEmptyFrames()
 
-    const reopened = await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(graph)))
+    const reopened = await reopenFig(graph)
 
     expect(lintIgnoresOf(expectDefined(reopened.getNode(ignoring.id), 'ignoring'))).toEqual([
       EMPTY_FRAME

@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { fixed, fr, gridFrame, pageId, rect } from '#core-tests/helpers/layout'
+import { fixed, fr, gridFrame, rect } from '#core-tests/helpers/layout'
 
 import { cellContent, computeLayout } from '@open-pencil/core/layout'
 import { SceneGraph, type GridTrack, type SceneNode } from '@open-pencil/scene-graph'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
 import { gridTrackSizes } from '#core/layout/grid/tree'
 
@@ -22,7 +23,7 @@ interface Child {
 /** A 300 × 200 grid with gaps of 10: its column widths, and each layer's corner. */
 function laidOut(columns: GridTrack[], rows: GridTrack[], children: Child[]) {
   const graph = new SceneGraph()
-  const frame = gridFrame(graph, pageId(graph), columns, rows, {
+  const frame = gridFrame(graph, firstPageId(graph), columns, rows, {
     width: 300,
     height: 200,
     gridColumnGap: 10,

@@ -5,16 +5,10 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { nestedSelectionDriver } from '#tests/helpers/canvas/nested-selection/driver'
-import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
+import { expectCanvas, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const nested = nestedSelectionDriver(() => editor.page)
-
-async function expectCanvas(name: string) {
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot(`${name}.png`, { maxDiffPixelRatio: 0, threshold: 0 })
-}
 
 async function createOverlayDemo(rotation: number) {
   await editor.page.evaluate((frameRotation) => {
@@ -97,7 +91,7 @@ test('rotated frame selection labels render with hovered child', async () => {
     await release.evaluate((stop) => stop())
     await release.dispose()
   }
-  await expectCanvas('rotated-frame-selection-labels')
+  await expectCanvas(editor.canvas, 'rotated-frame-selection-labels', { exact: true })
 })
 
 test('rotation preview updates frame labels before mouse up', async () => {
@@ -111,12 +105,12 @@ test('rotation preview updates frame labels before mouse up', async () => {
   })
 
   await editor.canvas.waitForRender()
-  await expectCanvas('rotated-frame-selection-labels-preview')
+  await expectCanvas(editor.canvas, 'rotated-frame-selection-labels-preview', { exact: true })
 })
 
 test('hover highlight stays aligned for child inside rotated frame', async () => {
   await createOverlayDemo(28)
-  await expectCanvas('rotated-frame-child-hover-highlight')
+  await expectCanvas(editor.canvas, 'rotated-frame-child-hover-highlight', { exact: true })
 })
 
 test('nested frame labels use the parent transform during rotation preview', async () => {
@@ -139,7 +133,7 @@ test('nested frame labels use the parent transform during rotation preview', asy
     return frame.id
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('nested-frame-rotation-preview')
+  await expectCanvas(editor.canvas, 'nested-frame-rotation-preview', { exact: true })
   const during = await editor.canvas.screenshotCanvasRegion()
   await editor.page.evaluate((nodeId) => {
     const store = window.openPencil?.getStore?.()
@@ -269,7 +263,7 @@ for (const [name, size] of [
       store.requestRender()
     }, size)
     await editor.canvas.waitForRender()
-    await expectCanvas(name)
+    await expectCanvas(editor.canvas, name, { exact: true })
   })
 }
 
@@ -277,7 +271,7 @@ for (const [name, size] of [
 test('a layer selected two frames deep outlines neither frame', async () => {
   await nested.selectNestedRectangle()
   await editor.canvas.waitForRender()
-  await expectCanvas('nested-layer-selected')
+  await expectCanvas(editor.canvas, 'nested-layer-selected', { exact: true })
 })
 
 // Figma desktop (2026-11-08) labels a 151.25 × 33.333333 layer "151.25 × 33.33", to two decimals
@@ -300,5 +294,5 @@ test('a fractional layer’s size label shows two decimals', async () => {
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  await expectCanvas('fractional-layer-selected')
+  await expectCanvas(editor.canvas, 'fractional-layer-selected', { exact: true })
 })

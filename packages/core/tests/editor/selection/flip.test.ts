@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
+import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { createRect, firstPageId } from '@open-pencil/test-support/scene'
 
 describe('flip', () => {
@@ -40,12 +42,8 @@ describe('flip', () => {
 
 describe('flip roundtrip via kiwi', () => {
   async function roundtrip(graph: SceneGraph) {
-    const { initCodec } = await import('@open-pencil/kiwi/fig/codec')
-    const { parseFigFile } = await import('@open-pencil/core/io/formats/fig')
-    const { exportFigFile } = await import('@open-pencil/core/io/formats/fig')
     await initCodec()
-    const buf = await exportFigFile(graph)
-    return parseFigFile(buf.slice().buffer)
+    return reopenFig(graph)
   }
 
   function findChild(graph: SceneGraph, name: string) {

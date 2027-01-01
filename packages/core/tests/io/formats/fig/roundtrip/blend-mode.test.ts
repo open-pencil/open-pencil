@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { exportFigFile, parseFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
+import { populateFigPage } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
 describe('roundtrip: layer blend modes', () => {
   beforeAll(async () => {
@@ -15,7 +16,7 @@ describe('roundtrip: layer blend modes', () => {
     for (const blendMode of ['MULTIPLY', 'SCREEN', 'PASS_THROUGH'] as const)
       graph.createNode('ELLIPSE', page.id, { name: blendMode, width: 80, height: 80, blendMode })
 
-    const reImported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reImported = await reopenFig(graph)
     const [reImportedPage] = reImported.getPages()
     populateFigPage(reImported, reImportedPage.id)
 
@@ -52,7 +53,7 @@ describe('roundtrip: layer blend modes', () => {
       })
     }
 
-    const reImported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const reImported = await reopenFig(graph)
     const [reImportedPage] = reImported.getPages()
     populateFigPage(reImported, reImportedPage.id)
 

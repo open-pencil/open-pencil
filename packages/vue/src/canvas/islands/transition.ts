@@ -1,6 +1,7 @@
 import { useMutationObserver, usePreferredReducedMotion } from '@vueuse/core'
 import { computed, shallowRef, type ComputedRef } from 'vue'
 
+import { variantTransitions, type PlayVariants } from '@open-pencil/core'
 import {
   transitionCSS,
   transitionDeclarations,
@@ -10,6 +11,7 @@ import {
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import {
   findLayerByPath,
+  isWithinLayer,
   resolveTransition,
   type ResolvedTransition
 } from '@open-pencil/scene-graph/behaviours'
@@ -70,6 +72,23 @@ export function islandTransitions(
   return transitions
 }
 
+/** Each changed instance's declarations for its last change, by path; none for one that is instant. */
+export function changeTransitions(
+  graph: SceneGraph,
+  rootId: string,
+  variants: PlayVariants
+): Map<string, Record<string, string>> {
+  const played = variantTransitions(graph, rootId, variants)
+  return new Map(
+    [...played].map(([path, transition]) => [
+      path,
+      transition
+        ? transitionDeclarations(previewCSS(transition))
+        : { 'transition-property': 'none' }
+    ])
+  )
+}
+
 /** The transition a layer at `path` plays: its nearest control's. */
 export function layerTransition(
   transitions: ReadonlyMap<string, Record<string, string>>,
@@ -77,8 +96,11 @@ export function layerTransition(
 ): Record<string, string> | undefined {
   let best: string | undefined
   for (const controlPath of transitions.keys()) {
-    const inside = controlPath === '' || path === controlPath || path.startsWith(`${controlPath}/`)
-    if (inside && (best === undefined || controlPath.length > best.length)) best = controlPath
+    if (
+      isWithinLayer(path, controlPath) &&
+      (best === undefined || controlPath.length > best.length)
+    )
+      best = controlPath
   }
   return best === undefined ? undefined : transitions.get(best)
 }

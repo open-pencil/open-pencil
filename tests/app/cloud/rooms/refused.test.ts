@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { nextTick } from 'vue'
 
 import { asDouble } from '@open-pencil/test-support/doubles'
-import { fetchStub } from '@open-pencil/test-support/fetch' /** A Cloud tab's store, recording what leaving its room did to it. */
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
 
 import {
   cloudRoomsRefused,
@@ -18,6 +18,8 @@ import type { EditorStore } from '@/app/editor/session'
 import { closeTab, createTab } from '@/app/tabs'
 
 import { cloudDiscoveryFixture } from '#tests/helpers/cloud/discovery'
+
+/** A Cloud tab's store, recording what leaving its room did to it. */
 function tab(options: { stored?: boolean } = {}) {
   const calls = { saves: 0, readOnly: [] as boolean[] }
   const store = asDouble<EditorStore>({
@@ -71,27 +73,24 @@ describe('a refused tab over time', () => {
 
   beforeEach(() => {
     ticketRequests = 0
-    spyOn(globalThis, 'fetch').mockImplementation(
-      fetchStub(async (input) => {
-        const url = new URL(input instanceof Request ? input.url : String(input))
-        if (url.pathname === '/.well-known/openpencil') {
-          return Response.json(cloudDiscoveryFixture(ORIGIN))
-        }
-        if (url.pathname === '/api/account/status') {
-          return Response.json({
-            user: { userId: 'user-1', email: 'ben@example.com', name: 'Ben' },
-            state: 'active'
-          })
-        }
-        if (url.pathname === '/api/workspaces') return Response.json({ workspaces: [] })
-        if (url.pathname === `/api/documents/${DOCUMENT}/collaboration-ticket`) {
-          ticketRequests++
-          // A refusal ends the start at once; a 404 would wait for the document's first upload.
-          return Response.json({ error: { code: 'forbidden' } }, { status: 403 })
-        }
-        return Response.json({ error: { code: 'not_found' } }, { status: 404 })
-      })
-    )
+    stubGlobalFetch(async (url) => {
+      if (url.pathname === '/.well-known/openpencil') {
+        return Response.json(cloudDiscoveryFixture(ORIGIN))
+      }
+      if (url.pathname === '/api/account/status') {
+        return Response.json({
+          user: { userId: 'user-1', email: 'ben@example.com', name: 'Ben' },
+          state: 'active'
+        })
+      }
+      if (url.pathname === '/api/workspaces') return Response.json({ workspaces: [] })
+      if (url.pathname === `/api/documents/${DOCUMENT}/collaboration-ticket`) {
+        ticketRequests++
+        // A refusal ends the start at once; a 404 would wait for the document's first upload.
+        return Response.json({ error: { code: 'forbidden' } }, { status: 403 })
+      }
+      return Response.json({ error: { code: 'not_found' } }, { status: 404 })
+    })
   })
 
   afterEach(() => {

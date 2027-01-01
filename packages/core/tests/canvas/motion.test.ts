@@ -1,8 +1,9 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
 import { omit, pick } from 'es-toolkit/object'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { animatedLayersAt } from '@open-pencil/scene-graph/motion'
@@ -12,9 +13,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 const SIZE = 64
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(SIZE, SIZE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, SIZE, SIZE)
 const graph = new SceneGraph()
 const page = expectDefined(graph.getPages()[0], 'page')
 /** A square with a shadow, so its drawing is recorded once, that turns from black to red in 1 s. */
@@ -62,20 +61,7 @@ function pixelAt(scene: SceneGraph, rootId: string, time: number, point: Vector)
     playing: true,
     motion: animatedLayersAt(scene, rootId, time)
   })
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    const pixel = image.readPixels(point.x, point.y, {
-      width: 1,
-      height: 1,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    })
-    return Array.from(expectDefined(pixel, 'pixel').subarray(0, 3))
-  } finally {
-    image.delete()
-  }
+  return surfacePixels(ck, renderer.surface).at(point.x, point.y).slice(0, 3)
 }
 
 /** The colour at the square's middle as a playing timeline draws it `time` seconds in. */
@@ -170,22 +156,8 @@ describe('a trimmed stroke', () => {
         ]
       ])
     })
-    renderer.surface.flush()
-    const image = renderer.surface.makeImageSnapshot()
-    try {
-      return [17, 27, 37, 47].map((x) => {
-        const pixel = image.readPixels(x, 30, {
-          width: 1,
-          height: 1,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        })
-        return expectDefined(pixel, 'pixel')[0] < 128
-      })
-    } finally {
-      image.delete()
-    }
+    const image = surfacePixels(ck, renderer.surface)
+    return [17, 27, 37, 47].map((x) => image.at(x, 30)[0] < 128)
   }
 
   test('draws the part between its start and end of the path’s length', () => {
@@ -226,20 +198,7 @@ describe('a trimmed stroke', () => {
         ]
       ])
     })
-    renderer.surface.flush()
-    const image = renderer.surface.makeImageSnapshot()
-    try {
-      const pixel = image.readPixels(20, 30, {
-        width: 1,
-        height: 1,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-      expect(expectDefined(pixel, 'pixel')[0]).toBeLessThan(128)
-    } finally {
-      image.delete()
-    }
+    expect(surfacePixels(ck, renderer.surface).at(20, 30)[0]).toBeLessThan(128)
   })
 
   test('keeps its arrowheads while its trim keeps the whole path', () => {
@@ -268,25 +227,10 @@ describe('a trimmed stroke', () => {
           ])
         })
       })
-      renderer.surface.flush()
-      const image = renderer.surface.makeImageSnapshot()
-      try {
-        const pixels = expectDefined(
-          image.readPixels(0, 0, {
-            width: SIZE,
-            height: SIZE,
-            colorType: ck.ColorType.RGBA_8888,
-            alphaType: ck.AlphaType.Unpremul,
-            colorSpace: ck.ColorSpace.SRGB
-          }),
-          'pixels'
-        )
-        let count = 0
-        for (let i = 0; i < SIZE * SIZE; i++) if (pixels[i * 4] < 128) count++
-        return count
-      } finally {
-        image.delete()
-      }
+      const pixels = surfacePixels(ck, renderer.surface).data
+      let count = 0
+      for (let i = 0; i < SIZE * SIZE; i++) if (pixels[i * 4] < 128) count++
+      return count
     }
     expect(dark(true)).toBe(dark(false))
   })

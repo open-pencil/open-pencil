@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -10,18 +12,7 @@ import { drawNodeHighlightRect } from '#core/canvas/overlays/highlight'
 const ck = await getCanvasKit()
 
 function pixel(surface: ReturnType<typeof ck.MakeSurface> & object, x: number, y: number) {
-  const image = surface.makeImageSnapshot()
-  const pixels = expectDefined(
-    image.readPixels(x, y, {
-      width: 1,
-      height: 1,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    }),
-    'pixel'
-  )
-  image.delete()
+  const pixels = surfacePixels(ck, surface).at(x, y)
   return [pixels[0], pixels[1], pixels[2], pixels[3]]
 }
 
@@ -43,22 +34,19 @@ test('a highlighted layer inside a flipped frame is outlined where it is drawn',
     height: 20,
     fills: []
   })
-  const surface = expectDefined(ck.MakeSurface(200, 100), 'surface')
-  const renderer = new SkiaRenderer(ck, surface)
-  try {
-    renderer.pageId = page.id
-    renderer.zoom = 1
-    const canvas = surface.getCanvas()
-    canvas.clear(ck.WHITE)
-    expect(drawNodeHighlightRect(renderer, canvas, graph, child.id, { r: 0, g: 0, b: 1 }, 1)).toBe(
-      true
-    )
-    surface.flush()
-    // Flipped, the child sits at x 180..200; the outline's top edge runs 5 px above its box.
-    expect(pixel(surface, 190, 35)[2]).toBeGreaterThan(200)
-    expect(pixel(surface, 190, 35)[0]).toBeLessThan(60)
-    expect(pixel(surface, 10, 35)).toEqual([255, 255, 255, 255])
-  } finally {
-    renderer.destroy()
-  }
+  const renderer = testRenderer(ck, 200, 100)
+  const { surface } = renderer
+
+  renderer.pageId = page.id
+  renderer.zoom = 1
+  const canvas = surface.getCanvas()
+  canvas.clear(ck.WHITE)
+  expect(drawNodeHighlightRect(renderer, canvas, graph, child.id, { r: 0, g: 0, b: 1 }, 1)).toBe(
+    true
+  )
+  surface.flush()
+  // Flipped, the child sits at x 180..200; the outline's top edge runs 5 px above its box.
+  expect(pixel(surface, 190, 35)[2]).toBeGreaterThan(200)
+  expect(pixel(surface, 190, 35)[0]).toBeLessThan(60)
+  expect(pixel(surface, 10, 35)).toEqual([255, 255, 255, 255])
 })

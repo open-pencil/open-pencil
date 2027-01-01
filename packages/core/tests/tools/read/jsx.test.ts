@@ -9,6 +9,7 @@ import { sceneNodeToJSX } from '@open-pencil/design-jsx'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { missingBindings, readBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 const TILE_COUNT = 220
 
@@ -149,11 +150,7 @@ describe('get_jsx', () => {
         <Connector from="Target" to="Outside" />
       </Frame>`
     )
-    const byName = (name: string) =>
-      expectDefined(
-        [...graph.getAllNodes()].find((node) => node.name === name),
-        name
-      )
+    const byName = (name: string) => layerNamed(graph, name)
     const target = byName('Target')
     const outline = sceneNodeToJSX(board.id, graph, { maxDepth: 1 })
     expect(outline).toContain(`from={{ id: "${target.id}" }}`)
@@ -318,11 +315,7 @@ describe('get_jsx', () => {
         <Vector name="Icon" x={300} d="M0 0 L20 20" stroke="#000" />
       </Frame>`
     )
-    const byName = (name: string) =>
-      expectDefined(
-        [...graph.getAllNodes()].find((node) => node.name === name),
-        name
-      )
+    const byName = (name: string) => layerNamed(graph, name)
     graph.updateNode(byName('Note').id, {
       styleRuns: [
         { start: 0, length: 2, style: { hyperlink: { type: 'NODE', value: byName('Icon').id } } }

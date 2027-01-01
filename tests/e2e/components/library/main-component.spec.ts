@@ -1,5 +1,4 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import {
   activeDocumentName,
   addComponent,
@@ -14,9 +13,7 @@ import { getSelectedNode } from '#tests/helpers/store'
 test('go to main component opens the library’s own file at the component, from a new file too', async ({
   page
 }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
-  await canvas.waitForInit()
+  await openEditor(page)
   await addComponent(page, 'Badge')
   await publishLibraryFile(page, 'main-kit.fig', 'main-kit', 'Main kit')
   const library = await activeDocumentName(page)

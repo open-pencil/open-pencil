@@ -1,6 +1,4 @@
-import { afterEach, expect, test } from 'bun:test'
-
-import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
+import { expect, test } from 'bun:test'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import {
@@ -12,8 +10,7 @@ import {
 } from '@open-pencil/core/specs'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-
-afterEach(disposeEditors)
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 interface SpecScene {
   graph: SceneGraph
@@ -22,7 +19,7 @@ interface SpecScene {
 }
 
 async function specScene(markdown: string): Promise<SpecScene> {
-  const editor = openEditor()
+  const editor = openTestEditor()
   const { graph } = editor
   const collection = graph.createCollection('Colors')
   graph.createVariable('color/primary', 'COLOR', collection.id, { r: 0, g: 0, b: 1, a: 1 })

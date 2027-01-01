@@ -1,11 +1,8 @@
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, openEditor } from '#tests/e2e/fixtures'
 import { measureInteraction } from '#tests/helpers/performance/interaction'
 
 test('dragging a nested card uses repaint-only position previews', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+  const canvas = await openEditor(page)
   canvas.errors.length = 0
   await canvas.clearCanvas()
 

@@ -1,11 +1,10 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { testRenderer } from '#core-tests/canvas/helpers'
+import { surfacePixels, type Pixels } from '#core-tests/helpers/pixels'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type BlendMode, type Fill } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
-
-import { expectRgbaPixels } from '../helpers'
 
 const SIZE = 100
 const HOLE = 50
@@ -13,9 +12,7 @@ const GAP = 20
 const WIDTH = SIZE * 2 + GAP
 
 const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(WIDTH, SIZE), 'surface'))
-afterAll(() => renderer.destroy())
-
+const renderer = testRenderer(ck, WIDTH, SIZE)
 const RED: Fill = {
   type: 'SOLID',
   color: { r: 0.9, g: 0.1, b: 0.1, a: 1 },
@@ -38,7 +35,7 @@ function greyRamp(blendMode: BlendMode): Fill {
   }
 }
 
-function renderPair(fills: Fill[]): Uint8Array {
+function renderPair(fills: Fill[]): Pixels {
   const graph = new SceneGraph()
   const pageId = graph.getPages()[0].id
   graph.createNode('ELLIPSE', pageId, { width: SIZE, height: SIZE, fills })
@@ -63,26 +60,7 @@ function renderPair(fills: Fill[]): Uint8Array {
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.TRANSPARENT)
   renderer.renderSceneToCanvas(canvas, graph, pageId)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    return expectRgbaPixels(
-      image.readPixels(0, 0, {
-        width: WIDTH,
-        height: SIZE,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    )
-  } finally {
-    image.delete()
-  }
-}
-
-function pixelAt(pixels: Uint8Array, x: number, y: number): number[] {
-  const offset = (y * WIDTH + x) * 4
-  return Array.from(pixels.subarray(offset, offset + 4))
+  return surfacePixels(ck, renderer.surface)
 }
 
 const RING_POINTS = [
@@ -96,9 +74,9 @@ const RING_POINTS = [
 function ringOfShapeAndBoolean(fills: Fill[]) {
   const pixels = renderPair(fills)
   return {
-    shape: RING_POINTS.map(({ x, y }) => pixelAt(pixels, x, y)),
-    boolean: RING_POINTS.map(({ x, y }) => pixelAt(pixels, x + SIZE + GAP, y)),
-    hole: pixelAt(pixels, SIZE + GAP + SIZE / 2, SIZE / 2)
+    shape: RING_POINTS.map(({ x, y }) => pixels.at(x, y)),
+    boolean: RING_POINTS.map(({ x, y }) => pixels.at(x + SIZE + GAP, y)),
+    hole: pixels.at(SIZE + GAP + SIZE / 2, SIZE / 2)
   }
 }
 

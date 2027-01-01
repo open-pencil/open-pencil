@@ -1,4 +1,5 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 import {
   shapeWithTextDriver,
   type ShapeWithTextSetup
@@ -33,8 +34,7 @@ test('shapes with text draw their kind with the label inside', async () => {
     }))
   )
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('shapes-with-text.png')
+  await expectCanvas(editor.canvas, 'shapes-with-text')
 })
 
 const STROKED = ['ELLIPSE', 'ROUNDED_RECTANGLE', 'SHIELD', 'ENG_DATABASE'] as const
@@ -58,10 +58,7 @@ test('inside and outside strokes follow the outline, and inner lines keep their 
     )
   )
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot(
-    'shapes-with-text-aligned-strokes.png'
-  )
+  await expectCanvas(editor.canvas, 'shapes-with-text-aligned-strokes')
 })
 
 const WITH_INNER_LINES = [
@@ -90,10 +87,7 @@ test('without a stroke, shapes cut their outline and inner lines out of the fill
     }))
   )
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot(
-    'shapes-with-text-without-stroke.png'
-  )
+  await expectCanvas(editor.canvas, 'shapes-with-text-without-stroke')
 })
 
 test('a document keeps its wave’s height and rounds its corners at every size', async () => {
@@ -117,6 +111,5 @@ test('a document keeps its wave’s height and rounds its corners at every size'
     }))
   )
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(700, 300)).toMatchSnapshot('documents.png')
+  await expectCanvas(editor.canvas, 'documents', { region: { width: 700, height: 300 } })
 })

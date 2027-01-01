@@ -10,18 +10,12 @@ import {
   slotScope
 } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { definitionsOf, guidOf, type SavedCopy } from './component-sets'
 
 export const asInstance = (graph: SceneGraph, id: string) =>
   new FigmaAPI(graph).wrapNode(id) as FigmaInstanceNode
-
-export function named(graph: SceneGraph, name: string) {
-  return expectDefined(
-    [...graph.getAllNodes()].find((node) => node.name === name),
-    name
-  )
-}
 
 export const recordsOf = (bytes: Uint8Array) => parseFigBuffer(bytes.slice().buffer).nodeChanges
 
@@ -127,7 +121,7 @@ function lampShown(graph: SceneGraph, instanceId: string) {
 }
 
 export function lampSwitched(graph: SceneGraph, name: string) {
-  const { id } = named(graph, name)
+  const { id } = layerNamed(graph, name)
   const before = lampShown(graph, id)
   const instance = asInstance(graph, id)
   const keys = Object.keys(instance.componentProperties)
@@ -139,7 +133,7 @@ export function lampSwitched(graph: SceneGraph, name: string) {
   instance.setProperties({
     [keyOf('Glow')]: true,
     [keyOf('Caption')]: 'Other',
-    [keyOf('Bulb')]: named(graph, 'Round').id
+    [keyOf('Bulb')]: layerNamed(graph, 'Round').id
   })
   const scope = slotScopeOf(graph, id)
   const ownsShade = ownsSlotContent(graph, scope.frame)

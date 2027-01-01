@@ -17,6 +17,7 @@ import {
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { FIXTURES } from '@open-pencil/test-support/paths'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 /** Two FigJam stickies joined by four connectors, as FigJam copies them. */
 const FIXTURE = join(FIXTURES, 'clipboard/figjam-connectors.html')
@@ -181,8 +182,7 @@ describe('FigJam connectors dragged into place', () => {
   test('keep their control points and route again as Figma drew them', async () => {
     const { graph } = await importFixture(await Bun.file(DRAGGED).text())
     // They sit inside the section the copy holds.
-    const named = (name: string) =>
-      expectDefined([...graph.getAllNodes()].find((node) => node.name === name))
+    const named = (name: string) => layerNamed(graph, name)
     const elbow = named('cp-elbow')
     const curve = named('cp-curve')
     // Figma keeps them in the section's axes; here they are in the connector's own.

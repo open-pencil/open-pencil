@@ -2,6 +2,7 @@ import { propertyBinding } from '#fig-tests/helpers/component-props'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
 export const HUGGED_LENGTH = 188
 export const SAVED_LENGTH = 254
@@ -270,8 +271,7 @@ export function swappedHugRecords(scene: Partial<SwappedHugScene> = {}): NodeCha
     ...(swapsBar ? [overrideAt([...layerPath, 21], { overriddenSymbolID: guid(12) })] : [])
   ]
   return [
-    { guid: guid(0), type: 'DOCUMENT' },
-    { guid: guid(1), type: 'CANVAS', parentIndex: under(0, '!') },
+    ...pageRecords(),
     ...componentRecords(direction, full),
     {
       guid: guid(40),

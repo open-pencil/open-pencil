@@ -1,17 +1,14 @@
-import { afterEach, describe, expect, test } from 'bun:test'
-
-import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
+import { describe, expect, test } from 'bun:test'
 
 import type { Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { ownsSlotContent, slotPropertyId } from '@open-pencil/scene-graph/slots'
 import { expectDefined } from '@open-pencil/test-support/assert'
-
-afterEach(disposeEditors)
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 /** A Card component whose `Body` slot holds `Default`, an instance of it, and a free layer. */
 function setup() {
-  const editor = openEditor()
+  const editor = openTestEditor()
   const pageId = editor.state.currentPageId
   const card = editor.graph.createNode('COMPONENT', pageId, {
     name: 'Card',
@@ -59,7 +56,7 @@ test.each<{ name: string; empty: (scene: SlotScene) => unknown }>([
 })
 
 test('a swap deletes a slot component whose only instance sits in another dropped slot', () => {
-  const editor = openEditor()
+  const editor = openTestEditor()
   const { graph } = editor
   const page = editor.state.currentPageId
   const slots = ['Head', 'Foot']
@@ -239,7 +236,7 @@ describe('editing instance slots', () => {
   })
 
   test('reordering slot content claims the slot in the same undo step', () => {
-    const editor = openEditor()
+    const editor = openTestEditor()
     const pageId = editor.state.currentPageId
     const list = editor.graph.createNode('COMPONENT', pageId, {
       componentPropertyDefinitions: [
@@ -300,7 +297,7 @@ describe('editing instance slots', () => {
 })
 
 test('reset slot content shows its bound paints in the instance’s mode', () => {
-  const editor = openEditor()
+  const editor = openTestEditor()
   const { graph } = editor
   const pageId = editor.state.currentPageId
   const collection = graph.createCollection('Theme')

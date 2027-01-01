@@ -1,4 +1,5 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 import { strokeSceneDriver } from '#tests/helpers/canvas/strokes/driver'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
@@ -10,13 +11,11 @@ const regions = strokeSceneDriver(() => editor.page, 'createVectorRegionsScene')
 test('a vector drawn from its path strokes on the side its alignment takes', async () => {
   await scene.show()
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('vector-stroke-align.png')
+  await expectCanvas(editor.canvas, 'vector-stroke-align')
 })
 
 test('a vector with several regions strokes and shadows them as one shape', async () => {
   await regions.show()
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('vector-regions.png')
+  await expectCanvas(editor.canvas, 'vector-regions')
 })

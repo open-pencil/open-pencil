@@ -11,7 +11,7 @@ test('a mid-load creation failure leaves existing nodes and loaded pages unchang
   source.createNode('TEXT', source.getPages()[0].id, { name: 'First' })
   source.createNode('TEXT', source.getPages()[0].id, { name: 'Second' })
   const bytes = await exportFigFile(source)
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+  const session = createFigDocumentSession(bytes.slice().buffer)
   const before = [...session.graph.getAllNodes()].map((node) => ({
     id: node.id,
     children: [...node.childIds]
@@ -45,7 +45,7 @@ test('creation observers see committed pages and can load another page reentrant
   source.createNode('TEXT', source.getPages()[0].id, { name: 'First' })
   source.createNode('TEXT', source.addPage('Second').id, { name: 'Second' })
   const bytes = await exportFigFile(source)
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+  const session = createFigDocumentSession(bytes.slice().buffer)
   let committed = false
   session.graph.onNodeEvents({
     created: (node) => {
@@ -65,7 +65,7 @@ test('observer errors identify a committed load and retry does not duplicate nod
   const source = new SceneGraph()
   source.createNode('TEXT', source.getPages()[0].id, { name: 'Loaded' })
   const bytes = await exportFigFile(source)
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+  const session = createFigDocumentSession(bytes.slice().buffer)
   session.graph.onNodeEvents({
     created: () => {
       throw new Error('Observer failure')
@@ -95,8 +95,8 @@ test('full and reverse-order incremental loads produce equivalent page trees', a
   source.createInstance(component.id, first.id)
   source.createNode('RECTANGLE', first.id, { name: 'Sibling', width: 80 })
   const bytes = await exportFigFile(source)
-  const eager = materializeFigArchive(bytes.buffer as ArrayBuffer).graph
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+  const eager = materializeFigArchive(bytes.slice().buffer).graph
+  const session = createFigDocumentSession(bytes.slice().buffer)
   for (const page of [...session.pages].reverse()) session.loadPage(page.id)
   const snapshot = (graph: SceneGraph) => {
     const rows: unknown[] = []
@@ -135,7 +135,7 @@ test('loading another page preserves existing node identity and text edits', asy
   graph.createInstance(component.id, graph.getPages()[0].id)
   graph.createInstance(component.id, secondPage.id)
   const bytes = await exportFigFile(graph)
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
+  const session = createFigDocumentSession(bytes.slice().buffer)
   expect([...session.graph.getAllNodes()].filter((n) => n.type === 'TEXT')).toHaveLength(0)
   session.loadPage(session.pages[0].id)
   const first = [...session.graph.getAllNodes()].find((n) => n.name === 'First')

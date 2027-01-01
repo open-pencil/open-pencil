@@ -4,6 +4,7 @@ import { boxOf, sizedFrame } from '#core-tests/helpers/bound-size'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { solid } from '@open-pencil/test-support/paints'
 
 import { computeAllLayouts, setTextMeasurer } from '#core/layout'
 import { reconcileVariableLayouts } from '#core/layout/variables'
@@ -536,16 +537,7 @@ describe('the layers of a layer a variable resizes', () => {
           derivedTextGlyphs: [
             { commandsBlob: new Uint8Array(4), x: 10, y: 40, fontSize: 12, rotation: -0.2 }
           ],
-          strokes: [
-            {
-              type: 'SOLID',
-              color: { r: 0, g: 0, b: 0, a: 1 },
-              weight: 4,
-              opacity: 1,
-              visible: true,
-              align: 'CENTER'
-            }
-          ],
+          strokes: [{ ...solid(0, 0, 0), weight: 4, align: 'CENTER' }],
           strokeWeight: 4,
           verticalConstraint: 'STRETCH',
           boundVariables

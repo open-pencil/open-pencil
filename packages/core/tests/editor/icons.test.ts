@@ -1,12 +1,11 @@
-import { afterEach, describe, expect, test } from 'bun:test'
-
-import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
+import { describe, expect, test } from 'bun:test'
 
 import { parseIconName, type IconProvider } from '@open-pencil/core/icons'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { isIconModified, readIcon, type IconOptions } from '@open-pencil/scene-graph/icons'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
 
 import { buildIconData } from '#core/icons/artwork'
 const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
@@ -44,10 +43,8 @@ const provider: IconProvider = {
   }
 }
 
-afterEach(disposeEditors)
-
 function setup() {
-  const editor = openEditor({
+  const editor = openTestEditor({
     getViewportSize: () => ({ width: 1000, height: 800 }),
     icons: provider
   })
@@ -165,7 +162,7 @@ describe('icon commands across a document change', () => {
         return provider.icons(names, size, options)
       }
     }
-    const editor = openEditor({
+    const editor = openTestEditor({
       getViewportSize: () => ({ width: 1000, height: 800 }),
       icons: slow
     })
@@ -192,7 +189,7 @@ function setupHeld(holds: (names: readonly string[], options?: IconOptions) => b
   const started = new Promise<void>((resolve) => {
     begin = resolve
   })
-  const editor = openEditor({
+  const editor = openTestEditor({
     getViewportSize: () => ({ width: 1000, height: 800 }),
     icons: {
       ...provider,

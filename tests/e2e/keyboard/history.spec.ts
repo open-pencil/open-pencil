@@ -1,22 +1,18 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { getPageChildren } from '#tests/helpers/store'
+import { getPageChildCount } from '#tests/helpers/store'
 
 const editor = useEditorSetup()
-
-async function getPageChildCount() {
-  return (await getPageChildren(editor.page)).length
-}
 
 test.describe('undo/redo', () => {
   test('⌘Z undoes last action', async () => {
     await editor.canvas.clearCanvas()
     await editor.canvas.drawRect(100, 100, 60, 60)
-    expect(await getPageChildCount()).toBe(1)
+    expect(await getPageChildCount(editor.page)).toBe(1)
 
     await editor.page.keyboard.press('ControlOrMeta+z')
     await editor.canvas.waitForRender()
 
-    expect(await getPageChildCount()).toBe(0)
+    expect(await getPageChildCount(editor.page)).toBe(0)
   })
 
   test('⌘⇧Z redoes undone action', async () => {
@@ -24,12 +20,12 @@ test.describe('undo/redo', () => {
     await editor.canvas.drawRect(100, 100, 60, 60)
     await editor.page.keyboard.press('ControlOrMeta+z')
     await editor.canvas.waitForRender()
-    expect(await getPageChildCount()).toBe(0)
+    expect(await getPageChildCount(editor.page)).toBe(0)
 
     await editor.page.keyboard.press('ControlOrMeta+Shift+z')
     await editor.canvas.waitForRender()
 
-    expect(await getPageChildCount()).toBe(1)
+    expect(await getPageChildCount(editor.page)).toBe(1)
   })
 })
 
@@ -52,7 +48,7 @@ test.describe('undo/redo across keyboard layouts', () => {
       await editor.canvas.drawRect(200, 100, 60, 60)
       await editor.page.keyboard.press('ControlOrMeta+z')
       await editor.canvas.waitForRender()
-      expect(await getPageChildCount()).toBe(1)
+      expect(await getPageChildCount(editor.page)).toBe(1)
 
       const cdp = await editor.page.context().newCDPSession(editor.page)
       const modifiers = (process.platform === 'darwin' ? 4 : 2) | (shift ? 8 : 0)
@@ -62,7 +58,7 @@ test.describe('undo/redo across keyboard layouts', () => {
       await cdp.detach()
       await editor.canvas.waitForRender()
 
-      expect(await getPageChildCount()).toBe(action === 'undo' ? 0 : 2)
+      expect(await getPageChildCount(editor.page)).toBe(action === 'undo' ? 0 : 2)
     })
   }
 })

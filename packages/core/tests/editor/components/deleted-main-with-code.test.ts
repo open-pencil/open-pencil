@@ -1,7 +1,6 @@
 import { afterEach, beforeAll, expect, test } from 'bun:test'
 
-import { createEditorWithRenderer } from '#core-tests/helpers/flatten'
-import { disposeEditors } from '#core-tests/helpers/open-editor'
+import { createEditorWithRenderer, disposeFlattenEditors } from '#core-tests/helpers/flatten'
 
 import { type CodeComponentRender, setCodeInstanceLayers } from '@open-pencil/core/code-components'
 import { computeAllLayouts } from '@open-pencil/core/layout'
@@ -13,9 +12,9 @@ import {
   withCodeSlot
 } from '@open-pencil/scene-graph/code-components'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 import { makeSceneGraph } from '@open-pencil/test-support/scene'
-
-import { exportFigFile, parseFigFile } from '#core/io/formats/fig'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 const FIXED_ROW = {
   layoutMode: 'HORIZONTAL',
@@ -31,7 +30,7 @@ const CARD: CodeComponent = {
 }
 
 beforeAll(initCodec)
-afterEach(disposeEditors)
+afterEach(disposeFlattenEditors)
 
 function rendered(name: string, width: number): CodeComponentRender {
   const layers = makeSceneGraph()
@@ -106,9 +105,8 @@ test.each(['flattenSelected', 'deleteSelected'] as const)(
         ]
       }
       expect(shownIn(graph, placed)).toEqual(shown)
-      const reopened = await parseFigFile(await exportFigFile(graph))
-      const again = [...reopened.getAllNodes()].find((node) => node.name === 'Placed')
-      expect(shownIn(reopened, expectDefined(again, 'Placed').id)).toEqual(shown)
+      const reopened = await reopenFig(graph)
+      expect(shownIn(reopened, layerNamed(reopened, 'Placed').id)).toEqual(shown)
     }
     await expectShown(1, 120)
 

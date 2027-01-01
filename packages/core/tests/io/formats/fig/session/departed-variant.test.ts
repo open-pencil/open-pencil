@@ -6,20 +6,21 @@ import {
   guidOf,
   variantRecords
 } from '#core-tests/helpers/fig/component-sets'
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 import {
   asInstance,
   assignedGuids,
   copiesOf,
-  named,
   recordNamed,
   recordsOf
 } from '#core-tests/helpers/fig/variant-properties'
-import { disposeEditors, openEditor } from '#core-tests/helpers/open-editor'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { openTestEditor } from '@open-pencil/test-support/editor'
+import { layerNamed } from '@open-pencil/test-support/traversal'
 
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
 import { releaseReaderRecovery } from '#core/kiwi/fig/session/document-state'
@@ -32,7 +33,6 @@ const opened = new Set<SceneGraph>()
 beforeAll(initCodec)
 
 afterEach(() => {
-  disposeEditors()
   opened.forEach(releaseReaderRecovery)
   opened.clear()
 })
@@ -77,8 +77,8 @@ async function latchOpened(as: Opened): Promise<SceneGraph> {
 }
 
 function deleteLayers(graph: SceneGraph, ...names: string[]) {
-  const editor = openEditor({ graph })
-  editor.select(names.map((name) => named(graph, name).id))
+  const editor = openTestEditor({ graph })
+  editor.select(names.map((name) => layerNamed(graph, name).id))
   editor.deleteSelected()
   return editor
 }
@@ -92,7 +92,7 @@ function dotGuids(records: NodeChange[], state = 'Shut') {
 }
 
 function dotSwitchedOn(graph: SceneGraph, name: string) {
-  const { id } = named(graph, name)
+  const { id } = layerNamed(graph, name)
   const dotVisible = () => graph.getChildren(id)[0].visible
   const instance = asInstance(graph, id)
   const before = dotVisible()
@@ -112,8 +112,8 @@ test.each(OPENED)(
     deleteLayers(graph, 'State=Shut')
     const first = await exportFigFile(graph)
     const edited = await open(first)
-    const editor = openEditor({ graph: edited })
-    editor.updateNodeWithUndo(named(edited, 'State=Shut').id, { opacity: 0.5 })
+    const editor = openTestEditor({ graph: edited })
+    editor.updateNodeWithUndo(layerNamed(edited, 'State=Shut').id, { opacity: 0.5 })
     const second = await exportFigFile(edited)
     for (const bytes of [first, second]) {
       const reopened = await open(bytes)
@@ -129,7 +129,7 @@ test.each(OPENED)(
   async (as) => {
     const graph = await latchOpened(as)
     deleteLayers(graph, 'State=Shut')
-    const records = recordsOf(await exportFigFile(graph))
+    const records = await savedFigRecords(graph)
     const { defined, bound, assigned } = dotGuids(records)
     expect(defined).toEqual([expectDefined(bound, 'bound property')])
     expect(assigned).toEqual([bound, bound])
@@ -144,14 +144,14 @@ test('a deleted variant keeps the GUID its file gave its copy of the property', 
   const [copy] = copiesOf(recordNamed(recordsOf(bytes), 'State=Shut'))
   const graph = await open(bytes)
   deleteLayers(graph, 'State=Shut')
-  expect(dotGuids(recordsOf(await exportFigFile(graph))).defined).toEqual([guidOf(copy.id)])
+  expect(dotGuids(await savedFigRecords(graph)).defined).toEqual([guidOf(copy.id)])
 })
 
 test('a deleted variant brought back by undo links its copies to the set again', async () => {
   const bytes = await exportFigFile(latchDocument())
   const graph = await open(bytes)
   deleteLayers(graph, 'State=Shut').undo.undo()
-  const [before, after] = [recordsOf(bytes), recordsOf(await exportFigFile(graph))].map((records) =>
+  const [before, after] = [recordsOf(bytes), await savedFigRecords(graph)].map((records) =>
     variantRecords(records, recordNamed(records, 'Latch')).map(copiesOf)
   )
   expect(after).toEqual(before)
@@ -160,11 +160,11 @@ test('a deleted variant brought back by undo links its copies to the set again',
 test('variants deleted from a set that goes too define their properties apart', async () => {
   const graph = latchDocument()
   const page = graph.getPages()[0].id
-  graph.createInstance(named(graph, 'State=Open').id, page, { name: 'Other' })
+  graph.createInstance(layerNamed(graph, 'State=Open').id, page, { name: 'Other' })
   deleteLayers(graph, 'State=Shut')
   deleteLayers(graph, 'State=Open')
   deleteLayers(graph, 'Latch')
-  const records = recordsOf(await exportFigFile(graph))
+  const records = await savedFigRecords(graph)
   const [open, shut] = [dotGuids(records, 'Open'), dotGuids(records, 'Shut')]
   expect(open.defined).toEqual([expectDefined(open.bound, 'open property')])
   expect(shut.defined).toEqual([expectDefined(shut.bound, 'shut property')])
@@ -175,13 +175,13 @@ test.each(OPENED)(
   'a file saved with a variant moved out of its set opens again (%s)',
   async (as) => {
     const graph = await latchOpened(as)
-    const editor = openEditor({ graph })
-    editor.reparentNodes([named(graph, 'State=Shut').id], graph.getPages()[0].id)
+    const editor = openTestEditor({ graph })
+    editor.reparentNodes([layerNamed(graph, 'State=Shut').id], graph.getPages()[0].id)
     const reopened = await open(await exportFigFile(graph))
-    const moved = named(reopened, 'State=Shut')
+    const moved = layerNamed(reopened, 'State=Shut')
     expect(moved.parentId).toBe(reopened.getPages()[0].id)
     for (const name of ['Here', 'Use']) {
-      const instance = named(reopened, name)
+      const instance = layerNamed(reopened, name)
       expect(instance.componentId).toBe(moved.id)
       expect(reopened.getChildren(instance.id).map((dot) => dot.visible)).toEqual([false])
     }
@@ -191,18 +191,21 @@ test.each(OPENED)(
 test('a variant moved out of its set keeps its own GUIDs on its layers in a whole save', async () => {
   const bytes = await exportFigFile(latchDocument())
   const graph = await open(bytes)
-  openEditor({ graph }).reparentNodes([named(graph, 'State=Shut').id], graph.getPages()[0].id)
+  openTestEditor({ graph }).reparentNodes(
+    [layerNamed(graph, 'State=Shut').id],
+    graph.getPages()[0].id
+  )
   releaseFigArchive(graph)
-  const { bound, assigned } = dotGuids(recordsOf(await exportFigFile(graph)))
+  const { bound, assigned } = dotGuids(await savedFigRecords(graph))
   const saved = dotGuids(recordsOf(bytes))
   expect({ bound, assigned }).toEqual({ bound: saved.bound, assigned: saved.assigned })
 })
 
 test('a duplicate of a variant defines the property apart from it once both are deleted', async () => {
   const graph = await latchOpened('all')
-  const shut = named(graph, 'State=Shut')
+  const shut = layerNamed(graph, 'State=Shut')
   const slam = expectDefined(
-    graph.cloneTree(shut.id, named(graph, 'Latch').id, {
+    graph.cloneTree(shut.id, layerNamed(graph, 'Latch').id, {
       name: 'State=Slam',
       componentPropertyValues: { State: 'Slam' }
     }),
@@ -210,7 +213,7 @@ test('a duplicate of a variant defines the property apart from it once both are 
   )
   graph.createInstance(slam.id, graph.getPages()[0].id, { name: 'Slam use' })
   deleteLayers(graph, 'State=Shut', 'State=Slam')
-  const records = recordsOf(await exportFigFile(graph))
+  const records = await savedFigRecords(graph)
   const [original, copy] = ['State=Shut', 'State=Slam'].map((name) =>
     definitionsOf(recordNamed(records, name)).map(({ id }) => guidOf(id))
   )
@@ -221,9 +224,11 @@ test('a duplicate of a variant defines the property apart from it once both are 
 test('a variant added after another was deleted takes none of its property GUIDs', async () => {
   const graph = await latchOpened('all')
   deleteLayers(graph, 'State=Shut')
-  graph.cloneTree(named(graph, 'State=Open').id, named(graph, 'Latch').id, { name: 'State=Ajar' })
+  graph.cloneTree(layerNamed(graph, 'State=Open').id, layerNamed(graph, 'Latch').id, {
+    name: 'State=Ajar'
+  })
   releaseFigArchive(graph)
-  const records = recordsOf(await exportFigFile(graph))
+  const records = await savedFigRecords(graph)
   const defined = records.flatMap((record) => copiesOf(record).map(({ id }) => guidOf(id)))
   expect(defined).toHaveLength(new Set(defined).size)
 })

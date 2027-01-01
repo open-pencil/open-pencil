@@ -3,8 +3,9 @@ import { expect, test } from 'bun:test'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Easing } from '@open-pencil/scene-graph'
+import { reopenFig } from '@open-pencil/test-support/fig/fixtures'
 
-import { exportFigFile, parseFigFile } from '#core/io/formats/fig'
+import { exportFigFile } from '#core/io/formats/fig'
 
 const SPRING: Easing = {
   easing: 'CUSTOM_SPRING',
@@ -64,7 +65,7 @@ test('timings and easings are saved as Figma saves them', async () => {
 
 test('timings and easings read back as they were', async () => {
   await initCodec()
-  const graph = await parseFigFile(Uint8Array.from(await exportFigFile(motionGraph())).buffer)
+  const graph = await reopenFig(motionGraph())
   const values = Object.fromEntries(
     [...graph.variables.values()].map((variable) => [
       variable.name,
