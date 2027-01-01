@@ -1,0 +1,1 @@
+- A deleted component keeps its edits on pages that open later, and undoing the delete after such a page opens no longer fails.
