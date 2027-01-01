@@ -1,0 +1,1 @@
+- Components added after a library's first version can now be published.
