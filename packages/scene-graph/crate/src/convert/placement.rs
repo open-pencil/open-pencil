@@ -1,7 +1,7 @@
 //! Where a record places its layer: its size, and the position, rotation, skew, and mirroring its
 //! transform holds (`convertFigmaTransformProps`, `localTransformFromWorld`).
 
-use kurbo::{Affine, Point, Rect};
+use kurbo::{Affine, Point, Rect, Size};
 use open_pencil_fig::model::{Matrix, NodeChange, NodeType};
 use serde::Serialize;
 
@@ -50,6 +50,10 @@ fn skew_of_axis((x, y): (f64, f64), turn: f64) -> f64 {
 }
 
 impl Placement {
+    pub(crate) fn size(&self) -> Size {
+        Size::new(self.width, self.height)
+    }
+
     /// The layer's own axes in its parent's; a line turns about its start, any other layer about
     /// its center.
     pub(crate) fn matrix(&self, line: bool) -> Affine {
