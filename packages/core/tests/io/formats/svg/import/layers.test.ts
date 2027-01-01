@@ -1,37 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { compact } from 'es-toolkit/array'
+import { layerTree } from '#core-tests/helpers/svg-import'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { createSVGNodes } from '@open-pencil/core/io/formats/svg'
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-
-/**
- * Each tree is what Figma 126 built from the same markup, pasted as text and through
- * `figma.createNodeFromSvg`, which agree. Positions are relative to the imported frame, as
- * Figma reports them for layers inside groups.
- */
-function layerTree(svg: string): string[] {
-  const graph = new SceneGraph()
-  const root = createSVGNodes(graph, graph.getPages()[0].id, svg)
-  if (!root) throw new Error('Nothing imported')
-  const lines: string[] = []
-  const walk = (node: SceneNode, depth: number, originX: number, originY: number) => {
-    const x = depth === 0 ? 0 : originX + node.x
-    const y = depth === 0 ? 0 : originY + node.y
-    const flags = compact([
-      node.opacity !== 1 && `opacity=${node.opacity}`,
-      node.isMask && `mask=${node.maskType}`
-    ])
-    lines.push(
-      `${'  '.repeat(depth)}${node.type} "${node.name}" ${Math.round(x)},${Math.round(y)} ` +
-        `${Math.round(node.width)}x${Math.round(node.height)}${flags.map((f) => ` ${f}`).join('')}`
-    )
-    for (const child of graph.getChildren(node.id)) walk(child, depth + 1, x, y)
-  }
-  walk(root, 0, 0, 0)
-  return lines
-}
+import { SceneGraph } from '@open-pencil/scene-graph'
 
 describe('SVG import builds the layers Figma does', () => {
   test('groups per <g>, a vector per shape, named by id', () => {

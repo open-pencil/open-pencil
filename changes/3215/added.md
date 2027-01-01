@@ -1,0 +1,1 @@
+- Imported and pasted SVG keeps its masks, as mask groups like the ones Figma makes.

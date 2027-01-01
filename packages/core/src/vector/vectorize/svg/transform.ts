@@ -1,6 +1,7 @@
 import { compact } from 'es-toolkit/array'
 import svgpath from 'svgpath'
 
+import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect, Size, Vector } from '@open-pencil/scene-graph/primitives'
 
 import { parseSVGDocument } from '#core/io/formats/svg/document'
@@ -185,4 +186,26 @@ export function applySVGTransformToPath(d: string, transform: string | null): st
     console.warn('Ignoring unsupported SVG transform:', transform, error)
     return d
   }
+}
+
+/** The matrix taking an element's own coordinates, under `transform`, into the target space. */
+export function svgPlacementMatrix(transform: string | null, viewport: SVGViewportMapping): Mat3 {
+  const points: Vector[] = []
+  svgpath(mapSVGPathToViewport(applySVGTransformToPath('M0 0M1 0M0 1', transform), viewport))
+    .abs()
+    .iterate((segment) => {
+      if (segment[0] === 'M') points.push({ x: segment[1], y: segment[2] })
+    })
+  const [origin = { x: 0, y: 0 }, unitX = { x: 1, y: 0 }, unitY = { x: 0, y: 1 }] = points
+  return [
+    unitX.x - origin.x,
+    unitY.x - origin.x,
+    origin.x,
+    unitX.y - origin.y,
+    unitY.y - origin.y,
+    origin.y,
+    0,
+    0,
+    1
+  ]
 }

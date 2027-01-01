@@ -1,4 +1,4 @@
-import type { Fill, Stroke, VectorNetwork, WindingRule } from '@open-pencil/scene-graph'
+import type { Fill, MaskType, Stroke, VectorNetwork, WindingRule } from '@open-pencil/scene-graph'
 import type { IconOptions, IconPaint } from '@open-pencil/scene-graph/icons'
 
 /** One path of an icon, in the icon's box, with the paints SVG import gives it. */
@@ -87,6 +87,24 @@ export interface SVGElementLayer {
   visible: boolean
   /** The clip region this element adds to `clipPaths`, by index. */
   clip: number | null
+  /** The `<mask>` the element shows through, outside its clip. */
+  mask: SVGMaskInfo | null
+}
+
+/** A `<mask>` as one element refers to it, which places it in that element's user space. */
+export interface SVGMaskInfo {
+  /** What masks: how opaque the mask's drawing is, or how bright (`mask-type`). */
+  type: Extract<MaskType, 'ALPHA' | 'LUMINANCE'>
+  /** What the mask draws, in user space or in fractions of the element's box. */
+  paths: IconPathInfo[]
+  texts: SVGTextInfo[]
+  contentUnits: SVGClipPathRegion['units']
+  /** The transform into the user space of the element, along whose axes its box is measured. */
+  space: string | null
+  /** The mask's `x`, `y`, `width`, and `height`, past which it hides everything. */
+  region: SVGClipPathRegion | null
+  /** False when the `<mask>` itself is hidden, so it masks nothing, as in Figma. */
+  visible: boolean
 }
 
 /** A stretch of SVG text in one style, such as a `<tspan>` on the same line. */
@@ -133,6 +151,8 @@ export interface SVGClipPathRegion {
   id: string
   paths: SVGClipPathInfo[]
   units: 'userSpaceOnUse' | 'objectBoundingBox'
+  /** The transform into the user space of what it clips, along whose axes its box is measured. */
+  space: string | null
   /** False when the `<clipPath>` itself is hidden: Figma's mask is then hidden and clips nothing. */
   visible: boolean
 }

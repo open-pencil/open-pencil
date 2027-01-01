@@ -1,4 +1,4 @@
-import { XMLSerializer, type Element as XMLElement } from '@xmldom/xmldom'
+import { XMLSerializer, type Element as XMLElement, type Node } from '@xmldom/xmldom'
 import { compact, isEqual, omit } from 'es-toolkit'
 
 import type { DesignDocument, DesignElement } from '@open-pencil/dom-css'
@@ -32,7 +32,8 @@ import { drawIcon, parseIconName } from '#core/icons'
 import { svgIconPaths } from '#core/icons/artwork'
 import type { IconMatcher } from '#core/icons/match'
 import { extractSVGContent } from '#core/icons/svg'
-import { inlineStyles } from '#core/icons/svg/presentation'
+import { maskContentPresentation } from '#core/icons/svg/masks'
+import { inlineStyles, isElement } from '#core/icons/svg/presentation'
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 import { createSVGNodes } from '#core/io/formats/svg/import'
 import { parseSVGSize, parseSVGViewBox, svgPictureSize } from '#core/io/formats/svg/metadata'
@@ -148,8 +149,8 @@ function iconName(element: DesignElement): { prefix: string; name: string } | nu
 
 /**
  * Draws a named icon's paths into its frame, tinted in its color, and records the icon. Icon
- * paths have no clips or text, so SVG that clips its shapes or sets text is not drawn as an
- * icon, which would lose them; returns whether it was.
+ * paths have no clips, masks, or text, so SVG that clips or masks its shapes or sets text is not
+ * drawn as an icon, which would lose them; returns whether it was.
  */
 function drawNamedIcon(
   graph: SceneGraph,
@@ -161,7 +162,10 @@ function drawNamedIcon(
   paint: string | undefined
 ): boolean {
   const content = extractSVGContent(markup)
-  if (content.texts.length > 0 || content.paths.some((path) => path.clipPaths?.length)) return false
+  const enclosed = content.paths.some(
+    (path) => path.clipPaths?.length || path.elements.some((element) => element.mask)
+  )
+  if (content.texts.length > 0 || enclosed) return false
   // The markup's own viewBox: an image's or a mask's SVG is not the element's attributes.
   const space = parseSVGViewBox(markup) ?? { x: 0, y: 0, ...box }
   const paths = svgIconPaths(content, space, box, svgViewportAttributes(markup))
@@ -214,14 +218,40 @@ function repaint(element: XMLElement, paint: Color): void {
   )
 }
 
+function isMask(element: XMLElement): boolean {
+  return (element.localName || element.tagName) === 'mask'
+}
+
+/** The outermost `<mask>` an element is or is in, whose colors say how much it lets through. */
+function maskAround(element: XMLElement): XMLElement | null {
+  let mask: XMLElement | null = null
+  for (let node: Node | null = element; node && isElement(node); node = node.parentNode) {
+    if (isMask(node)) mask = node
+  }
+  return mask
+}
+
+/** Writes on a `<mask>` the paints it inherits, so repainting what is around it leaves it as it is. */
+function keepInheritedPaints(mask: XMLElement): void {
+  const inherited = maskContentPresentation(mask)
+  for (const property of PAINT_PROPERTIES) {
+    if (mask.hasAttribute(property) || inlineStyles(mask).has(property)) continue
+    mask.setAttribute(property, inherited[property])
+  }
+}
+
 /** Paints every shape an SVG draws in one color, as a CSS mask shows its background through them. */
 function paintShapes(root: XMLElement, paint: Color): void {
+  const elements = [root, ...Array.from(root.getElementsByTagName('*'))]
+  const painted = elements.filter((element) => {
+    const mask = maskAround(element)
+    if (mask === element) keepInheritedPaints(mask)
+    return !mask
+  })
   // Shapes that name no fill take the root's, black by default; a root that fills nothing keeps
   // its `none`, so a stroked icon stays a line.
   if (!root.hasAttribute('fill')) root.setAttribute('fill', colorToCSS(paint))
-  for (const element of [root, ...Array.from(root.getElementsByTagName('*'))]) {
-    repaint(element, paint)
-  }
+  for (const element of painted) repaint(element, paint)
 }
 
 /**

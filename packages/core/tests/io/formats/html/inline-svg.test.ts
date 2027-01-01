@@ -45,4 +45,18 @@ describe('inline SVG in HTML import', () => {
     expect(shape?.fills[0]?.color).toMatchObject({ r: 1, g: 0, b: 0 })
     expect(shape?.strokes).toEqual([])
   })
+
+  test('masks inline SVG, a named icon too, with the mask it names in the page', async () => {
+    const { graph } = await readHTMLDocument(
+      `<svg width="0" height="0"><mask id="half"><rect width="12" height="24" fill="white"/></mask></svg>` +
+        `<svg data-icon="lucide:square" width="24" height="24" viewBox="0 0 24 24">` +
+        `<rect id="shape" width="24" height="24" mask="url(#half)"/></svg>`,
+      { baseURL: 'https://example.test/page.html' }
+    )
+    const shape = [...graph.getAllNodes()].find((node) => node.name === 'shape')
+    const wrapper = graph.getNode(shape?.parentId ?? '')
+    const [mask] = graph.getChildren(wrapper?.id ?? '')
+    expect(wrapper).toMatchObject({ name: 'Mask group', width: 12, height: 24 })
+    expect(mask).toMatchObject({ isMask: true, maskType: 'LUMINANCE' })
+  })
 })

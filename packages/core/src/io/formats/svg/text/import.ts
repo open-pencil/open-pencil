@@ -32,11 +32,14 @@ const ANCHOR_OFFSET = { start: 0, middle: 0.5, end: 1 } as const
 type Run = VectorizedTextPiece['runs'][number]
 
 /**
- * The text with each run's weight as SVG import takes it: Regular or Bold, as Figma imports SVG
- * text. Figma also imports bold italic text upright; here the slant is kept.
+ * A drawing with each run of its text, its masks' included, in the weight SVG import takes it in:
+ * Regular or Bold, as Figma imports SVG text. Figma also imports bold italic text upright; here
+ * the slant is kept.
  */
-export function importedTextWeights(texts: VectorizedText[]): VectorizedText[] {
-  return texts.map((text) => ({
+export function importedTextWeights<T extends Pick<SVGVectorizeResult, 'texts' | 'masks'>>(
+  drawing: T
+): T {
+  const texts = drawing.texts.map((text) => ({
     ...text,
     pieces: text.pieces.map((piece) => ({
       ...piece,
@@ -46,6 +49,15 @@ export function importedTextWeights(texts: VectorizedText[]): VectorizedText[] {
       }))
     }))
   }))
+  const masks = new Map(
+    Array.from(drawing.masks, ([key, mask]) => [key, importedTextWeights(mask)] as const)
+  )
+  return { ...drawing, texts, masks }
+}
+
+/** Every text a drawing sets, those its masks draw included. */
+function drawnTexts(drawing: Pick<SVGVectorizeResult, 'texts' | 'masks'>): VectorizedText[] {
+  return [...drawing.texts, ...[...drawing.masks.values()].flatMap(drawnTexts)]
 }
 
 /** A run's style in the text's own units; `scale` takes SVG units to the import's. */
@@ -160,13 +172,15 @@ export function createSVGText(
 }
 
 /** The fonts an import's text is drawn in, to load before it is measured and placed. */
-export function svgImportFonts(data: Pick<SVGVectorizeResult, 'texts'>): Array<{
+export function svgImportFonts(data: Pick<SVGVectorizeResult, 'texts' | 'masks'>): Array<{
   family: string
   style: string
   characters: string
 }> {
   const fonts = new Map<string, { family: string; style: string; characters: string }>()
-  for (const run of data.texts.flatMap((text) => text.pieces.flatMap((piece) => piece.runs))) {
+  for (const run of drawnTexts(data).flatMap((text) =>
+    text.pieces.flatMap((piece) => piece.runs)
+  )) {
     const family = run.fontFamily ?? 'Inter'
     const style = faceLoadKey(run.fontWeight, run.italic)
     const key = `${family}\u0000${style}`

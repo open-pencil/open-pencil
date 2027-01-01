@@ -1,50 +1,20 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { expectRgbaPixels } from '#core-tests/canvas/helpers'
-
-import { SkiaRenderer } from '@open-pencil/core/canvas'
-import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { createSVGNodes, type SVGImportOptions } from '@open-pencil/core/io/formats/svg'
-import { SceneGraph } from '@open-pencil/scene-graph'
-import { expectDefined } from '@open-pencil/test-support/assert'
+import {
+  createSVGRenderer,
+  expectPixelNear,
+  readPixel,
+  type RGBA
+} from '#core-tests/helpers/svg-import'
 
 const WIDTH = 160
 const HEIGHT = 48
 
-const ck = await getCanvasKit()
-const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(WIDTH, HEIGHT), 'surface'))
-await renderer.loadFonts()
-afterAll(() => renderer.destroy())
+const { renderSVG, destroy } = await createSVGRenderer()
+afterAll(destroy)
 
-async function renderSVG(svg: string, options?: SVGImportOptions): Promise<Uint8Array> {
-  const graph = new SceneGraph()
-  const page = expectDefined(graph.getPages()[0], 'page')
-  const root = expectDefined(createSVGNodes(graph, page.id, svg, options), 'imported SVG root')
-  await renderer.prepareForExport(graph, page.id, [root.id])
-  renderer.pageId = page.id
-  const canvas = renderer.surface.getCanvas()
-  canvas.clear(ck.TRANSPARENT)
-  renderer.renderSceneToCanvas(canvas, graph, page.id)
-  renderer.surface.flush()
-  const image = renderer.surface.makeImageSnapshot()
-  try {
-    return expectRgbaPixels(
-      image.readPixels(0, 0, {
-        width: WIDTH,
-        height: HEIGHT,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      })
-    ).slice()
-  } finally {
-    image.delete()
-  }
-}
-
-function pixelAt(pixels: Uint8Array, x: number, y: number): [number, number, number, number] {
-  const offset = (y * WIDTH + x) * 4
-  return [pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]]
+function pixelAt(pixels: Uint8Array, x: number, y: number): RGBA {
+  return readPixel(pixels, WIDTH, x, y)
 }
 
 function regionPixels(
@@ -53,24 +23,14 @@ function regionPixels(
   y0: number,
   x1: number,
   y1: number
-): Array<[number, number, number, number]> {
-  const out: Array<[number, number, number, number]> = []
+): Array<RGBA> {
+  const out: Array<RGBA> = []
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       out.push(pixelAt(pixels, x, y))
     }
   }
   return out
-}
-
-function expectPixelNear(
-  actual: [number, number, number, number],
-  expected: [number, number, number, number],
-  tolerance = 2
-): void {
-  for (let channel = 0; channel < 4; channel++) {
-    expect(Math.abs(actual[channel] - expected[channel])).toBeLessThanOrEqual(tolerance)
-  }
 }
 
 describe('SVG import renders solid color alpha', () => {
