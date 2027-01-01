@@ -5,9 +5,10 @@ use std::error::Error;
 use open_pencil_fig::index::guid_string;
 use open_pencil_fig::{Document, Expansion, Properties};
 use serde::Serialize;
+use typed_index_collections::TiVec;
 
 use crate::bindings::bound_values;
-use crate::convert::{Layer, bind_page, layer};
+use crate::convert::{Layer, bind_page, layer, occurrence_layer};
 use crate::variables::{Id, Variables};
 
 #[derive(Serialize)]
@@ -66,10 +67,10 @@ pub(super) fn bound_layers(
     let read = pages(document, |expansion, properties| {
         let bound = bound_values(document, expansion, properties, &variables)?;
         let occurrences = expansion.occurrences.keys();
-        let layers = occurrences.map(|occurrence| Ok(layer(&*properties.of(occurrence)?, &blobs)));
-        let mut layers = layers.collect::<open_pencil_fig::Result<Vec<_>>>()?;
+        let layers = occurrences.map(|occurrence| occurrence_layer(properties, occurrence, &blobs));
+        let mut layers = layers.collect::<open_pencil_fig::Result<TiVec<_, _>>>()?;
         bind_page(expansion, &mut layers, &bound);
-        Ok(layers)
+        Ok(layers.into())
     })?;
     Ok(read)
 }

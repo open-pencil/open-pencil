@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { holdsInspectedLayer } from '@open-pencil/scene-graph/generated'
 import type { UndoEntry, UndoManager } from '@open-pencil/scene-graph/undo'
 
 import type { DecidedMove, MovePolicyActions } from '#core/editor/move-policy'
@@ -50,6 +51,14 @@ export class MoveOnlyLayersError extends RefusedEditError {
   constructor() {
     super("Can't change layers here; they can only be moved")
     this.name = 'MoveOnlyLayersError'
+  }
+}
+
+/** Raised by an edit while a layer a generated frame drew is selected to be read. */
+export class InspectedLayerError extends RefusedEditError {
+  constructor() {
+    super("Can't change a rendered layer; change its component's source or props")
+    this.name = 'InspectedLayerError'
   }
 }
 
@@ -231,6 +240,10 @@ export function createReadOnlyActions(
    */
   function asHost<T>(run: () => T): T {
     const result = movePolicy.runAsHost(run)
+    // What the host replaced may be the rendered layer the selection held to be read.
+    if (ctx.state.inspecting) {
+      ctx.state.inspecting = holdsInspectedLayer(ctx.graph, ctx.state.selectedIds)
+    }
     if (isThenable(result)) {
       // The TypeError reports the mistake; the promise's own failure, such as an edit after the
       // await being refused, would only be an unhandled rejection on top of it.
@@ -265,6 +278,11 @@ export function createReadOnlyActions(
   function refusal(action: string, args: readonly unknown[] = []): RefusedEditError | null {
     if (action === 'undoAction') return historyRefusal('undo')
     if (action === 'redoAction') return historyRefusal('redo')
+    // What a generated frame drew is read: not even its paths are reshaped, which fixed layers
+    // still allow.
+    if (ctx.state.inspecting && !movePolicy.isHostEdit() && !READ_ONLY_ACTIONS.has(action)) {
+      return new InspectedLayerError()
+    }
     return refusalFor(action, judgedProfile(), args, ctx.graph)
   }
 

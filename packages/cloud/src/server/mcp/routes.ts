@@ -14,6 +14,8 @@ import {
   // eslint-disable-next-line @open-pencil/structure/no-mixed-case-acronym-identifiers -- Upstream export spelling.
   createMcpHandler as createMCPHandler,
   McpServer,
+  MissingRequiredClientCapabilityError,
+  UnsupportedProtocolVersionError,
   type AuthInfo
 } from '@modelcontextprotocol/server'
 import { Hono, type MiddlewareHandler } from 'hono'
@@ -41,6 +43,19 @@ async function tokenUser(api: MCPAPI) {
   }
 }
 
+/**
+ * Whether the SDK reports a request it refused as malformed, which its client gets as a 4xx: the
+ * endpoint works, so it is no server error. The SDK types only two of these; the rest are plain
+ * errors whose messages start this way.
+ */
+function isClientRejection(error: Error): boolean {
+  return (
+    error instanceof UnsupportedProtocolVersionError ||
+    error instanceof MissingRequiredClientCapabilityError ||
+    /^(Rejected (inbound|2025-era) request|Unsupported Media Type:)/.test(error.message)
+  )
+}
+
 const BEARER = /^Bearer\s+(\S+)$/i
 
 export type MCPRouteDependencies = {
@@ -63,6 +78,7 @@ export type MCPRouteDependencies = {
     workspaceId: string
     documentId: string
   }) => Promise<string>
+  /** Hears what failed on the server; a request refused as malformed is its client's error. */
   onError?: (error: Error) => void
   /** Counts calls before they run, inside the endpoint's CORS so a browser client reads a refusal. */
   limit?: MiddlewareHandler
@@ -148,7 +164,11 @@ export function createMCPRoutes(dependencies: MCPRouteDependencies) {
       if (viewTicket) registerDocumentWidget(server, caller, viewTicket)
       return server
     },
-    { onerror: dependencies.onError }
+    {
+      onerror: (error) => {
+        if (!isClientRejection(error)) dependencies.onError?.(error)
+      }
+    }
   )
 
   return new Hono<CloudAPIEnvironment>()

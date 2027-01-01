@@ -56,16 +56,18 @@ interface SVGElementLike extends SVGQueryable {
 function coord(value: string | null, fallback: number): number {
   if (value == null) return fallback
   const trimmed = value.trim()
-  if (trimmed.endsWith('%')) return Number.parseFloat(trimmed) / 100
   const n = Number.parseFloat(trimmed)
-  return Number.isFinite(n) ? n : fallback
+  if (!Number.isFinite(n)) return fallback
+  return trimmed.endsWith('%') ? n / 100 : n
 }
 
 function readStops(gradient: SVGElementLike): RawStop[] {
   const stops: RawStop[] = []
   const stopEls = Array.from(gradient.getElementsByTagName('stop'))
-  for (const [i, stop] of stopEls.entries()) {
-    const offset = coord(stop.getAttribute('offset'), i === 0 ? 0 : 1)
+  let offset = 0
+  for (const stop of stopEls) {
+    // SVG raises decreasing offsets to the previous one, preserving color order at hard edges.
+    offset = Math.min(1, Math.max(offset, coord(stop.getAttribute('offset'), 0)))
     // A stop's inline style wins over its attributes, as for any presentation attribute.
     const styles = inlineStyles(stop)
     const color = parseColor(
@@ -73,9 +75,9 @@ function readStops(gradient: SVGElementLike): RawStop[] {
     )
     // A number or a percentage, which scales the alpha the color has, as SVG draws it.
     color.a *= opacityValue(styles.get('stop-opacity') ?? stop.getAttribute('stop-opacity'))
-    stops.push({ offset: Math.min(1, Math.max(0, offset)), color })
+    stops.push({ offset, color })
   }
-  return stops.sort((a, b) => a.offset - b.offset)
+  return stops
 }
 
 /** The gradients an SVG defines, by `id`. */

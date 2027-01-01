@@ -1,10 +1,9 @@
 import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
-import { layoutSizing, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
+import { layoutSizing, layoutSizingInParent, keepsOwnAxes } from '@open-pencil/scene-graph/layout'
 import type { LayoutNode } from '@open-pencil/taffy'
 
 import { derivedMainAxisFitsParent } from './fills-parent'
-import { keepsOwnAxes } from './turn/kind'
 
 type Axis = 'width' | 'height'
 

@@ -258,6 +258,142 @@ mod tests {
         );
     }
 
+    fn varuint(out: &mut Vec<u8>, mut value: u32) {
+        loop {
+            let byte = (value & 0x7f) as u8;
+            value >>= 7;
+            if value == 0 {
+                out.push(byte);
+                return;
+            }
+            out.push(byte | 0x80);
+        }
+    }
+
+    /// A record of a test document, by its local ID: its parent, its type, and the component an
+    /// instance places.
+    struct Record {
+        local: u32,
+        parent: Option<u32>,
+        ty: &'static str,
+        component: Option<u32>,
+    }
+
+    /// A document of the given records, written with the fixture's schema; record 1 is its page.
+    fn document(records: &[Record]) -> Document {
+        let canvas = container::read_canvas(FILE).unwrap();
+        let schema = Schema::parse(&canvas.schema).unwrap();
+        let id = |definition: &str, name: &str| {
+            let definition = schema.definition(definition).unwrap();
+            schema.definitions[definition].fields[schema.field(Some(definition), name).unwrap()].id
+        };
+        let node_type = schema.definition("NodeType");
+        let guid = |out: &mut Vec<u8>, local: u32| {
+            out.push(1);
+            varuint(out, local);
+        };
+        let mut message = Vec::new();
+        varuint(&mut message, id("Message", "nodeChanges"));
+        varuint(&mut message, u32::try_from(records.len()).unwrap());
+        for record in records {
+            varuint(&mut message, id("NodeChange", "guid"));
+            guid(&mut message, record.local);
+            if let Some(parent) = record.parent {
+                varuint(&mut message, id("NodeChange", "parentIndex"));
+                guid(&mut message, parent);
+                message.extend(b"!\0");
+            }
+            varuint(&mut message, id("NodeChange", "type"));
+            varuint(
+                &mut message,
+                schema.enum_value(node_type, record.ty).unwrap(),
+            );
+            if let Some(component) = record.component {
+                varuint(&mut message, id("NodeChange", "symbolData"));
+                varuint(&mut message, id("SymbolData", "symbolID"));
+                guid(&mut message, component);
+                message.push(0);
+            }
+            message.push(0);
+        }
+        message.push(0);
+        Document::from_canvas(Canvas { message, ..canvas }).unwrap()
+    }
+
+    const PAGE: Record = Record {
+        local: 1,
+        parent: None,
+        ty: "CANVAS",
+        component: None,
+    };
+
+    /// A page holding a chain of `depth` frames, each the parent of the next.
+    fn nested_frames(depth: u32) -> Document {
+        let frames = (2..=depth + 1).map(|local| Record {
+            local,
+            parent: Some(local - 1),
+            ty: "FRAME",
+            component: None,
+        });
+        document(&std::iter::once(PAGE).chain(frames).collect::<Vec<_>>())
+    }
+
+    /// A page holding `count` components, each holding an instance of the next and the last one
+    /// an instance of the first, so the chain closes into a loop.
+    fn component_chain(count: u32) -> Document {
+        let component = |at: u32| 2 * (at % count) + 2;
+        let records = (0..count).flat_map(|at| {
+            [
+                Record {
+                    local: component(at),
+                    parent: Some(1),
+                    ty: "SYMBOL",
+                    component: None,
+                },
+                Record {
+                    local: component(at) + 1,
+                    parent: Some(component(at)),
+                    ty: "INSTANCE",
+                    component: Some(component(at + 1)),
+                },
+            ]
+        });
+        document(&std::iter::once(PAGE).chain(records).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn expands_layers_nested_to_the_depth_limit() {
+        let document = nested_frames(expand::MAX_DEPTH);
+        let expansion = document.expand_page(0).unwrap();
+        assert_eq!(expansion.unresolved.too_deep, 0);
+        assert_eq!(expansion.occurrences.len(), expand::MAX_DEPTH as usize + 1);
+    }
+
+    #[test]
+    fn leaves_out_layers_nested_past_the_depth_limit() {
+        let document = nested_frames(expand::MAX_DEPTH + 1);
+        assert_eq!(document.expand_page(0).unwrap().unresolved.too_deep, 1);
+        // Deep enough to exhaust the stack one call per level.
+        let document = nested_frames(20_000);
+        let expansion = document.expand_page(0).unwrap();
+        assert_eq!(expansion.unresolved.too_deep, 1);
+        assert_eq!(expansion.occurrences.len(), expand::MAX_DEPTH as usize + 1);
+        assert!(document.properties(&expansion).is_ok());
+    }
+
+    #[test]
+    fn leaves_out_components_nested_past_the_depth_limit() {
+        // A short chain closes into a loop the repair breaks.
+        let document = component_chain(3);
+        assert_eq!(document.left_out().len(), 1);
+        assert_eq!(document.expand_page(0).unwrap().unresolved.too_deep, 0);
+        // A long one nests each component's instance past the limit before it closes.
+        let document = component_chain(2_000);
+        let expansion = document.expand_page(0).unwrap();
+        assert!(expansion.unresolved.too_deep > 0);
+        assert!(document.properties(&expansion).is_ok());
+    }
+
     #[test]
     fn reads_an_explicit_null_as_a_field_left_out() {
         let node: model::NodeChange =

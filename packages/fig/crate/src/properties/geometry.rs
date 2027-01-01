@@ -3,21 +3,20 @@
 //! (`packages/fig/src/instance-overrides/resize.ts`), and a uniform scale multiplies them
 //! (`scale/layout.ts`).
 
+mod placement;
+
 use core::ops::Range;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap};
 
-use serde::Deserialize;
 use typed_index_collections::{TiSlice, TiVec};
 
 use super::{Properties, Replay, keeps, maps};
 use crate::constraints::{Axis, constrained, keep_locked_ratio};
-use crate::expand::{FieldFilter, OccurrenceId, Source, Step};
+use crate::expand::{FieldFilter, Layer, OccurrenceId, Source, Step};
 use crate::index::RecordId;
-use crate::model::{
-    ConstraintType, Matrix, NodeField, NodeType, OptionalVector, StackCounterAlign, StackMode,
-    StackPositioning, StackSize, TextAutoResize, VariableDataMapEntry, VariableField, Vector,
-};
+use crate::model::{Matrix, NodeField, NodeType, VariableDataMapEntry, VariableField};
+use placement::{Placed, Placement};
 
 /// A layer's size and position, from its `size` and `transform`.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -25,106 +24,33 @@ pub struct Geometry {
     pub size: Option<[f64; 2]>,
     /// `m00, m01, m02, m10, m11, m12`.
     pub transform: Option<[f64; 6]>,
+    pub outline_scale: OutlineScale,
 }
 
-/// The fields of an entry the replay reads; the rest are skipped in the bytes.
-#[derive(Deserialize, Default, Clone)]
-#[serde(default)]
-struct Placed {
-    size: Option<Vector>,
-    transform: Option<Matrix>,
-    #[serde(rename = "stackMode")]
-    stack_mode: Option<StackMode>,
-    #[serde(rename = "stackPositioning")]
-    stack_positioning: Option<StackPositioning>,
-    #[serde(rename = "stackPrimarySizing")]
-    stack_primary_sizing: Option<StackSize>,
-    #[serde(rename = "stackCounterSizing")]
-    stack_counter_sizing: Option<StackSize>,
-    #[serde(rename = "stackChildPrimaryGrow")]
-    stack_child_primary_grow: Option<f64>,
-    #[serde(rename = "stackChildAlignSelf")]
-    stack_child_align_self: Option<StackCounterAlign>,
-    #[serde(rename = "horizontalConstraint")]
-    horizontal: Option<ConstraintType>,
-    #[serde(rename = "verticalConstraint")]
-    vertical: Option<ConstraintType>,
-    r#type: Option<NodeType>,
-    #[serde(rename = "targetAspectRatio")]
-    target_aspect_ratio: Option<OptionalVector>,
-    #[serde(rename = "textAutoResize")]
-    text_auto_resize: Option<TextAutoResize>,
-    #[serde(rename = "resizeToFit")]
-    resize_to_fit: Option<bool>,
+/// How much larger than its component, along x and y, a vector draws the outlines it inherits:
+/// they are saved at the component's size, and follow each scale and resize of the instances the
+/// vector is in. Outlines Figma saved for the placed layer replace them, already at its size
+/// (`packages/fig/src/instance-overrides/scale/outline.ts`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OutlineScale {
+    pub fill: [f64; 2],
+    pub stroke: [f64; 2],
 }
 
-/// What a resize reads of a layer besides its geometry.
-#[derive(Clone, Default)]
-struct Placement {
-    auto_layout: bool,
-    stack_mode: Option<StackMode>,
-    primary_sizing: Option<StackSize>,
-    counter_sizing: Option<StackSize>,
-    grow: Option<f64>,
-    align_self: Option<StackCounterAlign>,
-    absolute: bool,
-    horizontal: Option<ConstraintType>,
-    vertical: Option<ConstraintType>,
-    node_type: Option<NodeType>,
-    target_aspect_ratio: Option<Vector>,
-    text_auto_resize: Option<TextAutoResize>,
-    resize_to_fit: bool,
-}
-
-impl Placement {
-    fn aspect_ratio(&self) -> Option<f64> {
-        let target = self.target_aspect_ratio.as_ref()?;
-        let positive =
-            target.x.is_finite() && target.y.is_finite() && target.x > 0.0 && target.y > 0.0;
-        let sized_by_content = !matches!(self.text_auto_resize, None | Some(TextAutoResize::None));
-        let holds = match self.node_type {
-            Some(NodeType::Document | NodeType::Variable | NodeType::Group) => false,
-            Some(NodeType::Frame) => !self.is_frame_stored_group(),
-            Some(NodeType::Text | NodeType::TextPath) => !sized_by_content,
-            _ => true,
-        };
-        (positive && holds).then(|| target.x / target.y)
-    }
-
-    fn is_frame_stored_group(&self) -> bool {
-        self.resize_to_fit && !self.auto_layout
-    }
-
-    /// The axes, x then y, its auto layout hugs (`huggedAxes`).
-    fn hugged_axes(&self) -> [bool; 2] {
-        let hugs = |sizing: Option<&StackSize>, when_unset: bool| {
-            sizing.map_or(when_unset, |sizing| {
-                matches!(
-                    sizing,
-                    StackSize::ResizeToFit | StackSize::ResizeToFitWithImplicitSize
-                )
-            })
-        };
-        let primary = hugs(self.primary_sizing.as_ref(), true);
-        let counter = hugs(self.counter_sizing.as_ref(), false);
-        match self.stack_mode {
-            Some(StackMode::Horizontal) => [primary, counter],
-            Some(StackMode::Vertical) => [counter, primary],
-            _ => [false; 2],
+impl Default for OutlineScale {
+    fn default() -> Self {
+        Self {
+            fill: [1.0; 2],
+            stroke: [1.0; 2],
         }
     }
+}
 
-    /// The axes, x then y, it fills in a parent stacking in `direction` (`filledAxes`).
-    fn filled_axes(&self, direction: Option<&StackMode>) -> [bool; 2] {
-        if self.absolute {
-            return [false; 2];
-        }
-        let grows = self.grow.is_some_and(|grow| grow > 0.0);
-        let stretches = self.align_self == Some(StackCounterAlign::Stretch);
-        match direction {
-            Some(StackMode::Horizontal) => [grows, stretches],
-            Some(StackMode::Vertical) => [stretches, grows],
-            _ => [false; 2],
+impl OutlineScale {
+    fn grow(&mut self, by: [f64; 2]) {
+        for scale in [&mut self.fill, &mut self.stroke] {
+            scale[0] *= by[0];
+            scale[1] *= by[1];
         }
     }
 }
@@ -171,39 +97,6 @@ struct Fitted {
 /// The swapped instances waiting for their fit, by occurrence: an owner's subtree is a range.
 type Waiting = BTreeMap<OccurrenceId, Fitted>;
 
-/// Runs a step that resizes layers by their constraints, and follows it for the waiting
-/// instances in `range` (`followResize`): one it resizes has its own layers resized with it,
-/// while the size an owner left it is what the fit compares.
-fn follow_resize(
-    waiting: &mut Waiting,
-    range: Range<OccurrenceId>,
-    geometry: &mut TiVec<OccurrenceId, Geometry>,
-    step: impl FnOnce(&mut TiVec<OccurrenceId, Geometry>),
-) {
-    let before: Vec<(OccurrenceId, Option<[f64; 2]>)> = waiting
-        .range(range)
-        .map(|(&at, _)| (at, geometry[at].size))
-        .collect();
-    step(geometry);
-    for (at, from) in before {
-        let (Some(from), Some(to)) = (from, geometry[at].size) else {
-            continue;
-        };
-        if from == to {
-            continue;
-        }
-        if let Some(fit) = waiting.get_mut(&at) {
-            fit.children_at = [0, 1].map(|axis| {
-                if from[axis] > 0.0 {
-                    fit.children_at[axis] * to[axis] / from[axis]
-                } else {
-                    fit.children_at[axis]
-                }
-            });
-        }
-    }
-}
-
 fn replacement_size_for(swapped: SwappedSize, record: RecordId) -> BoundReplacementSize {
     swapped
         .filter(|(owner, _)| *owner == record)
@@ -214,265 +107,260 @@ fn sized(replacement: BoundReplacementSize, scale: f64, size: [f64; 2]) -> [f64;
     [0, 1].map(|axis| replacement[axis].map_or(size[axis], |own| own * scale))
 }
 
+fn scaled(size: [f64; 2], factor: f64) -> [f64; 2] {
+    size.map(|side| side * factor)
+}
+
 fn matrix(m: &Matrix) -> [f64; 6] {
     [m.m00, m.m01, m.m02, m.m10, m.m11, m.m12]
 }
 
+/// The replay of an expansion's steps, as far as it has come.
+struct GeometryReplay<'r> {
+    properties: &'r Properties<'r>,
+    geometry: TiVec<OccurrenceId, Geometry>,
+    placement: TiVec<OccurrenceId, Placement>,
+    /// The size each occurrence had before its latest record layer: its component's size.
+    before: TiVec<OccurrenceId, Option<[f64; 2]>>,
+    replacement_sizes: TiVec<OccurrenceId, SwappedSize>,
+    /// Each entry's placement, read once: a component's records place every instance of it.
+    read: HashMap<Source, Placed>,
+    waiting: Waiting,
+}
+
+impl<'r> GeometryReplay<'r> {
+    fn new(properties: &'r Properties<'r>) -> Self {
+        let count = properties.expansion.occurrences.len();
+        Self {
+            properties,
+            geometry: vec![Geometry::default(); count].into(),
+            placement: vec![Placement::default(); count].into(),
+            before: vec![None; count].into(),
+            replacement_sizes: vec![None; count].into(),
+            read: HashMap::new(),
+            waiting: Waiting::new(),
+        }
+    }
+
+    /// An occurrence and everything below it.
+    fn subtree(&self, root: OccurrenceId) -> Range<OccurrenceId> {
+        root..self.properties.expansion.occurrences[root].end
+    }
+
+    /// Applies the layer that is the expansion's `step`th step.
+    fn layer(&mut self, step: usize, layer: &Layer) -> crate::Result<()> {
+        if matches!(layer.source, Source::DefaultName(_)) {
+            return Ok(());
+        }
+        let Some(span) = self.properties.span(layer.source)? else {
+            return Ok(());
+        };
+        let at = layer.target;
+        let (replacement_size, scale) = match layer.source {
+            Source::Record(record) => self.record_size(step, layer, record)?,
+            _ => ([None; 2], 1.0),
+        };
+        let entry = match self.read.entry(layer.source) {
+            Entry::Occupied(found) => found.into_mut(),
+            Entry::Vacant(slot) => slot.insert(self.properties.decode(span)?),
+        }
+        .clone();
+        let unedited = self.properties.swapped_unedited(layer)?;
+        let kept = |field| keeps(layer, field) && !unedited.contains(&field);
+        let shape = &mut self.geometry[at];
+        if let Some(size) = entry.size.as_ref().filter(|_| kept(NodeField::Size)) {
+            shape.size = Some(sized(replacement_size, scale, [size.x, size.y]));
+        }
+        if let Some(transform) = &entry.transform
+            && kept(NodeField::Transform)
+        {
+            shape.transform = Some(matrix(transform));
+        }
+        if matches!(layer.source, Source::Derived(_)) {
+            if entry.fill_geometry.is_some() {
+                shape.outline_scale.fill = [1.0; 2];
+            }
+            if entry.stroke_geometry.is_some() {
+                shape.outline_scale.stroke = [1.0; 2];
+            }
+        }
+        self.placement[at].take(entry, kept);
+        Ok(())
+    }
+
+    /// The sides a record's layer takes from its replacement, and the scale they are placed at.
+    fn record_size(
+        &mut self,
+        step: usize,
+        layer: &Layer,
+        record: RecordId,
+    ) -> crate::Result<(BoundReplacementSize, f64)> {
+        let (at, only) = (layer.target, layer.only);
+        let size = self.geometry[at].size;
+        if !only.intersects(FieldFilter::PLACED) {
+            self.before[at] = size;
+        }
+        // The scaled record layer reuses the size captured before scaling.
+        if only.contains(FieldFilter::REPLACED_COPIES) && !only.contains(FieldFilter::SCALED) {
+            let bound = self
+                .properties
+                .bound_replacement_size(at, step, record, size)?;
+            self.replacement_sizes[at] = Some((record, bound));
+        }
+        let scale = if only.intersects(FieldFilter::SCALED | FieldFilter::SIZE) {
+            self.record_scale(record)
+        } else {
+            1.0
+        };
+        Ok((
+            replacement_size_for(self.replacement_sizes[at], record),
+            scale,
+        ))
+    }
+
+    fn record_scale(&self, record: RecordId) -> f64 {
+        f64::from(self.properties.index.records[record].scale)
+    }
+
+    fn scale(&mut self, owner: OccurrenceId, factor: f64) {
+        let range = self.subtree(owner);
+        let shapes = self.geometry[range.clone()].iter_mut();
+        for (shape, place) in shapes.zip(&self.placement[range.clone()]) {
+            if place.node_type == Some(NodeType::Vector) {
+                shape.outline_scale.grow([factor; 2]);
+            }
+            if let Some(size) = &mut shape.size {
+                *size = scaled(*size, factor);
+            }
+            if let Some(transform) = &mut shape.transform {
+                transform[2] *= factor;
+                transform[5] *= factor;
+            }
+        }
+        // A scale changes what a waiting fit compares, as it does the layers.
+        for (_, fit) in self.waiting.range_mut(range) {
+            *fit = Fitted {
+                replacement: scaled(fit.replacement, factor),
+                laid_out: scaled(fit.laid_out, factor),
+                children_at: scaled(fit.children_at, factor),
+            };
+        }
+    }
+
+    fn resize(
+        &mut self,
+        owner: OccurrenceId,
+        record: RecordId,
+        swapped: bool,
+    ) -> crate::Result<()> {
+        let Some(base) = self.before[owner] else {
+            return Ok(());
+        };
+        let span = self.properties.index.records[record].span;
+        let entry: Placed = self.properties.decode(span)?;
+        let scale = self.record_scale(record);
+        let base = scaled(base, scale);
+        let laid_out = match entry.size {
+            Some(after) => {
+                let replacement = replacement_size_for(self.replacement_sizes[owner], record);
+                let after = sized(replacement, scale, [after.x, after.y]);
+                self.place_layers(owner, base, after);
+                after
+            }
+            // A record that keeps no size stays as its replacement placed it.
+            None => self.geometry[owner].size.unwrap_or(base),
+        };
+        if swapped {
+            self.waiting.insert(
+                owner,
+                Fitted {
+                    replacement: base,
+                    laid_out,
+                    children_at: laid_out,
+                },
+            );
+        }
+        Ok(())
+    }
+
+    fn fit(&mut self, swapped: OccurrenceId, record: RecordId) -> crate::Result<()> {
+        let Some(Fitted {
+            replacement,
+            laid_out,
+            children_at,
+        }) = self.waiting.remove(&swapped)
+        else {
+            return Ok(());
+        };
+        let current = self.geometry[swapped].size.unwrap_or(laid_out);
+        let parent = self.properties.expansion.occurrences[swapped].parent.some();
+        let direction = parent.and_then(|parent| self.placement[parent].stack_mode.as_ref());
+        let place = &self.placement[swapped];
+        let hugged = place.hugged_axes();
+        let filled = place.filled_axes(direction);
+        let own = self.properties.own_size_bindings(record)?;
+        let size = [0, 1].map(|axis| {
+            let takes =
+                hugged[axis] && !filled[axis] && !own[axis] && current[axis] == laid_out[axis];
+            if takes {
+                replacement[axis]
+            } else {
+                current[axis]
+            }
+        });
+        self.place_layers(swapped, children_at, size);
+        self.geometry[swapped].size = Some(size);
+        Ok(())
+    }
+
+    /// Places the layers in one that goes from `before` to `after` by their constraints, and
+    /// follows it for the instances below that wait for their fit (`followResize`): one it
+    /// resizes has its own layers resized with it, while the size an owner left it is what the
+    /// fit compares.
+    fn place_layers(&mut self, root: OccurrenceId, before: [f64; 2], after: [f64; 2]) {
+        let waiting = self.waiting.range(self.subtree(root));
+        let sizes: Vec<(OccurrenceId, Option<[f64; 2]>)> = waiting
+            .map(|(&at, _)| (at, self.geometry[at].size))
+            .collect();
+        self.properties
+            .resize(&mut self.geometry, &self.placement, root, before, after);
+        for (at, from) in sizes {
+            let (Some(from), Some(to)) = (from, self.geometry[at].size) else {
+                continue;
+            };
+            if from == to {
+                continue;
+            }
+            if let Some(fit) = self.waiting.get_mut(&at) {
+                fit.children_at = [0, 1].map(|axis| {
+                    if from[axis] > 0.0 {
+                        fit.children_at[axis] * to[axis] / from[axis]
+                    } else {
+                        fit.children_at[axis]
+                    }
+                });
+            }
+        }
+    }
+}
+
 impl Properties<'_> {
     /// Sizes and positions after every step, for every occurrence.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the steps replay in the reader's order over the same sizes and waiting instances"
-    )]
     pub(super) fn replay_geometry(&self) -> crate::Result<TiVec<OccurrenceId, Geometry>> {
-        let occurrences = &self.expansion.occurrences;
-        let mut geometry: TiVec<OccurrenceId, Geometry> =
-            vec![Geometry::default(); occurrences.len()].into();
-        let mut placement: TiVec<OccurrenceId, Placement> =
-            vec![Placement::default(); occurrences.len()].into();
-        // The size each occurrence had before its latest record layer: its component's size.
-        let mut before: TiVec<OccurrenceId, Option<[f64; 2]>> =
-            vec![None; occurrences.len()].into();
-        // Each entry's placement, read once: a component's records place every instance of it.
-        let mut read: HashMap<Source, Placed> = HashMap::new();
-        let mut replacement_sizes: TiVec<OccurrenceId, SwappedSize> =
-            vec![None; occurrences.len()].into();
-        let mut waiting = Waiting::new();
-        for (index, step) in self.expansion.steps.iter().enumerate() {
+        let mut replay = GeometryReplay::new(self);
+        for (at, step) in self.expansion.steps.iter().enumerate() {
             match *step {
-                Step::Layer(layer) => {
-                    if matches!(layer.source, Source::DefaultName(_)) {
-                        continue;
-                    }
-                    let Some(span) = self.span(layer.source)? else {
-                        continue;
-                    };
-                    let at = layer.target;
-                    if matches!(layer.source, Source::Record(_))
-                        && !layer.only.intersects(FieldFilter::PLACED)
-                    {
-                        before[at] = geometry[at].size;
-                    }
-                    let (replacement_size, scale) = match layer.source {
-                        Source::Record(record) => {
-                            // The scaled record layer reuses the size captured before scaling.
-                            if layer.only.contains(FieldFilter::REPLACED_COPIES)
-                                && !layer.only.contains(FieldFilter::SCALED)
-                            {
-                                let size = self.bound_replacement_size(
-                                    at,
-                                    index,
-                                    record,
-                                    geometry[at].size,
-                                )?;
-                                replacement_sizes[at] = Some((record, size));
-                            }
-                            let scaled = layer
-                                .only
-                                .intersects(FieldFilter::SCALED | FieldFilter::SIZE);
-                            (
-                                replacement_size_for(replacement_sizes[at], record),
-                                if scaled {
-                                    self.record_scale(record)
-                                } else {
-                                    1.0
-                                },
-                            )
-                        }
-                        _ => ([None; 2], 1.0),
-                    };
-                    let placed = match read.entry(layer.source) {
-                        Entry::Occupied(found) => found.into_mut(),
-                        Entry::Vacant(slot) => slot.insert(self.decode(span)?),
-                    }
-                    .clone();
-                    let (shape, place) = (&mut geometry[at], &mut placement[at]);
-                    let unedited = self.swapped_unedited(&layer)?;
-                    let kept = |field| keeps(&layer, field) && !unedited.contains(&field);
-                    if let Some(size) = placed.size.filter(|_| kept(NodeField::Size)) {
-                        shape.size = Some(sized(replacement_size, scale, [size.x, size.y]));
-                    }
-                    if let Some(transform) = placed.transform.filter(|_| kept(NodeField::Transform))
-                    {
-                        shape.transform = Some(matrix(&transform));
-                    }
-                    if let Some(mode) = placed.stack_mode.filter(|_| kept(NodeField::StackMode)) {
-                        place.auto_layout =
-                            !matches!(mode, StackMode::None | StackMode::Unlisted(_));
-                        place.stack_mode = Some(mode);
-                    }
-                    if let Some(sizing) = placed
-                        .stack_primary_sizing
-                        .filter(|_| kept(NodeField::StackPrimarySizing))
-                    {
-                        place.primary_sizing = Some(sizing);
-                    }
-                    if let Some(sizing) = placed
-                        .stack_counter_sizing
-                        .filter(|_| kept(NodeField::StackCounterSizing))
-                    {
-                        place.counter_sizing = Some(sizing);
-                    }
-                    if let Some(grow) = placed
-                        .stack_child_primary_grow
-                        .filter(|_| kept(NodeField::StackChildPrimaryGrow))
-                    {
-                        place.grow = Some(grow);
-                    }
-                    if let Some(align) = placed
-                        .stack_child_align_self
-                        .filter(|_| kept(NodeField::StackChildAlignSelf))
-                    {
-                        place.align_self = Some(align);
-                    }
-                    if let Some(mode) = placed
-                        .stack_positioning
-                        .filter(|_| kept(NodeField::StackPositioning))
-                    {
-                        place.absolute = mode == StackPositioning::Absolute;
-                    }
-                    if let Some(constraint) = placed
-                        .horizontal
-                        .filter(|_| kept(NodeField::HorizontalConstraint))
-                    {
-                        place.horizontal = Some(constraint);
-                    }
-                    if let Some(constraint) = placed
-                        .vertical
-                        .filter(|_| kept(NodeField::VerticalConstraint))
-                    {
-                        place.vertical = Some(constraint);
-                    }
-                    if let Some(node_type) = placed.r#type.filter(|_| kept(NodeField::Type)) {
-                        place.node_type = Some(node_type);
-                    }
-                    if let Some(target) = placed
-                        .target_aspect_ratio
-                        .filter(|_| kept(NodeField::TargetAspectRatio))
-                    {
-                        place.target_aspect_ratio = target.value;
-                    }
-                    if let Some(resize) = placed
-                        .text_auto_resize
-                        .filter(|_| kept(NodeField::TextAutoResize))
-                    {
-                        place.text_auto_resize = Some(resize);
-                    }
-                    if let Some(fits) = placed
-                        .resize_to_fit
-                        .filter(|_| kept(NodeField::ResizeToFit))
-                    {
-                        place.resize_to_fit = fits;
-                    }
-                }
-                Step::Scale { owner, factor } => {
-                    let end = occurrences[owner].end;
-                    for shape in &mut geometry[owner..end] {
-                        if let Some(size) = &mut shape.size {
-                            size[0] *= factor;
-                            size[1] *= factor;
-                        }
-                        if let Some(transform) = &mut shape.transform {
-                            transform[2] *= factor;
-                            transform[5] *= factor;
-                        }
-                    }
-                    // A scale changes what a waiting fit compares, as it does the layers.
-                    for fit in waiting.range_mut(owner..end).map(|(_, fit)| fit) {
-                        for size in [
-                            &mut fit.replacement,
-                            &mut fit.laid_out,
-                            &mut fit.children_at,
-                        ] {
-                            size[0] *= factor;
-                            size[1] *= factor;
-                        }
-                    }
-                }
+                Step::Layer(ref layer) => replay.layer(at, layer)?,
+                Step::Scale { owner, factor } => replay.scale(owner, factor),
                 Step::Resize {
                     owner,
                     record,
                     swapped,
-                } => {
-                    let Some(base) = before[owner] else {
-                        continue;
-                    };
-                    let placed: Placed = self.decode(self.index.records[record].span)?;
-                    let scale = self.record_scale(record);
-                    let base = [base[0] * scale, base[1] * scale];
-                    let laid_out = match placed.size {
-                        Some(after) => {
-                            let replacement =
-                                replacement_size_for(replacement_sizes[owner], record);
-                            let after = sized(replacement, scale, [after.x, after.y]);
-                            let range = owner..occurrences[owner].end;
-                            follow_resize(&mut waiting, range, &mut geometry, |geometry| {
-                                self.resize(geometry, &placement, owner, base, after);
-                            });
-                            after
-                        }
-                        // A record that keeps no size stays as its replacement placed it.
-                        None => geometry[owner].size.unwrap_or(base),
-                    };
-                    if swapped {
-                        waiting.insert(
-                            owner,
-                            Fitted {
-                                replacement: base,
-                                laid_out,
-                                children_at: laid_out,
-                            },
-                        );
-                    }
-                }
-                Step::Fit { swapped, record } => {
-                    let Some(Fitted {
-                        replacement,
-                        laid_out,
-                        children_at,
-                    }) = waiting.remove(&swapped)
-                    else {
-                        continue;
-                    };
-                    let current = geometry[swapped].size.unwrap_or(laid_out);
-                    let place = &placement[swapped];
-                    let parent = occurrences[swapped].parent;
-                    let direction = (parent != OccurrenceId::NONE)
-                        .then(|| placement[parent].stack_mode.as_ref())
-                        .flatten();
-                    let hugged = place.hugged_axes();
-                    let filled = place.filled_axes(direction);
-                    let own = self.own_size_bindings(record)?;
-                    let size = [0, 1].map(|axis| {
-                        let takes = hugged[axis]
-                            && !filled[axis]
-                            && !own[axis]
-                            && current[axis] == laid_out[axis];
-                        if takes {
-                            replacement[axis]
-                        } else {
-                            current[axis]
-                        }
-                    });
-                    let range = swapped..occurrences[swapped].end;
-                    follow_resize(&mut waiting, range, &mut geometry, |geometry| {
-                        self.resize(geometry, &placement, swapped, children_at, size);
-                    });
-                    geometry[swapped].size = Some(size);
-                }
+                } => replay.resize(owner, record, swapped)?,
+                Step::Fit { swapped, record } => replay.fit(swapped, record)?,
             }
         }
-        Ok(geometry)
-    }
-
-    /// An invalid scale is none, as expansion treats it.
-    fn record_scale(&self, record: RecordId) -> f64 {
-        let scale = f64::from(self.index.records[record].scale);
-        if scale.is_finite() && scale > 0.0 {
-            scale
-        } else {
-            1.0
-        }
+        Ok(replay.geometry)
     }
 
     /// The size a swapped record's replacement binds, from the layers its expansion applied
@@ -488,13 +376,8 @@ impl Properties<'_> {
             return Ok([None; 2]);
         };
         let mut replacement = Replay::new();
-        let target = usize::from(at);
-        let layers =
-            &self.layers[self.layer_start[target] as usize..self.layer_start[target + 1] as usize];
-        for &step in layers
-            .iter()
-            .take_while(|&&step| (step as usize) < before_step)
-        {
+        let layers = self.layers_of(at).iter();
+        for &step in layers.take_while(|&&step| (step as usize) < before_step) {
             if let Step::Layer(layer) = self.expansion.steps[step as usize] {
                 replacement.layer(self, layer)?;
             }
@@ -554,10 +437,10 @@ impl Properties<'_> {
         if before == after {
             return;
         }
-        let auto_layout = placement[root].auto_layout;
+        let auto_layout = placement[root].has_auto_layout();
         let children: Vec<OccurrenceId> = self.expansion.children_of(root).collect();
         for at in children {
-            if auto_layout && !placement[at].absolute {
+            if auto_layout && !placement[at].is_absolute() {
                 continue;
             }
             let Some(size) = geometry[at].size else {
@@ -585,6 +468,10 @@ impl Properties<'_> {
             );
             let resized = [x.size, y.size];
             self.resize(geometry, placement, at, size, resized);
+            if place.node_type == Some(NodeType::Vector) && size[0] > 0.0 && size[1] > 0.0 {
+                let grown = [0, 1].map(|axis| resized[axis] / size[axis]);
+                geometry[at].outline_scale.grow(grown);
+            }
             geometry[at].size = Some(resized);
             geometry[at].transform = Some(placed_transform(transform, x, y));
         }

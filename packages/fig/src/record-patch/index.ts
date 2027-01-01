@@ -5,7 +5,7 @@ import {
   type FigDataCompressor,
   type FigFileKind
 } from '@open-pencil/kiwi/fig/container'
-import { guidToString } from '@open-pencil/kiwi/fig/guid'
+import { stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import {
   ByteBuffer,
   compileSchema,
@@ -25,6 +25,7 @@ import {
 import { mapBlobIndices } from '../node-change/blobs'
 import { guidKey } from './entry'
 import { mergeRecords, type FigRecordPatch } from './merge'
+import { assertOpenableRecords } from './openable'
 import { scanMessage } from './scan'
 import { withFigmaTextBinding } from './text-binding'
 
@@ -35,6 +36,7 @@ export {
   type FigRecordFieldPatch
 } from './fields'
 export { patchFigRecords, type FigRecordPatch } from './merge'
+export { assertOpenableRecords } from './openable'
 export {
   figArchiveComponentUsePages,
   figArchiveRecordPages,
@@ -59,6 +61,8 @@ export interface FigArchiveRecordInfo {
   imageHashes: string[]
   /** The document record's GUID, as `session:local`. */
   documentId: string | null
+  /** Whether records share a GUID, so a save writes the archive without the repeats. */
+  repeatsRecords: boolean
   /**
    * Variable records the reader leaves out of the document, such as one of a type OpenPencil does
    * not model; a save writes them back as they are.
@@ -127,10 +131,10 @@ export function figArchiveRecordInfo(archive: {
   blobs: readonly Uint8Array[]
   imageHashes: readonly string[]
 }): FigArchiveRecordInfo {
+  const recordIds = archive.records.flatMap((record) => guidKey(record.guid) ?? [])
   return {
-    recordIds: archive.records.flatMap((record) =>
-      record.guid ? [guidToString(record.guid)] : []
-    ),
+    recordIds,
+    repeatsRecords: new Set(recordIds).size < recordIds.length,
     blobCount: archive.blobs.length,
     nextLocalId: highestLocalId(archive.records) + 1,
     imageHashes: [...archive.imageHashes],
@@ -221,6 +225,14 @@ export function patchFigMessage(
       : entry
   )
   const merged = mergeRecords(records, patch, decode)
+  assertOpenableRecords(
+    merged.map(({ id, type, deleted, parentIndex }) => ({
+      guid: id === undefined ? undefined : stringToGuid(id),
+      type,
+      phase: deleted ? 'REMOVED' : undefined,
+      parentIndex
+    }))
+  )
   const blobs = (type: string) => [
     ...scanned.blobs,
     ...patch.blobs.map((bytes) => encoded(codec, type, { bytes }))

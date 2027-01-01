@@ -11,11 +11,14 @@ mod bound_values;
 mod component;
 mod effect;
 mod export;
+mod grid;
 mod guides;
 mod kind;
 mod layout;
 mod library;
+mod outline;
 mod paint;
+mod path_text;
 mod placement;
 mod plugin_data;
 mod relative_size;
@@ -30,11 +33,12 @@ mod vector;
 pub use bound_fields::BoundFields;
 pub use bound_values::bind_page;
 pub use component::{
-    Component, PropertyDefinition, PropertyField, PropertyKind, PropertyReference, SlotSettings,
-    SymbolLink, VariantSpec,
+    Component, OwnContent, PropertyDefinition, PropertyField, PropertyKind, PropertyReference,
+    SlotSettings, SymbolLink, VariantSpec,
 };
 pub use effect::{Effect, Glass, Noise, Progressive, Texture};
 pub use export::{ExportColorProfile, ExportFormat, ExportSetting, ExportSide, ExportSize};
+pub use grid::{AutoTracks, CellAlign, Grid, ItemsPositioning, Track, TrackSizing};
 pub use guides::{Guide, GuideAxis};
 pub(crate) use kind::is_component_set;
 pub use kind::{BooleanKind, Kind};
@@ -43,7 +47,10 @@ pub use layout::{
     LayoutPositioning, LayoutWrap, PrimaryAlign,
 };
 pub use library::{LibraryIdentity, LibrarySource};
+pub use outline::{Outline, Winding};
 pub use paint::{Fill, GradientStop, ImageFilters, ScaleMode, Shader};
+pub use path_text::TextPathBox;
+pub(crate) use path_text::saved_path_box;
 pub use placement::Placement;
 pub use plugin_data::{Direction, PluginEntry, RelaunchEntry};
 pub(crate) use relative_size::MAX_LENGTH;
@@ -56,10 +63,12 @@ pub use text::{
     ListType, Paragraph, StyleRun, Text, TextStyle, Truncation,
 };
 pub use timeline::Timeline;
-pub use vector::{Network, Outline, Region, Segment, TextPath, Vector, Vertex, Winding};
+pub use vector::{Network, Region, Segment, TextPath, Vector, Vertex};
 
-use open_pencil_fig::Blobs;
+use kurbo::Affine;
+use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::{BlendMode, LayoutGrid, MaskType, NodeChange, StyleType};
+use open_pencil_fig::{Blobs, Properties};
 use serde::Serialize;
 
 pub use crate::records::Entries;
@@ -147,6 +156,34 @@ fn shared_style_type(record: &NodeChange) -> Option<StyleType> {
         .cloned()
 }
 
+/// The layer an occurrence of a page makes, as `layer` gives it for its fields, with the outlines
+/// it takes from a component drawn at the size it has.
+///
+/// # Errors
+/// Where the occurrence's fields cannot be read.
+pub fn occurrence_layer(
+    properties: &Properties<'_>,
+    occurrence: OccurrenceId,
+    blobs: &Blobs<'_>,
+) -> open_pencil_fig::Result<Option<Layer>> {
+    let mut layer = layer(&*properties.of(occurrence)?, blobs);
+    if let Some(layer) = &mut layer {
+        let scale = properties.outline_scale(occurrence);
+        let vector = &mut layer.vector;
+        for (outlines, scale) in [
+            (&mut vector.fill_geometry, scale.fill),
+            (&mut vector.stroke_geometry, scale.stroke),
+        ] {
+            if scale != [1.0; 2] {
+                for outline in outlines {
+                    outline.place(Affine::scale_non_uniform(scale[0], scale[1]));
+                }
+            }
+        }
+    }
+    Ok(layer)
+}
+
 /// The layer `record` makes, or `None` for a document or a variable, which are no layers.
 pub fn layer(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Layer> {
     let node_type = Kind::of(record)?;
@@ -157,7 +194,7 @@ pub fn layer(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Layer> {
     let shape = Shape::of(record);
     let vector = Vector::of(record, blobs);
     let strokes = Strokes::of(record, &shape, &vector);
-    Some(Layer {
+    let mut layer = Layer {
         name: record
             .name()
             .cloned()
@@ -223,5 +260,7 @@ pub fn layer(record: &NodeChange, blobs: &Blobs<'_>) -> Option<Layer> {
         clips_content: record.frame_mask_disabled() == Some(false)
             && record.resize_to_fit() != Some(true),
         node_type,
-    })
+    };
+    layer.fit_to_lettering(record, blobs);
+    Some(layer)
 }

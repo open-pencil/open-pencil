@@ -1,11 +1,12 @@
 //! Layers sized as a share of their parent or the viewport
 //! (`packages/scene-graph/src/layout/relative.ts`).
 
+use kurbo::Size;
 use open_pencil_fig::constraints::{Axis, resized_in_place};
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::model::ConstraintType;
 
-use super::{Page, Placed, Size, locked_ratio};
+use super::{Page, Placed, kept_ratio};
 use crate::convert::{Basis, Kind, Layer, MAX_LENGTH, RelativeSize};
 
 fn is_viewport(kind: Kind) -> bool {
@@ -19,18 +20,16 @@ impl Page<'_> {
     /// The size of the frame on the page a layer is, or is in, unless a group or section holds it
     /// there.
     pub(super) fn viewport(&self, at: OccurrenceId) -> Option<Size> {
-        let mut top = at;
-        loop {
-            let parent = self.expansion.occurrences[top].parent;
-            if parent == OccurrenceId::NONE {
-                return None;
+        let ancestors = self.expansion.ancestors(at);
+        let mut layers = ancestors.map_while(|at| self.layer(at));
+        let mut top = layers.next()?;
+        for layer in layers {
+            if layer.node_type == Kind::Canvas {
+                return is_viewport(top.node_type).then(|| top.placement.size());
             }
-            if self.layer(parent)?.node_type == Kind::Canvas {
-                let layer = self.layer(top)?;
-                return is_viewport(layer.node_type).then(|| Size::from(&layer.placement));
-            }
-            top = parent;
+            top = layer;
         }
+        None
     }
 }
 
@@ -73,7 +72,7 @@ pub(super) fn shared_box(
     if let Some(height) = height {
         y = sized(y, height, &vertical);
     }
-    match (locked_ratio(layer), width, height) {
+    match (kept_ratio(layer), width, height) {
         (Some(ratio), Some(_), None) => y = sized(y, x.size / ratio, &vertical),
         (Some(ratio), None, Some(_)) => x = sized(x, y.size * ratio, &horizontal),
         _ => {}

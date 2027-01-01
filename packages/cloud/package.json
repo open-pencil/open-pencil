@@ -47,6 +47,7 @@
     "#cloud/server/documents/versions": "./src/server/documents/versions/index.ts",
     "#cloud/server/email": "./src/server/email/index.ts",
     "#cloud/server/errors": "./src/server/errors/index.ts",
+    "#cloud/server/fonts": "./src/server/fonts/index.ts",
     "#cloud/server/internal": "./src/server/internal/index.ts",
     "#cloud/server/invitations": "./src/server/invitations/index.ts",
     "#cloud/server/mcp": "./src/server/mcp/index.ts",
