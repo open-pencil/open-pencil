@@ -1,29 +1,19 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { currentPageId, listPages } from '#tests/helpers/pages'
+import { getPageChildren } from '#tests/helpers/store'
 
 const editor = useEditorSetup()
 
 function getPages() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getPages().map((p) => ({ id: p.id, name: p.name }))
-  })
+  return listPages(editor.page)
 }
 
 function getCurrentPageId() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.currentPageId
-  })
+  return currentPageId(editor.page)
 }
 
-function getPageChildCount() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).length
-  })
+async function getPageChildCount() {
+  return (await getPageChildren(editor.page)).length
 }
 
 function pagesPanel() {
@@ -36,6 +26,11 @@ function pageItems() {
 
 function pageRows() {
   return editor.page.getByTestId('pages-row')
+}
+
+async function deleteFromMenu(index: number) {
+  await pageRows().nth(index).click({ button: 'right' })
+  await editor.page.getByTestId('pages-context-delete').click()
 }
 
 function addPageButton() {
@@ -107,6 +102,16 @@ test('add a third page', async () => {
   const pages = await getPages()
   expect(pages).toHaveLength(3)
   expect(await pageItems().count()).toBe(3)
+})
+
+test('undo brings back a page deleted from its menu', async () => {
+  const pages = await getPages()
+  await deleteFromMenu(1)
+  await expect(pageRows()).toHaveCount(pages.length - 1)
+
+  await editor.page.keyboard.press('ControlOrMeta+z')
+  await expect(pageRows()).toHaveCount(pages.length)
+  expect(await getPages()).toEqual(pages)
 })
 
 test('delete current page switches to adjacent', async () => {
@@ -249,7 +254,7 @@ test('page context menu deletes a page', async () => {
 })
 
 test('dragging a page row reorders pages', async () => {
-  const currentPageId = await editor.page.evaluate(() => {
+  const shownPageId = await editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     while (store.graph.getPages().length < 3) store.addPage()
@@ -272,14 +277,9 @@ test('dragging a page row reorders pages', async () => {
 
   const pages = await getPages()
   const names = pages.map((page) => page.name)
-  const currentAfterReorder = await editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.currentPageId
-  })
 
   expect(names).toEqual(['Order 2', 'Order 3', 'Order 1'])
-  expect(currentAfterReorder).toBe(currentPageId)
+  expect(await getCurrentPageId()).toBe(shownPageId)
 
   editor.canvas.assertNoErrors()
 })
