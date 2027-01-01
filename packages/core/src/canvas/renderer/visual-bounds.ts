@@ -358,10 +358,11 @@ function largestScale(matrix: Mat3, { width, height }: SceneNode): number {
     { x: width, y: height },
     { x: 0, y: height }
   ]
-  const scales = inFrontOfViewer(matrix, corners).map((corner) =>
-    scaleOf(stretchAt(matrix, corner))
-  )
-  return Math.min(MAX_PERSPECTIVE_SCALE, Math.max(0, ...scales))
+  let largest = 0
+  for (const corner of inFrontOfViewer(matrix, corners)) {
+    largest = Math.max(largest, scaleOf(stretchAt(matrix, corner)))
+  }
+  return Math.min(MAX_PERSPECTIVE_SCALE, largest)
 }
 
 /** The farthest backdrop reach of a node, or with `subtree` of it and its visible descendants. */

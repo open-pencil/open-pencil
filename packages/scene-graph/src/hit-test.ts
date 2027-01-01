@@ -4,12 +4,13 @@ import { showsDrawnLayers } from './generated'
 import type { SceneGraph } from './graph'
 import { paintOrder } from './layout/stacking'
 import { asMaskShape, isVisibleMask, maskRuns, type MaskRun } from './masks'
-import Matrix, { type Mat3 } from './matrix'
+import Matrix from './matrix'
 import { clipsChildren } from './node-defaults'
 import { hitsShape, strokeReach } from './outline/hit'
 import { paintShows } from './paints/shows'
 import type { Vector } from './primitives'
-import { drawnPlace, isDrawnTilted, pointOnDrawnLayer, type DrawnPlace } from './transform3d/drawn'
+import { pathTo } from './transform3d/drawn'
+import { tiltedPoints, type DrawnPoint } from './transform3d/points'
 import type { SceneNode, NodeType } from './types'
 
 const CONTAINER_TYPES = new Set<NodeType>([
@@ -109,33 +110,6 @@ interface HitWalk {
   transformCache: Map<string, boolean>
   /** Where layers are drawn away from where they rest; see `SelectableHitOptions.drawn`. */
   drawn?: DrawnPoint
-}
-
-/**
- * Where a canvas point falls on a layer as it rests, for a point on the layer where it is drawn:
- * the same spot of it, so a layer drawn moved, turned, or resized is hit where it is drawn.
- */
-export type DrawnPoint = (node: SceneNode, point: Vector) => Vector
-
-/** Where no layer is: what a point falls on for a layer that does not show. */
-const NOWHERE: Vector = { x: Number.NaN, y: Number.NaN }
-
-/** Where layers with 3D transforms are drawn, or nothing when the document has none. */
-function tiltedPoints(graph: SceneGraph): DrawnPoint | undefined {
-  if (!graph.hasTiltedLayers()) return undefined
-  const places = new Map<string, { drawn: DrawnPlace; rest: Mat3 } | null>()
-  return (node, point) => {
-    let place = places.get(node.id)
-    if (place === undefined) {
-      place = isDrawnTilted(graph, node)
-        ? { drawn: drawnPlace(graph, node), rest: getWorldMatrix(node, graph) }
-        : null
-      places.set(node.id, place)
-    }
-    if (!place) return point
-    const local = pointOnDrawnLayer(place.drawn, point)
-    return local ? Matrix.mapPoint(place.rest, local) : NOWHERE
-  }
 }
 
 function walkOf(
@@ -482,24 +456,14 @@ export function hitTestSelectable(
   const { pad = 0, framesOpen = true, enteredId = null, locked = false } = options
   const drawn = options.drawn ?? tiltedPoints(graph)
   // A plain click: the walk takes an instance's empty area whatever its fill.
-  const deepest = hitTestChildren(
-    graph,
-    px,
-    py,
-    scopeId,
-    walkOf(graph, true, pad, true, locked, drawn)
-  )
+  const walk = walkOf(graph, true, pad, true, locked, drawn)
+  const deepest = hitTestChildren(graph, px, py, scopeId, walk)
   if (!deepest) {
     const scope = graph.nodes.get(scopeId)
     return scope ? frameChildAt(graph, scope, px, py, framesOpen, locked, drawn) : null
   }
 
-  const chain: SceneNode[] = []
-  for (let node: SceneNode | undefined = deepest; node && node.id !== scopeId;) {
-    chain.unshift(node)
-    node = node.parentId ? graph.nodes.get(node.parentId) : undefined
-  }
-
+  const chain = pathTo(graph, deepest, scopeId)
   const opened = openedBySelection(graph, selectedIds, scopeId, framesOpen, enteredId)
 
   for (const node of chain) {

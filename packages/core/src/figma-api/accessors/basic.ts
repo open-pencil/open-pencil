@@ -50,7 +50,7 @@ import type { FigmaTransform } from '#core/figma-api/types'
 import { parseFigma } from '#core/figma-api/validation'
 import { syncVariantName } from '#core/figma-api/variants'
 import { figmaRotation } from '#core/geometry/figma'
-import { absoluteRenderBounds } from '#core/geometry/render-bounds'
+import { absoluteRenderBounds } from '#core/geometry/page-bounds'
 import { restoredHuggedSize } from '#core/layout/apply'
 
 const TRANSFORM_FIELDS: ReadonlySet<string> = new Set(NODE_TRANSFORM_FIELDS)

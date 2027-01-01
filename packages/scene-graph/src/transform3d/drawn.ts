@@ -96,15 +96,12 @@ export function layerTilt(nodes: Nodes, node: SceneNode, placed?: Mat3): LayerTi
 }
 
 /** Where a layer is drawn on the page, and whether it and all it lies in show. */
-export interface DrawnPlace {
-  matrix: Mat3
-  shows: boolean
-}
+export type DrawnPlace = LayerTilt
 
-/** The layer and everything holding it, outermost first. */
-function pathTo(nodes: Nodes, node: SceneNode): SceneNode[] {
+/** The layer and everything holding it, outermost first, up to what `scopeId` holds. */
+export function pathTo(nodes: Nodes, node: SceneNode, scopeId?: string): SceneNode[] {
   const path = [node]
-  for (let id = node.parentId; id;) {
+  for (let id = node.parentId; id && id !== scopeId;) {
     const parent = nodes.getNode(id)
     if (!parent) break
     path.push(parent)

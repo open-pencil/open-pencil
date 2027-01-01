@@ -25,7 +25,7 @@ import {
 import { isDrawnTilted, takesPerspective } from '@open-pencil/scene-graph/transform3d'
 
 import type { SkiaRenderer } from '#core/canvas'
-import { exportedRenderBounds } from '#core/geometry/render-bounds'
+import { exportedRenderBounds } from '#core/geometry/page-bounds'
 import { extractExportGraph, findPageId } from '#core/io/subgraph'
 import { layoutContext, withMotionLayout } from '#core/layout/motion'
 

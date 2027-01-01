@@ -92,6 +92,7 @@ function createRenderer() {
       setAlphaf: mock(() => undefined),
       setBlendMode: mock(() => undefined)
     },
+    images: { exporting: null },
     renderedBounds: new RenderedBoundsCache(),
     effectLayerPaint: {
       setImageFilter: mock(() => undefined),

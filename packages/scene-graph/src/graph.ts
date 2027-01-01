@@ -37,6 +37,7 @@ import { newTextNameChanges, textNameChanges } from './text/name'
 import { textCacheInvalidationChanges } from './text/picture'
 import { remapCopiedReferences } from './transfer/copied'
 import { TiltedLayerIndex } from './transform3d/layers'
+import type { DrawnPoint } from './transform3d/points'
 import type {
   ColorProfile,
   DocumentKind,
@@ -1154,7 +1155,7 @@ export class SceneGraph {
     py: number,
     scopeId?: string,
     pad = 0,
-    drawn?: HitTest.DrawnPoint
+    drawn?: DrawnPoint
   ): SceneNode | null {
     return HitTest.hitTestDeep(this, px, py, scopeId, pad, drawn)
   }

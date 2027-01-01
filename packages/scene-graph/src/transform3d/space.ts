@@ -26,24 +26,54 @@ export const multiplySpace = (...matrices: Mat4[]): Mat4 => matrices.reduce(mult
 
 /** A transform of the plane as one of space, which leaves depth alone. */
 export const planeInSpace = ([a, b, c, d, e, f, g, h, i]: Mat3): Mat4 => [
-  ...[a, b, 0, c],
-  ...[d, e, 0, f],
-  ...[0, 0, 1, 0],
-  ...[g, h, 0, i]
+  a,
+  b,
+  0,
+  c,
+  d,
+  e,
+  0,
+  f,
+  0,
+  0,
+  1,
+  0,
+  g,
+  h,
+  0,
+  i
 ]
 
 /** What a transform of space does to the plane at no depth, once seen flat. */
 export const flattened = (m: Mat4): Mat3 => [
-  ...[m[0], m[1], m[3]],
-  ...[m[4], m[5], m[7]],
-  ...[m[12], m[13], m[15]]
+  m[0],
+  m[1],
+  m[3],
+  m[4],
+  m[5],
+  m[7],
+  m[12],
+  m[13],
+  m[15]
 ]
 
 export const perspectiveFrom = (distance: number): Mat4 => [
-  ...[1, 0, 0, 0],
-  ...[0, 1, 0, 0],
-  ...[0, 0, 1, 0],
-  ...[0, 0, -1 / Math.max(distance, NEAREST_VIEWER), 1]
+  1,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
+  0,
+  0,
+  -1 / Math.max(distance, NEAREST_VIEWER),
+  1
 ]
 
 const movedInDepth = (z: number): Mat4 => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, z, 0, 0, 0, 1]
@@ -86,7 +116,7 @@ function functionInSpace(fn: Transform3dFunction): Mat4 {
       return aboutX(fn.angle)
     case 'ROTATE_Y':
       return aboutY(fn.angle)
-    case 'ROTATE_Z':
+    default:
       return aboutZ(fn.angle)
   }
 }
