@@ -10,7 +10,7 @@ import {
   slotClasses,
   themedDefault,
   variantClasses
-} from '@/app/shell/theme/settings/components'
+} from '@/app/theme/settings/components'
 
 describe('the component fields of the theme editor', () => {
   test('a slotted theme offers its slots and, for each variant value, the slots that value styles', () => {

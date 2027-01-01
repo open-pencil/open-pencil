@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import * as v from 'valibot'
 
-import { resolveTheme, themeStyle } from '@/app/shell/theme/define'
-import { themeDefinitionSchema } from '@/app/shell/theme/schema'
+import { resolveTheme, themeStyle } from '@/app/theme/define'
+import { themeDefinitionSchema } from '@/app/theme/schema'
 
 const parse = (theme: unknown) => v.safeParse(themeDefinitionSchema, theme)
 const BASE = { id: 'custom-a', name: 'A', appearance: 'light' }

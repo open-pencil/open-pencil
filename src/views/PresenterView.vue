@@ -8,7 +8,7 @@ import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
 import { usePresenter } from '@/app/editor/present/presenter'
 import { activeTheme, useAppTheme } from '@/app/shell/theme'
-import { provideThemeComponents } from '@/app/shell/theme/components'
+import { provideThemeComponents } from '@/app/theme/components'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import presenterTheme from '@/theme/slides/presenter'
 

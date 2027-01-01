@@ -8,7 +8,7 @@ import { animationsEnabled } from '@/app/shell/motion'
 import { usePermissionQuestions } from '@/app/shell/permission/questions'
 import { MAX_PAGE_HEIGHT, usePermissionWindow } from '@/app/shell/permission/window'
 import { activeTheme, useAppTheme } from '@/app/shell/theme'
-import { provideThemeComponents } from '@/app/shell/theme/components'
+import { provideThemeComponents } from '@/app/theme/components'
 import PermissionQuestion from '@/components/permission/PermissionQuestion.vue'
 
 const t = useMessages('permission')

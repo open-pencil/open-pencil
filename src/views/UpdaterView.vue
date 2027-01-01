@@ -9,9 +9,9 @@ import { APP_VERSION } from '@/app/runtime/version'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { animationsEnabled } from '@/app/shell/motion'
 import { activeTheme, useAppTheme } from '@/app/shell/theme'
-import { provideThemeComponents } from '@/app/shell/theme/components'
 import { resolveUpdateChannel } from '@/app/shell/updater/channel'
 import { createTauriUpdaterBackend, createUpdaterSession } from '@/app/shell/updater/session'
+import { provideThemeComponents } from '@/app/theme/components'
 import UpdatePrompt from '@/components/updater/UpdatePrompt.vue'
 
 const updates = useMessages('updates')

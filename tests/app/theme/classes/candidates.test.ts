@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { isSafeThemeClass, themeClasses } from '@/app/shell/theme/classes/candidates'
+import { isSafeThemeClass, themeClasses } from '@/app/theme/classes/candidates'
 
 describe('theme classes', () => {
   test('collects every class of slots, variants for whole components or slots, and compounds', () => {
