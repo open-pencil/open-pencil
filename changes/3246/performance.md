@@ -1,0 +1,1 @@
+- Joining a large Cloud document while others edit it takes the server less time and memory.
