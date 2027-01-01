@@ -1,1 +1,1 @@
-- Layers with locked proportions and a width or height set by a variable land where Figma puts them when a variable resizes their frame.
+- Layers that are not rotated or mirrored, with locked proportions and a width or height set by a variable, move the way Figma moves them when a variable resizes their frame.
