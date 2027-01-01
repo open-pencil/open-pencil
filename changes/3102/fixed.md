@@ -1,0 +1,1 @@
+- A variant in an opened `.fig` shows its own text, visibility, and swapped icon instead of its component set's property defaults (#3102).

@@ -6,6 +6,7 @@ import { segmentSpring } from '@open-pencil/scene-graph/motion'
 import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-graph/motion'
 import { easingBezier } from '@open-pencil/scene-graph/variables'
 
+import { ownTurn } from '../turn'
 import { CSS_ANIMATION, trimContinuous } from './css'
 import { layerAnimationPlan, type AnimationStop, type AnimationTarget, type StyleOf } from './plan'
 
@@ -37,7 +38,7 @@ export const MOTION_ANIMATION: AnimationTarget = {
     return {
       x: round(x),
       y: round(y),
-      rotate: round(node.rotation + rotation),
+      rotate: round(ownTurn(node) + rotation),
       scaleX: round(scaleX),
       scaleY: round(scaleY),
       'stroke-dasharray': CSS_ANIMATION.transform(node, layer)['stroke-dasharray'] ?? 'none'
@@ -126,6 +127,6 @@ export function layerMotion(options: {
     loop: timeline.loop,
     autoplay: timeline.autoplay,
     values,
-    rotate: node.rotation
+    rotate: ownTurn(node)
   }
 }

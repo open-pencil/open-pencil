@@ -1,0 +1,1 @@
+- The `open-pencil-fig` Rust crate leaves out layers nested more than 256 levels deep, counting each instance's component as a level, instead of overflowing the stack on a crafted `.fig` file.

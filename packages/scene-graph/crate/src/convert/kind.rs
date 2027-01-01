@@ -35,6 +35,8 @@ pub enum Kind {
     SlideGrid,
     CodeComponent,
     Spec,
+    /// A code component's frame, holding the layers built from what it rendered.
+    ComponentRender,
 }
 
 impl Kind {
@@ -45,8 +47,13 @@ impl Kind {
         if marked == Some("COMPONENT_SET") || (kind == Self::Frame && defines_variants(record)) {
             return Some(Self::ComponentSet);
         }
-        if kind == Self::Frame && marked == Some("SPEC") {
-            return Some(Self::Spec);
+        // OpenPencil's own kinds Figma has no record for (`GENERATED_FRAMES_WRITTEN_AS_FRAMES`).
+        if kind == Self::Frame {
+            match marked {
+                Some("SPEC") => return Some(Self::Spec),
+                Some("COMPONENT_RENDER") => return Some(Self::ComponentRender),
+                _ => {}
+            }
         }
         if kind == Self::Frame && is_stored_group(record) {
             return Some(Self::Group);
@@ -54,7 +61,8 @@ impl Kind {
         Some(kind)
     }
 
-    /// The kind a record's type names; a type the scene graph does not model is a rectangle.
+    /// The kind a record's type names; a type the scene graph does not model, such as a Figma code
+    /// layer, is a rectangle.
     fn named(ty: Option<&NodeType>) -> Option<Self> {
         Some(match ty {
             Some(NodeType::Document | NodeType::Variable) => return None,

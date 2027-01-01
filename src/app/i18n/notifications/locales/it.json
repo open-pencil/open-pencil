@@ -8,6 +8,7 @@
   "copiedProperties": "Proprietà copiate.",
   "pngClipboardUnavailable": "L’esportazione PNG negli appunti non è disponibile in questo browser.",
   "openFileFailed": "Impossibile aprire «{name}»: {error}",
+  "fileTooLargeForMemory": "il file è di {size}, più di quanto entri nella memoria disponibile. Chiudi altri documenti o programmi e riprova.",
   "openTourFailed": "Impossibile aprire il tour: {error}",
   "viewDiagnostics": "Mostra diagnostica",
   "importedDOMCSS": "Documento DOM/CSS importato.",

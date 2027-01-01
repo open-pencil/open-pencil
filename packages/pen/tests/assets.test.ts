@@ -63,6 +63,126 @@ describe('penAssets', () => {
     })
   })
 
+  test('lists the icons of older files, from Material Symbols Rounded when they name no set', () => {
+    const doc = parsePenDocument(
+      JSON.stringify({
+        version: '2.8',
+        children: [
+          { id: 'a', type: 'icon_font', iconFontName: 'heart', iconFontFamily: 'lucide' },
+          { id: 'b', type: 'icon_font', iconFontName: 'settings', weight: 700 }
+        ]
+      })
+    )
+    expect(penAssets(doc).icons).toEqual([
+      { name: 'lucide:heart' },
+      { name: 'material-symbols-rounded:settings', options: { wght: 700 } }
+    ])
+  })
+
+  test('completes what an override of an icon leaves out from that icon alone', () => {
+    const doc = parsePenDocument(
+      JSON.stringify({
+        version: '2.21',
+        children: [
+          {
+            id: 'item',
+            type: 'frame',
+            reusable: true,
+            children: [{ id: 'glyph', type: 'icon', library: 'lucide', icon: 'settings' }]
+          },
+          { id: 'mark', type: 'icon', reusable: true, library: 'lucide', icon: 'heart' },
+          { id: 'other', type: 'icon', library: 'feather', icon: 'zap' },
+          {
+            id: 'family',
+            type: 'ref',
+            ref: 'item',
+            descendants: { glyph: { library: 'Material Symbols Rounded' } }
+          },
+          { id: 'weight', type: 'ref', ref: 'family', descendants: { glyph: { weight: 700 } } },
+          { id: 'renamed', type: 'ref', ref: 'mark', icon: 'star' }
+        ]
+      })
+    )
+    expect(penAssets(doc).icons).toEqual([
+      { name: 'lucide:settings' },
+      { name: 'lucide:heart' },
+      { name: 'feather:zap' },
+      { name: 'material-symbols-rounded:settings', options: { wght: 200 } },
+      { name: 'material-symbols-rounded:settings', options: { wght: 700 } },
+      { name: 'lucide:star' }
+    ])
+  })
+
+  test('lists the icon an override names on a variant set or on a layer replaced with an icon', () => {
+    const heart = { type: 'icon', library: 'lucide', icon: 'heart' }
+    const iconsWith = (children: object[]) =>
+      penAssets(parsePenDocument(JSON.stringify({ version: '2.21', children }))).icons
+    expect(
+      iconsWith([
+        {
+          id: 'set',
+          type: 'variants',
+          reusable: { size: ['md'] },
+          children: [{ ...heart, id: 'md', reusable: { size: 'md' } }]
+        },
+        {
+          id: 'card',
+          type: 'frame',
+          reusable: true,
+          children: [{ id: 'mark', type: 'ref', ref: 'set' }]
+        },
+        { id: 'use', type: 'ref', ref: 'card', descendants: { mark: { icon: 'star' } } }
+      ])
+    ).toEqual([{ name: 'lucide:heart' }, { name: 'lucide:star' }])
+    expect(
+      iconsWith([
+        {
+          id: 'group',
+          type: 'group',
+          reusable: true,
+          children: [{ id: 'glyph', type: 'rectangle' }]
+        },
+        {
+          id: 'family',
+          type: 'ref',
+          ref: 'group',
+          reusable: true,
+          descendants: { glyph: heart }
+        },
+        { id: 'use', type: 'ref', ref: 'family', descendants: { glyph: { icon: 'star' } } }
+      ])
+    ).toEqual([{ name: 'lucide:heart' }, { name: 'lucide:star' }])
+  })
+
+  test('completes an override that swaps a ref from the icon it swaps in', () => {
+    const doc = parsePenDocument(
+      JSON.stringify({
+        version: '2.21',
+        children: [
+          { id: 'heart', type: 'icon', reusable: true, library: 'lucide', icon: 'heart' },
+          { id: 'zap', type: 'icon', reusable: true, library: 'feather', icon: 'zap' },
+          {
+            id: 'card',
+            type: 'frame',
+            reusable: true,
+            children: [{ id: 'mark', type: 'ref', ref: 'heart' }]
+          },
+          {
+            id: 'use',
+            type: 'ref',
+            ref: 'card',
+            descendants: { mark: { ref: 'zap', icon: 'star' } }
+          }
+        ]
+      })
+    )
+    expect(penAssets(doc).icons).toEqual([
+      { name: 'lucide:heart' },
+      { name: 'feather:zap' },
+      { name: 'feather:star' }
+    ])
+  })
+
   test('lists an icon whose weight variable holds no number at the default weight', () => {
     const doc = parsePenDocument(
       JSON.stringify({
@@ -160,7 +280,10 @@ describe('parsePenFile — images', () => {
     [undefined, 'FILL'],
     ['cover', 'FILL'],
     ['contain', 'FIT'],
-    ['stretch', 'CROP']
+    ['stretch', 'CROP'],
+    // What older files call cover and contain, and pen.dev 2.21 reads as them.
+    ['fill', 'FILL'],
+    ['fit', 'FIT']
   ] as const)('draws mode %s as %s', (mode, expected) => {
     const { graph, fill } = fillWith({ type: 'image', url: './image.png', mode })
     expect(fill).toMatchObject({ type: 'IMAGE', imageScaleMode: expected })

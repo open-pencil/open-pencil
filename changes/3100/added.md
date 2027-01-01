@@ -1,0 +1,1 @@
+- The editor, app notifications, and Cloud emails are available in Turkish, chosen from the Language menu or picked automatically for a Turkish browser or system locale.

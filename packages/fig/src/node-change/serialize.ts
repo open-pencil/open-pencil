@@ -25,6 +25,7 @@ import {
 import { EMPTY_EXPORT_RUNTIME, type FigNodeChangeExportRuntime } from './export/runtime'
 import { applyFontFeaturesToKiwi } from './font/features'
 import { figmaStyleName } from './font/style'
+import type { GridTrackIds } from './grid/write'
 import {
   normalizeStackCounterAlign,
   normalizeStackCounterAlignItems,
@@ -139,7 +140,9 @@ function serializeTextProps(
 }
 
 function normalizeStackMode(value: string | undefined): KiwiNodeChange['stackMode'] {
-  return value === 'HORIZONTAL' || value === 'VERTICAL' || value === 'NONE' ? value : undefined
+  return value === 'HORIZONTAL' || value === 'VERTICAL' || value === 'GRID' || value === 'NONE'
+    ? value
+    : undefined
 }
 
 function normalizeStackSizing(value: string | undefined): KiwiNodeChange['stackPrimarySizing'] {
@@ -311,8 +314,8 @@ function serializeLayoutProps(node: SceneNode, nc: KiwiNodeChange, graph: SceneG
     fixFilledOwnSizing(node, nc, graph)
     return
   }
-  if (node.layoutMode !== 'NONE' && node.layoutMode !== 'GRID') {
-    nc.stackMode = node.layoutMode
+  if (node.layoutMode !== 'NONE') {
+    nc.stackMode = normalizeStackMode(node.layoutMode)
     nc.stackSpacing = node.itemSpacing
     nc.stackVerticalPadding = node.paddingTop
     nc.stackHorizontalPadding = node.paddingLeft
@@ -442,15 +445,19 @@ export interface SceneNodeToKiwiOptions {
   fontDigestMap?: Map<string, Uint8Array>
   varIdToGuid?: Map<string, GUID>
   assignedGuidValues?: Set<string>
+  missingComponents?: ReadonlySet<string>
   runtime?: FigNodeChangeExportRuntime
   componentPropertyDefinitionsById?: ReadonlyMap<string, ComponentPropertyDefinition>
   modeIdToGuid?: Map<string, GUID>
   propertyIdToGuid?: Map<string, GUID>
   /** The GUID each variant's copy of a set property is written with, shared by every record. */
   propertyCopyGuids?: Map<string, GUID>
+  /** The IDs grids' tracks are written with, shared by every record. */
+  gridTrackIds?: GridTrackIds
   slotContentRecords?: KiwiNodeChange[]
   /** Receives layers' keyframe tracks for the internal canvas (`placeKeyframeTracks`). */
   keyframeRecords?: KiwiNodeChange[]
+  wholeInteractionClaims?: boolean
   /** Plugin data a node is written with instead of its own, by node ID. */
   pluginDataOverrides?: ReadonlyMap<string, PluginDataEntry[]>
   recordOwners?: ReadonlyMap<string, string>
@@ -472,13 +479,16 @@ export function sceneNodeToKiwi(
     fontDigestMap,
     varIdToGuid,
     assignedGuidValues,
+    missingComponents,
     runtime = EMPTY_EXPORT_RUNTIME,
     componentPropertyDefinitionsById = buildComponentPropIndex(graph),
     modeIdToGuid,
     propertyIdToGuid = new Map<string, GUID>(),
     propertyCopyGuids = new Map<string, GUID>(),
+    gridTrackIds = new Map(),
     slotContentRecords,
     keyframeRecords,
+    wholeInteractionClaims,
     pluginDataOverrides,
     recordOwners,
     orderKeys,
@@ -489,14 +499,18 @@ export function sceneNodeToKiwi(
     blobs,
     nodeIdToGuid,
     assignedGuidValues,
+    missingComponents,
     fontDigestMap,
     varIdToGuid,
     modeIdToGuid,
     componentPropertyDefinitionsById,
     propertyIdToGuid,
     propertyCopyGuids,
+    gridTrackIds,
+    gridLayout: (frame) => runtime.gridLayout(graph, frame),
     slotContentRecords,
     keyframeRecords,
+    wholeInteractionClaims,
     pluginDataOverrides,
     recordOwners,
     orderKeys,

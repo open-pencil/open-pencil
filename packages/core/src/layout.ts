@@ -20,11 +20,13 @@ import { routeShownConnectors } from './layout/connectors'
 import { usesDetachedDerivedLayout } from './layout/derived'
 import { applyEffectiveGeneratedTextLayout } from './layout/effective-generated-text'
 import { insertFlowBox, setFlexFlow, setFlowEdges } from './layout/flow-edges'
-import { buildGridTree, createGridChildNode } from './layout/grid'
+import { CellContent } from './layout/grid/content'
+import { buildGridTree, createGridChildNode, setGridTracks } from './layout/grid/tree'
 import { configureChildAsLeaf } from './layout/leaf'
 import { sizeAutoResizingText } from './layout/text/auto-resize'
 import { measuringTextOf } from './layout/text/measurement'
 import { asTurnedInLayout, measureTurnedText } from './layout/turn/child'
+export { arrangeLayers } from './layout/arrange/layers'
 export { routeShownConnectors } from './layout/connectors'
 export { sizeAutoResizingText } from './layout/text/auto-resize'
 export {
@@ -66,7 +68,6 @@ import {
   configureAbsoluteChild,
   createLayoutNode,
   mapAlignSelf,
-  mapGridTrack,
   parentSizedAcross,
   parentStretchedAxis,
   setLayoutPadding,
@@ -120,7 +121,7 @@ function layOut(
   const rootDirection = resolveComputedLayoutDirection(graph, frame)
   const root =
     frame.layoutMode === 'GRID'
-      ? buildGridTree(graph, frame, rootDirection, sizeAlone)
+      ? buildGridTree(graph, frame, rootDirection, cellContent(graph, frame), sizeAlone)
       : buildFlexTree(graph, frame, rootDirection, sizeAlone)
   computeBoxes(root)
   let pass: LayoutPass = 'final'
@@ -137,6 +138,11 @@ function layOut(
   }
   applyComputedLayout(graph, frame, root, computeLayout, relayOut)
   return pass
+}
+
+/** What layers filling the cells of a grid need of its tracks, each auto layout laid out as if it hugged. */
+export function cellContent(graph: SceneGraph, grid: SceneNode): CellContent {
+  return new CellContent(graph, grid, (stack, shown) => buildFlexTree(graph, stack, 'LTR', shown))
 }
 
 function resolveComputedLayoutDirection(
@@ -473,13 +479,8 @@ function configureChildAsGrid(
   item.style.display = 'grid'
   item.style.direction = direction === 'RTL' ? 'rtl' : 'ltr'
 
-  if (child.gridTemplateColumns.length > 0)
-    item.style.gridTemplateColumns = child.gridTemplateColumns.map(mapGridTrack)
-  if (child.gridTemplateRows.length > 0)
-    item.style.gridTemplateRows = child.gridTemplateRows.map(mapGridTrack)
-
-  item.style.columnGap = child.gridColumnGap
-  item.style.rowGap = child.gridRowGap
+  const content = cellContent(graph, child)
+  setGridTracks(item, graph, child, content)
 
   setLayoutPadding(item, child)
 
@@ -520,7 +521,7 @@ function configureChildAsGrid(
       configureAbsoluteChild(grandchild, gc)
       item.append(grandchild)
     } else {
-      item.append(createGridChildNode(graph, sizeAlone(gc)))
+      item.append(createGridChildNode(graph, sizeAlone(gc), content))
     }
   }
 }

@@ -5,6 +5,7 @@ import {
   parseCSSNumber,
   parseCSSURLReferences,
   parseFragmentReference,
+  replaceCSSURLs,
   trimCSSWhitespace
 } from '@open-pencil/scene-graph/css'
 
@@ -79,5 +80,13 @@ describe('trimCSSWhitespace', () => {
   test('keeps whitespace inside a long value', () => {
     const inside = `x${' '.repeat(100_000)}x`
     expect(trimCSSWhitespace(` ${inside} `)).toBe(inside)
+  })
+})
+
+describe('replaceCSSURLs', () => {
+  test('replaces the addresses it is given CSS for and keeps the rest as written', () => {
+    const css = `/* url(a.png) */ .a { background: url( 'a.png' ) ,  url(b.png), red }`
+    const replaced = replaceCSSURLs(css, (url) => (url === 'a.png' ? 'var(--a)' : undefined))
+    expect(replaced).toBe('/* url(a.png) */ .a { background: var(--a) ,  url(b.png), red }')
   })
 })
