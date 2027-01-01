@@ -22,8 +22,12 @@ export function createVectorEditActions(ctx: EditorContext, actions: VectorEditA
 
   const { nodeEditSetHandle, nodeEditBendHandle, nodeEditBendClick } =
     createVectorEditHandleActions(ctx, getNodeEditState, history)
-  const { nodeEditConnectEndpoints, nodeEditAddVertex, nodeEditRemoveVertex } =
-    createVectorEditNetworkActions(ctx, getNodeEditState, history)
+  const {
+    nodeEditConnectEndpoints,
+    nodeEditAddVertex,
+    nodeEditRemoveVertex,
+    nodeEditDeleteAndHealSelected
+  } = createVectorEditNetworkActions(ctx, getNodeEditState, history)
 
   return {
     getNodeEditState,
@@ -49,6 +53,7 @@ export function createVectorEditActions(ctx: EditorContext, actions: VectorEditA
     nodeEditConnectEndpoints,
     nodeEditAddVertex,
     nodeEditRemoveVertex,
+    nodeEditDeleteAndHealSelected,
     nodeEditAlignVertices,
     nodeEditDeleteSelected,
     nodeEditBreakAtVertex,

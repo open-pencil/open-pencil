@@ -1,4 +1,5 @@
 import { useIntervalFn } from '@vueuse/core'
+import { omit } from 'es-toolkit/object'
 import type { ShallowRef } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
@@ -7,6 +8,7 @@ import {
   getStyleAt,
   insertRunsWithStyle,
   runsAfterTyping,
+  typedStyle,
   type TextEditor,
   type TextEditorState
 } from '@open-pencil/core/text'
@@ -204,11 +206,57 @@ export function createTextEditActions(store: Editor) {
     styleOfEmptiedText = { session, style, stopWatchingNode }
   }
 
-  function emptiedTextStyle(): CharacterStyleOverride {
+  function rememberedEmptiedTextStyle(): CharacterStyleOverride | null {
     if (!styleOfEmptiedText || styleOfEmptiedText.session !== store.textEditor?.state) {
-      return {}
+      return null
     }
     return styleOfEmptiedText.style
+  }
+
+  function retainedEmptiedTextStyle(): CharacterStyleOverride | null {
+    return getEditingNode()?.text.length === 0 ? rememberedEmptiedTextStyle() : null
+  }
+
+  function emptiedTextStyle(): CharacterStyleOverride {
+    return rememberedEmptiedTextStyle() ?? {}
+  }
+
+  function typingStyleAtCaret(index: number): CharacterStyleOverride | null {
+    const typing = store.textEditor?.typingStyleAt(index)
+    const retained = retainedEmptiedTextStyle()
+    return retained ? { ...retained, ...typing } : (typing ?? null)
+  }
+
+  function setTypingStyleAtCaret(index: number, style: CharacterStyleOverride) {
+    const editor = store.textEditor
+    if (!editor) return
+    const normalized = typedStyle(style)
+    const retained = retainedEmptiedTextStyle()
+    if (!retained) {
+      editor.setTypingStyle(normalized)
+      return
+    }
+    const typing = editor.typingStyleAt(index) ?? {}
+    editor.setTypingStyle(
+      retained.textDecoration === normalized.textDecoration
+        ? omit(typing, ['textDecoration'])
+        : { ...typing, textDecoration: normalized.textDecoration }
+    )
+  }
+
+  function runsAfterTypingWithStyle(
+    runs: StyleRun[],
+    textLength: number,
+    start: number,
+    end: number,
+    typedLength: number,
+    typing: CharacterStyleOverride | null
+  ): StyleRun[] {
+    if (typing) return insertRunsWithStyle(runs, start, typedLength, typedStyle(typing))
+    if (textLength > 0) {
+      return runsAfterTyping(runs, textLength, start, end, typedLength)
+    }
+    return insertRunsWithStyle([], 0, typedLength, emptiedTextStyle())
   }
 
   function runsAfterTypingInSession(
@@ -219,12 +267,8 @@ export function createTextEditActions(store: Editor) {
     typedLength: number
   ): StyleRun[] {
     // A style set for the caret, as after a typed mark ends, wins over the character before it.
-    const typing = start === end ? store.textEditor?.typingStyleAt(start) : null
-    if (typing) return insertRunsWithStyle(runs, start, typedLength, typing)
-    if (textLength > 0) {
-      return runsAfterTyping(runs, textLength, start, end, typedLength)
-    }
-    return insertRunsWithStyle([], 0, typedLength, emptiedTextStyle())
+    const typing = start === end ? typingStyleAtCaret(start) : null
+    return runsAfterTypingWithStyle(runs, textLength, start, end, typedLength, typing)
   }
 
   function getEditingNode() {
@@ -277,6 +321,8 @@ export function createTextEditActions(store: Editor) {
     end: number
     selectionAnchor: number | null
     start: number
+    retainedStyle: EmptiedTextStyle | null
+    typingStyle: CharacterStyleOverride | null
   }
 
   let compositionDraft: CompositionDraft | null = null
@@ -297,7 +343,9 @@ export function createTextEditActions(store: Editor) {
       cursor: state.cursor,
       end,
       selectionAnchor: state.selectionAnchor,
-      start
+      start,
+      retainedStyle: styleOfEmptiedText,
+      typingStyle: start === end ? typingStyleAtCaret(start) : null
     }
     return compositionDraft
   }
@@ -308,16 +356,22 @@ export function createTextEditActions(store: Editor) {
     const draft = ensureCompositionDraft(node)
     if (!editor || !state || !draft) return
 
+    if (draft.retainedStyle !== styleOfEmptiedText) {
+      draft.retainedStyle = styleOfEmptiedText
+      draft.typingStyle = draft.start === draft.end ? typingStyleAtCaret(draft.start) : null
+    }
+
     state.text = draft.baseText.slice(0, draft.start) + text + draft.baseText.slice(draft.end)
     state.cursor = draft.start + text.length
     state.selectionAnchor = null
 
-    const runs = runsAfterTypingInSession(
+    const runs = runsAfterTypingWithStyle(
       draft.baseRuns,
       draft.baseText.length,
       draft.start,
       draft.end,
-      text.length
+      text.length,
+      draft.typingStyle
     )
     // Each update replaces the same base, so paragraphs an earlier update joined come back.
     const paragraphs =
@@ -374,6 +428,8 @@ export function createTextEditActions(store: Editor) {
     replaceComposedText,
     restoreComposition,
     finishComposition,
-    deleteText
+    deleteText,
+    typingStyleAtCaret,
+    setTypingStyleAtCaret
   }
 }

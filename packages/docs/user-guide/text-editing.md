@@ -39,9 +39,11 @@ Select a text layer to style all of it, or select some characters while editing 
 2. **Font weight** and **Font size**.
 3. **Line height** and **Letter spacing**.
 4. **Text alignment**, across and up and down.
-5. **Bold**, **Italic**, **Underline**, and **Strikethrough**. Bold, italic, and underline also have shortcuts: <Keys mac="⌘ B" other="Ctrl B" />, <Keys mac="⌘ I" other="Ctrl I" />, and <Keys mac="⌘ U" other="Ctrl U" />.
+5. **Bold**, **Italic**, **Underline**, and **Strikethrough**. Their shortcuts are <Keys mac="⌘ B" other="Ctrl B" />, <Keys mac="⌘ I" other="Ctrl I" />, <Keys mac="⌘ U" other="Ctrl U" />, and <Keys mac="⇧ ⌘ X" other="Shift Ctrl X" />.
 
 </GuideLegend>
+
+While editing, use <Keys mac="⌥ ⌘ L" other="Alt Ctrl L" />, <Keys mac="⌥ ⌘ T" other="Alt Ctrl T" />, <Keys mac="⌥ ⌘ R" other="Alt Ctrl R" />, and <Keys mac="⌥ ⌘ J" other="Alt Ctrl J" /> to align left, center, right, and justify. Add or edit a link with <Keys mac="⌘ K" other="Ctrl K" /> or <Keys mac="⇧ ⌘ U" other="Shift Ctrl U" />.
 
 Below these, **Text case** shows text in capitals or lowercase without retyping it. Typing next to styled characters takes their style.
 

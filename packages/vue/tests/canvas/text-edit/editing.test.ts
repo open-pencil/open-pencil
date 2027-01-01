@@ -1,16 +1,20 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
+import { detectPlatform } from '@tanstack/hotkeys'
+
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import { createEditor, type Editor } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { getStyleAt, TextEditor } from '@open-pencil/core/text'
-import type { CharacterStyleOverride, StyleRun } from '@open-pencil/scene-graph'
+import type { CharacterStyleOverride, SceneNode, StyleRun } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 import { createTextClipboardActions } from '#vue/canvas/text-edit/clipboard'
 import { createTextEditActions } from '#vue/canvas/text-edit/editing'
 import { createTextFormattingActions } from '#vue/canvas/text-edit/formatting'
+import { createTextKeyDownHandler } from '#vue/canvas/text-edit/keyboard'
 
 const WHITE = colorToFill('#ffffff')
 const BLACK = colorToFill('#000000')
@@ -48,7 +52,18 @@ function editStyledText(text: string, styleRuns: StyleRun[]) {
   editor.state.editingTextId = node.id
   textEditor.start(node)
   const read = () => editor.graph.getNode(node.id) ?? node
-  return { read, store, textEditor, actions: createTextEditActions(store) }
+  const actions = createTextEditActions(store)
+  return {
+    read,
+    store,
+    textEditor,
+    actions,
+    formatting: createTextFormattingActions(
+      store,
+      actions.typingStyleAtCaret,
+      actions.setTypingStyleAtCaret
+    )
+  }
 }
 
 function editWhiteRunText(text: string) {
@@ -296,16 +311,32 @@ describe('typing into text emptied while editing it', () => {
     expect(fillAt(text, 0)).toEqual([RED])
   })
 
-  test('an input method composition into emptied text keeps the deleted style', () => {
+  test('an input method composition keeps decoration added to the deleted style', () => {
     const text = editWhiteRunText('Title')
     text.textEditor.selectAll()
     text.actions.deleteText(text.read(), false)
+    text.formatting.toggleUnderline(text.read())
     text.actions.replaceComposedText('k', text.read())
     text.actions.replaceComposedText('ka', text.read())
     text.actions.finishComposition()
+    expect(text.read().styleRuns).toEqual([
+      { start: 0, length: 2, style: { ...WHITE_RUN, textDecoration: 'UNDERLINE' } }
+    ])
+  })
 
-    expect(text.read().text).toBe('ka')
-    expect(text.read().styleRuns).toEqual([{ start: 0, length: 2, style: WHITE_RUN }])
+  test('an external restyle during composition stops using retained empty-text style', () => {
+    const text = editWhiteRunText('Title')
+    text.textEditor.selectAll()
+    text.actions.deleteText(text.read(), false)
+    text.formatting.toggleUnderline(text.read())
+    text.actions.replaceComposedText('k', text.read())
+    text.store.updateNodeWithUndo(text.read().id, { fills: [RED] }, 'Change fill')
+    text.actions.replaceComposedText('ka', text.read())
+    text.actions.finishComposition()
+    expect(text.read().fills).toEqual([RED])
+    expect(text.read().styleRuns).toEqual([
+      { start: 0, length: 2, style: { textDecoration: 'UNDERLINE' } }
+    ])
   })
 
   test('a new editing session on the emptied text starts from the base style', () => {
@@ -352,17 +383,175 @@ describe('formatting a text emptied while editing it', () => {
   test.each([
     ['bold', 'toggleBold', { fontWeight: 400 }, { fontWeight: 700 }],
     ['italic', 'toggleItalic', { italic: false }, { italic: true }],
-    ['underline', 'toggleUnderline', { textDecoration: 'NONE' }, { textDecoration: 'UNDERLINE' }]
+    ['underline', 'toggleUnderline', { textDecoration: 'NONE' }, { textDecoration: 'UNDERLINE' }],
+    [
+      'strikethrough',
+      'toggleStrikethrough',
+      { textDecoration: 'NONE' },
+      { textDecoration: 'STRIKETHROUGH' }
+    ]
   ] as const)(
     '%s toggled while the text is empty applies to what is typed next',
     (_name, toggle, deleted, toggled) => {
       const text = emptiedText(deleted)
-      createTextFormattingActions(text.store)[toggle](text.read())
+      text.formatting[toggle](text.read())
       text.actions.insertText('A', text.read())
 
       expect(styleOfTyped(text)).toMatchObject(toggled)
     }
   )
+
+  test('strikethrough toggled off while empty applies to what is typed next', () => {
+    const text = emptiedText({ textDecoration: 'STRIKETHROUGH' })
+    text.formatting.toggleStrikethrough(text.read())
+    text.actions.insertText('A', text.read())
+
+    expect(styleOfTyped(text).textDecoration).toBe('NONE')
+  })
+
+  test('a layer fill chosen after toggling empty-text strikethrough still applies', () => {
+    const text = emptiedText({ ...WHITE_RUN, textDecoration: 'STRIKETHROUGH' })
+    text.formatting.toggleStrikethrough(text.read())
+    text.store.updateNodeWithUndo(text.read().id, { fills: [RED] }, 'Change fill')
+    text.actions.insertText('A', text.read())
+
+    const style = styleOfTyped(text)
+    expect(style.fills).toEqual([RED])
+    expect(style.textDecoration).toBe('NONE')
+  })
+
+  test('sets all text alignments while editing', () => {
+    const text = emptiedText({})
+    const actions = text.formatting
+
+    for (const alignment of ['LEFT', 'CENTER', 'RIGHT', 'JUSTIFIED'] as const) {
+      actions.setAlignment(text.read(), alignment)
+      expect(text.read().textAlignHorizontal).toBe(alignment)
+    }
+  })
+})
+
+describe('formatting at the text caret', () => {
+  test.each([
+    ['underline', 'toggleUnderline', 'UNDERLINE'],
+    ['strikethrough', 'toggleStrikethrough', 'STRIKETHROUGH']
+  ] as const)('%s token typing drops characters', (_name, toggle, decoration) => {
+    const tokenStyle: CharacterStyleOverride = {
+      fills: [WHITE],
+      fontWeight: 700,
+      boundVariables: { characters: 'VariableID:1:2', fontSize: 'VariableID:1:3' }
+    }
+    const text = editStyledText('Token', [{ start: 0, length: 5, style: tokenStyle }])
+    placeCaret(text, 5)
+    text.formatting[toggle](text.read())
+    text.actions.insertText('X', text.read())
+    expect(getStyleAt(text.read().styleRuns, 5)).toEqual({
+      ...tokenStyle,
+      textDecoration: decoration,
+      boundVariables: { fontSize: 'VariableID:1:3' }
+    })
+    expect(getStyleAt(text.read().styleRuns, 5).boundVariables).not.toHaveProperty('characters')
+    expect(getStyleAt(text.read().styleRuns, 0)).toEqual(tokenStyle)
+    if (decoration === 'STRIKETHROUGH') {
+      text.store.updateNode(text.read().id, { textDecoration: 'STRIKETHROUGH' })
+      placeCaret(text, 6)
+      text.formatting.toggleStrikethrough(text.read())
+      text.actions.insertText('Y', text.read())
+      expect(text.read().textDecoration).toBe('STRIKETHROUGH')
+      expect(getStyleAt(text.read().styleRuns, 6).textDecoration).toBe('NONE')
+    }
+  })
+
+  test('disabling inherited strikethrough writes NONE on the selected range', () => {
+    const text = editStyledText('Title', [])
+    text.store.updateNode(text.read().id, { textDecoration: 'STRIKETHROUGH' })
+    placeCaret(text, 5, 1)
+
+    text.formatting.toggleStrikethrough(text.read())
+
+    expect(text.read().textDecoration).toBe('STRIKETHROUGH')
+    expect(getStyleAt(text.read().styleRuns, 1).textDecoration).toBe('NONE')
+    expect(getStyleAt(text.read().styleRuns, 4).textDecoration).toBe('NONE')
+    expect(getStyleAt(text.read().styleRuns, 0).textDecoration).toBeUndefined()
+  })
+
+  test('disabling a strikethrough override blocks an inherited underline', () => {
+    const text = editStyledText('Title', [
+      { start: 1, length: 4, style: { textDecoration: 'STRIKETHROUGH' } }
+    ])
+    text.store.updateNode(text.read().id, { textDecoration: 'UNDERLINE' })
+    placeCaret(text, 5, 1)
+
+    text.formatting.toggleStrikethrough(text.read())
+
+    expect(text.read().textDecoration).toBe('UNDERLINE')
+    expect(getStyleAt(text.read().styleRuns, 1).textDecoration).toBe('NONE')
+    expect(getStyleAt(text.read().styleRuns, 4).textDecoration).toBe('NONE')
+    expect(getStyleAt(text.read().styleRuns, 0).textDecoration).toBeUndefined()
+  })
+
+  test('dispatches the Figma text shortcut aliases and alignments', () => {
+    const text = editStyledText('Title', [])
+    const calls = {
+      links: 0,
+      strikethrough: 0,
+      alignment: [] as Array<SceneNode['textAlignHorizontal']>
+    }
+    const prevented: string[] = []
+    const handler = createTextKeyDownHandler({
+      store: text.store,
+      canvasRef: { value: null },
+      getEditingNode: text.read,
+      isComposing: () => false,
+      insertText: () => undefined,
+      deleteText: () => undefined,
+      resetBlink: () => undefined,
+      handleCopy: () => undefined,
+      handleCut: () => undefined,
+      handlePaste: async () => undefined,
+      toggleBold: () => undefined,
+      toggleItalic: () => undefined,
+      toggleUnderline: () => undefined,
+      toggleStrikethrough: () => {
+        calls.strikethrough++
+      },
+      setAlignment: (_node, alignment) => {
+        calls.alignment.push(alignment)
+      },
+      toggleListType: () => undefined,
+      changeIndentation: () => false,
+      addLink: () => {
+        calls.links++
+      },
+      specInsertTakes: () => false
+    })
+    const event = (
+      code: string,
+      modifiers: Partial<Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>>
+    ) =>
+      asDouble<KeyboardEvent>({
+        code,
+        key: code.startsWith('Key') ? code.slice(3).toLowerCase() : code,
+        ...modifiers,
+        getModifierState: () => false,
+        preventDefault: () => prevented.push(code)
+      })
+    const mod = detectPlatform() === 'mac' ? { metaKey: true } : { ctrlKey: true }
+
+    handler(event('KeyK', mod))
+    handler(event('KeyU', { ...mod, shiftKey: true }))
+    handler(event('KeyX', { ...mod, shiftKey: true }))
+    for (const [code] of [['KeyL'], ['KeyT'], ['KeyR'], ['KeyJ']] as const) {
+      handler(event(code, { ...mod, altKey: true }))
+    }
+
+    expect(calls).toEqual({
+      links: 2,
+      strikethrough: 1,
+      alignment: ['LEFT', 'CENTER', 'RIGHT', 'JUSTIFIED']
+    })
+    expect(prevented).toEqual(['KeyK', 'KeyU', 'KeyX', 'KeyL', 'KeyT', 'KeyR', 'KeyJ'])
+  })
 })
 
 describe('undoing back to a text emptied while editing it', () => {

@@ -56,6 +56,22 @@ function sharedStyleChange(changes: Partial<SceneNode>): 'text' | 'fill' | null 
   return null
 }
 
+function replacePaintListMetadata<Value>(
+  layer: Readonly<Partial<Record<string, Value>>>,
+  changed: Readonly<Partial<Record<string, Value>>>,
+  list: 'fills' | 'strokes'
+): Record<string, Value> {
+  const next: Record<string, Value> = {}
+  const prefix = `${list}/`
+  for (const [field, value] of Object.entries(layer)) {
+    if (value !== undefined && !field.startsWith(prefix)) next[field] = value
+  }
+  for (const [field, value] of Object.entries(changed)) {
+    if (value !== undefined && field.startsWith(prefix)) next[field] = value
+  }
+  return next
+}
+
 /**
  * The bindings the panel shows for characters: the layer's, with the text fields the characters
  * bind in place of the layer's, and the colours of fills the characters have of their own.
@@ -111,10 +127,26 @@ export function createTextSelectionStyle(
     // own: each keeps its other bindings, and the layer keeps its own.
     if (patch.fills && changes.boundVariables) {
       const moved = fillBindings(changes.boundVariables)
-      return {
-        ...omit(changes, [...keys, 'boundVariables']),
+      const ranged: Partial<SceneNode> = {
+        ...omit(changes, [...keys, 'boundVariables', 'variableBindingScales']),
         styleRuns: rangeFillBindingRuns({ ...node, styleRuns }, ...range, moved)
       }
+      // Strokes and their metadata remain a layer property when a swap changes a range's fills.
+      if (Object.hasOwn(changes, 'strokes')) {
+        ranged.boundVariables = replacePaintListMetadata(
+          node.boundVariables,
+          changes.boundVariables,
+          'strokes'
+        )
+        if (changes.variableBindingScales) {
+          ranged.variableBindingScales = replacePaintListMetadata(
+            node.variableBindingScales,
+            changes.variableBindingScales,
+            'strokes'
+          )
+        }
+      }
+      return ranged
     }
     return { ...omit(changes, keys), styleRuns }
   }
@@ -211,7 +243,8 @@ export function createTextSelectionStyle(
   function updateNodeWithUndo(id: string, changes: Partial<SceneNode>, update: NodeUpdate) {
     const ranged = rangeChanges(id, changes)
     if (!ranged) {
-      update(id, changes)
+      if (ctx.state.editingTextId === id) runTextEditStep(() => update(id, changes))
+      else update(id, changes)
       return
     }
     preview = null

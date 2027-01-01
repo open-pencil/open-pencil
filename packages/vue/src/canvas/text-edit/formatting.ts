@@ -1,14 +1,20 @@
 import type { Editor } from '@open-pencil/core'
 import {
+  applyStyleToRange,
   fontManager,
   getStyleAt,
+  insertedStyleAt,
   toggleBoldInRange,
   toggleDecorationInRange,
   toggleItalicInRange
 } from '@open-pencil/core/text'
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { CharacterStyleOverride, SceneNode } from '@open-pencil/scene-graph'
 
-export function createTextFormattingActions(store: Editor) {
+export function createTextFormattingActions(
+  store: Editor,
+  typingStyleAtCaret: (index: number) => CharacterStyleOverride | null,
+  setTypingStyleAtCaret: (index: number, style: CharacterStyleOverride) => void
+) {
   function applyFormatting(nodeId: string, changes: Partial<SceneNode>, label: string) {
     store.runTextEditStep(() => store.updateNodeWithUndo(nodeId, changes, label))
     const updated = store.graph.getNode(nodeId)
@@ -71,27 +77,68 @@ export function createTextFormattingActions(store: Editor) {
     }
   }
 
-  function toggleUnderline(node: SceneNode) {
+  function toggleDecoration(node: SceneNode, decoration: 'UNDERLINE' | 'STRIKETHROUGH') {
     const editor = store.textEditor
     const range = editor?.getSelectionRange()
     if (range) {
-      const { runs } = toggleDecorationInRange(
+      const toggled = toggleDecorationInRange(
         node.styleRuns,
         range[0],
         range[1],
-        'UNDERLINE',
+        decoration,
         node.textDecoration,
         node.text.length
       )
-      applyFormatting(node.id, { styleRuns: runs }, 'Toggle underline')
-    } else {
-      applyFormatting(
-        node.id,
-        { textDecoration: node.textDecoration === 'UNDERLINE' ? 'NONE' : 'UNDERLINE' },
-        'Toggle underline'
-      )
+      const runs =
+        node.textDecoration !== 'NONE' && toggled.newDeco === 'NONE'
+          ? applyStyleToRange(
+              node.styleRuns,
+              range[0],
+              range[1],
+              { textDecoration: 'NONE' },
+              node.text.length
+            )
+          : toggled.runs
+      applyFormatting(node.id, { styleRuns: runs }, `Toggle ${decoration.toLowerCase()}`)
+      return
     }
+    const caret = editor?.caretIndex
+    if (caret !== null && caret !== undefined) {
+      const typing =
+        typingStyleAtCaret(caret) ??
+        insertedStyleAt(node.styleRuns, node.text.length, caret, 'BEFORE')
+      const source = Math.min(Math.max(caret - 1, 0), Math.max(node.text.length - 1, 0))
+      const inherited = getStyleAt(node.styleRuns, source).textDecoration ?? node.textDecoration
+      const current = typing.textDecoration ?? inherited
+      setTypingStyleAtCaret(caret, {
+        ...typing,
+        textDecoration: current === decoration ? 'NONE' : decoration
+      })
+      store.requestRender()
+      return
+    }
+    applyFormatting(
+      node.id,
+      { textDecoration: node.textDecoration === decoration ? 'NONE' : decoration },
+      `Toggle ${decoration.toLowerCase()}`
+    )
   }
 
-  return { toggleBold, toggleItalic, toggleUnderline }
+  function toggleUnderline(node: SceneNode) {
+    toggleDecoration(node, 'UNDERLINE')
+  }
+
+  function toggleStrikethrough(node: SceneNode) {
+    toggleDecoration(node, 'STRIKETHROUGH')
+  }
+
+  function setAlignment(node: SceneNode, textAlignHorizontal: SceneNode['textAlignHorizontal']) {
+    applyFormatting(
+      node.id,
+      { textAlignHorizontal },
+      `Align text ${textAlignHorizontal.toLowerCase()}`
+    )
+  }
+
+  return { toggleBold, toggleItalic, toggleUnderline, toggleStrikethrough, setAlignment }
 }

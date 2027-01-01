@@ -1,0 +1,1 @@
+- OpenPencil supports more Figma-style shortcuts for existing editor actions, canvas text formatting, vector healing, and fill and stroke editing.

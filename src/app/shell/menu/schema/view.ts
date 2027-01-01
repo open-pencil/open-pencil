@@ -68,6 +68,7 @@ export const VIEW_MENU: AppMenuGroupSchema = {
       id: 'components',
       feature: 'document',
       label: 'Components…',
+      shortcut: 'Shift+I',
       palette: {
         icon: 'component',
         keywords: ['library', 'libraries', 'assets', 'variants', 'playground', 'storybook']

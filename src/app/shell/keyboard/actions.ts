@@ -1,7 +1,9 @@
 import type { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 
 import { toggleChatPanel } from '@/app/ai/chat/panel'
+import { createPlaceMenuActions } from '@/app/document/io/place'
 import type { EditorStore } from '@/app/editor/active-store'
+import { openLibraryBrowser } from '@/app/libraries/browser/request'
 
 type KeyboardActionsOptions = {
   store: EditorStore
@@ -10,6 +12,8 @@ type KeyboardActionsOptions = {
 
 /** What the app's own keys do: its panels, preview, and export. */
 export function createKeyboardActions({ store, isMobile }: KeyboardActionsOptions) {
+  const placeMenu = createPlaceMenuActions()
+
   function toggleUI() {
     store.state.showUI = !store.state.showUI
   }
@@ -30,6 +34,8 @@ export function createKeyboardActions({ store, isMobile }: KeyboardActionsOption
     toggleUI,
     togglePlay,
     toggleAI,
-    exportSelectionPNG
+    exportSelectionPNG,
+    place: placeMenu.place,
+    openComponents: () => openLibraryBrowser()
   }
 }

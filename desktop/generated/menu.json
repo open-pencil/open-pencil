@@ -32,6 +32,7 @@
       {
         "id": "place",
         "label": "Place…",
+        "accelerator": "CmdOrCtrl+Alt+Shift+P",
         "feature": "document"
       },
       {
@@ -333,6 +334,7 @@
       {
         "id": "components",
         "label": "Components…",
+        "accelerator": "Shift+I",
         "feature": "document"
       },
       {
@@ -586,7 +588,23 @@
       },
       {
         "id": "selection.outlineStroke",
-        "label": "Outline stroke"
+        "label": "Outline stroke",
+        "accelerator": "CmdOrCtrl+Alt+O"
+      },
+      {
+        "id": "selection.removeFill",
+        "label": "Remove fill",
+        "accelerator": "Alt+/"
+      },
+      {
+        "id": "selection.removeStroke",
+        "label": "Remove stroke",
+        "accelerator": "Shift+/"
+      },
+      {
+        "id": "selection.swapFillAndStroke",
+        "label": "Swap fill and stroke",
+        "accelerator": "Shift+X"
       },
       {
         "type": "separator"
@@ -611,7 +629,8 @@
       },
       {
         "id": "selection.goToMainComponent",
-        "label": "Go to Main Component"
+        "label": "Go to Main Component",
+        "accelerator": "CmdOrCtrl+Alt+Shift+K"
       },
       {
         "id": "selection.detachInstance",

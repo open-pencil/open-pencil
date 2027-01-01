@@ -44,7 +44,7 @@ export const EDITOR_COMMAND_METADATA = {
     contextTestId: 'context-frame-selection'
   },
   'selection.wrapInSection': {},
-  'selection.ungroup': { shortcut: 'Mod+Shift+G' },
+  'selection.ungroup': { shortcut: 'Mod+Shift+G', aliases: ['Mod+Backspace'] },
   'selection.createComponent': {
     shortcut: 'Mod+Alt+K',
     contextTestId: 'context-create-component'
@@ -52,7 +52,7 @@ export const EDITOR_COMMAND_METADATA = {
   'selection.createComponentSet': { shortcut: 'Mod+Shift+K' },
   'selection.detachInstance': { shortcut: 'Mod+Alt+B' },
   'selection.detachIcon': {},
-  'selection.goToMainComponent': {},
+  'selection.goToMainComponent': { shortcut: 'Mod+Alt+Shift+K' },
   'selection.createInstance': {},
   'selection.createSlot': { contextTestId: 'context-create-slot' },
   'selection.setAsThumbnail': { contextTestId: 'context-set-as-thumbnail' },
@@ -138,14 +138,29 @@ export const EDITOR_COMMAND_METADATA = {
     shortcut: 'Alt+Shift+F',
     contextTestId: 'context-flatten'
   },
-  'selection.outlineStroke': { contextTestId: 'context-outline-stroke' },
+  'selection.outlineStroke': {
+    shortcut: 'Mod+Alt+O',
+    contextTestId: 'context-outline-stroke'
+  },
+  'selection.removeFill': {
+    shortcut: 'Alt+/',
+    contextTestId: 'context-remove-fill'
+  },
+  'selection.removeStroke': {
+    shortcut: 'Shift+/',
+    contextTestId: 'context-remove-stroke'
+  },
+  'selection.swapFillAndStroke': {
+    shortcut: 'Shift+X',
+    contextTestId: 'context-swap-fill-stroke'
+  },
   'selection.moveToPage': {},
   'view.toggleGuides': { shortcut: 'Shift+G' },
   'view.zoom100': { shortcut: 'Mod+0', aliases: ['Shift+0'] },
   'view.zoomFit': { shortcut: 'Shift+1', aliases: ['Mod+1'] },
   'view.zoomSelection': { shortcut: 'Shift+2', aliases: ['Mod+2'] },
-  'view.zoomNextFrame': { shortcut: 'N' },
-  'view.zoomPreviousFrame': { shortcut: 'Shift+N' },
+  'view.zoomNextFrame': { shortcut: 'N', aliases: ['End'] },
+  'view.zoomPreviousFrame': { shortcut: 'Shift+N', aliases: ['Home'] },
   'view.nextPage': { shortcut: 'PageDown' },
   'view.previousPage': { shortcut: 'PageUp' }
 } satisfies Record<EditorCommandId, EditorCommandEntry>

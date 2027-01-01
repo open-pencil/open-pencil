@@ -18,7 +18,12 @@ export const FILE_MENU: AppMenuGroupSchema = {
     { id: 'open', label: 'Open…', shortcut: 'Mod+O' },
     { id: 'open-url', label: 'Open from URL…' },
     { id: 'open-recent', label: 'Open Recent', target: 'native' },
-    { id: 'place', feature: 'document', label: 'Place…' },
+    {
+      id: 'place',
+      feature: 'document',
+      label: 'Place…',
+      shortcut: 'Mod+Alt+Shift+P'
+    },
     { type: 'separator' },
     { id: 'save', feature: 'document', label: 'Save', shortcut: 'Mod+S' },
     { id: 'save-as', feature: 'document', label: 'Save As…', shortcut: 'Mod+Shift+S' },

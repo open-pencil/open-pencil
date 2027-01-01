@@ -51,6 +51,7 @@ import { createMeshActions } from './mesh/actions'
 import { createMeshFrames } from './mesh/frames'
 import { createMovePolicy } from './move-policy'
 import { createNodeActions } from './nodes/actions'
+import { createTextSelectionPaintActions } from './nodes/paints'
 import { createPageActions } from './pages'
 import { createPresentActions } from './present'
 import { createReadOnlyActions, guardEdits, guardUndo } from './read-only'
@@ -267,11 +268,12 @@ export function createEditor(options?: EditorOptions) {
   const undoBridge = createUndoBridge(undoActions, selection, nodes)
   const lintFixBridge = createLintFixBridge(ctx, nodes, structure, clipboard)
   const textSelectionStyle = createTextSelectionStyle(ctx, text.runTextEditStep)
-  /** An undoable update; while text is edited, character styles go to its selection. */
-  const updateNodeWithUndo = (id: string, changes: Partial<SceneNode>, label = 'Update') =>
-    textSelectionStyle.updateNodeWithUndo(id, changes, (target, next) =>
-      nodes.updateNodeWithUndo(target, next, label)
-    )
+  const { updateNodeWithUndo, ...selectionPaints } = createTextSelectionPaintActions(
+    ctx,
+    nodes.updateNodeWithUndo,
+    textSelectionStyle,
+    text.runTextEditStep
+  )
   const specs = createSpecEditing(ctx, {
     ...text,
     ...designTokens,
@@ -463,6 +465,7 @@ export function createEditor(options?: EditorOptions) {
 
     // Nodes (update, layout); while text is edited, character styles go to its selection
     ...nodes,
+    ...selectionPaints,
     updateNode: (id: string, changes: Partial<SceneNode>) =>
       textSelectionStyle.updateNode(id, changes, nodes.updateNode),
     updateNodeWithUndo,

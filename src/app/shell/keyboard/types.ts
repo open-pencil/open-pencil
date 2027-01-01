@@ -6,6 +6,8 @@ export type KeyboardShortcutActions = {
   togglePlay: () => void
   toggleAI: () => void
   exportSelectionPNG: () => void
+  place: () => void
+  openComponents: () => void
 }
 
 export type KeyboardShortcutOptions = {

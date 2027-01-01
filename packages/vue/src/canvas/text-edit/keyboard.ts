@@ -1,3 +1,5 @@
+import { matchesKeyboardEvent, type HotkeyChord } from '@tanstack/hotkeys'
+
 import type { Editor, SpecBlockDirection } from '@open-pencil/core'
 import type { SceneNode, TextListType } from '@open-pencil/scene-graph'
 
@@ -17,6 +19,8 @@ type TextKeyboardOptions = {
   toggleBold: (node: SceneNode) => void
   toggleItalic: (node: SceneNode) => void
   toggleUnderline: (node: SceneNode) => void
+  toggleStrikethrough: (node: SceneNode) => void
+  setAlignment: (node: SceneNode, alignment: SceneNode['textAlignHorizontal']) => void
   toggleListType: (node: SceneNode, listType: Exclude<TextListType, 'NONE'>) => void
   changeIndentation: (node: SceneNode, delta: 1 | -1) => boolean
   /** Opens where a link for the selected characters is typed, on Mod+K, if the host has one. */
@@ -35,28 +39,58 @@ const ARROW_DIRECTIONS: Partial<Record<string, SpecBlockDirection>> = {
 
 export function createTextKeyDownHandler(options: TextKeyboardOptions) {
   type MetaAction = (node: SceneNode) => void
-  const metaKeyActions: Partial<Record<string, MetaAction>> = {
-    KeyA: () => {
-      options.store.textEditor?.selectAll()
-      options.store.textSelectionChanged()
+  const shortcutActions: Array<{ shortcut: HotkeyChord; action: MetaAction }> = [
+    {
+      shortcut: 'Mod+Alt+L',
+      action: (node) => options.setAlignment(node, 'LEFT')
     },
-    KeyC: () => options.handleCopy(),
-    KeyX: (node) => options.handleCut(node),
-    KeyV: (node) => void options.handlePaste(node),
-    KeyB: (node) => options.toggleBold(node),
-    KeyI: (node) => options.toggleItalic(node),
-    KeyU: (node) => options.toggleUnderline(node),
-    ...(options.addLink ? { KeyK: () => options.addLink?.() } : {})
+    {
+      shortcut: 'Mod+Alt+T',
+      action: (node) => options.setAlignment(node, 'CENTER')
+    },
+    {
+      shortcut: 'Mod+Alt+R',
+      action: (node) => options.setAlignment(node, 'RIGHT')
+    },
+    {
+      shortcut: 'Mod+Alt+J',
+      action: (node) => options.setAlignment(node, 'JUSTIFIED')
+    },
+    {
+      shortcut: 'Mod+Shift+7',
+      action: (node) => options.toggleListType(node, 'ORDERED')
+    },
+    {
+      shortcut: 'Mod+Shift+8',
+      action: (node) => options.toggleListType(node, 'UNORDERED')
+    },
+    {
+      shortcut: 'Mod+Shift+X',
+      action: (node) => options.toggleStrikethrough(node)
+    },
+    {
+      shortcut: 'Mod+A',
+      action: () => {
+        options.store.textEditor?.selectAll()
+        options.store.textSelectionChanged()
+      }
+    },
+    { shortcut: 'Mod+C', action: () => options.handleCopy() },
+    { shortcut: 'Mod+X', action: (node) => options.handleCut(node) },
+    { shortcut: 'Mod+V', action: (node) => void options.handlePaste(node) },
+    { shortcut: 'Mod+B', action: (node) => options.toggleBold(node) },
+    { shortcut: 'Mod+I', action: (node) => options.toggleItalic(node) },
+    { shortcut: 'Mod+U', action: (node) => options.toggleUnderline(node) }
+  ]
+  if (options.addLink) {
+    shortcutActions.push(
+      { shortcut: 'Mod+K', action: () => options.addLink?.() },
+      { shortcut: 'Mod+Shift+U', action: () => options.addLink?.() }
+    )
   }
 
-  // Figma's list shortcuts: ⌘⇧8 for bullets, ⌘⇧7 for numbers.
-  const metaShiftKeyActions: Partial<Record<string, MetaAction>> = {
-    Digit8: (node) => options.toggleListType(node, 'UNORDERED'),
-    Digit7: (node) => options.toggleListType(node, 'ORDERED')
-  }
-
-  function handleMetaKey(e: KeyboardEvent, node: SceneNode) {
-    const action = (e.shiftKey ? metaShiftKeyActions : metaKeyActions)[e.code]
+  function handleTextShortcut(e: KeyboardEvent, node: SceneNode) {
+    const action = shortcutActions.find(({ shortcut }) => matchesKeyboardEvent(e, shortcut))?.action
     if (!action) return false
     action(node)
     e.preventDefault()
@@ -127,7 +161,7 @@ export function createTextKeyDownHandler(options: TextKeyboardOptions) {
       options.deleteText(node, e.code === 'Delete')
       textChanged = true
     } else if (!handleNavigationKey(e, editor)) {
-      if (!isMeta || !handleMetaKey(e, node)) return
+      if (!isMeta || !handleTextShortcut(e, node)) return
       return
     }
 

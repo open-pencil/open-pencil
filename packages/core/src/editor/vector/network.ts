@@ -1,4 +1,5 @@
 import type { VectorNetwork } from '@open-pencil/scene-graph'
+import { copyVectorRegion } from '@open-pencil/scene-graph/copy'
 
 import type { EditorContext } from '#core/editor/types'
 import { nearestPointOnNetwork, removeVertex, splitSegmentAt } from '#core/vector'
@@ -14,10 +15,7 @@ export function setNodeEditNetwork(es: NodeEditState, network: VectorNetwork) {
     tangentStart: { ...s.tangentStart },
     tangentEnd: { ...s.tangentEnd }
   }))
-  es.regions = network.regions.map((r) => ({
-    windingRule: r.windingRule,
-    loops: r.loops.map((l) => [...l])
-  }))
+  es.regions = network.regions.map((region) => copyVectorRegion(region))
 }
 
 export function getLiveNetwork(es: NodeEditState): VectorNetwork {
@@ -28,10 +26,7 @@ export function getLiveNetwork(es: NodeEditState): VectorNetwork {
       tangentStart: { ...s.tangentStart },
       tangentEnd: { ...s.tangentEnd }
     })),
-    regions: es.regions.map((r) => ({
-      windingRule: r.windingRule,
-      loops: r.loops.map((l) => [...l])
-    }))
+    regions: es.regions.map((region) => copyVectorRegion(region))
   }
 }
 
@@ -107,5 +102,32 @@ export function createVectorEditNetworkActions(
     ctx.requestRender()
   }
 
-  return { nodeEditConnectEndpoints, nodeEditAddVertex, nodeEditRemoveVertex }
+  function nodeEditDeleteAndHealSelected() {
+    const es = getNodeEditState()
+    if (!es || editsHandlesOnly(ctx.state) || es.selectedVertexIndices.size === 0) return false
+    if (es.selectedVertexIndices.size === es.vertices.length) return false
+    const indices = [...es.selectedVertexIndices]
+    if (indices.some((index) => index < 0 || index >= es.vertices.length)) return false
+    history.begin(es)
+    let live = getLiveNetwork(es)
+    for (const index of indices.toSorted((a, b) => b - a)) {
+      const next = removeVertex(live, index)
+      if (!next) return false
+      live = next
+    }
+    setNodeEditNetwork(es, live)
+    es.selectedVertexIndices = new Set()
+    es.selectedSegmentIndices = new Set()
+    es.selectedRegions = new Set()
+    es.selectedHandles = new Set()
+    ctx.requestRender()
+    return true
+  }
+
+  return {
+    nodeEditConnectEndpoints,
+    nodeEditAddVertex,
+    nodeEditRemoveVertex,
+    nodeEditDeleteAndHealSelected
+  }
 }

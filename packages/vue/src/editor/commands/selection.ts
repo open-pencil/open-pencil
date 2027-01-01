@@ -499,6 +499,30 @@ export function createSelectionCommands({
       enabled: capabilities.canOutlineStroke,
       run: () => editor.outlineStrokeSelected()
     },
+    'selection.removeFill': {
+      id: 'selection.removeFill',
+      get label() {
+        return t.value.removeFill
+      },
+      enabled: capabilities.canRemoveFill,
+      run: () => editor.removeSelectedFills()
+    },
+    'selection.removeStroke': {
+      id: 'selection.removeStroke',
+      get label() {
+        return t.value.removeStroke
+      },
+      enabled: capabilities.canRemoveStroke,
+      run: () => editor.removeSelectedStrokes()
+    },
+    'selection.swapFillAndStroke': {
+      id: 'selection.swapFillAndStroke',
+      get label() {
+        return t.value.swapFillAndStroke
+      },
+      enabled: capabilities.canSwapFillAndStroke,
+      run: () => editor.swapSelectedFillsAndStrokes()
+    },
     'selection.moveToPage': {
       id: 'selection.moveToPage',
       get label() {

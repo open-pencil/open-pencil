@@ -35,15 +35,19 @@ export function useTextEdit(
   const textareaRef = shallowRef<HTMLTextAreaElement | null>(null)
   const panels = useMessages('panels')
   const { resetBlink, stopBlink } = createCaretBlink(store)
+  const textEditActions = createTextEditActions(store)
   const {
     getEditingNode,
     insertText,
     replaceComposedText,
     restoreComposition,
     finishComposition,
-    deleteText
-  } = createTextEditActions(store)
-  const { toggleBold, toggleItalic, toggleUnderline } = createTextFormattingActions(store)
+    deleteText,
+    typingStyleAtCaret,
+    setTypingStyleAtCaret
+  } = textEditActions
+  const { toggleBold, toggleItalic, toggleUnderline, toggleStrikethrough, setAlignment } =
+    createTextFormattingActions(store, typingStyleAtCaret, setTypingStyleAtCaret)
   const { toggleListType, changeIndentation } = createTextListActions(store)
 
   const { handleCopy, handleCut, handlePaste } = createTextClipboardActions({
@@ -97,6 +101,8 @@ export function useTextEdit(
     toggleBold,
     toggleItalic,
     toggleUnderline,
+    toggleStrikethrough,
+    setAlignment,
     toggleListType,
     changeIndentation,
     addLink: options?.addLink,

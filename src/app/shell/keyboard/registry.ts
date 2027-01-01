@@ -47,6 +47,11 @@ export function appShortcuts(options: KeyboardShortcutOptions): EditorShortcut[]
       run: () => actions.exportSelectionPNG()
     },
     {
+      id: 'place',
+      keys: menuKeys('place'),
+      run: actions.place
+    },
+    {
       id: 'save-as',
       keys: menuKeys('save-as'),
       run: saving['save-as'],
@@ -94,6 +99,11 @@ export function appShortcuts(options: KeyboardShortcutOptions): EditorShortcut[]
         if (store.visiblePaneCount.value < store.panes.maxVisiblePanes)
           store.splitPane(store.activePaneId.value, 'horizontal')
       }
+    },
+    {
+      id: 'components',
+      keys: menuKeys('components'),
+      run: actions.openComponents
     },
     { id: 'toggle-ai', keys: menuKeys('toggle-ai'), run: actions.toggleAI },
     {

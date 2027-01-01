@@ -241,6 +241,7 @@ export const PATH_EDIT_ACTIONS: ReadonlySet<string> = new Set([
   'nodeEditBendHandle',
   'nodeEditBreakAtVertex',
   'nodeEditConnectEndpoints',
+  'nodeEditDeleteAndHealSelected',
   'nodeEditDeleteSelected',
   'nodeEditPushHistory',
   'nodeEditRemoveVertex',

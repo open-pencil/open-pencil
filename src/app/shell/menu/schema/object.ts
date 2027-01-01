@@ -105,6 +105,21 @@ export const OBJECT_MENU: AppMenuGroupSchema = {
       label: 'Outline stroke',
       command: 'selection.outlineStroke'
     },
+    {
+      id: 'selection.removeFill',
+      label: 'Remove fill',
+      command: 'selection.removeFill'
+    },
+    {
+      id: 'selection.removeStroke',
+      label: 'Remove stroke',
+      command: 'selection.removeStroke'
+    },
+    {
+      id: 'selection.swapFillAndStroke',
+      label: 'Swap fill and stroke',
+      command: 'selection.swapFillAndStroke'
+    },
     { type: 'separator' },
     {
       id: 'selection.createComponent',

@@ -6,7 +6,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 ✅ Supported — feature works end-to-end · 🟡 Partial — core behavior exists, some sub-features missing · 🔲 Not yet implemented
 :::
 
-**Coverage:** 130 of 156 Figma feature items addressed — 117 ✅ fully supported, 13 🟡 partial, 26 🔲 not yet. Last updated: 2026-11-28.
+**Coverage:** 130 of 156 Figma feature items addressed — 117 ✅ fully supported, 13 🟡 partial, 26 🔲 not yet. Last updated: 2026-12-25.
 
 ## Interface & Navigation
 
@@ -22,7 +22,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Canvas guides | ✅ | Drag guides from rulers onto the canvas or frames; select, move, duplicate, delete, and undo; saved in `.fig` |
 | Actions menu / command palette | ✅ | <kbd>⌘</kbd><kbd>K</kbd> opens a searchable palette of editor and app actions |
 | Context menu | ✅ | Right-click with clipboard, z-order, grouping, component, visibility, lock, move-to-page actions |
-| Keyboard shortcuts | 🟡 | Tools, editing, booleans, flatten, masks, components, align, z-order, navigation, text formatting, and the Scale tool (<kbd>K</kbd>); no Arrow or zoom tool |
+| Keyboard shortcuts | 🟡 | Figma-style tools, editing, booleans, flatten, masks, components, alignment, paint actions, z-order, frame navigation, and text formatting; the Scale tool uses <kbd>K</kbd> and holding <kbd>Z</kbd> enables temporary zoom. Arrow, Slice, Paste over selection, and Join selection remain unavailable |
 | Find and replace | ✅ | Text on a page or in the whole document, marked on the canvas |
 | Layer outlines view | 🔲 | Wireframe view of all layers |
 | Custom file thumbnails | 🔲 | Saved files preview their first page, as Figma's do without a Cover page; no thumbnail picker |

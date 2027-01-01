@@ -52,7 +52,10 @@ const CANVAS_MENU_GROUPS = [
     'selection.wrapInAutoLayout',
     'selection.toggleMask',
     'selection.flatten',
-    'selection.outlineStroke'
+    'selection.outlineStroke',
+    'selection.removeFill',
+    'selection.removeStroke',
+    'selection.swapFillAndStroke'
   ],
   [
     'selection.componentAction',

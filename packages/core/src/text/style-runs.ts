@@ -159,7 +159,7 @@ export function adjustRunsForDelete(
  * characters say: those characters show a variable, such as a spec's token, and the typed ones
  * are the typist's own words.
  */
-function typedStyle(style: CharacterStyleOverride): CharacterStyleOverride {
+export function typedStyle(style: CharacterStyleOverride): CharacterStyleOverride {
   const bound = style.boundVariables
   if (!bound || !('characters' in bound)) return style
   const rest = omit(bound, ['characters'])
