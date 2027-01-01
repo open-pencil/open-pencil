@@ -17,7 +17,7 @@ export function sharedPath(
   const key = `${scope}|${pathsDigest(inputs)}`
   const matching = builtFrom(caches, key, inputs)
   if (matching) {
-    caches.sharedKeys.set(ownKey, key)
+    caches.share(ownKey, key)
     return matching.copy()
   }
   const result = build()
@@ -28,7 +28,7 @@ export function sharedPath(
     caches.shared.delete(previousKey)
   }
   caches.store(caches.shared, key, [...inputs.map((input) => input.copy()), result.copy()])
-  caches.sharedKeys.set(ownKey, key)
+  caches.share(ownKey, key)
   return result
 }
 

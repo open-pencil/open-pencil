@@ -8,6 +8,7 @@ import { drawAtDetail, smallestSingularValue } from '#core/canvas/images/samplin
 import type { SupersampledOutput } from '#core/canvas/images/state'
 import { withExportPatternTiles } from '#core/canvas/patterns/tiles'
 import { documentImageInfo, skColorSpace } from '#core/canvas/renderer/colors'
+import { withGraphPaths } from '#core/canvas/renderer/state'
 import type { RenderOverlays } from '#core/canvas/renderer/types'
 
 import { ckImageFormat, type RGBAImage } from './pixels'
@@ -31,6 +32,8 @@ export function oversizedRaster(width: number, height: number): string | null {
 /** What a raster module draws: a page of `graph`, placed on the image by `setup`. */
 export interface RasterTarget {
   graph: SceneGraph
+  /** Original graph when the target is a copy that shares its layers' path geometry. */
+  pathSource?: SceneGraph
   pageId: string
   width: number
   height: number
@@ -114,7 +117,7 @@ function drawRaster<T>(
   target: RasterTarget,
   read: (surface: Surface) => T | null
 ): T | null {
-  const { graph, pageId, width, height, setup, overlays } = target
+  const { graph, pathSource, pageId, width, height, setup, overlays } = target
   const oversized = oversizedRaster(width, height)
   if (oversized) throw new RangeError(oversized)
   const renderScale =
@@ -145,13 +148,16 @@ function drawRaster<T>(
     setup(canvas)
     const output = supersampledOutput(canvas, renderScale)
     renderer.images.supersampledOutput = renderScale > 1 ? output : null
-    drawAtDetail(renderer, smallestSingularValue(output.outputFromWorld), () =>
-      withExportPatternTiles(renderer, graph, () =>
-        drawingExport(renderer.images, { canvas, rasterPixelsPerDeviceUnit: 1 }, () =>
-          renderer.renderSceneToCanvas(canvas, graph, pageId, overlays)
+    withGraphPaths(renderer, pathSource ?? graph, () => {
+      if (pathSource) renderer.nodePaths.shareGraphPaths(pathSource, graph)
+      drawAtDetail(renderer, smallestSingularValue(output.outputFromWorld), () =>
+        withExportPatternTiles(renderer, graph, () =>
+          drawingExport(renderer.images, { canvas, rasterPixelsPerDeviceUnit: 1 }, () =>
+            renderer.renderSceneToCanvas(canvas, graph, pageId, overlays)
+          )
         )
       )
-    )
+    })
     surface.flush()
 
     const highResImage = surface.makeImageSnapshot()

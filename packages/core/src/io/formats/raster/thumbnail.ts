@@ -180,6 +180,7 @@ function drawFrame(
 
   const target = {
     graph: drawn.graph,
+    pathSource: drawn.graph === graph ? undefined : graph,
     pageId: drawn.pageId,
     width: pixelW,
     height: pixelH,
