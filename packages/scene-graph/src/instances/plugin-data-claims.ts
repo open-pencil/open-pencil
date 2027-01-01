@@ -2,14 +2,14 @@
 import { partition, sortBy, uniqBy } from 'es-toolkit/array'
 import { isEqual } from 'es-toolkit/predicate'
 
-import { OPEN_PENCIL_PLUGIN_ID } from '../plugin-data/field'
+import {
+  OPEN_PENCIL_PLUGIN_ID,
+  withPluginDataValue,
+  type PluginDataEntryKey
+} from '../plugin-data/field'
 import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import type { PluginDataEntry, SceneNode } from '../types'
-import {
-  overriddenPluginDataEntry,
-  pluginDataOverrideField,
-  type PluginDataEntryKey
-} from './overrides/plugin-data'
+import { overriddenPluginDataEntry, pluginDataOverrideField } from './overrides/plugin-data'
 
 const OPEN_PENCIL_KEYS: ReadonlySet<string> = new Set(
   Object.values(OPEN_PENCIL_PLUGIN_DATA).map(({ key }) => key)
@@ -23,19 +23,6 @@ export function isClaimablePluginData({ pluginId, key }: PluginDataEntryKey): bo
   return pluginId !== OPEN_PENCIL_PLUGIN_ID || !OPEN_PENCIL_KEYS.has(key)
 }
 
-function withValue(
-  entries: readonly PluginDataEntry[],
-  { pluginId, key }: PluginDataEntryKey,
-  value: string | null
-): PluginDataEntry[] {
-  const at = entries.findIndex((entry) => entry.pluginId === pluginId && entry.key === key)
-  const before = at === -1 ? entries : entries.slice(0, at)
-  const after = (at === -1 ? [] : entries.slice(at)).filter(
-    (entry) => entry.pluginId !== pluginId || entry.key !== key
-  )
-  return [...before, ...(value === null ? [] : [{ pluginId, key, value }]), ...after]
-}
-
 /** `entries` with the ones `recorded` claims set or removed, each where it was. */
 export function claimedPluginData(
   entries: PluginDataEntry[],
@@ -44,7 +31,7 @@ export function claimedPluginData(
   let shown = entries
   for (const [field, value] of recorded) {
     const entry = overriddenPluginDataEntry(field)
-    if (entry) shown = withValue(shown, entry, typeof value === 'string' ? value : null)
+    if (entry) shown = withPluginDataValue(shown, entry, typeof value === 'string' ? value : null)
   }
   return shown
 }

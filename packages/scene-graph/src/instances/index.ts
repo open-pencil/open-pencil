@@ -118,7 +118,7 @@ export {
   claimedPluginData,
   followedPluginData,
   isClaimablePluginData
-} from './plugin-data'
+} from './plugin-data-claims'
 export { copiedReferences, recordOwnContent, referencesWithoutOwnContent } from './own-content'
 export { publishedReferences, rememberPublishedContent } from './own-content'
 export { walkInstanceSources } from './source-walk'

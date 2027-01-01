@@ -1,11 +1,8 @@
-import type { PluginDataEntry } from '#scene-graph/types'
+import type { PluginDataEntryKey } from '#scene-graph/plugin-data/field'
 
 import type { InstanceOverrideField } from './index'
 
 const PLUGIN_DATA_OVERRIDE_PREFIX = 'pluginData/'
-
-/** What names one plugin-data entry of a layer. */
-export type PluginDataEntryKey = Pick<PluginDataEntry, 'pluginId' | 'key'>
 
 /**
  * The override field that claims one plugin-data entry of a layer: the value the instance gives

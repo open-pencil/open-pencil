@@ -1,6 +1,7 @@
 // The values instance overrides hold: what a layer shows, in its component's own space.
 import type { SceneGraph } from '#scene-graph/graph'
 import { refreshedInteractionClaim } from '#scene-graph/interactions/claims'
+import { pluginDataValue } from '#scene-graph/plugin-data/field'
 import { scaleFieldValue } from '#scene-graph/scaling/node'
 import type { SceneNode } from '#scene-graph/types'
 import { scaleVariableBindingUnits } from '#scene-graph/variables/units'
@@ -42,11 +43,7 @@ export function layerOverrideValue(node: SceneNode, field: InstanceOverrideField
   if (interaction !== undefined)
     return node.interactions.find(({ id }) => id === interaction) ?? null
   const entry = overriddenPluginDataEntry(field)
-  if (entry)
-    return (
-      node.pluginData.find(({ pluginId, key }) => pluginId === entry.pluginId && key === entry.key)
-        ?.value ?? null
-    )
+  if (entry) return pluginDataValue(node.pluginData, entry) ?? null
   if (!isNodeField(node, field)) return undefined
   return scaleFieldValue(field, node[field], 1 / node.componentScale)
 }

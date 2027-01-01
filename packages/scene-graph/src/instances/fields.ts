@@ -4,6 +4,7 @@ import { SIZE_FIELDS, TRANSFORM_FIELDS } from '../fields/geometry'
 import { AUTO_LAYOUT_FIELDS, SIZE_CONSTRAINT_FIELDS } from '../fields/layout'
 import { STYLE_LINK_FIELDS } from '../fields/styles'
 import { TEXT_STYLE_FIELDS } from '../fields/text'
+import type { PluginDataEntryKey } from '../plugin-data/field'
 import type { SceneNode } from '../types'
 import {
   overriddenAssignmentId,
@@ -11,7 +12,7 @@ import {
   variableModeOverrideCollection
 } from './overrides'
 import { overriddenInteractionId } from './overrides/interactions'
-import { overriddenPluginDataEntry, type PluginDataEntryKey } from './overrides/plugin-data'
+import { overriddenPluginDataEntry } from './overrides/plugin-data'
 
 /**
  * How a copy treats one field of the layer it copies. Lengths scale with the copy's
