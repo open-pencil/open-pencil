@@ -22,7 +22,7 @@ import {
   ADDRESS_BY_VARIABLE_FIELD,
   EFFECT_MOTION_VARIABLE_FIELDS,
   PAINT_MOTION_VARIABLE_FIELDS,
-  PERCENT_ADDRESSES
+  fileUnitsOf
 } from './fields'
 import {
   keyframeRecordSchema,
@@ -111,13 +111,12 @@ const bezierDecimals = ({ x1, y1, x2, y2 }: CubicBezier): CubicBezier => ({
   y2: float32Decimal(y2)
 })
 
-function keyframeValue(data: unknown, percent: boolean): KeyframeValue | null {
+function keyframeValue(data: unknown, units: number): KeyframeValue | null {
   const parsed = v.safeParse(keyframeValueSchema, data)
   const value = parsed.success ? parsed.output.value : undefined
   if (!value) return null
   if (value.floatValue !== undefined) {
-    const number = float32Decimal(value.floatValue)
-    return { type: 'FLOAT', value: percent ? number / 100 : number }
+    return { type: 'FLOAT', value: float32Decimal(value.floatValue / units) }
   }
   if (value.colorValue) return { type: 'COLOR', value: colorDecimals(value.colorValue) }
   if (value.vectorValue) return { type: 'VECTOR', value: pointDecimals(value.vectorValue) }
@@ -141,11 +140,11 @@ function easingDecimals(easing: Easing): Easing {
   }
 }
 
-function keyframeOf(record: NodeChange, percent: boolean): Keyframe | null {
+function keyframeOf(record: NodeChange, units: number): Keyframe | null {
   const parsed = v.safeParse(keyframeRecordSchema, record)
   if (!parsed.success) return null
   const { timelinePosition, keyframeValue: data, easingData } = parsed.output
-  const value = keyframeValue(data, percent)
+  const value = keyframeValue(data, units)
   if (!value) return null
   return {
     time: Number(timelinePosition ?? 0) / 1_000_000,
@@ -163,9 +162,9 @@ export function keyframeTrackFromRecords(
 ): KeyframeTrack | null {
   const track = v.safeParse(keyframeTrackRecordSchema, records.track)
   if (!track.success) return null
-  const percent = PERCENT_ADDRESSES.has(address)
+  const units = fileUnitsOf(address)
   const keyframes = records.keyframes
-    .flatMap((record) => keyframeOf(record, percent) ?? [])
+    .flatMap((record) => keyframeOf(record, units) ?? [])
     .toSorted((a, b) => a.time - b.time)
   return { operation: track.output.keyframeOperation ?? 'SET', keyframes }
 }

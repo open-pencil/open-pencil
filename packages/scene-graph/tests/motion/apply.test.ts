@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import type { Effect } from '@open-pencil/scene-graph'
 import { animatedLayer, motionBaseValue, type KeyframeValue } from '@open-pencil/scene-graph/motion'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
+import { NO_TURN } from '@open-pencil/scene-graph/transform3d'
 
 const float = (value: number): KeyframeValue => ({ type: 'FLOAT', value })
 
@@ -94,4 +95,40 @@ test('a glass effect’s depth and a progressive blur’s start animate on the e
   expect(fields.effects?.[0].glass?.depth).toBe(40)
   expect(fields.effects?.[1].progressive?.startRadius).toBe(8)
   expect(node.effects[0].glass?.depth).toBe(20)
+})
+
+test("a turn in space replaces the layer's own, axis by axis, and keeps the rest of it", () => {
+  const node = createDefaultNode(() => 'card', 'FRAME', {
+    transform3d: { ...NO_TURN, rotateX: 20, rotateY: 30, backfaceVisible: false, visible: true },
+    scene3d: { perspective: 500, perspectiveOrigin: null, preserve3d: true, visible: true }
+  })
+  const { fields } = animatedLayer(
+    node,
+    new Map([
+      ['motion/rotationY', float(90)],
+      ['motion/translationZ', float(12)],
+      ['motion/perspective', float(200)]
+    ])
+  )
+  expect(fields.transform3d).toEqual({
+    ...NO_TURN,
+    translateZ: 12,
+    rotateX: 20,
+    rotateY: 90,
+    backfaceVisible: false,
+    visible: true
+  })
+  expect(fields.scene3d).toMatchObject({ perspective: 200, preserve3d: true })
+  expect(motionBaseValue(node, { kind: 'motion', field: 'rotationY' })).toEqual(float(30))
+})
+
+test('a layer with no turn of its own turns in space from rest', () => {
+  const node = createDefaultNode(() => 'card', 'RECTANGLE')
+  const { fields } = animatedLayer(node, new Map([['motion/rotationX', float(45)]]))
+  expect(fields.transform3d).toEqual({
+    ...NO_TURN,
+    rotateX: 45,
+    backfaceVisible: true,
+    visible: true
+  })
 })

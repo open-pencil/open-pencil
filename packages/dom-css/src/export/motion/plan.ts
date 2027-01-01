@@ -73,7 +73,9 @@ const PROPERTY_REST: Readonly<Partial<Record<string, string>>> = {
   'padding-top': '0px',
   'padding-right': '0px',
   'padding-bottom': '0px',
-  'padding-left': '0px'
+  'padding-left': '0px',
+  perspective: 'none',
+  'perspective-origin': '50% 50%'
 }
 
 /** Shorthands a projection writes for a layer's sides and corners, and their longhands in order. */

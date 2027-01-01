@@ -30,15 +30,18 @@ function functionCSS(fn: Transform3dFunction): string {
   }
 }
 
-/** A 3D transform as the functions CSS `transform` lists, leaving out the turns and moves of none. */
-export function cssTransform3d(transform: Transform3d): string {
+/**
+ * A 3D transform as the functions CSS `transform` lists, leaving out the turns and moves of none
+ * unless `whole`, which an animation needs: CSS eases each function into the one in its place.
+ */
+export function cssTransform3d(transform: Transform3d, whole = false): string {
   if (transform.type === 'FREEFORM') return transform.functions.map(functionCSS).join(' ')
   const { translateZ, rotateX, rotateY, rotateZ } = transform
   const functions: Transform3dFunction[] = []
-  if (translateZ !== 0) functions.push({ type: 'TRANSLATE_Z', offset: translateZ })
-  if (rotateX !== 0) functions.push({ type: 'ROTATE_X', angle: rotateX })
-  if (rotateY !== 0) functions.push({ type: 'ROTATE_Y', angle: rotateY })
-  if (rotateZ !== 0) functions.push({ type: 'ROTATE_Z', angle: rotateZ })
+  if (whole || translateZ !== 0) functions.push({ type: 'TRANSLATE_Z', offset: translateZ })
+  if (whole || rotateX !== 0) functions.push({ type: 'ROTATE_X', angle: rotateX })
+  if (whole || rotateY !== 0) functions.push({ type: 'ROTATE_Y', angle: rotateY })
+  if (whole || rotateZ !== 0) functions.push({ type: 'ROTATE_Z', angle: rotateZ })
   return functions.map(functionCSS).join(' ')
 }
 

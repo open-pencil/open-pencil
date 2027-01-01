@@ -2,11 +2,12 @@
 import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
-import type { Mat3 } from '@open-pencil/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import {
   backToFront,
   flattened,
   keptBy,
+  layerTilt,
   projectedPolygon,
   sharesSpace,
   spacePlanes,
@@ -19,7 +20,7 @@ import {
 import { projectedNode } from '#core/geometry'
 import { localPaintBounds } from '#core/geometry/render-bounds'
 
-import { animatedNode } from './layer-motion'
+import { animatedNode, holdsMovingLayer } from './layer-motion'
 import { drawnLocalMatrix } from './placement'
 import type { SkiaRenderer, RenderOverlays } from './renderer/skia'
 import { mapLayerBounds } from './renderer/visual-bounds'
@@ -102,12 +103,16 @@ export function renderSpace(
   }
   const boundsOf = (node: SceneNode): VisualBounds => {
     const box = { minX: 0, minY: 0, maxX: node.width, maxY: node.height }
-    if (!sharesSpace(node)) return ownAxes(node.id) ?? box
+    // Stored bounds are of a layer at rest, which one a timeline moves or moves layers in leaves.
+    const moves = overlays.motion?.has(node.id) === true || holdsMovingLayer(graph, node, overlays)
+    if (!sharesSpace(node) && !moves) return ownAxes(node.id) ?? box
     let bounds = unionVisualBounds(localPaintBounds(node, false), box)
     for (const id of node.childIds) {
       const child = tilts.has(id) ? undefined : nodes.getNode(id)
-      const own = child && ownAxes(id)
-      if (own) bounds = unionVisualBounds(bounds, mapLayerBounds(placeOf(child), own))
+      if (!child?.visible) continue
+      const tilt = layerTilt(nodes, child, placeOf(child))
+      const place = tilt ? Matrix.multiply(tilt.matrix, placeOf(child)) : placeOf(child)
+      bounds = unionVisualBounds(bounds, mapLayerBounds(place, boundsOf(child)))
     }
     return bounds ?? box
   }

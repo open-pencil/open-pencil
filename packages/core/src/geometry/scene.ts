@@ -61,7 +61,7 @@ export function createSceneGeometry(
     worldMatrices.set(source.id, matrix)
     return matrix
   }
-  const isTilted = (source: SceneNode) => isDrawnTilted(reader, source)
+  const isTilted = (source: SceneNode) => isDrawnTilted(reader, node(source))
   const drawnPlaces = new Map<string, DrawnPlace>()
   // 3D transforms move what is drawn and not what layout holds, so they count on screen alone.
   const drawn = (source: SceneNode): DrawnPlace => {

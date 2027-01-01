@@ -46,9 +46,9 @@ function skewCSS(node: SceneNode): string {
  * A layer's 3D transform about its own origin, for an element that turns about its centre, where
  * its flat turn needs the origin to be.
  */
-function spaceCSS(node: SceneNode): string {
-  if (!isTilted(node) || !node.transform3d) return ''
-  const functions = cssTransform3d(node.transform3d)
+function spaceCSS(node: SceneNode, moves = false): string {
+  if (!node.transform3d?.visible || !(moves || isTilted(node))) return ''
+  const functions = cssTransform3d(node.transform3d, moves)
   if (!node.transformOrigin) return functions
   const { x, y } = node.transformOrigin
   const from = [x, y].map(({ unit, value }) =>
@@ -60,9 +60,13 @@ function spaceCSS(node: SceneNode): string {
   return `translate(${from.join(', ')}) ${functions} translate(${back.join(', ')})`
 }
 
-/** What a layer's `transform` holds besides its turn, which motion takes as `rotate`. */
-export function unturnedTransform(node: SceneNode): string {
-  return compact([flipCSS(node), skewCSS(node), spaceCSS(node)]).join(' ')
+/**
+ * A layer's turn, mirroring, skew, and turn in space as one `transform` about its centre, where
+ * motion turns and scales it. While its turn in space `moves`, every part of that is written, so
+ * one moment eases into the next.
+ */
+export function centredTransform(node: SceneNode, moves = false): string {
+  return compact([turnCSS(node), flipCSS(node), skewCSS(node), spaceCSS(node, moves)]).join(' ')
 }
 
 /**
@@ -76,7 +80,7 @@ export function addTransform(style: DesignStyleDeclaration, node: SceneNode): vo
     style.transform = cssTransform3d(tilted)
     style['transform-origin'] = cssOrigin(node.transformOrigin)
   } else {
-    const transform = compact([...flat, spaceCSS(node)]).join(' ')
+    const transform = centredTransform(node)
     if (transform) style.transform = transform
   }
   if (node.transform3d?.visible && !node.transform3d.backfaceVisible) {
@@ -107,7 +111,7 @@ export function asDrawn(graph: SceneGraph, node: SceneNode): SceneNode {
   return sharesSpace(flat) ? { ...inItsSpace(flat), clipsContent: false } : flat
 }
 
-export function turnCSS(node: SceneNode): string {
+function turnCSS(node: SceneNode): string {
   const turn = ownTurn(node)
   return turn === 0 ? '' : `rotate(${turn}deg)`
 }

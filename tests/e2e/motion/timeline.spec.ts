@@ -106,6 +106,24 @@ test("a preset's bar moves along the timeline", async () => {
   expect(moved.duration).toBe(0.8)
 })
 
+test('a layer turned in 3D has its turn in the Motion tab, where changing it keys it', async () => {
+  const card = animated?.card ?? ''
+  await motion.select([card])
+  const turn = editor.page.getByTestId('motion-panel').locator('[data-property=rotationY]')
+  await expect(turn).toHaveCount(0)
+  await editor.page.getByTestId('properties-tab-design').click()
+  await editor.page.getByRole('button', { name: 'Add 3D effect' }).click()
+  await editor.page.getByRole('menuitem', { name: '3D transform' }).click()
+  await editor.page.getByTestId('properties-tab-motion').click()
+  await turn.click()
+  await editor.page.keyboard.press('ControlOrMeta+a')
+  await editor.page.keyboard.type('90')
+  await editor.page.keyboard.press('Enter')
+  expect(await motion.keyframeTimes(card, 'motion/rotationY')).toEqual([0])
+  expect(await motion.keyframeValues(card, 'motion/rotationY')).toEqual([90])
+  await expect(rows()).toHaveCount(6)
+})
+
 test('a field changed in the Motion tab keys it at the playhead', async () => {
   const card = animated?.card ?? ''
   await motion.select([card])

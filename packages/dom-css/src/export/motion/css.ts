@@ -1,6 +1,7 @@
 import type { DesignStyleDeclaration } from '#dom-css/types'
 
 import type { Easing, SceneNode } from '@open-pencil/scene-graph'
+import { isTurnMotionField } from '@open-pencil/scene-graph/motion'
 import type {
   AnimatedLayer,
   Keyframe,
@@ -8,7 +9,7 @@ import type {
   MotionTimeline
 } from '@open-pencil/scene-graph/motion'
 
-import { ownTurn } from '../turn'
+import { centredTransform } from '../turn'
 import { layerAnimationPlan, type AnimationTarget, type StyleOf } from './plan'
 
 /** The CSS timing function of the stretch that arrives at `keyframe`. */
@@ -43,23 +44,27 @@ export function trimContinuous(from: AnimatedLayer, to: AnimatedLayer): boolean 
 }
 
 /**
- * CSS's own transform properties: a move as `translate`, a turn with the layer's own as
- * `rotate`, a scale as `scale`. Depth, perspective, and path trims have none here. CSS eases
- * every curve, a spring as `linear()`.
+ * CSS's own transform properties: a move as `translate`, a turn as `rotate`, a scale as
+ * `scale`, which CSS applies over the layer's own `transform`, as the canvas does. A turn in space is the layer's `transform`, whose functions ease
+ * one by one, and a frame's perspective its own property. CSS eases every curve, a spring as
+ * `linear()`.
  */
 export const CSS_ANIMATION: AnimationTarget = {
   properties(field) {
     if (field.startsWith('translation') && field !== 'translationZ') return ['translate']
     if (field === 'rotation') return ['rotate']
+    if (isTurnMotionField(field)) return ['transform']
+    if (field === 'perspective') return ['perspective']
     if (field === 'scale' || field === 'scaleX' || field === 'scaleY') return ['scale']
     // A trim draws part of each stroked path, whose length the export sets to 1.
     if (field === 'trimStart' || field === 'trimEnd') return ['stroke-dasharray']
     return []
   },
-  transform(node, { transform: { x, y, rotation, scaleX, scaleY }, trim }) {
+  transform(node, { fields, transform: { x, y, rotation, scaleX, scaleY }, trim }) {
     return {
+      ...(fields.transform3d && { transform: centredTransform({ ...node, ...fields }, true) }),
       translate: `${round(x)}px ${round(y)}px`,
-      rotate: `${round(ownTurn(node) + rotation)}deg`,
+      rotate: `${round(rotation)}deg`,
       scale: `${round(scaleX)} ${round(scaleY)}`,
       'stroke-dasharray': trimDashes(trim?.start ?? 0, trim?.end ?? 1)
     }

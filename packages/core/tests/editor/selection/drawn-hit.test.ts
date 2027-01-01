@@ -7,6 +7,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { drawnPoints } from '#core/editor/selection/drawn-hit'
 import { motionAtPlayhead } from '#core/geometry/motion'
+import { createSceneGeometry } from '#core/geometry/scene'
 
 const at = (time: number, value: number): Keyframe => ({
   time,
@@ -181,5 +182,50 @@ describe('clicks on an open Motion timeline', () => {
     })
     expect(hit.deep(190, 10)).toBe('Outside')
     expect(hit.deep(90, 10)).toBeNull()
+  })
+
+  test('take the nearer of two layers as the timeline turns their space', () => {
+    const hit = scene((graph, frameId) => {
+      const cube = graph.createNode('FRAME', frameId, {
+        name: 'Space',
+        width: 100,
+        height: 100,
+        fills: [],
+        scene3d: { perspective: -1, perspectiveOrigin: null, preserve3d: true, visible: true }
+      })
+      const side = (name: string, from: number, to: number) =>
+        graph.createNode('RECTANGLE', cube.id, {
+          name,
+          width: 100,
+          height: 100,
+          fills: fill,
+          keyframeTracks: {
+            'motion/translationZ': { operation: 'SET', keyframes: [at(0, from), at(1, to)] }
+          }
+        })
+      side('Comes forward', -10, 30)
+      side('Goes back', 10, -30)
+    })
+    expect(hit.deep(50, 50)).toBe('Comes forward')
+  })
+
+  test('outline and take a layer only its timeline turns in space where it is drawn', () => {
+    const graph = new SceneGraph()
+    const page = expectDefined(graph.getPages()[0], 'page')
+    const frame = graph.createNode('FRAME', page.id, { width: 400, height: 200 })
+    const card = graph.createNode('RECTANGLE', frame.id, {
+      name: 'Card',
+      width: 100,
+      height: 50,
+      fills: fill,
+      keyframeTracks: { 'motion/rotationY': { operation: 'SET', keyframes: [at(0, 0), at(1, 60)] } }
+    })
+    const view = motionAtPlayhead(graph, { frameId: frame.id, time: 1, sceneVersion: 0 })
+    const corners = createSceneGeometry(graph, null, view).drawnCorners(card)
+    // Turned 60° about its middle without a perspective, half of its width shows.
+    expect(corners.map(({ x }) => Math.round(x))).toEqual([25, 75, 75, 25])
+    const drawn = drawnPoints(graph, view)
+    expect(graph.hitTestDeep(10, 25, page.id, 0, drawn)?.name).not.toBe('Card')
+    expect(graph.hitTestDeep(50, 25, page.id, 0, drawn)?.name).toBe('Card')
   })
 })

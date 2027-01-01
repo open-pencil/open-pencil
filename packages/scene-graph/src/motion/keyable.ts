@@ -2,16 +2,23 @@ import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { keyframeEasing, trackValueAt, tracksAt } from './evaluate'
 import { layerTracks, presetTracks } from './presets'
+import { motionFieldBase, type TurnMotionField } from './space'
 import type { KeyframeOperation, KeyframeTrack, KeyframeValue } from './types'
 
 /**
  * The fields Motion shows a layer with at the playhead and keys when they change, as Figma's
- * Motion panel lists them: where the layer is, how it turns and scales, its size, and opacity.
+ * Motion panel lists them: where the layer is, how it turns and scales, its size, and opacity,
+ * with its turn in space and the perspective of a frame.
  */
 export const KEYABLE_FIELDS = [
   'x',
   'y',
   'rotation',
+  'rotationX',
+  'rotationY',
+  'rotationZ',
+  'translationZ',
+  'perspective',
   'scaleX',
   'scaleY',
   'width',
@@ -20,6 +27,8 @@ export const KEYABLE_FIELDS = [
   'cornerRadius'
 ] as const
 export type KeyableField = (typeof KEYABLE_FIELDS)[number]
+
+const float = (value: KeyframeValue | undefined) => (value?.type === 'FLOAT' ? value.value : null)
 
 interface KeyableSpec {
   address: string
@@ -38,6 +47,15 @@ const own = (field: 'width' | 'height' | 'opacity' | 'cornerRadius'): KeyableSpe
   shown: (_, track) => track,
   stored: (_, shown) => shown,
   rest: (node) => node[field]
+})
+
+/** A turn in space or a perspective, whose track holds the value the layer then has. */
+const inSpace = (field: TurnMotionField | 'perspective'): KeyableSpec => ({
+  address: `motion/${field}`,
+  operation: 'SET',
+  shown: (_, track) => track,
+  stored: (_, shown) => shown,
+  rest: (node) => float(motionFieldBase(node, field)) ?? 0
 })
 
 // Position and rotation key offsets on top of the layer's own, as Figma's tracks do; a rotation
@@ -64,6 +82,11 @@ const SPECS: Record<KeyableField, KeyableSpec> = {
     stored: (node, shown) => node.rotation - shown,
     rest: () => 0
   },
+  rotationX: inSpace('rotationX'),
+  rotationY: inSpace('rotationY'),
+  rotationZ: inSpace('rotationZ'),
+  translationZ: inSpace('translationZ'),
+  perspective: inSpace('perspective'),
   scaleX: {
     address: 'motion/scaleX',
     operation: 'SCALE',
@@ -93,8 +116,6 @@ export function keyableFieldOf(address: string): KeyableField | null {
 export function keyableAddress(field: KeyableField): string {
   return SPECS[field].address
 }
-
-const float = (value: KeyframeValue | undefined) => (value?.type === 'FLOAT' ? value.value : null)
 
 /** What a keyable field shows at `time`: the layer's own value with its track applied. */
 export function keyableValueAt(

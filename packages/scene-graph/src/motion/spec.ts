@@ -17,6 +17,7 @@ import {
   type PresetSpec,
   type TimelineSpec
 } from './schema'
+import { isTurnMotionField } from './space'
 import { defaultKeyframeEasing, DEFAULT_MOTION_TIMELINE } from './timeline'
 import type {
   Keyframe,
@@ -26,10 +27,14 @@ import type {
   MotionTimeline
 } from './types'
 
-/** The operation Figma gives a track on `target`: moves and turns add, scales multiply. */
+/**
+ * The operation Figma gives a track on `target`: moves and turns on the plane add, scales
+ * multiply, and a turn in space replaces the layer's own.
+ */
 export function defaultKeyframeOperation(target: MotionTarget): KeyframeOperation {
   if (target.kind !== 'motion') return 'SET'
   if (target.field.startsWith('scale')) return 'SCALE'
+  if (isTurnMotionField(target.field)) return 'SET'
   if (target.field.startsWith('translation') || target.field.startsWith('rotation')) return 'OFFSET'
   return 'SET'
 }

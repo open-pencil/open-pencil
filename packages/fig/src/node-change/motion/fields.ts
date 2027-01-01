@@ -57,11 +57,23 @@ export const EFFECT_MOTION_VARIABLE_FIELDS: Readonly<Record<EffectMotionField, s
     EFFECT_MOTION_FIELDS.map((field) => [field, EFFECT_FIELD_EXCEPTIONS[field] ?? `${field}Var`])
   ) as Record<EffectMotionField, string>
 
+const RADIANS = Math.PI / 180
+
 /**
- * A file keeps a layer's opacity in percent in its keyframes and the expressions around them;
- * the layer keeps it as a fraction.
+ * How many of a file's units one of the layer's own is, for the fields a file keeps in other ones,
+ * in keyframes and the expressions around them: percent for opacity, and radians for turns, with
+ * the turn on the plane clockwise where a track's own is counterclockwise.
  */
-export const PERCENT_ADDRESSES: ReadonlySet<string> = new Set(['opacity'])
+const FILE_UNITS: Readonly<Partial<Record<string, number>>> = {
+  opacity: 100,
+  'motion/rotation': -RADIANS,
+  'motion/rotationX': RADIANS,
+  'motion/rotationY': RADIANS,
+  'motion/rotationZ': RADIANS
+}
+
+/** How many of a file's units one of the units of the field at `address` is. */
+export const fileUnitsOf = (address: string): number => FILE_UNITS[address] ?? 1
 
 /**
  * Records that hold a layer's motion rather than being layers: keyframe tracks, their keyframes,

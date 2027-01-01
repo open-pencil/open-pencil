@@ -6,6 +6,7 @@ import { layerMotionAt, motionLayerIds } from './evaluate'
 import { MOTION_FIELD_REST, motionTarget, type MotionField, type MotionTarget } from './fields'
 import type { MotionPreset } from './presets'
 import { shapeOnLayer } from './shape'
+import { animatedSpace } from './space'
 import type { KeyframeValue } from './types'
 
 /**
@@ -89,7 +90,7 @@ function animatedFields(
   node: SceneNode,
   values: ReadonlyMap<string, KeyframeValue>
 ): Partial<SceneNode> {
-  const fields: Partial<SceneNode> = {}
+  const fields: Partial<SceneNode> = animatedSpace(node, values)
   for (const [address, value] of values) {
     const target = motionTarget(address)
     if (!target || target.kind === 'motion') continue

@@ -4,6 +4,14 @@ import type { KeyableField } from '@open-pencil/scene-graph/motion'
 /** Fields Motion shows as percentages of their own value. */
 const PERCENT_FIELDS: ReadonlySet<KeyableField> = new Set(['opacity', 'scaleX', 'scaleY'])
 
+/** Fields Motion shows in degrees. */
+const DEGREE_FIELDS: ReadonlySet<KeyableField> = new Set([
+  'rotation',
+  'rotationX',
+  'rotationY',
+  'rotationZ'
+])
+
 /** How many of the units Motion shows one of a field's own is: 100 for a percentage. */
 export const displayFactor = (field: KeyableField) => (PERCENT_FIELDS.has(field) ? 100 : 1)
 
@@ -20,5 +28,5 @@ export function displayValue(field: KeyableField, value: number): number {
 export function displayText(field: KeyableField, value: number): string {
   const shown = displayValue(field, value)
   if (PERCENT_FIELDS.has(field)) return `${shown}%`
-  return field === 'rotation' ? `${shown}°` : String(shown)
+  return DEGREE_FIELDS.has(field) ? `${shown}°` : String(shown)
 }

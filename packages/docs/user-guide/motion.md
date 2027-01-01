@@ -35,6 +35,8 @@ Put the playhead where a change should land, then change the layer:
 - In the Motion tab, change its **Position**, **Scale**, **Rotation**, **Size**, **Opacity**, or **Corner radius**.
 - On the canvas, move it, or resize or turn a layer that has no children.
 
+A layer with a [3D transform](./drawing-shapes#tilt-a-layer-in-3d), or a frame with **Perspective**, has those settings in the Motion tab too. Add them first from **Effects** in the Design tab; **X rotation** from 0 to 360 then turns a card over.
+
 Each change adds a keyframe at the playhead. The first time a field changes after the start, it also keeps its old value in a keyframe at the layer's keyframe before, or at the start, so the field animates from where it was. Changed at the start itself, the field takes the new value from there on.
 
 The diamond beside a row of the Motion tab keys every field of that row where they stand, such as both X and Y of **Position**. It is filled when the playhead is on a keyframe of the row; click it then to remove that keyframe.
@@ -76,7 +78,7 @@ Paths that change shape get a **Shape** lane in the timeline, with a keyframe fo
 - **One frame.** Click ▶ in a frame's [header](./canvas-navigation#choose-what-frames-show) to play its timeline in place while you edit around it. Its header then has buttons to pause it, restart it, and stop it.
 - **Figma.** Saving or copying keeps the keyframes, the presets, and how each timeline plays. Presets you add or change in OpenPencil play in Figma, with their settings in its Motion panel. Figma has no keyframes for a path's shape: the file keeps them for OpenPencil, and Figma shows the first shape.
 - **Slide decks.** Presenting a slide plays its timeline. To animate a deck's slides step by step, use the [Animate tab](./slides#animate-a-slide).
-- **Code.** In the **Code** tab, HTML and Tailwind play the timeline as CSS animations, and React and Vue components play it with the Motion library: `motion/react` in React and `motion-v` in Vue. Vector layers' fill and stroke animations, path trims, and the Text and Path presets export too; 3D fields and changes to a path's shape are not exported yet. See [Motion in exported code](/developers/cli/exporting#motion-in-exported-code).
+- **Code.** In the **Code** tab, HTML and Tailwind play the timeline as CSS animations, and React and Vue components play it with the Motion library: `motion/react` in React and `motion-v` in Vue. Vector layers' fill and stroke animations, path trims, and the Text and Path presets export too; changes to a path's shape are not exported yet. See [Motion in exported code](/developers/cli/exporting#motion-in-exported-code).
 
 ## Use AI with Motion
 

@@ -19,6 +19,20 @@ export function animatedNode(node: SceneNode, overlays: RenderOverlays): SceneNo
   return animated ? { ...node, ...animated.fields } : node
 }
 
+/** The layers as a playing timeline draws them, for what a layer takes from the ones around it. */
+export function drawnLayers(
+  graph: SceneGraph,
+  overlays: RenderOverlays
+): Pick<SceneGraph, 'getNode'> {
+  if (!overlays.motion?.size) return graph
+  return {
+    getNode(id) {
+      const node = graph.getNode(id)
+      return node && animatedNode(node, overlays)
+    }
+  }
+}
+
 /** The layers whose paths a playing timeline changed when each renderer last drew them. */
 const morphedLayers = new WeakMap<SkiaRenderer, Set<string>>()
 
@@ -131,14 +145,16 @@ export function holdsMovingLayer(
 }
 
 /**
- * Whether a playing timeline turns or scales a layer, or staggers its text's pieces, so it may
- * draw past its own box.
+ * Whether a playing timeline turns or scales a layer, changes the perspective its layers are seen
+ * in, or staggers its text's pieces, so it may draw past its own box.
  */
 export function turnsOrScales(node: SceneNode, overlays: RenderOverlays): boolean {
   const layer = overlays.motion?.get(node.id)
   const transform = layer?.transform
   return (
     !!layer?.stagger ||
+    layer?.fields.transform3d !== undefined ||
+    layer?.fields.scene3d !== undefined ||
     (!!transform && (transform.rotation !== 0 || transform.scaleX !== 1 || transform.scaleY !== 1))
   )
 }

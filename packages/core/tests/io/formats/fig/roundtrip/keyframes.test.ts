@@ -44,6 +44,18 @@ const TRACKS: Record<string, KeyframeTrack> = {
       }
     ]
   },
+  ...Object.fromEntries(
+    ['rotation', 'rotationX', 'rotationY', 'rotationZ', 'translationZ'].map((field, index) => [
+      `motion/${field}`,
+      {
+        operation: field === 'rotation' ? 'OFFSET' : 'SET',
+        keyframes: [
+          { time: 0, value: { type: 'FLOAT', value: 10 * index }, easing: easingPreset('LINEAR') },
+          { time: 1, value: { type: 'FLOAT', value: -72.5 }, easing: easingPreset('LINEAR') }
+        ]
+      } satisfies KeyframeTrack
+    ])
+  ),
   'fills/0/color': {
     operation: 'SET',
     keyframes: [
@@ -152,21 +164,20 @@ function keyframeExpressions(bytes: Uint8Array): number {
 
 test('a saved file names each track once, and a removed track nowhere', async () => {
   const { graph } = scene()
-  // Four tracks, each wrapping its field once, though the reopened file kept its expressions.
+  // Each track wraps its field once, though the reopened file kept its expressions.
+  const count = Object.keys(layerNamed(graph, 'Box').keyframeTracks).length
   const reopened = await reopenFig(graph, { populate: 'all' })
   const twice = await exportFigFile(reopened)
-  expect(keyframeExpressions(twice)).toBe(4)
+  expect(keyframeExpressions(twice)).toBe(count)
   const box = layerNamed(reopened, 'Box')
   const { 'fills/0/color': _removed, ...kept } = box.keyframeTracks
   reopened.updateNode(box.id, { keyframeTracks: kept })
   const saved = await exportFigFile(reopened)
-  expect(keyframeExpressions(saved)).toBe(3)
+  expect(keyframeExpressions(saved)).toBe(count - 1)
   const again = await parseFigFile(saved.slice().buffer, { populate: 'all' })
-  expect(Object.keys(layerNamed(again, 'Box').keyframeTracks).toSorted()).toEqual([
-    'motion/translation',
-    'opacity',
-    'width'
-  ])
+  expect(Object.keys(layerNamed(again, 'Box').keyframeTracks).toSorted()).toEqual(
+    Object.keys(kept).toSorted()
+  )
 })
 
 /** A saved glass effect with the splay fields its record type leaves out. */
