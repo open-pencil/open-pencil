@@ -117,8 +117,27 @@ async function previousPublished(
   return target ? target.getRevision(publication.libraryId, publication.revisionId) : null
 }
 
+/**
+ * Loads the pages not opened yet, with their fonts and layout: a component on a page still in the
+ * file is missing from the document, and would be published as removed.
+ */
+async function prepareEveryPage(editor: EditorStore): Promise<void> {
+  const { graph } = editor
+  for (const page of graph.getPages()) {
+    const failed = `Page “${page.name}” could not be loaded`
+    let ready: boolean
+    try {
+      ready = await editor.preparePageNodes(page.id)
+    } catch (error) {
+      throw new Error(failed, { cause: error })
+    }
+    if (!ready || editor.graph !== graph || editor.isPagePending(page.id)) throw new Error(failed)
+  }
+}
+
 /** Every asset the document can publish, as a first publication offers them. */
-export function newPublicationChanges(editor: EditorStore): LibraryAssetChange[] {
+export async function newPublicationChanges(editor: EditorStore): Promise<LibraryAssetChange[]> {
+  await prepareEveryPage(editor)
   ensureLibraryAssetKeys(editor.graph)
   return publishableLibraryAssets(editor.graph).map((asset) => ({
     kind: 'added' as const,
@@ -133,8 +152,9 @@ export async function discoverPublicationChanges(
   const editor = ownEditorStore(asked)
   const publication = await reconcilePublication(editor, target)
   if (!publication) return { publication: null, changes: [] }
+  await prepareEveryPage(editor)
   const previous = await previousPublished(editor, target, publication)
-  if (!previous) return { publication, changes: newPublicationChanges(editor) }
+  if (!previous) return { publication, changes: await newPublicationChanges(editor) }
   const { changes } = await discoverPublishableLibraryChanges(previous, editor.graph)
   return { publication, changes }
 }
@@ -148,6 +168,7 @@ async function publicationInput(
   if (await takenInBucket(editor, input.libraryId)) {
     throw new Error(`Another document in this bucket publishes ${input.libraryId}`)
   }
+  await prepareEveryPage(editor)
   const reconciled = await reconcilePublication(editor, target)
   // Published under another ID, as a copy of a library's file is, the document starts a library.
   const publication = reconciled?.libraryId === input.libraryId ? reconciled : null

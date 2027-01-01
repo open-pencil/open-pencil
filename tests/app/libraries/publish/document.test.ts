@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'bun:test'
 
+import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
   createLibraryRevision,
   keepLibraryPublication,
@@ -8,6 +9,7 @@ import {
   readSourceLibraryPublication,
   writeSourceLibraryPublication
 } from '@open-pencil/core/library'
+import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -27,6 +29,7 @@ import {
   discoverPublicationChanges,
   LibraryNotSavedError,
   LibraryPublishedNotSavedError,
+  newPublicationChanges,
   publishDocumentLibrary
 } from '@/app/libraries/publish/document'
 import { toast } from '@/app/shell/ui'
@@ -55,6 +58,96 @@ function libraryDocument() {
 }
 
 const everything = { libraryId: 'kit', name: 'Kit', selectedAssetKeys: new Set(['button']) }
+
+/** Opens `graph` from a file as the app does, with only its first page loaded. */
+async function reopened(graph: SceneGraph) {
+  await initCodec()
+  const bytes = await exportFigFile(graph)
+  const editor = createEditorStore(
+    await parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
+  )
+  editors.push(editor)
+  const second = expectDefined(editor.graph.getPages()[1], 'the second page')
+  expect(editor.isPagePending(second.id)).toBe(true)
+  return editor
+}
+
+/** A library with a button on its first page and a card on its second. */
+function twoPageLibrary() {
+  const editor = libraryDocument()
+  const second = editor.graph.addPage('Cards')
+  editor.graph.createNode('COMPONENT', second.id, { name: 'Card', componentKey: 'card' })
+  return editor
+}
+
+describe('publishing a library with pages not opened yet', () => {
+  const both = { ...everything, selectedAssetKeys: new Set(['button', 'card']) }
+
+  test('keeps the components on them when another page changed', async () => {
+    const source = twoPageLibrary()
+    await publishDocumentLibrary(source, null, both)
+    const editor = await reopened(source.graph)
+    const page = editor.graph.getPages()[0]
+    const button = expectDefined(editor.graph.getChildren(page.id)[0], 'the published component')
+    editor.graph.updateNode(button.id, { width: button.width + 10 })
+
+    const { changes } = await discoverPublicationChanges(editor, null)
+    expect(changes.map((change) => [change.kind, change.asset.key])).toEqual([
+      ['modified', 'button']
+    ])
+    expect(editor.state.currentPageId).toBe(page.id)
+  })
+
+  test('publishes the components on them though nothing listed the changes first', async () => {
+    const source = twoPageLibrary()
+    await publishDocumentLibrary(source, null, both)
+    const editor = await reopened(source.graph)
+    const [button] = editor.graph.getChildren(editor.graph.getPages()[0].id)
+    editor.graph.updateNode(button.id, { width: button.width + 10 })
+
+    const revision = await publishDocumentLibrary(editor, null, both)
+    expect(revision.manifest.assets.map((asset) => asset.key).toSorted()).toEqual([
+      'button',
+      'card'
+    ])
+  })
+
+  test('offers the components on them in a first publication', async () => {
+    const editor = await reopened(twoPageLibrary().graph)
+    const changes = await newPublicationChanges(editor)
+    expect(changes.map((change) => change.asset.key).toSorted()).toEqual(['button', 'card'])
+  })
+
+  test('publishes nothing when one of them can’t be loaded', async () => {
+    const source = twoPageLibrary()
+    await publishDocumentLibrary(source, null, both)
+    const editor = await reopened(source.graph)
+    vi.spyOn(editor, 'preparePageNodes').mockImplementation((pageId) =>
+      Promise.resolve(pageId === editor.state.currentPageId)
+    )
+    const before = readSourceLibraryPublication(editor.graph)
+
+    await expect(publishDocumentLibrary(editor, null, both)).rejects.toThrow('Cards')
+    expect(readSourceLibraryPublication(editor.graph)).toEqual(before)
+  })
+
+  test('names the page whose loading failed, keeping why', async () => {
+    const source = twoPageLibrary()
+    await publishDocumentLibrary(source, null, both)
+    const editor = await reopened(source.graph)
+    const reason = new Error('Failed to fetch')
+    vi.spyOn(editor, 'preparePageNodes').mockImplementation((pageId) =>
+      pageId === editor.state.currentPageId ? Promise.resolve(true) : Promise.reject(reason)
+    )
+    const before = readSourceLibraryPublication(editor.graph)
+
+    await expect(publishDocumentLibrary(editor, null, both)).rejects.toMatchObject({
+      message: 'Page “Cards” could not be loaded',
+      cause: reason
+    })
+    expect(readSourceLibraryPublication(editor.graph)).toEqual(before)
+  })
+})
 
 describe('publishing a library file', () => {
   test('offers every asset anew in a file that published before files kept their versions', async () => {
