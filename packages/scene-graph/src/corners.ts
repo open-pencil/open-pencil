@@ -39,7 +39,7 @@ export function cornerRadii(node: Omit<CornerNode, 'width' | 'height'>): CornerR
 export function fittedCornerRadii(width: number, height: number, radii: CornerRadii): CornerRadii {
   const [topLeft, topRight, bottomRight, bottomLeft] = radii
   const scale = (length: number, a: number, b: number) =>
-    a + b > length ? Math.max(0, length) / (a + b) : 1
+    a + b > Math.max(0, length) ? Math.max(0, length) / (a + b) : 1
   const top = scale(width, topLeft, topRight)
   const right = scale(height, topRight, bottomRight)
   const bottom = scale(width, bottomRight, bottomLeft)

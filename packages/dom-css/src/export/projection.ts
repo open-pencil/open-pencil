@@ -59,7 +59,8 @@ import {
   addWrappedLines,
   flowDirection,
   flowPaintOrder,
-  paddingExtra
+  paddingExtra,
+  stacksFirstOnTop
 } from './spacing'
 import {
   addTextBox,
@@ -177,6 +178,8 @@ function styleFromSceneNode(
     addFlexGap(style, node, css)
     addPadding(style, node, css, extra)
   }
+
+  if (stacksFirstOnTop(graph, node)) style.isolation = 'isolate'
 
   addBoxSizing(style)
   return style
