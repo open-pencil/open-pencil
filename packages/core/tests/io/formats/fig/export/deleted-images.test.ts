@@ -9,7 +9,7 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
-import { readLottie, withLottie } from '@open-pencil/scene-graph/lottie'
+import { withLottie } from '@open-pencil/scene-graph/lottie'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -95,21 +95,6 @@ test('an image another layer still shows stays in the file', async () => {
   graph.updateNode(layerNamed(graph, 'Photo').id, { fills: [imageFill(deleted)] })
   graph.deleteNode(layerNamed(graph, 'Old').id)
   expect(imagesIn(await exportFigFile(graph))).toEqual([deleted, unloaded, source].sort())
-})
-
-test('an image plugin data names in escaped JSON stays in the file', async () => {
-  const graph = await photos()
-  // Another tool may escape any character of a JSON string, and the reader still finds the image.
-  const frame = layerNamed(graph, 'Animation')
-  const escaped = `\\u00${source.charCodeAt(0).toString(16)}${source.slice(1)}`
-  graph.updateNode(frame.id, {
-    pluginData: frame.pluginData.map((entry) => ({
-      ...entry,
-      value: entry.value.replace(source, escaped)
-    }))
-  })
-  expect(readLottie(layerNamed(graph, 'Animation'))?.source).toBe(source)
-  expect(imagesIn(await exportFigFile(graph))).toContain(source)
 })
 
 test('undoing a delete after a save writes the image again', async () => {

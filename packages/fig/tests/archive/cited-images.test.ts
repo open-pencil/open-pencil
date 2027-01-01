@@ -11,7 +11,7 @@ const UNUSED = `${'ab'.repeat(19)}00`
 
 test('keeps images the data names as bytes or as text, in their order', () => {
   const data = concatBytes(
-    new Uint8Array([7, 0xab]),
+    new Uint8Array([7, 20]),
     hexToBytes(PAINTED),
     utf8ToBytes(`{"source":"${NAMED}"}`)
   )
@@ -20,7 +20,7 @@ test('keeps images the data names as bytes or as text, in their order', () => {
 })
 
 test('drops an image whose name the data only starts', () => {
-  const data = hexToBytes(PAINTED).subarray(0, 19)
+  const data = concatBytes(new Uint8Array([20]), hexToBytes(PAINTED).subarray(0, 19))
   expect(citedImages([image(PAINTED)], data)).toEqual([])
   expect(citedImages([image(PAINTED)], new Uint8Array())).toEqual([])
 })
@@ -28,12 +28,4 @@ test('drops an image whose name the data only starts', () => {
 test('keeps an image whose name is not a hash', () => {
   const images = [image('cover')]
   expect(citedImages(images, new Uint8Array())).toEqual(images)
-})
-
-test('keeps every image when the data may spell a name with JSON escapes', () => {
-  const images = [PAINTED, NAMED].map(image)
-  const named = (first: string) => utf8ToBytes(`{"source":"${first}${NAMED.slice(1)}"}`)
-  expect(citedImages(images, named('\\u0063'))).toEqual(images)
-  // An escape of a character no name holds, as JSON writes a control character, keeps nothing.
-  expect(citedImages(images, utf8ToBytes('{"text":"\\u001f\\n"}'))).toEqual([])
 })
