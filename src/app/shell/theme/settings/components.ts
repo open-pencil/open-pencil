@@ -1,6 +1,8 @@
 import { omit } from 'es-toolkit/object'
 import { normalizeClass } from 'vue'
 
+import { isRecord } from '@open-pencil/std/records'
+
 import type { ThemeOverrides } from '@/components/ui/theming'
 import { THEMED_COMPONENTS, type ThemedComponent } from '@/components/ui/theming/components'
 import type { ComponentTheme } from '@/components/ui/theming/types'
@@ -53,7 +55,7 @@ export function componentFields(name: ThemedComponent): ComponentFields {
     values: Object.entries(values).map(([value, styles]) => ({
       value,
       slots:
-        slotted && typeof styles === 'object' && styles !== null && !Array.isArray(styles)
+        slotted && isRecord(styles)
           ? Object.entries(styles).map(([slot, style]) => ({
               slot,
               defaults: normalizeClass(style)
@@ -71,7 +73,7 @@ type Loose = Record<string, unknown>
 function pruned<T extends Loose>(value: T): T | undefined {
   const kept = Object.entries(value).filter(([, entry]) => {
     if (entry === undefined || entry === '') return false
-    if (typeof entry === 'object' && entry !== null && !Array.isArray(entry)) {
+    if (isRecord(entry)) {
       return Object.keys(entry).length > 0
     }
     return true

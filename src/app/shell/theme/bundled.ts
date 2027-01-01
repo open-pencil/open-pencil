@@ -1,5 +1,3 @@
-import type { ThemeAppearance } from '@open-pencil/theme'
-
 import { BUILT_IN_THEMES, type ThemeDefinition } from './define'
 
 /** Themes OpenPencil ships besides its own Dark and Light, for a person to start from. */
@@ -32,8 +30,3 @@ export const BUNDLED_THEMES: readonly ThemeDefinition[] = [
     colors: { background: '#2b2420', text: '#f2e8df', accent: '#ea580c' }
   }
 ]
-
-/** The bundled themes of one appearance, its built-in theme first. */
-export function bundledThemes(appearance: ThemeAppearance): ThemeDefinition[] {
-  return BUNDLED_THEMES.filter((theme) => theme.appearance === appearance)
-}
