@@ -28,6 +28,7 @@ export {
   stretchAt,
   withoutPerspective
 } from './projection'
+export { takesScene3d, takesTransform3d } from './layer-types'
 export { scaledMatrix, scaledScene3d, scaledTransform3d, scaledTransformOrigin } from './scale'
 
 /** The perspective of a container that has none. */

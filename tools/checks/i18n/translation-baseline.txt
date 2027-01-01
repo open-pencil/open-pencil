@@ -738,6 +738,7 @@ fr:panels.colorProfileDisplayP3
 fr:variables/easing.iosWeb
 fr:variables/easing.android
 fr:panels/behaviours.transition
+fr:panels/depth.perspective
 fr:panels/typography.fractions
 fr:panels/typography.numberPosition
 fr:panels/typography.verticalTrimStandard

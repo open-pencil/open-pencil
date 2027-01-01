@@ -81,6 +81,14 @@ Click **+** next to **Effects**, then choose the kind of effect:
 
 Click the square next to an effect to change its settings. A shape can have several effects, but only one glass and one texture.
 
+## Tilt a Layer in 3D
+
+Click the turning cube next to **Effects**, then choose **3D transform**. Its settings turn the layer about each axis, bring it closer with **Depth**, and set the **Origin** it turns about. Turn off **Show back side** to hide the layer once it faces away.
+
+For nearer edges to look larger, select the frame that holds the layer and add **Perspective** the same way. Smaller numbers look more dramatic.
+
+A tilted layer keeps its place in the layout. Resize it with the fields in the Design panel: its handles are hidden while it is tilted.
+
 ## Draw a Frame
 
 A frame holds other layers: a screen, a card, or a button. Press <Keys mac="F" other="F" /> or <Keys mac="A" other="A" /> and drag.

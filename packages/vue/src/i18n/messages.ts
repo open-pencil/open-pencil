@@ -36,6 +36,7 @@ import { menuMessageDefaults } from '#vue/i18n/messages/menu'
 import { pageMessageDefaults } from '#vue/i18n/messages/pages'
 import { panelMessageDefaults } from '#vue/i18n/messages/panels'
 import { behaviourPanelMessageDefaults } from '#vue/i18n/messages/panels/behaviours'
+import { depthPanelMessageDefaults } from '#vue/i18n/messages/panels/depth'
 import { libraryPanelMessageDefaults } from '#vue/i18n/messages/panels/libraries'
 import { libraryBrowserMessageDefaults } from '#vue/i18n/messages/panels/libraries/browser'
 import { projectComponentsMessageDefaults } from '#vue/i18n/messages/panels/libraries/project-components'
@@ -102,6 +103,7 @@ export const messageDefaults = {
   'panels/libraries/project-components': projectComponentsMessageDefaults,
   'panels/pickers': pickerPanelMessageDefaults,
   'panels/stroke': strokePanelMessageDefaults,
+  'panels/depth': depthPanelMessageDefaults,
   'panels/typography': typographyPanelMessageDefaults,
   permission: permissionMessageDefaults,
   recovery: recoveryMessageDefaults,

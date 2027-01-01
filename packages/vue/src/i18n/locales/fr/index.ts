@@ -34,6 +34,7 @@ import menu from './menu.json'
 import pages from './pages.json'
 import panels from './panels.json'
 import panelsBehaviours from './panels/behaviours.json'
+import panelsDepth from './panels/depth.json'
 import panelsLibraries from './panels/libraries.json'
 import panelsLibrariesBrowser from './panels/libraries/browser.json'
 import panelsLibrariesProjectComponents from './panels/libraries/project-components.json'
@@ -96,6 +97,7 @@ export default {
   'panels/libraries/project-components': panelsLibrariesProjectComponents,
   'panels/pickers': panelsPickers,
   'panels/stroke': panelsStroke,
+  'panels/depth': panelsDepth,
   'panels/typography': panelsTypography,
   permission,
   recovery,

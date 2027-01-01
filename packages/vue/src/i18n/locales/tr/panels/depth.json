@@ -1,0 +1,15 @@
+{
+  "add": "3B efekt ekle",
+  "transform": "3B dönüşüm",
+  "perspective": "Perspektif",
+  "rotationX": "X döndürmesi",
+  "rotationY": "Y döndürmesi",
+  "rotationZ": "Z döndürmesi",
+  "depth": "Derinlik",
+  "originX": "Başlangıç noktası X",
+  "originY": "Başlangıç noktası Y",
+  "origin": "Başlangıç noktası",
+  "showBack": "Arka yüzü göster",
+  "imported": "İçe aktarılan bu dönüşüm sıfırlanabilir ancak düzenlenemez.",
+  "reset": "Dönüşümü sıfırla"
+}

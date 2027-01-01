@@ -219,6 +219,13 @@ ja:menu.github
 ja:menu.toggleAIChat
 ja:menu.toggleUI
 ja:panels/behaviours.behaviourAddVariants
+ja:panels/depth.add
+ja:panels/depth.originX
+ja:panels/depth.originY
+ja:panels/depth.rotationX
+ja:panels/depth.rotationY
+ja:panels/depth.rotationZ
+ja:panels/depth.transform
 ja:panels.colorHintHsb
 ja:panels.colorHintHsl
 ja:panels.colorHintOkhcl
@@ -477,6 +484,13 @@ zh-cn:menu.documentation
 zh-cn:menu.github
 zh-cn:menu.toggleAIChat
 zh-cn:panels/behaviours.behaviourAddVariants
+zh-cn:panels/depth.add
+zh-cn:panels/depth.originX
+zh-cn:panels/depth.originY
+zh-cn:panels/depth.rotationX
+zh-cn:panels/depth.rotationY
+zh-cn:panels/depth.rotationZ
+zh-cn:panels/depth.transform
 zh-cn:panels.colorHintHsb
 zh-cn:panels.colorHintHsl
 zh-cn:panels.colorHintOkhcl

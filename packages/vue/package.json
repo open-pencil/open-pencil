@@ -99,6 +99,11 @@
       "import": "./dist/controls/constraints/index.js",
       "default": "./dist/controls/constraints/index.js"
     },
+    "./controls/depth": {
+      "types": "./dist/controls/depth/index.d.ts",
+      "import": "./dist/controls/depth/index.js",
+      "default": "./dist/controls/depth/index.js"
+    },
     "./controls/effects": {
       "types": "./dist/controls/effects/index.d.ts",
       "import": "./dist/controls/effects/index.js",

@@ -8,6 +8,8 @@ import * as v from 'valibot'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   sceneOrNone,
+  takesScene3d,
+  takesTransform3d,
   transformOriginOrCentre,
   type Transform3d,
   type TransformOrigin
@@ -21,28 +23,6 @@ import {
 } from '#core/figma-api/accessors/utils'
 import { finiteNumberSchema } from '#core/figma-api/schema'
 import { parseFigma } from '#core/figma-api/validation'
-
-/** The layers Figma's typings give a 3D transform; sections, sets, and FigJam's own have none. */
-const TURNING_TYPES: ReadonlySet<SceneNode['type']> = new Set([
-  'FRAME',
-  'GROUP',
-  'COMPONENT',
-  'INSTANCE',
-  'BOOLEAN_OPERATION',
-  'RECTANGLE',
-  'ROUNDED_RECTANGLE',
-  'ELLIPSE',
-  'POLYGON',
-  'STAR',
-  'LINE',
-  'VECTOR',
-  'TEXT',
-  'SHAPE_WITH_TEXT',
-  'SLIDE'
-] satisfies SceneNode['type'][])
-
-/** The layers that give the ones in them a space to turn in. */
-const SCENE_TYPES: ReadonlySet<SceneNode['type']> = new Set(['FRAME', 'COMPONENT', 'INSTANCE'])
 
 const settings = {
   backfaceVisible: v.optional(v.boolean(), true),
@@ -97,7 +77,7 @@ export function installDepthAccessors(
   internals: NodeProxyInternals,
   type: SceneNode['type']
 ): void {
-  if (TURNING_TYPES.has(type)) {
+  if (takesTransform3d({ type })) {
     Object.defineProperty(target, 'transform3d', {
       get(this: ProxyThis): Transform3dMixin['transform3d'] {
         return Object.freeze(readTransform(raw(this, internals).transform3d))
@@ -122,7 +102,7 @@ export function installDepthAccessors(
       }
     })
   }
-  if (SCENE_TYPES.has(type)) {
+  if (takesScene3d({ type })) {
     Object.defineProperty(target, 'scene3d', {
       get(this: ProxyThis): Scene3dMixin['scene3d'] {
         const scene = raw(this, internals).scene3d

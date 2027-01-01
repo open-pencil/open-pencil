@@ -1,0 +1,15 @@
+{
+  "add": "添加 3D 效果",
+  "transform": "3D 变换",
+  "perspective": "透视",
+  "rotationX": "X 轴旋转",
+  "rotationY": "Y 轴旋转",
+  "rotationZ": "Z 轴旋转",
+  "depth": "深度",
+  "originX": "原点 X",
+  "originY": "原点 Y",
+  "origin": "原点",
+  "showBack": "显示背面",
+  "imported": "此导入的变换可以重置，但无法编辑。",
+  "reset": "重置变换"
+}
