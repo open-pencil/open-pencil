@@ -15,6 +15,7 @@ import {
 } from '@open-pencil/kiwi/schema-runtime'
 
 import { readFigArchiveParts, streamFigArchive, type FigImageEntry } from '../archive'
+import { citedImages } from '../archive/cited-images'
 import { figWriteSchema } from '../archive/kiwi-schema'
 import { createResourceResolver, duplicateResourceIds } from '../document/resource-reference'
 import {
@@ -290,10 +291,13 @@ export function patchFigArchive(
     ),
     thumbnailPNG: input.thumbnailPNG,
     metaJSON: input.metaJSON,
-    images: [
-      ...parts.images.map(([name, data]) => ({ name: `images/${name}`, data })),
-      ...input.images.filter((image) => !archiveImages.has(image.name.replace(/^images\//, '')))
-    ],
+    images: citedImages(
+      [
+        ...parts.images.map(([name, data]) => ({ name: `images/${name}`, data })),
+        ...input.images.filter((image) => !archiveImages.has(image.name.replace(/^images\//, '')))
+      ],
+      kiwiData
+    ),
     videos: parts.videos
   })
 }

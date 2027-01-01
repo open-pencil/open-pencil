@@ -1,0 +1,1 @@
+- Saving a file leaves out images no layer uses any more, so deleting a picture makes the file smaller.
