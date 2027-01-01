@@ -1,0 +1,2 @@
+- `@open-pencil/fig/instance-overrides` no longer exports `materializeComponentClosure`; read records with `materializeDocument` or `materializeFigFragment` from `@open-pencil/fig` (#3254).
+- `@open-pencil/core/io/formats/fig` no longer exports `madeDuplicateResourcesLocal`, and `FigArchiveRecordInfo` in `@open-pencil/fig` no longer has `duplicateResources`. A document OpenPencil 0.17 saved with a library style, variable, or collection pasted twice still opens, and keeps the library key on every copy (#3254).
