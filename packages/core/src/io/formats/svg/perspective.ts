@@ -5,8 +5,10 @@ import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import {
   getDrawnWorldMatrix,
+  holdsPlanes,
   isAffine,
   layerTilt,
+  sharesSpace,
   withoutPerspective,
   type LayerTilt
 } from '@open-pencil/scene-graph/transform3d'
@@ -26,19 +28,28 @@ export type SVGLayerPictures = (node: SceneNode, colorSpace: ColorProfile) => La
  */
 export type SVGTilt = { kind: 'transform'; matrix: Mat3 } | { kind: 'picture' } | { kind: 'hidden' }
 
-/** `tilt` as an SVG draws it, for a layer whose centre is at `centre` before it. */
-export function svgTilt(tilt: LayerTilt, centre: Vector, ctx: SVGExportContext): SVGTilt {
+/** `tilt` as an SVG draws `node` with it, whose centre is at `centre` before it. */
+export function svgTilt(
+  node: SceneNode,
+  tilt: LayerTilt,
+  centre: Vector,
+  ctx: SVGExportContext
+): SVGTilt {
+  if (ctx.layerPictures && holdsPlanes(ctx.graph, node)) return { kind: 'picture' }
   if (!tilt.shows) return { kind: 'hidden' }
   if (!isAffine(tilt.matrix) && ctx.layerPictures) return { kind: 'picture' }
   const matrix = withoutPerspective(tilt.matrix, centre)
   return matrix ? { kind: 'transform', matrix } : { kind: 'hidden' }
 }
 
+const LEVEL: LayerTilt = { matrix: Matrix.identity(), shows: true }
+
 /** A layer's own 3D transform as an SVG draws it, or null for a layer without one. */
 export function ownTilt(node: SceneNode, place: Mat3, ctx: SVGExportContext): SVGTilt | null {
   const tilt = layerTilt(ctx.graph, node)
+  if (!tilt && !sharesSpace(node)) return null
   const centre = Matrix.mapPoint(place, { x: node.width / 2, y: node.height / 2 })
-  return tilt && svgTilt(tilt, centre, ctx)
+  return svgTilt(node, tilt ?? LEVEL, centre, ctx)
 }
 
 /** The picture of a layer, where `fromPage` places the page in the SVG element that holds it. */

@@ -2,6 +2,7 @@
   "add": "Adicionar efeito 3D",
   "transform": "Transformação 3D",
   "perspective": "Perspectiva",
+  "preserve": "Preservar 3D",
   "rotationX": "Rotação X",
   "rotationY": "Rotação Y",
   "rotationZ": "Rotação Z",

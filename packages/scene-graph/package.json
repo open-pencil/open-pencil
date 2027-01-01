@@ -191,7 +191,7 @@
     },
     "./hit-test": {
       "types": "./dist/hit-test.d.ts",
-      "bun": "./src/hit-test.ts",
+      "bun": "./src/hit-test/index.ts",
       "import": "./dist/hit-test.js",
       "default": "./dist/hit-test.js"
     },

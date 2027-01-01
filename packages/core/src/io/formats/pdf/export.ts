@@ -6,7 +6,7 @@ import { drawingExport } from '#core/canvas/images/exporting'
 import { drawAtDetail } from '#core/canvas/images/sampling'
 import type { ExportPicture } from '#core/canvas/images/state'
 import { withExportPatternTiles } from '#core/canvas/patterns/tiles'
-import { isInPerspective, layerPicture } from '#core/io/formats/raster/layer-picture'
+import { layerPicture, needsPicture } from '#core/io/formats/raster/layer-picture'
 import { exportBounds, prepareSelectionRenderGraph } from '#core/io/formats/raster/render'
 import { extractExportGraph } from '#core/io/subgraph'
 
@@ -65,10 +65,11 @@ export function renderPagesToPDF(
 }
 
 /**
- * Pictures of the layers seen in perspective, by their id in `exportGraph`. Skia's PDF gives a
- * stroke in perspective one width and an image one color, so these layers are drawn to pixels.
+ * Pictures of the layers seen in perspective or drawn by depth, by their id in `exportGraph`.
+ * Skia's PDF gives a stroke in perspective one width and an image one color, so these layers are
+ * drawn to pixels.
  */
-function perspectivePictures(
+function picturesIn3d(
   renderer: SkiaRenderer,
   graph: SceneGraph,
   exportGraph: SceneGraph,
@@ -82,7 +83,7 @@ function perspectivePictures(
     const own = exported ?? nodeIds.find((id) => exportGraph.isWithin(id, layer.id))
     if (!layer.visible || !own) return
     const within = exported || own === layer.id ? layer.id : null
-    if (!isInPerspective(exportGraph, layer)) {
+    if (!needsPicture(exportGraph, layer)) {
       for (const child of exportGraph.getChildren(layer.id)) visit(child, within)
       return
     }
@@ -116,7 +117,7 @@ function drawPage(
   if (!pageId) return null
   prepareSelectionRenderGraph(graph, exportGraph, pageId, spec.nodeIds)
 
-  const pictures = perspectivePictures(renderer, graph, exportGraph, pageId, spec.nodeIds)
+  const pictures = picturesIn3d(renderer, graph, exportGraph, pageId, spec.nodeIds)
   const canvas = doc.beginPage(width, height)
   if (!canvas) throw new Error('The PDF document was closed before its pages were drawn')
   canvas.translate(-bounds.minX, -bounds.minY)

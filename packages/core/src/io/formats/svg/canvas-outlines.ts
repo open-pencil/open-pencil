@@ -2,7 +2,7 @@ import type { Path } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { drawsStroke } from '@open-pencil/scene-graph/geometry'
 import { svgPathSink } from '@open-pencil/scene-graph/paths'
-import { isDrawnTilted, isTilted } from '@open-pencil/scene-graph/transform3d'
+import { isDrawnTilted, isTilted, sharesSpace } from '@open-pencil/scene-graph/transform3d'
 
 import { makeBooleanOperationPath, windingRuleOf } from '#core/canvas/boolean'
 import { pathBounds } from '#core/canvas/paths/network'
@@ -46,7 +46,7 @@ function needsCanvas(graph: SceneGraph, nodeIds: readonly string[], needs: Outli
     return (
       node.type === 'BOOLEAN_OPERATION' ||
       (needs.textStrokes && strokesOwnText(node)) ||
-      (needs.layerPictures && isTilted(node)) ||
+      (needs.layerPictures && (isTilted(node) || sharesSpace(node))) ||
       needsCanvas(graph, node.childIds, needs)
     )
   })

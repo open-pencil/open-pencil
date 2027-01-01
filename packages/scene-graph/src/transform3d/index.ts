@@ -13,13 +13,20 @@ export type {
 export {
   drawnPlace,
   getDrawnWorldMatrix,
+  holdsPlanes,
+  inItsSpace,
   isDrawnTilted,
   isTilted,
   layerTilt,
+  joinsSpace,
   pointOnDrawnLayer,
+  sharesSpace,
   takesPerspective
 } from './drawn'
-export type { DrawnPlace, LayerTilt } from './drawn'
+export type { DrawnPlace, LayerPlacement, LayerTilt } from './drawn'
+export { backToFront, keptBy, spacePlanes } from './planes'
+export { flattened } from './space'
+export type { PlaneCut, PlanePiece, SpacePlane } from './planes'
 export {
   inFrontOfViewer,
   isAffine,
@@ -29,7 +36,6 @@ export {
   withoutPerspective
 } from './projection'
 export { takesScene3d, takesTransform3d } from './eligibility'
-export type { DrawnPoint } from './points'
 export { scaledMatrix, scaledScene3d, scaledTransform3d, scaledTransformOrigin } from './scale'
 
 /** The perspective of a container that has none. */

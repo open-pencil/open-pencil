@@ -118,3 +118,15 @@ test("perspective starts at Figma's distance, hides with it kept, and leaves not
   depth.removePerspective()
   expect(node(0)?.scene3d).toBeNull()
 })
+
+test('layers keep their depth without a perspective, until the row is removed', () => {
+  const { depth, node } = mountDepth()
+  depth.addPerspective()
+  depth.setPreserve3d(true)
+  depth.previewPerspective(-1)
+  depth.commit()
+  expect([depth.hasScene.value, depth.hasPerspective.value]).toEqual([true, false])
+  expect(depth.preserve3d.value).toBe(true)
+  depth.removePerspective()
+  expect(node(0)?.scene3d).toBeNull()
+})

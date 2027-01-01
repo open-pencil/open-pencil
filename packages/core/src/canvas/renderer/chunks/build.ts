@@ -8,7 +8,7 @@ import { isVisibleMask } from '@open-pencil/scene-graph/masks'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
-import { isDrawnTilted, layerTilt } from '@open-pencil/scene-graph/transform3d'
+import { isDrawnTilted, layerTilt, sharesSpace } from '@open-pencil/scene-graph/transform3d'
 
 import {
   backdropReach,
@@ -102,7 +102,8 @@ export function nodeRequiresAtomicChunk(graph: SceneGraph, node: SceneNode): boo
     const child = graph.getNode(childId)
     return child !== undefined && isVisibleMask(child)
   })
-  return isolated || hasMasks || isLottieFrame(node)
+  // Layers that share a 3D space cover one another by depth, not in the order they are painted.
+  return isolated || hasMasks || isLottieFrame(node) || sharesSpace(node)
 }
 
 /**
@@ -116,12 +117,14 @@ function drawsFromChildren(graph: SceneGraph, container: SceneNode, effect: Effe
 
 /**
  * Whether what a container draws depends on more of a child than the child's own bounds: a
- * boolean operation draws its result from its operands, a mask clips the layers above it (hidden
+ * boolean operation draws its result from its operands, layers in a 3D space cover one another by
+ * depth, a mask clips the layers above it (hidden
  * or not, as a change may be what hid it), and effects drawn from children spread past them.
  */
 function drawsBeyondChild(graph: SceneGraph, container: SceneNode): boolean {
   return (
     container.type === 'BOOLEAN_OPERATION' ||
+    sharesSpace(container) ||
     container.effects.some(
       (effect) => effect.visible && drawsFromChildren(graph, container, effect)
     ) ||

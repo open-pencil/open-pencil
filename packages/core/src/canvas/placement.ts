@@ -77,11 +77,15 @@ export function drawnTilt(
 ): LayerTilt | null {
   if (!isTilted(node)) return null
   const projected = projectedNode(node, overlays.rotationPreview)
+  return layerTilt(graph, projected, drawnLocalMatrix(projected, overlays))
+}
+
+/** A layer's matrix in its parent's axes, as a presentation or a playing timeline draws it. */
+export function drawnLocalMatrix(node: SceneNode, overlays: RenderOverlays): Mat3 {
   const motion = layerMotionMatrix(node, overlays)
-  if (!motion) return layerTilt(graph, projected)
-  const corner = Matrix.translated(projected.x, projected.y)
-  const orientation = nodeOrientationMatrix(projected)
-  return layerTilt(graph, projected, Matrix.multiply(corner, motion, orientation))
+  if (!motion) return getNodeLocalMatrix(node)
+  const corner = Matrix.translated(node.x, node.y)
+  return Matrix.multiply(corner, motion, nodeOrientationMatrix(node))
 }
 
 /** The frame a tilted layer is placed in: its parent's, tilted with it, which all it draws follows. */

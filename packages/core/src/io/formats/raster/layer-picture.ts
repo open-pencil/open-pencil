@@ -1,6 +1,6 @@
 import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
-import { drawnPlace, isAffine } from '@open-pencil/scene-graph/transform3d'
+import { drawnPlace, holdsPlanes, isAffine } from '@open-pencil/scene-graph/transform3d'
 
 import type { SkiaRenderer } from '#core/canvas'
 import { findPageId } from '#core/io/subgraph'
@@ -17,9 +17,12 @@ export interface LayerPicture {
   bounds: VisualBounds
 }
 
-/** Whether a layer is seen in perspective, which SVG and Skia's PDF cannot draw as vectors. */
-export function isInPerspective(graph: SceneGraph, node: SceneNode): boolean {
-  return !isAffine(drawnPlace(graph, node).matrix)
+/**
+ * Whether SVG and Skia's PDF cannot draw a layer as vectors: one seen in perspective, or one whose
+ * layers cover one another by depth.
+ */
+export function needsPicture(graph: SceneGraph, node: SceneNode): boolean {
+  return holdsPlanes(graph, node) || !isAffine(drawnPlace(graph, node).matrix)
 }
 
 /** Draws a layer as PNG export does: by itself, in the perspective of what holds it. */

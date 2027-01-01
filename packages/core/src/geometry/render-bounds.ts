@@ -24,7 +24,7 @@ import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import { paintShows } from '@open-pencil/scene-graph/paints'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { textLinesReach } from '@open-pencil/scene-graph/text'
-import { isAffine, layerTilt } from '@open-pencil/scene-graph/transform3d'
+import { inItsSpace, isAffine, layerTilt, sharesSpace } from '@open-pencil/scene-graph/transform3d'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import { mayHoldEmoji } from '#core/text/emoji'
@@ -475,13 +475,15 @@ function drawnChildren(
  */
 export function drawnSubtree(
   graph: SceneGraph,
-  node: SceneNode,
+  source: SceneNode,
   matrix: Mat3,
   clip: VisualBounds | null,
   options: RenderBoundsOptions
 ): VisualBounds | null {
-  // Effects reach the same way everywhere only in the layer's own axes, not under perspective.
-  if (!isAffine(matrix)) {
+  const node = options.tilted ? inItsSpace(source) : source
+  // Effects reach the same way everywhere only in the layer's own axes, not under perspective. A
+  // container has none when its layers share its space, and they are taken where they are drawn.
+  if (!isAffine(matrix) && !sharesSpace(node)) {
     const flat = drawnSubtree(graph, node, Matrix.identity(), null, options)
     return finiteOrNull(clipped(flat && mapVisualBounds(matrix, flat), clip))
   }

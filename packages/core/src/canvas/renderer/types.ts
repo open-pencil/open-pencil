@@ -2,6 +2,7 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import type { AnimatedLayer } from '@open-pencil/scene-graph/motion'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { SnapGuide } from '@open-pencil/scene-graph/snap'
+import type { LayerTilt } from '@open-pencil/scene-graph/transform3d'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
@@ -79,6 +80,11 @@ export interface RenderOverlays {
    * of its own, such as a Lottie frame, seeks to. A frame not here is at its timeline's start.
    */
   moments?: ReadonlyMap<string, number>
+  /**
+   * Where the planes of the 3D space being drawn are, by their layer's ID. Each is drawn by itself,
+   * in its turn, and left out of what its container draws.
+   */
+  planes?: ReadonlyMap<string, LayerTilt>
   hoveredNodeId?: string | null
   /** Draw the pixel grid when zoomed in far enough. */
   showPixelGrid?: boolean
