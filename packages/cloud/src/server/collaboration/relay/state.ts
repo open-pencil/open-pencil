@@ -40,10 +40,7 @@ export type RoomState = {
   add(update: Uint8Array): void
   /** Everything the room holds, as one V2 update. */
   encode(): Uint8Array
-  /**
-   * Which updates the room holds, as a state vector. It may name less than the room holds when a
-   * recent update filled a gap, and an editor asked with it then sends again what the room has.
-   */
+  /** Which updates the room holds, as a state vector. */
   stateVector(): Uint8Array
   /** What the room holds that a peer with `stateVector` lacks. */
   syncReply(stateVector: Uint8Array): SyncAnswer
@@ -62,8 +59,10 @@ export type RoomState = {
  */
 export type SyncAnswer = {
   /**
-   * The room's latest edits as a V2 update, small beside the room, to send before `reply` and
-   * again after it: Yjs keeps edits that build on structures it lacks until those arrive.
+   * The room's latest edits as a V2 update, small beside the room, to send before `reply`: Yjs
+   * keeps edits that build on structures it lacks until those arrive. Null when `reply` has them,
+   * as in a room that misses structures its edits build on: a peer may never apply such edits
+   * when they reach it in parts.
    */
   latest: Uint8Array | null
   /** The rest, compressed as sync replies travel. */
@@ -96,23 +95,79 @@ export function roomStateFromSaved(
  */
 const LATEST_SHARE = 0.25
 
+/** How many of each client's structures a room holds, counted from its first without a gap. */
+type Clocks = Map<number, number>
+
+/** The number that marks a gap among an encoded update's structures, where others give a type. */
+const SKIP_INFO = 10
+
+/**
+ * The clocks of a room at `clocks` once it takes `update`, or null when it would still miss
+ * something: structures between those it has, or ones they build on. Reads the update as it
+ * streams past, without holding its structures.
+ */
+function clocksWith(clocks: Clocks, update: Uint8Array): Clocks | null {
+  let whole = true
+  /** The clocks that hold everything the update's structures name as a neighbour or parent. */
+  const needed = new Map<number, number>()
+  const need = (id: Y.ID) => {
+    needed.set(id.client, Math.max(needed.get(id.client) ?? 0, id.clock + 1))
+    return id
+  }
+  class Decoder extends Y.UpdateDecoderV2 {
+    override readInfo() {
+      const info = super.readInfo()
+      if (info === SKIP_INFO) whole = false
+      return info
+    }
+    override readLeftID() {
+      return need(super.readLeftID())
+    }
+    override readRightID() {
+      return need(super.readRightID())
+    }
+  }
+  const { from, to } = Y.parseUpdateMetaV2(update, Decoder)
+  const next = new Map(clocks)
+  for (const [client, end] of to) {
+    const known = clocks.get(client) ?? 0
+    if ((from.get(client) ?? 0) > known) whole = false
+    next.set(client, Math.max(known, end))
+  }
+  for (const [client, end] of needed) if (end > (next.get(client) ?? 0)) whole = false
+  return whole ? next : null
+}
+
 export function createRoomState(initial: Uint8Array): RoomState {
   /** The room as of the last merge, and the updates since, merged in only when something reads it. */
   let base = initial
   let recent: Uint8Array[] = []
   let bytes = initial.byteLength
-  /** The state vector of `base`, read once for each merge: every editor joining asks for it. */
-  let held: Uint8Array | null = null
+  /** The clocks of `base`, or null past a gap, read once for each merge: every join needs them. */
+  let held: { clocks: Clocks | null } | null = null
+
+  function baseClocks(): Clocks | null {
+    held ??= { clocks: clocksWith(new Map(), base) }
+    return held.clocks
+  }
 
   /**
-   * The updates since the last merge as one, apart from the room, or null when there are none.
-   * Once they are no longer small beside the room, they are merged into it instead.
+   * The updates since the last merge as one, apart from the room, with the clocks of both, or null
+   * when there are none. They are merged into the room instead once they are no longer small beside
+   * it, or when either part has a gap.
    */
-  function latest(): Uint8Array | null {
+  function latest(): { update: Uint8Array; clocks: Clocks } | null {
     const size = recent.reduce((total, update) => total + update.byteLength, 0)
-    if (size > base.byteLength * LATEST_SHARE) encode()
-    if (recent.length > 1) recent = [Y.mergeUpdatesV2(recent)]
-    return recent[0] ?? null
+    if (size <= base.byteLength * LATEST_SHARE) {
+      if (recent.length > 1) recent = [Y.mergeUpdatesV2(recent)]
+      const [update] = recent
+      if (!update) return null
+      const known = baseClocks()
+      const clocks = known && clocksWith(known, update)
+      if (clocks) return { update, clocks }
+    }
+    encode()
+    return null
   }
 
   function replace(next: Uint8Array) {
@@ -130,18 +185,8 @@ export function createRoomState(initial: Uint8Array): RoomState {
   }
 
   function stateVector(): Uint8Array {
-    const edits = latest()
-    held ??= Y.encodeStateVectorFromUpdateV2(base)
-    if (!edits) return held
-    const clocks = Y.decodeStateVector(held)
-    for (const struct of Y.decodeUpdateV2(edits).structs) {
-      if (struct instanceof Y.Skip) continue
-      const { client, clock } = struct.id
-      const known = clocks.get(client) ?? 0
-      // Past a gap the room lacks something still, which an editor must be asked for.
-      if (clock <= known) clocks.set(client, Math.max(known, clock + struct.length))
-    }
-    return Y.encodeStateVector(clocks)
+    const clocks = latest()?.clocks ?? baseClocks()
+    return clocks ? Y.encodeStateVector(clocks) : Y.encodeStateVectorFromUpdateV2(base)
   }
 
   return {
@@ -200,7 +245,7 @@ export function createRoomState(initial: Uint8Array): RoomState {
       const isNew = Y.decodeStateVector(stateVector).size === 0
       const lacked = (update: Uint8Array) => (isNew ? update : Y.diffUpdateV2(update, stateVector))
       const edits = latest()
-      return { latest: edits && lacked(edits), reply: deflateRawSync(lacked(base)) }
+      return { latest: edits && lacked(edits.update), reply: deflateRawSync(lacked(base)) }
     },
     compactWith(document) {
       const current = encode()

@@ -103,4 +103,58 @@ describe('room state', () => {
     expect(state.stateVector()).toEqual(Y.encodeStateVector(alice.document))
     expect(sync(state, new Y.Doc())).toBe(alice.document.getText('t').toJSON())
   })
+
+  test('answers in one part while the room misses what its edits build on', () => {
+    const snapshot = client().edit((text) => text.insert(0, 'long ago '.repeat(40)))
+    const alice = client()
+    const bob = client()
+    const first = alice.edit((text) => text.insert(0, 'a'))
+    Y.applyUpdateV2(bob.document, first)
+    // Bob's first edit follows none of his own, so only what it names shows that Alice's is missing.
+    const second = bob.edit((text) => text.insert(1, 'b'))
+    const third = bob.edit((text) => text.insert(2, 'c'))
+
+    const edited = roomStateFromSaved({ format: 'v2', update: snapshot }, [])
+    edited.add(second)
+    expect(edited.syncReply(NOTHING).latest).toBeNull()
+
+    const saved = Y.mergeUpdatesV2([snapshot, second])
+    const state = roomStateFromSaved({ format: 'v2', update: saved }, [])
+    state.add(third)
+    expect(state.syncReply(NOTHING).latest).toBeNull()
+
+    // Once the missing edit is merged in, later ones travel apart from the room again.
+    state.add(first)
+    expect(state.syncReply(NOTHING).latest).toBeNull()
+    state.add(bob.edit((text) => text.insert(3, 'd')))
+    expect(state.syncReply(NOTHING).latest).not.toBeNull()
+  })
+
+  test('brings a returning peer edits that reached the room and the peer out of order', () => {
+    const [alice, bob] = [client(), client()]
+    alice.document.clientID = 1
+    bob.document.clientID = 2
+    const updates: Uint8Array[] = []
+    const write = (writer: typeof alice, received: number[], position: number) => {
+      for (const index of received) Y.applyUpdateV2(writer.document, updates[index])
+      updates.push(writer.edit((text) => text.insert(position, String(updates.length))))
+    }
+    write(alice, [], 0)
+    write(alice, [], 0)
+    write(bob, [0], 1)
+    write(bob, [0, 1], 0)
+    write(alice, [2, 3], 0)
+    write(alice, [0, 2, 4], 4)
+
+    const other = new Y.Doc()
+    other.getText('other').insert(0, 'long ago '.repeat(400))
+    const update = Y.mergeUpdatesV2([Y.encodeStateAsUpdateV2(other), updates[1], updates[4]])
+    const state = roomStateFromSaved({ format: 'v2', update }, [])
+    state.add(updates[2])
+    state.add(updates[5])
+    const peer = new Y.Doc()
+    Y.applyUpdateV2(peer, updates[0])
+    Y.applyUpdateV2(peer, updates[3])
+    expect(sync(state, peer)).toBe('431052')
+  })
 })

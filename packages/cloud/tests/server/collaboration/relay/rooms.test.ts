@@ -102,8 +102,7 @@ describe('collaboration relay rooms', () => {
     })
     expect(seen).toEqual([
       [COLLAB_ACTIONS.yjsUpdate, ''],
-      [COLLAB_ACTIONS.syncReply, author.getText('t').toJSON()],
-      [COLLAB_ACTIONS.yjsUpdate, author.getText('t').toJSON()]
+      [COLLAB_ACTIONS.syncReply, author.getText('t').toJSON()]
     ])
     await hub.close()
   })

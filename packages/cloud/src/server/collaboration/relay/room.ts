@@ -210,11 +210,9 @@ export function answerAsServer(
     const answerWith = (namespace: string, payload: Uint8Array) =>
       send(peer.socket, { type: 'message', namespace, from: RELAY_SERVER_PEER, payload })
     // The latest edits go first, since an editor takes the reply as having all of the room, and
-    // shares its own document into a room that then holds none. They go again after it because
-    // Yjs can leave edits that reached the room out of order waiting for what it already has.
+    // shares its own document into a room that then holds none.
     if (answer.latest) answerWith(COLLAB_ACTIONS.yjsUpdate, answer.latest)
     answerWith(COLLAB_ACTIONS.syncReply, answer.reply)
-    if (answer.latest) answerWith(COLLAB_ACTIONS.yjsUpdate, answer.latest)
     return false
   }
   if (namespace !== COLLAB_ACTIONS.syncReply) return false
