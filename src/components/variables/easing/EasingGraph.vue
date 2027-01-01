@@ -18,6 +18,7 @@ import { vTestId } from '@open-pencil/vue/testing'
 import { maskIcon } from '@/components/icons/mask'
 import theme from '@/theme/variables/easing'
 
+import { dragHandle } from './drag'
 import {
   curveFrame,
   curvePoint,
@@ -39,9 +40,10 @@ import {
 const { easing } = defineProps<{ easing: Easing }>()
 /**
  * A drag previews each move and updates once, on release, so the document and everything drawn
- * from it change once per drag rather than on every pointer move.
+ * from it change once per drag rather than on every pointer move. A drag the system interrupts
+ * cancels instead, which drops the preview.
  */
-const emit = defineEmits<{ update: [easing: Easing]; preview: [easing: Easing] }>()
+const emit = defineEmits<{ update: [easing: Easing]; preview: [easing: Easing]; cancel: [] }>()
 
 const text = useMessages('variables/easing')
 const ui = tv(theme)()
@@ -120,27 +122,20 @@ function graphPoint(event: PointerEvent): GraphPoint | undefined {
 function startDrag(kind: HandleKind, event: PointerEvent) {
   if (event.button !== 0 || !(event.currentTarget instanceof HTMLElement)) return
   const handle = event.currentTarget
-  handle.setPointerCapture(event.pointerId)
   handle.focus()
   dragFrame.value = frame.value
-  let moved: Easing | undefined
-  const move = (moveEvent: PointerEvent) => {
-    const point = graphPoint(moveEvent)
-    const next = point && movedTo(kind, point)
-    if (!next) return
-    moved = next
-    emit('preview', next)
-  }
-  const end = () => {
-    if (moved) emit('update', moved)
-    dragFrame.value = null
-    handle.removeEventListener('pointermove', move)
-    handle.removeEventListener('pointerup', end)
-    handle.removeEventListener('pointercancel', end)
-  }
-  handle.addEventListener('pointermove', move)
-  handle.addEventListener('pointerup', end)
-  handle.addEventListener('pointercancel', end)
+  dragHandle(handle, event.pointerId, {
+    movedTo: (moveEvent) => {
+      const point = graphPoint(moveEvent)
+      return point && movedTo(kind, point)
+    },
+    preview: (next) => emit('preview', next),
+    update: (next) => emit('update', next),
+    cancel: () => emit('cancel'),
+    done: () => {
+      dragFrame.value = null
+    }
+  })
 }
 
 /** The keys that nudge a handle: arrows move it a hundredth, ten times as far with Shift. */

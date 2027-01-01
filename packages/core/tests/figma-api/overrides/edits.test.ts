@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { createAPI, solidFill } from '#core-tests/helpers/figma-api'
+import { createAPI } from '#core-tests/helpers/figma-api'
 
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -8,6 +8,7 @@ import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
 import { getLayerOverride, hasInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
+import { paint } from '@open-pencil/test-support/paints'
 
 import { graphOf } from '#core/figma-api/graph'
 import { updateNode } from '#core/tools/modify/update'
@@ -218,7 +219,7 @@ describe('setting fills on an instance descendant', () => {
 
     const instance = icon.createInstance()
     const [vectorProxy] = instance.children as FigmaNodeProxy[]
-    vectorProxy.fills = [solidFill({ r: 0, g: 0, b: 1, a: 1 })]
+    vectorProxy.fills = [paint({ r: 0, g: 0, b: 1, a: 1 })]
 
     const graph = graphOf(api)
     const vector = expectDefined(graph.getNode(vectorProxy.id))
@@ -250,7 +251,7 @@ describe('setting fills on an instance descendant', () => {
   test('does not record an override for a node with no instance ancestor', () => {
     const api = createAPI()
     const frame = api.createFrame()
-    frame.fills = [solidFill({ r: 1, g: 0, b: 0, a: 1 })]
+    frame.fills = [paint({ r: 1, g: 0, b: 0, a: 1 })]
 
     const raw = graphOf(api).getNode(frame.id)
     expect(raw?.instanceOverrides.self.size ?? 0).toBe(0)

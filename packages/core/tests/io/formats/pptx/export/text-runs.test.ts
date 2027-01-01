@@ -2,8 +2,9 @@ import { expect, test } from 'bun:test'
 
 import { renderNodesToPPTX } from '@open-pencil/core/io'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { firstPageId } from '@open-pencil/test-support/scene'
 
-import { makeGraph, makeSlideFrame, pageId, slideXML, stubRasterize, unzipPPTX } from './helpers'
+import { makeGraph, makeSlideFrame, slideXML, stubRasterize, unzipPPTX } from './helpers'
 
 test.each([
   ['empty', []],
@@ -21,7 +22,7 @@ test.each([
     fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
     styleRuns: [{ start: 6, length: 4, style: { fills: [...runFills] } }]
   })
-  const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+  const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
     rasterize: stubRasterize
   })
   const xml = slideXML(unzipPPTX(expectDefined(data, 'PPTX data')), 1)
@@ -44,7 +45,7 @@ test('runs carry the text as it is shown, cased in its language', async () => {
     textLanguage: 'tr',
     styleRuns: [{ start: 5, length: 8, style: { fontSize: 40 } }]
   })
-  const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+  const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
     rasterize: stubRasterize
   })
   const xml = slideXML(unzipPPTX(expectDefined(data, 'PPTX data')), 1)
@@ -65,7 +66,7 @@ test('a run that ends beside a letter cased by its neighbors carries that letter
     textCase: 'LOWER',
     styleRuns: [{ start: 3, length: 1, style: { fontSize: 40 } }]
   })
-  const data = await renderNodesToPPTX(graph, pageId(graph), [frame.id], {
+  const data = await renderNodesToPPTX(graph, firstPageId(graph), [frame.id], {
     rasterize: stubRasterize
   })
   const xml = slideXML(unzipPPTX(expectDefined(data, 'PPTX data')), 1)

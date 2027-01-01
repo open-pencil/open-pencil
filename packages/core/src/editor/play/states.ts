@@ -4,12 +4,18 @@ import {
   applyComponentPropertyValue,
   componentPropertyDefinitions
 } from '@open-pencil/scene-graph/components'
+import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 
 import { findPageId, pageContextCopies } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 
 /** How one instance of an island is shown: the variant, properties, and layers it displays. */
 export interface InstanceState {
+  /**
+   * The variant an interaction changed the instance to, shown while the instance at the path is
+   * of the same set: a variant of what holds it may put another set's instance there.
+   */
+  componentId?: string
   /** Variant values by property name the instance must show. */
   variants?: Record<string, string>
   /**
@@ -33,11 +39,9 @@ function variantFor(
   required: Record<string, string>,
   prefer: Record<string, string>
 ): SceneNode | undefined {
-  let current = instance.componentId ? graph.getNode(instance.componentId) : undefined
-  while (current?.type === 'INSTANCE' && current.componentId)
-    current = graph.getNode(current.componentId)
+  const current = instanceMainComponent(graph, instance)
   const set = current?.parentId ? graph.getNode(current.parentId) : undefined
-  if (current?.type !== 'COMPONENT' || set?.type !== 'COMPONENT_SET') return undefined
+  if (!current || set?.type !== 'COMPONENT_SET') return undefined
   const values = current.componentPropertyValues
   const variants = graph.getChildren(set.id).filter((variant) => variant.type === 'COMPONENT')
   const showing = (wanted: Record<string, string>) => (variant: SceneNode) =>
@@ -71,13 +75,15 @@ function applyState(
   instance: SceneNode,
   state: InstanceState
 ): void {
-  if (state.variants || state.prefer) {
-    const variant = variantFor(graph, instance, state.variants ?? {}, state.prefer ?? {})
-    if (variant && variant.id !== instance.componentId) {
-      // Its layer path names the control, so the instance keeps its name in every variant.
-      graph.swapInstanceComponent(instance.id, variant.id, { keepName: true })
-      reflow(graph, instance.id)
-    }
+  let shown = state.componentId ? graph.getNode(state.componentId) : undefined
+  if (shown && shown.parentId !== instanceMainComponent(graph, instance)?.parentId)
+    shown = undefined
+  if (state.variants || state.prefer)
+    shown = variantFor(graph, instance, state.variants ?? {}, state.prefer ?? {})
+  if (shown?.type === 'COMPONENT' && shown.id !== instance.componentId) {
+    // Its layer path names the instance, so it keeps its name in every variant.
+    graph.swapInstanceComponent(instance.id, shown.id, { keepName: true })
+    reflow(graph, instance.id)
   }
   for (const [propertyId, value] of Object.entries(state.properties ?? {})) {
     const definition = componentPropertyDefinitions(graph, instance).find(

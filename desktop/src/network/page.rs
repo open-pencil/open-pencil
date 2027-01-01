@@ -3,7 +3,7 @@
 //! call no command without one, so the page reaches nothing of the app's. Pop-ups, downloads, and
 //! navigation away from the web are refused.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -46,11 +46,57 @@ pub enum RenderError {
     Unreadable(#[from] serde_json::Error),
 }
 
+/// How many cancellations that matched no render are kept. One that arrives before its render is
+/// spent within moments; one that arrives after it finished never is, so the oldest gives way.
+const UNMATCHED_CANCELLATIONS: usize = 32;
+
 static NEXT_RENDER: AtomicU64 = AtomicU64::new(0);
 
-/// The renders under way by the id the app gave each, and how to cancel each one.
-static RENDERS: LazyLock<Mutex<HashMap<String, oneshot::Sender<()>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+/// Renders under way by the id the app gave each, with how to cancel each one, and the latest
+/// cancellations that matched none, oldest first: Tauri runs `render_web_page` on its own task, so
+/// `cancel_web_page_render` can run before the render is registered.
+#[derive(Default)]
+struct Renders {
+    under_way: HashMap<String, oneshot::Sender<()>>,
+    cancelled: VecDeque<String>,
+}
+
+impl Renders {
+    /// Registers a render and returns what tells it that it was cancelled, or `None` when it
+    /// already was.
+    fn admit(&mut self, id: String) -> Option<oneshot::Receiver<()>> {
+        if let Some(at) = self.cancelled.iter().position(|cancelled| *cancelled == id) {
+            self.cancelled.remove(at);
+            return None;
+        }
+        let (sender, cancelled) = oneshot::channel();
+        self.under_way.insert(id, sender);
+        Some(cancelled)
+    }
+
+    /// Stops a registered render, or refuses it when it registers later.
+    fn cancel(&mut self, id: String) {
+        match self.under_way.remove(&id) {
+            Some(sender) => {
+                let _ = sender.send(());
+            }
+            None => {
+                if self.cancelled.len() == UNMATCHED_CANCELLATIONS {
+                    self.cancelled.pop_front();
+                }
+                self.cancelled.push_back(id);
+            }
+        }
+    }
+}
+
+static RENDERS: LazyLock<Mutex<Renders>> = LazyLock::new(|| Mutex::new(Renders::default()));
+
+fn renders() -> std::sync::MutexGuard<'static, Renders> {
+    RENDERS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -209,15 +255,14 @@ pub async fn render_web_page(
 ) -> Result<serde_json::Value, RenderError> {
     let url = web_address(&request.url)?;
     // Registered before the render waits its turn, so a cancel that arrives meanwhile is not lost.
-    let (cancel_sender, cancelled) = oneshot::channel::<()>();
-    if let Ok(mut renders) = RENDERS.lock() {
-        renders.insert(request.id.clone(), cancel_sender);
-    }
+    let Some(cancelled) = renders().admit(request.id.clone()) else {
+        return Err(RenderError::Cancelled);
+    };
     let result = tokio::select! {
         result = render_in_window(&app, url, &request) => result,
         _ = cancelled => Err(RenderError::Cancelled),
     };
-    forget_render(&request.id);
+    renders().under_way.remove(&request.id);
     // A render cancelled while its page ran leaves the page; the next one, or this, blanks it.
     if let Ok(mut slot) = RENDER_WINDOW.try_lock() {
         if slot
@@ -280,24 +325,11 @@ fn discard(slot: &mut Option<RenderWindow>) {
     }
 }
 
-/// Drops the cancel channel of the render `id` names, once it has ended or could not start.
-fn forget_render(id: &str) {
-    if let Ok(mut renders) = RENDERS.lock() {
-        renders.remove(id);
-    }
-}
-
-/// Stops the render `id` names, if it is still under way: its page closes at once, and the render
+/// Stops the render `id` names, now or as it starts: its page closes at once, and the render
 /// fails.
 #[tauri::command]
 pub fn cancel_web_page_render(id: String) {
-    let sender = RENDERS
-        .lock()
-        .ok()
-        .and_then(|mut renders| renders.remove(&id));
-    if let Some(sender) = sender {
-        let _ = sender.send(());
-    }
+    renders().cancel(id);
 }
 
 #[cfg(test)]
@@ -320,5 +352,42 @@ mod tests {
             web_address("not an address"),
             Err(RenderError::NotAnAddress(_))
         ));
+    }
+
+    #[test]
+    fn a_cancel_before_registration_refuses_the_render() {
+        cancel_web_page_render("early".into());
+
+        assert!(renders().admit("early".into()).is_none());
+        // The refusal is spent; the id is not refused again.
+        assert!(renders().admit("early".into()).is_some());
+    }
+
+    #[test]
+    fn cancels_after_their_renders_finished_are_kept_only_up_to_a_limit() {
+        let mut renders = Renders::default();
+        for late in 0..=UNMATCHED_CANCELLATIONS {
+            assert!(renders.admit(late.to_string()).is_some());
+            renders.under_way.remove(&late.to_string());
+            renders.cancel(late.to_string());
+        }
+
+        assert_eq!(renders.cancelled.len(), UNMATCHED_CANCELLATIONS);
+        // Only the oldest gave way, and a cancel still refuses a render it arrives before.
+        assert!(renders.admit("0".into()).is_some());
+        assert!(renders.admit("1".into()).is_none());
+        renders.cancel("early".into());
+        assert!(renders.admit("early".into()).is_none());
+    }
+
+    #[test]
+    fn a_cancel_reaches_only_the_render_it_names() {
+        let mut renders = Renders::default();
+        let mut first = renders.admit("first".into()).unwrap();
+        let mut second = renders.admit("second".into()).unwrap();
+        renders.cancel("first".into());
+
+        assert_eq!(first.try_recv(), Ok(()));
+        assert_eq!(second.try_recv(), Err(oneshot::error::TryRecvError::Empty));
     }
 }

@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
-
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
+import { layerRecord } from '@open-pencil/test-support/fig/export'
 
 const shadow: Effect = {
   type: 'DROP_SHADOW',
@@ -43,14 +42,7 @@ function importedWithRepeat() {
 function exportedEffectTypes(graph: SceneGraph, id: string) {
   const node = graph.getNode(id)
   if (!node) throw new Error('Expected the rectangle')
-  const [change] = sceneNodeToKiwi(
-    node,
-    { sessionID: 1, localID: 1 },
-    0,
-    { value: 2 },
-    graph,
-    new FigBlobTable()
-  )
+  const change = layerRecord(graph, node)
   return change.effects?.map((effect) => ({ type: effect.type, radius: effect.radius }))
 }
 

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { boxOf, buildScene, selectLayer, settle } from '../app.ts'
-import { PANEL_RADIUS, picture, type Shot } from './shared.ts'
+import { PANEL_RADIUS, picture, windowPicture, type Shot } from './shared.ts'
 
 /**
  * A welcome screen that animates in: the card rises and fades in, keyed, and the badge and the
@@ -59,13 +59,6 @@ async function seek(page: Page, seconds: number) {
     store.requestRender()
   }, seconds)
   await settle(page)
-}
-
-/** The whole window. */
-function windowPicture(page: Page) {
-  const size = page.viewportSize()
-  if (!size) throw new Error('The window has no size')
-  return picture(page, { x: 0, y: 0, ...size }, 0)
 }
 
 const WINDOW = { width: 1280, height: 800 }

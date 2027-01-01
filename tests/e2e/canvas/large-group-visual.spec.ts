@@ -1,5 +1,6 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { largeGroupDriver } from '#tests/helpers/canvas/large-group/driver'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const scene = largeGroupDriver(() => editor.canvas)
@@ -11,6 +12,5 @@ test('frames stay drawn when they are grouped into a large group', async () => {
   expect(await scene.layers()).toEqual([
     { type: 'GROUP', children: ['frame 1', 'frame 2', 'frame 3'] }
   ])
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('large-group.png')
+  await expectCanvas(editor.canvas, 'large-group')
 })

@@ -4,7 +4,7 @@
 
 mod de;
 
-pub use de::{Error as DecodeError, from_message, from_message_where};
+pub use de::{Error as DecodeError, from_message};
 
 /// A message, or a schema, ended early or holds a value its schema does not allow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

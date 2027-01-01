@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { useElementSize } from '@vueuse/core'
+import { isEqual } from 'es-toolkit'
+import { computed, shallowRef, watch } from 'vue'
 
 import { liveFrames, type EditorState, type LiveInputs } from '@open-pencil/core'
 import type { ViewportTransform } from '@open-pencil/core/geometry'
+import { rectToVisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import { useEditor } from '#vue/editor/context'
 
+import { islandExtent, reaches } from './extent'
 import Island from './Island.vue'
 import { useIslandTokens } from './tokens'
 
@@ -17,7 +21,7 @@ import { useIslandTokens } from './tokens'
 const { view, canvas, drawn } = defineProps<{
   /** The pane's own state: its pan, zoom, and page, and what plays on it. */
   view: LiveInputs & Pick<EditorState, 'panX' | 'panY' | 'zoom' | 'renderVersion'>
-  /** The canvas that wheel gestures over the islands are passed on to. */
+  /** The canvas the islands lie over: its size says which are in view, and it takes their wheel gestures. */
   canvas: HTMLElement | null
   /**
    * The pan and zoom of the canvas's last drawn frame. The islands follow it rather than the
@@ -32,16 +36,48 @@ const live = computed(() => liveFrames(editor.graph, view))
 
 const tokens = useIslandTokens(computed(() => live.value.islands.length > 0))
 
+const { width, height } = useElementSize(() => canvas)
+// Where each island reaches as designed, read again on an edit.
+const extents = computed(() => {
+  void editor.state.sceneVersion
+  return live.value.islands.map(({ id }) => ({ id, extent: islandExtent(editor.graph, id) }))
+})
+/** The part of the page in view and a screen around it, so an island is there before panning shows it. */
+const area = computed(() => {
+  const { panX, panY, zoom } = placement.value
+  return rectToVisualBounds({
+    x: (-panX - width.value) / zoom,
+    y: (-panY - height.value) / zoom,
+    width: (width.value * 3) / zoom,
+    height: (height.value * 3) / zoom
+  })
+})
+/** The islands that reach into it, and those that did, which keep their state. */
+const reached = shallowRef<ReadonlySet<string>>(new Set())
+watch(
+  () =>
+    extents.value
+      .filter(({ id, extent }) => reached.value.has(id) || reaches(extent, area.value))
+      .map(({ id }) => id),
+  (ids) => {
+    if (!isEqual(ids, [...reached.value])) reached.value = new Set(ids)
+  },
+  { immediate: true }
+)
+
 const islands = computed(() => {
   void editor.state.sceneVersion
   // A playing frame dragged on the canvas moves before the drag changes the document.
   if (live.value.inPlace) void view.renderVersion
-  return live.value.islands.map(({ id, run }) => ({
+  const mounted = live.value.islands.filter(({ id }) => reached.value.has(id))
+  return mounted.map(({ id, run }) => ({
     id,
     revision: run.revision,
     position: editor.graph.getAbsolutePosition(id)
   }))
 })
+
+const areaInView = () => area.value
 
 /** Beside an edited canvas the islands take the pointer only from Move, so every tool draws over them. */
 const interactive = computed(
@@ -80,6 +116,7 @@ function forwardWheel(event: WheelEvent) {
         :view="view"
         :revision="island.revision"
         :tokens="tokens"
+        :area="areaInView"
         :class="['absolute w-max', interactive ? 'pointer-events-auto' : 'pointer-events-none']"
         @pointerdown.capture="selectPlaying(island.id)"
         :style="{ left: `${island.position.x}px`, top: `${island.position.y}px` }"

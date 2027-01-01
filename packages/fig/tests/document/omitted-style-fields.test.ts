@@ -5,8 +5,9 @@ import { materializeDocument, materializeFigArchive } from '#fig/document/materi
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { guid } from '@open-pencil/test-support/fig/guid'
+import { pageRecords } from '@open-pencil/test-support/fig/page'
 
-const guid = (localID: number) => ({ sessionID: 1, localID })
 const under = (parent: number, position = '!') => ({ guid: guid(parent), position })
 
 const UNTRIMMED_STYLE = { guid: guid(2) }
@@ -48,8 +49,7 @@ const claim = (target: number, fields: Partial<NodeChange>): NodeChange =>
   ({ guidPath: { guids: [guid(target)] }, ...fields }) as NodeChange
 
 const records: NodeChange[] = [
-  { guid: guid(0), type: 'DOCUMENT' },
-  { guid: guid(1), type: 'CANVAS', parentIndex: under(0) },
+  ...pageRecords(),
   textStyle(2, {}),
   { guid: guid(10), type: 'SYMBOL', parentIndex: under(1, '!') },
   text(11, 10, { leadingTrim: 'CAP_HEIGHT' }),

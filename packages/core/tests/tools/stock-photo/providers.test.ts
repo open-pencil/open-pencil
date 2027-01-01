@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
+import { stubGlobalFetch } from '@open-pencil/test-support/fetch'
+
 import {
   checkStockPhotoKey,
   getStockPhotoProvider,
@@ -7,25 +9,19 @@ import {
   setUnsplashAccessKey
 } from '#core/tools/stock-photo/providers'
 
-const realFetch = globalThis.fetch
 /** Each request the providers sent, and an answer per path. */
 let requests: URL[] = []
 
 function answer(byPath: Record<string, unknown>) {
   requests = []
-  globalThis.fetch = Object.assign(
-    async (input: string | URL | Request) => {
-      const url = new URL(input instanceof Request ? input.url : input)
-      requests.push(url)
-      const body = byPath[url.pathname]
-      return body === undefined ? new Response('missing', { status: 404 }) : Response.json(body)
-    },
-    { preconnect: realFetch.preconnect }
-  )
+  stubGlobalFetch((url) => {
+    requests.push(url)
+    const body = byPath[url.pathname]
+    return body === undefined ? new Response('missing', { status: 404 }) : Response.json(body)
+  })
 }
 
 afterEach(() => {
-  globalThis.fetch = realFetch
   setPexelsAPIKey(null)
   setUnsplashAccessKey(null)
 })
@@ -221,15 +217,12 @@ test('a key check tells a working key from a refused one, a used-up hour, and no
     new TypeError('Load failed')
   ]
   requests = []
-  globalThis.fetch = Object.assign(
-    async (input: string | URL | Request) => {
-      requests.push(new URL(input instanceof Request ? input.url : input))
-      const next = answers.shift()
-      if (!next || next instanceof Error) throw next ?? new Error('no answer')
-      return next
-    },
-    { preconnect: realFetch.preconnect }
-  )
+  stubGlobalFetch((url) => {
+    requests.push(url)
+    const next = answers.shift()
+    if (!next || next instanceof Error) throw next ?? new Error('no answer')
+    return next
+  })
   expect(await checkStockPhotoKey('unsplash', 'good')).toBe('ok')
   expect(await checkStockPhotoKey('unsplash', 'bad')).toBe('rejected')
   expect(await checkStockPhotoKey('unsplash', 'busy')).toBe('rate-limited')

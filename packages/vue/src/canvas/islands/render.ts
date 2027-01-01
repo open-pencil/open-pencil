@@ -1,4 +1,4 @@
-import { omit } from 'es-toolkit'
+import { isEmptyObject, isEqual, omit } from 'es-toolkit'
 import { h, type Component, type VNode } from 'vue'
 
 import {
@@ -43,6 +43,8 @@ export interface IslandRenderContext {
    * build has not brought on or has taken off: they take no pointer or focus.
    */
   hidden?: ReadonlySet<string>
+  /** The styles last rendered, by layer path, so a layer that looks the same is not styled again. */
+  styles?: Map<string, Record<string, string | undefined>>
   /** The timeline the layers' motion plays on, while a presentation plays one. */
   timeline?: IslandTimeline
   /** What runs a code component live; without it the layers it last rendered are shown. */
@@ -97,9 +99,23 @@ function drawn(element: DesignElement): {
   motion: LayerMotion | undefined
 } {
   const { plain, supported } = splitSupported(element.inlineStyle)
+  if (isEmptyObject(supported) && !element.motion?.smoothed)
+    return { style: plain, motion: element.motion }
   const supports = typeof CSS !== 'undefined' && CSS.supports(CORNER_SHAPE_SUPPORT)
   if (!supports) return { style: plain, motion: element.motion }
   return { style: { ...plain, ...supported }, motion: element.motion?.smoothed ?? element.motion }
+}
+
+/** `style`, or the equal one its layer was last rendered with, which Vue then leaves alone. */
+function sameStyle(
+  { styles }: IslandRenderContext,
+  path: string,
+  style: Record<string, string | undefined>
+): Record<string, string | undefined> {
+  const last = styles?.get(path)
+  if (last && isEqual(last, style)) return last
+  styles?.set(path, style)
+  return style
 }
 
 /** Render an element as the design draws it, with a role's changes applied. */
@@ -164,7 +180,7 @@ export function renderElement(
       ...linkProps(tag),
       key: path,
       'data-layer': path,
-      style,
+      style: sameStyle(context, path, style),
       ...played,
       ...override.props
     },

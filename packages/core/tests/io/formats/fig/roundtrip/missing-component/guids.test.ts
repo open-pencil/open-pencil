@@ -13,10 +13,10 @@ import {
   record,
   written
 } from '#core-tests/helpers/fig/missing-component'
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 
 import type { Editor } from '@open-pencil/core'
-import { exportFigFile, populateAllFigPages } from '@open-pencil/core/io/formats/fig'
-import { parseFigBuffer } from '@open-pencil/fig'
+import { populateAllFigPages } from '@open-pencil/core/io/formats/fig'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
@@ -78,7 +78,7 @@ describe('the GUID of a missing component', () => {
     const target = editorOf(graph)
     expect(graph.getNode(guidToString(LIBRARY_ICON))).toBeUndefined()
     await pasteInto(target, await opened(), 'Page icon')
-    const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer).nodeChanges
+    const saved = await savedFigRecords(graph)
     expect(namesHolding(saved, LIBRARY_ICON)).toEqual(['Unrelated'])
     expect(componentsNamed(saved, 'Page icon')).toEqual([undefined])
     expect(layer((await opened(saved)).graph, 'Page icon').componentId).toBeNull()
@@ -89,7 +89,7 @@ describe('the GUID of a missing component', () => {
     populateAllFigPages(graph)
     graph.deleteNode(layer(graph, 'Unrelated').id)
     await pasteInto(editorOf(graph), await opened(), 'Page icon')
-    const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer).nodeChanges
+    const saved = await savedFigRecords(graph)
     expect(namesHolding(saved, LIBRARY_ICON)).toEqual([])
     expect(componentsNamed(saved, 'Page icon')).toEqual([LIBRARY_ICON])
   })
@@ -128,7 +128,7 @@ describe('the GUID of a missing component', () => {
         }
       }
     })
-    return parseFigBuffer((await exportFigFile(graph)).slice().buffer).nodeChanges
+    return savedFigRecords(graph)
   }
 
   test('names no variable of a type the document does not read', async () => {

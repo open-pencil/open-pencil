@@ -1,16 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  sceneNodeToDesignDocument,
-  type DesignElement,
-  type DesignNode
-} from '@open-pencil/dom-css/export'
+import { sceneNodeToDesignDocument } from '@open-pencil/dom-css/export'
 import { SceneGraph, type ConstraintType, type Fill } from '@open-pencil/scene-graph'
-
-function element(node: DesignNode | undefined): DesignElement {
-  if (node?.type !== 'element') throw new Error('Expected an element')
-  return node
-}
+import { expectElement } from '@open-pencil/test-support/dom-css'
 
 describe('DOM projection', () => {
   test('a root its host places keeps its size but not its place in its parent', () => {
@@ -20,15 +12,15 @@ describe('DOM projection', () => {
     const toggle = graph.createNode('FRAME', slide.id, { x: 160, y: 420, width: 44, height: 24 })
     graph.createNode('ELLIPSE', toggle.id, { x: 22, y: 2, width: 20, height: 20 })
 
-    const placed = element(sceneNodeToDesignDocument(graph, toggle.id).children[0])
+    const placed = expectElement(sceneNodeToDesignDocument(graph, toggle.id).children[0])
     expect(placed.inlineStyle).toMatchObject({ position: 'absolute', left: '160px', top: '420px' })
-    const root = element(
+    const root = expectElement(
       sceneNodeToDesignDocument(graph, toggle.id, { placeRoots: false }).children[0]
     )
     expect(root.inlineStyle).toMatchObject({ position: 'relative', width: '44px', height: '24px' })
     expect(root.inlineStyle?.left).toBeUndefined()
     expect(root.inlineStyle?.top).toBeUndefined()
-    expect(element(root.children[0]).inlineStyle).toMatchObject({ left: '22px', top: '2px' })
+    expect(expectElement(root.children[0]).inlineStyle).toMatchObject({ left: '22px', top: '2px' })
   })
 
   test('a frame without auto layout places its layers at their coordinates', () => {
@@ -37,9 +29,9 @@ describe('DOM projection', () => {
     const toggle = graph.createNode('FRAME', page.id, { name: 'Switch', width: 44, height: 24 })
     graph.createNode('ELLIPSE', toggle.id, { name: 'Knob', x: 22, y: 2, width: 20, height: 20 })
 
-    const root = element(sceneNodeToDesignDocument(graph, toggle.id).children[0])
+    const root = expectElement(sceneNodeToDesignDocument(graph, toggle.id).children[0])
     expect(root.inlineStyle).toMatchObject({ position: 'relative', width: '44px' })
-    expect(element(root.children[0]).inlineStyle).toMatchObject({
+    expect(expectElement(root.children[0]).inlineStyle).toMatchObject({
       position: 'absolute',
       left: '22px',
       top: '2px'
@@ -52,9 +44,9 @@ describe('DOM projection', () => {
     const row = graph.createNode('FRAME', page.id, { name: 'Row', layoutMode: 'HORIZONTAL' })
     graph.createNode('FRAME', row.id, { name: 'Item', x: 30, width: 10, height: 10 })
 
-    const root = element(sceneNodeToDesignDocument(graph, row.id).children[0])
+    const root = expectElement(sceneNodeToDesignDocument(graph, row.id).children[0])
     expect(root.inlineStyle?.position).toBeUndefined()
-    expect(element(root.children[0]).inlineStyle?.position).toBeUndefined()
+    expect(expectElement(root.children[0]).inlineStyle?.position).toBeUndefined()
   })
 
   test('children start at the cross-axis start, as auto layout places them, not stretched', () => {
@@ -62,7 +54,7 @@ describe('DOM projection', () => {
     const page = graph.getPages()[0]
     const column = graph.createNode('FRAME', page.id, { name: 'Column', layoutMode: 'VERTICAL' })
 
-    const root = element(sceneNodeToDesignDocument(graph, column.id).children[0])
+    const root = expectElement(sceneNodeToDesignDocument(graph, column.id).children[0])
     expect(root.inlineStyle?.['align-items']).toBe('flex-start')
   })
 })
@@ -81,8 +73,8 @@ describe('DOM projection constraints', () => {
       horizontalConstraint,
       verticalConstraint
     })
-    const root = element(sceneNodeToDesignDocument(graph, card.id).children[0])
-    return element(root.children[0]).inlineStyle ?? {}
+    const root = expectElement(sceneNodeToDesignDocument(graph, card.id).children[0])
+    return expectElement(root.children[0]).inlineStyle ?? {}
   }
 
   test('Left and Top keep the start edges', () => {
@@ -124,8 +116,11 @@ describe('DOM projection constraints', () => {
       height: 30,
       horizontalConstraint: 'STRETCH'
     })
-    const root = element(sceneNodeToDesignDocument(graph, card.id).children[0])
-    expect(element(root.children[0]).inlineStyle).toMatchObject({ left: '20px', width: '60px' })
+    const root = expectElement(sceneNodeToDesignDocument(graph, card.id).children[0])
+    expect(expectElement(root.children[0]).inlineStyle).toMatchObject({
+      left: '20px',
+      width: '60px'
+    })
   })
 
   test('offsets are measured inside the parent border, which a stroke does not take', () => {
@@ -155,8 +150,8 @@ describe('DOM projection constraints', () => {
       horizontalConstraint: 'SCALE',
       verticalConstraint: 'MAX'
     })
-    const root = element(sceneNodeToDesignDocument(graph, card.id).children[0])
-    expect(element(root.children[0]).inlineStyle).toMatchObject({
+    const root = expectElement(sceneNodeToDesignDocument(graph, card.id).children[0])
+    expect(expectElement(root.children[0]).inlineStyle).toMatchObject({
       left: '5.5556%',
       width: '33.3333%',
       bottom: '50px'
@@ -190,10 +185,10 @@ describe('DOM projection constraints', () => {
       layoutPositioning: 'ABSOLUTE',
       horizontalConstraint: 'MAX'
     })
-    const root = element(sceneNodeToDesignDocument(graph, row.id).children[0])
+    const root = expectElement(sceneNodeToDesignDocument(graph, row.id).children[0])
     // The row is the badge's containing block, as it is on the canvas.
     expect(root.inlineStyle?.position).toBe('relative')
-    expect(element(root.children[0]).inlineStyle).toMatchObject({
+    expect(expectElement(root.children[0]).inlineStyle).toMatchObject({
       position: 'absolute',
       right: '8px',
       top: '0px'
@@ -220,7 +215,7 @@ describe('DOM projection strokes', () => {
         }
       ]
     })
-    return element(sceneNodeToDesignDocument(graph, card.id).children[0]).inlineStyle ?? {}
+    return expectElement(sceneNodeToDesignDocument(graph, card.id).children[0]).inlineStyle ?? {}
   }
 
   test('a stroke outside the edge or on it draws as shadows, which take no room', () => {
@@ -250,9 +245,9 @@ describe('DOM projection strokes', () => {
       ]
     })
     graph.createNode('RECTANGLE', card.id, { x: 10, y: 10, width: 20, height: 20 })
-    const root = element(sceneNodeToDesignDocument(graph, card.id).children[0])
+    const root = expectElement(sceneNodeToDesignDocument(graph, card.id).children[0])
     // No border insets the box they are placed in, so nothing is taken off their place.
-    expect(element(root.children[0]).inlineStyle).toMatchObject({ left: '10px', top: '10px' })
+    expect(expectElement(root.children[0]).inlineStyle).toMatchObject({ left: '10px', top: '10px' })
   })
 
   test('a stroke inside the edge stays a border', () => {
@@ -282,10 +277,10 @@ describe('DOM projection sizes', () => {
     })
     graph.createNode('ELLIPSE', card.id, { name: 'Knob', width: 20, height: 20 })
 
-    const root = element(sceneNodeToDesignDocument(graph, card.id).children[0])
+    const root = expectElement(sceneNodeToDesignDocument(graph, card.id).children[0])
     expect(root.inlineStyle).toMatchObject({ width: '240px' })
     expect(root.inlineStyle?.height).toBeUndefined()
-    const [title, dot] = root.children.map(element)
+    const [title, dot] = root.children.map(expectElement)
     expect(title.inlineStyle?.width).toBeUndefined()
     expect(title.inlineStyle?.height).toBeUndefined()
     expect(dot.inlineStyle).toMatchObject({ width: '20px', 'border-radius': '50%' })
@@ -303,8 +298,8 @@ describe('DOM projection sizes', () => {
       textAutoResize: 'HEIGHT'
     })
 
-    const root = element(sceneNodeToDesignDocument(graph, column.id).children[0])
-    expect(element(root.children[0]).inlineStyle?.['align-self']).toBe('stretch')
+    const root = expectElement(sceneNodeToDesignDocument(graph, column.id).children[0])
+    expect(expectElement(root.children[0]).inlineStyle?.['align-self']).toBe('stretch')
   })
 
   test('a layer stretched across a column up to its maximum keeps the column’s alignment', () => {
@@ -323,8 +318,8 @@ describe('DOM projection sizes', () => {
     })
 
     // CSS puts a stretched item that reaches its maximum at the start, where the canvas centers it.
-    const row = element(
-      element(sceneNodeToDesignDocument(graph, column.id).children[0]).children[0]
+    const row = expectElement(
+      expectElement(sceneNodeToDesignDocument(graph, column.id).children[0]).children[0]
     )
     expect(row.inlineStyle).toMatchObject({ width: '100%', 'max-width': '384px' })
     expect(row.inlineStyle?.['align-self']).toBeUndefined()
@@ -347,9 +342,9 @@ describe('DOM projection sizes', () => {
     })
 
     // A percentage of a height the content sets resolves to nothing, so the box would vanish.
-    const [, bar] = element(sceneNodeToDesignDocument(graph, row.id).children[0]).children.map(
-      element
-    )
+    const [, bar] = expectElement(
+      sceneNodeToDesignDocument(graph, row.id).children[0]
+    ).children.map(expectElement)
     expect(bar.inlineStyle?.['align-self']).toBe('stretch')
     expect(bar.inlineStyle?.height).toBeUndefined()
   })
@@ -376,7 +371,7 @@ describe('DOM projection sizes', () => {
     })
     const style = (fills: Fill[]) => {
       const node = graph.createNode('RECTANGLE', page.id, { width: 40, height: 20, fills })
-      return element(sceneNodeToDesignDocument(graph, node.id).children[0]).inlineStyle
+      return expectElement(sceneNodeToDesignDocument(graph, node.id).children[0]).inlineStyle
     }
 
     expect(style([gradient('GRADIENT_LINEAR')])).toMatchObject({
@@ -423,7 +418,7 @@ describe('DOM projection sizes', () => {
         height: 100,
         fills: [fill]
       })
-      return element(sceneNodeToDesignDocument(graph, node.id).children[0]).inlineStyle?.[
+      return expectElement(sceneNodeToDesignDocument(graph, node.id).children[0]).inlineStyle?.[
         'background-image'
       ]
     }
@@ -453,7 +448,7 @@ describe('DOM projection sizes', () => {
       fills: [solid(1, 1, 0), solid(0, 1, 1, 'MULTIPLY'), solid(1, 0, 1)]
     })
     expect(
-      element(sceneNodeToDesignDocument(graph, node.id).children[0]).inlineStyle
+      expectElement(sceneNodeToDesignDocument(graph, node.id).children[0]).inlineStyle
     ).toMatchObject({
       'background-image': 'linear-gradient(#FF00FF, #FF00FF), linear-gradient(#00FFFF, #00FFFF)',
       'background-blend-mode': 'normal, multiply',

@@ -103,7 +103,7 @@ impl Layer {
         });
         path.x += origin.x;
         path.y += origin.y;
-        self.vector.text_path_box = Some(path);
+        self.vector.text_path_box = Some(Box::new(path));
         let own = Rect::new(0.0, 0.0, self.placement.width, self.placement.height);
         self.placement = self.placement.covering(own + overflow, false);
         if origin != Vec2::ZERO {

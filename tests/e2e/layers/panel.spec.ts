@@ -1,5 +1,6 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { openTour } from '#tests/helpers/demo'
+import { getSelectedCount } from '#tests/helpers/store'
 
 const editor = useEditorSetup('/demo?test')
 
@@ -47,14 +48,6 @@ async function getSceneTree(): Promise<SceneTreeNode> {
     const tree = nodeTree(store.state.currentPageId)
     if (!tree) throw new Error('Missing current page tree')
     return tree
-  })
-}
-
-async function getSelectedCount(): Promise<number> {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.selectedIds.size
   })
 }
 
@@ -132,7 +125,7 @@ test('Shift+A wraps selection in auto-layout frame', async () => {
   await editor.canvas.drawRect(700, 600, 60, 60)
   await editor.canvas.drawRect(800, 600, 60, 60)
   await editor.canvas.selectAll()
-  const count = await getSelectedCount()
+  const count = await getSelectedCount(editor.page)
   expect(count).toBeGreaterThanOrEqual(2)
 
   const before = await getLayerNames()

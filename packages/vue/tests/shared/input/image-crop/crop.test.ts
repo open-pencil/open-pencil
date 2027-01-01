@@ -6,6 +6,7 @@ import { type Fill, type SceneNode, type Stroke } from '@open-pencil/scene-graph
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { paint } from '@open-pencil/test-support/paints'
 
 import { createTextEditInput } from '#vue/canvas/text-edit/input'
 import { createEditorKeyActions } from '#vue/editor/keyboard/actions'
@@ -268,10 +269,7 @@ describe('image crop frame', () => {
 
 describe('image crop entry', () => {
   test('enters one exact image paint, selects its layer, and closes other paint edits', () => {
-    const { editor, node } = editorWithImage([
-      { type: 'SOLID', color: CROP.color, opacity: 1, visible: true },
-      structuredClone(CROP)
-    ])
+    const { editor, node } = editorWithImage([paint(CROP.color), structuredClone(CROP)])
     editor.state.gradientEdit = { nodeId: node.id, paint: 'fills', index: 1, stop: 0 }
 
     expect(enterImageCrop(editor, node.id, 'fills', 1)).toBe(true)
@@ -306,7 +304,7 @@ describe('image crop entry', () => {
     readOnly.editor.setReadOnly(true)
     expect(enterImageCrop(readOnly.editor, readOnly.node.id, 'fills', 0)).toBe(false)
 
-    const solid = editorWithImage([{ type: 'SOLID', color: CROP.color, opacity: 1, visible: true }])
+    const solid = editorWithImage([paint(CROP.color)])
     expect(enterImageCrop(solid.editor, solid.node.id, 'fills', 0)).toBe(false)
   })
 

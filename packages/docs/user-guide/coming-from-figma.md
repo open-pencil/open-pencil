@@ -34,7 +34,7 @@ Images in pasted layers are fetched from Figma, so the Figma file they come from
 - **Libraries.** Figma's team libraries don't connect to OpenPencil. To share components between files here, [publish an OpenPencil library](./component-libraries).
 - **Styles.** You can apply and detach styles, but not yet create or edit them. Use [variables](./variables) for new colors and sizes.
 - **Fonts.** The desktop app uses the fonts on your computer. In the browser, Chrome and Edge can use them too once you allow it. See [Choose a Font](./text-editing#choose-a-font).
-- **Prototyping** isn't here yet. Components can [work like controls](./components#make-a-component-work-like-a-control) in preview, such as a switch that flips.
+- **Prototyping** is partly here. Components with "Change to" interactions from Figma change variant in preview when you hover, press, or click them, but links between screens and overlays don't play yet, and you can't add or edit interactions. Components can also [work like controls](./components#make-a-component-work-like-a-control) in preview, such as a switch that flips.
 - **Version history** is for files on [OpenPencil Cloud](/cloud/).
 
 The [Figma Feature Matrix](/reference/figma-compatibility) lists every Figma feature and how far OpenPencil supports it.

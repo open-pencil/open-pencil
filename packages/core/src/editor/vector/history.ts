@@ -1,9 +1,6 @@
-import type { VectorNetwork } from '@open-pencil/scene-graph'
-import { cloneVectorNetwork } from '@open-pencil/scene-graph/copy'
-
 import type { EditorContext } from '#core/editor/types'
 
-import { setNodeEditNetwork } from './network'
+import { getLiveNetwork, setNodeEditNetwork } from './network'
 import type { NodeEditState } from './types'
 
 /**
@@ -36,7 +33,7 @@ export function createVectorEditHistory(
 
   function begin(es: NodeEditState) {
     commit(es)
-    es.changeStart = snapshot(es)
+    es.changeStart = getLiveNetwork(es)
     stopSettling ??= ctx.undo.onBeforeHistory(settle)
   }
 
@@ -49,8 +46,4 @@ export function createVectorEditHistory(
   }
 
   return { begin, cancel }
-}
-
-function snapshot(es: NodeEditState): VectorNetwork {
-  return cloneVectorNetwork({ vertices: es.vertices, segments: es.segments, regions: es.regions })
 }

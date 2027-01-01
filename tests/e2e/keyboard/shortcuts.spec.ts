@@ -3,6 +3,7 @@ import * as v from 'valibot'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { getActiveTool, getPageChildren, getSelectedCount, getZoom } from '#tests/helpers/store'
 const editor = useEditorSetup()
 
 const observedShortcutSchema = v.pipe(
@@ -11,48 +12,11 @@ const observedShortcutSchema = v.pipe(
   v.object({ defaultPrevented: v.boolean(), shiftKey: v.boolean() })
 )
 
-function getActiveTool() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.activeTool
-  })
-}
-
-function getSelectedCount() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.selectedIds.size
-  })
-}
-
-function getPageChildren() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((n) => ({
-      id: n.id,
-      type: n.type,
-      name: n.name,
-      childIds: n.childIds
-    }))
-  })
-}
-
 function getUIVisible() {
   return editor.page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
     return store.state.showUI
-  })
-}
-
-function getZoom() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return store.state.zoom
   })
 }
 
@@ -68,59 +32,59 @@ function getSelectedOpacity() {
 test.describe('tool switching', () => {
   test('V → SELECT', async () => {
     await editor.page.keyboard.press('v')
-    expect(await getActiveTool()).toBe('SELECT')
+    expect(await getActiveTool(editor.page)).toBe('SELECT')
   })
 
   test('R → RECTANGLE', async () => {
     await editor.page.keyboard.press('r')
-    expect(await getActiveTool()).toBe('RECTANGLE')
+    expect(await getActiveTool(editor.page)).toBe('RECTANGLE')
   })
 
   test('O → ELLIPSE', async () => {
     await editor.page.keyboard.press('o')
-    expect(await getActiveTool()).toBe('ELLIPSE')
+    expect(await getActiveTool(editor.page)).toBe('ELLIPSE')
   })
 
   test('F → FRAME', async () => {
     await editor.page.keyboard.press('f')
-    expect(await getActiveTool()).toBe('FRAME')
+    expect(await getActiveTool(editor.page)).toBe('FRAME')
   })
 
   test('T → TEXT', async () => {
     await editor.page.keyboard.press('t')
-    expect(await getActiveTool()).toBe('TEXT')
+    expect(await getActiveTool(editor.page)).toBe('TEXT')
   })
 
   test('L → LINE', async () => {
     await editor.page.keyboard.press('l')
-    expect(await getActiveTool()).toBe('LINE')
+    expect(await getActiveTool(editor.page)).toBe('LINE')
   })
 
   test('P → PEN', async () => {
     await editor.page.keyboard.press('p')
-    expect(await getActiveTool()).toBe('PEN')
+    expect(await getActiveTool(editor.page)).toBe('PEN')
   })
 
   test('H → HAND', async () => {
     await editor.page.keyboard.press('h')
-    expect(await getActiveTool()).toBe('HAND')
+    expect(await getActiveTool(editor.page)).toBe('HAND')
   })
 
   test('A → FRAME', async () => {
     await editor.page.keyboard.press('v')
     await editor.page.keyboard.press('a')
-    expect(await getActiveTool()).toBe('FRAME')
+    expect(await getActiveTool(editor.page)).toBe('FRAME')
   })
 
   test('⇧S → SECTION', async () => {
     await editor.page.keyboard.press('Shift+KeyS')
-    expect(await getActiveTool()).toBe('SECTION')
+    expect(await getActiveTool(editor.page)).toBe('SECTION')
   })
 
   test('S alone leaves the tool unchanged', async () => {
     await editor.page.keyboard.press('v')
     await editor.page.keyboard.press('s')
-    expect(await getActiveTool()).toBe('SELECT')
+    expect(await getActiveTool(editor.page)).toBe('SELECT')
   })
 })
 
@@ -131,7 +95,7 @@ test.describe('selection shortcuts', () => {
     await editor.canvas.drawRect(200, 100, 60, 60)
 
     await editor.page.keyboard.press('Meta+a')
-    expect(await getSelectedCount()).toBe(2)
+    expect(await getSelectedCount(editor.page)).toBe(2)
   })
 
   test('⌘R starts inline rename for one layer', async () => {
@@ -149,7 +113,7 @@ test.describe('selection shortcuts', () => {
     await expect(input).toBeFocused()
     await input.fill('Renamed rectangle')
     await input.press('Enter')
-    const child = (await getPageChildren()).find((node) => node.id === id)
+    const child = (await getPageChildren(editor.page)).find((node) => node.id === id)
     expect(child?.name).toBe('Renamed rectangle')
   })
 
@@ -171,25 +135,25 @@ test.describe('selection shortcuts', () => {
     await dialog.getByRole('button', { name: 'Rename', exact: true }).click()
     // The next test's keys must reach the canvas, not the closing dialog.
     await expect(dialog).toBeHidden()
-    const renamed = (await getPageChildren()).filter((node) => ids.includes(node.id))
+    const renamed = (await getPageChildren(editor.page)).filter((node) => ids.includes(node.id))
     expect(renamed.map((node) => node.name)).toEqual(['Layer 1', 'Layer 2'])
   })
 
   test('Escape clears selection and resets to SELECT tool', async () => {
     await editor.page.keyboard.press('Escape')
-    expect(await getSelectedCount()).toBe(0)
-    expect(await getActiveTool()).toBe('SELECT')
+    expect(await getSelectedCount(editor.page)).toBe(0)
+    expect(await getActiveTool(editor.page)).toBe('SELECT')
   })
 
   test('Backspace deletes selected', async () => {
     await editor.canvas.selectAll()
-    const beforeCount = await getSelectedCount()
+    const beforeCount = await getSelectedCount(editor.page)
     expect(beforeCount).toBeGreaterThan(0)
 
     await editor.page.keyboard.press('Backspace')
     await editor.canvas.waitForRender()
 
-    const children = await getPageChildren()
+    const children = await getPageChildren(editor.page)
     expect(children).toHaveLength(0)
   })
 })
@@ -199,7 +163,7 @@ test.describe('z-order shortcuts', () => {
     await editor.canvas.drawRect(100, 100, 60, 60)
     await editor.canvas.drawRect(100, 100, 60, 60)
 
-    const childrenBefore = await getPageChildren()
+    const childrenBefore = await getPageChildren(editor.page)
     const firstId = expectDefined(childrenBefore[0], 'first page child').id
 
     // Select the first (bottom) node
@@ -213,12 +177,12 @@ test.describe('z-order shortcuts', () => {
     await editor.page.keyboard.press(']')
     await editor.canvas.waitForRender()
 
-    const childrenAfter = await getPageChildren()
+    const childrenAfter = await getPageChildren(editor.page)
     expect(childrenAfter[childrenAfter.length - 1].id).toBe(firstId)
   })
 
   test('[ sends to back', async () => {
-    const children = await getPageChildren()
+    const children = await getPageChildren(editor.page)
     const lastId = expectDefined(children.at(-1), 'last page child').id
 
     // Select the last (top) node
@@ -232,7 +196,7 @@ test.describe('z-order shortcuts', () => {
     await editor.page.keyboard.press('[')
     await editor.canvas.waitForRender()
 
-    const after = await getPageChildren()
+    const after = await getPageChildren(editor.page)
     expect(after[0].id).toBe(lastId)
   })
 })
@@ -240,12 +204,12 @@ test.describe('z-order shortcuts', () => {
 test.describe('group/ungroup shortcuts', () => {
   test('⌘G groups selection', async () => {
     await editor.canvas.selectAll()
-    expect(await getSelectedCount()).toBeGreaterThanOrEqual(2)
+    expect(await getSelectedCount(editor.page)).toBeGreaterThanOrEqual(2)
 
     await editor.page.keyboard.press('Meta+g')
     await editor.canvas.waitForRender()
 
-    const children = await getPageChildren()
+    const children = await getPageChildren(editor.page)
     const group = children.find((c) => c.type === 'GROUP')
     expect(group).toBeTruthy()
     expect(group?.childIds.length).toBeGreaterThanOrEqual(2)
@@ -255,7 +219,7 @@ test.describe('group/ungroup shortcuts', () => {
     await editor.page.keyboard.press('Meta+Shift+g')
     await editor.canvas.waitForRender()
 
-    const children = await getPageChildren()
+    const children = await getPageChildren(editor.page)
     expect(children.every((c) => c.type !== 'GROUP')).toBe(true)
   })
 })
@@ -280,14 +244,14 @@ test.describe('UI toggles', () => {
     await editor.canvas.clearCanvas()
     await editor.canvas.drawRect(100, 100, 60, 60)
     await editor.canvas.drawRect(200, 100, 60, 60)
-    expect(await getSelectedCount()).toBe(1)
+    expect(await getSelectedCount(editor.page)).toBe(1)
 
     await editor.page.keyboard.press('Meta+\\')
     await expect(editor.page.getByTestId('selection-toolbar')).toBeVisible()
 
     await editor.page.keyboard.press('Backspace')
     await editor.canvas.waitForRender()
-    expect(await getPageChildren()).toHaveLength(1)
+    expect(await getPageChildren(editor.page)).toHaveLength(1)
 
     await editor.page.keyboard.press('Meta+\\')
     await editor.canvas.waitForRender()
@@ -300,12 +264,12 @@ test.describe('duplicate', () => {
     await editor.canvas.clearCanvas()
     await editor.canvas.drawRect(100, 100, 60, 60)
     await editor.canvas.selectAll()
-    expect(await getSelectedCount()).toBe(1)
+    expect(await getSelectedCount(editor.page)).toBe(1)
 
     await editor.page.keyboard.press('Meta+d')
     await editor.canvas.waitForRender()
 
-    const children = await getPageChildren()
+    const children = await getPageChildren(editor.page)
     expect(children).toHaveLength(2)
   })
 })
@@ -390,7 +354,7 @@ test.describe('zoom shortcuts', () => {
         return observed
       })
       const event = v.parse(observedShortcutSchema, observed)
-      return { event, zoom: await getZoom() }
+      return { event, zoom: await getZoom(editor.page) }
     }
 
     const zoomedIn = await pressShortcut('ControlOrMeta+Equal', 'Equal')
@@ -455,7 +419,7 @@ test.describe('zoom shortcuts', () => {
 
     await editor.page.keyboard.press('Shift+Equal')
     await editor.canvas.waitForRender()
-    const zoomedIn = await getZoom()
+    const zoomedIn = await getZoom(editor.page)
     const centerAfter = await readCenter()
 
     await editor.page.keyboard.press('Minus')
@@ -474,7 +438,7 @@ test.describe('zoom shortcuts', () => {
     expect(centerAfter.canvasPoint.x).toBeCloseTo(centerBefore.canvasPoint.x)
     expect(centerAfter.canvasPoint.y).toBeCloseTo(centerBefore.canvasPoint.y)
     expect(zoomedIn).toBeGreaterThan(1)
-    expect(await getZoom()).toBeLessThan(zoomedIn)
+    expect(await getZoom(editor.page)).toBeLessThan(zoomedIn)
   })
 
   test('⌘0 zooms to 100%', async () => {
@@ -492,7 +456,7 @@ test.describe('zoom shortcuts', () => {
     await editor.page.keyboard.press('Meta+0')
     await editor.canvas.waitForRender()
 
-    const zoomAfter = await getZoom()
+    const zoomAfter = await getZoom(editor.page)
     expect(zoomAfter).toBe(1)
   })
 
@@ -546,7 +510,7 @@ test.describe('zoom shortcuts', () => {
         ? first.bottom - first.top
         : Math.max(second.right - first.left, second.bottom - first.top)
       expect(span).toBeGreaterThan(first.side * (selection ? 0.5 : 0.75))
-      expect(await getZoom()).toBeGreaterThan(1) // Both span 260 px at 100%, as Figma zooms past it.
+      expect(await getZoom(editor.page)).toBeGreaterThan(1) // Both span 260 px at 100%, as Figma zooms past it.
     })
   }
 })

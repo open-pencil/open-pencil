@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expectCanvas } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -54,10 +55,7 @@ test('scales text on a curved path along its path, and undo puts it back', async
   }, placed.id)
   expect(scaled).toEqual({ fontSize: 40, onPath: true })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(460, 220)).toMatchSnapshot(
-    'text-path-scaled.png'
-  )
+  await expectCanvas(editor.canvas, 'text-path-scaled', { region: { width: 460, height: 220 } })
 
   const restored = await editor.page.evaluate((id) => {
     const store = window.openPencil?.getStore?.()
@@ -70,8 +68,7 @@ test('scales text on a curved path along its path, and undo puts it back', async
   }, placed.id)
   expect(restored).toEqual({ fontSize: 20, onPath: true })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  expect(await editor.canvas.screenshotCanvasRegion(460, 220)).toMatchSnapshot(
-    'text-path-scale-undone.png'
-  )
+  await expectCanvas(editor.canvas, 'text-path-scale-undone', {
+    region: { width: 460, height: 220 }
+  })
 })

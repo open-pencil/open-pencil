@@ -1,15 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
-import type { Fill } from '@open-pencil/scene-graph'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
-
-const solid = (r: number, g: number, b: number): Fill => ({
-  type: 'SOLID',
-  color: { r, g, b, a: 1 },
-  opacity: 1,
-  visible: true
-})
+import { solid } from '@open-pencil/test-support/paints'
 
 // Setting a vector's fills makes every region draw them in Figma (live-verified).
 describe("setting a vector's fills", () => {

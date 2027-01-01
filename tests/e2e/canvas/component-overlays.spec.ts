@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import type * as ComponentSetScenes from '#tests/helpers/canvas/component-sets/scene'
-import { pageScene } from '#tests/helpers/canvas/page-scene'
+import { expectCanvas, pageScene } from '#tests/helpers/canvas/page-scene'
 
 // Figma desktop 126: layers inside a component or an instance outline in the component purple.
 
@@ -41,11 +41,9 @@ test('layers inside a component and an instance outline in component purple', as
     store.requestRender()
   })
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion(600, 320)
-  expect(buffer).toMatchSnapshot('component-descendant-outlines.png', {
-    maxDiffPixelRatio: 0,
-    threshold: 0
+  await expectCanvas(editor.canvas, 'component-descendant-outlines', {
+    region: { width: 600, height: 320 },
+    exact: true
   })
 })
 
@@ -53,10 +51,8 @@ test('layers inside a component and an instance outline in component purple', as
 test('a component set clips a variant that reaches past its edge', async () => {
   await sets(() => editor.page).build('createClippingComponentSetScene')
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion(600, 320)
-  expect(buffer).toMatchSnapshot('component-set-clips-variant.png', {
-    maxDiffPixelRatio: 0,
-    threshold: 0
+  await expectCanvas(editor.canvas, 'component-set-clips-variant', {
+    region: { width: 600, height: 320 },
+    exact: true
   })
 })

@@ -84,6 +84,39 @@ test('the scene graph crate keeps the unit of an underline, on a text and on a r
   }
 })
 
+test.each(['SPEC', 'COMPONENT_RENDER'])(
+  'the scene graph crate reads a frame marked as %s as the reader does',
+  async (value) => {
+    const frame = boundRectangle({ x: 40, y: 20 }, undefined, {})
+    const pluginData = [{ pluginID: 'open-pencil', key: 'nodeType', value }]
+    const file = new Uint8Array(
+      await figArchiveOf([...documentRecords({}), { ...frame, type: 'FRAME', pluginData }])
+    )
+    const { pages } = await readLayersWithCrate(file)
+    expect(pages.flatMap((page) => page.layers)).toContainEqual(
+      expect.objectContaining({ nodeType: value })
+    )
+    await expectCrateConvertsAsReader(file)
+  }
+)
+
+test('the scene graph crate fills a Figma code layer with the picture of its render, as the reader does', async () => {
+  const layer = { ...boundRectangle({ x: 40, y: 20 }, undefined, {}), type: 'CODE_INSTANCE' }
+  const picture = {
+    type: 'IMAGE' as const,
+    image: { hash: new Uint8Array(20).fill(0xab) },
+    imageScaleMode: 'STRETCH' as const
+  }
+  for (const fields of [
+    { codeSnapshot: { paints: [picture] } },
+    { codeSnapshot: { paints: [picture] }, fillPaints: [{ type: 'SOLID' as const }] },
+    {}
+  ])
+    await expectCrateConvertsAsReader(
+      new Uint8Array(await figArchiveOf([...documentRecords({}), { ...layer, ...fields }]))
+    )
+})
+
 test('the scene graph crate reads grids as the reader does, and leaves one it cannot hold a frame', async () => {
   const [column, row] = [guid(9, 1), guid(9, 2)]
   const tracks = (id: GUID, minimum: GridTrackSizing, maximum = minimum) => ({

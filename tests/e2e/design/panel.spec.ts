@@ -2,6 +2,7 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { expect, expectInViewport, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { propertyItems, propertySection } from '#tests/helpers/properties'
+import { getFirstSelectedNodeId, getSelectedIds } from '#tests/helpers/store'
 
 const editor = useEditorSetup()
 
@@ -49,22 +50,6 @@ function getNode(id: string) {
   }, id)
 }
 
-function getSelectedId() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return [...store.state.selectedIds][0] ?? null
-  })
-}
-
-function getSelectedIds() {
-  return editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return [...store.state.selectedIds]
-  })
-}
-
 test('selecting a rectangle shows design panel with type and name', async () => {
   await editor.canvas.drawRect(100, 100, 120, 80)
   await editor.canvas.waitForRender()
@@ -106,7 +91,7 @@ test('fill item shows color swatch and full hex value', async () => {
 })
 
 test('clicking color area changes fill color', async () => {
-  const id = await getSelectedId()
+  const id = await getFirstSelectedNodeId(editor.page)
   const before = await getNode(expectDefined(id, 'selected id'))
 
   const swatch = fillSection().getByTestId('fill-picker-swatch').first()
@@ -145,7 +130,7 @@ test('adding a stroke creates stroke section item', async () => {
   const hex = strokeItems.first().locator('[data-property="color-hex"]')
   expect(await hex.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 
-  const id = await getSelectedId()
+  const id = await getFirstSelectedNodeId(editor.page)
   const node = await getNode(expectDefined(id, 'selected id'))
   expect(expectDefined(node, 'node node').strokes.length).toBe(1)
 })
@@ -158,7 +143,7 @@ test('adding an effect creates effect item', async () => {
   const effectItems = propertyItems(editor.page, 'effects')
   await expect(effectItems.first()).toBeVisible()
 
-  const id = await getSelectedId()
+  const id = await getFirstSelectedNodeId(editor.page)
   const node = await getNode(expectDefined(id, 'selected id'))
   expect(expectDefined(node, 'node node').effects.length).toBe(1)
 })
@@ -195,13 +180,13 @@ test('adding a second fill shows two fill items', async () => {
   const fillItems = propertyItems(editor.page, 'fills')
   expect(await fillItems.count()).toBe(2)
 
-  const id = await getSelectedId()
+  const id = await getFirstSelectedNodeId(editor.page)
   const node = await getNode(expectDefined(id, 'selected id'))
   expect(expectDefined(node, 'node node').fills.length).toBe(2)
 })
 
 test('blend mode select updates the selected layer', async () => {
-  const id = await getSelectedId()
+  const id = await getFirstSelectedNodeId(editor.page)
   const blendModeSelect = propertySection(editor.page, 'Appearance').getByRole('combobox', {
     name: 'Blend mode'
   })
@@ -221,7 +206,7 @@ test('multi-select blend mode change is one undo step', async () => {
   await editor.canvas.selectAll()
   await editor.canvas.waitForRender()
 
-  const ids = await getSelectedIds()
+  const ids = await getSelectedIds(editor.page)
   expect(ids.length).toBeGreaterThanOrEqual(2)
   const previousBlendModes = await Promise.all(
     ids.map(async (id) => expectDefined(await getNode(id), 'selected node').blendMode)
@@ -254,7 +239,7 @@ test('multi-select blend mode change is one undo step', async () => {
 test('mask action toggles mask section and mask type control', async () => {
   await editor.canvas.drawRect(500, 100, 60, 60)
   await editor.canvas.waitForRender()
-  const id = await getSelectedId()
+  const id = await getFirstSelectedNodeId(editor.page)
   const maskAction = editor.page.getByTestId('selection-toggle-mask')
   await expect(maskAction).toBeVisible()
 
@@ -288,7 +273,7 @@ test('visibility toggle in appearance section works', async () => {
   })
   await expect(visBtn).toBeVisible()
 
-  const id = await getSelectedId()
+  const id = await getFirstSelectedNodeId(editor.page)
   const before = await getNode(expectDefined(id, 'selected id'))
   expect(expectDefined(before, 'before node').visible).toBe(true)
 
@@ -306,7 +291,7 @@ test('visibility toggle in appearance section works', async () => {
 })
 
 test('fill stroke and effect visibility toggles update on repeated clicks and support undo redo', async () => {
-  const id = await getSelectedId()
+  const id = await getFirstSelectedNodeId(editor.page)
   expect(id).toBeTruthy()
 
   const fillButton = propertyItems(editor.page, 'fills')

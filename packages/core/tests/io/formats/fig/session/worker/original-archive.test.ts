@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { savedFigRecords } from '#core-tests/helpers/fig/saved-records'
 import { isEqual } from 'es-toolkit/predicate'
 
 import {
@@ -66,7 +67,7 @@ test('an edited worker-opened .fig is written by the worker with only its edit r
   try {
     const renamed = opened.getChildren(opened.getPages()[0].id)[1]
     opened.updateNode(renamed.id, { name: 'Renamed again' })
-    const written = parseFigBuffer((await exportFigFile(opened)).slice().buffer).nodeChanges
+    const written = await savedFigRecords(opened)
     const original = parseFigBuffer(bytes.slice().buffer).nodeChanges
     expect(written.map((record) => record.name)).toEqual(
       original.map((record) => (record.name === 'Renamed' ? 'Renamed again' : record.name))
