@@ -101,9 +101,6 @@ impl Replay {
         source: Source,
     ) -> crate::Result<()> {
         let (records, index) = (properties.records, properties.index());
-        let Some(span) = records.span(source)? else {
-            return Ok(());
-        };
         // A property layer, or an instance's claim on its own modes, is a claim.
         let claim =
             matches!(source, Source::Override(_)) || layer.only.contains(FieldFilter::MODES);
@@ -113,7 +110,9 @@ impl Replay {
             self.name_before = self.props.name().cloned();
         }
         let mut gone = styles::Cleared::new();
-        let mut patch = records.layer_fields(span, &layer, &mut gone)?;
+        let Some(mut patch) = records.layer_fields(&layer, &mut gone)? else {
+            return Ok(());
+        };
         if let (true, Source::Record(record)) =
             (layer.only.contains(FieldFilter::REPLACED_COPIES), source)
             && let Some(replaced) = index.find(index.records[record].component)

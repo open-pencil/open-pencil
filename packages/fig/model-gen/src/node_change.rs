@@ -68,7 +68,7 @@ struct Entry<'d> {
     member: Ident,
     plain: String,
     variant: Ident,
-    /// The field's type as the record would hold it, a message boxed.
+    /// The field's type as the record would hold it, a message shared.
     ty: String,
     inline: bool,
     /// A listed value kept behind an `Arc`: one that owns memory, or is too large to list inline.
@@ -129,7 +129,7 @@ fn entries<'d>(
                 shared: !inline
                     && (field.is_array
                         || field.ty.as_deref() == Some("string")
-                        || types.of(field).starts_with("Box<")
+                        || types.of(field).starts_with("Arc<")
                         || bytes_of(field, &by_name) > LISTED_INLINE_BYTES),
             }
         })
@@ -171,34 +171,26 @@ fn accessors(entry: &Entry) -> TokenStream {
         field,
         ..
     } = entry;
-    let message = ty.starts_with("Box<");
+    let message = ty.starts_with("Arc<");
     let value = parse_type(if message { &ty[4..ty.len() - 1] } else { ty });
     let stored = message || *shared;
     let kiwi = field.ty.as_deref().unwrap_or_default();
     let copied = !field.is_array && primitive_bytes(kiwi).is_some() && kiwi != "string";
     let shown = stored.then(|| quote! { .map(|value| &**value) });
-    let shown_mut = if *shared {
-        Some(quote! { .map(Arc::make_mut) })
-    } else {
-        stored.then(|| quote! { .map(|value| &mut **value) })
-    };
+    let shown_mut = stored.then(|| quote! { .map(Arc::make_mut) });
     let read = if copied {
         quote! { Option<#value> }
     } else {
         quote! { Option<&#value> }
     };
     let copy = copied.then(|| quote! { .copied() });
-    let wrap = if *shared {
+    let wrap = if stored {
         quote! { Arc::new(value) }
-    } else if stored {
-        quote! { Box::new(value) }
     } else {
         quote! { value }
     };
-    let unwrap = if *shared {
+    let unwrap = if stored {
         quote! { Arc::unwrap_or_clone(value) }
-    } else if stored {
-        quote! { *value }
     } else {
         quote! { value }
     };
@@ -251,7 +243,7 @@ pub fn node_change(
 
     let listed_variants: Vec<_> = listed.iter().map(|entry| &entry.variant).collect();
     let listed_payloads = listed.iter().map(|entry| {
-        let ty = parse_type(unboxed(&entry.ty));
+        let ty = parse_type(unshared(&entry.ty));
         if entry.shared {
             quote! { Arc<#ty> }
         } else {
@@ -288,7 +280,7 @@ pub fn node_change(
         if entry.inline {
             return quote! { #kiwi => node.#member = map.next_value()?, };
         }
-        let ty = parse_type(unboxed(&entry.ty));
+        let ty = parse_type(unshared(&entry.ty));
         let value = if entry.shared {
             quote! { Arc::new(value) }
         } else {
@@ -500,9 +492,9 @@ pub fn node_change(
     })
 }
 
-/// A message's type without the box a record would keep it in.
-fn unboxed(ty: &str) -> &str {
-    ty.strip_prefix("Box<")
+/// A message's type without the `Arc` a record would keep it in.
+fn unshared(ty: &str) -> &str {
+    ty.strip_prefix("Arc<")
         .and_then(|inner| inner.strip_suffix('>'))
         .unwrap_or(ty)
 }
